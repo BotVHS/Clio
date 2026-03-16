@@ -1,36 +1,186 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Clio — Eina de Gestio Politica
 
-## Getting Started
+Aplicacio web mobile-first per gestionar i cercar intervencions parlamentaries/municipals. Dissenyada per equips politics petits (2-5 usuaris).
 
-First, run the development server:
+## Requisits del sistema
+
+- **Node.js** >= 20
+- **Docker** i **Docker Compose** (per PostgreSQL i Meilisearch)
+- **npm** >= 9
+
+## Desenvolupament local
+
+### 1. Clonar i instal·lar
+
+```bash
+git clone <repo-url>
+cd Clio
+cp .env.example .env
+npm install
+```
+
+### 2. Aixecar serveis (PostgreSQL + Meilisearch)
+
+```bash
+docker compose up -d
+```
+
+Aixo arrenca:
+- **PostgreSQL 16** al port 5432
+- **Meilisearch** al port 7700
+
+### 3. Configurar base de dades
+
+```bash
+npx prisma migrate dev --name init
+npx prisma db seed
+```
+
+El seed crea:
+- 2 usuaris: `admin@clio.cat` (pass: `admin123`) i `assessor@clio.cat` (pass: `assessor123`)
+- 4 comissions (Habitatge, Economia, Educacio, Medi Ambient)
+- 6 sessions dels ultims 3 mesos
+- 10 intervencions de mostra en catala
+
+### 4. Executar l'app
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Obre [http://localhost:3000](http://localhost:3000) al navegador.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Stack tecnologic
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Capa | Tecnologia |
+|------|-----------|
+| Frontend | Next.js 14 (App Router), TypeScript, Tailwind CSS |
+| Estat client | Zustand, TanStack Query |
+| Backend | Next.js API Routes, Prisma ORM |
+| Base de dades | PostgreSQL 16 |
+| Cerca | Meilisearch (full-text search en temps real) |
+| Autenticacio | NextAuth.js v5 (JWT httpOnly cookies) |
+| Validacio | Zod |
+| Desplegament | Docker Compose, Nginx, Let's Encrypt |
 
-## Learn More
+## Estructura del projecte
 
-To learn more about Next.js, take a look at the following resources:
+```
+/
+├── app/
+│   ├── (auth)/login/        ← Pagina de login
+│   ├── (app)/               ← Layout amb bottom nav
+│   │   ├── page.tsx         ← Dashboard
+│   │   ├── agenda/          ← Calendari mensual
+│   │   ├── cerca/           ← Cerca en temps real
+│   │   ├── nova/            ← Formulari nova intervencio (3 passos)
+│   │   └── intervencio/[id] ← Fitxa de detall
+│   └── api/                 ← API Routes
+├── components/ui/           ← Components reutilitzables
+├── lib/                     ← Prisma, Meilisearch, auth, validacions
+├── prisma/                  ← Schema i seed
+└── docker-compose*.yml      ← Configuracio Docker
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Desplegament al VPS (produccio)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### 1. Preparar el servidor
 
-## Deploy on Vercel
+```bash
+# Instal·lar Docker
+curl -fsSL https://get.docker.com | sh
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+# Instal·lar Docker Compose
+sudo apt install docker-compose-plugin
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+### 2. Configurar variables d'entorn
+
+```bash
+cp .env.example .env
+# Editar .env amb valors de produccio:
+# - NEXTAUTH_SECRET: openssl rand -base64 32
+# - POSTGRES_PASSWORD: contrasenya segura
+# - MEILISEARCH_API_KEY: clau segura
+# - NEXTAUTH_URL: https://el-teu-domini.com
+# - NEXT_PUBLIC_APP_URL: https://el-teu-domini.com
+```
+
+### 3. Configurar Nginx
+
+Editar `nginx.conf` i substituir `${DOMAIN}` pel teu domini real.
+
+### 4. Obtenir certificat SSL amb Certbot
+
+```bash
+# Primer, comentar el bloc HTTPS a nginx.conf temporalment
+# i descomentar-lo despres d'obtenir el certificat
+
+# Aixecar nomes nginx
+docker compose -f docker-compose.prod.yml up -d nginx
+
+# Obtenir certificat
+docker compose -f docker-compose.prod.yml run --rm certbot \
+  certonly --webroot -w /var/www/certbot \
+  -d el-teu-domini.com --email admin@el-teu-domini.com --agree-tos
+
+# Descomentar bloc HTTPS a nginx.conf
+# Reiniciar
+docker compose -f docker-compose.prod.yml restart nginx
+```
+
+### 5. Desplegar
+
+```bash
+docker compose -f docker-compose.prod.yml up -d --build
+
+# Executar migracions
+docker compose -f docker-compose.prod.yml exec app npx prisma migrate deploy
+
+# Seed (nomes primera vegada)
+docker compose -f docker-compose.prod.yml exec app npx prisma db seed
+```
+
+### 6. Renovacio automatica de certificats
+
+El servei `certbot` al docker-compose.prod.yml renova automaticament cada 12 hores.
+
+## Copies de seguretat de PostgreSQL
+
+### Backup manual
+
+```bash
+docker compose exec postgres pg_dump -U clio gestio_politica > backup_$(date +%Y%m%d).sql
+```
+
+### Restaurar backup
+
+```bash
+docker compose exec -T postgres psql -U clio gestio_politica < backup_20260310.sql
+```
+
+### Backup automatic (cron)
+
+```bash
+# Afegir al crontab (crontab -e)
+0 3 * * * cd /path/to/clio && docker compose exec -T postgres pg_dump -U clio gestio_politica | gzip > /backups/clio_$(date +\%Y\%m\%d).sql.gz
+```
+
+## Scripts disponibles
+
+| Comanda | Descripcio |
+|---------|-----------|
+| `npm run dev` | Servidor de desenvolupament |
+| `npm run build` | Build de produccio |
+| `npm run start` | Executar build de produccio |
+| `npm run db:migrate` | Executar migracions Prisma |
+| `npm run db:seed` | Executar seed |
+| `npm run db:studio` | Obrir Prisma Studio |
+| `npm run lint` | Executar ESLint |
+
+## Usuaris de prova
+
+| Email | Contrasenya | Rol |
+|-------|-------------|-----|
+| admin@clio.cat | admin123 | ADMIN |
+| assessor@clio.cat | assessor123 | ASSESSOR |

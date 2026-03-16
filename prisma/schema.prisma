@@ -1,0 +1,183 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String        @id @default(cuid())
+  email         String        @unique
+  name          String
+  passwordHash  String
+  role          Role          @default(ASSESSOR)
+  active        Boolean       @default(true)
+  createdAt     DateTime      @default(now())
+  intervencions Intervencio[]
+}
+
+enum Role {
+  ADMIN
+  ASSESSOR
+}
+
+model Comissio {
+  id            String        @id @default(cuid())
+  nom           String        @unique
+  color         String
+  createdAt     DateTime      @default(now())
+  sessions      Sessio[]
+  intervencions Intervencio[]
+}
+
+model Sessio {
+  id           String        @id @default(cuid())
+  comissioId   String?
+  comissio     Comissio?     @relation(fields: [comissioId], references: [id])
+  tipusSessio  TipusSessio   @default(PLE)
+  tipusPle     String?
+  numero       String?
+  data         DateTime
+  hora         String?
+  descripcio   String?
+  documents    String[]
+  createdAt    DateTime      @default(now())
+  puntsOrdre   PuntOrdre[]
+  intervencions Intervencio[]
+
+  @@index([comissioId])
+  @@index([data])
+}
+
+// Agrupa intervencions relacionades: un bloc de preguntes, un debat d'una llei, una compareixença
+model PuntOrdre {
+  id            String        @id @default(cuid())
+  sessioId      String
+  sessio        Sessio        @relation(fields: [sessioId], references: [id])
+  tipusPunt     TipusPunt
+  tramit        String?
+  tema          String?
+  ordre         Int?
+  createdAt     DateTime      @default(now())
+  intervencions Intervencio[]
+
+  @@index([sessioId])
+}
+
+model Intervencio {
+  id           String    @id @default(cuid())
+  sessioId     String?
+  sessio       Sessio?   @relation(fields: [sessioId], references: [id], onDelete: SetNull)
+  puntOrdreId  String?
+  puntOrdre    PuntOrdre? @relation(fields: [puntOrdreId], references: [id], onDelete: SetNull)
+  comissioId   String?
+  comissio     Comissio?  @relation(fields: [comissioId], references: [id])
+  autorId      String
+  autor        User      @relation(fields: [autorId], references: [id])
+
+  // Qui intervé
+  politic      String
+  grup         String?
+  tramit       String?
+
+  // Contingut textual principal
+  textComplet  String?
+  textResum    String?
+  paginesPDF   String?
+
+  // Per a preguntes al Govern (qui respon i textos separats)
+  conseilerRespon          String?
+  textPregunta             String?
+  textResposta             String?
+
+  // Per a compareixences (qui compareix i textos)
+  compareixent             String?
+  entitat                  String?
+  textExposicio            String?
+  textRespostaCompareixent String?
+
+  // Metadades
+  tipusSessio        TipusSessio?
+  tipusIntervencio   TipusIntervencio
+  momentIntervencio  MomentIntervencio?
+  ordre              Int?
+  data               DateTime
+  votacio            Votacio?
+
+  // Generat per IA
+  resum           String?
+  temesPrincipals String[]
+  tonalitat       Tonalitat?
+
+  // Intern / anàlisi
+  linkVideo     String?
+  tags          String[]
+  valoracio     Int?
+  notesPrivades String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([comissioId])
+  @@index([sessioId])
+  @@index([puntOrdreId])
+  @@index([autorId])
+  @@index([data])
+}
+
+enum TipusSessio {
+  PLE
+  COMISSIO
+}
+
+// Tipus del punt de l'ordre del dia (nivell de PuntOrdre)
+enum TipusPunt {
+  PREGUNTA_PRESIDENT
+  PREGUNTA_GOVERN
+  DEBAT_PROPOSICIO_LLEI
+  COMPAREIXENCA
+  SESSIO_INFORMATIVA
+  PROPOSTA_RESOLUCIO
+  SOL_LICITUD
+  DEBAT_GENERAL
+}
+
+// Tipus de la intervenció individual (nivell d'Intervencio)
+enum TipusIntervencio {
+  PREGUNTA_PRESIDENT      // Diputat pregunta al president
+  RESPOSTA_PRESIDENT      // President respon
+  PREGUNTA_GOVERN         // Diputat pregunta al govern
+  RESPOSTA_GOVERN         // Conseller/a respon
+  DEFENSA_PROPOSICIO      // Defensa d'una proposició de llei
+  DEFENSA_CRITICA         // Crítica a una proposició
+  POSICIONAMENT           // Posicionament d'un grup
+  COMPAREIXENCA_EXPOSICIO // Compareixent fent la seva exposició
+  DIPUTAT_PREGUNTA        // Diputat pregunta al compareixent
+  COMPAREIXENT_RESPOSTA   // Compareixent respon a diputat
+  SESSIO_INFORMATIVA
+  PROPOSTA_RESOLUCIO
+  SOL_LICITUD
+  DEBAT_GENERAL
+}
+
+enum MomentIntervencio {
+  MATI
+  TARDA
+}
+
+enum Tonalitat {
+  CRITICA
+  PROPOSITIVA
+  INFORMATIVA
+  NEUTRAL
+}
+
+enum Votacio {
+  APROVAT
+  REBUTJAT
+  ABSTENCIO
+  SENSE_VOTACIO
+  NO_HI_EREM
+}
