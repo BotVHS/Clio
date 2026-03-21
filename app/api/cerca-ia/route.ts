@@ -117,7 +117,7 @@ async function searchExpanded(query: string, keywords: string[]): Promise<any[]>
   const [r1, r2] = await Promise.all([
     index.search(query, { limit: 12, attributesToRetrieve: attrs }),
     keywords.length > 0
-      ? index.search(keywords.join(" "), { limit: 10, attributesToRetrieve: attrs, matchingStrategy: "frequency" as never })
+      ? index.search(keywords.join(" "), { limit: 10, attributesToRetrieve: attrs, matchingStrategy: "all" as never })
       : Promise.resolve({ hits: [] }),
   ]);
 
