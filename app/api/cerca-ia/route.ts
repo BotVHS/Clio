@@ -89,7 +89,8 @@ async function expandQuery(query: string): Promise<string[]> {
     const parsed = JSON.parse(match[0]);
     return Array.isArray(parsed) ? parsed.filter((s): s is string => typeof s === "string").slice(0, 12) : [];
   } catch (e) {
-    logger.warn({ err: String(e) }, "Query expansion failed, proceeding without it");
+    const cause = e instanceof Error ? (e as any).cause : undefined;
+    logger.warn({ err: String(e), cause: String(cause ?? "") }, "Query expansion failed, proceeding without it");
     return [];
   }
 }
@@ -185,7 +186,8 @@ export async function POST(req: NextRequest) {
           answer = await callLLM(INTERPRET_PROMPT, buildInterpretMessage(query, hits));
         } catch (e) {
           const msg = String(e);
-          logger.error({ err: msg }, "LLM interpret failed");
+          const cause = e instanceof Error ? (e as any).cause : undefined;
+          logger.error({ err: msg, cause: String(cause ?? "") }, "LLM interpret failed");
           answer = `No s'ha pogut generar la resposta (${msg}). A continuació trobaràs les intervencions relacionades.`;
         }
 
