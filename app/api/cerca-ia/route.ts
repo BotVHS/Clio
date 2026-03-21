@@ -75,7 +75,8 @@ async function callOllama(systemPrompt: string, userMessage: string): Promise<st
 async function callLLM(systemPrompt: string, userMessage: string, maxTokens = 2048): Promise<string> {
   if (process.env.ANTHROPIC_API_KEY) return callAnthropic(systemPrompt, userMessage, maxTokens);
   if (process.env.DEEPSEEK_API_KEY) return callOpenAICompat(systemPrompt, userMessage, maxTokens);
-  return callOllama(systemPrompt, userMessage);
+  if (process.env.OLLAMA_HOST) return callOllama(systemPrompt, userMessage);
+  throw new Error("No AI provider configured. Set DEEPSEEK_API_KEY, ANTHROPIC_API_KEY or OLLAMA_HOST.");
 }
 
 // ─── Query expansion ──────────────────────────────────────────────────────────
