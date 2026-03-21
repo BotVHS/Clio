@@ -11,7 +11,8 @@ services:
     environment:
       POSTGRES_DB: clio
       POSTGRES_USER: clio
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: clio
+      POSTGRES_HOST_AUTH_METHOD: trust
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -26,14 +27,14 @@ services:
     container_name: clio-meilisearch
     restart: unless-stopped
     environment:
-      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+      MEILI_MASTER_KEY: "c63858856557d55e8022cc64482e95f17a22f28d"
       MEILI_NO_ANALYTICS: "true"
     volumes:
       - meili_data:/meili_data
 
   # ── Aplicació Clio ───────────────────────────────────────────────────────────
   app:
-    image: ghcr.io/${GITHUB_REPO}:latest
+    image: ghcr.io/botvhs/clio:latest
     container_name: clio-app
     restart: unless-stopped
     depends_on:
@@ -42,23 +43,16 @@ services:
       meilisearch:
         condition: service_started
     environment:
-      DATABASE_URL: postgresql://clio:${POSTGRES_PASSWORD}@db:5432/clio
+      DATABASE_URL: "postgresql://clio@db:5432/clio"
       MEILISEARCH_HOST: http://meilisearch:7700
-      MEILISEARCH_API_KEY: ${MEILI_MASTER_KEY}
-      NEXTAUTH_URL: ${NEXTAUTH_URL}
-      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
-      NEXT_PUBLIC_APP_URL: ${NEXTAUTH_URL}
-      # IA — configura almenys ANTHROPIC_API_KEY o DEEPSEEK_API_KEY
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
-      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-4-6}
-      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
-      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com/v1}
-      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
-      # Ollama extern opcional (apunta a un PC amb Ollama si en tens)
-      OLLAMA_HOST: ${OLLAMA_HOST:-}
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+      MEILISEARCH_API_KEY: "c63858856557d55e8022cc64482e95f17a22f28d"
+      NEXTAUTH_URL: "http://192.168.1.50:3638"
+      NEXTAUTH_SECRET: "9fdff13eac5d509dd63c42e37ba2b28e502b136e530914e99a735039c1003e3b"
+      NEXT_PUBLIC_APP_URL: "http://192.168.1.50:3638"
+      ANTHROPIC_API_KEY: ""
+      ANTHROPIC_MODEL: "claude-sonnet-4-6"
     ports:
-      - "${APP_PORT:-3000}:3000"
+      - "3638:3000"
     volumes:
       - app_storage:/app/storage
 
