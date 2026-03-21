@@ -57,9 +57,13 @@ async function callOpenAICompat(systemPrompt: string, userMessage: string, maxTo
 async function callOllama(systemPrompt: string, userMessage: string): Promise<string> {
   const host = process.env.OLLAMA_HOST || "http://localhost:11434";
   const model = process.env.OLLAMA_MODEL || "deepseek-v3.1:671b-cloud";
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (process.env.OLLAMA_API_KEY) {
+    headers["Authorization"] = `Bearer ${process.env.OLLAMA_API_KEY}`;
+  }
   const res = await fetch(`${host}/api/chat`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers,
     body: JSON.stringify({
       model,
       messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userMessage }],
@@ -75,8 +79,8 @@ async function callOllama(systemPrompt: string, userMessage: string): Promise<st
 async function callLLM(systemPrompt: string, userMessage: string, maxTokens = 2048): Promise<string> {
   if (process.env.ANTHROPIC_API_KEY) return callAnthropic(systemPrompt, userMessage, maxTokens);
   if (process.env.DEEPSEEK_API_KEY) return callOpenAICompat(systemPrompt, userMessage, maxTokens);
-  if (process.env.OLLAMA_HOST) return callOllama(systemPrompt, userMessage);
-  throw new Error("No AI provider configured. Set DEEPSEEK_API_KEY, ANTHROPIC_API_KEY or OLLAMA_HOST.");
+  if (process.env.OLLAMA_API_KEY || process.env.OLLAMA_HOST) return callOllama(systemPrompt, userMessage);
+  throw new Error("No AI provider configured. Set DEEPSEEK_API_KEY, ANTHROPIC_API_KEY, OLLAMA_API_KEY or OLLAMA_HOST.");
 }
 
 // ─── Query expansion ──────────────────────────────────────────────────────────
