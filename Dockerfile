@@ -51,6 +51,9 @@ COPY --from=builder /app/node_modules/prisma ./node_modules/prisma
 # bcryptjs (needed by entrypoint seed script)
 COPY --from=builder /app/node_modules/bcryptjs ./node_modules/bcryptjs
 
+# pdfjs-dist (worker file not traced by Next.js standalone)
+COPY --from=builder /app/node_modules/pdfjs-dist ./node_modules/pdfjs-dist
+
 # PDF cache volume mount point
 RUN mkdir -p storage/pdfs
 
