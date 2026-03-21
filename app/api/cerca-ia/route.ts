@@ -115,9 +115,9 @@ async function searchExpanded(query: string, keywords: string[]): Promise<any[]>
 
   // Two passes: original query + expanded keywords
   const [r1, r2] = await Promise.all([
-    index.search(query, { limit: 12, attributesToRetrieve: attrs }),
+    index.search(query, { limit: 20, attributesToRetrieve: attrs }),
     keywords.length > 0
-      ? index.search(keywords.join(" "), { limit: 10, attributesToRetrieve: attrs, matchingStrategy: "all" as never })
+      ? index.search(keywords.join(" "), { limit: 15, attributesToRetrieve: attrs, matchingStrategy: "all" as never })
       : Promise.resolve({ hits: [] }),
   ]);
 
@@ -128,7 +128,7 @@ async function searchExpanded(query: string, keywords: string[]): Promise<any[]>
   for (const hit of [...r1.hits, ...r2.hits]) {
     if (!seen.has(hit.id)) { seen.add(hit.id); merged.push(hit); }
   }
-  return merged.slice(0, 18);
+  return merged.slice(0, 25);
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -140,7 +140,7 @@ Data: ${h.data ? formatDate(h.data) : ""}
 Tipus: ${h.tipusIntervencio || ""}
 Comissió: ${h.comissio || "Ple"}
 Resum: ${h.resum || ""}
-Text: ${h.textComplet ? String(h.textComplet).slice(0, 1200) : ""}`).join("\n");
+Text: ${h.textComplet ? String(h.textComplet).slice(0, 2000) : ""}`).join("\n");
 
   return `Pregunta: ${query}\n\nIntervencions trobades (${hits.length}):\n${hitsText}`;
 }
