@@ -13,6 +13,13 @@ RUN apk add --no-cache libc6-compat openssl
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
+
+# Variables dummy per al build — Prisma i NextAuth les necessiten en temps de compilació
+# (els valors reals es posen al docker-compose.yml del NAS)
+ENV DATABASE_URL="postgresql://build:build@localhost:5432/build"
+ENV NEXTAUTH_SECRET="build-time-secret-placeholder"
+ENV NEXTAUTH_URL="http://localhost:3000"
+
 # Runs: npx prisma generate + next build
 RUN npm run build
 
