@@ -26,7 +26,7 @@ export default async function AppLayout({
             <ErrorBoundary>{children}</ErrorBoundary>
           </main>
         </div>
-        <BottomNav />
+        <BottomNav userRole={session.user.role} />
       </div>
     </ToastProvider>
   );

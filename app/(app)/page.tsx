@@ -1,23 +1,23 @@
 "use client";
 
 import { useSession } from "next-auth/react";
-import { useIntervencions, useSessions } from "@/lib/hooks";
+import { useIntervencions } from "@/lib/hooks";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { MiniCalendar } from "@/components/ui/MiniCalendar";
-import { Calendar, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 
 const tipusLabels: Record<string, string> = {
-  PREGUNTA_PRESIDENT: "Pregunta al President",
   PREGUNTA_GOVERN: "Pregunta al Govern",
+  RESPOSTA_GOVERN: "Resposta del Govern",
   DEFENSA_PROPOSICIO: "Defensa",
   POSICIONAMENT: "Posicionament",
   COMPAREIXENCA_EXPOSICIO: "Compareixença",
   SESSIO_INFORMATIVA: "Sessió inf.",
+  PROPOSTA_RESOLUCIO: "Proposta de resolució",
   DEBAT_GENERAL: "Debat",
 };
 
@@ -31,25 +31,8 @@ function formatShortDate(date: string) {
   return new Date(date).toLocaleDateString("ca-ES", { day: "numeric", month: "short" });
 }
 
-const tipusPleLabels: Record<string, string> = {
-  ORDINARI: "Ple Ordinari", EXTRAORDINARI: "Ple Extraordinari",
-  CONTROL: "Ple de Control", PRESSUPOSTOS: "Ple de Pressupostos",
-  MONOGRAFIC: "Ple Monogràfic", INVESTIDURA: "Ple d'Investidura",
-};
-function sessioLabel(s: { comissio: { nom: string } | null; tipusPle: string | null; tipusSessio: string }) {
-  if (s.comissio) return s.comissio.nom;
-  if (s.tipusPle && tipusPleLabels[s.tipusPle]) return tipusPleLabels[s.tipusPle];
-  return s.tipusSessio === "PLE" ? "Ple" : "Sessió";
-}
-function sessioColor(s: { comissio: { color: string } | null }) {
-  return s.comissio?.color ?? "#374151";
-}
-
 export default function DashboardPage() {
   const { data: session } = useSession();
-  const router = useRouter();
-  const now = new Date();
-  const { data: sessionsData } = useSessions(now.getFullYear(), now.getMonth() + 1);
   const {
     data: intervencionsData,
     isLoading,
@@ -60,7 +43,6 @@ export default function DashboardPage() {
 
   const today = formatDate(new Date().toISOString());
   const firstName = session?.user?.name?.split(" ")[0] || "Hola";
-  const nextSession = sessionsData?.find((s) => new Date(s.data) >= now);
   const allIntervencions = intervencionsData?.pages?.flatMap((p) => p.items) || [];
 
   return (
@@ -71,32 +53,6 @@ export default function DashboardPage() {
           <h1 className="text-page-title">Hola, {firstName}</h1>
           <p className="text-text-secondary text-[14px] mt-4 capitalize">{today}</p>
         </div>
-
-        {/* Propera sessió — only on mobile (desktop sees it in calendar) */}
-        <section className="lg:hidden">
-          <p className="text-section-label uppercase text-text-tertiary mb-12">PROPERA SESSIÓ</p>
-          {nextSession ? (
-            <Card hover onClick={() => router.push("/agenda")}>
-              <div className="flex items-start justify-between">
-                <div>
-                  <div className="flex items-center gap-8 mb-4">
-                    <Badge label={sessioLabel(nextSession)} color={sessioColor(nextSession)} size="sm" />
-                    {nextSession.hora && <span className="text-[12px] text-text-tertiary">{nextSession.hora}</span>}
-                  </div>
-                  <p className="text-[14px] text-text-secondary mt-4">
-                    {formatShortDate(String(nextSession.data))}
-                  </p>
-                  {nextSession.descripcio && (
-                    <p className="text-[13px] text-text-secondary mt-4">{nextSession.descripcio}</p>
-                  )}
-                </div>
-                <Calendar size={18} className="text-text-tertiary mt-4" />
-              </div>
-            </Card>
-          ) : (
-            <p className="text-[14px] text-text-tertiary">Cap sessió propera</p>
-          )}
-        </section>
 
         {/* Últimes intervencions */}
         <section>
@@ -119,7 +75,9 @@ export default function DashboardPage() {
                         )}
                       </div>
                       <p className="text-[14px] font-medium leading-snug">{item.politic}</p>
-                      {item.grup && <p className="text-[12px] text-text-tertiary mt-2">{item.grup}</p>}
+                      {item.resum && (
+                        <p className="text-[13px] text-text-secondary mt-6 leading-relaxed line-clamp-3">{item.resum}</p>
+                      )}
                       {item.temesPrincipals?.length > 0 && (
                         <div className="flex gap-4 mt-8 flex-wrap">
                           {item.temesPrincipals.slice(0, 3).map((t: string) => (
@@ -157,19 +115,21 @@ export default function DashboardPage() {
       {/* Right column — calendar (desktop only) */}
       <div className="hidden lg:block sticky top-28 space-y-20">
         <MiniCalendar />
-        {nextSession && (
+        {allIntervencions.length > 0 && (
           <div>
-            <p className="text-section-label uppercase text-text-tertiary mb-8">PROPERA SESSIÓ</p>
-            <Card hover onClick={() => router.push(`/agenda?sessio=${nextSession.id}`)}>
-              <div className="flex items-center gap-8 mb-4">
-                <Badge label={sessioLabel(nextSession)} color={sessioColor(nextSession)} size="sm" />
-                {nextSession.hora && <span className="text-[12px] text-text-tertiary">{nextSession.hora}</span>}
-              </div>
-              <p className="text-[14px] text-text-secondary">{formatShortDate(String(nextSession.data))}</p>
-              {nextSession.descripcio && (
-                <p className="text-[13px] text-text-tertiary mt-4">{nextSession.descripcio}</p>
-              )}
-            </Card>
+            <p className="text-section-label uppercase text-text-tertiary mb-8">INTERVENCIONS</p>
+            {allIntervencions.slice(0, 3).map((item) => (
+              <Link key={item.id} href={`/intervencio/${item.id}`}>
+                <Card hover className="mb-8">
+                  <div className="flex items-center gap-8 mb-4">
+                    <span className="text-[12px] text-text-tertiary">{formatShortDate(String(item.data))}</span>
+                    {item.tipusIntervencio && <span className="text-[11px] text-text-tertiary">{tipusLabels[item.tipusIntervencio] || ""}</span>}
+                  </div>
+                  <p className="text-[13px] font-medium leading-snug">{item.politic}</p>
+                  {item.resum && <p className="text-[12px] text-text-secondary mt-4 line-clamp-2">{item.resum}</p>}
+                </Card>
+              </Link>
+            ))}
           </div>
         )}
       </div>

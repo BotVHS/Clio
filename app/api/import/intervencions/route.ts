@@ -6,24 +6,16 @@ import { parseCSV, detectFormat, ImportResult } from "@/lib/import-utils";
 import { indexIntervencio } from "@/lib/meilisearch";
 
 const TIPUS_INTERVENCIO_VALID = [
-  "PREGUNTA_PRESIDENT",
-  "RESPOSTA_PRESIDENT",
   "PREGUNTA_GOVERN",
   "RESPOSTA_GOVERN",
   "DEFENSA_PROPOSICIO",
-  "DEFENSA_CRITICA",
   "POSICIONAMENT",
   "COMPAREIXENCA_EXPOSICIO",
-  "DIPUTAT_PREGUNTA",
-  "COMPAREIXENT_RESPOSTA",
   "SESSIO_INFORMATIVA",
   "PROPOSTA_RESOLUCIO",
-  "SOL_LICITUD",
   "DEBAT_GENERAL",
 ] as const;
 
-const VOTACIO_VALID = ["APROVAT", "REBUTJAT", "ABSTENCIO", "SENSE_VOTACIO", "NO_HI_EREM"] as const;
-const TONALITAT_VALID = ["CRITICA", "PROPOSITIVA", "INFORMATIVA", "NEUTRAL"] as const;
 const TIPUS_SESSIO_VALID = ["PLE", "COMISSIO"] as const;
 
 export async function POST(req: NextRequest) {
@@ -82,7 +74,7 @@ export async function POST(req: NextRequest) {
       if (!TIPUS_INTERVENCIO_VALID.includes(tipusIntervencio as (typeof TIPUS_INTERVENCIO_VALID)[number])) {
         result.errors.push({
           row: rowNum,
-          message: `tipusIntervencio no vàlid: "${row.tipusIntervencio}"`,
+          message: `tipusIntervencio no vàlid: "${row.tipusIntervencio}". Valors vàlids: ${TIPUS_INTERVENCIO_VALID.join(", ")}`,
         });
         continue;
       }
@@ -105,53 +97,13 @@ export async function POST(req: NextRequest) {
       if (comissioNom) {
         const comissio = comissioMap.get(comissioNom.toLowerCase());
         if (!comissio) {
-          result.errors.push({
-            row: rowNum,
-            message: `Comissió no trobada: "${comissioNom}"`,
-          });
+          result.errors.push({ row: rowNum, message: `Comissió no trobada: "${comissioNom}"` });
           continue;
         }
         comissioId = comissio.id;
       }
 
-      // --- sessio (optional, look up by sessioId or by sessioData + comissio) ---
-      let sessioId: string | null = null;
-      if (row.sessioId?.trim()) {
-        // Direct ID provided
-        const sessio = await prisma.sessio.findUnique({ where: { id: row.sessioId.trim() }, select: { id: true } });
-        if (!sessio) {
-          result.errors.push({ row: rowNum, message: `Sessió no trobada amb id: "${row.sessioId}"` });
-          continue;
-        }
-        sessioId = sessio.id;
-      } else if (row.sessioData?.trim()) {
-        // Look up by date (optionally filtered by comissio)
-        const sessioDate = new Date(row.sessioData.trim());
-        if (!isNaN(sessioDate.getTime())) {
-          const nextDay = new Date(sessioDate);
-          nextDay.setDate(nextDay.getDate() + 1);
-          const sessio = await prisma.sessio.findFirst({
-            where: {
-              data: { gte: sessioDate, lt: nextDay },
-              ...(comissioId ? { comissioId } : {}),
-            },
-            select: { id: true },
-          });
-          sessioId = sessio?.id ?? null;
-        }
-      }
-
-      // --- optional enum fields ---
-      const votacioRaw = (row.votacio ?? "").toUpperCase().trim();
-      const votacio = VOTACIO_VALID.includes(votacioRaw as (typeof VOTACIO_VALID)[number])
-        ? (votacioRaw as (typeof VOTACIO_VALID)[number])
-        : null;
-
-      const tonaليtatRaw = (row.tonalitat ?? "").toUpperCase().trim();
-      const tonalitat = TONALITAT_VALID.includes(tonaليtatRaw as (typeof TONALITAT_VALID)[number])
-        ? (tonaليtatRaw as (typeof TONALITAT_VALID)[number])
-        : null;
-
+      // --- tipusSessio (optional) ---
       const tipusSessioRaw = (row.tipusSessio ?? "").toUpperCase().trim();
       const tipusSessio = TIPUS_SESSIO_VALID.includes(tipusSessioRaw as (typeof TIPUS_SESSIO_VALID)[number])
         ? (tipusSessioRaw as (typeof TIPUS_SESSIO_VALID)[number])
@@ -165,10 +117,6 @@ export async function POST(req: NextRequest) {
         ? row.tags.split(",").map((t) => t.trim()).filter(Boolean)
         : [];
 
-      // --- ordre ---
-      const ordreRaw = parseInt(row.ordre ?? "", 10);
-      const ordre = isNaN(ordreRaw) ? null : ordreRaw;
-
       // --- valoracio ---
       const valoracioRaw = parseInt(row.valoracio ?? "", 10);
       const valoracio = isNaN(valoracioRaw) || valoracioRaw < 1 || valoracioRaw > 5 ? null : valoracioRaw;
@@ -176,29 +124,19 @@ export async function POST(req: NextRequest) {
       const created = await prisma.intervencio.create({
         data: {
           politic,
-          grup: row.grup?.trim() || null,
-          tramit: row.tramit?.trim() || null,
           tipusIntervencio: tipusIntervencio as (typeof TIPUS_INTERVENCIO_VALID)[number],
           tipusSessio,
           data: dataDate,
-          sessioId,
           comissioId,
           autorId,
           resum: row.resum?.trim() || null,
           textComplet: row.textComplet?.trim() || null,
-          textResum: row.textResum?.trim() || null,
-          textPregunta: row.textPregunta?.trim() || null,
-          textResposta: row.textResposta?.trim() || null,
-          compareixent: row.compareixent?.trim() || null,
-          entitat: row.entitat?.trim() || null,
-          conseilerRespon: row.conseilerRespon?.trim() || null,
+          paginesPDF: row.paginesPDF?.trim() || null,
           notesPrivades: row.notesPrivades?.trim() || null,
           temesPrincipals,
           tags,
-          ordre,
-          votacio,
-          tonalitat,
           valoracio,
+          linkVideo: row.linkVideo?.trim() || null,
         },
         include: { comissio: true },
       });
@@ -221,9 +159,7 @@ export async function POST(req: NextRequest) {
         include: { comissio: true },
       });
       for (const item of created) {
-        if (item.comissio) {
-          await indexIntervencio(item as Parameters<typeof indexIntervencio>[0]);
-        }
+        await indexIntervencio(item as Parameters<typeof indexIntervencio>[0]);
       }
     } catch {
       // Meilisearch unavailable — imports are still saved in DB

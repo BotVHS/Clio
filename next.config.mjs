@@ -1,5 +1,15 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Genera servidor standalone per a Docker (inclou totes les deps necessàries)
+  output: "standalone",
+
+  // pdf-parse and its dependencies use ESM that breaks webpack; mark all as external
+  // (Next.js 14 uses experimental.serverComponentsExternalPackages)
+  experimental: {
+    serverComponentsExternalPackages: ["pdf-parse", "pdfjs-dist", "@napi-rs/canvas", "node-cron"],
+    instrumentationHook: true,
+  },
+
   headers: async () => [
     {
       source: '/(.*)',

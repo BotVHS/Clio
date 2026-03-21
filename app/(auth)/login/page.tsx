@@ -42,6 +42,7 @@ export default function LoginPage() {
     <div className="min-h-screen flex items-center justify-center px-24">
       <div className="w-full max-w-[320px]">
         <div className="text-center mb-40">
+          <p className="text-[11px] font-bold tracking-[1.5px] uppercase text-brand mb-8">Aliança Catalana</p>
           <h1 className="text-page-title">Clio</h1>
           <p className="text-text-secondary text-[14px] mt-8">
             Gestió d&apos;intervencions

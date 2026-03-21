@@ -18,28 +18,18 @@ export async function configureIndex() {
   await index.updateSettings({
     searchableAttributes: [
       "politic",
-      "grup",
-      "tramit",
       "textComplet",
-      "textPregunta",
-      "textResposta",
-      "textExposicio",
       "resum",
       "temesPrincipals",
       "tags",
-      "compareixent",
-      "entitat",
     ],
     filterableAttributes: [
       "comissio",
       "tipusIntervencio",
       "tipusSessio",
-      "votacio",
-      "tonalitat",
       "valoracio",
-      "grup",
     ],
-    sortableAttributes: ["data", "valoracio", "ordre"],
+    sortableAttributes: ["data", "valoracio"],
     rankingRules: [
       "words",
       "typo",
@@ -58,32 +48,22 @@ export async function configureIndex() {
 }
 
 interface IntervencioWithComissio extends Intervencio {
-  comissio: Comissio;
+  comissio: Comissio | null;
 }
 
 export function toSearchDocument(intervencio: IntervencioWithComissio) {
   return {
     id: intervencio.id,
     politic: intervencio.politic,
-    grup: intervencio.grup || "",
-    tramit: intervencio.tramit || "",
     textComplet: intervencio.textComplet || "",
-    textPregunta: intervencio.textPregunta || "",
-    textResposta: intervencio.textResposta || "",
-    textExposicio: intervencio.textExposicio || "",
     resum: intervencio.resum || "",
     temesPrincipals: intervencio.temesPrincipals,
     tags: intervencio.tags,
-    compareixent: intervencio.compareixent || "",
-    entitat: intervencio.entitat || "",
-    comissio: intervencio.comissio.nom,
+    comissio: intervencio.comissio?.nom ?? "",
     tipusIntervencio: intervencio.tipusIntervencio,
     tipusSessio: intervencio.tipusSessio || null,
-    votacio: intervencio.votacio || "",
-    tonalitat: intervencio.tonalitat || null,
     valoracio: intervencio.valoracio || 0,
     data: Math.floor(intervencio.data.getTime() / 1000),
-    ordre: intervencio.ordre || 0,
   };
 }
 
@@ -106,13 +86,24 @@ export async function searchIntervencions(
     offset?: number;
   }
 ) {
+  // Auto-create index if missing
+  try {
+    await client.getIndex(INTERVENCIONS_INDEX);
+  } catch {
+    await configureIndex();
+  }
   const index = getIndex();
   return index.search(query, {
     filter: options?.filter,
     sort: options?.sort,
     limit: options?.limit || 20,
     offset: options?.offset || 0,
-    attributesToHighlight: ["politic", "resum", "textComplet", "temesPrincipals", "tags"],
+    attributesToRetrieve: [
+      "id", "politic", "resum", "temesPrincipals", "tags",
+      "comissio", "tipusIntervencio", "tipusSessio",
+      "valoracio", "data",
+    ],
+    attributesToHighlight: ["politic", "resum", "temesPrincipals", "tags"],
   });
 }
 

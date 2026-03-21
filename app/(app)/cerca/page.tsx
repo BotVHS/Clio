@@ -10,29 +10,14 @@ import { Search, SlidersHorizontal, X } from "lucide-react";
 import Link from "next/link";
 
 const tipusOptions = [
-  { value: "PREGUNTA_PRESIDENT", label: "Pregunta al President" },
   { value: "PREGUNTA_GOVERN", label: "Pregunta al Govern" },
+  { value: "RESPOSTA_GOVERN", label: "Resposta del Govern" },
   { value: "DEFENSA_PROPOSICIO", label: "Defensa de proposició" },
-  { value: "DEFENSA_CRITICA", label: "Defensa crítica" },
   { value: "POSICIONAMENT", label: "Posicionament" },
   { value: "COMPAREIXENCA_EXPOSICIO", label: "Compareixença" },
-  { value: "DIPUTAT_PREGUNTA", label: "Diputat/da pregunta" },
   { value: "SESSIO_INFORMATIVA", label: "Sessió informativa" },
+  { value: "PROPOSTA_RESOLUCIO", label: "Proposta de resolució" },
   { value: "DEBAT_GENERAL", label: "Debat general" },
-];
-
-const votacioOptions = [
-  { value: "APROVAT", label: "Aprovat" },
-  { value: "REBUTJAT", label: "Rebutjat" },
-  { value: "ABSTENCIO", label: "Abstenció" },
-  { value: "SENSE_VOTACIO", label: "Sense votació" },
-];
-
-const tonalidatOptions = [
-  { value: "CRITICA", label: "Crítica" },
-  { value: "PROPOSITIVA", label: "Propositiva" },
-  { value: "INFORMATIVA", label: "Informativa" },
-  { value: "NEUTRAL", label: "Neutral" },
 ];
 
 function formatShortDate(timestamp: number) {
@@ -120,24 +105,6 @@ export default function CercaPage() {
             </select>
           </div>
 
-          <div>
-            <label className="text-section-label uppercase text-text-tertiary block mb-4">Tonalitat</label>
-            <select value={filters.tonalitat || ""} onChange={(e) => updateFilter("tonalitat", e.target.value)}
-              className="w-full px-8 py-4 bg-background border border-border rounded-small text-[13px] outline-none">
-              <option value="">Totes</option>
-              {tonalidatOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-          </div>
-
-          <div>
-            <label className="text-section-label uppercase text-text-tertiary block mb-4">Votació</label>
-            <select value={filters.votacio || ""} onChange={(e) => updateFilter("votacio", e.target.value)}
-              className="w-full px-8 py-4 bg-background border border-border rounded-small text-[13px] outline-none">
-              <option value="">Totes</option>
-              {votacioOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-          </div>
-
           {activeFilterCount > 0 && (
             <button onClick={() => setFilters({})} className="text-[12px] text-text-secondary underline">
               Esborrar filtres
@@ -170,7 +137,6 @@ export default function CercaPage() {
                 <p className="text-[14px] font-medium leading-snug">
                   {hit._formatted?.politic || hit.politic}
                 </p>
-                {hit.grup && <p className="text-[12px] text-text-tertiary mt-1">{hit.grup}</p>}
                 {hit.resum && (
                   <p className="text-[13px] text-text-secondary mt-4 line-clamp-2">{hit.resum}</p>
                 )}

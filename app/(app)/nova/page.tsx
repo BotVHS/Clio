@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useComissions, useSessions, useCreateIntervencio, useIntervencio, useUpdateIntervencio } from "@/lib/hooks";
+import { useComissions, useCreateIntervencio, useIntervencio, useUpdateIntervencio } from "@/lib/hooks";
 import { Input } from "@/components/ui/Input";
 import { TextArea } from "@/components/ui/TextArea";
 import { Button } from "@/components/ui/Button";
@@ -11,54 +11,31 @@ import { AutocompleteInput } from "@/components/ui/AutocompleteInput";
 import { useToast } from "@/components/ui/Toast";
 import { Star, X, ArrowLeft, ArrowRight, Check } from "lucide-react";
 
-const STORAGE_KEY = "clio-draft-v2";
+const STORAGE_KEY = "clio-draft-v3";
 
 const tipusOptions = [
-  { value: "PREGUNTA_PRESIDENT", label: "Pregunta al President" },
-  { value: "RESPOSTA_PRESIDENT", label: "Resposta del President" },
   { value: "PREGUNTA_GOVERN", label: "Pregunta al Govern" },
   { value: "RESPOSTA_GOVERN", label: "Resposta del Govern" },
   { value: "DEFENSA_PROPOSICIO", label: "Defensa de proposició" },
-  { value: "DEFENSA_CRITICA", label: "Defensa crítica" },
   { value: "POSICIONAMENT", label: "Posicionament" },
-  { value: "COMPAREIXENCA_EXPOSICIO", label: "Compareixença (exposició)" },
-  { value: "DIPUTAT_PREGUNTA", label: "Diputat/da pregunta" },
-  { value: "COMPAREIXENT_RESPOSTA", label: "Compareixent respon" },
+  { value: "COMPAREIXENCA_EXPOSICIO", label: "Compareixença" },
   { value: "SESSIO_INFORMATIVA", label: "Sessió informativa" },
   { value: "PROPOSTA_RESOLUCIO", label: "Proposta de resolució" },
-  { value: "SOL_LICITUD", label: "Sol·licitud" },
   { value: "DEBAT_GENERAL", label: "Debat general" },
-];
-
-const votacioOptions = [
-  { value: "APROVAT", label: "Aprovat" },
-  { value: "REBUTJAT", label: "Rebutjat" },
-  { value: "ABSTENCIO", label: "Abstenció" },
-  { value: "SENSE_VOTACIO", label: "Sense votació" },
-  { value: "NO_HI_EREM", label: "No hi érem" },
 ];
 
 interface FormData {
   comissioId: string;
   data: string;
-  sessioId: string;
+  tipusSessio: string;
   tipusIntervencio: string;
   politic: string;
-  grup: string;
-  tramit: string;
   paginesPDF: string;
-  conseilerRespon: string;
-  textPregunta: string;
-  textResposta: string;
-  compareixent: string;
-  entitat: string;
-  textExposicio: string;
   textComplet: string;
-  textResum: string;
+  resum: string;
   temesPrincipals: string[];
   tags: string[];
   linkVideo: string;
-  votacio: string;
   valoracio: number | null;
   notesPrivades: string;
 }
@@ -66,34 +43,18 @@ interface FormData {
 const emptyForm: FormData = {
   comissioId: "",
   data: new Date().toISOString().split("T")[0],
-  sessioId: "",
+  tipusSessio: "",
   tipusIntervencio: "PREGUNTA_GOVERN",
   politic: "",
-  grup: "",
-  tramit: "",
   paginesPDF: "",
-  conseilerRespon: "",
-  textPregunta: "",
-  textResposta: "",
-  compareixent: "",
-  entitat: "",
-  textExposicio: "",
   textComplet: "",
-  textResum: "",
+  resum: "",
   temesPrincipals: [],
   tags: [],
   linkVideo: "",
-  votacio: "",
   valoracio: null,
   notesPrivades: "",
 };
-
-function isGovern(t: string) {
-  return t === "PREGUNTA_GOVERN" || t === "RESPOSTA_GOVERN";
-}
-function isComp(t: string) {
-  return t === "COMPAREIXENCA_EXPOSICIO" || t === "DIPUTAT_PREGUNTA" || t === "COMPAREIXENT_RESPOSTA";
-}
 
 function RequiredMark() {
   return <span className="text-red-400 ml-[2px]">*</span>;
@@ -114,21 +75,6 @@ export default function NovaIntervencioPage() {
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const { data: comissions } = useComissions();
-  const now = new Date();
-  const { data: sessions } = useSessions(now.getFullYear(), now.getMonth() + 1);
-
-  // When session changes, auto-fill or clear comissioId
-  useEffect(() => {
-    if (!sessions || !form.sessioId) return;
-    const s = sessions.find((s) => s.id === form.sessioId);
-    if (!s) return;
-    if (s.tipusSessio === "PLE") {
-      updateField("comissioId", "");
-    } else if (s.comissioId) {
-      updateField("comissioId", s.comissioId);
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form.sessioId, sessions]);
   const createIntervencio = useCreateIntervencio();
   const updateIntervencio = useUpdateIntervencio(editId || "");
   const { data: existing } = useIntervencio(editId || "");
@@ -146,24 +92,15 @@ export default function NovaIntervencioPage() {
       setForm({
         comissioId: existing.comissioId || "",
         data: new Date(existing.data).toISOString().split("T")[0],
-        sessioId: existing.sessioId || "",
+        tipusSessio: existing.tipusSessio || "",
         tipusIntervencio: existing.tipusIntervencio,
         politic: existing.politic,
-        grup: existing.grup || "",
-        tramit: existing.tramit || "",
         paginesPDF: existing.paginesPDF || "",
-        conseilerRespon: existing.conseilerRespon || "",
-        textPregunta: existing.textPregunta || "",
-        textResposta: existing.textResposta || "",
-        compareixent: existing.compareixent || "",
-        entitat: existing.entitat || "",
-        textExposicio: existing.textExposicio || "",
         textComplet: existing.textComplet || "",
-        textResum: existing.textResum || "",
+        resum: existing.resum || "",
         temesPrincipals: existing.temesPrincipals || [],
         tags: existing.tags || [],
         linkVideo: existing.linkVideo || "",
-        votacio: existing.votacio || "",
         valoracio: existing.valoracio || null,
         notesPrivades: existing.notesPrivades || "",
       });
@@ -194,12 +131,8 @@ export default function NovaIntervencioPage() {
     setTemaInput("");
   };
 
-  const selectedSession = sessions?.find((s) => s.id === form.sessioId);
-  const isPleSessio = selectedSession?.tipusSessio === "PLE";
-
   const validateStep1 = () => {
     const errs: Record<string, string> = {};
-    if (!form.comissioId && !isPleSessio) errs.comissioId = "Obligatori";
     if (!form.politic) errs.politic = "Obligatori";
     if (!form.data) errs.data = "Obligatori";
     setErrors(errs);
@@ -214,22 +147,14 @@ export default function NovaIntervencioPage() {
     const payload = {
       ...form,
       data: new Date(form.data).toISOString(),
-      sessioId: form.sessioId || null,
-      votacio: form.votacio || null,
+      tipusSessio: form.tipusSessio || null,
+      comissioId: form.comissioId || null,
       valoracio: form.valoracio,
       linkVideo: form.linkVideo || null,
       notesPrivades: form.notesPrivades || null,
-      grup: form.grup || null,
-      tramit: form.tramit || null,
       paginesPDF: form.paginesPDF || null,
-      conseilerRespon: form.conseilerRespon || null,
-      textPregunta: form.textPregunta || null,
-      textResposta: form.textResposta || null,
-      compareixent: form.compareixent || null,
-      entitat: form.entitat || null,
-      textExposicio: form.textExposicio || null,
       textComplet: form.textComplet || null,
-      textResum: form.textResum || null,
+      resum: form.resum || null,
     };
     try {
       if (isEditing) {
@@ -250,8 +175,6 @@ export default function NovaIntervencioPage() {
 
   const selectedComissio = comissions?.find((c) => c.id === form.comissioId);
   const isPending = createIntervencio.isPending || updateIntervencio.isPending;
-  const govern = isGovern(form.tipusIntervencio);
-  const comp = isComp(form.tipusIntervencio);
 
   return (
     <div className="space-y-24">
@@ -272,44 +195,29 @@ export default function NovaIntervencioPage() {
       {/* Step 1 */}
       {step === 1 && (
         <div className="space-y-16">
-          {/* Comissió — oculta si la sessió és un Ple */}
-          {!isPleSessio && (
-            <div className="flex flex-col gap-4">
-              <label className="text-section-label uppercase text-text-tertiary">
-                Comissió{!selectedSession && <RequiredMark />}
-              </label>
-              <div className="flex flex-wrap gap-8">
-                {comissions?.map((c) => (
-                  <button key={c.id} type="button" onClick={() => updateField("comissioId", c.id)}
-                    className={`px-12 py-4 rounded-pill text-[13px] font-medium border transition-colors ${form.comissioId === c.id ? "border-current" : "border-border text-text-secondary"}`}
-                    style={form.comissioId === c.id ? { color: c.color, borderColor: c.color, backgroundColor: `${c.color}10` } : undefined}>
-                    {c.nom}
-                  </button>
-                ))}
-              </div>
-              {errors.comissioId && <p className="text-[12px] text-red-500">{errors.comissioId}</p>}
+          {/* Comissió */}
+          <div className="flex flex-col gap-4">
+            <label className="text-section-label uppercase text-text-tertiary">Comissió</label>
+            <div className="flex flex-wrap gap-8">
+              <button type="button" onClick={() => updateField("comissioId", "")}
+                className={`px-12 py-4 rounded-pill text-[13px] border transition-colors ${!form.comissioId ? "bg-text-primary text-white border-text-primary" : "border-border text-text-secondary"}`}>
+                Ple
+              </button>
+              {comissions?.map((c) => (
+                <button key={c.id} type="button" onClick={() => updateField("comissioId", c.id)}
+                  className={`px-12 py-4 rounded-pill text-[13px] font-medium border transition-colors ${form.comissioId === c.id ? "border-current" : "border-border text-text-secondary"}`}
+                  style={form.comissioId === c.id ? { color: c.color, borderColor: c.color, backgroundColor: `${c.color}10` } : undefined}>
+                  {c.nom}
+                </button>
+              ))}
             </div>
-          )}
+          </div>
 
           <div className="flex flex-col gap-4">
             <label className="text-section-label uppercase text-text-tertiary">
               Data<RequiredMark />
             </label>
             <Input type="date" value={form.data} onChange={(e) => updateField("data", e.target.value)} error={errors.data} />
-          </div>
-
-          {/* Sessió */}
-          <div className="flex flex-col gap-4">
-            <label className="text-section-label uppercase text-text-tertiary">Sessió associada</label>
-            <select value={form.sessioId} onChange={(e) => updateField("sessioId", e.target.value)}
-              className="w-full px-12 py-8 bg-surface border border-border rounded-small text-[14px] outline-none focus:border-text-primary">
-              <option value="">Cap (sense sessió)</option>
-              {sessions?.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.comissio?.nom ?? (s.tipusSessio === "PLE" ? "Ple" : "Sessió")} — {new Date(s.data).toLocaleDateString("ca-ES")}
-                </option>
-              ))}
-            </select>
           </div>
 
           {/* Tipus */}
@@ -331,25 +239,6 @@ export default function NovaIntervencioPage() {
               placeholder="Nom complet..." field="politic" error={errors.politic} />
           </div>
 
-          <div className="grid grid-cols-2 gap-12">
-            <AutocompleteInput label="Grup parlamentari" value={form.grup} onChange={(v) => updateField("grup", v)} placeholder="Junts, ERC..." field="grup" />
-            <Input label="Tràmit" value={form.tramit} onChange={(e) => updateField("tramit", e.target.value)} placeholder="310-00372/15" />
-          </div>
-
-          {govern && (
-            <Input label="Conseller/a que respon" value={form.conseilerRespon}
-              onChange={(e) => updateField("conseilerRespon", e.target.value)} placeholder="Nom del/la conseller/a..." />
-          )}
-
-          {comp && (
-            <div className="grid grid-cols-2 gap-12">
-              <Input label="Compareixent" value={form.compareixent}
-                onChange={(e) => updateField("compareixent", e.target.value)} placeholder="Nom..." />
-              <Input label="Entitat" value={form.entitat}
-                onChange={(e) => updateField("entitat", e.target.value)} placeholder="Organització..." />
-            </div>
-          )}
-
           <Input label="Pàgines PDF" value={form.paginesPDF}
             onChange={(e) => updateField("paginesPDF", e.target.value)} placeholder="ex. 6-8" />
         </div>
@@ -358,28 +247,12 @@ export default function NovaIntervencioPage() {
       {/* Step 2 */}
       {step === 2 && (
         <div className="space-y-16">
-          {govern ? (
-            <>
-              <TextArea label="Text de la pregunta" value={form.textPregunta}
-                onChange={(e) => updateField("textPregunta", e.target.value)} placeholder="Text literal de la pregunta..." rows={4} />
-              <TextArea label="Text de la resposta" value={form.textResposta}
-                onChange={(e) => updateField("textResposta", e.target.value)} placeholder="Text literal de la resposta..." rows={4} />
-            </>
-          ) : comp ? (
-            <>
-              <TextArea label="Exposició del compareixent" value={form.textExposicio}
-                onChange={(e) => updateField("textExposicio", e.target.value)} placeholder="Text literal de l'exposició..." rows={5} />
-              <TextArea label="Intervenció addicional" value={form.textComplet}
-                onChange={(e) => updateField("textComplet", e.target.value)} placeholder="Text íntegre..." rows={4} />
-            </>
-          ) : (
-            <TextArea label="Text complet" value={form.textComplet}
-              onChange={(e) => updateField("textComplet", e.target.value)}
-              placeholder="Text íntegre de la intervenció..." rows={8} className="min-h-[200px]" />
-          )}
+          <TextArea label="Text complet" value={form.textComplet}
+            onChange={(e) => updateField("textComplet", e.target.value)}
+            placeholder="Text íntegre de la intervenció..." rows={8} className="min-h-[200px]" />
 
-          <TextArea label="Resum" value={form.textResum}
-            onChange={(e) => updateField("textResum", e.target.value)} placeholder="Resum breu del contingut..." rows={3} />
+          <TextArea label="Resum" value={form.resum}
+            onChange={(e) => updateField("resum", e.target.value)} placeholder="Resum breu del contingut..." rows={3} />
 
           {/* Temes principals */}
           <div className="flex flex-col gap-4">
@@ -430,19 +303,6 @@ export default function NovaIntervencioPage() {
       {step === 3 && (
         <div className="space-y-16">
           <div className="flex flex-col gap-4">
-            <label className="text-section-label uppercase text-text-tertiary">Votació</label>
-            <div className="flex flex-wrap gap-8">
-              {votacioOptions.map((o) => (
-                <button key={o.value} type="button"
-                  onClick={() => updateField("votacio", form.votacio === o.value ? "" : o.value)}
-                  className={`px-12 py-4 rounded-pill text-[13px] border transition-colors ${form.votacio === o.value ? "bg-text-primary text-white border-text-primary" : "border-border text-text-secondary hover:border-text-tertiary"}`}>
-                  {o.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-4">
             <label className="text-section-label uppercase text-text-tertiary">Valoració</label>
             <div className="flex gap-8">
               {[1, 2, 3, 4, 5].map((n) => (
@@ -465,7 +325,6 @@ export default function NovaIntervencioPage() {
                 <span className="text-[12px] text-text-tertiary">{form.data}</span>
               </div>
               <p className="text-[14px] font-medium">{form.politic}</p>
-              {form.grup && <p className="text-[13px] text-text-secondary">{form.grup}</p>}
               {form.temesPrincipals.length > 0 && (
                 <div className="flex flex-wrap gap-4">
                   {form.temesPrincipals.map((t) => (

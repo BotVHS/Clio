@@ -2,8 +2,8 @@
 
 import { useState, useMemo } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { useSessions } from "@/lib/hooks";
-import type { SessioWithRelations } from "@/lib/types";
+import { useIntervencionsByMonth } from "@/lib/hooks";
+import type { IntervencioWithRelations } from "@/lib/types";
 import { useRouter } from "next/navigation";
 
 const DAYS_CA = ["Dl", "Dt", "Dc", "Dj", "Dv", "Ds", "Dg"];
@@ -11,14 +11,6 @@ const MONTHS_CA = [
   "Gener", "Febrer", "Març", "Abril", "Maig", "Juny",
   "Juliol", "Agost", "Setembre", "Octubre", "Novembre", "Desembre",
 ];
-
-function sessioColor(s: SessioWithRelations) { return s.comissio?.color ?? "#374151"; }
-function sessioLabel(s: SessioWithRelations) {
-  if (s.comissio) return s.comissio.nom;
-  const tipusPleLabels: Record<string, string> = { ORDINARI: "Ple Ordinari", EXTRAORDINARI: "Ple Extraordinari", CONTROL: "Ple de Control", PRESSUPOSTOS: "Ple de Pressupostos", MONOGRAFIC: "Ple Monogràfic", INVESTIDURA: "Ple d'Investidura" };
-  if (s.tipusPle && tipusPleLabels[s.tipusPle]) return tipusPleLabels[s.tipusPle];
-  return s.tipusSessio === "PLE" ? "Ple" : "Sessió";
-}
 
 function getDaysInMonth(year: number, month: number) {
   return new Date(year, month, 0).getDate();
@@ -33,16 +25,16 @@ export function MiniCalendar() {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
-  const { data: sessions } = useSessions(year, month);
+  const { data: intervencionsData } = useIntervencionsByMonth(year, month);
 
-  const sessionsByDay = useMemo(() => {
-    const map = new Map<number, SessioWithRelations[]>();
-    sessions?.forEach((s) => {
-      const d = new Date(s.data).getDate();
-      map.set(d, [...(map.get(d) || []), s]);
+  const intervenciosByDay = useMemo(() => {
+    const map = new Map<number, IntervencioWithRelations[]>();
+    intervencionsData?.items?.forEach((iv) => {
+      const d = new Date(iv.data).getUTCDate();
+      map.set(d, [...(map.get(d) || []), iv]);
     });
     return map;
-  }, [sessions]);
+  }, [intervencionsData]);
 
   const daysInMonth = getDaysInMonth(year, month);
   const firstDay = getFirstDayOfWeek(year, month);
@@ -89,29 +81,30 @@ export function MiniCalendar() {
         ))}
         {Array.from({ length: daysInMonth }).map((_, i) => {
           const day = i + 1;
-          const daySessions = sessionsByDay.get(day) || [];
+          const dayIntervencions = intervenciosByDay.get(day) || [];
           const today = isToday(day);
-          const hasSessions = daySessions.length > 0;
-          const firstSession = daySessions[0];
+          const hasAny = dayIntervencions.length > 0;
+
+          const colors = Array.from(
+            new Set(dayIntervencions.map((iv) => iv.comissio?.color ?? "#0f4c81"))
+          ).slice(0, 3);
 
           return (
             <button
               key={day}
-              onClick={() => hasSessions && firstSession
-                ? router.push(`/agenda?sessio=${firstSession.id}`)
-                : router.push("/agenda")}
+              onClick={() => router.push("/agenda")}
               className={`flex flex-col items-center py-3 rounded-small transition-colors ${
-                today ? "bg-text-primary text-white font-semibold" : hasSessions ? "hover:bg-background cursor-pointer" : "cursor-default"
+                today ? "bg-text-primary text-white font-semibold" : hasAny ? "hover:bg-background cursor-pointer" : "cursor-default"
               }`}
             >
               <span className="text-[12px]">{day}</span>
-              {hasSessions && (
+              {hasAny && (
                 <div className="flex gap-[2px] mt-[1px]">
-                  {daySessions.slice(0, 3).map((s) => (
+                  {colors.map((color, idx) => (
                     <div
-                      key={s.id}
+                      key={idx}
                       className="w-[4px] h-[4px] rounded-full"
-                      style={{ backgroundColor: today ? "white" : sessioColor(s) }}
+                      style={{ backgroundColor: today ? "white" : color }}
                     />
                   ))}
                 </div>
@@ -121,19 +114,22 @@ export function MiniCalendar() {
         })}
       </div>
 
-      {/* Sessions this month */}
-      {sessions && sessions.length > 0 && (
+      {/* Recent interventions list */}
+      {intervencionsData?.items && intervencionsData.items.length > 0 && (
         <div className="mt-12 pt-12 border-t border-border space-y-6">
-          {sessions.slice(0, 4).map((s) => (
+          {intervencionsData.items.slice(0, 3).map((iv) => (
             <button
-              key={s.id}
-              onClick={() => router.push(`/agenda?sessio=${s.id}`)}
+              key={iv.id}
+              onClick={() => router.push(`/intervencio/${iv.id}`)}
               className="flex items-center gap-8 w-full text-left hover:opacity-80 transition-opacity"
             >
-              <div className="w-[6px] h-[6px] rounded-full shrink-0" style={{ backgroundColor: sessioColor(s) }} />
-              <span className="text-[12px] text-text-secondary truncate">{sessioLabel(s)}</span>
+              <div
+                className="w-[6px] h-[6px] rounded-full shrink-0"
+                style={{ backgroundColor: iv.comissio?.color ?? "#0f4c81" }}
+              />
+              <span className="text-[12px] text-text-secondary truncate">{iv.politic}</span>
               <span className="text-[11px] text-text-tertiary ml-auto shrink-0">
-                {new Date(s.data).getDate()}/{month}
+                {new Date(iv.data).getUTCDate()}/{month}
               </span>
             </button>
           ))}

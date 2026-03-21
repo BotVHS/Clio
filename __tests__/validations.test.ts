@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   loginSchema,
   intervencioCreateSchema,
-  sessioCreateSchema,
   comissioCreateSchema,
   cercaSchema,
 } from "@/lib/validations";
@@ -46,16 +45,6 @@ describe("intervencioCreateSchema", () => {
     expect(result.success).toBe(true);
   });
 
-  it("accepts valid votacio", () => {
-    const result = intervencioCreateSchema.safeParse({ ...base, votacio: "APROVAT" });
-    expect(result.success).toBe(true);
-  });
-
-  it("rejects invalid votacio", () => {
-    const result = intervencioCreateSchema.safeParse({ ...base, votacio: "INVALID" });
-    expect(result.success).toBe(false);
-  });
-
   it("accepts valoracio 1-5", () => {
     for (const v of [1, 2, 3, 4, 5]) {
       const result = intervencioCreateSchema.safeParse({ ...base, valoracio: v });
@@ -74,40 +63,6 @@ describe("intervencioCreateSchema", () => {
     if (result.success) {
       expect(result.data.temesPrincipals).toEqual([]);
       expect(result.data.tags).toEqual([]);
-    }
-  });
-});
-
-describe("sessioCreateSchema", () => {
-  it("accepts a Ple session without comissioId", () => {
-    const result = sessioCreateSchema.safeParse({
-      tipusSessio: "PLE",
-      tipusPle: "ORDINARI",
-      data: "2025-01-15",
-      hora: "10:00",
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it("accepts a COMISSIO session with comissioId", () => {
-    const result = sessioCreateSchema.safeParse({
-      tipusSessio: "COMISSIO",
-      comissioId: "abc123",
-      data: "2025-01-20",
-    });
-    expect(result.success).toBe(true);
-  });
-
-  it("rejects missing data field", () => {
-    const result = sessioCreateSchema.safeParse({ tipusSessio: "PLE" });
-    expect(result.success).toBe(false);
-  });
-
-  it("defaults tipusSessio to PLE", () => {
-    const result = sessioCreateSchema.safeParse({ data: "2025-03-10" });
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.tipusSessio).toBe("PLE");
     }
   });
 });

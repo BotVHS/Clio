@@ -1,41 +1,68 @@
-version: "3.8"
+# docker-compose.yml — Clio producció (NAS Synology)
+# Còpia al NAS i crea un .env al mateix directori (vegeu .env.nas.example)
 
 services:
-  postgres:
+
+  # ── PostgreSQL ───────────────────────────────────────────────────────────────
+  db:
     image: postgres:16-alpine
+    container_name: clio-db
+    restart: unless-stopped
     environment:
+      POSTGRES_DB: clio
       POSTGRES_USER: clio
-      POSTGRES_PASSWORD: clio_dev_password
-      POSTGRES_DB: gestio_politica
-      POSTGRES_HOST_AUTH_METHOD: md5
-      POSTGRES_INITDB_ARGS: "--auth-host=md5"
-    ports:
-      - "5433:5432"
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U clio -d gestio_politica"]
+      test: ["CMD-SHELL", "pg_isready -U clio"]
       interval: 10s
       timeout: 5s
       retries: 5
-    restart: unless-stopped
 
+  # ── Meilisearch ──────────────────────────────────────────────────────────────
   meilisearch:
-    image: getmeili/meilisearch:latest
-    environment:
-      MEILI_MASTER_KEY: dev-meilisearch-key
-      MEILI_ENV: development
-    ports:
-      - "7700:7700"
-    volumes:
-      - meilisearch_data:/meili_data
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:7700/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+    image: getmeili/meilisearch:v1.7
+    container_name: clio-meilisearch
     restart: unless-stopped
+    environment:
+      MEILI_MASTER_KEY: ${MEILI_MASTER_KEY}
+      MEILI_NO_ANALYTICS: "true"
+    volumes:
+      - meili_data:/meili_data
+
+  # ── Aplicació Clio ───────────────────────────────────────────────────────────
+  app:
+    image: ghcr.io/${GITHUB_REPO}:latest
+    container_name: clio-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      meilisearch:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://clio:${POSTGRES_PASSWORD}@db:5432/clio
+      MEILISEARCH_HOST: http://meilisearch:7700
+      MEILISEARCH_API_KEY: ${MEILI_MASTER_KEY}
+      NEXTAUTH_URL: ${NEXTAUTH_URL}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET}
+      NEXT_PUBLIC_APP_URL: ${NEXTAUTH_URL}
+      # IA — configura almenys ANTHROPIC_API_KEY o DEEPSEEK_API_KEY
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-sonnet-4-6}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com/v1}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
+      # Ollama extern opcional (apunta a un PC amb Ollama si en tens)
+      OLLAMA_HOST: ${OLLAMA_HOST:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-}
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      - app_storage:/app/storage
 
 volumes:
   postgres_data:
-  meilisearch_data:
+  meili_data:
+  app_storage:

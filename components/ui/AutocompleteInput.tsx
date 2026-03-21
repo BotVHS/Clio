@@ -7,7 +7,7 @@ interface Props {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
-  field: "politic" | "grup";
+  field: "politic";
   error?: string;
 }
 

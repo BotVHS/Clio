@@ -4,8 +4,6 @@ import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from "@tansta
 import type {
   IntervencioWithRelations,
   IntervencioWithComissio,
-  SessioWithRelations,
-  SessioWithIntervencions,
   ComissioWithCounts,
   PaginatedResponse,
   SearchResponse,
@@ -93,75 +91,6 @@ export function useDeleteIntervencio() {
   });
 }
 
-// Sessions
-export function useNextSession() {
-  return useQuery({
-    queryKey: ["sessions", "next"],
-    queryFn: () => fetcher<{ data: string } | null>("/api/sessions/next"),
-    staleTime: 60_000,
-  });
-}
-
-export function useSessions(year: number, month: number) {
-  return useQuery({
-    queryKey: ["sessions", year, month],
-    queryFn: () =>
-      fetcher<SessioWithRelations[]>(`/api/sessions?year=${year}&month=${month}`),
-  });
-}
-
-export function useSessio(id: string) {
-  return useQuery({
-    queryKey: ["sessio", id],
-    queryFn: () => fetcher<SessioWithIntervencions>(`/api/sessions/${id}`),
-    enabled: !!id,
-  });
-}
-
-export function useCreateSessio() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (data: Record<string, unknown>) =>
-      mutationFn<SessioWithRelations>("/api/sessions", "POST", data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["sessions"] });
-    },
-  });
-}
-
-export function useUpdateSessio() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, data }: { id: string; data: Record<string, unknown> }) =>
-      mutationFn<SessioWithRelations>(`/api/sessions/${id}`, "PUT", data),
-    onSuccess: (_data, { id }) => {
-      queryClient.invalidateQueries({ queryKey: ["sessions"] });
-      queryClient.invalidateQueries({ queryKey: ["sessio", id] });
-    },
-  });
-}
-
-// Punts d'ordre
-export function usePuntsOrdre(sessioId: string) {
-  return useQuery({
-    queryKey: ["punts-ordre", sessioId],
-    queryFn: () => fetcher<unknown[]>(`/api/punts-ordre?sessioId=${sessioId}`),
-    enabled: !!sessioId,
-  });
-}
-
-export function useCreatePuntOrdre() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (data: Record<string, unknown>) =>
-      mutationFn<unknown>("/api/punts-ordre", "POST", data),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["punts-ordre"] });
-      queryClient.invalidateQueries({ queryKey: ["sessio"] });
-    },
-  });
-}
-
 // Comissions
 export function useComissions() {
   return useQuery({
@@ -208,6 +137,44 @@ export function useDeleteUser() {
         return r.json();
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["users"] }),
+  });
+}
+
+// Intervencions per mes
+export function useIntervencionsByMonth(year: number, month: number) {
+  return useQuery({
+    queryKey: ["intervencions", "month", year, month],
+    queryFn: () =>
+      fetcher<PaginatedResponse<IntervencioWithRelations>>(
+        `/api/intervencions?year=${year}&month=${month}&limit=200`
+      ),
+    staleTime: 60_000,
+  });
+}
+
+// Parlament Persons
+export function useParlamentPersons() {
+  return useQuery({
+    queryKey: ["parlament-persons"],
+    queryFn: () => fetcher<{ id: string; nom: string; codiPersona: string; nomCerca: string; actiu: boolean }[]>("/api/parlament/persons"),
+  });
+}
+
+export function useCreateParlamentPerson() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: { nom: string; codiPersona: string; nomCerca?: string }) =>
+      mutationFn("/api/parlament/persons", "POST", data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["parlament-persons"] }),
+  });
+}
+
+export function useDeleteParlamentPerson() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      mutationFn(`/api/parlament/persons/${id}`, "DELETE"),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["parlament-persons"] }),
   });
 }
 

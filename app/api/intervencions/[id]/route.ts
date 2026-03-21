@@ -21,7 +21,6 @@ export async function GET(
       include: {
         comissio: true,
         autor: { select: { id: true, name: true } },
-        sessio: true,
       },
     });
 

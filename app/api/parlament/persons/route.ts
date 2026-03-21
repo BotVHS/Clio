@@ -1,0 +1,29 @@
+import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
+import { errorResponse } from "@/lib/api-utils";
+import { prisma } from "@/lib/prisma";
+
+export async function GET() {
+  const persons = await prisma.parlamentPerson.findMany({ orderBy: { createdAt: "asc" } });
+  return NextResponse.json(persons);
+}
+
+export async function POST(req: NextRequest) {
+  const session = await auth();
+  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  if (session.user.role !== "ADMIN") return errorResponse("Accés denegat", "FORBIDDEN", 403);
+
+  const body = await req.json();
+  const { nom, codiPersona, nomCerca } = body;
+  if (!nom || !codiPersona) return errorResponse("Falten camps", "BAD_REQUEST", 400);
+
+  // Generate id slug from nom
+  const id = nom.toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+  const person = await prisma.parlamentPerson.create({
+    data: { id, nom, codiPersona, nomCerca: nomCerca || "" },
+  });
+  return NextResponse.json(person, { status: 201 });
+}

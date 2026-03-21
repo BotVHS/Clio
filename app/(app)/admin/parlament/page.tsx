@@ -16,12 +16,13 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
-import {
-  PARLAMENT_PERSONS,
-  type ParlamentPersonId,
-  type ParlamentIntervencio,
-  type ParlamentSearchResult,
-} from "@/app/api/parlament/search/route";
+import { useParlamentPersons } from "@/lib/hooks";
+import type {
+  ParlamentPersonId,
+  ParlamentIntervencio,
+  ParlamentSearchResult,
+  ParlamentPerson,
+} from "@/lib/parlament";
 
 // ─── Unique key per intervention ─────────────────────────────────────────────
 
@@ -51,6 +52,7 @@ export default function ParlamentPage() {
   const { data: sessionData } = useSession();
   const router = useRouter();
   const { success: toastSuccess, error: toastError } = useToast();
+  const { data: parlamentPersons, isLoading: personsLoading } = useParlamentPersons();
 
   // Redirect non-admins
   if (sessionData && sessionData.user.role !== "ADMIN") {
@@ -58,27 +60,65 @@ export default function ParlamentPage() {
     return null;
   }
 
-  const [activeTab, setActiveTab] = useState<ParlamentPersonId>(
-    PARLAMENT_PERSONS[0].id
-  );
+  const [syncing, setSyncing] = useState(false);
+
+  async function handleSyncAll() {
+    setSyncing(true);
+    try {
+      const res = await fetch("/api/parlament/sync", {
+        method: "POST",
+        signal: AbortSignal.timeout(300_000), // 5 min max
+      });
+      const data = await res.json();
+      if (!res.ok && res.status !== 207) {
+        throw new Error(data.error || `Error ${res.status}`);
+      }
+      const totalFetched = Array.isArray(data)
+        ? data.reduce((sum: number, r: { fetched: number }) => sum + r.fetched, 0)
+        : 0;
+      const totalFetchedComissio = Array.isArray(data)
+        ? data.reduce((sum: number, r: { fetchedComissio: number }) => sum + r.fetchedComissio, 0)
+        : 0;
+      const totalCreated = Array.isArray(data)
+        ? data.reduce((sum: number, r: { created: number }) => sum + r.created, 0)
+        : 0;
+      const totalUpdated = Array.isArray(data)
+        ? data.reduce((sum: number, r: { updated: number }) => sum + r.updated, 0)
+        : 0;
+      const totalSkipped = Array.isArray(data)
+        ? data.reduce((sum: number, r: { skipped: number }) => sum + r.skipped, 0)
+        : 0;
+      const totalErrors = Array.isArray(data)
+        ? data.reduce((sum: number, r: { errors: number }) => sum + r.errors, 0)
+        : 0;
+      const parts = [];
+      if (totalCreated > 0) parts.push(`${totalCreated} noves`);
+      if (totalUpdated > 0) parts.push(`${totalUpdated} text extret`);
+      if (totalSkipped > 0) parts.push(`${totalSkipped} ja existents`);
+      const fetchInfo = `(${totalFetched} trobades, ${totalFetchedComissio} comissions)`;
+      if (totalErrors > 0) {
+        toastError(`${parts.join(", ")} · ${totalErrors} errors ${fetchInfo}`);
+      } else {
+        toastSuccess(`Sincronització completa: ${parts.join(", ") || "res de nou"} ${fetchInfo}`);
+      }
+      fetchPerson(activeTab);
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : "Error de sincronització");
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  const [activeTab, setActiveTab] = useState<ParlamentPersonId>("");
   // Data per person
   const [personData, setPersonData] = useState<
     Record<ParlamentPersonId, PersonState>
-  >(
-    Object.fromEntries(
-      PARLAMENT_PERSONS.map((p) => [p.id, { ...EMPTY_PERSON_STATE }])
-    ) as Record<ParlamentPersonId, PersonState>
-  );
+  >({});
 
   // Selection — per person, set of keys
   const [selected, setSelected] = useState<
     Record<ParlamentPersonId, Set<string>>
-  >(
-    Object.fromEntries(PARLAMENT_PERSONS.map((p) => [p.id, new Set()])) as Record<
-      ParlamentPersonId,
-      Set<string>
-    >
-  );
+  >({});
 
   // Saved keys (client-side tracking across all persons)
   const [savedKeys, setSavedKeys] = useState<Set<string>>(new Set());
@@ -132,9 +172,33 @@ export default function ParlamentPage() {
     []
   );
 
+  // Initialize activeTab when persons load
+  useEffect(() => {
+    if (parlamentPersons && parlamentPersons.length > 0 && !activeTab) {
+      const firstId = parlamentPersons[0].id;
+      setActiveTab(firstId);
+      setPersonData((prev) => {
+        const next = { ...prev };
+        parlamentPersons.forEach((p) => {
+          if (!next[p.id]) next[p.id] = { ...EMPTY_PERSON_STATE };
+        });
+        return next;
+      });
+      setSelected((prev) => {
+        const next = { ...prev };
+        parlamentPersons.forEach((p) => {
+          if (!next[p.id]) next[p.id] = new Set();
+        });
+        return next;
+      });
+    }
+  }, [parlamentPersons, activeTab]);
+
   // Auto-fetch active tab if not loaded yet
   useEffect(() => {
+    if (!activeTab) return;
     const state = personData[activeTab];
+    if (!state) return;
     if (!state.loading && !state.fetchedAt && !state.error) {
       fetchPerson(activeTab);
     }
@@ -215,9 +279,9 @@ export default function ParlamentPage() {
 
   // ── Derived ────────────────────────────────────────────────────────────────
 
-  const activeState = personData[activeTab];
-  const activePerson = PARLAMENT_PERSONS.find((p) => p.id === activeTab)!;
-  const activeSelected = selected[activeTab];
+  const activeState = personData[activeTab] ?? EMPTY_PERSON_STATE;
+  const activePerson = parlamentPersons?.find((p) => p.id === activeTab) ?? null;
+  const activeSelected = selected[activeTab] ?? new Set<string>();
   const unsavedItems = activeState.items.filter(
     (i) => !savedKeys.has(itemKey(i))
   );
@@ -245,21 +309,38 @@ export default function ParlamentPage() {
             Catalunya
           </p>
         </div>
-        <a
-          href="https://www.parlament.cat/ext/r/pcat_portal/siap-cerca/cerca-intervencions"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center gap-6 text-[12px] text-text-tertiary hover:text-text-primary transition-colors shrink-0"
-        >
-          <ExternalLink size={13} />
-          parlament.cat
-        </a>
+        <div className="flex items-center gap-10 shrink-0">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={handleSyncAll}
+            loading={syncing}
+            disabled={syncing}
+            title="Recupera totes les intervencions de totes les persones i les desa automàticament a Clio"
+          >
+            <RefreshCw size={13} />
+            Sincronitzar tot
+          </Button>
+          <a
+            href="https://www.parlament.cat/ext/r/pcat_portal/siap-cerca/cerca-intervencions"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-6 text-[12px] text-text-tertiary hover:text-text-primary transition-colors"
+          >
+            <ExternalLink size={13} />
+            parlament.cat
+          </a>
+        </div>
       </div>
 
       {/* Person tabs */}
       <div className="flex items-end gap-0 border-b border-border">
-        {PARLAMENT_PERSONS.map((person) => {
-          const state = personData[person.id];
+        {personsLoading ? (
+          <div className="px-16 py-10 text-[13px] text-text-tertiary flex items-center gap-8">
+            <Loader2 size={12} className="animate-spin" /> Carregant persones...
+          </div>
+        ) : (parlamentPersons ?? []).map((person) => {
+          const state = personData[person.id] ?? EMPTY_PERSON_STATE;
           const isActive = activeTab === person.id;
           return (
             <button
@@ -288,19 +369,21 @@ export default function ParlamentPage() {
       </div>
 
       {/* Content for active tab */}
-      <PersonPanel
-        person={activePerson}
-        state={activeState}
-        selected={activeSelected}
-        savedKeys={savedKeys}
-        allSelected={allSelected}
-        saving={saving}
-        fetchedDate={fetchedDate}
-        onRefresh={() => fetchPerson(activeTab)}
-        onToggleRow={(key) => toggleRow(activeTab, key)}
-        onToggleAll={() => toggleAll(activeTab)}
-        onSave={handleSave}
-      />
+      {activePerson && (
+        <PersonPanel
+          person={activePerson}
+          state={activeState}
+          selected={activeSelected}
+          savedKeys={savedKeys}
+          allSelected={allSelected}
+          saving={saving}
+          fetchedDate={fetchedDate}
+          onRefresh={() => fetchPerson(activeTab)}
+          onToggleRow={(key) => toggleRow(activeTab, key)}
+          onToggleAll={() => toggleAll(activeTab)}
+          onSave={handleSave}
+        />
+      )}
     </div>
   );
 }
@@ -319,7 +402,7 @@ function PersonPanel({
   onToggleAll,
   onSave,
 }: {
-  person: (typeof PARLAMENT_PERSONS)[number];
+  person: ParlamentPerson;
   state: PersonState;
   selected: Set<string>;
   savedKeys: Set<string>;
@@ -554,13 +637,13 @@ function ResultRow({
             href={item.expedientUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-red-600 hover:text-red-800 hover:underline font-medium whitespace-nowrap"
+            className="text-brand hover:text-brand-hover hover:underline font-medium whitespace-nowrap"
             onClick={(e) => e.stopPropagation()}
           >
             {item.expedient}
           </a>
         ) : (
-          <span className="text-red-600 font-medium whitespace-nowrap">
+          <span className="text-brand font-medium whitespace-nowrap">
             {item.expedient}
           </span>
         )}
@@ -619,7 +702,7 @@ function ResultRow({
             target="_blank"
             rel="noopener noreferrer"
             title={`Veure DSPC ${item.dspc}`}
-            className="inline-flex items-center justify-center w-[28px] h-[28px] text-red-500 hover:text-red-700 hover:bg-red-50 rounded-small transition-colors"
+            className="inline-flex items-center justify-center w-[28px] h-[28px] text-brand hover:text-brand-hover hover:bg-brand-light rounded-small transition-colors"
             onClick={(e) => e.stopPropagation()}
           >
             <FileText size={16} />

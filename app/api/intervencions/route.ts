@@ -5,6 +5,7 @@ import { intervencioCreateSchema } from "@/lib/validations";
 import { indexIntervencio } from "@/lib/meilisearch";
 import { errorResponse, zodErrorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
+import { intervencioListSelect } from "@/lib/db-selects";
 
 export async function GET(req: NextRequest) {
   const session = await auth();
@@ -16,25 +17,37 @@ export async function GET(req: NextRequest) {
   const cursor = searchParams.get("cursor");
   const limit = Math.min(parseInt(searchParams.get("limit") || "20"), 100);
   const comissioId = searchParams.get("comissioId");
-  const sessioId = searchParams.get("sessioId");
-  const puntOrdreId = searchParams.get("puntOrdreId");
+  const from = searchParams.get("from");
+  const to = searchParams.get("to");
+  const year = searchParams.get("year");
+  const month = searchParams.get("month");
 
   try {
     const where: Record<string, unknown> = {};
     if (comissioId) where.comissioId = comissioId;
-    if (sessioId) where.sessioId = sessioId;
-    if (puntOrdreId) where.puntOrdreId = puntOrdreId;
+
+    if (year && month) {
+      const y = parseInt(year);
+      const m = parseInt(month);
+      const start = new Date(Date.UTC(y, m - 1, 1));
+      const end = new Date(Date.UTC(y, m, 1));
+      where.data = { gte: start, lt: end };
+    } else if (from || to) {
+      const dateFilter: Record<string, Date> = {};
+      if (from) dateFilter.gte = new Date(from);
+      if (to) dateFilter.lte = new Date(to);
+      where.data = dateFilter;
+    }
 
     const intervencions = await prisma.intervencio.findMany({
       where,
       take: limit + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-      orderBy: [{ data: "desc" }, { ordre: "asc" }],
-      include: {
+      orderBy: { data: "desc" },
+      select: {
+        ...intervencioListSelect,
         comissio: true,
         autor: { select: { id: true, name: true } },
-        sessio: { select: { id: true, descripcio: true, numero: true } },
-        puntOrdre: { select: { id: true, tema: true, tipusPunt: true } },
       },
     });
 
@@ -69,39 +82,16 @@ export async function POST(req: NextRequest) {
       data: {
         comissioId: input.comissioId,
         data: new Date(input.data),
-        sessioId: input.sessioId || null,
-        puntOrdreId: input.puntOrdreId || null,
         autorId: session.user.id,
-
         politic: input.politic,
-        grup: input.grup || null,
-        tramit: input.tramit || null,
-
-        textComplet: input.textComplet || null,
-        textResum: input.textResum || null,
-        paginesPDF: input.paginesPDF || null,
-
-        conseilerRespon: input.conseilerRespon || null,
-        textPregunta: input.textPregunta || null,
-        textResposta: input.textResposta || null,
-
-        compareixent: input.compareixent || null,
-        entitat: input.entitat || null,
-        textExposicio: input.textExposicio || null,
-        textRespostaCompareixent: input.textRespostaCompareixent || null,
-
         tipusSessio: input.tipusSessio || null,
         tipusIntervencio: input.tipusIntervencio,
-        momentIntervencio: input.momentIntervencio || null,
-        ordre: input.ordre || null,
-        votacio: input.votacio || null,
-
         resum: input.resum || null,
+        textComplet: input.textComplet || null,
+        paginesPDF: input.paginesPDF || null,
         temesPrincipals: input.temesPrincipals,
-        tonalitat: input.tonalitat || null,
-
-        linkVideo: input.linkVideo || null,
         tags: input.tags,
+        linkVideo: input.linkVideo || null,
         valoracio: input.valoracio || null,
         notesPrivades: input.notesPrivades || null,
       },

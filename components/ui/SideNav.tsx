@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Home, Calendar, Search, PenSquare, LogOut, ShieldCheck } from "lucide-react";
+import { Home, Calendar, Search, LogOut, ShieldCheck, Sparkles } from "lucide-react";
 
 const navItems = [
   { href: "/", icon: Home, label: "Inici" },
   { href: "/agenda", icon: Calendar, label: "Agenda" },
   { href: "/cerca", icon: Search, label: "Cerca" },
-  { href: "/nova", icon: PenSquare, label: "Nova" },
+  { href: "/cerca-ia", icon: Sparkles, label: "Cerca IA" },
 ];
 
 interface SideNavProps {
@@ -22,8 +22,9 @@ export function SideNav({ userName, userRole }: SideNavProps) {
 
   return (
     <aside className="hidden lg:flex fixed left-0 top-0 h-screen w-[200px] flex-col border-r border-border bg-surface z-50">
-      <div className="px-20 pt-24 pb-16">
-        <p className="text-[18px] font-bold tracking-tight text-text-primary">Clio</p>
+      <div className="px-20 pt-24 pb-16 border-b border-border">
+        <p className="text-[11px] font-bold tracking-[1.5px] uppercase text-brand mb-4">Aliança Catalana</p>
+        <p className="text-[16px] font-bold tracking-tight text-text-primary">Clio</p>
         {userName && (
           <p className="text-[12px] text-text-tertiary mt-2 truncate">{userName}</p>
         )}
@@ -38,7 +39,7 @@ export function SideNav({ userName, userRole }: SideNavProps) {
               href={href}
               className={`flex items-center gap-10 px-12 py-8 rounded-card text-[14px] font-medium transition-colors ${
                 isActive
-                  ? "bg-background text-text-primary"
+                  ? "bg-brand-light text-brand"
                   : "text-text-secondary hover:text-text-primary hover:bg-background"
               }`}
             >
@@ -53,7 +54,7 @@ export function SideNav({ userName, userRole }: SideNavProps) {
             href="/admin"
             className={`flex items-center gap-10 px-12 py-8 rounded-card text-[14px] font-medium transition-colors ${
               pathname.startsWith("/admin")
-                ? "bg-background text-text-primary"
+                ? "bg-brand-light text-brand"
                 : "text-text-secondary hover:text-text-primary hover:bg-background"
             }`}
           >

@@ -14,7 +14,7 @@ export async function GET() {
   try {
     const comissions = await prisma.comissio.findMany({
       orderBy: { nom: "asc" },
-      include: { _count: { select: { intervencions: true, sessions: true } } },
+      include: { _count: { select: { intervencions: true } } },
     });
 
     return NextResponse.json(comissions);

@@ -1,31 +1,52 @@
-FROM node:22-alpine AS base
-
-FROM base AS deps
+# ── Stage 1: Install deps ──────────────────────────────────────────────────────
+FROM node:20-alpine AS deps
 WORKDIR /app
-COPY package.json package-lock.json ./
-COPY prisma ./prisma/
+RUN apk add --no-cache libc6-compat openssl
+COPY package*.json ./
+COPY prisma ./prisma
 RUN npm ci
 
-FROM base AS builder
+# ── Stage 2: Build ─────────────────────────────────────────────────────────────
+FROM node:20-alpine AS builder
 WORKDIR /app
+RUN apk add --no-cache libc6-compat openssl
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npx prisma generate
+ENV NEXT_TELEMETRY_DISABLED=1
+# Runs: npx prisma generate + next build
 RUN npm run build
 
-FROM base AS runner
+# ── Stage 3: Production image ──────────────────────────────────────────────────
+FROM node:20-alpine AS runner
 WORKDIR /app
+RUN apk add --no-cache libc6-compat openssl
+
 ENV NODE_ENV=production
-RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 nextjs
+ENV NEXT_TELEMETRY_DISABLED=1
 
+# Standalone Next.js server
+COPY --from=builder /app/.next/standalone ./
+COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/public ./public
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-COPY --from=builder /app/prisma ./prisma
-COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 
-USER nextjs
+# Prisma schema + migrations (needed at startup for migrate deploy)
+COPY --from=builder /app/prisma ./prisma
+
+# Prisma runtime client
+COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
+COPY --from=builder /app/node_modules/@prisma ./node_modules/@prisma
+
+# Prisma CLI (needed to run `prisma migrate deploy` at startup)
+COPY --from=builder /app/node_modules/prisma ./node_modules/prisma
+
+# PDF cache volume mount point
+RUN mkdir -p storage/pdfs
+
+COPY docker-entrypoint.sh ./
+RUN chmod +x docker-entrypoint.sh
+
 EXPOSE 3000
 ENV PORT=3000
-CMD ["node", "server.js"]
+ENV HOSTNAME="0.0.0.0"
+
+ENTRYPOINT ["sh", "/app/docker-entrypoint.sh"]

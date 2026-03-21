@@ -1,0 +1,56 @@
+name: Build i publica imatge Docker
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch: # permet llançar manualment des de GitHub
+
+env:
+  REGISTRY: ghcr.io
+  # Nom de la imatge: ghcr.io/usuari/clio
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  build-and-push:
+    name: Build i push a ghcr.io
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout del codi
+        uses: actions/checkout@v4
+
+      - name: Login a GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configura Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Extreu metadades (tags, labels)
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=raw,value=latest
+            type=sha,prefix=sha-
+
+      - name: Build i push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # Cache entre builds per accelerar (GitHub Actions cache)
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          # Plataforma x86_64 (Synology intel/AMD)
+          platforms: linux/amd64

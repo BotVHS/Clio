@@ -5,7 +5,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { indexIntervencio } from "@/lib/meilisearch";
 import { logger } from "@/lib/logger";
 import { TipusIntervencio, TipusSessio } from "@prisma/client";
-import type { ParlamentIntervencio } from "@/app/api/parlament/search/route";
+import type { ParlamentIntervencio } from "@/lib/parlament";
 
 // ─── Mapping helpers ──────────────────────────────────────────────────────────
 
@@ -27,8 +27,8 @@ function actuacioToTipus(actuacio: string): TipusIntervencio {
 }
 
 function organToTipusSessio(organ: string): TipusSessio {
-  const o = organ.toLowerCase();
-  if (o.includes("ple") || o.includes("parlament")) return TipusSessio.PLE;
+  const o = organ.toLowerCase().trim();
+  if (/^ple(\s|$)/.test(o) || /^parlament(\s|$)/.test(o)) return TipusSessio.PLE;
   return TipusSessio.COMISSIO;
 }
 
@@ -57,7 +57,7 @@ interface SaveResult {
   errors: Array<{ index: number; expedient: string; message: string }>;
 }
 
-/** Check if an intervention already exists (by politic + date + actuacio + description snippet) */
+/** Check if an intervention already exists (by politic + date + expedient tag) */
 async function isDuplicate(item: ParlamentIntervencio, data: Date): Promise<boolean> {
   const existing = await prisma.intervencio.findFirst({
     where: {
@@ -66,14 +66,9 @@ async function isDuplicate(item: ParlamentIntervencio, data: Date): Promise<bool
         gte: new Date(data.getTime()),
         lt: new Date(data.getTime() + 86_400_000),
       },
-      OR: [
-        { resum: item.descripcio || undefined },
-        {
-          tags: {
-            has: item.expedient,
-          },
-        },
-      ],
+      // Both expedient AND actuacio must match — same process can have multiple
+      // interventions of different types (e.g., question + defence).
+      tags: { hasEvery: [item.expedient, item.actuacio].filter(Boolean) as string[] },
     },
     select: { id: true },
   });
@@ -120,26 +115,15 @@ export async function POST(req: NextRequest) {
       const comissioName = extractComissioName(item.organ);
       let comissioId: string | undefined;
       if (comissioName) {
-        const comissio = await prisma.comissio.findFirst({
-          where: { nom: { contains: comissioName, mode: "insensitive" } },
+        const allComissions = await prisma.comissio.findMany({ select: { id: true, nom: true } });
+        const nameLower = comissioName.toLowerCase();
+        const matchComissio = allComissions.find((c) => {
+          const cLower = c.nom.toLowerCase();
+          // Match if either string contains the other (handles "Comissió d'X" ↔ "X")
+          return nameLower.includes(cLower) || cLower.includes(nameLower);
         });
-        if (comissio) comissioId = comissio.id;
+        if (matchComissio) comissioId = matchComissio.id;
       }
-
-      // Try to find a matching Sessio (same date + type + commission)
-      let sessioId: string | undefined;
-      const sessioCandidates = await prisma.sessio.findMany({
-        where: {
-          data: {
-            gte: new Date(data.getTime()),
-            lt: new Date(data.getTime() + 86_400_000), // same day
-          },
-          tipusSessio,
-          ...(comissioId ? { comissioId } : {}),
-        },
-        take: 1,
-      });
-      if (sessioCandidates.length > 0) sessioId = sessioCandidates[0].id;
 
       // Build page reference text
       const pageRef =
@@ -168,7 +152,6 @@ export async function POST(req: NextRequest) {
             ? `${item.pdfUrl}${pageRef ? ` (${pageRef})` : ""}`
             : pageRef,
           tags,
-          sessioId: sessioId ?? null,
           comissioId: comissioId ?? null,
           temesPrincipals: [],
         },

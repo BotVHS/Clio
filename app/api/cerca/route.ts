@@ -19,15 +19,13 @@ export async function GET(req: NextRequest) {
     return zodErrorResponse(parsed.error);
   }
 
-  const { q, comissio, tipusIntervencio, tipusSessio, votacio, tonalitat, valoracio, sort, limit, offset } =
+  const { q, comissio, tipusIntervencio, tipusSessio, valoracio, sort, limit, offset } =
     parsed.data;
 
   const filter: string[] = [];
   if (comissio) filter.push(`comissio = "${comissio}"`);
   if (tipusIntervencio) filter.push(`tipusIntervencio = "${tipusIntervencio}"`);
   if (tipusSessio) filter.push(`tipusSessio = "${tipusSessio}"`);
-  if (votacio) filter.push(`votacio = "${votacio}"`);
-  if (tonalitat) filter.push(`tonalitat = "${tonalitat}"`);
   if (valoracio) filter.push(`valoracio = ${valoracio}`);
 
   try {

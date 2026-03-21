@@ -42,3 +42,18 @@ scripts/test-apex-final.mjs
 
 # user uploads (generated at runtime)
 /public/uploads/
+meilisearch.exe
+meili_data/
+
+# PDF cache (generat en runtime)
+/storage/
+
+# Fitxers d'entorn producció
+.env.production
+.env.nas
+
+# Claude Code
+.claude/
+
+# Meilisearch data local
+data.ms/

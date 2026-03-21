@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { useSession } from "next-auth/react";
-import { useUsers, useUpdateUser, useDeleteUser, useComissions, useCreateComissio, type UserRecord } from "@/lib/hooks";
+import { useUsers, useUpdateUser, useDeleteUser, useComissions, useCreateComissio, useParlamentPersons, useCreateParlamentPerson, useDeleteParlamentPerson, type UserRecord } from "@/lib/hooks";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
-import { ShieldCheck, ShieldOff, Trash2, UserCircle, Plus, KeyRound, Ban, CheckCircle, ChevronDown, ChevronUp, FileUp, BookOpen } from "lucide-react";
+import { ShieldCheck, ShieldOff, Trash2, UserCircle, Plus, KeyRound, Ban, CheckCircle, ChevronDown, ChevronUp, FileUp, BookOpen, RefreshCw, Users, Layers, ScanText, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 
@@ -65,167 +65,174 @@ export default function AdminPage() {
     }
   }
 
+  const [activeTab, setActiveTab] = useState<"usuaris" | "sistema">("usuaris");
+
+  const tabs = [
+    { id: "usuaris" as const, label: "Usuaris", icon: Users },
+    { id: "sistema" as const, label: "Sistema", icon: Layers },
+  ];
+
   return (
     <div className="max-w-2xl space-y-24">
+      {/* Header */}
       <div>
-        <div className="flex items-center justify-between mb-8">
-          <h1 className="text-page-title">Administració</h1>
-          <div className="flex items-center gap-8">
-            <Link
-              href="/admin/parlament"
-              className="flex items-center gap-2 text-sm font-medium text-gray-600 hover:text-gray-900 border border-gray-300 hover:border-gray-500 rounded-lg px-3 py-2 transition-colors"
-            >
-              <BookOpen size={15} />
-              Parlament
-            </Link>
-            <Link
-              href="/admin/import"
-              className="flex items-center gap-2 text-sm font-medium text-gray-600 hover:text-gray-900 border border-gray-300 hover:border-gray-500 rounded-lg px-3 py-2 transition-colors"
-            >
-              <FileUp size={15} />
-              Importar dades
-            </Link>
-          </div>
-        </div>
-        <p className="text-text-secondary text-[14px] mt-4">Gestió d&apos;usuaris del sistema</p>
+        <h1 className="text-page-title">Administració</h1>
+      </div>
+
+      {/* Tab nav */}
+      <div className="flex items-end gap-0 border-b border-border">
+        {tabs.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            onClick={() => setActiveTab(id)}
+            className={`flex items-center gap-6 px-16 py-10 text-[13px] font-medium transition-colors border-b-2 -mb-px ${
+              activeTab === id
+                ? "border-text-primary text-text-primary"
+                : "border-transparent text-text-tertiary hover:text-text-secondary"
+            }`}
+          >
+            <Icon size={14} />
+            {label}
+          </button>
+        ))}
       </div>
 
       {error && (
         <p className="text-[13px] text-red-500 p-12 bg-red-50 border border-red-100 rounded-card">{error}</p>
       )}
 
-      <section>
-        <p className="text-section-label uppercase text-text-tertiary mb-12">USUARIS</p>
+      {/* ── Usuaris tab ─────────────────────────────────────────────── */}
+      {activeTab === "usuaris" && (
+        <>
+          <section>
+            <p className="text-section-label uppercase text-text-tertiary mb-12">USUARIS</p>
 
-        {isLoading ? (
-          <div className="space-y-8">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="h-[64px] bg-surface border border-border rounded-card animate-pulse" />
-            ))}
-          </div>
-        ) : (
-          <div className="space-y-8">
-            {users?.map((user) => {
-              const isMe = user.id === session?.user?.id;
-              const isAdmin = user.role === "ADMIN";
-              const isExpanded = expandedId === user.id;
+            {isLoading ? (
+              <div className="space-y-8">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="h-[64px] bg-surface border border-border rounded-card animate-pulse" />
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-8">
+                {users?.map((user) => {
+                  const isMe = user.id === session?.user?.id;
+                  const isAdmin = user.role === "ADMIN";
+                  const isExpanded = expandedId === user.id;
 
-              return (
-                <Card key={user.id} className={!user.active ? "opacity-60" : ""}>
-                  <div className="flex items-center justify-between gap-12">
-                    <div className="flex items-center gap-12 min-w-0">
-                      <div className="w-[36px] h-[36px] rounded-full bg-background border border-border flex items-center justify-center shrink-0">
-                        <UserCircle size={20} className={user.active ? "text-text-tertiary" : "text-red-400"} />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-[14px] font-medium text-text-primary truncate">
-                          {user.name}
-                          {isMe && <span className="ml-8 text-[11px] text-text-tertiary font-normal">(tu)</span>}
-                          {!user.active && <span className="ml-8 text-[11px] text-red-500 font-normal">Bloquejat</span>}
-                        </p>
-                        <p className="text-[12px] text-text-tertiary truncate">{user.email}</p>
-                      </div>
-                    </div>
+                  return (
+                    <Card key={user.id} className={!user.active ? "opacity-60" : ""}>
+                      <div className="flex items-center justify-between gap-12">
+                        <div className="flex items-center gap-12 min-w-0">
+                          <div className="w-[36px] h-[36px] rounded-full bg-background border border-border flex items-center justify-center shrink-0">
+                            <UserCircle size={20} className={user.active ? "text-text-tertiary" : "text-red-400"} />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-[14px] font-medium text-text-primary truncate">
+                              {user.name}
+                              {isMe && <span className="ml-8 text-[11px] text-text-tertiary font-normal">(tu)</span>}
+                              {!user.active && <span className="ml-8 text-[11px] text-red-500 font-normal">Bloquejat</span>}
+                            </p>
+                            <p className="text-[12px] text-text-tertiary truncate">{user.email}</p>
+                          </div>
+                        </div>
 
-                    <div className="flex items-center gap-6 shrink-0">
-                      <span className={`text-[11px] font-semibold px-8 py-2 rounded-pill border ${
-                        isAdmin ? "border-text-primary text-text-primary" : "border-border text-text-tertiary"
-                      }`}>
-                        {isAdmin ? "Admin" : "Assessor"}
-                      </span>
-
-                      {/* Expand/edit */}
-                      <button
-                        onClick={() => setExpandedId(isExpanded ? null : user.id)}
-                        className="p-6 text-text-tertiary hover:text-text-primary transition-colors"
-                        title="Editar"
-                      >
-                        {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Expanded actions */}
-                  {isExpanded && (
-                    <div className="mt-12 pt-12 border-t border-border space-y-8">
-                      <div className="flex flex-wrap gap-8">
-                        {/* Toggle role */}
-                        {!isMe && (
+                        <div className="flex items-center gap-6 shrink-0">
+                          <span className={`text-[11px] font-semibold px-8 py-2 rounded-pill border ${
+                            isAdmin ? "border-text-primary text-text-primary" : "border-border text-text-tertiary"
+                          }`}>
+                            {isAdmin ? "Admin" : "Assessor"}
+                          </span>
                           <button
-                            onClick={() => toggleRole(user.id, user.role)}
-                            disabled={updateUser.isPending}
-                            className="flex items-center gap-6 text-[12px] px-10 py-6 rounded-small border border-border text-text-secondary hover:text-text-primary hover:border-text-tertiary transition-colors"
+                            onClick={() => setExpandedId(isExpanded ? null : user.id)}
+                            className="p-6 text-text-tertiary hover:text-text-primary transition-colors"
+                            title="Editar"
                           >
-                            {isAdmin ? <ShieldOff size={13} /> : <ShieldCheck size={13} />}
-                            {isAdmin ? "Treure admin" : "Fer admin"}
+                            {isExpanded ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                           </button>
-                        )}
-
-                        {/* Toggle active */}
-                        {!isMe && (
-                          <button
-                            onClick={() => toggleActive(user.id, user.active)}
-                            disabled={updateUser.isPending}
-                            className={`flex items-center gap-6 text-[12px] px-10 py-6 rounded-small border transition-colors ${
-                              user.active
-                                ? "border-border text-text-secondary hover:text-red-500 hover:border-red-300"
-                                : "border-green-300 text-green-600 hover:border-green-400"
-                            }`}
-                          >
-                            {user.active ? <Ban size={13} /> : <CheckCircle size={13} />}
-                            {user.active ? "Bloquejar" : "Activar"}
-                          </button>
-                        )}
-
-                        {/* Delete */}
-                        {!isMe && (
-                          confirmDelete === user.id ? (
-                            <div className="flex items-center gap-6">
-                              <button
-                                onClick={() => handleDelete(user.id)}
-                                disabled={deleteUser.isPending}
-                                className="text-[12px] text-red-500 font-medium hover:text-red-600 px-10 py-6 rounded-small border border-red-200"
-                              >
-                                Confirmar eliminació
-                              </button>
-                              <button
-                                onClick={() => setConfirmDelete(null)}
-                                className="text-[12px] text-text-tertiary px-10 py-6"
-                              >
-                                Cancel·lar
-                              </button>
-                            </div>
-                          ) : (
-                            <button
-                              onClick={() => setConfirmDelete(user.id)}
-                              className="flex items-center gap-6 text-[12px] px-10 py-6 rounded-small border border-border text-text-secondary hover:text-red-500 hover:border-red-300 transition-colors"
-                            >
-                              <Trash2 size={13} /> Eliminar
-                            </button>
-                          )
-                        )}
+                        </div>
                       </div>
 
-                      {/* Change password */}
-                      <ChangePasswordForm userId={user.id} onSuccess={() => toastSuccess("Contrasenya actualitzada")} onError={toastError} />
-                    </div>
-                  )}
-                </Card>
-              );
-            })}
-          </div>
-        )}
-      </section>
+                      {isExpanded && (
+                        <div className="mt-12 pt-12 border-t border-border space-y-8">
+                          <div className="flex flex-wrap gap-8">
+                            {!isMe && (
+                              <button
+                                onClick={() => toggleRole(user.id, user.role)}
+                                disabled={updateUser.isPending}
+                                className="flex items-center gap-6 text-[12px] px-10 py-6 rounded-small border border-border text-text-secondary hover:text-text-primary hover:border-text-tertiary transition-colors"
+                              >
+                                {isAdmin ? <ShieldOff size={13} /> : <ShieldCheck size={13} />}
+                                {isAdmin ? "Treure admin" : "Fer admin"}
+                              </button>
+                            )}
+                            {!isMe && (
+                              <button
+                                onClick={() => toggleActive(user.id, user.active)}
+                                disabled={updateUser.isPending}
+                                className={`flex items-center gap-6 text-[12px] px-10 py-6 rounded-small border transition-colors ${
+                                  user.active
+                                    ? "border-border text-text-secondary hover:text-red-500 hover:border-red-300"
+                                    : "border-green-300 text-green-600 hover:border-green-400"
+                                }`}
+                              >
+                                {user.active ? <Ban size={13} /> : <CheckCircle size={13} />}
+                                {user.active ? "Bloquejar" : "Activar"}
+                              </button>
+                            )}
+                            {!isMe && (
+                              confirmDelete === user.id ? (
+                                <div className="flex items-center gap-6">
+                                  <button
+                                    onClick={() => handleDelete(user.id)}
+                                    disabled={deleteUser.isPending}
+                                    className="text-[12px] text-red-500 font-medium hover:text-red-600 px-10 py-6 rounded-small border border-red-200"
+                                  >
+                                    Confirmar eliminació
+                                  </button>
+                                  <button
+                                    onClick={() => setConfirmDelete(null)}
+                                    className="text-[12px] text-text-tertiary px-10 py-6"
+                                  >
+                                    Cancel·lar
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  onClick={() => setConfirmDelete(user.id)}
+                                  className="flex items-center gap-6 text-[12px] px-10 py-6 rounded-small border border-border text-text-secondary hover:text-red-500 hover:border-red-300 transition-colors"
+                                >
+                                  <Trash2 size={13} /> Eliminar
+                                </button>
+                              )
+                            )}
+                          </div>
+                          <ChangePasswordForm userId={user.id} onSuccess={() => toastSuccess("Contrasenya actualitzada")} onError={toastError} />
+                        </div>
+                      )}
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
+          </section>
 
-      <section>
-        <p className="text-section-label uppercase text-text-tertiary mb-12">CREAR USUARI</p>
-        <NewUserForm onError={setError} onSuccess={() => toastSuccess("Usuari creat correctament")} />
-      </section>
+          <section>
+            <p className="text-section-label uppercase text-text-tertiary mb-12">CREAR USUARI</p>
+            <NewUserForm onError={setError} onSuccess={() => toastSuccess("Usuari creat correctament")} />
+          </section>
 
-      <section>
-        <p className="text-section-label uppercase text-text-tertiary mb-12">COMISSIONS</p>
-        <ComissionsPanel onError={setError} />
-      </section>
+          <section>
+            <p className="text-section-label uppercase text-text-tertiary mb-12">COMISSIONS</p>
+            <ComissionsPanel onError={setError} />
+          </section>
+        </>
+      )}
+
+      {/* ── Sistema tab ─────────────────────────────────────────────── */}
+      {activeTab === "sistema" && (
+        <SistemaPanel />
+      )}
     </div>
   );
 }
@@ -341,6 +348,420 @@ function NewUserForm({ onError, onSuccess }: { onError: (msg: string | null) => 
         <Button type="submit" size="sm" loading={loading}>Crear usuari</Button>
       </form>
     </Card>
+  );
+}
+
+// ─── Sistema Panel ────────────────────────────────────────────────────────────
+
+interface SyncResult {
+  personId: string;
+  fetched: number;
+  created: number;
+  updated: number;
+  skipped: number;
+  errors: number;
+  errorSamples?: Array<{ expedient: string; actuacio: string; message: string }>;
+}
+
+interface ReextractProgress {
+  type: "start" | "progress" | "done";
+  total: number;
+  updated: number;
+  skipped: number;
+  errors: number;
+}
+
+function SistemaPanel() {
+  const { success: toastSuccess, error: toastError } = useToast();
+
+  // Sync state
+  const [syncing, setSyncing] = useState(false);
+  const [lastResults, setLastResults] = useState<SyncResult[] | null>(null);
+
+  // Re-extract state
+  const [reextracting, setReextracting] = useState(false);
+  const [reextractProgress, setReextractProgress] = useState<ReextractProgress | null>(null);
+
+  // Reindex state
+  const [reindexing, setReindexing] = useState(false);
+  const [reindexResult, setReindexResult] = useState<{ indexed: number; errors: number; total: number } | null>(null);
+
+  async function handleSync() {
+    setSyncing(true);
+    setLastResults(null);
+    try {
+      const res = await fetch("/api/parlament/sync", {
+        method: "POST",
+        signal: AbortSignal.timeout(300_000),
+      });
+      const data = await res.json();
+      if (!res.ok && res.status !== 207) {
+        throw new Error(data.error || `Error ${res.status}`);
+      }
+      setLastResults(Array.isArray(data) ? data : []);
+      const total = (data as SyncResult[]).reduce(
+        (acc, r) => ({
+          created: acc.created + r.created,
+          updated: acc.updated + r.updated,
+          errors: acc.errors + r.errors,
+        }),
+        { created: 0, updated: 0, errors: 0 }
+      );
+      const parts = [];
+      if (total.created > 0) parts.push(`${total.created} noves`);
+      if (total.updated > 0) parts.push(`${total.updated} text extret`);
+      if (total.errors > 0) {
+        toastError(`${parts.join(", ")} · ${total.errors} errors`);
+      } else {
+        toastSuccess(`Sincronització completa: ${parts.join(", ") || "res de nou"}`);
+      }
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : "Error de sincronització");
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  async function handleReextract() {
+    setReextracting(true);
+    setReextractProgress(null);
+    try {
+      const res = await fetch("/api/parlament/reextract", { method: "POST" });
+      if (!res.ok || !res.body) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || `Error ${res.status}`);
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          try {
+            const msg: ReextractProgress = JSON.parse(line);
+            setReextractProgress(msg);
+            if (msg.type === "done") {
+              toastSuccess(
+                `Re-extracció completa: ${msg.updated} actualitzades, ${msg.skipped} sense text, ${msg.errors} errors`
+              );
+            }
+          } catch {}
+        }
+      }
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : "Error de re-extracció");
+    } finally {
+      setReextracting(false);
+    }
+  }
+
+  async function handleReindex() {
+    setReindexing(true);
+    setReindexResult(null);
+    try {
+      const res = await fetch("/api/meilisearch/reindex", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+      setReindexResult(data);
+      toastSuccess(`Reindexació completa: ${data.indexed} documents indexats`);
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : "Error reindexant");
+    } finally {
+      setReindexing(false);
+    }
+  }
+
+  const reextractPct =
+    reextractProgress && reextractProgress.total > 0
+      ? Math.round(
+          ((reextractProgress.updated + reextractProgress.skipped + reextractProgress.errors) /
+            reextractProgress.total) *
+            100
+        )
+      : 0;
+
+  return (
+    <div className="space-y-24">
+      {/* Persones parlament */}
+      <ParlamentPersonsSection />
+
+      {/* Parlament sync */}
+      <section>
+        <p className="text-section-label uppercase text-text-tertiary mb-4">PARLAMENT</p>
+        <p className="text-[13px] text-text-secondary mb-12">
+          Recupera totes les intervencions de parlament.cat, desa els PDFs i extreu el text.
+          S&apos;executa automàticament a les 00:01 i 12:01 cada dia.
+        </p>
+        <div className="flex items-center gap-12">
+          <Button
+            size="sm"
+            onClick={handleSync}
+            loading={syncing}
+            disabled={syncing || reextracting}
+          >
+            <RefreshCw size={13} />
+            {syncing ? "Sincronitzant..." : "Sincronitzar ara"}
+          </Button>
+          <Link
+            href="/admin/parlament"
+            className="text-[13px] text-text-tertiary hover:text-text-primary transition-colors flex items-center gap-6"
+          >
+            <BookOpen size={13} />
+            Veure intervencions
+          </Link>
+        </div>
+
+        {lastResults && (
+          <div className="mt-16 space-y-8">
+            {lastResults.map((r) => (
+              <div key={r.personId} className="space-y-4">
+                <div className="flex items-center gap-12 text-[12px] text-text-secondary">
+                  <span className="font-medium text-text-primary w-[140px] truncate">{r.personId}</span>
+                  <span className="text-text-tertiary">{r.fetched} consultades</span>
+                  {r.created > 0 && <span className="text-green-600">+{r.created} noves</span>}
+                  {r.updated > 0 && <span className="text-blue-600">+{r.updated} text</span>}
+                  {r.skipped > 0 && <span className="text-text-tertiary">{r.skipped} ja existents</span>}
+                  {r.errors > 0 && <span className="text-red-500">{r.errors} errors</span>}
+                </div>
+                {r.errorSamples && r.errorSamples.length > 0 && (
+                  <div className="ml-[152px] space-y-2">
+                    {r.errorSamples.map((e, i) => (
+                      <p key={i} className="text-[11px] text-red-400 font-mono">
+                        {e.expedient} / {e.actuacio}: {e.message}
+                      </p>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Re-extract */}
+      <section>
+        <p className="text-section-label uppercase text-text-tertiary mb-4">RE-EXTRACCIÓ DE TEXTOS</p>
+        <p className="text-[13px] text-text-secondary mb-12">
+          Torna a extreure el text dels PDFs desats en disc per a totes les intervencions,
+          aplicant el filtratge per intervinent. Útil per actualitzar registres antics.
+        </p>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={handleReextract}
+          loading={reextracting}
+          disabled={reextracting || syncing}
+        >
+          <ScanText size={13} />
+          {reextracting ? "Re-extraient..." : "Re-extreure textos"}
+        </Button>
+
+        {reextractProgress && (
+          <div className="mt-12 space-y-8">
+            {/* Progress bar */}
+            <div className="w-full h-[4px] bg-border rounded-full overflow-hidden">
+              <div
+                className="h-full bg-text-primary transition-all duration-200"
+                style={{ width: `${reextractPct}%` }}
+              />
+            </div>
+            <div className="flex items-center gap-16 text-[12px] text-text-secondary">
+              <span className="text-text-tertiary">
+                {reextractProgress.updated + reextractProgress.skipped + reextractProgress.errors}
+                {" / "}
+                {reextractProgress.total}
+              </span>
+              {reextractProgress.updated > 0 && (
+                <span className="text-green-600">{reextractProgress.updated} actualitzades</span>
+              )}
+              {reextractProgress.skipped > 0 && (
+                <span className="text-text-tertiary">{reextractProgress.skipped} sense text</span>
+              )}
+              {reextractProgress.errors > 0 && (
+                <span className="text-red-500">{reextractProgress.errors} errors</span>
+              )}
+              {reextractProgress.type === "done" && (
+                <span className="text-text-primary font-medium">Completat</span>
+              )}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Meilisearch reindex */}
+      <section>
+        <p className="text-section-label uppercase text-text-tertiary mb-4">MEILISEARCH</p>
+        <p className="text-[13px] text-text-secondary mb-12">
+          Reconstrueix l&apos;índex de cerca a partir de totes les intervencions de la base de dades.
+        </p>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={handleReindex}
+          loading={reindexing}
+          disabled={reindexing || syncing || reextracting}
+        >
+          <Search size={13} />
+          {reindexing ? "Reindexant..." : "Reindexar Meilisearch"}
+        </Button>
+        {reindexResult && (
+          <div className="mt-12 flex items-center gap-16 text-[12px] text-text-secondary">
+            <span className="text-green-600">{reindexResult.indexed} indexats</span>
+            <span className="text-text-tertiary">de {reindexResult.total}</span>
+            {reindexResult.errors > 0 && <span className="text-red-500">{reindexResult.errors} errors</span>}
+          </div>
+        )}
+      </section>
+
+      {/* Import */}
+      <section>
+        <p className="text-section-label uppercase text-text-tertiary mb-4">IMPORTACIÓ</p>
+        <p className="text-[13px] text-text-secondary mb-12">
+          Importa intervencions des d&apos;un fitxer CSV o Excel.
+        </p>
+        <Link
+          href="/admin/import"
+          className="inline-flex items-center gap-6 text-[13px] font-medium px-12 py-8 rounded-card border border-border text-text-secondary hover:text-text-primary hover:border-text-tertiary transition-colors"
+        >
+          <FileUp size={13} />
+          Anar a importació
+        </Link>
+      </section>
+    </div>
+  );
+}
+
+// ─── Parlament Persons Section ────────────────────────────────────────────────
+
+function ParlamentPersonsSection() {
+  const { data: persons, isLoading } = useParlamentPersons();
+  const createPerson = useCreateParlamentPerson();
+  const deletePerson = useDeleteParlamentPerson();
+  const { success: toastSuccess, error: toastError } = useToast();
+  const [showForm, setShowForm] = useState(false);
+  const [nom, setNom] = useState("");
+  const [codiPersona, setCodiPersona] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      await createPerson.mutateAsync({ nom: nom.trim(), codiPersona: codiPersona.trim() });
+      setNom("");
+      setCodiPersona("");
+      setShowForm(false);
+      toastSuccess("Persona afegida correctament");
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : "Error afegint persona");
+    }
+  }
+
+  async function handleDelete(id: string) {
+    try {
+      await deletePerson.mutateAsync(id);
+      setConfirmDelete(null);
+      toastSuccess("Persona eliminada");
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : "Error eliminant persona");
+    }
+  }
+
+  return (
+    <section>
+      <p className="text-section-label uppercase text-text-tertiary mb-4">PERSONES PARLAMENT</p>
+      <p className="text-[13px] text-text-secondary mb-12">
+        Persones seguides al Parlament de Catalunya per a la sincronització automàtica.
+      </p>
+
+      {isLoading ? (
+        <div className="h-[40px] bg-surface border border-border rounded-card animate-pulse" />
+      ) : (
+        <div className="space-y-6 mb-12">
+          {persons?.map((person) => (
+            <div key={person.id} className="flex items-center justify-between gap-12 px-12 py-8 bg-surface border border-border rounded-card">
+              <div className="min-w-0">
+                <p className="text-[13px] font-medium text-text-primary truncate">{person.nom}</p>
+                <p className="text-[11px] text-text-tertiary">ID: {person.codiPersona}</p>
+              </div>
+              <div>
+                {confirmDelete === person.id ? (
+                  <div className="flex items-center gap-6">
+                    <button
+                      onClick={() => handleDelete(person.id)}
+                      disabled={deletePerson.isPending}
+                      className="text-[12px] text-red-500 font-medium hover:text-red-600 px-8 py-4 rounded-small border border-red-200"
+                    >
+                      Confirmar
+                    </button>
+                    <button
+                      onClick={() => setConfirmDelete(null)}
+                      className="text-[12px] text-text-tertiary px-8 py-4"
+                    >
+                      Cancel·lar
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    onClick={() => setConfirmDelete(person.id)}
+                    className="flex items-center gap-4 text-[12px] px-8 py-4 rounded-small border border-border text-text-secondary hover:text-red-500 hover:border-red-300 transition-colors"
+                  >
+                    <Trash2 size={12} /> Eliminar
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {showForm ? (
+        <Card>
+          <form onSubmit={handleCreate} className="space-y-12">
+            <div className="grid grid-cols-2 gap-12">
+              <div>
+                <label className="text-section-label uppercase text-text-tertiary block mb-4">Nom</label>
+                <input
+                  type="text"
+                  value={nom}
+                  onChange={(e) => setNom(e.target.value)}
+                  required
+                  placeholder="Nom complet de la persona"
+                  className="w-full px-8 py-4 bg-background border border-border rounded-small text-[13px] outline-none focus:border-text-primary"
+                  autoFocus
+                />
+              </div>
+              <div>
+                <label className="text-section-label uppercase text-text-tertiary block mb-4">ID Parlament (codiPersona)</label>
+                <input
+                  type="text"
+                  value={codiPersona}
+                  onChange={(e) => setCodiPersona(e.target.value)}
+                  required
+                  placeholder="p.ex. 2510"
+                  className="w-full px-8 py-4 bg-background border border-border rounded-small text-[13px] outline-none focus:border-text-primary"
+                />
+              </div>
+            </div>
+            <div className="flex items-center gap-8">
+              <Button type="submit" size="sm" loading={createPerson.isPending}>Afegir persona</Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setShowForm(false)}>Cancel·lar</Button>
+            </div>
+          </form>
+        </Card>
+      ) : (
+        <button
+          onClick={() => setShowForm(true)}
+          className="flex items-center gap-6 text-[13px] text-text-secondary hover:text-text-primary transition-colors"
+        >
+          <Plus size={14} /> Nova persona
+        </button>
+      )}
+    </section>
   );
 }
 

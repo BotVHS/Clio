@@ -11,23 +11,16 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url);
   const q = (searchParams.get("q") || "").toLowerCase().trim();
-  const field = searchParams.get("field") === "grup" ? "grup" : "politic";
 
   if (!q) return NextResponse.json([]);
 
   const rows = await prisma.intervencio.findMany({
-    where: {
-      [field]: { contains: q, mode: "insensitive" },
-    },
-    select: { [field]: true },
-    distinct: [field as "politic" | "grup"],
+    where: { politic: { contains: q, mode: "insensitive" } },
+    select: { politic: true },
+    distinct: ["politic"],
     take: 8,
-    orderBy: { [field]: "asc" },
+    orderBy: { politic: "asc" },
   });
 
-  const values = rows
-    .map((r) => (field === "grup" ? r.grup : r.politic))
-    .filter(Boolean) as string[];
-
-  return NextResponse.json(values);
+  return NextResponse.json(rows.map((r) => r.politic).filter(Boolean));
 }

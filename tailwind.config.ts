@@ -8,12 +8,18 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        background: "#FAFAFA",
+        background: "#F5F7FA",
         surface: "#FFFFFF",
-        border: "#F0F0F0",
-        "text-primary": "#111111",
-        "text-secondary": "#888888",
-        "text-tertiary": "#AAAAAA",
+        border: "#E8EDF3",
+        "text-primary": "#0D1B2A",
+        "text-secondary": "#6B7A8D",
+        "text-tertiary": "#9AAABB",
+        brand: {
+          DEFAULT: "#0f4c81",
+          hover: "#0a3a63",
+          light: "#e8f0f9",
+          text: "#0f4c81",
+        },
       },
       fontFamily: {
         sans: ["var(--font-geist)", "system-ui", "sans-serif"],

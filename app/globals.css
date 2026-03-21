@@ -3,12 +3,15 @@
 @tailwind utilities;
 
 :root {
-  --background: #FAFAFA;
+  --background: #F5F7FA;
   --surface: #FFFFFF;
-  --border: #F0F0F0;
-  --text-primary: #111111;
-  --text-secondary: #888888;
-  --text-tertiary: #AAAAAA;
+  --border: #E8EDF3;
+  --text-primary: #0D1B2A;
+  --text-secondary: #6B7A8D;
+  --text-tertiary: #9AAABB;
+  --brand: #B0001A;
+  --brand-hover: #C8001E;
+  --brand-light: #FDEDEF;
 }
 
 body {
