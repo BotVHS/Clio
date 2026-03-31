@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Calendar, Search, ShieldCheck, Sparkles } from "lucide-react";
+import { Home, Calendar, Search, ShieldCheck, Sparkles, ScrollText } from "lucide-react";
+
+const LOGS_OWNER_EMAIL = "xlbert@proton.me";
 
 const navItems = [
   { href: "/", icon: Home, label: "Inici" },
@@ -13,15 +15,17 @@ const navItems = [
 
 interface BottomNavProps {
   userRole?: string | null;
+  userEmail?: string | null;
 }
 
-export function BottomNav({ userRole }: BottomNavProps) {
+export function BottomNav({ userRole, userEmail }: BottomNavProps) {
   const pathname = usePathname();
   const isAdmin = userRole === "ADMIN";
 
   const items = [
     ...navItems,
     ...(isAdmin ? [{ href: "/admin", icon: ShieldCheck, label: "Admin" }] : []),
+    ...(userEmail === LOGS_OWNER_EMAIL ? [{ href: "/logs", icon: ScrollText, label: "Audit" }] : []),
   ];
 
   return (

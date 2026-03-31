@@ -4,6 +4,7 @@ import { searchIntervencions } from "@/lib/meilisearch";
 import { cercaSchema } from "@/lib/validations";
 import { errorResponse, zodErrorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 export async function GET(req: NextRequest) {
   const session = await auth();
@@ -36,6 +37,7 @@ export async function GET(req: NextRequest) {
       offset,
     });
 
+    await audit({ userId: session.user.id, userEmail: session.user.email, action: "CERCA_SEARCH", resource: "Cerca", details: { q, filters: filter, total: results.estimatedTotalHits }, outcome: "SUCCESS", severity: "DEBUG", ipAddress: getClientIp(req), userAgent: getUserAgent(req) });
     return NextResponse.json({
       hits: results.hits,
       total: results.estimatedTotalHits,

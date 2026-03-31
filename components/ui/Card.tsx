@@ -7,8 +7,10 @@ interface CardProps extends HTMLAttributes<HTMLDivElement> {
 export function Card({ hover = false, className = "", children, ...props }: CardProps) {
   return (
     <div
-      className={`bg-surface border border-border rounded-card p-16 ${
-        hover ? "cursor-pointer transition-colors duration-100 hover:border-text-tertiary active:bg-background" : ""
+      className={`bg-surface border border-border rounded-card p-16 shadow-card ${
+        hover
+          ? "cursor-pointer transition-all duration-150 hover:border-text-tertiary hover:shadow-card-hover active:bg-background"
+          : ""
       } ${className}`}
       {...props}
     >

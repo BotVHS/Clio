@@ -3,13 +3,10 @@ import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { generateEmbedding } from "@/lib/embeddings";
 
 // ─── Prompts ──────────────────────────────────────────────────────────────────
-
-const EXPAND_PROMPT = (query: string) =>
-  `La consulta és: "${query}"
-Genera exactament 10 termes relacionats en català per buscar en transcripcions parlamentàries catalanes. Inclou sinònims, conceptes vinculats i terminologia parlamentària relacionada.
-Respon ÚNICAMENT amb un JSON array sense cap altre text: ["terme1","terme2",...]`;
 
 const INTERPRET_PROMPT = `Ets un assistent especialitzat en analitzar intervencions parlamentàries del Parlament de Catalunya. Respon sempre en català.
 
@@ -58,9 +55,7 @@ async function callOllama(systemPrompt: string, userMessage: string): Promise<st
   const host = process.env.OLLAMA_HOST || "http://localhost:11434";
   const model = process.env.OLLAMA_MODEL || "deepseek-v3.1:671b-cloud";
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  if (process.env.OLLAMA_API_KEY) {
-    headers["Authorization"] = `Bearer ${process.env.OLLAMA_API_KEY}`;
-  }
+  if (process.env.OLLAMA_API_KEY) headers["Authorization"] = `Bearer ${process.env.OLLAMA_API_KEY}`;
   const res = await fetch(`${host}/api/chat`, {
     method: "POST",
     headers,
@@ -83,24 +78,114 @@ async function callLLM(systemPrompt: string, userMessage: string, maxTokens = 20
   throw new Error("No AI provider configured. Set DEEPSEEK_API_KEY, ANTHROPIC_API_KEY, OLLAMA_API_KEY or OLLAMA_HOST.");
 }
 
-// ─── Query expansion ──────────────────────────────────────────────────────────
+// ─── Vector math ──────────────────────────────────────────────────────────────
 
-async function expandQuery(query: string): Promise<string[]> {
-  try {
-    const raw = await callLLM("Ets un expert en terminologia parlamentària catalana. Respon ÚNICAMENT amb JSON.", EXPAND_PROMPT(query), 256);
-    // Extract JSON array from response (model might add extra text)
-    const match = raw.match(/\[[\s\S]*?\]/);
-    if (!match) return [];
-    const parsed = JSON.parse(match[0]);
-    return Array.isArray(parsed) ? parsed.filter((s): s is string => typeof s === "string").slice(0, 12) : [];
-  } catch (e) {
-    const cause = e instanceof Error ? (e as any).cause : undefined;
-    logger.warn({ err: String(e), cause: String(cause ?? "") }, "Query expansion failed, proceeding without it");
-    return [];
+function cosineSimilarity(a: number[], b: number[]): number {
+  const len = Math.min(a.length, b.length);
+  if (len === 0) return 0;
+  let dot = 0, normA = 0, normB = 0;
+  for (let i = 0; i < len; i++) {
+    dot += a[i] * b[i];
+    normA += a[i] * a[i];
+    normB += b[i] * b[i];
   }
+  const denom = Math.sqrt(normA) * Math.sqrt(normB);
+  return denom === 0 ? 0 : dot / denom;
 }
 
-// ─── Meilisearch search ───────────────────────────────────────────────────────
+// ─── Search strategies ────────────────────────────────────────────────────────
+
+const RETRIEVAL_ATTRS = ["id", "politic", "resum", "textComplet", "tipusIntervencio", "tipusSessio", "comissio", "data", "tags"];
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function meilisearchSearch(query: string, limit: number): Promise<any[]> {
+  const { getIndex } = await import("@/lib/meilisearch");
+  const index = getIndex();
+  const result = await index.search(query, { limit, attributesToRetrieve: RETRIEVAL_ATTRS });
+  return result.hits;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function hybridSearch(query: string, queryEmbedding: number[] | null): Promise<{ hits: any[]; mode: string }> {
+  const CANDIDATE_LIMIT = 60;
+  const FINAL_LIMIT = 20;
+
+  // ── Path A: Meilisearch candidates + embedding re-ranking ─────────────────
+  let meilisearchHits: unknown[] = [];
+  let meilisearchOk = false;
+  try {
+    meilisearchHits = await meilisearchSearch(query, CANDIDATE_LIMIT);
+    meilisearchOk = true;
+  } catch (e) {
+    logger.warn({ err: String(e) }, "Meilisearch unavailable, falling back to semantic-only");
+  }
+
+  if (meilisearchOk && queryEmbedding) {
+    // Fetch embeddings for candidates in a single query
+    const ids = (meilisearchHits as Array<{ id: string }>).map((h) => h.id);
+    const embRows = await prisma.intervencio.findMany({
+      where: { id: { in: ids }, embeddingAt: { not: null } },
+      select: { id: true, embedding: true },
+    });
+    const embMap = new Map(
+      embRows.map((r) => [r.id, r.embedding as number[]])
+    );
+
+    const n = meilisearchHits.length;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const scored = (meilisearchHits as any[]).map((hit, i) => {
+      const emb = embMap.get(hit.id);
+      const rankScore = 1 - i / n; // 1.0 → 0.0
+      const semanticScore = emb ? cosineSimilarity(queryEmbedding, emb) : 0;
+      // Hits with embeddings: hybrid; without: rank only (weighted lower)
+      const score = emb
+        ? 0.35 * rankScore + 0.65 * semanticScore
+        : 0.35 * rankScore * 0.5; // penalise hits without embeddings
+      return { ...hit, _score: score, _semantic: semanticScore };
+    });
+
+    scored.sort((a, b) => b._score - a._score);
+    return { hits: scored.slice(0, FINAL_LIMIT), mode: "hybrid" };
+  }
+
+  // ── Path B: Pure semantic search (no Meilisearch) ─────────────────────────
+  if (queryEmbedding) {
+    const rows = await prisma.intervencio.findMany({
+      where: { embeddingAt: { not: null } },
+      select: {
+        id: true,
+        politic: true,
+        data: true,
+        tipusIntervencio: true,
+        tipusSessio: true,
+        resum: true,
+        textComplet: true,
+        embedding: true,
+        comissio: { select: { nom: true } },
+      },
+    });
+
+    const scored = rows
+      .map((row) => ({
+        ...row,
+        comissio: row.comissio?.nom ?? null,
+        _score: cosineSimilarity(queryEmbedding, row.embedding as number[]),
+      }))
+      .sort((a, b) => b._score - a._score)
+      .slice(0, FINAL_LIMIT);
+
+    return { hits: scored, mode: "semantic" };
+  }
+
+  // ── Path C: Meilisearch only (no embeddings) ──────────────────────────────
+  if (meilisearchOk) {
+    return { hits: (meilisearchHits as unknown[]).slice(0, FINAL_LIMIT) as never[], mode: "keyword" };
+  }
+
+  return { hits: [], mode: "none" };
+}
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function formatDate(timestamp: number): string {
   const d = new Date(timestamp * 1000);
@@ -108,39 +193,24 @@ function formatDate(timestamp: number): string {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function searchExpanded(query: string, keywords: string[]): Promise<any[]> {
-  const { getIndex } = await import("@/lib/meilisearch");
-  const index = getIndex();
-  const attrs = ["id", "politic", "resum", "textComplet", "tipusIntervencio", "tipusSessio", "comissio", "data", "tags"];
-
-  // Two passes: original query + expanded keywords
-  const [r1, r2] = await Promise.all([
-    index.search(query, { limit: 20, attributesToRetrieve: attrs }),
-    keywords.length > 0
-      ? index.search(keywords.join(" "), { limit: 15, attributesToRetrieve: attrs, matchingStrategy: "all" as never })
-      : Promise.resolve({ hits: [] }),
-  ]);
-
-  // Merge and deduplicate, preserving order (r1 first = more relevant)
-  const seen = new Set<string>();
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const merged: any[] = [];
-  for (const hit of [...r1.hits, ...r2.hits]) {
-    if (!seen.has(hit.id)) { seen.add(hit.id); merged.push(hit); }
-  }
-  return merged.slice(0, 25);
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function buildInterpretMessage(query: string, hits: any[]): string {
-  const hitsText = hits.map((h) => `---
+  const hitsText = hits
+    .map((h) => {
+      const dateStr = h.data
+        ? typeof h.data === "number"
+          ? formatDate(h.data)
+          : new Date(h.data).toLocaleDateString("ca-ES")
+        : "";
+      return `---
 ID: ${h.id}
 Polític: ${h.politic || ""}
-Data: ${h.data ? formatDate(h.data) : ""}
+Data: ${dateStr}
 Tipus: ${h.tipusIntervencio || ""}
-Comissió: ${h.comissio || "Ple"}
+Comissió: ${typeof h.comissio === "string" ? h.comissio : h.comissio?.nom || "Ple"}
 Resum: ${h.resum || ""}
-Text: ${h.textComplet ? String(h.textComplet).slice(0, 2000) : ""}`).join("\n");
+Text: ${h.textComplet ? String(h.textComplet).slice(0, 1800) : ""}`;
+    })
+    .join("\n");
 
   return `Pregunta: ${query}\n\nIntervencions trobades (${hits.length}):\n${hitsText}`;
 }
@@ -160,6 +230,8 @@ export async function POST(req: NextRequest) {
   }
   if (!query) return errorResponse("Consulta buida", "VALIDATION_ERROR", 400);
 
+  const ip = getClientIp(req);
+  const ua = getUserAgent(req);
   const encoder = new TextEncoder();
   const userId = session.user.id;
 
@@ -170,35 +242,58 @@ export async function POST(req: NextRequest) {
       }
 
       try {
-        // Step 1: Expand query
-        emit({ type: "step", step: "expanding", msg: "Analitzant consulta i generant termes relacionats..." });
-        const keywords = await expandQuery(query);
-        emit({ type: "step", step: "searching", msg: `Cercant amb ${keywords.length + 1} termes...`, keywords });
+        // Step 1: Generate query embedding + check embedding coverage (parallel)
+        emit({ type: "step", step: "embedding", msg: "Generant embedding semàntic de la consulta..." });
 
-        // Step 2: Search Meilisearch with expanded query
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        let hits: any[] = [];
-        try {
-          hits = await searchExpanded(query, keywords);
-        } catch (e) {
-          logger.warn({ err: String(e) }, "Meilisearch search failed");
-        }
-        emit({ type: "step", step: "interpreting", msg: `Interpretant ${hits.length} intervencions...` });
+        const [queryEmbedding, embeddingCount] = await Promise.all([
+          generateEmbedding(query).catch((e) => {
+            logger.warn({ err: String(e) }, "Query embedding failed, falling back to keyword search");
+            return null;
+          }),
+          prisma.intervencio.count({ where: { embeddingAt: { not: null } } }),
+        ]);
 
-        // Step 3: Interpret results
+        const hasEmbeddings = embeddingCount > 0;
+        const useEmbeddings = queryEmbedding !== null && hasEmbeddings;
+
+        emit({
+          type: "step",
+          step: "searching",
+          msg: useEmbeddings
+            ? `Cerca híbrida semàntica + full-text (${embeddingCount} intervencions indexades)...`
+            : "Cerca full-text (embeddings no disponibles)...",
+        });
+
+        // Step 2: Hybrid search (Meilisearch candidates + embedding re-ranking)
+        const { hits, mode } = await hybridSearch(query, queryEmbedding);
+
+        emit({
+          type: "step",
+          step: "interpreting",
+          msg: `Interpretant ${hits.length} intervencions (mode: ${mode})...`,
+        });
+
+        // Step 3: LLM interpretation
         let answer: string;
         try {
           answer = await callLLM(INTERPRET_PROMPT, buildInterpretMessage(query, hits));
         } catch (e) {
           const msg = String(e);
-          const cause = e instanceof Error ? (e as any).cause : undefined;
+          const cause = e instanceof Error ? (e as { cause?: unknown }).cause : undefined;
           logger.error({ err: msg, cause: String(cause ?? "") }, "LLM interpret failed");
           answer = `No s'ha pogut generar la resposta (${msg}). A continuació trobaràs les intervencions relacionades.`;
         }
 
-        const uiHits = hits.map((h) => ({
-          id: h.id, politic: h.politic, data: h.data,
-          resum: h.resum, tipusIntervencio: h.tipusIntervencio, comissio: h.comissio,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const uiHits = hits.map((h: any) => ({
+          id: h.id,
+          politic: h.politic,
+          data: h.data,
+          resum: h.resum,
+          tipusIntervencio: h.tipusIntervencio,
+          comissio: typeof h.comissio === "string" ? h.comissio : h.comissio?.nom ?? null,
+          score: h._score ?? null,
+          semanticScore: h._semantic ?? null,
         }));
 
         // Save to history
@@ -211,8 +306,31 @@ export async function POST(req: NextRequest) {
           logger.warn({ err: String(e) }, "Failed to save query");
         }
 
-        emit({ type: "done", hits: uiHits, answer, keywords });
+        await audit({
+          userId: session.user.id,
+          userEmail: session.user.email,
+          action: "CERCA_IA_SEARCH",
+          resource: "Cerca",
+          details: { query, hitsCount: uiHits.length, mode, embeddingCount, useEmbeddings },
+          outcome: "SUCCESS",
+          severity: "INFO",
+          ipAddress: ip,
+          userAgent: ua,
+        });
+
+        emit({ type: "done", hits: uiHits, answer, mode });
       } catch (e) {
+        await audit({
+          userId: session.user.id,
+          userEmail: session.user.email,
+          action: "CERCA_IA_SEARCH",
+          resource: "Cerca",
+          details: { query, error: String(e) },
+          outcome: "ERROR",
+          severity: "ERROR",
+          ipAddress: ip,
+          userAgent: ua,
+        });
         emit({ type: "error", msg: String(e) });
       } finally {
         controller.close();

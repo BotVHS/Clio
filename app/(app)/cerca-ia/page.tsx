@@ -11,12 +11,13 @@ interface HitItem {
   resum: string | null;
   tipusIntervencio: string | null;
   comissio: string | null;
+  score?: number | null;
 }
 
 interface SearchResult {
   hits: HitItem[];
   answer: string;
-  keywords: string[];
+  mode: "hybrid" | "semantic" | "keyword" | "none";
 }
 
 interface HistorialItem {
@@ -27,7 +28,7 @@ interface HistorialItem {
   createdAt: string;
 }
 
-type Step = "expanding" | "searching" | "interpreting" | null;
+type Step = "embedding" | "searching" | "interpreting" | null;
 
 function formatDate(timestamp: number): string {
   return new Date(timestamp * 1000).toLocaleDateString("ca-ES", {
@@ -106,14 +107,22 @@ function HitCard({ hit }: { hit: HitItem }) {
   );
 }
 
-const STEP_MSGS: Record<string, string> = {
-  expanding: "Generant sinònims i termes relacionats...",
-  searching: "Cercant intervencions amb query expandida...",
-  interpreting: "Interpretant resultats...",
+const MODE_LABELS: Record<string, string> = {
+  hybrid: "Híbrida (semàntica + full-text)",
+  semantic: "Semàntica (embeddings)",
+  keyword: "Full-text",
+  none: "Sense resultats",
 };
 
-function ProgressIndicator({ step, stepMsg, keywords }: { step: Step; stepMsg: string; keywords: string[] }) {
-  const steps: Step[] = ["expanding", "searching", "interpreting"];
+const MODE_COLORS: Record<string, string> = {
+  hybrid: "border-brand text-brand bg-brand-light",
+  semantic: "border-purple-300 text-purple-700 bg-purple-50",
+  keyword: "border-border text-text-secondary bg-background",
+  none: "border-border text-text-tertiary bg-background",
+};
+
+function ProgressIndicator({ step, stepMsg }: { step: Step; stepMsg: string }) {
+  const steps: Step[] = ["embedding", "searching", "interpreting"];
   return (
     <div className="bg-surface border border-border rounded-card p-20 space-y-16">
       <div className="flex items-center gap-10">
@@ -121,7 +130,6 @@ function ProgressIndicator({ step, stepMsg, keywords }: { step: Step; stepMsg: s
         <span className="text-[14px] text-text-primary font-medium">{stepMsg}</span>
       </div>
 
-      {/* Step pills */}
       <div className="flex items-center gap-8 flex-wrap">
         {steps.map((s, i) => {
           const idx = steps.indexOf(step!);
@@ -136,25 +144,11 @@ function ProgressIndicator({ step, stepMsg, keywords }: { step: Step; stepMsg: s
                 : "border-border text-text-tertiary"
               }`}
             >
-              {i + 1}. {s === "expanding" ? "Expansió" : s === "searching" ? "Cerca" : "Interpretació"}
+              {i + 1}. {s === "embedding" ? "Embedding" : s === "searching" ? "Cerca" : "Interpretació"}
             </span>
           );
         })}
       </div>
-
-      {/* Keywords preview */}
-      {keywords.length > 0 && (
-        <div className="space-y-6">
-          <p className="text-[11px] uppercase font-semibold text-text-tertiary tracking-wide">Termes de cerca</p>
-          <div className="flex flex-wrap gap-6">
-            {keywords.map((k) => (
-              <span key={k} className="px-8 py-2 rounded-pill text-[12px] bg-background border border-border text-text-secondary">
-                {k}
-              </span>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -238,12 +232,11 @@ export default function CercaIAPage() {
   const [isLoading, setIsLoading] = useState(false);
   const [step, setStep] = useState<Step>(null);
   const [stepMsg, setStepMsg] = useState("");
-  const [keywords, setKeywords] = useState<string[]>([]);
   const [result, setResult] = useState<SearchResult | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   function handleRestore(item: HistorialItem) {
-    setResult({ hits: item.hits, answer: item.answer, keywords: [] });
+    setResult({ hits: item.hits, answer: item.answer, mode: "keyword" });
     setQuery(item.query);
     setError(null);
     setStep(null);
@@ -258,9 +251,8 @@ export default function CercaIAPage() {
     setIsLoading(true);
     setResult(null);
     setError(null);
-    setStep("expanding");
-    setStepMsg(STEP_MSGS.expanding);
-    setKeywords([]);
+    setStep("embedding");
+    setStepMsg("Generant embedding semàntic de la consulta...");
 
     try {
       const res = await fetch("/api/cerca-ia", {
@@ -292,10 +284,9 @@ export default function CercaIAPage() {
             const msg = JSON.parse(line);
             if (msg.type === "step") {
               setStep(msg.step);
-              setStepMsg(msg.msg || STEP_MSGS[msg.step] || msg.step);
-              if (msg.keywords) setKeywords(msg.keywords);
+              setStepMsg(msg.msg || msg.step);
             } else if (msg.type === "done") {
-              setResult({ hits: msg.hits, answer: msg.answer, keywords: msg.keywords || [] });
+              setResult({ hits: msg.hits, answer: msg.answer, mode: msg.mode || "keyword" });
               setStep(null);
             } else if (msg.type === "error") {
               setError(msg.msg || "Error desconegut");
@@ -319,37 +310,40 @@ export default function CercaIAPage() {
   return (
     <div className="space-y-24">
       {/* Header */}
-      <div>
-        <h1 className="text-page-title flex items-center gap-10 mb-6">
-          <Sparkles size={22} className="text-brand" />
+      <div className="relative overflow-hidden rounded-card bg-brand px-20 py-18 shadow-card-md">
+        <div className="absolute -top-10 -right-10 w-[100px] h-[100px] rounded-full bg-white/5 pointer-events-none" />
+        <h1 className="text-[20px] font-bold text-white flex items-center gap-10 leading-none mb-6">
+          <Sparkles size={18} className="text-white/70" />
           Cerca amb IA
         </h1>
-        <p className="text-[14px] text-text-secondary">
-          La IA expandeix la consulta, cerca intervencions i interpreta els resultats
+        <p className="text-[12px] text-white/55 leading-relaxed">
+          Cerca semàntica per embeddings · full-text · interpretació IA
         </p>
       </div>
 
       {/* Search form */}
-      <form onSubmit={handleSearch} className="space-y-12">
-        <textarea
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder={`Exemples: "Discursos sobre les pensions", "Quan hem parlat de sanitat?"`}
-          rows={3}
-          className="w-full px-16 py-12 bg-surface border border-border rounded-card text-[15px] text-text-primary placeholder:text-text-tertiary outline-none focus:border-text-primary transition-colors resize-none"
-          disabled={isLoading}
-        />
-        <div className="flex items-center justify-between">
-          <p className="text-[12px] text-text-tertiary">Cmd+Enter per cercar</p>
-          <button
-            type="submit"
-            disabled={isLoading || !query.trim()}
-            className="flex items-center gap-8 px-20 py-10 bg-brand text-white text-[14px] font-medium rounded-card hover:bg-brand-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isLoading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
-            {isLoading ? "Processant..." : "Buscar"}
-          </button>
+      <form onSubmit={handleSearch} className="space-y-0">
+        <div className="relative">
+          <textarea
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={`Pregunta en llengua natural: "Quan hem parlat de sanitat?"`}
+            rows={2}
+            className="w-full px-16 py-12 bg-surface border border-border rounded-t-card text-[14px] text-text-primary placeholder:text-text-tertiary outline-none focus:border-brand shadow-card transition-all resize-none"
+            disabled={isLoading}
+          />
+          <div className="flex items-center justify-between px-16 py-10 bg-surface border border-t-0 border-border rounded-b-card shadow-card">
+            <p className="text-[11px] text-text-tertiary">⌘ + Enter per cercar</p>
+            <button
+              type="submit"
+              disabled={isLoading || !query.trim()}
+              className="flex items-center gap-6 px-16 py-7 bg-brand text-white text-[13px] font-medium rounded-small hover:bg-brand-hover transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {isLoading ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+              {isLoading ? "Processant..." : "Cercar"}
+            </button>
+          </div>
         </div>
       </form>
 
@@ -358,7 +352,7 @@ export default function CercaIAPage() {
 
       {/* Progress */}
       {isLoading && step && (
-        <ProgressIndicator step={step} stepMsg={stepMsg} keywords={keywords} />
+        <ProgressIndicator step={step} stepMsg={stepMsg} />
       )}
 
       {/* Error */}
@@ -371,18 +365,13 @@ export default function CercaIAPage() {
       {/* Results */}
       {result && !isLoading && (
         <div className="space-y-24">
-          {/* Keywords used */}
-          {result.keywords.length > 0 && (
-            <div className="space-y-8">
-              <p className="text-[11px] uppercase font-semibold text-text-tertiary tracking-wide">Termes de cerca utilitzats</p>
-              <div className="flex flex-wrap gap-6">
-                <span className="px-8 py-2 rounded-pill text-[12px] bg-brand text-white font-medium">{query}</span>
-                {result.keywords.map((k) => (
-                  <span key={k} className="px-8 py-2 rounded-pill text-[12px] bg-background border border-border text-text-secondary">{k}</span>
-                ))}
-              </div>
-            </div>
-          )}
+          {/* Mode badge */}
+          <div className="flex items-center gap-8">
+            <span className={`px-10 py-4 rounded-pill text-[11px] font-semibold border ${MODE_COLORS[result.mode] || MODE_COLORS.keyword}`}>
+              {MODE_LABELS[result.mode] || result.mode}
+            </span>
+            <span className="text-[12px] text-text-tertiary">{result.hits.length} intervencions trobades</span>
+          </div>
 
           {/* AI Answer */}
           <div className="bg-surface border border-border rounded-card p-20">
@@ -397,7 +386,7 @@ export default function CercaIAPage() {
           {result.hits.length > 0 && (
             <div className="space-y-12">
               <h2 className="text-[13px] font-semibold text-text-tertiary uppercase tracking-wide">
-                Fonts ({result.hits.length} intervencions)
+                Fonts
               </h2>
               <div className="space-y-8">
                 {result.hits.map((hit) => <HitCard key={hit.id} hit={hit} />)}

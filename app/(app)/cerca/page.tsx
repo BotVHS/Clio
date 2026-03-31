@@ -59,26 +59,30 @@ export default function CercaPage() {
     <div className="space-y-20">
       {/* Barra de cerca */}
       <div className="relative">
-        <Search size={18} className="absolute left-12 top-1/2 -translate-y-1/2 text-text-tertiary" />
+        <Search size={17} className="absolute left-16 top-1/2 -translate-y-1/2 text-text-tertiary pointer-events-none" />
         <input type="text" value={query} onChange={(e) => handleQueryChange(e.target.value)}
           placeholder="Cercar per polític, temes, text..."
-          className="w-full pl-40 pr-12 py-12 bg-surface border border-border rounded-card text-[16px] text-text-primary placeholder:text-text-tertiary outline-none focus:border-text-primary transition-colors"
+          className="w-full pl-44 pr-40 py-10 bg-surface border border-border rounded-card text-[14px] text-text-primary placeholder:text-text-tertiary outline-none focus:border-brand shadow-card focus:shadow-card-hover transition-all"
           autoFocus />
         {query && (
           <button onClick={() => { setQuery(""); setDebouncedQuery(""); }}
-            className="absolute right-12 top-1/2 -translate-y-1/2 text-text-tertiary hover:text-text-primary">
-            <X size={16} />
+            className="absolute right-14 top-1/2 -translate-y-1/2 w-[24px] h-[24px] flex items-center justify-center rounded-full bg-background text-text-tertiary hover:text-text-primary hover:bg-border transition-colors">
+            <X size={13} />
           </button>
         )}
       </div>
 
       {/* Filtres toggle */}
       <button onClick={() => setShowFilters(!showFilters)}
-        className="flex items-center gap-8 text-[13px] text-text-secondary hover:text-text-primary transition-colors">
-        <SlidersHorizontal size={14} />
+        className={`flex items-center gap-8 text-[13px] px-12 py-6 rounded-pill border shadow-card transition-all ${
+          showFilters || activeFilterCount > 0
+            ? "border-brand text-brand bg-brand-light"
+            : "border-border bg-surface text-text-secondary hover:border-text-tertiary hover:text-text-primary"
+        }`}>
+        <SlidersHorizontal size={13} />
         Filtres
         {activeFilterCount > 0 && (
-          <span className="bg-text-primary text-white text-[10px] font-bold w-[18px] h-[18px] rounded-full flex items-center justify-center">
+          <span className="bg-brand text-white text-[10px] font-bold w-[17px] h-[17px] rounded-full flex items-center justify-center ml-2">
             {activeFilterCount}
           </span>
         )}
@@ -151,11 +155,15 @@ export default function CercaPage() {
             </Link>
           ))
         ) : debouncedQuery && !isLoading ? (
-          <p className="text-center text-text-tertiary text-[14px] py-32">
-            Cap resultat per a &quot;{debouncedQuery}&quot;
-          </p>
+          <div className="text-center py-40 space-y-10">
+            <Search size={32} className="mx-auto text-text-tertiary opacity-30" />
+            <p className="text-text-tertiary text-[14px]">Cap resultat per a <span className="font-medium text-text-secondary">&quot;{debouncedQuery}&quot;</span></p>
+          </div>
         ) : !debouncedQuery ? (
-          <p className="text-center text-text-tertiary text-[14px] py-32">Escriu per cercar</p>
+          <div className="text-center py-40 space-y-10">
+            <Search size={32} className="mx-auto text-text-tertiary opacity-30" />
+            <p className="text-text-tertiary text-[14px]">Escriu per cercar intervencions</p>
+          </div>
         ) : null}
       </div>
     </div>

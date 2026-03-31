@@ -17,14 +17,8 @@ export default function LoginPage() {
     e.preventDefault();
     setError("");
     setLoading(true);
-
     try {
-      const result = await signIn("credentials", {
-        email,
-        password,
-        redirect: false,
-      });
-
+      const result = await signIn("credentials", { email, password, redirect: false });
       if (result?.error) {
         setError("Credencials incorrectes");
       } else {
@@ -39,50 +33,68 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center px-24">
-      <div className="w-full max-w-[320px]">
-        <div className="text-center mb-40">
-          <p className="text-[11px] font-bold tracking-[1.5px] uppercase text-brand mb-8">Aliança Catalana</p>
-          <h1 className="text-page-title">Clio</h1>
-          <p className="text-text-secondary text-[14px] mt-8">
-            Gestió d&apos;intervencions
+    <div className="min-h-screen flex">
+      {/* Left panel — branding */}
+      <div className="hidden lg:flex lg:w-[45%] bg-brand flex-col justify-between p-48 relative overflow-hidden">
+        {/* Decorative shapes */}
+        <div className="absolute -bottom-32 -left-32 w-[280px] h-[280px] rounded-full bg-white/5 pointer-events-none" />
+        <div className="absolute top-24 right-[-60px] w-[200px] h-[200px] rounded-full bg-white/5 pointer-events-none" />
+
+        {/* Top logo */}
+        <div>
+          <p className="text-[10px] font-bold tracking-[2.5px] uppercase text-white/50">Aliança Catalana</p>
+          <p className="text-[32px] font-bold tracking-tight text-white mt-6 leading-none">Clio</p>
+        </div>
+
+        {/* Center copy */}
+        <div className="space-y-16">
+          <h2 className="text-[28px] font-bold text-white leading-tight">
+            Gestió d&apos;intervencions<br />parlamentàries
+          </h2>
+          <p className="text-[15px] text-white/60 leading-relaxed max-w-[280px]">
+            Registra, cerca i analitza totes les intervencions del grup parlamentari en un sol lloc.
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-16">
-          <Input
-            label="Email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="email@exemple.cat"
-            required
-            autoComplete="email"
-          />
+        {/* Bottom year */}
+        <p className="text-[12px] text-white/30">© {new Date().getFullYear()} Aliança Catalana</p>
+      </div>
 
-          <Input
-            label="Contrasenya"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="••••••••"
-            required
-            autoComplete="current-password"
-          />
+      {/* Right panel — form */}
+      <div className="flex-1 flex items-center justify-center px-24 py-48 bg-background">
+        <div className="w-full max-w-[360px]">
+          {/* Mobile logo */}
+          <div className="lg:hidden text-center mb-40">
+            <p className="text-[10px] font-bold tracking-[2px] uppercase text-brand mb-6">Aliança Catalana</p>
+            <h1 className="text-[32px] font-bold tracking-tight text-text-primary">Clio</h1>
+          </div>
 
-          {error && (
-            <p className="text-[13px] text-red-500 text-center">{error}</p>
-          )}
+          <div className="mb-32">
+            <h1 className="text-[22px] font-bold text-text-primary leading-tight">Benvingut</h1>
+            <p className="text-[14px] text-text-secondary mt-4">Accedeix al teu compte</p>
+          </div>
 
-          <Button
-            type="submit"
-            loading={loading}
-            className="w-full"
-            size="lg"
-          >
-            Entrar
-          </Button>
-        </form>
+          <form onSubmit={handleSubmit} className="space-y-16">
+            <Input label="Email" type="email" value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="email@exemple.cat" required autoComplete="email" />
+
+            <Input label="Contrasenya" type="password" value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••" required autoComplete="current-password" />
+
+            {error && (
+              <div className="flex items-center gap-8 px-12 py-10 bg-red-50 border border-red-100 rounded-card">
+                <span className="w-6 h-6 rounded-full bg-red-400 shrink-0" />
+                <p className="text-[13px] text-red-600">{error}</p>
+              </div>
+            )}
+
+            <Button type="submit" loading={loading} className="w-full" size="lg">
+              Entrar
+            </Button>
+          </form>
+        </div>
       </div>
     </div>
   );

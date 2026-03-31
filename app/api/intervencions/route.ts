@@ -6,6 +6,7 @@ import { indexIntervencio } from "@/lib/meilisearch";
 import { errorResponse, zodErrorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
 import { intervencioListSelect } from "@/lib/db-selects";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 export async function GET(req: NextRequest) {
   const session = await auth();
@@ -58,6 +59,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ items, nextCursor });
   } catch (error) {
     logger.error({ error }, "Error fetching intervencions");
+    await audit({ userId: session.user.id, userEmail: session.user.email, action: "INTERVENCIO_LIST", resource: "Intervencio", outcome: "ERROR", severity: "ERROR", ipAddress: getClientIp(req), userAgent: getUserAgent(req) });
     return errorResponse("Error obtenint intervencions", "FETCH_ERROR", 500);
   }
 }
@@ -104,9 +106,11 @@ export async function POST(req: NextRequest) {
       logger.warn({ searchError }, "Failed to index in Meilisearch");
     }
 
+    await audit({ userId: session.user.id, userEmail: session.user.email, action: "INTERVENCIO_CREATE", resource: "Intervencio", resourceId: intervencio.id, details: { politic: intervencio.politic, data: intervencio.data, tipusIntervencio: intervencio.tipusIntervencio }, outcome: "SUCCESS", severity: "INFO", ipAddress: getClientIp(req), userAgent: getUserAgent(req) });
     return NextResponse.json(intervencio, { status: 201 });
   } catch (error) {
     logger.error({ error }, "Error creating intervencio");
+    await audit({ userId: session.user.id, userEmail: session.user.email, action: "INTERVENCIO_CREATE", resource: "Intervencio", outcome: "ERROR", severity: "ERROR", ipAddress: getClientIp(req), userAgent: getUserAgent(req) });
     return errorResponse("Error creant intervenció", "CREATE_ERROR", 500);
   }
 }

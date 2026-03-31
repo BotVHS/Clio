@@ -1,0 +1,135 @@
+/**
+ * Servei de generació d'embeddings de text.
+ *
+ * Proveïdors suportats (per ordre de prioritat):
+ *  1. Ollama  — OLLAMA_HOST + OLLAMA_EMBED_MODEL
+ *  2. OpenAI  — OPENAI_API_KEY + OPENAI_EMBED_MODEL (o compatible com DeepSeek)
+ *
+ * El text d'entrada es construeix concatenant els camps textuals de la intervenció.
+ */
+
+const OLLAMA_EMBED_MODEL =
+  process.env.OLLAMA_EMBED_MODEL || "nomic-embed-text";
+
+const OPENAI_EMBED_MODEL =
+  process.env.OPENAI_EMBED_MODEL || "text-embedding-3-small";
+
+// Màxim de caràcters per embedding (evita tokens excessius)
+const MAX_TEXT_CHARS = 4000;
+
+// ─── Proveïdors ───────────────────────────────────────────────────────────────
+
+async function embedOllama(text: string): Promise<number[]> {
+  const host = process.env.OLLAMA_HOST || "http://localhost:11434";
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (process.env.OLLAMA_API_KEY) {
+    headers["Authorization"] = `Bearer ${process.env.OLLAMA_API_KEY}`;
+  }
+
+  const res = await fetch(`${host}/api/embeddings`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ model: OLLAMA_EMBED_MODEL, prompt: text }),
+    signal: AbortSignal.timeout(30_000),
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Ollama embeddings error ${res.status}: ${body}`);
+  }
+
+  const data = await res.json();
+  if (!Array.isArray(data.embedding)) {
+    throw new Error("Ollama: resposta sense camp embedding");
+  }
+  return data.embedding as number[];
+}
+
+async function embedOpenAICompat(text: string): Promise<number[]> {
+  const baseUrl =
+    process.env.OPENAI_BASE_URL ||
+    process.env.DEEPSEEK_BASE_URL ||
+    "https://api.openai.com/v1";
+  const apiKey =
+    process.env.OPENAI_API_KEY || process.env.DEEPSEEK_API_KEY || "";
+
+  const res = await fetch(`${baseUrl}/embeddings`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({ model: OPENAI_EMBED_MODEL, input: text }),
+    signal: AbortSignal.timeout(30_000),
+  });
+
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`OpenAI embeddings error ${res.status}: ${body}`);
+  }
+
+  const data = await res.json();
+  const vector = data?.data?.[0]?.embedding;
+  if (!Array.isArray(vector)) {
+    throw new Error("OpenAI: resposta sense embedding");
+  }
+  return vector as number[];
+}
+
+// ─── API pública ──────────────────────────────────────────────────────────────
+
+export type EmbeddingProvider = "ollama" | "openai";
+
+/**
+ * Retorna quin proveïdor s'usarà i el nom del model.
+ */
+export function getEmbeddingProvider(): { provider: EmbeddingProvider; model: string } {
+  if (process.env.OLLAMA_HOST || process.env.OLLAMA_API_KEY) {
+    return { provider: "ollama", model: OLLAMA_EMBED_MODEL };
+  }
+  if (process.env.OPENAI_API_KEY || process.env.DEEPSEEK_API_KEY) {
+    return { provider: "openai", model: OPENAI_EMBED_MODEL };
+  }
+  // Fallback: intent Ollama local
+  return { provider: "ollama", model: OLLAMA_EMBED_MODEL };
+}
+
+/**
+ * Genera l'embedding d'un text.
+ */
+export async function generateEmbedding(text: string): Promise<number[]> {
+  const { provider } = getEmbeddingProvider();
+  if (provider === "openai") return embedOpenAICompat(text);
+  return embedOllama(text);
+}
+
+/**
+ * Construeix el text a embeddir a partir dels camps d'una intervenció.
+ */
+export function buildEmbeddingText(intervencio: {
+  politic: string;
+  tipusIntervencio: string;
+  tipusSessio?: string | null;
+  resum?: string | null;
+  textComplet?: string | null;
+  temesPrincipals?: string[];
+  tags?: string[];
+  comissio?: { nom: string } | null;
+}): string {
+  const parts: string[] = [];
+
+  if (intervencio.politic) parts.push(`Polític: ${intervencio.politic}`);
+  if (intervencio.comissio?.nom) parts.push(`Comissió: ${intervencio.comissio.nom}`);
+  if (intervencio.tipusSessio) parts.push(`Sessió: ${intervencio.tipusSessio}`);
+  parts.push(`Tipus: ${intervencio.tipusIntervencio}`);
+  if (intervencio.temesPrincipals?.length) {
+    parts.push(`Temes: ${intervencio.temesPrincipals.join(", ")}`);
+  }
+  if (intervencio.tags?.length) {
+    parts.push(`Etiquetes: ${intervencio.tags.join(", ")}`);
+  }
+  if (intervencio.resum) parts.push(`Resum: ${intervencio.resum}`);
+  if (intervencio.textComplet) parts.push(`Text: ${intervencio.textComplet}`);
+
+  return parts.join("\n").slice(0, MAX_TEXT_CHARS);
+}

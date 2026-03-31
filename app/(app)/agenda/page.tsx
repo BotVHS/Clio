@@ -80,28 +80,28 @@ export default function AgendaPage() {
 
       {/* Month navigation */}
       <div className="flex items-center justify-between">
-        <button onClick={prevMonth} className="p-8 text-text-secondary hover:text-text-primary">
-          <ChevronLeft size={20} />
+        <button onClick={prevMonth} className="w-[36px] h-[36px] flex items-center justify-center rounded-card border border-border bg-surface shadow-card text-text-secondary hover:text-text-primary hover:border-text-tertiary transition-all">
+          <ChevronLeft size={16} />
         </button>
-        <h2 className="text-[16px] font-semibold">
+        <h2 className="text-[16px] font-bold text-text-primary tracking-tight">
           {MONTHS_CA[month - 1]} {year}
         </h2>
-        <button onClick={nextMonth} className="p-8 text-text-secondary hover:text-text-primary">
-          <ChevronRight size={20} />
+        <button onClick={nextMonth} className="w-[36px] h-[36px] flex items-center justify-center rounded-card border border-border bg-surface shadow-card text-text-secondary hover:text-text-primary hover:border-text-tertiary transition-all">
+          <ChevronRight size={16} />
         </button>
       </div>
 
       {/* Calendar grid */}
-      <div className="bg-surface border border-border rounded-card p-12">
-        <div className="grid grid-cols-7 mb-8">
+      <div className="bg-surface border border-border rounded-card p-16 shadow-card">
+        <div className="grid grid-cols-7 mb-12">
           {DAYS_CA.map((d) => (
-            <div key={d} className="text-center text-[11px] font-semibold text-text-tertiary tracking-wide">
+            <div key={d} className="text-center text-[11px] font-bold text-text-tertiary tracking-widest uppercase">
               {d}
             </div>
           ))}
         </div>
 
-        <div className="grid grid-cols-7 gap-y-4">
+        <div className="grid grid-cols-7 gap-y-2">
           {Array.from({ length: firstDay }).map((_, i) => (
             <div key={`empty-${i}`} />
           ))}
@@ -110,8 +110,8 @@ export default function AgendaPage() {
             const day = i + 1;
             const dayIntervencions = intervenciosByDay.get(day) || [];
             const selected = selectedDay === day;
+            const today = isToday(day);
 
-            // Collect unique commission colors for dots
             const colors = Array.from(
               new Set(dayIntervencions.map((iv) => iv.comissio?.color ?? "#0f4c81"))
             ).slice(0, 3);
@@ -120,22 +120,22 @@ export default function AgendaPage() {
               <button
                 key={day}
                 onClick={() => setSelectedDay(selected ? null : day)}
-                className={`relative flex flex-col items-center py-4 rounded-small transition-colors ${
+                className={`relative flex flex-col items-center py-6 rounded-card transition-all ${
                   selected
-                    ? "bg-text-primary text-white"
-                    : isToday(day)
-                    ? "bg-background font-semibold"
-                    : "hover:bg-background"
+                    ? "bg-brand text-white shadow-card"
+                    : today
+                    ? "bg-brand-light text-brand font-bold"
+                    : "hover:bg-background text-text-primary"
                 }`}
               >
-                <span className="text-[13px]">{day}</span>
+                <span className="text-[13px] leading-none">{day}</span>
                 {dayIntervencions.length > 0 && (
-                  <div className="flex gap-[2px] mt-[2px]">
+                  <div className="flex gap-[3px] mt-[4px]">
                     {colors.map((color, idx) => (
                       <div
                         key={idx}
                         className="w-[5px] h-[5px] rounded-full"
-                        style={{ backgroundColor: selected ? "white" : color }}
+                        style={{ backgroundColor: selected ? "rgba(255,255,255,0.7)" : today ? "#0f4c81" : color }}
                       />
                     ))}
                   </div>

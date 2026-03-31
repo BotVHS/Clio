@@ -19,6 +19,59 @@ model User {
   cercaIAQueries CercaIAQuery[]
 }
 
+// ─── Audit Logging (ISO/IEC 27001:2022 A.8.15 / 27002:2022 §8.15) ───────────
+
+model AuditLog {
+  id          String         @id @default(cuid())
+  /// Timestamp UTC (ISO 8601) — mai modificable
+  timestamp   DateTime       @default(now())
+  /// Identificador de l'usuari que ha generat l'event (null = sistema o no autenticat)
+  /// Sense FK per garantir que els logs mai fallen per usuaris eliminats o sessions desfasades
+  userId      String?
+  /// Adreça de correu electrònic en el moment de l'event (desnormalitzada per preservar-la si l'usuari s'elimina)
+  userEmail   String?
+  /// Identificador de sessió JWT (sub del token) per correlacionar events
+  sessionId   String?
+  /// Codi d'acció normalitzat: RESOURCE_VERB (e.g. INTERVENCIO_CREATE)
+  action      String
+  /// Recurs afectat (nom del model en majúscules)
+  resource    String
+  /// Identificador del recurs afectat (si escau)
+  resourceId  String?
+  /// Detalls estructurats de l'event (diffs, paràmetres, etc.)
+  details     Json?
+  /// Adreça IP del client (IPv4 o IPv6)
+  ipAddress   String?
+  /// User-Agent del client
+  userAgent   String?
+  /// Resultat de l'operació
+  outcome     LogOutcome     @default(SUCCESS)
+  /// Nivell de severitat de l'event
+  severity    LogSeverity    @default(INFO)
+
+  @@index([timestamp(sort: Desc)])
+  @@index([userId])
+  @@index([action])
+  @@index([resource])
+  @@index([outcome])
+  @@index([severity])
+  @@index([userEmail])
+}
+
+enum LogOutcome {
+  SUCCESS
+  FAILURE
+  ERROR
+}
+
+enum LogSeverity {
+  DEBUG
+  INFO
+  WARN
+  ERROR
+  CRITICAL
+}
+
 model CercaIAQuery {
   id        String   @id @default(cuid())
   userId    String
@@ -67,6 +120,13 @@ model Intervencio {
   valoracio        Int?
   notesPrivades    String?
 
+  /// Vector d'embedding del text (JSON array de floats) per a cerca semàntica
+  embedding        Json?
+  /// Model d'embedding usat per generar el vector
+  embeddingModel   String?
+  /// Quan es va generar l'embedding
+  embeddingAt      DateTime?
+
   createdAt        DateTime         @default(now())
   updatedAt        DateTime         @updatedAt
 
@@ -89,6 +149,71 @@ enum TipusIntervencio {
   SESSIO_INFORMATIVA
   PROPOSTA_RESOLUCIO
   DEBAT_GENERAL
+}
+
+// ─── Alertes (sistema de notificació admin → usuaris) ────────────────────────
+
+model Alert {
+  id          String          @id @default(cuid())
+  title       String
+  message     String
+  color       AlertColor      @default(YELLOW)
+  type        AlertType       @default(BANNER)
+  target      AlertTarget     @default(ALL)
+  /// IDs d'usuaris destinataris quan target = SPECIFIC
+  targetUsers String[]
+  frequency   AlertFrequency  @default(ONCE)
+  /// Moment a partir del qual es mostra (null = immediatament)
+  showFrom    DateTime?
+  /// Moment fins quan es mostra (null = sense caducitat)
+  showUntil   DateTime?
+  active      Boolean         @default(true)
+  /// Email de l'admin que l'ha creat
+  createdBy   String
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  dismissals  AlertDismissal[]
+
+  @@index([active])
+  @@index([showFrom])
+  @@index([showUntil])
+  @@index([createdAt(sort: Desc)])
+}
+
+model AlertDismissal {
+  id       String   @id @default(cuid())
+  alertId  String
+  alert    Alert    @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  userId   String
+  seenAt   DateTime @default(now())
+
+  @@unique([alertId, userId])
+  @@index([userId])
+}
+
+enum AlertColor {
+  YELLOW
+  GREEN
+  RED
+  BLUE
+}
+
+enum AlertType {
+  BANNER
+  MODAL
+  TOAST
+}
+
+enum AlertTarget {
+  ALL
+  SPECIFIC
+}
+
+enum AlertFrequency {
+  ONCE
+  ALWAYS
+  SCHEDULED
 }
 
 model ParlamentPerson {

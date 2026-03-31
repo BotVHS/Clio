@@ -3,7 +3,7 @@ import { auth } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
-import { ExternalLink, Star } from "lucide-react";
+import { ExternalLink, Star, FileText, Pencil, Video } from "lucide-react";
 import Link from "next/link";
 import { BackButton } from "@/components/ui/BackButton";
 import { CollapsibleText } from "@/components/ui/CollapsibleText";
@@ -67,30 +67,48 @@ export default async function IntervencioDetailPage({
   const i = intervencio;
 
   return (
-    <div className="space-y-24">
+    <div className="space-y-24 max-w-2xl">
       <BackButton />
 
-      {/* Capçalera */}
-      <div className="flex items-center gap-8 flex-wrap">
-        {i.comissio && <Badge label={i.comissio.nom} color={i.comissio.color} />}
-        <Badge label={tipusLabels[i.tipusIntervencio] || i.tipusIntervencio} />
-        <span className="text-[12px] text-text-tertiary">{formatDate(i.data)}</span>
-      </div>
-
-      {/* Polític */}
-      <div>
-        <h1 className="text-[22px] font-bold leading-tight tracking-[-0.3px]">{i.politic}</h1>
-        {i.paginesPDF && <div className="mt-4"><PaginesPDFLink value={i.paginesPDF} /></div>}
-      </div>
-
-      {/* Valoració */}
-      {i.valoracio && (
-        <div className="flex items-center gap-4">
-          {Array.from({ length: 5 }).map((_, idx) => (
-            <Star key={idx} size={14}
-              className={idx < i.valoracio! ? "text-text-primary fill-text-primary" : "text-border"} />
-          ))}
+      {/* Hero capçalera */}
+      <div className="bg-surface border border-border rounded-card p-20 shadow-card"
+        style={i.comissio?.color ? { borderLeftWidth: 4, borderLeftColor: i.comissio.color } : {}}>
+        <div className="flex items-center gap-8 flex-wrap mb-12">
+          {i.comissio && <Badge label={i.comissio.nom} color={i.comissio.color} />}
+          <Badge label={tipusLabels[i.tipusIntervencio] || i.tipusIntervencio} />
+          <span className="text-[12px] text-text-tertiary ml-auto capitalize">{formatDate(i.data)}</span>
         </div>
+        <h1 className="text-[22px] font-bold leading-tight tracking-[-0.3px] text-text-primary">{i.politic}</h1>
+
+        <div className="flex items-center gap-16 mt-12 flex-wrap">
+          {/* Valoració */}
+          {i.valoracio && (
+            <div className="flex items-center gap-3">
+              {Array.from({ length: 5 }).map((_, idx) => (
+                <Star key={idx} size={13}
+                  className={idx < i.valoracio! ? "text-amber-400 fill-amber-400" : "text-border"} />
+              ))}
+            </div>
+          )}
+          {/* PDF */}
+          {i.paginesPDF && (
+            <div className="flex items-center gap-4">
+              <FileText size={12} className="text-text-tertiary" />
+              <PaginesPDFLink value={i.paginesPDF} />
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Resum */}
+      {i.resum && (
+        <section>
+          <div className="flex items-center gap-8 mb-10">
+            <span className="w-[3px] h-[14px] rounded-full bg-brand" />
+            <p className="text-section-label uppercase text-text-tertiary">RESUM</p>
+          </div>
+          <p className="text-[14px] leading-relaxed text-text-secondary">{i.resum}</p>
+        </section>
       )}
 
       {/* Text complet */}
@@ -98,55 +116,46 @@ export default async function IntervencioDetailPage({
         <CollapsibleText label="TEXT DEL DIARI DE SESSIONS" text={i.textComplet} />
       )}
 
-      {/* Resum */}
-      {i.resum && (
-        <section>
-          <p className="text-section-label uppercase text-text-tertiary mb-8">RESUM</p>
-          <p className="text-[14px] leading-relaxed">{i.resum}</p>
+      {/* Temes i Tags */}
+      {(i.temesPrincipals?.length > 0 || i.tags?.length > 0) && (
+        <section className="space-y-8">
+          {i.temesPrincipals?.length > 0 && (
+            <div className="flex gap-6 flex-wrap">
+              {i.temesPrincipals.map((t: string) => <Badge key={t} label={t} />)}
+            </div>
+          )}
+          {i.tags?.length > 0 && (
+            <div className="flex gap-6 flex-wrap">
+              {i.tags.map((tag: string) => <Badge key={tag} label={`#${tag}`} />)}
+            </div>
+          )}
         </section>
-      )}
-
-      {/* Temes principals */}
-      {i.temesPrincipals?.length > 0 && (
-        <div className="flex gap-8 flex-wrap">
-          {i.temesPrincipals.map((t: string) => (
-            <Badge key={t} label={t} />
-          ))}
-        </div>
-      )}
-
-      {/* Tags */}
-      {i.tags?.length > 0 && (
-        <div className="flex gap-8 flex-wrap">
-          {i.tags.map((tag: string) => (
-            <Badge key={tag} label={tag} />
-          ))}
-        </div>
       )}
 
       {/* Notes privades */}
       {i.notesPrivades && (
         <section>
-          <p className="text-section-label uppercase text-text-tertiary mb-8">NOTES PRIVADES</p>
-          <Card>
-            <p className="text-[13px] text-text-secondary italic">{i.notesPrivades}</p>
-          </Card>
+          <div className="flex items-center gap-8 mb-10">
+            <span className="w-[3px] h-[14px] rounded-full bg-amber-400" />
+            <p className="text-section-label uppercase text-text-tertiary">NOTES PRIVADES</p>
+          </div>
+          <div className="bg-amber-50 border border-amber-100 rounded-card p-16 shadow-card">
+            <p className="text-[13px] text-amber-900/70 italic leading-relaxed">{i.notesPrivades}</p>
+          </div>
         </section>
       )}
 
       {/* Accions */}
-      <div className="flex gap-8">
+      <div className="flex gap-8 pt-4 border-t border-border">
         {i.linkVideo && (
-          <a href={i.linkVideo} target="_blank" rel="noopener noreferrer">
-            <button className="inline-flex items-center gap-6 px-16 py-8 rounded-card border border-border text-[13px] font-medium text-text-secondary hover:text-text-primary hover:border-text-tertiary transition-colors">
-              <ExternalLink size={14} /> Veure vídeo
-            </button>
+          <a href={i.linkVideo} target="_blank" rel="noopener noreferrer"
+            className="inline-flex items-center gap-6 px-16 py-8 rounded-card border border-border bg-surface shadow-card text-[13px] font-medium text-text-secondary hover:text-brand hover:border-brand transition-all">
+            <Video size={14} /> Veure vídeo
           </a>
         )}
-        <Link href={`/nova?edit=${i.id}`}>
-          <button className="inline-flex items-center gap-6 px-16 py-8 rounded-card border border-border text-[13px] font-medium text-text-secondary hover:text-text-primary hover:border-text-tertiary transition-colors">
-            Editar
-          </button>
+        <Link href={`/nova?edit=${i.id}`}
+          className="inline-flex items-center gap-6 px-16 py-8 rounded-card border border-border bg-surface shadow-card text-[13px] font-medium text-text-secondary hover:text-brand hover:border-brand transition-all">
+          <Pencil size={14} /> Editar
         </Link>
       </div>
     </div>

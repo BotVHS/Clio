@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { parseCSV, detectFormat, ImportResult } from "@/lib/import-utils";
 import { indexIntervencio } from "@/lib/meilisearch";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 const TIPUS_INTERVENCIO_VALID = [
   "PREGUNTA_GOVERN",
@@ -166,5 +167,6 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  await audit({ userId: session.user.id, userEmail: session.user.email, action: "IMPORT_INTERVENCIONS", resource: "Intervencio", details: { filename: file.name, total: result.total, created: result.created, errors: result.errors.length }, outcome: result.created > 0 ? "SUCCESS" : "FAILURE", severity: result.errors.length > 0 ? "WARN" : "INFO", ipAddress: getClientIp(req), userAgent: getUserAgent(req) });
   return NextResponse.json(result, { status: result.created > 0 ? 201 : 400 });
 }

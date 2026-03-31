@@ -1,14 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { useUsers, useUpdateUser, useDeleteUser, useComissions, useCreateComissio, useParlamentPersons, useCreateParlamentPerson, useDeleteParlamentPerson, type UserRecord } from "@/lib/hooks";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
-import { ShieldCheck, ShieldOff, Trash2, UserCircle, Plus, KeyRound, Ban, CheckCircle, ChevronDown, ChevronUp, FileUp, BookOpen, RefreshCw, Users, Layers, ScanText, Search } from "lucide-react";
+import { ShieldCheck, ShieldOff, Trash2, UserCircle, Plus, KeyRound, Ban, CheckCircle, ChevronDown, ChevronUp, FileUp, BookOpen, RefreshCw, Users, Layers, ScanText, Search, BrainCircuit, Bell } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { AlertsPanel } from "@/components/ui/AlertsPanel";
 
 export default function AdminPage() {
   const { data: session } = useSession();
@@ -65,10 +66,11 @@ export default function AdminPage() {
     }
   }
 
-  const [activeTab, setActiveTab] = useState<"usuaris" | "sistema">("usuaris");
+  const [activeTab, setActiveTab] = useState<"usuaris" | "alertes" | "sistema">("usuaris");
 
   const tabs = [
     { id: "usuaris" as const, label: "Usuaris", icon: Users },
+    { id: "alertes" as const, label: "Alertes", icon: Bell },
     { id: "sistema" as const, label: "Sistema", icon: Layers },
   ];
 
@@ -229,6 +231,11 @@ export default function AdminPage() {
         </>
       )}
 
+      {/* ── Alertes tab ─────────────────────────────────────────────── */}
+      {activeTab === "alertes" && (
+        <AlertsPanel users={(users ?? []).map((u) => ({ id: u.id, name: u.name, email: u.email }))} />
+      )}
+
       {/* ── Sistema tab ─────────────────────────────────────────────── */}
       {activeTab === "sistema" && (
         <SistemaPanel />
@@ -386,6 +393,14 @@ function SistemaPanel() {
   const [reindexing, setReindexing] = useState(false);
   const [reindexResult, setReindexResult] = useState<{ indexed: number; errors: number; total: number } | null>(null);
 
+  // Embeddings state
+  const [embeddingStats, setEmbeddingStats] = useState<{ total: number; withEmbedding: number; pending: number; provider: string; model: string } | null>(null);
+  const [embeddingRunning, setEmbeddingRunning] = useState(false);
+  const [embeddingProgress, setEmbeddingProgress] = useState<{ done: number; errors: number; skipped: number; total: number; currentPolitic?: string; status?: string } | null>(null);
+  const [embeddingDone, setEmbeddingDone] = useState<{ done: number; skipped: number; errors: number; model: string } | null>(null);
+
+  useEffect(() => { loadEmbeddingStats(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function handleSync() {
     setSyncing(true);
     setLastResults(null);
@@ -473,6 +488,60 @@ function SistemaPanel() {
       toastError(err instanceof Error ? err.message : "Error reindexant");
     } finally {
       setReindexing(false);
+    }
+  }
+
+  async function loadEmbeddingStats() {
+    try {
+      const res = await fetch("/api/embeddings/generate");
+      if (res.ok) setEmbeddingStats(await res.json());
+    } catch {}
+  }
+
+  async function handleGenerateEmbeddings() {
+    setEmbeddingRunning(true);
+    setEmbeddingProgress(null);
+    setEmbeddingDone(null);
+    try {
+      const res = await fetch("/api/embeddings/generate", { method: "POST" });
+      if (!res.ok || !res.body) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || `Error ${res.status}`);
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          try {
+            const msg = JSON.parse(line);
+            if (msg.type === "progress") {
+              setEmbeddingProgress({ done: msg.done, errors: msg.errors, skipped: msg.skipped, total: msg.total, currentPolitic: msg.currentPolitic, status: msg.status });
+            } else if (msg.type === "done") {
+              setEmbeddingDone({ done: msg.done, skipped: msg.skipped, errors: msg.errors, model: msg.model });
+              setEmbeddingProgress(null);
+              await loadEmbeddingStats();
+              if (msg.errors > 0) {
+                toastError(`Embeddings: ${msg.done} generats, ${msg.errors} errors`);
+              } else {
+                toastSuccess(`Embeddings generats: ${msg.done} intervencions (model: ${msg.model})`);
+              }
+            } else if (msg.type === "error") {
+              throw new Error(msg.error);
+            }
+          } catch {}
+        }
+      }
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : "Error generant embeddings");
+    } finally {
+      setEmbeddingRunning(false);
     }
   }
 
@@ -614,6 +683,108 @@ function SistemaPanel() {
             <span className="text-green-600">{reindexResult.indexed} indexats</span>
             <span className="text-text-tertiary">de {reindexResult.total}</span>
             {reindexResult.errors > 0 && <span className="text-red-500">{reindexResult.errors} errors</span>}
+          </div>
+        )}
+      </section>
+
+      {/* Embeddings */}
+      <section>
+        <p className="text-section-label uppercase text-text-tertiary mb-4">EMBEDDINGS</p>
+        <p className="text-[13px] text-text-secondary mb-12">
+          Genera vectors d&apos;embedding per a totes les intervencions sense vectoritzar.
+          Els embeddings permeten la cerca semàntica i l&apos;enviament de context rellevant a la IA.
+        </p>
+
+        {/* Estadístiques */}
+        {embeddingStats && !embeddingRunning && !embeddingDone && (
+          <div className="flex items-center gap-16 mb-12 text-[12px] text-text-secondary">
+            <span className="text-text-tertiary">
+              <span className="font-medium text-text-primary">{embeddingStats.withEmbedding}</span>
+              {" / "}
+              {embeddingStats.total} vectoritzades
+            </span>
+            {embeddingStats.pending > 0 && (
+              <span className="text-amber-600 font-medium">{embeddingStats.pending} pendents</span>
+            )}
+            {embeddingStats.pending === 0 && (
+              <span className="text-green-600 font-medium">Tot al dia</span>
+            )}
+            <span className="text-text-tertiary font-mono text-[11px]">
+              {embeddingStats.provider} · {embeddingStats.model}
+            </span>
+          </div>
+        )}
+
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={handleGenerateEmbeddings}
+          loading={embeddingRunning}
+          disabled={embeddingRunning || syncing || reextracting || reindexing}
+        >
+          <BrainCircuit size={13} />
+          {embeddingRunning ? "Generant embeddings..." : "Generar embeddings"}
+        </Button>
+
+        {/* Progrés en temps real */}
+        {(embeddingRunning || embeddingProgress) && embeddingProgress && (
+          <div className="mt-12 space-y-8">
+            {/* Barra de progrés */}
+            <div className="w-full h-[6px] bg-border rounded-full overflow-hidden">
+              <div
+                className="h-full bg-brand transition-all duration-300"
+                style={{
+                  width: embeddingProgress.total > 0
+                    ? `${Math.round(((embeddingProgress.done + embeddingProgress.errors + embeddingProgress.skipped) / embeddingProgress.total) * 100)}%`
+                    : "0%",
+                }}
+              />
+            </div>
+
+            {/* Comptadors */}
+            <div className="flex flex-wrap items-center gap-16 text-[12px] text-text-secondary">
+              <span className="text-text-tertiary tabular-nums">
+                {embeddingProgress.done + embeddingProgress.errors + embeddingProgress.skipped}
+                {" / "}
+                {embeddingProgress.total}
+              </span>
+              {embeddingProgress.done > 0 && (
+                <span className="text-green-600">{embeddingProgress.done} generats</span>
+              )}
+              {embeddingProgress.skipped > 0 && (
+                <span className="text-text-tertiary">{embeddingProgress.skipped} sense text</span>
+              )}
+              {embeddingProgress.errors > 0 && (
+                <span className="text-red-500">{embeddingProgress.errors} errors</span>
+              )}
+            </div>
+
+            {/* Intervenció actual */}
+            {embeddingProgress.currentPolitic && (
+              <p className="text-[11px] text-text-tertiary truncate font-mono">
+                {embeddingProgress.status === "error" ? "✗" : embeddingProgress.status === "skipped" ? "—" : "→"}{" "}
+                {embeddingProgress.currentPolitic}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Resultat final */}
+        {embeddingDone && !embeddingRunning && (
+          <div className="mt-12 space-y-6">
+            <div className="w-full h-[6px] bg-border rounded-full overflow-hidden">
+              <div className="h-full bg-green-500 w-full" />
+            </div>
+            <div className="flex flex-wrap items-center gap-16 text-[12px] text-text-secondary">
+              <span className="text-green-600 font-medium">{embeddingDone.done} generats</span>
+              {embeddingDone.skipped > 0 && (
+                <span className="text-text-tertiary">{embeddingDone.skipped} sense text</span>
+              )}
+              {embeddingDone.errors > 0 && (
+                <span className="text-red-500">{embeddingDone.errors} errors</span>
+              )}
+              <span className="text-text-tertiary font-mono text-[11px]">{embeddingDone.model}</span>
+            </div>
           </div>
         )}
       </section>

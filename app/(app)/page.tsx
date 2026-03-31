@@ -49,14 +49,22 @@ export default function DashboardPage() {
     <div className="lg:grid lg:grid-cols-[1fr_260px] lg:gap-40 lg:items-start lg:max-w-4xl">
       {/* Main column */}
       <div className="space-y-32">
-        <div>
-          <h1 className="text-page-title">Hola, {firstName}</h1>
-          <p className="text-text-secondary text-[14px] mt-4 capitalize">{today}</p>
+        {/* Hero greeting */}
+        <div className="relative overflow-hidden rounded-card bg-brand px-24 py-20 shadow-card-md">
+          {/* Decorative circles */}
+          <div className="absolute -top-12 -right-12 w-[120px] h-[120px] rounded-full bg-white/5 pointer-events-none" />
+          <div className="absolute -bottom-16 right-24 w-[80px] h-[80px] rounded-full bg-white/5 pointer-events-none" />
+          <p className="text-[11px] font-bold tracking-[2px] uppercase text-white/50 mb-6">Aliança Catalana · Clio</p>
+          <h1 className="text-[26px] font-bold tracking-tight text-white leading-none">Hola, {firstName}</h1>
+          <p className="text-[13px] text-white/60 mt-8 capitalize">{today}</p>
         </div>
 
         {/* Últimes intervencions */}
         <section>
-          <p className="text-section-label uppercase text-text-tertiary mb-12">ÚLTIMES INTERVENCIONS</p>
+          <div className="flex items-center gap-8 mb-12">
+            <span className="w-[3px] h-[14px] rounded-full bg-brand" />
+            <p className="text-section-label uppercase text-text-tertiary">ÚLTIMES INTERVENCIONS</p>
+          </div>
           <div className="space-y-8">
             {isLoading ? (
               <><CardSkeleton /><CardSkeleton /><CardSkeleton /></>
@@ -65,18 +73,18 @@ export default function DashboardPage() {
                 {allIntervencions.map((item) => (
                   <Link key={item.id} href={`/intervencio/${item.id}`}>
                     <Card hover className="mb-8">
-                      <div className="flex items-center gap-8 mb-4">
+                      <div className="flex items-center gap-6 mb-6 flex-wrap">
                         {item.comissio && <Badge label={item.comissio.nom} color={item.comissio.color} size="sm" />}
-                        <span className="text-[12px] text-text-tertiary">{formatShortDate(String(item.data))}</span>
                         {item.tipusIntervencio && (
-                          <span className="text-[11px] text-text-tertiary">
+                          <span className="text-[10px] font-semibold px-8 py-[3px] rounded-pill border border-border text-text-tertiary bg-background">
                             {tipusLabels[item.tipusIntervencio] || ""}
                           </span>
                         )}
+                        <span className="text-[12px] text-text-tertiary ml-auto">{formatShortDate(String(item.data))}</span>
                       </div>
-                      <p className="text-[14px] font-medium leading-snug">{item.politic}</p>
+                      <p className="text-[14px] font-semibold leading-snug text-text-primary">{item.politic}</p>
                       {item.resum && (
-                        <p className="text-[13px] text-text-secondary mt-6 leading-relaxed line-clamp-3">{item.resum}</p>
+                        <p className="text-[13px] text-text-secondary mt-6 leading-relaxed line-clamp-2">{item.resum}</p>
                       )}
                       {item.temesPrincipals?.length > 0 && (
                         <div className="flex gap-4 mt-8 flex-wrap">

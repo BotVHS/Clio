@@ -5,6 +5,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
 import { z } from "zod";
 import { hash } from "bcryptjs";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 const updateSchema = z.object({
   role: z.enum(["ADMIN", "ASSESSOR"]).optional(),
@@ -43,15 +44,17 @@ export async function PUT(
       select: { id: true, name: true, email: true, role: true, active: true, createdAt: true },
     });
 
+    await audit({ userId: session.user.id, userEmail: session.user.email, action: "USER_UPDATE", resource: "User", resourceId: params.id, details: { fields: Object.keys(rest), passwordChanged: !!password }, outcome: "SUCCESS", severity: "WARN", ipAddress: getClientIp(req), userAgent: getUserAgent(req) });
     return NextResponse.json(user);
   } catch (error) {
     logger.error({ error }, "Error updating user");
+    await audit({ userId: session.user.id, userEmail: session.user.email, action: "USER_UPDATE", resource: "User", resourceId: params.id, outcome: "ERROR", severity: "ERROR", ipAddress: getClientIp(req), userAgent: getUserAgent(req) });
     return errorResponse("Error actualitzant usuari", "UPDATE_ERROR", 500);
   }
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: { id: string } }
 ) {
   const session = await auth();
@@ -60,10 +63,13 @@ export async function DELETE(
   if (params.id === session.user.id) return errorResponse("No pots eliminar el teu propi compte", "FORBIDDEN", 403);
 
   try {
+    const target = await prisma.user.findUnique({ where: { id: params.id }, select: { email: true } });
     await prisma.user.delete({ where: { id: params.id } });
+    await audit({ userId: session.user.id, userEmail: session.user.email, action: "USER_DELETE", resource: "User", resourceId: params.id, details: { targetEmail: target?.email }, outcome: "SUCCESS", severity: "CRITICAL", ipAddress: getClientIp(req), userAgent: getUserAgent(req) });
     return NextResponse.json({ success: true });
   } catch (error) {
     logger.error({ error }, "Error deleting user");
+    await audit({ userId: session.user.id, userEmail: session.user.email, action: "USER_DELETE", resource: "User", resourceId: params.id, outcome: "ERROR", severity: "ERROR", ipAddress: getClientIp(req), userAgent: getUserAgent(req) });
     return errorResponse("Error eliminant usuari", "DELETE_ERROR", 500);
   }
 }
