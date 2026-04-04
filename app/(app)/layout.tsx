@@ -7,6 +7,9 @@ import { ToastProvider } from "@/components/ui/Toast";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { AlertRenderer } from "@/components/ui/AlertRenderer";
 import { DesktopHeader } from "@/components/ui/DesktopHeader";
+import { InterventionPreviewPanel } from "@/components/ui/InterventionPreviewPanel";
+import { MainContentWrapper } from "@/components/ui/MainContentWrapper";
+import { InterventionPreviewProvider } from "@/contexts/InterventionPreviewContext";
 
 export default async function AppLayout({
   children,
@@ -20,18 +23,19 @@ export default async function AppLayout({
 
   return (
     <ToastProvider>
-      <div className="min-h-screen">
-        <SideNav userName={session.user.name} userRole={session.user.role} userEmail={session.user.email} />
-        <TopBar userName={session.user.name} />
-        <DesktopHeader userName={session.user.name} userRole={session.user.role} />
-        <div className="pt-[48px] pb-[72px] lg:pt-[52px] lg:pb-0 lg:pl-[220px]">
-          <main className="px-16 py-20 lg:px-32 lg:py-28">
+      <InterventionPreviewProvider>
+        <div className="min-h-screen">
+          <SideNav userName={session.user.name} userRole={session.user.role} userEmail={session.user.email} />
+          <TopBar userName={session.user.name} />
+          <DesktopHeader userName={session.user.name} userRole={session.user.role} />
+          <MainContentWrapper>
             <ErrorBoundary>{children}</ErrorBoundary>
-          </main>
+          </MainContentWrapper>
+          <BottomNav userRole={session.user.role} userEmail={session.user.email} />
+          <InterventionPreviewPanel />
+          <AlertRenderer />
         </div>
-        <BottomNav userRole={session.user.role} userEmail={session.user.email} />
-        <AlertRenderer />
-      </div>
+      </InterventionPreviewProvider>
     </ToastProvider>
   );
 }

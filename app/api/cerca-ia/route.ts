@@ -8,6 +8,20 @@ import { generateEmbedding } from "@/lib/embeddings";
 
 // ─── Prompts ──────────────────────────────────────────────────────────────────
 
+/** Fast query analysis — returns JSON only, 400 tokens max. */
+const UNDERSTAND_PROMPT = `Ets un analitzador de consultes per a una base de dades d'intervencions parlamentàries del Parlament de Catalunya. Respon ÚNICAMENT amb un objecte JSON vàlid, sense cap text addicional.
+
+Analitza la consulta i retorna:
+- "searchQuery": paraules clau optimitzades per a cerca full-text en català (màxim 12 paraules, no frases, no signes de puntuació)
+- "semanticQuery": descripció semàntica de la consulta per a cerca vectorial (1-2 frases en català, amplia amb sinònims i conceptes relacionats)
+- "politics": array de cognoms o noms de polítics mencionats explícitament (buit si cap)
+- "topics": array de temes principals (màxim 6 paraules clau temàtiques)
+- "intent": resum d'una frase de l'objectiu de la cerca
+
+Exemple:
+Consulta: "Quan ha parlat l'Orriols de sanitat?"
+{"searchQuery":"Orriols salut sanitat sistema sanitari hospital medicaments atenció primària","semanticQuery":"Intervencions de Sílvia Orriols sobre política sanitària, sistema de salut públic, hospitals, medicaments i atenció primària al Parlament de Catalunya","politics":["Orriols"],"topics":["sanitat","salut","hospital"],"intent":"Trobar intervencions d'Orriols sobre sanitat"}`;
+
 const INTERPRET_PROMPT = `Ets un assistent especialitzat en analitzar intervencions parlamentàries del Parlament de Catalunya. Respon sempre en català.
 
 Analitza els fragments d'intervencions proporcionats i:
@@ -44,7 +58,7 @@ async function callOpenAICompat(systemPrompt: string, userMessage: string, maxTo
       max_tokens: maxTokens,
       messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userMessage }],
     }),
-    signal: AbortSignal.timeout(180_000),
+    signal: AbortSignal.timeout(60_000),
   });
   if (!res.ok) throw new Error(`DeepSeek ${res.status}`);
   const data = await res.json();
@@ -64,7 +78,7 @@ async function callOllama(systemPrompt: string, userMessage: string): Promise<st
       messages: [{ role: "system", content: systemPrompt }, { role: "user", content: userMessage }],
       stream: false,
     }),
-    signal: AbortSignal.timeout(180_000),
+    signal: AbortSignal.timeout(60_000),
   });
   if (!res.ok) throw new Error(`Ollama ${res.status}`);
   const data = await res.json();
@@ -76,6 +90,43 @@ async function callLLM(systemPrompt: string, userMessage: string, maxTokens = 20
   if (process.env.DEEPSEEK_API_KEY) return callOpenAICompat(systemPrompt, userMessage, maxTokens);
   if (process.env.OLLAMA_API_KEY || process.env.OLLAMA_HOST) return callOllama(systemPrompt, userMessage);
   throw new Error("No AI provider configured. Set DEEPSEEK_API_KEY, ANTHROPIC_API_KEY, OLLAMA_API_KEY or OLLAMA_HOST.");
+}
+
+// ─── Query understanding ──────────────────────────────────────────────────────
+
+interface QueryUnderstanding {
+  searchQuery: string;    // Optimized keywords for Meilisearch
+  semanticQuery: string;  // Expanded semantic description for embedding
+  politics: string[];     // Politicians detected
+  topics: string[];       // Topics detected
+  intent: string;         // One-sentence intent summary
+}
+
+async function understandQuery(query: string): Promise<QueryUnderstanding> {
+  const fallback: QueryUnderstanding = {
+    searchQuery: query,
+    semanticQuery: query,
+    politics: [],
+    topics: [],
+    intent: query,
+  };
+
+  try {
+    const raw = await callLLM(UNDERSTAND_PROMPT, query, 400);
+    const jsonMatch = raw.match(/\{[\s\S]+\}/);
+    if (!jsonMatch) return fallback;
+    const parsed = JSON.parse(jsonMatch[0]);
+    return {
+      searchQuery:   typeof parsed.searchQuery   === "string" ? parsed.searchQuery.trim()   : query,
+      semanticQuery: typeof parsed.semanticQuery === "string" ? parsed.semanticQuery.trim() : query,
+      politics: Array.isArray(parsed.politics) ? parsed.politics.filter((p: unknown) => typeof p === "string") : [],
+      topics:   Array.isArray(parsed.topics)   ? parsed.topics.filter((t: unknown) => typeof t === "string").slice(0, 6) : [],
+      intent:   typeof parsed.intent === "string" ? parsed.intent.trim() : query,
+    };
+  } catch (e) {
+    logger.warn({ err: String(e) }, "Query understanding failed, using original query");
+    return fallback;
+  }
 }
 
 // ─── Vector math ──────────────────────────────────────────────────────────────
@@ -95,6 +146,11 @@ function cosineSimilarity(a: number[], b: number[]): number {
 
 // ─── Search strategies ────────────────────────────────────────────────────────
 
+type ForceMode = "auto" | "semantic" | "keyword";
+
+const CANDIDATE_LIMIT = 100;
+const FINAL_LIMIT     = 50;
+
 const RETRIEVAL_ATTRS = ["id", "politic", "resum", "textComplet", "tipusIntervencio", "tipusSessio", "comissio", "data", "tags"];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -106,65 +162,32 @@ async function meilisearchSearch(query: string, limit: number): Promise<any[]> {
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-async function hybridSearch(query: string, queryEmbedding: number[] | null): Promise<{ hits: any[]; mode: string }> {
-  const CANDIDATE_LIMIT = 60;
-  const FINAL_LIMIT = 20;
+async function hybridSearch(
+  searchQuery: string,
+  queryEmbedding: number[] | null,
+  forceMode: ForceMode = "auto"
+): Promise<{ hits: any[]; mode: string }> {
 
-  // ── Path A: Meilisearch candidates + embedding re-ranking ─────────────────
-  let meilisearchHits: unknown[] = [];
-  let meilisearchOk = false;
-  try {
-    meilisearchHits = await meilisearchSearch(query, CANDIDATE_LIMIT);
-    meilisearchOk = true;
-  } catch (e) {
-    logger.warn({ err: String(e) }, "Meilisearch unavailable, falling back to semantic-only");
+  // ── Forced keyword-only ───────────────────────────────────────────────────
+  if (forceMode === "keyword") {
+    try {
+      const hits = await meilisearchSearch(searchQuery, FINAL_LIMIT);
+      return { hits, mode: "keyword" };
+    } catch {
+      return { hits: [], mode: "none" };
+    }
   }
 
-  if (meilisearchOk && queryEmbedding) {
-    // Fetch embeddings for candidates in a single query
-    const ids = (meilisearchHits as Array<{ id: string }>).map((h) => h.id);
-    const embRows = await prisma.intervencio.findMany({
-      where: { id: { in: ids }, embeddingAt: { not: null } },
-      select: { id: true, embedding: true },
-    });
-    const embMap = new Map(
-      embRows.map((r) => [r.id, r.embedding as number[]])
-    );
-
-    const n = meilisearchHits.length;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const scored = (meilisearchHits as any[]).map((hit, i) => {
-      const emb = embMap.get(hit.id);
-      const rankScore = 1 - i / n; // 1.0 → 0.0
-      const semanticScore = emb ? cosineSimilarity(queryEmbedding, emb) : 0;
-      // Hits with embeddings: hybrid; without: rank only (weighted lower)
-      const score = emb
-        ? 0.35 * rankScore + 0.65 * semanticScore
-        : 0.35 * rankScore * 0.5; // penalise hits without embeddings
-      return { ...hit, _score: score, _semantic: semanticScore };
-    });
-
-    scored.sort((a, b) => b._score - a._score);
-    return { hits: scored.slice(0, FINAL_LIMIT), mode: "hybrid" };
-  }
-
-  // ── Path B: Pure semantic search (no Meilisearch) ─────────────────────────
-  if (queryEmbedding) {
+  // ── Forced semantic-only ──────────────────────────────────────────────────
+  if (forceMode === "semantic" && queryEmbedding) {
     const rows = await prisma.intervencio.findMany({
       where: { embeddingAt: { not: null } },
       select: {
-        id: true,
-        politic: true,
-        data: true,
-        tipusIntervencio: true,
-        tipusSessio: true,
-        resum: true,
-        textComplet: true,
-        embedding: true,
+        id: true, politic: true, data: true, tipusIntervencio: true,
+        tipusSessio: true, resum: true, textComplet: true, embedding: true,
         comissio: { select: { nom: true } },
       },
     });
-
     const scored = rows
       .map((row) => ({
         ...row,
@@ -173,11 +196,65 @@ async function hybridSearch(query: string, queryEmbedding: number[] | null): Pro
       }))
       .sort((a, b) => b._score - a._score)
       .slice(0, FINAL_LIMIT);
-
     return { hits: scored, mode: "semantic" };
   }
 
-  // ── Path C: Meilisearch only (no embeddings) ──────────────────────────────
+  // ── Path A: Meilisearch candidates + embedding re-ranking ─────────────────
+  let meilisearchHits: unknown[] = [];
+  let meilisearchOk = false;
+  try {
+    meilisearchHits = await meilisearchSearch(searchQuery, CANDIDATE_LIMIT);
+    meilisearchOk = true;
+  } catch (e) {
+    logger.warn({ err: String(e) }, "Meilisearch unavailable, falling back to semantic-only");
+  }
+
+  if (meilisearchOk && queryEmbedding) {
+    const ids = (meilisearchHits as Array<{ id: string }>).map((h) => h.id);
+    const embRows = await prisma.intervencio.findMany({
+      where: { id: { in: ids }, embeddingAt: { not: null } },
+      select: { id: true, embedding: true },
+    });
+    const embMap = new Map(embRows.map((r) => [r.id, r.embedding as number[]]));
+
+    const n = meilisearchHits.length;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const scored = (meilisearchHits as any[]).map((hit, i) => {
+      const emb = embMap.get(hit.id);
+      const rankScore = 1 - i / n;
+      const semanticScore = emb ? cosineSimilarity(queryEmbedding, emb) : 0;
+      const score = emb
+        ? 0.35 * rankScore + 0.65 * semanticScore
+        : 0.35 * rankScore * 0.5;
+      return { ...hit, _score: score, _semantic: semanticScore };
+    });
+
+    scored.sort((a, b) => b._score - a._score);
+    return { hits: scored.slice(0, FINAL_LIMIT), mode: "hybrid" };
+  }
+
+  // ── Path B: Pure semantic (no Meilisearch) ────────────────────────────────
+  if (queryEmbedding) {
+    const rows = await prisma.intervencio.findMany({
+      where: { embeddingAt: { not: null } },
+      select: {
+        id: true, politic: true, data: true, tipusIntervencio: true,
+        tipusSessio: true, resum: true, textComplet: true, embedding: true,
+        comissio: { select: { nom: true } },
+      },
+    });
+    const scored = rows
+      .map((row) => ({
+        ...row,
+        comissio: row.comissio?.nom ?? null,
+        _score: cosineSimilarity(queryEmbedding, row.embedding as number[]),
+      }))
+      .sort((a, b) => b._score - a._score)
+      .slice(0, FINAL_LIMIT);
+    return { hits: scored, mode: "semantic" };
+  }
+
+  // ── Path C: Meilisearch only ──────────────────────────────────────────────
   if (meilisearchOk) {
     return { hits: (meilisearchHits as unknown[]).slice(0, FINAL_LIMIT) as never[], mode: "keyword" };
   }
@@ -187,20 +264,25 @@ async function hybridSearch(query: string, queryEmbedding: number[] | null): Pro
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
+/** Joins words split across line-break hyphens (PDF extraction artifact). */
+function dehyphenate(text: string): string {
+  return text.replace(/(\w)-\s*[\r\n]+\s*(\w)/g, "$1$2");
+}
+
 function formatDate(timestamp: number): string {
   const d = new Date(timestamp * 1000);
   return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")}/${d.getUTCFullYear()}`;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function buildInterpretMessage(query: string, hits: any[]): string {
+function buildInterpretMessage(query: string, understanding: QueryUnderstanding, hits: any[]): string {
   const hitsText = hits
     .map((h) => {
       const dateStr = h.data
-        ? typeof h.data === "number"
-          ? formatDate(h.data)
-          : new Date(h.data).toLocaleDateString("ca-ES")
+        ? typeof h.data === "number" ? formatDate(h.data) : new Date(h.data).toLocaleDateString("ca-ES")
         : "";
+      // De-hyphenate to reconstruct words split by PDF line-break hyphens (e.g. "le-\nhendakari" → "lehendakari")
+      const cleanText = h.textComplet ? dehyphenate(String(h.textComplet)).slice(0, 3000) : "";
       return `---
 ID: ${h.id}
 Polític: ${h.politic || ""}
@@ -208,11 +290,56 @@ Data: ${dateStr}
 Tipus: ${h.tipusIntervencio || ""}
 Comissió: ${typeof h.comissio === "string" ? h.comissio : h.comissio?.nom || "Ple"}
 Resum: ${h.resum || ""}
-Text: ${h.textComplet ? String(h.textComplet).slice(0, 1800) : ""}`;
+Text: ${cleanText}`;
     })
     .join("\n");
 
-  return `Pregunta: ${query}\n\nIntervencions trobades (${hits.length}):\n${hitsText}`;
+  const context = understanding.intent !== query
+    ? `Pregunta original: ${query}\nIntenció detectada: ${understanding.intent}`
+    : `Pregunta: ${query}`;
+
+  return `${context}\n\nIntervencions trobades (${hits.length}):\n${hitsText}`;
+}
+
+/**
+ * Prisma fallback: searches textComplet using the last 6 chars of each significant
+ * query word (length >= 7). This catches hyphenated PDF tokens — e.g. the query
+ * word "lendakari" produces suffix "dakari" which matches the stored "le-\nhendakari"
+ * (since "hendakari" contains "dakari"). Returns hits not already in `existingIds`.
+ */
+async function prismaFallbackCandidates(
+  words: string[],
+  existingIds: Set<string>,
+  limit: number,
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+): Promise<any[]> {
+  const suffixes = words
+    .filter((w) => w.length >= 7)
+    .map((w) => w.slice(-6));
+  if (suffixes.length === 0) return [];
+
+  const rows = await prisma.intervencio.findMany({
+    where: {
+      id: { notIn: [...existingIds] },
+      OR: suffixes.map((s) => ({
+        textComplet: { contains: s, mode: "insensitive" as const },
+      })),
+    },
+    select: {
+      id: true, politic: true, data: true, tipusIntervencio: true,
+      tipusSessio: true, resum: true, textComplet: true,
+      comissio: { select: { nom: true } },
+    },
+    orderBy: { data: "desc" },
+    take: limit,
+  });
+
+  return rows.map((r) => ({
+    ...r,
+    comissio: r.comissio?.nom ?? null,
+    data: Math.floor(r.data.getTime() / 1000),
+    _score: 0,
+  }));
 }
 
 // ─── Route ────────────────────────────────────────────────────────────────────
@@ -222,9 +349,13 @@ export async function POST(req: NextRequest) {
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
 
   let query: string;
+  let forceMode: ForceMode = "auto";
   try {
     const body = await req.json();
     query = typeof body?.query === "string" ? body.query.trim() : "";
+    if (["auto", "semantic", "keyword"].includes(body?.forceMode)) {
+      forceMode = body.forceMode as ForceMode;
+    }
   } catch {
     return errorResponse("Cos invàlid", "BAD_REQUEST", 400);
   }
@@ -242,30 +373,57 @@ export async function POST(req: NextRequest) {
       }
 
       try {
-        // Step 1: Generate query embedding + check embedding coverage (parallel)
-        emit({ type: "step", step: "embedding", msg: "Generant embedding semàntic de la consulta..." });
+        // ── Step 1: Understand the query ─────────────────────────────────────
+        emit({ type: "step", step: "understanding", msg: "Entenent la consulta..." });
+
+        const understanding = await understandQuery(query);
+
+        emit({
+          type: "understood",
+          intent:      understanding.intent,
+          topics:      understanding.topics,
+          politics:    understanding.politics,
+          searchQuery: understanding.searchQuery,
+        });
+
+        // ── Step 2: Embedding (parallel with coverage count) ──────────────────
+        emit({
+          type: "step",
+          step: "embedding",
+          msg: `Generant embedding semàntic${understanding.topics.length > 0 ? ` (${understanding.topics.slice(0, 3).join(", ")})` : ""}...`,
+        });
 
         const [queryEmbedding, embeddingCount] = await Promise.all([
-          generateEmbedding(query).catch((e) => {
-            logger.warn({ err: String(e) }, "Query embedding failed, falling back to keyword search");
-            return null;
-          }),
+          forceMode === "keyword"
+            ? Promise.resolve(null)
+            : generateEmbedding(understanding.semanticQuery).catch((e) => {
+                logger.warn({ err: String(e) }, "Query embedding failed, falling back to keyword search");
+                return null;
+              }),
           prisma.intervencio.count({ where: { embeddingAt: { not: null } } }),
         ]);
 
-        const hasEmbeddings = embeddingCount > 0;
-        const useEmbeddings = queryEmbedding !== null && hasEmbeddings;
+        const useEmbeddings = queryEmbedding !== null && embeddingCount > 0;
 
         emit({
           type: "step",
           step: "searching",
           msg: useEmbeddings
-            ? `Cerca híbrida semàntica + full-text (${embeddingCount} intervencions indexades)...`
+            ? `Cerca híbrida semàntica + full-text (${embeddingCount} indexades)...`
             : "Cerca full-text (embeddings no disponibles)...",
         });
 
-        // Step 2: Hybrid search (Meilisearch candidates + embedding re-ranking)
-        const { hits, mode } = await hybridSearch(query, queryEmbedding);
+        // ── Step 3: Hybrid search using enriched queries ──────────────────────
+        const { hits, mode } = await hybridSearch(understanding.searchQuery, queryEmbedding, forceMode);
+
+        // Prisma fallback: catches terms missed by Meilisearch due to PDF line-break
+        // hyphenation (e.g. "lendakari" → stored as "le-\nhendakari" → not tokenized).
+        if (forceMode !== "keyword") {
+          const rawWords = query.split(/\s+/);
+          const existingIds = new Set(hits.map((h: { id: string }) => h.id));
+          const extras = await prismaFallbackCandidates(rawWords, existingIds, 10).catch(() => []);
+          hits.push(...extras);
+        }
 
         emit({
           type: "step",
@@ -273,14 +431,13 @@ export async function POST(req: NextRequest) {
           msg: `Interpretant ${hits.length} intervencions (mode: ${mode})...`,
         });
 
-        // Step 3: LLM interpretation
+        // ── Step 4: LLM interpretation ────────────────────────────────────────
         let answer: string;
         try {
-          answer = await callLLM(INTERPRET_PROMPT, buildInterpretMessage(query, hits));
+          answer = await callLLM(INTERPRET_PROMPT, buildInterpretMessage(query, understanding, hits));
         } catch (e) {
           const msg = String(e);
-          const cause = e instanceof Error ? (e as { cause?: unknown }).cause : undefined;
-          logger.error({ err: msg, cause: String(cause ?? "") }, "LLM interpret failed");
+          logger.error({ err: msg }, "LLM interpret failed");
           answer = `No s'ha pogut generar la resposta (${msg}). A continuació trobaràs les intervencions relacionades.`;
         }
 
@@ -311,14 +468,14 @@ export async function POST(req: NextRequest) {
           userEmail: session.user.email,
           action: "CERCA_IA_SEARCH",
           resource: "Cerca",
-          details: { query, hitsCount: uiHits.length, mode, embeddingCount, useEmbeddings },
+          details: { query, hitsCount: uiHits.length, mode, embeddingCount, useEmbeddings, understanding },
           outcome: "SUCCESS",
           severity: "INFO",
           ipAddress: ip,
           userAgent: ua,
         });
 
-        emit({ type: "done", hits: uiHits, answer, mode });
+        emit({ type: "done", hits: uiHits, answer, mode, understanding });
       } catch (e) {
         await audit({
           userId: session.user.id,

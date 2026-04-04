@@ -77,3 +77,12 @@ body {
 .animate-slide-up {
   animation: slide-up 0.2s ease-out both;
 }
+
+/* Preview panel slide-in from right */
+@keyframes slide-in-right {
+  from { transform: translateX(100%); opacity: 0.6; }
+  to   { transform: translateX(0);    opacity: 1; }
+}
+.animate-slide-in-right {
+  animation: slide-in-right 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}

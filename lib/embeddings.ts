@@ -17,6 +17,11 @@ const OPENAI_EMBED_MODEL =
 // Màxim de caràcters per embedding (evita tokens excessius)
 const MAX_TEXT_CHARS = 4000;
 
+/** Removes PDF line-break hyphens so words like "le-\nhendakari" → "lehendakari". */
+function dehyphenate(text: string): string {
+  return text.replace(/(\w)-\s*[\r\n]+\s*(\w)/g, "$1$2");
+}
+
 // ─── Proveïdors ───────────────────────────────────────────────────────────────
 
 async function embedOllama(text: string): Promise<number[]> {
@@ -26,23 +31,29 @@ async function embedOllama(text: string): Promise<number[]> {
     headers["Authorization"] = `Bearer ${process.env.OLLAMA_API_KEY}`;
   }
 
-  const res = await fetch(`${host}/api/embeddings`, {
+  // Ollama ≥0.4 uses /api/embed with `input` field and returns `embeddings[][]`
+  const res = await fetch(`${host}/api/embed`, {
     method: "POST",
     headers,
-    body: JSON.stringify({ model: OLLAMA_EMBED_MODEL, prompt: text }),
+    body: JSON.stringify({ model: OLLAMA_EMBED_MODEL, input: text }),
     signal: AbortSignal.timeout(30_000),
   });
 
   if (!res.ok) {
     const body = await res.text().catch(() => "");
-    throw new Error(`Ollama embeddings error ${res.status}: ${body}`);
+    throw new Error(`Ollama embed error ${res.status}: ${body}`);
   }
 
   const data = await res.json();
-  if (!Array.isArray(data.embedding)) {
-    throw new Error("Ollama: resposta sense camp embedding");
-  }
-  return data.embedding as number[];
+  // New API: { embeddings: [[...]] }
+  const vector = Array.isArray(data.embeddings?.[0])
+    ? data.embeddings[0]
+    : Array.isArray(data.embedding)   // legacy fallback
+    ? data.embedding
+    : null;
+
+  if (!vector) throw new Error("Ollama: resposta sense camp embedding");
+  return vector as number[];
 }
 
 async function embedOpenAICompat(text: string): Promise<number[]> {
@@ -129,7 +140,7 @@ export function buildEmbeddingText(intervencio: {
     parts.push(`Etiquetes: ${intervencio.tags.join(", ")}`);
   }
   if (intervencio.resum) parts.push(`Resum: ${intervencio.resum}`);
-  if (intervencio.textComplet) parts.push(`Text: ${intervencio.textComplet}`);
+  if (intervencio.textComplet) parts.push(`Text: ${dehyphenate(intervencio.textComplet)}`);
 
   return parts.join("\n").slice(0, MAX_TEXT_CHARS);
 }

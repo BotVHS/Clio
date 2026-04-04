@@ -9,6 +9,7 @@ import { CardSkeleton } from "@/components/ui/Skeleton";
 import { MiniCalendar } from "@/components/ui/MiniCalendar";
 import { Plus } from "lucide-react";
 import Link from "next/link";
+import { PreviewableLink } from "@/components/ui/PreviewableLink";
 
 const tipusLabels: Record<string, string> = {
   PREGUNTA_GOVERN: "Pregunta al Govern",
@@ -71,7 +72,7 @@ export default function DashboardPage() {
             ) : allIntervencions.length > 0 ? (
               <>
                 {allIntervencions.map((item) => (
-                  <Link key={item.id} href={`/intervencio/${item.id}`}>
+                  <PreviewableLink key={item.id} id={item.id} href={`/intervencio/${item.id}`}>
                     <Card hover className="mb-8">
                       <div className="flex items-center gap-6 mb-6 flex-wrap">
                         {item.comissio && <Badge label={item.comissio.nom} color={item.comissio.color} size="sm" />}
@@ -94,7 +95,7 @@ export default function DashboardPage() {
                         </div>
                       )}
                     </Card>
-                  </Link>
+                  </PreviewableLink>
                 ))}
                 {hasNextPage && (
                   <Button

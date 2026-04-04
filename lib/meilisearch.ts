@@ -51,11 +51,16 @@ interface IntervencioWithComissio extends Intervencio {
   comissio: Comissio | null;
 }
 
+/** Removes PDF line-break hyphens so words like "le-\nhendakari" → "lehendakari". */
+function dehyphenate(text: string): string {
+  return text.replace(/(\w)-\s*[\r\n]+\s*(\w)/g, "$1$2");
+}
+
 export function toSearchDocument(intervencio: IntervencioWithComissio) {
   return {
     id: intervencio.id,
     politic: intervencio.politic,
-    textComplet: intervencio.textComplet || "",
+    textComplet: dehyphenate(intervencio.textComplet || ""),
     resum: intervencio.resum || "",
     temesPrincipals: intervencio.temesPrincipals,
     tags: intervencio.tags,

@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { Search, SlidersHorizontal, X } from "lucide-react";
-import Link from "next/link";
+import { PreviewableLink } from "@/components/ui/PreviewableLink";
 
 const tipusOptions = [
   { value: "PREGUNTA_GOVERN", label: "Pregunta al Govern" },
@@ -132,7 +132,7 @@ export default function CercaPage() {
           <><CardSkeleton /><CardSkeleton /><CardSkeleton /></>
         ) : data?.hits?.length ? (
           data.hits.map((hit: SearchResult) => (
-            <Link key={hit.id} href={`/intervencio/${hit.id}`}>
+            <PreviewableLink key={hit.id} id={hit.id} href={`/intervencio/${hit.id}`}>
               <Card hover className="mb-8">
                 <div className="flex items-center gap-8 mb-4">
                   <Badge label={hit.comissio} color={comissions?.find((c) => c.nom === hit.comissio)?.color} size="sm" />
@@ -152,7 +152,7 @@ export default function CercaPage() {
                   </div>
                 )}
               </Card>
-            </Link>
+            </PreviewableLink>
           ))
         ) : debouncedQuery && !isLoading ? (
           <div className="text-center py-40 space-y-10">

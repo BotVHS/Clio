@@ -8,9 +8,9 @@ import { Home, Calendar, Search, LogOut, ShieldCheck, Sparkles, ScrollText } fro
 const LOGS_OWNER_EMAIL = "xlbert@proton.me";
 
 const navItems = [
-  { href: "/", icon: Home, label: "Inici" },
-  { href: "/agenda", icon: Calendar, label: "Agenda" },
-  { href: "/cerca", icon: Search, label: "Cerca" },
+  { href: "/",        icon: Home,     label: "Inici" },
+  { href: "/agenda",  icon: Calendar, label: "Agenda" },
+  { href: "/cerca",   icon: Search,   label: "Cerca" },
   { href: "/cerca-ia", icon: Sparkles, label: "Cerca IA" },
 ];
 
@@ -23,73 +23,64 @@ interface SideNavProps {
 export function SideNav({ userName, userRole, userEmail }: SideNavProps) {
   const pathname = usePathname();
 
+  const navLinkClass = (active: boolean) =>
+    `relative flex items-center gap-10 px-12 py-[10px] rounded-card text-[13px] font-medium transition-all duration-150 ${
+      active
+        ? "bg-white/15 text-white before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-[18px] before:w-[3px] before:rounded-r-full before:bg-white"
+        : "text-white/60 hover:text-white hover:bg-white/10 active:bg-white/15"
+    }`;
+
   return (
     <aside className="hidden lg:flex fixed left-0 top-0 h-screen w-[220px] flex-col bg-brand z-50">
-      {/* Logo + usuari */}
-      <div className="px-20 pt-28 pb-20 border-b border-white/10">
-        <p className="text-[10px] font-bold tracking-[2px] uppercase text-white/50 mb-6">Aliança Catalana</p>
+      {/* Logo */}
+      <div className="px-20 pt-24 pb-20 border-b border-white/10">
+        <p className="text-[9px] font-bold tracking-[2px] uppercase text-white/40 mb-8">Aliança Catalana</p>
         <p className="text-[22px] font-bold tracking-tight text-white leading-none">Clio</p>
         {userName && (
-          <p className="text-[12px] text-white/50 mt-8 truncate">{userName}</p>
+          <p className="text-[11px] text-white/45 mt-10 truncate leading-none">{userName}</p>
         )}
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 px-12 py-16 space-y-2">
+      <nav className="flex-1 px-10 py-16 space-y-[2px]">
+        <p className="text-[9px] font-bold tracking-[1.5px] uppercase text-white/25 px-12 mb-8">Navegació</p>
+
         {navItems.map(({ href, icon: Icon, label }) => {
-          const isActive = href === "/" ? pathname === "/" : pathname.startsWith(href);
+          const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
           return (
-            <Link
-              key={href}
-              href={href}
-              className={`relative flex items-center gap-10 px-12 py-9 rounded-card text-[14px] font-medium transition-all ${
-                isActive
-                  ? "bg-white/15 text-white before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-[20px] before:w-[3px] before:rounded-r-full before:bg-white"
-                  : "text-white/60 hover:text-white hover:bg-white/10"
-              }`}
-            >
-              <Icon size={17} strokeWidth={isActive ? 2 : 1.5} />
+            <Link key={href} href={href} className={navLinkClass(active)}>
+              <Icon size={15} strokeWidth={active ? 2.2 : 1.8} />
               {label}
             </Link>
           );
         })}
 
-        {userRole === "ADMIN" && (
-          <Link
-            href="/admin"
-            className={`relative flex items-center gap-10 px-12 py-9 rounded-card text-[14px] font-medium transition-all ${
-              pathname.startsWith("/admin")
-                ? "bg-white/15 text-white before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-[20px] before:w-[3px] before:rounded-r-full before:bg-white"
-                : "text-white/60 hover:text-white hover:bg-white/10"
-            }`}
-          >
-            <ShieldCheck size={17} strokeWidth={pathname.startsWith("/admin") ? 2 : 1.5} />
-            Admin
-          </Link>
-        )}
-
-        {userEmail === LOGS_OWNER_EMAIL && (
-          <Link
-            href="/logs"
-            className={`relative flex items-center gap-10 px-12 py-9 rounded-card text-[14px] font-medium transition-all ${
-              pathname.startsWith("/logs")
-                ? "bg-white/15 text-white before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-[20px] before:w-[3px] before:rounded-r-full before:bg-white"
-                : "text-white/60 hover:text-white hover:bg-white/10"
-            }`}
-          >
-            <ScrollText size={17} strokeWidth={pathname.startsWith("/logs") ? 2 : 1.5} />
-            Auditoria
-          </Link>
+        {(userRole === "ADMIN" || userEmail === LOGS_OWNER_EMAIL) && (
+          <div className="pt-12 mt-4 border-t border-white/10">
+            <p className="text-[9px] font-bold tracking-[1.5px] uppercase text-white/25 px-12 mb-8">Sistema</p>
+            {userRole === "ADMIN" && (
+              <Link href="/admin" className={navLinkClass(pathname.startsWith("/admin"))}>
+                <ShieldCheck size={15} strokeWidth={pathname.startsWith("/admin") ? 2.2 : 1.8} />
+                Admin
+              </Link>
+            )}
+            {userEmail === LOGS_OWNER_EMAIL && (
+              <Link href="/logs" className={navLinkClass(pathname.startsWith("/logs"))}>
+                <ScrollText size={15} strokeWidth={pathname.startsWith("/logs") ? 2.2 : 1.8} />
+                Auditoria
+              </Link>
+            )}
+          </div>
         )}
       </nav>
 
       {/* Logout */}
-      <div className="px-12 pb-24 border-t border-white/10 pt-12">
+      <div className="px-10 py-16 border-t border-white/10">
         <button
           onClick={() => signOut({ callbackUrl: "/login" })}
-          className="flex items-center gap-10 px-12 py-9 w-full rounded-card text-[14px] font-medium text-white/50 hover:text-white hover:bg-white/10 transition-all"
+          className="flex items-center gap-10 px-12 py-[10px] w-full rounded-card text-[13px] font-medium text-white/45 hover:text-white hover:bg-white/10 active:bg-white/15 transition-all duration-150"
         >
-          <LogOut size={17} strokeWidth={1.5} />
+          <LogOut size={15} strokeWidth={1.8} />
           Tancar sessió
         </button>
       </div>
