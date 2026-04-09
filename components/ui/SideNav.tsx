@@ -3,24 +3,27 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Home, Calendar, Search, LogOut, ShieldCheck, Sparkles, ScrollText } from "lucide-react";
+import { Home, Calendar, Search, LogOut, ShieldCheck, Sparkles, ScrollText, Share2, HardDrive } from "lucide-react";
 
 const LOGS_OWNER_EMAIL = "xlbert@proton.me";
 
 const navItems = [
-  { href: "/",        icon: Home,     label: "Inici" },
-  { href: "/agenda",  icon: Calendar, label: "Agenda" },
-  { href: "/cerca",   icon: Search,   label: "Cerca" },
-  { href: "/cerca-ia", icon: Sparkles, label: "Cerca IA" },
+  { href: "/",               icon: Home,      label: "Inici",          module: null },
+  { href: "/agenda",         icon: Calendar,  label: "Agenda",         module: "agenda" },
+  { href: "/cerca",          icon: Search,    label: "Cerca",          module: "cerca" },
+  { href: "/cerca-ia",       icon: Sparkles,  label: "Cerca IA",       module: "cerca-ia" },
+  { href: "/xarxes-socials", icon: Share2,    label: "Xarxes Socials", module: "xarxes-socials" },
+  { href: "/arxius",         icon: HardDrive, label: "Arxius",         module: "drive" },
 ];
 
 interface SideNavProps {
   userName?: string | null;
   userRole?: string | null;
   userEmail?: string | null;
+  visibleModules?: string[];
 }
 
-export function SideNav({ userName, userRole, userEmail }: SideNavProps) {
+export function SideNav({ userName, userRole, userEmail, visibleModules }: SideNavProps) {
   const pathname = usePathname();
 
   const navLinkClass = (active: boolean) =>
@@ -29,6 +32,10 @@ export function SideNav({ userName, userRole, userEmail }: SideNavProps) {
         ? "bg-white/15 text-white before:absolute before:left-0 before:top-1/2 before:-translate-y-1/2 before:h-[18px] before:w-[3px] before:rounded-r-full before:bg-white"
         : "text-white/60 hover:text-white hover:bg-white/10 active:bg-white/15"
     }`;
+
+  const filteredItems = navItems.filter(
+    ({ module }) => module === null || !visibleModules || visibleModules.includes(module)
+  );
 
   return (
     <aside className="hidden lg:flex fixed left-0 top-0 h-screen w-[220px] flex-col bg-brand z-50">
@@ -42,10 +49,10 @@ export function SideNav({ userName, userRole, userEmail }: SideNavProps) {
       </div>
 
       {/* Nav */}
-      <nav className="flex-1 px-10 py-16 space-y-[2px]">
+      <nav className="flex-1 px-10 py-16 space-y-[2px] overflow-y-auto">
         <p className="text-[9px] font-bold tracking-[1.5px] uppercase text-white/25 px-12 mb-8">Navegació</p>
 
-        {navItems.map(({ href, icon: Icon, label }) => {
+        {filteredItems.map(({ href, icon: Icon, label }) => {
           const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
           return (
             <Link key={href} href={href} className={navLinkClass(active)}>

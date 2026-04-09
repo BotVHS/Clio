@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import { getUserVisibleModules } from "@/lib/module-permissions";
 import { BottomNav } from "@/components/ui/BottomNav";
 import { SideNav } from "@/components/ui/SideNav";
 import { TopBar } from "@/components/ui/TopBar";
@@ -21,17 +22,29 @@ export default async function AppLayout({
     redirect("/login");
   }
 
+  const visibleModules = await getUserVisibleModules(session.user.id, session.user.role);
+  const visibleModulesList = Array.from(visibleModules);
+
   return (
     <ToastProvider>
       <InterventionPreviewProvider>
         <div className="min-h-screen">
-          <SideNav userName={session.user.name} userRole={session.user.role} userEmail={session.user.email} />
+          <SideNav
+            userName={session.user.name}
+            userRole={session.user.role}
+            userEmail={session.user.email}
+            visibleModules={visibleModulesList}
+          />
           <TopBar userName={session.user.name} />
           <DesktopHeader userName={session.user.name} userRole={session.user.role} />
           <MainContentWrapper>
             <ErrorBoundary>{children}</ErrorBoundary>
           </MainContentWrapper>
-          <BottomNav userRole={session.user.role} userEmail={session.user.email} />
+          <BottomNav
+            userRole={session.user.role}
+            userEmail={session.user.email}
+            visibleModules={visibleModulesList}
+          />
           <InterventionPreviewPanel />
           <AlertRenderer />
         </div>

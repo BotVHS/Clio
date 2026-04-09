@@ -2,30 +2,36 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Calendar, Search, ShieldCheck, Sparkles, ScrollText } from "lucide-react";
+import { Home, Search, ShieldCheck, Sparkles, ScrollText, Share2, HardDrive } from "lucide-react";
 
 const LOGS_OWNER_EMAIL = "xlbert@proton.me";
 
 const navItems = [
-  { href: "/", icon: Home, label: "Inici" },
-  { href: "/agenda", icon: Calendar, label: "Agenda" },
-  { href: "/cerca", icon: Search, label: "Cerca" },
-  { href: "/cerca-ia", icon: Sparkles, label: "IA" },
+  { href: "/",               icon: Home,      label: "Inici",  module: null },
+  { href: "/cerca",          icon: Search,    label: "Cerca",  module: "cerca" },
+  { href: "/cerca-ia",       icon: Sparkles,  label: "IA",     module: "cerca-ia" },
+  { href: "/xarxes-socials", icon: Share2,    label: "RRSS",   module: "xarxes-socials" },
+  { href: "/arxius",         icon: HardDrive, label: "Arxius", module: "drive" },
 ];
 
 interface BottomNavProps {
   userRole?: string | null;
   userEmail?: string | null;
+  visibleModules?: string[];
 }
 
-export function BottomNav({ userRole, userEmail }: BottomNavProps) {
+export function BottomNav({ userRole, userEmail, visibleModules }: BottomNavProps) {
   const pathname = usePathname();
   const isAdmin = userRole === "ADMIN";
 
+  const filtered = navItems.filter(
+    ({ module }) => module === null || !visibleModules || visibleModules.includes(module)
+  );
+
   const items = [
-    ...navItems,
-    ...(isAdmin ? [{ href: "/admin", icon: ShieldCheck, label: "Admin" }] : []),
-    ...(userEmail === LOGS_OWNER_EMAIL ? [{ href: "/logs", icon: ScrollText, label: "Audit" }] : []),
+    ...filtered,
+    ...(isAdmin ? [{ href: "/admin", icon: ShieldCheck, label: "Admin", module: null }] : []),
+    ...(userEmail === LOGS_OWNER_EMAIL ? [{ href: "/logs", icon: ScrollText, label: "Audit", module: null }] : []),
   ];
 
   return (

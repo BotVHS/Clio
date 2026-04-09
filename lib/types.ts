@@ -52,3 +52,29 @@ export interface SearchResponse {
 }
 
 export type { Intervencio, Comissio, User, TipusIntervencio, TipusSessio };
+
+// ─── Xarxes Socials ───────────────────────────────────────────────────────────
+
+import type {
+  CompteSocial,
+  PostSocial,
+  PlataformaSocial,
+  SentimentPost,
+  AnalisiEstat,
+} from "@prisma/client";
+
+export type CompteSocialWithCounts = CompteSocial & {
+  _count: { posts: number };
+};
+
+export type PostSocialWithCompte = PostSocial & {
+  compte: Pick<CompteSocial, "id" | "nom" | "plataforma" | "handle">;
+};
+
+export interface PaginatedPostsResponse {
+  items: PostSocialWithCompte[];
+  nextCursor: string | null;
+  total: number;
+}
+
+export type { CompteSocial, PostSocial, PlataformaSocial, SentimentPost, AnalisiEstat };

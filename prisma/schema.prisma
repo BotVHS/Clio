@@ -17,6 +17,11 @@ model User {
   createdAt     DateTime        @default(now())
   intervencions Intervencio[]
   cercaIAQueries CercaIAQuery[]
+  modulePermissions UserModulePermission[]
+  driveNodes    DriveNode[]
+  driveComentaris DriveComentari[]
+  driveQuota    DriveQuota?
+  driveShares   DriveShare[]
 }
 
 // ─── Audit Logging (ISO/IEC 27001:2022 A.8.15 / 27002:2022 §8.15) ───────────
@@ -216,6 +221,20 @@ enum AlertFrequency {
   SCHEDULED
 }
 
+// ─── Permisos de mòduls ───────────────────────────────────────────────────────
+
+model UserModulePermission {
+  id       String  @id @default(cuid())
+  userId   String
+  user     User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Clau del mòdul: "agenda" | "cerca" | "cerca-ia" | "xarxes-socials" | "drive"
+  module   String
+  visible  Boolean @default(true)
+
+  @@unique([userId, module])
+  @@index([userId])
+}
+
 model ParlamentPerson {
   id          String   @id
   nom         String
@@ -223,4 +242,223 @@ model ParlamentPerson {
   nomCerca    String   @default("")
   actiu       Boolean  @default(true)
   createdAt   DateTime @default(now())
+}
+
+// ─── Xarxes Socials ───────────────────────────────────────────────────────────
+
+enum PlataformaSocial {
+  TIKTOK
+  TWITTER
+  INSTAGRAM
+}
+
+enum SentimentPost {
+  POSITIU
+  NEGATIU
+  NEUTRE
+  MIXT
+}
+
+enum AnalisiEstat {
+  PENDENT
+  PROCESSANT
+  COMPLETAT
+  ERROR
+}
+
+model CompteSocial {
+  id         String           @id @default(cuid())
+  /// Nom descriptiu (p. ex. "Aliança Catalana Vic")
+  nom        String
+  plataforma PlataformaSocial
+  /// Handle o username sense @ (p. ex. "aliacatalana_vic")
+  handle     String
+  /// URL directa al perfil
+  urlPerfil  String?
+  actiu      Boolean          @default(true)
+  /// ID de l'usuari admin que l'ha creat
+  creatPer   String
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  posts PostSocial[]
+
+  @@unique([plataforma, handle])
+  @@index([plataforma])
+  @@index([actiu])
+}
+
+model PostSocial {
+  id           String       @id @default(cuid())
+  compteId     String
+  compte       CompteSocial @relation(fields: [compteId], references: [id], onDelete: Cascade)
+  /// ID de l'usuari que ha registrat el post manualment
+  registratPer String
+
+  /// Data de publicació original a la plataforma
+  dataPublicacio DateTime
+  /// Text o peu de foto del post
+  textPost       String?
+  /// URLs d'imatge (màxim 10)
+  imatgesUrl     String[]
+  /// URL de vídeo (TikTok, Reels, etc.)
+  videoUrl       String?
+  /// Metadades específiques de plataforma (likes, comentaris, shares, etc.)
+  metadades      Json?
+
+  // ─── Anàlisi IA ──────────────────────────────────────────────────────────
+  analisiEstat        AnalisiEstat @default(PENDENT)
+  /// Descripció de les imatges generada per visió IA
+  descripcioImatgesIA String?
+  /// Resum del post generat per IA
+  resumIA             String?
+  /// Indica si el post conté contingut crític o sensible
+  esCritic            Boolean      @default(false)
+  /// Justificació per esCritic = true
+  justificacioCritic  String?
+  /// Sentiment detectat
+  sentiment           SentimentPost?
+  /// Puntuació de sentiment (-1.0 a +1.0)
+  sentimentScore      Float?
+  /// Temes identificats per IA
+  temesIA             String[]
+  /// Model d'IA usat per a l'anàlisi
+  modelIA             String?
+  /// Quan s'ha completat l'anàlisi
+  analisiAt           DateTime?
+  /// Missatge d'error de l'anàlisi (si n'hi ha hagut)
+  analisiError        String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([compteId])
+  @@index([dataPublicacio(sort: Desc)])
+  @@index([analisiEstat])
+  @@index([esCritic])
+  @@index([sentiment])
+  @@index([registratPer])
+}
+
+// ─── Drive / Arxius ───────────────────────────────────────────────────────────
+
+enum DriveNodeType {
+  FITXER
+  CARPETA
+}
+
+enum DriveProcessingEstat {
+  NO_PROCESSAT
+  PROCESSANT
+  PROCESSAT
+  ERROR
+}
+
+model DriveNode {
+  id          String               @id @default(cuid())
+  nom         String
+  tipus       DriveNodeType
+  /// null si és de l'Espai Comú
+  ownerId     String?
+  owner       User?                @relation(fields: [ownerId], references: [id])
+  /// true = Espai Comú (accessible per tots)
+  esCompartit Boolean              @default(false)
+  parentId    String?
+  parent      DriveNode?           @relation("DriveTree", fields: [parentId], references: [id], onDelete: Cascade)
+  fills       DriveNode[]          @relation("DriveTree")
+
+  // Fitxers
+  mimetype    String?
+  mida        BigInt?
+  rutaFisica  String?
+  thumbPath   String?
+
+  // Metadades
+  tags        String[]
+  estelat     Boolean              @default(false)
+  eliminat    Boolean              @default(false)
+  eliminatAt  DateTime?
+
+  // IA
+  textExtret      String?
+  resumIA         String?
+  paraulesClauIA  String[]
+  embedding       Json?
+  processatIA     DriveProcessingEstat @default(NO_PROCESSAT)
+  processatIAAt   DateTime?
+  modelIA         String?
+
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  versions    DriveVersion[]
+  comentaris  DriveComentari[]
+  shares      DriveShare[]
+
+  @@index([ownerId])
+  @@index([parentId])
+  @@index([eliminat])
+  @@index([estelat])
+  @@index([esCompartit])
+  @@index([processatIA])
+  @@index([updatedAt(sort: Desc)])
+}
+
+model DriveVersion {
+  id         String    @id @default(cuid())
+  nodeId     String
+  node       DriveNode @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  versio     Int
+  rutaFisica String
+  mida       BigInt
+  creatPer   String
+  createdAt  DateTime  @default(now())
+
+  @@index([nodeId])
+}
+
+model DriveComentari {
+  id        String    @id @default(cuid())
+  nodeId    String
+  node      DriveNode @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User      @relation(fields: [userId], references: [id])
+  text      String
+  resumIA   String?
+  createdAt DateTime  @default(now())
+
+  @@index([nodeId])
+  @@index([userId])
+}
+
+model DriveQuota {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Límit en bytes (default 100 GB)
+  limitBytes BigInt   @default(107374182400)
+  usedBytes  BigInt   @default(0)
+  updatedAt  DateTime @updatedAt
+}
+
+// ─── Drive: Compartició ────────────────────────────────────────────────────────
+
+enum DriveShareTipus {
+  PUBLIC  // accessible per a qualsevol (sense login)
+  USER    // compartit amb usuari específic de Clio
+}
+
+model DriveShare {
+  id        String          @id @default(cuid())
+  nodeId    String
+  node      DriveNode       @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  tipus     DriveShareTipus
+  userId    String?
+  user      User?           @relation(fields: [userId], references: [id])
+  token     String?         @unique @default(cuid())
+  createdAt DateTime        @default(now())
+
+  @@unique([nodeId, userId])
+  @@index([nodeId])
+  @@index([token])
 }

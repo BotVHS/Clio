@@ -6,10 +6,11 @@ import { useUsers, useUpdateUser, useDeleteUser, useComissions, useCreateComissi
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
-import { ShieldCheck, ShieldOff, Trash2, UserCircle, Plus, KeyRound, Ban, CheckCircle, ChevronDown, ChevronUp, FileUp, BookOpen, RefreshCw, Users, Layers, ScanText, Search, BrainCircuit, Bell } from "lucide-react";
+import { ShieldCheck, ShieldOff, Trash2, UserCircle, Plus, KeyRound, Ban, CheckCircle, ChevronDown, ChevronUp, FileUp, BookOpen, RefreshCw, Users, Layers, ScanText, Search, BrainCircuit, Bell, LayoutDashboard, Eye, EyeOff } from "lucide-react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertsPanel } from "@/components/ui/AlertsPanel";
+import { CONTROLLABLE_MODULES } from "@/lib/modules";
 
 export default function AdminPage() {
   const { data: session } = useSession();
@@ -66,10 +67,11 @@ export default function AdminPage() {
     }
   }
 
-  const [activeTab, setActiveTab] = useState<"usuaris" | "alertes" | "sistema">("usuaris");
+  const [activeTab, setActiveTab] = useState<"usuaris" | "permisos" | "alertes" | "sistema">("usuaris");
 
   const tabs = [
     { id: "usuaris" as const, label: "Usuaris", icon: Users },
+    { id: "permisos" as const, label: "Permisos", icon: LayoutDashboard },
     { id: "alertes" as const, label: "Alertes", icon: Bell },
     { id: "sistema" as const, label: "Sistema", icon: Layers },
   ];
@@ -229,6 +231,11 @@ export default function AdminPage() {
             <ComissionsPanel onError={setError} />
           </section>
         </>
+      )}
+
+      {/* ── Permisos tab ────────────────────────────────────────────── */}
+      {activeTab === "permisos" && (
+        <PermisosPanel users={users ?? []} />
       )}
 
       {/* ── Alertes tab ─────────────────────────────────────────────── */}
@@ -1017,6 +1024,131 @@ function ComissionsPanel({ onError }: { onError: (msg: string | null) => void })
           <Plus size={14} /> Nova comissió
         </button>
       )}
+    </div>
+  );
+}
+
+// ─── Permisos Panel ───────────────────────────────────────────────────────────
+
+function PermisosPanel({ users }: { users: UserRecord[] }) {
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  const nonAdminUsers = users.filter((u) => u.role !== "ADMIN");
+
+  return (
+    <div className="space-y-16">
+      <p className="text-section-label uppercase text-text-tertiary">PERMISOS DE MÒDULS</p>
+      <p className="text-[13px] text-text-secondary">
+        Gestiona la visibilitat de cada mòdul per a cada usuari. Els administradors sempre tenen accés a tots els mòduls.
+      </p>
+
+      {nonAdminUsers.length === 0 ? (
+        <p className="text-[13px] text-text-tertiary italic">No hi ha assessors registrats.</p>
+      ) : (
+        <div className="space-y-8">
+          {nonAdminUsers.map((user) => (
+            <Card key={user.id} className="overflow-visible">
+              <button
+                className="w-full flex items-center justify-between gap-12"
+                onClick={() => setSelectedUserId(selectedUserId === user.id ? null : user.id)}
+              >
+                <div className="flex items-center gap-12 min-w-0">
+                  <div className="w-[32px] h-[32px] rounded-full bg-background border border-border flex items-center justify-center shrink-0">
+                    <UserCircle size={18} className="text-text-tertiary" />
+                  </div>
+                  <div className="min-w-0 text-left">
+                    <p className="text-[13px] font-medium text-text-primary truncate">{user.name}</p>
+                    <p className="text-[11px] text-text-tertiary truncate">{user.email}</p>
+                  </div>
+                </div>
+                {selectedUserId === user.id ? <ChevronUp size={15} className="text-text-tertiary shrink-0" /> : <ChevronDown size={15} className="text-text-tertiary shrink-0" />}
+              </button>
+
+              {selectedUserId === user.id && (
+                <div className="mt-12 pt-12 border-t border-border">
+                  <ModuleToggleList userId={user.id} />
+                </div>
+              )}
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ModuleToggleList({ userId }: { userId: string }) {
+  const [permissions, setPermissions] = useState<Record<string, boolean> | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState<string | null>(null);
+  const { success: toastSuccess, error: toastError } = useToast();
+
+  useEffect(() => {
+    setLoading(true);
+    fetch(`/api/users/${userId}/modules`)
+      .then((r) => r.json())
+      .then((data) => setPermissions(data))
+      .catch(() => toastError("Error carregant permisos"))
+      .finally(() => setLoading(false));
+  }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function toggle(moduleKey: string, currentVisible: boolean) {
+    setSaving(moduleKey);
+    try {
+      const res = await fetch(`/api/users/${userId}/modules`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ module: moduleKey, visible: !currentVisible }),
+      });
+      if (!res.ok) {
+        const d = await res.json();
+        throw new Error(d.error || "Error");
+      }
+      setPermissions((prev) => prev ? { ...prev, [moduleKey]: !currentVisible } : prev);
+      toastSuccess(!currentVisible ? `Mòdul "${moduleKey}" activat` : `Mòdul "${moduleKey}" ocult`);
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "Error actualitzant permís");
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="space-y-8">
+        {CONTROLLABLE_MODULES.map((m) => (
+          <div key={m.key} className="h-[36px] bg-surface border border-border rounded-small animate-pulse" />
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      {CONTROLLABLE_MODULES.map((mod) => {
+        const visible = permissions?.[mod.key] ?? true;
+        const isSaving = saving === mod.key;
+        return (
+          <div key={mod.key} className="flex items-center justify-between gap-12 py-6">
+            <div className="min-w-0">
+              <p className="text-[13px] font-medium text-text-primary">{mod.label}</p>
+              <p className="text-[11px] text-text-tertiary">{mod.description}</p>
+            </div>
+            <button
+              onClick={() => toggle(mod.key, visible)}
+              disabled={isSaving}
+              className={`flex items-center gap-6 text-[12px] px-10 py-6 rounded-small border transition-colors shrink-0 ${
+                visible
+                  ? "border-text-primary text-text-primary hover:bg-surface"
+                  : "border-border text-text-tertiary hover:text-text-secondary"
+              } ${isSaving ? "opacity-50 cursor-not-allowed" : ""}`}
+              title={visible ? "Clic per ocultar" : "Clic per mostrar"}
+            >
+              {visible ? <Eye size={13} /> : <EyeOff size={13} />}
+              {visible ? "Visible" : "Ocult"}
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 }

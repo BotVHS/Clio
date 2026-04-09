@@ -1,0 +1,88 @@
+// GET/POST /api/drive/nodes/[id]/comments — comentaris d'un node
+import { NextRequest } from "next/server";
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { errorResponse } from "@/lib/api-utils";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+
+async function checkAccess(userId: string, role: string, nodeId: string) {
+  const node = await prisma.driveNode.findUnique({
+    where: { id: nodeId },
+    select: { ownerId: true, esCompartit: true, eliminat: true },
+  });
+  if (!node || node.eliminat) return null;
+  if (role === "ADMIN" || node.esCompartit || node.ownerId === userId) return node;
+  return null;
+}
+
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const session = await auth();
+  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+
+  const { id } = await params;
+  if (!await checkAccess(session.user.id, session.user.role, id)) {
+    return errorResponse("No trobat", "NOT_FOUND", 404);
+  }
+
+  const comments = await prisma.driveComentari.findMany({
+    where: { nodeId: id },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      text: true,
+      resumIA: true,
+      createdAt: true,
+      user: { select: { id: true, name: true } },
+    },
+  });
+
+  return Response.json(comments);
+}
+
+export async function POST(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const session = await auth();
+  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+
+  const { id } = await params;
+  if (!await checkAccess(session.user.id, session.user.role, id)) {
+    return errorResponse("No trobat", "NOT_FOUND", 404);
+  }
+
+  let body: unknown;
+  try { body = await req.json(); } catch { return errorResponse("Cos invàlid", "BAD_REQUEST", 400); }
+
+  const { text } = body as { text?: string };
+  if (!text?.trim()) return errorResponse("El comentari no pot estar buit", "VALIDATION_ERROR", 400);
+
+  const comment = await prisma.driveComentari.create({
+    data: { nodeId: id, userId: session.user.id, text: text.trim() },
+    select: {
+      id: true,
+      text: true,
+      resumIA: true,
+      createdAt: true,
+      user: { select: { id: true, name: true } },
+    },
+  });
+
+  await audit({
+    userId: session.user.id,
+    userEmail: session.user.email,
+    action: "DRIVE_COMMENT_CREATE",
+    resource: "DriveComentari",
+    resourceId: comment.id,
+    details: { nodeId: id },
+    outcome: "SUCCESS",
+    severity: "INFO",
+    ipAddress: getClientIp(req),
+    userAgent: getUserAgent(req),
+  });
+
+  return Response.json(comment, { status: 201 });
+}

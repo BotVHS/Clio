@@ -53,3 +53,30 @@ export const cercaSchema = z.object({
 export type IntervencioCreateInput = z.infer<typeof intervencioCreateSchema>;
 export type IntervencioUpdateInput = z.infer<typeof intervencioUpdateSchema>;
 export type CercaInput = z.infer<typeof cercaSchema>;
+
+// ─── Xarxes Socials ───────────────────────────────────────────────────────────
+
+const plataformaSocialEnum = z.enum(["TIKTOK", "TWITTER", "INSTAGRAM"]);
+
+export const compteSocialCreateSchema = z.object({
+  nom: z.string().min(1, "El nom és obligatori").max(120),
+  plataforma: plataformaSocialEnum,
+  handle: z
+    .string()
+    .min(1, "El handle és obligatori")
+    .max(100)
+    .regex(/^[a-zA-Z0-9._\-]+$/, "Handle invàlid (només lletres, números, punts, guions i guions baixos)"),
+  urlPerfil: z.string().url("URL de perfil invàlida").optional().nullable().or(z.literal("")),
+});
+
+export const postSocialCreateSchema = z.object({
+  compteId: z.string().cuid("ID de compte invàlid"),
+  dataPublicacio: z.string().min(1, "La data és obligatòria"),
+  textPost: z.string().max(5000).optional().nullable(),
+  imatgesUrl: z.array(z.string().url("URL d'imatge invàlida")).max(10).default([]),
+  videoUrl: z.string().url("URL de vídeo invàlida").optional().nullable().or(z.literal("")),
+  metadades: z.record(z.unknown()).optional().nullable(),
+});
+
+export type CompteSocialCreateInput = z.infer<typeof compteSocialCreateSchema>;
+export type PostSocialCreateInput = z.infer<typeof postSocialCreateSchema>;

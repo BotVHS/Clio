@@ -7,7 +7,10 @@ import type {
   ComissioWithCounts,
   PaginatedResponse,
   SearchResponse,
+  CompteSocialWithCounts,
+  PaginatedPostsResponse,
 } from "./types";
+import type { CompteSocialCreateInput, PostSocialCreateInput } from "./validations";
 
 async function fetcher<T>(url: string): Promise<T> {
   const res = await fetch(url);
@@ -175,6 +178,104 @@ export function useDeleteParlamentPerson() {
     mutationFn: (id: string) =>
       mutationFn(`/api/parlament/persons/${id}`, "DELETE"),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["parlament-persons"] }),
+  });
+}
+
+// ─── Xarxes Socials ───────────────────────────────────────────────────────────
+
+export function useComptesSocials() {
+  return useQuery({
+    queryKey: ["comptes-socials"],
+    queryFn: () => fetcher<CompteSocialWithCounts[]>("/api/xarxes-socials/comptes"),
+    staleTime: 2 * 60 * 1000,
+  });
+}
+
+export function useCompteSocial(id: string) {
+  return useQuery({
+    queryKey: ["compte-social", id],
+    queryFn: () => fetcher<CompteSocialWithCounts>(`/api/xarxes-socials/comptes/${id}`),
+    enabled: !!id,
+  });
+}
+
+export function useCreateCompteSocial() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: CompteSocialCreateInput) =>
+      mutationFn<CompteSocialWithCounts>("/api/xarxes-socials/comptes", "POST", data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["comptes-socials"] }),
+  });
+}
+
+export function useDeleteCompteSocial() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      mutationFn<{ success: boolean }>(`/api/xarxes-socials/comptes/${id}`, "DELETE"),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["comptes-socials"] }),
+  });
+}
+
+export function usePostsSocials(
+  compteId: string,
+  filters?: { esCritic?: boolean; sentiment?: string }
+) {
+  return useInfiniteQuery({
+    queryKey: ["posts-socials", compteId, filters],
+    queryFn: async ({ pageParam }) => {
+      const params = new URLSearchParams({ compteId, limit: "20" });
+      if (pageParam) params.set("cursor", pageParam as string);
+      if (filters?.esCritic !== undefined) params.set("esCritic", String(filters.esCritic));
+      if (filters?.sentiment) params.set("sentiment", filters.sentiment);
+      return fetcher<PaginatedPostsResponse>(`/api/xarxes-socials/posts?${params}`);
+    },
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    enabled: !!compteId,
+    refetchInterval: (query) => {
+      const pages = query.state.data?.pages;
+      if (!pages) return false;
+      const hasPending = pages.some((p) =>
+        p.items.some(
+          (i) => i.analisiEstat === "PENDENT" || i.analisiEstat === "PROCESSANT"
+        )
+      );
+      return hasPending ? 4000 : false;
+    },
+  });
+}
+
+export function useCreatePostSocial() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: PostSocialCreateInput) =>
+      mutationFn<{ id: string }>("/api/xarxes-socials/posts", "POST", data),
+    onSuccess: (_, vars) => {
+      queryClient.invalidateQueries({ queryKey: ["posts-socials", vars.compteId] });
+      queryClient.invalidateQueries({ queryKey: ["comptes-socials"] });
+    },
+  });
+}
+
+export function useDeletePostSocial() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      mutationFn<{ success: boolean }>(`/api/xarxes-socials/posts/${id}`, "DELETE"),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["posts-socials"] }),
+  });
+}
+
+export function useRetriggertAnalisi() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (postId: string) =>
+      mutationFn<{ queued: boolean }>(
+        `/api/xarxes-socials/posts/${postId}/analisi`,
+        "POST"
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["posts-socials"] }),
   });
 }
 

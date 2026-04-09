@@ -1,0 +1,132 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { Download, Pencil, Trash2, Star, RefreshCw, Info, Share2 } from "lucide-react";
+import type { DriveNode } from "./DriveCard";
+
+interface DriveContextMenuProps {
+  node: DriveNode;
+  x: number;
+  y: number;
+  onClose: () => void;
+  onInfo?: () => void;
+  onRename: () => void;
+  onDelete: () => void;
+  onToggleStar: () => void;
+  onShare?: () => void;
+  onReprocessIA?: () => void;
+}
+
+export function DriveContextMenu({
+  node,
+  x,
+  y,
+  onClose,
+  onInfo,
+  onRename,
+  onDelete,
+  onToggleStar,
+  onShare,
+  onReprocessIA,
+}: DriveContextMenuProps) {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    }
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, [onClose]);
+
+  // Ajusta la posició per no sortir de la pantalla
+  const style: React.CSSProperties = {
+    position: "fixed",
+    zIndex: 1000,
+    top: Math.min(y, window.innerHeight - 260),
+    left: Math.min(x, window.innerWidth - 200),
+  };
+
+  return (
+    <div
+      ref={ref}
+      style={style}
+      className="bg-surface border border-border rounded-card shadow-card-hover py-4 min-w-[180px]"
+    >
+      {/* Info (mostra el panell lateral) */}
+      {onInfo && (
+        <button
+          onClick={() => { onInfo(); onClose(); }}
+          className="w-full flex items-center gap-8 px-12 py-8 text-[12px] text-text-secondary hover:text-text-primary hover:bg-background transition-colors"
+        >
+          <Info size={13} />
+          Info
+        </button>
+      )}
+
+      {/* Descarregar */}
+      {node.tipus === "FITXER" && (
+        <button
+          onClick={() => { window.open(`/api/drive/download/${node.id}`); onClose(); }}
+          className="w-full flex items-center gap-8 px-12 py-8 text-[12px] text-text-secondary hover:text-text-primary hover:bg-background transition-colors"
+        >
+          <Download size={13} />
+          Descarregar
+        </button>
+      )}
+
+      <div className="h-px bg-border mx-8 my-4" />
+
+      {/* Reanomenar */}
+      <button
+        onClick={() => { onRename(); onClose(); }}
+        className="w-full flex items-center gap-8 px-12 py-8 text-[12px] text-text-secondary hover:text-text-primary hover:bg-background transition-colors"
+      >
+        <Pencil size={13} />
+        Reanomenar
+      </button>
+
+      {/* Destacar */}
+      <button
+        onClick={() => { onToggleStar(); onClose(); }}
+        className="w-full flex items-center gap-8 px-12 py-8 text-[12px] text-text-secondary hover:text-text-primary hover:bg-background transition-colors"
+      >
+        <Star size={13} className={node.estelat ? "text-yellow-400 fill-yellow-400" : ""} />
+        {node.estelat ? "Treure estrella" : "Destacar"}
+      </button>
+
+      {/* Compartir amb */}
+      {onShare && (
+        <button
+          onClick={() => { onShare(); onClose(); }}
+          className="w-full flex items-center gap-8 px-12 py-8 text-[12px] text-text-secondary hover:text-text-primary hover:bg-background transition-colors"
+        >
+          <Share2 size={13} />
+          Compartir amb...
+        </button>
+      )}
+
+      <div className="h-px bg-border mx-8 my-4" />
+
+      {/* Reprocessar IA */}
+      {node.tipus === "FITXER" && onReprocessIA && (
+        <button
+          onClick={() => { onReprocessIA(); onClose(); }}
+          className="w-full flex items-center gap-8 px-12 py-8 text-[12px] text-text-secondary hover:text-text-primary hover:bg-background transition-colors"
+        >
+          <RefreshCw size={13} />
+          Reprocessar IA
+        </button>
+      )}
+
+      {/* Eliminar */}
+      <button
+        onClick={() => { onDelete(); onClose(); }}
+        className="w-full flex items-center gap-8 px-12 py-8 text-[12px] text-red-500 hover:bg-red-50 transition-colors"
+      >
+        <Trash2 size={13} />
+        Eliminar
+      </button>
+    </div>
+  );
+}
