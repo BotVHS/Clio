@@ -8,6 +8,31 @@ import { errorResponse } from "@/lib/api-utils";
 import { readFile, resolvePhysicalPath } from "@/lib/drive-storage";
 import { docxToHtml, xlsxToJson } from "@/lib/drive-ia";
 
+function odtXmlToHtml(xml: string): string {
+  // Strip XML tags but preserve basic structure
+  let html = xml
+    .replace(/<text:h[^>]*text:outline-level="1"[^>]*>([\s\S]*?)<\/text:h>/g, "<h1>$1</h1>")
+    .replace(/<text:h[^>]*text:outline-level="2"[^>]*>([\s\S]*?)<\/text:h>/g, "<h2>$1</h2>")
+    .replace(/<text:h[^>]*text:outline-level="3"[^>]*>([\s\S]*?)<\/text:h>/g, "<h3>$1</h3>")
+    .replace(/<text:h[^>]*>([\s\S]*?)<\/text:h>/g, "<h2>$1</h2>")
+    .replace(/<text:p[^>]*>([\s\S]*?)<\/text:p>/g, "<p>$1</p>")
+    .replace(/<text:span[^>]*text-style-name="Bold"[^>]*>([\s\S]*?)<\/text:span>/g, "<strong>$1</strong>")
+    .replace(/<text:span[^>]*text-style-name="Italic"[^>]*>([\s\S]*?)<\/text:span>/g, "<em>$1</em>")
+    .replace(/<text:span[^>]*>([\s\S]*?)<\/text:span>/g, "$1")
+    .replace(/<text:list-item>([\s\S]*?)<\/text:list-item>/g, "<li>$1</li>")
+    .replace(/<text:list[^>]*>([\s\S]*?)<\/text:list>/g, "<ul>$1</ul>")
+    .replace(/<text:line-break\/>/g, "<br/>")
+    .replace(/<text:s[^/]*(\/)?>/g, " ")
+    .replace(/<text:tab[^/]*(\/)?>/g, "&nbsp;&nbsp;&nbsp;&nbsp;")
+    .replace(/<[^>]+>/g, "")  // strip remaining XML tags
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'");
+  return html.trim();
+}
+
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -178,6 +203,28 @@ export async function GET(
     return new Response(JSON.stringify({ type: "html", content: html }), {
       headers: { "Content-Type": "application/json" },
     });
+  }
+
+  // ODT → HTML (via JSZip + XML parsing)
+  if (
+    mime === "application/vnd.oasis.opendocument.text" ||
+    mime === "application/x-vnd.oasis.opendocument.text" ||
+    nomLower.endsWith(".odt")
+  ) {
+    try {
+      const JSZip = (await import("jszip")).default;
+      const zip = await JSZip.loadAsync(buffer);
+      const contentXml = await zip.file("content.xml")?.async("string");
+      if (!contentXml) throw new Error("No content.xml in ODT");
+      const html = odtXmlToHtml(contentXml);
+      return new Response(JSON.stringify({ type: "html", content: html }), {
+        headers: { "Content-Type": "application/json" },
+      });
+    } catch {
+      return new Response(JSON.stringify({ type: "text", content: buffer.toString("utf-8").replace(/[^\x09\x0A\x0D\x20-\x7E\xA0-\uFFFF]/g, "") }), {
+        headers: { "Content-Type": "application/json" },
+      });
+    }
   }
 
   // XLSX → JSON

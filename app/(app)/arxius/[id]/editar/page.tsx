@@ -6,6 +6,7 @@ import { ArrowLeft, Loader2, FileX } from "lucide-react";
 import { DriveEditorExcel } from "@/components/drive/DriveEditorExcel";
 import { DriveEditorWord } from "@/components/drive/DriveEditorWord";
 import { DriveEditorText } from "@/components/drive/DriveEditorText";
+import { DriveEditorCsv } from "@/components/drive/DriveEditorCsv";
 
 interface NodeMeta {
   id: string;
@@ -19,22 +20,25 @@ type ContentData =
   | { type: "text"; content: string }
   | { type: "binary" | "error"; message?: string };
 
-function getEditorType(mime: string | null | undefined, nom: string): "xlsx" | "docx" | "text" | null {
+function getEditorType(mime: string | null | undefined, nom: string): "xlsx" | "docx" | "csv" | "text" | null {
+  const nomLower = nom.toLowerCase();
   if (!mime) {
-    // Inferir per extensió
-    if (nom.match(/\.(txt|md|csv|js|ts|jsx|tsx|json|xml|yml|yaml|html|css|sh|py|rb|go)$/i)) return "text";
+    if (nomLower.endsWith(".csv")) return "csv";
+    if (nomLower.match(/\.(txt|md|js|ts|jsx|tsx|json|xml|yml|yaml|html|css|sh|py|rb|go)$/)) return "text";
     return null;
   }
   const m = mime.toLowerCase();
   if (m.includes("spreadsheetml") || m === "application/vnd.ms-excel") return "xlsx";
-  if (m.includes("wordprocessingml") || m === "application/msword") return "docx";
+  if (m.includes("wordprocessingml") || m === "application/msword" ||
+      m === "application/vnd.oasis.opendocument.text") return "docx";
+  if (m === "text/csv" || nomLower.endsWith(".csv")) return "csv";
   if (
     m.startsWith("text/") ||
     m.includes("json") ||
     m.includes("xml") ||
     m.includes("javascript") ||
     m.includes("typescript") ||
-    nom.match(/\.(txt|md|csv|js|ts|jsx|tsx|json|xml|yml|yaml|html|css|sh|py|rb|go)$/i)
+    nomLower.match(/\.(txt|md|js|ts|jsx|tsx|json|xml|yml|yaml|html|css|sh|py|rb|go)$/)
   ) return "text";
   return null;
 }
@@ -136,6 +140,12 @@ export default function EditarPage() {
           <DriveEditorWord
             nodeId={id}
             initialHtml={content.content}
+            onSaved={handleSaved}
+          />
+        ) : editorType === "csv" && content?.type === "text" ? (
+          <DriveEditorCsv
+            nodeId={id}
+            initialContent={content.content}
             onSaved={handleSaved}
           />
         ) : editorType === "text" && content?.type === "text" ? (

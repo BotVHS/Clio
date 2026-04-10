@@ -6,6 +6,7 @@ import { X, Download, Loader2, FileX, Pencil, ChevronLeft, ChevronRight, Archive
 import { DriveEditorExcel } from "./DriveEditorExcel";
 import { DriveEditorWord } from "./DriveEditorWord";
 import { DriveEditorText } from "./DriveEditorText";
+import { DriveEditorCsv } from "./DriveEditorCsv";
 import { DriveDocChat } from "./DriveDocChat";
 
 export interface ViewerNode {
@@ -30,7 +31,8 @@ function getCategory(mime: string | null | undefined) {
   if (m.startsWith("video/")) return "video";
   if (m.startsWith("audio/")) return "audio";
   if (m === "application/pdf") return "pdf";
-  if (m.includes("wordprocessingml") || m === "application/msword") return "docx";
+  if (m.includes("wordprocessingml") || m === "application/msword" ||
+      m === "application/vnd.oasis.opendocument.text") return "docx";
   if (m.includes("spreadsheetml") || m === "application/vnd.ms-excel") return "xlsx";
   return "text-or-unknown";
 }
@@ -76,7 +78,7 @@ export function DriveViewer({ node, onClose, onSaved, allNodes }: DriveViewerPro
 
   const cat = getCategory(currentNode.mimetype);
   const isCsv = currentNode.nom.toLowerCase().endsWith(".csv") || currentNode.mimetype === "text/csv";
-  const isEditable = ["docx", "xlsx"].includes(cat) || (cat === "text-or-unknown" && !isCsv);
+  const isEditable = ["docx", "xlsx"].includes(cat) || isCsv || (cat === "text-or-unknown");
 
   // Compute prev/next from allNodes (files only, skip folders)
   const fileNodes = allNodes ? allNodes.filter((n) => {
@@ -254,11 +256,24 @@ export function DriveViewer({ node, onClose, onSaved, allNodes }: DriveViewerPro
               />
             </div>
           ) : data?.type === "pdf" ? (
-            <iframe
-              src={`/api/drive/preview/${currentNode.id}`}
-              className="w-full h-full min-h-[500px] border-0"
-              title={currentNode.nom}
-            />
+            <object
+              data={`/api/drive/preview/${currentNode.id}`}
+              type="application/pdf"
+              className="w-full h-full min-h-[500px]"
+            >
+              <div className="flex flex-col items-center justify-center h-full min-h-[500px] gap-12 text-gray-400">
+                <FileText size={40} className="text-gray-300" />
+                <p className="text-[14px] text-gray-500">El navegador no pot mostrar aquest PDF.</p>
+                <a
+                  href={`/api/drive/preview/${currentNode.id}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[13px] px-16 py-8 bg-brand text-white rounded-xl hover:bg-brand-hover transition-colors"
+                >
+                  Obrir en nova pestanya
+                </a>
+              </div>
+            </object>
           ) : data?.type === "video" ? (
             <div className="flex items-center justify-center h-full min-h-[300px] bg-black">
               <video

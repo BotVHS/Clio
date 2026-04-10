@@ -199,6 +199,7 @@ export function DriveUploadZone({ parentId, esCompartit, onUploaded }: DriveUplo
         ref={inputRef}
         type="file"
         multiple
+        accept="*"
         className="hidden"
         onChange={(e) => {
           if (e.target.files?.length) uploadFiles(e.target.files);

@@ -46,7 +46,7 @@ const nextConfig = {
         {
           key: 'Content-Security-Policy',
           value:
-            "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'",
+            "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob:; worker-src 'self' blob:;",
         },
       ],
     },
@@ -54,6 +54,18 @@ const nextConfig = {
     // dins la mateixa app — sobreescriu DENY amb SAMEORIGIN per a aquesta ruta
     {
       source: '/api/drive/preview/(.*)',
+      headers: [
+        { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+        {
+          key: 'Content-Security-Policy',
+          value:
+            "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'self'",
+        },
+      ],
+    },
+    // El preview de fitxers compartits (share page) també s'ha de poder mostrar en iframe
+    {
+      source: '/api/share/(.*)/preview',
       headers: [
         { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
         {

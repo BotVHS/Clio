@@ -51,7 +51,17 @@ export function PublicShareClient({ nodeId, nom, mimetype, mida, tipus }: Props)
             {mime.startsWith("image/") ? (
               <img src={previewUrl} alt={nom} className="max-w-full max-h-[420px] object-contain" />
             ) : mime === "application/pdf" ? (
-              <iframe src={previewUrl} className="w-full" style={{ height: 420, border: "none" }} title={nom} />
+              <object
+                data={previewUrl}
+                type="application/pdf"
+                className="w-full"
+                style={{ height: 420, border: "none" }}
+              >
+                <div className="flex flex-col items-center justify-center h-full gap-12 text-white/60 p-24">
+                  <p className="text-[13px]">El teu navegador no pot mostrar PDFs directament.</p>
+                  <a href={previewUrl} target="_blank" rel="noopener noreferrer" className="text-[13px] underline text-white/80 hover:text-white">Obrir PDF en nova pestanya</a>
+                </div>
+              </object>
             ) : mime.startsWith("video/") ? (
               <video src={previewUrl} controls preload="metadata" className="w-full max-h-[420px]" />
             ) : mime.startsWith("audio/") ? (

@@ -40,7 +40,9 @@ export async function PUT(
   ) {
     buffer = jsonToXlsx({ sheets });
   } else if (
-    (mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" || mime === "application/msword") &&
+    (mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+     mime === "application/msword" ||
+     mime === "application/vnd.oasis.opendocument.text") &&
     content
   ) {
     buffer = await htmlToDocx(content);
