@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Download, RefreshCw, Star, BrainCircuit, MessageSquare, Clock, Tag } from "lucide-react";
+import { X, Download, RefreshCw, Star, BrainCircuit, Clock, Tag, Eye } from "lucide-react";
 import type { DriveNode } from "./DriveCard";
 import { DriveIcon } from "./DriveIcon";
 
@@ -18,6 +18,14 @@ interface Version {
   versio: number;
   mida: string;
   creatPer: string;
+  createdAt: string;
+}
+
+interface AccessLog {
+  id: string;
+  action: string;
+  userEmail: string | null;
+  ipAddress: string | null;
   createdAt: string;
 }
 
@@ -43,10 +51,51 @@ function formatSize(bytes: string | null | undefined): string {
   return `${(n / 1073741824).toFixed(2)} GB`;
 }
 
+function formatAccessTimestamp(dateStr: string): string {
+  const d = new Date(dateStr);
+  const day = String(d.getDate()).padStart(2, "0");
+  const month = String(d.getMonth() + 1).padStart(2, "0");
+  const year = d.getFullYear();
+  const hours = String(d.getHours()).padStart(2, "0");
+  const minutes = String(d.getMinutes()).padStart(2, "0");
+  return `${day}/${month}/${year} ${hours}:${minutes}`;
+}
+
+function AccessActionLabel({ action }: { action: string }) {
+  if (action === "DRIVE_DOWNLOAD") {
+    return (
+      <span className="flex items-center gap-4 text-[10px] text-blue-600 bg-blue-50 px-6 py-1 rounded-pill">
+        <span>↓</span> Download
+      </span>
+    );
+  }
+  if (action === "DRIVE_PREVIEW") {
+    return (
+      <span className="flex items-center gap-4 text-[10px] text-purple-600 bg-purple-50 px-6 py-1 rounded-pill">
+        <Eye size={9} /> Previsualitzat
+      </span>
+    );
+  }
+  if (action === "DRIVE_VIEW" || action === "DRIVE_NODE_VIEW") {
+    return (
+      <span className="flex items-center gap-4 text-[10px] text-gray-600 bg-gray-100 px-6 py-1 rounded-pill">
+        Obert
+      </span>
+    );
+  }
+  return (
+    <span className="text-[10px] text-text-tertiary bg-background px-6 py-1 rounded-pill">
+      {action}
+    </span>
+  );
+}
+
 export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA }: DrivePreviewPanelProps) {
-  const [tab, setTab] = useState<"info" | "versions" | "comentaris">("info");
+  const [tab, setTab] = useState<"info" | "versions" | "comentaris" | "accessos">("info");
   const [comments, setComments] = useState<Comment[]>([]);
   const [versions, setVersions] = useState<Version[]>([]);
+  const [accessLogs, setAccessLogs] = useState<AccessLog[]>([]);
+  const [loadingLogs, setLoadingLogs] = useState(false);
   const [newComment, setNewComment] = useState("");
   const [sendingComment, setSendingComment] = useState(false);
 
@@ -61,6 +110,7 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA }
     setTab("info");
     setComments([]);
     setVersions([]);
+    setAccessLogs([]);
   }, [node.id]);
 
   useEffect(() => {
@@ -69,6 +119,14 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA }
     }
     if (tab === "versions") {
       fetch(`/api/drive/nodes/${node.id}/versions`).then((r) => r.json()).then(setVersions).catch(() => null);
+    }
+    if (tab === "accessos") {
+      setLoadingLogs(true);
+      fetch(`/api/drive/nodes/${node.id}/access-log`)
+        .then((r) => r.ok ? r.json() : [])
+        .then(setAccessLogs)
+        .catch(() => setAccessLogs([]))
+        .finally(() => setLoadingLogs(false));
     }
   }, [tab, node.id]);
 
@@ -132,14 +190,16 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA }
             { id: "info" as const, label: "Info" },
             { id: "versions" as const, label: "Versions" },
             { id: "comentaris" as const, label: "Notes" },
-          ].map(({ id, label }) => (
+            { id: "accessos" as const, label: "Accessos", icon: <Eye size={10} /> },
+          ].map(({ id, label, icon }) => (
             <button
               key={id}
               onClick={() => setTab(id)}
-              className={`flex-1 py-8 text-[11px] font-medium transition-colors border-b-2 -mb-px ${
+              className={`flex-1 py-8 text-[11px] font-medium transition-colors border-b-2 -mb-px flex items-center justify-center gap-4 ${
                 tab === id ? "border-text-primary text-text-primary" : "border-transparent text-text-tertiary hover:text-text-secondary"
               }`}
             >
+              {icon}
               {label}
             </button>
           ))}
@@ -243,7 +303,7 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA }
             </div>
           )}
 
-          {/* ── Comentaris ── */}
+          {/* ── Comentaris / Notes ── */}
           {tab === "comentaris" && (
             <div className="space-y-12">
               <div className="space-y-6">
@@ -273,6 +333,36 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA }
                       <span className="text-[10px] text-text-tertiary">{new Date(c.createdAt).toLocaleDateString("ca-ES")}</span>
                     </div>
                     <p className="text-[12px] text-text-secondary leading-relaxed">{c.text}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+
+          {/* ── Accessos ── */}
+          {tab === "accessos" && (
+            <div className="space-y-8">
+              {loadingLogs ? (
+                <p className="text-[12px] text-text-tertiary italic">Carregant...</p>
+              ) : accessLogs.length === 0 ? (
+                <p className="text-[12px] text-text-tertiary italic">Sense registre d&apos;accessos</p>
+              ) : (
+                accessLogs.map((log) => (
+                  <div key={log.id} className="flex flex-col gap-4 py-8 border-b border-border last:border-0">
+                    <div className="flex items-center justify-between gap-8">
+                      <AccessActionLabel action={log.action} />
+                      <span className="text-[10px] text-text-tertiary shrink-0">
+                        {formatAccessTimestamp(log.createdAt)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-6">
+                      {log.userEmail && (
+                        <span className="text-[11px] text-text-secondary truncate">{log.userEmail}</span>
+                      )}
+                      {log.ipAddress && (
+                        <span className="text-[10px] text-text-tertiary shrink-0">{log.ipAddress}</span>
+                      )}
+                    </div>
                   </div>
                 ))
               )}

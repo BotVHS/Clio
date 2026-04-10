@@ -387,6 +387,7 @@ model DriveNode {
   processatIA     DriveProcessingEstat @default(NO_PROCESSAT)
   processatIAAt   DateTime?
   modelIA         String?
+  color       String?   // color de carpeta (hex, e.g. "#f59e0b")
 
   createdAt   DateTime             @default(now())
   updatedAt   DateTime             @updatedAt
@@ -457,6 +458,7 @@ model DriveShare {
   user      User?           @relation(fields: [userId], references: [id])
   token     String?         @unique @default(cuid())
   createdAt DateTime        @default(now())
+  expiresAt DateTime?  // caducitat del link públic (null = sense caducitat)
 
   @@unique([nodeId, userId])
   @@index([nodeId])

@@ -48,7 +48,7 @@ export async function POST(
   let body: unknown;
   try { body = await req.json(); } catch { return errorResponse("Cos invàlid", "BAD_REQUEST", 400); }
 
-  const { tipus, userId, esCompartit } = body as { tipus?: string; userId?: string; esCompartit?: boolean };
+  const { tipus, userId, esCompartit, expiresAt } = body as { tipus?: string; userId?: string; esCompartit?: boolean; expiresAt?: string };
 
   // Canviar Espai Comú
   if (typeof esCompartit === "boolean") {
@@ -78,15 +78,21 @@ export async function POST(
   }
 
   // PUBLIC share
+  const expiresAtDate = expiresAt ? new Date(expiresAt) : null;
   const share = await prisma.driveShare.upsert({
     where: { nodeId_userId: { nodeId: id, userId: "" } },
-    update: {},
-    create: { nodeId: id, tipus: "PUBLIC" },
+    update: { ...(expiresAtDate !== null ? { expiresAt: expiresAtDate } : { expiresAt: null }) },
+    create: { nodeId: id, tipus: "PUBLIC", ...(expiresAtDate ? { expiresAt: expiresAtDate } : {}) },
   }).catch(async () => {
-    // Si falla l'upsert per constraint, crear directament
+    // Si falla l'upsert per constraint, crear directament o actualitzar existent
     const existing = await prisma.driveShare.findFirst({ where: { nodeId: id, tipus: "PUBLIC" } });
-    if (existing) return existing;
-    return prisma.driveShare.create({ data: { nodeId: id, tipus: "PUBLIC" } });
+    if (existing) {
+      return prisma.driveShare.update({
+        where: { id: existing.id },
+        data: { expiresAt: expiresAtDate },
+      });
+    }
+    return prisma.driveShare.create({ data: { nodeId: id, tipus: "PUBLIC", ...(expiresAtDate ? { expiresAt: expiresAtDate } : {}) } });
   });
 
   return Response.json(share, { status: 201 });

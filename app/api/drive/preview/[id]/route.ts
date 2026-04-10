@@ -103,6 +103,46 @@ export async function GET(
     });
   }
 
+  // ─── ZIP preview ─────────────────────────────────────────────────────────────
+  const isZip =
+    nomLower.endsWith(".zip") ||
+    mime === "application/zip" ||
+    mime === "application/x-zip-compressed";
+
+  if (isZip) {
+    try {
+      const fileStat = await stat(absPath);
+      if (fileStat.size > 209_715_200) {
+        return new Response(JSON.stringify({ type: "binary" }), {
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+    } catch {
+      return errorResponse("Fitxer físic no trobat", "NOT_FOUND", 404);
+    }
+
+    const JSZip = (await import("jszip")).default;
+    const buffer = await readFile(node.rutaFisica);
+    const zip = await JSZip.loadAsync(buffer);
+    const entries: { name: string; size: number; isDir: boolean; date: Date }[] = [];
+    zip.forEach((relativePath, zipEntry) => {
+      entries.push({
+        name: relativePath,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        size: (zipEntry as any)._data?.uncompressedSize ?? 0,
+        isDir: zipEntry.dir,
+        date: zipEntry.date,
+      });
+    });
+    entries.sort((a, b) => {
+      if (a.isDir !== b.isDir) return a.isDir ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+    return new Response(JSON.stringify({ type: "zip", entries }), {
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
   // ─── La resta de tipus: carregar en memòria ───────────────────────────────────
   // Comprovar mida abans de llegir per evitar OOM en fitxers grans desconeguts
   try {

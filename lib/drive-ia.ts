@@ -6,8 +6,10 @@
  *  - Resum i paraules clau via Ollama
  *  - Embedding semàntic (reutilitza generateEmbedding)
  *  - Thumbnail d'imatges via sharp
+ *  - Thumbnail de PDF via sharp + SVG placeholder
  */
 
+import path from "path";
 import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { generateEmbedding } from "./embeddings";
@@ -214,6 +216,30 @@ async function generateImageThumbnail(buffer: Buffer): Promise<Buffer | null> {
   }
 }
 
+async function generatePdfThumbnail(nom: string): Promise<Buffer> {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const sharp = require("sharp") as (buf: Buffer) => {
+    resize: (w: number, h: number, opts?: object) => { jpeg: (opts: object) => { toBuffer: () => Promise<Buffer> } };
+  };
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">
+    <rect width="320" height="320" fill="#ef4444" rx="16"/>
+    <rect x="80" y="60" width="160" height="200" fill="white" rx="8"/>
+    <rect x="100" y="90" width="120" height="8" fill="#fee2e2" rx="4"/>
+    <rect x="100" y="110" width="100" height="8" fill="#fee2e2" rx="4"/>
+    <rect x="100" y="130" width="110" height="8" fill="#fee2e2" rx="4"/>
+    <rect x="100" y="150" width="90" height="8" fill="#fee2e2" rx="4"/>
+    <rect x="100" y="170" width="120" height="8" fill="#fee2e2" rx="4"/>
+    <rect x="100" y="190" width="80" height="8" fill="#fee2e2" rx="4"/>
+    <text x="160" y="230" text-anchor="middle" font-family="system-ui" font-size="18" font-weight="bold" fill="#ef4444">PDF</text>
+  </svg>`;
+  // nom is used as a parameter to allow future customisation (e.g. showing initials)
+  void nom;
+  return sharp(Buffer.from(svg))
+    .resize(320, 320)
+    .jpeg({ quality: 80 })
+    .toBuffer();
+}
+
 // ─── Processament complet d'un node ──────────────────────────────────────────
 
 /**
@@ -230,7 +256,7 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
 
     const node = await prisma.driveNode.findUnique({
       where: { id: nodeId },
-      select: { id: true, rutaFisica: true, mimetype: true, nom: true },
+      select: { id: true, rutaFisica: true, mimetype: true, nom: true, thumbPath: true },
     });
 
     if (!node?.rutaFisica) {
@@ -243,6 +269,7 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
 
     const buffer = await readFile(node.rutaFisica);
     const mimeType = node.mimetype;
+    const mime = mimeType?.toLowerCase() ?? "";
 
     // 2. Extreure text
     const textExtret = await extractText(mimeType, buffer);
@@ -269,14 +296,24 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
       }
     }
 
-    // 5. Thumbnail per a imatges
+    // 5. Thumbnail
     let thumbPath: string | null = null;
-    if (mimeType?.startsWith("image/")) {
+    if (mime.startsWith("image/")) {
       const thumbBuffer = await generateImageThumbnail(buffer);
       if (thumbBuffer) {
         const relPath = generatePhysicalPath(`thumb_${node.nom}.jpg`);
         await writeFile(relPath, thumbBuffer);
         thumbPath = relPath;
+      }
+    } else if (mime === "application/pdf" && !node.thumbPath) {
+      try {
+        const thumbBuffer = await generatePdfThumbnail(node.nom);
+        const baseFilename = path.basename(node.rutaFisica).replace(/\.[^.]+$/, ".jpg");
+        const thumbRelPath = generatePhysicalPath(`thumb_${baseFilename}`);
+        await writeFile(thumbRelPath, thumbBuffer);
+        thumbPath = thumbRelPath;
+      } catch (err) {
+        logger.error({ err }, "[drive-ia] Error generant thumbnail PDF");
       }
     }
 

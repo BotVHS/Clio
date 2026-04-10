@@ -70,18 +70,20 @@ export async function PUT(
   let body: unknown;
   try { body = await req.json(); } catch { return errorResponse("Cos invàlid", "BAD_REQUEST", 400); }
 
-  const { nom, parentId, estelat } = body as { nom?: string; parentId?: string; estelat?: boolean };
+  const { nom, parentId, estelat, color } = body as { nom?: string; parentId?: string; estelat?: boolean; color?: string | null };
 
   const data: Record<string, unknown> = {};
   if (nom !== undefined) data.nom = nom.trim();
   if (parentId !== undefined) data.parentId = parentId;
   if (estelat !== undefined) data.estelat = estelat;
+  if (color !== undefined) data.color = color;
 
   const updated = await prisma.driveNode.update({ where: { id }, data });
 
-  let action: "DRIVE_NODE_RENAME" | "DRIVE_NODE_MOVE" | "DRIVE_NODE_STAR" = "DRIVE_NODE_RENAME";
+  let action: "DRIVE_NODE_RENAME" | "DRIVE_NODE_MOVE" | "DRIVE_NODE_STAR" | "DRIVE_NODE_UPDATE" = "DRIVE_NODE_RENAME";
   if (parentId !== undefined) action = "DRIVE_NODE_MOVE";
   if (estelat !== undefined) action = "DRIVE_NODE_STAR";
+  if (color !== undefined) action = "DRIVE_NODE_UPDATE";
 
   await audit({
     userId: session.user.id,

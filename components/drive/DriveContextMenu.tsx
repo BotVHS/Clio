@@ -1,8 +1,19 @@
 "use client";
 
-import { useEffect, useRef } from "react";
-import { Download, Pencil, Trash2, Star, RefreshCw, Info, Share2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Download, Pencil, Trash2, Star, RefreshCw, Info, Share2, FolderInput, Palette } from "lucide-react";
 import type { DriveNode } from "./DriveCard";
+
+const FOLDER_COLORS = [
+  { label: "Gris", value: null },
+  { label: "Blau", value: "#3b82f6" },
+  { label: "Verd", value: "#22c55e" },
+  { label: "Groc", value: "#f59e0b" },
+  { label: "Taronja", value: "#f97316" },
+  { label: "Vermell", value: "#ef4444" },
+  { label: "Lila", value: "#a855f7" },
+  { label: "Rosa", value: "#ec4899" },
+];
 
 interface DriveContextMenuProps {
   node: DriveNode;
@@ -15,6 +26,8 @@ interface DriveContextMenuProps {
   onToggleStar: () => void;
   onShare?: () => void;
   onReprocessIA?: () => void;
+  onMove?: () => void;
+  onColorChange?: (id: string, color: string | null) => void;
 }
 
 export function DriveContextMenu({
@@ -28,8 +41,11 @@ export function DriveContextMenu({
   onToggleStar,
   onShare,
   onReprocessIA,
+  onMove,
+  onColorChange,
 }: DriveContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const [showColorPicker, setShowColorPicker] = useState(false);
 
   useEffect(() => {
     function handleClick(e: MouseEvent) {
@@ -43,15 +59,15 @@ export function DriveContextMenu({
   const style: React.CSSProperties = {
     position: "fixed",
     zIndex: 1000,
-    top: Math.min(y, window.innerHeight - 260),
-    left: Math.min(x, window.innerWidth - 200),
+    top: Math.min(y, window.innerHeight - 320),
+    left: Math.min(x, window.innerWidth - 210),
   };
 
   return (
     <div
       ref={ref}
       style={style}
-      className="bg-surface border border-border rounded-card shadow-card-hover py-4 min-w-[180px]"
+      className="bg-surface border border-border rounded-card shadow-card-hover py-4 min-w-[190px]"
     >
       {/* Info (mostra el panell lateral) */}
       {onInfo && (
@@ -86,6 +102,17 @@ export function DriveContextMenu({
         Reanomenar
       </button>
 
+      {/* Moure a... */}
+      {onMove && (
+        <button
+          onClick={() => { onMove(); onClose(); }}
+          className="w-full flex items-center gap-8 px-12 py-8 text-[12px] text-text-secondary hover:text-text-primary hover:bg-background transition-colors"
+        >
+          <FolderInput size={13} />
+          Moure a...
+        </button>
+      )}
+
       {/* Destacar */}
       <button
         onClick={() => { onToggleStar(); onClose(); }}
@@ -94,6 +121,34 @@ export function DriveContextMenu({
         <Star size={13} className={node.estelat ? "text-yellow-400 fill-yellow-400" : ""} />
         {node.estelat ? "Treure estrella" : "Destacar"}
       </button>
+
+      {/* Color de carpeta */}
+      {node.tipus === "CARPETA" && onColorChange && (
+        <div>
+          <button
+            onClick={() => setShowColorPicker((v) => !v)}
+            className="w-full flex items-center gap-8 px-12 py-8 text-[12px] text-text-secondary hover:text-text-primary hover:bg-background transition-colors"
+          >
+            <Palette size={13} />
+            Color de carpeta
+          </button>
+          {showColorPicker && (
+            <div className="flex flex-wrap gap-6 px-12 pb-8">
+              {FOLDER_COLORS.map((c) => (
+                <button
+                  key={c.label}
+                  title={c.label}
+                  onClick={() => { onColorChange(node.id, c.value); onClose(); }}
+                  className={`w-[20px] h-[20px] rounded-full border-2 transition-transform hover:scale-110 ${
+                    c.value === null ? "bg-gray-300 border-gray-400" : "border-white shadow"
+                  } ${node.color === c.value ? "ring-2 ring-offset-1 ring-gray-500" : ""}`}
+                  style={c.value ? { backgroundColor: c.value } : undefined}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Compartir amb */}
       {onShare && (

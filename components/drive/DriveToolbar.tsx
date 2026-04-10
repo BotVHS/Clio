@@ -1,6 +1,7 @@
 "use client";
 
-import { Search, Upload, FolderPlus, Grid, List, Menu, X } from "lucide-react";
+import { useState } from "react";
+import { Search, Upload, FolderPlus, Grid, List, Menu, X, SlidersHorizontal } from "lucide-react";
 import type { BreadcrumbItem } from "./DriveBreadcrumb";
 import { DriveBreadcrumb } from "./DriveBreadcrumb";
 
@@ -15,7 +16,35 @@ interface DriveToolbarProps {
   searchQuery: string;
   canUpload?: boolean;
   onMenuToggle?: () => void;
+  // Filter props
+  activeFilter?: string;
+  onFilterChange?: (f: string) => void;
+  sortBy?: string;
+  sortDir?: "asc" | "desc";
+  onSortChange?: (by: string, dir: "asc" | "desc") => void;
+  searchScope?: "all" | "current";
+  onSearchScopeChange?: (s: "all" | "current") => void;
 }
+
+const FILTER_OPTIONS = [
+  { value: "all", label: "Tots" },
+  { value: "folder", label: "Carpetes" },
+  { value: "image", label: "Imatges" },
+  { value: "video", label: "Vídeos" },
+  { value: "audio", label: "Àudio" },
+  { value: "pdf", label: "PDFs" },
+  { value: "doc", label: "Documents" },
+  { value: "sheet", label: "Fulls de càlcul" },
+];
+
+const SORT_OPTIONS = [
+  { by: "name", dir: "asc" as const, label: "Nom ↑" },
+  { by: "name", dir: "desc" as const, label: "Nom ↓" },
+  { by: "date", dir: "desc" as const, label: "Data modificació ↓" },
+  { by: "date", dir: "asc" as const, label: "Data modificació ↑" },
+  { by: "size", dir: "desc" as const, label: "Mida ↓" },
+  { by: "size", dir: "asc" as const, label: "Mida ↑" },
+];
 
 export function DriveToolbar({
   breadcrumb,
@@ -28,11 +57,22 @@ export function DriveToolbar({
   searchQuery,
   canUpload = true,
   onMenuToggle,
+  activeFilter = "all",
+  onFilterChange,
+  sortBy = "name",
+  sortDir = "asc",
+  onSortChange,
+  searchScope = "all",
+  onSearchScopeChange,
 }: DriveToolbarProps) {
+  const [showFilters, setShowFilters] = useState(false);
+
+  const hasActiveFilter = activeFilter !== "all" || sortBy !== "name" || sortDir !== "asc";
+
   return (
-    <div className="flex flex-col gap-10 px-12 md:px-16 py-10 md:py-12 border-b border-border">
+    <div className="flex flex-col gap-0 border-b border-border">
       {/* Row 1: cerca + accions */}
-      <div className="flex items-center gap-6 md:gap-8">
+      <div className="flex items-center gap-6 md:gap-8 px-12 md:px-16 py-10 md:py-12">
         {/* Mobile menu button */}
         {onMenuToggle && (
           <button
@@ -59,6 +99,24 @@ export function DriveToolbar({
             </button>
           )}
         </div>
+
+        {/* Filter button */}
+        {(onFilterChange || onSortChange) && (
+          <button
+            onClick={() => setShowFilters((v) => !v)}
+            title="Filtres"
+            className={`relative p-6 rounded-small border transition-colors shrink-0 ${
+              showFilters
+                ? "bg-surface border-text-tertiary text-text-primary"
+                : "border-border text-text-tertiary hover:text-text-secondary hover:border-text-tertiary"
+            }`}
+          >
+            <SlidersHorizontal size={14} />
+            {hasActiveFilter && (
+              <span className="absolute -top-[3px] -right-[3px] w-[8px] h-[8px] rounded-full bg-blue-500 border border-white" />
+            )}
+          </button>
+        )}
 
         {/* View toggle */}
         <div className="flex border border-border rounded-small overflow-hidden shrink-0">
@@ -96,8 +154,82 @@ export function DriveToolbar({
         )}
       </div>
 
+      {/* Filter panel */}
+      {showFilters && (
+        <div className="px-12 md:px-16 pb-12 pt-4 flex flex-col gap-10 border-t border-border bg-background/50">
+          {/* Type filters */}
+          {onFilterChange && (
+            <div className="flex flex-col gap-6">
+              <p className="text-[10px] uppercase font-semibold text-text-tertiary tracking-[0.8px]">Tipus</p>
+              <div className="flex flex-wrap gap-6">
+                {FILTER_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.value}
+                    onClick={() => onFilterChange(opt.value)}
+                    className={`text-[11px] px-8 py-4 rounded-pill border transition-colors ${
+                      activeFilter === opt.value
+                        ? "bg-blue-500 text-white border-blue-500"
+                        : "bg-surface border-border text-text-secondary hover:border-text-tertiary hover:text-text-primary"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Sort options */}
+          {onSortChange && (
+            <div className="flex flex-col gap-6">
+              <p className="text-[10px] uppercase font-semibold text-text-tertiary tracking-[0.8px]">Ordenar per</p>
+              <div className="flex flex-wrap gap-6">
+                {SORT_OPTIONS.map((opt) => (
+                  <button
+                    key={`${opt.by}-${opt.dir}`}
+                    onClick={() => onSortChange(opt.by, opt.dir)}
+                    className={`text-[11px] px-8 py-4 rounded-pill border transition-colors ${
+                      sortBy === opt.by && sortDir === opt.dir
+                        ? "bg-blue-500 text-white border-blue-500"
+                        : "bg-surface border-border text-text-secondary hover:border-text-tertiary hover:text-text-primary"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Search scope */}
+          {onSearchScopeChange && (
+            <div className="flex flex-col gap-6">
+              <p className="text-[10px] uppercase font-semibold text-text-tertiary tracking-[0.8px]">Àmbit de cerca</p>
+              <div className="flex gap-6">
+                {[
+                  { value: "all" as const, label: "Tot el Drive" },
+                  { value: "current" as const, label: "Carpeta actual" },
+                ].map((opt) => (
+                  <button
+                    key={opt.value}
+                    onClick={() => onSearchScopeChange(opt.value)}
+                    className={`text-[11px] px-8 py-4 rounded-pill border transition-colors ${
+                      searchScope === opt.value
+                        ? "bg-blue-500 text-white border-blue-500"
+                        : "bg-surface border-border text-text-secondary hover:border-text-tertiary hover:text-text-primary"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Row 2: Breadcrumb + mobile folder actions */}
-      <div className="flex items-center justify-between gap-8">
+      <div className="flex items-center justify-between gap-8 px-12 md:px-16 py-6 md:py-8">
         <DriveBreadcrumb items={breadcrumb} onNavigate={onNavigate} />
         {canUpload && (
           <button

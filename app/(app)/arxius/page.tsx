@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useSession } from "next-auth/react";
 import { useToast } from "@/components/ui/Toast";
 import { DriveSidebar } from "@/components/drive/DriveSidebar";
@@ -12,9 +12,10 @@ import { DriveUploadZone } from "@/components/drive/DriveUploadZone";
 import { DriveContextMenu } from "@/components/drive/DriveContextMenu";
 import { DriveViewer } from "@/components/drive/DriveViewer";
 import { DriveShareModal } from "@/components/drive/DriveShareModal";
+import { DriveMoveModal } from "@/components/drive/DriveMoveModal";
 import type { DriveNode } from "@/components/drive/DriveCard";
 import type { BreadcrumbItem } from "@/components/drive/DriveBreadcrumb";
-import { Trash2, RotateCcw, Menu } from "lucide-react";
+import { Trash2, RotateCcw, FolderInput, X } from "lucide-react";
 
 type SidebarView = "privat" | "estelat" | "recent" | "comú" | "paperera";
 
@@ -33,12 +34,12 @@ export default function ArxiusPage() {
   const [breadcrumb, setBreadcrumb] = useState<BreadcrumbItem[]>([]);
   const [nodes, setNodes] = useState<DriveNode[]>([]);
   const [loading, setLoading] = useState(false);
-  // selectedNode: highlighted (visual selection only)
   const [selectedNode, setSelectedNode] = useState<DriveNode | null>(null);
-  // panelNode: node shown in the info panel (right-click → Info)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [panelNode, setPanelNode] = useState<DriveNode | null>(null);
   const [viewerNode, setViewerNode] = useState<DriveNode | null>(null);
   const [shareNode, setShareNode] = useState<DriveNode | null>(null);
+  const [moveNodeIds, setMoveNodeIds] = useState<string[]>([]);
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [showUpload, setShowUpload] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -48,8 +49,13 @@ export default function ArxiusPage() {
   const [trashNodes, setTrashNodes] = useState<DriveNode[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  // Filter + sort state
+  const [activeFilter, setActiveFilter] = useState("all");
+  const [sortBy, setSortBy] = useState("name");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [searchScope, setSearchScope] = useState<"all" | "current">("all");
+
   const isCompartit = view === "comú";
-  const isAdmin = session?.user?.role === "ADMIN";
 
   const fetchNodes = useCallback(async () => {
     if (view === "paperera") {
@@ -89,18 +95,22 @@ export default function ArxiusPage() {
 
   useEffect(() => { fetchNodes(); }, [fetchNodes]);
 
-  // Reset on view change
   useEffect(() => {
     setCurrentFolderId(null);
     setBreadcrumb([]);
     setSelectedNode(null);
+    setSelectedIds(new Set());
     setPanelNode(null);
     setViewerNode(null);
   }, [view]);
 
-  // Close context menu on Escape
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === "Escape") setContextMenu(null); };
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setContextMenu(null);
+        setSelectedIds(new Set());
+      }
+    };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, []);
@@ -109,6 +119,7 @@ export default function ArxiusPage() {
     setCurrentFolderId(node.id);
     setBreadcrumb((prev) => [...prev, { id: node.id, nom: node.nom }]);
     setSelectedNode(null);
+    setSelectedIds(new Set());
     setPanelNode(null);
   }
 
@@ -122,24 +133,31 @@ export default function ArxiusPage() {
       setBreadcrumb((prev) => prev.slice(0, idx + 1));
     }
     setSelectedNode(null);
+    setSelectedIds(new Set());
     setPanelNode(null);
   }
 
   function handleNodeClick(node: DriveNode) {
-    // Carpetes: navegar directament
     if (node.tipus === "CARPETA") {
       openFolder(node);
       return;
     }
-    // Fitxers: selecció visual SENSE obrir el panell
     setSelectedNode((prev) => prev?.id === node.id ? null : node);
+    setSelectedIds(new Set());
   }
 
   function handleNodeDoubleClick(node: DriveNode) {
-    // Doble clic → obrir visualitzador complet
-    if (node.tipus === "FITXER") {
-      setViewerNode(node);
-    }
+    if (node.tipus === "FITXER") setViewerNode(node);
+  }
+
+  function handleNodeSelect(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+    setSelectedNode(null);
   }
 
   function handleContextMenu(e: React.MouseEvent, node: DriveNode) {
@@ -170,6 +188,17 @@ export default function ArxiusPage() {
       if (panelNode?.id === node.id) setPanelNode(null);
       fetchNodes();
     } else toastError("Error eliminant");
+  }
+
+  async function deleteSelected() {
+    if (!selectedIds.size) return;
+    if (!confirm(`Eliminar ${selectedIds.size} elements?`)) return;
+    await Promise.all([...selectedIds].map((id) =>
+      fetch(`/api/drive/nodes/${id}`, { method: "DELETE" })
+    ));
+    toastSuccess(`${selectedIds.size} elements eliminats`);
+    setSelectedIds(new Set());
+    fetchNodes();
   }
 
   async function toggleStar(node: DriveNode) {
@@ -213,6 +242,17 @@ export default function ArxiusPage() {
     setRenameId(null);
   }
 
+  async function handleColorChange(id: string, color: string | null) {
+    const res = await fetch(`/api/drive/nodes/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ color }),
+    });
+    if (res.ok) {
+      setNodes((prev) => prev.map((n) => n.id === id ? { ...n, color } : n));
+    }
+  }
+
   async function restoreFromTrash(node: DriveNode) {
     const res = await fetch(`/api/drive/restore/${node.id}`, { method: "POST" });
     if (res.ok) { toastSuccess("Restaurat"); fetchNodes(); }
@@ -226,10 +266,49 @@ export default function ArxiusPage() {
     else toastError("Error");
   }
 
+  // ─── Filtered + sorted nodes ─────────────────────────────────────────────────
   const displayNodes = view === "paperera" ? trashNodes : nodes;
-  const filteredNodes = searchQuery
-    ? displayNodes.filter((n) => n.nom.toLowerCase().includes(searchQuery.toLowerCase()))
-    : displayNodes;
+
+  const filteredNodes = useMemo(() => {
+    let result = displayNodes;
+
+    // Search
+    if (searchQuery) {
+      result = result.filter((n) => n.nom.toLowerCase().includes(searchQuery.toLowerCase()));
+    }
+
+    // Type filter
+    if (activeFilter && activeFilter !== "all") {
+      result = result.filter((n) => {
+        const m = n.mimetype?.toLowerCase() ?? "";
+        if (activeFilter === "image") return m.startsWith("image/");
+        if (activeFilter === "video") return m.startsWith("video/");
+        if (activeFilter === "audio") return m.startsWith("audio/");
+        if (activeFilter === "pdf") return m === "application/pdf";
+        if (activeFilter === "doc") return m.includes("wordprocessingml") || m.includes("msword") || (m.startsWith("text/") && !m.includes("csv"));
+        if (activeFilter === "sheet") return m.includes("spreadsheetml") || m.includes("excel") || m.includes("csv");
+        if (activeFilter === "folder") return n.tipus === "CARPETA";
+        return true;
+      });
+    }
+
+    // Sort (only on non-trash views where it makes sense)
+    if (view !== "paperera") {
+      result = [...result].sort((a, b) => {
+        // Carpetes always first
+        if (a.tipus !== b.tipus) return a.tipus === "CARPETA" ? -1 : 1;
+        let cmp = 0;
+        if (sortBy === "name") cmp = a.nom.localeCompare(b.nom, "ca");
+        else if (sortBy === "date") cmp = new Date(a.updatedAt ?? 0).getTime() - new Date(b.updatedAt ?? 0).getTime();
+        else if (sortBy === "size") cmp = (parseInt(a.mida ?? "0") || 0) - (parseInt(b.mida ?? "0") || 0);
+        return sortDir === "desc" ? -cmp : cmp;
+      });
+    }
+
+    return result;
+  }, [displayNodes, searchQuery, activeFilter, sortBy, sortDir, view]);
+
+  // ─── Render helpers ──────────────────────────────────────────────────────────
 
   function renderNodeGrid(node: DriveNode) {
     if (renameId === node.id) {
@@ -272,9 +351,11 @@ export default function ArxiusPage() {
         <DriveCard
           node={node}
           selected={selectedNode?.id === node.id}
+          isSelected={selectedIds.has(node.id)}
           onClick={() => handleNodeClick(node)}
           onDoubleClick={() => handleNodeDoubleClick(node)}
           onContextMenu={(e) => handleContextMenu(e, node)}
+          onSelect={(id) => handleNodeSelect(id)}
         />
       </div>
     );
@@ -300,9 +381,11 @@ export default function ArxiusPage() {
         <DriveListItem
           node={node}
           selected={selectedNode?.id === node.id}
+          isSelected={selectedIds.has(node.id)}
           onClick={() => view === "paperera" ? setSelectedNode(node) : handleNodeClick(node)}
           onDoubleClick={() => handleNodeDoubleClick(node)}
           onContextMenu={(e) => handleContextMenu(e, node)}
+          onSelect={(id) => handleNodeSelect(id)}
         />
       </div>
     );
@@ -340,6 +423,13 @@ export default function ArxiusPage() {
           searchQuery={searchQuery}
           canUpload={view !== "paperera" && view !== "recent"}
           onMenuToggle={() => setSidebarOpen((v) => !v)}
+          activeFilter={activeFilter}
+          onFilterChange={setActiveFilter}
+          sortBy={sortBy}
+          sortDir={sortDir}
+          onSortChange={(by, dir) => { setSortBy(by); setSortDir(dir); }}
+          searchScope={searchScope}
+          onSearchScopeChange={setSearchScope}
         />
 
         {/* Upload zone */}
@@ -357,18 +447,16 @@ export default function ArxiusPage() {
         {view === "paperera" && trashNodes.length > 0 && (
           <div className="flex items-center justify-between px-16 py-8 border-b border-border">
             <p className="text-[12px] text-text-tertiary">{trashNodes.length} element{trashNodes.length !== 1 ? "s" : ""} a la paperera</p>
-            {isAdmin && (
-              <button onClick={emptyTrash} className="flex items-center gap-6 text-[12px] text-red-500 hover:text-red-600 transition-colors">
-                <Trash2 size={13} /> Buidar paperera
-              </button>
-            )}
+            <button onClick={emptyTrash} className="flex items-center gap-6 text-[12px] text-red-500 hover:text-red-600 transition-colors">
+              <Trash2 size={13} /> Buidar paperera
+            </button>
           </div>
         )}
 
         {/* Nodes */}
         <div
           className="flex-1 overflow-auto px-16 py-12"
-          onClick={() => { setContextMenu(null); setSelectedNode(null); }}
+          onClick={() => { setContextMenu(null); setSelectedNode(null); setSelectedIds(new Set()); }}
         >
           {loading ? (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-12">
@@ -379,7 +467,7 @@ export default function ArxiusPage() {
           ) : filteredNodes.length === 0 ? (
             <div className="flex items-center justify-center h-full">
               <p className="text-[13px] text-text-tertiary italic">
-                {view === "paperera" ? "La paperera és buida" : "Aquesta carpeta és buida"}
+                {view === "paperera" ? "La paperera és buida" : searchQuery ? "Cap resultat" : "Aquesta carpeta és buida"}
               </p>
             </div>
           ) : viewMode === "grid" ? (
@@ -392,7 +480,33 @@ export default function ArxiusPage() {
         </div>
       </div>
 
-      {/* Info panel — fixed overlay, no layout shift */}
+      {/* Multi-select action bar */}
+      {selectedIds.size > 1 && (
+        <div className="fixed bottom-[80px] left-1/2 -translate-x-1/2 lg:left-[calc(50%+110px)] z-50 flex items-center gap-8 bg-gray-900 text-white px-16 py-10 rounded-2xl shadow-2xl">
+          <span className="text-[13px] text-gray-400">{selectedIds.size} seleccionats</span>
+          <div className="w-px h-16 bg-white/20" />
+          <button
+            onClick={() => setMoveNodeIds([...selectedIds])}
+            className="flex items-center gap-6 text-[13px] hover:text-blue-300 px-8 py-4 rounded-lg hover:bg-white/10 transition-colors"
+          >
+            <FolderInput size={14} /> Moure
+          </button>
+          <button
+            onClick={deleteSelected}
+            className="flex items-center gap-6 text-[13px] hover:text-red-300 px-8 py-4 rounded-lg hover:bg-white/10 transition-colors"
+          >
+            <Trash2 size={14} /> Eliminar
+          </button>
+          <button
+            onClick={() => setSelectedIds(new Set())}
+            className="p-4 hover:bg-white/10 rounded-lg ml-4 transition-colors"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {/* Info panel */}
       {panelNode && panelNode.tipus === "FITXER" && view !== "paperera" && (
         <DrivePreviewPanel
           node={panelNode as Parameters<typeof DrivePreviewPanel>[0]["node"]}
@@ -408,6 +522,7 @@ export default function ArxiusPage() {
           node={viewerNode}
           onClose={() => setViewerNode(null)}
           onSaved={() => { fetchNodes(); toastSuccess("Desat correctament"); }}
+          allNodes={nodes.filter((n) => n.tipus !== "CARPETA").map((n) => ({ id: n.id, nom: n.nom, mimetype: n.mimetype }))}
         />
       )}
 
@@ -417,6 +532,15 @@ export default function ArxiusPage() {
           nodeId={shareNode.id}
           nodeName={shareNode.nom}
           onClose={() => setShareNode(null)}
+        />
+      )}
+
+      {/* Modal de moure */}
+      {moveNodeIds.length > 0 && (
+        <DriveMoveModal
+          nodeIds={moveNodeIds}
+          onClose={() => setMoveNodeIds([])}
+          onMoved={() => { setMoveNodeIds([]); setSelectedIds(new Set()); fetchNodes(); toastSuccess("Mogut correctament"); }}
         />
       )}
 
@@ -433,6 +557,8 @@ export default function ArxiusPage() {
           onToggleStar={() => toggleStar(contextMenu.node)}
           onShare={() => setShareNode(contextMenu.node)}
           onReprocessIA={contextMenu.node.tipus === "FITXER" ? () => reprocessIA(contextMenu.node) : undefined}
+          onMove={() => setMoveNodeIds([contextMenu.node.id])}
+          onColorChange={contextMenu.node.tipus === "CARPETA" ? handleColorChange : undefined}
         />
       )}
     </div>

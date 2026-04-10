@@ -1,13 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Upload, CheckCircle, AlertCircle, X } from "lucide-react";
+import { Upload, X, FileText, Image, Film, Music, Archive, File, FolderUp } from "lucide-react";
 
-interface FileUpload {
-  name: string;
-  size: number;
-  status: "pending" | "uploading" | "done" | "error";
+interface UploadFileState {
+  file: File;
   progress: number;
+  status: "pending" | "uploading" | "done" | "error";
   error?: string;
 }
 
@@ -23,23 +22,41 @@ function formatSize(bytes: number): string {
   return `${(bytes / 1073741824).toFixed(2)} GB`;
 }
 
+function getFileIcon(file: File) {
+  const mime = file.type.toLowerCase();
+  const name = file.name.toLowerCase();
+  if (mime.startsWith("image/")) return <Image size={14} className="text-blue-400 shrink-0" />;
+  if (mime.startsWith("video/")) return <Film size={14} className="text-purple-400 shrink-0" />;
+  if (mime.startsWith("audio/")) return <Music size={14} className="text-pink-400 shrink-0" />;
+  if (mime.includes("pdf") || name.endsWith(".pdf")) return <FileText size={14} className="text-red-400 shrink-0" />;
+  if (name.endsWith(".zip") || name.endsWith(".rar") || name.endsWith(".tar") || name.endsWith(".gz")) {
+    return <Archive size={14} className="text-amber-400 shrink-0" />;
+  }
+  return <File size={14} className="text-gray-400 shrink-0" />;
+}
+
 export function DriveUploadZone({ parentId, esCompartit, onUploaded }: DriveUploadZoneProps) {
   const [dragging, setDragging] = useState(false);
-  const [uploads, setUploads] = useState<FileUpload[]>([]);
+  const [uploadStates, setUploadStates] = useState<UploadFileState[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
   const xhrRef = useRef<XMLHttpRequest | null>(null);
+
+  const isUploading = uploadStates.some((u) => u.status === "uploading");
+  const allDone = uploadStates.length > 0 && uploadStates.every((u) => u.status === "done");
+
+  const totalBytes = uploadStates.reduce((acc, u) => acc + u.file.size, 0);
 
   function uploadFiles(files: FileList | File[]) {
     const fileArr = Array.from(files).slice(0, 20);
     if (!fileArr.length) return;
 
-    const initial: FileUpload[] = fileArr.map((f) => ({
-      name: f.name,
-      size: f.size,
-      status: "uploading",
+    const initial: UploadFileState[] = fileArr.map((f) => ({
+      file: f,
       progress: 0,
+      status: "uploading",
     }));
-    setUploads(initial);
+    setUploadStates(initial);
 
     const fd = new FormData();
     for (const f of fileArr) fd.append("files", f);
@@ -52,24 +69,32 @@ export function DriveUploadZone({ parentId, esCompartit, onUploaded }: DriveUplo
     xhr.upload.addEventListener("progress", (e) => {
       if (e.lengthComputable) {
         const pct = Math.round((e.loaded / e.total) * 100);
-        setUploads((prev) => prev.map((u) => ({ ...u, progress: pct, status: "uploading" })));
+        setUploadStates((prev) =>
+          prev.map((u) => ({ ...u, progress: pct, status: "uploading" as const }))
+        );
       }
     });
 
     xhr.addEventListener("load", () => {
       if (xhr.status >= 200 && xhr.status < 300) {
-        setUploads((prev) => prev.map((u) => ({ ...u, status: "done", progress: 100 })));
+        setUploadStates((prev) =>
+          prev.map((u) => ({ ...u, status: "done" as const, progress: 100 }))
+        );
         onUploaded();
-        setTimeout(() => setUploads([]), 3000);
+        setTimeout(() => setUploadStates([]), 3000);
       } else {
         let errorMsg = "Error pujant";
         try { errorMsg = JSON.parse(xhr.responseText).error ?? errorMsg; } catch {}
-        setUploads((prev) => prev.map((u) => ({ ...u, status: "error", error: errorMsg })));
+        setUploadStates((prev) =>
+          prev.map((u) => ({ ...u, status: "error" as const, error: errorMsg }))
+        );
       }
     });
 
     xhr.addEventListener("error", () => {
-      setUploads((prev) => prev.map((u) => ({ ...u, status: "error", error: "Error de xarxa" })));
+      setUploadStates((prev) =>
+        prev.map((u) => ({ ...u, status: "error" as const, error: "Error de xarxa" }))
+      );
     });
 
     xhr.open("POST", "/api/drive/upload");
@@ -78,15 +103,8 @@ export function DriveUploadZone({ parentId, esCompartit, onUploaded }: DriveUplo
 
   function cancelUpload() {
     xhrRef.current?.abort();
-    setUploads([]);
+    setUploadStates([]);
   }
-
-  const totalProgress = uploads.length
-    ? Math.round(uploads.reduce((acc, u) => acc + u.progress, 0) / uploads.length)
-    : 0;
-  const isUploading = uploads.some((u) => u.status === "uploading");
-  const hasError = uploads.some((u) => u.status === "error");
-  const allDone = uploads.length > 0 && uploads.every((u) => u.status === "done");
 
   return (
     <div className="pb-12">
@@ -114,67 +132,114 @@ export function DriveUploadZone({ parentId, esCompartit, onUploaded }: DriveUplo
         </p>
         <p className="text-[11px] text-text-tertiary">Màxim 20 fitxers per pujada</p>
       </div>
+
+      {/* File input (regular files) */}
       <input
         ref={inputRef}
         type="file"
         multiple
         className="hidden"
-        onChange={(e) => { if (e.target.files?.length) uploadFiles(e.target.files); }}
+        onChange={(e) => {
+          if (e.target.files?.length) uploadFiles(e.target.files);
+          e.target.value = "";
+        }}
       />
 
+      {/* Folder input */}
+      <input
+        ref={folderInputRef}
+        type="file"
+        multiple
+        // @ts-expect-error webkitdirectory is not in standard React types
+        webkitdirectory=""
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.length) {
+            // Flatten all files from the folder, ignore subfolder structure
+            uploadFiles(e.target.files);
+          }
+          e.target.value = "";
+        }}
+      />
+
+      {/* Action buttons */}
+      {!isUploading && uploadStates.length === 0 && (
+        <div className="mt-8 flex gap-8">
+          <button
+            onClick={() => inputRef.current?.click()}
+            className="flex items-center gap-6 text-[12px] px-12 py-6 rounded-lg border border-border text-text-secondary hover:text-text-primary hover:border-brand/40 transition-all"
+          >
+            <Upload size={13} /> Pujar fitxers
+          </button>
+          <button
+            onClick={() => folderInputRef.current?.click()}
+            className="flex items-center gap-6 text-[12px] px-12 py-6 rounded-lg border border-border text-text-secondary hover:text-text-primary hover:border-brand/40 transition-all"
+          >
+            <FolderUp size={13} /> Pujar carpeta
+          </button>
+        </div>
+      )}
+
       {/* Upload list */}
-      {uploads.length > 0 && (
+      {uploadStates.length > 0 && (
         <div className="mt-12 space-y-8">
-          {/* Global progress bar */}
-          {isUploading && (
-            <div className="space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-[12px] text-text-secondary">Pujant {uploads.length} fitxer{uploads.length !== 1 ? "s" : ""}...</span>
-                <div className="flex items-center gap-8">
-                  <span className="text-[12px] font-medium text-brand">{totalProgress}%</span>
-                  <button onClick={cancelUpload} className="text-text-tertiary hover:text-red-500 transition-colors">
-                    <X size={14} />
-                  </button>
+          {/* Header: count + total size + cancel */}
+          <div className="flex items-center justify-between">
+            <span className="text-[12px] text-text-secondary">
+              {uploadStates.length} fitxer{uploadStates.length !== 1 ? "s" : ""} · {formatSize(totalBytes)}
+            </span>
+            {isUploading && (
+              <button
+                onClick={cancelUpload}
+                className="text-text-tertiary hover:text-red-500 transition-colors"
+                title="Cancel·lar"
+              >
+                <X size={14} />
+              </button>
+            )}
+            {allDone && (
+              <button
+                onClick={() => setUploadStates([])}
+                className="text-text-tertiary hover:text-text-secondary transition-colors"
+                title="Tancar"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
+          {/* Per-file list with individual progress bars */}
+          <div className="space-y-6 max-h-[300px] overflow-y-auto">
+            {uploadStates.map((f, i) => (
+              <div key={i} className="flex items-center gap-10">
+                <div className="shrink-0">{getFileIcon(f.file)}</div>
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[12px] text-gray-700 truncate">{f.file.name}</span>
+                    <span className="text-[11px] text-gray-400 shrink-0 ml-4">
+                      {f.status === "done"
+                        ? "✓"
+                        : f.status === "error"
+                        ? "✗"
+                        : `${f.progress}%`}
+                    </span>
+                  </div>
+                  <div className="h-[3px] bg-gray-100 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        f.status === "error"
+                          ? "bg-red-400"
+                          : f.status === "done"
+                          ? "bg-green-400"
+                          : "bg-blue-500"
+                      }`}
+                      style={{ width: `${f.progress}%` }}
+                    />
+                  </div>
+                  {f.status === "error" && f.error && (
+                    <p className="text-[10px] text-red-500 mt-2 truncate">{f.error}</p>
+                  )}
                 </div>
-              </div>
-              <div className="w-full h-[6px] bg-surface border border-border rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-brand rounded-full transition-all duration-300"
-                  style={{ width: `${totalProgress}%` }}
-                />
-              </div>
-            </div>
-          )}
-
-          {allDone && (
-            <div className="flex items-center gap-8 py-6 px-10 bg-green-50 border border-green-100 rounded-card">
-              <CheckCircle size={14} className="text-green-500 shrink-0" />
-              <span className="text-[12px] text-green-700">{uploads.length} fitxer{uploads.length !== 1 ? "s" : ""} pujat{uploads.length !== 1 ? "s" : ""} correctament</span>
-            </div>
-          )}
-
-          {hasError && (
-            <div className="space-y-4">
-              {uploads.filter((u) => u.status === "error").map((u, i) => (
-                <div key={i} className="flex items-center gap-8 py-6 px-10 bg-red-50 border border-red-100 rounded-card">
-                  <AlertCircle size={14} className="text-red-500 shrink-0" />
-                  <span className="text-[12px] text-red-700 truncate">{u.name}: {u.error}</span>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Per-file list */}
-          <div className="space-y-4 max-h-[200px] overflow-y-auto">
-            {uploads.map((u, i) => (
-              <div key={i} className="flex items-center gap-8">
-                {u.status === "uploading" && (
-                  <div className="w-[10px] h-[10px] border-2 border-brand border-t-transparent rounded-full animate-spin shrink-0" />
-                )}
-                {u.status === "done" && <CheckCircle size={12} className="text-green-500 shrink-0" />}
-                {u.status === "error" && <AlertCircle size={12} className="text-red-500 shrink-0" />}
-                <span className="flex-1 truncate text-[12px] text-text-secondary">{u.name}</span>
-                <span className="text-[10px] text-text-tertiary shrink-0">{formatSize(u.size)}</span>
               </div>
             ))}
           </div>

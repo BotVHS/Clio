@@ -11,12 +11,13 @@ interface DriveIconProps {
   open?: boolean;
   size?: number;
   className?: string;
+  style?: React.CSSProperties;
 }
 
-export function DriveIcon({ tipus, mimetype, open = false, size = 18, className = "" }: DriveIconProps) {
+export function DriveIcon({ tipus, mimetype, open = false, size = 18, className = "", style }: DriveIconProps) {
   if (tipus === "CARPETA") {
     const Icon = open ? FolderOpen : Folder;
-    return <Icon size={size} className={`text-yellow-500 ${className}`} />;
+    return <Icon size={size} className={`text-yellow-500 ${className}`} style={style} />;
   }
 
   const mime = mimetype?.toLowerCase() ?? "";

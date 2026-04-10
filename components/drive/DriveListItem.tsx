@@ -1,15 +1,17 @@
 "use client";
 
-import { Star, BrainCircuit } from "lucide-react";
+import { Star, BrainCircuit, Check } from "lucide-react";
 import { DriveIcon } from "./DriveIcon";
 import type { DriveNode } from "./DriveCard";
 
 interface DriveListItemProps {
   node: DriveNode;
   selected?: boolean;
+  isSelected?: boolean;
   onClick: () => void;
   onDoubleClick?: () => void;
   onContextMenu?: (e: React.MouseEvent) => void;
+  onSelect?: (id: string, addToSelection: boolean) => void;
 }
 
 function formatSize(bytes: string | null | undefined): string {
@@ -27,19 +29,57 @@ function formatDate(dateStr?: string): string {
   return new Date(dateStr).toLocaleDateString("ca-ES", { day: "2-digit", month: "short", year: "numeric" });
 }
 
-export function DriveListItem({ node, selected, onClick, onDoubleClick, onContextMenu }: DriveListItemProps) {
+export function DriveListItem({ node, selected, isSelected, onClick, onDoubleClick, onContextMenu, onSelect }: DriveListItemProps) {
+  const multiSelected = isSelected ?? false;
+
+  function handleClick(e: React.MouseEvent) {
+    if ((e.ctrlKey || e.metaKey) && onSelect) {
+      e.preventDefault();
+      onSelect(node.id, true);
+    } else {
+      onClick();
+    }
+  }
+
+  function handleCheckboxClick(e: React.MouseEvent) {
+    e.stopPropagation();
+    e.preventDefault();
+    if (onSelect) {
+      onSelect(node.id, true);
+    }
+  }
+
   return (
     <button
-      onClick={onClick}
+      onClick={handleClick}
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
-      className={`w-full text-left flex items-center gap-12 px-12 py-8 rounded-small border transition-all duration-100 ${
-        selected
+      className={`group w-full text-left flex items-center gap-12 px-12 py-8 rounded-small border transition-all duration-100 ${
+        multiSelected
+          ? "bg-blue-50 border-blue-300 ring-1 ring-blue-200"
+          : selected
           ? "bg-brand/10 border-brand/30"
           : "bg-transparent border-transparent hover:bg-surface hover:border-border"
       }`}
     >
-      <DriveIcon tipus={node.tipus} mimetype={node.mimetype} size={16} />
+      {/* Checkbox */}
+      <div
+        onClick={handleCheckboxClick}
+        className={`shrink-0 flex items-center justify-center w-[16px] h-[16px] rounded-[3px] border transition-all duration-100 cursor-pointer ${
+          multiSelected
+            ? "bg-blue-500 border-blue-500"
+            : "bg-white border-gray-300 opacity-0 group-hover:opacity-100"
+        }`}
+      >
+        {multiSelected && <Check size={10} className="text-white" strokeWidth={3} />}
+      </div>
+
+      <DriveIcon
+        tipus={node.tipus}
+        mimetype={node.mimetype}
+        size={16}
+        style={node.color && node.tipus === "CARPETA" ? { color: node.color } : undefined}
+      />
       <span className="flex-1 min-w-0 text-[13px] font-medium text-text-primary truncate">{node.nom}</span>
       <div className="flex items-center gap-8 shrink-0">
         {node.estelat && <Star size={12} className="text-yellow-400 fill-yellow-400" />}

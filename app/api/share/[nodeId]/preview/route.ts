@@ -25,6 +25,10 @@ export async function GET(
     return errorResponse("Fitxer no trobat o ja no és públic", "NOT_FOUND", 404);
   }
 
+  if (share.expiresAt && share.expiresAt < new Date()) {
+    return errorResponse("El link públic ha caducat", "GONE", 410);
+  }
+
   if (!share.node.rutaFisica) {
     return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
   }

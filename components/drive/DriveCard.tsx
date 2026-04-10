@@ -1,6 +1,6 @@
 "use client";
 
-import { Star, BrainCircuit } from "lucide-react";
+import { Star, BrainCircuit, Check } from "lucide-react";
 import { DriveIcon } from "./DriveIcon";
 
 export interface DriveNode {
@@ -16,14 +16,17 @@ export interface DriveNode {
   resumIA?: string | null;
   updatedAt?: string;
   _count?: { fills?: number };
+  color?: string | null;
 }
 
 interface DriveCardProps {
   node: DriveNode;
   selected?: boolean;
+  isSelected?: boolean;
   onClick: () => void;
   onDoubleClick?: () => void;
   onContextMenu?: (e: React.MouseEvent) => void;
+  onSelect?: (id: string, addToSelection: boolean) => void;
 }
 
 function formatSize(bytes: string | null | undefined): string {
@@ -36,21 +39,56 @@ function formatSize(bytes: string | null | undefined): string {
   return `${(n / 1073741824).toFixed(2)} GB`;
 }
 
-export function DriveCard({ node, selected, onClick, onDoubleClick, onContextMenu }: DriveCardProps) {
+export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, onContextMenu, onSelect }: DriveCardProps) {
   const isProcessing = node.processatIA === "PROCESSANT";
   const isProcessed = node.processatIA === "PROCESSAT";
+  const multiSelected = isSelected ?? false;
+
+  function handleClick(e: React.MouseEvent) {
+    if ((e.ctrlKey || e.metaKey) && onSelect) {
+      e.preventDefault();
+      onSelect(node.id, true);
+    } else {
+      onClick();
+    }
+  }
+
+  function handleCheckboxClick(e: React.MouseEvent) {
+    e.stopPropagation();
+    e.preventDefault();
+    if (onSelect) {
+      onSelect(node.id, true);
+    }
+  }
+
+  const colorBorder = node.color && node.tipus === "CARPETA" ? node.color : undefined;
 
   return (
     <button
-      onClick={onClick}
+      onClick={handleClick}
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
+      style={multiSelected && colorBorder ? { borderColor: colorBorder, outlineColor: colorBorder } : colorBorder ? { borderColor: colorBorder + "66" } : undefined}
       className={`group relative w-full text-left flex flex-col gap-8 p-12 rounded-card border transition-all duration-100 ${
-        selected
+        multiSelected
+          ? "bg-blue-50 border-blue-400 ring-2 ring-blue-300 ring-offset-1"
+          : selected
           ? "bg-brand/10 border-brand/30"
           : "bg-surface border-border hover:border-text-tertiary hover:bg-background"
       }`}
     >
+      {/* Checkbox — appears on hover or when any item is selected (multiSelected) */}
+      <div
+        onClick={handleCheckboxClick}
+        className={`absolute top-8 left-8 z-10 flex items-center justify-center w-[18px] h-[18px] rounded-[4px] border transition-all duration-100 cursor-pointer ${
+          multiSelected
+            ? "bg-blue-500 border-blue-500 opacity-100"
+            : "bg-white/90 border-gray-300 opacity-0 group-hover:opacity-100"
+        }`}
+      >
+        {multiSelected && <Check size={11} className="text-white" strokeWidth={3} />}
+      </div>
+
       {/* Thumbnail o icona */}
       <div className="w-full aspect-[4/3] flex items-center justify-center bg-background rounded-small border border-border overflow-hidden">
         {node.thumbPath && node.tipus === "FITXER" ? (
@@ -60,7 +98,12 @@ export function DriveCard({ node, selected, onClick, onDoubleClick, onContextMen
             className="w-full h-full object-cover"
           />
         ) : (
-          <DriveIcon tipus={node.tipus} mimetype={node.mimetype} size={32} />
+          <DriveIcon
+            tipus={node.tipus}
+            mimetype={node.mimetype}
+            size={32}
+            style={node.color && node.tipus === "CARPETA" ? { color: node.color } : undefined}
+          />
         )}
       </div>
 
