@@ -40,4 +40,37 @@ export async function register() {
   });
 
   console.log("[scheduler] Parlament sync scheduled at 00:01 and 12:01 daily");
+
+  // Auto-eliminar paperera >30 dies (cada dia a les 03:00)
+  cron.schedule("0 3 * * *", async () => {
+    try {
+      const { prisma } = await import(/* webpackIgnore: true */ "@/lib/prisma");
+      const { deleteFile } = await import(/* webpackIgnore: true */ "@/lib/drive-storage");
+      const { decrementUsed } = await import(/* webpackIgnore: true */ "@/lib/drive-quota");
+      const { unindexDriveNode } = await import(/* webpackIgnore: true */ "@/lib/drive-search");
+
+      const cutoff = new Date();
+      cutoff.setDate(cutoff.getDate() - 30);
+
+      const oldNodes = await prisma.driveNode.findMany({
+        where: { eliminat: true, eliminatAt: { lt: cutoff } },
+        select: { id: true, rutaFisica: true, mida: true, ownerId: true },
+      });
+
+      for (const node of oldNodes) {
+        if (node.rutaFisica) await deleteFile(node.rutaFisica).catch(() => null);
+        if (node.mida && node.ownerId) await decrementUsed(node.ownerId, node.mida).catch(() => null);
+        await unindexDriveNode(node.id).catch(() => null);
+      }
+
+      if (oldNodes.length) {
+        await prisma.driveNode.deleteMany({ where: { id: { in: oldNodes.map((n) => n.id) } } });
+        console.log(`[cron] Auto-eliminats ${oldNodes.length} nodes de la paperera (>30 dies)`);
+      }
+    } catch (err) {
+      console.error("[cron] Error auto-eliminant paperera:", err);
+    }
+  });
+
+  console.log("[scheduler] Drive trash auto-delete scheduled at 03:00 daily");
 }

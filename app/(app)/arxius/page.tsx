@@ -15,7 +15,7 @@ import { DriveShareModal } from "@/components/drive/DriveShareModal";
 import { DriveMoveModal } from "@/components/drive/DriveMoveModal";
 import type { DriveNode } from "@/components/drive/DriveCard";
 import type { BreadcrumbItem } from "@/components/drive/DriveBreadcrumb";
-import { Trash2, RotateCcw, FolderInput, X } from "lucide-react";
+import { Trash2, RotateCcw, FolderInput, X, Download } from "lucide-react";
 
 type SidebarView = "privat" | "estelat" | "recent" | "comú" | "paperera";
 
@@ -137,17 +137,18 @@ export default function ArxiusPage() {
     setPanelNode(null);
   }
 
+  // Feature 3: Single click = visual select, double click on folder = open
   function handleNodeClick(node: DriveNode) {
-    if (node.tipus === "CARPETA") {
-      openFolder(node);
-      return;
-    }
     setSelectedNode((prev) => prev?.id === node.id ? null : node);
     setSelectedIds(new Set());
   }
 
   function handleNodeDoubleClick(node: DriveNode) {
-    if (node.tipus === "FITXER") setViewerNode(node);
+    if (node.tipus === "CARPETA") {
+      openFolder(node);
+    } else {
+      setViewerNode(node);
+    }
   }
 
   function handleNodeSelect(id: string) {
@@ -193,7 +194,7 @@ export default function ArxiusPage() {
   async function deleteSelected() {
     if (!selectedIds.size) return;
     if (!confirm(`Eliminar ${selectedIds.size} elements?`)) return;
-    await Promise.all([...selectedIds].map((id) =>
+    await Promise.all(Array.from(selectedIds).map((id) =>
       fetch(`/api/drive/nodes/${id}`, { method: "DELETE" })
     ));
     toastSuccess(`${selectedIds.size} elements eliminats`);
@@ -219,6 +220,18 @@ export default function ArxiusPage() {
     const res = await fetch(`/api/drive/nodes/${node.id}/process-ia`, { method: "POST" });
     if (res.ok) toastSuccess("Processament IA iniciat");
     else toastError("Error");
+  }
+
+  async function handleTagsChange(nodeId: string, tags: string[]) {
+    const res = await fetch(`/api/drive/nodes/${nodeId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tags }),
+    });
+    if (res.ok) {
+      setNodes((prev) => prev.map((n) => n.id === nodeId ? { ...n, tags } : n));
+      if (panelNode?.id === nodeId) setPanelNode((prev) => prev ? { ...prev, tags } : null);
+    }
   }
 
   async function startRename(node: DriveNode) {
@@ -264,6 +277,80 @@ export default function ArxiusPage() {
     const res = await fetch("/api/drive/trash/empty", { method: "POST" });
     if (res.ok) { toastSuccess("Paperera buidada"); fetchNodes(); }
     else toastError("Error");
+  }
+
+  // Feature 1: Drag & drop to move files into folders
+  async function handleDropInto(draggedNodeId: string, targetFolderId: string) {
+    if (draggedNodeId === targetFolderId) return;
+    const res = await fetch(`/api/drive/nodes/${draggedNodeId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ parentId: targetFolderId }),
+    });
+    if (res.ok) {
+      toastSuccess("Fitxer mogut");
+      fetchNodes();
+    } else {
+      toastError("Error movent el fitxer");
+    }
+  }
+
+  // Feature 2: Duplicate file
+  async function handleDuplicate(node: DriveNode) {
+    const res = await fetch(`/api/drive/nodes/${node.id}/duplicate`, { method: "POST" });
+    if (res.ok) {
+      toastSuccess("Còpia creada");
+      fetchNodes();
+    } else toastError("Error duplicant");
+  }
+
+  // Feature 4: Trash multi-select restore/delete
+  async function restoreSelected() {
+    await Promise.all(Array.from(selectedIds).map((id) =>
+      fetch(`/api/drive/restore/${id}`, { method: "POST" })
+    ));
+    toastSuccess(`${selectedIds.size} elements restaurats`);
+    setSelectedIds(new Set());
+    fetchNodes();
+  }
+
+  async function deleteSelectedPermanently() {
+    if (!confirm(`Eliminar definitivament ${selectedIds.size} elements? Aquesta acció no es pot desfer.`)) return;
+    await Promise.all(Array.from(selectedIds).map((id) =>
+      fetch(`/api/drive/nodes/${id}?permanent=1`, { method: "DELETE" })
+    ));
+    toastSuccess(`${selectedIds.size} elements eliminats definitivament`);
+    setSelectedIds(new Set());
+    fetchNodes();
+  }
+
+  // ─── ZIP download for multi-select ──────────────────────────────────────────
+  async function downloadSelectedAsZip() {
+    if (!selectedIds.size) return;
+    const res = await fetch("/api/drive/download-zip", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nodeIds: Array.from(selectedIds) }),
+    });
+    if (res.ok) {
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `clio-arxius-${Date.now()}.zip`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } else {
+      toastError("Error generant ZIP");
+    }
+  }
+
+  // ─── Export CSV ──────────────────────────────────────────────────────────────
+  function exportCsv() {
+    const params = new URLSearchParams();
+    if (currentFolderId) params.set("parentId", currentFolderId);
+    if (isCompartit) params.set("shared", "true");
+    window.open(`/api/drive/export-csv?${params}`);
   }
 
   // ─── Filtered + sorted nodes ─────────────────────────────────────────────────
@@ -326,22 +413,28 @@ export default function ArxiusPage() {
       );
     }
 
+    // Feature 4: Trash view with multi-select support
     if (view === "paperera") {
       return (
         <div key={node.id} className="relative" onClick={(e) => e.stopPropagation()}>
           <DriveCard
             node={node}
             selected={selectedNode?.id === node.id}
+            isSelected={selectedIds.has(node.id)}
             onClick={() => setSelectedNode(node)}
             onContextMenu={(e) => handleContextMenu(e, node)}
+            onSelect={(id) => handleNodeSelect(id)}
           />
-          <button
-            onClick={() => restoreFromTrash(node)}
-            className="absolute bottom-8 right-8 p-4 bg-background border border-border rounded-small text-text-tertiary hover:text-brand transition-colors"
-            title="Restaurar"
-          >
-            <RotateCcw size={12} />
-          </button>
+          {/* Show restore button only when no multi-select active */}
+          {selectedIds.size === 0 && (
+            <button
+              onClick={() => restoreFromTrash(node)}
+              className="absolute bottom-8 right-8 p-4 bg-background border border-border rounded-small text-text-tertiary hover:text-brand transition-colors"
+              title="Restaurar"
+            >
+              <RotateCcw size={12} />
+            </button>
+          )}
         </div>
       );
     }
@@ -356,6 +449,8 @@ export default function ArxiusPage() {
           onDoubleClick={() => handleNodeDoubleClick(node)}
           onContextMenu={(e) => handleContextMenu(e, node)}
           onSelect={(id) => handleNodeSelect(id)}
+          onDropInto={handleDropInto}
+          onRenameRequest={(id, nom) => { setRenameId(id); setRenameName(nom); }}
         />
       </div>
     );
@@ -376,16 +471,44 @@ export default function ArxiusPage() {
       );
     }
 
+    // Feature 4: Trash list view with multi-select support
+    if (view === "paperera") {
+      return (
+        <div key={node.id} className="relative flex items-center" onClick={(e) => e.stopPropagation()}>
+          <DriveListItem
+            node={node}
+            selected={selectedNode?.id === node.id}
+            isSelected={selectedIds.has(node.id)}
+            onClick={() => setSelectedNode(node)}
+            onContextMenu={(e) => handleContextMenu(e, node)}
+            onSelect={(id) => handleNodeSelect(id)}
+          />
+          {/* Show restore button only when no multi-select active */}
+          {selectedIds.size === 0 && (
+            <button
+              onClick={() => restoreFromTrash(node)}
+              className="ml-8 shrink-0 p-4 bg-background border border-border rounded-small text-text-tertiary hover:text-brand transition-colors"
+              title="Restaurar"
+            >
+              <RotateCcw size={12} />
+            </button>
+          )}
+        </div>
+      );
+    }
+
     return (
       <div key={node.id} onClick={(e) => e.stopPropagation()}>
         <DriveListItem
           node={node}
           selected={selectedNode?.id === node.id}
           isSelected={selectedIds.has(node.id)}
-          onClick={() => view === "paperera" ? setSelectedNode(node) : handleNodeClick(node)}
+          onClick={() => handleNodeClick(node)}
           onDoubleClick={() => handleNodeDoubleClick(node)}
           onContextMenu={(e) => handleContextMenu(e, node)}
           onSelect={(id) => handleNodeSelect(id)}
+          onDropInto={handleDropInto}
+          onRenameRequest={(id, nom) => { setRenameId(id); setRenameName(nom); }}
         />
       </div>
     );
@@ -430,6 +553,7 @@ export default function ArxiusPage() {
           onSortChange={(by, dir) => { setSortBy(by); setSortDir(dir); }}
           searchScope={searchScope}
           onSearchScopeChange={setSearchScope}
+          onExportCsv={view !== "paperera" && view !== "recent" && view !== "estelat" ? exportCsv : undefined}
         />
 
         {/* Upload zone */}
@@ -480,16 +604,22 @@ export default function ArxiusPage() {
         </div>
       </div>
 
-      {/* Multi-select action bar */}
-      {selectedIds.size > 1 && (
+      {/* Multi-select action bar — normal views */}
+      {view !== "paperera" && selectedIds.size > 1 && (
         <div className="fixed bottom-[80px] left-1/2 -translate-x-1/2 lg:left-[calc(50%+110px)] z-50 flex items-center gap-8 bg-gray-900 text-white px-16 py-10 rounded-2xl shadow-2xl">
           <span className="text-[13px] text-gray-400">{selectedIds.size} seleccionats</span>
           <div className="w-px h-16 bg-white/20" />
           <button
-            onClick={() => setMoveNodeIds([...selectedIds])}
+            onClick={() => setMoveNodeIds(Array.from(selectedIds))}
             className="flex items-center gap-6 text-[13px] hover:text-blue-300 px-8 py-4 rounded-lg hover:bg-white/10 transition-colors"
           >
             <FolderInput size={14} /> Moure
+          </button>
+          <button
+            onClick={downloadSelectedAsZip}
+            className="flex items-center gap-6 text-[13px] hover:text-green-300 px-8 py-4 rounded-lg hover:bg-white/10 transition-colors"
+          >
+            <Download size={14} /> ZIP
           </button>
           <button
             onClick={deleteSelected}
@@ -506,6 +636,29 @@ export default function ArxiusPage() {
         </div>
       )}
 
+      {/* Feature 4: Trash multi-select action bar */}
+      {view === "paperera" && selectedIds.size > 1 && (
+        <div className="fixed bottom-[80px] left-1/2 -translate-x-1/2 lg:left-[calc(50%+110px)] z-50 flex items-center gap-8 bg-gray-900 text-white px-16 py-10 rounded-2xl shadow-2xl">
+          <span className="text-[13px] text-gray-400">{selectedIds.size} seleccionats</span>
+          <div className="w-px h-16 bg-white/20" />
+          <button
+            onClick={restoreSelected}
+            className="flex items-center gap-6 text-[13px] hover:text-green-300 px-8 py-4 rounded-lg hover:bg-white/10 transition-colors"
+          >
+            <RotateCcw size={14} /> Restaurar
+          </button>
+          <button
+            onClick={deleteSelectedPermanently}
+            className="flex items-center gap-6 text-[13px] hover:text-red-300 px-8 py-4 rounded-lg hover:bg-white/10 transition-colors"
+          >
+            <Trash2 size={14} /> Eliminar def.
+          </button>
+          <button onClick={() => setSelectedIds(new Set())} className="p-4 hover:bg-white/10 rounded-lg ml-4">
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
       {/* Info panel */}
       {panelNode && panelNode.tipus === "FITXER" && view !== "paperera" && (
         <DrivePreviewPanel
@@ -513,6 +666,7 @@ export default function ArxiusPage() {
           onClose={() => setPanelNode(null)}
           onToggleStar={() => toggleStar(panelNode)}
           onReprocessIA={() => reprocessIA(panelNode)}
+          onTagsChange={(tags) => handleTagsChange(panelNode.id, tags)}
         />
       )}
 
@@ -559,6 +713,7 @@ export default function ArxiusPage() {
           onReprocessIA={contextMenu.node.tipus === "FITXER" ? () => reprocessIA(contextMenu.node) : undefined}
           onMove={() => setMoveNodeIds([contextMenu.node.id])}
           onColorChange={contextMenu.node.tipus === "CARPETA" ? handleColorChange : undefined}
+          onDuplicate={contextMenu.node.tipus === "FITXER" ? () => handleDuplicate(contextMenu.node) : undefined}
         />
       )}
     </div>

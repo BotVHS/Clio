@@ -35,9 +35,24 @@ function getFileIcon(file: File) {
   return <File size={14} className="text-gray-400 shrink-0" />;
 }
 
+async function computeHash(file: File): Promise<string | null> {
+  if (file.size > 52_428_800) return null; // Skip for files > 50MB
+  try {
+    const buffer = await file.arrayBuffer();
+    const hashBuffer = await crypto.subtle.digest("SHA-256", buffer);
+    const hashArray = Array.from(new Uint8Array(hashBuffer));
+    return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return null;
+  }
+}
+
 export function DriveUploadZone({ parentId, esCompartit, onUploaded }: DriveUploadZoneProps) {
   const [dragging, setDragging] = useState(false);
   const [uploadStates, setUploadStates] = useState<UploadFileState[]>([]);
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [checkingDuplicates, setCheckingDuplicates] = useState(false);
+  const [duplicateWarnings, setDuplicateWarnings] = useState<{ filename: string; existingNom: string }[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
   const xhrRef = useRef<XMLHttpRequest | null>(null);
@@ -47,19 +62,20 @@ export function DriveUploadZone({ parentId, esCompartit, onUploaded }: DriveUplo
 
   const totalBytes = uploadStates.reduce((acc, u) => acc + u.file.size, 0);
 
-  function uploadFiles(files: FileList | File[]) {
-    const fileArr = Array.from(files).slice(0, 20);
-    if (!fileArr.length) return;
+  function proceedUpload(files: File[]) {
+    if (!files.length) return;
 
-    const initial: UploadFileState[] = fileArr.map((f) => ({
+    const initial: UploadFileState[] = files.map((f) => ({
       file: f,
       progress: 0,
       status: "uploading",
     }));
     setUploadStates(initial);
+    setPendingFiles([]);
+    setDuplicateWarnings([]);
 
     const fd = new FormData();
-    for (const f of fileArr) fd.append("files", f);
+    for (const f of files) fd.append("files", f);
     if (parentId) fd.append("parentId", parentId);
     if (esCompartit) fd.append("esCompartit", "true");
 
@@ -101,6 +117,47 @@ export function DriveUploadZone({ parentId, esCompartit, onUploaded }: DriveUplo
     xhr.send(fd);
   }
 
+  async function uploadFiles(files: FileList | File[]) {
+    const fileArr = Array.from(files).slice(0, 20);
+    if (!fileArr.length) return;
+
+    setCheckingDuplicates(true);
+    const warnings: { filename: string; existingNom: string }[] = [];
+
+    for (const file of fileArr) {
+      try {
+        const hash = await computeHash(file);
+        if (hash) {
+          const res = await fetch("/api/drive/check-hash", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ hash, size: file.size }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.duplicates?.length > 0) {
+              warnings.push({
+                filename: file.name,
+                existingNom: data.duplicates[0].nom,
+              });
+            }
+          }
+        }
+      } catch {
+        // Continue even if hash check fails
+      }
+    }
+
+    setCheckingDuplicates(false);
+
+    if (warnings.length > 0) {
+      setPendingFiles(fileArr);
+      setDuplicateWarnings(warnings);
+    } else {
+      proceedUpload(fileArr);
+    }
+  }
+
   function cancelUpload() {
     xhrRef.current?.abort();
     setUploadStates([]);
@@ -115,20 +172,24 @@ export function DriveUploadZone({ parentId, esCompartit, onUploaded }: DriveUplo
         onDrop={(e) => {
           e.preventDefault();
           setDragging(false);
-          if (e.dataTransfer.files.length && !isUploading) uploadFiles(e.dataTransfer.files);
+          if (e.dataTransfer.files.length && !isUploading && !checkingDuplicates) uploadFiles(e.dataTransfer.files);
         }}
-        onClick={() => !isUploading && inputRef.current?.click()}
+        onClick={() => !isUploading && !checkingDuplicates && inputRef.current?.click()}
         className={`border-2 border-dashed rounded-card p-20 flex flex-col items-center gap-8 transition-colors ${
-          isUploading
+          isUploading || checkingDuplicates
             ? "border-brand/40 bg-brand/5 cursor-default"
             : dragging
             ? "border-brand bg-brand/8 cursor-copy"
             : "border-border hover:border-brand/50 hover:bg-brand/3 cursor-pointer"
         }`}
       >
-        <Upload size={20} className={isUploading ? "text-brand animate-bounce" : "text-text-tertiary"} />
+        <Upload size={20} className={isUploading || checkingDuplicates ? "text-brand animate-bounce" : "text-text-tertiary"} />
         <p className="text-[13px] text-text-secondary text-center">
-          {isUploading ? "Pujant fitxers..." : "Arrossega fitxers aquí o fes clic per seleccionar"}
+          {checkingDuplicates
+            ? "Comprovant duplicats..."
+            : isUploading
+            ? "Pujant fitxers..."
+            : "Arrossega fitxers aquí o fes clic per seleccionar"}
         </p>
         <p className="text-[11px] text-text-tertiary">Màxim 20 fitxers per pujada</p>
       </div>
@@ -155,15 +216,38 @@ export function DriveUploadZone({ parentId, esCompartit, onUploaded }: DriveUplo
         className="hidden"
         onChange={(e) => {
           if (e.target.files?.length) {
-            // Flatten all files from the folder, ignore subfolder structure
             uploadFiles(e.target.files);
           }
           e.target.value = "";
         }}
       />
 
+      {/* Duplicate warning */}
+      {duplicateWarnings.length > 0 && (
+        <div className="mt-8 p-8 bg-amber-50 border border-amber-200 rounded-small">
+          <p className="text-[11px] text-amber-700 font-medium">Possible duplicat detectat:</p>
+          {duplicateWarnings.map((w, i) => (
+            <p key={i} className="text-[11px] text-amber-600">· {w.filename} → similar a &quot;{w.existingNom}&quot;</p>
+          ))}
+          <div className="flex gap-8 mt-8">
+            <button
+              onClick={() => { setDuplicateWarnings([]); proceedUpload(pendingFiles); }}
+              className="text-[11px] text-amber-700 hover:underline"
+            >
+              Pujar igualment
+            </button>
+            <button
+              onClick={() => { setDuplicateWarnings([]); setPendingFiles([]); }}
+              className="text-[11px] text-text-tertiary hover:underline"
+            >
+              Cancel·lar
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Action buttons */}
-      {!isUploading && uploadStates.length === 0 && (
+      {!isUploading && !checkingDuplicates && uploadStates.length === 0 && duplicateWarnings.length === 0 && (
         <div className="mt-8 flex gap-8">
           <button
             onClick={() => inputRef.current?.click()}

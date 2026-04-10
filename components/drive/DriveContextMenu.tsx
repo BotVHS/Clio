@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Download, Pencil, Trash2, Star, RefreshCw, Info, Share2, FolderInput, Palette } from "lucide-react";
+import { Download, Pencil, Trash2, Star, RefreshCw, Info, Share2, FolderInput, Palette, Copy } from "lucide-react";
 import type { DriveNode } from "./DriveCard";
 
 const FOLDER_COLORS = [
@@ -28,6 +28,7 @@ interface DriveContextMenuProps {
   onReprocessIA?: () => void;
   onMove?: () => void;
   onColorChange?: (id: string, color: string | null) => void;
+  onDuplicate?: () => void;
 }
 
 export function DriveContextMenu({
@@ -43,6 +44,7 @@ export function DriveContextMenu({
   onReprocessIA,
   onMove,
   onColorChange,
+  onDuplicate,
 }: DriveContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [showColorPicker, setShowColorPicker] = useState(false);
@@ -110,6 +112,17 @@ export function DriveContextMenu({
         >
           <FolderInput size={13} />
           Moure a...
+        </button>
+      )}
+
+      {/* Duplicar */}
+      {node.tipus === "FITXER" && onDuplicate && (
+        <button
+          onClick={() => { onDuplicate(); onClose(); }}
+          className="w-full flex items-center gap-8 px-12 py-8 text-[12px] text-text-secondary hover:text-text-primary hover:bg-background transition-colors"
+        >
+          <Copy size={13} />
+          Duplicar
         </button>
       )}
 

@@ -320,7 +320,7 @@ async function prismaFallbackCandidates(
 
   const rows = await prisma.intervencio.findMany({
     where: {
-      id: { notIn: [...existingIds] },
+      id: { notIn: Array.from(existingIds) },
       OR: suffixes.map((s) => ({
         textComplet: { contains: s, mode: "insensitive" as const },
       })),

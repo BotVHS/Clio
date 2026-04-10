@@ -1,6 +1,7 @@
 "use client";
 
-import { Home, Star, Clock, Globe, Trash2, X } from "lucide-react";
+import { Home, Star, Clock, Globe, Trash2, X, BarChart3 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { DriveQuotaBar } from "./DriveQuotaBar";
 
 type SidebarView = "privat" | "estelat" | "recent" | "comú" | "paperera";
@@ -21,6 +22,8 @@ const items: { id: SidebarView; label: string; icon: React.ElementType }[] = [
 ];
 
 export function DriveSidebar({ activeView, onViewChange, mobileOpen = false, onMobileClose }: DriveSidebarProps) {
+  const router = useRouter();
+
   return (
     <aside
       className={`
@@ -55,6 +58,18 @@ export function DriveSidebar({ activeView, onViewChange, mobileOpen = false, onM
             {label}
           </button>
         ))}
+
+        {/* Separator */}
+        <div className="!mt-8 !mb-4 border-t border-border" />
+
+        {/* Estadístiques — navigates to separate page */}
+        <button
+          onClick={() => router.push("/arxius/estadistiques")}
+          className="w-full flex items-center gap-8 px-12 py-8 rounded-small text-[12px] text-text-secondary hover:text-text-primary hover:bg-background transition-colors"
+        >
+          <BarChart3 size={14} />
+          Estadístiques
+        </button>
       </nav>
       <DriveQuotaBar />
     </aside>

@@ -157,6 +157,76 @@ export async function htmlToDocx(html: string): Promise<Buffer> {
   return Packer.toBuffer(doc);
 }
 
+// ─── OCR per a PDFs escanejats ────────────────────────────────────────────────
+
+/**
+ * Intenta extreure text d'un PDF escanejat mitjançant:
+ * 1. pdf-parse amb opcions extenses (tots els pàgines)
+ * 2. API de visió d'Anthropic (si ANTHROPIC_API_KEY disponible i PDF < 5MB)
+ */
+async function ocrPdfWithVision(buffer: Buffer, filename: string): Promise<string> {
+  // 1. Intent amb pdf-parse més agressiu (totes les pàgines, sense límit)
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const pdfParse = require("pdf-parse") as (
+      buf: Buffer,
+      opts?: { max?: number }
+    ) => Promise<{ text: string }>;
+    const data = await pdfParse(buffer, { max: 0 });
+    if (data.text && data.text.trim().length > 50) {
+      return data.text.trim();
+    }
+  } catch {
+    // Continuar amb el pla B
+  }
+
+  // 2. Visió amb Anthropic si disponible i el PDF no és massa gran
+  if (process.env.ANTHROPIC_API_KEY && buffer.length <= 5_000_000) {
+    try {
+      logger.info({ filename }, "[drive-ia] Provant OCR via Anthropic Vision");
+      const Anthropic = (await import("@anthropic-ai/sdk")).default;
+      const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+
+      const base64 = buffer.toString("base64");
+
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const messageParams: any = {
+        model: process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-6",
+        max_tokens: 4096,
+        messages: [
+          {
+            role: "user",
+            content: [
+              {
+                type: "document",
+                source: {
+                  type: "base64",
+                  media_type: "application/pdf",
+                  data: base64,
+                },
+              },
+              {
+                type: "text",
+                text: "Extreu tot el text d'aquest document PDF. Retorna únicament el text, sense cap explicació ni format addicional. Preserva l'estructura de paràgrafs.",
+              },
+            ],
+          },
+        ],
+      };
+      const message = await client.messages.create(messageParams);
+
+      const result = message.content[0].type === "text" ? message.content[0].text : "";
+      if (result.trim().length > 50) {
+        return result.trim();
+      }
+    } catch (err) {
+      logger.error({ err, filename }, "[drive-ia] Error OCR Anthropic Vision");
+    }
+  }
+
+  return "";
+}
+
 // ─── Resum i paraules clau via Ollama ─────────────────────────────────────────
 
 async function summarizeWithOllama(
@@ -272,7 +342,19 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
     const mime = mimeType?.toLowerCase() ?? "";
 
     // 2. Extreure text
-    const textExtret = await extractText(mimeType, buffer);
+    let textExtret = await extractText(mimeType, buffer);
+
+    // 2b. OCR per a PDFs escanejats (text buit o molt curt)
+    if (mime === "application/pdf" && (!textExtret || textExtret.trim().length < 100)) {
+      try {
+        const ocrText = await ocrPdfWithVision(buffer, node.nom);
+        if (ocrText) {
+          textExtret = ocrText;
+        }
+      } catch (ocrErr) {
+        logger.error({ ocrErr }, "[drive-ia] OCR error");
+      }
+    }
 
     // 3. Resum + paraules clau
     let resumIA: string | null = null;

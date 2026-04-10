@@ -2,10 +2,11 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { X, Download, Loader2, FileX, Pencil, ChevronLeft, ChevronRight, Archive, Folder, FileText } from "lucide-react";
+import { X, Download, Loader2, FileX, Pencil, ChevronLeft, ChevronRight, Archive, Folder, FileText, BrainCircuit } from "lucide-react";
 import { DriveEditorExcel } from "./DriveEditorExcel";
 import { DriveEditorWord } from "./DriveEditorWord";
 import { DriveEditorText } from "./DriveEditorText";
+import { DriveDocChat } from "./DriveDocChat";
 
 export interface ViewerNode {
   id: string;
@@ -71,6 +72,7 @@ export function DriveViewer({ node, onClose, onSaved, allNodes }: DriveViewerPro
   const [currentNode, setCurrentNode] = useState<ViewerNode>(node);
   const [data, setData] = useState<PreviewData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showChat, setShowChat] = useState(false);
 
   const cat = getCategory(currentNode.mimetype);
   const isCsv = currentNode.nom.toLowerCase().endsWith(".csv") || currentNode.mimetype === "text/csv";
@@ -180,6 +182,18 @@ export function DriveViewer({ node, onClose, onSaved, allNodes }: DriveViewerPro
             )}
           </div>
           <div className="flex items-center gap-6 shrink-0">
+            {/* Xat IA — available for text-based files: docx, pdf, plain text */}
+            {(cat === "pdf" || cat === "docx" || cat === "text-or-unknown") &&
+              !loading &&
+              data?.type !== "binary" &&
+              data?.type !== "error" && (
+                <button
+                  onClick={() => setShowChat(true)}
+                  className="flex items-center gap-6 text-[12px] px-12 py-6 rounded-lg border border-gray-200 text-gray-600 hover:text-gray-900 hover:border-gray-400 transition-all"
+                >
+                  <BrainCircuit size={13} /> Xat IA
+                </button>
+              )}
             {isEditable && !loading && data?.type !== "error" && data?.type !== "binary" && (
               <button
                 onClick={handleEdit}
@@ -302,6 +316,19 @@ export function DriveViewer({ node, onClose, onSaved, allNodes }: DriveViewerPro
           ) : null}
         </div>
       </div>
+      {showChat && (
+        <DriveDocChat
+          nodeId={currentNode.id}
+          nodeName={currentNode.nom}
+          hasText={
+            data?.type === "text" ||
+            data?.type === "html" ||
+            cat === "pdf" ||
+            cat === "docx"
+          }
+          onClose={() => setShowChat(false)}
+        />
+      )}
     </div>
   );
 }

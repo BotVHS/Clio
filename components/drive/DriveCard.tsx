@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Star, BrainCircuit, Check } from "lucide-react";
 import { DriveIcon } from "./DriveIcon";
 
@@ -17,6 +18,8 @@ export interface DriveNode {
   updatedAt?: string;
   _count?: { fills?: number };
   color?: string | null;
+  tags?: string[];
+  paraulesClauIA?: string[];
 }
 
 interface DriveCardProps {
@@ -27,6 +30,8 @@ interface DriveCardProps {
   onDoubleClick?: () => void;
   onContextMenu?: (e: React.MouseEvent) => void;
   onSelect?: (id: string, addToSelection: boolean) => void;
+  onDropInto?: (draggedNodeId: string, targetFolderId: string) => void;
+  onRenameRequest?: (id: string, currentName: string) => void;
 }
 
 function formatSize(bytes: string | null | undefined): string {
@@ -39,10 +44,12 @@ function formatSize(bytes: string | null | undefined): string {
   return `${(n / 1073741824).toFixed(2)} GB`;
 }
 
-export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, onContextMenu, onSelect }: DriveCardProps) {
+export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, onContextMenu, onSelect, onDropInto, onRenameRequest }: DriveCardProps) {
   const isProcessing = node.processatIA === "PROCESSANT";
   const isProcessed = node.processatIA === "PROCESSAT";
   const multiSelected = isSelected ?? false;
+  const [isDragging, setIsDragging] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
 
   function handleClick(e: React.MouseEvent) {
     if ((e.ctrlKey || e.metaKey) && onSelect) {
@@ -61,7 +68,48 @@ export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, 
     }
   }
 
+  // Drag handlers for FITXER (draggable)
+  function handleDragStart(e: React.DragEvent) {
+    e.dataTransfer.setData("nodeId", node.id);
+    setIsDragging(true);
+  }
+
+  function handleDragEnd() {
+    setIsDragging(false);
+  }
+
+  // Drop handlers for CARPETA (drop target)
+  function handleDragOver(e: React.DragEvent) {
+    e.preventDefault();
+    setIsDragOver(true);
+  }
+
+  function handleDragLeave() {
+    setIsDragOver(false);
+  }
+
+  function handleDrop(e: React.DragEvent) {
+    e.preventDefault();
+    const draggedNodeId = e.dataTransfer.getData("nodeId");
+    if (draggedNodeId && onDropInto) {
+      onDropInto(draggedNodeId, node.id);
+    }
+    setIsDragOver(false);
+  }
+
   const colorBorder = node.color && node.tipus === "CARPETA" ? node.color : undefined;
+
+  const dragProps = node.tipus === "FITXER"
+    ? {
+        draggable: true,
+        onDragStart: handleDragStart,
+        onDragEnd: handleDragEnd,
+      }
+    : {
+        onDragOver: handleDragOver,
+        onDragLeave: handleDragLeave,
+        onDrop: handleDrop,
+      };
 
   return (
     <button
@@ -70,12 +118,19 @@ export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, 
       onContextMenu={onContextMenu}
       style={multiSelected && colorBorder ? { borderColor: colorBorder, outlineColor: colorBorder } : colorBorder ? { borderColor: colorBorder + "66" } : undefined}
       className={`group relative w-full text-left flex flex-col gap-8 p-12 rounded-card border transition-all duration-100 ${
-        multiSelected
+        isDragging
+          ? "opacity-50"
+          : ""
+      } ${
+        isDragOver && node.tipus === "CARPETA"
+          ? "border-blue-400 bg-blue-50 scale-[1.02]"
+          : multiSelected
           ? "bg-blue-50 border-blue-400 ring-2 ring-blue-300 ring-offset-1"
           : selected
           ? "bg-brand/10 border-brand/30"
           : "bg-surface border-border hover:border-text-tertiary hover:bg-background"
       }`}
+      {...dragProps}
     >
       {/* Checkbox — appears on hover or when any item is selected (multiSelected) */}
       <div
@@ -109,7 +164,12 @@ export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, 
 
       {/* Nom */}
       <div className="min-w-0">
-        <p className="text-[12px] font-medium text-text-primary truncate">{node.nom}</p>
+        <p
+          className="text-[12px] font-medium text-text-primary truncate"
+          onDoubleClick={(e) => { e.stopPropagation(); onRenameRequest?.(node.id, node.nom); }}
+        >
+          {node.nom}
+        </p>
         <div className="flex items-center gap-6 mt-2">
           {node.tipus === "FITXER" && (
             <span className="text-[10px] text-text-tertiary">{formatSize(node.mida)}</span>

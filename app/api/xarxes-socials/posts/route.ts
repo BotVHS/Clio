@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
       textPost: textPost?.trim() || null,
       imatgesUrl: imatgesUrl ?? [],
       videoUrl: videoUrl?.trim() || null,
-      metadades: metadades ?? undefined,
+      metadades: (metadades ?? undefined) as object | undefined,
       analisiEstat: "PENDENT",
     },
     include: {

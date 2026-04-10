@@ -11,8 +11,24 @@ const nextConfig = {
   // pdf-parse and its dependencies use ESM that breaks webpack; mark all as external
   // (Next.js 14 uses experimental.serverComponentsExternalPackages)
   experimental: {
-    serverComponentsExternalPackages: ["pdf-parse", "pdfjs-dist", "@napi-rs/canvas", "node-cron"],
+    serverComponentsExternalPackages: ["pdf-parse", "pdfjs-dist", "@napi-rs/canvas", "node-cron", "sharp", "jszip", "mammoth", "xlsx", "docx"],
     instrumentationHook: true,
+  },
+
+  webpack: (config, { isServer }) => {
+    if (!isServer) {
+      config.resolve.fallback = {
+        ...config.resolve.fallback,
+        fs: false,
+        "fs/promises": false,
+        path: false,
+        crypto: false,
+        os: false,
+        stream: false,
+        buffer: false,
+      };
+    }
+    return config;
   },
 
   headers: async () => [

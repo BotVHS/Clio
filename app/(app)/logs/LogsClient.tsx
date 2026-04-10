@@ -84,9 +84,10 @@ function OutcomeBadge({ outcome }: { outcome: AuditLogEntry["outcome"] }) {
     FAILURE: { label: "FALLA",  cls: "bg-amber-50 text-amber-700 border-amber-200",  Icon: AlertTriangle },
     ERROR:   { label: "ERROR",  cls: "bg-red-50   text-red-700   border-red-200",    Icon: XCircle },
   }[outcome];
+  const Icon = cfg.Icon;
   return (
     <span className={`inline-flex items-center gap-4 px-6 py-2 rounded-full text-[11px] font-semibold border ${cfg.cls}`}>
-      <cfg.Icon size={11} />
+      <Icon size={11} />
       {cfg.label}
     </span>
   );
@@ -100,9 +101,10 @@ function SeverityBadge({ severity }: { severity: AuditLogEntry["severity"] }) {
     ERROR:    { label: "ERROR",    cls: "bg-red-50    text-red-700    border-red-200",     Icon: AlertCircle },
     CRITICAL: { label: "CRÍTIC",   cls: "bg-red-100   text-red-800    border-red-300",     Icon: AlertCircle },
   }[severity];
+  const Icon = cfg.Icon;
   return (
     <span className={`inline-flex items-center gap-4 px-6 py-2 rounded-full text-[11px] font-semibold border ${cfg.cls}`}>
-      <cfg.Icon size={11} />
+      <Icon size={11} />
       {cfg.label}
     </span>
   );
@@ -140,7 +142,7 @@ export function LogsClient() {
     return params.toString();
   }, []);
 
-  const { data, isLoading, isFetching, refetch } = useQuery<LogsResponse>({
+  const { data, isLoading, isFetching, refetch } = useQuery<LogsResponse, Error>({
     queryKey: ["audit-logs", applied, page],
     queryFn: async () => {
       const res = await fetch(`/api/logs?${buildQuery(applied, page)}`);
@@ -177,7 +179,8 @@ export function LogsClient() {
       l.ipAddress ?? "",
       l.details ? JSON.stringify(l.details) : "",
     ]);
-    const csv = [header, ...rows].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const escape = (v: unknown) => '"' + String(v).replace(/"/g, '""') + '"';
+    const csv = [header, ...rows].map((r) => r.map(escape).join(",")).join("\n");
     const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);

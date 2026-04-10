@@ -89,7 +89,12 @@ export async function GET(
   }
 
   // Imatges i PDF: inline
-  const buffer = await readFile(share.node.rutaFisica);
+  let buffer: Buffer;
+  try {
+    buffer = await readFile(share.node.rutaFisica);
+  } catch {
+    return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
+  }
   return new Response(new Uint8Array(buffer), {
     headers: {
       "Content-Type": mime,

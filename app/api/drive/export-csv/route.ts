@@ -1,0 +1,64 @@
+// GET /api/drive/export-csv?parentId=X — exportar llistat de fitxers com a CSV
+import { NextRequest } from "next/server";
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { errorResponse } from "@/lib/api-utils";
+
+export async function GET(req: NextRequest) {
+  const session = await auth();
+  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+
+  const { searchParams } = new URL(req.url);
+  const parentId = searchParams.get("parentId") ?? null;
+  const shared = searchParams.get("shared") === "true";
+
+  const where = shared
+    ? { parentId, esCompartit: true, eliminat: false }
+    : { parentId, ownerId: session.user.id, eliminat: false };
+
+  const nodes = await prisma.driveNode.findMany({
+    where,
+    orderBy: [{ tipus: "asc" }, { nom: "asc" }],
+    select: {
+      nom: true,
+      tipus: true,
+      mimetype: true,
+      mida: true,
+      createdAt: true,
+      updatedAt: true,
+      tags: true,
+      resumIA: true,
+      estelat: true,
+      esCompartit: true,
+    },
+  });
+
+  const header =
+    "Nom,Tipus,Mida (bytes),Mimetype,Data creació,Darrera modificació,Etiquetat,Compartit,Tags,Resum IA\n";
+
+  const rows = nodes
+    .map((n) =>
+      [
+        `"${n.nom.replace(/"/g, '""')}"`,
+        n.tipus,
+        n.mida?.toString() ?? "",
+        n.mimetype ?? "",
+        new Date(n.createdAt).toISOString(),
+        new Date(n.updatedAt).toISOString(),
+        n.estelat ? "Sí" : "No",
+        n.esCompartit ? "Sí" : "No",
+        `"${(n.tags ?? []).join(", ")}"`,
+        `"${(n.resumIA ?? "").replace(/"/g, '""').replace(/\n/g, " ")}"`,
+      ].join(",")
+    )
+    .join("\n");
+
+  const csv = "\uFEFF" + header + rows; // BOM for Excel compatibility
+
+  return new Response(csv, {
+    headers: {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="clio-drive-${Date.now()}.csv"`,
+    },
+  });
+}

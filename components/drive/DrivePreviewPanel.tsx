@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Download, RefreshCw, Star, BrainCircuit, Clock, Tag, Eye } from "lucide-react";
+import { X, Download, RefreshCw, Star, BrainCircuit, Tag, Eye, Folder } from "lucide-react";
 import type { DriveNode } from "./DriveCard";
 import { DriveIcon } from "./DriveIcon";
 
@@ -30,10 +30,11 @@ interface AccessLog {
 }
 
 interface DrivePreviewPanelProps {
-  node: DriveNode & { resumIA?: string | null; paraulesClauIA?: string[]; processatIA?: string };
+  node: DriveNode & { resumIA?: string | null; paraulesClauIA?: string[]; processatIA?: string; tags?: string[] };
   onClose: () => void;
   onToggleStar?: () => void;
   onReprocessIA?: () => void;
+  onTagsChange?: (tags: string[]) => void;
 }
 
 const PREVIEWABLE = ["application/pdf", "image/"];
@@ -90,7 +91,7 @@ function AccessActionLabel({ action }: { action: string }) {
   );
 }
 
-export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA }: DrivePreviewPanelProps) {
+export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, onTagsChange }: DrivePreviewPanelProps) {
   const [tab, setTab] = useState<"info" | "versions" | "comentaris" | "accessos">("info");
   const [comments, setComments] = useState<Comment[]>([]);
   const [versions, setVersions] = useState<Version[]>([]);
@@ -98,6 +99,8 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA }
   const [loadingLogs, setLoadingLogs] = useState(false);
   const [newComment, setNewComment] = useState("");
   const [sendingComment, setSendingComment] = useState(false);
+  const [previewingVersion, setPreviewingVersion] = useState<{ id: string; content: string; versio: number } | null>(null);
+  const [restoringVersion, setRestoringVersion] = useState<string | null>(null);
 
   // Close on Escape
   useEffect(() => {
@@ -111,6 +114,7 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA }
     setComments([]);
     setVersions([]);
     setAccessLogs([]);
+    setPreviewingVersion(null);
   }, [node.id]);
 
   useEffect(() => {
@@ -149,7 +153,36 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA }
     }
   }
 
+  async function previewVersion(v: Version) {
+    const res = await fetch(`/api/drive/versions/${v.id}/preview`);
+    if (res.ok) {
+      const data = await res.json();
+      if (data.type === "text") {
+        setPreviewingVersion({ id: v.id, content: data.content, versio: v.versio });
+      } else {
+        window.open(`/api/drive/versions/${v.id}/download`);
+      }
+    }
+  }
+
+  async function restoreVersion(v: Version) {
+    if (!confirm(`Restaurar a la versió ${v.versio}? La versió actual es guardarà com a còpia.`)) return;
+    setRestoringVersion(v.id);
+    try {
+      const res = await fetch(`/api/drive/versions/${v.id}/restore`, { method: "POST" });
+      if (res.ok) {
+        // Reload versions
+        const res2 = await fetch(`/api/drive/nodes/${node.id}/versions`);
+        if (res2.ok) setVersions(await res2.json());
+      }
+    } finally {
+      setRestoringVersion(null);
+    }
+  }
+
   const isProcessing = node.processatIA === "PROCESSANT";
+
+  const suggestedTags = (node.paraulesClauIA ?? []).filter(k => !(node.tags ?? []).includes(k)).slice(0, 6);
 
   return (
     <>
@@ -248,6 +281,65 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA }
                 </div>
               ) : null}
 
+              {/* Classificació IA — suggeriment de carpeta */}
+              {node.processatIA === "PROCESSAT" && node.resumIA && node.tipus === "FITXER" && (
+                <FolderSuggestion nodeId={node.id} />
+              )}
+
+              {/* Tags section */}
+              <div className="space-y-6">
+                <div className="flex items-center gap-4">
+                  <Tag size={11} className="text-text-tertiary" />
+                  <p className="text-[10px] uppercase text-text-tertiary font-semibold tracking-[1px]">Etiquetes</p>
+                </div>
+
+                {/* Existing tags as removable pills */}
+                <div className="flex flex-wrap gap-4">
+                  {(node.tags ?? []).map((tag) => (
+                    <span key={tag} className="flex items-center gap-4 text-[10px] bg-blue-50 border border-blue-200 text-blue-700 px-6 py-2 rounded-pill">
+                      {tag}
+                      {onTagsChange && (
+                        <button
+                          onClick={() => onTagsChange((node.tags ?? []).filter(t => t !== tag))}
+                          className="hover:text-red-500 transition-colors"
+                        >
+                          <X size={9} />
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                </div>
+
+                {/* IA suggested tags (paraulesClauIA not yet in tags) */}
+                {suggestedTags.length > 0 && (
+                  <div className="space-y-4">
+                    <p className="text-[10px] text-text-tertiary">Suggerits per IA:</p>
+                    <div className="flex flex-wrap gap-4">
+                      {suggestedTags.map((tag) => (
+                        <button
+                          key={tag}
+                          onClick={() => onTagsChange?.([...(node.tags ?? []), tag])}
+                          className="flex items-center gap-4 text-[10px] bg-brand/5 border border-brand/20 text-brand px-6 py-2 rounded-pill hover:bg-brand/10 transition-colors"
+                        >
+                          + {tag}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Add new tag input */}
+                {onTagsChange && (
+                  <TagInput
+                    onAdd={(tag) => {
+                      if (tag && !(node.tags ?? []).includes(tag)) {
+                        onTagsChange([...(node.tags ?? []), tag]);
+                      }
+                    }}
+                  />
+                )}
+              </div>
+
               {/* Accions */}
               <div className="pt-8 space-y-8 border-t border-border">
                 <a
@@ -281,22 +373,51 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA }
 
           {/* ── Versions ── */}
           {tab === "versions" && (
-            <div className="space-y-8">
-              {versions.length === 0 ? (
+            <div className="space-y-4">
+              {previewingVersion ? (
+                // Diff/preview panel
+                <div className="space-y-8">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[12px] font-medium text-text-primary">v{previewingVersion.versio}</span>
+                    <button onClick={() => setPreviewingVersion(null)} className="text-[11px] text-text-tertiary hover:text-text-primary">
+                      ← Tornar
+                    </button>
+                  </div>
+                  <pre className="text-[11px] font-mono bg-background border border-border rounded-small p-8 overflow-auto max-h-[300px] whitespace-pre-wrap text-text-secondary">
+                    {previewingVersion.content}
+                  </pre>
+                </div>
+              ) : versions.length === 0 ? (
                 <p className="text-[12px] text-text-tertiary italic">Sense versions anteriors</p>
               ) : (
                 versions.map((v) => (
-                  <div key={v.id} className="flex items-center justify-between gap-8 py-8 border-b border-border last:border-0">
-                    <div className="min-w-0">
-                      <p className="text-[12px] font-medium text-text-primary">v{v.versio}</p>
-                      <p className="text-[11px] text-text-tertiary">{new Date(v.createdAt).toLocaleDateString("ca-ES")}</p>
+                  <div key={v.id} className="py-8 border-b border-border last:border-0 space-y-6">
+                    <div className="flex items-center justify-between gap-8">
+                      <div className="min-w-0">
+                        <p className="text-[12px] font-medium text-text-primary">v{v.versio}</p>
+                        <p className="text-[10px] text-text-tertiary">{new Date(v.createdAt).toLocaleDateString("ca-ES")} · {formatSize(v.mida)}</p>
+                      </div>
                     </div>
-                    <a
-                      href={`/api/drive/versions/${v.id}/download`}
-                      className="text-[11px] text-brand hover:underline shrink-0"
-                    >
-                      Descarregar
-                    </a>
+                    <div className="flex items-center gap-8">
+                      <button
+                        onClick={() => previewVersion(v)}
+                        className="text-[11px] text-brand hover:underline"
+                      >
+                        Veure
+                      </button>
+                      <span className="text-text-tertiary">·</span>
+                      <a href={`/api/drive/versions/${v.id}/download`} className="text-[11px] text-text-secondary hover:text-text-primary">
+                        Descarregar
+                      </a>
+                      <span className="text-text-tertiary">·</span>
+                      <button
+                        onClick={() => restoreVersion(v)}
+                        disabled={restoringVersion === v.id}
+                        className="text-[11px] text-orange-500 hover:text-orange-600 disabled:opacity-50"
+                      >
+                        {restoringVersion === v.id ? "Restaurant..." : "Restaurar"}
+                      </button>
+                    </div>
                   </div>
                 ))
               )}
@@ -371,5 +492,81 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA }
         </div>
       </aside>
     </>
+  );
+}
+
+function FolderSuggestion({ nodeId }: { nodeId: string }) {
+  const [suggestion, setSuggestion] = useState<{ id: string; nom: string } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [checked, setChecked] = useState(false);
+
+  async function check() {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/drive/suggest-folder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nodeId }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setSuggestion(data.suggestion ?? null);
+      }
+    } catch {
+      // Silenciar errors de xarxa
+    } finally {
+      setLoading(false);
+      setChecked(true);
+    }
+  }
+
+  // Un cop comprovat i sense suggeriment, no mostrar res
+  if (checked && !suggestion) return null;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center gap-4">
+        <Folder size={11} className="text-text-tertiary" />
+        <p className="text-[10px] uppercase text-text-tertiary font-semibold tracking-[1px]">
+          Classificació IA
+        </p>
+      </div>
+      {!checked ? (
+        <button
+          onClick={check}
+          disabled={loading}
+          className="text-[11px] text-brand hover:underline disabled:opacity-50"
+        >
+          {loading ? "Analitzant..." : "Suggerir carpeta"}
+        </button>
+      ) : suggestion ? (
+        <div className="flex items-center gap-6 p-8 bg-brand/5 border border-brand/20 rounded-small">
+          <Folder size={12} className="text-brand shrink-0" />
+          <span className="text-[11px] text-brand flex-1">
+            Carpeta suggerida: <strong>{suggestion.nom}</strong>
+          </span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function TagInput({ onAdd }: { onAdd: (tag: string) => void }) {
+  const [value, setValue] = useState("");
+  return (
+    <form
+      onSubmit={(e) => { e.preventDefault(); if (value.trim()) { onAdd(value.trim()); setValue(""); } }}
+      className="flex gap-4"
+    >
+      <input
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        placeholder="Nova etiqueta..."
+        className="flex-1 px-8 py-4 bg-background border border-border rounded-small text-[11px] outline-none focus:border-text-primary"
+      />
+      <button type="submit" disabled={!value.trim()} className="px-8 py-4 bg-brand text-white text-[11px] rounded-small disabled:opacity-50 hover:bg-brand-hover transition-colors">
+        +
+      </button>
+    </form>
   );
 }

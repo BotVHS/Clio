@@ -81,7 +81,13 @@ export type AuditAction =
   | "DRIVE_IA_PROCESS"
   | "DRIVE_COMMENT_CREATE"
   | "DRIVE_QUOTA_UPDATE"
-  | "DRIVE_TRASH_EMPTY";
+  | "DRIVE_TRASH_EMPTY"
+  | "DRIVE_NODE_CREATE"
+  | "DRIVE_NODE_UPDATE"
+  | "DRIVE_NODE_DUPLICATE"
+  | "DRIVE_VERSION_RESTORE"
+  | "DRIVE_SHARE_CREATE"
+  | "DRIVE_SHARE_DELETE";
 
 export interface AuditLogParams {
   userId?: string | null;

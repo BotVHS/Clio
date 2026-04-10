@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Search, Upload, FolderPlus, Grid, List, Menu, X, SlidersHorizontal } from "lucide-react";
+import { Search, Upload, FolderPlus, Grid, List, Menu, X, SlidersHorizontal, FileDown } from "lucide-react";
 import type { BreadcrumbItem } from "./DriveBreadcrumb";
 import { DriveBreadcrumb } from "./DriveBreadcrumb";
 
@@ -24,6 +24,7 @@ interface DriveToolbarProps {
   onSortChange?: (by: string, dir: "asc" | "desc") => void;
   searchScope?: "all" | "current";
   onSearchScopeChange?: (s: "all" | "current") => void;
+  onExportCsv?: () => void;
 }
 
 const FILTER_OPTIONS = [
@@ -64,6 +65,7 @@ export function DriveToolbar({
   onSortChange,
   searchScope = "all",
   onSearchScopeChange,
+  onExportCsv,
 }: DriveToolbarProps) {
   const [showFilters, setShowFilters] = useState(false);
 
@@ -115,6 +117,17 @@ export function DriveToolbar({
             {hasActiveFilter && (
               <span className="absolute -top-[3px] -right-[3px] w-[8px] h-[8px] rounded-full bg-blue-500 border border-white" />
             )}
+          </button>
+        )}
+
+        {/* Export CSV button */}
+        {onExportCsv && (
+          <button
+            onClick={onExportCsv}
+            title="Exportar llistat CSV"
+            className="p-6 rounded-small border border-border text-text-tertiary hover:text-text-secondary hover:border-text-tertiary transition-colors shrink-0"
+          >
+            <FileDown size={14} />
           </button>
         )}
 

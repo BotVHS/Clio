@@ -32,7 +32,12 @@ export async function GET(
     return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
   }
 
-  const buffer = await readFile(share.node.rutaFisica);
+  let buffer: Buffer;
+  try {
+    buffer = await readFile(share.node.rutaFisica);
+  } catch {
+    return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
+  }
   const mime = share.node.mimetype ?? "application/octet-stream";
   const filename = encodeURIComponent(share.node.nom);
 

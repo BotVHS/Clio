@@ -75,7 +75,7 @@ export const postSocialCreateSchema = z.object({
   textPost: z.string().max(5000).optional().nullable(),
   imatgesUrl: z.array(z.string().url("URL d'imatge invàlida")).max(10).default([]),
   videoUrl: z.string().url("URL de vídeo invàlida").optional().nullable().or(z.literal("")),
-  metadades: z.record(z.unknown()).optional().nullable(),
+  metadades: z.record(z.string(), z.unknown()).optional().nullable(),
 });
 
 export type CompteSocialCreateInput = z.infer<typeof compteSocialCreateSchema>;

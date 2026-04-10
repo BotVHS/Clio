@@ -12,15 +12,26 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const parentId = searchParams.get("parentId") ?? null;
   const shared = searchParams.get("shared") === "true";
+  const estelatOnly = searchParams.get("estelat") === "true";
 
-  const where = shared
-    ? { parentId, esCompartit: true, eliminat: false }
-    : {
-        parentId,
-        esCompartit: false,
-        ownerId: session.user.id,
-        eliminat: false,
-      };
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let where: any;
+  if (estelatOnly) {
+    where = {
+      eliminat: false,
+      estelat: true,
+      OR: [{ ownerId: session.user.id }, { esCompartit: true }],
+    };
+  } else if (shared) {
+    where = { parentId, esCompartit: true, eliminat: false };
+  } else {
+    where = {
+      parentId,
+      esCompartit: false,
+      ownerId: session.user.id,
+      eliminat: false,
+    };
+  }
 
   const nodes = await prisma.driveNode.findMany({
     where,
@@ -37,6 +48,8 @@ export async function GET(req: NextRequest) {
       processatIA: true,
       resumIA: true,
       tags: true,
+      paraulesClauIA: true,
+      color: true,
       createdAt: true,
       updatedAt: true,
       _count: { select: { fills: true } },

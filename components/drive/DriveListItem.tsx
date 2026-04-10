@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Star, BrainCircuit, Check } from "lucide-react";
 import { DriveIcon } from "./DriveIcon";
 import type { DriveNode } from "./DriveCard";
@@ -12,6 +13,8 @@ interface DriveListItemProps {
   onDoubleClick?: () => void;
   onContextMenu?: (e: React.MouseEvent) => void;
   onSelect?: (id: string, addToSelection: boolean) => void;
+  onDropInto?: (draggedNodeId: string, targetFolderId: string) => void;
+  onRenameRequest?: (id: string, currentName: string) => void;
 }
 
 function formatSize(bytes: string | null | undefined): string {
@@ -29,8 +32,10 @@ function formatDate(dateStr?: string): string {
   return new Date(dateStr).toLocaleDateString("ca-ES", { day: "2-digit", month: "short", year: "numeric" });
 }
 
-export function DriveListItem({ node, selected, isSelected, onClick, onDoubleClick, onContextMenu, onSelect }: DriveListItemProps) {
+export function DriveListItem({ node, selected, isSelected, onClick, onDoubleClick, onContextMenu, onSelect, onDropInto, onRenameRequest }: DriveListItemProps) {
   const multiSelected = isSelected ?? false;
+  const [isDragging, setIsDragging] = useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
 
   function handleClick(e: React.MouseEvent) {
     if ((e.ctrlKey || e.metaKey) && onSelect) {
@@ -49,18 +54,66 @@ export function DriveListItem({ node, selected, isSelected, onClick, onDoubleCli
     }
   }
 
+  // Drag handlers for FITXER (draggable)
+  function handleDragStart(e: React.DragEvent) {
+    e.dataTransfer.setData("nodeId", node.id);
+    setIsDragging(true);
+  }
+
+  function handleDragEnd() {
+    setIsDragging(false);
+  }
+
+  // Drop handlers for CARPETA (drop target)
+  function handleDragOver(e: React.DragEvent) {
+    e.preventDefault();
+    setIsDragOver(true);
+  }
+
+  function handleDragLeave() {
+    setIsDragOver(false);
+  }
+
+  function handleDrop(e: React.DragEvent) {
+    e.preventDefault();
+    const draggedNodeId = e.dataTransfer.getData("nodeId");
+    if (draggedNodeId && onDropInto) {
+      onDropInto(draggedNodeId, node.id);
+    }
+    setIsDragOver(false);
+  }
+
+  const dragProps = node.tipus === "FITXER"
+    ? {
+        draggable: true,
+        onDragStart: handleDragStart,
+        onDragEnd: handleDragEnd,
+      }
+    : {
+        onDragOver: handleDragOver,
+        onDragLeave: handleDragLeave,
+        onDrop: handleDrop,
+      };
+
   return (
     <button
       onClick={handleClick}
       onDoubleClick={onDoubleClick}
       onContextMenu={onContextMenu}
       className={`group w-full text-left flex items-center gap-12 px-12 py-8 rounded-small border transition-all duration-100 ${
-        multiSelected
+        isDragging
+          ? "opacity-50"
+          : ""
+      } ${
+        isDragOver && node.tipus === "CARPETA"
+          ? "border-blue-400 bg-blue-50"
+          : multiSelected
           ? "bg-blue-50 border-blue-300 ring-1 ring-blue-200"
           : selected
           ? "bg-brand/10 border-brand/30"
           : "bg-transparent border-transparent hover:bg-surface hover:border-border"
       }`}
+      {...dragProps}
     >
       {/* Checkbox */}
       <div
@@ -80,7 +133,12 @@ export function DriveListItem({ node, selected, isSelected, onClick, onDoubleCli
         size={16}
         style={node.color && node.tipus === "CARPETA" ? { color: node.color } : undefined}
       />
-      <span className="flex-1 min-w-0 text-[13px] font-medium text-text-primary truncate">{node.nom}</span>
+      <span
+        className="flex-1 min-w-0 text-[13px] font-medium text-text-primary truncate"
+        onDoubleClick={(e) => { e.stopPropagation(); onRenameRequest?.(node.id, node.nom); }}
+      >
+        {node.nom}
+      </span>
       <div className="flex items-center gap-8 shrink-0">
         {node.estelat && <Star size={12} className="text-yellow-400 fill-yellow-400" />}
         {node.processatIA === "PROCESSAT" && <BrainCircuit size={12} className="text-brand/60" />}

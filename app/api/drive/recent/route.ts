@@ -19,7 +19,12 @@ export async function GET() {
     where,
     orderBy: { updatedAt: "desc" },
     take: 20,
-    select: { id: true, nom: true, tipus: true, mimetype: true, mida: true, thumbPath: true, updatedAt: true, esCompartit: true },
+    select: {
+      id: true, nom: true, tipus: true, mimetype: true, mida: true,
+      thumbPath: true, updatedAt: true, esCompartit: true,
+      estelat: true, processatIA: true, resumIA: true,
+      tags: true, paraulesClauIA: true, color: true,
+    },
   });
 
   return Response.json(nodes.map((n) => ({ ...n, mida: n.mida?.toString() ?? null })));

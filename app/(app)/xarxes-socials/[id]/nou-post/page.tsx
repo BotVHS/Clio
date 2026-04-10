@@ -55,7 +55,7 @@ export default function NouPostSocialPage({
     const url = nouaImatge.trim();
     if (!url) return;
     if (imatgesUrl.length >= 10) {
-      showToast("Màxim 10 imatges per post", "error");
+      toast("Màxim 10 imatges per post", "error");
       return;
     }
     try {

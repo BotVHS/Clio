@@ -70,13 +70,14 @@ export async function PUT(
   let body: unknown;
   try { body = await req.json(); } catch { return errorResponse("Cos invàlid", "BAD_REQUEST", 400); }
 
-  const { nom, parentId, estelat, color } = body as { nom?: string; parentId?: string; estelat?: boolean; color?: string | null };
+  const { nom, parentId, estelat, color, tags } = body as { nom?: string; parentId?: string; estelat?: boolean; color?: string | null; tags?: string[] };
 
   const data: Record<string, unknown> = {};
   if (nom !== undefined) data.nom = nom.trim();
   if (parentId !== undefined) data.parentId = parentId;
   if (estelat !== undefined) data.estelat = estelat;
   if (color !== undefined) data.color = color;
+  if (tags !== undefined) data.tags = tags;
 
   const updated = await prisma.driveNode.update({ where: { id }, data });
 
