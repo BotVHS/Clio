@@ -55,6 +55,7 @@ export function DriveUploadZone({ parentId, esCompartit, onUploaded }: DriveUplo
   const [duplicateWarnings, setDuplicateWarnings] = useState<{ filename: string; existingNom: string }[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
   const xhrRef = useRef<XMLHttpRequest | null>(null);
 
   const isUploading = uploadStates.some((u) => u.status === "uploading");
@@ -165,8 +166,49 @@ export function DriveUploadZone({ parentId, esCompartit, onUploaded }: DriveUplo
 
   return (
     <div className="pb-12">
-      {/* Drop zone */}
-      <div
+      {/* File inputs — hidden, triggered via <label> for mobile compatibility */}
+      <input
+        ref={inputRef}
+        id="drive-upload-files"
+        type="file"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.length) uploadFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={folderInputRef}
+        id="drive-upload-folder"
+        type="file"
+        multiple
+        // @ts-expect-error webkitdirectory is not in standard React types
+        webkitdirectory=""
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.length) uploadFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      {/* Camera/gallery input for mobile */}
+      <input
+        ref={cameraInputRef}
+        id="drive-upload-camera"
+        type="file"
+        multiple
+        accept="image/*,video/*"
+        capture="environment"
+        className="hidden"
+        onChange={(e) => {
+          if (e.target.files?.length) uploadFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+
+      {/* Drop zone — desktop drag & drop, mobile tap via label */}
+      <label
+        htmlFor={!isUploading && !checkingDuplicates ? "drive-upload-files" : undefined}
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
         onDragLeave={() => setDragging(false)}
         onDrop={(e) => {
@@ -174,8 +216,7 @@ export function DriveUploadZone({ parentId, esCompartit, onUploaded }: DriveUplo
           setDragging(false);
           if (e.dataTransfer.files.length && !isUploading && !checkingDuplicates) uploadFiles(e.dataTransfer.files);
         }}
-        onClick={() => !isUploading && !checkingDuplicates && inputRef.current?.click()}
-        className={`border-2 border-dashed rounded-card p-20 flex flex-col items-center gap-8 transition-colors ${
+        className={`block border-2 border-dashed rounded-card p-20 flex flex-col items-center gap-8 transition-colors ${
           isUploading || checkingDuplicates
             ? "border-brand/40 bg-brand/5 cursor-default"
             : dragging
@@ -189,39 +230,10 @@ export function DriveUploadZone({ parentId, esCompartit, onUploaded }: DriveUplo
             ? "Comprovant duplicats..."
             : isUploading
             ? "Pujant fitxers..."
-            : "Arrossega fitxers aquí o fes clic per seleccionar"}
+            : "Arrossega fitxers aquí o toca per seleccionar"}
         </p>
         <p className="text-[11px] text-text-tertiary">Màxim 20 fitxers per pujada</p>
-      </div>
-
-      {/* File input (regular files) */}
-      <input
-        ref={inputRef}
-        type="file"
-        multiple
-        accept="*"
-        className="hidden"
-        onChange={(e) => {
-          if (e.target.files?.length) uploadFiles(e.target.files);
-          e.target.value = "";
-        }}
-      />
-
-      {/* Folder input */}
-      <input
-        ref={folderInputRef}
-        type="file"
-        multiple
-        // @ts-expect-error webkitdirectory is not in standard React types
-        webkitdirectory=""
-        className="hidden"
-        onChange={(e) => {
-          if (e.target.files?.length) {
-            uploadFiles(e.target.files);
-          }
-          e.target.value = "";
-        }}
-      />
+      </label>
 
       {/* Duplicate warning */}
       {duplicateWarnings.length > 0 && (
@@ -249,19 +261,26 @@ export function DriveUploadZone({ parentId, esCompartit, onUploaded }: DriveUplo
 
       {/* Action buttons */}
       {!isUploading && !checkingDuplicates && uploadStates.length === 0 && duplicateWarnings.length === 0 && (
-        <div className="mt-8 flex gap-8">
-          <button
-            onClick={() => inputRef.current?.click()}
-            className="flex items-center gap-6 text-[12px] px-12 py-6 rounded-lg border border-border text-text-secondary hover:text-text-primary hover:border-brand/40 transition-all"
+        <div className="mt-8 flex flex-wrap gap-8">
+          <label
+            htmlFor="drive-upload-files"
+            className="flex items-center gap-6 text-[12px] px-12 py-6 rounded-lg border border-border text-text-secondary hover:text-text-primary hover:border-brand/40 transition-all cursor-pointer"
           >
             <Upload size={13} /> Pujar fitxers
-          </button>
-          <button
-            onClick={() => folderInputRef.current?.click()}
-            className="flex items-center gap-6 text-[12px] px-12 py-6 rounded-lg border border-border text-text-secondary hover:text-text-primary hover:border-brand/40 transition-all"
+          </label>
+          <label
+            htmlFor="drive-upload-folder"
+            className="flex items-center gap-6 text-[12px] px-12 py-6 rounded-lg border border-border text-text-secondary hover:text-text-primary hover:border-brand/40 transition-all cursor-pointer"
           >
             <FolderUp size={13} /> Pujar carpeta
-          </button>
+          </label>
+          {/* Camera/gallery button — only useful on mobile, harmless on desktop */}
+          <label
+            htmlFor="drive-upload-camera"
+            className="flex items-center gap-6 text-[12px] px-12 py-6 rounded-lg border border-border text-text-secondary hover:text-text-primary hover:border-brand/40 transition-all cursor-pointer md:hidden"
+          >
+            <Image size={13} /> Càmera / Galeria
+          </label>
         </div>
       )}
 

@@ -18,7 +18,14 @@ import type { DriveProcessingEstat } from "@prisma/client";
 
 const OLLAMA_HOST = process.env.OLLAMA_HOST || "http://localhost:11434";
 const OLLAMA_TEXT_MODEL =
-  process.env.OLLAMA_MODEL || process.env.OLLAMA_CHAT_MODEL || "llama3.2";
+  process.env.OLLAMA_CHAT_MODEL || process.env.OLLAMA_MODEL || "llama3.2:3b";
+const OLLAMA_VISION_MODEL =
+  process.env.OLLAMA_VISION_MODEL || "llava:latest";
+
+// Mida màxima de cada chunk per a Ollama (en caràcters)
+const CHUNK_SIZE = 6_000;
+// Màxim de chunks a processar per document (evita bloquejos eterns)
+const MAX_CHUNKS = 20;
 
 function ollamaHeaders(): Record<string, string> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -34,7 +41,7 @@ async function extractTextFromPdf(buffer: Buffer): Promise<string> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const pdfParse = require("pdf-parse") as (buf: Buffer) => Promise<{ text: string }>;
   const result = await pdfParse(buffer);
-  return result.text.slice(0, 50_000);
+  return result.text;
 }
 
 async function extractTextFromDocx(buffer: Buffer): Promise<string> {
@@ -44,7 +51,7 @@ async function extractTextFromDocx(buffer: Buffer): Promise<string> {
     convertToHtml: (opts: { buffer: Buffer }) => Promise<{ value: string }>;
   };
   const result = await mammoth.extractRawText({ buffer });
-  return result.value.slice(0, 50_000);
+  return result.value;
 }
 
 async function extractTextFromXlsx(buffer: Buffer): Promise<string> {
@@ -59,27 +66,54 @@ async function extractTextFromXlsx(buffer: Buffer): Promise<string> {
     const csv = XLSX.utils.sheet_to_csv(wb.Sheets[name]);
     texts.push(`[${name}]\n${csv}`);
   }
-  return texts.join("\n\n").slice(0, 50_000);
+  return texts.join("\n\n");
+}
+
+async function extractTextFromOdt(buffer: Buffer): Promise<string> {
+  const JSZip = (await import("jszip")).default;
+  const zip = await JSZip.loadAsync(buffer);
+  const contentXml = await zip.file("content.xml")?.async("string");
+  if (!contentXml) return "";
+  // Strip XML tags, keep text content
+  return contentXml
+    .replace(/<text:line-break\/>/g, "\n")
+    .replace(/<text:tab[^/]*(\/)?>/g, "\t")
+    .replace(/<text:p[^>]*>/g, "\n")
+    .replace(/<[^>]+>/g, "")
+    .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&nbsp;/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 export async function extractText(
   mimeType: string | null,
-  buffer: Buffer
+  buffer: Buffer,
+  filename?: string
 ): Promise<string | null> {
   try {
     if (!mimeType) return null;
     const mime = mimeType.toLowerCase();
+    const ext = filename?.toLowerCase().split(".").pop() ?? "";
 
     if (mime === "application/pdf") return await extractTextFromPdf(buffer);
     if (
       mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
-      mime === "application/msword"
+      mime === "application/msword" ||
+      ext === "docx" || ext === "doc"
     ) return await extractTextFromDocx(buffer);
     if (
       mime === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
-      mime === "application/vnd.ms-excel"
+      mime === "application/vnd.ms-excel" ||
+      ext === "xlsx" || ext === "xls"
     ) return await extractTextFromXlsx(buffer);
-    if (mime.startsWith("text/")) return buffer.toString("utf-8").slice(0, 50_000);
+    if (
+      mime === "application/vnd.oasis.opendocument.text" ||
+      mime === "application/x-vnd.oasis.opendocument.text" ||
+      ext === "odt"
+    ) return await extractTextFromOdt(buffer);
+    if (mime.startsWith("text/") || ext === "csv" || ext === "md" || ext === "txt")
+      return buffer.toString("utf-8");
 
     return null;
   } catch (err) {
@@ -227,44 +261,177 @@ async function ocrPdfWithVision(buffer: Buffer, filename: string): Promise<strin
   return "";
 }
 
-// ─── Resum i paraules clau via Ollama ─────────────────────────────────────────
+// ─── Resum i paraules clau via Ollama (amb suport de documents llargs) ─────────
 
+/** Crida bàsica a Ollama /api/generate amb format JSON */
+async function ollamaGenerate(
+  model: string,
+  prompt: string,
+  timeoutMs = 120_000
+): Promise<string | null> {
+  try {
+    const res = await fetch(`${OLLAMA_HOST}/api/generate`, {
+      method: "POST",
+      headers: ollamaHeaders(),
+      body: JSON.stringify({ model, prompt, stream: false, format: "json" }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return null;
+    const data = await res.json() as { response?: string };
+    return data.response ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Divideix un text llarg en chunks de mida màxima CHUNK_SIZE */
+function splitIntoChunks(text: string): string[] {
+  const chunks: string[] = [];
+  let i = 0;
+  while (i < text.length && chunks.length < MAX_CHUNKS) {
+    chunks.push(text.slice(i, i + CHUNK_SIZE));
+    i += CHUNK_SIZE;
+  }
+  return chunks;
+}
+
+/**
+ * Resumeix un text llarg amb Ollama.
+ * Si el text és curt (≤ CHUNK_SIZE), un sol pas.
+ * Si és llarg, resumeix cada chunk i després fusiona els resums en un de final.
+ */
 async function summarizeWithOllama(
   text: string
 ): Promise<{ resum: string; paraulesClau: string[] } | null> {
   try {
-    const prompt = `Ets un assistent que analitza documents en català i castellà.
-Analitza el text següent i respon ÚNICAMENT amb un JSON vàlid (sense cap altra explicació) amb aquest format exacte:
-{
-  "resum": "resum concís en català de 2-4 frases",
-  "paraulesClau": ["paraula1", "paraula2", "paraula3", "paraula4", "paraula5"]
-}
+    const chunks = splitIntoChunks(text.trim());
+
+    // ── Un sol chunk: resposta directa ──────────────────────────────────────
+    if (chunks.length === 1) {
+      const prompt = `Ets un assistent que analitza documents en català i castellà.
+Analitza el text i respon ÚNICAMENT amb JSON vàlid (sense cap altra explicació):
+{"resum":"resum concís de 2-4 frases","paraulesClau":["p1","p2","p3","p4","p5"]}
 
 TEXT:
-${text.slice(0, 4000)}`;
+${chunks[0]}`;
+      const raw = await ollamaGenerate(OLLAMA_TEXT_MODEL, prompt);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as { resum?: string; paraulesClau?: string[] };
+      return {
+        resum: parsed.resum ?? "",
+        paraulesClau: Array.isArray(parsed.paraulesClau) ? parsed.paraulesClau : [],
+      };
+    }
 
+    // ── Múltiples chunks: resumir cada un ───────────────────────────────────
+    logger.info({ chunks: chunks.length }, "[drive-ia] Document llarg, processant per chunks");
+    const chunkSummaries: string[] = [];
+    for (let i = 0; i < chunks.length; i++) {
+      const prompt = `Resumeix el text en 1-2 frases en català. Respon ÚNICAMENT amb JSON: {"resum":"..."}
+
+TEXT (part ${i + 1}/${chunks.length}):
+${chunks[i]}`;
+      const raw = await ollamaGenerate(OLLAMA_TEXT_MODEL, prompt, 90_000);
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw) as { resum?: string };
+          if (parsed.resum) chunkSummaries.push(parsed.resum);
+        } catch {
+          // Chunk fallit, continua
+        }
+      }
+    }
+
+    if (chunkSummaries.length === 0) return null;
+
+    // ── Fusió final dels resums parcials ────────────────────────────────────
+    const mergePrompt = `Tens els resums de les parts d'un document. Crea un resum global i extreu paraules clau.
+Respon ÚNICAMENT amb JSON vàlid:
+{"resum":"resum global concís de 3-5 frases","paraulesClau":["p1","p2","p3","p4","p5","p6","p7","p8"]}
+
+RESUMS PARCIALS:
+${chunkSummaries.map((s, i) => `Part ${i + 1}: ${s}`).join("\n")}`;
+
+    const mergeRaw = await ollamaGenerate(OLLAMA_TEXT_MODEL, mergePrompt, 120_000);
+    if (!mergeRaw) return null;
+    const merged = JSON.parse(mergeRaw) as { resum?: string; paraulesClau?: string[] };
+    return {
+      resum: merged.resum ?? chunkSummaries.join(" "),
+      paraulesClau: Array.isArray(merged.paraulesClau) ? merged.paraulesClau : [],
+    };
+  } catch (err) {
+    logger.error({ err }, "[drive-ia] Error summarizeWithOllama");
+    return null;
+  }
+}
+
+/**
+ * Descriu una imatge via Ollama vision (llava o similar).
+ * Retorna la descripció i paraules clau.
+ */
+async function describeImageWithOllama(
+  buffer: Buffer
+): Promise<{ resum: string; paraulesClau: string[] } | null> {
+  try {
+    const base64 = buffer.toString("base64");
     const res = await fetch(`${OLLAMA_HOST}/api/generate`, {
       method: "POST",
       headers: ollamaHeaders(),
       body: JSON.stringify({
-        model: OLLAMA_TEXT_MODEL,
-        prompt,
+        model: OLLAMA_VISION_MODEL,
+        prompt: `Descriu detalladament el que veus a la imatge en català. Respon ÚNICAMENT amb JSON vàlid:
+{"resum":"descripció detallada de 2-4 frases de tot el que es veu","paraulesClau":["p1","p2","p3","p4","p5"]}`,
+        images: [base64],
         stream: false,
         format: "json",
       }),
-      signal: AbortSignal.timeout(90_000),
+      signal: AbortSignal.timeout(120_000),
     });
-
-    if (!res.ok) return null;
+    if (!res.ok) {
+      logger.warn({ status: res.status }, "[drive-ia] Ollama vision model not available");
+      return null;
+    }
     const data = await res.json() as { response?: string };
     if (!data.response) return null;
-
     const parsed = JSON.parse(data.response) as { resum?: string; paraulesClau?: string[] };
     return {
       resum: parsed.resum ?? "",
       paraulesClau: Array.isArray(parsed.paraulesClau) ? parsed.paraulesClau : [],
     };
-  } catch {
+  } catch (err) {
+    logger.error({ err }, "[drive-ia] Error describeImageWithOllama");
+    return null;
+  }
+}
+
+async function summarizeWithAnthropic(
+  text: string
+): Promise<{ resum: string; paraulesClau: string[] } | null> {
+  try {
+    const Anthropic = (await import("@anthropic-ai/sdk")).default;
+    const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+    const message = await client.messages.create({
+      model: process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-6",
+      max_tokens: 1024,
+      messages: [{
+        role: "user",
+        content: `Analitza el text següent i respon ÚNICAMENT amb un JSON vàlid (sense cap altra explicació ni markdown) amb aquest format exacte:
+{"resum":"resum concís en català de 2-4 frases","paraulesClau":["paraula1","paraula2","paraula3","paraula4","paraula5"]}
+
+TEXT:
+${text.slice(0, 12_000)}`,
+      }],
+    });
+    const raw = message.content[0].type === "text" ? message.content[0].text.trim() : "";
+    // Strip possible markdown code fences
+    const jsonStr = raw.replace(/^```json?\s*/i, "").replace(/```\s*$/, "").trim();
+    const parsed = JSON.parse(jsonStr) as { resum?: string; paraulesClau?: string[] };
+    return {
+      resum: parsed.resum ?? "",
+      paraulesClau: Array.isArray(parsed.paraulesClau) ? parsed.paraulesClau : [],
+    };
+  } catch (err) {
+    logger.error({ err }, "[drive-ia] Error summarize Anthropic");
     return null;
   }
 }
@@ -340,36 +507,49 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
     const buffer = await readFile(node.rutaFisica);
     const mimeType = node.mimetype;
     const mime = mimeType?.toLowerCase() ?? "";
+    const isImage = mime.startsWith("image/");
 
-    // 2. Extreure text
-    let textExtret = await extractText(mimeType, buffer);
-
-    // 2b. OCR per a PDFs escanejats (text buit o molt curt)
-    if (mime === "application/pdf" && (!textExtret || textExtret.trim().length < 100)) {
-      try {
-        const ocrText = await ocrPdfWithVision(buffer, node.nom);
-        if (ocrText) {
-          textExtret = ocrText;
-        }
-      } catch (ocrErr) {
-        logger.error({ ocrErr }, "[drive-ia] OCR error");
-      }
-    }
-
-    // 3. Resum + paraules clau
+    // 2. Extreure text (documents de text) o descriure imatge (vision)
+    let textExtret: string | null = null;
     let resumIA: string | null = null;
     let paraulesClauIA: string[] = [];
-    if (textExtret && textExtret.trim().length > 50) {
-      const result = await summarizeWithOllama(textExtret);
-      if (result) {
-        resumIA = result.resum;
-        paraulesClauIA = result.paraulesClau;
+    const modelUsed = isImage ? OLLAMA_VISION_MODEL : OLLAMA_TEXT_MODEL;
+
+    if (isImage) {
+      // ── Imatges: descripció directa via Ollama Vision ──────────────────────
+      const visionResult = await describeImageWithOllama(buffer);
+      if (visionResult) {
+        resumIA = visionResult.resum;
+        paraulesClauIA = visionResult.paraulesClau;
+        textExtret = visionResult.resum; // usem la descripció com a text indexable
+      }
+    } else {
+      // ── Documents: extracció de text ────────────────────────────────────────
+      textExtret = await extractText(mimeType, buffer, node.nom);
+
+      // 2b. OCR per a PDFs escanejats (text buit o molt curt)
+      if (mime === "application/pdf" && (!textExtret || textExtret.trim().length < 100)) {
+        try {
+          const ocrText = await ocrPdfWithVision(buffer, node.nom);
+          if (ocrText) textExtret = ocrText;
+        } catch (ocrErr) {
+          logger.error({ ocrErr }, "[drive-ia] OCR error");
+        }
+      }
+
+      // 3. Resum + paraules clau via Ollama (amb suport de documents llargs)
+      if (textExtret && textExtret.trim().length > 50) {
+        const result = await summarizeWithOllama(textExtret);
+        if (result) {
+          resumIA = result.resum;
+          paraulesClauIA = result.paraulesClau;
+        }
       }
     }
 
     // 4. Embedding
     let embedding: number[] | null = null;
-    const embedText = [node.nom, textExtret, resumIA].filter(Boolean).join("\n").slice(0, 4000);
+    const embedText = [node.nom, resumIA, textExtret].filter(Boolean).join("\n").slice(0, 8000);
     if (embedText.trim().length > 10) {
       try {
         embedding = await generateEmbedding(embedText);
@@ -410,7 +590,7 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
         thumbPath,
         processatIA: "PROCESSAT" as DriveProcessingEstat,
         processatIAAt: new Date(),
-        modelIA: OLLAMA_TEXT_MODEL,
+        modelIA: modelUsed,
       },
     });
   } catch (err) {

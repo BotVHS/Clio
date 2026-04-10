@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { Star, BrainCircuit, Check } from "lucide-react";
 import { DriveIcon } from "./DriveIcon";
 import type { DriveNode } from "./DriveCard";
@@ -36,6 +36,7 @@ export function DriveListItem({ node, selected, isSelected, onClick, onDoubleCli
   const multiSelected = isSelected ?? false;
   const [isDragging, setIsDragging] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
+  const lastTapRef = useRef<number>(0);
 
   function handleClick(e: React.MouseEvent) {
     if ((e.ctrlKey || e.metaKey) && onSelect) {
@@ -44,6 +45,17 @@ export function DriveListItem({ node, selected, isSelected, onClick, onDoubleCli
     } else {
       onClick();
     }
+  }
+
+  // Mòbil: doble-tap obre/navega
+  function handleTouchEnd(e: React.TouchEvent) {
+    const now = Date.now();
+    const delta = now - lastTapRef.current;
+    if (delta < 350 && delta > 0) {
+      e.preventDefault();
+      onDoubleClick?.();
+    }
+    lastTapRef.current = now;
   }
 
   function handleCheckboxClick(e: React.MouseEvent) {
@@ -99,6 +111,7 @@ export function DriveListItem({ node, selected, isSelected, onClick, onDoubleCli
     <button
       onClick={handleClick}
       onDoubleClick={onDoubleClick}
+      onTouchEnd={handleTouchEnd}
       onContextMenu={onContextMenu}
       className={`group w-full text-left flex items-center gap-12 px-12 py-8 rounded-small border transition-all duration-100 ${
         isDragging

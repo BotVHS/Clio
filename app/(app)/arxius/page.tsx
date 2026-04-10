@@ -15,7 +15,7 @@ import { DriveShareModal } from "@/components/drive/DriveShareModal";
 import { DriveMoveModal } from "@/components/drive/DriveMoveModal";
 import type { DriveNode } from "@/components/drive/DriveCard";
 import type { BreadcrumbItem } from "@/components/drive/DriveBreadcrumb";
-import { Trash2, RotateCcw, FolderInput, X, Download } from "lucide-react";
+import { Trash2, RotateCcw, FolderInput, X, Download, Plus } from "lucide-react";
 
 type SidebarView = "privat" | "estelat" | "recent" | "comú" | "paperera";
 
@@ -696,6 +696,17 @@ export default function ArxiusPage() {
           onClose={() => setMoveNodeIds([])}
           onMoved={() => { setMoveNodeIds([]); setSelectedIds(new Set()); fetchNodes(); toastSuccess("Mogut correctament"); }}
         />
+      )}
+
+      {/* Mobile FAB — upload button */}
+      {view !== "paperera" && view !== "recent" && (
+        <button
+          onClick={() => setShowUpload((v) => !v)}
+          className="lg:hidden fixed bottom-80 right-16 z-50 w-56 h-56 rounded-full bg-brand text-white shadow-xl flex items-center justify-center active:scale-95 transition-transform"
+          title="Pujar fitxer"
+        >
+          <Plus size={24} />
+        </button>
       )}
 
       {/* Context menu */}
