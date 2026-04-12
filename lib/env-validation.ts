@@ -1,0 +1,50 @@
+/**
+ * Validates required environment variables at application startup.
+ * Call this from instrumentation.ts to catch misconfigurations early.
+ */
+
+export function validateEnv(): void {
+  const errors: string[] = [];
+
+  // --- Required ---
+  const required: string[] = ["DATABASE_URL", "NEXTAUTH_SECRET"];
+  for (const key of required) {
+    if (!process.env[key]) {
+      errors.push(`Missing required env var: ${key}`);
+    }
+  }
+
+  // --- DRIVE_ROOT_PATH: must be defined and absolute ---
+  const driveRoot = process.env.DRIVE_ROOT_PATH;
+  if (!driveRoot) {
+    errors.push(
+      "Missing DRIVE_ROOT_PATH — must be an absolute path to the drive storage directory"
+    );
+  } else {
+    const path = require("path") as typeof import("path");
+    if (!path.isAbsolute(driveRoot)) {
+      errors.push(
+        `DRIVE_ROOT_PATH must be an absolute path, got: "${driveRoot}"`
+      );
+    }
+  }
+
+  // --- Numeric env vars ---
+  const quotaGb = process.env.DRIVE_DEFAULT_QUOTA_GB;
+  if (quotaGb !== undefined) {
+    const parsed = parseInt(quotaGb, 10);
+    if (isNaN(parsed) || parsed <= 0) {
+      errors.push(
+        `DRIVE_DEFAULT_QUOTA_GB must be a positive integer, got: "${quotaGb}"`
+      );
+    }
+  }
+
+  if (errors.length > 0) {
+    throw new Error(
+      `\n\n[Clio] Environment configuration errors:\n` +
+        errors.map((e) => `  ✗ ${e}`).join("\n") +
+        "\n\nFix these before starting the application.\n"
+    );
+  }
+}

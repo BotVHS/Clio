@@ -370,7 +370,7 @@ model DriveNode {
   // Fitxers
   mimetype    String?
   mida        BigInt?
-  rutaFisica  String?
+  rutaFisica  String?   @unique
   thumbPath   String?
 
   // Metadades
@@ -398,6 +398,7 @@ model DriveNode {
 
   @@index([ownerId])
   @@index([parentId])
+  @@index([ownerId, parentId])
   @@index([eliminat])
   @@index([estelat])
   @@index([esCompartit])

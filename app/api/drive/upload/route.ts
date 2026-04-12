@@ -4,8 +4,8 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
-import { generatePhysicalPath, writeFile } from "@/lib/drive-storage";
-import { checkQuota, incrementUsed } from "@/lib/drive-quota";
+import { generatePhysicalPath, writeFile, writeFileStream, deleteFile } from "@/lib/drive-storage";
+import { reserveAndIncrementQuota } from "@/lib/drive-quota";
 import { processNodeAsync } from "@/lib/drive-ia";
 import { indexDriveNode } from "@/lib/drive-search";
 
@@ -42,20 +42,23 @@ export async function POST(req: NextRequest) {
       errors.push({ name: file.name, error: "Fitxer massa gran (màxim 3 GB)" });
       continue;
     }
+    if (file.size === 0) {
+      errors.push({ name: file.name, error: "No es permeten fitxers buits" });
+      continue;
+    }
 
     const bytes = BigInt(file.size);
 
-    // Comprovar quota ABANS de llegir el buffer (només per fitxers propis)
+    // FIX A1 — Quota atòmica: comprova I incrementa en una sola transacció serialitzable
+    // Evita la race condition TOCTOU entre checkQuota i incrementUsed separats
     if (!esCompartit) {
       try {
-        await checkQuota(session.user.id, bytes);
+        await reserveAndIncrementQuota(session.user.id, bytes);
       } catch {
         errors.push({ name: file.name, error: "Quota insuficient" });
         continue;
       }
     }
-
-    const buffer = Buffer.from(await file.arrayBuffer());
 
     // Fetch parent folder's physical path (if any) for organized storage
     let parentFolderPath: string | null = null;
@@ -75,29 +78,53 @@ export async function POST(req: NextRequest) {
       esCompartit,
       parentFolderPath
     );
-    await writeFile(relativePath, buffer);
 
-    const node = await prisma.driveNode.create({
-      data: {
-        nom: file.name,
-        tipus: "FITXER",
-        ownerId: esCompartit ? null : session.user.id,
-        esCompartit,
-        parentId: parentId ?? null,
-        mimetype: file.type || null,
-        mida: bytes,
-        rutaFisica: relativePath,
-        processatIA: "NO_PROCESSAT",
-      },
-    });
-
-    if (!esCompartit) {
-      await incrementUsed(session.user.id, bytes);
+    // Escriure fitxer físic (streaming per fitxers >50 MB per evitar OOM)
+    const STREAM_THRESHOLD = 50 * 1024 * 1024; // 50 MB
+    if (file.size > STREAM_THRESHOLD) {
+      await writeFileStream(relativePath, file.stream());
+    } else {
+      const buffer = Buffer.from(await file.arrayBuffer());
+      await writeFile(relativePath, buffer);
     }
 
-    // IA + indexació en background
-    processNodeAsync(node.id).catch(() => null);
-    indexDriveNode(node.id).catch(() => null);
+    // FIX A2 — Fitxer orfe: si la creació a la BD falla, esborra el fitxer físic
+    let node: Awaited<ReturnType<typeof prisma.driveNode.create>>;
+    try {
+      node = await prisma.driveNode.create({
+        data: {
+          nom: file.name,
+          tipus: "FITXER",
+          ownerId: esCompartit ? null : session.user.id,
+          esCompartit,
+          parentId: parentId ?? null,
+          mimetype: file.type || null,
+          mida: bytes,
+          rutaFisica: relativePath,
+          processatIA: "NO_PROCESSAT",
+        },
+      });
+    } catch (dbErr) {
+      // Neteja el fitxer físic per evitar dades òrfenes al disc
+      await deleteFile(relativePath).catch(() => null);
+      // Retornar la quota reservada
+      if (!esCompartit) {
+        const { decrementUsed } = await import("@/lib/drive-quota");
+        await decrementUsed(session.user.id, bytes).catch(() => null);
+      }
+      errors.push({ name: file.name, error: "Error intern en guardar el fitxer" });
+      continue;
+    }
+
+    // Quota ja incrementada atòmicament per reserveAndIncrementQuota
+
+    // IA + indexació en background (errors logats, no silenciats)
+    processNodeAsync(node.id).catch((err) =>
+      console.warn("[upload] IA processing failed for node", node.id, err)
+    );
+    indexDriveNode(node.id).catch((err) =>
+      console.warn("[upload] Search indexing failed for node", node.id, err)
+    );
 
     created.push({ id: node.id, nom: node.nom, mida: bytes.toString() });
   }

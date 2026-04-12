@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { resolvePhysicalPath, ensureDir } from "@/lib/drive-storage";
+import { logger } from "@/lib/logger";
 import path from "path";
 
 /** Derives the physical folder path from parent's rutaFisica or root defaults. */
@@ -73,7 +74,7 @@ export async function POST(req: NextRequest) {
     const absPath = resolvePhysicalPath(rutaFisica);
     await ensureDir(absPath + "/.keep"); // ensureDir creates the parent = the folder itself
   } catch (err) {
-    console.error("[folder] Could not create physical directory:", err);
+    logger.warn({ err }, "[drive-folder] Could not create physical directory — folder will work virtually");
     // Non-fatal: folder works as virtual if disk creation fails
   }
 

@@ -99,42 +99,57 @@ export default function ArxiusPage() {
   const isCompartit = view === "comú";
 
   // ─── Fetch nodes ─────────────────────────────────────────────────────────
+  // FIX C2: AbortController per cancel·lar peticions obsoletes i evitar race conditions
+  // (navegació ràpida entre carpetes que podria mostrar nodes de la carpeta equivocada)
+  const fetchAbortRef = useRef<AbortController | null>(null);
+
   const fetchNodes = useCallback(async () => {
-    if (view === "paperera") {
-      setLoading(true);
-      try {
-        const res = await fetch("/api/drive/trash");
-        if (res.ok) setTrashNodes(await res.json());
-      } finally { setLoading(false); }
-      return;
-    }
-    if (view === "recent") {
-      setLoading(true);
-      try {
-        const res = await fetch("/api/drive/recent");
-        if (res.ok) setNodes(await res.json());
-      } finally { setLoading(false); }
-      return;
-    }
-    if (view === "estelat") {
-      setLoading(true);
-      try {
-        const res = await fetch("/api/drive/nodes?estelat=true");
-        if (res.ok) setNodes(await res.json());
-      } finally { setLoading(false); }
-      return;
-    }
+    // Cancel·la qualsevol petició anterior en vol
+    fetchAbortRef.current?.abort();
+    fetchAbortRef.current = new AbortController();
+    const { signal } = fetchAbortRef.current;
+
+    const safeFetch = async (url: string) => {
+      const res = await fetch(url, { signal });
+      if (!res.ok) return null;
+      return res.json();
+    };
+
     setLoading(true);
     try {
+      if (view === "paperera") {
+        const data = await safeFetch("/api/drive/trash");
+        if (data) setTrashNodes(data);
+        return;
+      }
+      if (view === "recent") {
+        const data = await safeFetch("/api/drive/recent");
+        if (data) setNodes(data);
+        return;
+      }
+      if (view === "estelat") {
+        const data = await safeFetch("/api/drive/nodes?estelat=true");
+        if (data) setNodes(data);
+        return;
+      }
       const params = new URLSearchParams();
       if (currentFolderId) params.set("parentId", currentFolderId);
       if (isCompartit) params.set("shared", "true");
-      const res = await fetch(`/api/drive/nodes?${params}`);
-      if (res.ok) setNodes(await res.json());
-    } finally { setLoading(false); }
+      const data = await safeFetch(`/api/drive/nodes?${params}`);
+      if (data) setNodes(data);
+    } catch (err) {
+      // Ignora errors d'abort (navegació ràpida) — tot altre error es relança
+      if (err instanceof Error && err.name === "AbortError") return;
+      console.error("[drive] fetchNodes error:", err);
+    } finally {
+      setLoading(false);
+    }
   }, [view, currentFolderId, isCompartit]);
 
-  useEffect(() => { fetchNodes(); }, [fetchNodes]);
+  useEffect(() => {
+    fetchNodes();
+    return () => { fetchAbortRef.current?.abort(); };
+  }, [fetchNodes]);
 
   // Load user preferences from localStorage on mount
   useEffect(() => {

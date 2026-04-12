@@ -11,9 +11,27 @@
 import fs from "fs/promises";
 import path from "path";
 import crypto from "crypto";
+import { pipeline } from "stream/promises";
+import { createWriteStream } from "fs";
+import { Readable } from "stream";
 
 function getRootPath(): string {
-  return process.env.DRIVE_ROOT_PATH ?? "./drive-storage";
+  const root = process.env.DRIVE_ROOT_PATH;
+  if (!root) {
+    // Fallback segur per a dev local, però avisa
+    if (process.env.NODE_ENV === "production") {
+      throw new Error(
+        "DRIVE_ROOT_PATH must be defined in production as an absolute path"
+      );
+    }
+    return path.resolve("./drive-storage");
+  }
+  if (!path.isAbsolute(root)) {
+    throw new Error(
+      `DRIVE_ROOT_PATH must be an absolute path, got: "${root}"`
+    );
+  }
+  return root;
 }
 
 /**
@@ -124,4 +142,27 @@ export async function getFileSize(relativePath: string): Promise<bigint> {
   const abs = resolvePhysicalPath(relativePath);
   const stat = await fs.stat(abs);
   return BigInt(stat.size);
+}
+
+/**
+ * Escriu un ReadableStream (Web API) al sistema de fitxers sense carregar-lo en memòria.
+ * Ideal per a fitxers grans (>100 MB).
+ */
+export async function writeFileStream(
+  relativePath: string,
+  stream: ReadableStream<Uint8Array>
+): Promise<void> {
+  const abs = resolvePhysicalPath(relativePath);
+  await ensureDir(abs);
+
+  const nodeReadable = Readable.fromWeb(stream as import("stream/web").ReadableStream);
+  const writeStream = createWriteStream(abs);
+
+  try {
+    await pipeline(nodeReadable, writeStream);
+  } catch (err) {
+    // Neteja el fitxer parcial si la pujada falla
+    try { await fs.unlink(abs); } catch { /* ignore */ }
+    throw err;
+  }
 }

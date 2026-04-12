@@ -6,6 +6,16 @@ export async function register() {
   // Only run in Node.js runtime (not Edge)
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
 
+  // Validate required environment variables at startup — fail fast on misconfiguration
+  try {
+    const { validateEnv } = await import("@/lib/env-validation");
+    validateEnv();
+    console.log("[startup] Environment variables validated OK");
+  } catch (e) {
+    console.error((e as Error).message);
+    process.exit(1);
+  }
+
   // Ensure Meilisearch index exists and is configured
   try {
     const { configureIndex } = await import("@/lib/meilisearch");

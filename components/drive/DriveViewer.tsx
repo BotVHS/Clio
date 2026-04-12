@@ -123,29 +123,44 @@ export function DriveViewer({ node, onClose, onSaved, allNodes, sidebarWidth = 0
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onClose, prevNode, nextNode]);
 
-  const loadPreview = useCallback(async () => {
-    setLoading(true);
-    setData(null);
+  // FIX C3 — Usa un AbortController per cancel·lar la petició si el component es desmunta
+  // o si canvia de node, evitant state updates sobre components desmuntats (memory leak + React warning)
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
 
-    if (cat === "image" || cat === "pdf" || cat === "video" || cat === "audio") {
-      setData({ type: cat });
-      setLoading(false);
-      return;
-    }
+    const loadPreview = async () => {
+      setLoading(true);
+      setData(null);
 
-    try {
-      const res = await fetch(`/api/drive/preview/${currentNode.id}`);
-      if (!res.ok) { setData({ type: "error", message: "Error carregant el fitxer" }); return; }
-      const json = await res.json();
-      setData(json as PreviewData);
-    } catch {
-      setData({ type: "error", message: "Error de xarxa" });
-    } finally {
-      setLoading(false);
-    }
+      if (cat === "image" || cat === "pdf" || cat === "video" || cat === "audio") {
+        if (!signal.aborted) { setData({ type: cat }); setLoading(false); }
+        return;
+      }
+
+      try {
+        const res = await fetch(`/api/drive/preview/${currentNode.id}`, { signal });
+        if (!res.ok) {
+          if (!signal.aborted) setData({ type: "error", message: `Error ${res.status} carregant el fitxer` });
+          return;
+        }
+        const json = await res.json();
+        // Validació mínima de l'estructura per evitar crashes per cast incorrecte
+        if (!signal.aborted) {
+          setData(json && typeof json.type === "string" ? (json as PreviewData) : { type: "error", message: "Resposta invàlida del servidor" });
+        }
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") return; // Cancel·lat intencionadament
+        if (!signal.aborted) setData({ type: "error", message: "Error de xarxa" });
+      } finally {
+        if (!signal.aborted) setLoading(false);
+      }
+    };
+
+    loadPreview();
+    return () => controller.abort(); // Cleanup: cancel·la la petició en desmuntar o canviar node
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentNode.id, cat]);
-
-  useEffect(() => { loadPreview(); }, [loadPreview]);
 
   function handleEdit() {
     onClose();

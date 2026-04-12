@@ -229,19 +229,25 @@ export async function DELETE(
     return errorResponse("Eliminació permanent: cal ser admin", "FORBIDDEN", 403);
   }
 
-  // Soft-delete recursiu per a carpetes
-  async function softDeleteDescendants(parentId: string) {
-    const children = await prisma.driveNode.findMany({
-      where: { parentId, eliminat: false },
-      select: { id: true, tipus: true, mida: true, ownerId: true },
-    });
-    for (const child of children) {
-      if (child.mida && child.ownerId) {
-        await decrementUsed(child.ownerId, child.mida).catch(() => null);
+  /**
+   * Recull TOTS els IDs + dades de quota dels descendents d'un node (BFS).
+   * Evita N+1: una sola query per nivell en lloc d'una query per node.
+   */
+  async function collectDescendants(rootId: string): Promise<{ id: string; mida: bigint | null; ownerId: string | null }[]> {
+    const result: { id: string; mida: bigint | null; ownerId: string | null }[] = [];
+    const queue: string[] = [rootId];
+    while (queue.length > 0) {
+      const batch = queue.splice(0, queue.length);
+      const children = await prisma.driveNode.findMany({
+        where: { parentId: { in: batch }, eliminat: false },
+        select: { id: true, mida: true, ownerId: true, tipus: true },
+      });
+      for (const c of children) {
+        result.push({ id: c.id, mida: c.mida, ownerId: c.ownerId });
+        if (c.tipus === "CARPETA") queue.push(c.id);
       }
-      await prisma.driveNode.update({ where: { id: child.id }, data: { eliminat: true, eliminatAt: new Date() } });
-      if (child.tipus === "CARPETA") await softDeleteDescendants(child.id);
     }
+    return result;
   }
 
   if (permanent) {
@@ -259,14 +265,35 @@ export async function DELETE(
     // Soft delete — only if not already deleted
     if (!access.eliminat) {
       const node = await prisma.driveNode.findUnique({ where: { id }, select: { mida: true, ownerId: true, tipus: true } });
-      await prisma.driveNode.update({ where: { id }, data: { eliminat: true, eliminatAt: new Date() } });
-      // Decrement quota per al node principal
-      if (node?.mida && node.ownerId) {
-        await decrementUsed(node.ownerId, node.mida).catch(() => null);
+
+      // A3 — Atomic soft-delete: collect all descendant IDs first, then mark all in one transaction
+      const descendants = node?.tipus === "CARPETA" ? await collectDescendants(id) : [];
+      const allIds = [id, ...descendants.map((d) => d.id)];
+      const now = new Date();
+
+      await prisma.$transaction(
+        async (tx) => {
+          await tx.driveNode.updateMany({
+            where: { id: { in: allIds }, eliminat: false },
+            data: { eliminat: true, eliminatAt: now },
+          });
+        },
+        { isolationLevel: "ReadCommitted" }
+      );
+
+      // Decrement quota per al node principal + descendants (agrupat per owner per minimitzar queries)
+      const allNodes = [
+        { id, mida: node?.mida ?? null, ownerId: node?.ownerId ?? null },
+        ...descendants,
+      ];
+      const quotaByOwner = new Map<string, bigint>();
+      for (const n of allNodes) {
+        if (n.mida && n.ownerId) {
+          quotaByOwner.set(n.ownerId, (quotaByOwner.get(n.ownerId) ?? BigInt(0)) + n.mida);
+        }
       }
-      // Soft-delete recursiu per a carpetes
-      if (node?.tipus === "CARPETA") {
-        await softDeleteDescendants(id);
+      for (const [ownerId, bytes] of quotaByOwner) {
+        await decrementUsed(ownerId, bytes).catch(() => null);
       }
     }
   }

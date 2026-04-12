@@ -4,9 +4,16 @@
 
 import { prisma } from "./prisma";
 
-const DEFAULT_QUOTA_BYTES =
-  BigInt(parseInt(process.env.DRIVE_DEFAULT_QUOTA_GB ?? "100", 10)) *
-  BigInt(1_073_741_824); // GB → bytes
+function parseQuotaGb(val: string | undefined): bigint {
+  const n = parseInt(val ?? "100", 10);
+  if (isNaN(n) || n <= 0) {
+    // Fallback segur: 100 GB
+    return BigInt(100) * BigInt(1_073_741_824);
+  }
+  return BigInt(n) * BigInt(1_073_741_824);
+}
+
+const DEFAULT_QUOTA_BYTES = parseQuotaGb(process.env.DRIVE_DEFAULT_QUOTA_GB);
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -49,6 +56,36 @@ export async function incrementUsed(userId: string, bytes: bigint): Promise<void
       usedBytes: bytes,
     },
   });
+}
+
+/**
+ * Comprova i incrementa la quota ATÒMICAMENT en una sola transacció serialitzable.
+ * Evita la race condition TOCTOU entre checkQuota() i incrementUsed() separats.
+ * Llança un error si la quota és insuficient (la transacció fa rollback automàticament).
+ */
+export async function reserveAndIncrementQuota(
+  userId: string,
+  bytes: bigint
+): Promise<void> {
+  await prisma.$transaction(
+    async (tx) => {
+      // Upsert per assegurar que la fila existeix i llegir-la amb lock
+      await tx.driveQuota.upsert({
+        where: { userId },
+        update: {},
+        create: { userId, limitBytes: DEFAULT_QUOTA_BYTES, usedBytes: BigInt(0) },
+      });
+      const quota = await tx.driveQuota.findUniqueOrThrow({ where: { userId } });
+      if (quota.usedBytes + bytes > quota.limitBytes) {
+        throw new Error("Quota d'emmagatzematge exhaurida");
+      }
+      await tx.driveQuota.update({
+        where: { userId },
+        data: { usedBytes: { increment: bytes } },
+      });
+    },
+    { isolationLevel: "Serializable" }
+  );
 }
 
 /**
