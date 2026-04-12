@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 function escapeCsvValue(value: string): string {
   const escaped = value.replace(/"/g, '""');
@@ -14,6 +15,12 @@ function escapeCsvValue(value: string): string {
 export async function GET(req: NextRequest) {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+
+  // SEC-019: Rate limiting per evitar exfiltració massiva de dades — 10 exports/hora
+  const rl = checkRateLimit(`export-csv:${session.user.id}`, 10, 60 * 60 * 1000);
+  if (!rl.allowed) {
+    return errorResponse("Massa exportacions en poc temps. Torna-ho a intentar en una hora.", "RATE_LIMITED", 429);
+  }
 
   const { searchParams } = new URL(req.url);
   const parentId = searchParams.get("parentId") ?? null;

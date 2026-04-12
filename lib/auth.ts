@@ -2,6 +2,7 @@ import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { compare } from "bcryptjs";
 import { prisma } from "./prisma";
+import { checkRateLimit } from "./rate-limit";
 import type { Role } from "@prisma/client";
 
 declare module "next-auth" {
@@ -39,8 +40,16 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           return null;
         }
 
+        // Rate limiting: 5 intents per email cada 15 minuts
+        const email = (credentials.email as string).toLowerCase().trim();
+        const rl = checkRateLimit(`login:${email}`, 5, 15 * 60 * 1000);
+        if (!rl.allowed) {
+          // No llançar error (NextAuth l'intercep); retornar null silenciosament
+          return null;
+        }
+
         const user = await prisma.user.findUnique({
-          where: { email: credentials.email as string },
+          where: { email },
         });
 
         if (!user || !user.active) {
@@ -56,6 +65,19 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           return null;
         }
 
+        // Log login correcte (SEC-033)
+        prisma.auditLog.create({
+          data: {
+            userId: user.id,
+            userEmail: user.email,
+            action: "AUTH_LOGIN",
+            resource: "User",
+            resourceId: user.id,
+            outcome: "SUCCESS",
+            severity: "INFO",
+          },
+        }).catch(() => null);
+
         return {
           id: user.id,
           email: user.email,
@@ -67,7 +89,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   ],
   session: {
     strategy: "jwt",
-    maxAge: 30 * 24 * 60 * 60, // 30 days
+    maxAge: 4 * 60 * 60, // 4 hores (NIST SP 800-63B)
   },
   pages: {
     signIn: "/login",

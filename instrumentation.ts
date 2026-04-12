@@ -67,16 +67,28 @@ export async function register() {
         select: { id: true, rutaFisica: true, mida: true, ownerId: true },
       });
 
-      for (const node of oldNodes) {
-        if (node.rutaFisica) await deleteFile(node.rutaFisica).catch(() => null);
-        if (node.mida && node.ownerId) await decrementUsed(node.ownerId, node.mida).catch(() => null);
-        await unindexDriveNode(node.id).catch(() => null);
-      }
+      if (!oldNodes.length) return;
 
-      if (oldNodes.length) {
-        await prisma.driveNode.deleteMany({ where: { id: { in: oldNodes.map((n) => n.id) } } });
-        console.log(`[cron] Auto-eliminats ${oldNodes.length} nodes de la paperera (>30 dies)`);
+      // PERF-007: Esborrats físics i desindexa en paral·lel (en lloc de seqüencial)
+      await Promise.all(oldNodes.map((node) => deleteFile(node.rutaFisica ?? "").catch(() => null)));
+      await Promise.all(oldNodes.map((node) => unindexDriveNode(node.id).catch(() => null)));
+
+      // Quota agrupada per owner per minimitzar queries
+      const quotaByOwner = new Map<string, bigint>();
+      for (const node of oldNodes) {
+        if (node.mida && node.ownerId) {
+          quotaByOwner.set(node.ownerId, (quotaByOwner.get(node.ownerId) ?? BigInt(0)) + node.mida);
+        }
       }
+      await Promise.all(
+        Array.from(quotaByOwner.entries()).map(([ownerId, bytes]) =>
+          decrementUsed(ownerId, bytes).catch(() => null)
+        )
+      );
+
+      // Esborrat massiu a BD en una sola query
+      await prisma.driveNode.deleteMany({ where: { id: { in: oldNodes.map((n) => n.id) } } });
+      console.log(`[cron] Auto-eliminats ${oldNodes.length} nodes de la paperera (>30 dies)`);
     } catch (err) {
       console.error("[cron] Error auto-eliminant paperera:", err);
     }

@@ -1,4 +1,4 @@
-// GET /api/share/[nodeId]/preview — previsualització pública inline (sense login)
+// GET /api/share/[id]/preview — previsualització pública inline (sense login)
 import { NextRequest } from "next/server";
 import { createReadStream } from "fs";
 import { stat } from "fs/promises";
@@ -8,12 +8,12 @@ import { readFile, resolvePhysicalPath } from "@/lib/drive-storage";
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: Promise<{ nodeId: string }> }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  const { nodeId } = await params;
+  const { id } = await params;
 
   const share = await prisma.driveShare.findFirst({
-    where: { nodeId, tipus: "PUBLIC" },
+    where: { nodeId: id, tipus: "PUBLIC" },
     include: {
       node: {
         select: { nom: true, mimetype: true, rutaFisica: true, eliminat: true },

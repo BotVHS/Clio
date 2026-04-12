@@ -21,23 +21,22 @@ async function canAccess(userId: string, role: string, nodeId: string) {
 }
 
 /**
- * Comprova si targetParentId és descendent de nodeId (per evitar cicles).
+ * PERF-001: Comprova si targetParentId és descendent de nodeId (per evitar cicles).
+ * Utilitza CTE recursiu en lloc de N queries seqüencials → 1 sola query per arbre sencer.
  */
 async function isCycleMove(nodeId: string, targetParentId: string): Promise<boolean> {
   if (nodeId === targetParentId) return true;
-  let currentId: string | null = targetParentId;
-  const visited = new Set<string>();
-  while (currentId) {
-    if (currentId === nodeId) return true;
-    if (visited.has(currentId)) break; // cicle ja existent, sortim
-    visited.add(currentId);
-    const n = await prisma.driveNode.findUnique({
-      where: { id: currentId },
-      select: { parentId: true },
-    });
-    currentId = n?.parentId ?? null;
-  }
-  return false;
+  // Recorre l'arbre d'avantpassats de targetParentId amb un CTE recursiu
+  const ancestors = await prisma.$queryRaw<Array<{ id: string }>>`
+    WITH RECURSIVE ancestors AS (
+      SELECT id, "parentId" FROM "DriveNode" WHERE id = ${targetParentId}
+      UNION ALL
+      SELECT d.id, d."parentId" FROM "DriveNode" d
+      INNER JOIN ancestors a ON a."parentId" = d.id
+    )
+    SELECT id FROM ancestors
+  `;
+  return ancestors.some((a) => a.id === nodeId);
 }
 
 // ─── GET ─────────────────────────────────────────────────────────────────────
@@ -130,7 +129,13 @@ export async function PUT(
     if (!Array.isArray(tags) || tags.length > 50 || tags.some(t => typeof t !== "string" || t.length > 100)) {
       return errorResponse("Tags invàlids", "VALIDATION_ERROR", 400);
     }
-    data.tags = tags.map((t: string) => t.trim().slice(0, 100)).filter(Boolean);
+    const cleanTags = tags.map((t: string) => t.trim().slice(0, 100)).filter(Boolean);
+    // SEC-022: Límit total de longitud per evitar DoS i bloat de BD
+    const totalLen = cleanTags.reduce((acc, t) => acc + t.length, 0);
+    if (totalLen > 1000) {
+      return errorResponse("El total de tags és massa llarg (màxim 1000 caràcters)", "VALIDATION_ERROR", 400);
+    }
+    data.tags = cleanTags;
   }
 
   // ── Lògica de moviment ─────────────────────────────────────────────────────
@@ -292,7 +297,7 @@ export async function DELETE(
           quotaByOwner.set(n.ownerId, (quotaByOwner.get(n.ownerId) ?? BigInt(0)) + n.mida);
         }
       }
-      for (const [ownerId, bytes] of quotaByOwner) {
+      for (const [ownerId, bytes] of Array.from(quotaByOwner.entries())) {
         await decrementUsed(ownerId, bytes).catch(() => null);
       }
     }

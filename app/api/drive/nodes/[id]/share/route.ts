@@ -109,8 +109,12 @@ export async function DELETE(
     return errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
 
-  const { searchParams } = new URL(req.url);
-  const shareId = searchParams.get("shareId");
+  // SEC-013: shareId passat al body (no a la query string) per a operacions destructives
+  let body: { shareId?: string } = {};
+  try { body = await req.json(); } catch { /* body opcional */ }
+
+  // Compatibilitat temporal: acceptar query string com a fallback
+  const shareId = body.shareId ?? new URL(req.url).searchParams.get("shareId");
   if (!shareId) return errorResponse("Cal indicar shareId", "VALIDATION_ERROR", 400);
 
   // Verificar que el share pertany al node indicat (evitar IDOR)

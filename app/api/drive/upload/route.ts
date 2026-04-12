@@ -36,7 +36,27 @@ export async function POST(req: NextRequest) {
 
   const MAX_FILE_SIZE = 3 * 1024 * 1024 * 1024; // 3 GB per fitxer
 
+  // SEC-017: Extensions executables / perilloses que no s'han d'acceptar mai
+  const BLOCKED_EXTENSIONS = new Set([
+    ".exe", ".dll", ".bat", ".cmd", ".com", ".msi", ".ps1", ".psm1",
+    ".sh", ".bash", ".zsh", ".fish",
+    ".php", ".php3", ".php4", ".php5", ".phtml",
+    ".asp", ".aspx", ".jsp", ".jspx", ".cfm",
+    ".cgi", ".pl", ".py", ".rb",
+    ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh",
+    ".hta", ".scr", ".pif", ".reg",
+  ]);
+
   for (const file of files.slice(0, 20)) { // Max 20 fitxers per petició
+    // SEC-017: Rebutjar extensions executables
+    const ext = file.name.includes(".")
+      ? "." + file.name.split(".").pop()!.toLowerCase()
+      : "";
+    if (BLOCKED_EXTENSIONS.has(ext)) {
+      errors.push({ name: file.name, error: `Extensió de fitxer no permesa: ${ext}` });
+      continue;
+    }
+
     // Validar mida ABANS de llegir en memòria
     if (file.size > MAX_FILE_SIZE) {
       errors.push({ name: file.name, error: "Fitxer massa gran (màxim 3 GB)" });

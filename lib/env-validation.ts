@@ -14,6 +14,25 @@ export function validateEnv(): void {
     }
   }
 
+  // --- NEXTAUTH_SECRET: mínim 32 caràcters i no ha de ser el valor per defecte de dev ---
+  const authSecret = process.env.NEXTAUTH_SECRET;
+  if (authSecret && authSecret.length < 32) {
+    errors.push("NEXTAUTH_SECRET must be at least 32 characters");
+  }
+  if (authSecret && authSecret.toLowerCase().includes("dev-secret")) {
+    if (process.env.NODE_ENV === "production") {
+      errors.push("NEXTAUTH_SECRET appears to be a development placeholder — set a strong random value in production");
+    }
+  }
+
+  // --- Opcional amb avís: serveis externs ---
+  const optionalWithWarn: string[] = ["MEILISEARCH_HOST", "MEILISEARCH_API_KEY", "ANTHROPIC_API_KEY"];
+  for (const key of optionalWithWarn) {
+    if (!process.env[key]) {
+      console.warn(`[env] Optional env var not set: ${key} — related features may be disabled`);
+    }
+  }
+
   // --- DRIVE_ROOT_PATH: must be defined and absolute ---
   const driveRoot = process.env.DRIVE_ROOT_PATH;
   if (!driveRoot) {

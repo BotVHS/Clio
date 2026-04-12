@@ -1,4 +1,4 @@
-// GET /api/share/[token]/node/[nodeId]
+// GET /api/share/[id]/node/[nodeId]
 // Descarrega un fitxer concret que és descendent d'una carpeta compartida públicament.
 // No requereix login. Valida que el fitxer és accessible via el token.
 
@@ -27,15 +27,15 @@ async function isDescendantOf(rootId: string, targetId: string): Promise<boolean
 
 export async function GET(
   req: NextRequest,
-  { params }: { params: Promise<{ token: string; nodeId: string }> }
+  { params }: { params: Promise<{ id: string; nodeId: string }> }
 ) {
-  const { token, nodeId } = await params;
+  const { id, nodeId } = await params;
   const { searchParams } = new URL(req.url);
   const inline = searchParams.get("inline") === "1";
 
   // Valida token
   const share = await prisma.driveShare.findUnique({
-    where: { token },
+    where: { token: id },
     include: { node: { select: { id: true, tipus: true, eliminat: true } } },
   });
 

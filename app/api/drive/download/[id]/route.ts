@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
-import { readFile, resolvePhysicalPath } from "@/lib/drive-storage";
+import { resolvePhysicalPath } from "@/lib/drive-storage";
 import { createReadStream } from "fs";
 
 export async function GET(
@@ -26,8 +26,6 @@ export async function GET(
   }
   if (!node.rutaFisica) return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
 
-  const buffer = await readFile(node.rutaFisica);
-
   await audit({
     userId: session.user.id,
     userEmail: session.user.email,
@@ -43,11 +41,18 @@ export async function GET(
   const mime = node.mimetype ?? "application/octet-stream";
   const filename = encodeURIComponent(node.nom);
 
-  return new Response(new Uint8Array(buffer), {
-    headers: {
+  // PERF-012: Streaming per evitar carregar fitxers grans en memòria (evita OOM)
+  try {
+    const abs = resolvePhysicalPath(node.rutaFisica);
+    const stream = createReadStream(abs);
+    const headers: Record<string, string> = {
       "Content-Type": mime,
-      "Content-Disposition": `attachment; filename="${filename}"`,
-      "Content-Length": buffer.length.toString(),
-    },
-  });
+      "Content-Disposition": `attachment; filename*=UTF-8''${filename}`,
+      "X-Content-Type-Options": "nosniff",
+    };
+    if (node.mida) headers["Content-Length"] = node.mida.toString();
+    return new Response(stream as unknown as ReadableStream, { headers });
+  } catch {
+    return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
+  }
 }

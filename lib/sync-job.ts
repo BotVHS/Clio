@@ -69,10 +69,28 @@ async function findExisting(item: ParlamentIntervencio, data: Date) {
 
 // ─── Core save+extract ───────────────────────────────────────────────────────
 
+// PERF-013: Map de comissions pre-carregat per evitar N queries dins el bucle
+type ComissioEntry = { id: string; nom: string };
+
+function findComissioInMap(
+  comissioName: string,
+  comissioMap: Map<string, ComissioEntry>
+): string | undefined {
+  const nameLower = comissioName.toLowerCase();
+  const entries = Array.from(comissioMap.entries());
+  for (const [keyLower, entry] of entries) {
+    if (nameLower.includes(keyLower) || keyLower.includes(nameLower)) {
+      return entry.id;
+    }
+  }
+  return undefined;
+}
+
 async function processItem(
   item: ParlamentIntervencio,
   autorId: string,
-  pdfCache: Map<string, Buffer>
+  pdfCache: Map<string, Buffer>,
+  comissioMap: Map<string, ComissioEntry>
 ): Promise<"created" | "updated" | "skipped"> {
   const data = parseDataReunio(item.data);
   if (!data) throw new Error(`Data invàlida: "${item.data}"`);
@@ -100,17 +118,7 @@ async function processItem(
     let correctedComissioId: string | null | undefined;
     if (wrongType && correctTipusSessio === TipusSessio.COMISSIO) {
       const comissioName = extractComissioName(item.organ);
-      if (comissioName) {
-        const allComissions = await prisma.comissio.findMany({ select: { id: true, nom: true } });
-        const nameLower = comissioName.toLowerCase();
-        const match = allComissions.find((c) => {
-          const cLower = c.nom.toLowerCase();
-          return nameLower.includes(cLower) || cLower.includes(nameLower);
-        });
-        correctedComissioId = match?.id ?? null;
-      } else {
-        correctedComissioId = null;
-      }
+      correctedComissioId = comissioName ? (findComissioInMap(comissioName, comissioMap) ?? null) : null;
     }
 
     const needsTextFill = !existing.textComplet;
@@ -137,18 +145,8 @@ async function processItem(
   const tipusSessio = organToTipusSessio(item.organ);
   const tipusIntervencio = actuacioToTipus(item.actuacio);
   const comissioName = extractComissioName(item.organ);
-
-  let comissioId: string | undefined;
-  if (comissioName) {
-    const allComissions = await prisma.comissio.findMany({ select: { id: true, nom: true } });
-    const nameLower = comissioName.toLowerCase();
-    const match = allComissions.find((c) => {
-      const cLower = c.nom.toLowerCase();
-      // Match if either string contains the other (handles "Comissió d'X" ↔ "X")
-      return nameLower.includes(cLower) || cLower.includes(nameLower);
-    });
-    if (match) comissioId = match.id;
-  }
+  // PERF-013: Usa el map pre-carregat en lloc d'una query per item
+  const comissioId = comissioName ? findComissioInMap(comissioName, comissioMap) : undefined;
 
   const pageRef =
     item.dspcStartPage && item.dspcEndPage
@@ -222,6 +220,12 @@ export async function runSyncJob(
     ? allPersons.filter((p) => p.id === personIdFilter)
     : allPersons;
 
+  // PERF-013: Pre-carrega totes les comissions UNA sola vegada (no per cada item)
+  const rawComissions = await prisma.comissio.findMany({ select: { id: true, nom: true } });
+  const comissioMap = new Map<string, ComissioEntry>(
+    rawComissions.map((c) => [c.nom.toLowerCase(), c])
+  );
+
   const results: SyncJobResult[] = [];
 
   for (const person of persons) {
@@ -250,7 +254,7 @@ export async function runSyncJob(
 
       for (const item of items) {
         try {
-          const outcome = await processItem(item, admin.id, pdfCache);
+          const outcome = await processItem(item, admin.id, pdfCache, comissioMap);
           if (outcome === "created") result.created++;
           else if (outcome === "updated") result.updated++;
           else result.skipped++;

@@ -16,22 +16,31 @@ export async function GET(req: NextRequest) {
 
   const { searchParams } = new URL(req.url);
   const cursor = searchParams.get("cursor");
-  const limit = Math.min(parseInt(searchParams.get("limit") || "20"), 100);
+  // SEC-015: Validació explícita de parseInt per evitar NaN en construcció de queries
+  const limitRaw = parseInt(searchParams.get("limit") || "20", 10);
+  const limit = Math.min(isNaN(limitRaw) || limitRaw < 1 ? 20 : limitRaw, 100);
   const comissioId = searchParams.get("comissioId");
   const from = searchParams.get("from");
   const to = searchParams.get("to");
-  const year = searchParams.get("year");
-  const month = searchParams.get("month");
+  const yearRaw = searchParams.get("year");
+  const monthRaw = searchParams.get("month");
+  // SEC-021: Validació de rang de dates (1900-any_actual+1)
+  const year = yearRaw ? parseInt(yearRaw, 10) : null;
+  const month = monthRaw ? parseInt(monthRaw, 10) : null;
+  if (year !== null && (isNaN(year) || year < 1900 || year > new Date().getFullYear() + 1)) {
+    return errorResponse("Any fora de rang vàlid", "VALIDATION_ERROR", 400);
+  }
+  if (month !== null && (isNaN(month) || month < 1 || month > 12)) {
+    return errorResponse("Mes fora de rang vàlid (1-12)", "VALIDATION_ERROR", 400);
+  }
 
   try {
     const where: Record<string, unknown> = {};
     if (comissioId) where.comissioId = comissioId;
 
-    if (year && month) {
-      const y = parseInt(year);
-      const m = parseInt(month);
-      const start = new Date(Date.UTC(y, m - 1, 1));
-      const end = new Date(Date.UTC(y, m, 1));
+    if (year !== null && month !== null) {
+      const start = new Date(Date.UTC(year, month - 1, 1));
+      const end = new Date(Date.UTC(year, month, 1));
       where.data = { gte: start, lt: end };
     } else if (from || to) {
       const dateFilter: Record<string, Date> = {};

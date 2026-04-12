@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
     return Response.json(alerts);
   }
 
-  // Retorna alertes actives per a aquest usuari (per renderitzar al client)
+  // PERF-003: Límit d'alertes per evitar càrrega excessiva (màxim 50 actives per usuari)
   const now = new Date();
   const alerts = await prisma.alert.findMany({
     where: {
@@ -32,6 +32,7 @@ export async function GET(req: NextRequest) {
       ],
     },
     orderBy: { createdAt: "desc" },
+    take: 50,
   });
 
   // Filtra per target

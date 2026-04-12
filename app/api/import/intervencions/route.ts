@@ -29,6 +29,16 @@ export async function POST(req: NextRequest) {
   const file = formData.get("file") as File | null;
   if (!file) return errorResponse("Cap fitxer rebut", "BAD_REQUEST", 400);
 
+  // SEC-009: Validació de mida i tipus MIME
+  const MAX_IMPORT_SIZE = 10 * 1024 * 1024; // 10 MB
+  if (file.size > MAX_IMPORT_SIZE) {
+    return errorResponse("Fitxer massa gran (màxim 10 MB)", "BAD_REQUEST", 400);
+  }
+  const ALLOWED_IMPORT_MIMES = ["text/csv", "text/plain", "application/json", "application/octet-stream"];
+  if (file.type && !ALLOWED_IMPORT_MIMES.includes(file.type)) {
+    return errorResponse("Format no suportat. Utilitza CSV o JSON.", "BAD_REQUEST", 400);
+  }
+
   const text = await file.text();
   const format = detectFormat(file.name, file.type);
 

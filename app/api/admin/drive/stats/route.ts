@@ -12,8 +12,11 @@ export async function GET() {
     prisma.driveNode.count({ where: { eliminat: false } }),
     prisma.driveNode.count({ where: { eliminat: false, tipus: "FITXER" } }),
     prisma.driveNode.count({ where: { eliminat: false, tipus: "CARPETA" } }),
+    // SEC-014: Límit per evitar OOM si hi ha milers d'usuaris
     prisma.driveQuota.findMany({
       include: { user: { select: { id: true, name: true, email: true } } },
+      take: 500,
+      orderBy: { usedBytes: "desc" },
     }),
   ]);
 

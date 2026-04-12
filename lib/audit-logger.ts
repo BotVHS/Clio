@@ -87,7 +87,10 @@ export type AuditAction =
   | "DRIVE_NODE_DUPLICATE"
   | "DRIVE_VERSION_RESTORE"
   | "DRIVE_SHARE_CREATE"
-  | "DRIVE_SHARE_DELETE";
+  | "DRIVE_SHARE_DELETE"
+  | "DRIVE_SHARE_ACCESS"
+  | "DRIVE_SHARE_ACCESS_FAILED"
+  | "AUTH_LOGIN_RATE_LIMITED";
 
 export interface AuditLogParams {
   userId?: string | null;
@@ -102,6 +105,32 @@ export interface AuditLogParams {
   userAgent?: string | null;
   outcome?: LogOutcome;
   severity?: LogSeverity;
+}
+
+// ─── Sanitització de camps PII als details ──────────────────────────────────
+// SEC-006: Evitar emmagatzemar dades personals en text pla als logs d'auditoria.
+// Els camps de details que puguin contenir PII es redacten automàticament.
+
+const PII_FIELDS = new Set([
+  "password", "passwordHash", "token", "secret", "apiKey",
+  "email", "politic", "intervinent", "name", "nom", "phone",
+]);
+
+function sanitizeDetails(details: Record<string, unknown> | null | undefined): Record<string, unknown> | null {
+  if (!details) return null;
+  const sanitized: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(details)) {
+    if (PII_FIELDS.has(key.toLowerCase())) {
+      sanitized[key] = "[REDACTED]";
+    } else if (Array.isArray(value)) {
+      sanitized[key] = value.length; // Només la longitud, no el contingut
+    } else if (value && typeof value === "object") {
+      sanitized[key] = sanitizeDetails(value as Record<string, unknown>);
+    } else {
+      sanitized[key] = value;
+    }
+  }
+  return sanitized;
 }
 
 // ─── Funció principal ─────────────────────────────────────────────────────────
@@ -120,7 +149,9 @@ export async function audit(params: AuditLogParams): Promise<void> {
         action: params.action,
         resource: params.resource,
         resourceId: params.resourceId ?? null,
-        details: params.details ? (params.details as import("@prisma/client").Prisma.InputJsonValue) : undefined,
+        details: params.details
+          ? (sanitizeDetails(params.details) as import("@prisma/client").Prisma.InputJsonValue)
+          : undefined,
         ipAddress: params.ipAddress ?? null,
         userAgent: params.userAgent ?? null,
         outcome: params.outcome ?? "SUCCESS",

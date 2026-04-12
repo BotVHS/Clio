@@ -138,6 +138,8 @@ model Intervencio {
   @@index([comissioId])
   @@index([autorId])
   @@index([data])
+  // PERF-008: Índex compost per a la query més freqüent (llistat per comissió ordenat per data DESC)
+  @@index([comissioId, data(sort: Desc)])
 }
 
 enum TipusSessio {

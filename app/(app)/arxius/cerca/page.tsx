@@ -17,9 +17,20 @@ interface SearchResult {
   _formatted?: { nom?: string; textExtret?: string; resumIA?: string };
 }
 
+/** Sanititza el HTML de highlight de Meilisearch: només permet <em> per al ressaltat. */
+function sanitizeHighlight(html: string): string {
+  return html
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/&lt;em&gt;/g, "<em>")
+    .replace(/&lt;\/em&gt;/g, "</em>")
+    .slice(0, 300);
+}
+
 function formatHighlight(html?: string): React.ReactNode {
   if (!html) return null;
-  return <span dangerouslySetInnerHTML={{ __html: html.slice(0, 200) }} />;
+  return <span dangerouslySetInnerHTML={{ __html: sanitizeHighlight(html) }} />;
 }
 
 export default function DriveCercaPage() {
@@ -116,7 +127,7 @@ export default function DriveCercaPage() {
                   <p
                     className="text-[14px] font-medium text-text-primary"
                     dangerouslySetInnerHTML={{
-                      __html: result._formatted?.nom ?? result.nom,
+                      __html: sanitizeHighlight(result._formatted?.nom ?? result.nom),
                     }}
                   />
                   {result._formatted?.resumIA && (

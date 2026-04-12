@@ -4,15 +4,12 @@ import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
-// Accés exclusiu per a l'administrador de sistema
-const LOGS_OWNER_EMAIL = "xlbert@proton.me";
-
 export async function GET(req: NextRequest) {
   const session = await auth();
   if (!session?.user) {
     return errorResponse("No autenticat", "UNAUTHORIZED", 401);
   }
-  if (session.user.email !== LOGS_OWNER_EMAIL) {
+  if (session.user.role !== "ADMIN") {
     await audit({
       userId: session.user.id,
       userEmail: session.user.email,

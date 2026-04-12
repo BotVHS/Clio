@@ -213,23 +213,25 @@ function cosineSimilarity(a: number[], b: number[]): number {
 }
 
 /**
- * Reindexar tots els nodes (per a l'admin, des del panel de sistema).
+ * PERF-010: Reindexar tots els nodes per batches de 50 (en lloc d'un per un).
+ * Redueix el temps de reindexació de O(N × latència_meilisearch) a O(N/50 × latència).
  */
 export async function reindexAllDriveNodes(): Promise<{ indexed: number; errors: number }> {
   let indexed = 0;
   let errors = 0;
+  const BATCH_SIZE = 50;
 
-  const nodes = await prisma.driveNode.findMany({
+  const allIds = await prisma.driveNode.findMany({
     where: { eliminat: false, tipus: "FITXER" },
     select: { id: true },
   });
 
-  for (const { id } of nodes) {
-    try {
-      await indexDriveNode(id);
-      indexed++;
-    } catch {
-      errors++;
+  for (let i = 0; i < allIds.length; i += BATCH_SIZE) {
+    const batch = allIds.slice(i, i + BATCH_SIZE);
+    const results = await Promise.allSettled(batch.map(({ id }) => indexDriveNode(id)));
+    for (const r of results) {
+      if (r.status === "fulfilled") indexed++;
+      else errors++;
     }
   }
 

@@ -455,10 +455,15 @@ export async function POST(req: NextRequest) {
 
         // Save to history
         try {
-          await prisma.$executeRawUnsafe(
-            `INSERT INTO "CercaIAQuery" (id, "userId", query, answer, hits, "createdAt") VALUES ($1,$2,$3,$4,$5::jsonb,NOW())`,
-            crypto.randomUUID(), userId, query, answer, JSON.stringify(uiHits)
-          );
+          await prisma.cercaIAQuery.create({
+            data: {
+              id: crypto.randomUUID(),
+              userId,
+              query,
+              answer,
+              hits: uiHits as import("@prisma/client").Prisma.InputJsonValue,
+            },
+          });
         } catch (e) {
           logger.warn({ err: String(e) }, "Failed to save query");
         }

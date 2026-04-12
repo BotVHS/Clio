@@ -1,4 +1,4 @@
-// POST /api/share/[token]/zip
+// POST /api/share/[id]/zip
 // Genera un ZIP amb els fitxers seleccionats d'una carpeta compartida públicament.
 // Body: { nodeIds: string[] } — IDs de fitxers a incloure (tots han de ser descendents)
 // Si nodeIds és buit → inclou tots els fitxers de la carpeta arrel (recursivament).
@@ -57,13 +57,13 @@ async function isDescendantOf(rootId: string, targetId: string): Promise<boolean
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: Promise<{ token: string }> }
+  { params }: { params: Promise<{ id: string }> }
 ) {
-  const { token } = await params;
+  const { id } = await params;
 
   // Valida token
   const share = await prisma.driveShare.findUnique({
-    where: { token },
+    where: { token: id },
     include: { node: { select: { id: true, nom: true, tipus: true, eliminat: true } } },
   });
 
@@ -125,7 +125,7 @@ export async function POST(
 
   const zipName = encodeURIComponent(`${share.node.nom}.zip`);
 
-  return new Response(zipBuffer, {
+  return new Response(zipBuffer as unknown as BodyInit, {
     headers: {
       "Content-Type": "application/zip",
       "Content-Disposition": `attachment; filename*=UTF-8''${zipName}`,
