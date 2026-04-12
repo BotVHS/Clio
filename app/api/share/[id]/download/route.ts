@@ -8,7 +8,10 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientIp, audit } from "@/lib/audit-logger";
 import { createReadStream } from "fs";
 import { decryptFile, decryptFileKey } from "@/lib/file-encryption";
-import { readFileSync } from "fs";
+import { readFileSync, statSync } from "fs";
+
+// SEC-HOTFIX: Memory safety - limit in-memory reads to 512MB, stream larger files
+const MAX_MEMORY_FILE_SIZE = 512 * 1024 * 1024; // 512 MB
 
 export async function GET(
   req: NextRequest,
@@ -55,6 +58,20 @@ export async function GET(
     return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
   }
 
+  // SEC-HOTFIX: Validate file size to prevent OOM/DoS attacks
+  const abs = resolvePhysicalPath(share.node.rutaFisica);
+  let fileSize: number;
+  try {
+    const stats = statSync(abs);
+    fileSize = stats.size;
+    // Prevent absurdly large files (>3GB is the upload limit)
+    if (fileSize > 3 * 1024 * 1024 * 1024) {
+      return errorResponse("Fitxer massa gran", "BAD_REQUEST", 400);
+    }
+  } catch {
+    return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
+  }
+
   // SEC-004: Audit public share access
   await audit({
     action: "DRIVE_SHARE_ACCESS",
@@ -69,13 +86,19 @@ export async function GET(
   const mime = share.node.mimetype ?? "application/octet-stream";
   const filename = encodeURIComponent(share.node.nom);
 
-  // SEC-002: Decrypt if file is encrypted
+  // SEC-HOTFIX: For large unencrypted files, use streaming. For encrypted files >512MB, reject (can't stream decrypt safely).
+  const isEncrypted = !!(share.node.encryptedFileKey && share.node.encryptionIV && share.node.encryptionAuthTag);
+
+  if (isEncrypted && fileSize > MAX_MEMORY_FILE_SIZE) {
+    return errorResponse("Fitxer xifrat massa gran per descarregar (>512MB)", "BAD_REQUEST", 400);
+  }
+
+  // SEC-002: Decrypt if file is encrypted (small files only)
   try {
-    const abs = resolvePhysicalPath(share.node.rutaFisica);
     let buffer: Buffer;
 
-    if (share.node.encryptedFileKey && share.node.encryptionIV && share.node.encryptionAuthTag) {
-      // File is encrypted: decrypt it
+    if (isEncrypted) {
+      // File is encrypted: decrypt it (guaranteed ≤512MB due to check above)
       try {
         const encryptedBuffer = readFileSync(abs);
         const fileKey = decryptFileKey(share.node.encryptedFileKey, share.node.nom);
@@ -88,19 +111,27 @@ export async function GET(
         console.error(`[download] Failed to decrypt file ${share.node.nom}:`, decryptErr);
         return errorResponse("Error desxifrant fitxer", "INTERNAL_SERVER_ERROR", 500);
       }
+
+      const headers: Record<string, string> = {
+        "Content-Type": mime,
+        "Content-Disposition": `attachment; filename*=UTF-8''${filename}`,
+        "X-Content-Type-Options": "nosniff",
+        "Content-Length": buffer.length.toString(),
+      };
+
+      return new Response(buffer, { headers });
     } else {
-      // File is not encrypted: read as-is
-      buffer = readFileSync(abs);
+      // File is not encrypted: stream for any size
+      const stream = createReadStream(abs);
+      const headers: Record<string, string> = {
+        "Content-Type": mime,
+        "Content-Disposition": `attachment; filename*=UTF-8''${filename}`,
+        "X-Content-Type-Options": "nosniff",
+        "Content-Length": fileSize.toString(),
+      };
+
+      return new Response(stream as any, { headers });
     }
-
-    const headers: Record<string, string> = {
-      "Content-Type": mime,
-      "Content-Disposition": `attachment; filename*=UTF-8''${filename}`,
-      "X-Content-Type-Options": "nosniff",
-      "Content-Length": buffer.length.toString(),
-    };
-
-    return new Response(buffer, { headers });
   } catch (err) {
     console.error(`[download] File access error:`, err);
     return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);

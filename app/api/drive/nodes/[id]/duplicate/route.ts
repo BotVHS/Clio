@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { generatePhysicalPath, copyFile, getFileSize } from "@/lib/drive-storage";
-import { incrementUsed, checkQuota } from "@/lib/drive-quota";
+import { reserveAndIncrementQuota } from "@/lib/drive-quota";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import path from "path";
 
@@ -34,46 +34,57 @@ export async function POST(
     return errorResponse("Fitxer físic no disponible", "BAD_REQUEST", 400);
   }
 
-  // Check quota
-  await checkQuota(session.user.id, node.mida);
-
-  // Copy physical file
+  // Copy physical file first, then atomically reserve quota
   const ext = path.extname(node.nom);
   const baseName = node.nom.slice(0, node.nom.length - ext.length);
   const newNom = `${baseName} (còpia)${ext}`;
   const newPath = generatePhysicalPath(newNom);
-  await copyFile(node.rutaFisica, newPath);
-  const newSize = await getFileSize(newPath);
 
-  // Create new DB record
-  const newNode = await prisma.driveNode.create({
-    data: {
-      nom: newNom,
-      tipus: "FITXER",
-      ownerId: session.user.id,
-      esCompartit: false,
-      parentId: node.parentId,
-      mimetype: node.mimetype,
-      mida: newSize,
-      rutaFisica: newPath,
-      tags: node.tags,
-    },
-  });
+  try {
+    await copyFile(node.rutaFisica, newPath);
+    const newSize = await getFileSize(newPath);
 
-  await incrementUsed(session.user.id, newSize);
+    // SEC-HOTFIX: Use atomic reserveAndIncrementQuota to prevent TOCTOU race condition
+    // This ensures the quota check and increment happen together in a serializable transaction
+    try {
+      await reserveAndIncrementQuota(session.user.id, newSize);
+    } catch (quotaErr) {
+      // Quota check failed - clean up the copied file
+      await import("fs").then(fs => fs.promises.unlink(newPath)).catch(() => null);
+      return errorResponse("Quota d'emmagatzematge exhaurida", "INSUFFICIENT_STORAGE", 507);
+    }
 
-  await audit({
-    userId: session.user.id,
-    userEmail: session.user.email,
-    action: "DRIVE_NODE_CREATE",
-    resource: "DriveNode",
-    resourceId: newNode.id,
-    details: { duplicatedFrom: id, nom: newNom },
-    outcome: "SUCCESS",
-    severity: "INFO",
-    ipAddress: getClientIp(req),
-    userAgent: getUserAgent(req),
-  });
+    // Create new DB record
+    const newNode = await prisma.driveNode.create({
+      data: {
+        nom: newNom,
+        tipus: "FITXER",
+        ownerId: session.user.id,
+        esCompartit: false,
+        parentId: node.parentId,
+        mimetype: node.mimetype,
+        mida: newSize,
+        rutaFisica: newPath,
+        tags: node.tags,
+      },
+    });
 
-  return Response.json({ ...newNode, mida: newNode.mida?.toString() ?? null });
+    await audit({
+      userId: session.user.id,
+      userEmail: session.user.email,
+      action: "DRIVE_NODE_CREATE",
+      resource: "DriveNode",
+      resourceId: newNode.id,
+      details: { duplicatedFrom: id, nom: newNom },
+      outcome: "SUCCESS",
+      severity: "INFO",
+      ipAddress: getClientIp(req),
+      userAgent: getUserAgent(req),
+    });
+
+    return Response.json({ ...newNode, mida: newNode.mida?.toString() ?? null });
+  } catch (err) {
+    console.error(`[duplicate] File copy error:`, err);
+    return errorResponse("Error copiant fitxer", "INTERNAL_SERVER_ERROR", 500);
+  }
 }

@@ -18,8 +18,9 @@ export const authConfig: NextAuthConfig = {
   pages: { signIn: "/login" },
   callbacks: {
     async jwt({ token, user }) {
-      // SEC-001: Check if token has been revoked (logout or suspicious activity)
-      if (isTokenRevoked(token.sub)) {
+      // SEC-HOTFIX-002: Check if token has been revoked (logout or suspicious activity)
+      // Now checks both in-memory cache and database for persistence
+      if (await isTokenRevoked(token.sub)) {
         // Token has been explicitly revoked, invalidate it
         return null;
       }
