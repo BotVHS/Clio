@@ -2,6 +2,16 @@
 set -e
 
 echo "[clio] Executant migracions de la base de dades..."
+
+# Si hi ha migracions fallades (ex: CONCURRENTLY no pot córrer en transacció),
+# marcar-les com a rolled-back perquè prisma migrate deploy les pugui re-aplicar.
+for FAILED in \
+  "20260411000000_drivenode_rutafisica_unique_composite_idx" \
+  "20260412000000_intervencio_composite_index"
+do
+  node node_modules/prisma/build/index.js migrate resolve --rolled-back "$FAILED" 2>/dev/null || true
+done
+
 node node_modules/prisma/build/index.js migrate deploy
 
 echo "[clio] Creant usuari admin inicial si no existeix..."
