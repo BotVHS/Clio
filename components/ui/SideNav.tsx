@@ -84,7 +84,7 @@ export function SideNav({ userName, userRole, userEmail, visibleModules }: SideN
       {/* Logout */}
       <div className="px-10 py-16 border-t border-white/10">
         <button
-          onClick={() => signOut({ callbackUrl: "/login" })}
+          onClick={() => signOut({ callbackUrl: `${window.location.origin}/login` })}
           className="flex items-center gap-10 px-12 py-[10px] w-full rounded-card text-[13px] font-medium text-white/45 hover:text-white hover:bg-white/10 active:bg-white/15 transition-all duration-150"
         >
           <LogOut size={15} strokeWidth={1.8} />

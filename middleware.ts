@@ -30,6 +30,22 @@ function verifyCsrf(request: NextRequest): boolean {
 
 const { auth } = NextAuth(authConfig);
 
+/**
+ * Construeix una URL pública correcta fins i tot darrere d'un reverse proxy
+ * (Cloudflare, nginx). Utilitza x-forwarded-host/proto si estan disponibles,
+ * en cas contrari cau al nextUrl del middleware.
+ */
+function publicUrl(req: NextRequest, path: string): URL {
+  const host =
+    req.headers.get("x-forwarded-host") ??
+    req.headers.get("host") ??
+    req.nextUrl.host;
+  const proto =
+    req.headers.get("x-forwarded-proto")?.split(",")[0].trim() ??
+    (req.nextUrl.protocol.endsWith(":") ? req.nextUrl.protocol.slice(0, -1) : req.nextUrl.protocol);
+  return new URL(path, `${proto}://${host}`);
+}
+
 export default auth(function middleware(req) {
   const { nextUrl } = req;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -52,11 +68,11 @@ export default auth(function middleware(req) {
   const isLoginPage = pathname === "/login";
 
   if (!session?.user && !isLoginPage) {
-    return NextResponse.redirect(new URL("/login", req.url));
+    return NextResponse.redirect(publicUrl(req, "/login"));
   }
 
   if (session?.user && isLoginPage) {
-    return NextResponse.redirect(new URL("/", req.url));
+    return NextResponse.redirect(publicUrl(req, "/"));
   }
 
   // Rewrite /arxius/folder/subfolder → /arxius

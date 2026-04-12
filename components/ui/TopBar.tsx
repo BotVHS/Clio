@@ -19,7 +19,7 @@ export function TopBar({ userName }: TopBarProps) {
           <span className="text-[12px] text-white/60">{userName.split(" ")[0]}</span>
         )}
         <button
-          onClick={() => signOut({ callbackUrl: "/login" })}
+          onClick={() => signOut({ callbackUrl: `${window.location.origin}/login` })}
           className="p-6 text-white/60 hover:text-white transition-colors"
           aria-label="Tancar sessió"
         >
