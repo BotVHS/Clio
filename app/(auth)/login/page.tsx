@@ -20,10 +20,12 @@ export default function LoginPage() {
       if (!csrfRes.ok) throw new Error("csrf");
       const { csrfToken } = await csrfRes.json();
 
-      // Enviar credencials directament
+      // Enviar credencials — redirect: 'manual' per evitar que el fetch segueixi
+      // el 302 cap a URLs internes (Docker/reverse proxy) bloquejades per CSP
       const res = await fetch("/api/auth/callback/credentials", {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        redirect: "manual",
         body: new URLSearchParams({
           email,
           password,
@@ -33,13 +35,22 @@ export default function LoginPage() {
         }),
       });
 
-      // Si ha acabat a la pàgina de login (redirecció amb error) → credencials incorrectes
-      if (!res.ok || res.url.includes("/login")) {
+      // status 0 = opaque redirect (manual) → èxit
+      // status 302 = redirect → èxit
+      // status 200 amb URL de login = error de credencials
+      if (res.type === "opaqueredirect" || res.status === 302 || res.status === 200) {
+        // Comprova si el Location apunta a login (credencials incorrectes)
+        const location = res.headers.get("location") ?? "";
+        if (location.includes("/login") || location.includes("error")) {
+          setError("Credencials incorrectes");
+          return;
+        }
+      } else if (!res.ok) {
         setError("Credencials incorrectes");
         return;
       }
 
-      // Redirecció completa per assegurar que el middleware llegeixi la cookie
+      // Redirecció manual sempre relativa — no seguim el Location de NextAuth
       window.location.href = "/";
     } catch {
       setError("Error de connexió");
