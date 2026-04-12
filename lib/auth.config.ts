@@ -4,6 +4,7 @@
  */
 import type { NextAuthConfig } from "next-auth";
 import type { Role } from "@prisma/client";
+import { isTokenRevoked } from "./token-revocation";
 
 declare module "next-auth" {
   interface Session {
@@ -17,6 +18,12 @@ export const authConfig: NextAuthConfig = {
   pages: { signIn: "/login" },
   callbacks: {
     async jwt({ token, user }) {
+      // SEC-001: Check if token has been revoked (logout or suspicious activity)
+      if (isTokenRevoked(token.sub)) {
+        // Token has been explicitly revoked, invalidate it
+        return null;
+      }
+
       if (user) {
         token.id = user.id as string;
         // eslint-disable-next-line @typescript-eslint/no-explicit-any

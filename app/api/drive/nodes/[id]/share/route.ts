@@ -27,7 +27,15 @@ export async function GET(
     prisma.driveNode.findUnique({ where: { id }, select: { esCompartit: true } }),
     prisma.driveShare.findMany({
       where: { nodeId: id },
-      include: { user: { select: { id: true, name: true, email: true } } },
+      // SEC-002: Don't expose token field (sensitive data)
+      select: {
+        id: true,
+        tipus: true,
+        userId: true,
+        expiresAt: true,
+        createdAt: true,
+        user: { select: { id: true, name: true, email: true } },
+      },
     }),
   ]);
 

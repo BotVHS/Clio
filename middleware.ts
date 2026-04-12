@@ -63,7 +63,11 @@ export default auth(function middleware(req) {
 
   // Rutes públiques — no cal sessió
   const PUBLIC_PATHS = ["/share/", "/api/share/"];
-  if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) return NextResponse.next();
+  if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {
+    const response = NextResponse.next();
+    addSecurityHeaders(response);
+    return response;
+  }
 
   const isLoginPage = pathname === "/login";
 
@@ -84,12 +88,36 @@ export default auth(function middleware(req) {
     if (!isKnownRoute) {
       const url = nextUrl.clone();
       url.pathname = "/arxius";
-      return NextResponse.rewrite(url);
+      const response = NextResponse.rewrite(url);
+      addSecurityHeaders(response);
+      return response;
     }
   }
 
-  return NextResponse.next();
+  const response = NextResponse.next();
+  addSecurityHeaders(response);
+  return response;
 });
+
+// SEC-015: Add security headers to all responses
+function addSecurityHeaders(response: NextResponse): void {
+  response.headers.set(
+    "Strict-Transport-Security",
+    "max-age=31536000; includeSubDomains; preload"
+  );
+  response.headers.set("X-Content-Type-Options", "nosniff");
+  response.headers.set("X-Frame-Options", "DENY");
+  response.headers.set("X-XSS-Protection", "1; mode=block");
+  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+
+  // CSP: Allow unsafe-inline for dev (React Refresh), restrict in production
+  const isDev = process.env.NODE_ENV !== "production";
+  const cspHeader = isDev
+    ? "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data: https:;"
+    : "default-src 'self'; script-src 'self' blob:; style-src 'self' https:; img-src 'self' data: https:; font-src 'self' data: https:; object-src 'none'; base-uri 'self'; form-action 'self'";
+
+  response.headers.set("Content-Security-Policy", cspHeader);
+}
 
 export const config = {
   // Exclou /api/auth/ del middleware — les gestiona exclusivament el route handler

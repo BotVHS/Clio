@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { resolvePhysicalPath } from "@/lib/drive-storage";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { getClientIp } from "@/lib/audit-logger";
+import { getClientIp, audit } from "@/lib/audit-logger";
 import { createReadStream } from "fs";
 
 export async function GET(
@@ -21,8 +21,9 @@ export async function GET(
 
   const { id } = await params;
 
+  // SEC-001: Search by token, NOT nodeId - prevents IDOR
   const share = await prisma.driveShare.findFirst({
-    where: { nodeId: id, tipus: "PUBLIC" },
+    where: { token: id, tipus: "PUBLIC" },
     include: {
       node: {
         select: { nom: true, mimetype: true, rutaFisica: true, eliminat: true, mida: true },
@@ -41,6 +42,17 @@ export async function GET(
   if (!share.node.rutaFisica) {
     return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
   }
+
+  // SEC-004: Audit public share access
+  await audit({
+    action: "DRIVE_SHARE_ACCESS",
+    resource: "DriveNode",
+    resourceId: share.nodeId,
+    details: { shareId: share.id, anonymous: true },
+    outcome: "SUCCESS",
+    severity: "INFO",
+    ipAddress: getClientIp(req),
+  }).catch(() => null);  // Never break download due to audit failure
 
   const mime = share.node.mimetype ?? "application/octet-stream";
   const filename = encodeURIComponent(share.node.nom);

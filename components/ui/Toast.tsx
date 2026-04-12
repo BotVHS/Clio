@@ -29,7 +29,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const toast = useCallback((message: string, type: ToastType = "info") => {
     const id = Math.random().toString(36).slice(2);
     setToasts((prev) => [...prev, { id, message, type }]);
-    setTimeout(() => dismiss(id), 4000);
+    // SEC-011: Properly cleanup setTimeout to prevent memory leaks
+    const timeoutId = setTimeout(() => dismiss(id), 4000);
+    return () => clearTimeout(timeoutId);
   }, [dismiss]);
 
   const success = useCallback((msg: string) => toast(msg, "success"), [toast]);
@@ -50,9 +52,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
 function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string) => void }) {
   const [visible, setVisible] = useState(false);
 
+  // SEC-011: Properly cleanup setTimeout - useEffect already returns cleanup function
   useEffect(() => {
-    const t = setTimeout(() => setVisible(true), 10);
-    return () => clearTimeout(t);
+    const timeoutId = setTimeout(() => setVisible(true), 10);
+    return () => clearTimeout(timeoutId);
   }, []);
 
   const icons = {

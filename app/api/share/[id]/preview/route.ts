@@ -12,8 +12,9 @@ export async function GET(
 ) {
   const { id } = await params;
 
+  // SEC-001: Search by token, NOT nodeId - prevents IDOR
   const share = await prisma.driveShare.findFirst({
-    where: { nodeId: id, tipus: "PUBLIC" },
+    where: { token: id, tipus: "PUBLIC" },
     include: {
       node: {
         select: { nom: true, mimetype: true, rutaFisica: true, eliminat: true },
