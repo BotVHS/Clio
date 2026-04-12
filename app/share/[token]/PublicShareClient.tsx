@@ -145,6 +145,7 @@ function FileShareView({
 function FolderShareView({ token, rootId, rootNom }: { token: string; rootId: string; rootNom: string }) {
   const [result, setResult] = useState<BrowseResult | null>(null);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
   const [breadcrumb, setBreadcrumb] = useState<BreadcrumbEntry[]>([{ id: rootId, nom: rootNom }]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [downloading, setDownloading] = useState(false);
@@ -152,10 +153,20 @@ function FolderShareView({ token, rootId, rootNom }: { token: string; rootId: st
 
   const fetchFolder = useCallback(async (parentId: string) => {
     setLoading(true);
+    setFetchError(null);
     setSelected(new Set());
     try {
       const res = await fetch(`/api/share/${token}/browse?parentId=${parentId}`);
-      if (res.ok) setResult(await res.json());
+      if (res.ok) {
+        setResult(await res.json());
+      } else {
+        const body = await res.json().catch(() => ({}));
+        setFetchError(body?.message ?? `Error ${res.status}`);
+        setResult(null);
+      }
+    } catch {
+      setFetchError("No s'ha pogut carregar el contingut de la carpeta.");
+      setResult(null);
     } finally {
       setLoading(false);
     }
@@ -266,6 +277,10 @@ function FolderShareView({ token, rootId, rootNom }: { token: string; rootId: st
         {loading ? (
           <div className="flex items-center justify-center py-48">
             <Loader2 size={28} className="animate-spin text-gray-400" />
+          </div>
+        ) : fetchError ? (
+          <div className="text-center py-48">
+            <p className="text-[14px] text-red-500">{fetchError}</p>
           </div>
         ) : result?.children.length === 0 ? (
           <div className="text-center py-48">

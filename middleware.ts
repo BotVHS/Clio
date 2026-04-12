@@ -44,9 +44,14 @@ export async function middleware(request: NextRequest) {
     secret: process.env.NEXTAUTH_SECRET,
   });
 
-  const isLoginPage = request.nextUrl.pathname === "/login";
+  const pathname = request.nextUrl.pathname;
+  const isLoginPage = pathname === "/login";
 
-  if (!token && !isLoginPage) {
+  // Rutes públiques que no requereixen autenticació
+  const PUBLIC_PATHS = ["/share/", "/api/share/"];
+  const isPublicPath = PUBLIC_PATHS.some((p) => pathname.startsWith(p));
+
+  if (!token && !isLoginPage && !isPublicPath) {
     const loginUrl = new URL("/login", request.url);
     return NextResponse.redirect(loginUrl);
   }
@@ -57,7 +62,6 @@ export async function middleware(request: NextRequest) {
 
   // Rewrite /arxius/folder/subfolder paths to /arxius (client handles routing via window.location)
   if (token) {
-    const pathname = request.nextUrl.pathname;
     const STATIC_ARXIUS = ['configuracio', 'estadistiques', 'cerca'];
     if (pathname.startsWith('/arxius/')) {
       const rest = pathname.slice('/arxius/'.length);
