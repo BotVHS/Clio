@@ -1,13 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { signIn } from "next-auth/react";
-import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 
 export default function LoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -18,13 +15,32 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
     try {
-      const result = await signIn("credentials", { email, password, redirect: false });
-      if (result?.error) {
+      // Obtenir el CSRF token de NextAuth
+      const csrfRes = await fetch("/api/auth/csrf");
+      if (!csrfRes.ok) throw new Error("csrf");
+      const { csrfToken } = await csrfRes.json();
+
+      // Enviar credencials directament
+      const res = await fetch("/api/auth/callback/credentials", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          email,
+          password,
+          csrfToken,
+          callbackUrl: "/",
+          json: "true",
+        }),
+      });
+
+      // Si ha acabat a la pàgina de login (redirecció amb error) → credencials incorrectes
+      if (!res.ok || res.url.includes("/login")) {
         setError("Credencials incorrectes");
-      } else {
-        router.push("/");
-        router.refresh();
+        return;
       }
+
+      // Redirecció completa per assegurar que el middleware llegeixi la cookie
+      window.location.href = "/";
     } catch {
       setError("Error de connexió");
     } finally {

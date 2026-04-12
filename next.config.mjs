@@ -35,7 +35,15 @@ const nextConfig = {
     return config;
   },
 
-  headers: async () => [
+  headers: async () => {
+    // Next.js dev mode (React Refresh) necessita 'unsafe-eval'; en producció no cal
+    const isDev = process.env.NODE_ENV !== 'production';
+    const scriptSrc = isDev
+      ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:"
+      : "script-src 'self' 'unsafe-inline' blob:";
+    const csp = `default-src 'self'; ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob:; worker-src 'self' blob:; media-src 'self' blob:;`;
+
+    return [
     {
       source: '/(.*)',
       headers: [
@@ -43,45 +51,28 @@ const nextConfig = {
         { key: 'X-Content-Type-Options', value: 'nosniff' },
         { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
         { key: 'X-XSS-Protection', value: '1; mode=block' },
-        {
-          key: 'Strict-Transport-Security',
-          value: 'max-age=31536000; includeSubDomains',
-        },
-        {
-          key: 'Content-Security-Policy',
-          // 'unsafe-inline' requerit per Next.js (inline styles/scripts del framework)
-          // 'unsafe-eval' eliminat — no necessari en producció
-          value:
-            "default-src 'self'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob:; worker-src 'self' blob:; media-src 'self' blob:;",
-        },
+        { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
+        { key: 'Content-Security-Policy', value: csp },
       ],
     },
     // El preview de fitxers (PDF, imatges) s'ha de poder mostrar en iframe
-    // dins la mateixa app — sobreescriu DENY amb SAMEORIGIN per a aquesta ruta
     {
       source: '/api/drive/preview/(.*)',
       headers: [
         { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
-        {
-          key: 'Content-Security-Policy',
-          value:
-            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'self'",
-        },
+        { key: 'Content-Security-Policy', value: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'self'" },
       ],
     },
-    // El preview de fitxers compartits (share page) també s'ha de poder mostrar en iframe
+    // El preview de fitxers compartits (share page)
     {
       source: '/api/share/(.*)/preview',
       headers: [
         { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
-        {
-          key: 'Content-Security-Policy',
-          value:
-            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'self'",
-        },
+        { key: 'Content-Security-Policy', value: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'self'" },
       ],
     },
-  ],
+  ];
+  },
 };
 
 export default nextConfig;

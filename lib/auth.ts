@@ -4,15 +4,11 @@ import { compare } from "bcryptjs";
 import { prisma } from "./prisma";
 import { checkRateLimit } from "./rate-limit";
 import type { Role } from "@prisma/client";
+import { authConfig } from "./auth.config";
 
 declare module "next-auth" {
   interface Session {
-    user: {
-      id: string;
-      email: string;
-      name: string;
-      role: Role;
-    };
+    user: { id: string; email: string; name: string; role: Role };
   }
   interface User {
     role: Role;
@@ -27,7 +23,7 @@ declare module "@auth/core/jwt" {
 }
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
-  trustHost: true,
+  ...authConfig,
   providers: [
     Credentials({
       name: "credentials",
@@ -36,36 +32,22 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         password: { label: "Contrasenya", type: "password" },
       },
       async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) {
-          return null;
-        }
+        if (!credentials?.email || !credentials?.password) return null;
 
-        // Rate limiting: 5 intents per email cada 15 minuts
         const email = (credentials.email as string).toLowerCase().trim();
-        const rl = checkRateLimit(`login:${email}`, 5, 15 * 60 * 1000);
-        if (!rl.allowed) {
-          // No llançar error (NextAuth l'intercep); retornar null silenciosament
-          return null;
+
+        // Rate limiting: 5 intents per email cada 15 minuts (desactivat en dev)
+        if (process.env.NODE_ENV === "production") {
+          const rl = checkRateLimit(`login:${email}`, 5, 15 * 60 * 1000);
+          if (!rl.allowed) return null;
         }
 
-        const user = await prisma.user.findUnique({
-          where: { email },
-        });
+        const user = await prisma.user.findUnique({ where: { email } });
+        if (!user || !user.active) return null;
 
-        if (!user || !user.active) {
-          return null;
-        }
+        const isValid = await compare(credentials.password as string, user.passwordHash);
+        if (!isValid) return null;
 
-        const isValid = await compare(
-          credentials.password as string,
-          user.passwordHash
-        );
-
-        if (!isValid) {
-          return null;
-        }
-
-        // Log login correcte (SEC-033)
         prisma.auditLog.create({
           data: {
             userId: user.id,
@@ -78,34 +60,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           },
         }).catch(() => null);
 
-        return {
-          id: user.id,
-          email: user.email,
-          name: user.name,
-          role: user.role,
-        };
+        return { id: user.id, email: user.email, name: user.name, role: user.role };
       },
     }),
   ],
-  session: {
-    strategy: "jwt",
-    maxAge: 4 * 60 * 60, // 4 hores (NIST SP 800-63B)
-  },
-  pages: {
-    signIn: "/login",
-  },
-  callbacks: {
-    async jwt({ token, user }) {
-      if (user) {
-        token.id = user.id as string;
-        token.role = user.role;
-      }
-      return token;
-    },
-    async session({ session, token }) {
-      session.user.id = token.id;
-      session.user.role = token.role;
-      return session;
-    },
-  },
 });
