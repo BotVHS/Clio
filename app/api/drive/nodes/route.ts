@@ -50,11 +50,48 @@ export async function GET(req: NextRequest) {
       tags: true,
       paraulesClauIA: true,
       color: true,
+      rutaFisica: true,
       createdAt: true,
       updatedAt: true,
       _count: { select: { fills: true } },
     },
   });
+
+  // ─── Auto-sync: check physical folder for new/deleted files ─────────────
+  if (parentId && !estelatOnly && !shared) {
+    const currentFolder = await prisma.driveNode.findUnique({
+      where: { id: parentId },
+      select: { rutaFisica: true, tipus: true },
+    });
+    if (currentFolder?.rutaFisica && currentFolder.tipus === "CARPETA") {
+      try {
+        const { autoSyncFolder } = await import("@/lib/drive-sync");
+        const synced = await autoSyncFolder(
+          parentId,
+          currentFolder.rutaFisica,
+          session.user.id,
+          false
+        );
+        if (synced.added > 0 || synced.removed > 0) {
+          // Re-fetch after sync
+          const freshNodes = await prisma.driveNode.findMany({
+            where,
+            orderBy: [{ tipus: "asc" }, { nom: "asc" }],
+            select: {
+              id: true, nom: true, tipus: true, mimetype: true,
+              mida: true, estelat: true, esCompartit: true,
+              thumbPath: true, processatIA: true, resumIA: true,
+              tags: true, color: true, rutaFisica: true,
+              createdAt: true, updatedAt: true,
+            },
+          });
+          return Response.json(freshNodes.map((n) => ({ ...n, mida: n.mida?.toString() ?? null })));
+        }
+      } catch {
+        // Sync errors are non-fatal; return existing nodes
+      }
+    }
+  }
 
   await audit({
     userId: session.user.id,

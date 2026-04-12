@@ -127,10 +127,30 @@ export async function extractText(
  */
 export async function docxToHtml(buffer: Buffer): Promise<string> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const mammoth = require("mammoth") as {
-    convertToHtml: (opts: { buffer: Buffer }) => Promise<{ value: string }>;
-  };
-  const result = await mammoth.convertToHtml({ buffer });
+  const mammoth = require("mammoth");
+  const result = await mammoth.convertToHtml({
+    buffer,
+    styleMap: [
+      "p[style-name='Heading 1'] => h1:fresh",
+      "p[style-name='Heading 2'] => h2:fresh",
+      "p[style-name='Heading 3'] => h3:fresh",
+      "p[style-name='Heading 4'] => h4:fresh",
+      "p[style-name='Title'] => h1.title:fresh",
+      "p[style-name='Subtitle'] => p.subtitle:fresh",
+      "p[style-name='Quote'] => blockquote > p:fresh",
+      "p[style-name='Intense Quote'] => blockquote.intense > p:fresh",
+      "r[style-name='Strong'] => strong",
+      "r[style-name='Emphasis'] => em",
+      "r[style-name='Intense Emphasis'] => em.intense",
+    ],
+    convertImage: mammoth.images.inline(
+      async (image: { read: (enc: string) => Promise<string>; contentType: string }) => {
+        const data = await image.read("base64");
+        return { src: `data:${image.contentType};base64,${data}` };
+      }
+    ),
+    ignoreEmptyParagraphs: false,
+  });
   return result.value;
 }
 

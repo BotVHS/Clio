@@ -13,6 +13,10 @@ const nextConfig = {
   experimental: {
     serverComponentsExternalPackages: ["pdf-parse", "pdfjs-dist", "@napi-rs/canvas", "node-cron", "sharp", "jszip", "mammoth", "xlsx", "docx"],
     instrumentationHook: true,
+    serverActions: {
+      // Aumenta el límit del cos de la petició per permetre pujades grans (fins a 3 GB)
+      bodySizeLimit: "3gb",
+    },
   },
 
   webpack: (config, { isServer }) => {
@@ -45,8 +49,10 @@ const nextConfig = {
         },
         {
           key: 'Content-Security-Policy',
+          // 'unsafe-inline' requerit per Next.js (inline styles/scripts del framework)
+          // 'unsafe-eval' eliminat — no necessari en producció
           value:
-            "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob:; worker-src 'self' blob:;",
+            "default-src 'self'; script-src 'self' 'unsafe-inline' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' blob:; worker-src 'self' blob:; media-src 'self' blob:;",
         },
       ],
     },
@@ -59,7 +65,7 @@ const nextConfig = {
         {
           key: 'Content-Security-Policy',
           value:
-            "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'self'",
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'self'",
         },
       ],
     },
@@ -71,7 +77,7 @@ const nextConfig = {
         {
           key: 'Content-Security-Policy',
           value:
-            "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'self'",
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'self'",
         },
       ],
     },

@@ -19,6 +19,22 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(new URL("/", request.url));
   }
 
+  // Rewrite /arxius/folder/subfolder paths to /arxius (client handles routing via window.location)
+  if (token) {
+    const pathname = request.nextUrl.pathname;
+    const STATIC_ARXIUS = ['configuracio', 'estadistiques', 'cerca'];
+    if (pathname.startsWith('/arxius/')) {
+      const rest = pathname.slice('/arxius/'.length);
+      const firstSegment = rest.split('/')[0];
+      const isKnownRoute = STATIC_ARXIUS.includes(firstSegment) || rest.includes('/editar');
+      if (!isKnownRoute) {
+        const url = request.nextUrl.clone();
+        url.pathname = '/arxius';
+        return NextResponse.rewrite(url);
+      }
+    }
+  }
+
   return NextResponse.next();
 }
 

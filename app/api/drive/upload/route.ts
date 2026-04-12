@@ -32,19 +32,49 @@ export async function POST(req: NextRequest) {
   }
 
   const created = [];
+  const errors: { name: string; error: string }[] = [];
+
+  const MAX_FILE_SIZE = 3 * 1024 * 1024 * 1024; // 3 GB per fitxer
 
   for (const file of files.slice(0, 20)) { // Max 20 fitxers per petició
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const bytes = BigInt(buffer.length);
+    // Validar mida ABANS de llegir en memòria
+    if (file.size > MAX_FILE_SIZE) {
+      errors.push({ name: file.name, error: "Fitxer massa gran (màxim 3 GB)" });
+      continue;
+    }
 
-    // Comprovar quota (només per fitxers propis)
+    const bytes = BigInt(file.size);
+
+    // Comprovar quota ABANS de llegir el buffer (només per fitxers propis)
     if (!esCompartit) {
-      try { await checkQuota(session.user.id, bytes); } catch (e) {
-        return errorResponse(e instanceof Error ? e.message : "Quota exhaurida", "QUOTA_EXCEEDED", 413);
+      try {
+        await checkQuota(session.user.id, bytes);
+      } catch {
+        errors.push({ name: file.name, error: "Quota insuficient" });
+        continue;
       }
     }
 
-    const relativePath = generatePhysicalPath(file.name);
+    const buffer = Buffer.from(await file.arrayBuffer());
+
+    // Fetch parent folder's physical path (if any) for organized storage
+    let parentFolderPath: string | null = null;
+    if (parentId) {
+      const parentFolder = await prisma.driveNode.findUnique({
+        where: { id: parentId },
+        select: { rutaFisica: true, tipus: true },
+      });
+      if (parentFolder?.rutaFisica && parentFolder.tipus === "CARPETA") {
+        parentFolderPath = parentFolder.rutaFisica;
+      }
+    }
+
+    const relativePath = generatePhysicalPath(
+      file.name,
+      esCompartit ? null : session.user.id,
+      esCompartit,
+      parentFolderPath
+    );
     await writeFile(relativePath, buffer);
 
     const node = await prisma.driveNode.create({
@@ -84,5 +114,5 @@ export async function POST(req: NextRequest) {
     userAgent: getUserAgent(req),
   });
 
-  return Response.json({ uploaded: created }, { status: 201 });
+  return Response.json({ uploaded: created, errors }, { status: 201 });
 }

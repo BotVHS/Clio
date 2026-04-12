@@ -113,6 +113,10 @@ export async function DELETE(
   const shareId = searchParams.get("shareId");
   if (!shareId) return errorResponse("Cal indicar shareId", "VALIDATION_ERROR", 400);
 
+  // Verificar que el share pertany al node indicat (evitar IDOR)
+  const share = await prisma.driveShare.findUnique({ where: { id: shareId } });
+  if (!share || share.nodeId !== id) return errorResponse("Not found", "NOT_FOUND", 404);
+
   await prisma.driveShare.delete({ where: { id: shareId } });
   return Response.json({ success: true });
 }

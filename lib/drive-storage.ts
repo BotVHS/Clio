@@ -1,6 +1,11 @@
 /**
  * Helpers de sistema de fitxers per al mòdul Drive.
  * Gestiona l'emmagatzematge físic de fitxers a DRIVE_ROOT_PATH.
+ *
+ * Estructura de directoris:
+ *   Personal:   users/<userId>/<uuid>.<ext>
+ *   Comú:       comu/<uuid>.<ext>
+ *   (Legacy):   <uuid>.<ext>  ← fitxers existents
  */
 
 import fs from "fs/promises";
@@ -12,22 +17,40 @@ function getRootPath(): string {
 }
 
 /**
- * Genera una ruta única dins del root: <year>/<month>/<uuid>.<ext>
+ * Genera una ruta única per a un fitxer nou.
+ * - Dins carpeta pare: <parentFolderPath>/<uuid>.<ext>
+ * - Comú (arrel):      comu/<uuid>.<ext>
+ * - Personal (arrel):  users/<userId>/<uuid>.<ext>
+ * - Legacy fallback:   <uuid>.<ext>
  */
-export function generatePhysicalPath(originalName: string): string {
-  const now = new Date();
-  const year = now.getFullYear().toString();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
+export function generatePhysicalPath(
+  originalName: string,
+  userId?: string | null,
+  esCompartit?: boolean,
+  parentFolderPath?: string | null
+): string {
   const uuid = crypto.randomUUID();
-  const ext = path.extname(originalName).toLowerCase();
-  return path.join(year, month, `${uuid}${ext}`);
+  const ext  = path.extname(originalName).toLowerCase();
+  const filename = `${uuid}${ext}`;
+
+  if (parentFolderPath) return path.join(parentFolderPath, filename);
+  if (esCompartit)       return path.join("comu", filename);
+  if (userId)            return path.join("users", userId, filename);
+  return filename;
 }
 
 /**
  * Retorna la ruta absoluta d'un fitxer físic.
+ * Compatible amb rutes legacy i noves.
+ * Llença un error si es detecta path traversal.
  */
 export function resolvePhysicalPath(relativePath: string): string {
-  return path.resolve(getRootPath(), relativePath);
+  const root = path.resolve(getRootPath());
+  const abs  = path.resolve(root, relativePath);
+  if (!abs.startsWith(root + path.sep) && abs !== root) {
+    throw new Error("Path traversal detected");
+  }
+  return abs;
 }
 
 /**
@@ -39,7 +62,6 @@ export async function ensureDir(absolutePath: string): Promise<void> {
 
 /**
  * Escriu un buffer al sistema de fitxers. Crea el directori si cal.
- * Retorna la ruta relativa.
  */
 export async function writeFile(
   relativePath: string,

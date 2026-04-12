@@ -44,6 +44,22 @@ function formatSize(bytes: string | null | undefined): string {
   return `${(n / 1073741824).toFixed(2)} GB`;
 }
 
+function formatRelativeDate(dateStr?: string): string {
+  if (!dateStr) return "";
+  const now = Date.now();
+  const d = new Date(dateStr).getTime();
+  const diff = now - d;
+  const min = 60_000;
+  const hour = 3_600_000;
+  const day = 86_400_000;
+  if (diff < min) return "Ara mateix";
+  if (diff < hour) return `Fa ${Math.floor(diff / min)} min`;
+  if (diff < day) return `Fa ${Math.floor(diff / hour)} h`;
+  if (diff < 2 * day) return "Ahir";
+  if (diff < 7 * day) return `Fa ${Math.floor(diff / day)} dies`;
+  return new Date(dateStr).toLocaleDateString("ca-ES", { day: "numeric", month: "short" });
+}
+
 export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, onContextMenu, onSelect, onDropInto, onRenameRequest }: DriveCardProps) {
   const isProcessing = node.processatIA === "PROCESSANT";
   const isProcessed = node.processatIA === "PROCESSAT";
@@ -180,18 +196,22 @@ export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, 
         <p
           className="text-[12px] font-medium text-text-primary truncate"
           onDoubleClick={(e) => { e.stopPropagation(); onRenameRequest?.(node.id, node.nom); }}
+          title={node.nom}
         >
           {node.nom}
         </p>
-        <div className="flex items-center gap-6 mt-2">
+        <div className="flex items-center gap-6 mt-2 flex-wrap">
           {node.tipus === "FITXER" && (
             <span className="text-[10px] text-text-tertiary">{formatSize(node.mida)}</span>
           )}
           {node.tipus === "CARPETA" && node._count?.fills !== undefined && (
             <span className="text-[10px] text-text-tertiary">{node._count.fills} element{node._count.fills !== 1 ? "s" : ""}</span>
           )}
+          {node.updatedAt && (
+            <span className="text-[10px] text-text-tertiary/70">{formatRelativeDate(node.updatedAt)}</span>
+          )}
           {node.esCompartit && (
-            <span className="text-[10px] text-text-tertiary bg-background border border-border px-4 py-1 rounded-pill">Comú</span>
+            <span className="text-[10px] text-blue-500/80 bg-blue-50 border border-blue-100 px-4 py-[1px] rounded-pill">Comú</span>
           )}
         </div>
       </div>

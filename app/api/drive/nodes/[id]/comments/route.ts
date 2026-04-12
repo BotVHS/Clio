@@ -59,6 +59,7 @@ export async function POST(
 
   const { text } = body as { text?: string };
   if (!text?.trim()) return errorResponse("El comentari no pot estar buit", "VALIDATION_ERROR", 400);
+  if (text.trim().length > 5000) return errorResponse("El comentari no pot superar els 5.000 caràcters", "VALIDATION_ERROR", 400);
 
   const comment = await prisma.driveComentari.create({
     data: { nodeId: id, userId: session.user.id, text: text.trim() },

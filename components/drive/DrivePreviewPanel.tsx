@@ -35,6 +35,9 @@ interface DrivePreviewPanelProps {
   onToggleStar?: () => void;
   onReprocessIA?: () => void;
   onTagsChange?: (tags: string[]) => void;
+  onOpenViewer?: () => void;
+  /** Hide this panel on small screens (< sm) when the viewer modal is open — info is shown inside the viewer on mobile */
+  hideOnMobileWhenViewerOpen?: boolean;
 }
 
 const PREVIEWABLE = ["application/pdf", "image/"];
@@ -91,7 +94,7 @@ function AccessActionLabel({ action }: { action: string }) {
   );
 }
 
-export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, onTagsChange }: DrivePreviewPanelProps) {
+export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, onTagsChange, onOpenViewer, hideOnMobileWhenViewerOpen }: DrivePreviewPanelProps) {
   const [tab, setTab] = useState<"info" | "versions" | "comentaris" | "accessos">("info");
   const [comments, setComments] = useState<Comment[]>([]);
   const [versions, setVersions] = useState<Version[]>([]);
@@ -188,19 +191,29 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
     <>
       {/* Backdrop — click to close, no visual dim */}
       <div
-        className="fixed inset-0 z-30"
+        className={`fixed inset-0 z-[295] ${hideOnMobileWhenViewerOpen ? "hidden sm:block" : "block"}`}
         onClick={onClose}
         aria-hidden="true"
       />
 
       {/* Panel — slides in from right as fixed overlay */}
-      <aside className="fixed right-0 top-[56px] lg:top-0 bottom-0 z-40 flex flex-col w-full sm:w-[300px] border-l border-border bg-surface shadow-2xl">
+      <aside className={`fixed right-0 top-[56px] lg:top-0 bottom-0 z-[300] flex-col w-full sm:w-[300px] border-l border-border bg-surface shadow-2xl ${hideOnMobileWhenViewerOpen ? "hidden sm:flex" : "flex"}`}>
         {/* Header */}
         <div className="flex items-center justify-between px-16 py-12 border-b border-border">
           <div className="flex items-center gap-8 min-w-0">
             <DriveIcon tipus={node.tipus} mimetype={node.mimetype} size={16} />
             <span className="text-[13px] font-medium text-text-primary truncate">{node.nom}</span>
           </div>
+          {onOpenViewer && node.tipus === "FITXER" && (
+              <button
+                onClick={() => { onOpenViewer(); }}
+                className="flex items-center gap-6 px-10 py-6 rounded-small bg-brand text-white text-[11px] font-medium hover:bg-brand/90 transition-colors shrink-0"
+                title="Obrir vista prèvia"
+              >
+                <Eye size={12} />
+                Vista prèvia
+              </button>
+            )}
           <button onClick={onClose} className="text-text-tertiary hover:text-text-primary transition-colors shrink-0 ml-8">
             <X size={16} />
           </button>

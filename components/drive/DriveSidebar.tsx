@@ -1,6 +1,6 @@
 "use client";
 
-import { Home, Star, Clock, Globe, Trash2, X, BarChart3 } from "lucide-react";
+import { Home, Star, Clock, Globe, Trash2, X, BarChart3, ChevronRight, Settings } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { DriveQuotaBar } from "./DriveQuotaBar";
 
@@ -13,13 +13,60 @@ interface DriveSidebarProps {
   onMobileClose?: () => void;
 }
 
-const items: { id: SidebarView; label: string; icon: React.ElementType }[] = [
-  { id: "privat", label: "Els meus arxius", icon: Home },
-  { id: "estelat", label: "Destacats", icon: Star },
-  { id: "recent", label: "Recent", icon: Clock },
-  { id: "comú", label: "Espai Comú", icon: Globe },
-  { id: "paperera", label: "Paperera", icon: Trash2 },
+const PRIMARY_ITEMS: { id: SidebarView; label: string; icon: React.ElementType }[] = [
+  { id: "privat",   label: "Els meus arxius", icon: Home  },
+  { id: "estelat",  label: "Destacats",        icon: Star  },
+  { id: "recent",   label: "Recent",           icon: Clock },
 ];
+
+const SECONDARY_ITEMS: { id: SidebarView; label: string; icon: React.ElementType }[] = [
+  { id: "comú",     label: "Espai Comú",       icon: Globe  },
+  { id: "paperera", label: "Paperera",          icon: Trash2 },
+];
+
+function NavItem({
+  id,
+  label,
+  icon: Icon,
+  active,
+  onClick,
+  danger,
+}: {
+  id: SidebarView;
+  label: string;
+  icon: React.ElementType;
+  active: boolean;
+  onClick: () => void;
+  danger?: boolean;
+}) {
+  return (
+    <button
+      key={id}
+      onClick={onClick}
+      className={`
+        w-full flex items-center gap-8 px-10 py-[9px] rounded-small text-[13px] lg:text-[12px]
+        font-medium transition-all group
+        ${active
+          ? danger
+            ? "bg-red-500/10 text-red-500"
+            : "bg-brand/10 text-brand"
+          : danger
+            ? "text-text-tertiary hover:text-red-400 hover:bg-red-500/5"
+            : "text-text-tertiary hover:text-text-secondary hover:bg-surface"
+        }
+      `}
+    >
+      <Icon
+        size={14}
+        className={`shrink-0 transition-colors ${active ? (danger ? "text-red-500" : "text-brand") : ""}`}
+      />
+      <span className="flex-1 text-left">{label}</span>
+      {active && !danger && (
+        <ChevronRight size={12} className="text-brand/50 shrink-0" />
+      )}
+    </button>
+  );
+}
 
 export function DriveSidebar({ activeView, onViewChange, mobileOpen = false, onMobileClose }: DriveSidebarProps) {
   const router = useRouter();
@@ -28,12 +75,12 @@ export function DriveSidebar({ activeView, onViewChange, mobileOpen = false, onM
     <aside
       className={`
         fixed lg:relative top-[56px] lg:top-0 bottom-0 left-0 z-[36]
-        flex flex-col w-[220px] lg:w-[180px] shrink-0 border-r border-border bg-surface
+        flex flex-col w-[220px] lg:w-[190px] shrink-0 border-r border-border bg-surface
         transition-transform duration-200 lg:translate-x-0
         ${mobileOpen ? "translate-x-0" : "-translate-x-full"}
       `}
     >
-      {/* Mobile close button */}
+      {/* Mobile close */}
       {onMobileClose && (
         <button
           onClick={onMobileClose}
@@ -43,35 +90,66 @@ export function DriveSidebar({ activeView, onViewChange, mobileOpen = false, onM
         </button>
       )}
 
-      <nav className="flex-1 px-8 py-12 space-y-[2px] mt-8 lg:mt-0">
-        {items.map(({ id, label, icon: Icon }) => (
+      <nav className="flex-1 px-8 py-12 space-y-[2px] mt-8 lg:mt-0 overflow-y-auto">
+        {/* Primary section */}
+        <div className="space-y-[2px]">
+          {PRIMARY_ITEMS.map(({ id, label, icon }) => (
+            <NavItem
+              key={id}
+              id={id}
+              label={label}
+              icon={icon}
+              active={activeView === id}
+              onClick={() => onViewChange(id)}
+            />
+          ))}
+        </div>
+
+        {/* Divider with label */}
+        <div className="!mt-12 !mb-6 px-10">
+          <p className="text-[10px] uppercase font-semibold tracking-[0.8px] text-text-tertiary/60">
+            Col·laboratiu
+          </p>
+        </div>
+
+        {/* Secondary section */}
+        <div className="space-y-[2px]">
+          {SECONDARY_ITEMS.map(({ id, label, icon }) => (
+            <NavItem
+              key={id}
+              id={id}
+              label={label}
+              icon={icon}
+              active={activeView === id}
+              onClick={() => onViewChange(id)}
+              danger={id === "paperera"}
+            />
+          ))}
+        </div>
+
+        {/* Bottom tools */}
+        <div className="!mt-12 border-t border-border pt-8 space-y-[2px]">
           <button
-            key={id}
-            onClick={() => onViewChange(id)}
-            className={`w-full flex items-center gap-8 px-10 py-[9px] rounded-small text-[13px] lg:text-[12px] font-medium transition-all ${
-              activeView === id
-                ? "bg-white/10 text-text-primary"
-                : "text-text-tertiary hover:text-text-secondary hover:bg-surface"
-            }`}
+            onClick={() => router.push("/arxius/estadistiques")}
+            className="w-full flex items-center gap-8 px-10 py-[9px] rounded-small text-[12px] text-text-tertiary hover:text-text-secondary hover:bg-background transition-colors"
           >
-            <Icon size={15} />
-            {label}
+            <BarChart3 size={14} />
+            Estadístiques
           </button>
-        ))}
-
-        {/* Separator */}
-        <div className="!mt-8 !mb-4 border-t border-border" />
-
-        {/* Estadístiques — navigates to separate page */}
-        <button
-          onClick={() => router.push("/arxius/estadistiques")}
-          className="w-full flex items-center gap-8 px-12 py-8 rounded-small text-[12px] text-text-secondary hover:text-text-primary hover:bg-background transition-colors"
-        >
-          <BarChart3 size={14} />
-          Estadístiques
-        </button>
+          <button
+            onClick={() => router.push("/arxius/configuracio")}
+            className="w-full flex items-center gap-8 px-10 py-[9px] rounded-small text-[12px] text-text-tertiary hover:text-text-secondary hover:bg-background transition-colors"
+          >
+            <Settings size={14} />
+            Configuració
+          </button>
+        </div>
       </nav>
-      <DriveQuotaBar />
+
+      {/* Quota bar at bottom */}
+      <div className="border-t border-border">
+        <DriveQuotaBar />
+      </div>
     </aside>
   );
 }

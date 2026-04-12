@@ -4,6 +4,13 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 
+function escapeCsvValue(value: string): string {
+  const escaped = value.replace(/"/g, '""');
+  // Prevent CSV/formula injection
+  if (/^[=+\-@\t\r]/.test(escaped)) return `'${escaped}`;
+  return escaped;
+}
+
 export async function GET(req: NextRequest) {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
@@ -39,16 +46,16 @@ export async function GET(req: NextRequest) {
   const rows = nodes
     .map((n) =>
       [
-        `"${n.nom.replace(/"/g, '""')}"`,
-        n.tipus,
+        `"${escapeCsvValue(n.nom)}"`,
+        escapeCsvValue(n.tipus),
         n.mida?.toString() ?? "",
-        n.mimetype ?? "",
+        escapeCsvValue(n.mimetype ?? ""),
         new Date(n.createdAt).toISOString(),
         new Date(n.updatedAt).toISOString(),
         n.estelat ? "Sí" : "No",
         n.esCompartit ? "Sí" : "No",
-        `"${(n.tags ?? []).join(", ")}"`,
-        `"${(n.resumIA ?? "").replace(/"/g, '""').replace(/\n/g, " ")}"`,
+        `"${escapeCsvValue((n.tags ?? []).join(", "))}"`,
+        `"${escapeCsvValue((n.resumIA ?? "").replace(/\n/g, " "))}"`,
       ].join(",")
     )
     .join("\n");

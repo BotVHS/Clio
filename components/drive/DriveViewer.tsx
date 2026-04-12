@@ -62,14 +62,28 @@ function parseCsv(text: string): string[][] {
   return rows;
 }
 
+interface MobileInfoNode {
+  id: string;
+  nom: string;
+  mimetype?: string | null;
+  mida?: string | null;
+  resumIA?: string | null;
+  paraulesClauIA?: string[];
+  tags?: string[];
+  estelat?: boolean;
+}
+
 interface DriveViewerProps {
   node: ViewerNode;
   onClose: () => void;
   onSaved?: () => void;
   allNodes?: { id: string; nom: string; mimetype?: string | null }[];
+  sidebarWidth?: number;
+  /** When provided, renders a compact info section at the bottom of the viewer on mobile screens */
+  mobileInfoNode?: MobileInfoNode;
 }
 
-export function DriveViewer({ node, onClose, onSaved, allNodes }: DriveViewerProps) {
+export function DriveViewer({ node, onClose, onSaved, allNodes, sidebarWidth = 0, mobileInfoNode }: DriveViewerProps) {
   const router = useRouter();
   const [currentNode, setCurrentNode] = useState<ViewerNode>(node);
   const [data, setData] = useState<PreviewData | null>(null);
@@ -143,10 +157,23 @@ export function DriveViewer({ node, onClose, onSaved, allNodes }: DriveViewerPro
     onClose();
   }
 
+  // Apply sidebar offset only on sm+ screens (≥640px)
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== "undefined" ? window.innerWidth < 640 : false
+  );
+  useEffect(() => {
+    const handler = () => setIsMobile(window.innerWidth < 640);
+    window.addEventListener("resize", handler);
+    return () => window.removeEventListener("resize", handler);
+  }, []);
+
   return (
     // Always light-mode — never dark
-    <div className="fixed inset-0 z-[200] flex items-stretch justify-center bg-black/50 backdrop-blur-sm">
-      <div className="relative flex flex-col bg-white w-full max-w-5xl m-4 md:m-8 rounded-2xl overflow-hidden shadow-2xl">
+    <div
+      className="fixed inset-0 z-[200] flex items-stretch justify-center bg-black/60"
+      style={{ right: isMobile ? 0 : sidebarWidth }}
+    >
+      <div className="relative flex flex-col bg-white w-full max-w-5xl m-2 sm:m-4 md:m-8 rounded-2xl overflow-hidden shadow-2xl">
 
         {/* Header */}
         <div className="flex items-center justify-between gap-12 px-20 py-14 border-b border-gray-100 bg-white shrink-0">
@@ -219,8 +246,8 @@ export function DriveViewer({ node, onClose, onSaved, allNodes }: DriveViewerPro
           </div>
         </div>
 
-        {/* Content — always light bg */}
-        <div className="flex-1 overflow-hidden bg-gray-50">
+        {/* Content — on mobile constrain height to leave room for info panel below */}
+        <div className={`overflow-hidden bg-gray-50 ${mobileInfoNode ? "h-[55vh] sm:h-auto sm:flex-1" : "flex-1"}`}>
           {loading ? (
             <div className="flex items-center justify-center h-full min-h-[300px]">
               <div className="flex flex-col items-center gap-12">
@@ -301,12 +328,7 @@ export function DriveViewer({ node, onClose, onSaved, allNodes }: DriveViewerPro
               </div>
             </div>
           ) : data?.type === "html" ? (
-            <div className="h-full overflow-auto bg-white">
-              <div
-                className="max-w-[750px] mx-auto px-32 py-28 text-[14px] leading-relaxed text-gray-800 prose prose-sm"
-                dangerouslySetInnerHTML={{ __html: (data as { type: "html"; content: string }).content }}
-              />
-            </div>
+            <DocumentViewer html={(data as { type: "html"; content: string }).content} />
           ) : data?.type === "xlsx" ? (
             <div className="h-full bg-white">
               <ExcelViewer sheets={(data as { type: "xlsx"; sheets: { name: string; rows: string[][] }[] }).sheets} />
@@ -330,6 +352,11 @@ export function DriveViewer({ node, onClose, onSaved, allNodes }: DriveViewerPro
             )
           ) : null}
         </div>
+
+        {/* ── Mobile info panel — only visible on small screens (sm+: hidden, side panel takes over) ── */}
+        {mobileInfoNode && (
+          <MobileInfoPanel node={mobileInfoNode} viewerNodeId={currentNode.id} />
+        )}
       </div>
       {showChat && (
         <DriveDocChat
@@ -568,4 +595,156 @@ function highlightCode(code: string, lang: string): string {
   }
 
   return `<span style="color:#e5e7eb">${escape(code)}</span>`;
+}
+
+// ─── Document Viewer (DOCX / ODT) ──────────────────────────────────────────────
+
+const DOCUMENT_STYLES = `
+<meta charset="UTF-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Calibri,'Segoe UI',Arial,sans-serif;font-size:11pt;line-height:1.65;color:#1a1a1a}
+p{margin-top:0;margin-bottom:0.55em}
+h1{font-size:20pt;font-weight:700;line-height:1.2;margin:1.2em 0 0.45em;color:#111;border-bottom:1px solid #e5e7eb;padding-bottom:0.3em}
+h2{font-size:15pt;font-weight:700;line-height:1.3;margin:1em 0 0.35em;color:#1a1a1a}
+h3{font-size:12pt;font-weight:700;line-height:1.4;margin:0.8em 0 0.3em}
+h4,h5,h6{font-size:11pt;font-weight:700;margin:0.6em 0 0.25em}
+strong,b{font-weight:700}
+em,i{font-style:italic}
+u{text-decoration:underline}
+s{text-decoration:line-through}
+table{border-collapse:collapse;width:100%;margin:1em 0;font-size:10.5pt}
+td,th{border:1px solid #c5c5c5;padding:5px 10px;vertical-align:top;text-align:left}
+th{background:#f0f0f0;font-weight:600}
+tr:nth-child(even) td{background:#fafafa}
+ul{list-style:disc;margin:0.4em 0 0.4em 1.5em}
+ol{list-style:decimal;margin:0.4em 0 0.4em 1.5em}
+li{margin:0.15em 0}
+a{color:#1d4ed8;text-decoration:underline}
+img{max-width:100%;height:auto;display:block;margin:0.75em 0;border-radius:3px}
+blockquote{border-left:3px solid #d1d5db;padding-left:1em;margin:1em 0;color:#555;font-style:italic}
+hr{border:none;border-top:1px solid #e5e7eb;margin:1.5em 0}
+pre{background:#f5f5f5;padding:12px 16px;border-radius:4px;overflow-x:auto;font-family:'Courier New',monospace;font-size:9.5pt;margin:0.5em 0}
+code{font-family:'Courier New',monospace;font-size:9.5pt;background:#f0f0f0;padding:1px 4px;border-radius:2px}
+.title{font-size:24pt;font-weight:700;margin-bottom:0.3em}
+.subtitle{font-size:13pt;color:#555;margin-bottom:1.5em}
+.page-break{border-top:2px dashed #d1d5db;margin:2em 0}
+</style>
+`;
+
+// ─── Mobile Info Panel ────────────────────────────────────────────────────────
+
+function MobileInfoPanel({ node, viewerNodeId }: { node: MobileInfoNode; viewerNodeId: string }) {
+  // Use the actual displayed node id so info stays in sync when navigating
+  const id = viewerNodeId;
+
+  function formatSize(bytes: string | null | undefined): string {
+    if (!bytes) return "";
+    const n = parseInt(bytes, 10);
+    if (isNaN(n)) return "";
+    if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`;
+    if (n < 1073741824) return `${(n / 1048576).toFixed(1)} MB`;
+    return `${(n / 1073741824).toFixed(2)} GB`;
+  }
+
+  return (
+    <div className="sm:hidden border-t border-gray-100 bg-white overflow-y-auto flex-shrink-0" style={{ maxHeight: "38vh" }}>
+      <div className="px-16 py-12 space-y-10">
+        {/* Type + size row */}
+        <div className="flex items-center gap-8 flex-wrap">
+          {node.mimetype && (
+            <span className="text-[11px] bg-gray-100 text-gray-500 px-8 py-3 rounded-full">
+              {node.mimetype.split("/")[1] ?? node.mimetype}
+            </span>
+          )}
+          {node.mida && (
+            <span className="text-[11px] text-gray-400">{formatSize(node.mida)}</span>
+          )}
+          {node.estelat && (
+            <span className="text-[11px] text-yellow-500">★ Destacat</span>
+          )}
+        </div>
+
+        {/* AI summary */}
+        {node.resumIA && (
+          <div className="space-y-4">
+            <p className="text-[10px] uppercase font-semibold tracking-[0.8px] text-gray-400">Resum IA</p>
+            <p className="text-[12px] text-gray-600 leading-relaxed">{node.resumIA}</p>
+          </div>
+        )}
+
+        {/* Keywords */}
+        {node.paraulesClauIA && node.paraulesClauIA.length > 0 && (
+          <div className="space-y-4">
+            <p className="text-[10px] uppercase font-semibold tracking-[0.8px] text-gray-400">Paraules clau</p>
+            <div className="flex flex-wrap gap-4">
+              {node.paraulesClauIA.map((k) => (
+                <span key={k} className="text-[10px] bg-gray-100 text-gray-500 px-6 py-2 rounded-full">{k}</span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Tags */}
+        {node.tags && node.tags.length > 0 && (
+          <div className="space-y-4">
+            <p className="text-[10px] uppercase font-semibold tracking-[0.8px] text-gray-400">Etiquetes</p>
+            <div className="flex flex-wrap gap-4">
+              {node.tags.map((t) => (
+                <span key={t} className="text-[10px] bg-blue-50 border border-blue-200 text-blue-600 px-6 py-2 rounded-full">{t}</span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Download button */}
+        <a
+          href={`/api/drive/download/${id}`}
+          className="inline-flex items-center gap-6 text-[12px] px-14 py-8 bg-gray-900 text-white rounded-xl hover:bg-gray-700 transition-colors"
+        >
+          <Download size={13} /> Descarregar
+        </a>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Elimina elements i atributs perillosos del HTML generat per mammoth/ODT.
+ * Evita XSS sense dependències externes (DOMPurify no necessari per a contingut de servidor).
+ */
+function sanitizeDocumentHtml(raw: string): string {
+  return raw
+    // Elimina etiquetes <script> i el seu contingut
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    // Elimina etiquetes <iframe>, <object>, <embed>, <form>
+    .replace(/<(iframe|object|embed|form|base|meta|link)[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .replace(/<(iframe|object|embed|form|base|meta|link)(\s[^>]*)?\/?>/gi, "")
+    // Elimina event handlers inline (onclick, onload, onerror, etc.)
+    .replace(/\s+on\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*)/gi, "")
+    // Elimina atributs href/src/action amb protocols perillosos
+    .replace(/(href|src|action)\s*=\s*["'](javascript|vbscript|data):[^"']*/gi, '$1="#"')
+    // Elimina style amb expression() o url() amb javascript
+    .replace(/expression\s*\([^)]*\)/gi, "")
+    .replace(/url\s*\(\s*["']?\s*(javascript|vbscript|data):[^)"]*/gi, "url(#");
+}
+
+function DocumentViewer({ html }: { html: string }) {
+  const safeHtml = sanitizeDocumentHtml(html);
+  return (
+    <div className="h-full overflow-auto" style={{ background: "#e8e8e8" }}>
+      <div
+        style={{
+          background: "white",
+          maxWidth: 850,
+          margin: "28px auto",
+          padding: "80px 96px",
+          boxShadow: "0 2px 16px rgba(0,0,0,0.15)",
+          minHeight: "calc(100% - 56px)",
+          borderRadius: 2,
+        }}
+        dangerouslySetInnerHTML={{ __html: DOCUMENT_STYLES + safeHtml }}
+      />
+    </div>
+  );
 }

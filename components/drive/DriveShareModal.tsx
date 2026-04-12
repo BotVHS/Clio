@@ -1,7 +1,11 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { X, Globe, Link2, Users, Check, Plus, Trash2, Copy, Loader2 } from "lucide-react";
+import {
+  X, Globe, Link2, Users, Check, Plus, Trash2, Copy,
+  Loader2, FolderOpen, Clock, ChevronDown, Settings,
+} from "lucide-react";
+import { useRouter } from "next/navigation";
 
 interface ShareUser {
   id: string;
@@ -13,41 +17,115 @@ interface ShareEntry {
   id: string;
   tipus: "PUBLIC" | "USER";
   token?: string | null;
+  expiresAt?: string | null;
   user?: { id: string; name: string | null; email: string } | null;
 }
 
 interface DriveShareModalProps {
   nodeId: string;
   nodeName: string;
+  nodeType?: "FITXER" | "CARPETA";
   onClose: () => void;
 }
 
-export function DriveShareModal({ nodeId, nodeName, onClose }: DriveShareModalProps) {
-  const [loading, setLoading] = useState(true);
-  const [esCompartit, setEsCompartit] = useState(false);
-  const [shares, setShares] = useState<ShareEntry[]>([]);
-  const [copiedToken, setCopiedToken] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
+// ─── Expiry options ───────────────────────────────────────────────
+const EXPIRY_OPTIONS = [
+  { id: "never", label: "Mai" },
+  { id: "7",     label: "7 dies" },
+  { id: "30",    label: "30 dies" },
+  { id: "90",    label: "90 dies" },
+] as const;
+type ExpiryId = (typeof EXPIRY_OPTIONS)[number]["id"];
+
+function expiryIdToDate(id: ExpiryId): string | null {
+  if (id === "never") return null;
+  const d = new Date();
+  d.setDate(d.getDate() + parseInt(id, 10));
+  return d.toISOString();
+}
+
+function dateToExpiryId(dateStr: string | null | undefined): ExpiryId {
+  if (!dateStr) return "never";
+  const diff = Math.round((new Date(dateStr).getTime() - Date.now()) / 86_400_000);
+  if (diff <= 8)  return "7";
+  if (diff <= 31) return "30";
+  return "90";
+}
+
+function formatExpiry(dateStr: string | null | undefined): string {
+  if (!dateStr) return "Sense caducitat";
+  const d = new Date(dateStr);
+  return `Caduca ${d.toLocaleDateString("ca-ES", { day: "numeric", month: "short", year: "numeric" })}`;
+}
+
+function readLocalStorage(key: string, fallback: string): string {
+  if (typeof window === "undefined") return fallback;
+  return localStorage.getItem(key) ?? fallback;
+}
+
+export function DriveShareModal({
+  nodeId,
+  nodeName,
+  nodeType,
+  onClose,
+}: DriveShareModalProps) {
+  const router = useRouter();
+  const [loading, setLoading]           = useState(true);
+  const [esCompartit, setEsCompartit]   = useState(false);
+  const [shares, setShares]             = useState<ShareEntry[]>([]);
+  const [copiedToken, setCopiedToken]   = useState(false);
+  const [searchQuery, setSearchQuery]   = useState("");
   const [searchResults, setSearchResults] = useState<ShareUser[]>([]);
-  const [searching, setSearching] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const searchRef = useRef<HTMLInputElement>(null);
+  const [searching, setSearching]       = useState(false);
+  const [saving, setSaving]             = useState(false);
+
+  // Expiry state for new/existing public share
+  const [expiryId, setExpiryId]         = useState<ExpiryId>("never");
+  const [showExpiryPicker, setShowExpiryPicker] = useState(false);
+  const expiryPickerRef = useRef<HTMLDivElement>(null);
+
+  const searchRef   = useRef<HTMLInputElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Close on Escape
+  const isFolder = nodeType === "CARPETA";
+
+  // Close on Escape / click outside expiry picker
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (showExpiryPicker) { setShowExpiryPicker(false); return; }
+        onClose();
+      }
+    };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [onClose]);
+  }, [onClose, showExpiryPicker]);
 
-  // Load share state
   useEffect(() => {
+    if (!showExpiryPicker) return;
+    function onClick(e: MouseEvent) {
+      if (expiryPickerRef.current && !expiryPickerRef.current.contains(e.target as Node)) {
+        setShowExpiryPicker(false);
+      }
+    }
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, [showExpiryPicker]);
+
+  // Load share state + default expiry from localStorage
+  useEffect(() => {
+    const defaultExpiry = readLocalStorage("drive.share.expiryDays", "never") as ExpiryId;
+    setExpiryId(defaultExpiry);
+
     fetch(`/api/drive/nodes/${nodeId}/share`)
       .then((r) => r.json())
       .then((d) => {
         setEsCompartit(d.esCompartit ?? false);
-        setShares(d.shares ?? []);
+        const fetchedShares: ShareEntry[] = d.shares ?? [];
+        setShares(fetchedShares);
+        // If there's already a public share, sync its expiry
+        const pub = fetchedShares.find((s) => s.tipus === "PUBLIC");
+        if (pub) setExpiryId(dateToExpiryId(pub.expiresAt));
       })
       .catch(() => null)
       .finally(() => setLoading(false));
@@ -92,15 +170,37 @@ export function DriveShareModal({ nodeId, nodeName, onClose }: DriveShareModalPr
         await fetch(`/api/drive/nodes/${nodeId}/share?shareId=${publicShare.id}`, { method: "DELETE" });
         setShares((prev) => prev.filter((s) => s.id !== publicShare.id));
       } else {
+        const expiresAt = expiryIdToDate(expiryId);
         const res = await fetch(`/api/drive/nodes/${nodeId}/share`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tipus: "PUBLIC" }),
+          body: JSON.stringify({ tipus: "PUBLIC", expiresAt }),
         });
         if (res.ok) {
           const share = await res.json();
           setShares((prev) => [...prev, share]);
         }
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function updateExpiry(newId: ExpiryId) {
+    setExpiryId(newId);
+    setShowExpiryPicker(false);
+    if (!publicShare) return; // not yet created, will apply when created
+    setSaving(true);
+    try {
+      const expiresAt = expiryIdToDate(newId);
+      const res = await fetch(`/api/drive/nodes/${nodeId}/share`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tipus: "PUBLIC", expiresAt }),
+      });
+      if (res.ok) {
+        const updated = await res.json();
+        setShares((prev) => prev.map((s) => (s.id === publicShare.id ? { ...s, expiresAt: updated.expiresAt } : s)));
       }
     } finally {
       setSaving(false);
@@ -147,7 +247,6 @@ export function DriveShareModal({ nodeId, nodeName, onClose }: DriveShareModalPr
   }
 
   const userShares = shares.filter((s) => s.tipus === "USER");
-  // Filter out already-shared users from search results
   const filteredResults = searchResults.filter(
     (u) => !userShares.some((s) => s.user?.id === u.id)
   );
@@ -158,16 +257,29 @@ export function DriveShareModal({ nodeId, nodeName, onClose }: DriveShareModalPr
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
 
       {/* Modal */}
-      <div className="relative bg-surface border border-border rounded-card shadow-2xl w-full max-w-[420px] flex flex-col max-h-[90vh]">
+      <div className="relative bg-surface border border-border rounded-card shadow-2xl w-full max-w-[440px] flex flex-col max-h-[92vh]">
+
         {/* Header */}
         <div className="flex items-center justify-between px-20 py-14 border-b border-border shrink-0">
-          <div className="min-w-0">
-            <h2 className="text-[14px] font-semibold text-text-primary">Compartir</h2>
-            <p className="text-[11px] text-text-tertiary truncate mt-1">{nodeName}</p>
+          <div className="flex items-center gap-10 min-w-0">
+            {isFolder && <FolderOpen size={15} className="text-brand/60 shrink-0" />}
+            <div className="min-w-0">
+              <h2 className="text-[14px] font-semibold text-text-primary">Compartir</h2>
+              <p className="text-[11px] text-text-tertiary truncate mt-1">{nodeName}</p>
+            </div>
           </div>
-          <button onClick={onClose} className="text-text-tertiary hover:text-text-primary transition-colors ml-12 shrink-0">
-            <X size={16} />
-          </button>
+          <div className="flex items-center gap-4 shrink-0 ml-12">
+            <button
+              onClick={() => { onClose(); router.push("/arxius/configuracio"); }}
+              className="p-6 rounded-small text-text-tertiary hover:text-text-primary hover:bg-background transition-colors"
+              title="Configuració de compartició"
+            >
+              <Settings size={14} />
+            </button>
+            <button onClick={onClose} className="p-6 rounded-small text-text-tertiary hover:text-text-primary hover:bg-background transition-colors">
+              <X size={15} />
+            </button>
+          </div>
         </div>
 
         <div className="overflow-y-auto flex-1 px-20 py-16 space-y-20">
@@ -217,6 +329,7 @@ export function DriveShareModal({ nodeId, nodeName, onClose }: DriveShareModalPr
                     <p className="text-[13px] font-medium text-text-primary">Enllaç públic</p>
                     <p className="text-[11px] text-text-tertiary mt-1">
                       Qualsevol persona amb l&apos;enllaç pot accedir, sense necessitat de compte.
+                      {isFolder && <span className="block mt-1 text-purple-600/80">Inclou tot el contingut de la carpeta.</span>}
                     </p>
                   </div>
                   <button
@@ -234,18 +347,64 @@ export function DriveShareModal({ nodeId, nodeName, onClose }: DriveShareModalPr
                   </button>
                 </div>
 
+                {/* Link + expiry row */}
                 {publicShare?.token && (
-                  <div className="ml-[48px] flex items-center gap-8 px-10 py-8 bg-background border border-border rounded-small">
-                    <p className="flex-1 text-[11px] text-text-tertiary truncate font-mono">
-                      {`${window.location.origin}/share/${publicShare.token}`}
-                    </p>
-                    <button
-                      onClick={copyPublicLink}
-                      className="shrink-0 text-text-tertiary hover:text-brand transition-colors"
-                      title="Copiar enllaç"
-                    >
-                      {copiedToken ? <Check size={13} className="text-green-500" /> : <Copy size={13} />}
-                    </button>
+                  <div className="ml-[48px] space-y-6">
+                    {/* URL row */}
+                    <div className="flex items-center gap-8 px-10 py-8 bg-background border border-border rounded-small">
+                      <p className="flex-1 text-[11px] text-text-tertiary truncate font-mono">
+                        {`${window.location.origin}/share/${publicShare.token}`}
+                      </p>
+                      <button
+                        onClick={copyPublicLink}
+                        className="shrink-0 flex items-center gap-4 px-8 py-4 rounded-[4px] bg-brand text-white text-[11px] font-medium hover:bg-brand/90 transition-colors"
+                        title="Copiar enllaç"
+                      >
+                        {copiedToken ? (
+                          <><Check size={11} /> Copiat</>
+                        ) : (
+                          <><Copy size={11} /> Copiar</>
+                        )}
+                      </button>
+                    </div>
+
+                    {/* Expiry row */}
+                    <div ref={expiryPickerRef} className="relative">
+                      <button
+                        onClick={() => setShowExpiryPicker((p) => !p)}
+                        className="flex items-center gap-6 px-10 py-6 rounded-small border border-border bg-background hover:border-brand/40 transition-colors text-[11px] text-text-secondary"
+                      >
+                        <Clock size={11} className="text-text-tertiary" />
+                        {formatExpiry(publicShare.expiresAt)}
+                        <ChevronDown size={10} className={`text-text-tertiary transition-transform ${showExpiryPicker ? "rotate-180" : ""}`} />
+                      </button>
+
+                      {showExpiryPicker && (
+                        <div className="absolute top-full mt-4 left-0 bg-surface border border-border rounded-small shadow-card z-10 overflow-hidden min-w-[160px]">
+                          {EXPIRY_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.id}
+                              onClick={() => updateExpiry(opt.id)}
+                              className={`w-full flex items-center gap-8 px-12 py-8 text-[12px] hover:bg-background transition-colors text-left ${
+                                expiryId === opt.id ? "text-brand font-medium" : "text-text-secondary"
+                              }`}
+                            >
+                              {expiryId === opt.id && <Check size={11} className="text-brand shrink-0" />}
+                              {expiryId !== opt.id && <span className="w-[11px] shrink-0" />}
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {/* Expiry default hint (when no public share yet) */}
+                {!publicShare && expiryId !== "never" && (
+                  <div className="ml-[48px] flex items-center gap-6 text-[11px] text-text-tertiary">
+                    <Clock size={11} />
+                    <span>S&apos;aplicarà caducitat de <strong>{expiryId} dies</strong> (per defecte)</span>
                   </div>
                 )}
               </div>
@@ -335,12 +494,20 @@ export function DriveShareModal({ nodeId, nodeName, onClose }: DriveShareModalPr
         </div>
 
         {/* Footer */}
-        <div className="px-20 py-12 border-t border-border shrink-0">
+        <div className="px-20 py-12 border-t border-border shrink-0 flex items-center gap-8">
           <button
             onClick={onClose}
-            className="w-full py-8 text-[13px] font-medium text-text-secondary border border-border rounded-small hover:bg-background transition-colors"
+            className="flex-1 py-8 text-[13px] font-medium text-text-secondary border border-border rounded-small hover:bg-background transition-colors"
           >
             Tancar
+          </button>
+          <button
+            onClick={() => { onClose(); router.push("/arxius/configuracio"); }}
+            className="flex items-center gap-6 px-12 py-8 text-[12px] text-text-tertiary border border-border rounded-small hover:bg-background hover:text-text-secondary transition-colors"
+            title="Configuració de compartició"
+          >
+            <Settings size={13} />
+            Configuració
           </button>
         </div>
       </div>
