@@ -374,6 +374,14 @@ model DriveNode {
   mida        BigInt?
   rutaFisica  String?   @unique
   thumbPath   String?
+  // SEC-002: File encryption (AES-256-GCM)
+  // encryptedFileKey: encrypted key material (format: iv:authTag:encryptedKey, all hex)
+  // encryptionIV: IV used for file encryption (hex, 24 chars = 12 bytes)
+  // encryptionAuthTag: auth tag from GCM (hex, 32 chars = 16 bytes)
+  // Only populated when encryption is enabled; null for backwards compatibility
+  encryptedFileKey String?
+  encryptionIV     String?
+  encryptionAuthTag String?
 
   // Metadades
   tags        String[]

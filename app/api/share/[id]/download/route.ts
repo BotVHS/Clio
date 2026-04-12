@@ -7,6 +7,8 @@ import { resolvePhysicalPath } from "@/lib/drive-storage";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientIp, audit } from "@/lib/audit-logger";
 import { createReadStream } from "fs";
+import { decryptFile, decryptFileKey } from "@/lib/file-encryption";
+import { readFileSync } from "fs";
 
 export async function GET(
   req: NextRequest,
@@ -26,7 +28,17 @@ export async function GET(
     where: { token: id, tipus: "PUBLIC" },
     include: {
       node: {
-        select: { nom: true, mimetype: true, rutaFisica: true, eliminat: true, mida: true },
+        select: {
+          nom: true,
+          mimetype: true,
+          rutaFisica: true,
+          eliminat: true,
+          mida: true,
+          // SEC-002: Include encryption metadata for decryption
+          encryptedFileKey: true,
+          encryptionIV: true,
+          encryptionAuthTag: true,
+        },
       },
     },
   });
@@ -57,18 +69,40 @@ export async function GET(
   const mime = share.node.mimetype ?? "application/octet-stream";
   const filename = encodeURIComponent(share.node.nom);
 
-  // PERF-012: Streaming per evitar càrrega completa en memòria
+  // SEC-002: Decrypt if file is encrypted
   try {
     const abs = resolvePhysicalPath(share.node.rutaFisica);
-    const stream = createReadStream(abs);
+    let buffer: Buffer;
+
+    if (share.node.encryptedFileKey && share.node.encryptionIV && share.node.encryptionAuthTag) {
+      // File is encrypted: decrypt it
+      try {
+        const encryptedBuffer = readFileSync(abs);
+        const fileKey = decryptFileKey(share.node.encryptedFileKey, share.node.nom);
+        const iv = Buffer.from(share.node.encryptionIV, "hex");
+        const authTag = Buffer.from(share.node.encryptionAuthTag, "hex");
+
+        const decrypted = decryptFile(encryptedBuffer, fileKey, iv, authTag, share.node.nom);
+        buffer = decrypted.buffer;
+      } catch (decryptErr) {
+        console.error(`[download] Failed to decrypt file ${share.node.nom}:`, decryptErr);
+        return errorResponse("Error desxifrant fitxer", "INTERNAL_SERVER_ERROR", 500);
+      }
+    } else {
+      // File is not encrypted: read as-is
+      buffer = readFileSync(abs);
+    }
+
     const headers: Record<string, string> = {
       "Content-Type": mime,
       "Content-Disposition": `attachment; filename*=UTF-8''${filename}`,
       "X-Content-Type-Options": "nosniff",
+      "Content-Length": buffer.length.toString(),
     };
-    if (share.node.mida) headers["Content-Length"] = share.node.mida.toString();
-    return new Response(stream as unknown as ReadableStream, { headers });
-  } catch {
+
+    return new Response(buffer, { headers });
+  } catch (err) {
+    console.error(`[download] File access error:`, err);
     return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
   }
 }

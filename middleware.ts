@@ -111,10 +111,11 @@ function addSecurityHeaders(response: NextResponse): void {
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
 
   // CSP: Allow unsafe-inline for dev (React Refresh), restrict in production
+  // Allow cdn.jsdelivr.net for Swagger UI documentation
   const isDev = process.env.NODE_ENV !== "production";
   const cspHeader = isDev
-    ? "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data: https:;"
-    : "default-src 'self'; script-src 'self' blob:; style-src 'self' https:; img-src 'self' data: https:; font-src 'self' data: https:; object-src 'none'; base-uri 'self'; form-action 'self'";
+    ? "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: https:; font-src 'self' data: https:;"
+    : "default-src 'self'; script-src 'self' blob: https://cdn.jsdelivr.net; style-src 'self' https: https://cdn.jsdelivr.net; img-src 'self' data: https:; font-src 'self' data: https:; object-src 'none'; base-uri 'self'; form-action 'self'";
 
   response.headers.set("Content-Security-Policy", cspHeader);
 }

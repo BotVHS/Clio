@@ -8,6 +8,7 @@ import { generatePhysicalPath, writeFile, writeFileStream, deleteFile } from "@/
 import { reserveAndIncrementQuota } from "@/lib/drive-quota";
 import { processNodeAsync } from "@/lib/drive-ia";
 import { indexDriveNode } from "@/lib/drive-search";
+import { encryptFile, encryptFileKey, validateEncryptionSetup } from "@/lib/file-encryption";
 
 export async function POST(req: NextRequest) {
   const session = await auth();
@@ -99,13 +100,36 @@ export async function POST(req: NextRequest) {
       parentFolderPath
     );
 
-    // Escriure fitxer físic (streaming per fitxers >50 MB per evitar OOM)
+    // SEC-002: Escriure fitxer físic (amb encriptació per fitxers menors)
+    // Streaming per fitxers >50 MB per evitar OOM (encriptació future)
     const STREAM_THRESHOLD = 50 * 1024 * 1024; // 50 MB
+    let encryptedFileKeyString: string | null = null;
+    let encryptionIVHex: string | null = null;
+    let encryptionAuthTagHex: string | null = null;
+
     if (file.size > STREAM_THRESHOLD) {
+      // Large files: streaming without encryption (for now)
       await writeFileStream(relativePath, file.stream());
     } else {
+      // Small files: encrypt before storing
       const buffer = Buffer.from(await file.arrayBuffer());
-      await writeFile(relativePath, buffer);
+
+      // SEC-002: Encrypt file with AES-256-GCM
+      const encrypted = encryptFile(buffer, file.name);
+
+      // Write encrypted file to disk
+      await writeFile(relativePath, encrypted.encryptedBuffer);
+
+      // Encrypt the file key with master key (for DB storage)
+      try {
+        encryptedFileKeyString = encryptFileKey(encrypted.fileKey, file.name);
+        // Store IV and authTag as hex for later decryption
+        encryptionIVHex = encrypted.iv.toString("hex");
+        encryptionAuthTagHex = encrypted.authTag.toString("hex");
+      } catch (keyEncErr) {
+        // If key encryption fails, log but continue (graceful degradation)
+        console.warn(`[upload] Failed to encrypt file key for ${file.name}:`, keyEncErr);
+      }
     }
 
     // FIX A2 — Fitxer orfe: si la creació a la BD falla, esborra el fitxer físic
@@ -122,6 +146,10 @@ export async function POST(req: NextRequest) {
           mida: bytes,
           rutaFisica: relativePath,
           processatIA: "NO_PROCESSAT",
+          // SEC-002: Store encryption metadata for decryption on retrieval
+          encryptedFileKey: encryptedFileKeyString,
+          encryptionIV: encryptionIVHex,
+          encryptionAuthTag: encryptionAuthTagHex,
         },
       });
     } catch (dbErr) {
