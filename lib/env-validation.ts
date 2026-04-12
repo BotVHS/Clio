@@ -40,8 +40,9 @@ export function validateEnv(): void {
       "Missing DRIVE_ROOT_PATH — must be an absolute path to the drive storage directory"
     );
   } else {
-    const path = require("path") as typeof import("path");
-    if (!path.isAbsolute(driveRoot)) {
+    // isAbsolute: starts with / (Unix) or a drive letter + \ or / (Windows)
+    const isAbsolute = driveRoot.startsWith("/") || /^[A-Za-z]:[/\\]/.test(driveRoot);
+    if (!isAbsolute) {
       errors.push(
         `DRIVE_ROOT_PATH must be an absolute path, got: "${driveRoot}"`
       );
