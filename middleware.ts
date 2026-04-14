@@ -100,6 +100,8 @@ export default auth(function middleware(req) {
 });
 
 // SEC-015: Add security headers to all responses
+// NOTE: Content-Security-Policy is defined in next.config.mjs headers() to avoid
+// overriding the correct CSP (which needs 'unsafe-inline' for Next.js hydration scripts).
 function addSecurityHeaders(response: NextResponse): void {
   response.headers.set(
     "Strict-Transport-Security",
@@ -109,15 +111,6 @@ function addSecurityHeaders(response: NextResponse): void {
   response.headers.set("X-Frame-Options", "DENY");
   response.headers.set("X-XSS-Protection", "1; mode=block");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-
-  // CSP: Allow unsafe-inline for dev (React Refresh), restrict in production
-  // Allow cdn.jsdelivr.net for Swagger UI documentation
-  const isDev = process.env.NODE_ENV !== "production";
-  const cspHeader = isDev
-    ? "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: https:; font-src 'self' data: https:;"
-    : "default-src 'self'; script-src 'self' blob: https://cdn.jsdelivr.net; style-src 'self' https: https://cdn.jsdelivr.net; img-src 'self' data: https:; font-src 'self' data: https:; object-src 'none'; base-uri 'self'; form-action 'self'";
-
-  response.headers.set("Content-Security-Policy", cspHeader);
 }
 
 export const config = {
