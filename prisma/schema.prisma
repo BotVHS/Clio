@@ -22,6 +22,8 @@ model User {
   driveComentaris DriveComentari[]
   driveQuota    DriveQuota?
   driveShares   DriveShare[]
+  termesMonitoratge TermeMonitoratge[]
+  alertesNoticia    AlertaNoticia[]
 }
 
 // ─── Audit Logging (ISO/IEC 27001:2022 A.8.15 / 27002:2022 §8.15) ───────────
@@ -474,4 +476,100 @@ model DriveShare {
   @@unique([nodeId, userId])
   @@index([nodeId])
   @@index([token])
+}
+
+// ─── Premsa / Monitor de Notícies ─────────────────────────────────────────────
+
+enum PeriodicStatus {
+  OK
+  ERROR
+  PENDENT
+}
+
+model Periodic {
+  id          String         @id @default(cuid())
+  nom         String
+  zona        String
+  /// URL principal de la publicació
+  url         String
+  /// URL del feed RSS/Atom (null = no configurat)
+  rssUrl      String?
+  idioma      String         @default("ca")
+  /// "general" | "esportiu" | "economic" | "comarcal" | "estatal"
+  categoria   String         @default("general")
+  /// Visible als usuaris (admin pot ocultar)
+  actiu       Boolean        @default(true)
+  status      PeriodicStatus @default(PENDENT)
+  lastCheckAt DateTime?
+  lastOkAt    DateTime?
+  /// Missatge de l'últim error de scraping
+  errorMsg    String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  noticies    Noticia[]
+
+  @@index([actiu])
+  @@index([status])
+}
+
+model Noticia {
+  id             String       @id @default(cuid())
+  periodicId     String
+  periodic       Periodic     @relation(fields: [periodicId], references: [id], onDelete: Cascade)
+  titol          String
+  resum          String?
+  /// Contingut complet de la notícia (fins 20k chars)
+  contingut      String?
+  url            String       @unique
+  autor          String?
+  publicatAt     DateTime
+  imatgeUrl      String?
+  // ─── Anàlisi IA ─────────────────────────────────────────────────────────
+  resumIA        String?
+  temes          String[]
+  embedding      Json?
+  embeddingModel String?
+  processatIA    AnalisiEstat @default(PENDENT)
+  processatIAAt  DateTime?
+  analisiError   String?
+
+  alertes        AlertaNoticia[]
+  createdAt      DateTime     @default(now())
+
+  @@index([periodicId])
+  @@index([publicatAt(sort: Desc)])
+  @@index([processatIA])
+  @@index([createdAt(sort: Desc)])
+}
+
+model TermeMonitoratge {
+  id        String          @id @default(cuid())
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  terme     String
+  actiu     Boolean         @default(true)
+  createdAt DateTime        @default(now())
+
+  alertes   AlertaNoticia[]
+
+  @@index([userId])
+  @@index([actiu])
+}
+
+model AlertaNoticia {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  noticiaId String
+  noticia   Noticia          @relation(fields: [noticiaId], references: [id], onDelete: Cascade)
+  termeId   String
+  terme     TermeMonitoratge @relation(fields: [termeId], references: [id], onDelete: Cascade)
+  llegida   Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@unique([userId, noticiaId, termeId])
+  @@index([userId])
+  @@index([llegida])
+  @@index([createdAt(sort: Desc)])
 }

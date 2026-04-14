@@ -1,0 +1,1 @@
+-- Migration file restored (already applied to database)

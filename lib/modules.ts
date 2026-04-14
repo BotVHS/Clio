@@ -41,6 +41,12 @@ export const CONTROLLABLE_MODULES: ModuleDefinition[] = [
     href: "/arxius",
     description: "Gestió documental: carpetes, fitxers, edició i cerca",
   },
+  {
+    key: "premsa",
+    label: "Premsa",
+    href: "/premsa",
+    description: "Monitor de notícies de Catalunya amb alertes per terme",
+  },
 ];
 
 export const MODULE_KEYS = CONTROLLABLE_MODULES.map((m) => m.key);

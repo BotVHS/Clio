@@ -4,7 +4,7 @@ import { compare } from "bcryptjs";
 import { prisma } from "./prisma";
 import { checkRateLimit } from "./rate-limit";
 import { audit } from "./audit-logger";
-import { revokeToken, startTokenRevocationCleanup } from "./token-revocation";
+import { revokeToken, startTokenRevocationCleanup, isTokenRevoked } from "./token-revocation";
 import type { Role } from "@prisma/client";
 import { authConfig } from "./auth.config";
 
@@ -66,6 +66,18 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   ...authConfig,
   callbacks: {
     ...authConfig.callbacks,
+    // SEC-HOTFIX-002: Check token revocation (Node.js only — Prisma not available in Edge)
+    async jwt({ token, user }) {
+      if (await isTokenRevoked(token.sub)) {
+        return null;
+      }
+      if (user) {
+        token.id = user.id as string;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        token.role = (user as any).role;
+      }
+      return token;
+    },
     // SEC-001: Revoke token on logout
     async signOut({ token }) {
       if (token?.sub && typeof token.exp === 'number') {

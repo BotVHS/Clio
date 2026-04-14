@@ -4,7 +4,6 @@
  */
 import type { NextAuthConfig } from "next-auth";
 import type { Role } from "@prisma/client";
-import { isTokenRevoked } from "./token-revocation";
 
 declare module "next-auth" {
   interface Session {
@@ -18,13 +17,9 @@ export const authConfig: NextAuthConfig = {
   pages: { signIn: "/login" },
   callbacks: {
     async jwt({ token, user }) {
-      // SEC-HOTFIX-002: Check if token has been revoked (logout or suspicious activity)
-      // Now checks both in-memory cache and database for persistence
-      if (await isTokenRevoked(token.sub)) {
-        // Token has been explicitly revoked, invalidate it
-        return null;
-      }
-
+      // NOTE: Token revocation check (isTokenRevoked) is intentionally NOT here —
+      // this config runs in Edge Runtime (middleware) where Prisma is unavailable.
+      // The revocation check runs in auth.ts (Node.js only).
       if (user) {
         token.id = user.id as string;
         // eslint-disable-next-line @typescript-eslint/no-explicit-any

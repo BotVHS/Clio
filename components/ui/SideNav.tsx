@@ -3,17 +3,15 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Home, Calendar, Search, LogOut, ShieldCheck, Sparkles, ScrollText, Share2, HardDrive } from "lucide-react";
+import { Home, LogOut, ShieldCheck, ScrollText, Share2, HardDrive, FileText } from "lucide-react";
 
 const LOGS_OWNER_EMAIL = "xlbert@proton.me";
 
 const navItems = [
-  { href: "/",               icon: Home,      label: "Inici",          module: null },
-  { href: "/agenda",         icon: Calendar,  label: "Agenda",         module: "agenda" },
-  { href: "/cerca",          icon: Search,    label: "Cerca",          module: "cerca" },
-  { href: "/cerca-ia",       icon: Sparkles,  label: "Cerca IA",       module: "cerca-ia" },
-  { href: "/xarxes-socials", icon: Share2,    label: "Xarxes Socials", module: "xarxes-socials" },
-  { href: "/arxius",         icon: HardDrive, label: "Arxius",         module: "drive" },
+  { href: "/",               icon: Home,      label: "Inici",          module: null              },
+  { href: "/intervencions",  icon: FileText,  label: "Intervencions",  module: null              },
+  { href: "/arxius",         icon: HardDrive, label: "Arxius",         module: "drive"           },
+  { href: "/xarxes-socials", icon: Share2,    label: "Xarxes Socials", module: "xarxes-socials"  },
 ];
 
 interface SideNavProps {
@@ -84,7 +82,7 @@ export function SideNav({ userName, userRole, userEmail, visibleModules }: SideN
       {/* Logout */}
       <div className="px-10 py-16 border-t border-white/10">
         <button
-          onClick={() => signOut({ callbackUrl: `${window.location.origin}/login` })}
+          onClick={() => signOut({ callbackUrl: "/login" })}
           className="flex items-center gap-10 px-12 py-[10px] w-full rounded-card text-[13px] font-medium text-white/45 hover:text-white hover:bg-white/10 active:bg-white/15 transition-all duration-150"
         >
           <LogOut size={15} strokeWidth={1.8} />

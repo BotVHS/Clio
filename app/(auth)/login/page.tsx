@@ -76,10 +76,10 @@ export default function LoginPage() {
         {/* Center copy */}
         <div className="space-y-16">
           <h2 className="text-[28px] font-bold text-white leading-tight">
-            Gestió d&apos;intervencions<br />parlamentàries
+            La plataforma de gestió interna d&apos;Aliança Catalana
           </h2>
           <p className="text-[15px] text-white/60 leading-relaxed max-w-[280px]">
-            Registra, cerca i analitza totes les intervencions del grup parlamentari en un sol lloc.
+            Intervencions parlamentàries, arxius, premsa, xarxes socials i molt més. Tot centralitzat en un sol lloc.
           </p>
         </div>
 

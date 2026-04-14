@@ -2,16 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Search, ShieldCheck, Sparkles, ScrollText, Share2, HardDrive } from "lucide-react";
+import { Home, ShieldCheck, ScrollText, Share2, HardDrive, FileText } from "lucide-react";
 
 const LOGS_OWNER_EMAIL = "xlbert@proton.me";
 
 const navItems = [
-  { href: "/",               icon: Home,      label: "Inici",  module: null },
-  { href: "/cerca",          icon: Search,    label: "Cerca",  module: "cerca" },
-  { href: "/cerca-ia",       icon: Sparkles,  label: "IA",     module: "cerca-ia" },
+  { href: "/",               icon: Home,      label: "Inici",  module: null             },
+  { href: "/intervencions",  icon: FileText,  label: "Interv.", module: null            },
+  { href: "/arxius",         icon: HardDrive, label: "Arxius", module: "drive"          },
   { href: "/xarxes-socials", icon: Share2,    label: "RRSS",   module: "xarxes-socials" },
-  { href: "/arxius",         icon: HardDrive, label: "Arxius", module: "drive" },
 ];
 
 interface BottomNavProps {
