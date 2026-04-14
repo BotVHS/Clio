@@ -54,10 +54,10 @@ export async function register() {
   // Auto-eliminar paperera >30 dies (cada dia a les 03:00)
   cron.schedule("0 3 * * *", async () => {
     try {
-      const { prisma } = await import(/* webpackIgnore: true */ "@/lib/prisma");
-      const { deleteFile } = await import(/* webpackIgnore: true */ "@/lib/drive-storage");
-      const { decrementUsed } = await import(/* webpackIgnore: true */ "@/lib/drive-quota");
-      const { unindexDriveNode } = await import(/* webpackIgnore: true */ "@/lib/drive-search");
+      const { prisma } = await import(/* webpackIgnore: true */ "./lib/prisma");
+      const { deleteFile } = await import(/* webpackIgnore: true */ "./lib/drive-storage");
+      const { decrementUsed } = await import(/* webpackIgnore: true */ "./lib/drive-quota");
+      const { unindexDriveNode } = await import(/* webpackIgnore: true */ "./lib/drive-search");
 
       const cutoff = new Date();
       cutoff.setDate(cutoff.getDate() - 30);
@@ -99,8 +99,8 @@ export async function register() {
   // ─── Premsa: scraping cada 5 minuts ──────────────────────────────────────
   cron.schedule("*/5 * * * *", async () => {
     try {
-      const { runPremsaScraping } = await import(/* webpackIgnore: true */ "@/lib/premsa-scraper");
-      const { processPendingNoticies } = await import(/* webpackIgnore: true */ "@/lib/premsa-analisi");
+      const { runPremsaScraping } = await import(/* webpackIgnore: true */ "./lib/premsa-scraper");
+      const { processPendingNoticies } = await import(/* webpackIgnore: true */ "./lib/premsa-analisi");
 
       const results = await runPremsaScraping();
       const totalInserted = results.reduce((a, r) => a + r.inserted, 0);
