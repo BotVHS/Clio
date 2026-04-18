@@ -1,0 +1,370 @@
+/* ═══════════════════════════════════════════════════════
+   JOVENT MODULE — RESPONSIVE LAYOUT SYSTEM
+   Complement dels inline-styles dels components client.
+   La sobreescriptura de CSS variables --brand etc. es fa
+   al layout.tsx mitjançant style prop.
+   ═══════════════════════════════════════════════════════ */
+
+/* ── KPI / Stats grid: 4 col → 2 col → 1 col ─────────── */
+.jv-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+@media (max-width: 900px) {
+  .jv-kpi-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 480px) {
+  .jv-kpi-grid { grid-template-columns: 1fr; }
+}
+
+/* ── Dues columnes (contingut + sidebar): desktop → stack ─ */
+.jv-two-col {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr;
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .jv-two-col { grid-template-columns: 1fr; }
+}
+
+/* ── Dues columnes iguals ─────────────────────────────── */
+.jv-two-col-eq {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+@media (max-width: 700px) {
+  .jv-two-col-eq { grid-template-columns: 1fr; }
+}
+
+/* ── Tres columnes (passos importació) ───────────────────  */
+.jv-three-col {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+@media (max-width: 700px) {
+  .jv-three-col { grid-template-columns: 1fr; }
+}
+
+/* ── Sis columnes (stats importació) ─────────────────── */
+.jv-six-col {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+}
+@media (max-width: 900px) {
+  .jv-six-col { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 480px) {
+  .jv-six-col { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* ── Quatre columnes dels informes ───────────────────── */
+.jv-four-col {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+@media (max-width: 900px) {
+  .jv-four-col { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 480px) {
+  .jv-four-col { grid-template-columns: 1fr; }
+}
+
+/* ── Templates informes: auto-fit ─────────────────────── */
+.jv-tmpl-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+/* ── Pestanyes: scroll horitzontal en mobile ────────────── */
+.jv-tabs-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.jv-tabs-scroll::-webkit-scrollbar { display: none; }
+
+/* ── Taules: scroll horitzontal, min-width per columnes ─── */
+.jv-table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ── MilitantsList ────────────────────────────────────── */
+.jv-militant-row {
+  display: grid;
+  grid-template-columns: 2fr 1.4fr 1fr 1fr 1fr 90px;
+  gap: 10px;
+  align-items: center;
+  padding: 12px 16px;
+}
+@media (max-width: 900px) {
+  .jv-militant-row {
+    grid-template-columns: 1fr auto;
+  }
+  .jv-col-hide-md { display: none !important; }
+}
+
+/* ── MilitantFitxa: layout principal amb sidebar ─────── */
+.jv-fitxa-layout {
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  gap: 20px;
+  align-items: start;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+/* Sidebar: sticky en desktop */
+.jv-fitxa-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  position: sticky;
+  top: 72px;
+  align-self: flex-start;
+}
+@media (max-width: 1024px) {
+  .jv-fitxa-layout {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  /* Sidebar va al final (natural order) sense sticky */
+  .jv-fitxa-sidebar {
+    position: static;
+    order: 2;
+  }
+}
+
+/* ── MilitantFitxa: capçalera del perfil ─────────────── */
+.jv-fitxa-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+/* En mobile l'avatar i el contingut comparteixen fila,
+   el botó d'editar va a la cantonada superior dreta */
+@media (max-width: 600px) {
+  .jv-fitxa-header {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .jv-fitxa-header-actions {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+  }
+  .jv-fitxa-header-card {
+    position: relative;
+  }
+}
+
+/* ── MilitantFitxa: pestanyes ────────────────────────── */
+.jv-fitxa-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--border, #E8EDF3);
+  padding-left: 4px;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.jv-fitxa-tabs::-webkit-scrollbar { display: none; }
+
+/* ── MilitantFitxa: notes toolbar (checkbox + botó) ─── */
+.jv-fitxa-note-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+/* ── MilitantFitxa: sidebar accions ──────────────────────
+   Desktop: llista vertical
+   Mobile (<1024): graella 2 columnes per estalviar espai  */
+.jv-fitxa-actions-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+/* Separador (línia entre activitat i altres accions) */
+.jv-fitxa-actions-sep {
+  border-top: 1px solid var(--border, #E8EDF3);
+  margin-top: 4px;
+  padding-top: 4px;
+}
+@media (max-width: 1024px) {
+  .jv-fitxa-actions-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  /* El separador ocupa tota l'amplada de la graella */
+  .jv-fitxa-actions-sep {
+    grid-column: 1 / -1;
+    margin-top: 2px;
+    padding-top: 0;
+  }
+}
+
+/* ── Permisos table ──────────────────────────────────── */
+.jv-permisos-row {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr 1.5fr 1fr 90px;
+  gap: 10px;
+  align-items: center;
+}
+@media (max-width: 900px) {
+  .jv-permisos-row {
+    grid-template-columns: 1fr auto;
+  }
+  .jv-permisos-hide { display: none !important; }
+}
+
+/* ── Capçalera de pàgina: títol + accions ─────────────── */
+.jv-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* ── Barra de filtres (MilitantsList) ─────────────────── */
+.jv-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ── Modal overlay ────────────────────────────────────── */
+.jv-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(13, 27, 42, 0.45);
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.jv-modal {
+  background: #fff;
+  border-radius: 14px;
+  padding: 24px;
+  width: 100%;
+  max-width: 480px;
+  box-shadow: 0 20px 60px rgba(13, 27, 42, 0.2);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.jv-modal-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: #0D1B2A;
+  letter-spacing: -0.3px;
+  margin: 0;
+}
+.jv-modal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.jv-modal-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: #9AAABB;
+}
+.jv-modal-select,
+.jv-modal-input {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid #E8EDF3;
+  border-radius: 8px;
+  font-size: 13px;
+  font-family: inherit;
+  background: #F5F7FA;
+  color: #0D1B2A;
+  outline: none;
+  box-sizing: border-box;
+}
+.jv-modal-select:focus,
+.jv-modal-input:focus {
+  border-color: #0F4C81;
+  background: #fff;
+}
+.jv-modal-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  padding-top: 4px;
+}
+.jv-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: 8px;
+  background: #0F4C81;
+  color: #fff;
+  border: none;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+.jv-btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+.jv-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: 8px;
+  background: none;
+  color: #6B7A8D;
+  border: 1px solid #E8EDF3;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  font-family: inherit;
+}
+.jv-btn-ghost:hover { border-color: #9AAABB; color: #0D1B2A; }
+.jv-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: none;
+  color: #9AAABB;
+  border: 1px solid #E8EDF3;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+}
+.jv-btn-danger:hover { color: #EF4444; border-color: #FECACA; }
+
+/* ── Admin: Jovent role badge ─────────────────────────── */
+.jv-admin-rol-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #e8f0f9;
+  color: #0F4C81;
+}

@@ -113,7 +113,10 @@ export function useCreateComissio() {
 }
 
 // Users (admin)
-export type UserRecord = { id: string; name: string; email: string; role: string; active: boolean; createdAt: string };
+export type UserRecord = {
+  id: string; name: string; email: string; role: string; active: boolean; createdAt: string;
+  joventResponsable?: { rol: string; territori: string | null } | null;
+};
 
 export function useUsers() {
   return useQuery({

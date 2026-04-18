@@ -1,4 +1,4 @@
-import { PrismaClient, Role } from "@prisma/client";
+import { PrismaClient, Role, MilitantEstat, NivellActivitat, PotencialPolitic, RolJovent, TerritoriJovent } from "@prisma/client";
 import { hash } from "bcryptjs";
 import { MeiliSearch } from "meilisearch";
 
@@ -116,6 +116,81 @@ async function main() {
       "No s'ha pogut connectar a Meilisearch (és en marxa?):",
       error instanceof Error ? error.message : error
     );
+  }
+
+  // ── Jovent: responsable (assessor general = admin user) ───────────────────
+  const adminUser = await prisma.user.findUnique({ where: { email: "admin@clio.cat" } });
+  if (adminUser) {
+    await prisma.joventResponsable.upsert({
+      where: { userId: adminUser.id },
+      update: {},
+      create: { userId: adminUser.id, rol: RolJovent.ASSESSOR_GENERAL, actiu: true },
+    });
+  }
+
+  // ── Jovent: militants (deterministic mock) ─────────────────────────────────
+  // Simple LCG PRNG seeded at 42 for determinism
+  let rng = 42;
+  const next = () => { rng = (rng * 1664525 + 1013904223) & 0xffffffff; return (rng >>> 0) / 0x100000000; };
+  const pick = <T,>(arr: T[]): T => arr[Math.floor(next() * arr.length)];
+
+  const NOMS = ["Pau", "Laia", "Marc", "Júlia", "Nil", "Clàudia", "Arnau", "Marta", "Ferran", "Aina",
+                "Oriol", "Neus", "Biel", "Ariadna", "Jan", "Mireia", "Guillem", "Núria", "Aleix", "Carla"];
+  const COGNOMS = ["Garcia", "Martínez", "López", "Sànchez", "Puig", "Mas", "Vila", "Font", "Soler", "Roca",
+                   "Ferrer", "Bosch", "Vidal", "Serra", "Domènech", "Esteve", "Prat", "Sala", "Palau", "Coma"];
+
+  const DATA: Array<{ territori: TerritoriJovent; comarca: string; municipi: string }> = [
+    { territori: TerritoriJovent.BCN,       comarca: "Barcelonès",    municipi: "Barcelona"    },
+    { territori: TerritoriJovent.BCN,       comarca: "Barcelonès",    municipi: "Badalona"     },
+    { territori: TerritoriJovent.BCN,       comarca: "Maresme",       municipi: "Mataró"       },
+    { territori: TerritoriJovent.BCN,       comarca: "Vallès Occ.",   municipi: "Sabadell"     },
+    { territori: TerritoriJovent.BCN,       comarca: "Baix Llobregat",municipi: "Cornellà"     },
+    { territori: TerritoriJovent.CENTRAL,   comarca: "Bages",         municipi: "Manresa"      },
+    { territori: TerritoriJovent.CENTRAL,   comarca: "Osona",         municipi: "Vic"          },
+    { territori: TerritoriJovent.GIRONA,    comarca: "Gironès",       municipi: "Girona"       },
+    { territori: TerritoriJovent.GIRONA,    comarca: "Selva",         municipi: "Blanes"       },
+    { territori: TerritoriJovent.TARRAGONA, comarca: "Tarragonès",    municipi: "Tarragona"    },
+    { territori: TerritoriJovent.TARRAGONA, comarca: "Baix Camp",     municipi: "Reus"         },
+    { territori: TerritoriJovent.EBRE,      comarca: "Baix Ebre",     municipi: "Tortosa"      },
+    { territori: TerritoriJovent.PONENT,    comarca: "Segrià",        municipi: "Lleida"       },
+    { territori: TerritoriJovent.PONENT,    comarca: "Noguera",       municipi: "Balaguer"     },
+    { territori: TerritoriJovent.PIRINEU,   comarca: "Alt Urgell",    municipi: "la Seu d'Urgell" },
+  ];
+
+  const ESTATS: MilitantEstat[]       = [MilitantEstat.ACTIU, MilitantEstat.ACTIU, MilitantEstat.ACTIU, MilitantEstat.BAIXA, MilitantEstat.SUSPES];
+  const ACTIVITATS: NivellActivitat[] = [NivellActivitat.MOLT_ACTIU, NivellActivitat.ACTIU, NivellActivitat.ACTIU, NivellActivitat.POC_ACTIU, NivellActivitat.INACTIU];
+  const POTENCIALS: PotencialPolitic[] = [PotencialPolitic.ALT, PotencialPolitic.MIG, PotencialPolitic.MIG, PotencialPolitic.BAIX, PotencialPolitic.NO_VALORAT];
+
+  const existingCount = await prisma.militantJove.count();
+  if (existingCount === 0) {
+    for (let i = 0; i < 120; i++) {
+      const loc = pick(DATA);
+      const nom = `${pick(NOMS)} ${pick(COGNOMS)} ${pick(COGNOMS)}`;
+      const anyNaix = 1998 + Math.floor(next() * 14); // 18–31 anys
+      const mesNaix = Math.floor(next() * 12);
+      const diaNaix = 1 + Math.floor(next() * 28);
+      const anyAlta = 2021 + Math.floor(next() * 5);
+      const mesAlta = Math.floor(next() * 12);
+      const diaAlta = 1 + Math.floor(next() * 28);
+      await prisma.militantJove.create({
+        data: {
+          nom,
+          dataNaix:  new Date(anyNaix, mesNaix, diaNaix),
+          municipi:  loc.municipi,
+          comarca:   loc.comarca,
+          territori: loc.territori,
+          dataAlta:  new Date(anyAlta, mesAlta, diaAlta),
+          estat:     pick(ESTATS),
+          activitat: pick(ACTIVITATS),
+          potencial: pick(POTENCIALS),
+          etiquetes: [],
+          creatPer:  "seed",
+        },
+      });
+    }
+    console.log("  - 120 militants joves (mock)");
+  } else {
+    console.log(`  - Militants joves ja existeixen (${existingCount}), seed omès`);
   }
 
   console.log("Seed completat!");

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getUserVisibleModules } from "@/lib/module-permissions";
+import { prisma } from "@/lib/prisma";
 import { BottomNav } from "@/components/ui/BottomNav";
 import { SideNav } from "@/components/ui/SideNav";
 import { TopBar } from "@/components/ui/TopBar";
@@ -22,8 +23,12 @@ export default async function AppLayout({
     redirect("/login");
   }
 
-  const visibleModules = await getUserVisibleModules(session.user.id, session.user.role);
+  const [visibleModules, joventResponsable] = await Promise.all([
+    getUserVisibleModules(session.user.id, session.user.role),
+    prisma.joventResponsable.findUnique({ where: { userId: session.user.id }, select: { id: true } }),
+  ]);
   const visibleModulesList = Array.from(visibleModules);
+  const hasJovent = !!joventResponsable || session.user.role === "ADMIN";
 
   return (
     <ToastProvider>
@@ -34,6 +39,7 @@ export default async function AppLayout({
             userRole={session.user.role}
             userEmail={session.user.email}
             visibleModules={visibleModulesList}
+            hasJovent={hasJovent}
           />
           <TopBar userName={session.user.name} />
           <DesktopHeader userName={session.user.name} userRole={session.user.role} />
@@ -44,6 +50,7 @@ export default async function AppLayout({
             userRole={session.user.role}
             userEmail={session.user.email}
             visibleModules={visibleModulesList}
+            hasJovent={hasJovent}
           />
           <InterventionPreviewPanel />
           <AlertRenderer />

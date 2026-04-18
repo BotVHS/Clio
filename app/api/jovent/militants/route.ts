@@ -1,0 +1,123 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { auth } from "@/lib/auth";
+import { errorResponse } from "@/lib/api-utils";
+import { logger } from "@/lib/logger";
+
+// GET /api/jovent/militants — list with filters, scoped by role
+export async function GET(req: NextRequest) {
+  const session = await auth();
+  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+
+  try {
+    const responsable = await prisma.joventResponsable.findUnique({
+      where: { userId: session.user.id },
+    });
+
+    // Only ADMIN or registered jovent responsables can access
+    if (!responsable && session.user.role !== "ADMIN") {
+      return errorResponse("No autoritzat", "FORBIDDEN", 403);
+    }
+
+    const { searchParams } = new URL(req.url);
+    const search       = searchParams.get("search") ?? "";
+    const activitat    = searchParams.get("activitat") ?? "";
+    const estat        = searchParams.get("estat") ?? "";
+    const potencial    = searchParams.get("potencial") ?? "";
+    const comarca      = searchParams.get("comarca") ?? "";
+    const sortBy       = searchParams.get("sortBy") ?? "dataAlta";
+    const page         = Math.max(1, parseInt(searchParams.get("page") ?? "1", 10));
+    const limit        = Math.min(100, parseInt(searchParams.get("limit") ?? "50", 10));
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const where: any = {};
+
+    // Territorial scoping
+    if (responsable?.rol === "CAP_TERRITORIAL" && responsable.territori) {
+      where.territori = responsable.territori;
+    }
+
+    if (search) {
+      where.OR = [
+        { nom:      { contains: search, mode: "insensitive" } },
+        { municipi: { contains: search, mode: "insensitive" } },
+        { comarca:  { contains: search, mode: "insensitive" } },
+      ];
+    }
+    if (activitat) where.activitat = activitat;
+    if (estat)     where.estat     = estat;
+    if (potencial) where.potencial = potencial;
+    if (comarca)   where.comarca   = comarca;
+
+    const orderBy =
+      sortBy === "nom"     ? { nom: "asc" as const } :
+      sortBy === "edat"    ? { dataNaix: "asc" as const } :
+                             { dataAlta: "desc" as const };
+
+    const [items, total] = await Promise.all([
+      prisma.militantJove.findMany({
+        where,
+        orderBy,
+        skip:  (page - 1) * limit,
+        take:  limit,
+        include: { _count: { select: { notes: true } } },
+      }),
+      prisma.militantJove.count({ where }),
+    ]);
+
+    return NextResponse.json({ items, total, page, limit });
+  } catch (error) {
+    logger.error({ error }, "Error fetching militants joves");
+    return errorResponse("Error obtenint militants", "FETCH_ERROR", 500);
+  }
+}
+
+// POST /api/jovent/militants — create single militant
+export async function POST(req: NextRequest) {
+  const session = await auth();
+  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+
+  try {
+    const responsable = await prisma.joventResponsable.findUnique({
+      where: { userId: session.user.id },
+    });
+    if (!responsable && session.user.role !== "ADMIN") {
+      return errorResponse("No autoritzat", "FORBIDDEN", 403);
+    }
+
+    const body = await req.json();
+    const { nom, dataNaix, municipi, comarca, territori, dataAlta, estat, activitat, potencial, etiquetes } = body;
+
+    if (!nom || !dataNaix || !municipi || !comarca || !territori) {
+      return errorResponse("Falten camps obligatoris", "VALIDATION_ERROR", 400);
+    }
+
+    const militant = await prisma.militantJove.create({
+      data: {
+        nom, dataNaix: new Date(dataNaix),
+        municipi, comarca, territori,
+        dataAlta: dataAlta ? new Date(dataAlta) : new Date(),
+        estat:    estat    ?? "ACTIU",
+        activitat: activitat ?? "ACTIU",
+        potencial: potencial ?? "NO_VALORAT",
+        etiquetes: etiquetes ?? [],
+        creatPer: session.user.id,
+      },
+    });
+
+    // Historial entry
+    await prisma.joventHistorial.create({
+      data: {
+        militantId: militant.id,
+        accio:      "Alta al partit",
+        autorNom:   session.user.name ?? "Sistema",
+        autorId:    session.user.id,
+      },
+    });
+
+    return NextResponse.json(militant, { status: 201 });
+  } catch (error) {
+    logger.error({ error }, "Error creating militant jove");
+    return errorResponse("Error creant militant", "CREATE_ERROR", 500);
+  }
+}

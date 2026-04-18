@@ -47,6 +47,12 @@ export const CONTROLLABLE_MODULES: ModuleDefinition[] = [
     href: "/premsa",
     description: "Monitor de notícies de Catalunya amb alertes per terme",
   },
+  {
+    key: "jovent",
+    label: "Jovent",
+    href: "/jovent",
+    description: "Gestió de militants i territoris del Jovent d'Aliança Catalana",
+  },
 ];
 
 export const MODULE_KEYS = CONTROLLABLE_MODULES.map((m) => m.key);

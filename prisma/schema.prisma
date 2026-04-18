@@ -24,6 +24,7 @@ model User {
   driveShares   DriveShare[]
   termesMonitoratge TermeMonitoratge[]
   alertesNoticia    AlertaNoticia[]
+  joventResponsable JoventResponsable?
 }
 
 // ─── Audit Logging (ISO/IEC 27001:2022 A.8.15 / 27002:2022 §8.15) ───────────
@@ -94,6 +95,7 @@ model CercaIAQuery {
 enum Role {
   ADMIN
   ASSESSOR
+  COLLABORADOR
 }
 
 model Comissio {
@@ -571,5 +573,142 @@ model AlertaNoticia {
   @@unique([userId, noticiaId, termeId])
   @@index([userId])
   @@index([llegida])
+  @@index([createdAt(sort: Desc)])
+}
+
+// ─── Mòdul Jovent ────────────────────────────────────────────────────────────
+
+enum MilitantEstat {
+  ACTIU
+  BAIXA
+  SUSPES
+}
+
+enum NivellActivitat {
+  MOLT_ACTIU
+  ACTIU
+  POC_ACTIU
+  INACTIU
+}
+
+enum PotencialPolitic {
+  ALT
+  MIG
+  BAIX
+  NO_VALORAT
+}
+
+enum RolJovent {
+  ASSESSOR_GENERAL
+  CAP_TERRITORIAL
+}
+
+/// Territori de jovent d'Aliança Catalana
+enum TerritoriJovent {
+  BCN
+  CENTRAL
+  GIRONA
+  TARRAGONA
+  EBRE
+  PONENT
+  PIRINEU
+}
+
+model JoventResponsable {
+  id        String          @id @default(cuid())
+  userId    String          @unique
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  rol       RolJovent
+  /// null = assessor general (veu tot Catalunya)
+  territori TerritoriJovent?
+  actiu     Boolean         @default(true)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@index([rol])
+  @@index([territori])
+}
+
+model MilitantJove {
+  id           String           @id @default(cuid())
+
+  // Dades bàsiques
+  nom          String
+  dataNaix     DateTime
+  municipi     String
+  comarca      String
+  territori    TerritoriJovent
+  dataAlta     DateTime
+  estat        MilitantEstat    @default(ACTIU)
+
+  // Classificació interna
+  activitat    NivellActivitat  @default(ACTIU)
+  potencial    PotencialPolitic @default(NO_VALORAT)
+  etiquetes    String[]
+
+  // Seguiment
+  notes        JoventNota[]
+  historial    JoventHistorial[]
+
+  // Metadata
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  creatPer     String?
+
+  @@index([territori])
+  @@index([comarca])
+  @@index([municipi])
+  @@index([estat])
+  @@index([activitat])
+  @@index([potencial])
+  @@index([dataAlta(sort: Desc)])
+}
+
+model JoventNota {
+  id          String       @id @default(cuid())
+  militantId  String
+  militant    MilitantJove @relation(fields: [militantId], references: [id], onDelete: Cascade)
+  autorId     String
+  autorNom    String
+  autorRol    String
+  text        String
+  sensitiva   Boolean      @default(false)
+  createdAt   DateTime     @default(now())
+
+  @@index([militantId])
+  @@index([autorId])
+  @@index([createdAt(sort: Desc)])
+}
+
+model JoventHistorial {
+  id          String       @id @default(cuid())
+  militantId  String
+  militant    MilitantJove @relation(fields: [militantId], references: [id], onDelete: Cascade)
+  accio       String
+  camp        String?
+  valorAntic  String?
+  valorNou    String?
+  autorId     String?
+  autorNom    String
+  createdAt   DateTime     @default(now())
+
+  @@index([militantId])
+  @@index([createdAt(sort: Desc)])
+}
+
+model JoventImportLog {
+  id           String   @id @default(cuid())
+  nomFitxer    String
+  midaBytes    Int
+  totalRegistres Int
+  nousRegistres  Int
+  actualitzats   Int
+  baixes         Int
+  errors         Int
+  duplicats      Int
+  autorId      String
+  autorNom     String
+  createdAt    DateTime @default(now())
+
   @@index([createdAt(sort: Desc)])
 }

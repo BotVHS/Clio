@@ -1,0 +1,105 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { auth } from "@/lib/auth";
+import { errorResponse } from "@/lib/api-utils";
+import { logger } from "@/lib/logger";
+
+async function getResponsable(userId: string, role: string) {
+  if (role === "ADMIN") return { rol: "ASSESSOR_GENERAL", territori: null };
+  return prisma.joventResponsable.findUnique({ where: { userId } });
+}
+
+function canAccessMilitant(responsable: { rol: string; territori: string | null } | null, militantTerritori: string) {
+  if (!responsable) return false;
+  if (responsable.rol === "ASSESSOR_GENERAL") return true;
+  return responsable.territori === militantTerritori;
+}
+
+// GET /api/jovent/militants/[id]
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const session = await auth();
+  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+
+  const { id } = await params;
+
+  try {
+    const responsable = await getResponsable(session.user.id, session.user.role);
+    if (!responsable) return errorResponse("No autoritzat", "FORBIDDEN", 403);
+
+    const militant = await prisma.militantJove.findUnique({
+      where: { id },
+      include: {
+        notes:    { orderBy: { createdAt: "desc" } },
+        historial: { orderBy: { createdAt: "desc" }, take: 20 },
+      },
+    });
+
+    if (!militant) return errorResponse("Militant no trobat", "NOT_FOUND", 404);
+    if (!canAccessMilitant(responsable, militant.territori)) {
+      return errorResponse("No autoritzat per a aquest territori", "FORBIDDEN", 403);
+    }
+
+    return NextResponse.json(militant);
+  } catch (error) {
+    logger.error({ error }, "Error fetching militant jove");
+    return errorResponse("Error obtenint militant", "FETCH_ERROR", 500);
+  }
+}
+
+// PATCH /api/jovent/militants/[id]
+export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const session = await auth();
+  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+
+  const { id } = await params;
+
+  try {
+    const responsable = await getResponsable(session.user.id, session.user.role);
+    if (!responsable) return errorResponse("No autoritzat", "FORBIDDEN", 403);
+
+    const existing = await prisma.militantJove.findUnique({ where: { id } });
+    if (!existing) return errorResponse("Militant no trobat", "NOT_FOUND", 404);
+    if (!canAccessMilitant(responsable, existing.territori)) {
+      return errorResponse("No autoritzat per a aquest territori", "FORBIDDEN", 403);
+    }
+
+    const body = await req.json();
+    const allowedFields = ["estat", "activitat", "potencial", "etiquetes", "nom", "municipi", "comarca"];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const data: any = {};
+    const historialEntries: Array<{ accio: string; camp: string; valorAntic: string; valorNou: string }> = [];
+
+    for (const field of allowedFields) {
+      if (field in body) {
+        const old = String((existing as Record<string, unknown>)[field] ?? "");
+        const next = String(Array.isArray(body[field]) ? body[field].join(",") : body[field]);
+        if (old !== next) {
+          data[field] = body[field];
+          historialEntries.push({ accio: `Canvi ${field}`, camp: field, valorAntic: old, valorNou: next });
+        }
+      }
+    }
+
+    const updated = await prisma.militantJove.update({ where: { id }, data });
+
+    // Write historial
+    if (historialEntries.length > 0) {
+      await prisma.joventHistorial.createMany({
+        data: historialEntries.map((h) => ({
+          militantId: id,
+          accio:      h.accio,
+          camp:       h.camp,
+          valorAntic: h.valorAntic,
+          valorNou:   h.valorNou,
+          autorId:    session.user.id,
+          autorNom:   session.user.name ?? "Sistema",
+        })),
+      });
+    }
+
+    return NextResponse.json(updated);
+  } catch (error) {
+    logger.error({ error }, "Error updating militant jove");
+    return errorResponse("Error actualitzant militant", "UPDATE_ERROR", 500);
+  }
+}

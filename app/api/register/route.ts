@@ -5,11 +5,14 @@ import { hash } from "bcryptjs";
 import { errorResponse } from "@/lib/api-utils";
 import { z } from "zod";
 
+const VALID_ROLES = ["ADMIN", "ASSESSOR", "COLLABORADOR"] as const;
+type ValidRole = (typeof VALID_ROLES)[number];
+
 const schema = z.object({
   name: z.string().min(1),
   email: z.string().email(),
   password: z.string().min(6),
-  role: z.enum(["ADMIN", "ASSESSOR"]).default("ASSESSOR"),
+  role: z.enum(VALID_ROLES).default("COLLABORADOR"),
 });
 
 export async function POST(req: NextRequest) {
@@ -29,7 +32,8 @@ export async function POST(req: NextRequest) {
 
     const passwordHash = await hash(password, 10);
     const user = await prisma.user.create({
-      data: { name, email, passwordHash, role },
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      data: { name, email, passwordHash, role: role as any },
       select: { id: true, name: true, email: true, role: true },
     });
 

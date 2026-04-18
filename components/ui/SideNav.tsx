@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Home, LogOut, ShieldCheck, ScrollText, Share2, HardDrive, FileText } from "lucide-react";
+import { Home, LogOut, ShieldCheck, ScrollText, Share2, HardDrive, FileText, Users } from "lucide-react";
 
 const LOGS_OWNER_EMAIL = "xlbert@proton.me";
 
@@ -19,9 +19,10 @@ interface SideNavProps {
   userRole?: string | null;
   userEmail?: string | null;
   visibleModules?: string[];
+  hasJovent?: boolean;
 }
 
-export function SideNav({ userName, userRole, userEmail, visibleModules }: SideNavProps) {
+export function SideNav({ userName, userRole, userEmail, visibleModules, hasJovent }: SideNavProps) {
   const pathname = usePathname();
 
   const navLinkClass = (active: boolean) =>
@@ -59,6 +60,13 @@ export function SideNav({ userName, userRole, userEmail, visibleModules }: SideN
             </Link>
           );
         })}
+
+        {(hasJovent || userRole === "ADMIN") && (
+          <Link href="/jovent" className={navLinkClass(pathname.startsWith("/jovent"))}>
+            <Users size={15} strokeWidth={pathname.startsWith("/jovent") ? 2.2 : 1.8} />
+            Jovent
+          </Link>
+        )}
 
         {(userRole === "ADMIN" || userEmail === LOGS_OWNER_EMAIL) && (
           <div className="pt-12 mt-4 border-t border-white/10">

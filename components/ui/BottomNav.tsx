@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, ShieldCheck, ScrollText, Share2, HardDrive, FileText } from "lucide-react";
+import { Home, ShieldCheck, ScrollText, Share2, HardDrive, FileText, Users } from "lucide-react";
 
 const LOGS_OWNER_EMAIL = "xlbert@proton.me";
 
@@ -17,9 +17,10 @@ interface BottomNavProps {
   userRole?: string | null;
   userEmail?: string | null;
   visibleModules?: string[];
+  hasJovent?: boolean;
 }
 
-export function BottomNav({ userRole, userEmail, visibleModules }: BottomNavProps) {
+export function BottomNav({ userRole, userEmail, visibleModules, hasJovent }: BottomNavProps) {
   const pathname = usePathname();
   const isAdmin = userRole === "ADMIN";
 
@@ -29,6 +30,7 @@ export function BottomNav({ userRole, userEmail, visibleModules }: BottomNavProp
 
   const items = [
     ...filtered,
+    ...((hasJovent || isAdmin) ? [{ href: "/jovent", icon: Users, label: "Jovent", module: null }] : []),
     ...(isAdmin ? [{ href: "/admin", icon: ShieldCheck, label: "Admin", module: null }] : []),
     ...(userEmail === LOGS_OWNER_EMAIL ? [{ href: "/logs", icon: ScrollText, label: "Audit", module: null }] : []),
   ];

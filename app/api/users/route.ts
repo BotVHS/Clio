@@ -15,7 +15,10 @@ export async function GET(req: NextRequest) {
 
   try {
     const users = await prisma.user.findMany({
-      select: { id: true, name: true, email: true, role: true, active: true, createdAt: true },
+      select: {
+        id: true, name: true, email: true, role: true, active: true, createdAt: true,
+        joventResponsable: { select: { rol: true, territori: true } },
+      },
       orderBy: { createdAt: "asc" },
     });
     await audit({ userId: session.user.id, userEmail: session.user.email, action: "USER_LIST", resource: "User", outcome: "SUCCESS", severity: "INFO", ipAddress: getClientIp(req), userAgent: getUserAgent(req) });
