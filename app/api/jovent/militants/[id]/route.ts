@@ -125,3 +125,44 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     return errorResponse("Error actualitzant militant", "UPDATE_ERROR", 500);
   }
 }
+
+// DELETE /api/jovent/militants/[id]
+export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const session = await auth();
+  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+
+  const { id } = await params;
+
+  try {
+    const responsable = await getResponsable(session.user.id, session.user.role);
+    if (!responsable) return errorResponse("No autoritzat", "FORBIDDEN", 403);
+
+    // Only ASSESSOR_GENERAL (and ADMIN mapped above) can delete militants
+    if (responsable.rol !== "ASSESSOR_GENERAL") {
+      return errorResponse("Només l'assessor general pot eliminar militants", "FORBIDDEN", 403);
+    }
+
+    const militant = await prisma.militantJove.findUnique({ where: { id } });
+    if (!militant) return errorResponse("Militant no trobat", "NOT_FOUND", 404);
+
+    await prisma.militantJove.delete({ where: { id } });
+
+    await audit({
+      userId: session.user.id,
+      userEmail: session.user.email,
+      action: "JOVENT_MILITANT_DELETE",
+      resource: "MilitantJove",
+      resourceId: id,
+      details: { nom: militant.nom, territori: militant.territori, municipi: militant.municipi },
+      outcome: "SUCCESS",
+      severity: "WARN",
+      ipAddress: getClientIp(req),
+      userAgent: getUserAgent(req),
+    });
+
+    return new NextResponse(null, { status: 204 });
+  } catch (error) {
+    logger.error({ error }, "Error deleting militant jove");
+    return errorResponse("Error eliminant militant", "DELETE_ERROR", 500);
+  }
+}
