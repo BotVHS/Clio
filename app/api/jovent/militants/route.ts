@@ -27,6 +27,7 @@ export async function GET(req: NextRequest) {
     const estat        = searchParams.get("estat") ?? "";
     const potencial    = searchParams.get("potencial") ?? "";
     const comarca      = searchParams.get("comarca") ?? "";
+    const territori    = searchParams.get("territori") ?? "";
     const sortBy       = searchParams.get("sortBy") ?? "dataAlta";
     const page         = Math.max(1, parseInt(searchParams.get("page") ?? "1", 10));
     const limit        = Math.min(100, parseInt(searchParams.get("limit") ?? "50", 10));
@@ -45,10 +46,11 @@ export async function GET(req: NextRequest) {
         { comarca:  { contains: search, mode: "insensitive" } },
       ];
     }
-    if (activitat) where.activitat = activitat as NivellActivitat;
-    if (estat)     where.estat     = estat as MilitantEstat;
-    if (potencial) where.potencial = potencial as PotencialPolitic;
-    if (comarca)   where.comarca   = { contains: comarca, mode: "insensitive" };
+    if (activitat)  where.activitat = activitat as NivellActivitat;
+    if (estat)      where.estat     = estat as MilitantEstat;
+    if (potencial)  where.potencial = potencial as PotencialPolitic;
+    if (comarca)    where.comarca   = { contains: comarca, mode: "insensitive" };
+    if (territori)  where.territori = territori as TerritoriJovent;
 
     const orderBy =
       sortBy === "nom"     ? { nom: "asc" as const } :

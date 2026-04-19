@@ -27,40 +27,62 @@ interface Props {
   densidade?: "compact" | "comfortable";
 }
 
+const TERRITORI_LABELS: Record<string, string> = {
+  BCN: "Barcelona",
+  CENTRAL: "Central",
+  GIRONA: "Girona",
+  TARRAGONA: "Tarragona",
+  EBRE: "Ebre",
+  PONENT: "Ponent",
+  PIRINEU: "Pirineu",
+};
+
 export function MilitantsList({ initialMilitants, initialTotal, densidade = "comfortable" }: Props) {
   const router = useRouter();
   const [militants, setMilitants] = useState<Militant[]>(initialMilitants);
   const [total, setTotal]         = useState(initialTotal);
+  const [page, setPage]           = useState(1);
+  const [hasMore, setHasMore]     = useState(initialTotal > initialMilitants.length);
   const [search, setSearch]       = useState("");
   const [filterActivitat, setFilterActivitat] = useState("");
   const [filterEstat, setFilterEstat]         = useState("");
   const [filterPotencial, setFilterPotencial] = useState("");
   const [filterComarca, setFilterComarca]     = useState("");
+  const [filterTerritori, setFilterTerritori] = useState("");
   const [sortBy, setSortBy]                   = useState("dataAlta");
   const [loading, setLoading]                 = useState(false);
+  const [loadingMore, setLoadingMore]         = useState(false);
 
   const comarques = Array.from(new Set(initialMilitants.map((m) => m.comarca))).sort();
+  const LIMIT = 50;
 
-  const fetchFiltered = useCallback(async (params: Record<string, string>) => {
-    setLoading(true);
+  const fetchFiltered = useCallback(async (params: Record<string, string>, append = false) => {
+    if (append) setLoadingMore(true); else setLoading(true);
     try {
       const qs = new URLSearchParams(Object.fromEntries(Object.entries(params).filter(([, v]) => v)));
       const res = await fetch(`/api/jovent/militants?${qs}`);
       if (res.ok) {
         const data = await res.json();
-        setMilitants(data.items);
+        if (append) {
+          setMilitants((prev) => [...prev, ...data.items]);
+        } else {
+          setMilitants(data.items);
+        }
         setTotal(data.total);
+        setHasMore(data.items.length === LIMIT);
       }
     } finally {
-      setLoading(false);
+      if (append) setLoadingMore(false); else setLoading(false);
     }
   }, []);
 
   const applyFilters = (overrides: Record<string, string> = {}) => {
+    setPage(1);
     fetchFiltered({
       search, activitat: filterActivitat, estat: filterEstat,
       potencial: filterPotencial, comarca: filterComarca,
-      sortBy, ...overrides,
+      territori: filterTerritori,
+      sortBy, page: "1", limit: String(LIMIT), ...overrides,
     });
   };
 
@@ -71,13 +93,25 @@ export function MilitantsList({ initialMilitants, initialTotal, densidade = "com
     applyFilters({ sortBy: next });
   };
 
-  const clearFilters = () => {
-    setSearch(""); setFilterActivitat(""); setFilterEstat("");
-    setFilterPotencial(""); setFilterComarca("");
-    fetchFiltered({ sortBy });
+  const handleLoadMore = () => {
+    const nextPage = page + 1;
+    setPage(nextPage);
+    fetchFiltered({
+      search, activitat: filterActivitat, estat: filterEstat,
+      potencial: filterPotencial, comarca: filterComarca,
+      territori: filterTerritori,
+      sortBy, page: String(nextPage), limit: String(LIMIT),
+    }, true);
   };
 
-  const hasFilters = search || filterActivitat || filterEstat || filterPotencial || filterComarca;
+  const clearFilters = () => {
+    setSearch(""); setFilterActivitat(""); setFilterEstat("");
+    setFilterPotencial(""); setFilterComarca(""); setFilterTerritori("");
+    setPage(1);
+    fetchFiltered({ sortBy, page: "1", limit: String(LIMIT) });
+  };
+
+  const hasFilters = search || filterActivitat || filterEstat || filterPotencial || filterComarca || filterTerritori;
 
   const exportarCSV = () => {
     const headers = ["Nom", "Municipi", "Comarca", "Edat", "Activitat", "Potencial", "Estat", "Data alta"];
@@ -147,6 +181,8 @@ export function MilitantsList({ initialMilitants, initialTotal, densidade = "com
             placeholder="Estat" options={Object.entries(ESTAT_LABELS).map(([value, label]) => ({ value, label }))} />
           <SelectFilter value={filterComarca} onChange={(v) => { setFilterComarca(v); applyFilters({ comarca: v }); }}
             placeholder="Comarca" options={comarques.map((c) => ({ value: c, label: c }))} />
+          <SelectFilter value={filterTerritori} onChange={(v) => { setFilterTerritori(v); applyFilters({ territori: v }); }}
+            placeholder="Territori" options={Object.entries(TERRITORI_LABELS).map(([value, label]) => ({ value, label }))} />
           {hasFilters && (
             <button onClick={clearFilters} style={{
               padding: "6px 10px", fontSize: 11, fontWeight: 600, color: "var(--brand,#0F4C81)",
@@ -237,9 +273,23 @@ export function MilitantsList({ initialMilitants, initialTotal, densidade = "com
             );
           })}
         </div>
-        {!loading && total > militants.length && (
-          <div style={{ padding: 14, textAlign: "center", fontSize: 12, color: "var(--text-tertiary,#9AAABB)" }}>
-            Mostrant {militants.length} de {total} militants
+        {!loading && (
+          <div style={{ padding: 14, textAlign: "center", fontSize: 12, color: "var(--text-tertiary,#9AAABB)", display: "flex", flexDirection: "column", alignItems: "center", gap: 10 }}>
+            <span>Mostrant {militants.length} de {total} militants</span>
+            {hasMore && (
+              <button
+                onClick={handleLoadMore}
+                disabled={loadingMore}
+                style={{
+                  padding: "7px 18px", borderRadius: 8, border: "1px solid var(--border,#E8EDF3)",
+                  background: "var(--surface,#fff)", fontSize: 12, fontWeight: 600,
+                  color: "var(--brand,#0F4C81)", cursor: loadingMore ? "not-allowed" : "pointer",
+                  opacity: loadingMore ? 0.6 : 1,
+                }}
+              >
+                {loadingMore ? "Carregant…" : "Carregar més"}
+              </button>
+            )}
           </div>
         )}
       </div>
