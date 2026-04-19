@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { TerritoriJovent } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
@@ -96,37 +97,65 @@ const parseDMY = (raw: unknown): Date => {
   return new Date(`${y}-${m?.padStart(2, "0")}-${d?.padStart(2, "0")}`);
 };
 
-// ─── Comarca/Municipi resolution helpers ─────────────────────────────────────
+// ─── In-memory lookup tables for comarca/municipi resolution ─────────────────
+// Loaded once per request to avoid N+1 queries.
 
-async function resolveComarca(nom: string): Promise<string | null> {
-  const normalized = nom.trim();
-  // Direct match
-  const direct = await prisma.comarca.findFirst({
-    where: { nom: { equals: normalized, mode: "insensitive" } },
-  });
-  if (direct) return direct.nom;
-  // Synonym match
-  const sinonim = await prisma.comarcaSinonim.findFirst({
-    where: { nom: { equals: normalized, mode: "insensitive" } },
-    include: { comarca: true },
-  });
-  return sinonim?.comarca.nom ?? null;
+interface ComarcaLookup {
+  byNomLower: Map<string, string>;    // lowercase nom → canonical nom
+  sinonimToNom: Map<string, string>;  // lowercase sinonim → canonical nom
 }
 
-async function resolveMunicipi(nom: string, comarcaNom: string | null): Promise<string | null> {
-  const normalized = nom.trim();
-  // Direct match (within comarca if known)
-  const whereBase = comarcaNom
-    ? { nom: { equals: normalized, mode: "insensitive" as const }, comarca: { nom: { equals: comarcaNom, mode: "insensitive" as const } } }
-    : { nom: { equals: normalized, mode: "insensitive" as const } };
-  const direct = await prisma.municipi.findFirst({ where: whereBase });
-  if (direct) return direct.nom;
-  // Synonym match
-  const sinonim = await prisma.municipiSinonim.findFirst({
-    where: { nom: { equals: normalized, mode: "insensitive" } },
-    include: { municipi: true },
-  });
-  return sinonim?.municipi.nom ?? null;
+interface MunicipiLookup {
+  // key: `${lowercase nom}|${lowercase comarcaNom}` → canonical nom
+  byNomComarca: Map<string, string>;
+  // key: lowercase nom (no comarca) → canonical nom (first match)
+  byNom: Map<string, string>;
+  // key: lowercase sinonim → canonical nom
+  sinonimToNom: Map<string, string>;
+}
+
+async function loadComarcaLookup(): Promise<ComarcaLookup> {
+  const [comarques, sinonims] = await Promise.all([
+    prisma.comarca.findMany({ select: { nom: true } }),
+    prisma.comarcaSinonim.findMany({ include: { comarca: { select: { nom: true } } } }),
+  ]);
+  const byNomLower = new Map<string, string>();
+  for (const c of comarques) byNomLower.set(c.nom.toLowerCase(), c.nom);
+  const sinonimToNom = new Map<string, string>();
+  for (const s of sinonims) sinonimToNom.set(s.nom.toLowerCase(), s.comarca.nom);
+  return { byNomLower, sinonimToNom };
+}
+
+async function loadMunicipiLookup(): Promise<MunicipiLookup> {
+  const [municipis, sinonims] = await Promise.all([
+    prisma.municipi.findMany({ include: { comarca: { select: { nom: true } } } }),
+    prisma.municipiSinonim.findMany({ include: { municipi: { select: { nom: true } } } }),
+  ]);
+  const byNomComarca = new Map<string, string>();
+  const byNom = new Map<string, string>();
+  for (const m of municipis) {
+    byNomComarca.set(`${m.nom.toLowerCase()}|${m.comarca.nom.toLowerCase()}`, m.nom);
+    if (!byNom.has(m.nom.toLowerCase())) byNom.set(m.nom.toLowerCase(), m.nom);
+  }
+  const sinonimToNom = new Map<string, string>();
+  for (const s of sinonims) sinonimToNom.set(s.nom.toLowerCase(), s.municipi.nom);
+  return { byNomComarca, byNom, sinonimToNom };
+}
+
+function resolveComarcaLocal(nom: string, lookup: ComarcaLookup): string | null {
+  const lower = nom.trim().toLowerCase();
+  return lookup.byNomLower.get(lower) ?? lookup.sinonimToNom.get(lower) ?? null;
+}
+
+function resolveMunicipiLocal(nom: string, comarcaNom: string | null, lookup: MunicipiLookup): string | null {
+  const lower = nom.trim().toLowerCase();
+  if (comarcaNom) {
+    const withComarca = lookup.byNomComarca.get(`${lower}|${comarcaNom.toLowerCase()}`);
+    if (withComarca) return withComarca;
+  }
+  const direct = lookup.byNom.get(lower);
+  if (direct) return direct;
+  return lookup.sinonimToNom.get(lower) ?? null;
 }
 
 // POST /api/jovent/import — upload xlsx and bulk-upsert militants
@@ -208,6 +237,21 @@ export async function POST(req: NextRequest) {
 
     const VALID_TERRITORIS = ["BCN", "CENTRAL", "GIRONA", "TARRAGONA", "EBRE", "PONENT", "PIRINEU"];
 
+    // ── Load in-memory lookups (avoids N+1 queries per row) ───────────────────
+    const [comarcaLookup, municipiLookup] = await Promise.all([
+      loadComarcaLookup(),
+      loadMunicipiLookup(),
+    ]);
+
+    // Load existing militants once for duplicate detection (nom+dataNaix)
+    const existingMilitants = await prisma.militantJove.findMany({
+      select: { id: true, nom: true, dataNaix: true, municipi: true, comarca: true, territori: true, estat: true },
+    });
+    const existingByKey = new Map<string, typeof existingMilitants[number]>();
+    for (const m of existingMilitants) {
+      existingByKey.set(`${m.nom.toLowerCase()}|${m.dataNaix.toISOString().slice(0, 10)}`, m);
+    }
+
     // ── Validate & classify rows ───────────────────────────────────────────────
     const errors:    Array<{ fila: number; nom: string; error: string }> = [];
     const duplicats: Array<{ fila: number; nom: string; motiu: string }> = [];
@@ -240,16 +284,15 @@ export async function POST(req: NextRequest) {
         errors.push({ fila, nom, error: `Territori desconegut: "${territori}". Valors vàlids: ${VALID_TERRITORIS.join(", ")}` }); continue;
       }
 
-      // ── Comarca resolution ───────────────────────────────────────────────────
+      // ── Comarca resolution (local lookup — no DB query per fila) ─────────────
       const comarcaRaw = String(getCol(row, mapping.comarca) ?? "").trim();
       let comarcaFinal = comarcaRaw;
       if (comarcaRaw) {
-        // Check user's manual decision first
         const decComarca = decisionsComarca[comarcaRaw];
         if (decComarca) {
           comarcaFinal = decComarca;
         } else {
-          const resolved = await resolveComarca(comarcaRaw);
+          const resolved = resolveComarcaLocal(comarcaRaw, comarcaLookup);
           if (resolved) {
             comarcaFinal = resolved;
           } else if (!unresolvedComarques.find(u => u.nomOriginal === comarcaRaw)) {
@@ -258,7 +301,7 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // ── Municipi resolution ──────────────────────────────────────────────────
+      // ── Municipi resolution (local lookup — no DB query per fila) ────────────
       const municipiRaw = String(getCol(row, mapping.municipi) ?? "").trim();
       let municipiFinal = municipiRaw;
       if (municipiRaw) {
@@ -266,7 +309,7 @@ export async function POST(req: NextRequest) {
         if (decMunicipi) {
           municipiFinal = decMunicipi;
         } else {
-          const resolved = await resolveMunicipi(municipiRaw, comarcaFinal || null);
+          const resolved = resolveMunicipiLocal(municipiRaw, comarcaFinal || null, municipiLookup);
           if (resolved) {
             municipiFinal = resolved;
           } else if (!unresolvedMunicipis.find(u => u.nomOriginal === municipiRaw)) {
@@ -275,13 +318,11 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // ── Duplicate detection ──────────────────────────────────────────────────
+      // ── Duplicate detection (in-memory — no DB query per fila) ───────────────
       const key = `${nom.toLowerCase()}|${dataNaix.toISOString().slice(0, 10)}`;
       nomsMilitantsImport.add(key);
 
-      const existing = await prisma.militantJove.findFirst({
-        where: { nom: { equals: nom, mode: "insensitive" }, dataNaix },
-      });
+      const existing = existingByKey.get(key);
       if (existing) {
         duplicats.push({ fila, nom, motiu: `Ja existeix un militant amb el mateix nom i data de naixement (ID: ${existing.id})` });
         continue;
@@ -291,14 +332,12 @@ export async function POST(req: NextRequest) {
     }
 
     // ── Detect militants in DB not present in import (potencial baixes) ────────
+    // Uses existingMilitants already loaded above — no extra DB query.
     let potencialBaixes: Array<{ id: string; nom: string; dataNaix: string; municipi: string; comarca: string; territori: string; estat: string }> = [];
     if (isDryRun || Object.keys(decisionsMissing).length > 0) {
-      const allActius = await prisma.militantJove.findMany({
-        where: { estat: "ACTIU" },
-        select: { id: true, nom: true, dataNaix: true, municipi: true, comarca: true, territori: true, estat: true },
-      });
-      potencialBaixes = allActius
+      potencialBaixes = existingMilitants
         .filter((m) => {
+          if (m.estat !== "ACTIU") return false;
           const key = `${m.nom.toLowerCase()}|${m.dataNaix.toISOString().slice(0, 10)}`;
           return !nomsMilitantsImport.has(key);
         })
@@ -400,7 +439,7 @@ export async function POST(req: NextRequest) {
           dataNaix:  v.dataNaix,
           municipi:  v.municipiFinal,
           comarca:   v.comarcaFinal,
-          territori: v.territori as never,
+          territori: v.territori as TerritoriJovent,
           dataAlta,
           estat:     "ACTIU",
           activitat: "ACTIU",
