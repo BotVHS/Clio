@@ -218,3 +218,9 @@ ON "DriveNode"("ownerId", "parentId");
 CREATE UNIQUE INDEX IF NOT EXISTS "DriveNode_rutaFisica_key"
 ON "DriveNode"("rutaFisica")
 WHERE "rutaFisica" IS NOT NULL;
+
+-- =========================
+-- CLEANUP: BUIDAR JOVENT (duplicats)
+-- =========================
+
+TRUNCATE TABLE "MilitantJove", "JoventImportLog" RESTART IDENTITY CASCADE;
