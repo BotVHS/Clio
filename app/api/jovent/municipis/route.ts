@@ -7,24 +7,38 @@ export async function GET(req: NextRequest) {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
 
-  const { searchParams } = new URL(req.url);
-  const comarcaId = searchParams.get("comarcaId");
-  const q         = searchParams.get("q");
+  try {
+    const { searchParams } = new URL(req.url);
+    const comarcaId = searchParams.get("comarcaId");
+    const q         = searchParams.get("q");
 
-  const municipis = await prisma.municipi.findMany({
-    where: {
-      ...(comarcaId ? { comarcaId } : {}),
-      ...(q ? { nom: { contains: q, mode: "insensitive" } } : {}),
-    },
-    include: {
-      comarca: { select: { id: true, nom: true, territori: true } },
-      sinonims: { select: { id: true, nom: true } },
-    },
-    orderBy: { nom: "asc" },
-    take: 100,
-  });
+    // Validate comarcaId is a non-empty string if provided
+    if (comarcaId !== null && comarcaId.trim().length === 0) {
+      return errorResponse("comarcaId no vàlid", "VALIDATION_ERROR", 400);
+    }
+    // Limit query string length to prevent abuse
+    if (q !== null && q.length > 100) {
+      return errorResponse("Paràmetre de cerca massa llarg", "VALIDATION_ERROR", 400);
+    }
 
-  return NextResponse.json(municipis);
+    const municipis = await prisma.municipi.findMany({
+      where: {
+        ...(comarcaId ? { comarcaId } : {}),
+        ...(q ? { nom: { contains: q, mode: "insensitive" } } : {}),
+      },
+      include: {
+        comarca: { select: { id: true, nom: true, territori: true } },
+        sinonims: { select: { id: true, nom: true } },
+      },
+      orderBy: { nom: "asc" },
+      take: 100,
+    });
+
+    return NextResponse.json(municipis);
+  } catch (error) {
+    console.error("[municipis] GET error", error);
+    return errorResponse("Error obtenint municipis", "FETCH_ERROR", 500);
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -33,10 +47,32 @@ export async function POST(req: NextRequest) {
     return errorResponse("No autoritzat", "FORBIDDEN", 403);
   }
 
-  const body = await req.json();
-  const { nom, comarcaId } = body;
-  if (!nom || !comarcaId) return errorResponse("nom i comarcaId obligatoris", "VALIDATION_ERROR", 400);
+  try {
+    const body = await req.json();
+    const { nom, comarcaId } = body as { nom?: unknown; comarcaId?: unknown };
 
-  const municipi = await prisma.municipi.create({ data: { nom, comarcaId } });
-  return NextResponse.json(municipi, { status: 201 });
+    if (!nom || typeof nom !== "string" || nom.trim().length === 0) {
+      return errorResponse("nom obligatori", "VALIDATION_ERROR", 400);
+    }
+    if (!comarcaId || typeof comarcaId !== "string" || comarcaId.trim().length === 0) {
+      return errorResponse("comarcaId obligatori", "VALIDATION_ERROR", 400);
+    }
+    if (nom.trim().length > 100) {
+      return errorResponse("nom massa llarg (màxim 100 caràcters)", "VALIDATION_ERROR", 400);
+    }
+
+    // Verify comarca exists
+    const comarcaExists = await prisma.comarca.findUnique({ where: { id: comarcaId.trim() } });
+    if (!comarcaExists) {
+      return errorResponse("Comarca no trobada", "NOT_FOUND", 404);
+    }
+
+    const municipi = await prisma.municipi.create({
+      data: { nom: nom.trim(), comarcaId: comarcaId.trim() },
+    });
+    return NextResponse.json(municipi, { status: 201 });
+  } catch (error) {
+    console.error("[municipis] POST error", error);
+    return errorResponse("Error creant municipi", "CREATE_ERROR", 500);
+  }
 }
