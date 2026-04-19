@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
@@ -65,27 +66,27 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     const body = await req.json();
-    const allowedFields = ["estat", "activitat", "potencial", "etiquetes", "nom", "municipi", "comarca", "territori", "dataNaix", "dataAlta"];
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const data: any = {};
+    const allowedFields = ["estat", "activitat", "potencial", "etiquetes", "nom", "municipi", "comarca", "territori", "dataNaix", "dataAlta"] as const;
+    const rawData: Record<string, unknown> = {};
     const historialEntries: Array<{ accio: string; camp: string; valorAntic: string; valorNou: string }> = [];
 
-    const dateFields = ["dataNaix", "dataAlta"];
+    const dateFields: ReadonlyArray<string> = ["dataNaix", "dataAlta"];
     for (const field of allowedFields) {
       if (field in body) {
         const existingVal = (existing as Record<string, unknown>)[field];
         const old = existingVal instanceof Date
           ? existingVal.toISOString()
           : String(existingVal ?? "");
-        const rawNext = Array.isArray(body[field]) ? body[field].join(",") : body[field];
+        const rawNext = Array.isArray(body[field]) ? (body[field] as unknown[]).join(",") : body[field];
         const next = String(rawNext);
         if (old !== next) {
-          data[field] = dateFields.includes(field) ? new Date(body[field]) : body[field];
+          rawData[field] = dateFields.includes(field) ? new Date(body[field] as string) : body[field];
           historialEntries.push({ accio: `Canvi ${field}`, camp: field, valorAntic: old, valorNou: next });
         }
       }
     }
 
+    const data = rawData as Prisma.MilitantJoveUpdateInput;
     const updated = await prisma.militantJove.update({ where: { id }, data });
 
     // Write historial

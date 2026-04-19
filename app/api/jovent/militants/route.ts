@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma, TerritoriJovent, MilitantEstat, NivellActivitat, PotencialPolitic } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
@@ -30,8 +31,7 @@ export async function GET(req: NextRequest) {
     const page         = Math.max(1, parseInt(searchParams.get("page") ?? "1", 10));
     const limit        = Math.min(100, parseInt(searchParams.get("limit") ?? "50", 10));
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const where: any = {};
+    const where: Prisma.MilitantJoveWhereInput = {};
 
     // Territorial scoping
     if (responsable?.rol === "CAP_TERRITORIAL" && responsable.territori) {
@@ -45,10 +45,10 @@ export async function GET(req: NextRequest) {
         { comarca:  { contains: search, mode: "insensitive" } },
       ];
     }
-    if (activitat) where.activitat = activitat;
-    if (estat)     where.estat     = estat;
-    if (potencial) where.potencial = potencial;
-    if (comarca)   where.comarca   = comarca;
+    if (activitat) where.activitat = activitat as NivellActivitat;
+    if (estat)     where.estat     = estat as MilitantEstat;
+    if (potencial) where.potencial = potencial as PotencialPolitic;
+    if (comarca)   where.comarca   = { contains: comarca, mode: "insensitive" };
 
     const orderBy =
       sortBy === "nom"     ? { nom: "asc" as const } :
@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const { nom, dataNaix, municipi, comarca, dataAlta, estat, activitat, potencial, etiquetes } = body;
-    let { territori } = body;
+    let territori: TerritoriJovent = body.territori;
 
     if (!nom || !dataNaix || !municipi || !comarca || !territori) {
       return errorResponse("Falten camps obligatoris", "VALIDATION_ERROR", 400);
@@ -104,9 +104,9 @@ export async function POST(req: NextRequest) {
         nom, dataNaix: new Date(dataNaix),
         municipi, comarca, territori,
         dataAlta: dataAlta ? new Date(dataAlta) : new Date(),
-        estat:    estat    ?? "ACTIU",
-        activitat: activitat ?? "ACTIU",
-        potencial: potencial ?? "NO_VALORAT",
+        estat:    (estat    ?? "ACTIU") as MilitantEstat,
+        activitat: (activitat ?? "ACTIU") as NivellActivitat,
+        potencial: (potencial ?? "NO_VALORAT") as PotencialPolitic,
         etiquetes: etiquetes ?? [],
         creatPer: session.user.id,
       },
