@@ -39,5 +39,17 @@ export default async function ImportacioPage() {
     createdAt: l.createdAt.toISOString(),
   }));
 
-  return <ImportExcel isAssessor={isAssessor} importLogs={importLogs} />;
+  const [comarques, municipis] = await Promise.all([
+    prisma.comarca.findMany({ orderBy: { nom: "asc" }, select: { id: true, nom: true, territori: true } }),
+    prisma.municipi.findMany({ orderBy: { nom: "asc" }, select: { id: true, nom: true, comarcaId: true } }),
+  ]);
+
+  return (
+    <ImportExcel
+      isAssessor={isAssessor}
+      importLogs={importLogs}
+      comarques={comarques}
+      municipis={municipis}
+    />
+  );
 }

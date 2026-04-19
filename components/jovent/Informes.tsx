@@ -99,8 +99,9 @@ async function generatePDF(
   tipusNom: string,
   isAssessor: boolean,
 ) {
-  const { default: jsPDF } = await import("jspdf");
-  const { default: autoTable } = await import("jspdf-autotable");
+  const { jsPDF } = await import("jspdf");
+  const { default: autoTable, applyPlugin } = await import("jspdf-autotable");
+  applyPlugin(jsPDF);
 
   const doc   = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
   const pageW = doc.internal.pageSize.getWidth();

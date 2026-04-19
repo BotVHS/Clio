@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Users, Map, Upload, BarChart3, ShieldCheck } from "lucide-react";
+import { LayoutDashboard, Users, Map, Upload, BarChart3, ShieldCheck, Landmark } from "lucide-react";
 
 const TABS = [
   { href: "/jovent",            label: "Dashboard",  icon: LayoutDashboard, exact: true },
   { href: "/jovent/militants",  label: "Militants",  icon: Users           },
   { href: "/jovent/territori",  label: "Territori",  icon: Map             },
-  { href: "/jovent/importacio", label: "Importació", icon: Upload          },
+  { href: "/jovent/importacio", label: "Importació", icon: Upload, assessorOnly: true },
+  { href: "/jovent/comarques",  label: "Comarques",  icon: Landmark, assessorOnly: true },
   { href: "/jovent/informes",   label: "Informes",   icon: BarChart3       },
   { href: "/jovent/permisos",   label: "Permisos",   icon: ShieldCheck, adminOnly: true },
 ];
@@ -22,7 +23,12 @@ interface JoventTabsProps {
 export function JoventTabs({ isAdmin, territori, rol }: JoventTabsProps) {
   const pathname = usePathname();
 
-  const visible = TABS.filter((t) => !t.adminOnly || isAdmin || rol === "ASSESSOR_GENERAL");
+  const isAssessor = isAdmin || rol === "ASSESSOR_GENERAL";
+  const visible = TABS.filter((t) => {
+    if (t.adminOnly)    return isAdmin;
+    if (t.assessorOnly) return isAssessor;
+    return true;
+  });
 
   return (
     <div

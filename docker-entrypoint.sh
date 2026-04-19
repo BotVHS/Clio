@@ -14,6 +14,9 @@ done
 
 node node_modules/prisma/build/index.js migrate deploy
 
+echo "[clio] Seeding comarques i municipis..."
+node scripts/seed-comarques.js
+
 echo "[clio] Creant usuari admin inicial si no existeix..."
 node -e "
 const { PrismaClient } = require('@prisma/client');

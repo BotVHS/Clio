@@ -701,6 +701,7 @@ model Comarca {
   nom       String
   territori TerritoriJovent
   municipis Municipi[]
+  sinonims  ComarcaSinonim[]
   createdAt DateTime        @default(now())
   updatedAt DateTime        @updatedAt
 
@@ -708,15 +709,36 @@ model Comarca {
   @@index([territori])
 }
 
-model Municipi {
+model ComarcaSinonim {
   id        String   @id @default(cuid())
-  nom       String
+  nom       String   @unique
   comarcaId String
   comarca   Comarca  @relation(fields: [comarcaId], references: [id], onDelete: Cascade)
   createdAt DateTime @default(now())
 
+  @@index([comarcaId])
+}
+
+model Municipi {
+  id        String           @id @default(cuid())
+  nom       String
+  comarcaId String
+  comarca   Comarca          @relation(fields: [comarcaId], references: [id], onDelete: Cascade)
+  sinonims  MunicipiSinonim[]
+  createdAt DateTime         @default(now())
+
   @@unique([nom, comarcaId])
   @@index([comarcaId])
+}
+
+model MunicipiSinonim {
+  id         String   @id @default(cuid())
+  nom        String   @unique
+  municipiId String
+  municipi   Municipi @relation(fields: [municipiId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@index([municipiId])
 }
 
 model JoventImportLog {

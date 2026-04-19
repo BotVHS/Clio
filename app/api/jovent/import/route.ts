@@ -28,7 +28,6 @@ const COLUMN_PATTERNS: Record<keyof ColumnMapping, RegExp[]> = {
   dataAlta:  [/^dataalta$/i, /^data_alta$/i, /^data\s+alta$/i, /^fecha\s+alta$/i, /^fecha\s+ingreso$/i, /^alta$/i, /^ingreso$/i],
 };
 
-/** Tries regex patterns first, falls back to Claude AI for unresolved fields. */
 async function resolveColumnMapping(headers: string[]): Promise<{ mapping: ColumnMapping; aiUsed: boolean }> {
   const mapping: ColumnMapping = {};
   const missing: (keyof ColumnMapping)[] = [];
@@ -43,7 +42,6 @@ async function resolveColumnMapping(headers: string[]): Promise<{ mapping: Colum
     return { mapping, aiUsed: false };
   }
 
-  // Claude fallback for unresolved columns
   try {
     const Anthropic = (await import("@anthropic-ai/sdk")).default;
     const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
@@ -92,6 +90,45 @@ function getCol(row: Record<string, unknown>, col: string | undefined): unknown 
   return col ? row[col] : undefined;
 }
 
+const parseDMY = (raw: unknown): Date => {
+  if (raw instanceof Date) return raw;
+  const [d, m, y] = String(raw ?? "").trim().split("/");
+  return new Date(`${y}-${m?.padStart(2, "0")}-${d?.padStart(2, "0")}`);
+};
+
+// ─── Comarca/Municipi resolution helpers ─────────────────────────────────────
+
+async function resolveComarca(nom: string): Promise<string | null> {
+  const normalized = nom.trim();
+  // Direct match
+  const direct = await prisma.comarca.findFirst({
+    where: { nom: { equals: normalized, mode: "insensitive" } },
+  });
+  if (direct) return direct.nom;
+  // Synonym match
+  const sinonim = await prisma.comarcaSinonim.findFirst({
+    where: { nom: { equals: normalized, mode: "insensitive" } },
+    include: { comarca: true },
+  });
+  return sinonim?.comarca.nom ?? null;
+}
+
+async function resolveMunicipi(nom: string, comarcaNom: string | null): Promise<string | null> {
+  const normalized = nom.trim();
+  // Direct match (within comarca if known)
+  const whereBase = comarcaNom
+    ? { nom: { equals: normalized, mode: "insensitive" as const }, comarca: { nom: { equals: comarcaNom, mode: "insensitive" as const } } }
+    : { nom: { equals: normalized, mode: "insensitive" as const } };
+  const direct = await prisma.municipi.findFirst({ where: whereBase });
+  if (direct) return direct.nom;
+  // Synonym match
+  const sinonim = await prisma.municipiSinonim.findFirst({
+    where: { nom: { equals: normalized, mode: "insensitive" } },
+    include: { municipi: true },
+  });
+  return sinonim?.municipi.nom ?? null;
+}
+
 // POST /api/jovent/import — upload xlsx and bulk-upsert militants
 export async function POST(req: NextRequest) {
   const session = await auth();
@@ -100,23 +137,31 @@ export async function POST(req: NextRequest) {
   try {
     const responsable = await prisma.joventResponsable.findUnique({ where: { userId: session.user.id } });
 
-    // Only assessor general (or ADMIN) can import
     if (session.user.role !== "ADMIN" && responsable?.rol !== "ASSESSOR_GENERAL") {
       return errorResponse("Només l'assessor general pot importar dades", "FORBIDDEN", 403);
     }
 
     const formData = await req.formData();
     const file     = formData.get("file") as File | null;
+    const isDryRun = formData.get("dryRun") === "true";
+
+    // ── Decisions del dry-run ──────────────────────────────────────────────────
+    // Passed as JSON strings on the final apply call
+    const decisionsMissing: Record<string, "BAIXA" | "IGNORAR"> =
+      JSON.parse((formData.get("decisionsMissing") as string) || "{}");
+    const decisionsComarca: Record<string, string> =
+      JSON.parse((formData.get("decisionsComarca") as string) || "{}");
+    const decisionsMunicipi: Record<string, string> =
+      JSON.parse((formData.get("decisionsMunicipi") as string) || "{}");
+    const saveSinonims = formData.get("saveSinonims") === "true";
 
     if (!file) return errorResponse("Cap fitxer rebut", "VALIDATION_ERROR", 400);
 
-    // File size check (5 MB max)
     const MAX_BYTES = 5 * 1024 * 1024;
     if (file.size > MAX_BYTES) {
       return errorResponse("El fitxer supera la mida màxima de 5 MB", "VALIDATION_ERROR", 400);
     }
 
-    // File type check — only xlsx/xls accepted
     const allowedMime = [
       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
       "application/vnd.ms-excel",
@@ -130,7 +175,6 @@ export async function POST(req: NextRequest) {
     const nomFitxer = file.name;
     const midaBytes = file.size;
 
-    // Parse the XLSX file using the xlsx package (server-side)
     let rows: Record<string, unknown>[] = [];
     try {
       const { read, utils } = await import("xlsx");
@@ -142,13 +186,11 @@ export async function POST(req: NextRequest) {
       return errorResponse("Error llegint el fitxer Excel. Assegura't que és un .xlsx vàlid.", "PARSE_ERROR", 400);
     }
 
-    // Row cap — reject files with more than 5 000 rows to prevent DoS
     const MAX_ROWS = 5000;
     if (rows.length > MAX_ROWS) {
       return errorResponse(`El fitxer conté ${rows.length} files; el límit és ${MAX_ROWS}`, "VALIDATION_ERROR", 400);
     }
 
-    // Resolve column mapping (regex first, Claude fallback)
     const headers = rows.length > 0 ? Object.keys(rows[0]) : [];
     const { mapping, aiUsed } = await resolveColumnMapping(headers);
     logger.info({ mapping, aiUsed, headers }, "[jovent/import] Column mapping resolved");
@@ -164,28 +206,26 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Validate & classify rows
+    const VALID_TERRITORIS = ["BCN", "CENTRAL", "GIRONA", "TARRAGONA", "EBRE", "PONENT", "PIRINEU"];
+
+    // ── Validate & classify rows ───────────────────────────────────────────────
     const errors:    Array<{ fila: number; nom: string; error: string }> = [];
     const duplicats: Array<{ fila: number; nom: string; motiu: string }> = [];
-    const valid:     Array<Record<string, unknown>> = [];
+    const valid:     Array<{ row: Record<string, unknown>; nomFinal: string; dataNaix: Date; comarcaFinal: string; municipiFinal: string; territori: string }> = [];
 
-    const VALID_TERRITORIS = ["BCN", "CENTRAL", "GIRONA", "TARRAGONA", "EBRE", "PONENT", "PIRINEU"];
+    // Collect unresolved comarques / municipis for the dry-run warning
+    const unresolvedComarques: Array<{ nomOriginal: string; fila: number }> = [];
+    const unresolvedMunicipis: Array<{ nomOriginal: string; comarcaOriginal: string; fila: number }> = [];
+    const nomsMilitantsImport = new Set<string>(); // track nom+dataNaix for missing detection
 
     for (let i = 0; i < rows.length; i++) {
       const row  = rows[i];
-      const fila = i + 2; // 1-indexed, header is row 1
+      const fila = i + 2;
       const nom  = String(getCol(row, mapping.nom) ?? "").trim();
 
       if (!nom) { errors.push({ fila, nom: "(buit)", error: "Nom obligatori" }); continue; }
 
-      const dataNaixRaw = getCol(row, mapping.dataNaix) ?? "";
-      let dataNaix: Date;
-      if (dataNaixRaw instanceof Date) {
-        dataNaix = dataNaixRaw;
-      } else {
-        const [d, m, y] = String(dataNaixRaw).trim().split("/");
-        dataNaix = new Date(`${y}-${m?.padStart(2,"0")}-${d?.padStart(2,"0")}`);
-      }
+      const dataNaix = parseDMY(getCol(row, mapping.dataNaix) ?? "");
       if (isNaN(dataNaix.getTime())) {
         errors.push({ fila, nom, error: "Data de naixement no vàlida" }); continue;
       }
@@ -200,7 +240,45 @@ export async function POST(req: NextRequest) {
         errors.push({ fila, nom, error: `Territori desconegut: "${territori}". Valors vàlids: ${VALID_TERRITORIS.join(", ")}` }); continue;
       }
 
-      // Check for duplicate by nom + dataNaix
+      // ── Comarca resolution ───────────────────────────────────────────────────
+      const comarcaRaw = String(getCol(row, mapping.comarca) ?? "").trim();
+      let comarcaFinal = comarcaRaw;
+      if (comarcaRaw) {
+        // Check user's manual decision first
+        const decComarca = decisionsComarca[comarcaRaw];
+        if (decComarca) {
+          comarcaFinal = decComarca;
+        } else {
+          const resolved = await resolveComarca(comarcaRaw);
+          if (resolved) {
+            comarcaFinal = resolved;
+          } else if (!unresolvedComarques.find(u => u.nomOriginal === comarcaRaw)) {
+            unresolvedComarques.push({ nomOriginal: comarcaRaw, fila });
+          }
+        }
+      }
+
+      // ── Municipi resolution ──────────────────────────────────────────────────
+      const municipiRaw = String(getCol(row, mapping.municipi) ?? "").trim();
+      let municipiFinal = municipiRaw;
+      if (municipiRaw) {
+        const decMunicipi = decisionsMunicipi[municipiRaw];
+        if (decMunicipi) {
+          municipiFinal = decMunicipi;
+        } else {
+          const resolved = await resolveMunicipi(municipiRaw, comarcaFinal || null);
+          if (resolved) {
+            municipiFinal = resolved;
+          } else if (!unresolvedMunicipis.find(u => u.nomOriginal === municipiRaw)) {
+            unresolvedMunicipis.push({ nomOriginal: municipiRaw, comarcaOriginal: comarcaFinal, fila });
+          }
+        }
+      }
+
+      // ── Duplicate detection ──────────────────────────────────────────────────
+      const key = `${nom.toLowerCase()}|${dataNaix.toISOString().slice(0, 10)}`;
+      nomsMilitantsImport.add(key);
+
       const existing = await prisma.militantJove.findFirst({
         where: { nom: { equals: nom, mode: "insensitive" }, dataNaix },
       });
@@ -209,11 +287,33 @@ export async function POST(req: NextRequest) {
         continue;
       }
 
-      valid.push(row);
+      valid.push({ row, nomFinal: nom, dataNaix, comarcaFinal, municipiFinal, territori });
     }
 
-    // For dry-run, return stats without saving
-    const isDryRun = formData.get("dryRun") === "true";
+    // ── Detect militants in DB not present in import (potencial baixes) ────────
+    let potencialBaixes: Array<{ id: string; nom: string; dataNaix: string; municipi: string; comarca: string; territori: string; estat: string }> = [];
+    if (isDryRun || Object.keys(decisionsMissing).length > 0) {
+      const allActius = await prisma.militantJove.findMany({
+        where: { estat: "ACTIU" },
+        select: { id: true, nom: true, dataNaix: true, municipi: true, comarca: true, territori: true, estat: true },
+      });
+      potencialBaixes = allActius
+        .filter((m) => {
+          const key = `${m.nom.toLowerCase()}|${m.dataNaix.toISOString().slice(0, 10)}`;
+          return !nomsMilitantsImport.has(key);
+        })
+        .map((m) => ({
+          id: m.id,
+          nom: m.nom,
+          dataNaix: m.dataNaix.toISOString().slice(0, 10),
+          municipi: m.municipi,
+          comarca: m.comarca,
+          territori: m.territori,
+          estat: m.estat,
+        }));
+    }
+
+    // ── Dry run: return stats + warnings ─────────────────────────────────────
     if (isDryRun) {
       return NextResponse.json({
         nomFitxer, midaBytes,
@@ -228,29 +328,79 @@ export async function POST(req: NextRequest) {
         isDryRun:       true,
         columnMapping:  mapping,
         aiMappingUsed:  aiUsed,
+        potencialBaixes,
+        unresolvedComarques,
+        unresolvedMunicipis,
       });
     }
 
-    // Actual import
-    const parseDMY = (raw: unknown): Date => {
-      if (raw instanceof Date) return raw;
-      const [d, m, y] = String(raw ?? "").trim().split("/");
-      return new Date(`${y}-${m?.padStart(2, "0")}-${d?.padStart(2, "0")}`);
-    };
+    // ── If unresolved items remain without decision, block ────────────────────
+    const stillUnresolvedComarca = unresolvedComarques.filter(u => !decisionsComarca[u.nomOriginal]);
+    const stillUnresolvedMunicipi = unresolvedMunicipis.filter(u => !decisionsMunicipi[u.nomOriginal]);
+    if (stillUnresolvedComarca.length > 0 || stillUnresolvedMunicipi.length > 0) {
+      return NextResponse.json({
+        nomFitxer, midaBytes,
+        totalRegistres: rows.length,
+        nousRegistres: valid.length,
+        errors: errors.length,
+        duplicats: duplicats.length,
+        isDryRun: false,
+        needsResolution: true,
+        unresolvedComarques: stillUnresolvedComarca,
+        unresolvedMunicipis: stillUnresolvedMunicipi,
+        potencialBaixes,
+      }, { status: 422 });
+    }
 
+    // ── Save synonyms if requested ─────────────────────────────────────────────
+    if (saveSinonims) {
+      for (const [nomOriginal, nomCanonic] of Object.entries(decisionsComarca)) {
+        const comarca = await prisma.comarca.findFirst({ where: { nom: { equals: nomCanonic, mode: "insensitive" } } });
+        if (comarca) {
+          await prisma.comarcaSinonim.upsert({
+            where: { nom: nomOriginal },
+            update: {},
+            create: { nom: nomOriginal, comarcaId: comarca.id },
+          }).catch(() => {});
+        }
+      }
+      for (const [nomOriginal, nomCanonic] of Object.entries(decisionsMunicipi)) {
+        const municipi = await prisma.municipi.findFirst({ where: { nom: { equals: nomCanonic, mode: "insensitive" } } });
+        if (municipi) {
+          await prisma.municipiSinonim.upsert({
+            where: { nom: nomOriginal },
+            update: {},
+            create: { nom: nomOriginal, municipiId: municipi.id },
+          }).catch(() => {});
+        }
+      }
+    }
+
+    // ── Apply missing militant decisions ──────────────────────────────────────
+    let baixes = 0;
+    for (const [militantId, decision] of Object.entries(decisionsMissing)) {
+      if (decision === "BAIXA") {
+        await prisma.militantJove.update({
+          where: { id: militantId },
+          data: { estat: "BAIXA" },
+        }).catch(() => {});
+        baixes++;
+      }
+    }
+
+    // ── Actual import ─────────────────────────────────────────────────────────
     let nousRegistres = 0;
-    for (const row of valid) {
-      const dataNaix = parseDMY(getCol(row, mapping.dataNaix));
-      const dataAltaRaw = getCol(row, mapping.dataAlta);
+    for (const v of valid) {
+      const dataAltaRaw = getCol(v.row, mapping.dataAlta);
       const dataAlta = dataAltaRaw ? parseDMY(dataAltaRaw) : new Date();
 
       await prisma.militantJove.create({
         data: {
-          nom:       String(getCol(row, mapping.nom)).trim(),
-          dataNaix,
-          municipi:  String(getCol(row, mapping.municipi) ?? "").trim(),
-          comarca:   String(getCol(row, mapping.comarca)  ?? "").trim(),
-          territori: String(getCol(row, mapping.territori) ?? "").trim().toUpperCase() as never,
+          nom:       v.nomFinal,
+          dataNaix:  v.dataNaix,
+          municipi:  v.municipiFinal,
+          comarca:   v.comarcaFinal,
+          territori: v.territori as never,
           dataAlta,
           estat:     "ACTIU",
           activitat: "ACTIU",
@@ -262,18 +412,17 @@ export async function POST(req: NextRequest) {
       nousRegistres++;
     }
 
-    // Log import
     await prisma.joventImportLog.create({
       data: {
         nomFitxer, midaBytes,
         totalRegistres: rows.length,
         nousRegistres,
         actualitzats: 0,
-        baixes:       0,
-        errors:       errors.length,
-        duplicats:    duplicats.length,
-        autorId:      session.user.id,
-        autorNom:     session.user.name ?? "Sistema",
+        baixes,
+        errors:   errors.length,
+        duplicats: duplicats.length,
+        autorId:   session.user.id,
+        autorNom:  session.user.name ?? "Sistema",
       },
     });
 
@@ -282,7 +431,7 @@ export async function POST(req: NextRequest) {
       userEmail: session.user.email,
       action: "JOVENT_MILITANT_IMPORT",
       resource: "MilitantJove",
-      details: { nomFitxer, totalRegistres: rows.length, nousRegistres, errors: errors.length, duplicats: duplicats.length },
+      details: { nomFitxer, totalRegistres: rows.length, nousRegistres, baixes, errors: errors.length, duplicats: duplicats.length },
       outcome: "SUCCESS",
       severity: "INFO",
       ipAddress: getClientIp(req),
@@ -294,9 +443,9 @@ export async function POST(req: NextRequest) {
       totalRegistres: rows.length,
       nousRegistres,
       actualitzats: 0,
-      baixes:       0,
-      errors:       errors.length,
-      duplicats:    duplicats.length,
+      baixes,
+      errors:   errors.length,
+      duplicats: duplicats.length,
       errorDetails: errors,
       duplicatDetails: duplicats,
       isDryRun: false,
