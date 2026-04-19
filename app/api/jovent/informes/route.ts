@@ -57,11 +57,55 @@ export async function GET(req: NextRequest) {
     // Activitat breakdown
     const byActivitat = await prisma.militantJove.groupBy({ by: ["activitat"], where: scope, _count: true });
 
+    // Estat breakdown
+    const byEstatRaw = await prisma.militantJove.groupBy({
+      by: ["estat"],
+      where: scope,
+      _count: { id: true },
+    });
+    const byEstat = Object.fromEntries(byEstatRaw.map((r) => [r.estat, r._count.id]));
+
+    // Comarca breakdown (top 10)
+    const byComarcaRaw = await prisma.militantJove.groupBy({
+      by: ["comarca"],
+      where: scope,
+      _count: { id: true },
+      orderBy: { _count: { id: "desc" } },
+      take: 10,
+    });
+    const byComarca = byComarcaRaw.map((r) => ({ comarca: r.comarca, _count: { id: r._count.id } }));
+
+    // Age breakdown — group by dataNaix ranges (max edat jovent: 36 anys)
+    const today = new Date();
+    const cutoffs = {
+      menys18: new Date(today.getFullYear() - 18, today.getMonth(), today.getDate()),
+      de18a22: new Date(today.getFullYear() - 23, today.getMonth(), today.getDate()),
+      de23a27: new Date(today.getFullYear() - 28, today.getMonth(), today.getDate()),
+      de28a36: new Date(today.getFullYear() - 37, today.getMonth(), today.getDate()),
+    };
+    const [cnt_menys18, cnt_18_22, cnt_23_27, cnt_28_36, cnt_mes36] = await Promise.all([
+      prisma.militantJove.count({ where: { ...scope, dataNaix: { gt: cutoffs.menys18 } } }),
+      prisma.militantJove.count({ where: { ...scope, dataNaix: { gte: cutoffs.de18a22, lte: cutoffs.menys18 } } }),
+      prisma.militantJove.count({ where: { ...scope, dataNaix: { gte: cutoffs.de23a27, lte: cutoffs.de18a22 } } }),
+      prisma.militantJove.count({ where: { ...scope, dataNaix: { gte: cutoffs.de28a36, lte: cutoffs.de23a27 } } }),
+      prisma.militantJove.count({ where: { ...scope, dataNaix: { lte: cutoffs.de28a36 } } }),
+    ]);
+    const byEdat = {
+      menys18:  cnt_menys18,
+      de18a22:  cnt_18_22,
+      de23a27:  cnt_23_27,
+      de28a36:  cnt_28_36,
+      mes36:    cnt_mes36,
+    };
+
     return NextResponse.json({
       perTerritori,
       evolution,
       byActivitat: Object.fromEntries(byActivitat.map(r => [r.activitat, r._count])),
       total: await prisma.militantJove.count({ where: scope }),
+      byEstat,
+      byComarca,
+      byEdat,
     });
   } catch (error) {
     logger.error({ error }, "Error fetching informes");

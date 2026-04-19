@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 // GET /api/jovent/militants — list with filters, scoped by role
 export async function GET(req: NextRequest) {
@@ -86,10 +87,16 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { nom, dataNaix, municipi, comarca, territori, dataAlta, estat, activitat, potencial, etiquetes } = body;
+    const { nom, dataNaix, municipi, comarca, dataAlta, estat, activitat, potencial, etiquetes } = body;
+    let { territori } = body;
 
     if (!nom || !dataNaix || !municipi || !comarca || !territori) {
       return errorResponse("Falten camps obligatoris", "VALIDATION_ERROR", 400);
+    }
+
+    // SEC: CAP_TERRITORIAL can only create militants in their own territory
+    if (responsable?.rol === "CAP_TERRITORIAL" && responsable.territori) {
+      territori = responsable.territori;
     }
 
     const militant = await prisma.militantJove.create({
@@ -113,6 +120,19 @@ export async function POST(req: NextRequest) {
         autorNom:   session.user.name ?? "Sistema",
         autorId:    session.user.id,
       },
+    });
+
+    await audit({
+      userId: session.user.id,
+      userEmail: session.user.email,
+      action: "JOVENT_MILITANT_CREATE",
+      resource: "MilitantJove",
+      resourceId: militant.id,
+      details: { territori: militant.territori, municipi: militant.municipi },
+      outcome: "SUCCESS",
+      severity: "INFO",
+      ipAddress: getClientIp(req),
+      userAgent: getUserAgent(req),
     });
 
     return NextResponse.json(militant, { status: 201 });

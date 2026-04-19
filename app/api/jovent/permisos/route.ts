@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 // GET /api/jovent/permisos — list all jovent responsables
 export async function GET(req: NextRequest) {
@@ -67,6 +68,20 @@ export async function POST(req: NextRequest) {
     const result = await prisma.joventResponsable.create({
       data: { userId, rol, territori: territori ?? null },
     });
+
+    await audit({
+      userId: session.user.id,
+      userEmail: session.user.email,
+      action: "JOVENT_PERMIS_ASSIGN",
+      resource: "JoventResponsable",
+      resourceId: userId,
+      details: { rol, territori: territori ?? null },
+      outcome: "SUCCESS",
+      severity: "WARN",
+      ipAddress: getClientIp(req),
+      userAgent: getUserAgent(req),
+    });
+
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
     logger.error({ error }, "Error creating jovent permis");
@@ -99,6 +114,20 @@ export async function DELETE(req: NextRequest) {
     }
 
     await prisma.joventResponsable.delete({ where: { userId } });
+
+    await audit({
+      userId: session.user.id,
+      userEmail: session.user.email,
+      action: "JOVENT_PERMIS_REVOKE",
+      resource: "JoventResponsable",
+      resourceId: userId,
+      details: { revokedRol: target?.rol ?? null, territori: target?.territori ?? null },
+      outcome: "SUCCESS",
+      severity: "WARN",
+      ipAddress: getClientIp(req),
+      userAgent: getUserAgent(req),
+    });
+
     return new NextResponse(null, { status: 204 });
   } catch (error) {
     logger.error({ error }, "Error deleting jovent permis");

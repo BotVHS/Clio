@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import { CheckCircle2, AlertCircle, MapPin, TrendingUp } from "lucide-react";
 import { HBarList } from "./Charts";
 import { MUNICIPIS_BY_COMARCA } from "@/lib/jovent-data";
@@ -29,6 +30,7 @@ interface Props {
 }
 
 export function TerritoriAnalisi({ data, initialView = "map" }: Props) {
+  const router = useRouter();
   const [viewMode, setViewMode] = useState<ViewMode>(initialView);
   const [selected, setSelected] = useState<string | null>(null);
 
@@ -132,7 +134,9 @@ export function TerritoriAnalisi({ data, initialView = "map" }: Props) {
                 {munCounts[selected] ?? 0} militants joves en aquest municipi/comarca
               </div>
             </div>
-            <button style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 8, background: "var(--surface,#fff)", border: "1px solid var(--border,#E8EDF3)", fontSize: 12, fontWeight: 600, cursor: "pointer", color: "var(--text-primary,#0D1B2A)" }}>
+            <button
+              onClick={() => router.push(`/jovent/militants?comarca=${encodeURIComponent(selected ?? "")}`)}
+              style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 8, background: "var(--surface,#fff)", border: "1px solid var(--border,#E8EDF3)", fontSize: 12, fontWeight: 600, cursor: "pointer", color: "var(--text-primary,#0D1B2A)" }}>
               Veure militants
             </button>
           </div>

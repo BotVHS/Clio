@@ -3,9 +3,96 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+
+const EDAT_MIN = 16;
+const EDAT_MAX = 36;
+
+// ─── Column mapping ───────────────────────────────────────────────────────────
+
+type ColumnMapping = {
+  nom?: string;
+  dataNaix?: string;
+  municipi?: string;
+  comarca?: string;
+  territori?: string;
+  dataAlta?: string;
+};
+
+const COLUMN_PATTERNS: Record<keyof ColumnMapping, RegExp[]> = {
+  nom:       [/^nom$/i, /^nombre$/i, /^nom\s+complet$/i, /^name$/i, /^nom\s+i\s+cognoms?$/i, /^cognoms?\s+i\s+nom$/i],
+  dataNaix:  [/^datanaix$/i, /^data_naix$/i, /^datanaixement$/i, /^data\s+naix/i, /^fecha.nacimiento$/i, /^naix/i, /^fn$/i, /^date.of.birth$/i, /^birthdate$/i, /^fecha\s+nac/i],
+  municipi:  [/^municipi$/i, /^municipio$/i, /^poble$/i, /^localitat$/i, /^localidad$/i, /^ciudad$/i, /^city$/i, /^town$/i],
+  comarca:   [/^comarca$/i, /^comarcal$/i],
+  territori: [/^territori$/i, /^territorio$/i, /^vegueria$/i, /^zona$/i, /^regi[oó]$/i, /^delegaci[oó]$/i],
+  dataAlta:  [/^dataalta$/i, /^data_alta$/i, /^data\s+alta$/i, /^fecha\s+alta$/i, /^fecha\s+ingreso$/i, /^alta$/i, /^ingreso$/i],
+};
+
+/** Tries regex patterns first, falls back to Claude AI for unresolved fields. */
+async function resolveColumnMapping(headers: string[]): Promise<{ mapping: ColumnMapping; aiUsed: boolean }> {
+  const mapping: ColumnMapping = {};
+  const missing: (keyof ColumnMapping)[] = [];
+
+  for (const [field, patterns] of Object.entries(COLUMN_PATTERNS) as [keyof ColumnMapping, RegExp[]][]) {
+    const match = headers.find((h) => patterns.some((p) => p.test(h.trim())));
+    if (match) mapping[field] = match;
+    else missing.push(field);
+  }
+
+  if (missing.length === 0 || !process.env.ANTHROPIC_API_KEY) {
+    return { mapping, aiUsed: false };
+  }
+
+  // Claude fallback for unresolved columns
+  try {
+    const Anthropic = (await import("@anthropic-ai/sdk")).default;
+    const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+
+    const message = await client.messages.create({
+      model: process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-6",
+      max_tokens: 256,
+      messages: [{
+        role: "user",
+        content: `Ets un assistent que mapeja columnes d'un Excel de militants de jovent.
+
+Columnes disponibles: ${JSON.stringify(headers)}
+Camps ja resolts: ${JSON.stringify(mapping)}
+Camps per resoldre: ${JSON.stringify(missing)}
+
+Definicions:
+- nom: nom complet de la persona
+- dataNaix: data de naixement
+- municipi: poble o ciutat on viu
+- comarca: comarca catalana on viu
+- territori: vegueria/territori (valors vàlids: BCN, CENTRAL, GIRONA, TARRAGONA, EBRE, PONENT, PIRINEU)
+- dataAlta: data d'alta com a militant (opcional)
+
+Respon ÚNICAMENT amb JSON. Per a cada camp, posa el nom exacte de la columna de l'Excel, o null si no pots identificar-la:
+${JSON.stringify(Object.fromEntries(missing.map((f) => [f, null])))}`,
+      }],
+    });
+
+    const raw = message.content[0].type === "text" ? message.content[0].text.trim() : "";
+    const jsonStr = raw.replace(/^```json?\s*/i, "").replace(/```\s*$/, "").trim();
+    const aiResult = JSON.parse(jsonStr) as Partial<ColumnMapping>;
+
+    for (const [field, col] of Object.entries(aiResult) as [keyof ColumnMapping, string | null][]) {
+      if (col && headers.includes(col) && !mapping[field]) {
+        mapping[field] = col;
+      }
+    }
+    return { mapping, aiUsed: true };
+  } catch (err) {
+    logger.warn({ err, missing }, "[jovent/import] AI column mapping failed");
+    return { mapping, aiUsed: false };
+  }
+}
+
+function getCol(row: Record<string, unknown>, col: string | undefined): unknown {
+  return col ? row[col] : undefined;
+}
 
 // POST /api/jovent/import — upload xlsx and bulk-upsert militants
-// For now returns a preview/dry-run result. Full Excel parsing requires xlsx package.
 export async function POST(req: NextRequest) {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
@@ -61,6 +148,22 @@ export async function POST(req: NextRequest) {
       return errorResponse(`El fitxer conté ${rows.length} files; el límit és ${MAX_ROWS}`, "VALIDATION_ERROR", 400);
     }
 
+    // Resolve column mapping (regex first, Claude fallback)
+    const headers = rows.length > 0 ? Object.keys(rows[0]) : [];
+    const { mapping, aiUsed } = await resolveColumnMapping(headers);
+    logger.info({ mapping, aiUsed, headers }, "[jovent/import] Column mapping resolved");
+
+    const missingRequired = (["nom", "dataNaix", "territori"] as (keyof ColumnMapping)[])
+      .filter((f) => !mapping[f]);
+    if (missingRequired.length > 0) {
+      return errorResponse(
+        `No s'han pogut identificar les columnes: ${missingRequired.join(", ")}. ` +
+        `Columnes trobades: ${headers.join(", ")}`,
+        "VALIDATION_ERROR",
+        400
+      );
+    }
+
     // Validate & classify rows
     const errors:    Array<{ fila: number; nom: string; error: string }> = [];
     const duplicats: Array<{ fila: number; nom: string; motiu: string }> = [];
@@ -71,24 +174,24 @@ export async function POST(req: NextRequest) {
     for (let i = 0; i < rows.length; i++) {
       const row  = rows[i];
       const fila = i + 2; // 1-indexed, header is row 1
-      const nom  = String(row["nom"] ?? row["Nom"] ?? "").trim();
+      const nom  = String(getCol(row, mapping.nom) ?? "").trim();
 
       if (!nom) { errors.push({ fila, nom: "(buit)", error: "Nom obligatori" }); continue; }
 
-      const dataNaixRaw = row["dataNaix"] ?? row["data_naix"] ?? row["DataNaixement"] ?? "";
+      const dataNaixRaw = getCol(row, mapping.dataNaix) ?? "";
       const dataNaix    = dataNaixRaw instanceof Date ? dataNaixRaw : new Date(String(dataNaixRaw));
       if (isNaN(dataNaix.getTime())) {
         errors.push({ fila, nom, error: "Data de naixement no vàlida" }); continue;
       }
 
       const edat = new Date().getFullYear() - dataNaix.getFullYear();
-      if (edat < 16 || edat > 30) {
-        errors.push({ fila, nom, error: `Edat (${edat}) fora del rang de jovent (16–30)` }); continue;
+      if (edat < EDAT_MIN || edat > EDAT_MAX) {
+        errors.push({ fila, nom, error: `Edat (${edat}) fora del rang de jovent (${EDAT_MIN}–${EDAT_MAX})` }); continue;
       }
 
-      const territori = String(row["territori"] ?? row["Territori"] ?? "").trim().toUpperCase();
+      const territori = String(getCol(row, mapping.territori) ?? "").trim().toUpperCase();
       if (!VALID_TERRITORIS.includes(territori)) {
-        errors.push({ fila, nom, error: `Territori desconegut: "${territori}"` }); continue;
+        errors.push({ fila, nom, error: `Territori desconegut: "${territori}". Valors vàlids: ${VALID_TERRITORIS.join(", ")}` }); continue;
       }
 
       // Check for duplicate by nom + dataNaix
@@ -117,27 +220,32 @@ export async function POST(req: NextRequest) {
         errorDetails:   errors,
         duplicatDetails: duplicats,
         isDryRun:       true,
+        columnMapping:  mapping,
+        aiMappingUsed:  aiUsed,
       });
     }
 
     // Actual import
     let nousRegistres = 0;
     for (const row of valid) {
-      const dataNaix = row["dataNaix"] instanceof Date
-        ? row["dataNaix"] as Date
-        : new Date(String(row["dataNaix"] ?? row["data_naix"] ?? ""));
-      const dataAltaRaw = row["dataAlta"] ?? row["data_alta"] ?? row["DataAlta"];
-      const dataAlta = dataAltaRaw instanceof Date ? dataAltaRaw : new Date(String(dataAltaRaw ?? new Date()));
+      const dataNaixRaw = getCol(row, mapping.dataNaix);
+      const dataNaix = dataNaixRaw instanceof Date
+        ? dataNaixRaw
+        : new Date(String(dataNaixRaw ?? ""));
+      const dataAltaRaw = getCol(row, mapping.dataAlta);
+      const dataAlta = dataAltaRaw instanceof Date
+        ? dataAltaRaw
+        : new Date(String(dataAltaRaw ?? new Date()));
 
       await prisma.militantJove.create({
         data: {
-          nom:      String(row["nom"] ?? row["Nom"]).trim(),
+          nom:       String(getCol(row, mapping.nom)).trim(),
           dataNaix,
-          municipi: String(row["municipi"] ?? row["Municipi"] ?? "").trim(),
-          comarca:  String(row["comarca"]  ?? row["Comarca"]  ?? "").trim(),
-          territori: String(row["territori"] ?? row["Territori"] ?? "").toUpperCase() as never,
+          municipi:  String(getCol(row, mapping.municipi) ?? "").trim(),
+          comarca:   String(getCol(row, mapping.comarca)  ?? "").trim(),
+          territori: String(getCol(row, mapping.territori) ?? "").trim().toUpperCase() as never,
           dataAlta,
-          estat:    "ACTIU",
+          estat:     "ACTIU",
           activitat: "ACTIU",
           potencial: "NO_VALORAT",
           etiquetes: [],
@@ -160,6 +268,18 @@ export async function POST(req: NextRequest) {
         autorId:      session.user.id,
         autorNom:     session.user.name ?? "Sistema",
       },
+    });
+
+    await audit({
+      userId: session.user.id,
+      userEmail: session.user.email,
+      action: "JOVENT_MILITANT_IMPORT",
+      resource: "MilitantJove",
+      details: { nomFitxer, totalRegistres: rows.length, nousRegistres, errors: errors.length, duplicats: duplicats.length },
+      outcome: "SUCCESS",
+      severity: "INFO",
+      ipAddress: getClientIp(req),
+      userAgent: getUserAgent(req),
     });
 
     return NextResponse.json({

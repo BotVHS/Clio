@@ -696,6 +696,29 @@ model JoventHistorial {
   @@index([createdAt(sort: Desc)])
 }
 
+model Comarca {
+  id        String          @id @default(cuid())
+  nom       String
+  territori TerritoriJovent
+  municipis Municipi[]
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@unique([nom, territori])
+  @@index([territori])
+}
+
+model Municipi {
+  id        String   @id @default(cuid())
+  nom       String
+  comarcaId String
+  comarca   Comarca  @relation(fields: [comarcaId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([nom, comarcaId])
+  @@index([comarcaId])
+}
+
 model JoventImportLog {
   id           String   @id @default(cuid())
   nomFitxer    String

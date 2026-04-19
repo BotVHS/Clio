@@ -90,7 +90,14 @@ export type AuditAction =
   | "DRIVE_SHARE_DELETE"
   | "DRIVE_SHARE_ACCESS"
   | "DRIVE_SHARE_ACCESS_FAILED"
-  | "AUTH_LOGIN_RATE_LIMITED";
+  | "AUTH_LOGIN_RATE_LIMITED"
+  // Jovent
+  | "JOVENT_MILITANT_CREATE"
+  | "JOVENT_MILITANT_UPDATE"
+  | "JOVENT_MILITANT_BAIXA"
+  | "JOVENT_MILITANT_IMPORT"
+  | "JOVENT_PERMIS_ASSIGN"
+  | "JOVENT_PERMIS_REVOKE";
 
 export interface AuditLogParams {
   userId?: string | null;

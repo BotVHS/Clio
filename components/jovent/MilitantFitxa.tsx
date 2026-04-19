@@ -58,6 +58,7 @@ export function MilitantFitxa({ militant, userName, userRol }: Props) {
   const [noteDraft, setNoteDraft] = useState("");
   const [sensitiva, setSensitiva] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [marcantBaixa, setMarcantBaixa] = useState(false);
 
   const territori       = TERRITORIS.find((t) => t.id === militant.territori);
   const initials        = militant.nom.split(" ").map((w) => w[0]).slice(0, 2).join("");
@@ -108,6 +109,36 @@ export function MilitantFitxa({ militant, userName, userRol }: Props) {
       body: JSON.stringify({ activitat }),
     });
     router.refresh();
+  };
+
+  const marcarBaixa = async () => {
+    if (!confirm(`Segur que vols marcar ${militant.nom} com a baixa?`)) return;
+    setMarcantBaixa(true);
+    try {
+      await fetch(`/api/jovent/militants/${militant.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ estat: "BAIXA" }),
+      });
+      router.refresh();
+    } finally {
+      setMarcantBaixa(false);
+    }
+  };
+
+  const afegirEtiqueta = () => {
+    const etiqueta = prompt("Nova etiqueta:");
+    if (!etiqueta?.trim()) return;
+    fetch(`/api/jovent/militants/${militant.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ etiquetes: [...militant.etiquetes, etiqueta.trim()] }),
+    }).then(() => router.refresh());
+  };
+
+  const contactar = () => {
+    // Open email client with militant's name pre-filled in subject
+    window.open(`mailto:?subject=Seguiment%20militant%20${encodeURIComponent(militant.nom)}&body=Hola%2C%0A%0AEt%20contacto%20per...`);
   };
 
   const TABS = [
@@ -192,7 +223,9 @@ export function MilitantFitxa({ militant, userName, userRol }: Props) {
 
             {/* 4. Edit button — absolute top-right on mobile (<600px), normal flow on desktop */}
             <div className="jv-fitxa-header-actions">
-              <button style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 10px", borderRadius: 8, background: "var(--surface,#fff)", border: "1px solid var(--border,#E8EDF3)", fontSize: 12, fontWeight: 600, cursor: "pointer", color: "var(--text-primary,#0D1B2A)", whiteSpace: "nowrap" }}>
+              <button
+                onClick={() => router.push(`/jovent/militants/${militant.id}/editar`)}
+                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 10px", borderRadius: 8, background: "var(--surface,#fff)", border: "1px solid var(--border,#E8EDF3)", fontSize: 12, fontWeight: 600, cursor: "pointer", color: "var(--text-primary,#0D1B2A)", whiteSpace: "nowrap" }}>
                 <Edit2 size={12} /> Editar
               </button>
             </div>
@@ -374,14 +407,17 @@ export function MilitantFitxa({ militant, userName, userRol }: Props) {
 
             {/* 10. Separator spanning both cols on mobile (jv-fitxa-actions-sep) */}
             <div className="jv-fitxa-actions-sep" />
-            <button style={{ display: "flex", alignItems: "center", gap: 6, padding: "9px 12px", width: "100%", borderRadius: 8, fontSize: 12, fontWeight: 500, cursor: "pointer", background: "none", border: "none", color: "var(--text-secondary,#6B7A8D)", fontFamily: "inherit" }}>
+            <button onClick={afegirEtiqueta} style={{ display: "flex", alignItems: "center", gap: 6, padding: "9px 12px", width: "100%", borderRadius: 8, fontSize: 12, fontWeight: 500, cursor: "pointer", background: "none", border: "none", color: "var(--text-secondary,#6B7A8D)", fontFamily: "inherit" }}>
               <Tag size={13} /> Afegir etiqueta
             </button>
-            <button style={{ display: "flex", alignItems: "center", gap: 6, padding: "9px 12px", width: "100%", borderRadius: 8, fontSize: 12, fontWeight: 500, cursor: "pointer", background: "none", border: "none", color: "var(--text-secondary,#6B7A8D)", fontFamily: "inherit" }}>
+            <button onClick={contactar} style={{ display: "flex", alignItems: "center", gap: 6, padding: "9px 12px", width: "100%", borderRadius: 8, fontSize: 12, fontWeight: 500, cursor: "pointer", background: "none", border: "none", color: "var(--text-secondary,#6B7A8D)", fontFamily: "inherit" }}>
               <Mail size={13} /> Contactar
             </button>
-            <button style={{ display: "flex", alignItems: "center", gap: 6, padding: "9px 12px", width: "100%", borderRadius: 8, fontSize: 12, fontWeight: 500, cursor: "pointer", background: "none", border: "none", color: "var(--brand,#0F4C81)", fontFamily: "inherit" }}>
-              <UserX size={13} /> Marcar com a baixa
+            <button
+              onClick={marcarBaixa}
+              disabled={marcantBaixa || militant.estat === "BAIXA"}
+              style={{ display: "flex", alignItems: "center", gap: 6, padding: "9px 12px", width: "100%", borderRadius: 8, fontSize: 12, fontWeight: 500, cursor: marcantBaixa || militant.estat === "BAIXA" ? "not-allowed" : "pointer", background: "none", border: "none", color: militant.estat === "BAIXA" ? "var(--text-tertiary,#9AAABB)" : "var(--brand,#0F4C81)", fontFamily: "inherit", opacity: militant.estat === "BAIXA" ? 0.5 : 1 }}>
+              <UserX size={13} /> {marcantBaixa ? "Processant…" : militant.estat === "BAIXA" ? "Ja és baixa" : "Marcar com a baixa"}
             </button>
           </div>
         </div>

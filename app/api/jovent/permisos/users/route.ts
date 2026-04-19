@@ -23,6 +23,7 @@ export async function GET(req: NextRequest) {
       joventResponsable: { select: { id: true, rol: true, territori: true } },
     },
     orderBy: { name: "asc" },
+    take: 500,
   });
 
   return NextResponse.json(users);

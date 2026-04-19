@@ -15,6 +15,8 @@ interface ImportResult {
   errorDetails:    Array<{ fila: number; nom: string; error: string }>;
   duplicatDetails: Array<{ fila: number; nom: string; motiu: string }>;
   isDryRun: boolean;
+  columnMapping?: Record<string, string>;
+  aiMappingUsed?: boolean;
 }
 
 type Stage = "drop" | "uploading" | "review" | "done";
@@ -139,7 +141,7 @@ function DropStage({ onFile, importLogs }: { onFile: (f: File) => void; importLo
         <h3 style={{ fontSize: 15, fontWeight: 700, margin: "0 0 4px", color: "var(--text-primary,#0D1B2A)" }}>Arrossega un fitxer .xlsx o .csv</h3>
         <p style={{ fontSize: 12, color: "var(--text-tertiary,#9AAABB)", margin: 0 }}>o fes clic per seleccionar-lo</p>
         <div style={{ display: "inline-flex", alignItems: "center", gap: 6, marginTop: 20, padding: "7px 12px", background: "var(--background,#F5F7FA)", borderRadius: 6, fontSize: 11, color: "var(--text-secondary,#6B7A8D)", border: "1px solid var(--border,#E8EDF3)" }}>
-          <Info size={12} /> Mida màxima 5 MB · Format: nom, dataNaix, municipi, comarca, territori
+          <Info size={12} /> Mida màxima 5 MB · La IA detecta automàticament les columnes (nom, data de naixement, municipi, comarca, territori)
         </div>
       </div>
 
@@ -173,7 +175,14 @@ function DropStage({ onFile, importLogs }: { onFile: (f: File) => void; importLo
                   {log.errors > 0 && <span style={{ color: "#EF4444" }}> · {log.errors} errors</span>}
                 </div>
               </div>
-              <Download size={14} color="var(--text-tertiary,#9AAABB)" />
+              <button
+                title="Copiar resum"
+                onClick={() => navigator.clipboard.writeText(
+                  `Importació ${log.nomFitxer} · ${new Date(log.createdAt).toLocaleDateString("ca-ES")} · ${log.totalRegistres} registres · ${log.nousRegistres} altes · ${log.errors} errors`
+                )}
+                style={{ background: "none", border: "none", cursor: "pointer", padding: 4, color: "var(--text-tertiary,#9AAABB)", display: "flex", alignItems: "center" }}>
+                <Download size={14} />
+              </button>
             </div>
           ))}
         </div>
@@ -216,6 +225,17 @@ function ReviewStage({ result, onBack, onApply }: { result: ImportResult; onBack
             <div style={{ fontSize: 12, color: "var(--text-tertiary,#9AAABB)", marginTop: 3 }}>{result.nomFitxer}</div>
           </div>
         </div>
+        {result.aiMappingUsed && result.columnMapping && (
+          <div style={{ padding: "8px 12px", background: "#EFF6FF", border: "1px solid #BFDBFE", borderRadius: 8, display: "flex", alignItems: "flex-start", gap: 8 }}>
+            <Info size={13} color="#1D4ED8" style={{ marginTop: 1, flexShrink: 0 }} />
+            <div>
+              <div style={{ fontSize: 12, fontWeight: 600, color: "#1E40AF", marginBottom: 3 }}>La IA ha detectat les columnes automàticament</div>
+              <div style={{ fontSize: 11, color: "#1D4ED8" }}>
+                {Object.entries(result.columnMapping).map(([field, col]) => `${field} → "${col}"`).join(" · ")}
+              </div>
+            </div>
+          </div>
+        )}
         <div style={{ display: "flex", gap: 8 }}>
           <button onClick={onBack} style={{ padding: "8px 14px", borderRadius: 8, background: "var(--surface,#fff)", border: "1px solid var(--border,#E8EDF3)", fontSize: 13, fontWeight: 600, cursor: "pointer", color: "var(--text-primary,#0D1B2A)" }}>Cancel·lar</button>
           <button onClick={onApply} style={{ padding: "8px 14px", borderRadius: 8, background: "var(--brand,#0F4C81)", color: "#fff", border: "none", fontSize: 13, fontWeight: 700, cursor: "pointer" }}>

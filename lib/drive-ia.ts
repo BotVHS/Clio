@@ -500,10 +500,36 @@ async function generatePdfThumbnail(nom: string): Promise<Buffer> {
 // ─── Processament complet d'un node ──────────────────────────────────────────
 
 /**
+ * Llista de tipus MIME suportats per a extracció de text.
+ * Per a d'altres tipus, el fitxer es marcarà com a PROCESSAT però sense text.
+ */
+function isTextExtractableMime(mime: string, ext: string): boolean {
+  if (!mime && !ext) return false;
+  const m = mime.toLowerCase();
+  const e = ext.toLowerCase();
+  return (
+    m === "application/pdf" ||
+    m === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+    m === "application/msword" ||
+    m === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
+    m === "application/vnd.ms-excel" ||
+    m === "application/vnd.oasis.opendocument.text" ||
+    m === "application/x-vnd.oasis.opendocument.text" ||
+    m.startsWith("text/") ||
+    ["pdf", "docx", "doc", "xlsx", "xls", "odt", "csv", "md", "txt"].includes(e)
+  );
+}
+
+/**
  * Processa un fitxer Drive de manera asíncrona (fire-and-forget).
  * Actualitza el node a la BD amb el text extret, resum, embedding i thumbnail.
+ *
+ * Estats finals:
+ *  - PROCESSAT: es va obtenir text/descripció útil (o el tipus no és extractable però el thumbnail sí)
+ *  - ERROR: no es va poder extreure cap dada útil (extracció fallida, fitxer corrupte, IA no disponible)
  */
 export async function processNodeAsync(nodeId: string): Promise<void> {
+  let modelUsed = OLLAMA_TEXT_MODEL;
   try {
     // 1. Marcar com PROCESSANT
     await prisma.driveNode.update({
@@ -517,6 +543,7 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
     });
 
     if (!node?.rutaFisica) {
+      logger.warn({ nodeId }, "[drive-ia] Node sense rutaFisica — marcant ERROR");
       await prisma.driveNode.update({
         where: { id: nodeId },
         data: { processatIA: "ERROR" as DriveProcessingEstat },
@@ -524,26 +551,45 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
       return;
     }
 
-    const buffer = await readFile(node.rutaFisica);
+    let buffer: Buffer;
+    try {
+      buffer = await readFile(node.rutaFisica);
+    } catch (err) {
+      logger.error({ err, nodeId, ruta: node.rutaFisica }, "[drive-ia] No s'ha pogut llegir el fitxer");
+      await prisma.driveNode.update({
+        where: { id: nodeId },
+        data: { processatIA: "ERROR" as DriveProcessingEstat },
+      });
+      return;
+    }
+
     const mimeType = node.mimetype;
     const mime = mimeType?.toLowerCase() ?? "";
+    const ext = node.nom?.toLowerCase().split(".").pop() ?? "";
     const isImage = mime.startsWith("image/");
+    const isExtractable = isTextExtractableMime(mime, ext);
+    modelUsed = isImage ? OLLAMA_VISION_MODEL : OLLAMA_TEXT_MODEL;
 
     // 2. Extreure text (documents de text) o descriure imatge (vision)
     let textExtret: string | null = null;
     let resumIA: string | null = null;
     let paraulesClauIA: string[] = [];
-    const modelUsed = isImage ? OLLAMA_VISION_MODEL : OLLAMA_TEXT_MODEL;
+    // Flags per determinar si el processament va tenir èxit
+    let extractionOk = false;
+    let visionOk = false;
 
     if (isImage) {
       // ── Imatges: descripció directa via Ollama Vision ──────────────────────
       const visionResult = await describeImageWithOllama(buffer);
-      if (visionResult) {
+      if (visionResult && visionResult.resum && visionResult.resum.trim().length > 0) {
         resumIA = visionResult.resum;
         paraulesClauIA = visionResult.paraulesClau;
         textExtret = visionResult.resum; // usem la descripció com a text indexable
+        visionOk = true;
+      } else {
+        logger.warn({ nodeId, nom: node.nom }, "[drive-ia] Ollama vision no disponible o resposta buida");
       }
-    } else {
+    } else if (isExtractable) {
       // ── Documents: extracció de text ────────────────────────────────────────
       textExtret = await extractText(mimeType, buffer, node.nom);
 
@@ -553,8 +599,14 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
           const ocrText = await ocrPdfWithVision(buffer, node.nom);
           if (ocrText) textExtret = ocrText;
         } catch (ocrErr) {
-          logger.error({ ocrErr }, "[drive-ia] OCR error");
+          logger.error({ ocrErr, nodeId }, "[drive-ia] OCR error");
         }
+      }
+
+      if (textExtret && textExtret.trim().length > 0) {
+        extractionOk = true;
+      } else {
+        logger.warn({ nodeId, nom: node.nom, mime }, "[drive-ia] Extracció de text va retornar buit");
       }
 
       // 3. Resum + paraules clau via Ollama (amb suport de documents llargs)
@@ -563,29 +615,48 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
         if (result) {
           resumIA = result.resum;
           paraulesClauIA = result.paraulesClau;
+        } else {
+          // Fallback a Anthropic si Ollama falla i tenim API key
+          if (process.env.ANTHROPIC_API_KEY) {
+            const fallback = await summarizeWithAnthropic(textExtret);
+            if (fallback) {
+              resumIA = fallback.resum;
+              paraulesClauIA = fallback.paraulesClau;
+              modelUsed = process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-6";
+            }
+          }
         }
       }
+    } else {
+      logger.info(
+        { nodeId, nom: node.nom, mime },
+        "[drive-ia] Tipus de fitxer no extractable — només thumbnail"
+      );
     }
 
     // 4. Embedding
     let embedding: number[] | null = null;
+    let embeddingOk = false;
     const embedText = [node.nom, resumIA, textExtret].filter(Boolean).join("\n").slice(0, 8000);
     if (embedText.trim().length > 10) {
       try {
         embedding = await generateEmbedding(embedText);
-      } catch {
-        // Embedding opcional: no bloqueig
+        if (embedding && embedding.length > 0) embeddingOk = true;
+      } catch (err) {
+        logger.error({ err, nodeId }, "[drive-ia] Error generant embedding");
       }
     }
 
     // 5. Thumbnail
     let thumbPath: string | null = null;
-    if (mime.startsWith("image/")) {
+    let thumbOk = false;
+    if (isImage) {
       const thumbBuffer = await generateImageThumbnail(buffer);
       if (thumbBuffer) {
         const relPath = generatePhysicalPath(`thumb_${node.nom}.jpg`);
         await writeFile(relPath, thumbBuffer);
         thumbPath = relPath;
+        thumbOk = true;
       }
     } else if (mime === "application/pdf" && !node.thumbPath) {
       try {
@@ -594,12 +665,50 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
         const thumbRelPath = generatePhysicalPath(`thumb_${baseFilename}`);
         await writeFile(thumbRelPath, thumbBuffer);
         thumbPath = thumbRelPath;
+        thumbOk = true;
       } catch (err) {
-        logger.error({ err }, "[drive-ia] Error generant thumbnail PDF");
+        logger.error({ err, nodeId }, "[drive-ia] Error generant thumbnail PDF");
       }
     }
 
-    // 6. Actualitzar node
+    // 6. Decidir estat final
+    //    PROCESSAT si es va obtenir com a mínim UN tipus de dada útil:
+    //      - text extret amb èxit (documents)
+    //      - descripció via vision (imatges)
+    //      - thumbnail (fallback per tipus no extractables com imatges, vídeos, etc.)
+    //    ERROR en cas contrari.
+    let estatFinal: DriveProcessingEstat;
+    if (isImage) {
+      // Imatges: èxit si vision OR thumbnail
+      estatFinal = (visionOk || thumbOk)
+        ? ("PROCESSAT" as DriveProcessingEstat)
+        : ("ERROR" as DriveProcessingEstat);
+    } else if (isExtractable) {
+      // Documents: èxit només si s'ha extret text
+      estatFinal = extractionOk
+        ? ("PROCESSAT" as DriveProcessingEstat)
+        : ("ERROR" as DriveProcessingEstat);
+    } else {
+      // Tipus no extractable: èxit si almenys s'ha creat thumbnail; altrament PROCESSAT tot i que buit
+      // (no té sentit marcar-ho com ERROR perquè no hi havia res a processar)
+      estatFinal = "PROCESSAT" as DriveProcessingEstat;
+    }
+
+    logger.info(
+      {
+        nodeId,
+        nom: node.nom,
+        estat: estatFinal,
+        extractionOk,
+        visionOk,
+        embeddingOk,
+        thumbOk,
+        textLen: textExtret?.length ?? 0,
+      },
+      "[drive-ia] Processament completat"
+    );
+
+    // 7. Actualitzar node
     await prisma.driveNode.update({
       where: { id: nodeId },
       data: {
@@ -608,13 +717,13 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
         paraulesClauIA,
         embedding: embedding ? (embedding as unknown as import("@prisma/client").Prisma.InputJsonValue) : undefined,
         thumbPath,
-        processatIA: "PROCESSAT" as DriveProcessingEstat,
+        processatIA: estatFinal,
         processatIAAt: new Date(),
         modelIA: modelUsed,
       },
     });
   } catch (err) {
-    logger.error({ err }, "[drive-ia] Error processant node");
+    logger.error({ err, nodeId }, "[drive-ia] Error fatal processant node");
     await prisma.driveNode.update({
       where: { id: nodeId },
       data: { processatIA: "ERROR" as DriveProcessingEstat },

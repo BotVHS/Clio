@@ -78,6 +78,28 @@ export function MilitantsList({ initialMilitants, initialTotal, densidade = "com
   };
 
   const hasFilters = search || filterActivitat || filterEstat || filterPotencial || filterComarca;
+
+  const exportarCSV = () => {
+    const headers = ["Nom", "Municipi", "Comarca", "Edat", "Activitat", "Potencial", "Estat", "Data alta"];
+    const rows = militants.map((m) => [
+      m.nom,
+      m.municipi,
+      m.comarca,
+      m.edat,
+      m.activitat,
+      m.potencial,
+      m.estat,
+      new Date(m.dataAlta).toLocaleDateString("ca-ES"),
+    ]);
+    const csv = [headers, ...rows].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement("a");
+    a.href     = url;
+    a.download = `militants-jovent-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
   const rowPad  = densidade === "compact" ? "8px 14px" : "12px 14px";
   const avatarSz = densidade === "compact" ? 26 : 32;
 
@@ -92,10 +114,14 @@ export function MilitantsList({ initialMilitants, initialTotal, densidade = "com
           </p>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
-          <button style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 8, background: "var(--surface,#fff)", border: "1px solid var(--border,#E8EDF3)", fontSize: 13, fontWeight: 600, cursor: "pointer", color: "var(--text-primary,#0D1B2A)" }}>
+          <button
+            onClick={exportarCSV}
+            style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 8, background: "var(--surface,#fff)", border: "1px solid var(--border,#E8EDF3)", fontSize: 13, fontWeight: 600, cursor: "pointer", color: "var(--text-primary,#0D1B2A)" }}>
             <Download size={14} /> Exportar
           </button>
-          <button style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 8, background: "var(--brand,#0F4C81)", color: "#fff", border: "none", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+          <button
+            onClick={() => router.push("/jovent/militants/nou")}
+            style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "8px 14px", borderRadius: 8, background: "var(--brand,#0F4C81)", color: "#fff", border: "none", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
             <Plus size={14} /> Nou militant
           </button>
         </div>

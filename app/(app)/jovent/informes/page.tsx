@@ -62,14 +62,56 @@ export default async function InformesPage() {
   });
   const byActivitat = Object.fromEntries(byActivitatRaw.map((r) => [r.activitat, r._count]));
 
+  // byEstat
+  const byEstatRaw = await prisma.militantJove.groupBy({
+    by: ["estat"],
+    where: scope,
+    _count: { id: true },
+  });
+  const byEstat = Object.fromEntries(byEstatRaw.map((r) => [r.estat, r._count.id]));
+
+  // byComarca (top 10)
+  const byComarcaRaw = await prisma.militantJove.groupBy({
+    by: ["comarca"],
+    where: scope,
+    _count: { id: true },
+    orderBy: { _count: { id: "desc" } },
+    take: 10,
+  });
+  const byComarca = byComarcaRaw.map((r) => ({ comarca: r.comarca, _count: { id: r._count.id } }));
+
+  // byEdat — age distribution
+  const today = new Date();
+  const cutoffs = {
+    menys18: new Date(today.getFullYear() - 18, today.getMonth(), today.getDate()),
+    de18a22: new Date(today.getFullYear() - 23, today.getMonth(), today.getDate()),
+    de23a27: new Date(today.getFullYear() - 28, today.getMonth(), today.getDate()),
+    de28a35: new Date(today.getFullYear() - 36, today.getMonth(), today.getDate()),
+  };
+  const [cnt_menys18, cnt_18_22, cnt_23_27, cnt_28_35, cnt_mes35] = await Promise.all([
+    prisma.militantJove.count({ where: { ...scope, dataNaix: { gt: cutoffs.menys18 } } }),
+    prisma.militantJove.count({ where: { ...scope, dataNaix: { gte: cutoffs.de18a22, lte: cutoffs.menys18 } } }),
+    prisma.militantJove.count({ where: { ...scope, dataNaix: { gte: cutoffs.de23a27, lte: cutoffs.de18a22 } } }),
+    prisma.militantJove.count({ where: { ...scope, dataNaix: { gte: cutoffs.de28a35, lte: cutoffs.de23a27 } } }),
+    prisma.militantJove.count({ where: { ...scope, dataNaix: { lte: cutoffs.de28a35 } } }),
+  ]);
+  const byEdat = {
+    menys18:  cnt_menys18,
+    de18a22:  cnt_18_22,
+    de23a27:  cnt_23_27,
+    de28a35:  cnt_28_35,
+    mes35:    cnt_mes35,
+  };
+
   const territoriFull = responsable?.territori ? getTerritoriFull(responsable.territori) : null;
 
   return (
     <Informes
-      data={{ perTerritori, evolution, byActivitat, total }}
+      data={{ perTerritori, evolution, byActivitat, total, byEstat, byComarca, byEdat }}
       userName={session.user.name ?? ""}
       userTerritoriNom={territoriFull?.nom ?? "Tota Catalunya"}
       isAssessor={isAssessor}
+      userTerritoriId={responsable?.territori ?? null}
     />
   );
 }

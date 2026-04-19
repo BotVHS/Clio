@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 async function getResponsable(userId: string, role: string) {
   if (role === "ADMIN") return { rol: "ASSESSOR_GENERAL", territori: null };
@@ -64,17 +65,22 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     const body = await req.json();
-    const allowedFields = ["estat", "activitat", "potencial", "etiquetes", "nom", "municipi", "comarca"];
+    const allowedFields = ["estat", "activitat", "potencial", "etiquetes", "nom", "municipi", "comarca", "territori", "dataNaix", "dataAlta"];
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const data: any = {};
     const historialEntries: Array<{ accio: string; camp: string; valorAntic: string; valorNou: string }> = [];
 
+    const dateFields = ["dataNaix", "dataAlta"];
     for (const field of allowedFields) {
       if (field in body) {
-        const old = String((existing as Record<string, unknown>)[field] ?? "");
-        const next = String(Array.isArray(body[field]) ? body[field].join(",") : body[field]);
+        const existingVal = (existing as Record<string, unknown>)[field];
+        const old = existingVal instanceof Date
+          ? existingVal.toISOString()
+          : String(existingVal ?? "");
+        const rawNext = Array.isArray(body[field]) ? body[field].join(",") : body[field];
+        const next = String(rawNext);
         if (old !== next) {
-          data[field] = body[field];
+          data[field] = dateFields.includes(field) ? new Date(body[field]) : body[field];
           historialEntries.push({ accio: `Canvi ${field}`, camp: field, valorAntic: old, valorNou: next });
         }
       }
@@ -96,6 +102,21 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         })),
       });
     }
+
+    // Audit: emit BAIXA event if estat changed to BAIXA, otherwise generic UPDATE
+    const isBaixa = data.estat === "BAIXA" && existing.estat !== "BAIXA";
+    await audit({
+      userId: session.user.id,
+      userEmail: session.user.email,
+      action: isBaixa ? "JOVENT_MILITANT_BAIXA" : "JOVENT_MILITANT_UPDATE",
+      resource: "MilitantJove",
+      resourceId: id,
+      details: { changedFields: historialEntries.map(h => h.camp) },
+      outcome: "SUCCESS",
+      severity: isBaixa ? "WARN" : "INFO",
+      ipAddress: getClientIp(req),
+      userAgent: getUserAgent(req),
+    });
 
     return NextResponse.json(updated);
   } catch (error) {

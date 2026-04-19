@@ -12,6 +12,7 @@ import { TERRITORIS } from "@/lib/jovent-data";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertsPanel } from "@/components/ui/AlertsPanel";
+import { ComarcaManager } from "@/components/admin/ComarcaManager";
 import { CONTROLLABLE_MODULES } from "@/lib/modules";
 
 export default function AdminPage() {
@@ -72,7 +73,7 @@ export default function AdminPage() {
     }
   }
 
-  const [activeTab, setActiveTab] = useState<"usuaris" | "permisos" | "alertes" | "sistema" | "premsa">("usuaris");
+  const [activeTab, setActiveTab] = useState<"usuaris" | "permisos" | "alertes" | "sistema" | "premsa" | "comarques">("usuaris");
 
   const tabs = [
     { id: "usuaris" as const, label: "Usuaris", icon: Users },
@@ -80,6 +81,7 @@ export default function AdminPage() {
     { id: "alertes" as const, label: "Alertes", icon: Bell },
     { id: "sistema" as const, label: "Sistema", icon: Layers },
     { id: "premsa" as const, label: "Premsa", icon: Newspaper },
+    { id: "comarques" as const, label: "Comarques", icon: MapPin },
   ];
 
   return (
@@ -258,6 +260,11 @@ export default function AdminPage() {
       {/* ── Premsa tab ─────────────────────────────────────────────── */}
       {activeTab === "premsa" && (
         <PremsaAdminPanel />
+      )}
+
+      {/* ── Comarques tab ───────────────────────────────────────────── */}
+      {activeTab === "comarques" && (
+        <ComarcaManager />
       )}
     </div>
   );
