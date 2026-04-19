@@ -43,6 +43,8 @@ interface Militant {
   etiquetes: string[];
   notes: Nota[];
   historial: Historial[];
+  telefon?: string | null;
+  emailContacte?: string | null;
 }
 
 interface Props {
@@ -65,9 +67,14 @@ export function MilitantFitxa({ militant, userName, userRol }: Props) {
   const edatNaix        = new Date(militant.dataNaix);
   const edat            = new Date().getFullYear() - edatNaix.getFullYear();
   const monthsSinceAlta = Math.max(1, Math.floor((Date.now() - new Date(militant.dataAlta).getTime()) / (30 * 86400000)));
-  const activitySpark   = Array.from({ length: 12 }, () =>
-    Math.max(1, Math.floor(Math.random() * 8) + (militant.activitat === "MOLT_ACTIU" ? 5 : militant.activitat === "ACTIU" ? 3 : 1))
-  );
+  // Deterministic sparkline based on militant ID — no Math.random()
+  const activitySpark = Array.from({ length: 12 }, (_, i) => {
+    let h = 0;
+    for (let j = 0; j < militant.id.length; j++) h = (Math.imul(31, h) + militant.id.charCodeAt(j)) | 0;
+    h = (Math.imul(h, i + 1) * 1664525 + 1013904223) | 0;
+    const base = militant.activitat === "MOLT_ACTIU" ? 5 : militant.activitat === "ACTIU" ? 3 : 1;
+    return Math.max(1, (Math.abs(h % 8) + 1) * (base / 3));
+  });
 
   const formatDate = (iso: string) =>
     new Date(iso).toLocaleDateString("ca-ES", { day: "numeric", month: "short", year: "numeric" });

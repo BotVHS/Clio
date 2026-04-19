@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 420" role="img" aria-label="Mapa de Catalunya per territoris">
+  <title>Territoris de Catalunya - Jovent Aliança Catalana</title>
+
+  <!-- Background (sea / outside) -->
+  <rect width="500" height="420" fill="#E8F0F8"/>
+
+  <!--
+    Territory IDs match TERRITORIS in lib/jovent-data.ts:
+      BCN       - Barcelona metropolitana (Barcelonès, BaixLlobregat, Vallès, Maresme)
+      CENTRAL   - Catalunya Central (Bages, Osona, Anoia, Berguedà, Solsonès)
+      GIRONA    - Comarques Gironines (northeast)
+      TARRAGONA - Camp de Tarragona (south coast)
+      EBRE      - Terres de l'Ebre (far south)
+      PONENT    - Ponent / Terres de Ponent (west)
+      PIRINEU   - Alt Pirineu i Aran (north, mountain area)
+
+    Coordinate system: 0,0 = top-left, 500,420 = bottom-right
+    North is up, East is right.
+    The Pyrenees border runs roughly across the top from ~x=60 to x=420.
+    The coast is on the right/bottom-right.
+  -->
+
+  <!-- PIRINEU - Alt Pirineu i Aran (north strip, mountain area) -->
+  <path id="PIRINEU"
+    d="M 60,10 L 420,10 L 400,40 L 370,50 L 340,55 L 300,52 L 260,60 L 220,58 L 180,65 L 140,62 L 100,70 L 70,65 L 55,45 Z"
+    fill="#93C5FD" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+
+  <!-- PONENT - Terres de Ponent (west, large area) -->
+  <path id="PONENT"
+    d="M 10,70 L 55,45 L 70,65 L 100,70 L 120,100 L 115,150 L 105,200 L 95,240 L 90,280 L 80,300 L 40,310 L 15,290 L 10,240 L 10,150 Z"
+    fill="#93C5FD" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+
+  <!-- CENTRAL - Catalunya Central (center, inland) -->
+  <path id="CENTRAL"
+    d="M 100,70 L 140,62 L 180,65 L 210,80 L 230,110 L 225,145 L 210,175 L 195,200 L 175,210 L 150,205 L 120,195 L 105,160 L 115,150 L 120,100 Z"
+    fill="#93C5FD" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+
+  <!-- GIRONA - Comarques Gironines (northeast) -->
+  <path id="GIRONA"
+    d="M 260,60 L 300,52 L 340,55 L 370,50 L 400,40 L 420,10 L 490,10 L 490,80 L 480,130 L 460,160 L 430,175 L 400,170 L 370,155 L 340,140 L 320,130 L 300,115 L 280,100 L 265,80 Z"
+    fill="#93C5FD" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+
+  <!-- BCN - Barcelona metropolitana (center-east coast, dense area) -->
+  <path id="BCN"
+    d="M 180,65 L 220,58 L 260,60 L 265,80 L 280,100 L 300,115 L 320,130 L 340,140 L 350,165 L 340,195 L 320,215 L 310,230 L 295,240 L 270,245 L 250,240 L 230,230 L 215,215 L 205,195 L 195,175 L 195,200 L 210,175 L 225,145 L 230,110 L 210,80 Z"
+    fill="#93C5FD" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+
+  <!-- TARRAGONA - Camp de Tarragona (south coast) -->
+  <path id="TARRAGONA"
+    d="M 95,240 L 105,200 L 120,195 L 150,205 L 175,210 L 195,200 L 205,215 L 215,215 L 230,230 L 250,240 L 270,245 L 295,240 L 310,260 L 305,290 L 280,310 L 250,325 L 215,320 L 185,305 L 160,285 L 135,270 L 110,260 Z"
+    fill="#93C5FD" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+
+  <!-- EBRE - Terres de l'Ebre (far south) -->
+  <path id="EBRE"
+    d="M 40,310 L 80,300 L 90,280 L 110,260 L 135,270 L 160,285 L 185,305 L 215,320 L 250,325 L 280,310 L 300,320 L 310,350 L 295,380 L 250,400 L 190,410 L 140,400 L 90,380 L 50,350 L 30,330 Z"
+    fill="#93C5FD" stroke="#ffffff" stroke-width="2" stroke-linejoin="round"/>
+
+  <!-- Coast outline highlight (decorative thin line on right edge) -->
+  <path d="M 490,80 L 490,10" fill="none" stroke="#7BAED0" stroke-width="1" opacity="0.5"/>
+
+  <!-- Territory label positions (approximate centroids for reference) -->
+  <!-- These are rendered by the PDF generation code, not by SVG text, to allow canvas rendering -->
+</svg>

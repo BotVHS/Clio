@@ -1,0 +1,2 @@
+ALTER TABLE "MilitantJove" ADD COLUMN IF NOT EXISTS "telefon" TEXT;
+ALTER TABLE "MilitantJove" ADD COLUMN IF NOT EXISTS "emailContacte" TEXT;

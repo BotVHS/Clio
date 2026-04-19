@@ -645,6 +645,8 @@ model MilitantJove {
   activitat    NivellActivitat  @default(ACTIU)
   potencial    PotencialPolitic @default(NO_VALORAT)
   etiquetes    String[]
+  telefon      String?
+  emailContacte String?
 
   // Seguiment
   notes        JoventNota[]
