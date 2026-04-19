@@ -179,7 +179,13 @@ export async function POST(req: NextRequest) {
       if (!nom) { errors.push({ fila, nom: "(buit)", error: "Nom obligatori" }); continue; }
 
       const dataNaixRaw = getCol(row, mapping.dataNaix) ?? "";
-      const dataNaix    = dataNaixRaw instanceof Date ? dataNaixRaw : new Date(String(dataNaixRaw));
+      let dataNaix: Date;
+      if (dataNaixRaw instanceof Date) {
+        dataNaix = dataNaixRaw;
+      } else {
+        const [d, m, y] = String(dataNaixRaw).trim().split("/");
+        dataNaix = new Date(`${y}-${m?.padStart(2,"0")}-${d?.padStart(2,"0")}`);
+      }
       if (isNaN(dataNaix.getTime())) {
         errors.push({ fila, nom, error: "Data de naixement no vàlida" }); continue;
       }
