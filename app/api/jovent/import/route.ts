@@ -232,16 +232,17 @@ export async function POST(req: NextRequest) {
     }
 
     // Actual import
+    const parseDMY = (raw: unknown): Date => {
+      if (raw instanceof Date) return raw;
+      const [d, m, y] = String(raw ?? "").trim().split("/");
+      return new Date(`${y}-${m?.padStart(2, "0")}-${d?.padStart(2, "0")}`);
+    };
+
     let nousRegistres = 0;
     for (const row of valid) {
-      const dataNaixRaw = getCol(row, mapping.dataNaix);
-      const dataNaix = dataNaixRaw instanceof Date
-        ? dataNaixRaw
-        : new Date(String(dataNaixRaw ?? ""));
+      const dataNaix = parseDMY(getCol(row, mapping.dataNaix));
       const dataAltaRaw = getCol(row, mapping.dataAlta);
-      const dataAlta = dataAltaRaw instanceof Date
-        ? dataAltaRaw
-        : new Date(String(dataAltaRaw ?? new Date()));
+      const dataAlta = dataAltaRaw ? parseDMY(dataAltaRaw) : new Date();
 
       await prisma.militantJove.create({
         data: {
