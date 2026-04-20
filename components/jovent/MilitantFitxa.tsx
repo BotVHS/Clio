@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft, ChevronRight, MapPin, Map, Calendar, UserPlus, Edit2,
-  AlertTriangle, Activity, Star, Tag, Mail, UserX, Send, LayoutTemplate,
+  AlertTriangle, Activity, Star, Tag, Mail, Phone, UserX, Send, LayoutTemplate,
   StickyNote, History,
 } from "lucide-react";
 import { ACTIVITAT_LABELS, ACTIVITAT_COLORS, ESTAT_LABELS, ESTAT_COLORS, POTENCIAL_LABELS, TERRITORIS } from "@/lib/jovent-data";
@@ -144,8 +144,11 @@ export function MilitantFitxa({ militant, userName, userRol }: Props) {
   };
 
   const contactar = () => {
-    // Open email client with militant's name pre-filled in subject
-    window.open(`mailto:?subject=Seguiment%20militant%20${encodeURIComponent(militant.nom)}&body=Hola%2C%0A%0AEt%20contacto%20per...`);
+    if (militant.emailContacte) {
+      window.open(`mailto:${militant.emailContacte}`);
+    } else {
+      window.open(`mailto:?subject=Seguiment%20militant%20${encodeURIComponent(militant.nom)}&body=Hola%2C%0A%0AEt%20contacto%20per...`);
+    }
   };
 
   const TABS = [
@@ -298,6 +301,50 @@ export function MilitantFitxa({ militant, userName, userRol }: Props) {
                 <Sparkline values={activitySpark} width={220} height={40} />
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Contact card — full width */}
+        {tab === "overview" && (
+          <div style={{ ...card, width: "100%", boxSizing: "border-box" }}>
+            <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", color: "var(--text-tertiary,#9AAABB)", marginBottom: 12 }}>Contacte</div>
+            {!militant.emailContacte && !militant.telefon ? (
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+                <span style={{ fontSize: 12, color: "var(--text-tertiary,#9AAABB)" }}>Cap dada de contacte registrada. Edita la fitxa per afegir-ne.</span>
+                <button
+                  onClick={() => router.push(`/jovent/militants/${militant.id}/editar`)}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "6px 12px", borderRadius: 8, background: "var(--brand,#0F4C81)", color: "#fff", border: "none", fontSize: 12, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}>
+                  <Edit2 size={12} /> Editar fitxa
+                </button>
+              </div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                {militant.emailContacte && (
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: militant.telefon ? "1px solid var(--border,#E8EDF3)" : "none" }}>
+                    <Mail size={14} color="var(--text-tertiary,#9AAABB)" style={{ flexShrink: 0 }} />
+                    <span style={{ fontSize: 12, color: "var(--text-tertiary,#9AAABB)", flexShrink: 0, width: 60 }}>Correu</span>
+                    <a href={`mailto:${militant.emailContacte}`} style={{ fontSize: 13, fontWeight: 500, color: "var(--brand,#0F4C81)", flex: 1, minWidth: 0, wordBreak: "break-all" }}>{militant.emailContacte}</a>
+                    <button
+                      onClick={() => window.open(`mailto:${militant.emailContacte}`)}
+                      style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "5px 10px", borderRadius: 6, background: "var(--brand-light,#E6EFF7)", color: "var(--brand,#0F4C81)", border: "none", fontSize: 11, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }}>
+                      <Mail size={11} /> Enviar correu
+                    </button>
+                  </div>
+                )}
+                {militant.telefon && (
+                  <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0" }}>
+                    <Phone size={14} color="var(--text-tertiary,#9AAABB)" style={{ flexShrink: 0 }} />
+                    <span style={{ fontSize: 12, color: "var(--text-tertiary,#9AAABB)", flexShrink: 0, width: 60 }}>Telèfon</span>
+                    <a href={`tel:${militant.telefon}`} style={{ fontSize: 13, fontWeight: 500, color: "var(--text-primary,#0D1B2A)", flex: 1, minWidth: 0 }}>{militant.telefon}</a>
+                    <button
+                      onClick={() => window.open(`tel:${militant.telefon}`)}
+                      style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "5px 10px", borderRadius: 6, background: "var(--background,#F5F7FA)", color: "var(--text-primary,#0D1B2A)", border: "1px solid var(--border,#E8EDF3)", fontSize: 11, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", flexShrink: 0 }}>
+                      <Phone size={11} /> Trucar
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 

@@ -80,7 +80,7 @@ export default async function InformesPage() {
   });
   const byComarca = byComarcaRaw.map((r) => ({ comarca: r.comarca, _count: { id: r._count.id } }));
 
-  // byEdat — age distribution
+  // byEdat — age distribution + extra KPIs
   const today = new Date();
   const cutoffs = {
     menys18: new Date(today.getFullYear() - 18, today.getMonth(), today.getDate()),
@@ -88,12 +88,26 @@ export default async function InformesPage() {
     de23a27: new Date(today.getFullYear() - 28, today.getMonth(), today.getDate()),
     de28a36: new Date(today.getFullYear() - 37, today.getMonth(), today.getDate()),
   };
-  const [cnt_menys18, cnt_18_22, cnt_23_27, cnt_28_36, cnt_mes36] = await Promise.all([
+  const dateLimitEdat = new Date(today.getFullYear() - 36, today.getMonth(), today.getDate());
+
+  const [cnt_menys18, cnt_18_22, cnt_23_27, cnt_28_36, cnt_mes36,
+         byPotencialRaw, actius, moltActius, superenEdat, byMunicipiRaw] = await Promise.all([
     prisma.militantJove.count({ where: { ...scope, dataNaix: { gt: cutoffs.menys18 } } }),
     prisma.militantJove.count({ where: { ...scope, dataNaix: { gte: cutoffs.de18a22, lte: cutoffs.menys18 } } }),
     prisma.militantJove.count({ where: { ...scope, dataNaix: { gte: cutoffs.de23a27, lte: cutoffs.de18a22 } } }),
     prisma.militantJove.count({ where: { ...scope, dataNaix: { gte: cutoffs.de28a36, lte: cutoffs.de23a27 } } }),
     prisma.militantJove.count({ where: { ...scope, dataNaix: { lte: cutoffs.de28a36 } } }),
+    prisma.militantJove.groupBy({ by: ["potencial"], where: scope, _count: { id: true } }),
+    prisma.militantJove.count({ where: { ...scope, estat: "ACTIU" } }),
+    prisma.militantJove.count({ where: { ...scope, activitat: "MOLT_ACTIU", estat: "ACTIU" } }),
+    prisma.militantJove.count({ where: { ...scope, estat: "ACTIU", dataNaix: { lt: dateLimitEdat } } }),
+    prisma.militantJove.groupBy({
+      by: ["municipi"],
+      where: scope,
+      _count: { id: true },
+      orderBy: { _count: { id: "desc" } },
+      take: 5,
+    }),
   ]);
   const byEdat = {
     menys18:  cnt_menys18,
@@ -102,6 +116,8 @@ export default async function InformesPage() {
     de28a36:  cnt_28_36,
     mes36:    cnt_mes36,
   };
+  const byPotencial = Object.fromEntries(byPotencialRaw.map((r) => [r.potencial, r._count.id]));
+  const byMunicipiTop = byMunicipiRaw.map((r) => ({ municipi: r.municipi, _count: { id: r._count.id } }));
 
   const territoriFull = responsable?.territori ? getTerritoriFull(responsable.territori) : null;
 
@@ -119,7 +135,7 @@ export default async function InformesPage() {
 
   return (
     <Informes
-      data={{ perTerritori, evolution, byActivitat, total, byEstat, byComarca, byEdat }}
+      data={{ perTerritori, evolution, byActivitat, total, byEstat, byComarca, byEdat, byPotencial, actius, moltActius, superenEdat, byMunicipiTop }}
       userName={session.user.name ?? ""}
       userTerritoriNom={territoriFull?.nom ?? "Tota Catalunya"}
       isAssessor={isAssessor}

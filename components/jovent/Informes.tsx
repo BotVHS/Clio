@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { TrendingUp, BarChart3, Activity, Map, Download, FileSpreadsheet, Users } from "lucide-react";
+import { TrendingUp, BarChart3, Activity, Map, Download, FileSpreadsheet, Users, Target } from "lucide-react";
 import { LineChart, BarChart, HBarList } from "./Charts";
-import { ACTIVITAT_LABELS, ACTIVITAT_COLORS } from "@/lib/jovent-data";
+import { ACTIVITAT_LABELS, ACTIVITAT_COLORS, POTENCIAL_LABELS } from "@/lib/jovent-data";
 
 // ─── Data types ───────────────────────────────────────────────────────────────
 
@@ -21,6 +21,11 @@ interface InformesData {
     de28a36: number;
     mes36: number;
   };
+  byPotencial?: Record<string, number>;
+  actius?: number;
+  moltActius?: number;
+  superenEdat?: number;
+  byMunicipiTop?: Array<{ municipi: string; _count: { id: number } }>;
 }
 
 interface Objectiu {
@@ -40,7 +45,7 @@ interface Props {
   objectiu?: Objectiu | null;
 }
 
-type TipusInforme = "evolucio" | "comparativa" | "activitat" | "mapa" | "seccio";
+type TipusInforme = "evolucio" | "comparativa" | "activitat" | "mapa" | "seccio" | "objectius";
 type Periode      = "3m" | "6m" | "12m" | "any" | "personalitzat";
 
 const TEMPLATES_ASSESSOR = [
@@ -48,12 +53,14 @@ const TEMPLATES_ASSESSOR = [
   { id: "comparativa", icon: BarChart3,  nom: "Comparativa territorial", desc: "Contrasta creixement entre territoris." },
   { id: "activitat",   icon: Activity,   nom: "Nivells d'activitat",     desc: "Distribució per nivell d'activitat i potencial." },
   { id: "mapa",        icon: Map,        nom: "Cobertura territorial",    desc: "Municipis amb/sense jovent per comarca." },
+  { id: "objectius",   icon: Target,     nom: "Seguiment d'objectius",   desc: "Comparativa real vs objectiu per KPI i territori." },
 ] as const;
 
 const TEMPLATES_CAP = [
-  { id: "seccio",   icon: Users,      nom: "Resum de la meva secció", desc: "Visió general i objectius de la vostra secció territorial." },
-  { id: "evolucio", icon: TrendingUp, nom: "Evolució del jovent",     desc: "Militants, altes i baixes en el període seleccionat." },
-  { id: "activitat", icon: Activity,  nom: "Nivells d'activitat",     desc: "Distribució per nivell d'activitat i potencial." },
+  { id: "seccio",    icon: Users,      nom: "Resum de la meva secció", desc: "Visió general i objectius de la vostra secció territorial." },
+  { id: "evolucio",  icon: TrendingUp, nom: "Evolució del jovent",     desc: "Militants, altes i baixes en el període seleccionat." },
+  { id: "activitat", icon: Activity,   nom: "Nivells d'activitat",     desc: "Distribució per nivell d'activitat i potencial." },
+  { id: "objectius", icon: Target,     nom: "Seguiment d'objectius",   desc: "Comparativa real vs objectiu per KPI i territori." },
 ] as const;
 
 const PERIODES: Array<{ id: Periode; label: string }> = [
@@ -793,6 +800,8 @@ export function Informes({ data, userName, userTerritoriNom, userTerritoriId, is
             { label: "Baixes del període", value: totalBaixes, color: "var(--brand,#0F4C81)" },
             { label: "Creixement net",     value: `${netGrowth >= 0 ? "+" : ""}${netGrowth}`, color: "var(--brand,#0F4C81)" },
             { label: "Índex d'activitat",  value: `${indicador}/5`, color: "var(--brand,#0F4C81)" },
+            { label: "% actius",           value: data.actius != null && data.total ? Math.round((data.actius / data.total) * 100) + "%" : "—", color: "#16A34A" },
+            { label: "Molt actius",        value: data.moltActius ?? "—", color: ACTIVITAT_COLORS.MOLT_ACTIU ?? "#0891B2" },
           ].map((s) => (
             <div key={s.label} style={{ padding: 14, background: "var(--background,#F5F7FA)", borderRadius: 8 }}>
               <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: "1.2px", textTransform: "uppercase", color: "var(--text-tertiary,#9AAABB)", marginBottom: 5 }}>{s.label}</div>
@@ -843,6 +852,84 @@ export function Informes({ data, userName, userTerritoriNom, userTerritoriId, is
               <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: "1.2px", textTransform: "uppercase", color: "var(--text-tertiary,#9AAABB)", marginBottom: 4 }}>Índex d'activitat</div>
               <div style={{ fontSize: 26, fontWeight: 700, color: "var(--brand,#0F4C81)" }}>{indicador} <span style={{ fontSize: 14, color: "var(--text-tertiary,#9AAABB)" }}>/ 5</span></div>
             </div>
+            {data.byEdat && (
+              <div style={{ marginTop: 20 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", color: "var(--text-tertiary,#9AAABB)", marginBottom: 10 }}>Distribució per edat</div>
+                <HBarList items={[
+                  { label: "<18 anys", value: data.byEdat.menys18 },
+                  { label: "18-22",    value: data.byEdat.de18a22 },
+                  { label: "23-27",    value: data.byEdat.de23a27 },
+                  { label: "28-36",    value: data.byEdat.de28a36 },
+                  { label: ">36 anys", value: data.byEdat.mes36 },
+                ]} />
+              </div>
+            )}
+            {data.byPotencial && (
+              <div style={{ marginTop: 20 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", color: "var(--text-tertiary,#9AAABB)", marginBottom: 10 }}>Distribució per potencial</div>
+                <HBarList items={Object.entries(data.byPotencial).map(([k, v]) => ({
+                  label: POTENCIAL_LABELS[k] ?? k, value: v,
+                }))} />
+              </div>
+            )}
+          </>
+        )}
+
+        {/* Objectius */}
+        {tipus === "objectius" && (
+          <>
+            <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", color: "var(--text-tertiary,#9AAABB)", marginBottom: 14 }}>Seguiment d&apos;objectius</div>
+
+            {objectiu ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                {[
+                  { label: "Militants actius", actual: data.actius ?? 0, target: objectiu.totalActius, unit: "militants", invert: false },
+                  { label: "Molt actius", actual: data.moltActius ?? 0, target: objectiu.moltActius, unit: "militants", invert: false },
+                  { label: "Altes darrer mes", actual: evo[evo.length - 1]?.altes ?? 0, target: objectiu.altesPerMes, unit: "altes/mes", invert: false },
+                  ...(objectiu.maxSuperenEdat > 0 ? [{
+                    label: "Militants >36 anys (màxim)",
+                    actual: data.superenEdat ?? 0,
+                    target: objectiu.maxSuperenEdat,
+                    unit: "límit",
+                    invert: true,
+                  }] : []),
+                ].map(({ label, actual, target, unit, invert }) => {
+                  if (target === 0) return null;
+                  const pct = Math.min(100, target > 0 ? Math.round((actual / target) * 100) : 0);
+                  const ok = invert ? actual <= target : actual >= target;
+                  const barColor = ok ? "#16A34A" : pct >= 70 ? "#EAB308" : "#DC2626";
+                  return (
+                    <div key={label} style={{ background: "var(--background,#F5F7FA)", borderRadius: 8, padding: "10px 12px" }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 5 }}>
+                        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-primary,#0D1B2A)" }}>{label}</span>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: barColor }}>
+                          {actual} <span style={{ fontWeight: 400, color: "var(--text-tertiary,#9AAABB)" }}>/ {target} {unit}</span>
+                        </span>
+                      </div>
+                      {!invert && (
+                        <div style={{ height: 6, borderRadius: 3, background: "var(--border,#E8EDF3)", overflow: "hidden" }}>
+                          <div style={{ height: "100%", width: `${pct}%`, background: barColor, borderRadius: 3 }} />
+                        </div>
+                      )}
+                      <div style={{ fontSize: 10, color: barColor, fontWeight: 700, marginTop: 3 }}>{pct}% {ok ? "✓ assolit" : "del objectiu"}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div style={{ padding: 16, background: "var(--background,#F5F7FA)", borderRadius: 8, fontSize: 12, color: "var(--text-tertiary,#9AAABB)" }}>
+                Cap objectiu configurat per a {territoriNom}. Un administrador pot configurar-los a Jovent → Objectius.
+              </div>
+            )}
+
+            {isAssessor && data.perTerritori.length > 0 && (
+              <div style={{ marginTop: 20 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", color: "var(--text-tertiary,#9AAABB)", marginBottom: 10 }}>
+                  Actius per territori
+                </div>
+                <HBarList items={data.perTerritori.map((t) => ({ label: t.nom, value: t.actius }))} />
+              </div>
+            )}
           </>
         )}
 
@@ -918,6 +1005,12 @@ export function Informes({ data, userName, userTerritoriNom, userTerritoriId, is
               <div style={{ marginTop: 20 }}>
                 <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", color: "var(--text-tertiary,#9AAABB)", marginBottom: 10 }}>Top comarques</div>
                 <HBarList items={data.byComarca.slice(0, 5).map((c) => ({ label: c.comarca, value: c._count.id }))} />
+              </div>
+            )}
+            {data.byMunicipiTop && data.byMunicipiTop.length > 0 && (
+              <div style={{ marginTop: 20 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", color: "var(--text-tertiary,#9AAABB)", marginBottom: 10 }}>Top municipis</div>
+                <HBarList items={data.byMunicipiTop.map((m) => ({ label: m.municipi, value: m._count.id }))} />
               </div>
             )}
           </>
