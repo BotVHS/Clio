@@ -1,17 +1,21 @@
 /**
  * seed-comarques.ts
- * Popula la DB amb les 43 comarques (42 + Aran) i els ~948 municipis de Catalunya.
- * Executa: npx ts-node scripts/seed-comarques.ts
+ * Popula la DB amb les comarques i municipis de Catalunya.
+ * Executa: npx tsx scripts/seed-comarques.ts
  */
 
 import { PrismaClient, TerritoriJovent } from "@prisma/client";
 
 const prisma = new PrismaClient();
 
+/** Un municipi pot ser un string simple o un objecte amb sinònims addicionals */
+type MunicipiEntry = string | { nom: string; sinonims: string[] };
+
 type ComarcaData = {
   nom: string;
   territori: TerritoriJovent;
-  municipis: string[];
+  sinonims?: string[];
+  municipis: MunicipiEntry[];
 };
 
 const COMARQUES: ComarcaData[] = [
@@ -65,11 +69,11 @@ const COMARQUES: ComarcaData[] = [
   {
     nom: "Vallès Occidental", territori: "BCN",
     municipis: [
-      "Badia del Vallès","Barberà del Vallès","Castellbisbal","Cerdanyola del Vallès",
-      "Gallifa","Matadepera","Montcada i Reixac","Palau-solità i Plegamans","Polinyà",
-      "Rellinars","Ripollet","Rubí","Sabadell","Sant Cugat del Vallès","Sant Llorenç Savall",
-      "Sant Quirze del Vallès","Santa Perpètua de Mogoda","Sentmenat","Terrassa","Ullastrell",
-      "Vacarisses","Viladecavalls",
+      "Badia del Vallès","Barberà del Vallès","Castellbisbal","Castellar del Vallès",
+      "Cerdanyola del Vallès","Gallifa","Matadepera","Montcada i Reixac",
+      "Palau-solità i Plegamans","Polinyà","Rellinars","Ripollet","Rubí","Sabadell",
+      "Sant Cugat del Vallès","Sant Llorenç Savall","Sant Quirze del Vallès",
+      "Santa Perpètua de Mogoda","Sentmenat","Terrassa","Ullastrell","Vacarisses","Viladecavalls",
     ],
   },
   {
@@ -90,11 +94,13 @@ const COMARQUES: ComarcaData[] = [
   {
     nom: "Anoia", territori: "CENTRAL",
     municipis: [
-      "Argençola","Bellprat","Bruc (el)","Cabrera d'Anoia","Calaf","Capellades","Carme",
+      "Argençola","Bellprat",
+      { nom: "Bruc (el)", sinonims: ["El Bruc"] },
+      "Cabrera d'Anoia","Calaf","Capellades","Carme",
       "Castellfollit de Riubregós","Castellolí","Copons","Figuera (la)","Igualada","Jorba",
       "Llacuna (la)","Masquefa","Montmaneu","Òdena","Orpí","Piera","Pobla de Claramunt (la)",
-      "Prats de Rei (els)","Rubió","Santa Margarida de Montbui","Segur de Calafell","Torre de Claramunt (la)",
-      "Tous","Veciana","Vilanova del Camí",
+      "Prats de Rei (els)","Rubió","Sant Martí de Tous","Santa Margarida de Montbui",
+      "Segur de Calafell","Torre de Claramunt (la)","Tous","Veciana","Vilanova del Camí",
     ],
   },
   {
@@ -103,8 +109,10 @@ const COMARQUES: ComarcaData[] = [
       "Aguilar de Segarra","Artés","Avinyó","Balsareny","Calders","Callús","Cardona",
       "Castellbell i el Vilar","Castellgalí","Castellnou de Bages","Estany (l')","Fonollosa",
       "Gaià","Manresa","Marganell","Moià","Monistrol de Calders","Monistrol de Montserrat",
-      "Mura","Navarcles","Navàs","Pont de Vilomara i Rocafort (el)","Rajadell","Sallent",
-      "Sant Fruitós de Bages","Sant Joan de Vilatorrada","Sant Mateu de Bages","Sant Salvador de Guardiola",
+      "Mura","Navarcles","Navàs",
+      { nom: "Pont de Vilomara i Rocafort (el)", sinonims: ["El Pont de Vilomara i Rocafort"] },
+      "Rajadell","Sallent","Sant Fruitós de Bages","Sant Joan de Vilatorrada",
+      "Sant Mateu de Bages","Sant Salvador de Guardiola","Sant Vicenç de Castellet",
       "Santa Maria d'Oló","Santpedor","Súria","Talamanca",
     ],
   },
@@ -130,7 +138,7 @@ const COMARQUES: ComarcaData[] = [
       "Alpens","Balenyà","Besora (Santa Maria de)","Brull (el)","Calldetenes","Centelles",
       "Espinelves","Folgueroles","Gurb","l'Esquirol","les Masies de Roda","les Masies de Voltregà",
       "Lluçà","Manlleu","Malla","Masies de Roda (les)","Montesquiu","Muntanyola","Olost",
-      "Oristà","Perafita","Prats de Lluçanès","Rupit i Pruit","Sant Agustí de Lluçanès",
+      "Oristà","Orís","Perafita","Prats de Lluçanès","Rupit i Pruit","Sant Agustí de Lluçanès",
       "Sant Boi de Lluçanès","Sant Bartomeu del Grau","Sant Hipòlit de Voltregà","Sant Julià de Vilatorta",
       "Sant Martí d'Albars","Sant Martí de Centelles","Sant Pere de Torelló","Sant Quirze de Besora",
       "Sant Sadurní d'Osormort","Sant Vicenç de Torelló","Santa Cecília de Voltregà","Santa Eugènia de Berga",
@@ -138,11 +146,22 @@ const COMARQUES: ComarcaData[] = [
       "Tona","Torelló","Vic","Vidrà","Viladrau","Vilanova de Sau",
     ],
   },
+  // Lluçanès: nova comarca aprovada 2015, segregada principalment d'Osona
+  {
+    nom: "Lluçanès", territori: "CENTRAL",
+    municipis: [
+      "Alpens","Lluçà","Olost","Oristà","Orís","Perafita","Prats de Lluçanès",
+      "Sant Agustí de Lluçanès","Sant Bartomeu del Grau","Sant Boi de Lluçanès",
+      "Sant Martí d'Albars","Sobremunt","Sora",
+    ],
+  },
   {
     nom: "Solsonès", territori: "CENTRAL",
     municipis: [
-      "Castellnou de Bages","Clariana de Cardener","Guixers","Lladurs","Llobet","Navès",
-      "Olius","Pinell de Solsonès","Riner","Sant Llorenç de Morunys","Solsona","Tiurana",
+      "Castellnou de Bages","Clariana de Cardener",
+      { nom: "Coma i la Pedra (la)", sinonims: ["La Coma i la Pedra"] },
+      "Guixers","Lladurs","Llobet","Navès","Olius","Pinell de Solsonès","Riner",
+      "Sant Llorenç de Morunys","Solsona","Tiurana",
     ],
   },
   // ── GIRONA ───────────────────────────────────────────────────────────────────
@@ -158,7 +177,7 @@ const COMARQUES: ComarcaData[] = [
       "Roses","Sant Climent Sescebes","Sant Llorenç de la Muga","Sant Mori","Sant Pere Pescador",
       "Santa Llogaia d'Àlguema","Selva de Mar (la)","Saus, Camallera i Llampaies","Siurana",
       "Terrades","Torroella de Fluvià","Vajol (la)","Ventalló","Vilabertran","Vilamaniscle",
-      "Vilanova de la Muga","Vilanant","Vila-sacra","Vilaür",
+      "Vilanova de la Muga","Vilanant","Vila-sacra","Vilaür","Llançà",
     ],
   },
   {
@@ -190,7 +209,7 @@ const COMARQUES: ComarcaData[] = [
       "Cervià de Ter","Flaçà","Fornells de la Selva","Girona","Juià","Llagostera",
       "Llambilles","Madremanya","Quart","Riudellots de la Selva","Salt","Sant Andreu Salou",
       "Sant Gregori","Sant Joan de Mollet","Sant Julià de Ramis","Sant Martí de Llémena",
-      "Sant Miquel de Campmajor","Sarrià de Ter","Sils","Viladasens","Vilobí d'Onyar",
+      "Sant Miquel de Campmajor","Sarrià de Ter","Sils","Vilablareix","Viladasens","Vilobí d'Onyar",
     ],
   },
   {
@@ -203,7 +222,7 @@ const COMARQUES: ComarcaData[] = [
   {
     nom: "Ripollès", territori: "GIRONA",
     municipis: [
-      "Campdevànol","Campelles","Camprodon","Molló","Ogassa","Planoles","Queralbs",
+      "Campdevànol","Campelles","Camprodon","Llanars","Molló","Ogassa","Planoles","Queralbs",
       "Ribes de Freser","Ripoll","Sant Joan de les Abadesses","Sant Pau de Segúries",
       "Setcases","Toses","Vallfogona de Ripollès","Vilallonga de Ter",
     ],
@@ -211,9 +230,10 @@ const COMARQUES: ComarcaData[] = [
   {
     nom: "Selva", territori: "GIRONA",
     municipis: [
-      "Amer","Arbúcies","Blanes","Breda","Caldes de Malavella","Cassà de la Selva",
+      "Amer","Anglès","Arbúcies","Blanes","Breda","Caldes de Malavella","Cassà de la Selva",
       "Fogars de la Selva","Hostalric","Lloret de Mar","Maçanet de la Selva",
-      "Massanes","Riudarenes","Riudellots de la Selva","Santa Coloma de Farners",
+      "Massanes","Riudarenes","Riudellots de la Selva","Sant Hilari Sacalm",
+      "Sant Julià del Llor i Bonmatí","Santa Coloma de Farners",
       "Sils","Tossa de Mar","Vidreres","Vilobí d'Onyar",
     ],
   },
@@ -232,6 +252,7 @@ const COMARQUES: ComarcaData[] = [
       "Aiguamúrcia","Alcover","Bràfim","Cabra del Camp","el Milà","la Masó",
       "la Nou de Gaià","la Pobla de Mafumet","la Pobla de Montornès","la Riba",
       "les Piles","Nulles","Pla de Santa Maria (el)","Puigpelat","Querol","Rodonyà",
+      { nom: "Rourell (el)", sinonims: ["El Rourell"] },
       "Vallmoll","Valls","Vila-rodona",
     ],
   },
@@ -256,7 +277,9 @@ const COMARQUES: ComarcaData[] = [
   {
     nom: "Conca de Barberà", territori: "TARRAGONA",
     municipis: [
-      "Barberà de la Conca","Blancafort","Espluga de Francolí (l')","Forès","Llorac",
+      "Barberà de la Conca","Blancafort",
+      { nom: "Espluga de Francolí (l')", sinonims: ["L'Espluga de Francolí","Espluga de Francolí"] },
+      "Forès","Llorac",
       "Montblanc","Passanant i Belltall","Pira","Pont de Segura (el)","Rocafort de Queralt",
       "Santa Coloma de Queralt","Sarral","Savallà del Comtat","Senan","Solivella",
       "Vallclara","Vilaverd","Vilanova de Prades","Vimbodí i Poblet",
@@ -276,8 +299,9 @@ const COMARQUES: ComarcaData[] = [
     municipis: [
       "Altafulla","Canonja (la)","Constantí","el Catllar","el Morell","els Pallaresos",
       "Creixell","Ferran","Figuerola del Camp","Garidells (els)","la Nou de Gaià",
+      { nom: "Riera de Gaià (la)", sinonims: ["La Riera de Gaià"] },
       "la Secuita","les Pobles","Nulles","Perafort","Pobla de Mafumet (la)",
-      "Renau","Roda de Berà","Salomó","Tarragona","Torredembarra","Vallmoll",
+      "Renau","Roda de Berà","Salomó","Salou","Tarragona","Torredembarra","Vallmoll",
       "Vilabella","Vilallonga del Camp","Vilaseca",
     ],
   },
@@ -322,7 +346,8 @@ const COMARQUES: ComarcaData[] = [
       "Alàs i Cerc","Arsèguel","Bassella","Cabó","Cava","el Castello de Farfanya",
       "Fígols i Alinyà","Josa i Tuixén","la Seu d'Urgell","les Valls de Valira",
       "Montferrer i Castellbò","Oliana","Organyà","Os de Civís","Peramola",
-      "Ribera d'Urgellet","Riu de Cerdanya","Sendes","Tàrrega","Vansa i Fórnols",
+      "Ribera d'Urgellet","Riu de Cerdanya","Sendes","Tàrrega",
+      { nom: "Vansa i Fórnols", sinonims: ["La Vansa i Fórnols"] },
     ],
   },
   {
@@ -349,9 +374,10 @@ const COMARQUES: ComarcaData[] = [
   {
     nom: "Pla d'Urgell", territori: "PONENT",
     municipis: [
-      "Bellpuig","Castellnou de Seana","Fondarella","Golmés","Ivars d'Urgell","Linyola",
-      "Miralcamp","Mollerussa","Palau d'Anglesola (el)","Poal (el)","Sidamon","Torregrossa",
-      "Vilanova de Bellpuig","Vilanova de Segrià",
+      "Barbens","Bellpuig","Bellvís","Castellnou de Seana","Fondarella","Golmés",
+      "Ivars d'Urgell","Linyola","Miralcamp","Mollerussa",
+      { nom: "Palau d'Anglesola (el)", sinonims: ["El Palau d'Anglesola"] },
+      "Poal (el)","Sidamon","Torregrossa","Vilanova de Bellpuig","Vilanova de Segrià",
     ],
   },
   {
@@ -423,6 +449,7 @@ async function main() {
 
   let totalComarques = 0;
   let totalMunicipis = 0;
+  let totalSinonims  = 0;
 
   for (const c of COMARQUES) {
     const comarca = await prisma.comarca.upsert({
@@ -432,17 +459,39 @@ async function main() {
     });
     totalComarques++;
 
-    for (const nomMunicipi of c.municipis) {
-      await prisma.municipi.upsert({
-        where: { nom_comarcaId: { nom: nomMunicipi, comarcaId: comarca.id } },
+    // Sinònims de la comarca
+    for (const sinonim of c.sinonims ?? []) {
+      await prisma.comarcaSinonim.upsert({
+        where:  { nom: sinonim },
+        update: { comarcaId: comarca.id },
+        create: { nom: sinonim, comarcaId: comarca.id },
+      });
+      totalSinonims++;
+    }
+
+    for (const entry of c.municipis) {
+      const nomMunicipi = typeof entry === "string" ? entry : entry.nom;
+      const sinonims    = typeof entry === "string" ? [] : (entry.sinonims ?? []);
+
+      const municipi = await prisma.municipi.upsert({
+        where:  { nom_comarcaId: { nom: nomMunicipi, comarcaId: comarca.id } },
         update: {},
         create: { nom: nomMunicipi, comarcaId: comarca.id },
       });
       totalMunicipis++;
+
+      for (const sinonim of sinonims) {
+        await prisma.municipiSinonim.upsert({
+          where:  { nom: sinonim },
+          update: { municipiId: municipi.id },
+          create: { nom: sinonim, municipiId: municipi.id },
+        });
+        totalSinonims++;
+      }
     }
   }
 
-  console.log(`✅ ${totalComarques} comarques i ${totalMunicipis} municipis inserits/verificats.`);
+  console.log(`✅ ${totalComarques} comarques, ${totalMunicipis} municipis i ${totalSinonims} sinònims inserits/verificats.`);
 }
 
 main()
