@@ -698,6 +698,24 @@ model JoventHistorial {
   @@index([createdAt(sort: Desc)])
 }
 
+/// Objectius numèrics configurables per cada territori (o Catalunya sencera quan territori = null)
+model JoventObjectiu {
+  id                String           @id @default(cuid())
+  territori         TerritoriJovent? @unique
+  /// Nombre total de militants actius objectiu
+  totalActius       Int              @default(0)
+  /// Nombre de militants MoltActiu objectiu
+  moltActius        Int              @default(0)
+  /// Noves altes mensuals objectiu
+  altesPerMes       Int              @default(0)
+  /// Màxim militants >36 anys actius tolerat
+  maxSuperenEdat    Int              @default(0)
+  updatedAt         DateTime         @updatedAt
+  updatedByUserId   String?
+
+  @@index([territori])
+}
+
 model Comarca {
   id        String          @id @default(cuid())
   nom       String

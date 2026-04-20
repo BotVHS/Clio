@@ -23,12 +23,21 @@ interface InformesData {
   };
 }
 
+interface Objectiu {
+  territori:      string | null;
+  totalActius:    number;
+  moltActius:     number;
+  altesPerMes:    number;
+  maxSuperenEdat: number;
+}
+
 interface Props {
   data: InformesData;
   userName: string;
   userTerritoriNom: string;
   userTerritoriId: string | null;
   isAssessor: boolean;
+  objectiu?: Objectiu | null;
 }
 
 type TipusInforme = "evolucio" | "comparativa" | "activitat" | "mapa" | "seccio";
@@ -98,6 +107,7 @@ async function generatePDF(
   territoriNom: string,
   tipusNom: string,
   isAssessor: boolean,
+  objectiu?: Objectiu | null,
 ) {
   const { jsPDF } = await import("jspdf");
   const { default: autoTable, applyPlugin } = await import("jspdf-autotable");
@@ -539,11 +549,13 @@ async function generatePDF(
       autoTable(doc, {
         startY: y,
         margin: { left: margin, right: margin },
-        head: [["Objectiu", "Valor actual", "Objectiu anual"]],
+        head: [["Objectiu", "Valor actual", "Objectiu fixat"]],
         body: [
-          ["Creixement net", `${netGrowth >= 0 ? "+" : ""}${netGrowth}`, "+20"],
-          ["Altes del període", totalAltes, "15"],
-          ["Índex d'activitat", `${indicador} / 5`, "3.5"],
+          ["Creixement net",    `${netGrowth >= 0 ? "+" : ""}${netGrowth}`, "—"],
+          ["Altes del període", totalAltes,    objectiu?.altesPerMes  ? `${objectiu.altesPerMes}/mes` : "—"],
+          ["Militants actius",  data.byEstat?.ACTIU ?? "—",  objectiu?.totalActius  ?? "—"],
+          ["Molt actius",       data.byActivitat?.MOLT_ACTIU ?? "—", objectiu?.moltActius   ?? "—"],
+          ["Índex d'activitat", `${indicador} / 5`, "—"],
         ],
         headStyles: { fillColor: hexToRgb(PRIMARY), textColor: hexToRgb(WHITE), fontSize: 8, fontStyle: "bold" },
         alternateRowStyles: { fillColor: hexToRgb(LIGHT_BG) },
@@ -639,7 +651,7 @@ async function exportExcel(
 
 // ─── Component ─────────────────────────────────────────────────────────────────
 
-export function Informes({ data, userName, userTerritoriNom, userTerritoriId, isAssessor }: Props) {
+export function Informes({ data, userName, userTerritoriNom, userTerritoriId, isAssessor, objectiu }: Props) {
   const defaultTipus: TipusInforme = isAssessor ? "evolucio" : "seccio";
   const [tipus,      setTipus]      = useState<TipusInforme>(defaultTipus);
   const [periode,    setPeriode]    = useState<Periode>("12m");
@@ -663,7 +675,7 @@ export function Informes({ data, userName, userTerritoriNom, userTerritoriId, is
   const handleExportPDF = async () => {
     setPdfLoading(true);
     try {
-      await generatePDF(data, tipus, periodeLabel, evo, userName, territoriNom, tipusNom, isAssessor);
+      await generatePDF(data, tipus, periodeLabel, evo, userName, territoriNom, tipusNom, isAssessor, objectiu);
     } catch (err) {
       console.error("Error generant PDF:", err);
       alert("No s'ha pogut generar el PDF. Assegureu-vos que jspdf i jspdf-autotable estan instal·lats.");
@@ -846,28 +858,60 @@ export function Informes({ data, userName, userTerritoriNom, userTerritoriId, is
           <>
             <div style={{ marginTop: 16 }}>
               <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", color: "var(--text-tertiary,#9AAABB)", marginBottom: 10 }}>Objectius de la secció</div>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-                <thead>
-                  <tr style={{ background: "var(--background,#F5F7FA)" }}>
-                    {["Objectiu", "Valor actual", "Objectiu anual"].map((h) => (
-                      <th key={h} style={{ padding: "8px 12px", textAlign: "left", fontWeight: 700, fontSize: 11, color: "var(--text-secondary,#6B7A8D)", borderBottom: "1px solid var(--border,#E8EDF3)" }}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
+              {objectiu && (objectiu.totalActius > 0 || objectiu.moltActius > 0 || objectiu.altesPerMes > 0) ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
                   {[
-                    ["Creixement net",    `${netGrowth >= 0 ? "+" : ""}${netGrowth}`, "+20"],
-                    ["Altes del període", totalAltes,                                  "15"],
-                    ["Índex d'activitat", `${indicador} / 5`,                         "3.5"],
-                  ].map(([obj, val, target]) => (
-                    <tr key={String(obj)} style={{ borderBottom: "1px solid var(--border,#E8EDF3)" }}>
-                      <td style={{ padding: "8px 12px", fontWeight: 600 }}>{obj}</td>
-                      <td style={{ padding: "8px 12px", color: "var(--brand,#0F4C81)", fontWeight: 700 }}>{val}</td>
-                      <td style={{ padding: "8px 12px", color: "var(--text-tertiary,#9AAABB)" }}>{target}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                    {
+                      label:  "Militants actius",
+                      actual: data.byEstat?.ACTIU ?? 0,
+                      target: objectiu.totalActius,
+                      suffix: "militants",
+                    },
+                    {
+                      label:  "Molt actius",
+                      actual: data.byActivitat?.MOLT_ACTIU ?? 0,
+                      target: objectiu.moltActius,
+                      suffix: "militants",
+                    },
+                    {
+                      label:  "Altes aquest mes",
+                      actual: evo[evo.length - 1]?.altes ?? 0,
+                      target: objectiu.altesPerMes,
+                      suffix: "altes / mes",
+                    },
+                    ...(objectiu.maxSuperenEdat > 0 ? [{
+                      label:  "Militants >36 anys (límit)",
+                      actual: data.byEdat?.mes36 ?? 0,
+                      target: objectiu.maxSuperenEdat,
+                      suffix: "màxim",
+                      invert: true,
+                    }] : []),
+                  ].map(({ label, actual, target, suffix, invert }) => {
+                    const pct    = target > 0 ? Math.min((actual / target) * 100, 100) : 0;
+                    const ok     = invert ? actual <= target : actual >= target;
+                    const barClr = ok ? "#16A34A" : (pct >= 70 ? "#EAB308" : "#DC2626");
+                    return (
+                      <div key={label} style={{ background: "var(--background,#F5F7FA)", borderRadius: 8, padding: "10px 12px" }}>
+                        <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 5 }}>
+                          <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-primary,#0D1B2A)" }}>{label}</span>
+                          <span style={{ fontSize: 12, fontWeight: 700, color: barClr }}>
+                            {actual} <span style={{ fontWeight: 400, color: "var(--text-tertiary,#9AAABB)" }}>/ {target} {suffix}</span>
+                          </span>
+                        </div>
+                        {!invert && (
+                          <div style={{ height: 6, borderRadius: 3, background: "var(--border,#E8EDF3)", overflow: "hidden" }}>
+                            <div style={{ height: "100%", width: `${pct}%`, background: barClr, borderRadius: 3, transition: "width 400ms ease" }} />
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div style={{ padding: "12px 14px", background: "var(--background,#F5F7FA)", borderRadius: 8, fontSize: 12, color: "var(--text-tertiary,#9AAABB)" }}>
+                  Cap objectiu configurat per aquest territori. Un administrador pot configurar-los a <strong>Jovent → Objectius</strong>.
+                </div>
+              )}
             </div>
 
             {data.byComarca && data.byComarca.length > 0 && (

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Users, Map, Upload, BarChart3, ShieldCheck, Landmark } from "lucide-react";
+import { LayoutDashboard, Users, Map, Upload, BarChart3, ShieldCheck, Landmark, Target } from "lucide-react";
 
 const TABS = [
   { href: "/jovent",            label: "Dashboard",  icon: LayoutDashboard, exact: true },
@@ -11,6 +11,7 @@ const TABS = [
   { href: "/jovent/importacio", label: "Importació", icon: Upload, assessorOnly: true },
   { href: "/jovent/comarques",  label: "Comarques",  icon: Landmark, assessorOnly: true },
   { href: "/jovent/informes",   label: "Informes",   icon: BarChart3       },
+  { href: "/jovent/objectius",  label: "Objectius",  icon: Target, adminOnly: true },
   { href: "/jovent/permisos",   label: "Permisos",   icon: ShieldCheck, adminOnly: true },
 ];
 

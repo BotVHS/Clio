@@ -105,6 +105,18 @@ export default async function InformesPage() {
 
   const territoriFull = responsable?.territori ? getTerritoriFull(responsable.territori) : null;
 
+  // Objectiu del territori de l'usuari (o global si assessor)
+  const objectiuRaw = await prisma.joventObjectiu.findUnique({
+    where: { territori: responsable?.territori ?? undefined },
+  }).catch(() => null);
+  const objectiu = objectiuRaw ? {
+    territori:      objectiuRaw.territori ?? null,
+    totalActius:    objectiuRaw.totalActius,
+    moltActius:     objectiuRaw.moltActius,
+    altesPerMes:    objectiuRaw.altesPerMes,
+    maxSuperenEdat: objectiuRaw.maxSuperenEdat,
+  } : null;
+
   return (
     <Informes
       data={{ perTerritori, evolution, byActivitat, total, byEstat, byComarca, byEdat }}
@@ -112,6 +124,7 @@ export default async function InformesPage() {
       userTerritoriNom={territoriFull?.nom ?? "Tota Catalunya"}
       isAssessor={isAssessor}
       userTerritoriId={responsable?.territori ?? null}
+      objectiu={objectiu}
     />
   );
 }
