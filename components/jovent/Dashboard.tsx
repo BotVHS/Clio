@@ -1,10 +1,16 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Users, Activity, UserMinus, Star, Upload, Download, AlertCircle, ArrowRight } from "lucide-react";
+import { Users, Activity, UserMinus, Star, Upload, Download, AlertCircle, ArrowRight, Cake, AlertTriangle } from "lucide-react";
 import { BarChart, LineChart, Donut, HBarList, Heatmap, KpiCard } from "./Charts";
 import { ACTIVITAT_LABELS, ACTIVITAT_COLORS, MUNICIPIS_BY_COMARCA } from "@/lib/jovent-data";
+
+interface Aniversari {
+  id: string; nom: string; dataNaix: string;
+  municipi: string; comarca: string; territori: string;
+  diesPerFer: number; edat: number;
+}
 
 interface DashboardData {
   total: number;
@@ -17,6 +23,8 @@ interface DashboardData {
   evolution:   Array<{ mes: string; altes: number; baixes: number; total: number }>;
   territori:   string | null;
   rol:         string;
+  aniversarisPropers?: Aniversari[];
+  superenEdat?: number;
 }
 
 interface Props {
@@ -27,6 +35,7 @@ interface Props {
 
 export function Dashboard({ data, territorisNom, isAdmin }: Props) {
   const router = useRouter();
+  const [showAllAni, setShowAllAni] = useState(false);
 
   const evolution = data.evolution;
   const lastMes   = evolution[evolution.length - 1];
@@ -118,6 +127,75 @@ export function Dashboard({ data, territorisNom, isAdmin }: Props) {
           deltaLabel="identificats en total"
           icon={Star} color="#EAB308" spark={evolution.map((_, i) => Math.max(1, Math.round(altPot * 0.5 + i * 0.4)))} />
       </div>
+
+      {/* Alertes actives */}
+      {((data.aniversarisPropers ?? []).length > 0 || (data.superenEdat ?? 0) > 0) && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+
+          {/* Widget: Aniversaris propers */}
+          {(data.aniversarisPropers ?? []).length > 0 && (() => {
+            const ani = data.aniversarisPropers!;
+            const visible = showAllAni ? ani : ani.slice(0, 6);
+            return (
+              <div style={{ background: "var(--surface,#fff)", border: "1px solid var(--border,#E8EDF3)", borderRadius: 12, overflow: "hidden" }}>
+                <div style={{ padding: "12px 16px", background: "var(--background,#F5F7FA)", borderBottom: "1px solid var(--border,#E8EDF3)", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <Cake size={14} color="#EC4899" />
+                    <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-primary,#0D1B2A)" }}>Aniversaris propers</span>
+                    <span style={{ fontSize: 11, color: "var(--text-tertiary,#9AAABB)", background: "var(--border,#E8EDF3)", padding: "1px 7px", borderRadius: 10, fontWeight: 600 }}>{ani.length}</span>
+                  </div>
+                  {ani.length > 6 && (
+                    <button onClick={() => setShowAllAni(v => !v)} style={{ fontSize: 11, color: "var(--brand,#0F4C81)", background: "none", border: "none", cursor: "pointer", fontWeight: 600 }}>
+                      {showAllAni ? "Veure menys" : `Veure tots (${ani.length})`}
+                    </button>
+                  )}
+                </div>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px,1fr))", gap: 0 }}>
+                  {visible.map((a) => {
+                    const dies = a.diesPerFer;
+                    const badge = dies === 0
+                      ? { text: "Avui 🎂", bg: "#F0FDF4", color: "#16A34A", border: "#86EFAC" }
+                      : dies === 1
+                      ? { text: "Demà", bg: "#EFF6FF", color: "#2563EB", border: "#BFDBFE" }
+                      : { text: `en ${dies} dies`, bg: "var(--background,#F5F7FA)", color: "var(--text-tertiary,#9AAABB)", border: "var(--border,#E8EDF3)" };
+                    return (
+                      <button key={a.id} onClick={() => router.push(`/jovent/militants/${a.id}`)}
+                        style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 16px", borderTop: "1px solid var(--border,#E8EDF3)", textAlign: "left", background: "none", border: "none", borderRadius: 0, cursor: "pointer", width: "100%" }}
+                        onMouseEnter={e => { (e.currentTarget as HTMLElement).style.background = "var(--background,#F5F7FA)"; }}
+                        onMouseLeave={e => { (e.currentTarget as HTMLElement).style.background = "transparent"; }}>
+                        <div style={{ width: 32, height: 32, borderRadius: "50%", background: "#FCE7F3", color: "#EC4899", fontSize: 11, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                          {a.nom.split(" ").map(w => w[0]).slice(0, 2).join("")}
+                        </div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: 13, fontWeight: 600, color: "var(--text-primary,#0D1B2A)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{a.nom}</div>
+                          <div style={{ fontSize: 11, color: "var(--text-tertiary,#9AAABB)" }}>{a.edat} anys · {a.municipi}</div>
+                        </div>
+                        <span style={{ fontSize: 10, fontWeight: 700, padding: "3px 8px", borderRadius: 10, background: badge.bg, color: badge.color, border: `1px solid ${badge.border}`, whiteSpace: "nowrap", flexShrink: 0 }}>
+                          {badge.text}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* Widget: Militants >36 anys actius */}
+          {(data.superenEdat ?? 0) > 0 && (
+            <div style={{ padding: "12px 16px", background: "#FFF7ED", border: "1px solid #FED7AA", borderRadius: 10, display: "flex", alignItems: "center", gap: 12 }}>
+              <AlertTriangle size={16} color="#D97706" style={{ flexShrink: 0 }} />
+              <div style={{ flex: 1 }}>
+                <span style={{ fontSize: 13, fontWeight: 700, color: "#92400E" }}>{data.superenEdat} militants actius superen els 36 anys</span>
+                <span style={{ fontSize: 12, color: "#B45309", marginLeft: 8 }}>Considera'ls per a baixa.</span>
+              </div>
+              <button onClick={() => router.push("/jovent/militants?estat=ACTIU")} style={{ fontSize: 12, fontWeight: 600, color: "#D97706", background: "none", border: "1px solid #FED7AA", borderRadius: 6, padding: "5px 10px", cursor: "pointer" }}>
+                Revisar →
+              </button>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Row 1: evolution + activitat */}
       <div className="jv-two-col">

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
@@ -61,6 +62,48 @@ export async function GET(req: NextRequest) {
       take:    10,
     });
 
+    // Aniversaris propers 14 dies
+    const territoriFilter = responsable?.rol === "CAP_TERRITORIAL" && responsable.territori
+      ? Prisma.sql`AND territori::text = ${responsable.territori}`
+      : Prisma.empty;
+
+    const aniversarisRaw = await prisma.$queryRaw<Array<{
+      id: string; nom: string; dataNaix: Date; municipi: string; comarca: string; territori: string;
+    }>>`
+      SELECT id, nom, "dataNaix", municipi, comarca, territori
+      FROM "MilitantJove"
+      WHERE estat = 'ACTIU'
+      ${territoriFilter}
+      AND (
+        (EXTRACT(MONTH FROM "dataNaix") = EXTRACT(MONTH FROM CURRENT_DATE)
+         AND EXTRACT(DAY FROM "dataNaix") >= EXTRACT(DAY FROM CURRENT_DATE))
+        OR
+        (EXTRACT(MONTH FROM "dataNaix") = EXTRACT(MONTH FROM CURRENT_DATE + INTERVAL '14 days')
+         AND EXTRACT(DAY FROM "dataNaix") <= EXTRACT(DAY FROM (CURRENT_DATE + INTERVAL '14 days'))
+         AND EXTRACT(MONTH FROM CURRENT_DATE + INTERVAL '14 days') != EXTRACT(MONTH FROM CURRENT_DATE))
+      )
+      ORDER BY EXTRACT(MONTH FROM "dataNaix"), EXTRACT(DAY FROM "dataNaix")
+      LIMIT 20
+    `;
+
+    const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+    const aniversarisPropers = aniversarisRaw.map((m) => {
+      const born    = new Date(m.dataNaix);
+      const thisYr  = new Date(todayStart.getFullYear(), born.getMonth(), born.getDate());
+      const target  = thisYr >= todayStart ? thisYr : new Date(todayStart.getFullYear() + 1, born.getMonth(), born.getDate());
+      const dies    = Math.round((target.getTime() - todayStart.getTime()) / 86400000);
+      const edat    = todayStart.getFullYear() - born.getFullYear() + (thisYr >= todayStart ? 0 : 1);
+      return { id: m.id, nom: m.nom, dataNaix: m.dataNaix.toISOString(), municipi: m.municipi, comarca: m.comarca, territori: m.territori, diesPerFer: dies, edat };
+    }).sort((a, b) => a.diesPerFer - b.diesPerFer);
+
+    // Militants >36 anys actius (potencials baixes per edat)
+    const EDAT_MAX = 36;
+    const dateLimitEdat = new Date();
+    dateLimitEdat.setFullYear(dateLimitEdat.getFullYear() - EDAT_MAX);
+    const superenEdat = await prisma.militantJove.count({
+      where: { ...scope, estat: "ACTIU", dataNaix: { lt: dateLimitEdat } },
+    });
+
     return NextResponse.json({
       total,
       byActivitat:   Object.fromEntries(byActivitat.map(r => [r.activitat, r._count])),
@@ -74,8 +117,10 @@ export async function GET(req: NextRequest) {
         dataAlta: r.dataAlta.toISOString(),
       })),
       evolution,
-      territori:     responsable?.territori ?? null,
-      rol:           responsable?.rol ?? "ASSESSOR_GENERAL",
+      territori:         responsable?.territori ?? null,
+      rol:               responsable?.rol ?? "ASSESSOR_GENERAL",
+      aniversarisPropers,
+      superenEdat,
     });
   } catch (error) {
     logger.error({ error }, "Error fetching jovent dashboard");

@@ -379,6 +379,30 @@ function ResolveMissingStage({
   onBack: () => void;
   onContinue: () => void;
 }) {
+  const EDAT_MAX = 36;
+  const avui = new Date();
+  const majors = potencialBaixes.filter(m => {
+    const born = new Date(m.dataNaix);
+    return (avui.getFullYear() - born.getFullYear()) > EDAT_MAX ||
+      ((avui.getFullYear() - born.getFullYear()) === EDAT_MAX &&
+        new Date(avui.getFullYear(), born.getMonth(), born.getDate()) <= avui);
+  });
+
+  const [autoBaixa, setAutoBaixa] = useState(false);
+
+  const handleAutoBaixa = (checked: boolean) => {
+    setAutoBaixa(checked);
+    if (checked) {
+      const next = { ...decisions };
+      majors.forEach(m => { next[m.id] = "BAIXA"; });
+      onChange(next);
+    } else {
+      const next = { ...decisions };
+      majors.forEach(m => { if (next[m.id] === "BAIXA") delete next[m.id]; });
+      onChange(next);
+    }
+  };
+
   const setAll = (action: "BAIXA" | "IGNORAR") => {
     const next: Record<string, "BAIXA" | "IGNORAR"> = {};
     potencialBaixes.forEach((m) => { next[m.id] = action; });
@@ -401,7 +425,13 @@ function ResolveMissingStage({
             </p>
           </div>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          {majors.length > 0 && (
+            <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12, cursor: "pointer", padding: "6px 10px", background: "#FFF7ED", border: "1px solid #FED7AA", borderRadius: 6, color: "#92400E", fontWeight: 600 }}>
+              <input type="checkbox" checked={autoBaixa} onChange={e => handleAutoBaixa(e.target.checked)} />
+              Baixa automàtica &gt;{EDAT_MAX} anys ({majors.length})
+            </label>
+          )}
           <button onClick={() => setAll("IGNORAR")} style={{ padding: "6px 12px", borderRadius: 6, background: "var(--surface,#fff)", border: "1px solid var(--border,#E8EDF3)", fontSize: 12, cursor: "pointer" }}>Ignorar tots</button>
           <button onClick={() => setAll("BAIXA")} style={{ padding: "6px 12px", borderRadius: 6, background: "#FEF2F2", border: "1px solid #FECACA", fontSize: 12, cursor: "pointer", color: "#B91C1C" }}>Baixa tots</button>
           <button onClick={onContinue} disabled={!allDecided} style={{ padding: "8px 14px", borderRadius: 8, background: allDecided ? "var(--brand,#0F4C81)" : "#ccc", color: "#fff", border: "none", fontSize: 13, fontWeight: 700, cursor: allDecided ? "pointer" : "not-allowed" }}>

@@ -261,7 +261,7 @@ export function MilitantFitxa({ militant, userName, userRol }: Props) {
                 color: tab === t.id ? "var(--brand,#0F4C81)" : "var(--text-secondary,#6B7A8D)",
                 borderBottom: tab === t.id ? "2px solid var(--brand,#0F4C81)" : "2px solid transparent",
                 marginBottom: -1, cursor: "pointer", background: "none",
-                border: "none", borderBottom: tab === t.id ? "2px solid var(--brand,#0F4C81)" : "2px solid transparent",
+                border: "none",
                 fontFamily: "inherit", flexShrink: 0,
               }}>
               <t.icon size={13} strokeWidth={tab === t.id ? 2.2 : 1.8} />

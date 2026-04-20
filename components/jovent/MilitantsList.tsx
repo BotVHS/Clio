@@ -2,8 +2,9 @@
 
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Search, ArrowDown, X, Plus, Download } from "lucide-react";
+import { Search, ArrowDown, X, Plus, Download, Eye, Trash2, CheckSquare } from "lucide-react";
 import { ACTIVITAT_LABELS, ACTIVITAT_COLORS, ESTAT_LABELS, ESTAT_COLORS, POTENCIAL_LABELS } from "@/lib/jovent-data";
+import { MilitantPreviewPanel } from "./MilitantPreviewPanel";
 
 interface Militant {
   id: string;
@@ -52,6 +53,11 @@ export function MilitantsList({ initialMilitants, initialTotal, densidade = "com
   const [sortBy, setSortBy]                   = useState("dataAlta");
   const [loading, setLoading]                 = useState(false);
   const [loadingMore, setLoadingMore]         = useState(false);
+  const [previewMilitant, setPreviewMilitant] = useState<Militant | null>(null);
+  const [selectedIds, setSelectedIds]         = useState<Set<string>>(new Set());
+  const [bulkAction, setBulkAction]           = useState("");
+  const [bulkEtiqueta, setBulkEtiqueta]       = useState("");
+  const [applying, setApplying]               = useState(false);
 
   const comarques = Array.from(new Set(initialMilitants.map((m) => m.comarca))).sort();
   const LIMIT = 50;
@@ -111,6 +117,40 @@ export function MilitantsList({ initialMilitants, initialTotal, densidade = "com
     fetchFiltered({ sortBy, page: "1", limit: String(LIMIT) });
   };
 
+  const toggleSelect = (id: string) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+  const toggleSelectAll = () => {
+    if (selectedIds.size === militants.length) setSelectedIds(new Set());
+    else setSelectedIds(new Set(militants.map(m => m.id)));
+  };
+
+  const applyBulkAction = async () => {
+    if (!bulkAction || selectedIds.size === 0) return;
+    const [actionType, value] = bulkAction.split(":");
+    if (actionType === "ADD_ETIQUETA" && !bulkEtiqueta.trim()) return;
+    const finalValue = actionType === "ADD_ETIQUETA" ? bulkEtiqueta.trim() : value;
+    if (actionType === "SET_ESTAT" && finalValue === "BAIXA") {
+      if (!confirm(`Confirmes marcar com a BAIXA ${selectedIds.size} militants?`)) return;
+    }
+    setApplying(true);
+    const res = await fetch("/api/jovent/militants/bulk-update", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: Array.from(selectedIds), action: actionType, value: finalValue }),
+    });
+    if (res.ok) {
+      applyFilters();
+      setSelectedIds(new Set());
+      setBulkAction("");
+      setBulkEtiqueta("");
+    }
+    setApplying(false);
+  };
+
   const hasFilters = search || filterActivitat || filterEstat || filterPotencial || filterComarca || filterTerritori;
 
   const exportarCSV = () => {
@@ -139,6 +179,56 @@ export function MilitantsList({ initialMilitants, initialTotal, densidade = "com
 
   return (
     <div style={{ maxWidth: 1240, margin: "0 auto", display: "flex", flexDirection: "column", gap: 14 }}>
+      {/* Preview panel */}
+      <MilitantPreviewPanel militant={previewMilitant} onClose={() => setPreviewMilitant(null)} />
+
+      {/* Floating bulk toolbar */}
+      {selectedIds.size > 0 && (
+        <div style={{
+          position: "fixed", bottom: 24, left: "50%", transform: "translateX(-50%)",
+          zIndex: 200, background: "var(--surface,#fff)",
+          border: "1px solid var(--border,#E8EDF3)",
+          borderRadius: 12, boxShadow: "0 8px 32px rgba(13,27,42,0.18)",
+          padding: "10px 16px", display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap",
+        }}>
+          <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text-primary,#0D1B2A)", flexShrink: 0 }}>
+            <CheckSquare size={14} style={{ verticalAlign: "middle", marginRight: 4, color: "var(--brand,#0F4C81)" }} />
+            {selectedIds.size} seleccionat{selectedIds.size > 1 ? "s" : ""}
+          </span>
+          <select
+            value={bulkAction} onChange={(e) => setBulkAction(e.target.value)}
+            style={{ padding: "6px 26px 6px 10px", borderRadius: 7, border: "1px solid var(--border,#E8EDF3)", fontSize: 12, fontFamily: "inherit", background: "var(--background,#F5F7FA)", cursor: "pointer", appearance: "none", backgroundImage: `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239AAABB' stroke-width='2'><path d='m6 9 6 6 6-6'/></svg>")`, backgroundRepeat: "no-repeat", backgroundPosition: "right 7px center" }}>
+            <option value="">Acció en lot…</option>
+            <optgroup label="Canviar estat">
+              {Object.entries(ESTAT_LABELS).map(([v, l]) => <option key={v} value={`SET_ESTAT:${v}`}>{l}</option>)}
+            </optgroup>
+            <optgroup label="Canviar activitat">
+              {Object.entries(ACTIVITAT_LABELS).map(([v, l]) => <option key={v} value={`SET_ACTIVITAT:${v}`}>{l}</option>)}
+            </optgroup>
+            <option value="ADD_ETIQUETA">Afegir etiqueta…</option>
+            <option value="REMOVE_ETIQUETA">Treure etiqueta…</option>
+          </select>
+          {(bulkAction === "ADD_ETIQUETA" || bulkAction === "REMOVE_ETIQUETA") && (
+            <input
+              value={bulkEtiqueta} onChange={(e) => setBulkEtiqueta(e.target.value)}
+              placeholder="Nom etiqueta"
+              style={{ padding: "6px 10px", borderRadius: 7, border: "1px solid var(--border,#E8EDF3)", fontSize: 12, fontFamily: "inherit", width: 140 }}
+            />
+          )}
+          <button
+            onClick={applyBulkAction}
+            disabled={applying || !bulkAction}
+            style={{ padding: "7px 14px", borderRadius: 7, background: "var(--brand,#0F4C81)", color: "#fff", border: "none", fontSize: 12, fontWeight: 600, cursor: applying || !bulkAction ? "not-allowed" : "pointer", opacity: applying || !bulkAction ? 0.6 : 1 }}>
+            {applying ? "Aplicant…" : "Aplicar"}
+          </button>
+          <button
+            onClick={() => setSelectedIds(new Set())}
+            style={{ padding: "7px 10px", borderRadius: 7, background: "transparent", border: "1px solid var(--border,#E8EDF3)", fontSize: 12, cursor: "pointer", color: "var(--text-secondary,#6B7A8D)" }}>
+            <X size={12} />
+          </button>
+        </div>
+      )}
+
       {/* Header */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
         <div>
@@ -200,7 +290,16 @@ export function MilitantsList({ initialMilitants, initialTotal, densidade = "com
           textTransform: "uppercase", color: "var(--text-tertiary,#9AAABB)",
           borderBottom: "1px solid var(--border,#E8EDF3)", background: "var(--background,#F5F7FA)",
         }}>
-          <SortHeader active={sortBy === "nom"} onClick={() => handleSort("nom")}>Militant</SortHeader>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <input
+              type="checkbox"
+              checked={militants.length > 0 && selectedIds.size === militants.length}
+              ref={(el) => { if (el) el.indeterminate = selectedIds.size > 0 && selectedIds.size < militants.length; }}
+              onChange={toggleSelectAll}
+              style={{ width: 14, height: 14, cursor: "pointer", flexShrink: 0, accentColor: "var(--brand,#0F4C81)" }}
+            />
+            <SortHeader active={sortBy === "nom"} onClick={() => handleSort("nom")}>Militant</SortHeader>
+          </div>
           <div className="jv-col-hide-md">Municipi · Comarca</div>
           <SortHeader active={sortBy === "edat"} onClick={() => handleSort("edat")} className="jv-col-hide-md">Edat</SortHeader>
           <div className="jv-col-hide-md">Activitat</div>
@@ -221,7 +320,8 @@ export function MilitantsList({ initialMilitants, initialTotal, densidade = "com
             </div>
           )}
           {!loading && militants.map((m) => {
-            const dataAlta = new Date(m.dataAlta).toLocaleDateString("ca-ES", { day: "numeric", month: "short", year: "numeric" });
+            const dataAlta   = new Date(m.dataAlta).toLocaleDateString("ca-ES", { day: "numeric", month: "short", year: "numeric" });
+            const isSelected = selectedIds.has(m.id);
             return (
               <div
                 key={m.id}
@@ -230,11 +330,20 @@ export function MilitantsList({ initialMilitants, initialTotal, densidade = "com
                 style={{
                   borderBottom: "1px solid var(--border,#E8EDF3)",
                   cursor: "pointer", transition: "background 100ms",
+                  background: isSelected ? "var(--brand-light,#E6EFF7)" : "transparent",
                 }}
-                onMouseEnter={(e) => { e.currentTarget.style.background = "var(--background,#F5F7FA)"; }}
-                onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}
+                onMouseEnter={(e) => { if (!isSelected) e.currentTarget.style.background = "var(--background,#F5F7FA)"; }}
+                onMouseLeave={(e) => { if (!isSelected) e.currentTarget.style.background = "transparent"; }}
               >
-                <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                {/* Col 1: checkbox + avatar + nom */}
+                <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    onChange={() => toggleSelect(m.id)}
+                    onClick={(e) => e.stopPropagation()}
+                    style={{ width: 14, height: 14, cursor: "pointer", flexShrink: 0, accentColor: "var(--brand,#0F4C81)" }}
+                  />
                   <div style={{
                     width: avatarSz, height: avatarSz, borderRadius: "50%",
                     background: "var(--brand-light,#E6EFF7)", color: "var(--brand,#0F4C81)",
@@ -253,21 +362,43 @@ export function MilitantsList({ initialMilitants, initialTotal, densidade = "com
                     )}
                   </div>
                 </div>
+
+                {/* Col 2: Municipi · Comarca */}
                 <div className="jv-col-hide-md" style={{ fontSize: 12, color: "var(--text-secondary,#6B7A8D)", minWidth: 0 }}>
                   <div style={{ color: "var(--text-primary,#0D1B2A)", fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{m.municipi}</div>
                   <div style={{ fontSize: 11, color: "var(--text-tertiary,#9AAABB)" }}>{m.comarca}</div>
                 </div>
+
+                {/* Col 3: Edat */}
                 <div className="jv-col-hide-md" style={{ fontSize: 13, color: "var(--text-primary,#0D1B2A)" }}>{m.edat}</div>
+
+                {/* Col 4: Activitat */}
                 <div className="jv-col-hide-md">
                   <span style={{ display: "inline-flex", alignItems: "center", borderRadius: 20, padding: "2px 8px", fontSize: 10, fontWeight: 600, background: `${ACTIVITAT_COLORS[m.activitat]}15`, color: ACTIVITAT_COLORS[m.activitat] }}>
                     {ACTIVITAT_LABELS[m.activitat]}
                   </span>
                 </div>
+
+                {/* Col 5: Data alta */}
                 <div className="jv-col-hide-md" style={{ fontSize: 12, color: "var(--text-secondary,#6B7A8D)" }}>{dataAlta}</div>
-                <div style={{ textAlign: "right" }}>
+
+                {/* Col 6: Estat + accions */}
+                <div style={{ display: "flex", alignItems: "center", gap: 6, justifyContent: "flex-end" }}>
                   <span style={{ display: "inline-flex", alignItems: "center", borderRadius: 20, padding: "2px 8px", fontSize: 10, fontWeight: 600, background: `${ESTAT_COLORS[m.estat]}15`, color: ESTAT_COLORS[m.estat] }}>
                     {ESTAT_LABELS[m.estat]}
                   </span>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); setPreviewMilitant(m); }}
+                    title="Vista ràpida"
+                    style={{
+                      width: 26, height: 26, borderRadius: 6, border: "none",
+                      background: "var(--background,#F5F7FA)", cursor: "pointer",
+                      display: "inline-flex", alignItems: "center", justifyContent: "center",
+                      color: "var(--text-secondary,#6B7A8D)", flexShrink: 0,
+                    }}
+                  >
+                    <Eye size={12} />
+                  </button>
                 </div>
               </div>
             );

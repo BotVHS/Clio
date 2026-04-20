@@ -86,21 +86,21 @@ export default async function InformesPage() {
     menys18: new Date(today.getFullYear() - 18, today.getMonth(), today.getDate()),
     de18a22: new Date(today.getFullYear() - 23, today.getMonth(), today.getDate()),
     de23a27: new Date(today.getFullYear() - 28, today.getMonth(), today.getDate()),
-    de28a35: new Date(today.getFullYear() - 36, today.getMonth(), today.getDate()),
+    de28a36: new Date(today.getFullYear() - 37, today.getMonth(), today.getDate()),
   };
-  const [cnt_menys18, cnt_18_22, cnt_23_27, cnt_28_35, cnt_mes35] = await Promise.all([
+  const [cnt_menys18, cnt_18_22, cnt_23_27, cnt_28_36, cnt_mes36] = await Promise.all([
     prisma.militantJove.count({ where: { ...scope, dataNaix: { gt: cutoffs.menys18 } } }),
     prisma.militantJove.count({ where: { ...scope, dataNaix: { gte: cutoffs.de18a22, lte: cutoffs.menys18 } } }),
     prisma.militantJove.count({ where: { ...scope, dataNaix: { gte: cutoffs.de23a27, lte: cutoffs.de18a22 } } }),
-    prisma.militantJove.count({ where: { ...scope, dataNaix: { gte: cutoffs.de28a35, lte: cutoffs.de23a27 } } }),
-    prisma.militantJove.count({ where: { ...scope, dataNaix: { lte: cutoffs.de28a35 } } }),
+    prisma.militantJove.count({ where: { ...scope, dataNaix: { gte: cutoffs.de28a36, lte: cutoffs.de23a27 } } }),
+    prisma.militantJove.count({ where: { ...scope, dataNaix: { lte: cutoffs.de28a36 } } }),
   ]);
   const byEdat = {
     menys18:  cnt_menys18,
     de18a22:  cnt_18_22,
     de23a27:  cnt_23_27,
-    de28a35:  cnt_28_35,
-    mes35:    cnt_mes35,
+    de28a36:  cnt_28_36,
+    mes36:    cnt_mes36,
   };
 
   const territoriFull = responsable?.territori ? getTerritoriFull(responsable.territori) : null;
