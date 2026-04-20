@@ -66,7 +66,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     const body = await req.json();
-    const allowedFields = ["estat", "activitat", "potencial", "etiquetes", "nom", "municipi", "comarca", "territori", "dataNaix", "dataAlta"] as const;
+    const allowedFields = ["estat", "activitat", "potencial", "etiquetes", "nom", "municipi", "comarca", "territori", "dataNaix", "dataAlta", "telefon", "emailContacte"] as const;
     const rawData: Record<string, unknown> = {};
     const historialEntries: Array<{ accio: string; camp: string; valorAntic: string; valorNou: string }> = [];
 

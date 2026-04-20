@@ -34,7 +34,9 @@ export default async function EditarMilitantPage({ params }: Props) {
       estat:     true,
       activitat: true,
       potencial: true,
-      etiquetes: true,
+      etiquetes:     true,
+      telefon:       true,
+      emailContacte: true,
     },
   });
 

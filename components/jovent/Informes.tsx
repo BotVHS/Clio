@@ -880,44 +880,50 @@ export function Informes({ data, userName, userTerritoriNom, userTerritoriId, is
           <>
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", color: "var(--text-tertiary,#9AAABB)", marginBottom: 14 }}>Seguiment d&apos;objectius</div>
 
-            {objectiu ? (
+            {(() => {
+              const kpis = [
+                { label: "Militants actius", actual: data.actius ?? 0, target: objectiu?.totalActius ?? 0, unit: "militants", invert: false },
+                { label: "Molt actius", actual: data.moltActius ?? 0, target: objectiu?.moltActius ?? 0, unit: "militants", invert: false },
+                { label: "Altes darrer mes", actual: evo[evo.length - 1]?.altes ?? 0, target: objectiu?.altesPerMes ?? 0, unit: "altes/mes", invert: false },
+                { label: "Militants >36 anys", actual: data.superenEdat ?? 0, target: objectiu?.maxSuperenEdat ?? 0, unit: "límit", invert: true },
+              ];
+              return (
               <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                {[
-                  { label: "Militants actius", actual: data.actius ?? 0, target: objectiu.totalActius, unit: "militants", invert: false },
-                  { label: "Molt actius", actual: data.moltActius ?? 0, target: objectiu.moltActius, unit: "militants", invert: false },
-                  { label: "Altes darrer mes", actual: evo[evo.length - 1]?.altes ?? 0, target: objectiu.altesPerMes, unit: "altes/mes", invert: false },
-                  ...(objectiu.maxSuperenEdat > 0 ? [{
-                    label: "Militants >36 anys (màxim)",
-                    actual: data.superenEdat ?? 0,
-                    target: objectiu.maxSuperenEdat,
-                    unit: "límit",
-                    invert: true,
-                  }] : []),
-                ].map(({ label, actual, target, unit, invert }) => {
-                  if (target === 0) return null;
-                  const pct = Math.min(100, target > 0 ? Math.round((actual / target) * 100) : 0);
-                  const ok = invert ? actual <= target : actual >= target;
-                  const barColor = ok ? "#16A34A" : pct >= 70 ? "#EAB308" : "#DC2626";
+                {kpis.map(({ label, actual, target, unit, invert }) => {
+                  const hasTarget = target > 0;
+                  const pct = hasTarget ? Math.min(100, Math.round((actual / target) * 100)) : null;
+                  const ok = hasTarget ? (invert ? actual <= target : actual >= target) : null;
+                  const barColor = ok === null ? "#0F4C81" : ok ? "#16A34A" : pct !== null && pct >= 70 ? "#EAB308" : "#DC2626";
                   return (
                     <div key={label} style={{ background: "var(--background,#F5F7FA)", borderRadius: 8, padding: "10px 12px" }}>
                       <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 5 }}>
                         <span style={{ fontSize: 12, fontWeight: 600, color: "var(--text-primary,#0D1B2A)" }}>{label}</span>
                         <span style={{ fontSize: 12, fontWeight: 700, color: barColor }}>
-                          {actual} <span style={{ fontWeight: 400, color: "var(--text-tertiary,#9AAABB)" }}>/ {target} {unit}</span>
+                          {actual}
+                          {hasTarget && <span style={{ fontWeight: 400, color: "var(--text-tertiary,#9AAABB)" }}> / {target} {unit}</span>}
+                          {!hasTarget && <span style={{ fontWeight: 400, color: "var(--text-tertiary,#9AAABB)" }}> {unit}</span>}
                         </span>
                       </div>
-                      {!invert && (
+                      {hasTarget && !invert && (
                         <div style={{ height: 6, borderRadius: 3, background: "var(--border,#E8EDF3)", overflow: "hidden" }}>
                           <div style={{ height: "100%", width: `${pct}%`, background: barColor, borderRadius: 3 }} />
                         </div>
                       )}
-                      <div style={{ fontSize: 10, color: barColor, fontWeight: 700, marginTop: 3 }}>{pct}% {ok ? "✓ assolit" : "del objectiu"}</div>
+                      {hasTarget && pct !== null && (
+                        <div style={{ fontSize: 10, color: barColor, fontWeight: 700, marginTop: 3 }}>{pct}% {ok ? "✓ assolit" : "del objectiu"}</div>
+                      )}
+                      {!hasTarget && (
+                        <div style={{ fontSize: 10, color: "var(--text-tertiary,#9AAABB)", marginTop: 3 }}>Sense objectiu configurat</div>
+                      )}
                     </div>
                   );
                 })}
               </div>
-            ) : (
-              <div style={{ padding: 16, background: "var(--background,#F5F7FA)", borderRadius: 8, fontSize: 12, color: "var(--text-tertiary,#9AAABB)" }}>
+              );
+            })()}
+
+            {!objectiu && (
+              <div style={{ marginTop: 8, fontSize: 11, color: "var(--text-tertiary,#9AAABB)", fontStyle: "italic" }}>
                 Cap objectiu configurat per a {territoriNom}. Un administrador pot configurar-los a Jovent → Objectius.
               </div>
             )}

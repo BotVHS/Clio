@@ -18,15 +18,19 @@ type ColumnMapping = {
   comarca?: string;
   territori?: string;
   dataAlta?: string;
+  telefon?: string;
+  emailContacte?: string;
 };
 
 const COLUMN_PATTERNS: Record<keyof ColumnMapping, RegExp[]> = {
-  nom:       [/^nom$/i, /^nombre$/i, /^nom\s+complet$/i, /^name$/i, /^nom\s+i\s+cognoms?$/i, /^cognoms?\s+i\s+nom$/i],
-  dataNaix:  [/^datanaix$/i, /^data_naix$/i, /^datanaixement$/i, /^data\s+naix/i, /^fecha.nacimiento$/i, /^naix/i, /^fn$/i, /^date.of.birth$/i, /^birthdate$/i, /^fecha\s+nac/i],
-  municipi:  [/^municipi$/i, /^municipio$/i, /^poble$/i, /^localitat$/i, /^localidad$/i, /^ciudad$/i, /^city$/i, /^town$/i],
-  comarca:   [/^comarca$/i, /^comarcal$/i],
-  territori: [/^territori$/i, /^territorio$/i, /^vegueria$/i, /^zona$/i, /^regi[oó]$/i, /^delegaci[oó]$/i],
-  dataAlta:  [/^dataalta$/i, /^data_alta$/i, /^data\s+alta$/i, /^fecha\s+alta$/i, /^fecha\s+ingreso$/i, /^alta$/i, /^ingreso$/i],
+  nom:           [/^nom$/i, /^nombre$/i, /^nom\s+complet$/i, /^name$/i, /^nom\s+i\s+cognoms?$/i, /^cognoms?\s+i\s+nom$/i],
+  dataNaix:      [/^datanaix$/i, /^data_naix$/i, /^datanaixement$/i, /^data\s+naix/i, /^fecha.nacimiento$/i, /^naix/i, /^fn$/i, /^date.of.birth$/i, /^birthdate$/i, /^fecha\s+nac/i],
+  municipi:      [/^municipi$/i, /^municipio$/i, /^poble$/i, /^localitat$/i, /^localidad$/i, /^ciudad$/i, /^city$/i, /^town$/i],
+  comarca:       [/^comarca$/i, /^comarcal$/i],
+  territori:     [/^territori$/i, /^territorio$/i, /^vegueria$/i, /^zona$/i, /^regi[oó]$/i, /^delegaci[oó]$/i],
+  dataAlta:      [/^dataalta$/i, /^data_alta$/i, /^data\s+alta$/i, /^fecha\s+alta$/i, /^fecha\s+ingreso$/i, /^alta$/i, /^ingreso$/i],
+  telefon:       [/^telefon$/i, /^telèfon$/i, /^tel$/i, /^phone$/i, /^mobile$/i, /^mòbil$/i, /^mobil$/i, /^tel[eè]fon\s+m[oò]bil$/i],
+  emailContacte: [/^email$/i, /^correu$/i, /^e-mail$/i, /^mail$/i, /^emailcontacte$/i, /^correu\s+electr[oò]nic$/i],
 };
 
 async function resolveColumnMapping(headers: string[]): Promise<{ mapping: ColumnMapping; aiUsed: boolean }> {
@@ -444,8 +448,10 @@ export async function POST(req: NextRequest) {
           estat:     "ACTIU",
           activitat: "ACTIU",
           potencial: "NO_VALORAT",
-          etiquetes: [],
-          creatPer:  session.user.id,
+          etiquetes:     [],
+          telefon:       mapping.telefon       ? (String(getCol(v.row, mapping.telefon)       ?? "").trim() || null) : null,
+          emailContacte: mapping.emailContacte ? (String(getCol(v.row, mapping.emailContacte) ?? "").trim() || null) : null,
+          creatPer:      session.user.id,
         },
       });
       nousRegistres++;

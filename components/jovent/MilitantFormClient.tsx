@@ -11,17 +11,19 @@ type NivellActivitat  = "MOLT_ACTIU" | "ACTIU" | "POC_ACTIU" | "INACTIU";
 type PotencialPolitic = "ALT" | "MIG" | "BAIX" | "NO_VALORAT";
 
 export interface MilitantJoveData {
-  id:        string;
-  nom:       string;
-  dataNaix:  string;
-  municipi:  string;
-  comarca:   string;
-  territori: string;
-  dataAlta:  string;
-  estat:     EstatMilitant;
-  activitat: NivellActivitat;
-  potencial: PotencialPolitic;
-  etiquetes: string[];
+  id:              string;
+  nom:             string;
+  dataNaix:        string;
+  municipi:        string;
+  comarca:         string;
+  territori:       string;
+  dataAlta:        string;
+  estat:           EstatMilitant;
+  activitat:       NivellActivitat;
+  potencial:       PotencialPolitic;
+  etiquetes:       string[];
+  telefon?:        string | null;
+  emailContacte?:  string | null;
 }
 
 interface Props {
@@ -63,6 +65,8 @@ export function MilitantFormClient({ militant, userRol, userTerritori, userName 
   const [potencial,  setPotencial]  = useState<PotencialPolitic>(militant?.potencial ?? "NO_VALORAT");
   const [etiquetes,  setEtiquetes]  = useState<string[]>(militant?.etiquetes ?? []);
   const [etiquetaInput, setEtiquetaInput] = useState("");
+  const [telefon,       setTelefon]       = useState(militant?.telefon ?? "");
+  const [emailContacte, setEmailContacte] = useState(militant?.emailContacte ?? "");
 
   // UI state
   const [errors,     setErrors]     = useState<Record<string, string>>({});
@@ -125,6 +129,8 @@ export function MilitantFormClient({ militant, userRol, userTerritori, userName 
         activitat,
         potencial,
         etiquetes,
+        telefon:       telefon.trim() || null,
+        emailContacte: emailContacte.trim() || null,
       };
 
       const url    = isEdit ? `/api/jovent/militants/${militant!.id}` : "/api/jovent/militants";
@@ -456,6 +462,35 @@ export function MilitantFormClient({ militant, userRol, userTerritori, userName 
           <p style={{ margin: "6px 0 0", fontSize: 11, color: "var(--text-tertiary,#9AAABB)" }}>
             Prem Enter o coma per afegir cada etiqueta
           </p>
+        </div>
+
+        {/* ── CONTACTE ─────────────────────────────────────── */}
+        <div style={card}>
+          <div style={sectionTitle}>Contacte</div>
+          <div className="jv-two-col-eq">
+            <div className={fieldClass}>
+              <label className={labelClass}>Correu electrònic</label>
+              <input
+                className={inputClass}
+                type="email"
+                value={emailContacte}
+                onChange={(e) => setEmailContacte(e.target.value)}
+                placeholder="correu@exemple.com"
+                autoComplete="off"
+              />
+            </div>
+            <div className={fieldClass}>
+              <label className={labelClass}>Telèfon</label>
+              <input
+                className={inputClass}
+                type="tel"
+                value={telefon}
+                onChange={(e) => setTelefon(e.target.value)}
+                placeholder="6XX XXX XXX"
+                autoComplete="off"
+              />
+            </div>
+          </div>
         </div>
 
         {/* ── Footer actions ───────────────────────────────── */}
