@@ -27,19 +27,29 @@ export default async function InformesPage() {
   // Monthly evolution (last 12 months)
   const now = new Date();
   const total = await prisma.militantJove.count({ where: scope });
-  const evolution: Array<{ mes: string; altes: number; baixes: number; total: number }> = [];
-  let running = Math.max(0, total);
 
-  for (let i = 11; i >= 0; i--) {
-    const monthStart = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const monthEnd   = new Date(now.getFullYear(), now.getMonth() - i + 1, 0, 23, 59, 59);
-    const [altes, baixes] = await Promise.all([
-      prisma.militantJove.count({ where: { ...scope, dataAlta:  { gte: monthStart, lte: monthEnd } } }),
-      prisma.militantJove.count({ where: { ...scope, estat: "BAIXA", updatedAt: { gte: monthStart, lte: monthEnd } } }),
-    ]);
-    const monthIdx = (now.getMonth() - i + 12) % 12;
-    evolution.push({ mes: MONTHS_CA[monthIdx], altes, baixes, total: running });
-    running = running + altes - baixes;
+  // Fetch all 12 months in parallel, oldest first (i=11) to newest (i=0)
+  const monthsRaw = await Promise.all(
+    Array.from({ length: 12 }, (_, idx) => {
+      const i = 11 - idx; // i=11 is 11 months ago, i=0 is current month
+      const monthStart = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const monthEnd   = new Date(now.getFullYear(), now.getMonth() - i + 1, 0, 23, 59, 59);
+      const monthIdx   = (now.getMonth() - i + 12) % 12;
+      return Promise.all([
+        prisma.militantJove.count({ where: { ...scope, dataAlta: { gte: monthStart, lte: monthEnd } } }),
+        prisma.militantJove.count({ where: { ...scope, estat: "BAIXA", updatedAt: { gte: monthStart, lte: monthEnd } } }),
+      ]).then(([altes, baixes]) => ({ mes: MONTHS_CA[monthIdx], altes, baixes }));
+    })
+  );
+
+  // Reconstruct historical totals: work backwards from current total
+  // total_at_start = total_now - sum(all net changes over 12 months)
+  const totalNet = monthsRaw.reduce((s, m) => s + m.altes - m.baixes, 0);
+  let running = Math.max(0, total - totalNet);
+  const evolution: Array<{ mes: string; altes: number; baixes: number; total: number }> = [];
+  for (const m of monthsRaw) {
+    evolution.push({ ...m, total: running });
+    running = Math.max(0, running + m.altes - m.baixes);
   }
 
   // Per territori breakdown (assessors only)

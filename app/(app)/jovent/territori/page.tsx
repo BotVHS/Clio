@@ -50,20 +50,20 @@ export default async function TerritoriPage() {
     ? TERRITORIS.filter((t) => t.id === scope.territori)
     : TERRITORIS;
 
-  // Group DB municipis by comarca
+  // Group DB municipis by comarca (maintaining order from DB)
   const municipisByComarca: Record<string, string[]> = {};
+  const comarcaToTerritoriId: Record<string, string> = {};
   for (const m of municipisDB) {
     const c = m.comarca.nom;
-    if (!municipisByComarca[c]) municipisByComarca[c] = [];
+    if (!municipisByComarca[c]) {
+      municipisByComarca[c] = [];
+      comarcaToTerritoriId[c] = m.comarca.territori as string;
+    }
     municipisByComarca[c].push(m.nom);
   }
 
-  // Comarca-to-territori mapping from DB
-  const comarcaTerritoriMap: Record<string, string> = {};
-  for (const m of municipisDB) {
-    comarcaTerritoriMap[m.comarca.nom] = m.comarca.territori;
-  }
-
+  // Build comarquesDetail ordered by territori order then comarca name
+  const visibleTerritoriIds = new Set(territorisToShow.map((t) => t.id));
   const comarquesDetail: Array<{
     comarca: string;
     territori: string;
@@ -72,25 +72,23 @@ export default async function TerritoriPage() {
     municipis: Array<{ nom: string; count: number }>;
   }> = [];
 
-  // Only include comarques that belong to the visible territories
-  const visibleTerritoriIds = new Set(territorisToShow.map((t) => t.id));
-  const seenComarques = new Set<string>();
+  for (const t of territorisToShow) {
+    if (!visibleTerritoriIds.has(t.id)) continue;
+    const comarquesInTerritori = Object.entries(comarcaToTerritoriId)
+      .filter(([, tid]) => tid === t.id)
+      .map(([c]) => c)
+      .sort((a, b) => a.localeCompare(b, "ca"));
 
-  for (const m of municipisDB) {
-    const c = m.comarca.nom;
-    const tid = m.comarca.territori as string;
-    if (!visibleTerritoriIds.has(tid) || seenComarques.has(c)) continue;
-    seenComarques.add(c);
-
-    const t = TERRITORIS.find((t) => t.id === tid);
-    const muns = municipisByComarca[c] ?? [];
-    comarquesDetail.push({
-      comarca: c,
-      territori: t?.nom ?? tid,
-      territoriId: tid,
-      total: comarcaCounts[c] ?? 0,
-      municipis: muns.map((nom) => ({ nom, count: munCounts[nom] ?? 0 })),
-    });
+    for (const comarca of comarquesInTerritori) {
+      const muns = (municipisByComarca[comarca] ?? []).sort((a, b) => a.localeCompare(b, "ca"));
+      comarquesDetail.push({
+        comarca,
+        territori: t.nom,
+        territoriId: t.id,
+        total: comarcaCounts[comarca] ?? 0,
+        municipis: muns.map((nom) => ({ nom, count: munCounts[nom] ?? 0 })),
+      });
+    }
   }
 
   return (
