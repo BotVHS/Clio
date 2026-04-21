@@ -48,6 +48,9 @@ COPY --from=builder /app/node_modules/@prisma ./node_modules/@prisma
 # Prisma CLI (needed to run `prisma migrate deploy` at startup)
 COPY --from=builder /app/node_modules/prisma ./node_modules/prisma
 
+# Seed scripts (compiled JS)
+COPY --from=builder /app/scripts ./scripts
+
 # bcryptjs (needed by entrypoint seed script)
 COPY --from=builder /app/node_modules/bcryptjs ./node_modules/bcryptjs
 
