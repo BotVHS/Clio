@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { TerritoriAnalisi } from "@/components/jovent/TerritoriAnalisi";
-import { getComarcasByTerritoriId, TERRITORIS, MUNICIPIS_BY_COMARCA } from "@/lib/jovent-data";
+import { TERRITORIS } from "@/lib/jovent-data";
+import { TerritoriJovent } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
@@ -21,35 +22,48 @@ export default async function TerritoriPage() {
       ? { territori: responsable.territori }
       : {};
 
-  const [byComarca, byMunicipi, byTerr] = await Promise.all([
+  const [byComarca, byMunicipi, byTerr, municipisDB] = await Promise.all([
     prisma.militantJove.groupBy({ by: ["comarca"],   where: { ...scope, estat: { not: "BAIXA" } }, _count: true }),
     prisma.militantJove.groupBy({ by: ["municipi"],  where: { ...scope, estat: { not: "BAIXA" } }, _count: true }),
     prisma.militantJove.groupBy({ by: ["territori"], where: { ...scope, estat: { not: "BAIXA" } }, _count: true }),
+    // Fetch canonical municipality list from DB (seeded, ~960 municipis)
+    prisma.municipi.findMany({
+      where: scope.territori
+        ? { comarca: { territori: scope.territori as TerritoriJovent } }
+        : {},
+      select: { nom: true, comarca: { select: { nom: true, territori: true } } },
+      orderBy: { nom: "asc" },
+    }),
   ]);
 
   const comarcaCounts: Record<string, number> = Object.fromEntries(byComarca.map((r) => [r.comarca, r._count]));
   const munCounts:     Record<string, number> = Object.fromEntries(byMunicipi.map((r) => [r.municipi, r._count]));
   const byTerritori:   Record<string, number> = Object.fromEntries(byTerr.map((r) => [r.territori, r._count]));
 
-  // Determine which municipalities to show based on scope
-  let allMunicipis: string[] = [];
+  // Build municipality lists from DB data
+  const allMunicipis = municipisDB.map((m) => m.nom);
+  const ambMilitants   = allMunicipis.filter((m) => (munCounts[m] ?? 0) > 0);
+  const senseMilitants = allMunicipis.filter((m) => !munCounts[m]);
+
+  // Build comarquesDetail from DB comarques
   const territorisToShow = scope.territori
     ? TERRITORIS.filter((t) => t.id === scope.territori)
     : TERRITORIS;
 
-  for (const t of territorisToShow) {
-    const comarques = getComarcasByTerritoriId(t.id);
-    for (const comarca of comarques) {
-      const muns = MUNICIPIS_BY_COMARCA[comarca] ?? [];
-      allMunicipis = allMunicipis.concat(muns);
-    }
+  // Group DB municipis by comarca
+  const municipisByComarca: Record<string, string[]> = {};
+  for (const m of municipisDB) {
+    const c = m.comarca.nom;
+    if (!municipisByComarca[c]) municipisByComarca[c] = [];
+    municipisByComarca[c].push(m.nom);
   }
-  allMunicipis = Array.from(new Set(allMunicipis));
 
-  const ambMilitants   = allMunicipis.filter((m) => (munCounts[m] ?? 0) > 0);
-  const senseMilitants = allMunicipis.filter((m) => !munCounts[m]);
+  // Comarca-to-territori mapping from DB
+  const comarcaTerritoriMap: Record<string, string> = {};
+  for (const m of municipisDB) {
+    comarcaTerritoriMap[m.comarca.nom] = m.comarca.territori;
+  }
 
-  // Build comarquesDetail
   const comarquesDetail: Array<{
     comarca: string;
     territori: string;
@@ -58,18 +72,25 @@ export default async function TerritoriPage() {
     municipis: Array<{ nom: string; count: number }>;
   }> = [];
 
-  for (const t of territorisToShow) {
-    const comarques = getComarcasByTerritoriId(t.id);
-    for (const comarca of comarques) {
-      const muns = MUNICIPIS_BY_COMARCA[comarca] ?? [];
-      comarquesDetail.push({
-        comarca,
-        territori: t.nom,
-        territoriId: t.id,
-        total: comarcaCounts[comarca] ?? 0,
-        municipis: muns.map((nom) => ({ nom, count: munCounts[nom] ?? 0 })),
-      });
-    }
+  // Only include comarques that belong to the visible territories
+  const visibleTerritoriIds = new Set(territorisToShow.map((t) => t.id));
+  const seenComarques = new Set<string>();
+
+  for (const m of municipisDB) {
+    const c = m.comarca.nom;
+    const tid = m.comarca.territori as string;
+    if (!visibleTerritoriIds.has(tid) || seenComarques.has(c)) continue;
+    seenComarques.add(c);
+
+    const t = TERRITORIS.find((t) => t.id === tid);
+    const muns = municipisByComarca[c] ?? [];
+    comarquesDetail.push({
+      comarca: c,
+      territori: t?.nom ?? tid,
+      territoriId: tid,
+      total: comarcaCounts[c] ?? 0,
+      municipis: muns.map((nom) => ({ nom, count: munCounts[nom] ?? 0 })),
+    });
   }
 
   return (

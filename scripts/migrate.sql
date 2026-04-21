@@ -385,20 +385,56 @@ CREATE INDEX IF NOT EXISTS "Municipi_comarcaId_idx"           ON "Municipi"("com
 CREATE INDEX IF NOT EXISTS "MunicipiSinonim_municipiId_idx"   ON "MunicipiSinonim"("municipiId");
 
 -- =========================
+-- CLEANUP: elimina files NULL duplicades a JoventObjectiu
+-- (poden aparèixer per ON CONFLICT DO NOTHING que no captura NULL=NULL)
+-- =========================
+
+DELETE FROM "JoventObjectiu"
+WHERE "territori" IS NULL
+  AND "id" NOT IN (
+    SELECT id FROM "JoventObjectiu"
+    WHERE "territori" IS NULL
+    ORDER BY "updatedAt" ASC
+    LIMIT 1
+  );
+
+-- =========================
 -- SEED: JoventObjectiu (un per territori + un global)
+-- Idempotent: usa WHERE NOT EXISTS per evitar duplicats de NULL
+-- (PostgreSQL UNIQUE permet múltiples NULL, ON CONFLICT no els captura)
 -- =========================
 
 INSERT INTO "JoventObjectiu" ("id", "territori", "totalActius", "moltActius", "altesPerMes", "maxSuperenEdat", "updatedAt")
-VALUES
-  (gen_random_uuid()::text, NULL,         0, 0, 0, 0, NOW()),
-  (gen_random_uuid()::text, 'BCN',        0, 0, 0, 0, NOW()),
-  (gen_random_uuid()::text, 'CENTRAL',    0, 0, 0, 0, NOW()),
-  (gen_random_uuid()::text, 'GIRONA',     0, 0, 0, 0, NOW()),
-  (gen_random_uuid()::text, 'TARRAGONA',  0, 0, 0, 0, NOW()),
-  (gen_random_uuid()::text, 'EBRE',       0, 0, 0, 0, NOW()),
-  (gen_random_uuid()::text, 'PONENT',     0, 0, 0, 0, NOW()),
-  (gen_random_uuid()::text, 'PIRINEU',    0, 0, 0, 0, NOW())
-ON CONFLICT DO NOTHING;
+SELECT gen_random_uuid()::text, NULL::\"TerritoriJovent\", 0, 0, 0, 0, NOW()
+WHERE NOT EXISTS (SELECT 1 FROM "JoventObjectiu" WHERE "territori" IS NULL);
+
+INSERT INTO "JoventObjectiu" ("id", "territori", "totalActius", "moltActius", "altesPerMes", "maxSuperenEdat", "updatedAt")
+VALUES (gen_random_uuid()::text, 'BCN',       0, 0, 0, 0, NOW())
+ON CONFLICT ("territori") DO NOTHING;
+
+INSERT INTO "JoventObjectiu" ("id", "territori", "totalActius", "moltActius", "altesPerMes", "maxSuperenEdat", "updatedAt")
+VALUES (gen_random_uuid()::text, 'CENTRAL',   0, 0, 0, 0, NOW())
+ON CONFLICT ("territori") DO NOTHING;
+
+INSERT INTO "JoventObjectiu" ("id", "territori", "totalActius", "moltActius", "altesPerMes", "maxSuperenEdat", "updatedAt")
+VALUES (gen_random_uuid()::text, 'GIRONA',    0, 0, 0, 0, NOW())
+ON CONFLICT ("territori") DO NOTHING;
+
+INSERT INTO "JoventObjectiu" ("id", "territori", "totalActius", "moltActius", "altesPerMes", "maxSuperenEdat", "updatedAt")
+VALUES (gen_random_uuid()::text, 'TARRAGONA', 0, 0, 0, 0, NOW())
+ON CONFLICT ("territori") DO NOTHING;
+
+INSERT INTO "JoventObjectiu" ("id", "territori", "totalActius", "moltActius", "altesPerMes", "maxSuperenEdat", "updatedAt")
+VALUES (gen_random_uuid()::text, 'EBRE',      0, 0, 0, 0, NOW())
+ON CONFLICT ("territori") DO NOTHING;
+
+INSERT INTO "JoventObjectiu" ("id", "territori", "totalActius", "moltActius", "altesPerMes", "maxSuperenEdat", "updatedAt")
+VALUES (gen_random_uuid()::text, 'PONENT',    0, 0, 0, 0, NOW())
+ON CONFLICT ("territori") DO NOTHING;
+
+INSERT INTO "JoventObjectiu" ("id", "territori", "totalActius", "moltActius", "altesPerMes", "maxSuperenEdat", "updatedAt")
+VALUES (gen_random_uuid()::text, 'PIRINEU',   0, 0, 0, 0, NOW())
+ON CONFLICT ("territori") DO NOTHING;
 
 -- =========================
 -- RESET JOVENT DATA (fresh import)
