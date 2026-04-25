@@ -362,6 +362,10 @@ ALTER TABLE "DriveNode"
 ALTER TABLE "DriveShare"
   ADD COLUMN IF NOT EXISTS "expiresAt" TIMESTAMP(3);
 
+-- Puntuació de rellevància a les alertes de notícies
+ALTER TABLE "AlertaNoticia"
+  ADD COLUMN IF NOT EXISTS "relevanciaScore" INT NOT NULL DEFAULT 0;
+
 -- Columnes de contacte de militant (afegides posteriorment)
 ALTER TABLE "MilitantJove"
   ADD COLUMN IF NOT EXISTS "telefon"       TEXT,

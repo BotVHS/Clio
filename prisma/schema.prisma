@@ -567,8 +567,9 @@ model AlertaNoticia {
   noticia   Noticia          @relation(fields: [noticiaId], references: [id], onDelete: Cascade)
   termeId   String
   terme     TermeMonitoratge @relation(fields: [termeId], references: [id], onDelete: Cascade)
-  llegida   Boolean          @default(false)
-  createdAt DateTime         @default(now())
+  llegida         Boolean          @default(false)
+  relevanciaScore Int              @default(0)
+  createdAt       DateTime         @default(now())
 
   @@unique([userId, noticiaId, termeId])
   @@index([userId])

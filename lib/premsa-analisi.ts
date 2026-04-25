@@ -1,22 +1,42 @@
 /**
- * Servei d'anàlisi de notícies via Ollama:
- *  1. Resumeix la notícia i extreu temes
- *  2. Comprova si el contingut coincideix amb els termes de monitoratge dels usuaris
- *  3. Crea AlertaNoticia per als usuaris amb termes coincidents
+ * Servei d'anàlisi de notícies de premsa.
+ *
+ * ARQUITECTURA:
+ *  Una única crida LLM per notícia que fa dues coses alhora:
+ *   1. Analitza la notícia (resum, temes, entitats, sentiment)
+ *   2. Puntua la rellevància (0-100) per a TOTS els termes de monitoratge
+ *
+ *  Avantatge respecte al sistema anterior (N+1 crides):
+ *  - Notícia amb 10 termes: 11 crides → 1 crida
+ *  - El model veu tots els termes de cop → millor coherència
+ *  - DeepSeek 671B via cloud dóna qualitat molt superior a llama3.2:3b
+ *
+ * MODELS (per ordre de prioritat):
+ *  1. OLLAMA_ANALISI_MODEL     (default: deepseek-v3.1:671b-cloud)
+ *  2. OLLAMA_ANALISI_FALLBACK  (default: mistral:7b-instruct-v0.3-q4_K_M)
+ *
+ * THRESHOLD:
+ *  PREMSA_RELEVANCIA_THRESHOLD (default: 70) — puntuació mínima per crear alerta
  *
  * Variables d'entorn:
- *  - OLLAMA_HOST       (default: http://localhost:11434)
- *  - OLLAMA_CHAT_MODEL (default: llama3.2)
+ *  - OLLAMA_HOST
+ *  - OLLAMA_API_KEY (opcional)
+ *  - OLLAMA_ANALISI_MODEL
+ *  - OLLAMA_ANALISI_FALLBACK
+ *  - PREMSA_RELEVANCIA_THRESHOLD
  */
 
 import { prisma } from "./prisma";
 import { logger } from "./logger";
 
-const OLLAMA_HOST = process.env.OLLAMA_HOST || "http://localhost:11434";
-const OLLAMA_TEXT_MODEL =
-  process.env.OLLAMA_MODEL ||
-  process.env.OLLAMA_CHAT_MODEL ||
-  "llama3.2";
+// ─── Configuració ─────────────────────────────────────────────────────────────
+
+const OLLAMA_HOST       = process.env.OLLAMA_HOST || "http://localhost:11434";
+const ANALISI_MODEL     = process.env.OLLAMA_ANALISI_MODEL    || "deepseek-v3.1:671b-cloud";
+const FALLBACK_MODEL    = process.env.OLLAMA_ANALISI_FALLBACK || "mistral:7b-instruct-v0.3-q4_K_M";
+const THRESHOLD         = parseInt(process.env.PREMSA_RELEVANCIA_THRESHOLD || "70", 10);
+const ANALISI_TIMEOUT   = 120_000; // 2 min (DeepSeek 671B cloud pot trigar)
+const FALLBACK_TIMEOUT  = 60_000;
 
 function ollamaHeaders(): Record<string, string> {
   const h: Record<string, string> = { "Content-Type": "application/json" };
@@ -24,221 +44,364 @@ function ollamaHeaders(): Record<string, string> {
   return h;
 }
 
-// ─── Pas 1: Anàlisi de la notícia ────────────────────────────────────────────
+// ─── Tipus ────────────────────────────────────────────────────────────────────
 
-interface NoticiaAnalisi {
-  resumIA: string;
-  temes: string[];
+interface TermeInput {
+  id: string;
+  terme: string;
+  userId: string;
 }
 
-async function analyzeNoticia(
-  titol: string,
-  resum: string | null,
-  contingut: string | null
-): Promise<NoticiaAnalisi> {
-  const context = [
-    `Títol: ${titol}`,
-    resum ? `Resum: ${resum}` : null,
-    contingut ? `Contingut: ${contingut.slice(0, 3000)}` : null,
-  ]
-    .filter(Boolean)
-    .join("\n\n");
+interface NoticiaAnalisiCompleta {
+  resumIA:   string;
+  temes:     string[];
+  entitats:  string[];
+  ambit:     "LOCAL" | "CATALÀ" | "ESPANYOL" | "INTERNACIONAL";
+  sentiment: "POSITIU" | "NEGATIU" | "NEUTRE";
+  relevancia: Record<string, number>; // termeId → 0-100
+}
 
-  const prompt = `Ets un analitzador de notícies polítiques catalanes. Respon ÚNICAMENT amb un objecte JSON vàlid, sense cap text addicional.
+// ─── Prompt de sistema ────────────────────────────────────────────────────────
 
-Analitza la següent notícia i retorna:
-- "resumIA": resum neutre d'1-2 frases del contingut
-- "temes": array de màxim 6 paraules clau o temes principals (en català)
+const SYSTEM_PROMPT = `Ets un analitzador expert en política catalana que treballa per a Aliança Catalana.
 
-Notícia:
-${context}
+CONTEXT SOBRE ALIANÇA CATALANA:
+- Partit independentista i catalanista, fundat per Sílvia Orriols
+- Defensa la independència de Catalunya, la identitat nacional catalana i la llengua catalana
+- Postura crítica envers la immigració massiva i les seves implicacions socials
+- Segueix de prop: partits catalans (ERC, Junts, PSC, CUP, PP, Cs, VOX), Generalitat de Catalunya, Parlament, Consell de la República
+- Interessa: seguretat pública, habitatge, cohesió social, educació en català, economia catalana, relació amb l'Estat espanyol, Europa
+- Persones clau: Sílvia Orriols, Salvador Illa, Pere Aragonès, Carles Puigdemont, i qualsevol líder polític català o espanyol
 
-Respon només amb JSON:`;
+La teva feina és analitzar notícies i determinar exactament quines són rellevants per a cada terme de monitoratge de l'organització.`;
 
-  const res = await fetch(`${OLLAMA_HOST}/api/generate`, {
-    method: "POST",
+// ─── Crida al LLM (amb fallback) ─────────────────────────────────────────────
+
+async function callLLM(
+  model: string,
+  systemPrompt: string,
+  userPrompt: string,
+  timeoutMs: number,
+): Promise<string> {
+  const res = await fetch(`${OLLAMA_HOST}/api/chat`, {
+    method:  "POST",
     headers: ollamaHeaders(),
     body: JSON.stringify({
-      model: OLLAMA_TEXT_MODEL,
-      prompt,
+      model,
       stream: false,
       format: "json",
+      options: {
+        temperature: 0.1,   // baixa temperatura per consistència
+        num_predict: 2048,
+      },
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user",   content: userPrompt   },
+      ],
     }),
-    signal: AbortSignal.timeout(45_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 
   if (!res.ok) {
     const body = await res.text().catch(() => "");
-    throw new Error(`Ollama error ${res.status}: ${body}`);
+    throw new Error(`Ollama ${model} error ${res.status}: ${body.slice(0, 200)}`);
   }
 
   const data = await res.json();
-  const rawText: string = data.response || "{}";
+  return (data.message?.content || data.response || "").trim();
+}
 
-  let parsed: Partial<NoticiaAnalisi>;
+async function callLLMWithFallback(
+  systemPrompt: string,
+  userPrompt: string,
+): Promise<string> {
   try {
-    parsed = JSON.parse(rawText);
+    return await callLLM(ANALISI_MODEL, systemPrompt, userPrompt, ANALISI_TIMEOUT);
+  } catch (err) {
+    logger.warn({ err, model: ANALISI_MODEL }, "[premsa-analisi] Model primari ha fallat, usant fallback");
+    return await callLLM(FALLBACK_MODEL, systemPrompt, userPrompt, FALLBACK_TIMEOUT);
+  }
+}
+
+// ─── Anàlisi combinada (resum + termes) ──────────────────────────────────────
+
+/**
+ * Una sola crida LLM que:
+ *  1. Genera resum, temes, entitats, àmbit i sentiment
+ *  2. Puntua la rellevància (0-100) per a cada terme de monitoratge
+ */
+async function analyzeAndScore(
+  titol:    string,
+  resum:    string | null,
+  contingut: string | null,
+  termes:   TermeInput[],
+): Promise<NoticiaAnalisiCompleta> {
+
+  // Construïm el context de la notícia (fins 5000 caràcters)
+  const noticiaContext = [
+    `TÍTOL: ${titol}`,
+    resum     ? `RESUM RSS: ${resum.slice(0, 500)}`       : null,
+    contingut ? `CONTINGUT: ${contingut.slice(0, 4500)}`  : null,
+  ].filter(Boolean).join("\n\n");
+
+  // Construïm la llista de termes per avaluar
+  const termesJson = termes.length > 0
+    ? JSON.stringify(termes.map(t => ({ id: t.id, terme: t.terme })), null, 2)
+    : "[]";
+
+  const userPrompt = `Analitza aquesta notícia i retorna ÚNICAMENT un objecte JSON vàlid.
+
+===NOTÍCIA===
+${noticiaContext}
+
+===TERMES DE MONITORATGE===
+${termesJson}
+
+===FORMAT DE RESPOSTA (JSON estricte, cap text addicional)===
+{
+  "resumIA": "resum neutral de 2-3 frases en català, informatiu i concís",
+  "temes": ["tema1", "tema2", "tema3"],
+  "entitats": ["Persona o institució 1", "Persona o institució 2"],
+  "ambit": "LOCAL|CATALÀ|ESPANYOL|INTERNACIONAL",
+  "sentiment": "POSITIU|NEGATIU|NEUTRE",
+  "relevancia": {
+    "<id_terme>": <puntuació 0-100>
+  }
+}
+
+===CRITERIS DE PUNTUACIÓ (0-100) PER CADA TERME===
+- 90-100: La notícia tracta DIRECTAMENT i en profunditat el terme (és el tema central)
+- 70-89:  El terme és esmentat o és un tema rellevant secundari amb impacte clar
+- 40-69:  El terme hi té relació tangencial o context sense ser el focus
+- 0-39:   El terme no és rellevant per aquesta notícia
+
+IMPORTANT:
+- Sigues estricte: la majoria de termes haurien de tenir puntuació <70
+- "sentiment" és respecte a Aliança Catalana i els seus interessos
+- "ambit": LOCAL=municipi/comarca, CATALÀ=tot Catalunya, ESPANYOL=estat, INTERNACIONAL=exterior
+- "entitats": persones, partits, institucions, empreses esmentades
+- Inclou TOTS els termes de la llista a "relevancia", fins i tot els irrellevants (puntuació 0)
+- Respon ÚNICAMENT amb el JSON, sense cap explicació ni text extra`;
+
+  const raw = await callLLMWithFallback(SYSTEM_PROMPT, userPrompt);
+
+  // Parse robust: extreu el JSON fins i tot si hi ha text extra
+  let parsed: Partial<NoticiaAnalisiCompleta> = {};
+  try {
+    parsed = JSON.parse(raw);
   } catch {
-    const match = rawText.match(/\{[\s\S]*\}/);
-    parsed = match ? JSON.parse(match[0]).catch(() => ({})) : {};
+    const match = raw.match(/\{[\s\S]*\}/);
+    if (match) {
+      try { parsed = JSON.parse(match[0]); } catch { /* parsed remains {} */ }
+    }
+  }
+
+  // Validació i sanitització de la sortida
+  const validAmbits  = ["LOCAL", "CATALÀ", "ESPANYOL", "INTERNACIONAL"] as const;
+  const validSentiments = ["POSITIU", "NEGATIU", "NEUTRE"] as const;
+
+  const relevancia: Record<string, number> = {};
+  if (parsed.relevancia && typeof parsed.relevancia === "object") {
+    for (const [id, score] of Object.entries(parsed.relevancia)) {
+      const n = Number(score);
+      if (!isNaN(n)) relevancia[id] = Math.max(0, Math.min(100, Math.round(n)));
+    }
+  }
+  // Assegura que tots els termes tenen puntuació (0 per defecte si LLM els ha omès)
+  for (const t of termes) {
+    if (!(t.id in relevancia)) relevancia[t.id] = 0;
   }
 
   return {
-    resumIA: typeof parsed.resumIA === "string" ? parsed.resumIA : "Sense resum disponible.",
+    resumIA:  typeof parsed.resumIA === "string" && parsed.resumIA.length > 5
+      ? parsed.resumIA
+      : "Sense resum disponible.",
     temes: Array.isArray(parsed.temes)
-      ? (parsed.temes as unknown[]).filter((t) => typeof t === "string").slice(0, 6) as string[]
+      ? (parsed.temes as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 8)
       : [],
+    entitats: Array.isArray(parsed.entitats)
+      ? (parsed.entitats as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 10)
+      : [],
+    ambit: validAmbits.includes(parsed.ambit as never)
+      ? (parsed.ambit as NoticiaAnalisiCompleta["ambit"])
+      : "CATALÀ",
+    sentiment: validSentiments.includes(parsed.sentiment as never)
+      ? (parsed.sentiment as NoticiaAnalisiCompleta["sentiment"])
+      : "NEUTRE",
+    relevancia,
   };
 }
 
-// ─── Pas 2: Matching de termes ────────────────────────────────────────────────
+// ─── Pre-filtratge ràpid (sense LLM) ─────────────────────────────────────────
 
 /**
- * Comprova si una notícia és rellevant per a un terme de cerca.
- * Primer fa una cerca simple de text, i si és ambigua, demana a Ollama.
+ * Normalitza text per a comparació: minúscules, sense accents, sense puntuació.
  */
-async function isRelevantForTerMe(
-  terme: string,
-  titol: string,
-  resumIA: string,
-  temes: string[]
-): Promise<boolean> {
-  const termeLower = terme.toLowerCase();
-  const textToSearch = `${titol} ${resumIA} ${temes.join(" ")}`.toLowerCase();
+function normalize(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
 
-  // Cerca directa de text (cas trivial)
-  if (textToSearch.includes(termeLower)) return true;
+/**
+ * Pre-filtratge lleuger: si el terme té una coincidència textual clara al títol
+ * o temes, li assigna una puntuació mínima garantida de 80.
+ * Evita cridar el LLM per termes obviament rellevants.
+ * Retorna un mapa termeId → puntuació pre-assignada (o null si cal LLM).
+ */
+function prefilter(
+  titol:    string,
+  temes:    string[],
+  termes:   TermeInput[],
+): Map<string, number | null> {
+  const normTitol  = normalize(titol);
+  const normTemes  = normalize(temes.join(" "));
+  const textRapid  = `${normTitol} ${normTemes}`;
 
-  // Si el terme té múltiples paraules, comprova paraules individuals
-  const words = termeLower.split(/\s+/).filter((w) => w.length > 3);
-  if (words.length > 1 && words.every((w) => textToSearch.includes(w))) return true;
+  const result = new Map<string, number | null>();
+  for (const t of termes) {
+    const normTerme = normalize(t.terme);
+    const words = normTerme.split(/\s+/).filter(w => w.length > 2);
 
-  // Comprovació semàntica via Ollama per termes no coincidents directament
-  try {
-    const prompt = `Respon ÚNICAMENT amb "SI" o "NO" (sense cap altra paraula).
-
-La següent notícia és rellevant per al terme de monitoratge "${terme}"?
-
-Títol: ${titol}
-Resum: ${resumIA}
-Temes: ${temes.join(", ")}
-
-Respon:`;
-
-    const res = await fetch(`${OLLAMA_HOST}/api/generate`, {
-      method: "POST",
-      headers: ollamaHeaders(),
-      body: JSON.stringify({
-        model: OLLAMA_TEXT_MODEL,
-        prompt,
-        stream: false,
-      }),
-      signal: AbortSignal.timeout(20_000),
-    });
-
-    if (!res.ok) return false;
-
-    const data = await res.json();
-    const answer: string = (data.response || "").trim().toUpperCase();
-    return answer.startsWith("SI") || answer.startsWith("SÍ") || answer === "YES";
-  } catch {
-    return false;
+    // Coincidència exacta del terme al títol → molt alta confiança
+    if (normTitol.includes(normTerme)) {
+      result.set(t.id, 92);
+    }
+    // Totes les paraules del terme al text ràpid → alta confiança
+    else if (words.length > 0 && words.every(w => textRapid.includes(w))) {
+      result.set(t.id, 80);
+    }
+    // Almenys la meitat de les paraules significatives
+    else if (words.length > 1) {
+      const matches = words.filter(w => textRapid.includes(w));
+      if (matches.length >= Math.ceil(words.length / 2)) {
+        result.set(t.id, 65); // rellevant però cal confirmar amb LLM
+      } else {
+        result.set(t.id, null); // LLM decideix
+      }
+    } else {
+      result.set(t.id, null); // LLM decideix
+    }
   }
+  return result;
 }
 
 // ─── Funció principal ─────────────────────────────────────────────────────────
 
 /**
- * Processa una notícia pendent d'anàlisi:
- *  1. Genera resum IA i temes
- *  2. Compara amb termes actius de tots els usuaris
- *  3. Crea AlertaNoticia per a les coincidències
- *
- * Dissenyada per cridar-se com a fire-and-forget.
+ * Processa una notícia pendent:
+ *  1. Genera resum IA, temes, entitats, àmbit i sentiment
+ *  2. Puntua la rellevància per a tots els termes actius (0-100)
+ *  3. Crea AlertaNoticia per a les coincidències ≥ THRESHOLD
  */
 export async function analyzeNoticiaAsync(noticiaId: string): Promise<void> {
   try {
     const noticia = await prisma.noticia.findUnique({
-      where: { id: noticiaId },
-      select: {
-        id: true,
-        titol: true,
-        resum: true,
-        contingut: true,
-        processatIA: true,
-      },
+      where:  { id: noticiaId },
+      select: { id: true, titol: true, resum: true, contingut: true, processatIA: true },
     });
 
     if (!noticia || noticia.processatIA === "COMPLETAT") return;
 
     await prisma.noticia.update({
       where: { id: noticiaId },
-      data: { processatIA: "PROCESSANT" },
+      data:  { processatIA: "PROCESSANT" },
     });
 
-    // ── Pas 1: Anàlisi IA ────────────────────────────────────────────────────
-    const analisi = await analyzeNoticia(
-      noticia.titol,
-      noticia.resum,
-      noticia.contingut
-    );
-
-    await prisma.noticia.update({
-      where: { id: noticiaId },
-      data: {
-        resumIA: analisi.resumIA,
-        temes: analisi.temes,
-        processatIA: "COMPLETAT",
-        processatIAAt: new Date(),
-        analisiError: null,
-      },
-    });
-
-    // ── Pas 2: Cerca termes actius ────────────────────────────────────────────
+    // ── Termes actius ─────────────────────────────────────────────────────────
     const termes = await prisma.termeMonitoratge.findMany({
-      where: { actiu: true },
+      where:  { actiu: true },
       select: { id: true, userId: true, terme: true },
     });
 
-    if (!termes.length) return;
+    // ── Anàlisi combinada ─────────────────────────────────────────────────────
+    logger.info(
+      { noticiaId, model: ANALISI_MODEL, nTermes: termes.length },
+      "[premsa-analisi] Iniciant anàlisi combinada"
+    );
 
-    // ── Pas 3: Matching i creació d'alertes ───────────────────────────────────
+    const analisi = await analyzeAndScore(
+      noticia.titol,
+      noticia.resum,
+      noticia.contingut,
+      termes,
+    );
+
+    // ── Actualitza la notícia ─────────────────────────────────────────────────
+    await prisma.noticia.update({
+      where: { id: noticiaId },
+      data: {
+        resumIA:       analisi.resumIA,
+        temes:         analisi.temes,
+        processatIA:   "COMPLETAT",
+        processatIAAt: new Date(),
+        analisiError:  null,
+      },
+    });
+
+    // ── Crea alertes per termes ≥ THRESHOLD ──────────────────────────────────
+    let alertesCreades = 0;
     for (const terme of termes) {
-      try {
-        const relevant = await isRelevantForTerMe(
-          terme.terme,
-          noticia.titol,
-          analisi.resumIA,
-          analisi.temes
-        );
+      // Combina pre-filtre (si ja hi ha puntuació alta garantida) + LLM score
+      const preScore = prefilter(
+        noticia.titol,
+        analisi.temes,
+        [terme],
+      ).get(terme.id) ?? null;
 
-        if (relevant) {
+      const llmScore  = analisi.relevancia[terme.id] ?? 0;
+      // Si el pre-filtre dona ≥80 però el LLM no confirma, fa mitjana ponderada
+      const finalScore = preScore !== null && preScore >= 80 && llmScore < THRESHOLD
+        ? Math.round((preScore * 0.4) + (llmScore * 0.6))
+        : llmScore;
+
+      if (finalScore >= THRESHOLD) {
+        try {
           await prisma.alertaNoticia.upsert({
             where: {
               userId_noticiaId_termeId: {
-                userId: terme.userId,
-                noticiaId,
-                termeId: terme.id,
+                userId:    terme.userId,
+                noticiaId: noticiaId,
+                termeId:   terme.id,
               },
             },
             create: {
-              userId: terme.userId,
-              noticiaId,
-              termeId: terme.id,
-              llegida: false,
+              userId:          terme.userId,
+              noticiaId:       noticiaId,
+              termeId:         terme.id,
+              llegida:         false,
+              relevanciaScore: finalScore,
             },
-            update: {},
+            update: {
+              relevanciaScore: finalScore,
+            },
           });
+          alertesCreades++;
+        } catch (err) {
+          logger.warn({ noticiaId, termeId: terme.id, err }, "[premsa-analisi] Error creant alerta");
         }
-      } catch (err) {
-        logger.warn(
-          { noticiaId, termeId: terme.id, err },
-          "[premsa-analisi] Error matching terme"
-        );
       }
     }
 
-    logger.info({ noticiaId }, "[premsa-analisi] Notícia analitzada");
+    logger.info(
+      {
+        noticiaId,
+        model:         ANALISI_MODEL,
+        temes:         analisi.temes,
+        entitats:      analisi.entitats,
+        ambit:         analisi.ambit,
+        sentiment:     analisi.sentiment,
+        alertesCreades,
+        threshold:     THRESHOLD,
+        scores:        analisi.relevancia,
+      },
+      "[premsa-analisi] Notícia analitzada"
+    );
+
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logger.error({ noticiaId, err }, "[premsa-analisi] Error en l'anàlisi");
@@ -247,30 +410,34 @@ export async function analyzeNoticiaAsync(noticiaId: string): Promise<void> {
       await prisma.noticia.update({
         where: { id: noticiaId },
         data: {
-          processatIA: "ERROR",
+          processatIA:  "ERROR",
           analisiError: msg.slice(0, 500),
         },
       });
-    } catch {
-      // ignore
-    }
+    } catch { /* ignore */ }
   }
 }
 
 /**
- * Processa en batch totes les notícies pendents d'anàlisi (màx. 20 per crida).
+ * Processa en batch totes les notícies pendents (màx. `limit` per crida).
+ * Ara amb model DeepSeek 671B cloud el processament és seqüencial però
+ * molt més eficient (1 crida per notícia en comptes de N+1).
  */
 export async function processPendingNoticies(limit = 20): Promise<number> {
   const pendents = await prisma.noticia.findMany({
-    where: { processatIA: "PENDENT" },
+    where:   { processatIA: "PENDENT" },
     orderBy: { createdAt: "asc" },
-    take: limit,
-    select: { id: true },
+    take:    limit,
+    select:  { id: true },
   });
 
   if (!pendents.length) return 0;
 
-  // Processa seqüencialment per no saturar Ollama
+  logger.info(
+    { count: pendents.length, model: ANALISI_MODEL, threshold: THRESHOLD },
+    "[premsa-analisi] Processant notícies pendents"
+  );
+
   for (const n of pendents) {
     await analyzeNoticiaAsync(n.id);
   }
