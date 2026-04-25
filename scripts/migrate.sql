@@ -150,6 +150,19 @@ CREATE TABLE IF NOT EXISTS "Alert" (
   "updatedAt"   TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE IF NOT EXISTS "AlertDismissal" (
+  "id"      TEXT PRIMARY KEY,
+  "alertId" TEXT         NOT NULL,
+  "userId"  TEXT         NOT NULL,
+  "seenAt"  TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE ("alertId", "userId"),
+  CONSTRAINT "AlertDismissal_alertId_fkey"
+    FOREIGN KEY ("alertId") REFERENCES "Alert"("id") ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS "AlertDismissal_alertId_idx" ON "AlertDismissal"("alertId");
+CREATE INDEX IF NOT EXISTS "AlertDismissal_userId_idx"  ON "AlertDismissal"("userId");
+
 CREATE TABLE IF NOT EXISTS "CompteSocial" (
   "id"         TEXT PRIMARY KEY,
   "nom"        TEXT NOT NULL,

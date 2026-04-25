@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useSession } from "next-auth/react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -245,6 +245,7 @@ export default function PremsaPage() {
   // ── Feed state ──────────────────────────────────────────────────────────────
   const [noticies, setNoticies] = useState<Noticia[]>([]);
   const [feedCursor, setFeedCursor] = useState<string | null>(null);
+  const feedCursorRef = useRef<string | null>(null);
   const [feedHasMore, setFeedHasMore] = useState(false);
   const [feedLoading, setFeedLoading] = useState(false);
   const [feedSearch, setFeedSearch] = useState("");
@@ -253,6 +254,7 @@ export default function PremsaPage() {
   // ── Alertes state ───────────────────────────────────────────────────────────
   const [alertes, setAlertes] = useState<Alerta[]>([]);
   const [alertesCursor, setAlertesCursor] = useState<string | null>(null);
+  const alertesCursorRef = useRef<string | null>(null);
   const [alertesHasMore, setAlertesHasMore] = useState(false);
   const [alertesLoading, setAlertesLoading] = useState(false);
   const [noLlegidesCount, setNoLlegidesCount] = useState(0);
@@ -272,13 +274,15 @@ export default function PremsaPage() {
         const params = new URLSearchParams({ limit: "30" });
         if (feedSearch) params.set("q", feedSearch);
         if (feedCategoria) params.set("categoria", feedCategoria);
-        if (!reset && feedCursor) params.set("cursor", feedCursor);
+        const cursor = reset ? null : feedCursorRef.current;
+        if (cursor) params.set("cursor", cursor);
 
         const res = await fetch(`/api/premsa/noticies?${params}`);
         const data = await res.json();
 
         setNoticies((prev) => (reset ? data.items : [...prev, ...data.items]));
-        setFeedCursor(data.nextCursor);
+        feedCursorRef.current = data.nextCursor ?? null;
+        setFeedCursor(data.nextCursor ?? null);
         setFeedHasMore(data.hasMore);
       } catch {
         toastError("Error carregant notícies");
@@ -286,16 +290,16 @@ export default function PremsaPage() {
         setFeedLoading(false);
       }
     },
-    [feedSearch, feedCategoria, feedCursor, toastError]
+    [feedSearch, feedCategoria, toastError]
   );
 
   useEffect(() => {
     if (activeTab === "feed") {
+      feedCursorRef.current = null;
       setFeedCursor(null);
       loadNoticies(true);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, feedSearch, feedCategoria]);
+  }, [activeTab, feedSearch, feedCategoria, loadNoticies]);
 
   // ── Alertes: carregar ────────────────────────────────────────────────────────
   const loadAlertes = useCallback(
@@ -304,13 +308,15 @@ export default function PremsaPage() {
       try {
         const params = new URLSearchParams({ limit: "20" });
         if (soloNoLlegides) params.set("noLlegides", "1");
-        if (!reset && alertesCursor) params.set("cursor", alertesCursor);
+        const cursor = reset ? null : alertesCursorRef.current;
+        if (cursor) params.set("cursor", cursor);
 
         const res = await fetch(`/api/premsa/alertes?${params}`);
         const data = await res.json();
 
         setAlertes((prev) => (reset ? data.items : [...prev, ...data.items]));
-        setAlertesCursor(data.nextCursor);
+        alertesCursorRef.current = data.nextCursor ?? null;
+        setAlertesCursor(data.nextCursor ?? null);
         setAlertesHasMore(data.hasMore);
         setNoLlegidesCount(data.noLlegideCount ?? 0);
       } catch {
@@ -319,16 +325,16 @@ export default function PremsaPage() {
         setAlertesLoading(false);
       }
     },
-    [soloNoLlegides, alertesCursor, toastError]
+    [soloNoLlegides, toastError]
   );
 
   useEffect(() => {
     if (activeTab === "alertes") {
+      alertesCursorRef.current = null;
       setAlertesCursor(null);
       loadAlertes(true);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab, soloNoLlegides]);
+  }, [activeTab, soloNoLlegides, loadAlertes]);
 
   useEffect(() => {
     fetch("/api/premsa/alertes?limit=1")
@@ -452,7 +458,7 @@ export default function PremsaPage() {
         <div>
           <h1 className="text-[20px] font-bold text-text-primary">Monitor de Premsa</h1>
           <p className="text-[12px] text-text-tertiary mt-1">
-            Notícies de Catalunya actualitzades cada 5 minuts
+            Notícies de Catalunya · s&apos;actualitzen en segon pla automàticament
           </p>
         </div>
       </div>
@@ -511,7 +517,7 @@ export default function PremsaPage() {
               <option value="estatal">Estatal</option>
             </select>
             <button
-              onClick={() => { setFeedCursor(null); loadNoticies(true); }}
+              onClick={() => { feedCursorRef.current = null; setFeedCursor(null); loadNoticies(true); }}
               disabled={feedLoading}
               title="Actualitzar"
               className="p-8 border border-border rounded-card bg-surface hover:bg-background disabled:opacity-50 transition-colors"
@@ -733,7 +739,7 @@ export default function PremsaPage() {
           <div className="flex items-start gap-10 p-12 bg-brand-light/60 border border-brand/20 rounded-card">
             <AlertCircle className="w-[14px] h-[14px] text-brand-text mt-1 flex-shrink-0" />
             <p className="text-[12px] text-brand-text leading-relaxed">
-              El sistema analitza les notícies cada 5 minuts. Les alertes es generen
+              El sistema analitza les notícies en segon pla. Les alertes es generen
               automàticament quan la IA detecta que una notícia és rellevant per al teu terme.
             </p>
           </div>

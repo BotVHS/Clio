@@ -116,7 +116,7 @@ export async function POST(req: NextRequest) {
 
   await audit({
     userId: session.user.id, userEmail: session.user.email,
-    action: "COMISSIO_CREATE", resource: "Alert", resourceId: alert.id,
+    action: "ALERT_CREATE", resource: "Alert", resourceId: alert.id,
     details: { title, type, color, target, frequency },
     outcome: "SUCCESS", severity: "INFO",
     ipAddress: getClientIp(req), userAgent: getUserAgent(req),

@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
-type Params = { params: { id: string } };
+type Params = { params: Promise<{ id: string }> };
 
 // ─── PATCH /api/alerts/[id] — actualitzar alerta ─────────────────────────────
 export async function PATCH(req: NextRequest, { params }: Params) {
@@ -12,7 +12,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
   if (session.user.role !== "ADMIN") return errorResponse("No autoritzat", "FORBIDDEN", 403);
 
-  const existing = await prisma.alert.findUnique({ where: { id: params.id } });
+  const { id } = await params;
+  const existing = await prisma.alert.findUnique({ where: { id } });
   if (!existing) return errorResponse("Alerta no trobada", "NOT_FOUND", 404);
 
   let body: Record<string, unknown>;
@@ -35,11 +36,11 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (body.showUntil !== undefined) data.showUntil = body.showUntil ? new Date(body.showUntil as string) : null;
   if (typeof body.active === "boolean") data.active = body.active;
 
-  const updated = await prisma.alert.update({ where: { id: params.id }, data });
+  const updated = await prisma.alert.update({ where: { id }, data });
 
   await audit({
     userId: session.user.id, userEmail: session.user.email,
-    action: "INTERVENCIO_UPDATE", resource: "Alert", resourceId: params.id,
+    action: "ALERT_UPDATE", resource: "Alert", resourceId: id,
     details: { changes: Object.keys(data) },
     outcome: "SUCCESS", severity: "INFO",
     ipAddress: getClientIp(req), userAgent: getUserAgent(req),
@@ -54,14 +55,15 @@ export async function DELETE(req: NextRequest, { params }: Params) {
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
   if (session.user.role !== "ADMIN") return errorResponse("No autoritzat", "FORBIDDEN", 403);
 
-  const existing = await prisma.alert.findUnique({ where: { id: params.id } });
+  const { id } = await params;
+  const existing = await prisma.alert.findUnique({ where: { id } });
   if (!existing) return errorResponse("Alerta no trobada", "NOT_FOUND", 404);
 
-  await prisma.alert.delete({ where: { id: params.id } });
+  await prisma.alert.delete({ where: { id } });
 
   await audit({
     userId: session.user.id, userEmail: session.user.email,
-    action: "INTERVENCIO_DELETE", resource: "Alert", resourceId: params.id,
+    action: "ALERT_DELETE", resource: "Alert", resourceId: id,
     details: { title: existing.title },
     outcome: "SUCCESS", severity: "WARN",
     ipAddress: getClientIp(req), userAgent: getUserAgent(req),
@@ -69,6 +71,3 @@ export async function DELETE(req: NextRequest, { params }: Params) {
 
   return new Response(null, { status: 204 });
 }
-
-// ─── POST /api/alerts/[id]/dismiss — descartar alerta ────────────────────────
-// (implementat a [id]/dismiss/route.ts)

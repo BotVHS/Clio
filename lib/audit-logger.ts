@@ -99,7 +99,11 @@ export type AuditAction =
   | "JOVENT_MILITANT_DELETE"
   | "JOVENT_MILITANT_BULK_UPDATE"
   | "JOVENT_PERMIS_ASSIGN"
-  | "JOVENT_PERMIS_REVOKE";
+  | "JOVENT_PERMIS_REVOKE"
+  // Alertes sistema
+  | "ALERT_CREATE"
+  | "ALERT_UPDATE"
+  | "ALERT_DELETE";
 
 export interface AuditLogParams {
   userId?: string | null;
