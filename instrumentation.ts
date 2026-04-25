@@ -99,18 +99,17 @@ export async function register() {
   // ─── Premsa: scraping cada 5 minuts ──────────────────────────────────────
   cron.schedule("*/5 * * * *", async () => {
     try {
-      const { runPremsaScraping } = await import(/* webpackIgnore: true */ "./lib/premsa-scraper");
-      const { processPendingNoticies } = await import(/* webpackIgnore: true */ "./lib/premsa-analisi");
-
-      const results = await runPremsaScraping();
-      const totalInserted = results.reduce((a, r) => a + r.inserted, 0);
-      if (totalInserted > 0) {
-        console.log(`[premsa-cron] ${totalInserted} noves notícies importades`);
-      }
-
-      const analyzed = await processPendingNoticies(20);
-      if (analyzed > 0) {
-        console.log(`[premsa-cron] ${analyzed} notícies analitzades per IA`);
+      // Cridem l'API route en comptes d'importar directament (evita ERR_MODULE_NOT_FOUND en dev)
+      const base = process.env.NEXTAUTH_URL
+        ?? (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
+      const secret = process.env.CRON_SECRET ?? "";
+      const res = await fetch(`${base}/api/premsa/cron`, {
+        method: "POST",
+        headers: { "x-cron-secret": secret },
+        signal: AbortSignal.timeout(5 * 60 * 1000), // 5 min màxim
+      });
+      if (!res.ok) {
+        console.error(`[premsa-cron] API retorna ${res.status}`);
       }
     } catch (err) {
       console.error("[premsa-cron] Error en el cicle:", err);

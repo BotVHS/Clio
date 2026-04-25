@@ -12,7 +12,7 @@ import { generateEmbedding, getEmbeddingProvider } from "./embeddings";
 import { logger } from "./logger";
 import type { Periodic } from "@prisma/client";
 
-const parser = new RSSParser({
+const PARSER_OPTS: ConstructorParameters<typeof RSSParser>[0] = {
   timeout: 15_000,
   headers: {
     "User-Agent":
@@ -26,7 +26,23 @@ const parser = new RSSParser({
       ["media:thumbnail", "mediaThumbnail", { keepArray: false }],
     ],
   },
-});
+};
+const parser = new RSSParser(PARSER_OPTS);
+
+/**
+ * Sanititza XML per tolerar feeds mal formats:
+ * - Escapa `&` que no formen entitats vàlides (causa "Invalid character in entity name")
+ * - Elimina atributs sense valor com `<tag attr>` → `<tag attr="">`
+ */
+function sanitizeXML(xml: string): string {
+  return xml
+    // Escapa & que no siguin part d'una entitat XML/HTML vàlida
+    .replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[\da-fA-F]+);)/g, "&amp;")
+    // Atributs sense valor: <tag foo bar> → <tag foo="" bar="">
+    .replace(/(<\w[^>]*)\s+(\w[\w-]*)(?=[\s/>])/g, (m, pre, attr) =>
+      /=/.test(m.slice(pre.length)) ? m : `${pre} ${attr}=""`
+    );
+}
 
 const MAX_CONTENT_CHARS = 20_000;
 const MAX_EMBED_CHARS = 4_000;
@@ -108,7 +124,33 @@ export async function scrapePeriodicRSS(periodic: Periodic): Promise<ScrapingRes
   }
 
   try {
-    const feed = await parser.parseURL(periodic.rssUrl);
+    // Primer intent: parseURL estàndard
+    let feed: Awaited<ReturnType<typeof parser.parseURL>>;
+    try {
+      feed = await parser.parseURL(periodic.rssUrl);
+    } catch (parseErr) {
+      const msg = parseErr instanceof Error ? parseErr.message : String(parseErr);
+      // Fallback: fetch raw + sanitize XML i reparse com a string
+      if (
+        msg.includes("Invalid character") ||
+        msg.includes("Attribute without value") ||
+        msg.includes("Unexpected close tag")
+      ) {
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 15_000);
+        const raw = await fetch(periodic.rssUrl, {
+          headers: (PARSER_OPTS.headers ?? {}) as HeadersInit,
+          signal: ctrl.signal,
+        })
+          .then((r) => r.text())
+          .finally(() => clearTimeout(tid));
+        const sanitized = sanitizeXML(raw);
+        const sanitizedParser = new RSSParser(PARSER_OPTS);
+        feed = await sanitizedParser.parseString(sanitized);
+      } else {
+        throw parseErr;
+      }
+    }
 
     const { model: embedModel } = getEmbeddingProvider();
 
