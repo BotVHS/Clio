@@ -106,7 +106,7 @@ export async function register() {
       const res = await fetch(`${base}/api/premsa/cron`, {
         method: "POST",
         headers: { "x-cron-secret": secret },
-        signal: AbortSignal.timeout(5 * 60 * 1000), // 5 min màxim
+        signal: AbortSignal.timeout(10 * 60 * 1000), // 10 min màxim
       });
       if (!res.ok) {
         console.error(`[premsa-cron] API retorna ${res.status}`);

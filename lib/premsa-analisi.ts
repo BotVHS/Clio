@@ -420,26 +420,61 @@ export async function analyzeNoticiaAsync(noticiaId: string): Promise<void> {
 
 /**
  * Processa en batch totes les notícies pendents (màx. `limit` per crida).
- * Ara amb model DeepSeek 671B cloud el processament és seqüencial però
- * molt més eficient (1 crida per notícia en comptes de N+1).
+ * Prioritza notícies amb termes de monitoratge al títol.
+ * Processa en paral·lel (màx. CONCURRENCY concurrent) per buidar la cua més ràpid.
  */
-export async function processPendingNoticies(limit = 20): Promise<number> {
-  const pendents = await prisma.noticia.findMany({
-    where:   { processatIA: "PENDENT" },
-    orderBy: { createdAt: "asc" },
-    take:    limit,
-    select:  { id: true },
+export async function processPendingNoticies(limit = 100): Promise<number> {
+  // Obtenim termes actius per fer pre-priorització
+  const termes = await prisma.termeMonitoratge.findMany({
+    where: { actiu: true },
+    select: { terme: true },
+  });
+  const termesLower = termes.map((t) => normalize(t.terme));
+
+  // Primer: notícies PENDENT que contenen termes al títol (prioritat alta)
+  const prioritzades = await prisma.noticia.findMany({
+    where: {
+      processatIA: "PENDENT",
+      OR: termesLower.length
+        ? termesLower.map((t) => ({ titol: { contains: t, mode: "insensitive" as const } }))
+        : [{ id: { not: "" } }],
+    },
+    orderBy: { publicatAt: "desc" },
+    take: Math.ceil(limit * 0.4), // 40% del batch per notícies prioritàries
+    select: { id: true },
   });
 
+  const prioritzadesIds = new Set(prioritzades.map((n) => n.id));
+
+  // Resta: FIFO de les més antigues
+  const resta = await prisma.noticia.findMany({
+    where: {
+      processatIA: "PENDENT",
+      id: { notIn: [...prioritzadesIds] },
+    },
+    orderBy: { createdAt: "asc" },
+    take: limit - prioritzades.length,
+    select: { id: true },
+  });
+
+  const pendents = [...prioritzades, ...resta];
   if (!pendents.length) return 0;
 
   logger.info(
-    { count: pendents.length, model: ANALISI_MODEL, threshold: THRESHOLD },
+    {
+      count: pendents.length,
+      prioritzades: prioritzades.length,
+      model: ANALISI_MODEL,
+      threshold: THRESHOLD,
+    },
     "[premsa-analisi] Processant notícies pendents"
   );
 
-  for (const n of pendents) {
-    await analyzeNoticiaAsync(n.id);
+  // Processament paral·lel amb concurrència limitada
+  const CONCURRENCY = 5;
+  for (let i = 0; i < pendents.length; i += CONCURRENCY) {
+    const chunk = pendents.slice(i, i + CONCURRENCY);
+    await Promise.all(chunk.map((n) => analyzeNoticiaAsync(n.id)));
   }
 
   return pendents.length;

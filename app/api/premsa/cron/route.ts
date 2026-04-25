@@ -66,8 +66,8 @@ export async function POST(req: NextRequest) {
       totalErrors = scrapingResults.filter((r) => r.error).length;
     }
 
-    // ── Anàlisi IA (màx. 30 per cicle en mode recover, 20 en normal) ─────────
-    const analyzed = await processPendingNoticies(mode === "recover" ? 50 : 20);
+    // ── Anàlisi IA (100 en mode recover, 100 en normal — processament paral·lel x5) ──
+    const analyzed = await processPendingNoticies(mode === "recover" ? 200 : 100);
 
     const elapsed = Date.now() - t0;
     logger.info(
