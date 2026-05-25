@@ -1,5 +1,5 @@
 import { MeiliSearch } from "meilisearch";
-import type { Intervencio, Comissio } from "@prisma/client";
+import type { Intervencio, Comissio, PropostaResolucio } from "@prisma/client";
 
 const client = new MeiliSearch({
   host: process.env.MEILISEARCH_HOST || "http://localhost:7700",
@@ -18,7 +18,9 @@ export async function configureIndex() {
   await index.updateSettings({
     searchableAttributes: [
       "politic",
+      "titol",
       "textComplet",
+      "contingut",
       "resum",
       "temesPrincipals",
       "tags",
@@ -28,6 +30,8 @@ export async function configureIndex() {
       "tipusIntervencio",
       "tipusSessio",
       "valoracio",
+      "docType",
+      "estat",
     ],
     sortableAttributes: ["data", "valoracio"],
     rankingRules: [
@@ -59,8 +63,11 @@ function dehyphenate(text: string): string {
 export function toSearchDocument(intervencio: IntervencioWithComissio) {
   return {
     id: intervencio.id,
+    docType: "intervencio" as const,
     politic: intervencio.politic,
+    titol: null,
     textComplet: dehyphenate(intervencio.textComplet || ""),
+    contingut: null,
     resum: intervencio.resum || "",
     temesPrincipals: intervencio.temesPrincipals,
     tags: intervencio.tags,
@@ -68,7 +75,30 @@ export function toSearchDocument(intervencio: IntervencioWithComissio) {
     tipusIntervencio: intervencio.tipusIntervencio,
     tipusSessio: intervencio.tipusSessio || null,
     valoracio: intervencio.valoracio || 0,
+    estat: null,
+    numero: null,
     data: Math.floor(intervencio.data.getTime() / 1000),
+  };
+}
+
+export function toSearchDocumentPR(pr: PropostaResolucio) {
+  return {
+    id: pr.id,
+    docType: "proposta_resolucio" as const,
+    politic: null,
+    titol: pr.titol,
+    textComplet: null,
+    contingut: dehyphenate(pr.contingut || ""),
+    resum: pr.resum || "",
+    temesPrincipals: pr.temesPrincipals,
+    tags: pr.tags,
+    comissio: null,
+    tipusIntervencio: null,
+    tipusSessio: null,
+    valoracio: 0,
+    estat: pr.estat,
+    numero: pr.numero || null,
+    data: Math.floor(pr.data.getTime() / 1000),
   };
 }
 
@@ -77,7 +107,17 @@ export async function indexIntervencio(intervencio: IntervencioWithComissio) {
   await index.addDocuments([toSearchDocument(intervencio)]);
 }
 
+export async function indexPropostaResolucio(pr: PropostaResolucio) {
+  const index = getIndex();
+  await index.addDocuments([toSearchDocumentPR(pr)]);
+}
+
 export async function removeIntervencio(id: string) {
+  const index = getIndex();
+  await index.deleteDocument(id);
+}
+
+export async function removePropostaResolucio(id: string) {
   const index = getIndex();
   await index.deleteDocument(id);
 }
@@ -104,11 +144,11 @@ export async function searchIntervencions(
     limit: options?.limit || 20,
     offset: options?.offset || 0,
     attributesToRetrieve: [
-      "id", "politic", "resum", "temesPrincipals", "tags",
+      "id", "docType", "politic", "titol", "resum", "temesPrincipals", "tags",
       "comissio", "tipusIntervencio", "tipusSessio",
-      "valoracio", "data",
+      "valoracio", "data", "estat", "numero",
     ],
-    attributesToHighlight: ["politic", "resum", "temesPrincipals", "tags"],
+    attributesToHighlight: ["politic", "titol", "resum", "temesPrincipals", "tags"],
   });
 }
 

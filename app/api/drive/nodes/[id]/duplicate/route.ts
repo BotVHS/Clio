@@ -38,7 +38,7 @@ export async function POST(
   const ext = path.extname(node.nom);
   const baseName = node.nom.slice(0, node.nom.length - ext.length);
   const newNom = `${baseName} (còpia)${ext}`;
-  const newPath = generatePhysicalPath(newNom);
+  const newPath = generatePhysicalPath(newNom, session.user.id, false);
 
   try {
     await copyFile(node.rutaFisica, newPath);

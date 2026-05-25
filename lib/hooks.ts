@@ -9,6 +9,8 @@ import type {
   SearchResponse,
   CompteSocialWithCounts,
   PaginatedPostsResponse,
+  PropostaResolucioListItem,
+  PaginatedPropostesResponse,
 } from "./types";
 import type { CompteSocialCreateInput, PostSocialCreateInput } from "./validations";
 
@@ -297,5 +299,46 @@ export function useCerca(query: string, filters?: Record<string, string>) {
     queryFn: () => fetcher<SearchResponse>(`/api/cerca?${params}`),
     enabled: query.length > 0,
     staleTime: 30 * 1000,
+  });
+}
+
+// Stats globals d'activitat
+export function useActivitatStats() {
+  return useQuery({
+    queryKey: ["activitat-stats"],
+    queryFn: () => fetcher<{ intervencions: number; propostes: number }>("/api/stats/activitat"),
+    staleTime: 30 * 1000,
+  });
+}
+
+// Propostes de Resolució
+export function usePropostesResolucio(estat?: string) {
+  return useInfiniteQuery({
+    queryKey: ["propostes-resolucio", estat],
+    queryFn: async ({ pageParam }) => {
+      const params = new URLSearchParams();
+      if (pageParam) params.set("cursor", pageParam);
+      if (estat) params.set("estat", estat);
+      params.set("limit", "20");
+      return fetcher<PaginatedPropostesResponse>(`/api/propostes-resolucio?${params}`);
+    },
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+  });
+}
+
+export function usePropostaResolucio(id: string) {
+  return useQuery({
+    queryKey: ["proposta-resolucio", id],
+    queryFn: () => fetcher<PropostaResolucioListItem>(`/api/propostes-resolucio/${id}`),
+    enabled: !!id,
+  });
+}
+
+export function useDeletePropostaResolucio() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => mutationFn<{ ok: boolean }>(`/api/propostes-resolucio/${id}`, "DELETE"),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["propostes-resolucio"] }); },
   });
 }

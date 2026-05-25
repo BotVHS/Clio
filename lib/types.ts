@@ -26,20 +26,27 @@ export interface PaginatedResponse<T> {
 
 export interface SearchResult {
   id: string;
-  politic: string;
+  docType: "intervencio" | "proposta_resolucio";
+  politic: string | null;
+  titol: string | null;
   resum: string;
-  textComplet: string;
+  textComplet: string | null;
+  contingut: string | null;
   tags: string[];
   temesPrincipals: string[];
-  comissio: string;
-  tipusIntervencio: TipusIntervencio;
+  comissio: string | null;
+  tipusIntervencio: TipusIntervencio | null;
   tipusSessio: TipusSessio | null;
   valoracio: number;
   data: number;
+  estat: string | null;
+  numero: string | null;
   _formatted?: {
     politic?: string;
+    titol?: string;
     resum?: string;
     textComplet?: string;
+    contingut?: string;
     tags?: string[];
     temesPrincipals?: string[];
   };
@@ -52,6 +59,24 @@ export interface SearchResponse {
 }
 
 export type { Intervencio, Comissio, User, TipusIntervencio, TipusSessio };
+
+// ─── Propostes de Resolució ────────────────────────────────────────────────────
+
+import type { PropostaResolucio, PropostaEstat } from "@prisma/client";
+
+export type PropostaResolucioListItem = Pick<
+  PropostaResolucio,
+  "id" | "titol" | "numero" | "data" | "legislatura" | "resum" | "tags" | "temesPrincipals" | "estat" | "fitxerNom" | "embeddingAt" | "createdAt"
+> & {
+  autor: { id: string; name: string };
+};
+
+export interface PaginatedPropostesResponse {
+  items: PropostaResolucioListItem[];
+  nextCursor: string | null;
+}
+
+export type { PropostaResolucio, PropostaEstat };
 
 // ─── Xarxes Socials ───────────────────────────────────────────────────────────
 

@@ -4,22 +4,25 @@ import { useState, useEffect, useRef } from "react";
 import {
   X, Globe, Link2, Users, Check, Plus, Trash2, Copy,
   Loader2, FolderOpen, Clock, ChevronDown, Settings,
+  Eye, Pencil, UsersRound,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 
-interface ShareUser {
-  id: string;
-  name: string | null;
-  email: string;
-}
+type Permis = "LECTURA" | "ESCRIPTURA";
 
 interface ShareEntry {
   id: string;
-  tipus: "PUBLIC" | "USER";
+  tipus: "PUBLIC" | "USER" | "GRUP";
   token?: string | null;
   expiresAt?: string | null;
+  permis: Permis;
   user?: { id: string; name: string | null; email: string } | null;
+  grup?: { id: string; nom: string; color: string | null; _count: { membres: number } } | null;
 }
+
+type SearchResult =
+  | { type: "user"; id: string; name: string | null; email: string }
+  | { type: "group"; id: string; nom: string; color: string | null; membres: number };
 
 interface DriveShareModalProps {
   nodeId: string;
@@ -28,7 +31,6 @@ interface DriveShareModalProps {
   onClose: () => void;
 }
 
-// ─── Expiry options ───────────────────────────────────────────────
 const EXPIRY_OPTIONS = [
   { id: "never", label: "Mai" },
   { id: "7",     label: "7 dies" },
@@ -63,33 +65,56 @@ function readLocalStorage(key: string, fallback: string): string {
   return localStorage.getItem(key) ?? fallback;
 }
 
-export function DriveShareModal({
-  nodeId,
-  nodeName,
-  nodeType,
-  onClose,
-}: DriveShareModalProps) {
+function grupColor(color: string | null | undefined): string {
+  return color ?? "#6366f1";
+}
+
+function PermisToggle({ value, onChange, disabled }: { value: Permis; onChange: (p: Permis) => void; disabled?: boolean }) {
+  return (
+    <div className={`flex items-center rounded-full border border-border bg-background p-[2px] gap-[2px] ${disabled ? "opacity-50" : ""}`}>
+      <button
+        onClick={() => !disabled && onChange("LECTURA")}
+        title="Només lectura"
+        className={`flex items-center gap-4 px-7 py-3 rounded-full text-[10px] font-medium transition-all ${
+          value === "LECTURA"
+            ? "bg-blue-100 text-blue-700"
+            : "text-text-tertiary hover:text-text-secondary"
+        }`}
+      >
+        <Eye size={10} /> Lectura
+      </button>
+      <button
+        onClick={() => !disabled && onChange("ESCRIPTURA")}
+        title="Lectura i escriptura"
+        className={`flex items-center gap-4 px-7 py-3 rounded-full text-[10px] font-medium transition-all ${
+          value === "ESCRIPTURA"
+            ? "bg-green-100 text-green-700"
+            : "text-text-tertiary hover:text-text-secondary"
+        }`}
+      >
+        <Pencil size={10} /> Editar
+      </button>
+    </div>
+  );
+}
+
+export function DriveShareModal({ nodeId, nodeName, nodeType, onClose }: DriveShareModalProps) {
   const router = useRouter();
-  const [loading, setLoading]           = useState(true);
-  const [esCompartit, setEsCompartit]   = useState(false);
-  const [shares, setShares]             = useState<ShareEntry[]>([]);
-  const [copiedToken, setCopiedToken]   = useState(false);
-  const [searchQuery, setSearchQuery]   = useState("");
-  const [searchResults, setSearchResults] = useState<ShareUser[]>([]);
-  const [searching, setSearching]       = useState(false);
-  const [saving, setSaving]             = useState(false);
-
-  // Expiry state for new/existing public share
-  const [expiryId, setExpiryId]         = useState<ExpiryId>("never");
+  const [loading, setLoading]             = useState(true);
+  const [esCompartit, setEsCompartit]     = useState(false);
+  const [shares, setShares]               = useState<ShareEntry[]>([]);
+  const [copiedToken, setCopiedToken]     = useState(false);
+  const [searchQuery, setSearchQuery]     = useState("");
+  const [searchResults, setSearchResults] = useState<SearchResult[]>([]);
+  const [searching, setSearching]         = useState(false);
+  const [saving, setSaving]               = useState(false);
+  const [expiryId, setExpiryId]           = useState<ExpiryId>("never");
   const [showExpiryPicker, setShowExpiryPicker] = useState(false);
+
   const expiryPickerRef = useRef<HTMLDivElement>(null);
-
-  const searchRef   = useRef<HTMLInputElement>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
+  const debounceRef     = useRef<ReturnType<typeof setTimeout> | null>(null);
   const isFolder = nodeType === "CARPETA";
 
-  // Close on Escape / click outside expiry picker
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -112,26 +137,23 @@ export function DriveShareModal({
     return () => document.removeEventListener("mousedown", onClick);
   }, [showExpiryPicker]);
 
-  // Load share state + default expiry from localStorage
   useEffect(() => {
     const defaultExpiry = readLocalStorage("drive.share.expiryDays", "never") as ExpiryId;
     setExpiryId(defaultExpiry);
-
     fetch(`/api/drive/nodes/${nodeId}/share`)
       .then((r) => r.json())
       .then((d) => {
         setEsCompartit(d.esCompartit ?? false);
-        const fetchedShares: ShareEntry[] = d.shares ?? [];
-        setShares(fetchedShares);
-        // If there's already a public share, sync its expiry
-        const pub = fetchedShares.find((s) => s.tipus === "PUBLIC");
+        const fetched: ShareEntry[] = d.shares ?? [];
+        setShares(fetched);
+        const pub = fetched.find((s) => s.tipus === "PUBLIC");
         if (pub) setExpiryId(dateToExpiryId(pub.expiresAt));
       })
       .catch(() => null)
       .finally(() => setLoading(false));
   }, [nodeId]);
 
-  // Debounced user search
+  // Debounced search (users + groups)
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     if (!searchQuery.trim()) { setSearchResults([]); return; }
@@ -151,14 +173,11 @@ export function DriveShareModal({
     setSaving(true);
     try {
       await fetch(`/api/drive/nodes/${nodeId}/share`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+        method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ esCompartit: next }),
       });
       setEsCompartit(next);
-    } finally {
-      setSaving(false);
-    }
+    } finally { setSaving(false); }
   }
 
   const publicShare = shares.find((s) => s.tipus === "PUBLIC");
@@ -170,61 +189,60 @@ export function DriveShareModal({
         await fetch(`/api/drive/nodes/${nodeId}/share?shareId=${publicShare.id}`, { method: "DELETE" });
         setShares((prev) => prev.filter((s) => s.id !== publicShare.id));
       } else {
-        const expiresAt = expiryIdToDate(expiryId);
         const res = await fetch(`/api/drive/nodes/${nodeId}/share`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tipus: "PUBLIC", expiresAt }),
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ tipus: "PUBLIC", expiresAt: expiryIdToDate(expiryId) }),
         });
-        if (res.ok) {
-          const share = await res.json();
-          setShares((prev) => [...prev, share]);
-        }
+        if (res.ok) { const share = await res.json(); setShares((prev) => [...prev, share]); }
       }
-    } finally {
-      setSaving(false);
-    }
+    } finally { setSaving(false); }
   }
 
   async function updateExpiry(newId: ExpiryId) {
     setExpiryId(newId);
     setShowExpiryPicker(false);
-    if (!publicShare) return; // not yet created, will apply when created
+    if (!publicShare) return;
     setSaving(true);
     try {
-      const expiresAt = expiryIdToDate(newId);
       const res = await fetch(`/api/drive/nodes/${nodeId}/share`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tipus: "PUBLIC", expiresAt }),
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tipus: "PUBLIC", expiresAt: expiryIdToDate(newId) }),
       });
       if (res.ok) {
         const updated = await res.json();
-        setShares((prev) => prev.map((s) => (s.id === publicShare.id ? { ...s, expiresAt: updated.expiresAt } : s)));
+        setShares((prev) => prev.map((s) => s.id === publicShare.id ? { ...s, expiresAt: updated.expiresAt } : s));
       }
-    } finally {
-      setSaving(false);
-    }
+    } finally { setSaving(false); }
   }
 
-  async function addUserShare(user: ShareUser) {
-    setSearchQuery("");
-    setSearchResults([]);
-    if (shares.some((s) => s.tipus === "USER" && s.user?.id === user.id)) return;
+  async function addShare(result: SearchResult) {
+    setSearchQuery(""); setSearchResults([]);
+    if (result.type === "user" && shares.some((s) => s.tipus === "USER" && s.user?.id === result.id)) return;
+    if (result.type === "group" && shares.some((s) => s.tipus === "GRUP" && s.grup?.id === result.id)) return;
     setSaving(true);
     try {
+      const body = result.type === "user"
+        ? { tipus: "USER", userId: result.id, permis: "ESCRIPTURA" }
+        : { tipus: "GRUP", grupId: result.id, permis: "ESCRIPTURA" };
       const res = await fetch(`/api/drive/nodes/${nodeId}/share`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ tipus: "USER", userId: user.id }),
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
       });
-      if (res.ok) {
-        const share = await res.json();
-        setShares((prev) => [...prev, share]);
-      }
-    } finally {
-      setSaving(false);
-    }
+      if (res.ok) { const share = await res.json(); setShares((prev) => [...prev, share]); }
+    } finally { setSaving(false); }
+  }
+
+  async function updatePermis(shareId: string, permis: Permis) {
+    const share = shares.find((s) => s.id === shareId);
+    if (!share) return;
+    setShares((prev) => prev.map((s) => s.id === shareId ? { ...s, permis } : s));
+    const body = share.tipus === "USER"
+      ? { tipus: "USER", userId: share.user?.id, permis }
+      : { tipus: "GRUP", grupId: share.grup?.id, permis };
+    await fetch(`/api/drive/nodes/${nodeId}/share`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
   }
 
   async function removeShare(shareId: string) {
@@ -232,32 +250,30 @@ export function DriveShareModal({
     try {
       await fetch(`/api/drive/nodes/${nodeId}/share?shareId=${shareId}`, { method: "DELETE" });
       setShares((prev) => prev.filter((s) => s.id !== shareId));
-    } finally {
-      setSaving(false);
-    }
+    } finally { setSaving(false); }
   }
 
   function copyPublicLink() {
     if (!publicShare?.token) return;
-    const url = `${window.location.origin}/share/${publicShare.token}`;
-    navigator.clipboard.writeText(url).then(() => {
+    navigator.clipboard.writeText(`${window.location.origin}/share/${publicShare.token}`).then(() => {
       setCopiedToken(true);
       setTimeout(() => setCopiedToken(false), 2000);
     });
   }
 
-  const userShares = shares.filter((s) => s.tipus === "USER");
-  const filteredResults = searchResults.filter(
-    (u) => !userShares.some((s) => s.user?.id === u.id)
-  );
+  const userAndGroupShares = shares.filter((s) => s.tipus === "USER" || s.tipus === "GRUP");
+
+  // Filter out already-added users/groups from search results
+  const filteredResults = searchResults.filter((r) => {
+    if (r.type === "user") return !userAndGroupShares.some((s) => s.tipus === "USER" && s.user?.id === r.id);
+    return !userAndGroupShares.some((s) => s.tipus === "GRUP" && s.grup?.id === r.id);
+  });
 
   return (
     <div className="fixed inset-0 z-[300] flex items-center justify-center p-16">
-      {/* Backdrop */}
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
 
-      {/* Modal */}
-      <div className="relative bg-surface border border-border rounded-card shadow-2xl w-full max-w-[440px] flex flex-col max-h-[92vh]">
+      <div className="relative bg-surface border border-border rounded-card shadow-2xl w-full max-w-[460px] flex flex-col max-h-[92vh]">
 
         {/* Header */}
         <div className="flex items-center justify-between px-20 py-14 border-b border-border shrink-0">
@@ -269,11 +285,8 @@ export function DriveShareModal({
             </div>
           </div>
           <div className="flex items-center gap-4 shrink-0 ml-12">
-            <button
-              onClick={() => { onClose(); router.push("/arxius/configuracio"); }}
-              className="p-6 rounded-small text-text-tertiary hover:text-text-primary hover:bg-background transition-colors"
-              title="Configuració de compartició"
-            >
+            <button onClick={() => { onClose(); router.push("/arxius/configuracio"); }}
+              className="p-6 rounded-small text-text-tertiary hover:text-text-primary hover:bg-background transition-colors" title="Configuració">
               <Settings size={14} />
             </button>
             <button onClick={onClose} className="p-6 rounded-small text-text-tertiary hover:text-text-primary hover:bg-background transition-colors">
@@ -284,37 +297,22 @@ export function DriveShareModal({
 
         <div className="overflow-y-auto flex-1 px-20 py-16 space-y-20">
           {loading ? (
-            <div className="flex justify-center py-24">
-              <Loader2 size={20} className="animate-spin text-text-tertiary" />
-            </div>
+            <div className="flex justify-center py-24"><Loader2 size={20} className="animate-spin text-text-tertiary" /></div>
           ) : (
             <>
               {/* ─── Espai Comú ─── */}
-              <div className="space-y-8">
-                <div className="flex items-start gap-12">
-                  <div className="w-[36px] h-[36px] rounded-card bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
-                    <Globe size={16} className="text-blue-500" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[13px] font-medium text-text-primary">Espai Comú</p>
-                    <p className="text-[11px] text-text-tertiary mt-1">
-                      Visible per a tots els membres de Clio a l&apos;Espai Comú.
-                    </p>
-                  </div>
-                  <button
-                    onClick={toggleEsCompartit}
-                    disabled={saving}
-                    className={`relative w-[40px] h-[22px] rounded-full transition-colors shrink-0 ${
-                      esCompartit ? "bg-brand" : "bg-border"
-                    } disabled:opacity-50`}
-                  >
-                    <span
-                      className={`absolute top-[3px] left-[3px] w-[16px] h-[16px] rounded-full bg-white shadow transition-transform ${
-                        esCompartit ? "translate-x-[18px]" : "translate-x-0"
-                      }`}
-                    />
-                  </button>
+              <div className="flex items-start gap-12">
+                <div className="w-[36px] h-[36px] rounded-card bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
+                  <Globe size={16} className="text-blue-500" />
                 </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-[13px] font-medium text-text-primary">Espai Comú</p>
+                  <p className="text-[11px] text-text-tertiary mt-1">Visible per a tots els membres a l&apos;Espai Comú.</p>
+                </div>
+                <button onClick={toggleEsCompartit} disabled={saving}
+                  className={`relative w-[40px] h-[22px] rounded-full transition-colors shrink-0 ${esCompartit ? "bg-brand" : "bg-border"} disabled:opacity-50`}>
+                  <span className={`absolute top-[3px] left-[3px] w-[16px] h-[16px] rounded-full bg-white shadow transition-transform ${esCompartit ? "translate-x-[18px]" : "translate-x-0"}`} />
+                </button>
               </div>
 
               <div className="h-px bg-border" />
@@ -328,69 +326,40 @@ export function DriveShareModal({
                   <div className="flex-1 min-w-0">
                     <p className="text-[13px] font-medium text-text-primary">Enllaç públic</p>
                     <p className="text-[11px] text-text-tertiary mt-1">
-                      Qualsevol persona amb l&apos;enllaç pot accedir, sense necessitat de compte.
+                      Qualsevol persona amb l&apos;enllaç pot accedir sense compte.
                       {isFolder && <span className="block mt-1 text-purple-600/80">Inclou tot el contingut de la carpeta.</span>}
                     </p>
                   </div>
-                  <button
-                    onClick={togglePublicShare}
-                    disabled={saving}
-                    className={`relative w-[40px] h-[22px] rounded-full transition-colors shrink-0 ${
-                      publicShare ? "bg-brand" : "bg-border"
-                    } disabled:opacity-50`}
-                  >
-                    <span
-                      className={`absolute top-[3px] left-[3px] w-[16px] h-[16px] rounded-full bg-white shadow transition-transform ${
-                        publicShare ? "translate-x-[18px]" : "translate-x-0"
-                      }`}
-                    />
+                  <button onClick={togglePublicShare} disabled={saving}
+                    className={`relative w-[40px] h-[22px] rounded-full transition-colors shrink-0 ${publicShare ? "bg-brand" : "bg-border"} disabled:opacity-50`}>
+                    <span className={`absolute top-[3px] left-[3px] w-[16px] h-[16px] rounded-full bg-white shadow transition-transform ${publicShare ? "translate-x-[18px]" : "translate-x-0"}`} />
                   </button>
                 </div>
 
-                {/* Link + expiry row */}
                 {publicShare?.token && (
                   <div className="ml-[48px] space-y-6">
-                    {/* URL row */}
                     <div className="flex items-center gap-8 px-10 py-8 bg-background border border-border rounded-small">
                       <p className="flex-1 text-[11px] text-text-tertiary truncate font-mono">
                         {`${window.location.origin}/share/${publicShare.token}`}
                       </p>
-                      <button
-                        onClick={copyPublicLink}
-                        className="shrink-0 flex items-center gap-4 px-8 py-4 rounded-[4px] bg-brand text-white text-[11px] font-medium hover:bg-brand/90 transition-colors"
-                        title="Copiar enllaç"
-                      >
-                        {copiedToken ? (
-                          <><Check size={11} /> Copiat</>
-                        ) : (
-                          <><Copy size={11} /> Copiar</>
-                        )}
+                      <button onClick={copyPublicLink}
+                        className="shrink-0 flex items-center gap-4 px-8 py-4 rounded-[4px] bg-brand text-white text-[11px] font-medium hover:bg-brand/90 transition-colors">
+                        {copiedToken ? <><Check size={11} /> Copiat</> : <><Copy size={11} /> Copiar</>}
                       </button>
                     </div>
-
-                    {/* Expiry row */}
                     <div ref={expiryPickerRef} className="relative">
-                      <button
-                        onClick={() => setShowExpiryPicker((p) => !p)}
-                        className="flex items-center gap-6 px-10 py-6 rounded-small border border-border bg-background hover:border-brand/40 transition-colors text-[11px] text-text-secondary"
-                      >
+                      <button onClick={() => setShowExpiryPicker((p) => !p)}
+                        className="flex items-center gap-6 px-10 py-6 rounded-small border border-border bg-background hover:border-brand/40 transition-colors text-[11px] text-text-secondary">
                         <Clock size={11} className="text-text-tertiary" />
                         {formatExpiry(publicShare.expiresAt)}
                         <ChevronDown size={10} className={`text-text-tertiary transition-transform ${showExpiryPicker ? "rotate-180" : ""}`} />
                       </button>
-
                       {showExpiryPicker && (
                         <div className="absolute top-full mt-4 left-0 bg-surface border border-border rounded-small shadow-card z-10 overflow-hidden min-w-[160px]">
                           {EXPIRY_OPTIONS.map((opt) => (
-                            <button
-                              key={opt.id}
-                              onClick={() => updateExpiry(opt.id)}
-                              className={`w-full flex items-center gap-8 px-12 py-8 text-[12px] hover:bg-background transition-colors text-left ${
-                                expiryId === opt.id ? "text-brand font-medium" : "text-text-secondary"
-                              }`}
-                            >
-                              {expiryId === opt.id && <Check size={11} className="text-brand shrink-0" />}
-                              {expiryId !== opt.id && <span className="w-[11px] shrink-0" />}
+                            <button key={opt.id} onClick={() => updateExpiry(opt.id)}
+                              className={`w-full flex items-center gap-8 px-12 py-8 text-[12px] hover:bg-background transition-colors text-left ${expiryId === opt.id ? "text-brand font-medium" : "text-text-secondary"}`}>
+                              {expiryId === opt.id ? <Check size={11} className="text-brand shrink-0" /> : <span className="w-[11px] shrink-0" />}
                               {opt.label}
                             </button>
                           ))}
@@ -399,39 +368,33 @@ export function DriveShareModal({
                     </div>
                   </div>
                 )}
-
-                {/* Expiry default hint (when no public share yet) */}
                 {!publicShare && expiryId !== "never" && (
                   <div className="ml-[48px] flex items-center gap-6 text-[11px] text-text-tertiary">
                     <Clock size={11} />
-                    <span>S&apos;aplicarà caducitat de <strong>{expiryId} dies</strong> (per defecte)</span>
+                    <span>S&apos;aplicarà caducitat de <strong>{expiryId} dies</strong></span>
                   </div>
                 )}
               </div>
 
               <div className="h-px bg-border" />
 
-              {/* ─── Usuaris específics ─── */}
+              {/* ─── Usuaris i grups ─── */}
               <div className="space-y-10">
                 <div className="flex items-center gap-8">
                   <Users size={14} className="text-text-tertiary" />
-                  <p className="text-[12px] font-medium text-text-secondary">Compartir amb usuaris de Clio</p>
+                  <p className="text-[12px] font-medium text-text-secondary">Compartir amb usuaris o grups</p>
                 </div>
 
-                {/* Search input */}
+                {/* Search */}
                 <div className="relative">
-                  <input
-                    ref={searchRef}
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Cerca per nom o email..."
-                    className="w-full px-10 py-8 bg-background border border-border rounded-small text-[12px] outline-none focus:border-brand pr-28"
-                  />
+                  <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cerca per nom, email o grup..."
+                    className="w-full px-10 py-8 bg-background border border-border rounded-small text-[12px] outline-none focus:border-brand pr-28" />
                   <Plus size={13} className="absolute right-10 top-1/2 -translate-y-1/2 text-text-tertiary pointer-events-none" />
                 </div>
 
-                {/* Search dropdown */}
-                {(searchQuery.trim() && (searching || filteredResults.length > 0)) && (
+                {/* Dropdown results */}
+                {searchQuery.trim() && (searching || filteredResults.length > 0) && (
                   <div className="border border-border rounded-small overflow-hidden bg-surface shadow-card">
                     {searching ? (
                       <div className="flex items-center gap-8 px-12 py-8">
@@ -441,43 +404,67 @@ export function DriveShareModal({
                     ) : filteredResults.length === 0 ? (
                       <p className="px-12 py-8 text-[12px] text-text-tertiary">Cap resultat</p>
                     ) : (
-                      filteredResults.map((u) => (
-                        <button
-                          key={u.id}
-                          onClick={() => addUserShare(u)}
-                          className="w-full flex items-center gap-10 px-12 py-8 hover:bg-background transition-colors text-left"
-                        >
-                          <div className="w-[28px] h-[28px] rounded-full bg-brand/10 text-brand flex items-center justify-center text-[11px] font-semibold shrink-0">
-                            {(u.name ?? u.email)[0].toUpperCase()}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-[12px] font-medium text-text-primary truncate">{u.name ?? "(sense nom)"}</p>
-                            <p className="text-[11px] text-text-tertiary truncate">{u.email}</p>
-                          </div>
-                        </button>
-                      ))
+                      filteredResults.map((r) =>
+                        r.type === "user" ? (
+                          <button key={r.id} onClick={() => addShare(r)}
+                            className="w-full flex items-center gap-10 px-12 py-8 hover:bg-background transition-colors text-left">
+                            <div className="w-[28px] h-[28px] rounded-full bg-brand/10 text-brand flex items-center justify-center text-[11px] font-semibold shrink-0">
+                              {(r.name ?? r.email)[0].toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-[12px] font-medium text-text-primary truncate">{r.name ?? "(sense nom)"}</p>
+                              <p className="text-[11px] text-text-tertiary truncate">{r.email}</p>
+                            </div>
+                          </button>
+                        ) : (
+                          <button key={r.id} onClick={() => addShare(r)}
+                            className="w-full flex items-center gap-10 px-12 py-8 hover:bg-background transition-colors text-left">
+                            <div className="w-[28px] h-[28px] rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 text-white"
+                              style={{ background: grupColor(r.color) }}>
+                              <UsersRound size={14} />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-[12px] font-medium text-text-primary truncate">{r.nom}</p>
+                              <p className="text-[11px] text-text-tertiary">{r.membres} membre{r.membres !== 1 ? "s" : ""}</p>
+                            </div>
+                          </button>
+                        )
+                      )
                     )}
                   </div>
                 )}
 
-                {/* Current user shares */}
-                {userShares.length > 0 && (
-                  <div className="space-y-4">
-                    {userShares.map((s) => (
-                      <div key={s.id} className="flex items-center gap-10 px-4 py-4">
-                        <div className="w-[28px] h-[28px] rounded-full bg-brand/10 text-brand flex items-center justify-center text-[11px] font-semibold shrink-0">
-                          {(s.user?.name ?? s.user?.email ?? "?")[0].toUpperCase()}
-                        </div>
+                {/* Current shares */}
+                {userAndGroupShares.length > 0 && (
+                  <div className="space-y-2">
+                    {userAndGroupShares.map((s) => (
+                      <div key={s.id} className="flex items-center gap-10 py-6 px-4 rounded-small hover:bg-background transition-colors">
+                        {s.tipus === "USER" ? (
+                          <div className="w-[28px] h-[28px] rounded-full bg-brand/10 text-brand flex items-center justify-center text-[11px] font-semibold shrink-0">
+                            {(s.user?.name ?? s.user?.email ?? "?")[0].toUpperCase()}
+                          </div>
+                        ) : (
+                          <div className="w-[28px] h-[28px] rounded-full flex items-center justify-center text-white shrink-0"
+                            style={{ background: grupColor(s.grup?.color) }}>
+                            <UsersRound size={13} />
+                          </div>
+                        )}
                         <div className="flex-1 min-w-0">
-                          <p className="text-[12px] font-medium text-text-primary truncate">{s.user?.name ?? "(sense nom)"}</p>
-                          <p className="text-[11px] text-text-tertiary truncate">{s.user?.email}</p>
+                          {s.tipus === "USER" ? (
+                            <>
+                              <p className="text-[12px] font-medium text-text-primary truncate">{s.user?.name ?? "(sense nom)"}</p>
+                              <p className="text-[11px] text-text-tertiary truncate">{s.user?.email}</p>
+                            </>
+                          ) : (
+                            <>
+                              <p className="text-[12px] font-medium text-text-primary truncate">{s.grup?.nom}</p>
+                              <p className="text-[11px] text-text-tertiary">{s.grup?._count?.membres ?? 0} membres</p>
+                            </>
+                          )}
                         </div>
-                        <button
-                          onClick={() => removeShare(s.id)}
-                          disabled={saving}
-                          className="text-text-tertiary hover:text-red-500 transition-colors shrink-0 disabled:opacity-50"
-                          title="Eliminar accés"
-                        >
+                        <PermisToggle value={s.permis} onChange={(p) => updatePermis(s.id, p)} disabled={saving} />
+                        <button onClick={() => removeShare(s.id)} disabled={saving}
+                          className="text-text-tertiary hover:text-red-500 transition-colors shrink-0 disabled:opacity-50 ml-4" title="Eliminar accés">
                           <Trash2 size={13} />
                         </button>
                       </div>
@@ -485,8 +472,8 @@ export function DriveShareModal({
                   </div>
                 )}
 
-                {userShares.length === 0 && !searchQuery.trim() && (
-                  <p className="text-[11px] text-text-tertiary italic">Sense usuaris específics</p>
+                {userAndGroupShares.length === 0 && !searchQuery.trim() && (
+                  <p className="text-[11px] text-text-tertiary italic">Sense usuaris ni grups específics</p>
                 )}
               </div>
             </>
@@ -495,19 +482,13 @@ export function DriveShareModal({
 
         {/* Footer */}
         <div className="px-20 py-12 border-t border-border shrink-0 flex items-center gap-8">
-          <button
-            onClick={onClose}
-            className="flex-1 py-8 text-[13px] font-medium text-text-secondary border border-border rounded-small hover:bg-background transition-colors"
-          >
+          <button onClick={onClose}
+            className="flex-1 py-8 text-[13px] font-medium text-text-secondary border border-border rounded-small hover:bg-background transition-colors">
             Tancar
           </button>
-          <button
-            onClick={() => { onClose(); router.push("/arxius/configuracio"); }}
-            className="flex items-center gap-6 px-12 py-8 text-[12px] text-text-tertiary border border-border rounded-small hover:bg-background hover:text-text-secondary transition-colors"
-            title="Configuració de compartició"
-          >
-            <Settings size={13} />
-            Configuració
+          <button onClick={() => { onClose(); router.push("/arxius/configuracio"); }}
+            className="flex items-center gap-6 px-12 py-8 text-[12px] text-text-tertiary border border-border rounded-small hover:bg-background hover:text-text-secondary transition-colors">
+            <Settings size={13} /> Configuració
           </button>
         </div>
       </div>

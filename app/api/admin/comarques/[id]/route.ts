@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
+import { TerritoriJovent } from "@prisma/client";
 
 const VALID_TERRITORIS = ["BCN", "CENTRAL", "GIRONA", "TARRAGONA", "EBRE", "PONENT", "PIRINEU"] as const;
 
@@ -35,7 +36,7 @@ export async function PATCH(
   try {
     const { id } = await params;
     const body = await req.json();
-    const data: { nom?: string; territori?: string } = {};
+    const data: { nom?: string; territori?: TerritoriJovent } = {};
 
     if (body.nom !== undefined) {
       if (!body.nom.trim()) return errorResponse("El nom no pot ser buit", "VALIDATION_ERROR", 400);

@@ -24,16 +24,32 @@ type PreviewData =
   | { type: "error"; message: string }
   | { type: "zip"; entries: { name: string; size: number; isDir: boolean; date: string }[] };
 
-function getCategory(mime: string | null | undefined) {
-  if (!mime) return "unknown";
-  const m = mime.toLowerCase();
-  if (m.startsWith("image/")) return "image";
-  if (m.startsWith("video/")) return "video";
-  if (m.startsWith("audio/")) return "audio";
-  if (m === "application/pdf") return "pdf";
-  if (m.includes("wordprocessingml") || m === "application/msword" ||
-      m === "application/vnd.oasis.opendocument.text") return "docx";
-  if (m.includes("spreadsheetml") || m === "application/vnd.ms-excel") return "xlsx";
+const EXT_CATEGORY: Record<string, string> = {
+  pdf: "pdf",
+  mp4: "video", webm: "video", mov: "video", avi: "video", mkv: "video", m4v: "video",
+  mp3: "audio", wav: "audio", ogg: "audio", flac: "audio", aac: "audio", m4a: "audio",
+  jpg: "image", jpeg: "image", png: "image", gif: "image", webp: "image", svg: "image",
+  docx: "docx", doc: "docx", odt: "docx",
+  xlsx: "xlsx", xls: "xlsx",
+};
+
+function getCategory(mime: string | null | undefined, filename?: string) {
+  if (mime) {
+    const m = mime.toLowerCase();
+    if (m.startsWith("image/")) return "image";
+    if (m.startsWith("video/")) return "video";
+    if (m.startsWith("audio/")) return "audio";
+    if (m === "application/pdf") return "pdf";
+    if (m.includes("wordprocessingml") || m === "application/msword" ||
+        m === "application/vnd.oasis.opendocument.text") return "docx";
+    if (m.includes("spreadsheetml") || m === "application/vnd.ms-excel") return "xlsx";
+    if (m !== "application/octet-stream") return "text-or-unknown";
+  }
+  // Fallback: detect from extension when MIME is missing or generic
+  if (filename) {
+    const ext = filename.split(".").pop()?.toLowerCase() ?? "";
+    if (EXT_CATEGORY[ext]) return EXT_CATEGORY[ext];
+  }
   return "text-or-unknown";
 }
 
@@ -90,7 +106,7 @@ export function DriveViewer({ node, onClose, onSaved, allNodes, sidebarWidth = 0
   const [loading, setLoading] = useState(true);
   const [showChat, setShowChat] = useState(false);
 
-  const cat = getCategory(currentNode.mimetype);
+  const cat = getCategory(currentNode.mimetype, currentNode.nom);
   const isCsv = currentNode.nom.toLowerCase().endsWith(".csv") || currentNode.mimetype === "text/csv";
   const isEditable = ["docx", "xlsx"].includes(cat) || isCsv || (cat === "text-or-unknown");
 
@@ -737,8 +753,9 @@ function sanitizeDocumentHtml(raw: string): string {
     .replace(/<(iframe|object|embed|form|base|meta|link)(\s[^>]*)?\/?>/gi, "")
     // Elimina event handlers inline (onclick, onload, onerror, etc.)
     .replace(/\s+on\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*)/gi, "")
-    // Elimina atributs href/src/action amb protocols perillosos
-    .replace(/(href|src|action)\s*=\s*["'](javascript|vbscript|data):[^"']*/gi, '$1="#"')
+    // Elimina protocols perillosos a href/action; permet data: a src (imatges base64 de mammoth)
+    .replace(/(href|action)\s*=\s*["'](javascript|vbscript|data):[^"']*/gi, '$1="#"')
+    .replace(/src\s*=\s*["'](javascript|vbscript):[^"']*/gi, 'src="#"')
     // Elimina style amb expression() o url() amb javascript
     .replace(/expression\s*\([^)]*\)/gi, "")
     .replace(/url\s*\(\s*["']?\s*(javascript|vbscript|data):[^)"]*/gi, "url(#");

@@ -1,9 +1,8 @@
 "use client";
 
-import { List, Calendar, Search, Sparkles, ChevronRight, Plus, X } from "lucide-react";
-import Link from "next/link";
+import { List, Calendar, Search, Sparkles, ChevronRight, X, FileText } from "lucide-react";
 
-export type IntervencionView = "totes" | "calendari" | "cerca" | "cerca-ia";
+export type IntervencionView = "totes" | "calendari" | "propostes" | "cerca" | "cerca-ia";
 
 interface IntervencionsSidebarProps {
   activeView: IntervencionView;
@@ -12,9 +11,13 @@ interface IntervencionsSidebarProps {
   onMobileClose?: () => void;
 }
 
-const PRIMARY_ITEMS: { id: IntervencionView; label: string; icon: React.ElementType }[] = [
+const INTERVENCIONS_ITEMS: { id: IntervencionView; label: string; icon: React.ElementType }[] = [
   { id: "totes",     label: "Totes",     icon: List     },
   { id: "calendari", label: "Calendari", icon: Calendar },
+];
+
+const PROPOSTES_ITEMS: { id: IntervencionView; label: string; icon: React.ElementType }[] = [
+  { id: "propostes", label: "Propostes de Resolució", icon: FileText },
 ];
 
 const CERCA_ITEMS: { id: IntervencionView; label: string; icon: React.ElementType }[] = [
@@ -48,7 +51,7 @@ function NavItem({
       `}
     >
       <Icon size={14} className={`shrink-0 transition-colors ${active ? "text-brand" : ""}`} />
-      <span className="flex-1 text-left">{label}</span>
+      <span className="flex-1 text-left leading-tight">{label}</span>
       {active && <ChevronRight size={12} className="text-brand/50 shrink-0" />}
     </button>
   );
@@ -64,7 +67,7 @@ export function IntervencionsSidebar({
     <aside
       className={`
         fixed lg:relative top-[56px] lg:top-0 bottom-0 left-0 z-[36]
-        flex flex-col w-[220px] lg:w-[190px] shrink-0 border-r border-border bg-surface
+        flex flex-col w-[220px] lg:w-[200px] shrink-0 border-r border-border bg-surface
         transition-transform duration-200 lg:translate-x-0
         ${mobileOpen ? "translate-x-0" : "-translate-x-full"}
       `}
@@ -80,50 +83,42 @@ export function IntervencionsSidebar({
       )}
 
       <nav className="flex-1 px-8 py-12 space-y-[2px] mt-8 lg:mt-0 overflow-y-auto">
-        {/* Primary section */}
+        {/* Intervencions section */}
+        <div className="px-10 mb-4">
+          <p className="text-[10px] uppercase font-semibold tracking-[0.8px] text-text-tertiary/60">
+            Intervencions
+          </p>
+        </div>
         <div className="space-y-[2px]">
-          {PRIMARY_ITEMS.map(({ id, label, icon }) => (
-            <NavItem
-              key={id}
-              id={id}
-              label={label}
-              icon={icon}
-              active={activeView === id}
-              onClick={() => onViewChange(id)}
-            />
+          {INTERVENCIONS_ITEMS.map(({ id, label, icon }) => (
+            <NavItem key={id} id={id} label={label} icon={icon} active={activeView === id} onClick={() => onViewChange(id)} />
+          ))}
+        </div>
+
+        {/* Propostes de Resolució section */}
+        <div className="!mt-10 px-10 mb-4">
+          <p className="text-[10px] uppercase font-semibold tracking-[0.8px] text-text-tertiary/60">
+            Propostes de Resolució
+          </p>
+        </div>
+        <div className="space-y-[2px]">
+          {PROPOSTES_ITEMS.map(({ id, label, icon }) => (
+            <NavItem key={id} id={id} label={label} icon={icon} active={activeView === id} onClick={() => onViewChange(id)} />
           ))}
         </div>
 
         {/* Cerca section */}
-        <div className="!mt-12 !mb-6 px-10">
+        <div className="!mt-10 px-10 mb-4">
           <p className="text-[10px] uppercase font-semibold tracking-[0.8px] text-text-tertiary/60">
             Cerca
           </p>
         </div>
-
         <div className="space-y-[2px]">
           {CERCA_ITEMS.map(({ id, label, icon }) => (
-            <NavItem
-              key={id}
-              id={id}
-              label={label}
-              icon={icon}
-              active={activeView === id}
-              onClick={() => onViewChange(id)}
-            />
+            <NavItem key={id} id={id} label={label} icon={icon} active={activeView === id} onClick={() => onViewChange(id)} />
           ))}
         </div>
 
-        {/* Bottom actions */}
-        <div className="!mt-12 border-t border-border pt-8">
-          <Link
-            href="/nova"
-            className="w-full flex items-center gap-8 px-10 py-[9px] rounded-small text-[12px] font-medium text-brand hover:bg-brand/10 transition-colors"
-          >
-            <Plus size={14} />
-            Nova intervenció
-          </Link>
-        </div>
       </nav>
     </aside>
   );

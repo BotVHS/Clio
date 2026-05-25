@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { syncFolderContents } from "@/lib/drive-sync";
 
 export async function GET(req: NextRequest) {
   const session = await auth();
@@ -33,6 +34,12 @@ export async function GET(req: NextRequest) {
     };
   }
 
+  // Sync filesystem → DB before querying: ensures deleted/added files are reflected immediately.
+  // Skipped for virtual views (starred) that aggregate across all folders.
+  if (!estelatOnly) {
+    await syncFolderContents(parentId, session.user.id, shared).catch(() => null);
+  }
+
   const nodes = await prisma.driveNode.findMany({
     where,
     orderBy: [{ tipus: "asc" }, { nom: "asc" }],
@@ -56,21 +63,6 @@ export async function GET(req: NextRequest) {
       _count: { select: { fills: true } },
     },
   });
-
-  // ─── PERF-005: Auto-sync en background (fire-and-forget) ─────────────────
-  // No bloqueja la resposta al client. Si el sync detecta canvis, el client
-  // pot fer un re-fetch explícit o esperar la pròxima càrrega.
-  if (parentId && !estelatOnly && !shared) {
-    prisma.driveNode.findUnique({
-      where: { id: parentId },
-      select: { rutaFisica: true, tipus: true },
-    }).then(async (currentFolder) => {
-      if (currentFolder?.rutaFisica && currentFolder.tipus === "CARPETA") {
-        const { autoSyncFolder } = await import("@/lib/drive-sync");
-        await autoSyncFolder(parentId, currentFolder.rutaFisica, session.user.id, false);
-      }
-    }).catch(() => null); // Non-fatal
-  }
 
   await audit({
     userId: session.user.id,

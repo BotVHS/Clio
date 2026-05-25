@@ -31,7 +31,7 @@ export async function POST(
   // 1. Backup current version before overwriting
   const currentVersionCount = await prisma.driveVersion.count({ where: { nodeId } });
   if (version.node.rutaFisica && version.node.mida) {
-    const backupPath = generatePhysicalPath("backup_" + version.node.nom);
+    const backupPath = generatePhysicalPath("backup_" + version.node.nom, version.node.esCompartit ? null : version.node.ownerId, version.node.esCompartit);
     await copyFile(version.node.rutaFisica, backupPath).catch(() => null);
     await prisma.driveVersion.create({
       data: {
@@ -45,7 +45,7 @@ export async function POST(
   }
 
   // 2. Copy version file to a new path (so we have a clean copy as current)
-  const newPath = generatePhysicalPath(version.node.nom);
+  const newPath = generatePhysicalPath(version.node.nom, version.node.esCompartit ? null : version.node.ownerId, version.node.esCompartit);
   await copyFile(version.rutaFisica, newPath);
   const newSize = await getFileSize(newPath);
 

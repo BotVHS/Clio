@@ -1,18 +1,19 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
 import { useUsers, useUpdateUser, useDeleteUser, useComissions, useCreateComissio, useParlamentPersons, useCreateParlamentPerson, useDeleteParlamentPerson, type UserRecord } from "@/lib/hooks";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
-import { ShieldCheck, ShieldOff, Trash2, UserCircle, Plus, KeyRound, Ban, CheckCircle, ChevronDown, ChevronUp, FileUp, BookOpen, RefreshCw, Users, Layers, ScanText, Search, BrainCircuit, Bell, LayoutDashboard, Eye, EyeOff, Newspaper, Rss, CheckCircle2, XCircle, Clock, ExternalLink, Pencil, X, MapPin, Globe } from "lucide-react";
+import { ShieldCheck, ShieldOff, Trash2, UserCircle, Plus, KeyRound, Ban, CheckCircle, ChevronDown, ChevronUp, FileUp, BookOpen, RefreshCw, Users, Layers, ScanText, Search, BrainCircuit, Bell, LayoutDashboard, Eye, EyeOff, Newspaper, Rss, CheckCircle2, XCircle, Clock, ExternalLink, Pencil, X, MapPin, Globe, UsersRound, Loader2, Info, FileText, MessageCircle, QrCode, Power, PowerOff, PhoneCall, Send } from "lucide-react";
 import { TERRITORIS } from "@/lib/jovent-data";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertsPanel } from "@/components/ui/AlertsPanel";
 import { ComarcaManager } from "@/components/admin/ComarcaManager";
+import { WhatsAppPanel } from "@/components/admin/WhatsAppPanel";
 import { CONTROLLABLE_MODULES } from "@/lib/modules";
 
 export default function AdminPage() {
@@ -73,15 +74,19 @@ export default function AdminPage() {
     }
   }
 
-  const [activeTab, setActiveTab] = useState<"usuaris" | "permisos" | "alertes" | "sistema" | "premsa" | "comarques">("usuaris");
+  const [activeTab, setActiveTab] = useState<"usuaris" | "permisos" | "alertes" | "sistema" | "premsa" | "comarques" | "grups" | "whatsapp">("usuaris");
+
+  const isWhatsAppAdmin = session?.user?.email === "xlbert@proton.me";
 
   const tabs = [
     { id: "usuaris" as const, label: "Usuaris", icon: Users },
+    { id: "grups" as const, label: "Grups", icon: UsersRound },
     { id: "permisos" as const, label: "Permisos", icon: LayoutDashboard },
     { id: "alertes" as const, label: "Alertes", icon: Bell },
     { id: "sistema" as const, label: "Sistema", icon: Layers },
     { id: "premsa" as const, label: "Premsa", icon: Newspaper },
     { id: "comarques" as const, label: "Comarques", icon: MapPin },
+    ...(isWhatsAppAdmin ? [{ id: "whatsapp" as const, label: "WhatsApp", icon: MessageCircle }] : []),
   ];
 
   return (
@@ -266,6 +271,12 @@ export default function AdminPage() {
       {activeTab === "comarques" && (
         <ComarcaManager />
       )}
+
+      {/* ── Grups tab ───────────────────────────────────────────────── */}
+      {activeTab === "grups" && <GrupsPanel />}
+
+      {/* ── WhatsApp tab (només per a xlbert@proton.me) ───────────────────── */}
+      {activeTab === "whatsapp" && isWhatsAppAdmin && <WhatsAppPanel />}
     </div>
   );
 }
@@ -816,9 +827,12 @@ function SistemaPanel() {
         )}
       </section>
 
+      {/* Import PR */}
+      <ImportPRSection />
+
       {/* Import */}
       <section>
-        <p className="text-section-label uppercase text-text-tertiary mb-4">IMPORTACIÓ</p>
+        <p className="text-section-label uppercase text-text-tertiary mb-4">IMPORTACIÓ INTERVENCIONS</p>
         <p className="text-[13px] text-text-secondary mb-12">
           Importa intervencions des d&apos;un fitxer CSV o Excel.
         </p>
@@ -830,6 +844,495 @@ function SistemaPanel() {
           Anar a importació
         </Link>
       </section>
+    </div>
+  );
+}
+
+// ─── Import PR Section ────────────────────────────────────────────────────────
+
+function ImportPRSection() {
+  const { success: toastSuccess, error: toastError } = useToast();
+  const [dragging, setDragging] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [genEmb, setGenEmb] = useState(false);
+  const [embProgress, setEmbProgress] = useState<{ done: number; errors: number; skipped: number; total: number; currentTitol?: string } | null>(null);
+  const [embDone, setEmbDone] = useState<{ done: number; skipped: number; errors: number; model: string } | null>(null);
+  const [embStats, setEmbStats] = useState<{ total: number; withEmbedding: number; pending: number; provider: string; model: string } | null>(null);
+  const [importResult, setImportResult] = useState<{ created: number; errors: number } | null>(null);
+
+  // AI processing state
+  const [aiRunning, setAiRunning] = useState(false);
+  const [aiProgress, setAiProgress] = useState<{ done: number; errors: number; skipped: number; total: number; currentTitol?: string; subpropostes?: number; status?: string } | null>(null);
+  const [aiDone, setAiDone] = useState<{ done: number; skipped: number; errors: number } | null>(null);
+  const [aiStats, setAiStats] = useState<{ total: number; processed: number; pending: number } | null>(null);
+  const [reprocessAll, setReprocessAll] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    fetch("/api/embeddings/generate-pr")
+      .then((r) => r.ok ? r.json() : null)
+      .then((d) => d && setEmbStats(d))
+      .catch(() => {});
+    fetch("/api/propostes-resolucio/process-ai")
+      .then((r) => r.ok ? r.json() : null)
+      .then((d) => d && setAiStats(d))
+      .catch(() => {});
+  }, [embDone, aiDone]);
+
+  async function handleFiles(files: FileList | File[]) {
+    const pdfFiles = Array.from(files).filter((f) => /\.(pdf|docx|doc|txt)$/i.test(f.name));
+    if (!pdfFiles.length) { toastError("Selecciona fitxers PDF, DOCX o TXT"); return; }
+    setImporting(true); setImportResult(null);
+    try {
+      const fd = new FormData();
+      pdfFiles.forEach((f) => fd.append("files", f));
+      const res = await fetch("/api/import/propostes-resolucio", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Error important");
+      setImportResult({ created: data.created, errors: data.errors });
+      if (data.created > 0) toastSuccess(`${data.created} proposta${data.created > 1 ? "es" : ""} importada${data.created > 1 ? "es" : ""}`);
+      if (data.errors > 0) toastError(`${data.errors} error${data.errors > 1 ? "s" : ""} d'importació`);
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : "Error important");
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function handleProcessAI() {
+    setAiRunning(true); setAiProgress(null); setAiDone(null);
+    try {
+      const res = await fetch("/api/propostes-resolucio/process-ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ onlyUnprocessed: !reprocessAll }),
+      });
+      if (!res.ok || !res.body) throw new Error(`Error ${res.status}`);
+      const reader = res.body.getReader(); const decoder = new TextDecoder(); let buf = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split("\n"); buf = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          try {
+            const msg = JSON.parse(line);
+            if (msg.type === "progress") setAiProgress({ done: msg.done, errors: msg.errors, skipped: msg.skipped, total: msg.total, currentTitol: msg.currentTitol, subpropostes: msg.subpropostes, status: msg.status });
+            else if (msg.type === "done") {
+              setAiDone({ done: msg.done, skipped: msg.skipped, errors: msg.errors });
+              setAiProgress(null);
+              if (msg.errors > 0) toastError(`Processament IA: ${msg.done} OK, ${msg.errors} errors`);
+              else toastSuccess(`${msg.done} proposta${msg.done !== 1 ? "es" : ""} processada${msg.done !== 1 ? "es" : ""} amb IA`);
+            }
+            else if (msg.type === "error") throw new Error(msg.error);
+          } catch {}
+        }
+      }
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : "Error processant amb IA");
+    } finally {
+      setAiRunning(false);
+    }
+  }
+
+  async function handleGenerateEmbPR() {
+    setGenEmb(true); setEmbProgress(null); setEmbDone(null);
+    try {
+      const res = await fetch("/api/embeddings/generate-pr", { method: "POST" });
+      if (!res.ok || !res.body) throw new Error(`Error ${res.status}`);
+      const reader = res.body.getReader(); const decoder = new TextDecoder(); let buf = "";
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split("\n"); buf = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          try {
+            const msg = JSON.parse(line);
+            if (msg.type === "progress") setEmbProgress({ done: msg.done, errors: msg.errors, skipped: msg.skipped, total: msg.total, currentTitol: msg.currentTitol });
+            else if (msg.type === "done") { setEmbDone({ done: msg.done, skipped: msg.skipped, errors: msg.errors, model: msg.model }); setEmbProgress(null); toastSuccess(`Embeddings PR: ${msg.done} generats`); }
+            else if (msg.type === "error") throw new Error(msg.error);
+          } catch {}
+        }
+      }
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : "Error generant embeddings");
+    } finally {
+      setGenEmb(false);
+    }
+  }
+
+  return (
+    <section>
+      <p className="text-section-label uppercase text-text-tertiary mb-4">IMPORTACIÓ PROPOSTES DE RESOLUCIÓ</p>
+      <p className="text-[13px] text-text-secondary mb-12">
+        Importa propostes de resolució des de fitxers PDF. El text s&apos;extreu automàticament del PDF.
+        Normalment els fitxers es troben a <span className="font-mono text-[12px] bg-background border border-border px-6 py-1 rounded">Attachments-Fwd_ PRs</span>.
+      </p>
+
+      {/* Drop zone */}
+      <div
+        onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(e) => { e.preventDefault(); setDragging(false); if (e.dataTransfer.files) handleFiles(e.dataTransfer.files); }}
+        onClick={() => fileInputRef.current?.click()}
+        className={`relative cursor-pointer border-2 border-dashed rounded-card p-20 text-center transition-all ${
+          dragging ? "border-brand bg-brand-light" : "border-border hover:border-text-tertiary hover:bg-surface"
+        }`}
+      >
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".pdf,.docx,.doc,.txt"
+          multiple
+          className="hidden"
+          onChange={(e) => e.target.files && handleFiles(e.target.files)}
+        />
+        {importing ? (
+          <div className="flex items-center justify-center gap-8 text-text-secondary">
+            <Loader2 size={16} className="animate-spin text-brand" />
+            <span className="text-[13px]">Processant documents...</span>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            <FileUp size={22} className="mx-auto text-text-tertiary" />
+            <p className="text-[13px] font-medium text-text-secondary">Arrossega fitxers o fes clic per seleccionar</p>
+            <p className="text-[11px] text-text-tertiary">Formats acceptats: PDF · DOCX · TXT — pots importar-ne múltiples alhora</p>
+          </div>
+        )}
+      </div>
+
+      {importResult && (
+        <div className="mt-10 flex items-center gap-16 text-[12px]">
+          {importResult.created > 0 && <span className="text-green-600">{importResult.created} importades</span>}
+          {importResult.errors > 0 && <span className="text-red-500">{importResult.errors} errors</span>}
+        </div>
+      )}
+
+      {/* Import JSON estructurat */}
+      <ImportJSONEstructurat />
+
+      {/* AI Structural Processing */}
+      <div className="mt-16 pt-14 border-t border-border space-y-10">
+        <div className="flex items-start justify-between gap-12 flex-wrap">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-wider text-text-tertiary">Processament IA</p>
+            <p className="text-[12px] text-text-secondary mt-3 max-w-md">
+              Analitza el text amb IA per extreure l&apos;estructura: presentador, comissió, subpropostes, exposició de motius, acords numerats, temes i etiquetes.
+            </p>
+          </div>
+          {aiStats && !aiRunning && !aiDone && (
+            <div className="text-right">
+              <p className="text-[11px] text-text-tertiary">
+                <span className="font-bold text-text-primary tabular-nums">{aiStats.processed}</span> / {aiStats.total} estructurades
+              </p>
+              {aiStats.pending > 0 && <p className="text-[11px] text-violet-600 font-medium">{aiStats.pending} pendents</p>}
+              {aiStats.pending === 0 && aiStats.total > 0 && <p className="text-[11px] text-green-600 font-medium">Tot processat</p>}
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-10 flex-wrap">
+          <Button size="sm" onClick={handleProcessAI} loading={aiRunning} disabled={aiRunning}>
+            <BrainCircuit size={13} />
+            {aiRunning ? "Processant amb IA..." : (reprocessAll ? "Reprocessar totes" : "Processar pendents")}
+          </Button>
+          <label className="flex items-center gap-6 text-[12px] text-text-secondary cursor-pointer select-none">
+            <input type="checkbox" checked={reprocessAll} onChange={(e) => setReprocessAll(e.target.checked)} className="rounded border-border" />
+            Reprocessar totes (sobreescriu)
+          </label>
+        </div>
+
+        {(aiRunning || aiProgress) && aiProgress && (
+          <div className="space-y-6">
+            <div className="w-full h-[5px] bg-border rounded-full overflow-hidden">
+              <div className="h-full bg-gradient-to-r from-violet-500 to-purple-600 transition-all duration-300"
+                style={{ width: aiProgress.total > 0 ? `${Math.round(((aiProgress.done + aiProgress.errors + aiProgress.skipped) / aiProgress.total) * 100)}%` : "0%" }} />
+            </div>
+            <div className="flex gap-12 text-[12px] text-text-secondary flex-wrap">
+              <span className="tabular-nums">{aiProgress.done + aiProgress.errors + aiProgress.skipped} / {aiProgress.total}</span>
+              {aiProgress.done > 0 && <span className="text-green-600">{aiProgress.done} estructurades</span>}
+              {aiProgress.skipped > 0 && <span className="text-text-tertiary">{aiProgress.skipped} sense text</span>}
+              {aiProgress.errors > 0 && <span className="text-red-500">{aiProgress.errors} errors</span>}
+            </div>
+            {aiProgress.currentTitol && (
+              <p className="text-[11px] text-text-tertiary truncate font-mono flex items-center gap-6">
+                {aiProgress.status === "processing" && <Loader2 size={10} className="animate-spin text-violet-500 flex-shrink-0" />}
+                {aiProgress.status === "ok" && <span className="text-green-500 flex-shrink-0">✓</span>}
+                {aiProgress.status === "error" && <span className="text-red-500 flex-shrink-0">✗</span>}
+                <span className="truncate">{aiProgress.currentTitol}</span>
+                {aiProgress.subpropostes !== undefined && aiProgress.subpropostes > 0 && (
+                  <span className="ml-2 text-violet-600 flex-shrink-0">({aiProgress.subpropostes} subprop.)</span>
+                )}
+              </p>
+            )}
+          </div>
+        )}
+
+        {aiDone && !aiRunning && (
+          <div className="space-y-4">
+            <div className="w-full h-[5px] bg-border rounded-full overflow-hidden"><div className="h-full bg-green-500 w-full" /></div>
+            <div className="flex gap-12 text-[12px]">
+              <span className="text-green-600 font-medium">{aiDone.done} estructurades</span>
+              {aiDone.skipped > 0 && <span className="text-text-tertiary">{aiDone.skipped} sense text</span>}
+              {aiDone.errors > 0 && <span className="text-red-500">{aiDone.errors} errors</span>}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Embeddings PR */}
+      <div className="mt-16 pt-14 border-t border-border space-y-8">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-text-tertiary">Embeddings de Propostes</p>
+
+        {embStats && !genEmb && !embDone && (
+          <div className="flex items-center gap-16 text-[12px] text-text-secondary">
+            <span className="text-text-tertiary">
+              <span className="font-medium text-text-primary">{embStats.withEmbedding}</span>{" / "}{embStats.total} vectoritzades
+            </span>
+            {embStats.pending > 0 && <span className="text-amber-600 font-medium">{embStats.pending} pendents</span>}
+            {embStats.pending === 0 && embStats.total > 0 && <span className="text-green-600 font-medium">Tot al dia</span>}
+          </div>
+        )}
+
+        <Button size="sm" variant="secondary" onClick={handleGenerateEmbPR} loading={genEmb} disabled={genEmb}>
+          <BrainCircuit size={13} />
+          {genEmb ? "Generant..." : "Generar embeddings de PR"}
+        </Button>
+
+        {(genEmb || embProgress) && embProgress && (
+          <div className="space-y-6">
+            <div className="w-full h-[5px] bg-border rounded-full overflow-hidden">
+              <div className="h-full bg-violet-500 transition-all duration-300"
+                style={{ width: embProgress.total > 0 ? `${Math.round(((embProgress.done + embProgress.errors + embProgress.skipped) / embProgress.total) * 100)}%` : "0%" }} />
+            </div>
+            <div className="flex gap-12 text-[12px] text-text-secondary">
+              <span className="tabular-nums">{embProgress.done + embProgress.errors + embProgress.skipped} / {embProgress.total}</span>
+              {embProgress.done > 0 && <span className="text-green-600">{embProgress.done} generats</span>}
+              {embProgress.errors > 0 && <span className="text-red-500">{embProgress.errors} errors</span>}
+            </div>
+            {embProgress.currentTitol && <p className="text-[11px] text-text-tertiary truncate font-mono">→ {embProgress.currentTitol}</p>}
+          </div>
+        )}
+
+        {embDone && !genEmb && (
+          <div className="space-y-4">
+            <div className="w-full h-[5px] bg-border rounded-full overflow-hidden"><div className="h-full bg-green-500 w-full" /></div>
+            <div className="flex gap-12 text-[12px]">
+              <span className="text-green-600 font-medium">{embDone.done} generats</span>
+              {embDone.skipped > 0 && <span className="text-text-tertiary">{embDone.skipped} sense text</span>}
+              {embDone.errors > 0 && <span className="text-red-500">{embDone.errors} errors</span>}
+            </div>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// ─── Import JSON estructurat (PR ja parseades) ────────────────────────────────
+
+const JSON_FORMAT_EXAMPLE = `{
+  "propostes": [
+    {
+      "filename": "250SOS00001 - Foment del mecenatge esportiu.docx",
+      "numero": "250SOS18062500001",
+      "data": "2025-06-18",
+      "titol": "Proposta sobre el foment del mecenatge esportiu",
+      "estat": "PRESENTADA",
+      "estructura": {
+        "referencia": "250SOS18062500001",
+        "presentador": "Sílvia Orriols Serra",
+        "carrec": "presidenta-portaveu del Grup Mixt",
+        "comissio": "Comissió d'Esports",
+        "articles": "167 i 168",
+        "tipusDocument": "individual",
+        "tramRelacionat": null,
+        "titolPrincipal": "Foment del mecenatge esportiu",
+        "subpropostes": [
+          {
+            "numero": null,
+            "titol": "Foment del mecenatge esportiu",
+            "exposicioMotius": [
+              "Paràgraf 1...",
+              "Paràgraf 2..."
+            ],
+            "acords": [
+              { "numero": "1", "text": "Acord 1..." },
+              { "numero": "2", "text": "Acord 2..." }
+            ],
+            "destinatari": "Govern de la Generalitat"
+          }
+        ],
+        "data": "2025-06-18",
+        "signatari": "Sílvia Orriols Serra",
+        "resum": "Resum de 2-3 frases del contingut.",
+        "temesPrincipals": ["esport", "mecenatge", "fiscalitat"],
+        "tags": ["mecenatge esportiu", "IRPF", "esport base"]
+      }
+    }
+  ],
+  "replaceExisting": false
+}`;
+
+function ImportJSONEstructurat() {
+  const { success: toastSuccess, error: toastError } = useToast();
+  const [importing, setImporting] = useState(false);
+  const [showFormat, setShowFormat] = useState(false);
+  const [replaceExisting, setReplaceExisting] = useState(false);
+  const [result, setResult] = useState<{ created: number; updated: number; errors: number; total: number } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  async function handleJSONFile(file: File) {
+    setImporting(true); setResult(null);
+    try {
+      const text = await file.text();
+      let parsed;
+      try { parsed = JSON.parse(text); } catch { throw new Error("El fitxer no és un JSON vàlid"); }
+      if (!Array.isArray(parsed?.propostes)) throw new Error('El JSON ha de contenir un camp "propostes" (array)');
+
+      const res = await fetch("/api/import/propostes-estructurades", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...parsed, replaceExisting }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+
+      setResult({ created: data.created, updated: data.updated, errors: data.errors, total: data.total });
+      const msg = `${data.created} noves, ${data.updated} actualitzades${data.errors > 0 ? `, ${data.errors} errors` : ""}`;
+      if (data.errors > 0) toastError(`Importació JSON: ${msg}`);
+      else toastSuccess(`Importació JSON: ${msg}`);
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : "Error important JSON");
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function copyExample() {
+    try {
+      await navigator.clipboard.writeText(JSON_FORMAT_EXAMPLE);
+      toastSuccess("Exemple copiat al porta-retalls");
+    } catch {
+      toastError("No s'ha pogut copiar");
+    }
+  }
+
+  return (
+    <div className="mt-16 pt-14 border-t border-border space-y-10">
+      <div className="flex items-start justify-between gap-12 flex-wrap">
+        <div className="flex-1 min-w-0">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-text-tertiary">Importació JSON estructurat</p>
+          <p className="text-[12px] text-text-secondary mt-3 max-w-md">
+            Importa propostes ja parseejades directament a la BD. Útil per migrar dades preparades fora del sistema.
+          </p>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-10 flex-wrap relative">
+        <Button size="sm" variant="secondary" onClick={() => fileInputRef.current?.click()} loading={importing} disabled={importing}>
+          <FileUp size={13} />
+          {importing ? "Important..." : "Importar JSON estructurat"}
+        </Button>
+
+        {/* Info button amb bocadillo */}
+        <div className="relative">
+          <button
+            onClick={() => setShowFormat((v) => !v)}
+            className={`w-[28px] h-[28px] rounded-full border flex items-center justify-center transition-colors ${
+              showFormat
+                ? "border-violet-400 bg-violet-100 text-violet-700"
+                : "border-border bg-surface text-text-tertiary hover:text-violet-700 hover:border-violet-300"
+            }`}
+            title="Veure format esperat del JSON"
+          >
+            <Info size={13} />
+          </button>
+
+          {showFormat && (
+            <>
+              {/* Backdrop per tancar el popover */}
+              <div className="fixed inset-0 z-[40]" onClick={() => setShowFormat(false)} />
+
+              {/* Bocadillo */}
+              <div className="absolute z-[41] top-[36px] left-1/2 -translate-x-1/2 w-[640px] max-w-[90vw] bg-surface border border-violet-200 rounded-card shadow-card-lg overflow-hidden">
+                {/* Arrow */}
+                <div className="absolute -top-[7px] left-1/2 -translate-x-1/2 w-[12px] h-[12px] bg-surface border-l border-t border-violet-200 rotate-45" />
+
+                <div className="relative bg-gradient-to-r from-violet-50 to-purple-50 border-b border-violet-100 px-14 py-10 flex items-center justify-between gap-8">
+                  <div className="flex items-center gap-8">
+                    <div className="w-[24px] h-[24px] rounded-card bg-violet-500 text-white flex items-center justify-center">
+                      <FileText size={11} />
+                    </div>
+                    <p className="text-[12px] font-semibold text-violet-900">Format del JSON</p>
+                  </div>
+                  <div className="flex items-center gap-6">
+                    <button
+                      onClick={copyExample}
+                      className="flex items-center gap-4 text-[10px] font-medium text-violet-700 hover:text-violet-900 bg-white/70 hover:bg-white px-8 py-[3px] rounded-pill border border-violet-200 transition-colors"
+                    >
+                      Copiar exemple
+                    </button>
+                    <button onClick={() => setShowFormat(false)} className="text-violet-400 hover:text-violet-700">
+                      <X size={13} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="px-14 py-12 space-y-8 text-[12px] text-text-secondary">
+                  <p>
+                    El JSON ha de tenir un camp arrel <code className="px-4 py-[1px] bg-background border border-border rounded text-[11px] font-mono text-violet-700">propostes</code> (array) i, opcionalment,{" "}
+                    <code className="px-4 py-[1px] bg-background border border-border rounded text-[11px] font-mono text-violet-700">replaceExisting</code> (boolean).
+                  </p>
+                  <p>
+                    Camps clau de cada proposta: <span className="text-text-primary font-medium">filename, numero, data (ISO YYYY-MM-DD), titol, estat, estructura</span>.
+                  </p>
+                  <p>
+                    Dins de <span className="font-mono text-violet-700">estructura</span> hi van: referencia, presentador, càrrec, comissió, articles, tipusDocument (<span className="font-mono">individual | subsegüent_debat | transaccional</span>), subpropostes (cada una amb exposicioMotius com array de paràgrafs i acords numerats), resum, temesPrincipals, tags.
+                  </p>
+                </div>
+
+                <div className="border-t border-violet-100 bg-background">
+                  <p className="px-14 pt-8 pb-2 text-[10px] uppercase tracking-wider font-semibold text-text-tertiary">Exemple complet</p>
+                  <pre className="px-14 pb-12 pt-4 text-[11px] font-mono text-text-primary leading-relaxed overflow-x-auto max-h-[360px] overflow-y-auto whitespace-pre">
+{JSON_FORMAT_EXAMPLE}
+                  </pre>
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+
+        <label className="flex items-center gap-6 text-[12px] text-text-secondary cursor-pointer select-none">
+          <input type="checkbox" checked={replaceExisting} onChange={(e) => setReplaceExisting(e.target.checked)} className="rounded border-border" />
+          Sobreescriure si ja existeix
+        </label>
+
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".json"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) handleJSONFile(f);
+            e.target.value = "";
+          }}
+        />
+      </div>
+
+      {result && (
+        <div className="flex items-center gap-16 text-[12px] flex-wrap">
+          {result.created > 0 && <span className="text-green-600 font-medium">{result.created} noves</span>}
+          {result.updated > 0 && <span className="text-blue-600 font-medium">{result.updated} actualitzades</span>}
+          {result.errors > 0 && <span className="text-red-500 font-medium">{result.errors} errors</span>}
+          <span className="text-text-tertiary">de {result.total}</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -1655,6 +2158,303 @@ function PremsaAdminPanel() {
                   )}
                 </div>
               </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Grups Panel ──────────────────────────────────────────────────────────────
+
+const GROUP_COLORS = ["#6366f1","#0ea5e9","#10b981","#f59e0b","#ef4444","#ec4899","#8b5cf6","#14b8a6"];
+
+interface GrupData {
+  id: string;
+  nom: string;
+  descripcio: string | null;
+  color: string | null;
+  _count: { membres: number };
+  membres: { id: string; userId: string; user: { id: string; name: string | null; email: string } }[];
+}
+
+interface UserOption { id: string; name: string | null; email: string }
+
+function GrupsPanel() {
+  const { success: toastSuccess, error: toastError } = useToast();
+  const [grups, setGrups] = useState<GrupData[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  // Create form
+  const [showCreate, setShowCreate] = useState(false);
+  const [createNom, setCreateNom] = useState("");
+  const [createDesc, setCreateDesc] = useState("");
+  const [createColor, setCreateColor] = useState(GROUP_COLORS[0]);
+  const [creating, setCreating] = useState(false);
+
+  // Member add
+  const [memberSearch, setMemberSearch] = useState<Record<string, string>>({});
+  const [memberResults, setMemberResults] = useState<Record<string, UserOption[]>>({});
+  const [memberDebounce, setMemberDebounce] = useState<Record<string, ReturnType<typeof setTimeout>>>({});
+
+  // Edit
+  const [editId, setEditId] = useState<string | null>(null);
+  const [editNom, setEditNom] = useState("");
+  const [editDesc, setEditDesc] = useState("");
+  const [editColor, setEditColor] = useState("");
+
+  const { data: allUsers } = useUsers();
+
+  useEffect(() => {
+    fetch("/api/admin/grups")
+      .then((r) => r.json())
+      .then(setGrups)
+      .catch(() => null)
+      .finally(() => setLoading(false));
+  }, []);
+
+  async function createGrup() {
+    if (!createNom.trim()) return;
+    setCreating(true);
+    try {
+      const res = await fetch("/api/admin/grups", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nom: createNom.trim(), descripcio: createDesc.trim() || null, color: createColor }),
+      });
+      if (!res.ok) { const d = await res.json(); toastError(d.error ?? "Error"); return; }
+      const grup = await res.json();
+      setGrups((prev) => [...prev, grup].sort((a, b) => a.nom.localeCompare(b.nom)));
+      setCreateNom(""); setCreateDesc(""); setCreateColor(GROUP_COLORS[0]); setShowCreate(false);
+      toastSuccess("Grup creat");
+    } finally { setCreating(false); }
+  }
+
+  async function deleteGrup(id: string) {
+    if (!confirm("Eliminar el grup? Les comparticions associades també s'eliminaran.")) return;
+    await fetch(`/api/admin/grups/${id}`, { method: "DELETE" });
+    setGrups((prev) => prev.filter((g) => g.id !== id));
+    toastSuccess("Grup eliminat");
+  }
+
+  async function saveEdit(id: string) {
+    const res = await fetch(`/api/admin/grups/${id}`, {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ nom: editNom.trim(), descripcio: editDesc.trim() || null, color: editColor }),
+    });
+    if (!res.ok) { toastError("Error desant"); return; }
+    const updated = await res.json();
+    setGrups((prev) => prev.map((g) => g.id === id ? updated : g));
+    setEditId(null);
+    toastSuccess("Grup actualitzat");
+  }
+
+  async function addMembre(grupId: string, userId: string) {
+    const res = await fetch(`/api/admin/grups/${grupId}/membres`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId }),
+    });
+    if (!res.ok) { toastError("Error afegint membre"); return; }
+    const membre = await res.json();
+    setGrups((prev) => prev.map((g) => g.id === grupId
+      ? { ...g, membres: [...g.membres, membre], _count: { membres: g._count.membres + 1 } }
+      : g
+    ));
+    setMemberSearch((s) => ({ ...s, [grupId]: "" }));
+    setMemberResults((r) => ({ ...r, [grupId]: [] }));
+  }
+
+  async function removeMembre(grupId: string, userId: string) {
+    await fetch(`/api/admin/grups/${grupId}/membres?userId=${userId}`, { method: "DELETE" });
+    setGrups((prev) => prev.map((g) => g.id === grupId
+      ? { ...g, membres: g.membres.filter((m) => m.userId !== userId), _count: { membres: g._count.membres - 1 } }
+      : g
+    ));
+  }
+
+  function handleMemberSearchChange(grupId: string, val: string) {
+    setMemberSearch((s) => ({ ...s, [grupId]: val }));
+    if (memberDebounce[grupId]) clearTimeout(memberDebounce[grupId]);
+    const t = setTimeout(async () => {
+      if (!val.trim()) { setMemberResults((r) => ({ ...r, [grupId]: [] })); return; }
+      const res = await fetch(`/api/admin/grups`);
+      // Search from allUsers (already loaded)
+      const q = val.toLowerCase();
+      const grup = grups.find((g) => g.id === grupId);
+      const existingIds = new Set(grup?.membres.map((m) => m.userId) ?? []);
+      const results = (allUsers ?? []).filter(
+        (u: UserOption) => !existingIds.has(u.id) && (
+          (u.name ?? "").toLowerCase().includes(q) || u.email.toLowerCase().includes(q)
+        )
+      ).slice(0, 8);
+      setMemberResults((r) => ({ ...r, [grupId]: results }));
+    }, 250);
+    setMemberDebounce((d) => ({ ...d, [grupId]: t }));
+  }
+
+  if (loading) return <div className="flex justify-center py-24"><Loader2 size={20} className="animate-spin text-text-tertiary" /></div>;
+
+  return (
+    <div className="space-y-16">
+      <div className="flex items-center justify-between">
+        <div>
+          <p className="text-section-label uppercase text-text-tertiary">GRUPS D&apos;USUARIS</p>
+          <p className="text-[12px] text-text-tertiary mt-2">Agrupa usuaris per compartir fitxers amb tot el grup a la vegada.</p>
+        </div>
+        <Button onClick={() => setShowCreate((v) => !v)} variant="outline" className="flex items-center gap-6 text-[12px]">
+          <Plus size={13} /> Nou grup
+        </Button>
+      </div>
+
+      {/* Create form */}
+      {showCreate && (
+        <Card className="p-16 space-y-12">
+          <p className="text-[13px] font-semibold text-text-primary">Nou grup</p>
+          <div className="space-y-8">
+            <input value={createNom} onChange={(e) => setCreateNom(e.target.value)}
+              placeholder="Nom del grup *"
+              className="w-full px-10 py-8 border border-border rounded-small text-[12px] bg-background outline-none focus:border-brand" />
+            <input value={createDesc} onChange={(e) => setCreateDesc(e.target.value)}
+              placeholder="Descripció (opcional)"
+              className="w-full px-10 py-8 border border-border rounded-small text-[12px] bg-background outline-none focus:border-brand" />
+            <div className="flex items-center gap-8">
+              <span className="text-[11px] text-text-tertiary">Color:</span>
+              <div className="flex gap-6">
+                {GROUP_COLORS.map((c) => (
+                  <button key={c} onClick={() => setCreateColor(c)}
+                    className={`w-[20px] h-[20px] rounded-full transition-all ${createColor === c ? "ring-2 ring-offset-1 ring-gray-400 scale-110" : ""}`}
+                    style={{ background: c }} />
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="flex gap-8">
+            <button onClick={createGrup} disabled={!createNom.trim() || creating}
+              className="flex items-center gap-6 px-14 py-8 bg-brand text-white text-[12px] font-medium rounded-small hover:bg-brand-hover disabled:opacity-50 transition-colors">
+              {creating ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} />} Crear
+            </button>
+            <button onClick={() => setShowCreate(false)}
+              className="px-12 py-8 text-[12px] text-text-tertiary border border-border rounded-small hover:bg-background transition-colors">
+              Cancel·lar
+            </button>
+          </div>
+        </Card>
+      )}
+
+      {/* Groups list */}
+      {grups.length === 0 ? (
+        <p className="text-[13px] text-text-tertiary italic py-8">Encara no hi ha cap grup.</p>
+      ) : (
+        <div className="space-y-8">
+          {grups.map((grup) => {
+            const isExpanded = expandedId === grup.id;
+            const isEditing = editId === grup.id;
+            return (
+              <Card key={grup.id} className="overflow-hidden">
+                {/* Group header */}
+                <div className="flex items-center gap-12 px-16 py-12">
+                  <div className="w-[32px] h-[32px] rounded-full flex items-center justify-center text-white shrink-0"
+                    style={{ background: grup.color ?? GROUP_COLORS[0] }}>
+                    <UsersRound size={15} />
+                  </div>
+                  {isEditing ? (
+                    <div className="flex-1 flex items-center gap-8 flex-wrap">
+                      <input value={editNom} onChange={(e) => setEditNom(e.target.value)}
+                        className="px-8 py-4 border border-border rounded-small text-[12px] bg-background outline-none focus:border-brand w-[160px]" />
+                      <input value={editDesc} onChange={(e) => setEditDesc(e.target.value)}
+                        placeholder="Descripció"
+                        className="px-8 py-4 border border-border rounded-small text-[12px] bg-background outline-none focus:border-brand flex-1 min-w-[120px]" />
+                      <div className="flex gap-4">
+                        {GROUP_COLORS.map((c) => (
+                          <button key={c} onClick={() => setEditColor(c)}
+                            className={`w-[18px] h-[18px] rounded-full transition-all ${editColor === c ? "ring-2 ring-offset-1 ring-gray-400 scale-110" : ""}`}
+                            style={{ background: c }} />
+                        ))}
+                      </div>
+                      <button onClick={() => saveEdit(grup.id)} className="px-10 py-4 bg-brand text-white text-[11px] rounded-small hover:bg-brand-hover">Desar</button>
+                      <button onClick={() => setEditId(null)} className="px-10 py-4 border border-border text-[11px] rounded-small hover:bg-background">Cancel·lar</button>
+                    </div>
+                  ) : (
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[13px] font-semibold text-text-primary">{grup.nom}</p>
+                      {grup.descripcio && <p className="text-[11px] text-text-tertiary truncate">{grup.descripcio}</p>}
+                      <p className="text-[11px] text-text-tertiary mt-1">{grup._count.membres} membre{grup._count.membres !== 1 ? "s" : ""}</p>
+                    </div>
+                  )}
+                  {!isEditing && (
+                    <div className="flex items-center gap-6 shrink-0">
+                      <button onClick={() => { setEditId(grup.id); setEditNom(grup.nom); setEditDesc(grup.descripcio ?? ""); setEditColor(grup.color ?? GROUP_COLORS[0]); }}
+                        className="p-6 text-text-tertiary hover:text-text-primary hover:bg-background rounded-small transition-colors" title="Editar">
+                        <Pencil size={13} />
+                      </button>
+                      <button onClick={() => deleteGrup(grup.id)}
+                        className="p-6 text-text-tertiary hover:text-red-500 hover:bg-background rounded-small transition-colors" title="Eliminar">
+                        <Trash2 size={13} />
+                      </button>
+                      <button onClick={() => setExpandedId(isExpanded ? null : grup.id)}
+                        className="p-6 text-text-tertiary hover:text-text-primary hover:bg-background rounded-small transition-colors">
+                        {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Members section */}
+                {isExpanded && !isEditing && (
+                  <div className="border-t border-border px-16 py-12 space-y-10 bg-background/40">
+                    {/* Add member search */}
+                    <div className="relative">
+                      <input
+                        value={memberSearch[grup.id] ?? ""}
+                        onChange={(e) => handleMemberSearchChange(grup.id, e.target.value)}
+                        placeholder="Afegir membre per nom o email..."
+                        className="w-full px-10 py-7 border border-border rounded-small text-[12px] bg-background outline-none focus:border-brand pr-28"
+                      />
+                      <Plus size={12} className="absolute right-10 top-1/2 -translate-y-1/2 text-text-tertiary pointer-events-none" />
+                    </div>
+                    {(memberResults[grup.id] ?? []).length > 0 && (
+                      <div className="border border-border rounded-small overflow-hidden bg-surface shadow-card">
+                        {(memberResults[grup.id] ?? []).map((u) => (
+                          <button key={u.id} onClick={() => addMembre(grup.id, u.id)}
+                            className="w-full flex items-center gap-10 px-12 py-8 hover:bg-background transition-colors text-left">
+                            <div className="w-[26px] h-[26px] rounded-full bg-brand/10 text-brand flex items-center justify-center text-[10px] font-bold shrink-0">
+                              {(u.name ?? u.email)[0].toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-[12px] font-medium text-text-primary truncate">{u.name ?? "(sense nom)"}</p>
+                              <p className="text-[11px] text-text-tertiary truncate">{u.email}</p>
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Current members */}
+                    {grup.membres.length === 0 ? (
+                      <p className="text-[11px] text-text-tertiary italic">Sense membres. Afegeix-ne per sobre.</p>
+                    ) : (
+                      <div className="space-y-2">
+                        {grup.membres.map((m) => (
+                          <div key={m.id} className="flex items-center gap-10 py-4">
+                            <div className="w-[26px] h-[26px] rounded-full bg-brand/10 text-brand flex items-center justify-center text-[10px] font-bold shrink-0">
+                              {(m.user.name ?? m.user.email)[0].toUpperCase()}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-[12px] font-medium text-text-primary truncate">{m.user.name ?? "(sense nom)"}</p>
+                              <p className="text-[11px] text-text-tertiary truncate">{m.user.email}</p>
+                            </div>
+                            <button onClick={() => removeMembre(grup.id, m.userId)}
+                              className="text-text-tertiary hover:text-red-500 transition-colors shrink-0" title="Eliminar del grup">
+                              <X size={13} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </Card>
             );
           })}
         </div>

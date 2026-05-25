@@ -5,6 +5,7 @@
  */
 
 import fs from "fs/promises";
+import { type Dirent } from "fs";
 import path from "path";
 import { prisma } from "@/lib/prisma";
 import { resolvePhysicalPath } from "@/lib/drive-storage";
@@ -45,8 +46,32 @@ function getMimeType(filename: string): string {
   return MIME_BY_EXT[ext] ?? "application/octet-stream";
 }
 
+/**
+ * Sync a folder (or root level) with the filesystem before listing.
+ * Handles both subfolder (parentId given) and root level (parentId = null).
+ */
+export async function syncFolderContents(
+  parentId: string | null,
+  userId: string,
+  isCompartit: boolean
+): Promise<void> {
+  if (parentId) {
+    const folder = await prisma.driveNode.findUnique({
+      where: { id: parentId },
+      select: { rutaFisica: true, tipus: true },
+    });
+    if (folder?.rutaFisica && folder.tipus === "CARPETA") {
+      await autoSyncFolder(parentId, folder.rutaFisica, userId, isCompartit);
+    }
+  } else {
+    // Root level: scan users/{userId}/ or comu/
+    const rootRelPath = isCompartit ? "comu" : path.join("users", userId);
+    await autoSyncFolder(null, rootRelPath, userId, isCompartit);
+  }
+}
+
 export async function autoSyncFolder(
-  folderId: string,
+  folderId: string | null,
   folderRutaFisica: string,
   userId: string,
   isCompartit: boolean
@@ -59,7 +84,7 @@ export async function autoSyncFolder(
   }
 
   // Read physical directory
-  let physicalEntries: fs.Dirent[] = [];
+  let physicalEntries: Dirent[] = [];
   try {
     physicalEntries = await fs.readdir(absDir, { withFileTypes: true });
   } catch {
@@ -134,7 +159,7 @@ export async function autoSyncFolder(
   }
 
   // 2. Mark DB files as deleted if physical file is gone
-  for (const [rutaFisica, dbNode] of dbByPath) {
+  for (const [rutaFisica, dbNode] of Array.from(dbByPath)) {
     if (dbNode.tipus !== "FITXER") continue; // don't auto-delete folders
     try {
       const absFile = resolvePhysicalPath(rutaFisica);

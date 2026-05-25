@@ -22,17 +22,18 @@ Exemple:
 Consulta: "Quan ha parlat l'Orriols de sanitat?"
 {"searchQuery":"Orriols salut sanitat sistema sanitari hospital medicaments atenció primària","semanticQuery":"Intervencions de Sílvia Orriols sobre política sanitària, sistema de salut públic, hospitals, medicaments i atenció primària al Parlament de Catalunya","politics":["Orriols"],"topics":["sanitat","salut","hospital"],"intent":"Trobar intervencions d'Orriols sobre sanitat"}`;
 
-const INTERPRET_PROMPT = `Ets un assistent especialitzat en analitzar intervencions parlamentàries del Parlament de Catalunya. Respon sempre en català.
+const INTERPRET_PROMPT = `Ets un assistent especialitzat en analitzar intervencions parlamentàries i propostes de resolució del Parlament de Catalunya. Respon sempre en català.
 
-Analitza els fragments d'intervencions proporcionats i:
-1. Dona una resposta clara i concisa basada ÚNICAMENT en les intervencions proporcionades
-2. Quan citis una intervenció, inclou el seu ID al final amb aquest format exacte: [REF:ID]
+Analitza els fragments proporcionats (intervencions i/o propostes de resolució) i:
+1. Dona una resposta clara i concisa basada ÚNICAMENT en els documents proporcionats
+2. Quan citis un document, inclou el seu ID al final amb aquest format exacte: [REF:ID]
    Exemple: • Sílvia Orriols (15/03/2025) — Pregunta sobre habitatge [REF:cma1b2c3d4]
-3. Si cap intervenció és rellevant, indica-ho clarament
+   Exemple: • Proposta de resolució — Sobre medi ambient (2025) [REF:cma9x8y7z6]
+3. Si cap document és rellevant, indica-ho clarament
 
 Format:
 - Resum de la resposta (2-3 paràgrafs màxim)
-- Llista de les intervencions rellevants citades amb [REF:ID]`;
+- Llista dels documents rellevants citats amb [REF:ID]`;
 
 // ─── LLM callers ─────────────────────────────────────────────────────────────
 
@@ -180,20 +181,22 @@ async function hybridSearch(
 
   // ── Forced semantic-only ──────────────────────────────────────────────────
   if (forceMode === "semantic" && queryEmbedding) {
-    const rows = await prisma.intervencio.findMany({
-      where: { embeddingAt: { not: null } },
-      select: {
-        id: true, politic: true, data: true, tipusIntervencio: true,
-        tipusSessio: true, resum: true, textComplet: true, embedding: true,
-        comissio: { select: { nom: true } },
-      },
-    });
-    const scored = rows
-      .map((row) => ({
-        ...row,
-        comissio: row.comissio?.nom ?? null,
-        _score: cosineSimilarity(queryEmbedding, row.embedding as number[]),
-      }))
+    const [intervRows, prRows] = await Promise.all([
+      prisma.intervencio.findMany({
+        where: { embeddingAt: { not: null } },
+        select: { id: true, politic: true, data: true, tipusIntervencio: true, tipusSessio: true, resum: true, textComplet: true, embedding: true, comissio: { select: { nom: true } } },
+      }),
+      prisma.propostaResolucio.findMany({
+        where: { embeddingAt: { not: null } },
+        select: { id: true, titol: true, data: true, estat: true, resum: true, contingut: true, embedding: true },
+      }),
+    ]);
+    const allRows = [
+      ...intervRows.map((r) => ({ id: r.id, politic: r.politic, titol: null, data: r.data, tipusIntervencio: r.tipusIntervencio, tipusSessio: r.tipusSessio, resum: r.resum, textComplet: r.textComplet, comissio: r.comissio?.nom ?? null, docType: "intervencio", embedding: r.embedding, estat: null })),
+      ...prRows.map((r) => ({ id: r.id, politic: null, titol: r.titol, data: r.data, tipusIntervencio: null, tipusSessio: null, resum: r.resum, textComplet: r.contingut, comissio: null, docType: "proposta_resolucio", embedding: r.embedding, estat: r.estat })),
+    ];
+    const scored = allRows
+      .map((row) => ({ ...row, _score: cosineSimilarity(queryEmbedding, row.embedding as number[]) }))
       .sort((a, b) => b._score - a._score)
       .slice(0, FINAL_LIMIT);
     return { hits: scored, mode: "semantic" };
@@ -210,12 +213,15 @@ async function hybridSearch(
   }
 
   if (meilisearchOk && queryEmbedding) {
-    const ids = (meilisearchHits as Array<{ id: string }>).map((h) => h.id);
-    const embRows = await prisma.intervencio.findMany({
-      where: { id: { in: ids }, embeddingAt: { not: null } },
-      select: { id: true, embedding: true },
-    });
-    const embMap = new Map(embRows.map((r) => [r.id, r.embedding as number[]]));
+    const ids = (meilisearchHits as Array<{ id: string; docType?: string }>).map((h) => h.id);
+    const [embRows, prEmbRows] = await Promise.all([
+      prisma.intervencio.findMany({ where: { id: { in: ids }, embeddingAt: { not: null } }, select: { id: true, embedding: true } }),
+      prisma.propostaResolucio.findMany({ where: { id: { in: ids }, embeddingAt: { not: null } }, select: { id: true, embedding: true } }),
+    ]);
+    const embMap = new Map([
+      ...embRows.map((r) => [r.id, r.embedding as number[]] as [string, number[]]),
+      ...prEmbRows.map((r) => [r.id, r.embedding as number[]] as [string, number[]]),
+    ]);;
 
     const n = meilisearchHits.length;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -235,20 +241,22 @@ async function hybridSearch(
 
   // ── Path B: Pure semantic (no Meilisearch) ────────────────────────────────
   if (queryEmbedding) {
-    const rows = await prisma.intervencio.findMany({
-      where: { embeddingAt: { not: null } },
-      select: {
-        id: true, politic: true, data: true, tipusIntervencio: true,
-        tipusSessio: true, resum: true, textComplet: true, embedding: true,
-        comissio: { select: { nom: true } },
-      },
-    });
-    const scored = rows
-      .map((row) => ({
-        ...row,
-        comissio: row.comissio?.nom ?? null,
-        _score: cosineSimilarity(queryEmbedding, row.embedding as number[]),
-      }))
+    const [intervRows, prRows] = await Promise.all([
+      prisma.intervencio.findMany({
+        where: { embeddingAt: { not: null } },
+        select: { id: true, politic: true, data: true, tipusIntervencio: true, tipusSessio: true, resum: true, textComplet: true, embedding: true, comissio: { select: { nom: true } } },
+      }),
+      prisma.propostaResolucio.findMany({
+        where: { embeddingAt: { not: null } },
+        select: { id: true, titol: true, data: true, estat: true, resum: true, contingut: true, embedding: true },
+      }),
+    ]);
+    const allRows = [
+      ...intervRows.map((r) => ({ id: r.id, politic: r.politic, titol: null, data: r.data, tipusIntervencio: r.tipusIntervencio, tipusSessio: r.tipusSessio, resum: r.resum, textComplet: r.textComplet, comissio: r.comissio?.nom ?? null, docType: "intervencio", embedding: r.embedding, estat: null })),
+      ...prRows.map((r) => ({ id: r.id, politic: null, titol: r.titol, data: r.data, tipusIntervencio: null, tipusSessio: null, resum: r.resum, textComplet: r.contingut, comissio: null, docType: "proposta_resolucio", embedding: r.embedding, estat: r.estat })),
+    ];
+    const scored = allRows
+      .map((row) => ({ ...row, _score: cosineSimilarity(queryEmbedding, row.embedding as number[]) }))
       .sort((a, b) => b._score - a._score)
       .slice(0, FINAL_LIMIT);
     return { hits: scored, mode: "semantic" };
@@ -281,13 +289,25 @@ function buildInterpretMessage(query: string, understanding: QueryUnderstanding,
       const dateStr = h.data
         ? typeof h.data === "number" ? formatDate(h.data) : new Date(h.data).toLocaleDateString("ca-ES")
         : "";
-      // De-hyphenate to reconstruct words split by PDF line-break hyphens (e.g. "le-\nhendakari" → "lehendakari")
-      const cleanText = h.textComplet ? dehyphenate(String(h.textComplet)).slice(0, 3000) : "";
+      const isPR = h.docType === "proposta_resolucio";
+      const cleanText = (h.textComplet || h.contingut) ? dehyphenate(String(h.textComplet || h.contingut)).slice(0, 3000) : "";
+      if (isPR) {
+        return `---
+ID: ${h.id}
+Tipus: Proposta de Resolució
+Títol: ${h.titol || ""}
+Número: ${h.numero || ""}
+Data: ${dateStr}
+Estat: ${h.estat || ""}
+Resum: ${h.resum || ""}
+Text: ${cleanText}`;
+      }
       return `---
 ID: ${h.id}
+Tipus: Intervenció
 Polític: ${h.politic || ""}
 Data: ${dateStr}
-Tipus: ${h.tipusIntervencio || ""}
+Tipus intervenció: ${h.tipusIntervencio || ""}
 Comissió: ${typeof h.comissio === "string" ? h.comissio : h.comissio?.nom || "Ple"}
 Resum: ${h.resum || ""}
 Text: ${cleanText}`;
@@ -400,7 +420,10 @@ export async function POST(req: NextRequest) {
                 logger.warn({ err: String(e) }, "Query embedding failed, falling back to keyword search");
                 return null;
               }),
-          prisma.intervencio.count({ where: { embeddingAt: { not: null } } }),
+          Promise.all([
+            prisma.intervencio.count({ where: { embeddingAt: { not: null } } }),
+            prisma.propostaResolucio.count({ where: { embeddingAt: { not: null } } }),
+          ]).then(([a, b]) => a + b),
         ]);
 
         const useEmbeddings = queryEmbedding !== null && embeddingCount > 0;
@@ -444,11 +467,14 @@ export async function POST(req: NextRequest) {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const uiHits = hits.map((h: any) => ({
           id: h.id,
-          politic: h.politic,
+          docType: h.docType ?? "intervencio",
+          politic: h.politic ?? null,
+          titol: h.titol ?? null,
           data: h.data,
           resum: h.resum,
-          tipusIntervencio: h.tipusIntervencio,
+          tipusIntervencio: h.tipusIntervencio ?? null,
           comissio: typeof h.comissio === "string" ? h.comissio : h.comissio?.nom ?? null,
+          estat: h.estat ?? null,
           score: h._score ?? null,
           semanticScore: h._semantic ?? null,
         }));

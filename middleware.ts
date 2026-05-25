@@ -62,7 +62,7 @@ export default auth(function middleware(req) {
   const pathname = nextUrl.pathname;
 
   // Rutes públiques — no cal sessió
-  const PUBLIC_PATHS = ["/share/", "/api/share/"];
+  const PUBLIC_PATHS = ["/share/", "/api/share/", "/api/premsa/cron"];
   if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {
     const response = NextResponse.next();
     addSecurityHeaders(response);

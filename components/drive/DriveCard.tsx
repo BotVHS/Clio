@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef } from "react";
+import { createPortal } from "react-dom";
 import { Star, BrainCircuit, Check } from "lucide-react";
 import { DriveIcon } from "./DriveIcon";
 
@@ -66,7 +67,30 @@ export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, 
   const multiSelected = isSelected ?? false;
   const [isDragging, setIsDragging] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [thumbError, setThumbError] = useState(false);
   const lastTapRef = useRef<number>(0);
+  const cardRef = useRef<HTMLButtonElement>(null);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [hoverPos, setHoverPos] = useState<{ top: number; left: number; maxHeight: number } | null>(null);
+
+  function handleMouseEnter() {
+    if (node.tipus !== "FITXER") return;
+    hoverTimer.current = setTimeout(() => {
+      if (!cardRef.current) return;
+      const rect = cardRef.current.getBoundingClientRect();
+      const w = 260;
+      const gap = 10;
+      let left = rect.right + gap;
+      if (left + w > window.innerWidth - 8) left = rect.left - w - gap;
+      if (left < 8) left = 8;
+      setHoverPos({ top: rect.top, left, maxHeight: window.innerHeight - rect.top - 16 });
+    }, 400);
+  }
+
+  function handleMouseLeave() {
+    if (hoverTimer.current) { clearTimeout(hoverTimer.current); hoverTimer.current = null; }
+    setHoverPos(null);
+  }
 
   function handleClick(e: React.MouseEvent) {
     if ((e.ctrlKey || e.metaKey) && onSelect) {
@@ -139,12 +163,19 @@ export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, 
         onDrop: handleDrop,
       };
 
+  const isImage = node.mimetype?.startsWith("image/");
+  const isPDF = node.mimetype === "application/pdf" || node.nom.toLowerCase().endsWith(".pdf");
+  const isVideo = node.mimetype?.startsWith("video/") || /\.(mp4|webm|mov|avi|mkv)$/i.test(node.nom);
+
   return (
     <button
+      ref={cardRef}
       onClick={handleClick}
       onDoubleClick={onDoubleClick}
       onTouchEnd={handleTouchEnd}
       onContextMenu={onContextMenu}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
       style={multiSelected && colorBorder ? { borderColor: colorBorder, outlineColor: colorBorder } : colorBorder ? { borderColor: colorBorder + "66" } : undefined}
       className={`group relative w-full text-left flex flex-col gap-8 p-12 rounded-card border transition-all duration-100 ${
         isDragging
@@ -175,12 +206,31 @@ export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, 
 
       {/* Thumbnail o icona */}
       <div className="w-full aspect-[4/3] flex items-center justify-center bg-background rounded-small border border-border overflow-hidden">
-        {node.thumbPath && node.tipus === "FITXER" ? (
+        {node.thumbPath && node.tipus === "FITXER" && !thumbError ? (
           <img
             src={`/api/drive/preview/${node.id}`}
             alt={node.nom}
+            draggable={false}
+            onError={() => setThumbError(true)}
             className="w-full h-full object-cover"
           />
+        ) : isVideo && node.tipus === "FITXER" ? (
+          <video
+            src={`/api/drive/preview/${node.id}`}
+            preload="metadata"
+            muted
+            draggable={false}
+            className="w-full h-full object-cover pointer-events-none"
+          />
+        ) : isPDF && node.tipus === "FITXER" ? (
+          <div className="w-full h-full relative overflow-hidden pointer-events-none">
+            <iframe
+              src={`/api/drive/preview/${node.id}#toolbar=0&navpanes=0&scrollbar=0&zoom=FitH`}
+              className="absolute top-0 left-0 border-0"
+              style={{ width: "200%", height: "200%", transform: "scale(0.5)", transformOrigin: "0 0" }}
+              title={node.nom}
+            />
+          </div>
         ) : (
           <DriveIcon
             tipus={node.tipus}
@@ -226,6 +276,51 @@ export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, 
           <span title="Processat per IA"><BrainCircuit size={12} className="text-brand/70" /></span>
         )}
       </div>
+
+      {/* Hover preview portal */}
+      {hoverPos && typeof document !== "undefined" && createPortal(
+        <div
+          className="fixed z-[9999] w-[260px] bg-surface border border-border rounded-card shadow-xl overflow-hidden pointer-events-none flex flex-col"
+          style={{ top: hoverPos.top, left: hoverPos.left, maxHeight: hoverPos.maxHeight }}
+        >
+          {isImage && !thumbError ? (
+            <img
+              src={`/api/drive/preview/${node.id}`}
+              alt={node.nom}
+              onError={() => setThumbError(true)}
+              className="w-full object-cover max-h-[160px]"
+            />
+          ) : isPDF ? (
+            <iframe
+              src={`/api/drive/preview/${node.id}#toolbar=0&navpanes=0&scrollbar=0`}
+              className="w-full h-[160px] border-0 pointer-events-none"
+              title={node.nom}
+            />
+          ) : (
+            <div className="flex items-center justify-center h-[72px] bg-background border-b border-border">
+              <DriveIcon tipus={node.tipus} mimetype={node.mimetype} size={36} />
+            </div>
+          )}
+          <div className="p-12 flex flex-col gap-6 overflow-hidden">
+            <p className="text-[12px] font-medium text-text-primary break-words leading-snug">{node.nom}</p>
+            <div className="flex flex-wrap items-center gap-8">
+              {node.mida && <span className="text-[10px] text-text-tertiary">{formatSize(node.mida)}</span>}
+              {node.updatedAt && <span className="text-[10px] text-text-tertiary">{formatRelativeDate(node.updatedAt)}</span>}
+            </div>
+            {node.tags && node.tags.length > 0 && (
+              <div className="flex flex-wrap gap-4">
+                {node.tags.slice(0, 5).map((tag) => (
+                  <span key={tag} className="text-[9px] px-5 py-[1px] bg-brand/10 text-brand rounded-pill">{tag}</span>
+                ))}
+              </div>
+            )}
+            {node.resumIA && (
+              <p className="text-[10px] text-text-secondary line-clamp-3 mt-2">{node.resumIA}</p>
+            )}
+          </div>
+        </div>,
+        document.body
+      )}
     </button>
   );
 }

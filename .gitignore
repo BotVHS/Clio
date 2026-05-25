@@ -9,6 +9,12 @@
 # testing
 /coverage
 
+#tmp
+/tmp
+
+#whatsapp
+/whatsapp-storage
+
 # next.js
 /.next/
 /out/

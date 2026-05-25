@@ -62,7 +62,7 @@ export async function PUT(
 
   // Desar còpia de la versió anterior si existeix
   if (node.rutaFisica) {
-    const versionPath = generatePhysicalPath(`v${nextVersionNum}_${node.nom}`);
+    const versionPath = generatePhysicalPath(`v${nextVersionNum}_${node.nom}`, node.esCompartit ? null : node.ownerId, node.esCompartit);
     try {
       const { copyFile } = await import("@/lib/drive-storage");
       await copyFile(node.rutaFisica, versionPath);
@@ -81,7 +81,7 @@ export async function PUT(
   }
 
   // Escriure contingut nou
-  const newPath = node.rutaFisica ?? generatePhysicalPath(node.nom);
+  const newPath = node.rutaFisica ?? generatePhysicalPath(node.nom, node.esCompartit ? null : node.ownerId, node.esCompartit);
   await writeFile(newPath, buffer);
 
   await prisma.driveNode.update({

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { prisma } from "@/lib/prisma";
-import { configureIndex, indexIntervencio } from "@/lib/meilisearch";
+import { configureIndex, indexIntervencio, indexPropostaResolucio } from "@/lib/meilisearch";
 import { logger } from "@/lib/logger";
 
 export async function POST() {
@@ -13,12 +13,14 @@ export async function POST() {
   try {
     await configureIndex();
 
-    const intervencions = await prisma.intervencio.findMany({
-      include: { comissio: true },
-    });
+    const [intervencions, propostes] = await Promise.all([
+      prisma.intervencio.findMany({ include: { comissio: true } }),
+      prisma.propostaResolucio.findMany(),
+    ]);
 
     let indexed = 0;
     let errors = 0;
+
     for (const intervencio of intervencions) {
       try {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -29,8 +31,18 @@ export async function POST() {
       }
     }
 
-    logger.info({ indexed, errors }, "Meilisearch reindex complete");
-    return NextResponse.json({ indexed, errors, total: intervencions.length });
+    for (const pr of propostes) {
+      try {
+        await indexPropostaResolucio(pr);
+        indexed++;
+      } catch {
+        errors++;
+      }
+    }
+
+    const total = intervencions.length + propostes.length;
+    logger.info({ indexed, errors, total }, "Meilisearch reindex complete");
+    return NextResponse.json({ indexed, errors, total });
   } catch (err) {
     logger.error({ err }, "Meilisearch reindex failed");
     return errorResponse("Error reindexant Meilisearch", "REINDEX_ERROR", 500);

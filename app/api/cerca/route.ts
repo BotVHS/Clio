@@ -23,7 +23,12 @@ export async function GET(req: NextRequest) {
   const { q, comissio, tipusIntervencio, tipusSessio, valoracio, sort, limit, offset } =
     parsed.data;
 
+  // docType filter: "intervencio" | "proposta_resolucio" | undefined (totes)
+  const docType = searchParams.get("docType");
+
   const filter: string[] = [];
+  if (docType === "intervencio") filter.push(`docType = "intervencio"`);
+  if (docType === "proposta_resolucio") filter.push(`docType = "proposta_resolucio"`);
   if (comissio) filter.push(`comissio = "${comissio}"`);
   if (tipusIntervencio) filter.push(`tipusIntervencio = "${tipusIntervencio}"`);
   if (tipusSessio) filter.push(`tipusSessio = "${tipusSessio}"`);
@@ -44,7 +49,7 @@ export async function GET(req: NextRequest) {
       processingTimeMs: results.processingTimeMs,
     });
   } catch (error) {
-    logger.error({ error }, "Error searching intervencions");
-    return errorResponse("Error cercant intervencions", "SEARCH_ERROR", 500);
+    logger.error({ error }, "Error searching");
+    return errorResponse("Error cercant", "SEARCH_ERROR", 500);
   }
 }

@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useSession } from "next-auth/react";
 import { useToast } from "@/components/ui/Toast";
 import { DriveSidebar } from "@/components/drive/DriveSidebar";
+import { EspaiComuHome } from "@/components/drive/EspaiComuHome";
 import { DriveToolbar } from "@/components/drive/DriveToolbar";
 import { DriveCard } from "@/components/drive/DriveCard";
 import { DriveListItem } from "@/components/drive/DriveListItem";
@@ -90,6 +91,7 @@ export default function ArxiusPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
   const xhrRef = useRef<XMLHttpRequest | null>(null);
+  const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [uploadStates, setUploadStates] = useState<UploadFileState[]>([]);
   const [globalDragOver, setGlobalDragOver] = useState(false);
 
@@ -277,7 +279,9 @@ export default function ArxiusPage() {
   function handleContentDrop(e: React.DragEvent) {
     e.preventDefault();
     setGlobalDragOver(false);
-    if (e.dataTransfer.files.length && view !== "paperera" && view !== "recent") {
+    // Ignore internal card drags (nodeId present = moving a Drive node, not an OS file drop)
+    const internalNodeId = e.dataTransfer.getData("nodeId");
+    if (!internalNodeId && e.dataTransfer.files.length && view !== "paperera" && view !== "recent") {
       startUpload(e.dataTransfer.files);
     }
   }
@@ -347,21 +351,23 @@ export default function ArxiusPage() {
 
   // ─── Selection ────────────────────────────────────────────────────────────
   function handleNodeClick(node: DriveNode) {
+    if (clickTimerRef.current) { clearTimeout(clickTimerRef.current); clickTimerRef.current = null; }
     if (selectedNode?.id === node.id) {
-      setSelectedNode(null);
-      setPanelNode(null);
+      clickTimerRef.current = setTimeout(() => { setSelectedNode(null); setPanelNode(null); }, 250);
     } else {
       setSelectedNode(node);
       setSelectedIds(new Set());
       if (node.tipus === "FITXER") {
-        setPanelNode(node);
-        setViewerNode(node); // single click opens preview
+        // Delay panel so the 2nd click of a double-click doesn't hit the backdrop
+        clickTimerRef.current = setTimeout(() => { setPanelNode(node); }, 250);
       } else {
         setPanelNode(null);
       }
     }
   }
   function handleNodeDoubleClick(node: DriveNode) {
+    // Cancel any pending single-click action (panel open)
+    if (clickTimerRef.current) { clearTimeout(clickTimerRef.current); clickTimerRef.current = null; }
     if (node.tipus === "CARPETA") openFolder(node);
     else setViewerNode(node);
   }
@@ -724,7 +730,7 @@ export default function ArxiusPage() {
             setContextMenu(null);
             setBackgroundMenu({ x: e.clientX, y: e.clientY });
           }}
-          onClick={() => { setContextMenu(null); setBackgroundMenu(null); setSelectedNode(null); setSelectedIds(new Set()); setPanelNode(null); }}
+          onClick={() => { setContextMenu(null); setBackgroundMenu(null); setSelectedNode(null); setSelectedIds(new Set()); setPanelNode(null); setViewerNode(null); }}
         >
           {/* Drag overlay */}
           {globalDragOver && (
@@ -741,6 +747,22 @@ export default function ArxiusPage() {
                 <div key={i} className="aspect-[4/3] bg-surface border border-border rounded-card animate-pulse" />
               ))}
             </div>
+          ) : view === "comú" && !currentFolderId && !searchQuery ? (
+            <EspaiComuHome
+              nodes={filteredNodes}
+              onUpload={() => fileInputRef.current?.click()}
+              onNewFolder={createFolder}
+              onOpenNode={handleNodeDoubleClick}
+              renderGrid={() =>
+                viewMode === "grid" ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-12">
+                    {filteredNodes.map(renderNodeGrid)}
+                  </div>
+                ) : (
+                  <div>{filteredNodes.map(renderNodeList)}</div>
+                )
+              }
+            />
           ) : filteredNodes.length === 0 ? (
             renderEmptyState()
           ) : viewMode === "grid" ? (
@@ -833,7 +855,7 @@ export default function ArxiusPage() {
       {panelNode && panelNode.tipus === "FITXER" && view !== "paperera" && (
         <DrivePreviewPanel
           node={panelNode as Parameters<typeof DrivePreviewPanel>[0]["node"]}
-          onClose={() => { setPanelNode(null); setSelectedNode(null); }}
+          onClose={() => { setPanelNode(null); setSelectedNode(null); setViewerNode(null); }}
           onToggleStar={() => toggleStar(panelNode)}
           onReprocessIA={() => reprocessIA(panelNode)}
           onTagsChange={(tags) => handleTagsChange(panelNode.id, tags)}

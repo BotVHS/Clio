@@ -22,9 +22,11 @@ model User {
   driveComentaris DriveComentari[]
   driveQuota    DriveQuota?
   driveShares   DriveShare[]
+  grupMembres   GrupMembre[]
   termesMonitoratge TermeMonitoratge[]
   alertesNoticia    AlertaNoticia[]
   joventResponsable JoventResponsable?
+  propostesResolucio PropostaResolucio[]
 }
 
 // ─── Audit Logging (ISO/IEC 27001:2022 A.8.15 / 27002:2022 §8.15) ───────────
@@ -160,6 +162,114 @@ enum TipusIntervencio {
   SESSIO_INFORMATIVA
   PROPOSTA_RESOLUCIO
   DEBAT_GENERAL
+}
+
+// ─── Propostes de Resolució ────────────────────────────────────────────────────
+
+model PropostaResolucio {
+  id               String              @id @default(cuid())
+  autorId          String
+  autor            User                @relation(fields: [autorId], references: [id])
+
+  titol            String
+  numero           String?
+  data             DateTime
+  legislatura      String?
+
+  contingut        String?
+  resum            String?
+
+  tags             String[]
+  temesPrincipals  String[]
+
+  /// Estructura semàntica extreta amb IA (referencia, presentador, comissió, subpropostes amb exposició i acords...)
+  estructura       Json?
+  /// Data de processament IA
+  processedAt      DateTime?
+
+  estat            PropostaEstat       @default(PRESENTADA)
+  fitxerNom        String?
+
+  /// Vector d'embedding del text per a cerca semàntica
+  embedding        Json?
+  embeddingModel   String?
+  embeddingAt      DateTime?
+
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  @@index([autorId])
+  @@index([data])
+  @@index([estat])
+}
+
+enum PropostaEstat {
+  PRESENTADA
+  APROVADA
+  REBUTJADA
+  PENDENT
+}
+
+// ─── WhatsApp Bot ──────────────────────────────────────────────────────────────
+
+model WhatsAppContact {
+  id           String   @id @default(cuid())
+  /// Número JID normalitzat (ex: "34666123456@s.whatsapp.net")
+  jid          String   @unique
+  /// Nom o àlies del contacte (per identificar-lo a la UI)
+  nom          String
+  /// Si pot interactuar amb el bot
+  autoritzat   Boolean  @default(true)
+  notes        String?
+  /// Email de l'admin que l'ha afegit
+  afegitPer    String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([autoritzat])
+}
+
+model WhatsAppMessage {
+  id          String              @id @default(cuid())
+  /// JID del contacte (per a missatges entrants i sortints)
+  jid         String
+  /// Nom mostrable del contacte (snapshot al moment del missatge)
+  contactName String?
+  direccio    WhatsAppDireccio
+  /// Text del missatge (input usuari o resposta del bot)
+  text        String
+  /// Mode de resposta quan és OUTGOING (cerca_ia | rebuig_no_autoritzat | error | classificacio_no_pregunta)
+  mode        String?
+  /// Hits retornats per la cerca quan és resposta IA (JSON array)
+  hits        Json?
+  /// Errors o detalls addicionals
+  metadata    Json?
+  createdAt   DateTime            @default(now())
+
+  @@index([jid])
+  @@index([createdAt(sort: Desc)])
+  @@index([direccio])
+}
+
+enum WhatsAppDireccio {
+  INCOMING
+  OUTGOING
+}
+
+model WhatsAppConfig {
+  id           String   @id @default("default")
+  /// Si el bot està activat
+  enabled      Boolean  @default(false)
+  /// Whatsapp JID del bot (quan està connectat)
+  botJid       String?
+  /// Nom del bot a WhatsApp
+  botName      String?
+  /// Última vegada que es va connectar
+  lastConnect  DateTime?
+  /// Estats persistents (auth credentials) — guardat com a fallback. En general s'usa el filesystem
+  authState    Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 }
 
 // ─── Alertes (sistema de notificació admin → usuaris) ────────────────────────
@@ -376,7 +486,7 @@ model DriveNode {
   // Fitxers
   mimetype    String?
   mida        BigInt?
-  rutaFisica  String?   @unique
+  rutaFisica  String?
   thumbPath   String?
   // SEC-002: File encryption (AES-256-GCM)
   // encryptedFileKey: encrypted key material (format: iv:authTag:encryptedKey, all hex)
@@ -457,27 +567,63 @@ model DriveQuota {
   updatedAt  DateTime @updatedAt
 }
 
+// ─── Drive: Grups d'usuaris ───────────────────────────────────────────────────
+
+model Grup {
+  id        String       @id @default(cuid())
+  nom       String       @unique
+  descripcio String?
+  color     String?
+  createdAt DateTime     @default(now())
+  membres   GrupMembre[]
+  shares    DriveShare[]
+}
+
+model GrupMembre {
+  id        String   @id @default(cuid())
+  grupId    String
+  grup      Grup     @relation(fields: [grupId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@unique([grupId, userId])
+  @@index([grupId])
+  @@index([userId])
+}
+
 // ─── Drive: Compartició ────────────────────────────────────────────────────────
 
 enum DriveShareTipus {
   PUBLIC  // accessible per a qualsevol (sense login)
   USER    // compartit amb usuari específic de Clio
+  GRUP    // compartit amb un grup d'usuaris
+}
+
+enum DriveSharePermis {
+  LECTURA
+  ESCRIPTURA
 }
 
 model DriveShare {
-  id        String          @id @default(cuid())
+  id        String           @id @default(cuid())
   nodeId    String
-  node      DriveNode       @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  node      DriveNode        @relation(fields: [nodeId], references: [id], onDelete: Cascade)
   tipus     DriveShareTipus
   userId    String?
-  user      User?           @relation(fields: [userId], references: [id])
-  token     String?         @unique @default(cuid())
-  createdAt DateTime        @default(now())
-  expiresAt DateTime?  // caducitat del link públic (null = sense caducitat)
+  user      User?            @relation(fields: [userId], references: [id])
+  grupId    String?
+  grup      Grup?            @relation(fields: [grupId], references: [id])
+  permis    DriveSharePermis @default(ESCRIPTURA)
+  token     String?          @unique @default(cuid())
+  createdAt DateTime         @default(now())
+  expiresAt DateTime?
 
   @@unique([nodeId, userId])
+  @@unique([nodeId, grupId])
   @@index([nodeId])
   @@index([token])
+  @@index([grupId])
 }
 
 // ─── Premsa / Monitor de Notícies ─────────────────────────────────────────────

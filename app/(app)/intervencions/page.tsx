@@ -1,19 +1,20 @@
 "use client";
 
-import { useState, useCallback, useEffect, useMemo } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   Search, SlidersHorizontal, Sparkles, X, ChevronLeft, ChevronRight,
   Brain, Zap, FileText, Loader2, History, Trash2, ChevronDown, ChevronUp,
-  Info, Menu,
+  Info, Menu, FileCheck, Clock, CheckCircle, XCircle, Plus, TrendingUp,
+  CalendarDays, MessageSquareText, Layers,
 } from "lucide-react";
 import { IntervencionsSidebar, type IntervencionView } from "@/components/intervencions/IntervencionsSidebar";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { PreviewableLink } from "@/components/ui/PreviewableLink";
-import { useCerca, useComissions, useIntervencions, useIntervencionsByMonth } from "@/lib/hooks";
-import type { SearchResult, IntervencioWithRelations } from "@/lib/types";
+import { useCerca, useComissions, useIntervencions, useIntervencionsByMonth, usePropostesResolucio, useDeletePropostaResolucio, useActivitatStats } from "@/lib/hooks";
+import type { SearchResult, IntervencioWithRelations, PropostaResolucioListItem } from "@/lib/types";
 import Link from "next/link";
 
 // ─── Constants ──────────────────────────────────────────────────────────────
@@ -31,13 +32,20 @@ const TIPUS_LABELS: Record<string, string> = {
 
 const TIPUS_OPTIONS = Object.entries(TIPUS_LABELS).map(([value, label]) => ({ value, label }));
 
+const ESTAT_CONFIG: Record<string, { label: string; icon: React.ElementType; color: string }> = {
+  PRESENTADA: { label: "Presentada", icon: Clock,       color: "text-amber-600 bg-amber-50 border-amber-200" },
+  APROVADA:   { label: "Aprovada",   icon: CheckCircle, color: "text-green-600 bg-green-50 border-green-200" },
+  REBUTJADA:  { label: "Rebutjada",  icon: XCircle,     color: "text-red-600 bg-red-50 border-red-200" },
+  PENDENT:    { label: "Pendent",    icon: FileCheck,   color: "text-blue-600 bg-blue-50 border-blue-200" },
+};
+
 const DAYS_CA   = ["Dl", "Dt", "Dc", "Dj", "Dv", "Ds", "Dg"];
 const MONTHS_CA = ["Gener", "Febrer", "Març", "Abril", "Maig", "Juny", "Juliol", "Agost", "Setembre", "Octubre", "Novembre", "Desembre"];
 
 function formatShortDate(ts: number) {
   return new Date(ts * 1000).toLocaleDateString("ca-ES", { day: "numeric", month: "short", year: "numeric" });
 }
-function formatShortDateStr(d: string) {
+function formatShortDateStr(d: string | Date) {
   return new Date(d).toLocaleDateString("ca-ES", { day: "numeric", month: "short" });
 }
 
@@ -48,23 +56,27 @@ function ViewTotes({ onSwitchToIA }: { onSwitchToIA: () => void }) {
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [showFilters, setShowFilters]   = useState(false);
   const [filters, setFilters]           = useState<Record<string, string>>({});
+  const [docTypeFilter, setDocTypeFilter] = useState<"" | "intervencio" | "proposta_resolucio">("");
   const { data: comissions }            = useComissions();
-  const debounceRef                     = useState<ReturnType<typeof setTimeout> | null>(null);
+  const debounceRef                     = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const handleQueryChange = useCallback(
-    (value: string) => {
-      setQuery(value);
-      if (debounceRef[0]) clearTimeout(debounceRef[0]);
-      debounceRef[0] = setTimeout(() => setDebouncedQuery(value), 250);
-    },
-    [debounceRef]
-  );
+  const handleQueryChange = useCallback((value: string) => {
+    setQuery(value);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => setDebouncedQuery(value), 250);
+  }, []);
 
-  const { data: searchData, isLoading: searchLoading, isFetching: searchFetching } = useCerca(debouncedQuery, filters);
+  const searchFilters = useMemo(() => {
+    const f: Record<string, string> = { ...filters };
+    if (docTypeFilter) f.docType = docTypeFilter;
+    return f;
+  }, [filters, docTypeFilter]);
+
+  const { data: searchData, isLoading: searchLoading, isFetching: searchFetching } = useCerca(debouncedQuery, searchFilters);
   const { data: listData, isLoading: listLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = useIntervencions();
   const allIntervencions = listData?.pages?.flatMap((p) => p.items) || [];
 
-  const activeFilterCount = Object.values(filters).filter(Boolean).length;
+  const activeFilterCount = Object.values(filters).filter(Boolean).length + (docTypeFilter ? 1 : 0);
   const updateFilter = (key: string, value: string) => {
     setFilters((prev) => {
       const next = { ...prev };
@@ -76,20 +88,92 @@ function ViewTotes({ onSwitchToIA }: { onSwitchToIA: () => void }) {
 
   const isSearchMode = debouncedQuery.length > 0 || activeFilterCount > 0;
 
+  // Stats globals (totals reals de la BD, no només la primera pàgina)
+  const { data: stats } = useActivitatStats();
+  const intervencionsCount = stats?.intervencions;
+  const propostesCount = stats?.propostes;
+
   return (
-    <div className="space-y-16 max-w-2xl">
-      {/* Barra de cerca principal */}
-      <div className="space-y-8">
+    <div className="space-y-20 max-w-3xl">
+      {/* ─── Hero header ───────────────────────────────────────────────────── */}
+      <div className="space-y-12">
+        <div className="flex items-end justify-between gap-12 flex-wrap">
+          <div className="space-y-4">
+            <h1 className="text-[26px] font-bold text-text-primary tracking-tight leading-none">
+              Activitat parlamentària
+            </h1>
+            <p className="text-[13px] text-text-secondary">
+              Intervencions i propostes de resolució — totes en un sol lloc
+            </p>
+          </div>
+          <button
+            onClick={onSwitchToIA}
+            className="group relative overflow-hidden flex items-center gap-8 pl-12 pr-16 py-9 rounded-card bg-gradient-to-r from-brand to-brand-hover text-white text-[13px] font-semibold shadow-card-md hover:shadow-card-lg transition-all"
+          >
+            <span className="absolute inset-0 bg-white/0 group-hover:bg-white/10 transition-colors" />
+            <div className="relative w-[24px] h-[24px] rounded-card bg-white/15 flex items-center justify-center">
+              <Sparkles size={12} className="text-white" />
+            </div>
+            <span className="relative">Cerca amb IA</span>
+          </button>
+        </div>
+
+        {/* Stats strip */}
+        <div className="grid grid-cols-2 gap-10">
+          <button
+            onClick={() => setDocTypeFilter(docTypeFilter === "intervencio" ? "" : "intervencio")}
+            className={`group text-left p-12 rounded-card border transition-all shadow-card hover:shadow-card-hover ${
+              docTypeFilter === "intervencio"
+                ? "border-brand bg-brand-light"
+                : "border-border bg-surface hover:border-brand/30"
+            }`}
+          >
+            <div className="flex items-center gap-10">
+              <div className={`w-[34px] h-[34px] rounded-card flex items-center justify-center transition-colors ${
+                docTypeFilter === "intervencio" ? "bg-brand text-white" : "bg-brand-light text-brand group-hover:bg-brand group-hover:text-white"
+              }`}>
+                <MessageSquareText size={15} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-[10px] uppercase tracking-wider font-semibold text-text-tertiary">Intervencions</p>
+                <p className="text-[18px] font-bold text-text-primary leading-tight tabular-nums">{intervencionsCount ?? "—"}</p>
+              </div>
+            </div>
+          </button>
+          <button
+            onClick={() => setDocTypeFilter(docTypeFilter === "proposta_resolucio" ? "" : "proposta_resolucio")}
+            className={`group text-left p-12 rounded-card border transition-all shadow-card hover:shadow-card-hover ${
+              docTypeFilter === "proposta_resolucio"
+                ? "border-violet-400 bg-violet-50"
+                : "border-border bg-surface hover:border-violet-300"
+            }`}
+          >
+            <div className="flex items-center gap-10">
+              <div className={`w-[34px] h-[34px] rounded-card flex items-center justify-center transition-colors ${
+                docTypeFilter === "proposta_resolucio" ? "bg-violet-500 text-white" : "bg-violet-50 text-violet-600 group-hover:bg-violet-500 group-hover:text-white"
+              }`}>
+                <FileCheck size={15} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-[10px] uppercase tracking-wider font-semibold text-text-tertiary">Propostes Resolució</p>
+                <p className="text-[18px] font-bold text-text-primary leading-tight tabular-nums">{propostesCount ?? "—"}</p>
+              </div>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      {/* ─── Barra de cerca ─────────────────────────────────────────────────── */}
+      <div className="space-y-10">
         <div className="flex gap-8 items-stretch">
-          {/* Input */}
           <div className="relative flex-1">
             <Search size={16} className="absolute left-14 top-1/2 -translate-y-1/2 text-text-tertiary pointer-events-none" />
             <input
               type="text"
               value={query}
               onChange={(e) => handleQueryChange(e.target.value)}
-              placeholder="Cerca intervencions per polític, tema, text..."
-              className="w-full pl-40 pr-36 py-11 bg-surface border border-border rounded-card text-[14px] text-text-primary placeholder:text-text-tertiary outline-none focus:border-brand shadow-card focus:shadow-card-hover transition-all"
+              placeholder="Cerca per tema, polític, número PR..."
+              className="w-full pl-40 pr-36 py-12 bg-surface border border-border rounded-card text-[14px] text-text-primary placeholder:text-text-tertiary outline-none focus:border-brand shadow-card focus:shadow-card-hover transition-all"
             />
             {query && (
               <button
@@ -101,10 +185,9 @@ function ViewTotes({ onSwitchToIA }: { onSwitchToIA: () => void }) {
             )}
           </div>
 
-          {/* Filtres */}
           <button
             onClick={() => setShowFilters(!showFilters)}
-            className={`flex items-center gap-6 px-12 py-8 rounded-card border text-[13px] font-medium shadow-card transition-all ${
+            className={`flex items-center gap-6 px-12 py-9 rounded-card border text-[13px] font-medium shadow-card transition-all ${
               showFilters || activeFilterCount > 0
                 ? "border-brand text-brand bg-brand-light"
                 : "border-border bg-surface text-text-secondary hover:border-text-tertiary hover:text-text-primary"
@@ -118,46 +201,64 @@ function ViewTotes({ onSwitchToIA }: { onSwitchToIA: () => void }) {
               </span>
             )}
           </button>
-
-          {/* IA button */}
-          <button
-            onClick={onSwitchToIA}
-            className="flex items-center gap-6 px-12 py-8 rounded-card border border-brand/30 bg-brand-light text-brand text-[13px] font-medium shadow-card hover:bg-brand hover:text-white transition-all"
-          >
-            <Sparkles size={13} />
-            <span className="hidden sm:inline">Cerca IA</span>
-          </button>
         </div>
 
-        {/* Panell de filtres */}
+        {/* Segmented control: tipus document */}
+        <div className="inline-flex items-center bg-surface border border-border rounded-card overflow-hidden shadow-card p-[3px]">
+          {([
+            { v: "", label: "Tot", icon: Layers },
+            { v: "intervencio", label: "Intervencions", icon: MessageSquareText },
+            { v: "proposta_resolucio", label: "Propostes", icon: FileCheck },
+          ] as const).map(({ v, label, icon: Icon }) => (
+            <button
+              key={v || "tot"}
+              onClick={() => setDocTypeFilter(v as "" | "intervencio" | "proposta_resolucio")}
+              className={`flex items-center gap-5 px-12 py-6 rounded-small text-[12px] font-medium transition-all ${
+                docTypeFilter === v
+                  ? v === "proposta_resolucio"
+                    ? "bg-violet-500 text-white shadow-sm"
+                    : "bg-brand text-white shadow-sm"
+                  : "text-text-secondary hover:text-text-primary"
+              }`}
+            >
+              <Icon size={11} />
+              {label}
+            </button>
+          ))}
+        </div>
+
         {showFilters && (
           <div className="p-14 bg-surface border border-border rounded-card space-y-12 shadow-card">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-12">
-              <div>
-                <label className="text-[10px] font-bold uppercase tracking-wider text-text-tertiary block mb-4">Comissió</label>
-                <select
-                  value={filters.comissio || ""}
-                  onChange={(e) => updateFilter("comissio", e.target.value)}
-                  className="w-full px-8 py-6 bg-background border border-border rounded-small text-[13px] outline-none focus:border-brand"
-                >
-                  <option value="">Totes</option>
-                  {comissions?.map((c) => <option key={c.id} value={c.nom}>{c.nom}</option>)}
-                </select>
-              </div>
-              <div>
-                <label className="text-[10px] font-bold uppercase tracking-wider text-text-tertiary block mb-4">Tipus</label>
-                <select
-                  value={filters.tipusIntervencio || ""}
-                  onChange={(e) => updateFilter("tipusIntervencio", e.target.value)}
-                  className="w-full px-8 py-6 bg-background border border-border rounded-small text-[13px] outline-none focus:border-brand"
-                >
-                  <option value="">Tots</option>
-                  {TIPUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-              </div>
+              {docTypeFilter !== "proposta_resolucio" && (
+                <>
+                  <div>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-text-tertiary block mb-4">Comissió</label>
+                    <select
+                      value={filters.comissio || ""}
+                      onChange={(e) => updateFilter("comissio", e.target.value)}
+                      className="w-full px-8 py-6 bg-background border border-border rounded-small text-[13px] outline-none focus:border-brand"
+                    >
+                      <option value="">Totes</option>
+                      {comissions?.map((c) => <option key={c.id} value={c.nom}>{c.nom}</option>)}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-text-tertiary block mb-4">Tipus intervenció</label>
+                    <select
+                      value={filters.tipusIntervencio || ""}
+                      onChange={(e) => updateFilter("tipusIntervencio", e.target.value)}
+                      className="w-full px-8 py-6 bg-background border border-border rounded-small text-[13px] outline-none focus:border-brand"
+                    >
+                      <option value="">Tots</option>
+                      {TIPUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                    </select>
+                  </div>
+                </>
+              )}
             </div>
             {activeFilterCount > 0 && (
-              <button onClick={() => setFilters({})} className="text-[12px] text-text-secondary underline">
+              <button onClick={() => { setFilters({}); setDocTypeFilter(""); }} className="text-[12px] text-text-secondary underline">
                 Esborrar filtres
               </button>
             )}
@@ -165,93 +266,393 @@ function ViewTotes({ onSwitchToIA }: { onSwitchToIA: () => void }) {
         )}
       </div>
 
-      {/* Resultats de cerca */}
+      {/* ─── Resultats ─────────────────────────────────────────────────────── */}
       {isSearchMode ? (
-        <div className="space-y-8">
+        <div className="space-y-10">
           {debouncedQuery && (
-            <p className="text-[13px] text-text-secondary">
-              {searchLoading || searchFetching
-                ? "Cercant..."
-                : searchData ? `${searchData.total} resultat${searchData.total !== 1 ? "s" : ""} per a "${debouncedQuery}"` : ""}
-            </p>
+            <div className="flex items-center justify-between gap-12">
+              <p className="text-[13px] text-text-secondary">
+                {searchLoading || searchFetching
+                  ? <span className="flex items-center gap-6"><Loader2 size={12} className="animate-spin text-brand" />Cercant...</span>
+                  : searchData ? (
+                    <>
+                      <span className="font-semibold text-text-primary tabular-nums">{searchData.total}</span>
+                      {" "}resultat{searchData.total !== 1 ? "s" : ""} per a
+                      <span className="ml-4 px-6 py-[2px] rounded-small bg-brand-light text-brand font-medium">&ldquo;{debouncedQuery}&rdquo;</span>
+                    </>
+                  ) : ""}
+              </p>
+            </div>
           )}
           {searchLoading ? (
-            <><CardSkeleton /><CardSkeleton /><CardSkeleton /></>
+            <div className="space-y-8"><CardSkeleton /><CardSkeleton /><CardSkeleton /></div>
           ) : searchData?.hits?.length ? (
-            searchData.hits.map((hit: SearchResult) => (
-              <PreviewableLink key={hit.id} id={hit.id} href={`/intervencio/${hit.id}`}>
-                <Card hover className="mb-8">
-                  <div className="flex items-center gap-8 mb-4">
-                    <Badge label={hit.comissio} color={comissions?.find((c) => c.nom === hit.comissio)?.color} size="sm" />
-                    <span className="text-[12px] text-text-tertiary">{formatShortDate(hit.data)}</span>
-                  </div>
-                  <p className="text-[14px] font-semibold leading-snug text-text-primary">
-                    {hit._formatted?.politic || hit.politic}
-                  </p>
-                  {hit.resum && <p className="text-[13px] text-text-secondary mt-4 line-clamp-2">{hit.resum}</p>}
-                  {hit.temesPrincipals?.length > 0 && (
-                    <div className="flex gap-4 mt-8 flex-wrap">
-                      {hit.temesPrincipals.slice(0, 3).map((t: string) => <Badge key={t} label={t} size="sm" />)}
-                    </div>
-                  )}
-                </Card>
-              </PreviewableLink>
-            ))
-          ) : !searchLoading && debouncedQuery ? (
-            <div className="text-center py-40 space-y-8">
-              <Search size={28} className="mx-auto text-text-tertiary opacity-30" />
-              <p className="text-text-tertiary text-[14px]">Cap resultat per a <span className="font-medium">&ldquo;{debouncedQuery}&rdquo;</span></p>
+            <div className="space-y-8">
+              {searchData.hits.map((hit: SearchResult) => (
+                <SearchHitCard key={hit.id} hit={hit} comissions={comissions} />
+              ))}
             </div>
+          ) : !searchLoading && debouncedQuery ? (
+            <EmptyState
+              icon={Search}
+              title="Cap resultat"
+              description={<>per a <span className="font-medium text-text-primary">&ldquo;{debouncedQuery}&rdquo;</span>. Prova amb un altre terme o revisa els filtres.</>}
+            />
           ) : null}
         </div>
+      ) : docTypeFilter === "proposta_resolucio" ? (
+        <PropostesQuickList />
       ) : (
-        /* Llista per defecte */
-        <div className="space-y-8">
-          <div className="flex items-center gap-8">
-            <span className="w-[3px] h-[14px] rounded-full bg-brand" />
-            <p className="text-[10px] font-bold tracking-[1.5px] uppercase text-text-tertiary">TOTES LES INTERVENCIONS</p>
-          </div>
+        /* Llista per defecte (intervencions) */
+        <div className="space-y-10">
+          <SectionHeader
+            label="Intervencions recents"
+            icon={MessageSquareText}
+            color="brand"
+            count={allIntervencions.length}
+          />
           {listLoading ? (
-            <><CardSkeleton /><CardSkeleton /><CardSkeleton /></>
+            <div className="space-y-8"><CardSkeleton /><CardSkeleton /><CardSkeleton /></div>
           ) : allIntervencions.length > 0 ? (
             <>
-              {allIntervencions.map((item) => (
-                <PreviewableLink key={item.id} id={item.id} href={`/intervencio/${item.id}`}>
-                  <Card hover className="mb-8">
-                    <div className="flex items-center gap-6 mb-6 flex-wrap">
-                      {item.comissio && <Badge label={item.comissio.nom} color={item.comissio.color} size="sm" />}
-                      {item.tipusIntervencio && (
-                        <span className="text-[10px] font-semibold px-8 py-[3px] rounded-pill border border-border text-text-tertiary bg-background">
-                          {TIPUS_LABELS[item.tipusIntervencio] || ""}
+              <div className="space-y-8">
+                {allIntervencions.map((item) => (
+                  <PreviewableLink key={item.id} id={item.id} href={`/intervencio/${item.id}`}>
+                    <Card hover className="mb-8 group">
+                      <div className="flex items-center gap-6 mb-6 flex-wrap">
+                        {item.comissio && <Badge label={item.comissio.nom} color={item.comissio.color} size="sm" />}
+                        {item.tipusIntervencio && (
+                          <span className="text-[10px] font-semibold px-8 py-[3px] rounded-pill border border-border text-text-tertiary bg-background">
+                            {TIPUS_LABELS[item.tipusIntervencio] || ""}
+                          </span>
+                        )}
+                        <span className="text-[12px] text-text-tertiary ml-auto flex items-center gap-4">
+                          <CalendarDays size={10} />
+                          {formatShortDateStr(String(item.data))}
                         </span>
-                      )}
-                      <span className="text-[12px] text-text-tertiary ml-auto">{formatShortDateStr(String(item.data))}</span>
-                    </div>
-                    <p className="text-[14px] font-semibold leading-snug text-text-primary">{item.politic}</p>
-                    {item.resum && <p className="text-[13px] text-text-secondary mt-6 leading-relaxed line-clamp-2">{item.resum}</p>}
-                    {item.temesPrincipals?.length > 0 && (
-                      <div className="flex gap-4 mt-8 flex-wrap">
-                        {item.temesPrincipals.slice(0, 3).map((t: string) => <Badge key={t} label={t} size="sm" />)}
                       </div>
-                    )}
-                  </Card>
-                </PreviewableLink>
-              ))}
+                      <p className="text-[14px] font-semibold leading-snug text-text-primary group-hover:text-brand transition-colors">{item.politic}</p>
+                      {item.resum && <p className="text-[13px] text-text-secondary mt-6 leading-relaxed line-clamp-2">{item.resum}</p>}
+                      {item.temesPrincipals?.length > 0 && (
+                        <div className="flex gap-4 mt-8 flex-wrap">
+                          {item.temesPrincipals.slice(0, 3).map((t: string) => <Badge key={t} label={t} size="sm" />)}
+                        </div>
+                      )}
+                    </Card>
+                  </PreviewableLink>
+                ))}
+              </div>
               {hasNextPage && (
                 <button
                   onClick={() => fetchNextPage()}
                   disabled={isFetchingNextPage}
-                  className="w-full py-10 text-[13px] text-text-secondary hover:text-text-primary border border-border rounded-card bg-surface hover:bg-background transition-colors disabled:opacity-50"
+                  className="w-full py-12 text-[13px] font-medium text-text-secondary hover:text-brand border border-border hover:border-brand rounded-card bg-surface hover:bg-brand-light transition-all disabled:opacity-50 flex items-center justify-center gap-6"
                 >
-                  {isFetchingNextPage ? "Carregant..." : "Carregar més"}
+                  {isFetchingNextPage ? <><Loader2 size={12} className="animate-spin" />Carregant...</> : <>Carregar més <ChevronDown size={12} /></>}
                 </button>
               )}
             </>
           ) : (
-            <p className="text-[14px] text-text-tertiary py-16">Cap intervenció encara</p>
+            <EmptyState
+              icon={MessageSquareText}
+              title="Cap intervenció encara"
+              description="Quan s'importin o sincronitzin intervencions del Parlament apareixeran aquí."
+            />
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+// ─── Helper: Quick PR list for ViewTotes when filter active ───────────────────
+
+function PropostesQuickList() {
+  const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = usePropostesResolucio();
+  const items = data?.pages?.flatMap((p) => p.items) || [];
+
+  return (
+    <div className="space-y-10">
+      <SectionHeader
+        label="Propostes de resolució"
+        icon={FileCheck}
+        color="violet"
+        count={items.length}
+      />
+      {isLoading ? (
+        <div className="space-y-8"><CardSkeleton /><CardSkeleton /><CardSkeleton /></div>
+      ) : items.length > 0 ? (
+        <>
+          <div className="space-y-8">
+            {items.map((pr) => <PropostaCard key={pr.id} pr={pr} />)}
+          </div>
+          {hasNextPage && (
+            <button
+              onClick={() => fetchNextPage()}
+              disabled={isFetchingNextPage}
+              className="w-full py-12 text-[13px] font-medium text-text-secondary hover:text-violet-600 border border-border hover:border-violet-300 rounded-card bg-surface hover:bg-violet-50 transition-all disabled:opacity-50 flex items-center justify-center gap-6"
+            >
+              {isFetchingNextPage ? <><Loader2 size={12} className="animate-spin" />Carregant...</> : <>Carregar més <ChevronDown size={12} /></>}
+            </button>
+          )}
+        </>
+      ) : (
+        <EmptyState
+          icon={FileCheck}
+          title="Cap proposta de resolució"
+          description="Importa propostes des del panell d'administració → Sistema → Importació Propostes de Resolució."
+          tone="violet"
+        />
+      )}
+    </div>
+  );
+}
+
+// ─── Helper components ────────────────────────────────────────────────────────
+
+function SectionHeader({ label, icon: Icon, color, count }: { label: string; icon: React.ElementType; color: "brand" | "violet"; count?: number }) {
+  return (
+    <div className="flex items-center gap-10">
+      <div className={`w-[26px] h-[26px] rounded-card flex items-center justify-center ${
+        color === "violet" ? "bg-violet-50 text-violet-600" : "bg-brand-light text-brand"
+      }`}>
+        <Icon size={12} />
+      </div>
+      <h2 className="text-[12px] font-bold tracking-[1px] uppercase text-text-secondary">{label}</h2>
+      {count !== undefined && count > 0 && (
+        <span className="text-[10px] font-semibold tabular-nums text-text-tertiary bg-background border border-border px-7 py-[2px] rounded-pill">
+          {count}
+        </span>
+      )}
+      <div className="flex-1 h-[1px] bg-border" />
+    </div>
+  );
+}
+
+function EmptyState({ icon: Icon, title, description, tone = "neutral" }: {
+  icon: React.ElementType;
+  title: string;
+  description: React.ReactNode;
+  tone?: "neutral" | "violet";
+}) {
+  const colorCls = tone === "violet" ? "bg-violet-50 border-violet-100 text-violet-400" : "bg-background border-border text-text-tertiary";
+  return (
+    <div className="text-center py-48 space-y-14">
+      <div className={`w-[56px] h-[56px] rounded-card border flex items-center justify-center mx-auto ${colorCls}`}>
+        <Icon size={22} />
+      </div>
+      <div className="space-y-4 max-w-md mx-auto">
+        <p className="text-[15px] font-semibold text-text-secondary">{title}</p>
+        <p className="text-[12px] text-text-tertiary leading-relaxed">{description}</p>
+      </div>
+    </div>
+  );
+}
+
+// ─── SearchHitCard (unificada: Intervencions + PRs) ────────────────────────────
+
+function SearchHitCard({ hit, comissions }: { hit: SearchResult; comissions?: { id: string; nom: string; color?: string }[] }) {
+  const isPR = hit.docType === "proposta_resolucio";
+
+  if (isPR) {
+    const estatCfg = hit.estat ? ESTAT_CONFIG[hit.estat] : null;
+    const EstatIcon = estatCfg?.icon;
+    return (
+      <Link href={`/propostes-resolucio/${hit.id}`}>
+        <Card hover className="mb-8 border-l-[3px] border-l-violet-400">
+          <div className="flex items-center gap-6 mb-4 flex-wrap">
+            <span className="flex items-center gap-4 text-[10px] font-bold px-8 py-[3px] rounded-pill bg-violet-50 border border-violet-200 text-violet-700">
+              <FileCheck size={10} />
+              Proposta de Resolució
+            </span>
+            {estatCfg && EstatIcon && (
+              <span className={`flex items-center gap-4 text-[10px] font-semibold px-8 py-[3px] rounded-pill border ${estatCfg.color}`}>
+                <EstatIcon size={10} />
+                {estatCfg.label}
+              </span>
+            )}
+            {hit.numero && <span className="text-[11px] text-text-tertiary font-mono">{hit.numero}</span>}
+            <span className="text-[12px] text-text-tertiary ml-auto">{formatShortDate(hit.data)}</span>
+          </div>
+          <p className="text-[14px] font-semibold leading-snug text-text-primary">
+            {hit._formatted?.titol || hit.titol}
+          </p>
+          {hit.resum && <p className="text-[13px] text-text-secondary mt-4 line-clamp-2">{hit.resum}</p>}
+          {hit.temesPrincipals?.length > 0 && (
+            <div className="flex gap-4 mt-8 flex-wrap">
+              {hit.temesPrincipals.slice(0, 3).map((t: string) => <Badge key={t} label={t} size="sm" />)}
+            </div>
+          )}
+        </Card>
+      </Link>
+    );
+  }
+
+  return (
+    <PreviewableLink id={hit.id} href={`/intervencio/${hit.id}`}>
+      <Card hover className="mb-8">
+        <div className="flex items-center gap-8 mb-4">
+          {hit.comissio && <Badge label={hit.comissio} color={comissions?.find((c) => c.nom === hit.comissio)?.color} size="sm" />}
+          <span className="text-[12px] text-text-tertiary">{formatShortDate(hit.data)}</span>
+        </div>
+        <p className="text-[14px] font-semibold leading-snug text-text-primary">
+          {hit._formatted?.politic || hit.politic}
+        </p>
+        {hit.resum && <p className="text-[13px] text-text-secondary mt-4 line-clamp-2">{hit.resum}</p>}
+        {hit.temesPrincipals?.length > 0 && (
+          <div className="flex gap-4 mt-8 flex-wrap">
+            {hit.temesPrincipals.slice(0, 3).map((t: string) => <Badge key={t} label={t} size="sm" />)}
+          </div>
+        )}
+      </Card>
+    </PreviewableLink>
+  );
+}
+
+// ─── Vista PROPOSTES DE RESOLUCIÓ ──────────────────────────────────────────────
+
+const ESTAT_OPTIONS = [
+  { value: "", label: "Totes" },
+  { value: "PRESENTADA", label: "Presentades" },
+  { value: "APROVADA", label: "Aprovades" },
+  { value: "REBUTJADA", label: "Rebutjades" },
+  { value: "PENDENT", label: "Pendents" },
+];
+
+function PropostaCard({ pr }: { pr: PropostaResolucioListItem }) {
+  const estatCfg = ESTAT_CONFIG[pr.estat] || ESTAT_CONFIG.PRESENTADA;
+  const EstatIcon = estatCfg.icon;
+  return (
+    <Link href={`/propostes-resolucio/${pr.id}`}>
+      <Card hover className="mb-8 border-l-[3px] border-l-violet-400">
+        <div className="flex items-center gap-6 mb-6 flex-wrap">
+          <span className={`flex items-center gap-4 text-[10px] font-semibold px-8 py-[3px] rounded-pill border ${estatCfg.color}`}>
+            <EstatIcon size={10} />
+            {estatCfg.label}
+          </span>
+          {pr.numero && (
+            <span className="text-[11px] text-text-tertiary font-mono bg-background px-6 py-[2px] rounded border border-border">
+              {pr.numero}
+            </span>
+          )}
+          {pr.legislatura && (
+            <span className="text-[10px] text-text-tertiary">Leg. {pr.legislatura}</span>
+          )}
+          <span className="text-[12px] text-text-tertiary ml-auto">{formatShortDateStr(pr.data)}</span>
+        </div>
+        <p className="text-[14px] font-semibold leading-snug text-text-primary">{pr.titol}</p>
+        {pr.resum && <p className="text-[13px] text-text-secondary mt-6 leading-relaxed line-clamp-2">{pr.resum}</p>}
+        {pr.temesPrincipals?.length > 0 && (
+          <div className="flex gap-4 mt-8 flex-wrap">
+            {pr.temesPrincipals.slice(0, 3).map((t: string) => <Badge key={t} label={t} size="sm" />)}
+          </div>
+        )}
+        {!pr.embeddingAt && (
+          <p className="text-[10px] text-amber-500 mt-6 flex items-center gap-4">
+            <span className="w-[5px] h-[5px] rounded-full bg-amber-400 inline-block" />
+            Sense embedding — no apareixerà a Cerca IA
+          </p>
+        )}
+      </Card>
+    </Link>
+  );
+}
+
+function ViewPropostes() {
+  const [estat, setEstat] = useState("");
+  const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = usePropostesResolucio(estat || undefined);
+  const allPropostes = data?.pages?.flatMap((p) => p.items) || [];
+
+  // Compute counts by estat (only from currently loaded page)
+  const estatCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    allPropostes.forEach((p) => { map[p.estat] = (map[p.estat] || 0) + 1; });
+    return map;
+  }, [allPropostes]);
+
+  return (
+    <div className="space-y-20 max-w-3xl">
+      {/* ─── Hero header ───────────────────────────────────────────────────── */}
+      <div className="relative overflow-hidden rounded-card bg-gradient-to-br from-violet-500 via-violet-600 to-purple-700 px-24 py-20 shadow-card-md">
+        <div className="absolute -top-12 -right-12 w-[140px] h-[140px] rounded-full bg-white/5 pointer-events-none" />
+        <div className="absolute -bottom-8 -left-8 w-[80px] h-[80px] rounded-full bg-white/5 pointer-events-none" />
+        <div className="relative flex items-center gap-14">
+          <div className="w-[44px] h-[44px] rounded-card bg-white/15 backdrop-blur-sm flex items-center justify-center flex-shrink-0">
+            <FileCheck size={20} className="text-white" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <h1 className="text-[20px] font-bold text-white leading-tight">Propostes de Resolució</h1>
+            <p className="text-[12px] text-white/70 mt-3">Documents presentats pel nostre grup al Parlament</p>
+          </div>
+          <div className="hidden sm:flex flex-col items-end">
+            <span className="text-[26px] font-bold text-white leading-none tabular-nums">{allPropostes.length}</span>
+            <span className="text-[10px] text-white/60 uppercase tracking-wider mt-2">{allPropostes.length === 1 ? "Proposta" : "Propostes"}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* ─── Filtre d'estat (segmented control) ─────────────────────────────── */}
+      <div className="flex gap-6 flex-wrap">
+        {ESTAT_OPTIONS.map((opt) => {
+          const isActive = estat === opt.value;
+          const count = opt.value ? estatCounts[opt.value] : allPropostes.length;
+          return (
+            <button
+              key={opt.value}
+              onClick={() => setEstat(opt.value)}
+              className={`flex items-center gap-6 px-12 py-7 rounded-card text-[12px] font-medium border transition-all shadow-card ${
+                isActive
+                  ? "bg-violet-600 text-white border-violet-600 shadow-card-hover"
+                  : "bg-surface border-border text-text-secondary hover:border-violet-300 hover:text-violet-700"
+              }`}
+            >
+              {opt.label}
+              {count !== undefined && (
+                <span className={`text-[10px] font-bold tabular-nums px-6 py-[1px] rounded-pill ${
+                  isActive ? "bg-white/20" : "bg-background text-text-tertiary"
+                }`}>
+                  {count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ─── Llista ─────────────────────────────────────────────────────────── */}
+      <div className="space-y-10">
+        {isLoading ? (
+          <div className="space-y-8"><CardSkeleton /><CardSkeleton /><CardSkeleton /></div>
+        ) : allPropostes.length > 0 ? (
+          <>
+            <SectionHeader
+              label={estat ? `${ESTAT_OPTIONS.find((o) => o.value === estat)?.label}` : "Totes les propostes"}
+              icon={FileCheck}
+              color="violet"
+              count={allPropostes.length}
+            />
+            <div className="space-y-8">
+              {allPropostes.map((pr) => <PropostaCard key={pr.id} pr={pr} />)}
+            </div>
+            {hasNextPage && (
+              <button
+                onClick={() => fetchNextPage()}
+                disabled={isFetchingNextPage}
+                className="w-full py-12 text-[13px] font-medium text-text-secondary hover:text-violet-600 border border-border hover:border-violet-300 rounded-card bg-surface hover:bg-violet-50 transition-all disabled:opacity-50 flex items-center justify-center gap-6"
+              >
+                {isFetchingNextPage ? <><Loader2 size={12} className="animate-spin" />Carregant...</> : <>Carregar més <ChevronDown size={12} /></>}
+              </button>
+            )}
+          </>
+        ) : (
+          <EmptyState
+            icon={FileCheck}
+            title="Cap proposta de resolució"
+            description="Importa propostes des del panell d'administració → Sistema → Importació Propostes de Resolució."
+            tone="violet"
+          />
+        )}
+      </div>
     </div>
   );
 }
@@ -290,18 +691,22 @@ function ViewCalendari() {
 
   return (
     <div className="space-y-20 max-w-xl">
-      {/* Month nav */}
-      <div className="flex items-center justify-between">
-        <button onClick={prevMonth} className="w-[36px] h-[36px] flex items-center justify-center rounded-card border border-border bg-surface shadow-card text-text-secondary hover:text-text-primary hover:border-text-tertiary transition-all">
-          <ChevronLeft size={16} />
+      {/* Hero header */}
+      <div className="space-y-4">
+        <h1 className="text-[24px] font-bold text-text-primary tracking-tight leading-none">Calendari d&apos;activitat</h1>
+        <p className="text-[12px] text-text-secondary">Intervencions del mes — clica un dia per veure&apos;n el detall</p>
+      </div>
+
+      <div className="flex items-center justify-between bg-surface border border-border rounded-card px-10 py-8 shadow-card">
+        <button onClick={prevMonth} className="w-[32px] h-[32px] flex items-center justify-center rounded-small text-text-secondary hover:text-text-primary hover:bg-background transition-all">
+          <ChevronLeft size={15} />
         </button>
-        <h2 className="text-[16px] font-bold text-text-primary tracking-tight">{MONTHS_CA[month - 1]} {year}</h2>
-        <button onClick={nextMonth} className="w-[36px] h-[36px] flex items-center justify-center rounded-card border border-border bg-surface shadow-card text-text-secondary hover:text-text-primary hover:border-text-tertiary transition-all">
-          <ChevronRight size={16} />
+        <h2 className="text-[14px] font-bold text-text-primary tracking-tight">{MONTHS_CA[month - 1]} {year}</h2>
+        <button onClick={nextMonth} className="w-[32px] h-[32px] flex items-center justify-center rounded-small text-text-secondary hover:text-text-primary hover:bg-background transition-all">
+          <ChevronRight size={15} />
         </button>
       </div>
 
-      {/* Grid */}
       <div className="bg-surface border border-border rounded-card p-16 shadow-card">
         <div className="grid grid-cols-7 mb-12">
           {DAYS_CA.map((d) => <div key={d} className="text-center text-[11px] font-bold text-text-tertiary tracking-widest uppercase">{d}</div>)}
@@ -333,7 +738,6 @@ function ViewCalendari() {
         </div>
       </div>
 
-      {/* Selected day */}
       {selectedDay !== null && (
         <div className="space-y-12">
           <p className="text-[10px] font-bold uppercase tracking-widest text-text-tertiary">{selectedDay} {MONTHS_CA[month - 1]}</p>
@@ -368,20 +772,24 @@ function ViewCerca() {
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [showFilters, setShowFilters]   = useState(false);
   const [filters, setFilters]           = useState<Record<string, string>>({});
+  const [docTypeFilter, setDocTypeFilter] = useState<"" | "intervencio" | "proposta_resolucio">("");
   const { data: comissions }            = useComissions();
-  const debounceRef                     = useState<ReturnType<typeof setTimeout> | null>(null);
+  const debounceRef                     = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const handleQueryChange = useCallback(
-    (value: string) => {
-      setQuery(value);
-      if (debounceRef[0]) clearTimeout(debounceRef[0]);
-      debounceRef[0] = setTimeout(() => setDebouncedQuery(value), 200);
-    },
-    [debounceRef]
-  );
+  const handleQueryChange = useCallback((value: string) => {
+    setQuery(value);
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => setDebouncedQuery(value), 200);
+  }, []);
 
-  const { data, isLoading, isFetching } = useCerca(debouncedQuery, filters);
-  const activeFilterCount = Object.values(filters).filter(Boolean).length;
+  const searchFilters = useMemo(() => {
+    const f: Record<string, string> = { ...filters };
+    if (docTypeFilter) f.docType = docTypeFilter;
+    return f;
+  }, [filters, docTypeFilter]);
+
+  const { data, isLoading, isFetching } = useCerca(debouncedQuery, searchFilters);
+  const activeFilterCount = Object.values(filters).filter(Boolean).length + (docTypeFilter ? 1 : 0);
   const updateFilter = (key: string, value: string) => {
     setFilters((prev) => { const next = { ...prev }; if (value) next[key] = value; else delete next[key]; return next; });
   };
@@ -391,7 +799,7 @@ function ViewCerca() {
       <div className="relative">
         <Search size={16} className="absolute left-14 top-1/2 -translate-y-1/2 text-text-tertiary pointer-events-none" />
         <input type="text" value={query} onChange={(e) => handleQueryChange(e.target.value)}
-          placeholder="Cercar per polític, temes, text..."
+          placeholder="Cerca per tema, polític, text..."
           className="w-full pl-40 pr-40 py-10 bg-surface border border-border rounded-card text-[14px] text-text-primary placeholder:text-text-tertiary outline-none focus:border-brand shadow-card focus:shadow-card-hover transition-all"
           autoFocus />
         {query && (
@@ -402,32 +810,55 @@ function ViewCerca() {
         )}
       </div>
 
+      {/* Filtre ràpid per tipus */}
+      <div className="flex gap-6 flex-wrap">
+        {(["", "intervencio", "proposta_resolucio"] as const).map((dt) => (
+          <button
+            key={dt || "tot"}
+            onClick={() => setDocTypeFilter(dt)}
+            className={`flex items-center gap-5 px-10 py-[5px] rounded-pill text-[12px] font-medium border transition-all ${
+              docTypeFilter === dt
+                ? "bg-brand text-white border-brand"
+                : "bg-surface border-border text-text-secondary hover:border-text-tertiary"
+            }`}
+          >
+            {dt === "" && "Tots els documents"}
+            {dt === "intervencio" && "Intervencions"}
+            {dt === "proposta_resolucio" && "Propostes de Resolució"}
+          </button>
+        ))}
+      </div>
+
       <button onClick={() => setShowFilters(!showFilters)}
         className={`flex items-center gap-8 text-[13px] px-12 py-6 rounded-pill border shadow-card transition-all ${
           showFilters || activeFilterCount > 0 ? "border-brand text-brand bg-brand-light" : "border-border bg-surface text-text-secondary hover:border-text-tertiary"
         }`}>
         <SlidersHorizontal size={13} />
-        Filtres
+        Filtres addicionals
         {activeFilterCount > 0 && <span className="bg-brand text-white text-[10px] font-bold w-[16px] h-[16px] rounded-full flex items-center justify-center ml-1">{activeFilterCount}</span>}
       </button>
 
       {showFilters && (
         <div className="space-y-12 p-14 bg-surface border border-border rounded-card">
-          <div>
-            <label className="text-[10px] font-bold uppercase tracking-wider text-text-tertiary block mb-4">Comissió</label>
-            <select value={filters.comissio || ""} onChange={(e) => updateFilter("comissio", e.target.value)} className="w-full px-8 py-4 bg-background border border-border rounded-small text-[13px] outline-none">
-              <option value="">Totes</option>
-              {comissions?.map((c) => <option key={c.id} value={c.nom}>{c.nom}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="text-[10px] font-bold uppercase tracking-wider text-text-tertiary block mb-4">Tipus</label>
-            <select value={filters.tipusIntervencio || ""} onChange={(e) => updateFilter("tipusIntervencio", e.target.value)} className="w-full px-8 py-4 bg-background border border-border rounded-small text-[13px] outline-none">
-              <option value="">Tots</option>
-              {TIPUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
-          </div>
-          {activeFilterCount > 0 && <button onClick={() => setFilters({})} className="text-[12px] text-text-secondary underline">Esborrar filtres</button>}
+          {docTypeFilter !== "proposta_resolucio" && (
+            <>
+              <div>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-text-tertiary block mb-4">Comissió</label>
+                <select value={filters.comissio || ""} onChange={(e) => updateFilter("comissio", e.target.value)} className="w-full px-8 py-4 bg-background border border-border rounded-small text-[13px] outline-none">
+                  <option value="">Totes</option>
+                  {comissions?.map((c) => <option key={c.id} value={c.nom}>{c.nom}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-text-tertiary block mb-4">Tipus intervenció</label>
+                <select value={filters.tipusIntervencio || ""} onChange={(e) => updateFilter("tipusIntervencio", e.target.value)} className="w-full px-8 py-4 bg-background border border-border rounded-small text-[13px] outline-none">
+                  <option value="">Tots</option>
+                  {TIPUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
+            </>
+          )}
+          {activeFilterCount > 0 && <button onClick={() => { setFilters({}); setDocTypeFilter(""); }} className="text-[12px] text-text-secondary underline">Esborrar filtres</button>}
         </div>
       )}
 
@@ -442,21 +873,7 @@ function ViewCerca() {
           <><CardSkeleton /><CardSkeleton /><CardSkeleton /></>
         ) : data?.hits?.length ? (
           data.hits.map((hit: SearchResult) => (
-            <PreviewableLink key={hit.id} id={hit.id} href={`/intervencio/${hit.id}`}>
-              <Card hover className="mb-8">
-                <div className="flex items-center gap-8 mb-4">
-                  <Badge label={hit.comissio} color={comissions?.find((c) => c.nom === hit.comissio)?.color} size="sm" />
-                  <span className="text-[12px] text-text-tertiary">{formatShortDate(hit.data)}</span>
-                </div>
-                <p className="text-[14px] font-semibold leading-snug text-text-primary">{hit._formatted?.politic || hit.politic}</p>
-                {hit.resum && <p className="text-[13px] text-text-secondary mt-4 line-clamp-2">{hit.resum}</p>}
-                {hit.temesPrincipals?.length > 0 && (
-                  <div className="flex gap-4 mt-8 flex-wrap">
-                    {hit.temesPrincipals.slice(0, 3).map((t: string) => <Badge key={t} label={t} size="sm" />)}
-                  </div>
-                )}
-              </Card>
-            </PreviewableLink>
+            <SearchHitCard key={hit.id} hit={hit} comissions={comissions} />
           ))
         ) : debouncedQuery && !isLoading ? (
           <div className="text-center py-40 space-y-8">
@@ -466,7 +883,7 @@ function ViewCerca() {
         ) : (
           <div className="text-center py-40 space-y-8">
             <Search size={28} className="mx-auto text-text-tertiary opacity-30" />
-            <p className="text-text-tertiary text-[14px]">Escriu per cercar intervencions</p>
+            <p className="text-text-tertiary text-[14px]">Escriu per cercar intervencions i propostes</p>
           </div>
         )}
       </div>
@@ -476,7 +893,18 @@ function ViewCerca() {
 
 // ─── Vista CERCA IA ───────────────────────────────────────────────────────────
 
-interface HitItem { id: string; politic: string; data: number; resum: string | null; tipusIntervencio: string | null; comissio: string | null; score?: number | null; }
+interface HitItem {
+  id: string;
+  docType?: string;
+  politic: string | null;
+  titol?: string | null;
+  data: number;
+  resum: string | null;
+  tipusIntervencio: string | null;
+  comissio: string | null;
+  estat?: string | null;
+  score?: number | null;
+}
 interface IASearchResult { hits: HitItem[]; answer: string; mode: "hybrid" | "semantic" | "keyword" | "none"; }
 interface HistorialItem { id: string; query: string; answer: string; hits: HitItem[]; createdAt: string; }
 type Step = "understanding" | "embedding" | "searching" | "interpreting" | null;
@@ -492,53 +920,118 @@ const MODE_CONFIG: Record<string, { label: string; color: string; icon: React.Re
 const STEP_LABELS: Record<NonNullable<Step>, string> = {
   understanding: "Entenent la consulta",
   embedding:     "Generant embedding semàntic",
-  searching:     "Cercant intervencions",
+  searching:     "Cercant documents",
   interpreting:  "Interpretant resultats",
 };
 
+/** Renderitza una línia amb markdown bàsic: **bold**, *italic*, `code` */
+function renderInlineMarkdown(text: string, keyPrefix: string): React.ReactNode[] {
+  // Split per **bold**, *italic*, `code` mantenint els delimitadors
+  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`\n]+`)/g);
+  return parts.map((p, i) => {
+    const key = `${keyPrefix}-${i}`;
+    if (/^\*\*[^*]+\*\*$/.test(p)) return <strong key={key} className="font-semibold text-text-primary">{p.slice(2, -2)}</strong>;
+    if (/^\*[^*\n]+\*$/.test(p)) return <em key={key}>{p.slice(1, -1)}</em>;
+    if (/^`[^`\n]+`$/.test(p)) return <code key={key} className="px-4 py-[1px] bg-background border border-border rounded text-[12px] font-mono">{p.slice(1, -1)}</code>;
+    return <span key={key}>{p}</span>;
+  });
+}
+
 function AnswerText({ text, hits }: { text: string; hits: HitItem[] }) {
   const byId = new Map(hits.map((h) => [h.id, h]));
+
+  // Primer separem per blocs de [REF:ID], i dins cada bloc de text plano processem línies + markdown
+  const segments = text.split(/(\[REF:[^\]]+\])/g);
+
   return (
-    <div className="text-[14px] text-text-primary leading-relaxed">
-      {text.split(/(\[REF:[^\]]+\])/g).map((part, i) => {
+    <div className="text-[14px] text-text-primary leading-relaxed space-y-2">
+      {segments.map((part, i) => {
         const m = part.match(/^\[REF:([^\]]+)\]$/);
         if (m) {
           const hit = byId.get(m[1]);
+          const isPR = hit?.docType === "proposta_resolucio";
           return (
-            <Link key={i} href={`/intervencio/${m[1]}`}
-              className="inline-flex items-center gap-4 px-6 py-1 mx-1 rounded-small bg-brand-light text-brand text-[12px] font-medium hover:bg-brand hover:text-white transition-colors"
-              title={hit ? `${hit.politic}${hit.resum ? " — " + hit.resum : ""}` : m[1]}>
-              <Sparkles size={10} />
-              {hit ? hit.politic.split(" ").slice(-1)[0] : "→"}
+            <Link key={i} href={isPR ? `/propostes-resolucio/${m[1]}` : `/intervencio/${m[1]}`}
+              className={`inline-flex items-center gap-4 px-6 py-1 mx-1 rounded-small text-[12px] font-medium transition-colors ${
+                isPR
+                  ? "bg-violet-50 text-violet-700 border border-violet-200 hover:bg-violet-600 hover:text-white hover:border-violet-600"
+                  : "bg-brand-light text-brand hover:bg-brand hover:text-white"
+              }`}
+              title={hit ? (hit.titol || hit.politic || hit.id) : m[1]}>
+              {isPR ? <FileCheck size={10} /> : <Sparkles size={10} />}
+              {hit ? (isPR ? ((hit.titol?.slice(0, 30) || "PR") + (hit.titol && hit.titol.length > 30 ? "…" : "")) : hit.politic?.split(" ").slice(-1)[0] || "→") : "→"}
             </Link>
           );
         }
-        return <span key={i}>{part.split("\n").map((line, j, arr) => <span key={j}>{line}{j < arr.length - 1 && <br />}</span>)}</span>;
+        // Text pla amb markdown — separem per línies i detectem bullets
+        const lines = part.split("\n");
+        return (
+          <span key={i}>
+            {lines.map((line, j) => {
+              const trimmed = line.trimStart();
+              const isBullet = /^[•·\-*]\s+/.test(trimmed);
+              const lineContent = isBullet ? trimmed.replace(/^[•·\-*]\s+/, "") : line;
+              return (
+                <span key={`${i}-${j}`} className={isBullet ? "flex gap-8 my-2" : ""}>
+                  {isBullet && <span className="text-brand flex-shrink-0 mt-[2px]">•</span>}
+                  <span className={isBullet ? "flex-1" : ""}>
+                    {renderInlineMarkdown(lineContent, `${i}-${j}`)}
+                  </span>
+                  {!isBullet && j < lines.length - 1 && <br />}
+                </span>
+              );
+            })}
+          </span>
+        );
       })}
     </div>
   );
 }
 
 function IAHitCard({ hit, index }: { hit: HitItem; index: number }) {
-  return (
-    <PreviewableLink id={hit.id} href={`/intervencio/${hit.id}`}>
-      <div className="group flex gap-12 bg-surface border border-border rounded-card p-14 hover:border-brand hover:shadow-card-hover transition-all duration-150">
-        <div className="flex-shrink-0 w-[26px] h-[26px] rounded-full bg-background border border-border flex items-center justify-center text-[11px] font-bold text-text-tertiary group-hover:bg-brand group-hover:border-brand group-hover:text-white transition-all mt-[2px]">
+  const isPR = hit.docType === "proposta_resolucio";
+  const estatCfg = isPR && hit.estat ? ESTAT_CONFIG[hit.estat] : null;
+  const inner = (
+    <div className={`group flex gap-12 bg-surface border rounded-card p-14 hover:shadow-card-hover transition-all duration-150 ${
+        isPR ? "border-l-[3px] border-l-violet-400 border-border hover:border-violet-300" : "border-border hover:border-brand"
+      }`}>
+        <div className={`flex-shrink-0 w-[26px] h-[26px] rounded-full border flex items-center justify-center text-[11px] font-bold transition-all mt-[2px] ${
+          isPR
+            ? "bg-violet-50 border-violet-200 text-violet-600 group-hover:bg-violet-600 group-hover:border-violet-600 group-hover:text-white"
+            : "bg-background border-border text-text-tertiary group-hover:bg-brand group-hover:border-brand group-hover:text-white"
+        }`}>
           {index + 1}
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-6 mb-6 flex-wrap">
-            {hit.tipusIntervencio && <span className="px-7 py-[3px] rounded-pill text-[10px] font-semibold border border-brand/30 text-brand bg-brand-light">{TIPUS_LABELS[hit.tipusIntervencio] || hit.tipusIntervencio}</span>}
-            {hit.comissio && <span className="px-7 py-[3px] rounded-pill text-[10px] font-semibold border border-border text-text-tertiary bg-background">{hit.comissio}</span>}
+            {isPR ? (
+              <>
+                <span className="px-7 py-[3px] rounded-pill text-[10px] font-semibold border border-violet-200 text-violet-700 bg-violet-50 flex items-center gap-4">
+                  <FileCheck size={9} />Proposta de Resolució
+                </span>
+                {estatCfg && <span className={`px-7 py-[3px] rounded-pill text-[10px] font-semibold border ${estatCfg.color}`}>{estatCfg.label}</span>}
+              </>
+            ) : (
+              <>
+                {hit.tipusIntervencio && <span className="px-7 py-[3px] rounded-pill text-[10px] font-semibold border border-brand/30 text-brand bg-brand-light">{TIPUS_LABELS[hit.tipusIntervencio] || hit.tipusIntervencio}</span>}
+                {hit.comissio && <span className="px-7 py-[3px] rounded-pill text-[10px] font-semibold border border-border text-text-tertiary bg-background">{hit.comissio}</span>}
+              </>
+            )}
             {hit.score != null && hit.score > 0 && <span className="ml-auto flex items-center gap-4 px-7 py-[3px] rounded-pill text-[10px] font-semibold border border-green-200 text-green-700 bg-green-50">{Math.round(hit.score * 100)}%</span>}
           </div>
-          <p className="text-[13px] font-semibold text-text-primary group-hover:text-brand transition-colors leading-snug">{hit.politic}</p>
+          <p className="text-[13px] font-semibold text-text-primary group-hover:text-brand transition-colors leading-snug">
+            {isPR ? hit.titol : hit.politic}
+          </p>
           {hit.resum && <p className="text-[12px] text-text-secondary mt-4 line-clamp-2 leading-relaxed">{hit.resum}</p>}
           {hit.data > 0 && <p className="text-[11px] text-text-tertiary mt-6">{new Date(hit.data * 1000).toLocaleDateString("ca-ES", { day: "numeric", month: "short", year: "numeric" })}</p>}
         </div>
       </div>
-    </PreviewableLink>
   );
+
+  if (isPR) {
+    return <Link href={`/propostes-resolucio/${hit.id}`}>{inner}</Link>;
+  }
+  return <PreviewableLink id={hit.id} href={`/intervencio/${hit.id}`}>{inner}</PreviewableLink>;
 }
 
 function IAHistorialPanel({ onRestore }: { onRestore: (item: HistorialItem) => void }) {
@@ -641,21 +1134,23 @@ function ViewCercaIA() {
   ];
   const modeCfg = result ? (MODE_CONFIG[result.mode] || MODE_CONFIG.keyword) : null;
 
+  const totalDocs = result?.hits.length ?? 0;
+  const prCount = result?.hits.filter((h) => h.docType === "proposta_resolucio").length ?? 0;
+  const intervCount = totalDocs - prCount;
+
   return (
     <div className="space-y-16 max-w-2xl">
-      {/* Header */}
       <div className="relative overflow-hidden rounded-card bg-brand px-20 py-16 shadow-card-md">
         <div className="absolute -top-10 -right-10 w-[80px] h-[80px] rounded-full bg-white/5 pointer-events-none" />
         <div className="flex items-center gap-12">
           <div className="w-[32px] h-[32px] rounded-card bg-white/15 flex items-center justify-center flex-shrink-0"><Brain size={15} className="text-white" /></div>
           <div>
             <h2 className="text-[15px] font-bold text-white leading-none">Cerca amb Intel·ligència Artificial</h2>
-            <p className="text-[11px] text-white/50 mt-2">Cerca per significat · Full-text · Interpretació IA</p>
+            <p className="text-[11px] text-white/50 mt-2">Intervencions · Propostes de Resolució · Cerca per significat</p>
           </div>
         </div>
       </div>
 
-      {/* Form */}
       <form onSubmit={handleSearch}>
         <div className="rounded-t-card border border-border shadow-card overflow-hidden focus-within:border-brand focus-within:shadow-card-hover transition-all">
           <textarea value={query} onChange={(e) => setQuery(e.target.value)}
@@ -688,7 +1183,7 @@ function ViewCercaIA() {
         </div>
         {showModeInfo && (
           <div className="mt-8 p-12 bg-surface border border-border rounded-card shadow-card text-[12px] text-text-secondary space-y-6">
-            <p><span className="font-semibold text-text-primary">Automàtic: </span>Usa embeddings semàntics si estan disponibles, combinat amb cerca full-text.</p>
+            <p><span className="font-semibold text-text-primary">Automàtic: </span>Usa embeddings semàntics si disponibles, combinat amb cerca full-text. Cerca entre intervencions i propostes de resolució.</p>
             <p><span className="font-semibold text-text-primary">Semàntic: </span>Cerca per similitud de concepte. Requereix embeddings generats.</p>
             <p><span className="font-semibold text-text-primary">Full-text: </span>Cerca ràpida per paraules clau.</p>
           </div>
@@ -735,7 +1230,10 @@ function ViewCercaIA() {
           <div className="flex items-center gap-8 flex-wrap">
             {modeCfg && <span className={`flex items-center gap-5 px-9 py-4 rounded-pill text-[11px] font-semibold border ${modeCfg.color}`}>{modeCfg.icon}{modeCfg.label}</span>}
             {modeCfg && <span className="text-[11px] text-text-tertiary">{modeCfg.desc}</span>}
-            <span className="ml-auto text-[12px] text-text-tertiary font-medium">{result.hits.length} {result.hits.length === 1 ? "intervenció" : "intervencions"}</span>
+            <div className="ml-auto flex items-center gap-8 text-[12px] text-text-tertiary">
+              {intervCount > 0 && <span className="flex items-center gap-4"><FileText size={11} />{intervCount} interv.</span>}
+              {prCount > 0 && <span className="flex items-center gap-4 text-violet-600"><FileCheck size={11} />{prCount} prop.</span>}
+            </div>
           </div>
           <div className="rounded-card border border-brand/20 bg-brand-light overflow-hidden shadow-card">
             <div className="flex items-center gap-8 px-16 py-10 bg-brand/8 border-b border-brand/15">
@@ -745,7 +1243,7 @@ function ViewCercaIA() {
           </div>
           {result.hits.length > 0 ? (
             <div className="space-y-8">
-              <div className="flex items-center gap-8"><span className="w-[3px] h-[12px] rounded-full bg-brand" /><h2 className="text-[11px] font-bold text-text-tertiary uppercase tracking-widest">Fonts · {result.hits.length} intervencions</h2></div>
+              <div className="flex items-center gap-8"><span className="w-[3px] h-[12px] rounded-full bg-brand" /><h2 className="text-[11px] font-bold text-text-tertiary uppercase tracking-widest">Fonts · {result.hits.length} documents</h2></div>
               <div className="space-y-6">{result.hits.map((hit, i) => <IAHitCard key={hit.id} hit={hit} index={i} />)}</div>
             </div>
           ) : (
@@ -768,9 +1266,16 @@ export default function IntervencionPage() {
   const [view, setView]           = useState<IntervencionView>(initView);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  const PAGE_TITLES: Record<IntervencionView, string> = {
+    totes: "Intervencions",
+    calendari: "Calendari",
+    propostes: "Propostes de Resolució",
+    cerca: "Cerca",
+    "cerca-ia": "Cerca IA",
+  };
+
   return (
     <div className="flex h-[calc(100vh-56px)] lg:h-screen overflow-hidden relative">
-      {/* Mobile overlay */}
       {sidebarOpen && (
         <div className="fixed inset-0 z-[35] bg-black/40 lg:hidden" onClick={() => setSidebarOpen(false)} />
       )}
@@ -782,19 +1287,18 @@ export default function IntervencionPage() {
         onMobileClose={() => setSidebarOpen(false)}
       />
 
-      {/* Content area */}
       <div className="flex flex-col flex-1 min-w-0 overflow-y-auto">
-        {/* Mobile header with menu toggle */}
         <div className="flex items-center gap-10 px-16 py-12 border-b border-border lg:hidden">
           <button onClick={() => setSidebarOpen(true)} className="p-6 rounded-small text-text-secondary hover:text-text-primary hover:bg-background transition-colors">
             <Menu size={18} />
           </button>
-          <h1 className="text-[15px] font-semibold text-text-primary">Intervencions</h1>
+          <h1 className="text-[15px] font-semibold text-text-primary">{PAGE_TITLES[view]}</h1>
         </div>
 
         <div className="px-16 py-20 lg:px-32 lg:py-28">
           {view === "totes"     && <ViewTotes onSwitchToIA={() => setView("cerca-ia")} />}
           {view === "calendari" && <ViewCalendari />}
+          {view === "propostes" && <ViewPropostes />}
           {view === "cerca"     && <ViewCerca />}
           {view === "cerca-ia"  && <ViewCercaIA />}
         </div>

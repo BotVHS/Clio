@@ -115,6 +115,27 @@ export async function generateEmbedding(text: string): Promise<number[]> {
 }
 
 /**
+ * Construeix el text a embeddir a partir dels camps d'una proposta de resolució.
+ */
+export function buildEmbeddingTextPR(pr: {
+  titol: string;
+  numero?: string | null;
+  resum?: string | null;
+  contingut?: string | null;
+  temesPrincipals?: string[];
+  tags?: string[];
+}): string {
+  const parts: string[] = [];
+  if (pr.titol) parts.push(`Títol: ${pr.titol}`);
+  if (pr.numero) parts.push(`Número: ${pr.numero}`);
+  if (pr.temesPrincipals?.length) parts.push(`Temes: ${pr.temesPrincipals.join(", ")}`);
+  if (pr.tags?.length) parts.push(`Etiquetes: ${pr.tags.join(", ")}`);
+  if (pr.resum) parts.push(`Resum: ${pr.resum}`);
+  if (pr.contingut) parts.push(`Text: ${dehyphenate(pr.contingut)}`);
+  return parts.join("\n").slice(0, MAX_TEXT_CHARS);
+}
+
+/**
  * Construeix el text a embeddir a partir dels camps d'una intervenció.
  */
 export function buildEmbeddingText(intervencio: {

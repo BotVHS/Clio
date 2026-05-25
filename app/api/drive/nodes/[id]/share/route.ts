@@ -1,5 +1,5 @@
-// GET /api/drive/nodes/[id]/share — obté l'estat de compartició
-// POST /api/drive/nodes/[id]/share — afegeix/modifica compartició
+// GET    /api/drive/nodes/[id]/share — obté l'estat de compartició
+// POST   /api/drive/nodes/[id]/share — afegeix/modifica compartició
 // DELETE /api/drive/nodes/[id]/share — elimina compartició
 import { NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
@@ -27,14 +27,16 @@ export async function GET(
     prisma.driveNode.findUnique({ where: { id }, select: { esCompartit: true } }),
     prisma.driveShare.findMany({
       where: { nodeId: id },
-      // SEC-002: Don't expose token field (sensitive data)
       select: {
         id: true,
         tipus: true,
         userId: true,
+        grupId: true,
+        permis: true,
         expiresAt: true,
         createdAt: true,
         user: { select: { id: true, name: true, email: true } },
+        grup: { select: { id: true, nom: true, color: true, _count: { select: { membres: true } } } },
       },
     }),
   ]);
@@ -56,7 +58,16 @@ export async function POST(
   let body: unknown;
   try { body = await req.json(); } catch { return errorResponse("Cos invàlid", "BAD_REQUEST", 400); }
 
-  const { tipus, userId, esCompartit, expiresAt } = body as { tipus?: string; userId?: string; esCompartit?: boolean; expiresAt?: string };
+  const { tipus, userId, grupId, esCompartit, expiresAt, permis } = body as {
+    tipus?: string;
+    userId?: string;
+    grupId?: string;
+    esCompartit?: boolean;
+    expiresAt?: string;
+    permis?: "LECTURA" | "ESCRIPTURA";
+  };
+
+  const permisValue = permis === "LECTURA" ? "LECTURA" : "ESCRIPTURA";
 
   // Canviar Espai Comú
   if (typeof esCompartit === "boolean") {
@@ -64,23 +75,36 @@ export async function POST(
     return Response.json({ success: true, esCompartit });
   }
 
-  if (!tipus || !["PUBLIC", "USER"].includes(tipus)) {
+  if (!tipus || !["PUBLIC", "USER", "GRUP"].includes(tipus)) {
     return errorResponse("Tipus invàlid", "VALIDATION_ERROR", 400);
   }
 
-  if (tipus === "USER" && !userId) {
-    return errorResponse("Cal indicar userId", "VALIDATION_ERROR", 400);
-  }
-
-  if (tipus === "USER" && userId) {
+  // USER share
+  if (tipus === "USER") {
+    if (!userId) return errorResponse("Cal indicar userId", "VALIDATION_ERROR", 400);
     const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
     if (!user) return errorResponse("Usuari no trobat", "NOT_FOUND", 404);
 
     const share = await prisma.driveShare.upsert({
       where: { nodeId_userId: { nodeId: id, userId } },
-      update: {},
-      create: { nodeId: id, tipus: "USER", userId },
+      update: { permis: permisValue },
+      create: { nodeId: id, tipus: "USER", userId, permis: permisValue },
       include: { user: { select: { id: true, name: true, email: true } } },
+    });
+    return Response.json(share, { status: 201 });
+  }
+
+  // GRUP share
+  if (tipus === "GRUP") {
+    if (!grupId) return errorResponse("Cal indicar grupId", "VALIDATION_ERROR", 400);
+    const grup = await prisma.grup.findUnique({ where: { id: grupId }, select: { id: true } });
+    if (!grup) return errorResponse("Grup no trobat", "NOT_FOUND", 404);
+
+    const share = await prisma.driveShare.upsert({
+      where: { nodeId_grupId: { nodeId: id, grupId } },
+      update: { permis: permisValue },
+      create: { nodeId: id, tipus: "GRUP", grupId, permis: permisValue },
+      include: { grup: { select: { id: true, nom: true, color: true, _count: { select: { membres: true } } } } },
     });
     return Response.json(share, { status: 201 });
   }
@@ -92,13 +116,9 @@ export async function POST(
     update: { ...(expiresAtDate !== null ? { expiresAt: expiresAtDate } : { expiresAt: null }) },
     create: { nodeId: id, tipus: "PUBLIC", ...(expiresAtDate ? { expiresAt: expiresAtDate } : {}) },
   }).catch(async () => {
-    // Si falla l'upsert per constraint, crear directament o actualitzar existent
     const existing = await prisma.driveShare.findFirst({ where: { nodeId: id, tipus: "PUBLIC" } });
     if (existing) {
-      return prisma.driveShare.update({
-        where: { id: existing.id },
-        data: { expiresAt: expiresAtDate },
-      });
+      return prisma.driveShare.update({ where: { id: existing.id }, data: { expiresAt: expiresAtDate } });
     }
     return prisma.driveShare.create({ data: { nodeId: id, tipus: "PUBLIC", ...(expiresAtDate ? { expiresAt: expiresAtDate } : {}) } });
   });
@@ -117,15 +137,12 @@ export async function DELETE(
     return errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
 
-  // SEC-013: shareId passat al body (no a la query string) per a operacions destructives
   let body: { shareId?: string } = {};
   try { body = await req.json(); } catch { /* body opcional */ }
 
-  // Compatibilitat temporal: acceptar query string com a fallback
   const shareId = body.shareId ?? new URL(req.url).searchParams.get("shareId");
   if (!shareId) return errorResponse("Cal indicar shareId", "VALIDATION_ERROR", 400);
 
-  // Verificar que el share pertany al node indicat (evitar IDOR)
   const share = await prisma.driveShare.findUnique({ where: { id: shareId } });
   if (!share || share.nodeId !== id) return errorResponse("Not found", "NOT_FOUND", 404);
 
