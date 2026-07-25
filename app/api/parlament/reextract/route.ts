@@ -58,17 +58,17 @@ export async function POST(req: NextRequest) {
 
       for (const item of withPdf) {
         try {
-          const text = await extractTextFromPdf(
+          const result = await extractTextFromPdf(
             item.parsed.url,
             item.parsed.start,
             item.parsed.end,
             pdfCache,
             item.politic
           );
-          if (text) {
+          if (result) {
             await prisma.intervencio.update({
               where: { id: item.id },
-              data: { textComplet: text },
+              data: { textComplet: result.text },
             });
             updated++;
           } else {

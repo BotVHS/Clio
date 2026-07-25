@@ -63,7 +63,7 @@ async function findExisting(item: ParlamentIntervencio, data: Date) {
       // multiple interventions of different types (e.g., question + defence).
       tags: { hasEvery: [item.expedient, item.actuacio].filter(Boolean) as string[] },
     },
-    select: { id: true, textComplet: true, tipusSessio: true, comissioId: true },
+    select: { id: true, textComplet: true, tipusSessio: true, comissioId: true, paginesPDF: true },
   });
 }
 
@@ -97,16 +97,26 @@ async function processItem(
 
   const existing = await findExisting(item, data);
 
-  // Extract PDF text if available, filtered to only the intervinent's speech
+  // Extract PDF text if available, filtered to only the intervinent's speech.
+  // Falls back to locating the page via the expedient number when
+  // parlament.cat hasn't indexed dspcStartPage/dspcEndPage yet.
+  let resolvedPageRef: string | null = null;
   async function getPdfText(): Promise<string | null> {
-    if (!item.pdfUrl || !item.dspcStartPage || !item.dspcEndPage) return null;
-    return extractTextFromPdf(
+    if (!item.pdfUrl) return null;
+    const result = await extractTextFromPdf(
       item.pdfUrl,
       item.dspcStartPage,
       item.dspcEndPage,
       pdfCache,
-      item.intervinent
+      item.intervinent,
+      item.expedient
     );
+    if (!result) return null;
+    resolvedPageRef =
+      result.startPage === result.endPage
+        ? `Pàgina ${result.startPage}`
+        : `Pàgines ${result.startPage}-${result.endPage}`;
+    return result.text;
   }
 
   // Existing record → back-fill text and/or fix wrong tipusSessio
@@ -131,7 +141,12 @@ async function processItem(
       }
       if (needsTextFill) {
         const textComplet = await getPdfText();
-        if (textComplet) patch.textComplet = textComplet;
+        if (textComplet) {
+          patch.textComplet = textComplet;
+          if (!existing.paginesPDF && item.pdfUrl && resolvedPageRef) {
+            patch.paginesPDF = `${item.pdfUrl} (${resolvedPageRef})`;
+          }
+        }
       }
       if (Object.keys(patch).length > 0) {
         await prisma.intervencio.update({ where: { id: existing.id }, data: patch });
@@ -162,6 +177,7 @@ async function processItem(
   ].filter(Boolean) as string[];
 
   const textComplet = await getPdfText();
+  const effectivePageRef = pageRef ?? resolvedPageRef;
 
   const intervencio = await prisma.intervencio.create({
     data: {
@@ -173,8 +189,8 @@ async function processItem(
       resum: item.descripcio || null,
       textComplet,
       paginesPDF: item.pdfUrl
-        ? `${item.pdfUrl}${pageRef ? ` (${pageRef})` : ""}`
-        : pageRef,
+        ? `${item.pdfUrl}${effectivePageRef ? ` (${effectivePageRef})` : ""}`
+        : effectivePageRef,
       tags,
       comissioId: comissioId ?? null,
       temesPrincipals: [],

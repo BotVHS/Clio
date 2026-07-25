@@ -117,7 +117,7 @@ export async function downloadPdf(url: string): Promise<Buffer> {
  * Convert "Cognoms, Nom" → "Nom Cognoms" (DSPC format).
  * e.g. "Orriols Serra, Sílvia" → "Sílvia Orriols Serra"
  */
-function normalitzaNom(intervinent: string): string {
+export function normalitzaNom(intervinent: string): string {
   const parts = intervinent.split(",").map((s) => s.trim());
   if (parts.length === 2) return `${parts[1]} ${parts[0]}`;
   return intervinent;
@@ -209,16 +209,51 @@ export async function extractPdfPages(
 }
 
 /**
+ * Locate the page (1-indexed) whose text contains the given anchor string.
+ * Used as a fallback when parlament.cat's search results don't include
+ * dspcStartPage/dspcEndPage for an intervention (common shortly after a
+ * session, before the DSPC document is fully paginated in their index).
+ * The expedient number (e.g. "317-00281/15") is printed on the page right
+ * above each intervention, so it makes a reliable anchor — except that DSPC
+ * documents also print a "TAULA DE CONTINGUT" index page listing every
+ * expedient up front. When `mustAlsoInclude` (the speaker's name) is given,
+ * we prefer a candidate page containing both, to skip that index page.
+ */
+export async function findPageForAnchor(
+  pdfBuffer: Buffer,
+  anchor: string,
+  mustAlsoInclude?: string
+): Promise<number | null> {
+  const PDFParse = await loadPDFParse();
+  const parser = new PDFParse({ data: new Uint8Array(pdfBuffer) });
+  const result = await parser.getText();
+
+  const candidates = result.pages.filter((p: { text: string }) =>
+    p.text.includes(anchor)
+  );
+  const match =
+    (mustAlsoInclude
+      ? candidates.find((p: { text: string }) => p.text.includes(mustAlsoInclude))
+      : undefined) ?? candidates[0];
+  if (!match) return null;
+  const idx = result.pages.indexOf(match);
+  return (match as { num?: number }).num ?? idx + 1;
+}
+
+/**
  * Download a PDF and extract text from specific pages.
+ * If startPage/endPage are unknown, falls back to locating the page via
+ * `anchor` (typically the intervention's expedient number).
  * Returns null if extraction fails for any reason.
  */
 export async function extractTextFromPdf(
   pdfUrl: string,
-  startPage: number,
-  endPage: number,
+  startPage: number | undefined,
+  endPage: number | undefined,
   pdfCache?: Map<string, Buffer>,
-  intervinent?: string
-): Promise<string | null> {
+  intervinent?: string,
+  anchor?: string
+): Promise<{ text: string; startPage: number; endPage: number } | null> {
   try {
     let buffer: Buffer;
     if (pdfCache?.has(pdfUrl)) {
@@ -227,13 +262,29 @@ export async function extractTextFromPdf(
       buffer = await downloadPdf(pdfUrl);
       pdfCache?.set(pdfUrl, buffer);
     }
-    const fullText = await extractPdfPages(buffer, startPage, endPage);
+
+    let start = startPage;
+    let end = endPage;
+    if (!start || !end) {
+      if (!anchor) return null;
+      const page = await findPageForAnchor(
+        buffer,
+        anchor,
+        intervinent ? normalitzaNom(intervinent) : undefined
+      );
+      if (!page) return null;
+      start = end = page;
+    }
+
+    const fullText = await extractPdfPages(buffer, start, end);
     if (!fullText) return null;
-    if (intervinent) return filterIntervinentText(fullText, intervinent) || null;
-    return fullText;
+    const text = intervinent
+      ? filterIntervinentText(fullText, intervinent) || null
+      : fullText;
+    return text ? { text, startPage: start, endPage: end } : null;
   } catch (e) {
     console.warn(
-      `PDF extraction failed for ${pdfUrl} p.${startPage}-${endPage}:`,
+      `PDF extraction failed for ${pdfUrl} p.${startPage ?? "?"}-${endPage ?? "?"}:`,
       e
     );
     return null;

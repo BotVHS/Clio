@@ -85,10 +85,10 @@ export async function POST(req: NextRequest) {
           continue;
         }
 
-        // Only items that have PDF info
-        const withPdf = items.filter(
-          (i) => i.pdfUrl && i.dspcStartPage && i.dspcEndPage
-        );
+        // Items that have a PDF (page numbers are resolved via the
+        // expedient anchor as a fallback when parlament.cat hasn't
+        // indexed dspcStartPage/dspcEndPage yet)
+        const withPdf = items.filter((i) => i.pdfUrl);
 
         send({ personId: person.id, total: withPdf.length, processed: 0, updated: 0 });
 
@@ -104,17 +104,26 @@ export async function POST(req: NextRequest) {
             const existing = await findExistingWithoutText(item, data);
             if (!existing) continue;
 
-            const text = await extractTextFromPdf(
+            const result = await extractTextFromPdf(
               item.pdfUrl!,
-              item.dspcStartPage!,
-              item.dspcEndPage!,
-              pdfCache
+              item.dspcStartPage,
+              item.dspcEndPage,
+              pdfCache,
+              item.intervinent,
+              item.expedient
             );
 
-            if (text) {
+            if (result) {
+              const pageRef =
+                result.startPage === result.endPage
+                  ? `Pàgina ${result.startPage}`
+                  : `Pàgines ${result.startPage}-${result.endPage}`;
               await prisma.intervencio.update({
                 where: { id: existing.id },
-                data: { textComplet: text },
+                data: {
+                  textComplet: result.text,
+                  paginesPDF: `${item.pdfUrl} (${pageRef})`,
+                },
               });
               personUpdated++;
               totalUpdated++;
