@@ -2,10 +2,12 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { prisma } from "@/lib/prisma";
+import { checkPermission } from "@/lib/api-permissions";
 
 export async function GET() {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("cerca-ia.historial", "VIEW");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   try {
     const rows = await prisma.cercaIAQuery.findMany({

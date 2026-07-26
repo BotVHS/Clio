@@ -1,16 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { searchIntervencions } from "@/lib/meilisearch";
 import { cercaSchema } from "@/lib/validations";
 import { errorResponse, zodErrorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { checkPermission } from "@/lib/api-permissions";
 
 export async function GET(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user) {
-    return errorResponse("No autenticat", "UNAUTHORIZED", 401);
-  }
+  const perm = await checkPermission("cerca", "VIEW");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const { searchParams } = new URL(req.url);
   const rawParams = Object.fromEntries(searchParams.entries());

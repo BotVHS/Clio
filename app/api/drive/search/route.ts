@@ -1,14 +1,14 @@
 // GET /api/drive/search?q=...
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
-import { errorResponse } from "@/lib/api-utils";
 import { searchDriveFullText, searchDriveSemantic } from "@/lib/drive-search";
 import { prisma } from "@/lib/prisma";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { checkPermission } from "@/lib/api-permissions";
 
 export async function GET(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("drive", "VIEW");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const { searchParams } = new URL(req.url);
   const q = searchParams.get("q")?.trim() ?? "";

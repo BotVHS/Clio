@@ -2,11 +2,11 @@
 import { NextRequest } from "next/server";
 import { createReadStream } from "fs";
 import { stat } from "fs/promises";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { readFile, resolvePhysicalPath } from "@/lib/drive-storage";
 import { docxToHtml, xlsxToJson } from "@/lib/drive-ia";
+import { checkPermission } from "@/lib/api-permissions";
 
 // ─── ODT style types ─────────────────────────────────────────────────────────
 interface OdtStyle {
@@ -255,8 +255,9 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("drive", "VIEW");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const { id } = await params;
   const node = await prisma.driveNode.findUnique({

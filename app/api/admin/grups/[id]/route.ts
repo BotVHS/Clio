@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
+import { hasPermission } from "@/lib/permissions";
 
 export async function PUT(
   req: NextRequest,
@@ -11,7 +12,7 @@ export async function PUT(
 ) {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
-  if (session.user.role !== "ADMIN") return errorResponse("Sense permisos", "FORBIDDEN", 403);
+  if (session.user.role !== "ADMIN" && !(await hasPermission(session.user.id, session.user.role, "admin.grups", "EDIT"))) return errorResponse("Sense permisos", "FORBIDDEN", 403);
 
   const { id } = await params;
   let body: { nom?: string; descripcio?: string; color?: string };
@@ -36,7 +37,7 @@ export async function DELETE(
 ) {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
-  if (session.user.role !== "ADMIN") return errorResponse("Sense permisos", "FORBIDDEN", 403);
+  if (session.user.role !== "ADMIN" && !(await hasPermission(session.user.id, session.user.role, "admin.grups", "EDIT"))) return errorResponse("Sense permisos", "FORBIDDEN", 403);
 
   const { id } = await params;
   await prisma.grup.delete({ where: { id } });

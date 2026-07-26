@@ -1,14 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
 import { TERRITORIS, MONTHS_CA } from "@/lib/jovent-data";
+import { checkPermission } from "@/lib/api-permissions";
 
 // GET /api/jovent/informes — data for comparative reports
 export async function GET(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("jovent.informes", "VIEW");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   try {
     const responsable = await prisma.joventResponsable.findUnique({ where: { userId: session.user.id } });

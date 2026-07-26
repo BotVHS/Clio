@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { checkPermission } from "@/lib/api-permissions";
 
 export async function GET() {
-  const session = await auth();
-  if (!session?.user) return NextResponse.json({ error: "No autenticat" }, { status: 401 });
+  const perm = await checkPermission("dashboard", "VIEW");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const userId = session.user.id;
   const now = new Date();

@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { hasPermission } from "@/lib/permissions";
 
 // ─── GET /api/alerts — alerts actives per a l'usuari actual ──────────────────
 export async function GET(req: NextRequest) {
@@ -13,7 +14,7 @@ export async function GET(req: NextRequest) {
   const all = searchParams.get("all") === "1"; // admin: retorna totes
 
   if (all) {
-    if (session.user.role !== "ADMIN") return errorResponse("No autoritzat", "FORBIDDEN", 403);
+    if (session.user.role !== "ADMIN" && !(await hasPermission(session.user.id, session.user.role, "admin.alertes", "VIEW"))) return errorResponse("No autoritzat", "FORBIDDEN", 403);
     const alerts = await prisma.alert.findMany({
       orderBy: { createdAt: "desc" },
       include: { _count: { select: { dismissals: true } } },
@@ -63,7 +64,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
-  if (session.user.role !== "ADMIN") return errorResponse("No autoritzat", "FORBIDDEN", 403);
+  if (session.user.role !== "ADMIN" && !(await hasPermission(session.user.id, session.user.role, "admin.alertes", "EDIT"))) return errorResponse("No autoritzat", "FORBIDDEN", 403);
 
   let body: {
     title: string;

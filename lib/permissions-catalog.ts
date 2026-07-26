@@ -1,0 +1,443 @@
+/**
+ * Catàleg complet de funcionalitats de Clio controlables pel sistema de permisos granulars.
+ *
+ * Cada funcionalitat té una clau única i un conjunt de nivells possibles:
+ *   - NONE: l'usuari no veu ni pot usar la funcionalitat
+ *   - VIEW: només visualització
+ *   - EDIT: visualització i edició/creació
+ *
+ * Les funcionalitats de tipus "section" controlen l'accés a tota la secció
+ * (navegació + pàgina). Si una secció és NONE, totes les funcionalitats del
+ * seu grup queden a NONE automàticament.
+ *
+ * Absència de registre a la BD = nivell per defecte (el màxim de la funcionalitat),
+ * de manera que el comportament actual es preserva fins que l'admin restringeixi.
+ */
+
+export type PermLevel = "NONE" | "VIEW" | "EDIT";
+
+export type FeatureKind = "section" | "feature" | "action";
+
+export interface PermissionFeature {
+  key: string;
+  label: string;
+  description: string;
+  /** Nivells seleccionables per aquesta funcionalitat, en ordre creixent */
+  levels: PermLevel[];
+  kind: FeatureKind;
+  /**
+   * Nivell per defecte quan no hi ha registre a la BD.
+   * Si s'omet, el defecte és el nivell màxim (accés complet, comportament històric).
+   * Les funcionalitats d'administració usen NONE: només s'hi accedeix si es delega.
+   */
+  defaultLevel?: PermLevel;
+}
+
+export interface PermissionGroup {
+  key: string;
+  label: string;
+  /** Clau de la funcionalitat "section" que governa el grup */
+  sectionKey: string;
+  features: PermissionFeature[];
+}
+
+export const PERMISSION_CATALOG: PermissionGroup[] = [
+  {
+    key: "inici",
+    label: "Inici",
+    sectionKey: "dashboard",
+    features: [
+      {
+        key: "dashboard",
+        label: "Pàgina d'inici",
+        description: "Dashboard amb estadístiques i activitat recent",
+        levels: ["NONE", "VIEW"],
+        kind: "section",
+      },
+    ],
+  },
+  {
+    key: "intervencions",
+    label: "Intervencions",
+    sectionKey: "intervencions",
+    features: [
+      {
+        key: "intervencions",
+        label: "Secció Intervencions",
+        description: "Llistat i fitxes d'intervencions parlamentàries",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "section",
+      },
+      {
+        key: "intervencions.crear",
+        label: "Crear intervencions",
+        description: "Crear noves intervencions (pàgina Nova intervenció)",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+      },
+      {
+        key: "intervencions.eliminar",
+        label: "Eliminar intervencions",
+        description: "Esborrar intervencions existents",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+      },
+      {
+        key: "transcripcions",
+        label: "Transcripcions",
+        description: "Veure transcripcions completes de sessions",
+        levels: ["NONE", "VIEW"],
+        kind: "feature",
+      },
+    ],
+  },
+  {
+    key: "agenda",
+    label: "Agenda",
+    sectionKey: "agenda",
+    features: [
+      {
+        key: "agenda",
+        label: "Secció Agenda",
+        description: "Calendari i agenda d'intervencions",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "section",
+      },
+    ],
+  },
+  {
+    key: "cerca",
+    label: "Cerca",
+    sectionKey: "cerca",
+    features: [
+      {
+        key: "cerca",
+        label: "Cerca full-text",
+        description: "Cerca de text complet d'intervencions parlamentàries",
+        levels: ["NONE", "VIEW"],
+        kind: "section",
+      },
+    ],
+  },
+  {
+    key: "cerca-ia",
+    label: "Cerca IA",
+    sectionKey: "cerca-ia",
+    features: [
+      {
+        key: "cerca-ia",
+        label: "Cerca semàntica IA",
+        description: "Cerca semàntica amb intel·ligència artificial",
+        levels: ["NONE", "VIEW"],
+        kind: "section",
+      },
+      {
+        key: "cerca-ia.historial",
+        label: "Historial de consultes",
+        description: "Veure l'historial de consultes de Cerca IA",
+        levels: ["NONE", "VIEW"],
+        kind: "feature",
+      },
+    ],
+  },
+  {
+    key: "drive",
+    label: "Arxius",
+    sectionKey: "drive",
+    features: [
+      {
+        key: "drive",
+        label: "Secció Arxius",
+        description: "Gestió documental: carpetes i fitxers (EDIT permet pujar, moure i editar)",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "section",
+      },
+      {
+        key: "drive.compartir",
+        label: "Compartir fitxers",
+        description: "Crear enllaços de compartició i gestionar accessos",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+      },
+      {
+        key: "drive.eliminar",
+        label: "Eliminar fitxers",
+        description: "Enviar fitxers a la paperera i restaurar-los",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+      },
+      {
+        key: "drive.exportar",
+        label: "Descarregar i exportar",
+        description: "Descarregar fitxers, ZIP i exportacions CSV",
+        levels: ["NONE", "VIEW"],
+        kind: "feature",
+      },
+      {
+        key: "drive.ia",
+        label: "IA de documents",
+        description: "Anàlisi amb IA i xat sobre el contingut dels documents",
+        levels: ["NONE", "VIEW"],
+        kind: "feature",
+      },
+    ],
+  },
+  {
+    key: "xarxes-socials",
+    label: "Xarxes Socials",
+    sectionKey: "xarxes-socials",
+    features: [
+      {
+        key: "xarxes-socials",
+        label: "Secció Xarxes Socials",
+        description: "Monitoratge de comptes i publicacions (la gestió és només per a admins)",
+        levels: ["NONE", "VIEW"],
+        kind: "section",
+      },
+    ],
+  },
+  {
+    key: "premsa",
+    label: "Premsa",
+    sectionKey: "premsa",
+    features: [
+      {
+        key: "premsa",
+        label: "Secció Premsa",
+        description: "Monitor de notícies de Catalunya",
+        levels: ["NONE", "VIEW"],
+        kind: "section",
+      },
+      {
+        key: "premsa.termes",
+        label: "Termes de monitoratge",
+        description: "Crear i gestionar termes propis de monitoratge i alertes",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+      },
+      {
+        key: "premsa.alertes",
+        label: "Alertes de premsa",
+        description: "Veure i marcar com a llegides les alertes de notícies",
+        levels: ["NONE", "VIEW"],
+        kind: "feature",
+      },
+    ],
+  },
+  {
+    key: "propostes-resolucio",
+    label: "Propostes de Resolució",
+    sectionKey: "propostes-resolucio",
+    features: [
+      {
+        key: "propostes-resolucio",
+        label: "Secció Propostes de Resolució",
+        description: "Consulta i edició de propostes de resolució",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "section",
+      },
+      {
+        key: "propostes-resolucio.eliminar",
+        label: "Eliminar propostes",
+        description: "Esborrar propostes de resolució",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+      },
+    ],
+  },
+  {
+    key: "jovent",
+    label: "Jovent",
+    sectionKey: "jovent",
+    features: [
+      {
+        key: "jovent",
+        label: "Secció Jovent",
+        description: "Gestió de militants i territoris (EDIT permet modificar militants)",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "section",
+      },
+      {
+        key: "jovent.import",
+        label: "Importar militants",
+        description: "Importació massiva de militants des de fitxers",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+      },
+      {
+        key: "jovent.informes",
+        label: "Informes",
+        description: "Veure i generar informes del Jovent",
+        levels: ["NONE", "VIEW"],
+        kind: "feature",
+      },
+      {
+        key: "jovent.objectius",
+        label: "Objectius",
+        description: "Veure i editar objectius territorials",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "feature",
+      },
+    ],
+  },
+  {
+    key: "municipi",
+    label: "Municipi",
+    sectionKey: "municipi",
+    features: [
+      {
+        key: "municipi",
+        label: "Secció Municipi",
+        description: "Decrets d'alcaldia i seguiment municipal",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "section",
+      },
+      {
+        key: "municipi.decrets.crear",
+        label: "Importar decrets",
+        description: "Pujar en massa PDFs de decrets d'alcaldia i processar-los amb IA",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+      },
+      {
+        key: "municipi.decrets.eliminar",
+        label: "Eliminar decrets",
+        description: "Esborrar decrets importats",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+      },
+      {
+        key: "municipi.decrets.analisi",
+        label: "Anàlisi de l'Analista del partit",
+        description:
+          "Generar preguntes concretes sobre un decret i creuar-les amb el nostre corpus d'intervencions per detectar oportunitats polítiques",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+      },
+    ],
+  },
+  {
+    key: "secretaries",
+    label: "Secretaries",
+    sectionKey: "secretaries",
+    features: [
+      {
+        key: "secretaries",
+        label: "Secció Secretaries",
+        description: "Gestió de secretaries del partit",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "section",
+      },
+    ],
+  },
+  {
+    key: "administracio",
+    label: "Administració (delegable)",
+    sectionKey: "admin",
+    features: [
+      {
+        key: "admin",
+        label: "Accés al panell d'Administració",
+        description:
+          "Permet entrar a la secció Admin. Per defecte només els admins hi accedeixen; activa-ho per delegar pestanyes concretes",
+        levels: ["NONE", "VIEW"],
+        kind: "section",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "admin.usuaris",
+        label: "Gestió d'usuaris",
+        description:
+          "Veure, crear, editar i bloquejar usuaris (els canvis de rol i contrasenyes continuen sent només per a admins)",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "feature",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "admin.grups",
+        label: "Gestió de grups",
+        description: "Crear i administrar grups d'usuaris i els seus membres",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "feature",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "admin.alertes",
+        label: "Gestió d'alertes",
+        description: "Crear i enviar alertes internes als usuaris",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "feature",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "admin.sistema",
+        label: "Operacions de sistema",
+        description:
+          "Sincronització del Parlament, re-extracció, reindexació Meilisearch, embeddings i importacions",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "admin.premsa",
+        label: "Administració de premsa",
+        description: "Configurar periòdics, fonts RSS i paràmetres del monitor de premsa",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "feature",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "admin.comarques",
+        label: "Comarques i municipis",
+        description: "Gestionar el catàleg de comarques, municipis i sinònims",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+        defaultLevel: "NONE",
+      },
+    ],
+  },
+];
+
+/** Totes les funcionalitats del catàleg, aplanades */
+export const ALL_FEATURES: PermissionFeature[] = PERMISSION_CATALOG.flatMap((g) => g.features);
+
+/** Mapa clau → funcionalitat */
+export const FEATURE_MAP: Record<string, PermissionFeature> = Object.fromEntries(
+  ALL_FEATURES.map((f) => [f.key, f])
+);
+
+/** Claus de totes les funcionalitats */
+export const PERMISSION_KEYS = ALL_FEATURES.map((f) => f.key);
+
+/** Claus de secció (controlen navegació i accés a pàgines) */
+export const SECTION_KEYS = PERMISSION_CATALOG.map((g) => g.sectionKey);
+
+const LEVEL_ORDER: Record<PermLevel, number> = { NONE: 0, VIEW: 1, EDIT: 2 };
+
+export function levelAtLeast(level: PermLevel, min: PermLevel): boolean {
+  return LEVEL_ORDER[level] >= LEVEL_ORDER[min];
+}
+
+/** Nivell màxim d'una funcionalitat */
+export function maxLevel(feature: PermissionFeature): PermLevel {
+  return feature.levels[feature.levels.length - 1];
+}
+
+/** Nivell per defecte quan no hi ha registre guardat */
+export function defaultLevelOf(feature: PermissionFeature): PermLevel {
+  return feature.defaultLevel ?? maxLevel(feature);
+}
+
+export function isValidPermissionKey(key: string): boolean {
+  return key in FEATURE_MAP;
+}
+
+export function isValidLevelForKey(key: string, level: PermLevel): boolean {
+  const feature = FEATURE_MAP[key];
+  return !!feature && feature.levels.includes(level);
+}
+
+/** Grup al qual pertany una funcionalitat */
+export function groupOfFeature(key: string): PermissionGroup | undefined {
+  return PERMISSION_CATALOG.find((g) => g.features.some((f) => f.key === key));
+}

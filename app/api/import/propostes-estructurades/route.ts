@@ -1,9 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
+import { randomUUID } from "crypto";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { indexPropostaResolucio } from "@/lib/meilisearch";
+import { indexPropostaResolucio, removePropostaResolucio } from "@/lib/meilisearch";
 import { logger } from "@/lib/logger";
+import { hasPermission } from "@/lib/permissions";
+import {
+  buildPropostaEstructura,
+  buildContingutProposta,
+  buildContingutDoc,
+  type DocEstructura,
+} from "@/lib/propostes-grups";
+import type { Prisma } from "@prisma/client";
 
 interface PropostaInput {
   filename: string;
@@ -11,28 +20,7 @@ interface PropostaInput {
   data: string;
   titol: string;
   estat: "PRESENTADA" | "APROVADA" | "REBUTJADA" | "PENDENT";
-  estructura: {
-    referencia: string | null;
-    presentador: string | null;
-    carrec: string | null;
-    comissio: string | null;
-    articles: string | null;
-    tipusDocument: string;
-    tramRelacionat: string | null;
-    titolPrincipal: string;
-    subpropostes: Array<{
-      numero: string | null;
-      titol: string;
-      exposicioMotius: string[];
-      acords: Array<{ numero: string; text: string }>;
-      destinatari: string | null;
-    }>;
-    data: string | null;
-    signatari: string | null;
-    resum: string;
-    temesPrincipals: string[];
-    tags: string[];
-  };
+  estructura: DocEstructura;
 }
 
 interface ImportPayload {
@@ -40,48 +28,10 @@ interface ImportPayload {
   replaceExisting?: boolean;
 }
 
-/** Reconstrueix el text "contingut" a partir de l'estructura (per a la cerca full-text i embeddings). */
-function buildContingut(p: PropostaInput): string {
-  const parts: string[] = [];
-  if (p.estructura.referencia) parts.push(`Ref.: ${p.estructura.referencia}`);
-  parts.push("A LA MESA DEL PARLAMENT");
-  if (p.estructura.presentador) {
-    const carrec = p.estructura.carrec ? `, ${p.estructura.carrec}` : "";
-    const articles = p.estructura.articles ? `d'acord amb els articles ${p.estructura.articles} del Reglament del Parlament` : "";
-    parts.push(`${p.estructura.presentador}${carrec}, ${articles}, presenta la següent proposta de resolució.`);
-  }
-  if (p.estructura.tramRelacionat) parts.push(`Tram relacionat: ${p.estructura.tramRelacionat}`);
-  parts.push("");
-
-  for (const sp of p.estructura.subpropostes) {
-    if (sp.numero) parts.push(`PROPOSTA DE RESOLUCIÓ ${sp.numero}`);
-    if (sp.titol) parts.push(sp.titol);
-    parts.push("");
-    if (sp.exposicioMotius?.length) {
-      parts.push("Exposició de motius");
-      parts.push("");
-      sp.exposicioMotius.forEach((para) => { parts.push(para); parts.push(""); });
-    }
-    if (sp.acords?.length) {
-      const dest = sp.destinatari || "El Parlament de Catalunya insta el Govern a";
-      parts.push(`${dest}:`);
-      parts.push("");
-      sp.acords.forEach((a) => { parts.push(`${a.numero}. ${a.text}`); parts.push(""); });
-    }
-    parts.push("");
-  }
-  if (p.estructura.data && p.estructura.signatari) {
-    parts.push(`Palau del Parlament, ${p.estructura.data}`);
-    parts.push(p.estructura.signatari);
-    if (p.estructura.carrec) parts.push(p.estructura.carrec);
-  }
-  return parts.join("\n");
-}
-
 export async function POST(req: NextRequest) {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
-  if (session.user.role !== "ADMIN") return errorResponse("No autoritzat", "FORBIDDEN", 403);
+  if (session.user.role !== "ADMIN" && !(await hasPermission(session.user.id, session.user.role, "admin.sistema", "EDIT"))) return errorResponse("No autoritzat", "FORBIDDEN", 403);
 
   let payload: ImportPayload;
   try {
@@ -94,7 +44,7 @@ export async function POST(req: NextRequest) {
     return errorResponse("Cal un camp 'propostes' (array)", "VALIDATION_ERROR", 400);
   }
 
-  const results: { filename: string; ok: boolean; id?: string; action?: "created" | "updated"; error?: string }[] = [];
+  const results: { filename: string; ok: boolean; id?: string; action?: "created" | "updated"; propostes?: number; error?: string }[] = [];
   const replaceExisting = !!payload.replaceExisting;
 
   for (const p of payload.propostes) {
@@ -103,58 +53,74 @@ export async function POST(req: NextRequest) {
         results.push({ filename: p.filename, ok: false, error: "Sense estructura" });
         continue;
       }
+
+      const doc = p.estructura;
+      const subs = Array.isArray(doc.subpropostes) && doc.subpropostes.length > 0
+        ? doc.subpropostes
+        : [{ numero: null, titol: p.titol || doc.titolPrincipal, exposicioMotius: [], acords: [], destinatari: null }];
+      doc.subpropostes = subs;
+      if (!doc.titolPrincipal) doc.titolPrincipal = p.titol;
+
+      const total = subs.length;
+      const grouped = total > 1;
       const data = p.data ? new Date(p.data) : new Date();
-      const contingut = buildContingut(p);
+      const numero = p.numero || doc.referencia || null;
+      const estat = p.estat || "PRESENTADA";
 
-      // Check if exists by fitxerNom
-      const existing = await prisma.propostaResolucio.findFirst({ where: { fitxerNom: p.filename } });
+      // Existents (àncora + subdivisions) pel mateix fitxer
+      const existing = await prisma.propostaResolucio.findMany({
+        where: { fitxerNom: p.filename },
+        select: { id: true },
+      });
 
-      let saved;
-      let action: "created" | "updated";
-
-      if (existing && replaceExisting) {
-        saved = await prisma.propostaResolucio.update({
-          where: { id: existing.id },
-          data: {
-            titol: p.titol,
-            numero: p.numero || null,
-            data,
-            resum: p.estructura.resum || null,
-            contingut,
-            tags: Array.isArray(p.estructura.tags) ? p.estructura.tags : [],
-            temesPrincipals: Array.isArray(p.estructura.temesPrincipals) ? p.estructura.temesPrincipals : [],
-            estat: p.estat || "PRESENTADA",
-            estructura: p.estructura as unknown as import("@prisma/client").Prisma.InputJsonValue,
-            processedAt: new Date(),
-          },
-        });
-        action = "updated";
-      } else if (existing) {
+      if (existing.length > 0 && !replaceExisting) {
         results.push({ filename: p.filename, ok: false, error: "Ja existeix (usa replaceExisting=true)" });
         continue;
-      } else {
-        saved = await prisma.propostaResolucio.create({
-          data: {
-            titol: p.titol,
-            numero: p.numero || null,
-            data,
-            resum: p.estructura.resum || null,
-            contingut,
-            tags: Array.isArray(p.estructura.tags) ? p.estructura.tags : [],
-            temesPrincipals: Array.isArray(p.estructura.temesPrincipals) ? p.estructura.temesPrincipals : [],
-            estat: p.estat || "PRESENTADA",
-            fitxerNom: p.filename,
-            autorId: session.user.id,
-            estructura: p.estructura as unknown as import("@prisma/client").Prisma.InputJsonValue,
-            processedAt: new Date(),
-          },
-        });
-        action = "created";
+      }
+      if (existing.length > 0 && replaceExisting) {
+        for (const e of existing) await removePropostaResolucio(e.id).catch(() => null);
+        await prisma.propostaResolucio.deleteMany({ where: { fitxerNom: p.filename } });
       }
 
-      try { await indexPropostaResolucio(saved); } catch (e) { logger.warn({ err: String(e) }, "Meilisearch failed"); }
+      const grupId = grouped ? randomUUID() : null;
+      const grupTitol = grouped ? (doc.titolPrincipal || null) : null;
 
-      results.push({ filename: p.filename, ok: true, id: saved.id, action });
+      let anchorId: string | undefined;
+      for (let i = 0; i < total; i++) {
+        const ei = buildPropostaEstructura(doc, i);
+        const row = await prisma.propostaResolucio.create({
+          data: {
+            titol: ei.titol,
+            numero,
+            data,
+            resum: doc.resum || null,
+            // L'àncora conserva el text COMPLET del document (per a reprocessaments); les
+            // subdivisions, el seu propi text.
+            contingut: i === 0 ? buildContingutDoc(doc) : buildContingutProposta(ei),
+            tags: ei.tags,
+            temesPrincipals: ei.temesPrincipals,
+            estat,
+            fitxerNom: p.filename,
+            autorId: session.user.id,
+            estructura: ei as unknown as Prisma.InputJsonValue,
+            processedAt: new Date(),
+            grupId,
+            grupTitol,
+            grupOrdre: grouped ? i + 1 : null,
+            esSubdivisio: i > 0,
+          },
+        });
+        if (i === 0) anchorId = row.id;
+        try { await indexPropostaResolucio(row); } catch (e) { logger.warn({ err: String(e) }, "Meilisearch failed"); }
+      }
+
+      results.push({
+        filename: p.filename,
+        ok: true,
+        id: anchorId,
+        action: existing.length > 0 ? "updated" : "created",
+        propostes: total,
+      });
     } catch (err) {
       const errMsg = err instanceof Error ? err.message : String(err);
       logger.error({ err: errMsg, filename: p.filename }, "Import PR failed");
@@ -165,6 +131,7 @@ export async function POST(req: NextRequest) {
   const created = results.filter((r) => r.ok && r.action === "created").length;
   const updated = results.filter((r) => r.ok && r.action === "updated").length;
   const errors = results.filter((r) => !r.ok).length;
+  const propostes = results.reduce((a, r) => a + (r.propostes ?? 0), 0);
 
-  return NextResponse.json({ created, updated, errors, total: results.length, results });
+  return NextResponse.json({ created, updated, errors, propostes, total: results.length, results });
 }

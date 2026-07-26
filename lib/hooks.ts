@@ -9,8 +9,10 @@ import type {
   SearchResponse,
   CompteSocialWithCounts,
   PaginatedPostsResponse,
-  PropostaResolucioListItem,
+  PropostaResolucioDetail,
   PaginatedPropostesResponse,
+  MunicipiDecretDetail,
+  PaginatedMunicipiDecretsResponse,
 } from "./types";
 import type { CompteSocialCreateInput, PostSocialCreateInput } from "./validations";
 
@@ -124,6 +126,20 @@ export function useUsers() {
   return useQuery({
     queryKey: ["users"],
     queryFn: () => fetcher<UserRecord[]>("/api/users"),
+  });
+}
+
+export interface MyPermissions {
+  effective: Record<string, "NONE" | "VIEW" | "EDIT">;
+  role: string;
+}
+
+/** Permisos efectius de l'usuari autenticat (per amagar controls al client). */
+export function useMyPermissions() {
+  return useQuery({
+    queryKey: ["my-permissions"],
+    queryFn: () => fetcher<MyPermissions>("/api/me/permissions"),
+    staleTime: 60_000,
   });
 }
 
@@ -330,7 +346,7 @@ export function usePropostesResolucio(estat?: string) {
 export function usePropostaResolucio(id: string) {
   return useQuery({
     queryKey: ["proposta-resolucio", id],
-    queryFn: () => fetcher<PropostaResolucioListItem>(`/api/propostes-resolucio/${id}`),
+    queryFn: () => fetcher<PropostaResolucioDetail>(`/api/propostes-resolucio/${id}`),
     enabled: !!id,
   });
 }
@@ -340,5 +356,36 @@ export function useDeletePropostaResolucio() {
   return useMutation({
     mutationFn: (id: string) => mutationFn<{ ok: boolean }>(`/api/propostes-resolucio/${id}`, "DELETE"),
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["propostes-resolucio"] }); },
+  });
+}
+
+// Municipi: Decrets d'Alcaldia
+export function useMunicipiDecrets() {
+  return useInfiniteQuery({
+    queryKey: ["municipi-decrets"],
+    queryFn: async ({ pageParam }) => {
+      const params = new URLSearchParams();
+      if (pageParam) params.set("cursor", pageParam);
+      params.set("limit", "20");
+      return fetcher<PaginatedMunicipiDecretsResponse>(`/api/municipi/decrets?${params}`);
+    },
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+  });
+}
+
+export function useMunicipiDecret(id: string) {
+  return useQuery({
+    queryKey: ["municipi-decret", id],
+    queryFn: () => fetcher<MunicipiDecretDetail>(`/api/municipi/decrets/${id}`),
+    enabled: !!id,
+  });
+}
+
+export function useDeleteMunicipiDecret() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => mutationFn<{ ok: boolean }>(`/api/municipi/decrets/${id}`, "DELETE"),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["municipi-decrets"] }); },
   });
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { hasPermission } from "@/lib/permissions";
 
 
 interface UpdatePeriodicBody {
@@ -36,7 +37,7 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   const session = await auth();
-  if (!session || session.user.role !== "ADMIN") {
+  if (!session || session.user.role !== "ADMIN" && !(await hasPermission(session.user.id, session.user.role, "admin.premsa", "EDIT"))) {
     return NextResponse.json({ error: "No autoritzat" }, { status: 403 });
   }
 
@@ -67,7 +68,7 @@ export async function DELETE(
   { params }: { params: { id: string } }
 ) {
   const session = await auth();
-  if (!session || session.user.role !== "ADMIN") {
+  if (!session || session.user.role !== "ADMIN" && !(await hasPermission(session.user.id, session.user.role, "admin.premsa", "EDIT"))) {
     return NextResponse.json({ error: "No autoritzat" }, { status: 403 });
   }
 

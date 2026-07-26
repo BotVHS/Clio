@@ -66,6 +66,11 @@ export type AuditAction =
   // Permisos de mòduls
   | "MODULE_PERMISSION_UPDATE"
   | "MODULE_ACCESS_DENIED"
+  // Permisos granulars
+  | "USER_PERMISSIONS_UPDATE"
+  | "PERMISSION_DENIED"
+  // Municipi / Decrets d'Alcaldia
+  | "MUNICIPI_DECRET_ANALISI"
   // Drive / Arxius
   | "DRIVE_NODE_LIST"
   | "DRIVE_NODE_VIEW"

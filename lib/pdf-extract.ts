@@ -209,6 +209,23 @@ export async function extractPdfPages(
 }
 
 /**
+ * Extract all text from a PDF buffer already in memory (e.g. an uploaded file).
+ * Unlike `extractPdfPages`, this doesn't target a page range — it reads the
+ * whole document, which is what bulk-import flows (propostes, decrets...) need.
+ */
+export async function extractAllPdfText(buffer: Buffer): Promise<string> {
+  const PDFParse = await loadPDFParse();
+  const parser = new PDFParse({ data: new Uint8Array(buffer) });
+  const result = await parser.getText();
+
+  return result.pages
+    .map((p: { text: string }) => p.text.trim())
+    .filter(Boolean)
+    .join("\n\n---\n\n")
+    .trim();
+}
+
+/**
  * Locate the page (1-indexed) whose text contains the given anchor string.
  * Used as a fallback when parlament.cat's search results don't include
  * dspcStartPage/dspcEndPage for an intervention (common shortly after a

@@ -1,20 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
 import { intervencioUpdateSchema } from "@/lib/validations";
 import { indexIntervencio, removeIntervencio } from "@/lib/meilisearch";
 import { errorResponse, zodErrorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { checkPermission } from "@/lib/api-permissions";
 
 export async function GET(
   req: NextRequest,
   { params }: { params: { id: string } }
 ) {
-  const session = await auth();
-  if (!session?.user) {
-    return errorResponse("No autenticat", "UNAUTHORIZED", 401);
-  }
+  const perm = await checkPermission("intervencions", "VIEW");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   try {
     const intervencio = await prisma.intervencio.findUnique({
@@ -42,10 +41,9 @@ export async function PUT(
   req: NextRequest,
   { params }: { params: { id: string } }
 ) {
-  const session = await auth();
-  if (!session?.user) {
-    return errorResponse("No autenticat", "UNAUTHORIZED", 401);
-  }
+  const perm = await checkPermission("intervencions", "EDIT");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   try {
     const existing = await prisma.intervencio.findUnique({
@@ -100,10 +98,9 @@ export async function DELETE(
   req: NextRequest,
   { params }: { params: { id: string } }
 ) {
-  const session = await auth();
-  if (!session?.user) {
-    return errorResponse("No autenticat", "UNAUTHORIZED", 401);
-  }
+  const perm = await checkPermission("intervencions.eliminar", "EDIT");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   try {
     const existing = await prisma.intervencio.findUnique({

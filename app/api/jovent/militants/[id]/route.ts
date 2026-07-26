@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { checkPermission } from "@/lib/api-permissions";
 
 async function getResponsable(userId: string, role: string) {
   if (role === "ADMIN") return { rol: "ASSESSOR_GENERAL", territori: null };
@@ -50,8 +51,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
 // PATCH /api/jovent/militants/[id]
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("jovent", "EDIT");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const { id } = await params;
 
@@ -128,8 +130,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
 // DELETE /api/jovent/militants/[id]
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("jovent", "EDIT");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const { id } = await params;
 

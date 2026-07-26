@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { prisma } from "@/lib/prisma";
+import { hasPermission } from "@/lib/permissions";
 
 export async function GET() {
   const persons = await prisma.parlamentPerson.findMany({ orderBy: { createdAt: "asc" } });
@@ -11,7 +12,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
-  if (session.user.role !== "ADMIN") return errorResponse("Accés denegat", "FORBIDDEN", 403);
+  if (session.user.role !== "ADMIN" && !(await hasPermission(session.user.id, session.user.role, "admin.sistema", "EDIT"))) return errorResponse("Accés denegat", "FORBIDDEN", 403);
 
   const body = await req.json();
   const { nom, codiPersona, nomCerca } = body;

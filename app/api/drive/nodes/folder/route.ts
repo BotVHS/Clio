@@ -1,12 +1,12 @@
 // POST /api/drive/nodes/folder — crear carpeta (amb directori físic)
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { resolvePhysicalPath, ensureDir } from "@/lib/drive-storage";
 import { logger } from "@/lib/logger";
 import path from "path";
+import { checkPermission } from "@/lib/api-permissions";
 
 /** Derives the physical folder path from parent's rutaFisica or root defaults. */
 async function buildFolderPhysicalPath(
@@ -31,8 +31,9 @@ async function buildFolderPhysicalPath(
 }
 
 export async function POST(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("drive", "EDIT");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   let body: unknown;
   try { body = await req.json(); } catch { return errorResponse("Cos invàlid", "BAD_REQUEST", 400); }

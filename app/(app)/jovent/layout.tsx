@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { hasPermission } from "@/lib/permissions";
 import { JoventTabs } from "@/components/jovent/JoventTabs";
 import { getTerritoriFull } from "@/lib/jovent-data";
 import "./jovent.css";
@@ -17,6 +18,10 @@ export default async function JoventLayout({ children }: { children: React.React
   if (!responsable && session.user.role !== "ADMIN") {
     redirect("/");
   }
+
+  // Permís granular: un admin pot ocultar la secció Jovent a un responsable
+  const allowed = await hasPermission(session.user.id, session.user.role, "jovent", "VIEW");
+  if (!allowed) redirect("/");
 
   const rol       = responsable?.rol   ?? "ASSESSOR_GENERAL";
   const territori = responsable?.territori ?? null;

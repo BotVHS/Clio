@@ -4,11 +4,23 @@ import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { getEffectivePermissions } from "@/lib/permissions";
 
 export async function GET(req: NextRequest) {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
-  if (session.user.role !== "ADMIN") {
+  // La llista d'usuaris és necessària per a les pestanyes delegables Usuaris, Grups i Alertes
+  const effective =
+    session.user.role === "ADMIN"
+      ? null
+      : await getEffectivePermissions(session.user.id, session.user.role);
+  const canListUsers =
+    session.user.role === "ADMIN" ||
+    (effective !== null &&
+      (effective["admin.usuaris"] !== "NONE" ||
+        effective["admin.grups"] !== "NONE" ||
+        effective["admin.alertes"] !== "NONE"));
+  if (!canListUsers) {
     await audit({ userId: session.user.id, userEmail: session.user.email, action: "USER_LIST", resource: "User", outcome: "FAILURE", severity: "WARN", details: { reason: "FORBIDDEN" }, ipAddress: getClientIp(req), userAgent: getUserAgent(req) });
     return errorResponse("No autoritzat", "FORBIDDEN", 403);
   }

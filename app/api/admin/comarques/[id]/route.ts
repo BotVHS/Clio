@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { TerritoriJovent } from "@prisma/client";
+import { hasPermission } from "@/lib/permissions";
 
 const VALID_TERRITORIS = ["BCN", "CENTRAL", "GIRONA", "TARRAGONA", "EBRE", "PONENT", "PIRINEU"] as const;
 
@@ -13,7 +14,7 @@ export async function DELETE(
 ) {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
-  if (session.user.role !== "ADMIN") return errorResponse("No autoritzat", "FORBIDDEN", 403);
+  if (session.user.role !== "ADMIN" && !(await hasPermission(session.user.id, session.user.role, "admin.comarques", "EDIT"))) return errorResponse("No autoritzat", "FORBIDDEN", 403);
 
   try {
     const { id } = await params;
@@ -31,7 +32,7 @@ export async function PATCH(
 ) {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
-  if (session.user.role !== "ADMIN") return errorResponse("No autoritzat", "FORBIDDEN", 403);
+  if (session.user.role !== "ADMIN" && !(await hasPermission(session.user.id, session.user.role, "admin.comarques", "EDIT"))) return errorResponse("No autoritzat", "FORBIDDEN", 403);
 
   try {
     const { id } = await params;

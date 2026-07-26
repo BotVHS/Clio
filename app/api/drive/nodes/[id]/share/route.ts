@@ -5,6 +5,7 @@ import { NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
+import { checkPermission } from "@/lib/api-permissions";
 
 async function canManage(userId: string, role: string, nodeId: string) {
   if (role === "ADMIN") return true;
@@ -48,8 +49,9 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("drive.compartir", "EDIT");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
   const { id } = await params;
   if (!await canManage(session.user.id, session.user.role, id)) {
     return errorResponse("Sense permisos", "FORBIDDEN", 403);
@@ -130,8 +132,9 @@ export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("drive.compartir", "EDIT");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
   const { id } = await params;
   if (!await canManage(session.user.id, session.user.role, id)) {
     return errorResponse("Sense permisos", "FORBIDDEN", 403);

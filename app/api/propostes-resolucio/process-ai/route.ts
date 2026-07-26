@@ -1,9 +1,16 @@
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
+import { randomUUID } from "crypto";
 import { prisma } from "@/lib/prisma";
-import { errorResponse } from "@/lib/api-utils";
-import { indexPropostaResolucio } from "@/lib/meilisearch";
+import { indexPropostaResolucio, removePropostaResolucio } from "@/lib/meilisearch";
 import { logger } from "@/lib/logger";
+import { checkPermission } from "@/lib/api-permissions";
+import {
+  buildPropostaEstructura,
+  buildContingutProposta,
+  type DocEstructura,
+} from "@/lib/propostes-grups";
+import { Prisma } from "@prisma/client";
+import type { PropostaEstat } from "@prisma/client";
 
 const SYSTEM_PROMPT = `Ets un analitzador documental especialitzat en propostes de resolució del Parlament de Catalunya. Respon ÚNICAMENT amb un objecte JSON vàlid, sense cap text addicional ni explicació, sense fences de markdown.
 
@@ -17,11 +24,11 @@ Donat el text íntegre d'una proposta de resolució, extreu-ne l'estructura sem�
   "articles": "Articles del Reglament citats (ex: '167 i 168'), o null",
   "tipusDocument": "individual | subsegüent_debat | transaccional",
   "tramRelacionat": "Tram relacionat si és subsegüent a un debat (ex: 'tram. 255-00008/15'), null si no",
-  "titolPrincipal": "Títol descriptiu de la proposta (o el del debat si és subsegüent)",
+  "titolPrincipal": "Títol descriptiu del document (o el del debat si és subsegüent)",
   "subpropostes": [
     {
       "numero": "1 | 2 | null (null si és una proposta única sense numerar)",
-      "titol": "Títol específic de la subproposta",
+      "titol": "Títol específic de la proposta",
       "exposicioMotius": ["paràgraf 1", "paràgraf 2", ...],
       "acords": [
         { "numero": "1", "text": "text complet de l'acord" },
@@ -38,41 +45,16 @@ Donat el text íntegre d'una proposta de resolució, extreu-ne l'estructura sem�
 }
 
 INSTRUCCIONS IMPORTANTS:
-- Si la PR conté MÚLTIPLES subpropostes (típic en propostes subsegüents a debats generals), separa-les correctament dins l'array "subpropostes".
-- Si la PR és única (un sol bloc d'Exposició + Proposta), "subpropostes" tindrà UN sol element amb "numero": null.
-- Mantén el text dels acords ÍNTEGRE, sense resumir-lo. Pots netejar saltos de línia innecessaris.
+- Si el document conté MÚLTIPLES propostes (típic en documents subsegüents a debats generals), separa-les correctament dins l'array "subpropostes". Cada element serà tractat com una PROPOSTA independent.
+- Si el document és una proposta única (un sol bloc d'Exposició + Proposta), "subpropostes" tindrà UN sol element amb "numero": null.
+- Mantén el text dels acords ÍNTEGRE, sense resumir-lo. Pots netejar salts de línia innecessaris.
 - L'exposició de motius mantén-la com array de paràgrafs (NO concatenat).
 - Si no pots determinar algun camp, posa null (per strings) o [] (per arrays).
 - NO inventis informació. Tot ha de venir del text proporcionat.`;
 
-interface SubProposta {
-  numero: string | null;
-  titol: string;
-  exposicioMotius: string[];
-  acords: { numero: string; text: string }[];
-  destinatari: string | null;
-}
-
-interface EstructuraIA {
-  referencia: string | null;
-  presentador: string | null;
-  carrec: string | null;
-  comissio: string | null;
-  articles: string | null;
-  tipusDocument: string;
-  tramRelacionat: string | null;
-  titolPrincipal: string;
-  subpropostes: SubProposta[];
-  data: string | null;
-  signatari: string | null;
-  resum: string;
-  temesPrincipals: string[];
-  tags: string[];
-}
-
 // ─── LLM caller: Ollama amb qwen3 cloud (forçat per a aquest endpoint) ──────
 
-const OLLAMA_MODEL_PR = process.env.OLLAMA_PR_MODEL || "qwen3-coder:480b-cloud";
+const OLLAMA_MODEL_PR = process.env.OLLAMA_PR_MODEL || "minimax-m3:cloud";
 
 async function callLLM(systemPrompt: string, userMessage: string): Promise<string> {
   const host = process.env.OLLAMA_HOST || "http://localhost:11434";
@@ -100,22 +82,113 @@ async function callLLM(systemPrompt: string, userMessage: string): Promise<strin
   return data?.message?.content || "";
 }
 
-function parseJSON(raw: string): EstructuraIA {
-  // Strip markdown code fences if present
+function parseJSON(raw: string): DocEstructura {
   const cleaned = raw.replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/i, "").trim();
   const match = cleaned.match(/\{[\s\S]*\}/);
   if (!match) throw new Error("LLM no ha retornat JSON");
   return JSON.parse(match[0]);
 }
 
+// ─── Persistència amb agrupació ────────────────────────────────────────────────
+
+interface AnchorRow {
+  id: string;
+  grupId: string | null;
+  fitxerNom: string | null;
+  autorId: string;
+  estat: PropostaEstat;
+  data: Date;
+}
+
+/**
+ * Desa l'estructura d'un document dividint-lo en propostes:
+ *  - La fila àncora (esSubdivisio=false) queda com la proposta #1 i conserva el
+ *    seu `contingut` original (text complet) per a futurs reprocessaments.
+ *  - Les propostes 2..N es creen com a files noves (esSubdivisio=true).
+ * Retorna el nombre total de propostes del document.
+ */
+async function persistGroupedProposta(anchor: AnchorRow, doc: DocEstructura): Promise<number> {
+  const subs = Array.isArray(doc.subpropostes) && doc.subpropostes.length > 0 ? doc.subpropostes : [
+    { numero: null, titol: doc.titolPrincipal, exposicioMotius: [], acords: [], destinatari: null },
+  ];
+  doc.subpropostes = subs;
+  const total = subs.length;
+  const grouped = total > 1;
+
+  // Neteja les subdivisions anteriors d'aquest grup (reprocessament)
+  if (anchor.grupId) {
+    const old = await prisma.propostaResolucio.findMany({
+      where: { grupId: anchor.grupId, esSubdivisio: true },
+      select: { id: true },
+    });
+    for (const s of old) await removePropostaResolucio(s.id).catch(() => null);
+    await prisma.propostaResolucio.deleteMany({ where: { grupId: anchor.grupId, esSubdivisio: true } });
+  }
+
+  const grupId = grouped ? (anchor.grupId ?? randomUUID()) : null;
+  const grupTitol = grouped ? (doc.titolPrincipal || null) : null;
+  const parsedData = doc.data ? new Date(doc.data) : null;
+  const validData = parsedData && !isNaN(parsedData.getTime()) ? parsedData : null;
+  const numero = doc.referencia || null;
+
+  // Proposta #1 → actualitza l'àncora (conserva contingut original per a reprocessar)
+  const e0 = buildPropostaEstructura(doc, 0);
+  const anchorUpdated = await prisma.propostaResolucio.update({
+    where: { id: anchor.id },
+    data: {
+      titol: e0.titol,
+      resum: doc.resum || null,
+      tags: e0.tags,
+      temesPrincipals: e0.temesPrincipals,
+      ...(numero ? { numero } : {}),
+      ...(validData ? { data: validData } : {}),
+      estructura: e0 as unknown as Prisma.InputJsonValue,
+      processedAt: new Date(),
+      embeddingAt: null,
+      embedding: Prisma.DbNull,
+      grupId,
+      grupTitol,
+      grupOrdre: grouped ? 1 : null,
+      esSubdivisio: false,
+    },
+  });
+  await indexPropostaResolucio(anchorUpdated).catch((e) => logger.warn({ err: String(e) }, "Meilisearch re-index failed"));
+
+  // Propostes 2..N → files noves
+  for (let i = 1; i < total; i++) {
+    const ei = buildPropostaEstructura(doc, i);
+    const created = await prisma.propostaResolucio.create({
+      data: {
+        titol: ei.titol,
+        numero,
+        data: validData ?? anchor.data,
+        resum: doc.resum || null,
+        contingut: buildContingutProposta(ei),
+        tags: ei.tags,
+        temesPrincipals: ei.temesPrincipals,
+        estat: anchor.estat,
+        fitxerNom: anchor.fitxerNom,
+        autorId: anchor.autorId,
+        estructura: ei as unknown as Prisma.InputJsonValue,
+        processedAt: new Date(),
+        grupId,
+        grupTitol,
+        grupOrdre: i + 1,
+        esSubdivisio: true,
+      },
+    });
+    await indexPropostaResolucio(created).catch((e) => logger.warn({ err: String(e) }, "Meilisearch index failed"));
+  }
+
+  return total;
+}
+
 // ─── Route ───────────────────────────────────────────────────────────────────
 
 export async function POST(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
-  if (session.user.role !== "ADMIN") return errorResponse("No autoritzat", "FORBIDDEN", 403);
+  const perm = await checkPermission("admin.sistema", "EDIT");
+  if (!perm.ok) return perm.response;
 
-  // Optional body: { onlyUnprocessed?: boolean, ids?: string[] }
   let onlyUnprocessed = true;
   let specificIds: string[] | undefined;
   try {
@@ -131,27 +204,28 @@ export async function POST(req: NextRequest) {
   const stream = new ReadableStream({
     async start(controller) {
       const emit = (data: object) => controller.enqueue(encoder.encode(JSON.stringify(data) + "\n"));
-      let done = 0, errors = 0, skipped = 0;
+      let done = 0, errors = 0, skipped = 0, propostesCreades = 0;
 
       try {
-        const where = specificIds
-          ? { id: { in: specificIds } }
+        // Només es processen documents "àncora" (mai subdivisions autogenerades)
+        const where: Prisma.PropostaResolucioWhereInput = specificIds
+          ? { id: { in: specificIds }, esSubdivisio: false }
           : onlyUnprocessed
-          ? { processedAt: null }
-          : {};
+          ? { processedAt: null, esSubdivisio: false }
+          : { esSubdivisio: false };
 
         const total = await prisma.propostaResolucio.count({ where });
         emit({ type: "start", total });
 
         if (total === 0) {
-          emit({ type: "done", total, done: 0, errors: 0, skipped: 0 });
+          emit({ type: "done", total, done: 0, errors: 0, skipped: 0, propostes: 0 });
           controller.close();
           return;
         }
 
         const batch = await prisma.propostaResolucio.findMany({
           where,
-          select: { id: true, titol: true, contingut: true },
+          select: { id: true, titol: true, contingut: true, grupId: true, fitxerNom: true, autorId: true, estat: true, data: true },
           orderBy: { createdAt: "asc" },
         });
 
@@ -162,49 +236,27 @@ export async function POST(req: NextRequest) {
             continue;
           }
 
-          // Emit "processing" abans de la crida LLM perquè el frontend vegi activitat
           emit({ type: "progress", done, errors, skipped, total, currentTitol: pr.titol, status: "processing" });
 
           try {
-            // Limit raonable: 12000 chars normalment cobreix tot el document (les PRs solen tenir 3-8k)
             const raw = await callLLM(SYSTEM_PROMPT, pr.contingut.slice(0, 12000));
-            const estructura = parseJSON(raw);
+            const doc = parseJSON(raw);
 
-            // Validate minimum shape
-            if (!Array.isArray(estructura.subpropostes)) {
+            if (!Array.isArray(doc.subpropostes)) {
               throw new Error("Estructura invàlida: subpropostes ha de ser un array");
             }
 
-            // Determine the final stored values (preserve manually-entered ones if AI returns null)
-            const newTitol = estructura.titolPrincipal || pr.titol;
-            const newResum = estructura.resum || null;
-            const newTags = Array.isArray(estructura.tags) ? estructura.tags.slice(0, 8) : [];
-            const newTemes = Array.isArray(estructura.temesPrincipals) ? estructura.temesPrincipals.slice(0, 6) : [];
-            const newNumero = estructura.referencia || null;
-            const newData = estructura.data ? new Date(estructura.data) : undefined;
-
-            const updated = await prisma.propostaResolucio.update({
-              where: { id: pr.id },
-              data: {
-                titol: newTitol,
-                resum: newResum,
-                tags: newTags,
-                temesPrincipals: newTemes,
-                ...(newNumero && { numero: newNumero }),
-                ...(newData && !isNaN(newData.getTime()) && { data: newData }),
-                estructura: estructura as unknown as import("@prisma/client").Prisma.InputJsonValue,
-                processedAt: new Date(),
-              },
-            });
-
-            // Re-index in Meilisearch with the updated fields
-            try { await indexPropostaResolucio(updated); } catch (e) { logger.warn({ err: String(e) }, "Meilisearch re-index failed"); }
+            const n = await persistGroupedProposta(
+              { id: pr.id, grupId: pr.grupId, fitxerNom: pr.fitxerNom, autorId: pr.autorId, estat: pr.estat, data: pr.data },
+              doc
+            );
+            propostesCreades += n;
 
             done++;
             emit({
               type: "progress", done, errors, skipped, total,
-              currentTitol: newTitol,
-              subpropostes: estructura.subpropostes.length,
+              currentTitol: doc.titolPrincipal || pr.titol,
+              subpropostes: n,
               status: "ok",
             });
           } catch (err) {
@@ -215,7 +267,7 @@ export async function POST(req: NextRequest) {
           }
         }
 
-        emit({ type: "done", total, done, errors, skipped });
+        emit({ type: "done", total, done, errors, skipped, propostes: propostesCreades });
       } catch (err) {
         emit({ type: "error", error: err instanceof Error ? err.message : String(err) });
       } finally {
@@ -229,14 +281,13 @@ export async function POST(req: NextRequest) {
   });
 }
 
-export async function GET(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
-  if (session.user.role !== "ADMIN") return errorResponse("No autoritzat", "FORBIDDEN", 403);
+export async function GET() {
+  const perm = await checkPermission("admin.sistema", "EDIT");
+  if (!perm.ok) return perm.response;
 
   const [total, processed] = await Promise.all([
-    prisma.propostaResolucio.count(),
-    prisma.propostaResolucio.count({ where: { processedAt: { not: null } } }),
+    prisma.propostaResolucio.count({ where: { esSubdivisio: false } }),
+    prisma.propostaResolucio.count({ where: { esSubdivisio: false, processedAt: { not: null } } }),
   ]);
 
   return Response.json({ total, processed, pending: total - processed });

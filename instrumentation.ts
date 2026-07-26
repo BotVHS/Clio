@@ -96,8 +96,15 @@ export async function register() {
 
   console.log("[scheduler] Drive trash auto-delete scheduled at 03:00 daily");
 
-  // ─── Premsa: scraping cada 5 minuts ──────────────────────────────────────
-  cron.schedule("*/5 * * * *", async () => {
+  // ─── Premsa: scraping cada 2 minuts ──────────────────────────────────────
+  // Evita solapaments: si un cicle encara corre, salta aquest tick.
+  let premsaCronRunning = false;
+  cron.schedule("*/2 * * * *", async () => {
+    if (premsaCronRunning) {
+      console.warn("[premsa-cron] Cicle anterior encara en curs, saltant aquest tick");
+      return;
+    }
+    premsaCronRunning = true;
     try {
       // Cridem l'API route en comptes d'importar directament (evita ERR_MODULE_NOT_FOUND en dev)
       const base = process.env.NEXTAUTH_URL
@@ -113,8 +120,10 @@ export async function register() {
       }
     } catch (err) {
       console.error("[premsa-cron] Error en el cicle:", err);
+    } finally {
+      premsaCronRunning = false;
     }
   });
 
-  console.log("[scheduler] Premsa scraping scheduled every 5 minutes");
+  console.log("[scheduler] Premsa scraping scheduled every 2 minutes");
 }

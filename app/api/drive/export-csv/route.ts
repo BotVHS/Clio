@@ -1,9 +1,9 @@
 // GET /api/drive/export-csv?parentId=X — exportar llistat de fitxers com a CSV
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { checkPermission } from "@/lib/api-permissions";
 
 function escapeCsvValue(value: string): string {
   const escaped = value.replace(/"/g, '""');
@@ -13,8 +13,9 @@ function escapeCsvValue(value: string): string {
 }
 
 export async function GET(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("drive.exportar", "VIEW");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   // SEC-019: Rate limiting per evitar exfiltració massiva de dades — 10 exports/hora
   const rl = checkRateLimit(`export-csv:${session.user.id}`, 10, 60 * 60 * 1000);

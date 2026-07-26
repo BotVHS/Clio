@@ -5,6 +5,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { parseCSV, detectFormat, ImportResult } from "@/lib/import-utils";
 import { indexIntervencio } from "@/lib/meilisearch";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { hasPermission } from "@/lib/permissions";
 
 const TIPUS_INTERVENCIO_VALID = [
   "PREGUNTA_GOVERN",
@@ -21,7 +22,7 @@ const TIPUS_SESSIO_VALID = ["PLE", "COMISSIO"] as const;
 
 export async function POST(req: NextRequest) {
   const session = await auth();
-  if (!session?.user || session.user.role !== "ADMIN") {
+  if (!session?.user || (session.user.role !== "ADMIN" && !(await hasPermission(session.user.id, session.user.role, "admin.sistema", "EDIT")))) {
     return errorResponse("Accés no autoritzat", "FORBIDDEN", 403);
   }
 

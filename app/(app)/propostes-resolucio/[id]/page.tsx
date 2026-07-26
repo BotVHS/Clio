@@ -5,12 +5,14 @@ import { useParams, useRouter } from "next/navigation";
 import {
   ArrowLeft, FileCheck, Clock, CheckCircle, XCircle, FileText, Tag,
   Trash2, Brain, Building2, User, Calendar, Hash, Sparkles, Scroll,
-  Target, ListChecks, ChevronDown, ChevronUp,
+  Target, ChevronDown, ChevronUp, Layers, ChevronRight,
 } from "lucide-react";
 import Link from "next/link";
 import { usePropostaResolucio, useDeletePropostaResolucio } from "@/lib/hooks";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
+import type { PropostaEstructura, SubProposta } from "@/lib/propostes-grups";
+import type { PropostaGrup } from "@/lib/types";
 
 const ESTAT_CONFIG: Record<string, { label: string; icon: React.ElementType; color: string }> = {
   PRESENTADA: { label: "Presentada", icon: Clock,       color: "text-amber-600 bg-amber-50 border-amber-200" },
@@ -18,31 +20,6 @@ const ESTAT_CONFIG: Record<string, { label: string; icon: React.ElementType; col
   REBUTJADA:  { label: "Rebutjada",  icon: XCircle,     color: "text-red-600 bg-red-50 border-red-200" },
   PENDENT:    { label: "Pendent",    icon: FileCheck,   color: "text-blue-600 bg-blue-50 border-blue-200" },
 };
-
-interface SubProposta {
-  numero: string | null;
-  titol: string;
-  exposicioMotius: string[];
-  acords: { numero: string; text: string }[];
-  destinatari: string | null;
-}
-
-interface Estructura {
-  referencia: string | null;
-  presentador: string | null;
-  carrec: string | null;
-  comissio: string | null;
-  articles: string | null;
-  tipusDocument: string;
-  tramRelacionat: string | null;
-  titolPrincipal: string;
-  subpropostes: SubProposta[];
-  data: string | null;
-  signatari: string | null;
-  resum: string;
-  temesPrincipals: string[];
-  tags: string[];
-}
 
 export default function PropostaResolucioPage() {
   const params = useParams();
@@ -74,11 +51,13 @@ export default function PropostaResolucioPage() {
 
   const estatCfg = ESTAT_CONFIG[pr.estat] || ESTAT_CONFIG.PRESENTADA;
   const EstatIcon = estatCfg.icon;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const estructura = (pr as any).estructura as Estructura | null;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const processedAt = (pr as any).processedAt as string | null;
-  const isProcessed = !!estructura && !!processedAt;
+  const estructura = (pr.estructura as unknown as PropostaEstructura | null) ?? null;
+  const grup = pr.grup as PropostaGrup | null;
+  const isProcessed = !!estructura && !!pr.processedAt;
+  // Compatibilitat amb propostes processades amb el format antic (subpropostes[] niuades),
+  // encara no reprocessades amb el nou model de propostes independents.
+  const legacySubpropostes = (estructura as unknown as { subpropostes?: SubProposta[] } | null)?.subpropostes;
+  const isLegacy = Array.isArray(legacySubpropostes) && legacySubpropostes.length > 0;
 
   async function handleDelete() {
     await deletePR.mutateAsync(id);
@@ -111,6 +90,12 @@ export default function PropostaResolucioPage() {
             {pr.numero && (
               <span className="text-[11px] text-white/80 font-mono bg-white/10 backdrop-blur-sm px-8 py-[3px] rounded border border-white/15">
                 {pr.numero}
+              </span>
+            )}
+            {grup && grup.total > 1 && (
+              <span className="flex items-center gap-4 text-[10px] font-semibold text-white/85 bg-white/10 backdrop-blur-sm border border-white/15 px-8 py-[3px] rounded-pill">
+                <Layers size={10} />
+                Proposta {pr.grupOrdre ?? "?"} de {grup.total}
               </span>
             )}
             {isProcessed && (
@@ -149,7 +134,6 @@ export default function PropostaResolucioPage() {
             </div>
           )}
 
-          {/* Fallback metadata for non-processed PRs */}
           {!estructura && (
             <div className="flex items-center gap-16 text-[12px] text-white/70 flex-wrap">
               <span className="flex items-center gap-5">
@@ -167,6 +151,11 @@ export default function PropostaResolucioPage() {
         </div>
       </div>
 
+      {/* ─── Agrupació ──────────────────────────────────────────────────────── */}
+      {grup && grup.total > 1 && (
+        <GrupCard grup={grup} currentId={id} titolPrincipal={estructura?.titolPrincipal ?? grup.titol} />
+      )}
+
       {/* Avís processament IA pendent */}
       {!isProcessed && pr.contingut && (
         <div className="flex items-start gap-12 bg-amber-50 border border-amber-200 rounded-card p-14">
@@ -176,7 +165,7 @@ export default function PropostaResolucioPage() {
           <div className="flex-1">
             <p className="text-[13px] font-semibold text-amber-800 mb-2">Aquesta proposta encara no s&apos;ha processat amb IA</p>
             <p className="text-[12px] text-amber-700">
-              Per veure-la estructurada (presentador, exposició, acords numerats...), executa &quot;Processar amb IA&quot; al panell d&apos;administració.
+              Per veure-la estructurada (exposició de motius, acords numerats...) i, si el document en conté diverses, dividida en propostes, executa &quot;Processar amb IA&quot; al panell d&apos;administració.
             </p>
           </div>
         </div>
@@ -223,23 +212,33 @@ export default function PropostaResolucioPage() {
         </div>
       )}
 
-      {/* ─── Subpropostes (vista estructurada) ──────────────────────────────── */}
-      {estructura?.subpropostes && estructura.subpropostes.length > 0 && (
+      {/* ─── Contingut de la proposta ───────────────────────────────────────── */}
+      {isLegacy ? (
         <div className="space-y-14">
-          <div className="flex items-center gap-10">
-            <div className="w-[26px] h-[26px] rounded-card bg-violet-100 text-violet-700 flex items-center justify-center">
-              <ListChecks size={12} />
-            </div>
-            <h2 className="text-[14px] font-bold text-text-primary">
-              {estructura.subpropostes.length === 1 ? "Contingut" : `${estructura.subpropostes.length} subpropostes`}
-            </h2>
-            <div className="flex-1 h-[1px] bg-border" />
-          </div>
-
-          {estructura.subpropostes.map((sp, i) => (
-            <SubPropostaCard key={i} sp={sp} index={i} multiple={estructura.subpropostes.length > 1} />
+          {legacySubpropostes!.length > 1 && (
+            <p className="text-[11px] text-text-tertiary italic">
+              Aquest document conté {legacySubpropostes!.length} propostes en el format antic. Reprocessa&apos;l amb IA per dividir-lo en propostes independents.
+            </p>
+          )}
+          {legacySubpropostes!.map((sp, i) => (
+            <ContingutBlock
+              key={i}
+              titol={legacySubpropostes!.length > 1 ? (sp.titol || `Proposta ${i + 1}`) : null}
+              exposicioMotius={sp.exposicioMotius}
+              acords={sp.acords}
+              destinatari={sp.destinatari}
+            />
           ))}
         </div>
+      ) : (
+        estructura && ((estructura.exposicioMotius?.length ?? 0) > 0 || (estructura.acords?.length ?? 0) > 0) && (
+          <ContingutBlock
+            titol={null}
+            exposicioMotius={estructura.exposicioMotius}
+            acords={estructura.acords}
+            destinatari={estructura.destinatari}
+          />
+        )
       )}
 
       {/* ─── Text complet (col·lapsable) ────────────────────────────────────── */}
@@ -251,7 +250,7 @@ export default function PropostaResolucioPage() {
           >
             <span className="flex items-center gap-8">
               <FileText size={12} />
-              {isProcessed ? "Veure text original complet" : "Text del document"}
+              {isProcessed ? "Veure text original" + (grup && grup.total > 1 ? " del document" : " complet") : "Text del document"}
             </span>
             {showRaw ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
           </button>
@@ -315,49 +314,95 @@ function MetaRow({ icon: Icon, label, children }: { icon: React.ElementType; lab
   );
 }
 
-function SubPropostaCard({ sp, index, multiple }: { sp: SubProposta; index: number; multiple: boolean }) {
+/** Mostra el document/grup al qual pertany la proposta i els seus germans. */
+function GrupCard({ grup, currentId, titolPrincipal }: { grup: PropostaGrup; currentId: string; titolPrincipal: string | null }) {
+  return (
+    <Card className="border-l-[3px] border-l-violet-400">
+      <p className="text-[10px] font-bold uppercase tracking-wider text-text-tertiary mb-4 flex items-center gap-6">
+        <Layers size={11} className="text-violet-500" />
+        Agrupat al document
+      </p>
+      {titolPrincipal && (
+        <p className="text-[14px] font-semibold text-text-primary leading-snug mb-10">{titolPrincipal}</p>
+      )}
+      <p className="text-[11px] text-text-tertiary mb-8">
+        Aquest document conté {grup.total} propostes. Aquesta n&apos;és una:
+      </p>
+      <div className="space-y-4">
+        {grup.membres.map((m) => {
+          const isCurrent = m.id === currentId;
+          const cfg = ESTAT_CONFIG[m.estat] || ESTAT_CONFIG.PRESENTADA;
+          const inner = (
+            <div className={`flex items-center gap-10 px-10 py-8 rounded-card border transition-colors ${
+              isCurrent
+                ? "border-violet-300 bg-violet-50"
+                : "border-border bg-background hover:border-violet-200 hover:bg-violet-50/40"
+            }`}>
+              <div className={`w-[22px] h-[22px] rounded-full flex items-center justify-center text-[11px] font-bold flex-shrink-0 ${
+                isCurrent ? "bg-violet-600 text-white" : "bg-surface border border-border text-text-tertiary"
+              }`}>
+                {m.grupOrdre ?? "·"}
+              </div>
+              <p className={`text-[13px] leading-snug flex-1 min-w-0 truncate ${isCurrent ? "font-semibold text-violet-900" : "text-text-primary"}`}>
+                {m.titol}
+              </p>
+              <span className={`text-[10px] font-semibold px-6 py-[2px] rounded-pill border shrink-0 ${cfg.color}`}>{cfg.label}</span>
+              {!isCurrent && <ChevronRight size={13} className="text-text-tertiary shrink-0" />}
+            </div>
+          );
+          return isCurrent ? (
+            <div key={m.id}>{inner}</div>
+          ) : (
+            <Link key={m.id} href={`/propostes-resolucio/${m.id}`} className="block">{inner}</Link>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
+/** Renderitza l'exposició de motius i els acords (format nou o antic). */
+function ContingutBlock({
+  titol,
+  exposicioMotius,
+  acords,
+  destinatari,
+}: {
+  titol: string | null;
+  exposicioMotius: string[];
+  acords: { numero: string; text: string }[];
+  destinatari: string | null;
+}) {
   return (
     <div className="bg-surface border border-border rounded-card overflow-hidden shadow-card">
-      {/* Header */}
-      {multiple && (
-        <div className="bg-gradient-to-r from-violet-50 to-purple-50 border-b border-violet-100 px-16 py-12 flex items-center gap-12">
-          <div className="w-[28px] h-[28px] rounded-full bg-violet-600 text-white flex items-center justify-center text-[12px] font-bold flex-shrink-0">
-            {sp.numero ?? index + 1}
-          </div>
-          <h3 className="text-[14px] font-bold text-violet-900 leading-snug flex-1 min-w-0">{sp.titol}</h3>
+      {titol && (
+        <div className="px-16 py-12 border-b border-border bg-gradient-to-r from-violet-50 to-purple-50">
+          <h3 className="text-[14px] font-bold text-violet-900 leading-snug">{titol}</h3>
         </div>
       )}
-      {!multiple && sp.titol && (
-        <div className="px-16 py-12 border-b border-border">
-          <h3 className="text-[14px] font-bold text-text-primary leading-snug">{sp.titol}</h3>
-        </div>
-      )}
-
       <div className="p-16 space-y-16">
-        {/* Exposició de motius */}
-        {sp.exposicioMotius?.length > 0 && (
+        {exposicioMotius?.length > 0 && (
           <div>
             <p className="text-[10px] font-bold uppercase tracking-wider text-text-tertiary mb-8 flex items-center gap-6">
               <Scroll size={10} className="text-violet-500" />
               Exposició de motius
             </p>
             <div className="space-y-8 text-[13px] text-text-primary leading-relaxed">
-              {sp.exposicioMotius.map((para, i) => (
+              {exposicioMotius.map((para, i) => (
                 <p key={i}>{para}</p>
               ))}
             </div>
           </div>
         )}
 
-        {/* Acords */}
-        {sp.acords?.length > 0 && (
+        {acords?.length > 0 && (
           <div>
             <p className="text-[10px] font-bold uppercase tracking-wider text-text-tertiary mb-8 flex items-center gap-6">
               <Target size={10} className="text-violet-500" />
-              {sp.destinatari ? `S'insta ${sp.destinatari} a:` : "Acords"}
+              {destinatari ? `S'insta ${destinatari} a:` : "Acords"}
             </p>
             <ol className="space-y-10">
-              {sp.acords.map((ac, i) => (
+              {acords.map((ac, i) => (
                 <li key={i} className="flex gap-12">
                   <div className="flex-shrink-0 w-[24px] h-[24px] rounded-full bg-violet-100 text-violet-700 flex items-center justify-center text-[11px] font-bold mt-[2px]">
                     {ac.numero || i + 1}

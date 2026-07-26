@@ -1,22 +1,26 @@
 /**
- * Helper per a protecció de mòduls en Server Components.
- * Comprova si l'usuari pot accedir al mòdul i redirigeix si no.
+ * Helper per a protecció de seccions i funcionalitats en Server Components.
+ * Comprova si l'usuari té el nivell mínim requerit i redirigeix si no.
  */
 
 import { redirect } from "next/navigation";
 import { auth } from "./auth";
-import { canAccessModule } from "./module-permissions";
+import { hasPermission } from "./permissions";
 import { audit } from "./audit-logger";
+import type { PermLevel } from "./permissions-catalog";
 
 /**
- * Comprova accés al mòdul des d'un Server Component.
- * Si l'usuari no té accés → redirigeix a "/".
+ * Comprova accés a una secció/funcionalitat des d'un Server Component.
+ * Si l'usuari no té el nivell mínim → redirigeix a "/".
  */
-export async function requireModuleAccess(moduleKey: string): Promise<void> {
+export async function requireModuleAccess(
+  moduleKey: string,
+  min: PermLevel = "VIEW"
+): Promise<void> {
   const session = await auth();
   if (!session?.user) redirect("/login");
 
-  const allowed = await canAccessModule(session.user.id, session.user.role, moduleKey);
+  const allowed = await hasPermission(session.user.id, session.user.role, moduleKey, min);
   if (!allowed) {
     // Log accés denegat (sense request disponible en server components)
     await audit({
@@ -25,7 +29,7 @@ export async function requireModuleAccess(moduleKey: string): Promise<void> {
       action: "MODULE_ACCESS_DENIED",
       resource: "Module",
       resourceId: moduleKey,
-      details: { moduleKey },
+      details: { moduleKey, min },
       outcome: "FAILURE",
       severity: "WARN",
     }).catch(() => null);

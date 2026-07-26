@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { checkPermission } from "@/lib/api-permissions";
 
 const EDAT_MIN = 16;
 const EDAT_MAX = 36;
@@ -164,8 +165,9 @@ function resolveMunicipiLocal(nom: string, comarcaNom: string | null, lookup: Mu
 
 // POST /api/jovent/import — upload xlsx and bulk-upsert militants
 export async function POST(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("jovent.import", "EDIT");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   try {
     const responsable = await prisma.joventResponsable.findUnique({ where: { userId: session.user.id } });

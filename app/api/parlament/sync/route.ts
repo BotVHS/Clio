@@ -3,12 +3,13 @@ import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { getParlamentPersons } from "@/lib/parlament";
 import { runSyncJob } from "@/lib/sync-job";
+import { hasPermission } from "@/lib/permissions";
 
 export async function POST(req: NextRequest) {
   const session = await auth();
   if (!session?.user)
     return errorResponse("No autenticat", "UNAUTHORIZED", 401);
-  if (session.user.role !== "ADMIN")
+  if (session.user.role !== "ADMIN" && !(await hasPermission(session.user.id, session.user.role, "admin.sistema", "EDIT")))
     return errorResponse("Accés denegat", "FORBIDDEN", 403);
 
   const sp = new URL(req.url).searchParams;

@@ -28,7 +28,8 @@ export default async function AppLayout({
     prisma.joventResponsable.findUnique({ where: { userId: session.user.id }, select: { id: true } }),
   ]);
   const visibleModulesList = Array.from(visibleModules);
-  const hasJovent = !!joventResponsable || session.user.role === "ADMIN";
+  const hasJovent =
+    (!!joventResponsable && visibleModules.has("jovent")) || session.user.role === "ADMIN";
 
   return (
     <ToastProvider>

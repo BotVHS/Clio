@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { checkPermission } from "@/lib/api-permissions";
 
 type BulkAction = "SET_ESTAT" | "SET_ACTIVITAT" | "ADD_ETIQUETA" | "REMOVE_ETIQUETA";
 
@@ -10,8 +10,9 @@ const VALID_ESTAT     = ["ACTIU", "BAIXA", "SUSPENS"];
 const VALID_ACTIVITAT = ["MOLT_ACTIU", "ACTIU", "PASSIU", "INACTIU"];
 
 export async function POST(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("jovent", "EDIT");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const responsable = await prisma.joventResponsable.findUnique({ where: { userId: session.user.id } });
   if (!responsable && session.user.role !== "ADMIN") {

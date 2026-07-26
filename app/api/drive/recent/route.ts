@@ -1,13 +1,12 @@
 // GET /api/drive/recent — últims 20 fitxers modificats
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { errorResponse } from "@/lib/api-utils";
+import { checkPermission } from "@/lib/api-permissions";
 
 export async function GET() {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("drive", "VIEW");
+  if (!perm.ok) return perm.response;
 
-  const userId = session.user.id;
+  const userId = perm.session.user.id;
 
   // Tant per admins com per usuaris normals: fitxers propis + espai comú.
   // Els admins NO haurien de veure fitxers privats d'altres usuaris a "Recent".

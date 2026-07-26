@@ -66,17 +66,60 @@ import type { PropostaResolucio, PropostaEstat } from "@prisma/client";
 
 export type PropostaResolucioListItem = Pick<
   PropostaResolucio,
-  "id" | "titol" | "numero" | "data" | "legislatura" | "resum" | "tags" | "temesPrincipals" | "estat" | "fitxerNom" | "embeddingAt" | "createdAt"
+  "id" | "titol" | "numero" | "data" | "legislatura" | "resum" | "tags" | "temesPrincipals" | "estat" | "fitxerNom" | "embeddingAt" | "createdAt" | "grupId" | "grupTitol" | "grupOrdre"
 > & {
   autor: { id: string; name: string };
 };
+
+/** Un membre del grup de propostes (per mostrar l'agrupació al detall). */
+export interface PropostaGrupMembre {
+  id: string;
+  titol: string;
+  grupOrdre: number | null;
+  estat: string;
+}
+
+export interface PropostaGrup {
+  titol: string | null;
+  total: number;
+  membres: PropostaGrupMembre[];
+}
 
 export interface PaginatedPropostesResponse {
   items: PropostaResolucioListItem[];
   nextCursor: string | null;
 }
 
+export type PropostaResolucioDetail = PropostaResolucio & {
+  autor: { id: string; name: string };
+  grup: PropostaGrup | null;
+};
+
 export type { PropostaResolucio, PropostaEstat };
+
+// ─── Municipi: Decrets d'Alcaldia ────────────────────────────────────────────
+
+import type { MunicipiDecret } from "@prisma/client";
+import type { AnalisiDecret } from "./municipi-analista";
+
+export type MunicipiDecretListItem = Pick<
+  MunicipiDecret,
+  | "id" | "titol" | "numero" | "data" | "ajuntament" | "alcalde" | "resum"
+  | "tags" | "temesPrincipals" | "fitxerNom" | "processedAt" | "embeddingAt"
+  | "analisiAt" | "createdAt"
+>;
+
+export interface PaginatedMunicipiDecretsResponse {
+  items: MunicipiDecretListItem[];
+  nextCursor: string | null;
+}
+
+/** Nota: `analisi` i `estructura` són camps JSON a Prisma — es tipen a l'ús amb un cast, com a PropostaResolucio. */
+export type MunicipiDecretDetail = MunicipiDecret & {
+  autor: { id: string; name: string };
+};
+
+export type { MunicipiDecret, AnalisiDecret };
 
 // ─── Xarxes Socials ───────────────────────────────────────────────────────────
 

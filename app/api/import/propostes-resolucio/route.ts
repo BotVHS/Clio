@@ -4,13 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { indexPropostaResolucio } from "@/lib/meilisearch";
 import { logger } from "@/lib/logger";
-
-/** Extracts text from a PDF buffer using pdf-parse. */
-async function extractPDFText(buffer: Buffer): Promise<string> {
-  const pdfParse = (await import("pdf-parse")).default;
-  const result = await pdfParse(buffer);
-  return result.text || "";
-}
+import { hasPermission } from "@/lib/permissions";
+import { extractAllPdfText } from "@/lib/pdf-extract";
 
 /** Extracts text from a Word (.docx) buffer using mammoth. */
 async function extractDocxText(buffer: Buffer): Promise<string> {
@@ -22,7 +17,7 @@ async function extractDocxText(buffer: Buffer): Promise<string> {
 /** Dispatches to the right extractor based on file extension. */
 async function extractText(file: File, buffer: Buffer): Promise<string> {
   const name = file.name.toLowerCase();
-  if (name.endsWith(".pdf")) return extractPDFText(buffer);
+  if (name.endsWith(".pdf")) return extractAllPdfText(buffer);
   if (name.endsWith(".docx")) return extractDocxText(buffer);
   if (name.endsWith(".doc")) {
     // .doc (binary, pre-2007) no és suportat per mammoth — provem mammoth igualment per si de cas
@@ -95,7 +90,7 @@ function extractDate(text: string): Date | null {
 export async function POST(req: NextRequest) {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
-  if (session.user.role !== "ADMIN") return errorResponse("No autoritzat", "FORBIDDEN", 403);
+  if (session.user.role !== "ADMIN" && !(await hasPermission(session.user.id, session.user.role, "admin.sistema", "EDIT"))) return errorResponse("No autoritzat", "FORBIDDEN", 403);
 
   let formData: FormData;
   try {

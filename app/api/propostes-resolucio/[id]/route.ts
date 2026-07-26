@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { indexPropostaResolucio, removePropostaResolucio } from "@/lib/meilisearch";
 import { logger } from "@/lib/logger";
+import { checkPermission } from "@/lib/api-permissions";
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("propostes-resolucio", "VIEW");
+  if (!perm.ok) return perm.response;
 
   const pr = await prisma.propostaResolucio.findUnique({
     where: { id: params.id },
@@ -15,12 +15,25 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   });
 
   if (!pr) return errorResponse("No trobada", "NOT_FOUND", 404);
-  return NextResponse.json(pr);
+
+  // Germans del mateix grup (si en té), per mostrar l'agrupació al detall
+  let grup: { titol: string | null; total: number; membres: Array<{ id: string; titol: string; grupOrdre: number | null; estat: string }> } | null = null;
+  if (pr.grupId) {
+    const membres = await prisma.propostaResolucio.findMany({
+      where: { grupId: pr.grupId },
+      orderBy: { grupOrdre: "asc" },
+      select: { id: true, titol: true, grupOrdre: true, estat: true },
+    });
+    grup = { titol: pr.grupTitol, total: membres.length, membres };
+  }
+
+  return NextResponse.json({ ...pr, grup });
 }
 
 export async function PUT(req: NextRequest, { params }: { params: { id: string } }) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("propostes-resolucio", "EDIT");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const pr = await prisma.propostaResolucio.findUnique({ where: { id: params.id } });
   if (!pr) return errorResponse("No trobada", "NOT_FOUND", 404);
@@ -56,8 +69,9 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 }
 
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("propostes-resolucio.eliminar", "EDIT");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const pr = await prisma.propostaResolucio.findUnique({ where: { id: params.id } });
   if (!pr) return errorResponse("No trobada", "NOT_FOUND", 404);

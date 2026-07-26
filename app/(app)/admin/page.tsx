@@ -3,23 +3,23 @@
 import { useState, useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useSession } from "next-auth/react";
-import { useUsers, useUpdateUser, useDeleteUser, useComissions, useCreateComissio, useParlamentPersons, useCreateParlamentPerson, useDeleteParlamentPerson, type UserRecord } from "@/lib/hooks";
+import { useMyPermissions, useUsers, useUpdateUser, useDeleteUser, useComissions, useCreateComissio, useParlamentPersons, useCreateParlamentPerson, useDeleteParlamentPerson, type UserRecord } from "@/lib/hooks";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
-import { ShieldCheck, ShieldOff, Trash2, UserCircle, Plus, KeyRound, Ban, CheckCircle, ChevronDown, ChevronUp, FileUp, BookOpen, RefreshCw, Users, Layers, ScanText, Search, BrainCircuit, Bell, LayoutDashboard, Eye, EyeOff, Newspaper, Rss, CheckCircle2, XCircle, Clock, ExternalLink, Pencil, X, MapPin, Globe, UsersRound, Loader2, Info, FileText, MessageCircle, QrCode, Power, PowerOff, PhoneCall, Send } from "lucide-react";
+import { ShieldCheck, ShieldOff, Trash2, UserCircle, Plus, KeyRound, Ban, CheckCircle, ChevronDown, ChevronUp, FileUp, BookOpen, RefreshCw, Users, Layers, ScanText, Search, BrainCircuit, Bell, Eye, EyeOff, Newspaper, Rss, CheckCircle2, XCircle, Clock, ExternalLink, Pencil, X, MapPin, Globe, UsersRound, Loader2, Info, FileText, MessageCircle, QrCode, Power, PowerOff, PhoneCall, Send } from "lucide-react";
 import { TERRITORIS } from "@/lib/jovent-data";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertsPanel } from "@/components/ui/AlertsPanel";
 import { ComarcaManager } from "@/components/admin/ComarcaManager";
 import { WhatsAppPanel } from "@/components/admin/WhatsAppPanel";
-import { CONTROLLABLE_MODULES } from "@/lib/modules";
 
 export default function AdminPage() {
   const { data: session } = useSession();
   const router = useRouter();
   const { data: users, isLoading } = useUsers();
+  const { data: myPerms, isLoading: permsLoading } = useMyPermissions();
   const updateUser = useUpdateUser();
   const deleteUser = useDeleteUser();
   const { success: toastSuccess, error: toastError } = useToast();
@@ -27,8 +27,16 @@ export default function AdminPage() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Redirect non-admins
-  if (session && session.user.role !== "ADMIN") {
+  const isAdmin = session?.user.role === "ADMIN";
+  // Nivell efectiu d'una funcionalitat delegable (els admins sempre tenen accés total)
+  const can = (key: string, min: "VIEW" | "EDIT" = "VIEW"): boolean => {
+    if (isAdmin) return true;
+    const level = myPerms?.effective?.[key] ?? "NONE";
+    return min === "VIEW" ? level !== "NONE" : level === "EDIT";
+  };
+
+  // Fora els usuaris sense rol admin ni cap pestanya delegada
+  if (session && !isAdmin && myPerms && myPerms.effective["admin"] === "NONE") {
     router.replace("/");
     return null;
   }
@@ -74,20 +82,48 @@ export default function AdminPage() {
     }
   }
 
-  const [activeTab, setActiveTab] = useState<"usuaris" | "permisos" | "alertes" | "sistema" | "premsa" | "comarques" | "grups" | "whatsapp">("usuaris");
+  const [activeTab, setActiveTab] = useState<"usuaris" | "alertes" | "sistema" | "premsa" | "comarques" | "grups" | "whatsapp">("usuaris");
 
   const isWhatsAppAdmin = session?.user?.email === "xlbert@proton.me";
 
-  const tabs = [
-    { id: "usuaris" as const, label: "Usuaris", icon: Users },
-    { id: "grups" as const, label: "Grups", icon: UsersRound },
-    { id: "permisos" as const, label: "Permisos", icon: LayoutDashboard },
-    { id: "alertes" as const, label: "Alertes", icon: Bell },
-    { id: "sistema" as const, label: "Sistema", icon: Layers },
-    { id: "premsa" as const, label: "Premsa", icon: Newspaper },
-    { id: "comarques" as const, label: "Comarques", icon: MapPin },
-    ...(isWhatsAppAdmin ? [{ id: "whatsapp" as const, label: "WhatsApp", icon: MessageCircle }] : []),
-  ];
+  // Cada pestanya està lligada a un permís delegable; els admins les veuen totes
+  const tabGroups = [
+    {
+      label: "Usuaris i accés",
+      tabs: [
+        ...(can("admin.usuaris") ? [{ id: "usuaris" as const, label: "Usuaris", icon: Users }] : []),
+        ...(can("admin.grups") ? [{ id: "grups" as const, label: "Grups", icon: UsersRound }] : []),
+        ...(can("admin.alertes") ? [{ id: "alertes" as const, label: "Alertes", icon: Bell }] : []),
+      ],
+    },
+    {
+      label: "Contingut",
+      tabs: [
+        ...(can("admin.premsa") ? [{ id: "premsa" as const, label: "Premsa", icon: Newspaper }] : []),
+        ...(can("admin.comarques") ? [{ id: "comarques" as const, label: "Comarques", icon: MapPin }] : []),
+      ],
+    },
+    {
+      label: "Sistema",
+      tabs: [
+        ...(can("admin.sistema") ? [{ id: "sistema" as const, label: "Sistema", icon: Layers }] : []),
+        ...(isWhatsAppAdmin ? [{ id: "whatsapp" as const, label: "WhatsApp", icon: MessageCircle }] : []),
+      ],
+    },
+  ].filter((g) => g.tabs.length > 0);
+
+  const visibleTabIds = tabGroups.flatMap((g) => g.tabs.map((t) => t.id));
+
+  if (!isAdmin && permsLoading) {
+    return (
+      <div className="max-w-2xl space-y-24">
+        <h1 className="text-page-title">Administració</h1>
+        <div className="h-[120px] bg-surface border border-border rounded-card animate-pulse" />
+      </div>
+    );
+  }
+
+  const effectiveTab = visibleTabIds.includes(activeTab) ? activeTab : visibleTabIds[0];
 
   return (
     <div className="max-w-2xl space-y-24">
@@ -96,22 +132,45 @@ export default function AdminPage() {
         <h1 className="text-page-title">Administració</h1>
       </div>
 
-      {/* Tab nav */}
-      <div className="flex items-end gap-0 border-b border-border">
-        {tabs.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            onClick={() => setActiveTab(id)}
-            className={`flex items-center gap-6 px-16 py-10 text-[13px] font-medium transition-colors border-b-2 -mb-px ${
-              activeTab === id
-                ? "border-text-primary text-text-primary"
-                : "border-transparent text-text-tertiary hover:text-text-secondary"
-            }`}
-          >
-            <Icon size={14} />
-            {label}
-          </button>
+      {/* Tab nav agrupada */}
+      <div className="flex flex-wrap items-end gap-x-20 gap-y-10 border-b border-border pb-0">
+        {tabGroups.map((group) => (
+          <div key={group.label}>
+            <p className="text-[9px] font-bold tracking-[1.5px] uppercase text-text-tertiary/70 mb-2 px-2">
+              {group.label}
+            </p>
+            <div className="flex items-end gap-0">
+              {group.tabs.map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  onClick={() => setActiveTab(id)}
+                  className={`flex items-center gap-6 px-12 py-10 text-[13px] font-medium transition-colors border-b-2 -mb-px ${
+                    effectiveTab === id
+                      ? "border-text-primary text-text-primary"
+                      : "border-transparent text-text-tertiary hover:text-text-secondary"
+                  }`}
+                >
+                  <Icon size={14} />
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
         ))}
+
+        {/* Control de permisos: pàgina pròpia, només per a admins */}
+        {isAdmin && (
+          <div className="ml-auto">
+            <Link
+              href="/admin/permisos"
+              className="flex items-center gap-6 px-12 py-10 text-[13px] font-medium text-text-tertiary hover:text-text-primary transition-colors border-b-2 border-transparent -mb-px"
+            >
+              <ShieldCheck size={14} />
+              Permisos
+              <ExternalLink size={11} className="opacity-60" />
+            </Link>
+          </div>
+        )}
       </div>
 
       {error && (
@@ -119,7 +178,7 @@ export default function AdminPage() {
       )}
 
       {/* ── Usuaris tab ─────────────────────────────────────────────── */}
-      {activeTab === "usuaris" && (
+      {effectiveTab === "usuaris" && (
         <>
           <section>
             <p className="text-section-label uppercase text-text-tertiary mb-12">USUARIS</p>
@@ -247,36 +306,31 @@ export default function AdminPage() {
         </>
       )}
 
-      {/* ── Permisos tab ────────────────────────────────────────────── */}
-      {activeTab === "permisos" && (
-        <PermisosPanel users={users ?? []} />
-      )}
-
       {/* ── Alertes tab ─────────────────────────────────────────────── */}
-      {activeTab === "alertes" && (
+      {effectiveTab === "alertes" && (
         <AlertsPanel users={(users ?? []).map((u) => ({ id: u.id, name: u.name, email: u.email }))} />
       )}
 
       {/* ── Sistema tab ─────────────────────────────────────────────── */}
-      {activeTab === "sistema" && (
+      {effectiveTab === "sistema" && (
         <SistemaPanel />
       )}
 
       {/* ── Premsa tab ─────────────────────────────────────────────── */}
-      {activeTab === "premsa" && (
+      {effectiveTab === "premsa" && (
         <PremsaAdminPanel />
       )}
 
       {/* ── Comarques tab ───────────────────────────────────────────── */}
-      {activeTab === "comarques" && (
+      {effectiveTab === "comarques" && (
         <ComarcaManager />
       )}
 
       {/* ── Grups tab ───────────────────────────────────────────────── */}
-      {activeTab === "grups" && <GrupsPanel />}
+      {effectiveTab === "grups" && <GrupsPanel />}
 
       {/* ── WhatsApp tab (només per a xlbert@proton.me) ───────────────────── */}
-      {activeTab === "whatsapp" && isWhatsAppAdmin && <WhatsAppPanel />}
+      {effectiveTab === "whatsapp" && isWhatsAppAdmin && <WhatsAppPanel />}
     </div>
   );
 }
@@ -1021,7 +1075,7 @@ function ImportPRSection() {
           <div>
             <p className="text-[11px] font-bold uppercase tracking-wider text-text-tertiary">Processament IA</p>
             <p className="text-[12px] text-text-secondary mt-3 max-w-md">
-              Analitza el text amb IA per extreure l&apos;estructura: presentador, comissió, subpropostes, exposició de motius, acords numerats, temes i etiquetes.
+              Analitza el text amb IA i divideix cada document en propostes independents (presentador, comissió, exposició de motius, acords numerats, temes i etiquetes).
             </p>
           </div>
           {aiStats && !aiRunning && !aiDone && (
@@ -1064,8 +1118,8 @@ function ImportPRSection() {
                 {aiProgress.status === "ok" && <span className="text-green-500 flex-shrink-0">✓</span>}
                 {aiProgress.status === "error" && <span className="text-red-500 flex-shrink-0">✗</span>}
                 <span className="truncate">{aiProgress.currentTitol}</span>
-                {aiProgress.subpropostes !== undefined && aiProgress.subpropostes > 0 && (
-                  <span className="ml-2 text-violet-600 flex-shrink-0">({aiProgress.subpropostes} subprop.)</span>
+                {aiProgress.subpropostes !== undefined && aiProgress.subpropostes > 1 && (
+                  <span className="ml-2 text-violet-600 flex-shrink-0">({aiProgress.subpropostes} propostes)</span>
                 )}
               </p>
             )}
@@ -1552,129 +1606,6 @@ function ComissionsPanel({ onError }: { onError: (msg: string | null) => void })
 }
 
 // ─── Permisos Panel ───────────────────────────────────────────────────────────
-
-function PermisosPanel({ users }: { users: UserRecord[] }) {
-  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
-  const nonAdminUsers = users.filter((u) => u.role !== "ADMIN");
-
-  return (
-    <div className="space-y-16">
-      <p className="text-section-label uppercase text-text-tertiary">PERMISOS DE MÒDULS</p>
-      <p className="text-[13px] text-text-secondary">
-        Gestiona la visibilitat de cada mòdul per a cada usuari. Els administradors sempre tenen accés a tots els mòduls.
-      </p>
-
-      {nonAdminUsers.length === 0 ? (
-        <p className="text-[13px] text-text-tertiary italic">No hi ha assessors registrats.</p>
-      ) : (
-        <div className="space-y-8">
-          {nonAdminUsers.map((user) => (
-            <Card key={user.id} className="overflow-visible">
-              <button
-                className="w-full flex items-center justify-between gap-12"
-                onClick={() => setSelectedUserId(selectedUserId === user.id ? null : user.id)}
-              >
-                <div className="flex items-center gap-12 min-w-0">
-                  <div className="w-[32px] h-[32px] rounded-full bg-background border border-border flex items-center justify-center shrink-0">
-                    <UserCircle size={18} className="text-text-tertiary" />
-                  </div>
-                  <div className="min-w-0 text-left">
-                    <p className="text-[13px] font-medium text-text-primary truncate">{user.name}</p>
-                    <p className="text-[11px] text-text-tertiary truncate">{user.email}</p>
-                  </div>
-                </div>
-                {selectedUserId === user.id ? <ChevronUp size={15} className="text-text-tertiary shrink-0" /> : <ChevronDown size={15} className="text-text-tertiary shrink-0" />}
-              </button>
-
-              {selectedUserId === user.id && (
-                <div className="mt-12 pt-12 border-t border-border">
-                  <ModuleToggleList userId={user.id} />
-                </div>
-              )}
-            </Card>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ModuleToggleList({ userId }: { userId: string }) {
-  const [permissions, setPermissions] = useState<Record<string, boolean> | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState<string | null>(null);
-  const { success: toastSuccess, error: toastError } = useToast();
-
-  useEffect(() => {
-    setLoading(true);
-    fetch(`/api/users/${userId}/modules`)
-      .then((r) => r.json())
-      .then((data) => setPermissions(data))
-      .catch(() => toastError("Error carregant permisos"))
-      .finally(() => setLoading(false));
-  }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  async function toggle(moduleKey: string, currentVisible: boolean) {
-    setSaving(moduleKey);
-    try {
-      const res = await fetch(`/api/users/${userId}/modules`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ module: moduleKey, visible: !currentVisible }),
-      });
-      if (!res.ok) {
-        const d = await res.json();
-        throw new Error(d.error || "Error");
-      }
-      setPermissions((prev) => prev ? { ...prev, [moduleKey]: !currentVisible } : prev);
-      toastSuccess(!currentVisible ? `Mòdul "${moduleKey}" activat` : `Mòdul "${moduleKey}" ocult`);
-    } catch (e) {
-      toastError(e instanceof Error ? e.message : "Error actualitzant permís");
-    } finally {
-      setSaving(null);
-    }
-  }
-
-  if (loading) {
-    return (
-      <div className="space-y-8">
-        {CONTROLLABLE_MODULES.map((m) => (
-          <div key={m.key} className="h-[36px] bg-surface border border-border rounded-small animate-pulse" />
-        ))}
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-6">
-      {CONTROLLABLE_MODULES.map((mod) => {
-        const visible = permissions?.[mod.key] ?? true;
-        const isSaving = saving === mod.key;
-        return (
-          <div key={mod.key} className="flex items-center justify-between gap-12 py-6">
-            <div className="min-w-0">
-              <p className="text-[13px] font-medium text-text-primary">{mod.label}</p>
-              <p className="text-[11px] text-text-tertiary">{mod.description}</p>
-            </div>
-            <button
-              onClick={() => toggle(mod.key, visible)}
-              disabled={isSaving}
-              className={`flex items-center gap-6 text-[12px] px-10 py-6 rounded-small border transition-colors shrink-0 ${
-                visible
-                  ? "border-text-primary text-text-primary hover:bg-surface"
-                  : "border-border text-text-tertiary hover:text-text-secondary"
-              } ${isSaving ? "opacity-50 cursor-not-allowed" : ""}`}
-              title={visible ? "Clic per ocultar" : "Clic per mostrar"}
-            >
-              {visible ? <Eye size={13} /> : <EyeOff size={13} />}
-              {visible ? "Visible" : "Ocult"}
-            </button>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
 
 // ─── Jovent Rol Section ───────────────────────────────────────────────────────
 

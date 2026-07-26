@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { checkPermission } from "@/lib/api-permissions";
 
 export async function GET(req: NextRequest) {
-  const session = await auth();
-  if (!session) return NextResponse.json({ error: "No autenticat" }, { status: 401 });
+  const perm = await checkPermission("premsa", "VIEW");
+  if (!perm.ok) return perm.response;
 
   const { searchParams } = new URL(req.url);
   const periodicId = searchParams.get("periodicId");

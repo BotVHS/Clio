@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { prisma } from "@/lib/prisma";
 import { extractTextFromPdf } from "@/lib/pdf-extract";
+import { hasPermission } from "@/lib/permissions";
 
 /** Parse a stored paginesPDF string back into URL + page range. */
 function parsePaginesPDF(
@@ -22,7 +23,7 @@ export async function POST(req: NextRequest) {
   const session = await auth();
   if (!session?.user)
     return errorResponse("No autenticat", "UNAUTHORIZED", 401);
-  if (session.user.role !== "ADMIN")
+  if (session.user.role !== "ADMIN" && !(await hasPermission(session.user.id, session.user.role, "admin.sistema", "EDIT")))
     return errorResponse("Accés denegat", "FORBIDDEN", 403);
 
   // Fetch all interventions that have a parseable paginesPDF

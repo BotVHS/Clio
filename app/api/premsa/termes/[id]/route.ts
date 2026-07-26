@@ -1,13 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { checkPermission } from "@/lib/api-permissions";
 
 export async function DELETE(
   _req: NextRequest,
   { params }: { params: { id: string } }
 ) {
-  const session = await auth();
-  if (!session) return NextResponse.json({ error: "No autenticat" }, { status: 401 });
+  const perm = await checkPermission("premsa.termes", "EDIT");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const terme = await prisma.termeMonitoratge.findUnique({
     where: { id: params.id },
@@ -27,8 +28,9 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: { id: string } }
 ) {
-  const session = await auth();
-  if (!session) return NextResponse.json({ error: "No autenticat" }, { status: 401 });
+  const perm = await checkPermission("premsa.termes", "EDIT");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const terme = await prisma.termeMonitoratge.findUnique({
     where: { id: params.id },

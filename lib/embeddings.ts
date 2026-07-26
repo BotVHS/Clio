@@ -136,6 +136,31 @@ export function buildEmbeddingTextPR(pr: {
 }
 
 /**
+ * Construeix el text a embeddir a partir dels camps d'un decret d'alcaldia.
+ */
+export function buildEmbeddingTextDecret(decret: {
+  titol: string;
+  numero?: string | null;
+  ajuntament?: string | null;
+  alcalde?: string | null;
+  resum?: string | null;
+  contingut?: string | null;
+  temesPrincipals?: string[];
+  tags?: string[];
+}): string {
+  const parts: string[] = [];
+  if (decret.titol) parts.push(`Títol: ${decret.titol}`);
+  if (decret.numero) parts.push(`Número: ${decret.numero}`);
+  if (decret.ajuntament) parts.push(`Ajuntament: ${decret.ajuntament}`);
+  if (decret.alcalde) parts.push(`Alcalde: ${decret.alcalde}`);
+  if (decret.temesPrincipals?.length) parts.push(`Temes: ${decret.temesPrincipals.join(", ")}`);
+  if (decret.tags?.length) parts.push(`Etiquetes: ${decret.tags.join(", ")}`);
+  if (decret.resum) parts.push(`Resum: ${decret.resum}`);
+  if (decret.contingut) parts.push(`Text: ${dehyphenate(decret.contingut)}`);
+  return parts.join("\n").slice(0, MAX_TEXT_CHARS);
+}
+
+/**
  * Construeix el text a embeddir a partir dels camps d'una intervenció.
  */
 export function buildEmbeddingText(intervencio: {

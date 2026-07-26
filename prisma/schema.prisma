@@ -18,6 +18,7 @@ model User {
   intervencions Intervencio[]
   cercaIAQueries CercaIAQuery[]
   modulePermissions UserModulePermission[]
+  permissions   UserPermission[]
   driveNodes    DriveNode[]
   driveComentaris DriveComentari[]
   driveQuota    DriveQuota?
@@ -27,6 +28,7 @@ model User {
   alertesNoticia    AlertaNoticia[]
   joventResponsable JoventResponsable?
   propostesResolucio PropostaResolucio[]
+  municipiDecrets    MunicipiDecret[]
 }
 
 // ─── Audit Logging (ISO/IEC 27001:2022 A.8.15 / 27002:2022 §8.15) ───────────
@@ -182,13 +184,24 @@ model PropostaResolucio {
   tags             String[]
   temesPrincipals  String[]
 
-  /// Estructura semàntica extreta amb IA (referencia, presentador, comissió, subpropostes amb exposició i acords...)
+  /// Estructura semàntica extreta amb IA (referencia, presentador, comissió, exposició de motius i acords d'AQUESTA proposta...)
   estructura       Json?
   /// Data de processament IA
   processedAt      DateTime?
 
   estat            PropostaEstat       @default(PRESENTADA)
   fitxerNom        String?
+
+  /// Agrupació: quan un document conté diverses propostes, cadascuna és una fila
+  /// pròpia i totes comparteixen el mateix grupId. null = proposta única (sense grup).
+  grupId           String?
+  /// Títol del document/grup al qual pertany (titolPrincipal del document original)
+  grupTitol        String?
+  /// Posició (1-based) dins del grup
+  grupOrdre        Int?
+  /// true si és una proposta autogenerada en dividir un document (ordre >= 2).
+  /// La fila "àncora" importada té esSubdivisio = false i conserva el text original complet.
+  esSubdivisio     Boolean             @default(false)
 
   /// Vector d'embedding del text per a cerca semàntica
   embedding        Json?
@@ -201,6 +214,7 @@ model PropostaResolucio {
   @@index([autorId])
   @@index([data])
   @@index([estat])
+  @@index([grupId])
 }
 
 enum PropostaEstat {
@@ -208,6 +222,48 @@ enum PropostaEstat {
   APROVADA
   REBUTJADA
   PENDENT
+}
+
+// ─── Municipi: Decrets d'Alcaldia ───────────────────────────────────────────────
+
+model MunicipiDecret {
+  id               String    @id @default(cuid())
+  autorId          String
+  autor            User      @relation(fields: [autorId], references: [id])
+
+  titol            String
+  numero           String?
+  data             DateTime
+  ajuntament       String?
+  alcalde          String?
+
+  contingut        String?
+  resum            String?
+
+  tags             String[]
+  temesPrincipals  String[]
+
+  /// Estructura semàntica extreta amb IA (ajuntament, alcalde, resum, temes...)
+  estructura       Json?
+  processedAt      DateTime?
+
+  fitxerNom        String?
+
+  /// Vector d'embedding del text per a cerca semàntica
+  embedding        Json?
+  embeddingModel   String?
+  embeddingAt      DateTime?
+
+  /// Anàlisi "Analista del partit": preguntes generades, creuament amb el
+  /// nostre corpus d'intervencions/propostes i oportunitat política detectada
+  analisi          Json?
+  analisiAt        DateTime?
+
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@index([autorId])
+  @@index([data])
 }
 
 // ─── WhatsApp Bot ──────────────────────────────────────────────────────────────
@@ -348,6 +404,26 @@ model UserModulePermission {
   visible  Boolean @default(true)
 
   @@unique([userId, module])
+  @@index([userId])
+}
+
+/// Nivell de permís d'una funcionalitat concreta
+enum PermissionLevel {
+  NONE
+  VIEW
+  EDIT
+}
+
+/// Permís granular per usuari i funcionalitat (vegeu lib/permissions-catalog.ts).
+/// Absència de registre = nivell per defecte de la funcionalitat (accés complet).
+model UserPermission {
+  id     String          @id @default(cuid())
+  userId String
+  user   User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key    String
+  level  PermissionLevel
+
+  @@unique([userId, key])
   @@index([userId])
 }
 

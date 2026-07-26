@@ -14,6 +14,7 @@ import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { generateEmbedding } from "./embeddings";
 import { readFile, writeFile, generatePhysicalPath } from "./drive-storage";
+import { extractAllPdfText } from "./pdf-extract";
 import type { DriveProcessingEstat } from "@prisma/client";
 
 const OLLAMA_HOST = process.env.OLLAMA_HOST || "http://localhost:11434";
@@ -38,10 +39,7 @@ function ollamaHeaders(): Record<string, string> {
 // ─── Extracció de text ────────────────────────────────────────────────────────
 
 async function extractTextFromPdf(buffer: Buffer): Promise<string> {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const pdfParse = require("pdf-parse") as (buf: Buffer) => Promise<{ text: string }>;
-  const result = await pdfParse(buffer);
-  return result.text;
+  return extractAllPdfText(buffer);
 }
 
 async function extractTextFromDocx(buffer: Buffer): Promise<string> {
@@ -219,16 +217,11 @@ export async function htmlToDocx(html: string): Promise<Buffer> {
  * 2. API de visió d'Anthropic (si ANTHROPIC_API_KEY disponible i PDF < 5MB)
  */
 async function ocrPdfWithVision(buffer: Buffer, filename: string): Promise<string> {
-  // 1. Intent amb pdf-parse més agressiu (totes les pàgines, sense límit)
+  // 1. Intent amb pdf-parse (totes les pàgines, sense límit)
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const pdfParse = require("pdf-parse") as (
-      buf: Buffer,
-      opts?: { max?: number }
-    ) => Promise<{ text: string }>;
-    const data = await pdfParse(buffer, { max: 0 });
-    if (data.text && data.text.trim().length > 50) {
-      return data.text.trim();
+    const text = await extractAllPdfText(buffer);
+    if (text && text.trim().length > 50) {
+      return text.trim();
     }
   } catch {
     // Continuar amb el pla B

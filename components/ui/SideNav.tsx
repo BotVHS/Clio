@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Home, LogOut, ShieldCheck, ScrollText, Share2, HardDrive, FileText, Users } from "lucide-react";
+import { Home, LogOut, ShieldCheck, ScrollText, Share2, HardDrive, FileText, Users, Landmark } from "lucide-react";
 
 const LOGS_OWNER_EMAIL = "xlbert@proton.me";
 
 const navItems = [
   { href: "/",               icon: Home,      label: "Inici",          module: null              },
-  { href: "/intervencions",  icon: FileText,  label: "Intervencions",  module: null              },
+  { href: "/intervencions",  icon: FileText,  label: "Intervencions",  module: "intervencions"   },
+  { href: "/municipi",       icon: Landmark,  label: "Municipi",       module: "municipi"        },
   { href: "/arxius",         icon: HardDrive, label: "Arxius",         module: "drive"           },
   { href: "/xarxes-socials", icon: Share2,    label: "Xarxes Socials", module: "xarxes-socials"  },
 ];
@@ -68,10 +69,10 @@ export function SideNav({ userName, userRole, userEmail, visibleModules, hasJove
           </Link>
         )}
 
-        {(userRole === "ADMIN" || userEmail === LOGS_OWNER_EMAIL) && (
+        {(userRole === "ADMIN" || visibleModules?.includes("admin") || userEmail === LOGS_OWNER_EMAIL) && (
           <div className="pt-12 mt-4 border-t border-white/10">
             <p className="text-[9px] font-bold tracking-[1.5px] uppercase text-white/25 px-12 mb-8">Sistema</p>
-            {userRole === "ADMIN" && (
+            {(userRole === "ADMIN" || visibleModules?.includes("admin")) && (
               <Link href="/admin" className={navLinkClass(pathname.startsWith("/admin"))}>
                 <ShieldCheck size={15} strokeWidth={pathname.startsWith("/admin") ? 2.2 : 1.8} />
                 Admin

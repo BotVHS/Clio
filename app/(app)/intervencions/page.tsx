@@ -538,8 +538,23 @@ function PropostaCard({ pr }: { pr: PropostaResolucioListItem }) {
           {pr.legislatura && (
             <span className="text-[10px] text-text-tertiary">Leg. {pr.legislatura}</span>
           )}
+          {pr.grupId && (
+            <span
+              className="flex items-center gap-4 text-[10px] font-semibold px-8 py-[3px] rounded-pill border border-violet-200 text-violet-700 bg-violet-50"
+              title={pr.grupTitol ? `Agrupat a: ${pr.grupTitol}` : "Forma part d'un grup de propostes"}
+            >
+              <Layers size={10} />
+              {pr.grupOrdre ? `Proposta ${pr.grupOrdre}` : "Agrupada"}
+            </span>
+          )}
           <span className="text-[12px] text-text-tertiary ml-auto">{formatShortDateStr(pr.data)}</span>
         </div>
+        {pr.grupId && pr.grupTitol && (
+          <p className="text-[11px] text-text-tertiary mb-4 flex items-center gap-4 truncate">
+            <span className="text-text-tertiary/70">Document:</span>
+            <span className="truncate">{pr.grupTitol}</span>
+          </p>
+        )}
         <p className="text-[14px] font-semibold leading-snug text-text-primary">{pr.titol}</p>
         {pr.resum && <p className="text-[13px] text-text-secondary mt-6 leading-relaxed line-clamp-2">{pr.resum}</p>}
         {pr.temesPrincipals?.length > 0 && (

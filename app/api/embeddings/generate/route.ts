@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { generateEmbedding, buildEmbeddingText, getEmbeddingProvider } from "@/lib/embeddings";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { hasPermission } from "@/lib/permissions";
 
 // Tamany del batch: quantes intervencions es processen per iteració
 const BATCH_SIZE = 5;
@@ -11,7 +12,7 @@ const BATCH_SIZE = 5;
 export async function POST(req: NextRequest) {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
-  if (session.user.role !== "ADMIN") return errorResponse("No autoritzat", "FORBIDDEN", 403);
+  if (session.user.role !== "ADMIN" && !(await hasPermission(session.user.id, session.user.role, "admin.sistema", "EDIT"))) return errorResponse("No autoritzat", "FORBIDDEN", 403);
 
   const { provider, model } = getEmbeddingProvider();
 
@@ -153,7 +154,7 @@ export async function POST(req: NextRequest) {
 export async function GET(req: NextRequest) {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
-  if (session.user.role !== "ADMIN") return errorResponse("No autoritzat", "FORBIDDEN", 403);
+  if (session.user.role !== "ADMIN" && !(await hasPermission(session.user.id, session.user.role, "admin.sistema", "EDIT"))) return errorResponse("No autoritzat", "FORBIDDEN", 403);
 
   const [total, withEmbedding] = await Promise.all([
     prisma.intervencio.count(),

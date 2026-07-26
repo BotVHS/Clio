@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { checkPermission } from "@/lib/api-permissions";
 
 // GET /api/jovent/militants — list with filters, scoped by role
 export async function GET(req: NextRequest) {
@@ -77,8 +78,9 @@ export async function GET(req: NextRequest) {
 
 // POST /api/jovent/militants — create single militant
 export async function POST(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("jovent", "EDIT");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   try {
     const responsable = await prisma.joventResponsable.findUnique({

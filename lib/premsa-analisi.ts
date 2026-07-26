@@ -12,8 +12,8 @@
  *  - DeepSeek 671B via cloud dóna qualitat molt superior a llama3.2:3b
  *
  * MODELS (per ordre de prioritat):
- *  1. OLLAMA_ANALISI_MODEL     (default: deepseek-v3.1:671b-cloud)
- *  2. OLLAMA_ANALISI_FALLBACK  (default: mistral:7b-instruct-v0.3-q4_K_M)
+ *  1. OLLAMA_ANALISI_MODEL     (default: minimax-m3:cloud)
+ *  2. OLLAMA_ANALISI_FALLBACK  (default: gpt-oss:120b-cloud)
  *
  * THRESHOLD:
  *  PREMSA_RELEVANCIA_THRESHOLD (default: 70) — puntuació mínima per crear alerta
@@ -32,11 +32,11 @@ import { logger } from "./logger";
 // ─── Configuració ─────────────────────────────────────────────────────────────
 
 const OLLAMA_HOST       = process.env.OLLAMA_HOST || "http://localhost:11434";
-const ANALISI_MODEL     = process.env.OLLAMA_ANALISI_MODEL    || "deepseek-v3.1:671b-cloud";
-const FALLBACK_MODEL    = process.env.OLLAMA_ANALISI_FALLBACK || "mistral:7b-instruct-v0.3-q4_K_M";
+const ANALISI_MODEL     = process.env.OLLAMA_ANALISI_MODEL    || "minimax-m3:cloud";
+const FALLBACK_MODEL    = process.env.OLLAMA_ANALISI_FALLBACK || "gpt-oss:120b-cloud";
 const THRESHOLD         = parseInt(process.env.PREMSA_RELEVANCIA_THRESHOLD || "70", 10);
-const ANALISI_TIMEOUT   = 120_000; // 2 min (DeepSeek 671B cloud pot trigar)
-const FALLBACK_TIMEOUT  = 60_000;
+const ANALISI_TIMEOUT   = 120_000; // 2 min (models cloud grans poden trigar)
+const FALLBACK_TIMEOUT  = 90_000;
 
 function ollamaHeaders(): Record<string, string> {
   const h: Record<string, string> = { "Content-Type": "application/json" };

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { checkPermission } from "@/lib/api-permissions";
 
 export async function GET(_req: NextRequest) {
   const session = await auth();
@@ -22,8 +23,9 @@ export async function GET(_req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const session = await auth();
-  if (!session) return NextResponse.json({ error: "No autenticat" }, { status: 401 });
+  const perm = await checkPermission("premsa.termes", "EDIT");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object" || typeof body.terme !== "string" || body.terme.trim().length === 0) {

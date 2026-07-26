@@ -1,10 +1,10 @@
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { generateEmbedding } from "@/lib/embeddings";
+import { checkPermission } from "@/lib/api-permissions";
 
 // ─── Prompts ──────────────────────────────────────────────────────────────────
 
@@ -362,8 +362,9 @@ async function prismaFallbackCandidates(
 // ─── Route ────────────────────────────────────────────────────────────────────
 
 export async function POST(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("cerca-ia", "VIEW");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   let query: string;
   let forceMode: ForceMode = "auto";

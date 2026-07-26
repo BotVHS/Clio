@@ -1,19 +1,20 @@
 // PUT /api/drive/nodes/[id]/content — desar edicions in-browser
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { generatePhysicalPath, writeFile, getFileSize } from "@/lib/drive-storage";
 import { jsonToXlsx, htmlToDocx } from "@/lib/drive-ia";
 import { indexDriveNode } from "@/lib/drive-search";
+import { checkPermission } from "@/lib/api-permissions";
 
 export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("drive", "EDIT");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const { id } = await params;
   const node = await prisma.driveNode.findUnique({

@@ -6,6 +6,7 @@ import { logger } from "@/lib/logger";
 import { z } from "zod";
 import { hash } from "bcryptjs";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { hasPermission } from "@/lib/permissions";
 
 const updateSchema = z.object({
   role: z.enum(["ADMIN", "ASSESSOR"]).optional(),
@@ -20,10 +21,26 @@ export async function PUT(
 ) {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
-  if (session.user.role !== "ADMIN") return errorResponse("No autoritzat", "FORBIDDEN", 403);
+  const isAdmin = session.user.role === "ADMIN";
+  if (!isAdmin && !(await hasPermission(session.user.id, session.user.role, "admin.usuaris", "EDIT"))) {
+    return errorResponse("No autoritzat", "FORBIDDEN", 403);
+  }
 
   try {
     const body = await req.json().catch(() => ({}));
+
+    // Els canvis de rol i de contrasenya continuen sent exclusius dels admins
+    if (!isAdmin && (body.role !== undefined || body.password !== undefined)) {
+      return errorResponse("Només els admins poden canviar rols o contrasenyes", "FORBIDDEN", 403);
+    }
+
+    // Un delegat no pot modificar comptes d'admins
+    if (!isAdmin) {
+      const target = await prisma.user.findUnique({ where: { id: params.id }, select: { role: true } });
+      if (target?.role === "ADMIN") {
+        return errorResponse("No pots modificar un compte d'administrador", "FORBIDDEN", 403);
+      }
+    }
 
     // Can't deactivate yourself
     if (params.id === session.user.id && body.active === false) {

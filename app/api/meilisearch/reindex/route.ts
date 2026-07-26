@@ -4,11 +4,12 @@ import { errorResponse } from "@/lib/api-utils";
 import { prisma } from "@/lib/prisma";
 import { configureIndex, indexIntervencio, indexPropostaResolucio } from "@/lib/meilisearch";
 import { logger } from "@/lib/logger";
+import { hasPermission } from "@/lib/permissions";
 
 export async function POST() {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
-  if (session.user.role !== "ADMIN") return errorResponse("Accés denegat", "FORBIDDEN", 403);
+  if (session.user.role !== "ADMIN" && !(await hasPermission(session.user.id, session.user.role, "admin.sistema", "EDIT"))) return errorResponse("Accés denegat", "FORBIDDEN", 403);
 
   try {
     await configureIndex();

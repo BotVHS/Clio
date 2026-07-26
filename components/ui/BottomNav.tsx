@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, ShieldCheck, ScrollText, Share2, HardDrive, FileText, Users } from "lucide-react";
+import { Home, ShieldCheck, ScrollText, Share2, HardDrive, FileText, Users, Landmark } from "lucide-react";
 
 const LOGS_OWNER_EMAIL = "xlbert@proton.me";
 
 const navItems = [
   { href: "/",               icon: Home,      label: "Inici",  module: null             },
-  { href: "/intervencions",  icon: FileText,  label: "Interv.", module: null            },
+  { href: "/intervencions",  icon: FileText,  label: "Interv.", module: "intervencions" },
+  { href: "/municipi",       icon: Landmark,  label: "Municipi", module: "municipi"     },
   { href: "/arxius",         icon: HardDrive, label: "Arxius", module: "drive"          },
   { href: "/xarxes-socials", icon: Share2,    label: "RRSS",   module: "xarxes-socials" },
 ];
@@ -31,7 +32,9 @@ export function BottomNav({ userRole, userEmail, visibleModules, hasJovent }: Bo
   const items = [
     ...filtered,
     ...((hasJovent || isAdmin) ? [{ href: "/jovent", icon: Users, label: "Jovent", module: null }] : []),
-    ...(isAdmin ? [{ href: "/admin", icon: ShieldCheck, label: "Admin", module: null }] : []),
+    ...(isAdmin || visibleModules?.includes("admin")
+      ? [{ href: "/admin", icon: ShieldCheck, label: "Admin", module: null }]
+      : []),
     ...(userEmail === LOGS_OWNER_EMAIL ? [{ href: "/logs", icon: ScrollText, label: "Audit", module: null }] : []),
   ];
 
