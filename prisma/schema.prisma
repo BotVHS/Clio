@@ -148,6 +148,9 @@ model DocumentConeixement {
   temesPrincipals String[]
 
   processatEstat  DriveProcessingEstat      @default(NO_PROCESSAT)
+  /// Pas concret dins del processament (EXTRAENT_TEXT, OCR, INTERPRETANT, GENERANT_EMBEDDINGS),
+  /// només informatiu per mostrar progrés detallat a la UI mentre processatEstat = PROCESSANT
+  processatPas    String?
   processatAt     DateTime?
   processatError  String?
 

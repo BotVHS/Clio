@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import { useMyPermissions } from "@/lib/hooks";
 import { TIPUS_LABEL, formatSize, EstatBadge, type TipusDoc, type EstatDoc } from "@/components/coneixement/shared";
+import { UploadProgressModal } from "@/components/coneixement/UploadProgressModal";
 
 interface ConeixementDoc {
   id: string;
@@ -33,6 +34,7 @@ export default function ConeixementPage() {
   const [uploading, setUploading] = useState(false);
   const [tipus, setTipus] = useState<TipusDoc>("ALTRE");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [trackedUpload, setTrackedUpload] = useState<{ id: string; fitxerNom: string }[] | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -75,7 +77,8 @@ export default function ConeixementPage() {
       const res = await fetch("/api/coneixement", { method: "POST", body: fd });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Error pujant documents");
-      if (data.created > 0) toastSuccess(`${data.created} document${data.created > 1 ? "s" : ""} pujat${data.created > 1 ? "s" : ""}, processant...`);
+      const created: { id: string; nom: string; fitxerNom: string }[] = data.created ?? [];
+      if (created.length > 0) setTrackedUpload(created);
       if (data.errors?.length) toastError(`${data.errors.length} error(s): ${data.errors.map((e: { fitxer: string; error: string }) => e.fitxer).join(", ")}`);
       await load();
     } catch (err) {
@@ -216,6 +219,13 @@ export default function ConeixementPage() {
           </div>
         )}
       </section>
+
+      {trackedUpload && (
+        <UploadProgressModal
+          docs={trackedUpload}
+          onClose={() => { setTrackedUpload(null); load(); }}
+        />
+      )}
     </div>
   );
 }

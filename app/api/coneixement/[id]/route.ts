@@ -4,9 +4,9 @@ import { errorResponse } from "@/lib/api-utils";
 import { checkPermission } from "@/lib/api-permissions";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { deleteFile } from "@/lib/drive-storage";
-import type { TipusDocumentConeixement } from "@prisma/client";
+import { CONEIXEMENT_TIPUS_VALIDS } from "@/lib/document-coneixement";
 
-const TIPUS_VALIDS: TipusDocumentConeixement[] = ["PROGRAMA_ELECTORAL", "PROGRAMA_MARC", "NOTA_PREMSA", "ALTRE"];
+const TIPUS_VALIDS = CONEIXEMENT_TIPUS_VALIDS;
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const perm = await checkPermission("coneixement", "VIEW");
@@ -17,7 +17,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     select: {
       id: true, nom: true, fitxerNom: true, tipus: true, mimetype: true, mida: true,
       contingut: true, tags: true, temesPrincipals: true,
-      processatEstat: true, processatAt: true, processatError: true, embeddingAt: true,
+      processatEstat: true, processatPas: true, processatAt: true, processatError: true, embeddingAt: true,
       createdAt: true, updatedAt: true,
       autor: { select: { id: true, name: true } },
     },

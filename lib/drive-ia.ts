@@ -18,7 +18,7 @@ import { extractAllPdfText } from "./pdf-extract";
 import type { DriveProcessingEstat } from "@prisma/client";
 
 const OLLAMA_HOST = process.env.OLLAMA_HOST || "http://localhost:11434";
-const OLLAMA_TEXT_MODEL =
+export const OLLAMA_TEXT_MODEL =
   process.env.OLLAMA_CHAT_MODEL || process.env.OLLAMA_MODEL || "llama3.2:3b";
 const OLLAMA_VISION_MODEL =
   process.env.OLLAMA_VISION_MODEL || "llava:latest";
@@ -370,7 +370,7 @@ export async function ocrImageWithVision(
 // ─── Resum i paraules clau via Ollama (amb suport de documents llargs) ─────────
 
 /** Crida bàsica a Ollama /api/generate amb format JSON */
-async function ollamaGenerate(
+export async function ollamaGenerate(
   model: string,
   prompt: string,
   timeoutMs = 120_000

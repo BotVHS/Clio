@@ -4,20 +4,27 @@ import { errorResponse } from "@/lib/api-utils";
 import { checkPermission } from "@/lib/api-permissions";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { generatePhysicalPath, writeFile } from "@/lib/drive-storage";
-import { isAcceptedConeixementFile, MAX_FILE_SIZE, processDocumentConeixementAsync } from "@/lib/document-coneixement";
+import { CONEIXEMENT_TIPUS_VALIDS, isAcceptedConeixementFile, MAX_FILE_SIZE, processDocumentConeixementAsync } from "@/lib/document-coneixement";
 import type { TipusDocumentConeixement } from "@prisma/client";
 
-const TIPUS_VALIDS: TipusDocumentConeixement[] = ["PROGRAMA_ELECTORAL", "PROGRAMA_MARC", "NOTA_PREMSA", "ALTRE"];
+const TIPUS_VALIDS = CONEIXEMENT_TIPUS_VALIDS;
+const MAX_FILES_PER_UPLOAD = 100;
 
 // ─── GET /api/coneixement ──────────────────────────────────────────────────────
-export async function GET() {
+// ?ids=id1,id2,... permet consultar només un subconjunt (p.ex. per seguir el
+// progrés d'una pujada concreta sense carregar tot el llistat).
+export async function GET(req: NextRequest) {
   const perm = await checkPermission("coneixement", "VIEW");
   if (!perm.ok) return perm.response;
 
+  const idsParam = req.nextUrl.searchParams.get("ids");
+  const ids = idsParam ? idsParam.split(",").filter(Boolean) : null;
+
   const docs = await prisma.documentConeixement.findMany({
+    where: ids ? { id: { in: ids } } : undefined,
     select: {
       id: true, nom: true, fitxerNom: true, tipus: true, mimetype: true, mida: true,
-      tags: true, temesPrincipals: true, processatEstat: true, processatError: true,
+      tags: true, temesPrincipals: true, processatEstat: true, processatPas: true, processatError: true,
       embeddingAt: true, createdAt: true,
       autor: { select: { id: true, name: true } },
     },
@@ -43,14 +50,16 @@ export async function POST(req: NextRequest) {
 
   const files = formData.getAll("files") as File[];
   if (!files.length) return errorResponse("Cap fitxer rebut", "VALIDATION_ERROR", 400);
-  if (files.length > 20) return errorResponse("Màxim 20 fitxers per pujada", "VALIDATION_ERROR", 400);
+  if (files.length > MAX_FILES_PER_UPLOAD) {
+    return errorResponse(`Màxim ${MAX_FILES_PER_UPLOAD} fitxers per pujada`, "VALIDATION_ERROR", 400);
+  }
 
   const tipusRaw = formData.get("tipus");
   const tipus: TipusDocumentConeixement = TIPUS_VALIDS.includes(tipusRaw as TipusDocumentConeixement)
     ? (tipusRaw as TipusDocumentConeixement)
     : "ALTRE";
 
-  const created: { id: string; nom: string }[] = [];
+  const created: { id: string; nom: string; fitxerNom: string }[] = [];
   const errors: { fitxer: string; error: string }[] = [];
 
   for (const file of files) {
@@ -80,7 +89,7 @@ export async function POST(req: NextRequest) {
           mida: BigInt(file.size),
           rutaFisica,
         },
-        select: { id: true, nom: true },
+        select: { id: true, nom: true, fitxerNom: true },
       });
 
       created.push(doc);
@@ -103,5 +112,5 @@ export async function POST(req: NextRequest) {
     severity: "INFO",
   }).catch(() => null);
 
-  return NextResponse.json({ created: created.length, errors });
+  return NextResponse.json({ created, errors });
 }
