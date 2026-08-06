@@ -11,7 +11,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { getClient } from "@/lib/mcp-oauth";
-import { errorResponse } from "@/lib/api-utils";
+import { errorResponse, getPublicOrigin } from "@/lib/api-utils";
 
 export async function GET(req: NextRequest) {
   const params = req.nextUrl.searchParams;
@@ -44,7 +44,9 @@ export async function GET(req: NextRequest) {
     return redirectWithError("invalid_request", "Cal PKCE amb code_challenge_method=S256");
   }
 
-  const consentUrl = new URL("/oauth/consent", req.nextUrl.origin);
+  // IMPORTANT: mai req.nextUrl.origin — darrere del reverse proxy de Docker reflecteix
+  // l'adreça interna (p.ex. 0.0.0.0:3000), no el domini públic (ac-clio.cat).
+  const consentUrl = new URL("/oauth/consent", getPublicOrigin(req));
   consentUrl.search = params.toString();
 
   return NextResponse.redirect(consentUrl);
