@@ -331,6 +331,43 @@ export const PERMISSION_CATALOG: PermissionGroup[] = [
     ],
   },
   {
+    key: "coneixement",
+    label: "Base de Coneixement",
+    sectionKey: "coneixement",
+    features: [
+      {
+        key: "coneixement",
+        label: "Secció Base de Coneixement",
+        description:
+          "Pujar i consultar documents de referència (programa electoral, programa marc, notes de premsa) en PDF, imatge o text. EDIT permet pujar-ne de nous; el text extret (amb OCR si cal) i el seu embedding s'utilitzen com a context addicional a Cerca IA i a l'MCP",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "section",
+      },
+      {
+        key: "coneixement.eliminar",
+        label: "Eliminar documents",
+        description: "Esborrar documents de la Base de Coneixement",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+      },
+    ],
+  },
+  {
+    key: "mcp",
+    label: "MCP (accés extern per IA)",
+    sectionKey: "mcp",
+    features: [
+      {
+        key: "mcp",
+        label: "Claus API MCP",
+        description:
+          "Generar i gestionar claus personals per connectar clients externs (p.ex. Claude Desktop/Code) al corpus d'intervencions i propostes de resolució en només lectura",
+        levels: ["NONE", "VIEW"],
+        kind: "section",
+      },
+    ],
+  },
+  {
     key: "administracio",
     label: "Administració (delegable)",
     sectionKey: "admin",
@@ -392,6 +429,14 @@ export const PERMISSION_CATALOG: PermissionGroup[] = [
         description: "Gestionar el catàleg de comarques, municipis i sinònims",
         levels: ["NONE", "EDIT"],
         kind: "action",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "admin.mcp",
+        label: "Supervisió de claus MCP",
+        description: "Veure (VIEW) i revocar (EDIT) les claus API MCP de qualsevol usuari (control de seguretat)",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "feature",
         defaultLevel: "NONE",
       },
     ],

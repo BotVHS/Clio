@@ -7,13 +7,14 @@ import { useMyPermissions, useUsers, useUpdateUser, useDeleteUser, useComissions
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
-import { ShieldCheck, ShieldOff, Trash2, UserCircle, Plus, KeyRound, Ban, CheckCircle, ChevronDown, ChevronUp, FileUp, BookOpen, RefreshCw, Users, Layers, ScanText, Search, BrainCircuit, Bell, Eye, EyeOff, Newspaper, Rss, CheckCircle2, XCircle, Clock, ExternalLink, Pencil, X, MapPin, Globe, UsersRound, Loader2, Info, FileText, MessageCircle, QrCode, Power, PowerOff, PhoneCall, Send } from "lucide-react";
+import { ShieldCheck, ShieldOff, Trash2, UserCircle, Plus, KeyRound, Ban, CheckCircle, ChevronDown, ChevronUp, FileUp, BookOpen, RefreshCw, Users, Layers, ScanText, Search, BrainCircuit, Bell, Eye, EyeOff, Newspaper, Rss, CheckCircle2, XCircle, Clock, ExternalLink, Pencil, X, MapPin, Globe, UsersRound, Loader2, Info, FileText, MessageCircle, QrCode, Power, PowerOff, PhoneCall, Send, Plug } from "lucide-react";
 import { TERRITORIS } from "@/lib/jovent-data";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertsPanel } from "@/components/ui/AlertsPanel";
 import { ComarcaManager } from "@/components/admin/ComarcaManager";
 import { WhatsAppPanel } from "@/components/admin/WhatsAppPanel";
+import { McpKeysAdminPanel } from "@/components/admin/McpKeysAdminPanel";
 
 export default function AdminPage() {
   const { data: session } = useSession();
@@ -82,7 +83,7 @@ export default function AdminPage() {
     }
   }
 
-  const [activeTab, setActiveTab] = useState<"usuaris" | "alertes" | "sistema" | "premsa" | "comarques" | "grups" | "whatsapp">("usuaris");
+  const [activeTab, setActiveTab] = useState<"usuaris" | "alertes" | "sistema" | "premsa" | "comarques" | "grups" | "whatsapp" | "mcp">("usuaris");
 
   const isWhatsAppAdmin = session?.user?.email === "xlbert@proton.me";
 
@@ -107,6 +108,7 @@ export default function AdminPage() {
       label: "Sistema",
       tabs: [
         ...(can("admin.sistema") ? [{ id: "sistema" as const, label: "Sistema", icon: Layers }] : []),
+        ...(can("admin.mcp") ? [{ id: "mcp" as const, label: "MCP", icon: Plug }] : []),
         ...(isWhatsAppAdmin ? [{ id: "whatsapp" as const, label: "WhatsApp", icon: MessageCircle }] : []),
       ],
     },
@@ -331,6 +333,9 @@ export default function AdminPage() {
 
       {/* ── WhatsApp tab (només per a xlbert@proton.me) ───────────────────── */}
       {effectiveTab === "whatsapp" && isWhatsAppAdmin && <WhatsAppPanel />}
+
+      {/* ── MCP tab ─────────────────────────────────────────────────── */}
+      {effectiveTab === "mcp" && <McpKeysAdminPanel />}
     </div>
   );
 }

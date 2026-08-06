@@ -29,6 +29,75 @@ model User {
   joventResponsable JoventResponsable?
   propostesResolucio PropostaResolucio[]
   municipiDecrets    MunicipiDecret[]
+  mcpApiKeys         McpApiKey[]
+  documentsConeixement DocumentConeixement[]
+}
+
+// ─── Claus API per a l'accés MCP (Model Context Protocol) ───────────────────
+// Permeten a un client extern (p.ex. Claude Desktop/Code via mcp-remote)
+// consultar el corpus d'intervencions i propostes en nom d'un usuari concret,
+// respectant els seus permisos granulars (vegeu lib/permissions.ts).
+
+model McpApiKey {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  /// Primers caràcters de la clau en clar, només per identificar-la a la UI
+  keyPrefix  String
+  /// Hash bcrypt de la clau completa — la clau en clar mai es persisteix
+  keyHash    String
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+  revokedAt  DateTime?
+
+  @@index([userId])
+  @@index([keyPrefix])
+}
+
+// ─── Base de Coneixement ──────────────────────────────────────────────────────
+// Documents de referència (programa electoral, programa marc, notes de premsa...)
+// pujats manualment, amb text extret (OCR si cal) i vectoritzats perquè tant
+// "Cerca IA" com l'MCP els puguin fer servir com a context addicional.
+
+enum TipusDocumentConeixement {
+  PROGRAMA_ELECTORAL
+  PROGRAMA_MARC
+  NOTA_PREMSA
+  ALTRE
+}
+
+model DocumentConeixement {
+  id              String                    @id @default(cuid())
+  autorId         String
+  autor           User                      @relation(fields: [autorId], references: [id])
+
+  nom             String
+  fitxerNom       String
+  tipus           TipusDocumentConeixement  @default(ALTRE)
+  mimetype        String
+  mida            BigInt
+  rutaFisica      String
+
+  /// Text extret del document (nadiu, o via OCR per a PDFs escanejats / imatges)
+  contingut       String?
+  tags            String[]
+  temesPrincipals String[]
+
+  processatEstat  DriveProcessingEstat      @default(NO_PROCESSAT)
+  processatAt     DateTime?
+  processatError  String?
+
+  /// Vector d'embedding del contingut per a cerca semàntica
+  embedding       Json?
+  embeddingModel  String?
+  embeddingAt     DateTime?
+
+  createdAt       DateTime                  @default(now())
+  updatedAt       DateTime                  @updatedAt
+
+  @@index([autorId])
+  @@index([tipus])
 }
 
 // ─── Audit Logging (ISO/IEC 27001:2022 A.8.15 / 27002:2022 §8.15) ───────────

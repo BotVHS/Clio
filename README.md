@@ -63,6 +63,39 @@ Obre [http://localhost:3000](http://localhost:3000) al navegador.
 | Validacio | Zod |
 | Desplegament | Docker Compose, Nginx, Let's Encrypt |
 
+## MCP — Accés extern per IA (Claude)
+
+Clio exposa el corpus d'intervencions i propostes de resolució com un servidor **MCP** (Model
+Context Protocol) de només lectura a `/api/mcp`, perquè Claude Desktop, Claude Code o qualsevol
+altre client MCP el pugui fer servir per redactar programes electorals, mocions, etc., sense haver
+d'adjuntar centenars de documents manualment.
+
+- Cada usuari genera la seva pròpia clau des de **MCP** al menú lateral (`/compte/mcp`). La clau en
+  clar només es mostra un cop; en BD només es guarda un hash bcrypt (`lib/mcp-auth.ts`).
+- Les eines (`cerca_intervencions`, `cerca_base_coneixement`, `obtenir_document`, `llistar_temes`)
+  reutilitzen la mateixa cerca semàntica que "Cerca IA" (`lib/embeddings.ts`, `lib/mcp-tools.ts`) i
+  respecten els permisos granulars de l'usuari propietari de la clau — cap eina escriu a la base de dades.
+- La secció **Base de Coneixement** (`/coneixement`) permet pujar programa electoral, programa marc,
+  notes de premsa o qualsevol altre document de referència en PDF, imatge o text. El text s'extreu
+  automàticament (amb OCR via Anthropic Vision per a PDFs escanejats o imatges — `lib/drive-ia.ts`,
+  `lib/document-coneixement.ts`) i es vectoritza per alimentar tant "Cerca IA" com l'MCP.
+- Cada autenticació fallida i cada crida d'eina queda registrada a l'auditoria (`MCP_AUTH_FAILED`,
+  `MCP_TOOL_CALL`, veure `/logs`). Un admin amb el permís `admin.mcp` pot veure i revocar les claus
+  de qualsevol usuari des d'Administració → MCP.
+
+Per connectar-hi Claude Desktop o Claude Code (via el pont [`mcp-remote`](https://www.npmjs.com/package/mcp-remote)):
+
+```json
+{
+  "mcpServers": {
+    "clio": {
+      "command": "npx",
+      "args": ["mcp-remote", "https://el-teu-domini.com/api/mcp", "--header", "Authorization: Bearer <LA_TEVA_CLAU>"]
+    }
+  }
+}
+```
+
 ## Estructura del projecte
 
 ```

@@ -3,16 +3,17 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Home, LogOut, ShieldCheck, ScrollText, Share2, HardDrive, FileText, Users, Landmark } from "lucide-react";
+import { Home, LogOut, ShieldCheck, ScrollText, Share2, HardDrive, FileText, Users, Landmark, Plug, Library } from "lucide-react";
 
 const LOGS_OWNER_EMAIL = "xlbert@proton.me";
 
 const navItems = [
-  { href: "/",               icon: Home,      label: "Inici",          module: null              },
-  { href: "/intervencions",  icon: FileText,  label: "Intervencions",  module: "intervencions"   },
-  { href: "/municipi",       icon: Landmark,  label: "Municipi",       module: "municipi"        },
-  { href: "/arxius",         icon: HardDrive, label: "Arxius",         module: "drive"           },
-  { href: "/xarxes-socials", icon: Share2,    label: "Xarxes Socials", module: "xarxes-socials"  },
+  { href: "/",               icon: Home,      label: "Inici",             module: null              },
+  { href: "/intervencions",  icon: FileText,  label: "Intervencions",     module: "intervencions"   },
+  { href: "/municipi",       icon: Landmark,  label: "Municipi",          module: "municipi"        },
+  { href: "/coneixement",    icon: Library,   label: "Base Coneixement",  module: "coneixement"     },
+  { href: "/arxius",         icon: HardDrive, label: "Arxius",            module: "drive"           },
+  { href: "/xarxes-socials", icon: Share2,    label: "Xarxes Socials",    module: "xarxes-socials"  },
 ];
 
 interface SideNavProps {
@@ -66,6 +67,13 @@ export function SideNav({ userName, userRole, userEmail, visibleModules, hasJove
           <Link href="/jovent" className={navLinkClass(pathname.startsWith("/jovent"))}>
             <Users size={15} strokeWidth={pathname.startsWith("/jovent") ? 2.2 : 1.8} />
             Jovent
+          </Link>
+        )}
+
+        {visibleModules?.includes("mcp") && (
+          <Link href="/compte/mcp" className={navLinkClass(pathname.startsWith("/compte/mcp"))}>
+            <Plug size={15} strokeWidth={pathname.startsWith("/compte/mcp") ? 2.2 : 1.8} />
+            MCP
           </Link>
         )}
 

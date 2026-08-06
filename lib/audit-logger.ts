@@ -108,7 +108,17 @@ export type AuditAction =
   // Alertes sistema
   | "ALERT_CREATE"
   | "ALERT_UPDATE"
-  | "ALERT_DELETE";
+  | "ALERT_DELETE"
+  // MCP (accés extern per IA)
+  | "MCP_APIKEY_CREATE"
+  | "MCP_APIKEY_REVOKE"
+  | "MCP_AUTH_FAILED"
+  | "MCP_TOOL_CALL"
+  // Base de Coneixement
+  | "CONEIXEMENT_DOCUMENT_UPLOAD"
+  | "CONEIXEMENT_DOCUMENT_UPDATE"
+  | "CONEIXEMENT_DOCUMENT_DELETE"
+  | "CONEIXEMENT_DOCUMENT_DOWNLOAD";
 
 export interface AuditLogParams {
   userId?: string | null;

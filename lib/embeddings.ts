@@ -161,6 +161,26 @@ export function buildEmbeddingTextDecret(decret: {
 }
 
 /**
+ * Construeix el text a embeddir a partir dels camps d'un document de la
+ * Base de Coneixement (programa electoral, programa marc, nota de premsa...).
+ */
+export function buildEmbeddingTextConeixement(doc: {
+  nom: string;
+  tipus: string;
+  contingut?: string | null;
+  temesPrincipals?: string[];
+  tags?: string[];
+}): string {
+  const parts: string[] = [];
+  if (doc.nom) parts.push(`Títol: ${doc.nom}`);
+  if (doc.tipus) parts.push(`Tipus: ${doc.tipus}`);
+  if (doc.temesPrincipals?.length) parts.push(`Temes: ${doc.temesPrincipals.join(", ")}`);
+  if (doc.tags?.length) parts.push(`Etiquetes: ${doc.tags.join(", ")}`);
+  if (doc.contingut) parts.push(`Text: ${dehyphenate(doc.contingut)}`);
+  return parts.join("\n").slice(0, MAX_TEXT_CHARS);
+}
+
+/**
  * Construeix el text a embeddir a partir dels camps d'una intervenció.
  */
 export function buildEmbeddingText(intervencio: {

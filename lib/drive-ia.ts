@@ -216,7 +216,7 @@ export async function htmlToDocx(html: string): Promise<Buffer> {
  * 1. pdf-parse amb opcions extenses (tots els pàgines)
  * 2. API de visió d'Anthropic (si ANTHROPIC_API_KEY disponible i PDF < 5MB)
  */
-async function ocrPdfWithVision(buffer: Buffer, filename: string): Promise<string> {
+export async function ocrPdfWithVision(buffer: Buffer, filename: string): Promise<string> {
   // 1. Intent amb pdf-parse (totes les pàgines, sense límit)
   try {
     const text = await extractAllPdfText(buffer);
@@ -272,6 +272,53 @@ async function ocrPdfWithVision(buffer: Buffer, filename: string): Promise<strin
   }
 
   return "";
+}
+
+/**
+ * Transcriu literalment el text visible d'una imatge (foto d'un document,
+ * captura de pantalla, pàgina escanejada...) via l'API de visió d'Anthropic.
+ * A diferència de `describeImageWithOllama` (que en fa una descripció), això
+ * retorna el text tal com apareix, útil per indexar-lo i cercar-hi.
+ * Retorna cadena buida si no hi ha Anthropic configurat o la imatge és massa gran.
+ */
+export async function ocrImageWithVision(
+  buffer: Buffer,
+  mimeType: string,
+  filename: string
+): Promise<string> {
+  if (!process.env.ANTHROPIC_API_KEY || buffer.length > 5_000_000) return "";
+  try {
+    const Anthropic = (await import("@anthropic-ai/sdk")).default;
+    const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+    const base64 = buffer.toString("base64");
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const messageParams: any = {
+      model: process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-6",
+      max_tokens: 4096,
+      messages: [
+        {
+          role: "user",
+          content: [
+            {
+              type: "image",
+              source: { type: "base64", media_type: mimeType, data: base64 },
+            },
+            {
+              type: "text",
+              text: "Transcriu literalment tot el text visible en aquesta imatge, en l'idioma original. Retorna únicament el text transcrit, sense cap explicació ni format addicional. Si no hi ha text visible, respon amb una cadena buida.",
+            },
+          ],
+        },
+      ],
+    };
+    const message = await client.messages.create(messageParams);
+    const result = message.content[0].type === "text" ? message.content[0].text : "";
+    return result.trim();
+  } catch (err) {
+    logger.error({ err, filename }, "[drive-ia] Error OCR imatge Anthropic Vision");
+    return "";
+  }
 }
 
 // ─── Resum i paraules clau via Ollama (amb suport de documents llargs) ─────────
