@@ -107,8 +107,11 @@ export async function register() {
     premsaCronRunning = true;
     try {
       // Cridem l'API route en comptes d'importar directament (evita ERR_MODULE_NOT_FOUND en dev)
-      const base = process.env.NEXTAUTH_URL
-        ?? (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
+      // Nota: sempre via localhost/port intern, mai NEXTAUTH_URL — dins del contenidor
+      // no es pot fer hairpin cap a l'IP/port públic mapejat pel host (Synology no ho suporta).
+      const base = process.env.VERCEL_URL
+        ? `https://${process.env.VERCEL_URL}`
+        : `http://localhost:${process.env.PORT ?? 3000}`;
       const secret = process.env.CRON_SECRET ?? "";
       const res = await fetch(`${base}/api/premsa/cron`, {
         method: "POST",

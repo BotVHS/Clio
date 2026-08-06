@@ -218,7 +218,45 @@ export async function htmlToDocx(html: string): Promise<Buffer> {
   return Packer.toBuffer(doc);
 }
 
-// ─── OCR local via Ollama (visió) ──────────────────────────────────────────────
+// ─── OCR local: Tesseract (determinista) amb fallback a visió Ollama ──────────
+
+// Idiomes per a Tesseract. "cat+spa+eng" cobreix la immensa majoria de
+// documents del partit (català, castellà, algun terme en anglès).
+const TESSERACT_LANGS = process.env.OCR_TESSERACT_LANGS || "cat+spa+eng";
+
+/**
+ * OCR determinista via Tesseract (sense IA generativa): detecció de formes de
+ * caràcters, no generació token a token. Fiable i ràpid amb text imprès net
+ * (documents oficials, notes de premsa...) i sense el risc de "bucles" de
+ * repetició que pot patir un model de visió. S'usa com a primera opció;
+ * el model de visió només intervé si no en treu prou text (fotos, escanejats
+ * de baixa qualitat, text manuscrit...).
+ */
+async function ocrBufferWithTesseract(buffer: Buffer): Promise<string> {
+  const { createWorker } = await import("tesseract.js");
+  const worker = await createWorker(TESSERACT_LANGS);
+  try {
+    const { data } = await worker.recognize(buffer);
+    return (data.text ?? "").trim();
+  } finally {
+    await worker.terminate();
+  }
+}
+
+/**
+ * Detecta sortida degenerada d'un model de visió: bucle de repetició d'un
+ * mateix caràcter/token, una fallada coneguda de VLMs petits/quantitzats
+ * quan la imatge té molt de text dens. Si un sol caràcter (sense comptar
+ * espais) domina més de la meitat del contingut, es descarta com a invàlid.
+ */
+function isDegenerateOcrOutput(text: string): boolean {
+  const chars = text.replace(/\s/g, "");
+  if (chars.length < 20) return false;
+  const counts = new Map<string, number>();
+  for (const c of chars) counts.set(c, (counts.get(c) ?? 0) + 1);
+  const maxCount = Math.max(...Array.from(counts.values()));
+  return maxCount / chars.length > 0.5;
+}
 
 const OCR_PROMPT =
   "Transcriu literalment tot el text visible en aquesta imatge, exactament com hi apareix " +
@@ -244,7 +282,12 @@ async function ollamaOcrImageBase64(base64: string, timeoutMs = 120_000): Promis
       return "";
     }
     const data = (await res.json()) as { response?: string };
-    return (data.response ?? "").trim();
+    const text = (data.response ?? "").trim();
+    if (isDegenerateOcrOutput(text)) {
+      logger.warn({ model: OLLAMA_OCR_MODEL }, "[drive-ia] Sortida OCR degenerada (bucle de repetició) — descartada");
+      return "";
+    }
+    return text;
   } catch (err) {
     logger.error({ err }, "[drive-ia] Error ollamaOcrImageBase64");
     return "";
@@ -314,8 +357,9 @@ async function renderPdfPagesToBase64(buffer: Buffer): Promise<string[]> {
 /**
  * Intenta extreure text d'un PDF escanejat mitjançant:
  * 1. pdf-parse amb opcions extenses (totes les pàgines)
- * 2. OCR local: rasteritza cada pàgina a imatge i la transcriu amb un model
- *    de visió d'Ollama (OLLAMA_OCR_MODEL), pàgina a pàgina.
+ * 2. OCR local pàgina a pàgina: primer Tesseract (determinista); si una
+ *    pàgina concreta no en treu prou text, es recorre al model de visió
+ *    d'Ollama (OLLAMA_OCR_MODEL) només per aquesta pàgina.
  */
 export async function ocrPdfWithVision(buffer: Buffer, filename: string): Promise<string> {
   // 1. Intent amb pdf-parse (totes les pàgines, sense límit)
@@ -328,19 +372,25 @@ export async function ocrPdfWithVision(buffer: Buffer, filename: string): Promis
     // Continuar amb el pla B
   }
 
-  // 2. OCR local via Ollama: rasteritza pàgina a pàgina i transcriu
+  // 2. OCR local: rasteritza pàgina a pàgina i transcriu
   try {
-    logger.info({ filename }, "[drive-ia] Provant OCR local via Ollama (PDF escanejat)");
+    logger.info({ filename }, "[drive-ia] Provant OCR local (PDF escanejat)");
     const pageImages = await renderPdfPagesToBase64(buffer);
     const pageTexts: string[] = [];
     for (const base64 of pageImages) {
-      const pageText = await ollamaOcrImageBase64(base64);
+      let pageText = await ocrBufferWithTesseract(Buffer.from(base64, "base64")).catch((err) => {
+        logger.warn({ err, filename }, "[drive-ia] Tesseract OCR fallat en una pàgina");
+        return "";
+      });
+      if (!pageText || pageText.length < 20) {
+        pageText = await ollamaOcrImageBase64(base64);
+      }
       if (pageText) pageTexts.push(pageText);
     }
     const result = pageTexts.join("\n\n---\n\n").trim();
     if (result.length > 50) return result;
   } catch (err) {
-    logger.error({ err, filename }, "[drive-ia] Error OCR PDF via Ollama");
+    logger.error({ err, filename }, "[drive-ia] Error OCR PDF");
   }
 
   return "";
@@ -348,7 +398,10 @@ export async function ocrPdfWithVision(buffer: Buffer, filename: string): Promis
 
 /**
  * Transcriu literalment el text visible d'una imatge (foto d'un document,
- * captura de pantalla, pàgina escanejada...) via un model de visió local d'Ollama.
+ * captura de pantalla, pàgina escanejada...). Primer via Tesseract (OCR
+ * determinista, sense IA generativa) — fiable amb text imprès net. Si no en
+ * treu prou text, recorre al model de visió local d'Ollama com a reforç
+ * (fotos, escanejats de baixa qualitat, text manuscrit...).
  * A diferència de `describeImageWithOllama` (que en fa una descripció), això
  * retorna el text tal com apareix, útil per indexar-lo i cercar-hi.
  */
@@ -360,9 +413,17 @@ export async function ocrImageWithVision(
   void mimeType;
   try {
     const base64 = await toPngBase64(buffer);
+
+    const tesseractText = await ocrBufferWithTesseract(Buffer.from(base64, "base64")).catch((err) => {
+      logger.warn({ err, filename }, "[drive-ia] Tesseract OCR fallat");
+      return "";
+    });
+    if (tesseractText.length >= 20) return tesseractText;
+
+    logger.info({ filename }, "[drive-ia] Tesseract no ha trobat prou text — provant model de visió");
     return await ollamaOcrImageBase64(base64);
   } catch (err) {
-    logger.error({ err, filename }, "[drive-ia] Error OCR imatge via Ollama");
+    logger.error({ err, filename }, "[drive-ia] Error OCR imatge");
     return "";
   }
 }
