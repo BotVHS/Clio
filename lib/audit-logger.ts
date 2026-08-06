@@ -35,6 +35,8 @@ export type AuditAction =
   | "USER_LIST"
   | "USER_UPDATE"
   | "USER_DELETE"
+  // Perfil propi (autoservei)
+  | "USER_PROFILE_UPDATE"
   // Cerca
   | "CERCA_SEARCH"
   | "CERCA_IA_SEARCH"

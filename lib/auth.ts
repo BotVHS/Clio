@@ -67,7 +67,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   callbacks: {
     ...authConfig.callbacks,
     // SEC-HOTFIX-002: Check token revocation (Node.js only — Prisma not available in Edge)
-    async jwt({ token, user }) {
+    async jwt({ token, user, trigger, session }) {
       if (await isTokenRevoked(token.sub)) {
         return null;
       }
@@ -75,6 +75,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         token.id = user.id as string;
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         token.role = (user as any).role;
+      }
+      // Permet refrescar el nom a la sessió sense re-login, via
+      // useSession().update({ name }) — vegeu app/api/me/profile/route.ts
+      if (trigger === "update" && session && typeof session === "object" && "name" in session) {
+        const newName = (session as { name?: unknown }).name;
+        if (typeof newName === "string" && newName.trim()) token.name = newName.trim();
       }
       return token;
     },

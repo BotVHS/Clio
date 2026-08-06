@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Home, LogOut, ShieldCheck, ScrollText, Share2, HardDrive, FileText, Users, Landmark, Plug, Library } from "lucide-react";
+import { Home, LogOut, ShieldCheck, ScrollText, Share2, HardDrive, FileText, Users, Landmark, Library } from "lucide-react";
 
 const LOGS_OWNER_EMAIL = "xlbert@proton.me";
 
@@ -27,6 +27,14 @@ interface SideNavProps {
 export function SideNav({ userName, userRole, userEmail, visibleModules, hasJovent }: SideNavProps) {
   const pathname = usePathname();
 
+  async function handleSignOut() {
+    // No fem servir callbackUrl absolut: darrere del reverse proxy de Docker,
+    // NextAuth pot resoldre'l cap a l'adreça interna del contenidor en lloc del
+    // domini públic. Naveguem nosaltres mateixos, sempre relatiu.
+    await signOut({ redirect: false });
+    window.location.href = "/login";
+  }
+
   const navLinkClass = (active: boolean) =>
     `relative flex items-center gap-10 px-12 py-[10px] rounded-card text-[13px] font-medium transition-all duration-150 ${
       active
@@ -45,7 +53,9 @@ export function SideNav({ userName, userRole, userEmail, visibleModules, hasJove
         <p className="text-[9px] font-bold tracking-[2px] uppercase text-white/40 mb-8">Aliança Catalana</p>
         <p className="text-[22px] font-bold tracking-tight text-white leading-none">Clio</p>
         {userName && (
-          <p className="text-[11px] text-white/45 mt-10 truncate leading-none">{userName}</p>
+          <Link href="/compte" className="text-[11px] text-white/45 hover:text-white/80 mt-10 truncate leading-none block transition-colors" title="El meu compte">
+            {userName}
+          </Link>
         )}
       </div>
 
@@ -67,13 +77,6 @@ export function SideNav({ userName, userRole, userEmail, visibleModules, hasJove
           <Link href="/jovent" className={navLinkClass(pathname.startsWith("/jovent"))}>
             <Users size={15} strokeWidth={pathname.startsWith("/jovent") ? 2.2 : 1.8} />
             Jovent
-          </Link>
-        )}
-
-        {visibleModules?.includes("mcp") && (
-          <Link href="/compte/mcp" className={navLinkClass(pathname.startsWith("/compte/mcp"))}>
-            <Plug size={15} strokeWidth={pathname.startsWith("/compte/mcp") ? 2.2 : 1.8} />
-            MCP
           </Link>
         )}
 
@@ -99,7 +102,7 @@ export function SideNav({ userName, userRole, userEmail, visibleModules, hasJove
       {/* Logout */}
       <div className="px-10 py-16 border-t border-white/10">
         <button
-          onClick={() => signOut({ callbackUrl: "/login" })}
+          onClick={handleSignOut}
           className="flex items-center gap-10 px-12 py-[10px] w-full rounded-card text-[13px] font-medium text-white/45 hover:text-white hover:bg-white/10 active:bg-white/15 transition-all duration-150"
         >
           <LogOut size={15} strokeWidth={1.8} />

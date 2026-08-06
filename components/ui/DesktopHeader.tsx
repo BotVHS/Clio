@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import Link from "next/link";
 import { Bell } from "lucide-react";
 import { useState, useEffect } from "react";
 
@@ -80,13 +81,13 @@ export function DesktopHeader({ userName, userRole }: DesktopHeaderProps) {
         </div>
 
         {/* User */}
-        <div className="flex items-center gap-8">
+        <Link href="/compte" className="flex items-center gap-8 rounded-card px-6 py-4 -mx-6 -my-4 hover:bg-background transition-colors" title="El meu compte">
           <UserAvatar name={userName} />
           <div className="hidden xl:block">
             <p className="text-[12px] font-medium text-text-primary leading-none">{userName}</p>
             <p className="text-[10px] text-text-tertiary mt-1 leading-none capitalize">{userRole === "ADMIN" ? "Administrador" : "Assessor"}</p>
           </div>
-        </div>
+        </Link>
       </div>
     </header>
   );
