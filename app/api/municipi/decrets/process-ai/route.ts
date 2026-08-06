@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { checkPermission } from "@/lib/api-permissions";
 import { callLLM } from "@/lib/cerca-ia-core";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 const SYSTEM_PROMPT = `Ets un analitzador documental especialitzat en decrets d'alcaldia d'ajuntaments catalans. Respon ÚNICAMENT amb un objecte JSON vàlid, sense cap text addicional ni explicació, sense fences de markdown.
 
@@ -135,6 +136,12 @@ export async function POST(req: NextRequest) {
           }
         }
 
+        await audit({
+          userId: perm.session.user.id, userEmail: perm.session.user.email,
+          action: "MUNICIPI_DECRET_PROCESS_AI", resource: "MunicipiDecret",
+          details: { total: batch.length, processats: done, errors },
+          outcome: errors > 0 ? "FAILURE" : "SUCCESS", severity: "INFO",
+        });
         emit({ type: "done", total: batch.length, done, errors, skipped });
       } catch (err) {
         emit({ type: "error", error: err instanceof Error ? err.message : String(err) });

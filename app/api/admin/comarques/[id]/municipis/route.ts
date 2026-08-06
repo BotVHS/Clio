@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { hasPermission } from "@/lib/permissions";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 // POST /api/admin/comarques/[id]/municipis — afegir municipi a una comarca
 export async function POST(
@@ -23,6 +24,12 @@ export async function POST(
     const comarca = await prisma.comarca.findUnique({ where: { id: comarcaId } });
     if (!comarca) return errorResponse("Comarca no trobada", "NOT_FOUND", 404);
 
+    await audit({
+      userId: session.user.id, userEmail: session.user.email,
+      action: "MUNICIPI_CREATE", resource: "Municipi",
+      outcome: "SUCCESS", severity: "INFO",
+      ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+    });
     const municipi = await prisma.municipi.create({
       data: { nom: nom.trim(), comarcaId },
     });

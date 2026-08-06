@@ -4,6 +4,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { indexPropostaResolucio, removePropostaResolucio } from "@/lib/meilisearch";
 import { logger } from "@/lib/logger";
 import { checkPermission } from "@/lib/api-permissions";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 export async function GET(req: NextRequest, { params }: { params: { id: string } }) {
   const perm = await checkPermission("propostes-resolucio", "VIEW");
@@ -61,6 +62,13 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
     try { await indexPropostaResolucio(updated); } catch (e) { logger.warn({ err: String(e) }, "Meilisearch index failed"); }
 
+    await audit({
+      userId: session.user.id, userEmail: session.user.email,
+      action: "PROPOSTA_UPDATE", resource: "PropostaResolucio", resourceId: params.id,
+      details: { fields: Object.keys(body) }, outcome: "SUCCESS", severity: "INFO",
+      ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+    });
+
     return NextResponse.json(updated);
   } catch (err) {
     logger.error({ err }, "Error actualitzant proposta");
@@ -82,6 +90,13 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
 
   await prisma.propostaResolucio.delete({ where: { id: params.id } });
   try { await removePropostaResolucio(params.id); } catch { /* ignore */ }
+
+  await audit({
+    userId: session.user.id, userEmail: session.user.email,
+    action: "PROPOSTA_DELETE", resource: "PropostaResolucio", resourceId: params.id,
+    outcome: "SUCCESS", severity: "WARN",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+  });
 
   return NextResponse.json({ ok: true });
 }

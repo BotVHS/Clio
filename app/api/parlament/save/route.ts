@@ -6,6 +6,7 @@ import { indexIntervencio } from "@/lib/meilisearch";
 import { logger } from "@/lib/logger";
 import { TipusIntervencio, TipusSessio } from "@prisma/client";
 import type { ParlamentIntervencio } from "@/lib/parlament";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 // ─── Mapping helpers ──────────────────────────────────────────────────────────
 
@@ -175,6 +176,14 @@ export async function POST(req: NextRequest) {
       });
     }
   }
+
+  await audit({
+    userId: session?.user?.id ?? null, userEmail: session?.user?.email ?? null,
+    action: "PARLAMENT_SAVE", resource: "Intervencio",
+    details: { creades: result.created, errors: result.errors.length },
+    outcome: result.errors.length > 0 ? "FAILURE" : "SUCCESS", severity: "INFO",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+  });
 
   return NextResponse.json(result, { status: result.errors.length === 0 ? 201 : 207 });
 }

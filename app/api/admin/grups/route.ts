@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { hasPermission } from "@/lib/permissions";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 export async function GET() {
   const session = await auth();
@@ -45,6 +46,13 @@ export async function POST(req: NextRequest) {
       color: body.color || null,
     },
     include: { _count: { select: { membres: true } }, membres: true },
+  });
+
+  await audit({
+    userId: session.user.id, userEmail: session.user.email,
+    action: "GRUP_CREATE", resource: "Grup", resourceId: grup.id,
+    outcome: "SUCCESS", severity: "INFO",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
   });
 
   return Response.json(grup, { status: 201 });

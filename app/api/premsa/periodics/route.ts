@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 interface CreatePeriodicBody {
   nom: string;
@@ -67,6 +68,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "url is required" }, { status: 400 });
   }
 
+  await audit({
+    userId: session?.user?.id ?? null, userEmail: session?.user?.email ?? null,
+    action: "PREMSA_PERIODIC_CREATE", resource: "Periodic",
+    outcome: "SUCCESS", severity: "INFO",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+  });
   const periodic = await prisma.periodic.create({
     data: {
       nom: body.nom.slice(0, 200),

@@ -11,6 +11,7 @@ import {
 } from "@/lib/propostes-grups";
 import { Prisma } from "@prisma/client";
 import type { PropostaEstat } from "@prisma/client";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 const SYSTEM_PROMPT = `Ets un analitzador documental especialitzat en propostes de resolució del Parlament de Catalunya. Respon ÚNICAMENT amb un objecte JSON vàlid, sense cap text addicional ni explicació, sense fences de markdown.
 
@@ -267,6 +268,12 @@ export async function POST(req: NextRequest) {
           }
         }
 
+        await audit({
+          userId: perm.session.user.id, userEmail: perm.session.user.email,
+          action: "PROPOSTA_PROCESS_AI", resource: "PropostaResolucio",
+          details: { documents: total, processats: done, errors, propostesGenerades: propostesCreades },
+          outcome: errors > 0 ? "FAILURE" : "SUCCESS", severity: "INFO",
+        });
         emit({ type: "done", total, done, errors, skipped, propostes: propostesCreades });
       } catch (err) {
         emit({ type: "error", error: err instanceof Error ? err.message : String(err) });

@@ -6,6 +6,7 @@ import { getParlamentPersons } from "@/lib/parlament";
 import type { ParlamentIntervencio } from "@/lib/parlament";
 import { fetchAllPersonInterventions } from "@/lib/parlament-fetch";
 import { extractTextFromPdf } from "@/lib/pdf-extract";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 function parseDataReunio(data: string): Date | null {
   const m = data.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
@@ -45,6 +46,14 @@ export async function POST(req: NextRequest) {
 
   const sp = new URL(req.url).searchParams;
   const personIdFilter = sp.get("personId");
+
+  await audit({
+    userId: session.user.id, userEmail: session.user.email,
+    action: "PARLAMENT_EXTRACT_TEXTS", resource: "Intervencio",
+    details: { personId: personIdFilter ?? "all" },
+    outcome: "SUCCESS", severity: "INFO",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+  });
 
   const allPersons = await getParlamentPersons();
   const personsToProcess = personIdFilter

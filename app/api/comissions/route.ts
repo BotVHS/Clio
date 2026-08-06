@@ -18,6 +18,13 @@ export async function GET(req: NextRequest) {
       include: { _count: { select: { intervencions: true } } },
     });
 
+    await audit({
+      userId: session.user.id, userEmail: session.user.email,
+      action: "COMISSIO_LIST", resource: "Comissio",
+      details: { count: comissions.length }, outcome: "SUCCESS", severity: "INFO",
+      ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+    });
+
     return NextResponse.json(comissions);
   } catch (error) {
     logger.error({ error }, "Error fetching comissions");

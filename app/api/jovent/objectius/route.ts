@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 // GET /api/jovent/objectius — returns all territory objectives
 export async function GET(_req: NextRequest) {
@@ -38,6 +39,13 @@ export async function PATCH(req: NextRequest) {
   try {
     const body = await req.json();
     const { territori, totalActius, moltActius, altesPerMes, maxSuperenEdat } = body;
+
+    await audit({
+      userId: session.user.id, userEmail: session.user.email,
+      action: "JOVENT_OBJECTIU_UPDATE", resource: "JoventObjectiu",
+      details: { territori }, outcome: "SUCCESS", severity: "INFO",
+      ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+    });
 
     // Validate
     for (const [key, val] of Object.entries({ totalActius, moltActius, altesPerMes, maxSuperenEdat })) {

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { checkPermission } from "@/lib/api-permissions";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 function escapeCsvValue(value: string): string {
   const escaped = value.replace(/"/g, '""');
@@ -15,6 +16,13 @@ function escapeCsvValue(value: string): string {
 export async function GET(req: NextRequest) {
   const perm = await checkPermission("drive.exportar", "VIEW");
   if (!perm.ok) return perm.response;
+
+  await audit({
+    userId: perm.session.user.id, userEmail: perm.session.user.email,
+    action: "DATA_EXPORT", resource: "DriveNode",
+    details: { format: "csv" }, outcome: "SUCCESS", severity: "WARN",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+  });
   const session = perm.session;
 
   // SEC-019: Rate limiting per evitar exfiltració massiva de dades — 10 exports/hora

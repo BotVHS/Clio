@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { checkPermission } from "@/lib/api-permissions";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: { id: string } }
 ) {
   const perm = await checkPermission("premsa.termes", "EDIT");
@@ -21,6 +22,12 @@ export async function DELETE(
   }
 
   await prisma.termeMonitoratge.delete({ where: { id: params.id } });
+  await audit({
+    userId: session.user.id, userEmail: session.user.email,
+    action: "PREMSA_TERME_DELETE", resource: "TermeMonitoratge", resourceId: params.id,
+    outcome: "SUCCESS", severity: "INFO",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+  });
   return NextResponse.json({ ok: true });
 }
 
@@ -43,6 +50,13 @@ export async function PATCH(
   }
 
   const body = await req.json().catch(() => ({}));
+  await audit({
+    userId: session.user.id, userEmail: session.user.email,
+    action: "PREMSA_TERME_UPDATE", resource: "TermeMonitoratge", resourceId: params.id,
+    outcome: "SUCCESS", severity: "INFO",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+  });
+
   const updated = await prisma.termeMonitoratge.update({
     where: { id: params.id },
     data: { actiu: typeof body.actiu === "boolean" ? body.actiu : !terme.actiu },

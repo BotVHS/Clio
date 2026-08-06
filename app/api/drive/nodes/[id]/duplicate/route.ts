@@ -72,7 +72,7 @@ export async function POST(
     await audit({
       userId: session.user.id,
       userEmail: session.user.email,
-      action: "DRIVE_NODE_CREATE",
+      action: "DRIVE_NODE_DUPLICATE",
       resource: "DriveNode",
       resourceId: newNode.id,
       details: { duplicatedFrom: id, nom: newNom },

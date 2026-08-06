@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { prisma } from "@/lib/prisma";
 import { checkPermission } from "@/lib/api-permissions";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 export async function GET() {
   const perm = await checkPermission("cerca-ia.historial", "VIEW");
@@ -27,7 +28,16 @@ export async function DELETE() {
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
 
   try {
-    await prisma.cercaIAQuery.deleteMany({ where: { userId: session.user.id } });
+    const { count } = await prisma.cercaIAQuery.deleteMany({ where: { userId: session.user.id } });
+    await audit({
+      userId: session.user.id,
+      userEmail: session.user.email,
+      action: "CERCA_IA_HISTORIAL",
+      resource: "CercaIAQuery",
+      details: { operacio: "purga", eliminades: count },
+      outcome: "SUCCESS",
+      severity: "INFO",
+    });
     return NextResponse.json({ ok: true });
   } catch {
     return errorResponse("Error esborrant historial", "DB_ERROR", 500);

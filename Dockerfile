@@ -57,6 +57,11 @@ COPY --from=builder /app/node_modules/bcryptjs ./node_modules/bcryptjs
 # pdfjs-dist (worker file not traced by Next.js standalone)
 COPY --from=builder /app/node_modules/pdfjs-dist ./node_modules/pdfjs-dist
 
+# pdf-to-img + @napi-rs/canvas (OCR local: rasteritza PDFs escanejats a imatges;
+# el binari natiu de @napi-rs/canvas no és traçat correctament per next standalone)
+COPY --from=builder /app/node_modules/pdf-to-img ./node_modules/pdf-to-img
+COPY --from=builder /app/node_modules/@napi-rs ./node_modules/@napi-rs
+
 # PDF cache volume mount point
 RUN mkdir -p storage/pdfs
 

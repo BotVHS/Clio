@@ -15,6 +15,9 @@ model User {
   role          Role            @default(ASSESSOR)
   active        Boolean         @default(true)
   createdAt     DateTime        @default(now())
+  /// A.8.5 — instant del darrer canvi de contrasenya. Els JWT emesos abans
+  /// d'aquesta marca es consideren invàlids (tanca totes les sessions actives).
+  passwordChangedAt DateTime?
   intervencions Intervencio[]
   cercaIAQueries CercaIAQuery[]
   modulePermissions UserModulePermission[]
@@ -189,6 +192,12 @@ model AuditLog {
   outcome     LogOutcome     @default(SUCCESS)
   /// Nivell de severitat de l'event
   severity    LogSeverity    @default(INFO)
+
+  /// ISO/IEC 27001:2022 A.8.15 — protecció contra manipulació.
+  /// HMAC-SHA256 dels camps crítics, encadenat amb l'entrada anterior.
+  signature         String?
+  /// Signatura de l'entrada immediatament anterior (cadena de blocs)
+  previousSignature String?
 
   @@index([timestamp(sort: Desc)])
   @@index([userId])

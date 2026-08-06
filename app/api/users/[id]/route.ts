@@ -7,6 +7,7 @@ import { z } from "zod";
 import { hash } from "bcryptjs";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { hasPermission } from "@/lib/permissions";
+import { validatePassword } from "@/lib/password-policy";
 
 const updateSchema = z.object({
   role: z.enum(["ADMIN", "ASSESSOR"]).optional(),
@@ -50,9 +51,21 @@ export async function PUT(
     if (!parsed.success) return errorResponse("Dades invàlides", "VALIDATION_ERROR", 400);
 
     const { password, ...rest } = parsed.data;
+
+    // A.5.17 — la política de contrasenyes també s'aplica als canvis fets per un admin
+    if (password) {
+      const target = await prisma.user.findUnique({ where: { id: params.id }, select: { name: true, email: true } });
+      const policy = validatePassword(password, target ?? {});
+      if (!policy.valid) {
+        await audit({ userId: session.user.id, userEmail: session.user.email, action: "PASSWORD_POLICY_REJECTED", resource: "User", resourceId: params.id, details: { context: "admin-reset", violations: policy.errors }, outcome: "FAILURE", severity: "WARN", ipAddress: getClientIp(req), userAgent: getUserAgent(req) });
+        return errorResponse(`Contrasenya insegura: ${policy.errors.join(". ")}`, "VALIDATION_ERROR", 400);
+      }
+    }
     const updateData: Record<string, unknown> = { ...rest };
     if (password) {
       updateData.passwordHash = await hash(password, 12);
+      // Tanca totes les sessions actives de l'usuari afectat
+      updateData.passwordChangedAt = new Date();
     }
 
     const user = await prisma.user.update({
@@ -61,7 +74,21 @@ export async function PUT(
       select: { id: true, name: true, email: true, role: true, active: true, createdAt: true },
     });
 
-    await audit({ userId: session.user.id, userEmail: session.user.email, action: "USER_UPDATE", resource: "User", resourceId: params.id, details: { fields: Object.keys(rest), passwordChanged: !!password }, outcome: "SUCCESS", severity: "WARN", ipAddress: getClientIp(req), userAgent: getUserAgent(req) });
+    const ip = getClientIp(req);
+    const ua = getUserAgent(req);
+    await audit({ userId: session.user.id, userEmail: session.user.email, action: "USER_UPDATE", resource: "User", resourceId: params.id, details: { fields: Object.keys(rest), passwordChanged: !!password }, outcome: "SUCCESS", severity: "WARN", ipAddress: ip, userAgent: ua });
+
+    // Events específics d'alt valor forense (A.8.15): credencials, estat i privilegis
+    if (password) {
+      await audit({ userId: session.user.id, userEmail: session.user.email, action: "PASSWORD_CHANGED", resource: "User", resourceId: params.id, details: { byAdmin: true, sessionsInvalidated: true }, outcome: "SUCCESS", severity: "WARN", ipAddress: ip, userAgent: ua });
+    }
+    if (rest.active !== undefined) {
+      await audit({ userId: session.user.id, userEmail: session.user.email, action: rest.active ? "USER_ACTIVATED" : "USER_DEACTIVATED", resource: "User", resourceId: params.id, outcome: "SUCCESS", severity: "WARN", ipAddress: ip, userAgent: ua });
+    }
+    if (rest.role !== undefined) {
+      await audit({ userId: session.user.id, userEmail: session.user.email, action: "USER_ROLE_CHANGE", resource: "User", resourceId: params.id, details: { to: rest.role }, outcome: "SUCCESS", severity: "CRITICAL", ipAddress: ip, userAgent: ua });
+    }
+
     return NextResponse.json(user);
   } catch (error) {
     logger.error({ error }, "Error updating user");

@@ -4,12 +4,13 @@ import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { TerritoriJovent } from "@prisma/client";
 import { hasPermission } from "@/lib/permissions";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 const VALID_TERRITORIS = ["BCN", "CENTRAL", "GIRONA", "TARRAGONA", "EBRE", "PONENT", "PIRINEU"] as const;
 
 // DELETE /api/admin/comarques/[id] — delete comarca (cascades municipis)
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const session = await auth();
@@ -19,6 +20,12 @@ export async function DELETE(
   try {
     const { id } = await params;
     await prisma.comarca.delete({ where: { id } });
+    await audit({
+      userId: session.user.id, userEmail: session.user.email,
+      action: "COMARCA_DELETE", resource: "Comarca", resourceId: id,
+      outcome: "SUCCESS", severity: "WARN",
+      ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+    });
     return new NextResponse(null, { status: 204 });
   } catch {
     return errorResponse("Error eliminant comarca", "DELETE_ERROR", 500);
@@ -50,6 +57,12 @@ export async function PATCH(
       data.territori = body.territori;
     }
 
+    await audit({
+      userId: session.user.id, userEmail: session.user.email,
+      action: "COMARCA_UPDATE", resource: "Comarca", resourceId: id,
+      outcome: "SUCCESS", severity: "INFO",
+      ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+    });
     const comarca = await prisma.comarca.update({
       where: { id },
       data,

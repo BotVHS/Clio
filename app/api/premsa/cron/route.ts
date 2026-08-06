@@ -4,6 +4,7 @@ import { runPremsaScraping, scrapePeriodicRSS } from "@/lib/premsa-scraper";
 import { processPendingNoticies } from "@/lib/premsa-analisi";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 /**
  * POST /api/premsa/cron
@@ -74,6 +75,12 @@ export async function POST(req: NextRequest) {
       { mode, totalInserted, totalErrors, analyzed, elapsed },
       "[premsa-cron] Cicle completat"
     );
+
+    await audit({
+      action: "PREMSA_CRON_RUN", resource: "Noticia",
+      details: { mode, inserted: totalInserted, errors: totalErrors, analyzed, elapsed },
+      outcome: totalErrors > 0 ? "FAILURE" : "SUCCESS", severity: "INFO",
+    });
 
     return NextResponse.json({
       ok: true,

@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { hasPermission } from "@/lib/permissions";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 export async function PUT(
   req: NextRequest,
@@ -28,11 +29,18 @@ export async function PUT(
     include: { _count: { select: { membres: true } }, membres: { include: { user: { select: { id: true, name: true, email: true } } } } },
   });
 
+  await audit({
+    userId: session.user.id, userEmail: session.user.email,
+    action: "GRUP_UPDATE", resource: "Grup", resourceId: id,
+    details: { fields: Object.keys(body) }, outcome: "SUCCESS", severity: "INFO",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+  });
+
   return Response.json(grup);
 }
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const session = await auth();
@@ -41,5 +49,11 @@ export async function DELETE(
 
   const { id } = await params;
   await prisma.grup.delete({ where: { id } });
+  await audit({
+    userId: session.user.id, userEmail: session.user.email,
+    action: "GRUP_DELETE", resource: "Grup", resourceId: id,
+    outcome: "SUCCESS", severity: "WARN",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+  });
   return Response.json({ success: true });
 }

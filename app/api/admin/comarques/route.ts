@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { hasPermission } from "@/lib/permissions";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 const VALID_TERRITORIS = ["BCN", "CENTRAL", "GIRONA", "TARRAGONA", "EBRE", "PONENT", "PIRINEU"] as const;
 
@@ -36,6 +37,12 @@ export async function POST(req: NextRequest) {
       return errorResponse(`Territori no vàlid: "${territori}"`, "VALIDATION_ERROR", 400);
     }
 
+    await audit({
+      userId: session.user.id, userEmail: session.user.email,
+      action: "COMARCA_CREATE", resource: "Comarca",
+      outcome: "SUCCESS", severity: "INFO",
+      ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+    });
     const comarca = await prisma.comarca.create({
       data: { nom: nom.trim(), territori },
       include: { municipis: true },

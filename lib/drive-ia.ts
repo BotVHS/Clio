@@ -22,6 +22,15 @@ const OLLAMA_TEXT_MODEL =
   process.env.OLLAMA_CHAT_MODEL || process.env.OLLAMA_MODEL || "llama3.2:3b";
 const OLLAMA_VISION_MODEL =
   process.env.OLLAMA_VISION_MODEL || "llava:latest";
+// Model dedicat a OCR (transcripció literal de text). Els models "llava" genèrics
+// són fluixos llegint text; qwen2.5vl està específicament entrenat per a OCR/lectura
+// de documents i la variant 3b és prou lleugera per córrer en CPU (~3 GB).
+const OLLAMA_OCR_MODEL = process.env.OLLAMA_OCR_MODEL || "qwen2.5vl:3b";
+// Límit de pàgines a rasteritzar/OCR-ejar per PDF escanejat, per no disparar el
+// temps/recursos en documents molt llargs (processament fire-and-forget en background).
+const OCR_MAX_PDF_PAGES = Number(process.env.OLLAMA_OCR_MAX_PAGES) || 15;
+// scale ~2 (≈144dpi) és prou resolució per llegir text imprès sense generar imatges enormes.
+const OCR_PDF_RENDER_SCALE = 2;
 
 // Mida màxima de cada chunk per a Ollama (en caràcters)
 const CHUNK_SIZE = 6_000;
@@ -209,12 +218,104 @@ export async function htmlToDocx(html: string): Promise<Buffer> {
   return Packer.toBuffer(doc);
 }
 
-// ─── OCR per a PDFs escanejats ────────────────────────────────────────────────
+// ─── OCR local via Ollama (visió) ──────────────────────────────────────────────
+
+const OCR_PROMPT =
+  "Transcriu literalment tot el text visible en aquesta imatge, exactament com hi apareix " +
+  "i en l'idioma original. Retorna únicament el text transcrit, sense cap explicació, " +
+  "comentari ni format markdown. Si no hi ha text visible, respon amb una cadena buida.";
+
+/** Crida bàsica a Ollama /api/generate amb una imatge (OCR). Retorna "" si falla. */
+async function ollamaOcrImageBase64(base64: string, timeoutMs = 120_000): Promise<string> {
+  try {
+    const res = await fetch(`${OLLAMA_HOST}/api/generate`, {
+      method: "POST",
+      headers: ollamaHeaders(),
+      body: JSON.stringify({
+        model: OLLAMA_OCR_MODEL,
+        prompt: OCR_PROMPT,
+        images: [base64],
+        stream: false,
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) {
+      logger.warn({ status: res.status, model: OLLAMA_OCR_MODEL }, "[drive-ia] Model OCR Ollama no disponible");
+      return "";
+    }
+    const data = (await res.json()) as { response?: string };
+    return (data.response ?? "").trim();
+  } catch (err) {
+    logger.error({ err }, "[drive-ia] Error ollamaOcrImageBase64");
+    return "";
+  }
+}
+
+/**
+ * Reencodifica qualsevol imatge a PNG (normalitza webp/jpeg per als models de
+ * visió) i la redimensiona si cal, perquè imatges molt grans no disparin el
+ * temps/memòria del model local.
+ */
+async function toPngBase64(buffer: Buffer): Promise<string> {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const sharp = require("sharp") as (buf: Buffer) => {
+      resize: (w: number, h: number, opts: object) => { png: () => { toBuffer: () => Promise<Buffer> } };
+    };
+    const png = await sharp(buffer)
+      .resize(2000, 2000, { fit: "inside", withoutEnlargement: true })
+      .png()
+      .toBuffer();
+    return png.toString("base64");
+  } catch {
+    return buffer.toString("base64");
+  }
+}
+
+/**
+ * Polyfill mínim perquè pdfjs-dist pugui crear el seu propi canvas natiu
+ * (@napi-rs/canvas) en Node. Necessari en versions de Node anteriors a la
+ * que van introduir `process.getBuiltinModule` (usat internament per pdfjs
+ * per fer un `createRequire` relatiu al seu propi paquet).
+ */
+function ensurePdfCanvasSupport() {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  if (typeof (process as any).getBuiltinModule === "function") return;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { createRequire } = require("module") as typeof import("module");
+  const req = createRequire(__filename);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  (process as any).getBuiltinModule = (id: string) => req(id);
+}
+
+/**
+ * Rasteritza les primeres pàgines d'un PDF a imatges PNG (via pdf-to-img,
+ * que renderitza amb pdfjs-dist + @napi-rs/canvas, tot local i sense GPU).
+ * Limitat a OCR_MAX_PDF_PAGES per no disparar temps/recursos en documents llargs.
+ */
+async function renderPdfPagesToBase64(buffer: Buffer): Promise<string[]> {
+  ensurePdfCanvasSupport();
+  const { pdf } = await import("pdf-to-img");
+  const doc = await pdf(buffer, { scale: OCR_PDF_RENDER_SCALE });
+  try {
+    const images: string[] = [];
+    let pageNum = 0;
+    for await (const pageImage of doc) {
+      pageNum++;
+      images.push(pageImage.toString("base64"));
+      if (pageNum >= OCR_MAX_PDF_PAGES) break;
+    }
+    return images;
+  } finally {
+    await doc.destroy();
+  }
+}
 
 /**
  * Intenta extreure text d'un PDF escanejat mitjançant:
- * 1. pdf-parse amb opcions extenses (tots els pàgines)
- * 2. API de visió d'Anthropic (si ANTHROPIC_API_KEY disponible i PDF < 5MB)
+ * 1. pdf-parse amb opcions extenses (totes les pàgines)
+ * 2. OCR local: rasteritza cada pàgina a imatge i la transcriu amb un model
+ *    de visió d'Ollama (OLLAMA_OCR_MODEL), pàgina a pàgina.
  */
 export async function ocrPdfWithVision(buffer: Buffer, filename: string): Promise<string> {
   // 1. Intent amb pdf-parse (totes les pàgines, sense límit)
@@ -227,48 +328,19 @@ export async function ocrPdfWithVision(buffer: Buffer, filename: string): Promis
     // Continuar amb el pla B
   }
 
-  // 2. Visió amb Anthropic si disponible i el PDF no és massa gran
-  if (process.env.ANTHROPIC_API_KEY && buffer.length <= 5_000_000) {
-    try {
-      logger.info({ filename }, "[drive-ia] Provant OCR via Anthropic Vision");
-      const Anthropic = (await import("@anthropic-ai/sdk")).default;
-      const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-
-      const base64 = buffer.toString("base64");
-
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const messageParams: any = {
-        model: process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-6",
-        max_tokens: 4096,
-        messages: [
-          {
-            role: "user",
-            content: [
-              {
-                type: "document",
-                source: {
-                  type: "base64",
-                  media_type: "application/pdf",
-                  data: base64,
-                },
-              },
-              {
-                type: "text",
-                text: "Extreu tot el text d'aquest document PDF. Retorna únicament el text, sense cap explicació ni format addicional. Preserva l'estructura de paràgrafs.",
-              },
-            ],
-          },
-        ],
-      };
-      const message = await client.messages.create(messageParams);
-
-      const result = message.content[0].type === "text" ? message.content[0].text : "";
-      if (result.trim().length > 50) {
-        return result.trim();
-      }
-    } catch (err) {
-      logger.error({ err, filename }, "[drive-ia] Error OCR Anthropic Vision");
+  // 2. OCR local via Ollama: rasteritza pàgina a pàgina i transcriu
+  try {
+    logger.info({ filename }, "[drive-ia] Provant OCR local via Ollama (PDF escanejat)");
+    const pageImages = await renderPdfPagesToBase64(buffer);
+    const pageTexts: string[] = [];
+    for (const base64 of pageImages) {
+      const pageText = await ollamaOcrImageBase64(base64);
+      if (pageText) pageTexts.push(pageText);
     }
+    const result = pageTexts.join("\n\n---\n\n").trim();
+    if (result.length > 50) return result;
+  } catch (err) {
+    logger.error({ err, filename }, "[drive-ia] Error OCR PDF via Ollama");
   }
 
   return "";
@@ -276,47 +348,21 @@ export async function ocrPdfWithVision(buffer: Buffer, filename: string): Promis
 
 /**
  * Transcriu literalment el text visible d'una imatge (foto d'un document,
- * captura de pantalla, pàgina escanejada...) via l'API de visió d'Anthropic.
+ * captura de pantalla, pàgina escanejada...) via un model de visió local d'Ollama.
  * A diferència de `describeImageWithOllama` (que en fa una descripció), això
  * retorna el text tal com apareix, útil per indexar-lo i cercar-hi.
- * Retorna cadena buida si no hi ha Anthropic configurat o la imatge és massa gran.
  */
 export async function ocrImageWithVision(
   buffer: Buffer,
   mimeType: string,
   filename: string
 ): Promise<string> {
-  if (!process.env.ANTHROPIC_API_KEY || buffer.length > 5_000_000) return "";
+  void mimeType;
   try {
-    const Anthropic = (await import("@anthropic-ai/sdk")).default;
-    const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
-    const base64 = buffer.toString("base64");
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const messageParams: any = {
-      model: process.env.ANTHROPIC_MODEL ?? "claude-sonnet-4-6",
-      max_tokens: 4096,
-      messages: [
-        {
-          role: "user",
-          content: [
-            {
-              type: "image",
-              source: { type: "base64", media_type: mimeType, data: base64 },
-            },
-            {
-              type: "text",
-              text: "Transcriu literalment tot el text visible en aquesta imatge, en l'idioma original. Retorna únicament el text transcrit, sense cap explicació ni format addicional. Si no hi ha text visible, respon amb una cadena buida.",
-            },
-          ],
-        },
-      ],
-    };
-    const message = await client.messages.create(messageParams);
-    const result = message.content[0].type === "text" ? message.content[0].text : "";
-    return result.trim();
+    const base64 = await toPngBase64(buffer);
+    return await ollamaOcrImageBase64(base64);
   } catch (err) {
-    logger.error({ err, filename }, "[drive-ia] Error OCR imatge Anthropic Vision");
+    logger.error({ err, filename }, "[drive-ia] Error OCR imatge via Ollama");
     return "";
   }
 }

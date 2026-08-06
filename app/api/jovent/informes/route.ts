@@ -4,11 +4,19 @@ import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
 import { TERRITORIS, MONTHS_CA } from "@/lib/jovent-data";
 import { checkPermission } from "@/lib/api-permissions";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 // GET /api/jovent/informes — data for comparative reports
 export async function GET(req: NextRequest) {
   const perm = await checkPermission("jovent.informes", "VIEW");
   if (!perm.ok) return perm.response;
+
+  await audit({
+    userId: perm.session.user.id, userEmail: perm.session.user.email,
+    action: "JOVENT_INFORME_VIEW", resource: "JoventInforme",
+    outcome: "SUCCESS", severity: "INFO",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+  });
   const session = perm.session;
 
   try {

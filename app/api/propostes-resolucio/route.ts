@@ -4,6 +4,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { indexPropostaResolucio } from "@/lib/meilisearch";
 import { logger } from "@/lib/logger";
 import { checkPermission } from "@/lib/api-permissions";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 export async function GET(req: NextRequest) {
   const perm = await checkPermission("propostes-resolucio", "VIEW");
@@ -84,6 +85,13 @@ export async function POST(req: NextRequest) {
     } catch (e) {
       logger.warn({ err: String(e) }, "Failed to index PR in Meilisearch");
     }
+
+    await audit({
+      userId: session.user.id, userEmail: session.user.email,
+      action: "PROPOSTA_CREATE", resource: "PropostaResolucio", resourceId: pr.id,
+      outcome: "SUCCESS", severity: "INFO",
+      ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+    });
 
     return NextResponse.json(pr, { status: 201 });
   } catch (err) {

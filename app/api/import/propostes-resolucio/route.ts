@@ -6,6 +6,7 @@ import { indexPropostaResolucio } from "@/lib/meilisearch";
 import { logger } from "@/lib/logger";
 import { hasPermission } from "@/lib/permissions";
 import { extractAllPdfText } from "@/lib/pdf-extract";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 /** Extracts text from a Word (.docx) buffer using mammoth. */
 async function extractDocxText(buffer: Buffer): Promise<string> {
@@ -144,6 +145,14 @@ export async function POST(req: NextRequest) {
 
   const created = results.filter((r) => r.ok).length;
   const errors = results.filter((r) => !r.ok).length;
+
+  await audit({
+    userId: session.user.id, userEmail: session.user.email,
+    action: "PROPOSTA_IMPORT", resource: "PropostaResolucio",
+    details: { created, errors, fitxers: files.length },
+    outcome: errors > 0 ? "FAILURE" : "SUCCESS", severity: "WARN",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+  });
 
   return NextResponse.json({ created, errors, results });
 }

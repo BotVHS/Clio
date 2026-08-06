@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { hasPermission } from "@/lib/permissions";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 export async function POST(
   req: NextRequest,
@@ -30,6 +31,13 @@ export async function POST(
     include: { user: { select: { id: true, name: true, email: true } } },
   });
 
+  await audit({
+    userId: session.user.id, userEmail: session.user.email,
+    action: "GRUP_MEMBRE_ADD", resource: "Grup", resourceId: grupId,
+    details: { targetUserId: body.userId }, outcome: "SUCCESS", severity: "WARN",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+  });
+
   return Response.json(membre, { status: 201 });
 }
 
@@ -46,5 +54,11 @@ export async function DELETE(
   if (!userId) return errorResponse("Cal indicar userId", "VALIDATION_ERROR", 400);
 
   await prisma.grupMembre.deleteMany({ where: { grupId, userId } });
+  await audit({
+    userId: session.user.id, userEmail: session.user.email,
+    action: "GRUP_MEMBRE_REMOVE", resource: "Grup", resourceId: grupId,
+    details: { targetUserId: userId }, outcome: "SUCCESS", severity: "WARN",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+  });
   return Response.json({ success: true });
 }

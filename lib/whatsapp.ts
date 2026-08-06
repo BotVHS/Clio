@@ -14,6 +14,7 @@ import fs from "fs";
 import { Boom } from "@hapi/boom";
 import { prisma } from "./prisma";
 import { logger } from "./logger";
+import { audit } from "./audit-logger";
 
 // Tipus mínims que necessitem — la importació real de Baileys és dinàmica per evitar
 // que es carregui durant el build de Next.js.
@@ -224,6 +225,13 @@ export async function sendWhatsAppMessage(jid: string, text: string): Promise<vo
     throw new Error("WhatsApp no està connectat");
   }
   await m.sock.sendMessage(jid, { text });
+  await audit({
+    action: "WHATSAPP_MESSAGE_SEND",
+    resource: "WhatsAppMessage",
+    details: { direction: "outbound", length: text.length },
+    outcome: "SUCCESS",
+    severity: "INFO",
+  }).catch(() => null);
 }
 
 // ─── Handler de missatges entrants ────────────────────────────────────────────

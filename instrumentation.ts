@@ -126,4 +126,34 @@ export async function register() {
   });
 
   console.log("[scheduler] Premsa scraping scheduled every 2 minutes");
+
+  // ─── Retenció de logs d'auditoria (ISO/IEC 27001:2022 A.8.15) ────────────
+  // Elimina els registres més antics que el període de retenció configurat
+  // (AUDIT_LOG_RETENTION_DAYS, per defecte 90 dies). Cada dia a les 04:00.
+  cron.schedule("0 4 * * *", async () => {
+    try {
+      const { cleanupOldLogs } = await import(/* webpackIgnore: true */ "./lib/log-retention");
+      const { audit } = await import(/* webpackIgnore: true */ "./lib/audit-logger");
+      const retentionDays = parseInt(process.env.AUDIT_LOG_RETENTION_DAYS || "90", 10) || 90;
+      const stats = await cleanupOldLogs(retentionDays);
+      if (stats.deletedCount > 0) {
+        console.log(`[cron] Retenció d'auditoria: ${stats.deletedCount} registres eliminats (>${retentionDays} dies)`);
+      }
+      await audit({
+        action: "AUDIT_RETENTION_CLEANUP",
+        resource: "AuditLog",
+        details: {
+          retentionDays,
+          deletedCount: stats.deletedCount,
+          cutoffDate: stats.cutoffDate.toISOString(),
+        },
+        outcome: "SUCCESS",
+        severity: "INFO",
+      });
+    } catch (err) {
+      console.error("[cron] Error en la retenció de logs d'auditoria:", err);
+    }
+  });
+
+  console.log("[scheduler] Audit log retention scheduled at 04:00 daily");
 }

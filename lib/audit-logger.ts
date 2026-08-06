@@ -7,43 +7,75 @@
  *  - Classificació per severitat i resultat
  *  - Captura d'IP i User-Agent
  *  - Persistència en BD relacional amb índexs optimitzats
+ *  - Protecció contra manipulació: signatura HMAC-SHA256 encadenada (hash chain)
  *  - Fallada silenciosa (mai trenca el flux de l'aplicació)
+ *
+ * La retenció d'aquests registres es gestiona a lib/log-retention.ts i s'executa
+ * de forma programada des d'instrumentation.ts.
  */
 
 import { prisma } from "./prisma";
+import { generateLogSignature } from "./audit-log-integrity";
 import type { LogOutcome, LogSeverity } from "@prisma/client";
 import type { NextRequest } from "next/server";
 
 // ─── Accions normalitzades ────────────────────────────────────────────────────
+// Format: RECURS_VERB. Tota operació rellevant per a la seguretat ha de tenir
+// una acció aquí i emetre's efectivament (vegeu __tests__/audit-coverage.test.ts).
 
 export type AuditAction =
-  // Autenticació
+  // ── Autenticació i sessió ──────────────────────────────────────────────────
   | "AUTH_LOGIN"
   | "AUTH_LOGOUT"
   | "AUTH_LOGIN_FAILED"
-  | "AUTH_REGISTER"
-  // Intervencions
+  | "AUTH_LOGIN_RATE_LIMITED"
+  | "TOKEN_REVOKED"
+  | "SESSION_REJECTED"
+  // ── Seguretat transversal ──────────────────────────────────────────────────
+  // Nota: el bloqueig per CSRF es resol al middleware (Edge Runtime), on Prisma
+  // no està disponible; per això no té acció pròpia i es registra al log del servidor.
+  | "PASSWORD_CHANGED"
+  | "PASSWORD_POLICY_REJECTED"
+  | "ACCOUNT_LOCKED"
+  | "ACCOUNT_UNLOCKED"
+  | "PRIVILEGE_ESCALATION_BLOCKED"
+  // ── Auditoria (metaregistre) ───────────────────────────────────────────────
+  | "AUDIT_LOGS_VIEW"
+  | "AUDIT_INTEGRITY_CHECK"
+  | "AUDIT_TAMPERING_DETECTED"
+  | "AUDIT_RETENTION_CLEANUP"
+  // ── Usuaris (admin) ────────────────────────────────────────────────────────
+  | "USER_LIST"
+  | "USER_CREATE"
+  | "USER_UPDATE"
+  | "USER_DELETE"
+  | "USER_ROLE_CHANGE"
+  | "USER_ACTIVATED"
+  | "USER_DEACTIVATED"
+  // ── Permisos ───────────────────────────────────────────────────────────────
+  | "MODULE_ACCESS_DENIED"
+  | "USER_PERMISSIONS_UPDATE"
+  | "PERMISSION_DENIED"
+  // ── Intervencions ──────────────────────────────────────────────────────────
   | "INTERVENCIO_LIST"
   | "INTERVENCIO_VIEW"
   | "INTERVENCIO_CREATE"
   | "INTERVENCIO_UPDATE"
   | "INTERVENCIO_DELETE"
-  // Comissions
+  // ── Comissions ─────────────────────────────────────────────────────────────
   | "COMISSIO_LIST"
   | "COMISSIO_CREATE"
-  // Usuaris (admin)
-  | "USER_LIST"
-  | "USER_UPDATE"
-  | "USER_DELETE"
-  // Perfil propi (autoservei)
+  // ── Perfil propi (autoservei) ────────────────────────────────────────────────
   | "USER_PROFILE_UPDATE"
-  // Cerca
+  // ── Cerca ──────────────────────────────────────────────────────────────────
   | "CERCA_SEARCH"
   | "CERCA_IA_SEARCH"
   | "CERCA_IA_HISTORIAL"
-  // Importació
+  // ── Importació i processament ──────────────────────────────────────────────
   | "IMPORT_INTERVENCIONS"
-  // Parlament
+  | "EMBEDDINGS_GENERATE"
+  | "DATA_EXPORT"
+  // ── Parlament ──────────────────────────────────────────────────────────────
   | "PARLAMENT_SYNC"
   | "PARLAMENT_SEARCH"
   | "PARLAMENT_SAVE"
@@ -51,11 +83,30 @@ export type AuditAction =
   | "PARLAMENT_PERSONS_CREATE"
   | "PARLAMENT_PERSONS_DELETE"
   | "PARLAMENT_EXTRACT_TEXTS"
-  // Manteniment
+  | "PARLAMENT_REEXTRACT"
+  // ── Propostes de resolució ─────────────────────────────────────────────────
+  | "PROPOSTA_CREATE"
+  | "PROPOSTA_UPDATE"
+  | "PROPOSTA_DELETE"
+  | "PROPOSTA_IMPORT"
+  | "PROPOSTA_PROCESS_AI"
+  // ── Municipi / Decrets d'Alcaldia ──────────────────────────────────────────
+  | "MUNICIPI_DECRET_IMPORT"
+  | "MUNICIPI_DECRET_VIEW"
+  | "MUNICIPI_DECRET_DELETE"
+  | "MUNICIPI_DECRET_PROCESS_AI"
+  | "MUNICIPI_DECRET_ANALISI"
+  // ── Premsa ─────────────────────────────────────────────────────────────────
+  | "PREMSA_TERME_CREATE"
+  | "PREMSA_TERME_UPDATE"
+  | "PREMSA_TERME_DELETE"
+  | "PREMSA_PERIODIC_CREATE"
+  | "PREMSA_PERIODIC_UPDATE"
+  | "PREMSA_PERIODIC_DELETE"
+  | "PREMSA_CRON_RUN"
+  // ── Manteniment ────────────────────────────────────────────────────────────
   | "MEILISEARCH_REINDEX"
-  // Logs (accés a l'eina d'auditoria)
-  | "AUDIT_LOGS_VIEW"
-  // Xarxes Socials
+  // ── Xarxes Socials ─────────────────────────────────────────────────────────
   | "XARXES_SOCIALS_COMPTES_LIST"
   | "XARXES_SOCIALS_COMPTE_VIEW"
   | "XARXES_SOCIALS_COMPTE_CREATE"
@@ -65,15 +116,7 @@ export type AuditAction =
   | "XARXES_SOCIALS_POST_CREATE"
   | "XARXES_SOCIALS_POST_DELETE"
   | "XARXES_SOCIALS_POST_ANALISI"
-  // Permisos de mòduls
-  | "MODULE_PERMISSION_UPDATE"
-  | "MODULE_ACCESS_DENIED"
-  // Permisos granulars
-  | "USER_PERMISSIONS_UPDATE"
-  | "PERMISSION_DENIED"
-  // Municipi / Decrets d'Alcaldia
-  | "MUNICIPI_DECRET_ANALISI"
-  // Drive / Arxius
+  // ── Drive / Arxius ─────────────────────────────────────────────────────────
   | "DRIVE_NODE_LIST"
   | "DRIVE_NODE_VIEW"
   | "DRIVE_FOLDER_CREATE"
@@ -89,7 +132,6 @@ export type AuditAction =
   | "DRIVE_COMMENT_CREATE"
   | "DRIVE_QUOTA_UPDATE"
   | "DRIVE_TRASH_EMPTY"
-  | "DRIVE_NODE_CREATE"
   | "DRIVE_NODE_UPDATE"
   | "DRIVE_NODE_DUPLICATE"
   | "DRIVE_VERSION_RESTORE"
@@ -97,8 +139,7 @@ export type AuditAction =
   | "DRIVE_SHARE_DELETE"
   | "DRIVE_SHARE_ACCESS"
   | "DRIVE_SHARE_ACCESS_FAILED"
-  | "AUTH_LOGIN_RATE_LIMITED"
-  // Jovent
+  // ── Jovent ─────────────────────────────────────────────────────────────────
   | "JOVENT_MILITANT_CREATE"
   | "JOVENT_MILITANT_UPDATE"
   | "JOVENT_MILITANT_BAIXA"
@@ -107,7 +148,26 @@ export type AuditAction =
   | "JOVENT_MILITANT_BULK_UPDATE"
   | "JOVENT_PERMIS_ASSIGN"
   | "JOVENT_PERMIS_REVOKE"
-  // Alertes sistema
+  | "JOVENT_OBJECTIU_UPDATE"
+  | "JOVENT_INFORME_VIEW"
+  // ── Grups d'usuaris ────────────────────────────────────────────────────────
+  | "GRUP_CREATE"
+  | "GRUP_UPDATE"
+  | "GRUP_DELETE"
+  | "GRUP_MEMBRE_ADD"
+  | "GRUP_MEMBRE_REMOVE"
+  // ── Territori (comarques i municipis) ──────────────────────────────────────
+  | "COMARCA_CREATE"
+  | "COMARCA_UPDATE"
+  | "COMARCA_DELETE"
+  | "MUNICIPI_CREATE"
+  | "MUNICIPI_UPDATE"
+  | "MUNICIPI_DELETE"
+  // ── WhatsApp ───────────────────────────────────────────────────────────────
+  | "WHATSAPP_CONNECT"
+  | "WHATSAPP_DISCONNECT"
+  | "WHATSAPP_MESSAGE_SEND"
+  // ── Alertes sistema ────────────────────────────────────────────────────────
   | "ALERT_CREATE"
   | "ALERT_UPDATE"
   | "ALERT_DELETE"
@@ -149,7 +209,7 @@ export interface AuditLogParams {
 // Els camps de details que puguin contenir PII es redacten automàticament.
 
 const PII_FIELDS = new Set([
-  "password", "passwordHash", "token", "secret", "apiKey",
+  "password", "passwordhash", "token", "secret", "apikey",
   "email", "politic", "intervinent", "name", "nom", "phone",
 ]);
 
@@ -170,6 +230,31 @@ function sanitizeDetails(details: Record<string, unknown> | null | undefined): R
   return sanitized;
 }
 
+// ─── Cadena de signatures ─────────────────────────────────────────────────────
+// A.8.15 exigeix protegir els registres contra alteració. Cada entrada es signa
+// amb HMAC-SHA256 incloent-hi la signatura de l'anterior, de manera que
+// modificar o esborrar una entrada trenca la cadena de forma detectable.
+
+let lastSignature: string | null = null;
+let lastSignatureLoaded = false;
+
+async function getPreviousSignature(): Promise<string | undefined> {
+  if (lastSignature) return lastSignature;
+  if (lastSignatureLoaded) return undefined;
+  lastSignatureLoaded = true;
+  try {
+    const last = await prisma.auditLog.findFirst({
+      where: { signature: { not: null } },
+      orderBy: { timestamp: "desc" },
+      select: { signature: true },
+    });
+    lastSignature = last?.signature ?? null;
+    return lastSignature ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 // ─── Funció principal ─────────────────────────────────────────────────────────
 
 /**
@@ -178,8 +263,13 @@ function sanitizeDetails(details: Record<string, unknown> | null | undefined): R
  */
 export async function audit(params: AuditLogParams): Promise<void> {
   try {
-    await prisma.auditLog.create({
+    const outcome = params.outcome ?? "SUCCESS";
+    const severity = params.severity ?? "INFO";
+    const timestamp = new Date();
+
+    const created = await prisma.auditLog.create({
       data: {
+        timestamp,
         userId: params.userId ?? null,
         userEmail: params.userEmail ?? null,
         sessionId: params.sessionId ?? null,
@@ -191,10 +281,35 @@ export async function audit(params: AuditLogParams): Promise<void> {
           : undefined,
         ipAddress: params.ipAddress ?? null,
         userAgent: params.userAgent ?? null,
-        outcome: params.outcome ?? "SUCCESS",
-        severity: params.severity ?? "INFO",
+        outcome,
+        severity,
       },
+      select: { id: true },
     });
+
+    // Signatura encadenada — si ENCRYPTION_KEY no està configurada, es continua
+    // sense signar (el registre segueix sent vàlid, però sense tamper-evidence).
+    try {
+      const previousSignature = await getPreviousSignature();
+      const signature = generateLogSignature({
+        id: created.id,
+        timestamp,
+        userId: params.userId ?? undefined,
+        action: params.action,
+        resource: params.resource,
+        resourceId: params.resourceId ?? undefined,
+        outcome,
+        severity,
+        previousSignature,
+      });
+      await prisma.auditLog.update({
+        where: { id: created.id },
+        data: { signature, previousSignature: previousSignature ?? null },
+      });
+      lastSignature = signature;
+    } catch {
+      // Sense clau d'integritat configurada: no bloquegem l'auditoria
+    }
   } catch (err) {
     console.error("[audit] Error escrivint al registre d'auditoria:", err);
   }

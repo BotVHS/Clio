@@ -47,10 +47,20 @@ export async function GET(
   });
 
   if (!share || share.node.eliminat) {
+    await audit({
+      action: "DRIVE_SHARE_ACCESS_FAILED", resource: "DriveNode",
+      details: { reason: "TOKEN_INVALID_O_ELIMINAT", anonymous: true },
+      outcome: "FAILURE", severity: "WARN", ipAddress: getClientIp(req),
+    }).catch(() => null);
     return errorResponse("Fitxer no trobat o ja no és públic", "NOT_FOUND", 404);
   }
 
   if (share.expiresAt && share.expiresAt < new Date()) {
+    await audit({
+      action: "DRIVE_SHARE_ACCESS_FAILED", resource: "DriveNode", resourceId: share.nodeId,
+      details: { reason: "CADUCAT", anonymous: true },
+      outcome: "FAILURE", severity: "WARN", ipAddress: getClientIp(req),
+    }).catch(() => null);
     return errorResponse("El link públic ha caducat", "GONE", 410);
   }
 

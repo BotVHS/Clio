@@ -5,7 +5,7 @@
  *
  * Pipeline (fire-and-forget, com processNodeAsync del mòdul Drive):
  *  1. Extreu text natiu (PDF/DOCX/XLSX/ODT/text) via lib/drive-ia.ts
- *  2. Si és un PDF escanejat (text buit/curt) o una imatge: OCR via Anthropic Vision
+ *  2. Si és un PDF escanejat (text buit/curt) o una imatge: OCR local via Ollama (visió)
  *  3. Genera l'embedding semàntic (lib/embeddings.ts)
  */
 

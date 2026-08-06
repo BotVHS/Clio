@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { generateEmbedding, buildEmbeddingTextDecret, getEmbeddingProvider } from "@/lib/embeddings";
 import { checkPermission } from "@/lib/api-permissions";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 const BATCH_SIZE = 5;
 
@@ -75,6 +76,12 @@ export async function POST() {
           }
         }
 
+        await audit({
+          userId: perm.session.user.id, userEmail: perm.session.user.email,
+          action: "EMBEDDINGS_GENERATE", resource: "MunicipiDecret",
+          details: { generats: done, errors, model },
+          outcome: errors > 0 ? "FAILURE" : "SUCCESS", severity: "INFO",
+        });
         emit({ type: "done", total: pending, done, skipped, errors, model });
       } catch (err) {
         emit({ type: "error", error: err instanceof Error ? err.message : String(err) });

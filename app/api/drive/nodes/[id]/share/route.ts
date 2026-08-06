@@ -6,6 +6,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { checkPermission } from "@/lib/api-permissions";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 async function canManage(userId: string, role: string, nodeId: string) {
   if (role === "ADMIN") return true;
@@ -74,6 +75,14 @@ export async function POST(
   // Canviar Espai Comú
   if (typeof esCompartit === "boolean") {
     await prisma.driveNode.update({ where: { id }, data: { esCompartit } });
+    await audit({
+      userId: session.user.id, userEmail: session.user.email,
+      action: esCompartit ? "DRIVE_SHARE_CREATE" : "DRIVE_SHARE_DELETE",
+      resource: "DriveNode", resourceId: id,
+      details: { tipus: "ESPAI_COMU", esCompartit },
+      outcome: "SUCCESS", severity: "WARN",
+      ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+    });
     return Response.json({ success: true, esCompartit });
   }
 
@@ -93,6 +102,13 @@ export async function POST(
       create: { nodeId: id, tipus: "USER", userId, permis: permisValue },
       include: { user: { select: { id: true, name: true, email: true } } },
     });
+    await audit({
+      userId: session.user.id, userEmail: session.user.email,
+      action: "DRIVE_SHARE_CREATE", resource: "DriveNode", resourceId: id,
+      details: { tipus: "USER", targetUserId: userId, permis: permisValue, shareId: share.id },
+      outcome: "SUCCESS", severity: "WARN",
+      ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+    });
     return Response.json(share, { status: 201 });
   }
 
@@ -107,6 +123,13 @@ export async function POST(
       update: { permis: permisValue },
       create: { nodeId: id, tipus: "GRUP", grupId, permis: permisValue },
       include: { grup: { select: { id: true, nom: true, color: true, _count: { select: { membres: true } } } } },
+    });
+    await audit({
+      userId: session.user.id, userEmail: session.user.email,
+      action: "DRIVE_SHARE_CREATE", resource: "DriveNode", resourceId: id,
+      details: { tipus: "GRUP", grupId, permis: permisValue, shareId: share.id },
+      outcome: "SUCCESS", severity: "WARN",
+      ipAddress: getClientIp(req), userAgent: getUserAgent(req),
     });
     return Response.json(share, { status: 201 });
   }
@@ -123,6 +146,15 @@ export async function POST(
       return prisma.driveShare.update({ where: { id: existing.id }, data: { expiresAt: expiresAtDate } });
     }
     return prisma.driveShare.create({ data: { nodeId: id, tipus: "PUBLIC", ...(expiresAtDate ? { expiresAt: expiresAtDate } : {}) } });
+  });
+
+  // Compartició pública: exposa el fitxer sense autenticació → severitat crítica
+  await audit({
+    userId: session.user.id, userEmail: session.user.email,
+    action: "DRIVE_SHARE_CREATE", resource: "DriveNode", resourceId: id,
+    details: { tipus: "PUBLIC", shareId: share.id, expiresAt: expiresAtDate?.toISOString() ?? null },
+    outcome: "SUCCESS", severity: "CRITICAL",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
   });
 
   return Response.json(share, { status: 201 });
@@ -150,5 +182,12 @@ export async function DELETE(
   if (!share || share.nodeId !== id) return errorResponse("Not found", "NOT_FOUND", 404);
 
   await prisma.driveShare.delete({ where: { id: shareId } });
+  await audit({
+    userId: session.user.id, userEmail: session.user.email,
+    action: "DRIVE_SHARE_DELETE", resource: "DriveNode", resourceId: id,
+    details: { shareId, tipus: share.tipus },
+    outcome: "SUCCESS", severity: "WARN",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+  });
   return Response.json({ success: true });
 }

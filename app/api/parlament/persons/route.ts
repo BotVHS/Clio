@@ -3,9 +3,16 @@ import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 export async function GET() {
+  const session = await auth();
   const persons = await prisma.parlamentPerson.findMany({ orderBy: { createdAt: "asc" } });
+  await audit({
+    userId: session?.user?.id ?? null, userEmail: session?.user?.email ?? null,
+    action: "PARLAMENT_PERSONS_LIST", resource: "ParlamentPerson",
+    details: { count: persons.length }, outcome: "SUCCESS", severity: "INFO",
+  });
   return NextResponse.json(persons);
 }
 
@@ -25,6 +32,12 @@ export async function POST(req: NextRequest) {
 
   const person = await prisma.parlamentPerson.create({
     data: { id, nom, codiPersona, nomCerca: nomCerca || "" },
+  });
+  await audit({
+    userId: session.user.id, userEmail: session.user.email,
+    action: "PARLAMENT_PERSONS_CREATE", resource: "ParlamentPerson", resourceId: person.id,
+    details: { codiPersona }, outcome: "SUCCESS", severity: "INFO",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
   });
   return NextResponse.json(person, { status: 201 });
 }

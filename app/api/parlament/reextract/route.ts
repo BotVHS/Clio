@@ -4,6 +4,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { prisma } from "@/lib/prisma";
 import { extractTextFromPdf } from "@/lib/pdf-extract";
 import { hasPermission } from "@/lib/permissions";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 /** Parse a stored paginesPDF string back into URL + page range. */
 function parsePaginesPDF(
@@ -25,6 +26,13 @@ export async function POST(req: NextRequest) {
     return errorResponse("No autenticat", "UNAUTHORIZED", 401);
   if (session.user.role !== "ADMIN" && !(await hasPermission(session.user.id, session.user.role, "admin.sistema", "EDIT")))
     return errorResponse("Accés denegat", "FORBIDDEN", 403);
+
+  await audit({
+    userId: session.user.id, userEmail: session.user.email,
+    action: "PARLAMENT_REEXTRACT", resource: "Intervencio",
+    outcome: "SUCCESS", severity: "INFO",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+  });
 
   // Fetch all interventions that have a parseable paginesPDF
   const all = await prisma.intervencio.findMany({

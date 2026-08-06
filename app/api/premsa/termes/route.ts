@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { checkPermission } from "@/lib/api-permissions";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 export async function GET(_req: NextRequest) {
   const session = await auth();
@@ -46,6 +47,13 @@ export async function POST(req: NextRequest) {
 
   const terme = await prisma.termeMonitoratge.create({
     data: { userId: session.user.id, terme: terme_val },
+  });
+
+  await audit({
+    userId: session.user.id, userEmail: session.user.email,
+    action: "PREMSA_TERME_CREATE", resource: "TermeMonitoratge", resourceId: terme.id,
+    outcome: "SUCCESS", severity: "INFO",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
   });
 
   return NextResponse.json(terme, { status: 201 });

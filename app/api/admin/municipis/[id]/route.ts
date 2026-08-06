@@ -3,10 +3,11 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { hasPermission } from "@/lib/permissions";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 // DELETE /api/admin/municipis/[id] — eliminar municipi
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const session = await auth();
@@ -16,6 +17,12 @@ export async function DELETE(
   try {
     const { id } = await params;
     await prisma.municipi.delete({ where: { id } });
+    await audit({
+      userId: session.user.id, userEmail: session.user.email,
+      action: "MUNICIPI_DELETE", resource: "Municipi", resourceId: id,
+      outcome: "SUCCESS", severity: "WARN",
+      ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+    });
     return new NextResponse(null, { status: 204 });
   } catch {
     return errorResponse("Error eliminant municipi", "DELETE_ERROR", 500);
@@ -37,6 +44,12 @@ export async function PATCH(
     if (!nom || !nom.trim()) return errorResponse("El nom és obligatori", "VALIDATION_ERROR", 400);
 
     const municipi = await prisma.municipi.update({ where: { id }, data: { nom: nom.trim() } });
+    await audit({
+      userId: session.user.id, userEmail: session.user.email,
+      action: "MUNICIPI_UPDATE", resource: "Municipi", resourceId: id,
+      outcome: "SUCCESS", severity: "INFO",
+      ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+    });
     return NextResponse.json(municipi);
   } catch (error: unknown) {
     if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
