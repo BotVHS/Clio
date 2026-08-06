@@ -1,11 +1,14 @@
 /**
- * Autenticació de peticions MCP (Model Context Protocol) mitjançant clau API personal.
+ * Autenticació de peticions MCP (Model Context Protocol).
  *
- * Cada usuari pot generar una o més claus des de "El meu compte → MCP". La clau
- * en clar només es mostra un cop en el moment de crear-la; en BD només es guarda
- * el hash (bcrypt) i un prefix curt per poder-la identificar a la UI.
+ * Dos mecanismes conviuen, distingits pel prefix del Bearer token:
+ *  - `clio_mcp_...` — clau API personal (aquest fitxer). Cada usuari en genera
+ *    una des de "El meu compte → MCP"; en BD només es guarda el hash (bcrypt)
+ *    i un prefix curt per identificar-la a la UI. Pensada per a Claude Code/Desktop.
+ *  - `clio_oat_...` — access token OAuth 2.1 (lib/mcp-oauth.ts), emès després
+ *    del flux d'autorització/consentiment. Pensat per a claude.ai web.
  *
- * Una clau MCP actua "en nom de" l'usuari que la va crear: els permisos
+ * En ambdós casos, el token actua "en nom de" l'usuari propietari: els permisos
  * granulars (lib/permissions.ts) s'apliquen exactament igual que si l'usuari
  * hagués iniciat sessió a l'app.
  */
@@ -15,6 +18,7 @@ import { compare, hash } from "bcryptjs";
 import { prisma } from "./prisma";
 import { checkRateLimit } from "./rate-limit";
 import { audit, getClientIp, getUserAgent } from "./audit-logger";
+import { verifyOAuthAccessToken, OAUTH_ACCESS_TOKEN_PREFIX } from "./mcp-oauth";
 import type { Role } from "@prisma/client";
 import type { NextRequest } from "next/server";
 
@@ -47,9 +51,10 @@ export function mcpApiKeyPrefix(rawKey: string): string {
 }
 
 /**
- * Autentica una petició HTTP a /api/mcp via `Authorization: Bearer <clau>`.
- * Retorna null si la clau és absent, mal formada, no coincideix o ha estat revocada.
- * Mai llança excepcions.
+ * Autentica una petició HTTP a /api/mcp via `Authorization: Bearer <token>`.
+ * Accepta tant claus API (`clio_mcp_...`) com access tokens OAuth (`clio_oat_...`).
+ * Retorna null si el token és absent, mal format, no coincideix, ha expirat o
+ * ha estat revocat. Mai llança excepcions.
  */
 export async function authenticateMcpRequest(req: NextRequest | Request): Promise<McpAuthResult | null> {
   const authHeader = req.headers.get("authorization") || "";
@@ -59,14 +64,31 @@ export async function authenticateMcpRequest(req: NextRequest | Request): Promis
   const ipAddress = "headers" in req ? getClientIp(req as NextRequest) : null;
   const userAgent = "headers" in req ? getUserAgent(req as NextRequest) : null;
 
-  if (!rawKey || !rawKey.startsWith(MCP_KEY_PREFIX)) {
-    return null;
-  }
+  if (!rawKey) return null;
 
   // Limita els intents d'autenticació per IP per evitar força bruta sobre l'endpoint
   if (ipAddress) {
     const rl = checkRateLimit(`mcp-auth:${ipAddress}`, 30, 60_000);
     if (!rl.allowed) return null;
+  }
+
+  if (rawKey.startsWith(OAUTH_ACCESS_TOKEN_PREFIX)) {
+    const result = await verifyOAuthAccessToken(rawKey);
+    if (result) return { user: result.user, apiKeyId: result.tokenId };
+
+    await audit({
+      action: "MCP_OAUTH_AUTH_FAILED",
+      resource: "McpOAuthToken",
+      ipAddress,
+      userAgent,
+      outcome: "FAILURE",
+      severity: "WARN",
+    }).catch(() => null);
+    return null;
+  }
+
+  if (!rawKey.startsWith(MCP_KEY_PREFIX)) {
+    return null;
   }
 
   const prefix = mcpApiKeyPrefix(rawKey);

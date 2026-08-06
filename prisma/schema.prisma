@@ -31,6 +31,8 @@ model User {
   municipiDecrets    MunicipiDecret[]
   mcpApiKeys         McpApiKey[]
   documentsConeixement DocumentConeixement[]
+  mcpOAuthCodes      McpOAuthCode[]
+  mcpOAuthTokens     McpOAuthToken[]
 }
 
 // ─── Claus API per a l'accés MCP (Model Context Protocol) ───────────────────
@@ -53,6 +55,64 @@ model McpApiKey {
 
   @@index([userId])
   @@index([keyPrefix])
+}
+
+// ─── OAuth 2.1 per a l'MCP (claude.ai web i altres clients OAuth) ────────────
+// Flux estàndard (RFC 8414/9728/7591 + PKCE S256) implementat manualment amb
+// Route Handlers de Next.js — vegeu lib/mcp-oauth.ts. Conviu amb McpApiKey:
+// lib/mcp-auth.ts distingeix el tipus de token pel prefix (clio_mcp_ / clio_oat_).
+
+model McpOAuthClient {
+  /// = client_id retornat al registre dinàmic (RFC 7591)
+  id                      String   @id @default(cuid())
+  /// Hash bcrypt del client_secret — mai es persisteix en clar
+  clientSecretHash        String
+  redirectUris            String[]
+  clientName              String?
+  tokenEndpointAuthMethod String   @default("client_secret_post")
+  grantTypes              String[] @default(["authorization_code", "refresh_token"])
+  createdAt               DateTime @default(now())
+
+  codes  McpOAuthCode[]
+  tokens McpOAuthToken[]
+}
+
+model McpOAuthCode {
+  /// Codi d'autorització en clar (aleatori, viu uns minuts, un sol ús)
+  code          String         @id
+  clientId      String
+  client        McpOAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  redirectUri   String
+  codeChallenge String
+  scope         String?
+  resource      String?
+  expiresAt     DateTime
+  createdAt     DateTime       @default(now())
+
+  @@index([clientId])
+  @@index([expiresAt])
+}
+
+model McpOAuthToken {
+  id                    String         @id @default(cuid())
+  /// Hash SHA-256 (lookup determinista i ràpid — es verifica a cada crida MCP)
+  accessTokenHash       String         @unique
+  refreshTokenHash      String?        @unique
+  clientId              String
+  client                McpOAuthClient @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  userId                String
+  user                  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scope                 String?
+  accessTokenExpiresAt  DateTime
+  refreshTokenExpiresAt DateTime?
+  revokedAt             DateTime?
+  createdAt             DateTime       @default(now())
+
+  @@index([userId])
+  @@index([accessTokenHash])
+  @@index([refreshTokenHash])
 }
 
 // ─── Base de Coneixement ──────────────────────────────────────────────────────

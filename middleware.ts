@@ -62,7 +62,9 @@ export default auth(function middleware(req) {
   const pathname = nextUrl.pathname;
 
   // Rutes públiques — no cal sessió
-  const PUBLIC_PATHS = ["/share/", "/api/share/", "/api/premsa/cron"];
+  // /api/mcp i /.well-known/ s'autentiquen amb el seu propi mecanisme (clau API o
+  // token OAuth), no amb la cookie de sessió NextAuth — vegeu lib/mcp-auth.ts.
+  const PUBLIC_PATHS = ["/share/", "/api/share/", "/api/premsa/cron", "/api/mcp", "/.well-known/"];
   if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {
     const response = NextResponse.next();
     addSecurityHeaders(response);
@@ -72,7 +74,15 @@ export default auth(function middleware(req) {
   const isLoginPage = pathname === "/login";
 
   if (!session?.user && !isLoginPage) {
-    return NextResponse.redirect(publicUrl(req, "/login"));
+    const loginUrl = publicUrl(req, "/login");
+    // Preserva la destinació original (sempre relativa: ve de pathname+search de
+    // la pròpia petició) perquè el login hi pugui tornar un cop autenticat —
+    // p.ex. per al flux de consentiment OAuth de /api/mcp.
+    const target = `${pathname}${nextUrl.search}`;
+    if (target && target !== "/" && target.startsWith("/") && !target.startsWith("//")) {
+      loginUrl.searchParams.set("callbackUrl", target);
+    }
+    return NextResponse.redirect(loginUrl);
   }
 
   if (session?.user && isLoginPage) {

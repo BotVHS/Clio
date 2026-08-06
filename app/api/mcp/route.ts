@@ -17,11 +17,12 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { authenticateMcpRequest, checkMcpToolRateLimit } from "@/lib/mcp-auth";
 import { cercaIntervencions, cercaBaseConeixement, obtenirDocument, llistarTemes, McpToolError } from "@/lib/mcp-tools";
+import { getPublicOrigin } from "@/lib/api-utils";
 
-function jsonRpcError(status: number, message: string) {
+function jsonRpcError(status: number, message: string, headers?: Record<string, string>) {
   return NextResponse.json(
     { jsonrpc: "2.0", error: { code: -32000, message }, id: null },
-    { status }
+    { status, headers }
   );
 }
 
@@ -129,7 +130,14 @@ function buildServer(user: { id: string; email: string; name: string; role: "ADM
 async function handle(req: NextRequest): Promise<Response> {
   const auth = await authenticateMcpRequest(req);
   if (!auth) {
-    return jsonRpcError(401, "Clau API MCP absent, invàlida o revocada. Genera'n una des de 'El meu compte → MCP'.");
+    // RFC 9728 §5.1: apunta els clients OAuth compatibles cap a les metadades
+    // del recurs protegit perquè puguin descobrir l'Authorization Server automàticament.
+    const resourceMetadataUrl = `${getPublicOrigin(req)}/.well-known/oauth-protected-resource`;
+    return jsonRpcError(
+      401,
+      "Autenticació absent, invàlida o revocada. Genera una clau des de 'El meu compte → MCP' o connecta amb OAuth.",
+      { "WWW-Authenticate": `Bearer resource_metadata="${resourceMetadataUrl}"` }
+    );
   }
 
   const server = buildServer(auth.user, auth.apiKeyId);

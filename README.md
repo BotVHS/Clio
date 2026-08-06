@@ -83,7 +83,14 @@ d'adjuntar centenars de documents manualment.
   `MCP_TOOL_CALL`, veure `/logs`). Un admin amb el permís `admin.mcp` pot veure i revocar les claus
   de qualsevol usuari des d'Administració → MCP.
 
-Per connectar-hi Claude Desktop o Claude Code (via el pont [`mcp-remote`](https://www.npmjs.com/package/mcp-remote)):
+Per connectar-hi **Claude Code** (suport natiu per a HTTP remot amb capçaleres, no cal cap pont):
+
+```bash
+claude mcp add --transport http clio https://el-teu-domini.com/api/mcp \
+  --header "Authorization: Bearer <LA_TEVA_CLAU>"
+```
+
+Per **Claude Desktop**, via el pont [`mcp-remote`](https://www.npmjs.com/package/mcp-remote):
 
 ```json
 {
@@ -95,6 +102,15 @@ Per connectar-hi Claude Desktop o Claude Code (via el pont [`mcp-remote`](https:
   }
 }
 ```
+
+Per **claude.ai (navegador) → Configuració → Connectors**: afegeix un connector personalitzat amb la
+URL `https://el-teu-domini.com/api/mcp`. Aquesta secció només admet connectors OAuth (no capçaleres
+fixes per usuari), i Clio n'implementa el flux complet (RFC 8414/9728/7591 + PKCE S256 —
+`lib/mcp-oauth.ts`, `app/api/mcp/oauth/*`, `app/.well-known/*`): claude.ai descobreix i es registra
+automàticament, redirigeix a Clio per iniciar sessió si cal, i mostra una pantalla de consentiment
+(`/oauth/consent`) abans d'emetre el token. Els accessos OAuth actius es veuen i es poden revocar des
+de `/compte/mcp`, igual que les claus API — cada pas (registre, autorització, emissió/revocació de
+token) queda auditat amb les accions `MCP_OAUTH_*`.
 
 ## Estructura del projecte
 

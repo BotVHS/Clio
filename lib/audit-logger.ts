@@ -114,6 +114,13 @@ export type AuditAction =
   | "MCP_APIKEY_REVOKE"
   | "MCP_AUTH_FAILED"
   | "MCP_TOOL_CALL"
+  // MCP OAuth 2.1 (claude.ai web i altres clients OAuth)
+  | "MCP_OAUTH_CLIENT_REGISTER"
+  | "MCP_OAUTH_AUTHORIZE"
+  | "MCP_OAUTH_TOKEN_ISSUE"
+  | "MCP_OAUTH_TOKEN_REFRESH"
+  | "MCP_OAUTH_TOKEN_REVOKE"
+  | "MCP_OAUTH_AUTH_FAILED"
   // Base de Coneixement
   | "CONEIXEMENT_DOCUMENT_UPLOAD"
   | "CONEIXEMENT_DOCUMENT_UPDATE"

@@ -1,10 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useState, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 
-export default function LoginPage() {
+/** Només rutes internes relatives — mai una URL absoluta o protocol-relative (//host). */
+function isSafeRelativeUrl(url: string | null): url is string {
+  return !!url && url.startsWith("/") && !url.startsWith("//") && !url.startsWith("/\\");
+}
+
+function LoginForm() {
+  const searchParams = useSearchParams();
+  const callbackUrl = searchParams.get("callbackUrl");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -51,7 +59,7 @@ export default function LoginPage() {
       }
 
       // Redirecció manual sempre relativa — no seguim el Location de NextAuth
-      window.location.href = "/";
+      window.location.href = isSafeRelativeUrl(callbackUrl) ? callbackUrl : "/";
     } catch {
       setError("Error de connexió");
     } finally {
@@ -124,5 +132,13 @@ export default function LoginPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={null}>
+      <LoginForm />
+    </Suspense>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plug, Plus, Trash2, Copy, Check, AlertTriangle, KeyRound } from "lucide-react";
+import { Plug, Plus, Trash2, Copy, Check, AlertTriangle, KeyRound, ShieldCheck } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
@@ -13,6 +13,14 @@ interface McpKey {
   createdAt: string;
   lastUsedAt: string | null;
   revokedAt: string | null;
+}
+
+interface OAuthGrant {
+  id: string;
+  createdAt: string;
+  accessTokenExpiresAt: string;
+  refreshTokenExpiresAt: string | null;
+  client: { id: string; clientName: string | null };
 }
 
 function formatDate(iso: string | null): string {
@@ -30,10 +38,14 @@ export default function ComptesMcpPage() {
   const [copied, setCopied] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState<string | null>(null);
   const [mcpUrl, setMcpUrl] = useState("");
+  const [grants, setGrants] = useState<OAuthGrant[]>([]);
+  const [grantsLoading, setGrantsLoading] = useState(true);
+  const [confirmRevokeGrant, setConfirmRevokeGrant] = useState<string | null>(null);
 
   useEffect(() => {
     setMcpUrl(`${window.location.origin}/api/mcp`);
     loadKeys();
+    loadGrants();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function loadKeys() {
@@ -45,6 +57,30 @@ export default function ComptesMcpPage() {
       toastError("Error carregant les claus");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function loadGrants() {
+    setGrantsLoading(true);
+    try {
+      const res = await fetch("/api/me/mcp-oauth-grants");
+      if (res.ok) setGrants(await res.json());
+    } catch {
+      toastError("Error carregant les aplicacions autoritzades");
+    } finally {
+      setGrantsLoading(false);
+    }
+  }
+
+  async function handleRevokeGrant(id: string) {
+    try {
+      const res = await fetch(`/api/me/mcp-oauth-grants/${id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Error revocant l'accés");
+      setConfirmRevokeGrant(null);
+      await loadGrants();
+      toastSuccess("Accés revocat");
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : "Error revocant l'accés");
     }
   }
 
@@ -215,14 +251,73 @@ export default function ComptesMcpPage() {
         )}
       </section>
 
+      {/* Aplicacions autoritzades via OAuth (claude.ai web, etc.) */}
+      <section>
+        <p className="text-section-label uppercase text-text-tertiary mb-12">Aplicacions autoritzades (OAuth)</p>
+        {grantsLoading ? (
+          <div className="h-[64px] bg-surface border border-border rounded-card animate-pulse" />
+        ) : grants.length === 0 ? (
+          <p className="text-[13px] text-text-tertiary">Cap aplicació autoritzada per OAuth (p.ex. claude.ai web).</p>
+        ) : (
+          <div className="space-y-8">
+            {grants.map((g) => (
+              <Card key={g.id}>
+                <div className="flex items-center justify-between gap-12">
+                  <div className="flex items-center gap-12 min-w-0">
+                    <div className="w-[32px] h-[32px] rounded-full bg-background border border-border flex items-center justify-center shrink-0">
+                      <ShieldCheck size={15} className="text-text-tertiary" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-medium text-text-primary truncate">{g.client.clientName || "Aplicació OAuth"}</p>
+                      <p className="text-[11px] text-text-tertiary font-mono">
+                        autoritzada {formatDate(g.createdAt)}
+                      </p>
+                    </div>
+                  </div>
+                  {confirmRevokeGrant === g.id ? (
+                    <div className="flex items-center gap-6 shrink-0">
+                      <button onClick={() => handleRevokeGrant(g.id)} className="text-[12px] text-red-500 font-medium hover:text-red-600 px-10 py-6 rounded-small border border-red-200">
+                        Confirmar
+                      </button>
+                      <button onClick={() => setConfirmRevokeGrant(null)} className="text-[12px] text-text-tertiary px-10 py-6">
+                        Cancel·lar
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => setConfirmRevokeGrant(g.id)}
+                      className="flex items-center gap-6 text-[12px] px-10 py-6 rounded-small border border-border text-text-secondary hover:text-red-500 hover:border-red-300 transition-colors shrink-0"
+                    >
+                      <Trash2 size={13} /> Revocar
+                    </button>
+                  )}
+                </div>
+              </Card>
+            ))}
+          </div>
+        )}
+      </section>
+
       {/* Instruccions de connexió */}
       <section>
         <p className="text-section-label uppercase text-text-tertiary mb-12">Connectar a Claude</p>
         <Card>
           <p className="text-[13px] text-text-secondary mb-10">
-            Aquest MCP és de només lectura: permet cercar i llegir intervencions i propostes, mai
-            escriure-hi. A Claude Desktop o Claude Code, afegeix aquest servidor amb el pont{" "}
-            <code className="text-[12px] bg-background border border-border rounded-small px-4 py-1">mcp-remote</code>:
+            Aquest MCP és de només lectura: permet cercar i llegir intervencions, propostes i la
+            Base de Coneixement, mai escriure-hi.
+          </p>
+
+          <p className="text-[12px] font-semibold text-text-primary mb-4">Claude Code (recomanat)</p>
+          <pre className="text-[11px] bg-background border border-border rounded-small p-12 overflow-x-auto font-mono mb-12">
+{`claude mcp add --transport http clio \\
+  ${mcpUrl} \\
+  --header "Authorization: Bearer <LA_TEVA_CLAU>"`}
+          </pre>
+
+          <p className="text-[12px] font-semibold text-text-primary mb-4">Claude Desktop</p>
+          <p className="text-[12px] text-text-secondary mb-6">
+            Afegeix-ho a la configuració amb el pont{" "}
+            <code className="bg-background border border-border rounded-small px-4 py-1">mcp-remote</code>:
           </p>
           <pre className="text-[11px] bg-background border border-border rounded-small p-12 overflow-x-auto font-mono">
 {`{
@@ -239,13 +334,25 @@ export default function ComptesMcpPage() {
   }
 }`}
           </pre>
+
           <p className="text-[12px] text-text-tertiary mt-10">
             Substitueix <code className="bg-background border border-border rounded-small px-4 py-1">&lt;LA_TEVA_CLAU&gt;</code> per
             la clau que has copiat en crear-la. Un cop connectat, Claude tindrà les eines{" "}
             <code className="bg-background border border-border rounded-small px-4 py-1">cerca_intervencions</code>,{" "}
+            <code className="bg-background border border-border rounded-small px-4 py-1">cerca_base_coneixement</code>,{" "}
             <code className="bg-background border border-border rounded-small px-4 py-1">obtenir_document</code> i{" "}
             <code className="bg-background border border-border rounded-small px-4 py-1">llistar_temes</code> per
             treballar sobre el corpus del partit.
+          </p>
+
+          <p className="text-[12px] font-semibold text-text-primary mb-4 mt-12">claude.ai (navegador)</p>
+          <p className="text-[12px] text-text-secondary">
+            A Configuració → Connectors, afegeix un connector personalitzat amb la URL{" "}
+            <code className="bg-background border border-border rounded-small px-4 py-1">{mcpUrl}</code>.
+            El descobriment, registre i inici de sessió OAuth són automàtics — claude.ai et
+            redirigirà a Clio per iniciar sessió (si cal) i confirmar l&apos;autorització. No cal
+            cap clau manual; l&apos;aplicació autoritzada apareixerà a la secció de dalt, des d&apos;on
+            la pots revocar en qualsevol moment.
           </p>
         </Card>
       </section>
