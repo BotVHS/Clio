@@ -1,55 +1,27 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Library, FileUp, Trash2, Download, Loader2, CheckCircle2, XCircle, Clock, FileText, Image as ImageIcon } from "lucide-react";
+import Link from "next/link";
+import { Library, FileUp, Trash2, Download, Loader2, FileText, Image as ImageIcon } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import { useMyPermissions } from "@/lib/hooks";
-
-type Tipus = "PROGRAMA_ELECTORAL" | "PROGRAMA_MARC" | "NOTA_PREMSA" | "ALTRE";
-type Estat = "NO_PROCESSAT" | "PROCESSANT" | "PROCESSAT" | "ERROR";
+import { TIPUS_LABEL, formatSize, EstatBadge, type TipusDoc, type EstatDoc } from "@/components/coneixement/shared";
 
 interface ConeixementDoc {
   id: string;
   nom: string;
   fitxerNom: string;
-  tipus: Tipus;
+  tipus: TipusDoc;
   mimetype: string;
   mida: string;
   tags: string[];
   temesPrincipals: string[];
-  processatEstat: Estat;
+  processatEstat: EstatDoc;
   processatError: string | null;
   embeddingAt: string | null;
   createdAt: string;
   autor: { id: string; name: string };
-}
-
-const TIPUS_LABEL: Record<Tipus, string> = {
-  PROGRAMA_ELECTORAL: "Programa electoral",
-  PROGRAMA_MARC: "Programa marc",
-  NOTA_PREMSA: "Nota de premsa",
-  ALTRE: "Altre",
-};
-
-function formatSize(bytes: string): string {
-  const n = Number(bytes);
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function EstatBadge({ estat, error }: { estat: Estat; error: string | null }) {
-  if (estat === "PROCESSAT") {
-    return <span className="flex items-center gap-4 text-[11px] text-green-600"><CheckCircle2 size={12} /> Processat</span>;
-  }
-  if (estat === "ERROR") {
-    return <span className="flex items-center gap-4 text-[11px] text-red-500" title={error ?? undefined}><XCircle size={12} /> Error</span>;
-  }
-  if (estat === "PROCESSANT") {
-    return <span className="flex items-center gap-4 text-[11px] text-amber-600"><Loader2 size={12} className="animate-spin" /> Processant</span>;
-  }
-  return <span className="flex items-center gap-4 text-[11px] text-text-tertiary"><Clock size={12} /> Pendent</span>;
 }
 
 export default function ConeixementPage() {
@@ -59,7 +31,7 @@ export default function ConeixementPage() {
   const [loading, setLoading] = useState(true);
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [tipus, setTipus] = useState<Tipus>("ALTRE");
+  const [tipus, setTipus] = useState<TipusDoc>("ALTRE");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -147,10 +119,10 @@ export default function ConeixementPage() {
               <label className="text-[12px] text-text-tertiary shrink-0">Tipus</label>
               <select
                 value={tipus}
-                onChange={(e) => setTipus(e.target.value as Tipus)}
+                onChange={(e) => setTipus(e.target.value as TipusDoc)}
                 className="px-8 py-4 bg-background border border-border rounded-small text-[13px] outline-none"
               >
-                {(Object.keys(TIPUS_LABEL) as Tipus[]).map((t) => (
+                {(Object.keys(TIPUS_LABEL) as TipusDoc[]).map((t) => (
                   <option key={t} value={t}>{TIPUS_LABEL[t]}</option>
                 ))}
               </select>
@@ -202,17 +174,17 @@ export default function ConeixementPage() {
             {docs.map((d) => (
               <Card key={d.id}>
                 <div className="flex items-center justify-between gap-12">
-                  <div className="flex items-center gap-12 min-w-0">
+                  <Link href={`/coneixement/${d.id}`} className="flex items-center gap-12 min-w-0 group">
                     <div className="w-[32px] h-[32px] rounded-full bg-background border border-border flex items-center justify-center shrink-0">
                       {d.mimetype.startsWith("image/") ? <ImageIcon size={15} className="text-text-tertiary" /> : <FileText size={15} className="text-text-tertiary" />}
                     </div>
                     <div className="min-w-0">
-                      <p className="text-[13px] font-medium text-text-primary truncate">{d.nom}</p>
+                      <p className="text-[13px] font-medium text-text-primary truncate group-hover:underline">{d.nom}</p>
                       <p className="text-[11px] text-text-tertiary truncate">
                         {TIPUS_LABEL[d.tipus]} · {formatSize(d.mida)} · {d.autor.name} · <EstatBadge estat={d.processatEstat} error={d.processatError} />
                       </p>
                     </div>
-                  </div>
+                  </Link>
                   <div className="flex items-center gap-6 shrink-0">
                     <a
                       href={`/api/coneixement/${d.id}/download`}

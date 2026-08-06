@@ -14,7 +14,13 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 
   const doc = await prisma.documentConeixement.findUnique({
     where: { id: params.id },
-    include: { autor: { select: { id: true, name: true } } },
+    select: {
+      id: true, nom: true, fitxerNom: true, tipus: true, mimetype: true, mida: true,
+      contingut: true, tags: true, temesPrincipals: true,
+      processatEstat: true, processatAt: true, processatError: true, embeddingAt: true,
+      createdAt: true, updatedAt: true,
+      autor: { select: { id: true, name: true } },
+    },
   });
   if (!doc) return errorResponse("No trobat", "NOT_FOUND", 404);
 
@@ -25,7 +31,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   const perm = await checkPermission("coneixement", "EDIT");
   if (!perm.ok) return perm.response;
 
-  const doc = await prisma.documentConeixement.findUnique({ where: { id: params.id } });
+  const doc = await prisma.documentConeixement.findUnique({ where: { id: params.id }, select: { id: true } });
   if (!doc) return errorResponse("No trobat", "NOT_FOUND", 404);
 
   const body = await req.json().catch(() => ({}));
@@ -56,7 +62,7 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
   const perm = await checkPermission("coneixement.eliminar", "EDIT");
   if (!perm.ok) return perm.response;
 
-  const doc = await prisma.documentConeixement.findUnique({ where: { id: params.id } });
+  const doc = await prisma.documentConeixement.findUnique({ where: { id: params.id }, select: { rutaFisica: true } });
   if (!doc) return errorResponse("No trobat", "NOT_FOUND", 404);
 
   await prisma.documentConeixement.delete({ where: { id: params.id } });
