@@ -52,6 +52,7 @@ services:
       NEXT_PUBLIC_APP_URL: "http://192.168.1.50:3638"
       ANTHROPIC_API_KEY: ""
       ANTHROPIC_MODEL: "claude-sonnet-4-6"
+      CRON_SECRET: "6a3a1fe117142b4234e4f2b7a8ad0a3f0458062c66423d7c40b580091307a78f"
       DRIVE_ROOT_PATH: /app/storage
     ports:
       - "3638:3000"

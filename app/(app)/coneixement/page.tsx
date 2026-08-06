@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Library, FileUp, Trash2, Download, Loader2, FileText, Image as ImageIcon } from "lucide-react";
+import { Library, FileUp, Trash2, Download, Loader2, FileText, Image as ImageIcon, Square, CheckSquare } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
 import { useMyPermissions } from "@/lib/hooks";
@@ -34,6 +34,9 @@ export default function ConeixementPage() {
   const [uploading, setUploading] = useState(false);
   const [tipus, setTipus] = useState<TipusDoc>("ALTRE");
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkConfirm, setBulkConfirm] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
   const [trackedUpload, setTrackedUpload] = useState<{ id: string; fitxerNom: string }[] | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -97,6 +100,36 @@ export default function ConeixementPage() {
       toastSuccess("Document eliminat");
     } catch (err) {
       toastError(err instanceof Error ? err.message : "Error eliminant");
+    }
+  }
+
+  function toggleSelect(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleSelectAll() {
+    setSelectedIds((prev) => (prev.size === docs.length ? new Set() : new Set(docs.map((d) => d.id))));
+  }
+
+  async function handleBulkDelete() {
+    setBulkDeleting(true);
+    try {
+      const ids = Array.from(selectedIds);
+      const results = await Promise.all(ids.map((id) => fetch(`/api/coneixement/${id}`, { method: "DELETE" })));
+      const failed = results.filter((r) => !r.ok).length;
+      setSelectedIds(new Set());
+      setBulkConfirm(false);
+      await load();
+      if (failed > 0) toastError(`${failed} document(s) no s'han pogut eliminar`);
+      else toastSuccess(`${ids.length} document(s) eliminats`);
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : "Error eliminant documents");
+    } finally {
+      setBulkDeleting(false);
     }
   }
 
@@ -165,7 +198,52 @@ export default function ConeixementPage() {
       )}
 
       <section>
-        <p className="text-section-label uppercase text-text-tertiary mb-12">Documents</p>
+        <div className="flex items-center justify-between mb-12">
+          <p className="text-section-label uppercase text-text-tertiary">Documents</p>
+          {canDelete && docs.length > 0 && (
+            <button
+              onClick={toggleSelectAll}
+              className="flex items-center gap-6 text-[12px] text-text-tertiary hover:text-text-primary transition-colors"
+            >
+              {selectedIds.size === docs.length ? <CheckSquare size={14} /> : <Square size={14} />}
+              Selecciona-ho tot
+            </button>
+          )}
+        </div>
+
+        {selectedIds.size > 0 && (
+          <div className="flex items-center justify-between gap-12 mb-8 px-12 py-8 bg-surface border border-border rounded-card">
+            <span className="text-[13px] text-text-secondary">{selectedIds.size} seleccionat{selectedIds.size > 1 ? "s" : ""}</span>
+            {bulkConfirm ? (
+              <div className="flex items-center gap-6">
+                <span className="text-[12px] text-text-tertiary">Segur?</span>
+                <button
+                  onClick={handleBulkDelete}
+                  disabled={bulkDeleting}
+                  className="text-[12px] text-red-500 font-medium hover:text-red-600 px-8 py-4 rounded-small border border-red-200 disabled:opacity-50"
+                >
+                  {bulkDeleting ? "Eliminant..." : "Confirmar"}
+                </button>
+                <button onClick={() => setBulkConfirm(false)} className="text-[12px] text-text-tertiary px-8 py-4">
+                  Cancel·lar
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-6">
+                <button onClick={() => setSelectedIds(new Set())} className="text-[12px] text-text-tertiary px-8 py-4">
+                  Desmarcar
+                </button>
+                <button
+                  onClick={() => setBulkConfirm(true)}
+                  className="flex items-center gap-6 text-[12px] text-red-500 font-medium hover:text-red-600 px-8 py-4 rounded-small border border-red-200"
+                >
+                  <Trash2 size={13} /> Eliminar seleccionats
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         {loading ? (
           <div className="space-y-8">
             {[1, 2].map((i) => <div key={i} className="h-[64px] bg-surface border border-border rounded-card animate-pulse" />)}
@@ -177,17 +255,28 @@ export default function ConeixementPage() {
             {docs.map((d) => (
               <Card key={d.id}>
                 <div className="flex items-center justify-between gap-12">
-                  <Link href={`/coneixement/${d.id}`} className="flex items-center gap-12 min-w-0 group">
-                    <div className="w-[32px] h-[32px] rounded-full bg-background border border-border flex items-center justify-center shrink-0">
-                      {d.mimetype.startsWith("image/") ? <ImageIcon size={15} className="text-text-tertiary" /> : <FileText size={15} className="text-text-tertiary" />}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[13px] font-medium text-text-primary truncate group-hover:underline">{d.nom}</p>
-                      <p className="text-[11px] text-text-tertiary truncate">
-                        {TIPUS_LABEL[d.tipus]} · {formatSize(d.mida)} · {d.autor.name} · <EstatBadge estat={d.processatEstat} error={d.processatError} />
-                      </p>
-                    </div>
-                  </Link>
+                  <div className="flex items-center gap-12 min-w-0">
+                    {canDelete && (
+                      <button
+                        onClick={() => toggleSelect(d.id)}
+                        className="shrink-0 text-text-tertiary hover:text-text-primary transition-colors"
+                        title="Seleccionar"
+                      >
+                        {selectedIds.has(d.id) ? <CheckSquare size={16} className="text-brand" /> : <Square size={16} />}
+                      </button>
+                    )}
+                    <Link href={`/coneixement/${d.id}`} className="flex items-center gap-12 min-w-0 group">
+                      <div className="w-[32px] h-[32px] rounded-full bg-background border border-border flex items-center justify-center shrink-0">
+                        {d.mimetype.startsWith("image/") ? <ImageIcon size={15} className="text-text-tertiary" /> : <FileText size={15} className="text-text-tertiary" />}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-medium text-text-primary truncate group-hover:underline">{d.nom}</p>
+                        <p className="text-[11px] text-text-tertiary truncate">
+                          {TIPUS_LABEL[d.tipus]} · {formatSize(d.mida)} · {d.autor.name} · <EstatBadge estat={d.processatEstat} error={d.processatError} />
+                        </p>
+                      </div>
+                    </Link>
+                  </div>
                   <div className="flex items-center gap-6 shrink-0">
                     <a
                       href={`/api/coneixement/${d.id}/download`}
