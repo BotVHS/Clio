@@ -1,42 +1,40 @@
 /**
- * Enviament de correu (SMTP) — actualment només per al restabliment de
- * contrasenya. Configuració opcional via SMTP_HOST/SMTP_PORT/SMTP_USER/
- * SMTP_PASS/SMTP_FROM; si no hi és, es registra un avís i no s'envia res
- * (mateix criteri que la resta de serveis externs opcionals de l'app).
+ * Enviament de correu via Resend (API HTTPS, no SMTP) — actualment només per
+ * al restabliment de contrasenya. Es va triar per sobre de SMTP directe perquè
+ * alguns hostings (p. ex. Nominalia/AuthSMTP) restringeixen l'autenticació SMTP
+ * a les IPs de la seva pròpia infraestructura, cosa que bloqueja l'enviament
+ * des d'un NAS/servidor propi encara que les credencials siguin correctes.
+ *
+ * Configuració opcional via RESEND_API_KEY/MAIL_FROM; si no hi és, es registra
+ * un avís i no s'envia res (mateix criteri que la resta de serveis externs
+ * opcionals de l'app).
  */
 
 import { logger } from "./logger";
 
 export function isMailerConfigured(): boolean {
-  return !!process.env.SMTP_HOST;
-}
-
-async function getTransport() {
-  const nodemailer = await import("nodemailer");
-  return nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: parseInt(process.env.SMTP_PORT || "587", 10),
-    secure: process.env.SMTP_SECURE === "true",
-    auth: process.env.SMTP_USER
-      ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
-      : undefined,
-  });
+  return !!process.env.RESEND_API_KEY;
 }
 
 export async function sendMail(opts: { to: string; subject: string; html: string; text: string }): Promise<boolean> {
   if (!isMailerConfigured()) {
-    logger.warn({ to: opts.to }, "[mailer] SMTP_HOST no configurat — correu no enviat");
+    logger.warn({ to: opts.to }, "[mailer] RESEND_API_KEY no configurat — correu no enviat");
     return false;
   }
   try {
-    const transport = await getTransport();
-    await transport.sendMail({
-      from: process.env.SMTP_FROM || "Clio <no-reply@clio.local>",
+    const { Resend } = await import("resend");
+    const resend = new Resend(process.env.RESEND_API_KEY);
+    const { error } = await resend.emails.send({
+      from: process.env.MAIL_FROM || "Clio <no-reply@clio.local>",
       to: opts.to,
       subject: opts.subject,
       html: opts.html,
       text: opts.text,
     });
+    if (error) {
+      logger.error({ err: error, to: opts.to }, "[mailer] Error enviant correu (Resend)");
+      return false;
+    }
     return true;
   } catch (e) {
     logger.error({ err: String(e), to: opts.to }, "[mailer] Error enviant correu");

@@ -123,7 +123,8 @@ token) queda auditat amb les accions `MCP_OAUTH_*`.
   navegador concret.
 - **Contrasenya**: cada usuari la pot canviar des de `/compte` (contrasenya actual + política de
   `lib/password-policy.ts`). Si l'oblida, "Has oblidat la contrasenya?" al login envia un enllaç
-  d'un sol ús per correu (`/oblidat-contrasenya`, requereix `SMTP_HOST` a `.env`) — limitat a 3
+  d'un sol ús per correu via [Resend](https://resend.com) (`/oblidat-contrasenya`, requereix
+  `RESEND_API_KEY` a `.env`) — limitat a 3
   sol·licituds per usuari i mes natural. Tant el canvi com el restabliment tanquen totes les
   sessions actives per seguretat.
 - **Sessions actives** (`/compte/sessions`): cada login queda registrat amb dispositiu/IP i es pot

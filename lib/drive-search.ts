@@ -3,6 +3,7 @@
  */
 
 import { MeiliSearch } from "meilisearch";
+import { Prisma } from "@prisma/client";
 import { generateEmbedding } from "./embeddings";
 import { prisma } from "./prisma";
 
@@ -166,9 +167,15 @@ export async function searchDriveSemantic(
   try {
     const queryEmbedding = await generateEmbedding(query);
 
-    // Obtenir nodes processats (que tinguin embedding)
+    // Obtenir nodes processats (que tinguin embedding). Per a camps Json?, Prisma
+    // exigeix Prisma.AnyNull en lloc d'un `null` pla (si no, llança "Argument
+    // `embedding` is missing" en temps d'execució — vegeu #drive-search-json-null).
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const baseWhere: any = { eliminat: false, processatIA: "PROCESSAT" as const, NOT: [{ embedding: null }] };
+    const baseWhere: any = {
+      eliminat: false,
+      processatIA: "PROCESSAT" as const,
+      NOT: [{ embedding: Prisma.AnyNull }],
+    };
     if (!opts.isAdmin) {
       baseWhere.OR = [{ ownerId: opts.userId }, { esCompartit: true }];
     }
