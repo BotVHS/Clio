@@ -3,7 +3,16 @@
  * Schedules the parlament sync job every 12 hours (00:01 and 12:01).
  */
 export async function register() {
-  // Only run in Node.js runtime (not Edge)
+  // Observabilitat (GlitchTip) — s'inicialitza per a cada runtime on Next.js
+  // executa codi de servidor (nodejs i edge/middleware).
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    await import("./sentry.server.config");
+  } else if (process.env.NEXT_RUNTIME === "edge") {
+    await import("./sentry.edge.config");
+  }
+
+  // La resta d'aquest hook (crons, cua de feines, validació d'entorn) només
+  // s'executa al runtime Node.js.
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
 
   // Validate required environment variables at startup — fail fast on misconfiguration
@@ -23,6 +32,18 @@ export async function register() {
     console.log("[startup] Meilisearch index configured");
   } catch (e) {
     console.warn("[startup] Meilisearch not available:", (e as Error).message);
+  }
+
+  // Cua de feines en segon pla (BullMQ + Redis) — OCR, embeddings, reindexació.
+  // webpackIgnore: lib/workers.ts arriba (via drive-ia/drive-storage) a mòduls
+  // natius de Node (fs, path, crypto) que trenquen el bundle del runtime edge
+  // si webpack els intenta resoldre estàticament — vegeu la resta d'imports
+  // d'aquest fitxer, que ja segueixen el mateix patró.
+  try {
+    const { startWorkers } = await import(/* webpackIgnore: true */ "./lib/workers");
+    startWorkers();
+  } catch (e) {
+    console.warn("[startup] Cua de feines no disponible:", (e as Error).message);
   }
 
   const cron = await import(/* webpackIgnore: true */ "node-cron");
@@ -221,4 +242,13 @@ export async function register() {
   } else {
     console.log("[scheduler] Backups disabled (BACKUP_ENABLED=false)");
   }
+}
+
+// Captura errors no gestionats de Server Components / Route Handlers cap a
+// GlitchTip (no fa res si GLITCHTIP_DSN no està configurat — captureRequestError
+// simplement no troba cap client Sentry inicialitzat).
+export async function onRequestError(...args: Parameters<typeof import("@sentry/nextjs").captureRequestError>) {
+  if (!process.env.GLITCHTIP_DSN) return;
+  const Sentry = await import("@sentry/nextjs");
+  await Sentry.captureRequestError(...args);
 }

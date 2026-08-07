@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { processNodeAsync } from "@/lib/drive-ia";
+import { ocrQueue, PRIORITY_MANUAL } from "@/lib/queue";
 
 export async function POST(
   req: NextRequest,
@@ -25,8 +26,13 @@ export async function POST(
     return errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
 
-  // Llançar en background
-  processNodeAsync(id).catch(() => null);
+  // Encua el processament (prioritat alta — acció manual d'un admin/usuari).
+  // Sense Redis configurat, cau al comportament anterior (fire-and-forget inline).
+  if (ocrQueue) {
+    await ocrQueue.add("process", { nodeId: id }, { priority: PRIORITY_MANUAL });
+  } else {
+    processNodeAsync(id).catch(() => null);
+  }
 
   await audit({
     userId: session.user.id,

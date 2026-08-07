@@ -6,6 +6,9 @@ import { MeiliSearch } from "meilisearch";
 import { Prisma } from "@prisma/client";
 import { generateEmbedding } from "./embeddings";
 import { prisma } from "./prisma";
+import { getOrSetCache, hashKey } from "./cache";
+
+const DRIVE_SEARCH_CACHE_TTL_SECONDS = 120;
 
 const client = new MeiliSearch({
   host: process.env.MEILISEARCH_HOST || "http://localhost:7700",
@@ -161,6 +164,14 @@ export async function searchDriveFullText(
  * Retorna IDs de nodes ordenats per similitud.
  */
 export async function searchDriveSemantic(
+  query: string,
+  opts: { userId: string; isAdmin?: boolean; limit?: number }
+): Promise<string[]> {
+  const cacheKey = `search:drive:${opts.userId}:${opts.isAdmin ? "admin" : "user"}:${opts.limit ?? 10}:${hashKey(query)}`;
+  return getOrSetCache(cacheKey, DRIVE_SEARCH_CACHE_TTL_SECONDS, () => searchDriveSemanticUncached(query, opts));
+}
+
+async function searchDriveSemanticUncached(
   query: string,
   opts: { userId: string; isAdmin?: boolean; limit?: number }
 ): Promise<string[]> {

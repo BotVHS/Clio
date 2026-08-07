@@ -32,6 +32,49 @@ services:
     volumes:
       - meili_data:/meili_data
 
+  # ── Redis (cua de feines BullMQ + cache de cerques/dashboard) ─────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: clio-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── GlitchTip (observabilitat — compatible amb el protocol Sentry) ────────────
+  glitchtip-db:
+    image: postgres:18
+    container_name: clio-glitchtip-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: "trust"
+    volumes:
+      - glitchtip_db_data:/var/lib/postgresql
+
+  glitchtip:
+    image: glitchtip/glitchtip:6
+    container_name: clio-glitchtip
+    restart: unless-stopped
+    depends_on:
+      - glitchtip-db
+      - redis
+    environment:
+      DATABASE_URL: "postgres://postgres:postgres@glitchtip-db:5432/postgres"
+      VALKEY_URL: "redis://redis:6379/1"
+      SECRET_KEY: "canvia-aquesta-clau-glitchtip-per-una-aleatoria"
+      GLITCHTIP_DOMAIN: "http://192.168.1.50:3639"
+      DEFAULT_FROM_EMAIL: "glitchtip@localhost"
+      SERVER_ROLE: all_in_one
+    ports:
+      - "3639:8000"
+    volumes:
+      - glitchtip_uploads:/code/uploads
+
   # ── Aplicació Clio ───────────────────────────────────────────────────────────
   app:
     image: ghcr.io/botvhs/clio:latest
@@ -42,11 +85,14 @@ services:
         condition: service_healthy
       meilisearch:
         condition: service_started
+      redis:
+        condition: service_healthy
     command: sh -c "node node_modules/.bin/prisma db push --skip-generate && node server.js"
     environment:
       DATABASE_URL: "postgresql://clio@db:5432/clio"
       MEILISEARCH_HOST: http://meilisearch:7700
       MEILISEARCH_API_KEY: "c63858856557d55e8022cc64482e95f17a22f28d"
+      REDIS_URL: "redis://redis:6379"
       NEXTAUTH_URL: "http://192.168.1.50:3638"
       NEXTAUTH_SECRET: "9fdff13eac5d509dd63c42e37ba2b28e502b136e530914e99a735039c1003e3b"
       NEXT_PUBLIC_APP_URL: "http://192.168.1.50:3638"
@@ -54,6 +100,10 @@ services:
       ANTHROPIC_MODEL: "claude-sonnet-4-6"
       CRON_SECRET: "6a3a1fe117142b4234e4f2b7a8ad0a3f0458062c66423d7c40b580091307a78f"
       DRIVE_ROOT_PATH: /app/storage
+      # Un cop GlitchTip tingui un projecte creat (http://192.168.1.50:3639),
+      # enganxa aquí el seu DSN per activar la captura d'errors de producció.
+      GLITCHTIP_DSN: ""
+      NEXT_PUBLIC_GLITCHTIP_DSN: ""
     ports:
       - "3638:3000"
     volumes:
@@ -62,3 +112,6 @@ services:
 volumes:
   postgres_data:
   meili_data:
+  redis_data:
+  glitchtip_db_data:
+  glitchtip_uploads:

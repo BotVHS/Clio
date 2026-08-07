@@ -41,7 +41,15 @@ const nextConfig = {
     const scriptSrc = isDev
       ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:"
       : "script-src 'self' 'unsafe-inline' blob:";
-    const csp = `default-src 'self'; ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src 'self' blob:; worker-src 'self' blob:; media-src 'self' blob: https:;`;
+    // El SDK de Sentry/GlitchTip al navegador envia events directament al DSN —
+    // cal afegir-ne l'origen a connect-src o la CSP els bloquejaria.
+    let connectSrc = "'self' blob:";
+    if (process.env.NEXT_PUBLIC_GLITCHTIP_DSN) {
+      try {
+        connectSrc += ` ${new URL(process.env.NEXT_PUBLIC_GLITCHTIP_DSN).origin}`;
+      } catch {}
+    }
+    const csp = `default-src 'self'; ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src ${connectSrc}; worker-src 'self' blob:; media-src 'self' blob: https:;`;
 
     return [
     {

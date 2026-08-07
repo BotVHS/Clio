@@ -15,7 +15,10 @@ import { generateEmbedding } from "./embeddings";
 import { cosineSimilarity } from "./vector-math";
 import { hasPermission } from "./permissions";
 import { searchDriveSemantic } from "./drive-search";
+import { getOrSetCache, hashKey } from "./cache";
 import type { Role } from "@prisma/client";
+
+const SEARCH_CACHE_TTL_SECONDS = 120;
 
 export type UniversalHitType = "intervencio" | "proposta_resolucio" | "municipi_decret" | "coneixement" | "drive";
 
@@ -166,20 +169,24 @@ export async function runUniversalSearch(
   userId: string,
   role: Role
 ): Promise<UniversalSearchResult> {
-  const started = Date.now();
   const trimmed = query.trim();
   if (!trimmed) return { hits: [], tookMs: 0 };
 
-  const queryEmbedding = await generateEmbedding(trimmed);
+  const cacheKey = `search:universal:${userId}:${role}:${hashKey(trimmed)}`;
 
-  const results = await Promise.all([
-    searchIntervencions(userId, role, queryEmbedding),
-    searchPropostes(userId, role, queryEmbedding),
-    searchMunicipi(userId, role, queryEmbedding),
-    searchConeixement(userId, role, queryEmbedding),
-    searchDrive(userId, role, trimmed),
-  ]);
+  return getOrSetCache(cacheKey, SEARCH_CACHE_TTL_SECONDS, async () => {
+    const started = Date.now();
+    const queryEmbedding = await generateEmbedding(trimmed);
 
-  const hits = results.flat().sort((a, b) => b.score - a.score);
-  return { hits, tookMs: Date.now() - started };
+    const results = await Promise.all([
+      searchIntervencions(userId, role, queryEmbedding),
+      searchPropostes(userId, role, queryEmbedding),
+      searchMunicipi(userId, role, queryEmbedding),
+      searchConeixement(userId, role, queryEmbedding),
+      searchDrive(userId, role, trimmed),
+    ]);
+
+    const hits = results.flat().sort((a, b) => b.score - a.score);
+    return { hits, tookMs: Date.now() - started };
+  });
 }

@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { checkPermission } from "@/lib/api-permissions";
+import { getOrSetCache } from "@/lib/cache";
+
+const DASHBOARD_CACHE_TTL_SECONDS = 60;
 
 export async function GET() {
   const perm = await checkPermission("dashboard", "VIEW");
@@ -8,6 +11,13 @@ export async function GET() {
   const session = perm.session;
 
   const userId = session.user.id;
+
+  const data = await getOrSetCache(`dashboard:${userId}`, DASHBOARD_CACHE_TTL_SECONDS, () => loadDashboardData(userId));
+
+  return NextResponse.json(data);
+}
+
+async function loadDashboardData(userId: string) {
   const now = new Date();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
@@ -72,11 +82,11 @@ export async function GET() {
     }),
   ]);
 
-  return NextResponse.json({
+  return {
     statsTotal,
     statsThisMonth,
     unreadAlerts,
     recentFiles,
     recentAlerts,
-  });
+  };
 }

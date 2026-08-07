@@ -1254,3 +1254,12 @@ model JoventImportLog {
 
   @@index([createdAt(sort: Desc)])
 }
+
+/// Marques de temps de sincronització genèriques (p. ex. darrera reindexació
+/// incremental a Meilisearch). Clau/valor senzill — no cal una taula pròpia
+/// per cada procés de sync.
+model SyncState {
+  key       String   @id
+  value     String?
+  updatedAt DateTime @updatedAt
+}
