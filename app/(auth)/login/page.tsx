@@ -2,12 +2,40 @@
 
 import { useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
+import { KeyRound } from "lucide-react";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 
 /** Només rutes internes relatives — mai una URL absoluta o protocol-relative (//host). */
 function isSafeRelativeUrl(url: string | null): url is string {
   return !!url && url.startsWith("/") && !url.startsWith("//") && !url.startsWith("/\\");
+}
+
+/**
+ * POST directe a l'endpoint intern de NextAuth (en lloc del helper `signIn()`)
+ * amb redirect: 'manual' per evitar que el fetch segueixi el 302 cap a URLs
+ * internes bloquejades per CSP darrere del reverse proxy del NAS.
+ */
+async function submitCredentials(params: Record<string, string>): Promise<{ ok: boolean; error?: string }> {
+  const csrfRes = await fetch("/api/auth/csrf");
+  if (!csrfRes.ok) return { ok: false, error: "Error de connexió" };
+  const { csrfToken } = await csrfRes.json();
+
+  const res = await fetch("/api/auth/callback/credentials", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    redirect: "manual",
+    body: new URLSearchParams({ ...params, csrfToken, callbackUrl: "/", json: "true" }),
+  });
+
+  if (res.type === "opaqueredirect" || res.status === 302 || res.status === 200) {
+    const location = res.headers.get("location") ?? "";
+    if (location.includes("/login") || location.includes("error")) {
+      return { ok: false, error: "Credencials incorrectes" };
+    }
+    return { ok: true };
+  }
+  return { ok: false, error: "Credencials incorrectes" };
 }
 
 function LoginForm() {
@@ -18,48 +46,50 @@ function LoginForm() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  async function handleSubmit(e: React.FormEvent) {
+  // Segon pas — 2FA
+  const [step, setStep] = useState<"credentials" | "twofactor">("credentials");
+  const [ticket, setTicket] = useState("");
+  const [methods, setMethods] = useState<string[]>([]);
+  const [totpCode, setTotpCode] = useState("");
+  const [webauthnBusy, setWebauthnBusy] = useState(false);
+
+  function goTo(url: string | null) {
+    window.location.href = isSafeRelativeUrl(url) ? url : "/";
+  }
+
+  async function handleCredentialsSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     setLoading(true);
     try {
-      // Obtenir el CSRF token de NextAuth
-      const csrfRes = await fetch("/api/auth/csrf");
-      if (!csrfRes.ok) throw new Error("csrf");
-      const { csrfToken } = await csrfRes.json();
-
-      // Enviar credencials — redirect: 'manual' per evitar que el fetch segueixi
-      // el 302 cap a URLs internes (Docker/reverse proxy) bloquejades per CSP
-      const res = await fetch("/api/auth/callback/credentials", {
+      const precheckRes = await fetch("/api/auth/2fa/precheck", {
         method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        redirect: "manual",
-        body: new URLSearchParams({
-          email,
-          password,
-          csrfToken,
-          callbackUrl: "/",
-          json: "true",
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
       });
+      const precheck = await precheckRes.json().catch(() => null);
 
-      // status 0 = opaque redirect (manual) → èxit
-      // status 302 = redirect → èxit
-      // status 200 amb URL de login = error de credencials
-      if (res.type === "opaqueredirect" || res.status === 302 || res.status === 200) {
-        // Comprova si el Location apunta a login (credencials incorrectes)
-        const location = res.headers.get("location") ?? "";
-        if (location.includes("/login") || location.includes("error")) {
-          setError("Credencials incorrectes");
-          return;
-        }
-      } else if (!res.ok) {
+      if (precheckRes.status === 429) {
+        setError(precheck?.error || "Massa intents. Torna-ho a provar més tard.");
+        return;
+      }
+      if (!precheck?.credentialsValid) {
         setError("Credencials incorrectes");
         return;
       }
+      if (precheck.requires2FA) {
+        setTicket(precheck.ticket);
+        setMethods(precheck.methods ?? []);
+        setStep("twofactor");
+        return;
+      }
 
-      // Redirecció manual sempre relativa — no seguim el Location de NextAuth
-      window.location.href = isSafeRelativeUrl(callbackUrl) ? callbackUrl : "/";
+      const result = await submitCredentials({ email, password });
+      if (!result.ok) {
+        setError(result.error ?? "Credencials incorrectes");
+        return;
+      }
+      goTo(callbackUrl);
     } catch {
       setError("Error de connexió");
     } finally {
@@ -67,21 +97,63 @@ function LoginForm() {
     }
   }
 
+  async function handleTotpSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+    try {
+      const result = await submitCredentials({ email, ticket, totp: totpCode });
+      if (!result.ok) {
+        setError(result.error ?? "Codi incorrecte");
+        return;
+      }
+      goTo(callbackUrl);
+    } catch {
+      setError("Error de connexió");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handlePasskeyLogin() {
+    setError("");
+    setWebauthnBusy(true);
+    try {
+      const { startAuthentication } = await import("@simplewebauthn/browser");
+      const optsRes = await fetch("/api/auth/webauthn/authenticate-options", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ticket }),
+      });
+      const options = await optsRes.json();
+      if (!optsRes.ok) throw new Error(options.error || "Error preparant la clau d'accés");
+
+      const response = await startAuthentication(options);
+      const result = await submitCredentials({ email, ticket, webauthnResponse: JSON.stringify(response) });
+      if (!result.ok) {
+        setError(result.error ?? "No s'ha pogut verificar la clau d'accés");
+        return;
+      }
+      goTo(callbackUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "No s'ha pogut usar la clau d'accés");
+    } finally {
+      setWebauthnBusy(false);
+    }
+  }
+
   return (
     <div className="min-h-screen flex">
       {/* Left panel — branding */}
       <div className="hidden lg:flex lg:w-[45%] bg-brand flex-col justify-between p-48 relative overflow-hidden">
-        {/* Decorative shapes */}
         <div className="absolute -bottom-32 -left-32 w-[280px] h-[280px] rounded-full bg-white/5 pointer-events-none" />
         <div className="absolute top-24 right-[-60px] w-[200px] h-[200px] rounded-full bg-white/5 pointer-events-none" />
 
-        {/* Top logo */}
         <div>
           <p className="text-[10px] font-bold tracking-[2.5px] uppercase text-white/50">Aliança Catalana</p>
           <p className="text-[32px] font-bold tracking-tight text-white mt-6 leading-none">Clio</p>
         </div>
 
-        {/* Center copy */}
         <div className="space-y-16">
           <h2 className="text-[28px] font-bold text-white leading-tight">
             La plataforma de gestió interna d&apos;Aliança Catalana
@@ -91,44 +163,101 @@ function LoginForm() {
           </p>
         </div>
 
-        {/* Bottom year */}
         <p className="text-[12px] text-white/30">© {new Date().getFullYear()} Aliança Catalana</p>
       </div>
 
       {/* Right panel — form */}
       <div className="flex-1 flex items-center justify-center px-24 py-48 bg-background">
         <div className="w-full max-w-[360px]">
-          {/* Mobile logo */}
           <div className="lg:hidden text-center mb-40">
             <p className="text-[10px] font-bold tracking-[2px] uppercase text-brand mb-6">Aliança Catalana</p>
             <h1 className="text-[32px] font-bold tracking-tight text-text-primary">Clio</h1>
           </div>
 
-          <div className="mb-32">
-            <h1 className="text-[22px] font-bold text-text-primary leading-tight">Benvingut</h1>
-            <p className="text-[14px] text-text-secondary mt-4">Accedeix al teu compte</p>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-16">
-            <Input label="Email" type="email" value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="email@exemple.cat" required autoComplete="email" />
-
-            <Input label="Contrasenya" type="password" value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••" required autoComplete="current-password" />
-
-            {error && (
-              <div className="flex items-center gap-8 px-12 py-10 bg-red-50 border border-red-100 rounded-card">
-                <span className="w-6 h-6 rounded-full bg-red-400 shrink-0" />
-                <p className="text-[13px] text-red-600">{error}</p>
+          {step === "credentials" ? (
+            <>
+              <div className="mb-32">
+                <h1 className="text-[22px] font-bold text-text-primary leading-tight">Benvingut</h1>
+                <p className="text-[14px] text-text-secondary mt-4">Accedeix al teu compte</p>
               </div>
-            )}
 
-            <Button type="submit" loading={loading} className="w-full" size="lg">
-              Entrar
-            </Button>
-          </form>
+              <form onSubmit={handleCredentialsSubmit} className="space-y-16">
+                <Input label="Email" type="email" value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="email@exemple.cat" required autoComplete="email" />
+
+                <Input label="Contrasenya" type="password" value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••" required autoComplete="current-password" />
+
+                {error && (
+                  <div className="flex items-center gap-8 px-12 py-10 bg-red-50 border border-red-100 rounded-card">
+                    <span className="w-6 h-6 rounded-full bg-red-400 shrink-0" />
+                    <p className="text-[13px] text-red-600">{error}</p>
+                  </div>
+                )}
+
+                <Button type="submit" loading={loading} className="w-full" size="lg">
+                  Entrar
+                </Button>
+              </form>
+            </>
+          ) : (
+            <>
+              <div className="mb-32">
+                <h1 className="text-[22px] font-bold text-text-primary leading-tight flex items-center gap-8">
+                  <KeyRound size={20} className="text-brand" /> Verificació en dos passos
+                </h1>
+                <p className="text-[14px] text-text-secondary mt-4">
+                  Introdueix el codi de la teva app d&apos;autenticació o d&apos;un codi de recuperació.
+                </p>
+              </div>
+
+              <form onSubmit={handleTotpSubmit} className="space-y-16">
+                <Input
+                  label="Codi de verificació"
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value)}
+                  placeholder="000000 o XXXXX-XXXXX"
+                  autoFocus
+                  autoComplete="one-time-code"
+                  required
+                />
+
+                {error && (
+                  <div className="flex items-center gap-8 px-12 py-10 bg-red-50 border border-red-100 rounded-card">
+                    <span className="w-6 h-6 rounded-full bg-red-400 shrink-0" />
+                    <p className="text-[13px] text-red-600">{error}</p>
+                  </div>
+                )}
+
+                <Button type="submit" loading={loading} className="w-full" size="lg">
+                  Verificar
+                </Button>
+
+                {methods.includes("WEBAUTHN") && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="w-full"
+                    size="lg"
+                    loading={webauthnBusy}
+                    onClick={handlePasskeyLogin}
+                  >
+                    <KeyRound size={14} /> Usar una clau d&apos;accés
+                  </Button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => { setStep("credentials"); setError(""); setTotpCode(""); }}
+                  className="w-full text-[12px] text-text-tertiary hover:text-text-secondary transition-colors"
+                >
+                  Torna a l&apos;inici de sessió
+                </button>
+              </form>
+            </>
+          )}
         </div>
       </div>
     </div>

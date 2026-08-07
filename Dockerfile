@@ -31,6 +31,9 @@ RUN apk add --no-cache libc6-compat openssl
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 
+# postgresql16-client: pg_dump/pg_restore/psql per a les còpies de seguretat automatitzades (lib/backup.ts)
+RUN apk add --no-cache postgresql16-client
+
 # Standalone Next.js server
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static

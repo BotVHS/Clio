@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { Bell } from "lucide-react";
+import { Bell, Search } from "lucide-react";
 import { useState, useEffect } from "react";
 
 const ROUTE_LABELS: Record<string, string> = {
@@ -68,6 +68,17 @@ export function DesktopHeader({ userName, userRole }: DesktopHeaderProps) {
 
       {/* Right: date + alerts + user */}
       <div className="flex items-center gap-20">
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent("clio:open-search"))}
+          className="flex items-center gap-8 px-10 py-6 rounded-small border border-border text-text-tertiary hover:text-text-primary hover:border-text-tertiary transition-colors"
+          title="Cerca a tot Clio (Ctrl+K)"
+        >
+          <Search size={13} />
+          <span className="hidden xl:inline text-[12px]">Cerca…</span>
+          <kbd className="hidden xl:inline text-[10px] border border-border rounded-small px-4">Ctrl K</kbd>
+        </button>
+
         <span className="text-[12px] text-text-tertiary capitalize hidden xl:block">{date}</span>
 
         {/* Alert bell */}

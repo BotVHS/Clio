@@ -7,7 +7,16 @@ import type { Role } from "@prisma/client";
 
 declare module "next-auth" {
   interface Session {
-    user: { id: string; email: string; name: string; role: Role };
+    user: {
+      id: string;
+      email: string;
+      name: string;
+      role: Role;
+      /** Identificador de la UserSession d'aquest login concret (vegeu prisma/schema.prisma) */
+      sessionId?: string;
+      /** A.8.5 — si l'usuari té TOTP i/o passkey confirmats */
+      twoFactorEnabled?: boolean;
+    };
   }
 }
 
@@ -24,6 +33,8 @@ export const authConfig: NextAuthConfig = {
         token.id = user.id as string;
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         token.role = (user as any).role;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        token.sid = (user as any).sessionRecordId;
       }
       return token;
     },
@@ -32,6 +43,10 @@ export const authConfig: NextAuthConfig = {
       (session.user as any).id = token.id;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (session.user as any).role = token.role;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (session.user as any).sessionId = token.sid;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (session.user as any).twoFactorEnabled = token.twoFactorEnabled;
       return session;
     },
   },

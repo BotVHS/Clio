@@ -18,6 +18,12 @@ model User {
   /// A.8.5 — instant del darrer canvi de contrasenya. Els JWT emesos abans
   /// d'aquesta marca es consideren invàlids (tanca totes les sessions actives).
   passwordChangedAt DateTime?
+  /// A.8.5 — segon factor d'autenticació actiu (TOTP i/o almenys una passkey confirmada).
+  /// Denormalitzat a User perquè la revalidació de sessió (cada 60s) no hagi de fer JOIN.
+  twoFactorEnabled  Boolean         @default(false)
+  twoFactorCredentials TwoFactorCredential[]
+  twoFactorBackupCodes TwoFactorBackupCode[]
+  sessions          UserSession[]
   intervencions Intervencio[]
   cercaIAQueries CercaIAQuery[]
   modulePermissions UserModulePermission[]
@@ -116,6 +122,70 @@ model McpOAuthToken {
   @@index([userId])
   @@index([accessTokenHash])
   @@index([refreshTokenHash])
+}
+
+// ─── Sessions actives (A.8.5) ─────────────────────────────────────────────────
+// Un registre per cada login (JWT strategy: la cookie mateixa és el token; aquest
+// model és el que permet llistar-les/revocar-les individualment des de /compte/sessions
+// i és la font de veritat que consulta lib/auth.ts a cada revalidació de sessió).
+
+model UserSession {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent     String?
+  ipAddress     String?
+  createdAt     DateTime  @default(now())
+  lastSeenAt    DateTime  @default(now())
+  revokedAt     DateTime?
+  revokedReason String?
+
+  @@index([userId])
+  @@index([revokedAt])
+}
+
+// ─── Segon factor d'autenticació (A.8.5) ──────────────────────────────────────
+// TOTP i/o passkeys (WebAuthn), un usuari pot tenir-ne diverses (múltiples
+// dispositius). Codis de recuperació per quan no es té accés a cap.
+
+enum TwoFactorType {
+  TOTP
+  WEBAUTHN
+}
+
+model TwoFactorCredential {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      TwoFactorType
+  /// TOTP — secret xifrat (AES-256-GCM, lib/database-encryption.ts). Null fins confirmar.
+  secretEnc String?
+  /// TOTP — true només després de verificar un codi vàlid (evita comptar un setup abandonat)
+  confirmed Boolean       @default(false)
+
+  /// WebAuthn
+  credentialId String?    @unique
+  publicKey    String?
+  counter      Int?
+  deviceName   String?
+  transports   String[]
+
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  @@index([userId])
+}
+
+model TwoFactorBackupCode {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Hash bcrypt — el codi en clar només es mostra un cop en generar-lo
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }
 
 // ─── Base de Coneixement ──────────────────────────────────────────────────────

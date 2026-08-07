@@ -159,4 +159,66 @@ export async function register() {
   });
 
   console.log("[scheduler] Audit log retention scheduled at 04:00 daily");
+
+  // ─── Còpies de seguretat (ISO/IEC 27001:2022 A.8.13) ─────────────────────
+  // Dump xifrat cada dia a les 02:30 + verificació (pg_restore --list) + purga
+  // de backups antics. Desactivable amb BACKUP_ENABLED=false.
+  if (process.env.BACKUP_ENABLED !== "false") {
+    cron.schedule("30 2 * * *", async () => {
+      const { runBackup, verifyBackup, pruneOldBackups } = await import(/* webpackIgnore: true */ "./lib/backup");
+      const { audit } = await import(/* webpackIgnore: true */ "./lib/audit-logger");
+      const result = await runBackup();
+      if (!result.ok) {
+        console.error("[cron] Backup fallit:", result.error);
+        await audit({
+          action: "BACKUP_CREATED", resource: "Backup",
+          details: { error: result.error }, outcome: "ERROR", severity: "CRITICAL",
+        }).catch(() => null);
+        return;
+      }
+
+      const verification = await verifyBackup(result.filePath!);
+      const prunedCount = await pruneOldBackups().catch(() => 0);
+
+      console.log(
+        `[cron] Backup ${verification.ok ? "creat i verificat" : "creat però NO verificat"}: ` +
+        `${result.filePath} (${result.sizeBytes} bytes, ${result.durationMs} ms)`
+      );
+
+      await audit({
+        action: "BACKUP_CREATED", resource: "Backup",
+        details: {
+          filePath: result.filePath, sizeBytes: result.sizeBytes, durationMs: result.durationMs,
+          verified: verification.ok, tableCount: verification.tableCount, verifyError: verification.error,
+          prunedCount,
+        },
+        outcome: verification.ok ? "SUCCESS" : "FAILURE",
+        severity: verification.ok ? "INFO" : "CRITICAL",
+      }).catch(() => null);
+    });
+
+    console.log("[scheduler] Backup scheduled at 02:30 daily");
+
+    // ─── Simulacre de restauració real (mensual, dia 1 a les 05:00) ─────────
+    cron.schedule("0 5 1 * *", async () => {
+      const { runRestoreDrill } = await import(/* webpackIgnore: true */ "./lib/backup");
+      const { audit } = await import(/* webpackIgnore: true */ "./lib/audit-logger");
+      const result = await runRestoreDrill();
+      console.log(
+        result.ok
+          ? `[cron] Simulacre de restauració OK (${result.userCount} usuaris)`
+          : `[cron] Simulacre de restauració FALLIT: ${result.error}`
+      );
+      await audit({
+        action: "BACKUP_RESTORE_DRILL", resource: "Backup",
+        details: { userCount: result.userCount, error: result.error },
+        outcome: result.ok ? "SUCCESS" : "FAILURE",
+        severity: result.ok ? "INFO" : "CRITICAL",
+      }).catch(() => null);
+    });
+
+    console.log("[scheduler] Backup restore drill scheduled monthly (1st, 05:00)");
+  } else {
+    console.log("[scheduler] Backups disabled (BACKUP_ENABLED=false)");
+  }
 }

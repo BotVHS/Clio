@@ -1,0 +1,185 @@
+/**
+ * Cerca universal — un únic camp de cerca semàntica sobre totes les fonts que
+ * ja tenen embedding a l'esquema (Intervencions, Propostes de Resolució,
+ * Decrets Municipals, Base de Coneixement, Drive), respectant els permisos
+ * granulars de l'usuari (lib/permissions.ts) i, per al Drive, el mateix filtre
+ * d'accés que ja fa servir lib/drive-search.ts.
+ *
+ * A diferència de "Cerca IA" (lib/cerca-ia-core.ts), aquí NO hi ha interpretació
+ * amb LLM — només ranking per similitud, pensat per a un accés ràpid tipus
+ * "command palette" i per a la pàgina /cerca-universal.
+ */
+
+import { prisma } from "./prisma";
+import { generateEmbedding } from "./embeddings";
+import { cosineSimilarity } from "./vector-math";
+import { hasPermission } from "./permissions";
+import { searchDriveSemantic } from "./drive-search";
+import type { Role } from "@prisma/client";
+
+export type UniversalHitType = "intervencio" | "proposta_resolucio" | "municipi_decret" | "coneixement" | "drive";
+
+export interface UniversalHit {
+  type: UniversalHitType;
+  id: string;
+  title: string;
+  snippet: string | null;
+  date: string; // ISO
+  url: string;
+  score: number;
+}
+
+const PER_SOURCE_LIMIT = 8;
+const MIN_SCORE = 0.3;
+
+function truncate(text: string | null | undefined, max = 180): string | null {
+  if (!text) return null;
+  const clean = text.replace(/\s+/g, " ").trim();
+  return clean.length > max ? `${clean.slice(0, max)}…` : clean;
+}
+
+async function searchIntervencions(userId: string, role: Role, queryEmbedding: number[]): Promise<UniversalHit[]> {
+  if (!(await hasPermission(userId, role, "intervencions", "VIEW"))) return [];
+  const rows = await prisma.intervencio.findMany({
+    where: { embeddingAt: { not: null } },
+    select: { id: true, politic: true, tipusIntervencio: true, data: true, resum: true, embedding: true },
+  });
+  return rows
+    .map((r) => ({ r, score: cosineSimilarity(queryEmbedding, r.embedding as number[]) }))
+    .filter((x) => x.score > MIN_SCORE)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, PER_SOURCE_LIMIT)
+    .map(({ r, score }) => ({
+      type: "intervencio" as const,
+      id: r.id,
+      title: `${r.politic} — ${r.tipusIntervencio.replace(/_/g, " ").toLowerCase()}`,
+      snippet: truncate(r.resum),
+      date: r.data.toISOString(),
+      url: `/intervencio/${r.id}`,
+      score,
+    }));
+}
+
+async function searchPropostes(userId: string, role: Role, queryEmbedding: number[]): Promise<UniversalHit[]> {
+  if (!(await hasPermission(userId, role, "propostes-resolucio", "VIEW"))) return [];
+  const rows = await prisma.propostaResolucio.findMany({
+    where: { embeddingAt: { not: null } },
+    select: { id: true, titol: true, data: true, resum: true, embedding: true },
+  });
+  return rows
+    .map((r) => ({ r, score: cosineSimilarity(queryEmbedding, r.embedding as number[]) }))
+    .filter((x) => x.score > MIN_SCORE)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, PER_SOURCE_LIMIT)
+    .map(({ r, score }) => ({
+      type: "proposta_resolucio" as const,
+      id: r.id,
+      title: r.titol,
+      snippet: truncate(r.resum),
+      date: r.data.toISOString(),
+      url: `/propostes-resolucio/${r.id}`,
+      score,
+    }));
+}
+
+async function searchMunicipi(userId: string, role: Role, queryEmbedding: number[]): Promise<UniversalHit[]> {
+  if (!(await hasPermission(userId, role, "municipi", "VIEW"))) return [];
+  const rows = await prisma.municipiDecret.findMany({
+    where: { embeddingAt: { not: null } },
+    select: { id: true, titol: true, data: true, resum: true, embedding: true },
+  });
+  return rows
+    .map((r) => ({ r, score: cosineSimilarity(queryEmbedding, r.embedding as number[]) }))
+    .filter((x) => x.score > MIN_SCORE)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, PER_SOURCE_LIMIT)
+    .map(({ r, score }) => ({
+      type: "municipi_decret" as const,
+      id: r.id,
+      title: r.titol,
+      snippet: truncate(r.resum),
+      date: r.data.toISOString(),
+      url: `/municipi/decrets/${r.id}`,
+      score,
+    }));
+}
+
+async function searchConeixement(userId: string, role: Role, queryEmbedding: number[]): Promise<UniversalHit[]> {
+  if (!(await hasPermission(userId, role, "coneixement", "VIEW"))) return [];
+  const rows = await prisma.documentConeixement.findMany({
+    where: { embeddingAt: { not: null } },
+    select: { id: true, nom: true, createdAt: true, contingut: true, embedding: true },
+  });
+  return rows
+    .map((r) => ({ r, score: cosineSimilarity(queryEmbedding, r.embedding as number[]) }))
+    .filter((x) => x.score > MIN_SCORE)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, PER_SOURCE_LIMIT)
+    .map(({ r, score }) => ({
+      type: "coneixement" as const,
+      id: r.id,
+      title: r.nom,
+      snippet: truncate(r.contingut),
+      date: r.createdAt.toISOString(),
+      url: `/coneixement/${r.id}`,
+      score,
+    }));
+}
+
+async function searchDrive(userId: string, role: Role, query: string): Promise<UniversalHit[]> {
+  if (!(await hasPermission(userId, role, "drive", "VIEW"))) return [];
+  const isAdmin = role === "ADMIN";
+  const ids = await searchDriveSemantic(query, { userId, isAdmin, limit: PER_SOURCE_LIMIT });
+  if (ids.length === 0) return [];
+
+  const nodes = await prisma.driveNode.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, nom: true, resumIA: true, updatedAt: true },
+  });
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+
+  return ids
+    .map((id, idx): UniversalHit | null => {
+      const node = byId.get(id);
+      if (!node) return null;
+      return {
+        type: "drive" as const,
+        id: node.id,
+        title: node.nom,
+        snippet: truncate(node.resumIA),
+        date: node.updatedAt.toISOString(),
+        url: `/arxius/${node.id}/editar`,
+        // searchDriveSemantic ja ve ordenat per similitud — sintetitzem un score decreixent
+        score: 1 - idx / (ids.length + 1),
+      };
+    })
+    .filter((h): h is UniversalHit => h !== null);
+}
+
+export interface UniversalSearchResult {
+  hits: UniversalHit[];
+  tookMs: number;
+}
+
+export async function runUniversalSearch(
+  query: string,
+  userId: string,
+  role: Role
+): Promise<UniversalSearchResult> {
+  const started = Date.now();
+  const trimmed = query.trim();
+  if (!trimmed) return { hits: [], tookMs: 0 };
+
+  const queryEmbedding = await generateEmbedding(trimmed);
+
+  const results = await Promise.all([
+    searchIntervencions(userId, role, queryEmbedding),
+    searchPropostes(userId, role, queryEmbedding),
+    searchMunicipi(userId, role, queryEmbedding),
+    searchConeixement(userId, role, queryEmbedding),
+    searchDrive(userId, role, trimmed),
+  ]);
+
+  const hits = results.flat().sort((a, b) => b.score - a.score);
+  return { hits, tookMs: Date.now() - started };
+}

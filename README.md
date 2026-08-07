@@ -112,6 +112,23 @@ automàticament, redirigeix a Clio per iniciar sessió si cal, i mostra una pant
 de `/compte/mcp`, igual que les claus API — cada pas (registre, autorització, emissió/revocació de
 token) queda auditat amb les accions `MCP_OAUTH_*`.
 
+## Seguretat de compte i operacions
+
+- **Verificació en dos passos** (`/compte/seguretat`): TOTP (app d'autenticador) i/o passkeys
+  (WebAuthn), amb codis de recuperació d'un sol ús. Qualsevol usuari se la pot activar; per als
+  **ADMIN és obligatòria** — si no la tenen configurada, en iniciar sessió els apareix un avís no
+  tancable fins que la configuren. Les passkeys requereixen un context segur (HTTPS o localhost).
+- **Sessions actives** (`/compte/sessions`): cada login queda registrat amb dispositiu/IP i es pot
+  revocar individualment (o totes excepte l'actual) sense esperar que caduqui el JWT (efectiu en
+  ≤60s gràcies a la revalidació periòdica de sessió).
+- **Còpies de seguretat** automatitzades: dump xifrat (AES-256-GCM) de PostgreSQL cada dia a les
+  02:30, amb verificació automàtica (`pg_restore --list`) i un simulacre real de restauració el dia
+  1 de cada mes. Configuració a `.env` (`BACKUP_ENABLED`, `BACKUP_DIR`, `BACKUP_RETENTION_DAYS`);
+  estat i llançament manual des d'Administració → Sistema.
+- **Cerca universal**: `Ctrl/⌘+K` obre una paleta de cerca semàntica sobre intervencions,
+  propostes, municipi, Base de Coneixement i Arxius alhora (respectant els permisos de l'usuari a
+  cada font); també disponible com a pàgina completa a `/cerca-universal`.
+
 ## Estructura del projecte
 
 ```

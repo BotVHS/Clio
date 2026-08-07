@@ -31,6 +31,14 @@ export type AuditAction =
   | "AUTH_LOGIN_RATE_LIMITED"
   | "TOKEN_REVOKED"
   | "SESSION_REJECTED"
+  | "SESSION_REVOKED_SELF"
+  | "TWO_FACTOR_ENABLED"
+  | "TWO_FACTOR_DISABLED"
+  | "TWO_FACTOR_LOGIN_SUCCESS"
+  | "TWO_FACTOR_LOGIN_FAILED"
+  | "TWO_FACTOR_BACKUP_CODE_USED"
+  | "TWO_FACTOR_BACKUP_CODES_REGENERATED"
+  | "TWO_FACTOR_WEBAUTHN_REMOVED"
   // ── Seguretat transversal ──────────────────────────────────────────────────
   // Nota: el bloqueig per CSRF es resol al middleware (Edge Runtime), on Prisma
   // no està disponible; per això no té acció pròpia i es registra al log del servidor.
@@ -44,6 +52,8 @@ export type AuditAction =
   | "AUDIT_INTEGRITY_CHECK"
   | "AUDIT_TAMPERING_DETECTED"
   | "AUDIT_RETENTION_CLEANUP"
+  | "BACKUP_CREATED"
+  | "BACKUP_RESTORE_DRILL"
   // ── Usuaris (admin) ────────────────────────────────────────────────────────
   | "USER_LIST"
   | "USER_CREATE"
@@ -71,6 +81,7 @@ export type AuditAction =
   | "CERCA_SEARCH"
   | "CERCA_IA_SEARCH"
   | "CERCA_IA_HISTORIAL"
+  | "CERCA_UNIVERSAL_SEARCH"
   // ── Importació i processament ──────────────────────────────────────────────
   | "IMPORT_INTERVENCIONS"
   | "EMBEDDINGS_GENERATE"

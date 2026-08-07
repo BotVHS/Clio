@@ -33,6 +33,15 @@ export function validateEnv(): void {
     }
   }
 
+  // ENCRYPTION_KEY: sense clau, el 2FA (secrets TOTP) i els backups xifrats fallaran
+  // en el moment d'usar-se (no bloqueja l'arrencada — mateix criteri que la resta
+  // de xifratge de lib/file-encryption.ts i lib/database-encryption.ts).
+  if (!process.env.ENCRYPTION_KEY) {
+    console.warn(
+      "[env] ENCRYPTION_KEY not set — 2FA setup and automated backups will fail until it's configured (openssl rand -hex 32)"
+    );
+  }
+
   // --- DRIVE_ROOT_PATH: must be defined and absolute ---
   const driveRoot = process.env.DRIVE_ROOT_PATH;
   if (!driveRoot) {

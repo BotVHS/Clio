@@ -8,6 +8,8 @@ import { TopBar } from "@/components/ui/TopBar";
 import { ToastProvider } from "@/components/ui/Toast";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 import { AlertRenderer } from "@/components/ui/AlertRenderer";
+import { TwoFactorGateModal } from "@/components/ui/TwoFactorGateModal";
+import { CommandPalette } from "@/components/ui/CommandPalette";
 import { DesktopHeader } from "@/components/ui/DesktopHeader";
 import { InterventionPreviewPanel } from "@/components/ui/InterventionPreviewPanel";
 import { MainContentWrapper } from "@/components/ui/MainContentWrapper";
@@ -55,6 +57,8 @@ export default async function AppLayout({
           />
           <InterventionPreviewPanel />
           <AlertRenderer />
+          <TwoFactorGateModal />
+          <CommandPalette />
         </div>
       </InterventionPreviewProvider>
     </ToastProvider>

@@ -7,7 +7,7 @@ import { useMyPermissions, useUsers, useUpdateUser, useDeleteUser, useComissions
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
-import { ShieldCheck, ShieldOff, Trash2, UserCircle, Plus, KeyRound, Ban, CheckCircle, ChevronDown, ChevronUp, FileUp, BookOpen, RefreshCw, Users, Layers, ScanText, Search, BrainCircuit, Bell, Eye, EyeOff, Newspaper, Rss, CheckCircle2, XCircle, Clock, ExternalLink, Pencil, X, MapPin, Globe, UsersRound, Loader2, Info, FileText, MessageCircle, QrCode, Power, PowerOff, PhoneCall, Send, Plug } from "lucide-react";
+import { ShieldCheck, ShieldOff, Trash2, UserCircle, Plus, KeyRound, Ban, CheckCircle, ChevronDown, ChevronUp, FileUp, BookOpen, RefreshCw, Users, Layers, ScanText, Search, BrainCircuit, Bell, Eye, EyeOff, Newspaper, Rss, CheckCircle2, XCircle, Clock, ExternalLink, Pencil, X, MapPin, Globe, UsersRound, Loader2, Info, FileText, MessageCircle, QrCode, Power, PowerOff, PhoneCall, Send, Plug, Database } from "lucide-react";
 import { TERRITORIS } from "@/lib/jovent-data";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -496,7 +496,40 @@ function SistemaPanel() {
   const [embeddingProgress, setEmbeddingProgress] = useState<{ done: number; errors: number; skipped: number; total: number; currentPolitic?: string; status?: string } | null>(null);
   const [embeddingDone, setEmbeddingDone] = useState<{ done: number; skipped: number; errors: number; model: string } | null>(null);
 
-  useEffect(() => { loadEmbeddingStats(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Backups state
+  const [backupStatus, setBackupStatus] = useState<{
+    lastBackup: { timestamp: string; outcome: string; details: Record<string, unknown> | null } | null;
+    lastDrill: { timestamp: string; outcome: string; details: Record<string, unknown> | null } | null;
+  } | null>(null);
+  const [backupRunning, setBackupRunning] = useState(false);
+
+  useEffect(() => { loadEmbeddingStats(); loadBackupStatus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function loadBackupStatus() {
+    try {
+      const res = await fetch("/api/admin/backup/status");
+      if (res.ok) setBackupStatus(await res.json());
+    } catch {}
+  }
+
+  async function handleRunBackup() {
+    setBackupRunning(true);
+    try {
+      const res = await fetch("/api/admin/backup/run", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+      toastSuccess(
+        data.verified
+          ? `Backup creat i verificat (${Math.round(data.sizeBytes / 1024)} KB)`
+          : `Backup creat però la verificació ha fallat (${Math.round(data.sizeBytes / 1024)} KB)`
+      );
+      await loadBackupStatus();
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : "Error fent el backup");
+    } finally {
+      setBackupRunning(false);
+    }
+  }
 
   async function handleSync() {
     setSyncing(true);
@@ -902,6 +935,51 @@ function SistemaPanel() {
           <FileUp size={13} />
           Anar a importació
         </Link>
+      </section>
+
+      {/* Backups */}
+      <section>
+        <p className="text-section-label uppercase text-text-tertiary mb-4">CÒPIES DE SEGURETAT</p>
+        <p className="text-[13px] text-text-secondary mb-12">
+          Dump xifrat de la base de dades cada dia a les 02:30, amb verificació automàtica i un
+          simulacre real de restauració el dia 1 de cada mes.
+        </p>
+        <Button size="sm" variant="secondary" onClick={handleRunBackup} loading={backupRunning}>
+          <Database size={13} />
+          {backupRunning ? "Fent backup..." : "Executar backup ara"}
+        </Button>
+
+        {backupStatus && (
+          <div className="mt-12 space-y-6 text-[12px]">
+            <div className="flex items-center gap-8">
+              <span className="text-text-tertiary w-[110px] shrink-0">Últim backup</span>
+              {backupStatus.lastBackup ? (
+                <>
+                  <span className={backupStatus.lastBackup.outcome === "SUCCESS" ? "text-green-600" : "text-red-500"}>
+                    {new Date(backupStatus.lastBackup.timestamp).toLocaleString("ca-ES")}
+                  </span>
+                  {backupStatus.lastBackup.details?.sizeBytes != null && (
+                    <span className="text-text-tertiary">
+                      ({Math.round(Number(backupStatus.lastBackup.details.sizeBytes) / 1024)} KB)
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span className="text-text-tertiary">Cap encara</span>
+              )}
+            </div>
+            <div className="flex items-center gap-8">
+              <span className="text-text-tertiary w-[110px] shrink-0">Simulacre restauració</span>
+              {backupStatus.lastDrill ? (
+                <span className={backupStatus.lastDrill.outcome === "SUCCESS" ? "text-green-600" : "text-red-500"}>
+                  {new Date(backupStatus.lastDrill.timestamp).toLocaleString("ca-ES")}
+                </span>
+              ) : (
+                <span className="text-text-tertiary">Cap encara (mensual, dia 1)</span>
+              )}
+            </div>
+          </div>
+        )}
       </section>
     </div>
   );

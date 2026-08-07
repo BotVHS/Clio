@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
-import { UserCircle, Mail, ShieldCheck, Plug, ArrowRight, Check } from "lucide-react";
+import { UserCircle, Mail, ShieldCheck, Plug, ArrowRight, Check, KeyRound, Monitor } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
@@ -100,6 +100,44 @@ export default function ComptePage() {
             </Button>
           </form>
         </Card>
+      </section>
+
+      <section>
+        <p className="text-section-label uppercase text-text-tertiary mb-12">Seguretat</p>
+        <div className="space-y-8">
+          <Link href="/compte/seguretat">
+            <Card hover className="flex items-center justify-between gap-16">
+              <div className="flex items-center gap-14 min-w-0">
+                <div className="w-[40px] h-[40px] rounded-full bg-brand-light flex items-center justify-center shrink-0">
+                  <KeyRound size={18} className="text-brand" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[14px] font-medium text-text-primary">Verificació en dos passos</p>
+                  <p className="text-[12px] text-text-secondary mt-2">
+                    Activa TOTP o una clau d&apos;accés per protegir el teu compte.
+                  </p>
+                </div>
+              </div>
+              <ArrowRight size={16} className="text-text-tertiary shrink-0" />
+            </Card>
+          </Link>
+          <Link href="/compte/sessions">
+            <Card hover className="flex items-center justify-between gap-16">
+              <div className="flex items-center gap-14 min-w-0">
+                <div className="w-[40px] h-[40px] rounded-full bg-brand-light flex items-center justify-center shrink-0">
+                  <Monitor size={18} className="text-brand" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-[14px] font-medium text-text-primary">Sessions actives</p>
+                  <p className="text-[12px] text-text-secondary mt-2">
+                    Veu i tanca les sessions obertes als teus dispositius.
+                  </p>
+                </div>
+              </div>
+              <ArrowRight size={16} className="text-text-tertiary shrink-0" />
+            </Card>
+          </Link>
+        </div>
       </section>
 
       <section>

@@ -2,7 +2,7 @@
 
 import { signOut } from "next-auth/react";
 import Link from "next/link";
-import { LogOut } from "lucide-react";
+import { LogOut, Search } from "lucide-react";
 
 interface TopBarProps {
   userName?: string | null;
@@ -24,6 +24,14 @@ export function TopBar({ userName }: TopBarProps) {
         <span className="text-[15px] font-bold tracking-tight text-white">Clio</span>
       </div>
       <div className="flex items-center gap-10">
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent("clio:open-search"))}
+          className="p-6 text-white/60 hover:text-white transition-colors"
+          aria-label="Cerca"
+        >
+          <Search size={18} />
+        </button>
         {userName && (
           <Link href="/compte" className="text-[12px] text-white/60 hover:text-white transition-colors">
             {userName.split(" ")[0]}
