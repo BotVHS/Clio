@@ -193,14 +193,6 @@ async function main() {
     console.log(`  - Militants joves ja existeixen (${existingCount}), seed omès`);
   }
 
-  // ── Institucions: diputacions (4 files fixes) ─────────────────────────────
-  const { execSync } = await import("child_process");
-  try {
-    execSync("npx tsx scripts/seed-diputacions.ts", { stdio: "inherit" });
-  } catch (error) {
-    console.warn("No s'ha pogut executar el seed de diputacions:", error instanceof Error ? error.message : error);
-  }
-
   console.log("Seed completat!");
   console.log(`  - 2 usuaris (admin + assessor)`);
   console.log(`  - ${comissions.length} comissions`);

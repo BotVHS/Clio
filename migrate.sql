@@ -196,6 +196,164 @@ CREATE TABLE IF NOT EXISTS "DriveShare" (
 );
 
 -- =========================
+-- INSTITUCIONS / DIPUTACIONS
+-- =========================
+
+CREATE TABLE IF NOT EXISTS "Diputacio" (
+  "id" TEXT PRIMARY KEY,
+  "slug" TEXT NOT NULL UNIQUE,
+  "nom" TEXT NOT NULL,
+  "codiEns" TEXT,
+  "poblacio" INTEGER,
+  "colorPrimari" TEXT,
+  "urlTransparencia" TEXT,
+  "urlDadesObertes" TEXT,
+  "urlPscp" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS "DiputacioCarrec" (
+  "id" TEXT PRIMARY KEY,
+  "diputacioId" TEXT NOT NULL,
+  "nom" TEXT NOT NULL,
+  "grupPolitic" TEXT,
+  "carrec" TEXT,
+  "areaDelegada" TEXT,
+  "dedicacio" TEXT,
+  "contacte" JSONB,
+  "actiu" BOOLEAN NOT NULL DEFAULT true,
+  "mandatInici" TIMESTAMP(3),
+  "mandatFi" TIMESTAMP(3),
+  "autorId" TEXT NOT NULL,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "DiputacioCarrec_diputacioId_fkey"
+    FOREIGN KEY ("diputacioId") REFERENCES "Diputacio"("id") ON DELETE CASCADE,
+  CONSTRAINT "DiputacioCarrec_autorId_fkey"
+    FOREIGN KEY ("autorId") REFERENCES "User"("id") ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS "DiputacioRetribucio" (
+  "id" TEXT PRIMARY KEY,
+  "diputacioId" TEXT NOT NULL,
+  "any" INTEGER NOT NULL,
+  "nom" TEXT NOT NULL,
+  "grupPolitic" TEXT,
+  "carrec" TEXT,
+  "regimDedicacio" TEXT,
+  "importAnualBrut" DECIMAL(65,30),
+  "dietaPerSessio" DECIMAL(65,30),
+  "fontUrl" TEXT,
+  "syncedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "DiputacioRetribucio_diputacioId_fkey"
+    FOREIGN KEY ("diputacioId") REFERENCES "Diputacio"("id") ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS "DiputacioPressupost" (
+  "id" TEXT PRIMARY KEY,
+  "diputacioId" TEXT NOT NULL,
+  "anyExercici" INTEGER NOT NULL,
+  "classificacioTipus" TEXT NOT NULL,
+  "classificacioCodi" TEXT,
+  "concepte" TEXT,
+  "import" DECIMAL(65,30) NOT NULL,
+  "fontUrl" TEXT,
+  "syncedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "DiputacioPressupost_diputacioId_fkey"
+    FOREIGN KEY ("diputacioId") REFERENCES "Diputacio"("id") ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS "DiputacioLicitacio" (
+  "id" TEXT PRIMARY KEY,
+  "diputacioId" TEXT NOT NULL,
+  "expedient" TEXT,
+  "objecte" TEXT NOT NULL,
+  "adjudicatari" TEXT,
+  "importAdjudicacio" DECIMAL(65,30),
+  "dataPublicacio" TIMESTAMP(3),
+  "dataAdjudicacio" TIMESTAMP(3),
+  "estat" TEXT,
+  "url" TEXT,
+  "syncedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "DiputacioLicitacio_diputacioId_fkey"
+    FOREIGN KEY ("diputacioId") REFERENCES "Diputacio"("id") ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS "DiputacioActa" (
+  "id" TEXT PRIMARY KEY,
+  "diputacioId" TEXT NOT NULL,
+  "organ" TEXT NOT NULL,
+  "data" TIMESTAMP(3) NOT NULL,
+  "titol" TEXT,
+  "pdfUrl" TEXT,
+  "textExtret" TEXT,
+  "resum" TEXT,
+  "embedding" JSONB,
+  "embeddingModel" TEXT,
+  "embeddingAt" TIMESTAMP(3),
+  "syncedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "DiputacioActa_diputacioId_fkey"
+    FOREIGN KEY ("diputacioId") REFERENCES "Diputacio"("id") ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS "DiputacioAgendaEntry" (
+  "id" TEXT PRIMARY KEY,
+  "diputacioId" TEXT NOT NULL,
+  "persona" TEXT NOT NULL,
+  "data" TIMESTAMP(3) NOT NULL,
+  "horaInici" TEXT,
+  "activitat" TEXT NOT NULL,
+  "lloc" TEXT,
+  "font" TEXT NOT NULL,
+  "externalId" TEXT,
+  "autorId" TEXT,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "DiputacioAgendaEntry_diputacioId_fkey"
+    FOREIGN KEY ("diputacioId") REFERENCES "Diputacio"("id") ON DELETE CASCADE,
+  CONSTRAINT "DiputacioAgendaEntry_autorId_fkey"
+    FOREIGN KEY ("autorId") REFERENCES "User"("id") ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS "DiputacioSyncLog" (
+  "id" TEXT PRIMARY KEY,
+  "diputacioId" TEXT,
+  "dataset" TEXT NOT NULL,
+  "status" TEXT NOT NULL,
+  "itemsCreats" INTEGER NOT NULL DEFAULT 0,
+  "itemsActualitzats" INTEGER NOT NULL DEFAULT 0,
+  "error" TEXT,
+  "startedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  "finishedAt" TIMESTAMP(3),
+  CONSTRAINT "DiputacioSyncLog_diputacioId_fkey"
+    FOREIGN KEY ("diputacioId") REFERENCES "Diputacio"("id") ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS "DiputacioAnalisi" (
+  "id" TEXT PRIMARY KEY,
+  "diputacioId" TEXT NOT NULL,
+  "anyExercici" INTEGER NOT NULL,
+  "resultat" JSONB NOT NULL,
+  "generatPer" TEXT,
+  "generatAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "DiputacioAnalisi_diputacioId_fkey"
+    FOREIGN KEY ("diputacioId") REFERENCES "Diputacio"("id") ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS "DiputacioIAQuery" (
+  "id" TEXT PRIMARY KEY,
+  "diputacioId" TEXT,
+  "userId" TEXT NOT NULL,
+  "pregunta" TEXT NOT NULL,
+  "resposta" TEXT NOT NULL,
+  "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT "DiputacioIAQuery_diputacioId_fkey"
+    FOREIGN KEY ("diputacioId") REFERENCES "Diputacio"("id") ON DELETE SET NULL,
+  CONSTRAINT "DiputacioIAQuery_userId_fkey"
+    FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE RESTRICT
+);
+
+-- =========================
 -- SAFE ALTERS
 -- =========================
 
@@ -218,6 +376,39 @@ ON "DriveNode"("ownerId", "parentId");
 CREATE UNIQUE INDEX IF NOT EXISTS "DriveNode_rutaFisica_key"
 ON "DriveNode"("rutaFisica")
 WHERE "rutaFisica" IS NOT NULL;
+
+CREATE INDEX IF NOT EXISTS "DiputacioCarrec_diputacioId_idx"
+ON "DiputacioCarrec"("diputacioId");
+
+CREATE INDEX IF NOT EXISTS "DiputacioRetribucio_diputacioId_any_idx"
+ON "DiputacioRetribucio"("diputacioId", "any");
+
+CREATE UNIQUE INDEX IF NOT EXISTS "DiputacioRetribucio_diputacioId_any_nom_key"
+ON "DiputacioRetribucio"("diputacioId", "any", "nom");
+
+CREATE INDEX IF NOT EXISTS "DiputacioPressupost_diputacioId_anyExercici_idx"
+ON "DiputacioPressupost"("diputacioId", "anyExercici");
+
+CREATE INDEX IF NOT EXISTS "DiputacioLicitacio_diputacioId_dataPublicacio_idx"
+ON "DiputacioLicitacio"("diputacioId", "dataPublicacio");
+
+CREATE INDEX IF NOT EXISTS "DiputacioActa_diputacioId_data_idx"
+ON "DiputacioActa"("diputacioId", "data");
+
+CREATE INDEX IF NOT EXISTS "DiputacioAgendaEntry_diputacioId_data_idx"
+ON "DiputacioAgendaEntry"("diputacioId", "data");
+
+CREATE UNIQUE INDEX IF NOT EXISTS "DiputacioAgendaEntry_diputacioId_externalId_key"
+ON "DiputacioAgendaEntry"("diputacioId", "externalId");
+
+CREATE INDEX IF NOT EXISTS "DiputacioSyncLog_diputacioId_dataset_idx"
+ON "DiputacioSyncLog"("diputacioId", "dataset");
+
+CREATE UNIQUE INDEX IF NOT EXISTS "DiputacioAnalisi_diputacioId_anyExercici_key"
+ON "DiputacioAnalisi"("diputacioId", "anyExercici");
+
+CREATE INDEX IF NOT EXISTS "DiputacioIAQuery_diputacioId_idx"
+ON "DiputacioIAQuery"("diputacioId");
 
 -- =========================
 -- CLEANUP: BUIDAR JOVENT (duplicats)
