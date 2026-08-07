@@ -5,6 +5,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { isLockedOut, registerFailedAttempt } from "@/lib/account-lockout";
 import { createLoginTicket } from "@/lib/two-factor-ticket";
+import { verifyTrustedDevice, REMEMBER_DEVICE_COOKIE } from "@/lib/trusted-device";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 // ─── POST /api/auth/2fa/precheck ──────────────────────────────────────────────
@@ -52,6 +53,12 @@ export async function POST(req: NextRequest) {
   }
 
   if (!user.twoFactorEnabled) {
+    return NextResponse.json({ requires2FA: false, credentialsValid: true });
+  }
+
+  // Dispositiu marcat com "de confiança" en un login anterior: es pot saltar el 2FA.
+  const trusted = await verifyTrustedDevice(req.cookies.get(REMEMBER_DEVICE_COOKIE)?.value ?? null, user.id);
+  if (trusted) {
     return NextResponse.json({ requires2FA: false, credentialsValid: true });
   }
 

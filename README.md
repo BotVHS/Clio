@@ -118,6 +118,14 @@ token) queda auditat amb les accions `MCP_OAUTH_*`.
   (WebAuthn), amb codis de recuperació d'un sol ús. Qualsevol usuari se la pot activar; per als
   **ADMIN és obligatòria** — si no la tenen configurada, en iniciar sessió els apareix un avís no
   tancable fins que la configuren. Les passkeys requereixen un context segur (HTTPS o localhost).
+  Es pot marcar "Recorda aquest dispositiu" al segon pas del login (cookie httpOnly de 30 dies,
+  gestionable des de `/compte/seguretat`) perquè no torni a demanar el segon factor en aquell
+  navegador concret.
+- **Contrasenya**: cada usuari la pot canviar des de `/compte` (contrasenya actual + política de
+  `lib/password-policy.ts`). Si l'oblida, "Has oblidat la contrasenya?" al login envia un enllaç
+  d'un sol ús per correu (`/oblidat-contrasenya`, requereix `SMTP_HOST` a `.env`) — limitat a 3
+  sol·licituds per usuari i mes natural. Tant el canvi com el restabliment tanquen totes les
+  sessions actives per seguretat.
 - **Sessions actives** (`/compte/sessions`): cada login queda registrat amb dispositiu/IP i es pot
   revocar individualment (o totes excepte l'actual) sense esperar que caduqui el JWT (efectiu en
   ≤60s gràcies a la revalidació periòdica de sessió).

@@ -39,6 +39,13 @@ export type AuditAction =
   | "TWO_FACTOR_BACKUP_CODE_USED"
   | "TWO_FACTOR_BACKUP_CODES_REGENERATED"
   | "TWO_FACTOR_WEBAUTHN_REMOVED"
+  | "TWO_FACTOR_DEVICE_REMEMBERED"
+  | "TWO_FACTOR_TRUSTED_DEVICE_REVOKED"
+  | "TWO_FACTOR_SKIPPED_TRUSTED_DEVICE"
+  | "PASSWORD_RESET_REQUESTED"
+  | "PASSWORD_RESET_LIMIT_REACHED"
+  | "PASSWORD_RESET_COMPLETED"
+  | "PASSWORD_RESET_FAILED"
   // ── Seguretat transversal ──────────────────────────────────────────────────
   // Nota: el bloqueig per CSRF es resol al middleware (Edge Runtime), on Prisma
   // no està disponible; per això no té acció pròpia i es registra al log del servidor.

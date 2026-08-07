@@ -52,9 +52,18 @@ function LoginForm() {
   const [methods, setMethods] = useState<string[]>([]);
   const [totpCode, setTotpCode] = useState("");
   const [webauthnBusy, setWebauthnBusy] = useState(false);
+  const [rememberDevice, setRememberDevice] = useState(false);
 
   function goTo(url: string | null) {
     window.location.href = isSafeRelativeUrl(url) ? url : "/";
+  }
+
+  /** Un cop el segon factor és correcte: marca el dispositiu si cal i redirigeix. */
+  async function finishTwoFactorLogin() {
+    if (rememberDevice) {
+      await fetch("/api/auth/2fa/remember-device", { method: "POST" }).catch(() => null);
+    }
+    goTo(callbackUrl);
   }
 
   async function handleCredentialsSubmit(e: React.FormEvent) {
@@ -107,7 +116,7 @@ function LoginForm() {
         setError(result.error ?? "Codi incorrecte");
         return;
       }
-      goTo(callbackUrl);
+      await finishTwoFactorLogin();
     } catch {
       setError("Error de connexió");
     } finally {
@@ -134,7 +143,7 @@ function LoginForm() {
         setError(result.error ?? "No s'ha pogut verificar la clau d'accés");
         return;
       }
-      goTo(callbackUrl);
+      await finishTwoFactorLogin();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No s'ha pogut usar la clau d'accés");
     } finally {
@@ -186,9 +195,16 @@ function LoginForm() {
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="email@exemple.cat" required autoComplete="email" />
 
-                <Input label="Contrasenya" type="password" value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••" required autoComplete="current-password" />
+                <div className="space-y-6">
+                  <Input label="Contrasenya" type="password" value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••" required autoComplete="current-password" />
+                  <div className="text-right">
+                    <a href="/oblidat-contrasenya" className="text-[12px] text-text-tertiary hover:text-brand transition-colors">
+                      Has oblidat la contrasenya?
+                    </a>
+                  </div>
+                </div>
 
                 {error && (
                   <div className="flex items-center gap-8 px-12 py-10 bg-red-50 border border-red-100 rounded-card">
@@ -223,6 +239,16 @@ function LoginForm() {
                   autoComplete="one-time-code"
                   required
                 />
+
+                <label className="flex items-center gap-8 text-[13px] text-text-secondary select-none">
+                  <input
+                    type="checkbox"
+                    checked={rememberDevice}
+                    onChange={(e) => setRememberDevice(e.target.checked)}
+                    className="w-14 h-14 rounded-small border-border accent-brand"
+                  />
+                  Recorda aquest dispositiu durant 30 dies
+                </label>
 
                 {error && (
                   <div className="flex items-center gap-8 px-12 py-10 bg-red-50 border border-red-100 rounded-card">

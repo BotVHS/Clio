@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useSession } from "next-auth/react";
+import { useSession, signOut } from "next-auth/react";
 import Link from "next/link";
-import { UserCircle, Mail, ShieldCheck, Plug, ArrowRight, Check, KeyRound, Monitor } from "lucide-react";
+import { UserCircle, Mail, ShieldCheck, Plug, ArrowRight, Check, KeyRound, Monitor, Lock } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
+import { PASSWORD_POLICY_HINT } from "@/lib/password-policy";
 
 export default function ComptePage() {
   const { data: session, update } = useSession();
@@ -42,6 +44,42 @@ export default function ComptePage() {
   }
 
   const isAdmin = session?.user?.role === "ADMIN";
+
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordErrors, setPasswordErrors] = useState<string[]>([]);
+  const [changingPassword, setChangingPassword] = useState(false);
+
+  async function handleChangePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setPasswordErrors([]);
+    if (newPassword !== confirmPassword) {
+      setPasswordErrors(["Les contrasenyes noves no coincideixen"]);
+      return;
+    }
+    setChangingPassword(true);
+    try {
+      const res = await fetch("/api/me/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPasswordErrors(Array.isArray(data.errors) && data.errors.length ? data.errors : [data.error || "Error canviant la contrasenya"]);
+        return;
+      }
+      toastSuccess("Contrasenya actualitzada. Torna a iniciar sessió.");
+      await signOut({ redirect: false });
+      window.location.href = "/login";
+    } catch {
+      setPasswordErrors(["Error de connexió"]);
+    } finally {
+      setChangingPassword(false);
+    }
+  }
 
   return (
     <div className="max-w-2xl space-y-24">
@@ -105,6 +143,50 @@ export default function ComptePage() {
       <section>
         <p className="text-section-label uppercase text-text-tertiary mb-12">Seguretat</p>
         <div className="space-y-8">
+          <Card>
+            {showPasswordForm ? (
+              <form onSubmit={handleChangePassword} className="space-y-16">
+                <p className="text-[14px] font-medium text-text-primary flex items-center gap-8">
+                  <Lock size={15} className="text-brand" /> Canviar contrasenya
+                </p>
+                <Input label="Contrasenya actual" type="password" value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)} required autoComplete="current-password" />
+                <div>
+                  <Input label="Contrasenya nova" type="password" value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)} required autoComplete="new-password" />
+                  <p className="text-[11px] text-text-tertiary mt-4">{PASSWORD_POLICY_HINT}</p>
+                </div>
+                <Input label="Confirma la contrasenya nova" type="password" value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)} required autoComplete="new-password" />
+
+                {passwordErrors.length > 0 && (
+                  <div className="px-12 py-10 bg-red-50 border border-red-100 rounded-card space-y-2">
+                    {passwordErrors.map((err, i) => <p key={i} className="text-[13px] text-red-600">{err}</p>)}
+                  </div>
+                )}
+
+                <div className="flex gap-8">
+                  <Button type="submit" size="sm" loading={changingPassword}>Actualitzar contrasenya</Button>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => setShowPasswordForm(false)}>Cancel·lar</Button>
+                </div>
+              </form>
+            ) : (
+              <div className="flex items-center justify-between gap-16">
+                <div className="flex items-center gap-14 min-w-0">
+                  <div className="w-[40px] h-[40px] rounded-full bg-brand-light flex items-center justify-center shrink-0">
+                    <Lock size={18} className="text-brand" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[14px] font-medium text-text-primary">Contrasenya</p>
+                    <p className="text-[12px] text-text-secondary mt-2">Canvia la contrasenya del teu compte.</p>
+                  </div>
+                </div>
+                <Button type="button" variant="secondary" size="sm" onClick={() => setShowPasswordForm(true)}>
+                  Canviar
+                </Button>
+              </div>
+            )}
+          </Card>
           <Link href="/compte/seguretat">
             <Card hover className="flex items-center justify-between gap-16">
               <div className="flex items-center gap-14 min-w-0">

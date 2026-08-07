@@ -9,7 +9,7 @@ export async function GET() {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
 
-  const [totp, passkeys, unusedBackupCodes, user] = await Promise.all([
+  const [totp, passkeys, unusedBackupCodes, user, trustedDevices] = await Promise.all([
     prisma.twoFactorCredential.findFirst({
       where: { userId: session.user.id, type: "TOTP", confirmed: true },
       select: { createdAt: true, lastUsedAt: true },
@@ -21,6 +21,11 @@ export async function GET() {
     }),
     prisma.twoFactorBackupCode.count({ where: { userId: session.user.id, usedAt: null } }),
     prisma.user.findUnique({ where: { id: session.user.id }, select: { twoFactorEnabled: true, role: true } }),
+    prisma.trustedDevice.findMany({
+      where: { userId: session.user.id, revokedAt: null, expiresAt: { gt: new Date() } },
+      select: { id: true, userAgent: true, createdAt: true, lastUsedAt: true, expiresAt: true },
+      orderBy: { createdAt: "desc" },
+    }),
   ]);
 
   return NextResponse.json({
@@ -29,5 +34,6 @@ export async function GET() {
     totp: totp ? { enabledAt: totp.createdAt, lastUsedAt: totp.lastUsedAt } : null,
     passkeys,
     unusedBackupCodes,
+    trustedDevices,
   });
 }

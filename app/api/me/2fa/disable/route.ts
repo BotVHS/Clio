@@ -24,6 +24,8 @@ export async function POST(req: NextRequest) {
   await prisma.$transaction([
     prisma.twoFactorCredential.deleteMany({ where: { userId: session.user.id } }),
     prisma.twoFactorBackupCode.deleteMany({ where: { userId: session.user.id } }),
+    // Els dispositius "de confiança" només tenen sentit mentre el 2FA està actiu
+    prisma.trustedDevice.deleteMany({ where: { userId: session.user.id } }),
     prisma.user.update({ where: { id: session.user.id }, data: { twoFactorEnabled: false } }),
   ]);
 

@@ -7,6 +7,7 @@ import { audit } from "./audit-logger";
 import { isLockedOut, registerFailedAttempt, clearFailedAttempts } from "./account-lockout";
 import { verifyAndConsumeLoginTicket } from "./two-factor-ticket";
 import { decryptTotpSecret, verifyTotpCode, consumeBackupCode } from "./two-factor";
+import { getCookieFromHeader, verifyTrustedDevice, REMEMBER_DEVICE_COOKIE } from "./trusted-device";
 import type { Role } from "@prisma/client";
 import { authConfig } from "./auth.config";
 
@@ -363,11 +364,22 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         }
 
         // Contrasenya correcta però l'usuari té 2FA activat: cal passar pel flux
-        // de ticket (POST /api/auth/2fa/precheck primer). No es compta com a
-        // intent fallit — la contrasenya era correcta.
+        // de ticket (POST /api/auth/2fa/precheck primer) — llevat que aquest
+        // dispositiu concret s'hagi marcat com a "de confiança" (cookie de 30 dies).
+        // No es compta com a intent fallit — la contrasenya era correcta.
         if (user.twoFactorEnabled) {
-          await auditFailedLogin(email, "TWO_FACTOR_REQUIRED");
-          return null;
+          const trusted = await verifyTrustedDevice(
+            getCookieFromHeader(request, REMEMBER_DEVICE_COOKIE),
+            user.id
+          );
+          if (!trusted) {
+            await auditFailedLogin(email, "TWO_FACTOR_REQUIRED");
+            return null;
+          }
+          await audit({
+            userId: user.id, userEmail: user.email, action: "TWO_FACTOR_SKIPPED_TRUSTED_DEVICE",
+            resource: "User", resourceId: user.id, outcome: "SUCCESS", severity: "INFO",
+          }).catch(() => null);
         }
 
         clearFailedAttempts(email);

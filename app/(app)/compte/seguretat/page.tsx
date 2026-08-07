@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useSession } from "next-auth/react";
-import { ShieldCheck, KeyRound, Smartphone, Trash2, RefreshCw, Copy, Check } from "lucide-react";
+import { ShieldCheck, KeyRound, Smartphone, Trash2, RefreshCw, Copy, Check, Laptop } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -14,6 +14,23 @@ interface TwoFactorStatus {
   totp: { enabledAt: string; lastUsedAt: string | null } | null;
   passkeys: { id: string; deviceName: string | null; createdAt: string; lastUsedAt: string | null }[];
   unusedBackupCodes: number;
+  trustedDevices: { id: string; userAgent: string | null; createdAt: string; lastUsedAt: string | null; expiresAt: string }[];
+}
+
+function deviceLabel(ua: string | null): string {
+  if (!ua) return "Dispositiu desconegut";
+  let browser = "Navegador";
+  if (/Edg\//.test(ua)) browser = "Edge";
+  else if (/Chrome\//.test(ua)) browser = "Chrome";
+  else if (/Firefox\//.test(ua)) browser = "Firefox";
+  else if (/Safari\//.test(ua)) browser = "Safari";
+  let os = "";
+  if (/Windows/.test(ua)) os = "Windows";
+  else if (/Mac OS X/.test(ua)) os = "macOS";
+  else if (/Android/.test(ua)) os = "Android";
+  else if (/iPhone|iPad/.test(ua)) os = "iOS";
+  else if (/Linux/.test(ua)) os = "Linux";
+  return [browser, os].filter(Boolean).join(" · ");
 }
 
 function formatDate(iso: string): string {
@@ -179,6 +196,13 @@ export default function SeguretatPage() {
     }
   }
 
+  async function removeTrustedDevice(id: string) {
+    const res = await fetch(`/api/me/2fa/trusted-devices/${id}`, { method: "DELETE" });
+    if (!res.ok) return toastError("Error oblidant el dispositiu");
+    toastSuccess("Dispositiu oblidat");
+    await loadStatus();
+  }
+
   async function handleRegenerate(e: React.FormEvent) {
     e.preventDefault();
     setRegenerating(true);
@@ -326,6 +350,41 @@ export default function SeguretatPage() {
           )}
         </Card>
       </section>
+
+      {/* ── Dispositius de confiança ─────────────────────────────────────── */}
+      {status.enabled && status.trustedDevices.length > 0 && (
+        <section>
+          <p className="text-section-label uppercase text-text-tertiary mb-12">Dispositius de confiança</p>
+          <Card className="space-y-12">
+            <p className="text-[12px] text-text-secondary">
+              Dispositius on has marcat &quot;Recorda aquest dispositiu&quot; — no et demanaran el segon
+              factor fins que caduquin o els oblidis.
+            </p>
+            {status.trustedDevices.map((d) => (
+              <div key={d.id} className="flex items-center justify-between py-4 border-t border-border first:border-t-0 first:pt-0">
+                <div className="flex items-center gap-10">
+                  <Laptop size={15} className="text-text-tertiary shrink-0" />
+                  <div>
+                    <p className="text-[13px] text-text-primary">{deviceLabel(d.userAgent)}</p>
+                    <p className="text-[11px] text-text-tertiary mt-1">
+                      Caduca el {formatDate(d.expiresAt)}
+                      {d.lastUsedAt && ` · últim ús ${formatDate(d.lastUsedAt)}`}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => removeTrustedDevice(d.id)}
+                  className="p-6 text-text-tertiary hover:text-red-500 transition-colors"
+                  aria-label="Oblidar dispositiu"
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            ))}
+          </Card>
+        </section>
+      )}
 
       {/* ── Codis de recuperació ─────────────────────────────────────────── */}
       {status.enabled && (

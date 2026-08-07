@@ -64,7 +64,7 @@ export default auth(function middleware(req) {
   // Rutes públiques — no cal sessió
   // /api/mcp i /.well-known/ s'autentiquen amb el seu propi mecanisme (clau API o
   // token OAuth), no amb la cookie de sessió NextAuth — vegeu lib/mcp-auth.ts.
-  const PUBLIC_PATHS = ["/share/", "/api/share/", "/api/premsa/cron", "/api/mcp", "/.well-known/"];
+  const PUBLIC_PATHS = ["/share/", "/api/share/", "/api/premsa/cron", "/api/mcp", "/.well-known/", "/oblidat-contrasenya", "/reset-password"];
   if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {
     const response = NextResponse.next();
     addSecurityHeaders(response);

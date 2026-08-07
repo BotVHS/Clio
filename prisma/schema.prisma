@@ -23,6 +23,8 @@ model User {
   twoFactorEnabled  Boolean         @default(false)
   twoFactorCredentials TwoFactorCredential[]
   twoFactorBackupCodes TwoFactorBackupCode[]
+  trustedDevices    TrustedDevice[]
+  passwordResetTokens PasswordResetToken[]
   sessions          UserSession[]
   intervencions Intervencio[]
   cercaIAQueries CercaIAQuery[]
@@ -186,6 +188,47 @@ model TwoFactorBackupCode {
   createdAt DateTime  @default(now())
 
   @@index([userId])
+}
+
+// ─── Recordar dispositiu (2FA) ─────────────────────────────────────────────────
+// Quan l'usuari marca "Recorda aquest dispositiu" al segon pas del login, es desa
+// un token aleatori (hash SHA-256, lookup ràpid) en una cookie httpOnly de 30 dies.
+// lib/trusted-device.ts el verifica a /api/auth/2fa/precheck i a authorize() per
+// saltar-se el segon factor en aquest dispositiu concret.
+
+model TrustedDevice {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Hash SHA-256 del token en clar (que només viu a la cookie del navegador)
+  tokenHash  String
+  userAgent  String?
+  ipAddress  String?
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  expiresAt  DateTime
+  revokedAt  DateTime?
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+// ─── Restabliment de contrasenya per correu ────────────────────────────────────
+// Limitat a 3 sol·licituds per usuari i mes natural (lib/password-reset.ts).
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Hash SHA-256 del token en clar (enviat només per correu, un sol ús)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  ipAddress String?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 // ─── Base de Coneixement ──────────────────────────────────────────────────────

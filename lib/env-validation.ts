@@ -26,7 +26,7 @@ export function validateEnv(): void {
   }
 
   // --- Opcional amb avís: serveis externs ---
-  const optionalWithWarn: string[] = ["MEILISEARCH_HOST", "MEILISEARCH_API_KEY", "ANTHROPIC_API_KEY"];
+  const optionalWithWarn: string[] = ["MEILISEARCH_HOST", "MEILISEARCH_API_KEY", "ANTHROPIC_API_KEY", "SMTP_HOST"];
   for (const key of optionalWithWarn) {
     if (!process.env[key]) {
       console.warn(`[env] Optional env var not set: ${key} — related features may be disabled`);
