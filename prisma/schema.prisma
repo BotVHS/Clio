@@ -8,42 +8,45 @@ datasource db {
 }
 
 model User {
-  id            String          @id @default(cuid())
-  email         String          @unique
-  name          String
-  passwordHash  String
-  role          Role            @default(ASSESSOR)
-  active        Boolean         @default(true)
-  createdAt     DateTime        @default(now())
+  id                     String                 @id @default(cuid())
+  email                  String                 @unique
+  name                   String
+  passwordHash           String
+  role                   Role                   @default(ASSESSOR)
+  active                 Boolean                @default(true)
+  createdAt              DateTime               @default(now())
   /// A.8.5 — instant del darrer canvi de contrasenya. Els JWT emesos abans
   /// d'aquesta marca es consideren invàlids (tanca totes les sessions actives).
-  passwordChangedAt DateTime?
+  passwordChangedAt      DateTime?
   /// A.8.5 — segon factor d'autenticació actiu (TOTP i/o almenys una passkey confirmada).
   /// Denormalitzat a User perquè la revalidació de sessió (cada 60s) no hagi de fer JOIN.
-  twoFactorEnabled  Boolean         @default(false)
-  twoFactorCredentials TwoFactorCredential[]
-  twoFactorBackupCodes TwoFactorBackupCode[]
-  trustedDevices    TrustedDevice[]
-  passwordResetTokens PasswordResetToken[]
-  sessions          UserSession[]
-  intervencions Intervencio[]
-  cercaIAQueries CercaIAQuery[]
-  modulePermissions UserModulePermission[]
-  permissions   UserPermission[]
-  driveNodes    DriveNode[]
-  driveComentaris DriveComentari[]
-  driveQuota    DriveQuota?
-  driveShares   DriveShare[]
-  grupMembres   GrupMembre[]
-  termesMonitoratge TermeMonitoratge[]
-  alertesNoticia    AlertaNoticia[]
-  joventResponsable JoventResponsable?
-  propostesResolucio PropostaResolucio[]
-  municipiDecrets    MunicipiDecret[]
-  mcpApiKeys         McpApiKey[]
-  documentsConeixement DocumentConeixement[]
-  mcpOAuthCodes      McpOAuthCode[]
-  mcpOAuthTokens     McpOAuthToken[]
+  twoFactorEnabled       Boolean                @default(false)
+  twoFactorCredentials   TwoFactorCredential[]
+  twoFactorBackupCodes   TwoFactorBackupCode[]
+  trustedDevices         TrustedDevice[]
+  passwordResetTokens    PasswordResetToken[]
+  sessions               UserSession[]
+  intervencions          Intervencio[]
+  cercaIAQueries         CercaIAQuery[]
+  modulePermissions      UserModulePermission[]
+  permissions            UserPermission[]
+  driveNodes             DriveNode[]
+  driveComentaris        DriveComentari[]
+  driveQuota             DriveQuota?
+  driveShares            DriveShare[]
+  grupMembres            GrupMembre[]
+  termesMonitoratge      TermeMonitoratge[]
+  alertesNoticia         AlertaNoticia[]
+  joventResponsable      JoventResponsable?
+  propostesResolucio     PropostaResolucio[]
+  municipiDecrets        MunicipiDecret[]
+  mcpApiKeys             McpApiKey[]
+  documentsConeixement   DocumentConeixement[]
+  mcpOAuthCodes          McpOAuthCode[]
+  mcpOAuthTokens         McpOAuthToken[]
+  diputacioCarrecs       DiputacioCarrec[]
+  diputacioAgendaEntries DiputacioAgendaEntry[]
+  diputacioIAQueries     DiputacioIAQuery[]
 }
 
 // ─── Claus API per a l'accés MCP (Model Context Protocol) ───────────────────
@@ -166,7 +169,7 @@ model TwoFactorCredential {
   confirmed Boolean       @default(false)
 
   /// WebAuthn
-  credentialId String?    @unique
+  credentialId String?  @unique
   publicKey    String?
   counter      Int?
   deviceName   String?
@@ -244,36 +247,36 @@ enum TipusDocumentConeixement {
 }
 
 model DocumentConeixement {
-  id              String                    @id @default(cuid())
-  autorId         String
-  autor           User                      @relation(fields: [autorId], references: [id])
+  id      String @id @default(cuid())
+  autorId String
+  autor   User   @relation(fields: [autorId], references: [id])
 
-  nom             String
-  fitxerNom       String
-  tipus           TipusDocumentConeixement  @default(ALTRE)
-  mimetype        String
-  mida            BigInt
-  rutaFisica      String
+  nom        String
+  fitxerNom  String
+  tipus      TipusDocumentConeixement @default(ALTRE)
+  mimetype   String
+  mida       BigInt
+  rutaFisica String
 
   /// Text extret del document (nadiu, o via OCR per a PDFs escanejats / imatges)
   contingut       String?
   tags            String[]
   temesPrincipals String[]
 
-  processatEstat  DriveProcessingEstat      @default(NO_PROCESSAT)
+  processatEstat DriveProcessingEstat @default(NO_PROCESSAT)
   /// Pas concret dins del processament (EXTRAENT_TEXT, OCR, INTERPRETANT, GENERANT_EMBEDDINGS),
   /// només informatiu per mostrar progrés detallat a la UI mentre processatEstat = PROCESSANT
-  processatPas    String?
-  processatAt     DateTime?
-  processatError  String?
+  processatPas   String?
+  processatAt    DateTime?
+  processatError String?
 
   /// Vector d'embedding del contingut per a cerca semàntica
-  embedding       Json?
-  embeddingModel  String?
-  embeddingAt     DateTime?
+  embedding      Json?
+  embeddingModel String?
+  embeddingAt    DateTime?
 
-  createdAt       DateTime                  @default(now())
-  updatedAt       DateTime                  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([autorId])
   @@index([tipus])
@@ -282,32 +285,32 @@ model DocumentConeixement {
 // ─── Audit Logging (ISO/IEC 27001:2022 A.8.15 / 27002:2022 §8.15) ───────────
 
 model AuditLog {
-  id          String         @id @default(cuid())
+  id         String      @id @default(cuid())
   /// Timestamp UTC (ISO 8601) — mai modificable
-  timestamp   DateTime       @default(now())
+  timestamp  DateTime    @default(now())
   /// Identificador de l'usuari que ha generat l'event (null = sistema o no autenticat)
   /// Sense FK per garantir que els logs mai fallen per usuaris eliminats o sessions desfasades
-  userId      String?
+  userId     String?
   /// Adreça de correu electrònic en el moment de l'event (desnormalitzada per preservar-la si l'usuari s'elimina)
-  userEmail   String?
+  userEmail  String?
   /// Identificador de sessió JWT (sub del token) per correlacionar events
-  sessionId   String?
+  sessionId  String?
   /// Codi d'acció normalitzat: RESOURCE_VERB (e.g. INTERVENCIO_CREATE)
-  action      String
+  action     String
   /// Recurs afectat (nom del model en majúscules)
-  resource    String
+  resource   String
   /// Identificador del recurs afectat (si escau)
-  resourceId  String?
+  resourceId String?
   /// Detalls estructurats de l'event (diffs, paràmetres, etc.)
-  details     Json?
+  details    Json?
   /// Adreça IP del client (IPv4 o IPv6)
-  ipAddress   String?
+  ipAddress  String?
   /// User-Agent del client
-  userAgent   String?
+  userAgent  String?
   /// Resultat de l'operació
-  outcome     LogOutcome     @default(SUCCESS)
+  outcome    LogOutcome  @default(SUCCESS)
   /// Nivell de severitat de l'event
-  severity    LogSeverity    @default(INFO)
+  severity   LogSeverity @default(INFO)
 
   /// ISO/IEC 27001:2022 A.8.15 — protecció contra manipulació.
   /// HMAC-SHA256 dels camps crítics, encadenat amb l'entrada anterior.
@@ -365,37 +368,37 @@ model Comissio {
 }
 
 model Intervencio {
-  id               String           @id @default(cuid())
-  comissioId       String?
-  comissio         Comissio?        @relation(fields: [comissioId], references: [id])
-  autorId          String
-  autor            User             @relation(fields: [autorId], references: [id])
+  id         String    @id @default(cuid())
+  comissioId String?
+  comissio   Comissio? @relation(fields: [comissioId], references: [id])
+  autorId    String
+  autor      User      @relation(fields: [autorId], references: [id])
 
   politic          String
   data             DateTime
   tipusSessio      TipusSessio?
   tipusIntervencio TipusIntervencio
 
-  resum            String?
-  textComplet      String?
-  paginesPDF       String?
+  resum       String?
+  textComplet String?
+  paginesPDF  String?
 
-  tags             String[]
-  temesPrincipals  String[]
+  tags            String[]
+  temesPrincipals String[]
 
-  linkVideo        String?
-  valoracio        Int?
-  notesPrivades    String?
+  linkVideo     String?
+  valoracio     Int?
+  notesPrivades String?
 
   /// Vector d'embedding del text (JSON array de floats) per a cerca semàntica
-  embedding        Json?
+  embedding      Json?
   /// Model d'embedding usat per generar el vector
-  embeddingModel   String?
+  embeddingModel String?
   /// Quan es va generar l'embedding
-  embeddingAt      DateTime?
+  embeddingAt    DateTime?
 
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([comissioId])
   @@index([autorId])
@@ -423,47 +426,47 @@ enum TipusIntervencio {
 // ─── Propostes de Resolució ────────────────────────────────────────────────────
 
 model PropostaResolucio {
-  id               String              @id @default(cuid())
-  autorId          String
-  autor            User                @relation(fields: [autorId], references: [id])
+  id      String @id @default(cuid())
+  autorId String
+  autor   User   @relation(fields: [autorId], references: [id])
 
-  titol            String
-  numero           String?
-  data             DateTime
-  legislatura      String?
+  titol       String
+  numero      String?
+  data        DateTime
+  legislatura String?
 
-  contingut        String?
-  resum            String?
+  contingut String?
+  resum     String?
 
-  tags             String[]
-  temesPrincipals  String[]
+  tags            String[]
+  temesPrincipals String[]
 
   /// Estructura semàntica extreta amb IA (referencia, presentador, comissió, exposició de motius i acords d'AQUESTA proposta...)
-  estructura       Json?
+  estructura  Json?
   /// Data de processament IA
-  processedAt      DateTime?
+  processedAt DateTime?
 
-  estat            PropostaEstat       @default(PRESENTADA)
-  fitxerNom        String?
+  estat     PropostaEstat @default(PRESENTADA)
+  fitxerNom String?
 
   /// Agrupació: quan un document conté diverses propostes, cadascuna és una fila
   /// pròpia i totes comparteixen el mateix grupId. null = proposta única (sense grup).
-  grupId           String?
+  grupId       String?
   /// Títol del document/grup al qual pertany (titolPrincipal del document original)
-  grupTitol        String?
+  grupTitol    String?
   /// Posició (1-based) dins del grup
-  grupOrdre        Int?
+  grupOrdre    Int?
   /// true si és una proposta autogenerada en dividir un document (ordre >= 2).
   /// La fila "àncora" importada té esSubdivisio = false i conserva el text original complet.
-  esSubdivisio     Boolean             @default(false)
+  esSubdivisio Boolean @default(false)
 
   /// Vector d'embedding del text per a cerca semàntica
-  embedding        Json?
-  embeddingModel   String?
-  embeddingAt      DateTime?
+  embedding      Json?
+  embeddingModel String?
+  embeddingAt    DateTime?
 
-  createdAt        DateTime            @default(now())
-  updatedAt        DateTime            @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([autorId])
   @@index([data])
@@ -481,40 +484,40 @@ enum PropostaEstat {
 // ─── Municipi: Decrets d'Alcaldia ───────────────────────────────────────────────
 
 model MunicipiDecret {
-  id               String    @id @default(cuid())
-  autorId          String
-  autor            User      @relation(fields: [autorId], references: [id])
+  id      String @id @default(cuid())
+  autorId String
+  autor   User   @relation(fields: [autorId], references: [id])
 
-  titol            String
-  numero           String?
-  data             DateTime
-  ajuntament       String?
-  alcalde          String?
+  titol      String
+  numero     String?
+  data       DateTime
+  ajuntament String?
+  alcalde    String?
 
-  contingut        String?
-  resum            String?
+  contingut String?
+  resum     String?
 
-  tags             String[]
-  temesPrincipals  String[]
+  tags            String[]
+  temesPrincipals String[]
 
   /// Estructura semàntica extreta amb IA (ajuntament, alcalde, resum, temes...)
-  estructura       Json?
-  processedAt      DateTime?
+  estructura  Json?
+  processedAt DateTime?
 
-  fitxerNom        String?
+  fitxerNom String?
 
   /// Vector d'embedding del text per a cerca semàntica
-  embedding        Json?
-  embeddingModel   String?
-  embeddingAt      DateTime?
+  embedding      Json?
+  embeddingModel String?
+  embeddingAt    DateTime?
 
   /// Anàlisi "Analista del partit": preguntes generades, creuament amb el
   /// nostre corpus d'intervencions/propostes i oportunitat política detectada
-  analisi          Json?
-  analisiAt        DateTime?
+  analisi   Json?
+  analisiAt DateTime?
 
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([autorId])
   @@index([data])
@@ -523,24 +526,24 @@ model MunicipiDecret {
 // ─── WhatsApp Bot ──────────────────────────────────────────────────────────────
 
 model WhatsAppContact {
-  id           String   @id @default(cuid())
+  id         String   @id @default(cuid())
   /// Número JID normalitzat (ex: "34666123456@s.whatsapp.net")
-  jid          String   @unique
+  jid        String   @unique
   /// Nom o àlies del contacte (per identificar-lo a la UI)
-  nom          String
+  nom        String
   /// Si pot interactuar amb el bot
-  autoritzat   Boolean  @default(true)
-  notes        String?
+  autoritzat Boolean  @default(true)
+  notes      String?
   /// Email de l'admin que l'ha afegit
-  afegitPer    String
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  afegitPer  String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
   @@index([autoritzat])
 }
 
 model WhatsAppMessage {
-  id          String              @id @default(cuid())
+  id          String           @id @default(cuid())
   /// JID del contacte (per a missatges entrants i sortints)
   jid         String
   /// Nom mostrable del contacte (snapshot al moment del missatge)
@@ -554,7 +557,7 @@ model WhatsAppMessage {
   hits        Json?
   /// Errors o detalls addicionals
   metadata    Json?
-  createdAt   DateTime            @default(now())
+  createdAt   DateTime         @default(now())
 
   @@index([jid])
   @@index([createdAt(sort: Desc)])
@@ -567,44 +570,44 @@ enum WhatsAppDireccio {
 }
 
 model WhatsAppConfig {
-  id           String   @id @default("default")
+  id          String    @id @default("default")
   /// Si el bot està activat
-  enabled      Boolean  @default(false)
+  enabled     Boolean   @default(false)
   /// Whatsapp JID del bot (quan està connectat)
-  botJid       String?
+  botJid      String?
   /// Nom del bot a WhatsApp
-  botName      String?
+  botName     String?
   /// Última vegada que es va connectar
-  lastConnect  DateTime?
+  lastConnect DateTime?
   /// Estats persistents (auth credentials) — guardat com a fallback. En general s'usa el filesystem
-  authState    Json?
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  authState   Json?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 }
 
 // ─── Alertes (sistema de notificació admin → usuaris) ────────────────────────
 
 model Alert {
-  id          String          @id @default(cuid())
+  id          String         @id @default(cuid())
   title       String
   message     String
-  color       AlertColor      @default(YELLOW)
-  type        AlertType       @default(BANNER)
-  target      AlertTarget     @default(ALL)
+  color       AlertColor     @default(YELLOW)
+  type        AlertType      @default(BANNER)
+  target      AlertTarget    @default(ALL)
   /// IDs d'usuaris destinataris quan target = SPECIFIC
   targetUsers String[]
-  frequency   AlertFrequency  @default(ONCE)
+  frequency   AlertFrequency @default(ONCE)
   /// Moment a partir del qual es mostra (null = immediatament)
   showFrom    DateTime?
   /// Moment fins quan es mostra (null = sense caducitat)
   showUntil   DateTime?
-  active      Boolean         @default(true)
+  active      Boolean        @default(true)
   /// Email de l'admin que l'ha creat
   createdBy   String
-  createdAt   DateTime        @default(now())
-  updatedAt   DateTime        @updatedAt
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
 
-  dismissals  AlertDismissal[]
+  dismissals AlertDismissal[]
 
   @@index([active])
   @@index([showFrom])
@@ -613,11 +616,11 @@ model Alert {
 }
 
 model AlertDismissal {
-  id       String   @id @default(cuid())
-  alertId  String
-  alert    Alert    @relation(fields: [alertId], references: [id], onDelete: Cascade)
-  userId   String
-  seenAt   DateTime @default(now())
+  id      String   @id @default(cuid())
+  alertId String
+  alert   Alert    @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  userId  String
+  seenAt  DateTime @default(now())
 
   @@unique([alertId, userId])
   @@index([userId])
@@ -650,12 +653,12 @@ enum AlertFrequency {
 // ─── Permisos de mòduls ───────────────────────────────────────────────────────
 
 model UserModulePermission {
-  id       String  @id @default(cuid())
-  userId   String
-  user     User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id      String  @id @default(cuid())
+  userId  String
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// Clau del mòdul: "agenda" | "cerca" | "cerca-ia" | "xarxes-socials" | "drive"
-  module   String
-  visible  Boolean @default(true)
+  module  String
+  visible Boolean @default(true)
 
   @@unique([userId, module])
   @@index([userId])
@@ -753,13 +756,13 @@ model PostSocial {
   metadades      Json?
 
   // ─── Anàlisi IA ──────────────────────────────────────────────────────────
-  analisiEstat        AnalisiEstat @default(PENDENT)
+  analisiEstat        AnalisiEstat   @default(PENDENT)
   /// Descripció de les imatges generada per visió IA
   descripcioImatgesIA String?
   /// Resum del post generat per IA
   resumIA             String?
   /// Indica si el post conté contingut crític o sensible
-  esCritic            Boolean      @default(false)
+  esCritic            Boolean        @default(false)
   /// Justificació per esCritic = true
   justificacioCritic  String?
   /// Sentiment detectat
@@ -801,54 +804,54 @@ enum DriveProcessingEstat {
 }
 
 model DriveNode {
-  id          String               @id @default(cuid())
+  id          String        @id @default(cuid())
   nom         String
   tipus       DriveNodeType
   /// null si és de l'Espai Comú
   ownerId     String?
-  owner       User?                @relation(fields: [ownerId], references: [id])
+  owner       User?         @relation(fields: [ownerId], references: [id])
   /// true = Espai Comú (accessible per tots)
-  esCompartit Boolean              @default(false)
+  esCompartit Boolean       @default(false)
   parentId    String?
-  parent      DriveNode?           @relation("DriveTree", fields: [parentId], references: [id], onDelete: Cascade)
-  fills       DriveNode[]          @relation("DriveTree")
+  parent      DriveNode?    @relation("DriveTree", fields: [parentId], references: [id], onDelete: Cascade)
+  fills       DriveNode[]   @relation("DriveTree")
 
   // Fitxers
-  mimetype    String?
-  mida        BigInt?
-  rutaFisica  String?
-  thumbPath   String?
+  mimetype          String?
+  mida              BigInt?
+  rutaFisica        String?
+  thumbPath         String?
   // SEC-002: File encryption (AES-256-GCM)
   // encryptedFileKey: encrypted key material (format: iv:authTag:encryptedKey, all hex)
   // encryptionIV: IV used for file encryption (hex, 24 chars = 12 bytes)
   // encryptionAuthTag: auth tag from GCM (hex, 32 chars = 16 bytes)
   // Only populated when encryption is enabled; null for backwards compatibility
-  encryptedFileKey String?
-  encryptionIV     String?
+  encryptedFileKey  String?
+  encryptionIV      String?
   encryptionAuthTag String?
 
   // Metadades
-  tags        String[]
-  estelat     Boolean              @default(false)
-  eliminat    Boolean              @default(false)
-  eliminatAt  DateTime?
+  tags       String[]
+  estelat    Boolean   @default(false)
+  eliminat   Boolean   @default(false)
+  eliminatAt DateTime?
 
   // IA
-  textExtret      String?
-  resumIA         String?
-  paraulesClauIA  String[]
-  embedding       Json?
-  processatIA     DriveProcessingEstat @default(NO_PROCESSAT)
-  processatIAAt   DateTime?
-  modelIA         String?
-  color       String?   // color de carpeta (hex, e.g. "#f59e0b")
+  textExtret     String?
+  resumIA        String?
+  paraulesClauIA String[]
+  embedding      Json?
+  processatIA    DriveProcessingEstat @default(NO_PROCESSAT)
+  processatIAAt  DateTime?
+  modelIA        String?
+  color          String? // color de carpeta (hex, e.g. "#f59e0b")
 
-  createdAt   DateTime             @default(now())
-  updatedAt   DateTime             @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
-  versions    DriveVersion[]
-  comentaris  DriveComentari[]
-  shares      DriveShare[]
+  versions   DriveVersion[]
+  comentaris DriveComentari[]
+  shares     DriveShare[]
 
   @@index([ownerId])
   @@index([parentId])
@@ -900,13 +903,13 @@ model DriveQuota {
 // ─── Drive: Grups d'usuaris ───────────────────────────────────────────────────
 
 model Grup {
-  id        String       @id @default(cuid())
-  nom       String       @unique
+  id         String       @id @default(cuid())
+  nom        String       @unique
   descripcio String?
-  color     String?
-  createdAt DateTime     @default(now())
-  membres   GrupMembre[]
-  shares    DriveShare[]
+  color      String?
+  createdAt  DateTime     @default(now())
+  membres    GrupMembre[]
+  shares     DriveShare[]
 }
 
 model GrupMembre {
@@ -925,9 +928,9 @@ model GrupMembre {
 // ─── Drive: Compartició ────────────────────────────────────────────────────────
 
 enum DriveShareTipus {
-  PUBLIC  // accessible per a qualsevol (sense login)
-  USER    // compartit amb usuari específic de Clio
-  GRUP    // compartit amb un grup d'usuaris
+  PUBLIC // accessible per a qualsevol (sense login)
+  USER // compartit amb usuari específic de Clio
+  GRUP // compartit amb un grup d'usuaris
 }
 
 enum DriveSharePermis {
@@ -985,7 +988,7 @@ model Periodic {
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
-  noticies    Noticia[]
+  noticies Noticia[]
 
   @@index([actiu])
   @@index([status])
@@ -1012,8 +1015,8 @@ model Noticia {
   processatIAAt  DateTime?
   analisiError   String?
 
-  alertes        AlertaNoticia[]
-  createdAt      DateTime     @default(now())
+  alertes   AlertaNoticia[]
+  createdAt DateTime        @default(now())
 
   @@index([periodicId])
   @@index([publicatAt(sort: Desc)])
@@ -1022,27 +1025,27 @@ model Noticia {
 }
 
 model TermeMonitoratge {
-  id        String          @id @default(cuid())
+  id        String   @id @default(cuid())
   userId    String
-  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   terme     String
-  actiu     Boolean         @default(true)
-  createdAt DateTime        @default(now())
+  actiu     Boolean  @default(true)
+  createdAt DateTime @default(now())
 
-  alertes   AlertaNoticia[]
+  alertes AlertaNoticia[]
 
   @@index([userId])
   @@index([actiu])
 }
 
 model AlertaNoticia {
-  id        String           @id @default(cuid())
-  userId    String
-  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  noticiaId String
-  noticia   Noticia          @relation(fields: [noticiaId], references: [id], onDelete: Cascade)
-  termeId   String
-  terme     TermeMonitoratge @relation(fields: [termeId], references: [id], onDelete: Cascade)
+  id              String           @id @default(cuid())
+  userId          String
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  noticiaId       String
+  noticia         Noticia          @relation(fields: [noticiaId], references: [id], onDelete: Cascade)
+  termeId         String
+  terme           TermeMonitoratge @relation(fields: [termeId], references: [id], onDelete: Cascade)
   llegida         Boolean          @default(false)
   relevanciaScore Int              @default(0)
   createdAt       DateTime         @default(now())
@@ -1092,47 +1095,47 @@ enum TerritoriJovent {
 }
 
 model JoventResponsable {
-  id        String          @id @default(cuid())
-  userId    String          @unique
-  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id        String           @id @default(cuid())
+  userId    String           @unique
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   rol       RolJovent
   /// null = assessor general (veu tot Catalunya)
   territori TerritoriJovent?
-  actiu     Boolean         @default(true)
-  createdAt DateTime        @default(now())
-  updatedAt DateTime        @updatedAt
+  actiu     Boolean          @default(true)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
 
   @@index([rol])
   @@index([territori])
 }
 
 model MilitantJove {
-  id           String           @id @default(cuid())
+  id String @id @default(cuid())
 
   // Dades bàsiques
-  nom          String
-  dataNaix     DateTime
-  municipi     String
-  comarca      String
-  territori    TerritoriJovent
-  dataAlta     DateTime
-  estat        MilitantEstat    @default(ACTIU)
+  nom       String
+  dataNaix  DateTime
+  municipi  String
+  comarca   String
+  territori TerritoriJovent
+  dataAlta  DateTime
+  estat     MilitantEstat   @default(ACTIU)
 
   // Classificació interna
-  activitat    NivellActivitat  @default(ACTIU)
-  potencial    PotencialPolitic @default(NO_VALORAT)
-  etiquetes    String[]
-  telefon      String?
+  activitat     NivellActivitat  @default(ACTIU)
+  potencial     PotencialPolitic @default(NO_VALORAT)
+  etiquetes     String[]
+  telefon       String?
   emailContacte String?
 
   // Seguiment
-  notes        JoventNota[]
-  historial    JoventHistorial[]
+  notes     JoventNota[]
+  historial JoventHistorial[]
 
   // Metadata
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
-  creatPer     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  creatPer  String?
 
   @@index([territori])
   @@index([comarca])
@@ -1144,15 +1147,15 @@ model MilitantJove {
 }
 
 model JoventNota {
-  id          String       @id @default(cuid())
-  militantId  String
-  militant    MilitantJove @relation(fields: [militantId], references: [id], onDelete: Cascade)
-  autorId     String
-  autorNom    String
-  autorRol    String
-  text        String
-  sensitiva   Boolean      @default(false)
-  createdAt   DateTime     @default(now())
+  id         String       @id @default(cuid())
+  militantId String
+  militant   MilitantJove @relation(fields: [militantId], references: [id], onDelete: Cascade)
+  autorId    String
+  autorNom   String
+  autorRol   String
+  text       String
+  sensitiva  Boolean      @default(false)
+  createdAt  DateTime     @default(now())
 
   @@index([militantId])
   @@index([autorId])
@@ -1160,16 +1163,16 @@ model JoventNota {
 }
 
 model JoventHistorial {
-  id          String       @id @default(cuid())
-  militantId  String
-  militant    MilitantJove @relation(fields: [militantId], references: [id], onDelete: Cascade)
-  accio       String
-  camp        String?
-  valorAntic  String?
-  valorNou    String?
-  autorId     String?
-  autorNom    String
-  createdAt   DateTime     @default(now())
+  id         String       @id @default(cuid())
+  militantId String
+  militant   MilitantJove @relation(fields: [militantId], references: [id], onDelete: Cascade)
+  accio      String
+  camp       String?
+  valorAntic String?
+  valorNou   String?
+  autorId    String?
+  autorNom   String
+  createdAt  DateTime     @default(now())
 
   @@index([militantId])
   @@index([createdAt(sort: Desc)])
@@ -1177,30 +1180,30 @@ model JoventHistorial {
 
 /// Objectius numèrics configurables per cada territori (o Catalunya sencera quan territori = null)
 model JoventObjectiu {
-  id                String           @id @default(cuid())
-  territori         TerritoriJovent? @unique
+  id              String           @id @default(cuid())
+  territori       TerritoriJovent? @unique
   /// Nombre total de militants actius objectiu
-  totalActius       Int              @default(0)
+  totalActius     Int              @default(0)
   /// Nombre de militants MoltActiu objectiu
-  moltActius        Int              @default(0)
+  moltActius      Int              @default(0)
   /// Noves altes mensuals objectiu
-  altesPerMes       Int              @default(0)
+  altesPerMes     Int              @default(0)
   /// Màxim militants >36 anys actius tolerat
-  maxSuperenEdat    Int              @default(0)
-  updatedAt         DateTime         @updatedAt
-  updatedByUserId   String?
+  maxSuperenEdat  Int              @default(0)
+  updatedAt       DateTime         @updatedAt
+  updatedByUserId String?
 
   @@index([territori])
 }
 
 model Comarca {
-  id        String          @id @default(cuid())
+  id        String           @id @default(cuid())
   nom       String
   territori TerritoriJovent
   municipis Municipi[]
   sinonims  ComarcaSinonim[]
-  createdAt DateTime        @default(now())
-  updatedAt DateTime        @updatedAt
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
 
   @@unique([nom, territori])
   @@index([territori])
@@ -1217,12 +1220,12 @@ model ComarcaSinonim {
 }
 
 model Municipi {
-  id        String           @id @default(cuid())
+  id        String            @id @default(cuid())
   nom       String
   comarcaId String
-  comarca   Comarca          @relation(fields: [comarcaId], references: [id], onDelete: Cascade)
+  comarca   Comarca           @relation(fields: [comarcaId], references: [id], onDelete: Cascade)
   sinonims  MunicipiSinonim[]
-  createdAt DateTime         @default(now())
+  createdAt DateTime          @default(now())
 
   @@unique([nom, comarcaId])
   @@index([comarcaId])
@@ -1239,18 +1242,18 @@ model MunicipiSinonim {
 }
 
 model JoventImportLog {
-  id           String   @id @default(cuid())
-  nomFitxer    String
-  midaBytes    Int
+  id             String   @id @default(cuid())
+  nomFitxer      String
+  midaBytes      Int
   totalRegistres Int
   nousRegistres  Int
   actualitzats   Int
   baixes         Int
   errors         Int
   duplicats      Int
-  autorId      String
-  autorNom     String
-  createdAt    DateTime @default(now())
+  autorId        String
+  autorNom       String
+  createdAt      DateTime @default(now())
 
   @@index([createdAt(sort: Desc)])
 }
@@ -1262,4 +1265,204 @@ model SyncState {
   key       String   @id
   value     String?
   updatedAt DateTime @updatedAt
+}
+
+// ─── Institucions → Diputacions ──────────────────────────────────────────────
+// Informació pública de les 4 diputacions catalanes (Barcelona, Girona, Lleida,
+// Tarragona): pressupostos/licitacions/retribucions sincronitzats automàticament
+// (dataset obert AOC/PSCP + scraping), composició i agendes (excepte Barcelona)
+// mantingudes manualment per l'equip. Vegeu lib/diputacions/.
+
+model Diputacio {
+  id               String   @id @default(cuid())
+  /// "barcelona" | "girona" | "lleida" | "tarragona"
+  slug             String   @unique
+  nom              String
+  /// Codi d'ens Gencat/AOC per filtrar els datasets compartits (pressupostos/PSCP)
+  codiEns          String?
+  poblacio         Int?
+  colorPrimari     String?
+  urlTransparencia String?
+  urlDadesObertes  String?
+  urlPscp          String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  carrecs      DiputacioCarrec[]
+  retribucions DiputacioRetribucio[]
+  pressupostos DiputacioPressupost[]
+  licitacions  DiputacioLicitacio[]
+  actes        DiputacioActa[]
+  agenda       DiputacioAgendaEntry[]
+  syncLogs     DiputacioSyncLog[]
+  analisis     DiputacioAnalisi[]
+  iaQueries    DiputacioIAQuery[]
+}
+
+/// Composició (diputats/diputades) — entrada manual, no hi ha cap font
+/// estructurada fiable a cap de les 4 diputacions.
+model DiputacioCarrec {
+  id           String    @id @default(cuid())
+  diputacioId  String
+  diputacio    Diputacio @relation(fields: [diputacioId], references: [id], onDelete: Cascade)
+  nom          String
+  grupPolitic  String?
+  carrec       String? // President, Vicepresident, Portaveu, Diputat/da...
+  areaDelegada String?
+  dedicacio    String? // exclusiva | parcial | sense
+  contacte     Json? // { email?, telefon? }
+  actiu        Boolean   @default(true)
+  mandatInici  DateTime?
+  mandatFi     DateTime?
+  autorId      String
+  autor        User      @relation(fields: [autorId], references: [id])
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([diputacioId])
+}
+
+/// Retribucions dels càrrecs electes — sincronitzat automàticament (scraping
+/// HTML), historic per any natural.
+model DiputacioRetribucio {
+  id              String    @id @default(cuid())
+  diputacioId     String
+  diputacio       Diputacio @relation(fields: [diputacioId], references: [id], onDelete: Cascade)
+  any             Int
+  nom             String
+  grupPolitic     String?
+  carrec          String?
+  regimDedicacio  String?
+  importAnualBrut Decimal?
+  dietaPerSessio  Decimal?
+  fontUrl         String?
+  syncedAt        DateTime  @default(now())
+
+  @@unique([diputacioId, any, nom])
+  @@index([diputacioId, any])
+}
+
+/// Pressupostos — sincronitzat automàticament (dataset obert AOC compartit
+/// entre tots els ens locals catalans, filtrat per codiEns).
+model DiputacioPressupost {
+  id                 String    @id @default(cuid())
+  diputacioId        String
+  diputacio          Diputacio @relation(fields: [diputacioId], references: [id], onDelete: Cascade)
+  anyExercici        Int
+  classificacioTipus String // economica | funcional | organica
+  classificacioCodi  String?
+  concepte           String?
+  import             Decimal
+  fontUrl            String?
+  syncedAt           DateTime  @default(now())
+
+  @@index([diputacioId, anyExercici])
+}
+
+/// Licitacions/contractes adjudicats — sincronitzat automàticament (PSCP via
+/// dataset obert AOC).
+model DiputacioLicitacio {
+  id                String    @id @default(cuid())
+  diputacioId       String
+  diputacio         Diputacio @relation(fields: [diputacioId], references: [id], onDelete: Cascade)
+  expedient         String?
+  objecte           String
+  adjudicatari      String?
+  importAdjudicacio Decimal?
+  dataPublicacio    DateTime?
+  dataAdjudicacio   DateTime?
+  estat             String?
+  url               String?
+  syncedAt          DateTime  @default(now())
+
+  @@index([diputacioId, dataPublicacio])
+}
+
+/// Actes de Ple/Junta de Govern — metadades sincronitzades automàticament on
+/// hi ha taula fiable (Barcelona/Girona/Tarragona); text extret del PDF i
+/// vectoritzat per alimentar "Pregunta a la IA".
+model DiputacioActa {
+  id             String    @id @default(cuid())
+  diputacioId    String
+  diputacio      Diputacio @relation(fields: [diputacioId], references: [id], onDelete: Cascade)
+  organ          String // Ple | Junta de Govern
+  data           DateTime
+  titol          String?
+  pdfUrl         String?
+  textExtret     String?
+  resum          String?
+  embedding      Json?
+  embeddingModel String?
+  embeddingAt    DateTime?
+  syncedAt       DateTime  @default(now())
+
+  @@index([diputacioId, data])
+}
+
+/// Agenda dels alts càrrecs — Barcelona: sincronitzada automàticament (té
+/// exportació pròpia de dades obertes). Resta: entrada manual.
+model DiputacioAgendaEntry {
+  id          String    @id @default(cuid())
+  diputacioId String
+  diputacio   Diputacio @relation(fields: [diputacioId], references: [id], onDelete: Cascade)
+  persona     String
+  data        DateTime
+  horaInici   String?
+  activitat   String
+  lloc        String?
+  font        String // AUTO | MANUAL
+  /// Identificador de l'esdeveniment a la font externa (dedup en sincronitzacions AUTO, null si és MANUAL)
+  externalId  String?
+  autorId     String?
+  autor       User?     @relation(fields: [autorId], references: [id])
+  createdAt   DateTime  @default(now())
+
+  @@unique([diputacioId, externalId])
+  @@index([diputacioId, data])
+}
+
+model DiputacioSyncLog {
+  id                String     @id @default(cuid())
+  diputacioId       String?
+  diputacio         Diputacio? @relation(fields: [diputacioId], references: [id], onDelete: Cascade)
+  dataset           String // PRESSUPOSTOS | LICITACIONS | RETRIBUCIONS | ACTES | AGENDA
+  status            String // OK | ERROR
+  itemsCreats       Int        @default(0)
+  itemsActualitzats Int        @default(0)
+  error             String?
+  startedAt         DateTime   @default(now())
+  finishedAt        DateTime?
+
+  @@index([diputacioId, dataset])
+}
+
+/// "Detector de patrons" — patrons detectats automàticament a partir de dades
+/// públiques agregades (concentració de proveïdors, pujades de pressupost,
+/// coincidències de noms), pendents de revisió humana. No constitueix cap
+/// acusació — vegeu lib/diputacions/detector-patrons.ts.
+model DiputacioAnalisi {
+  id          String    @id @default(cuid())
+  diputacioId String
+  diputacio   Diputacio @relation(fields: [diputacioId], references: [id], onDelete: Cascade)
+  anyExercici Int
+  /// { patrons: [{categoria, descripcio, dades, severitat, recomanacio}], resumExecutiu }
+  resultat    Json
+  generatPer  String? // userId, o "CRON"
+  generatAt   DateTime  @default(now())
+
+  @@unique([diputacioId, anyExercici])
+}
+
+/// Historial de "Pregunta a la IA" sobre diputacions (patró CercaIAQuery).
+model DiputacioIAQuery {
+  id          String     @id @default(cuid())
+  diputacioId String?
+  diputacio   Diputacio? @relation(fields: [diputacioId], references: [id], onDelete: SetNull)
+  userId      String
+  user        User       @relation(fields: [userId], references: [id])
+  pregunta    String
+  resposta    String
+  createdAt   DateTime   @default(now())
+
+  @@index([diputacioId])
 }

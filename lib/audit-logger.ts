@@ -114,6 +114,16 @@ export type AuditAction =
   | "MUNICIPI_DECRET_DELETE"
   | "MUNICIPI_DECRET_PROCESS_AI"
   | "MUNICIPI_DECRET_ANALISI"
+  // ── Institucions / Diputacions ──────────────────────────────────────────────
+  | "INSTITUCIONS_SYNC_RUN"
+  | "DIPUTACIO_CARREC_CREATE"
+  | "DIPUTACIO_CARREC_UPDATE"
+  | "DIPUTACIO_CARREC_DELETE"
+  | "DIPUTACIO_AGENDA_CREATE"
+  | "DIPUTACIO_AGENDA_UPDATE"
+  | "DIPUTACIO_AGENDA_DELETE"
+  | "DIPUTACIO_ANALISI_GENERATE"
+  | "DIPUTACIO_IA_QUERY"
   // ── Premsa ─────────────────────────────────────────────────────────────────
   | "PREMSA_TERME_CREATE"
   | "PREMSA_TERME_UPDATE"

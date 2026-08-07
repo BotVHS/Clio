@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, ShieldCheck, ScrollText, Share2, HardDrive, FileText, Users, Landmark } from "lucide-react";
+import { Home, ShieldCheck, ScrollText, Share2, HardDrive, FileText, Users, Landmark, Building2 } from "lucide-react";
 
 const LOGS_OWNER_EMAIL = "xlbert@proton.me";
 
@@ -10,6 +10,7 @@ const navItems = [
   { href: "/",               icon: Home,      label: "Inici",  module: null             },
   { href: "/intervencions",  icon: FileText,  label: "Interv.", module: "intervencions" },
   { href: "/municipi",       icon: Landmark,  label: "Municipi", module: "municipi"     },
+  { href: "/institucions",   icon: Building2, label: "Instit.", module: "institucions"  },
   { href: "/arxius",         icon: HardDrive, label: "Arxius", module: "drive"          },
   { href: "/xarxes-socials", icon: Share2,    label: "RRSS",   module: "xarxes-socials" },
 ];

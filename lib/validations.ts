@@ -80,3 +80,32 @@ export const postSocialCreateSchema = z.object({
 
 export type CompteSocialCreateInput = z.infer<typeof compteSocialCreateSchema>;
 export type PostSocialCreateInput = z.infer<typeof postSocialCreateSchema>;
+
+// ─── Institucions: Diputacions ───────────────────────────────────────────────
+
+export const diputacioCarrecCreateSchema = z.object({
+  nom: z.string().min(1, "El nom és obligatori").max(150),
+  grupPolitic: z.string().max(80).optional().nullable(),
+  carrec: z.string().max(120).optional().nullable(),
+  areaDelegada: z.string().max(150).optional().nullable(),
+  dedicacio: z.string().max(40).optional().nullable(),
+  contacte: z.object({
+    email: z.string().email().optional().nullable(),
+    telefon: z.string().max(30).optional().nullable(),
+  }).optional().nullable(),
+  actiu: z.boolean().default(true),
+  mandatInici: z.string().optional().nullable(),
+  mandatFi: z.string().optional().nullable(),
+});
+export const diputacioCarrecUpdateSchema = diputacioCarrecCreateSchema.partial();
+export type DiputacioCarrecCreateInput = z.infer<typeof diputacioCarrecCreateSchema>;
+
+export const diputacioAgendaCreateSchema = z.object({
+  persona: z.string().min(1, "La persona és obligatòria").max(150),
+  data: z.string().min(1, "La data és obligatòria"),
+  horaInici: z.string().max(10).optional().nullable(),
+  activitat: z.string().min(1, "L'activitat és obligatòria").max(300),
+  lloc: z.string().max(150).optional().nullable(),
+});
+export const diputacioAgendaUpdateSchema = diputacioAgendaCreateSchema.partial();
+export type DiputacioAgendaCreateInput = z.infer<typeof diputacioAgendaCreateSchema>;

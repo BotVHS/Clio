@@ -317,6 +317,48 @@ export const PERMISSION_CATALOG: PermissionGroup[] = [
     ],
   },
   {
+    key: "institucions",
+    label: "Institucions",
+    sectionKey: "institucions",
+    features: [
+      {
+        key: "institucions",
+        label: "Secció Institucions",
+        description: "Consulta d'informació pública de diputacions i altres ens (EDIT permet editar fitxes manuals)",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "section",
+      },
+      {
+        key: "institucions.diputacions.composicio",
+        label: "Editar composició de diputacions",
+        description: "Crear/editar/eliminar fitxes de diputats i càrrecs (entrada manual, sense font automàtica fiable)",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+      },
+      {
+        key: "institucions.diputacions.agenda",
+        label: "Editar agendes manuals",
+        description: "Crear/editar/eliminar entrades d'agenda manual (Girona, Lleida, Tarragona — Barcelona es sincronitza sola)",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+      },
+      {
+        key: "institucions.diputacions.sync",
+        label: "Sincronitzar dades públiques",
+        description: "Llançar manualment la sincronització de pressupostos, licitacions, retribucions i actes",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+      },
+      {
+        key: "institucions.diputacions.analisi",
+        label: "Llançar detector de patrons (IA)",
+        description: "Generar l'anàlisi de patrons (concentració de proveïdors, pujades de pressupost...) amb IA",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+      },
+    ],
+  },
+  {
     key: "secretaries",
     label: "Secretaries",
     sectionKey: "secretaries",

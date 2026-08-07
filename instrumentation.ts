@@ -117,6 +117,24 @@ export async function register() {
 
   console.log("[scheduler] Drive trash auto-delete scheduled at 03:00 daily");
 
+  // Sincronització de dades públiques de les diputacions (pressupostos,
+  // licitacions, retribucions, actes, agenda) — cada dia a les 03:30.
+  cron.schedule("30 3 * * *", async () => {
+    console.log("[scheduler] Starting scheduled diputacions sync…");
+    try {
+      const { syncAllDiputacions } = await import(/* webpackIgnore: true */ "./lib/diputacions/sync-job");
+      const results = await syncAllDiputacions();
+      const flat = Object.values(results).flat();
+      const totalCreats = flat.reduce((a, r) => a + r.itemsCreats, 0);
+      const totalErrors = flat.filter((r) => r.status === "ERROR").length;
+      console.log(`[scheduler] Diputacions sync done — creats: ${totalCreats}, errors: ${totalErrors}`);
+    } catch (err) {
+      console.error("[scheduler] Diputacions sync failed:", err);
+    }
+  });
+
+  console.log("[scheduler] Diputacions sync scheduled at 03:30 daily");
+
   // ─── Premsa: scraping cada 2 minuts ──────────────────────────────────────
   // Evita solapaments: si un cicle encara corre, salta aquest tick.
   let premsaCronRunning = false;

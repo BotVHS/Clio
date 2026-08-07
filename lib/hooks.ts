@@ -13,6 +13,17 @@ import type {
   PaginatedPropostesResponse,
   MunicipiDecretDetail,
   PaginatedMunicipiDecretsResponse,
+  DiputacioDetail,
+  DiputacioPressupostsResponse,
+  PaginatedLicitacionsResponse,
+  DiputacioRetribucionsResponse,
+  DiputacioAgregatsResponse,
+  PaginatedActesResponse,
+  DiputacioActaDetail,
+  DiputacioCarrec,
+  DiputacioAgendaEntry,
+  DiputacioIAQuery,
+  DiputacioAnalisi,
 } from "./types";
 import type { CompteSocialCreateInput, PostSocialCreateInput } from "./validations";
 
@@ -387,5 +398,226 @@ export function useDeleteMunicipiDecret() {
   return useMutation({
     mutationFn: (id: string) => mutationFn<{ ok: boolean }>(`/api/municipi/decrets/${id}`, "DELETE"),
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["municipi-decrets"] }); },
+  });
+}
+
+// ─── Institucions: Diputacions ───────────────────────────────────────────────
+
+export function useDiputacio(slug: string) {
+  return useQuery({
+    queryKey: ["diputacio", slug],
+    queryFn: () => fetcher<DiputacioDetail>(`/api/institucions/diputacions/${slug}`),
+    enabled: !!slug,
+  });
+}
+
+export function useDiputacioPressupostos(slug: string, any?: number) {
+  return useQuery({
+    queryKey: ["diputacio-pressupostos", slug, any],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (any) params.set("any", String(any));
+      return fetcher<DiputacioPressupostsResponse>(`/api/institucions/diputacions/${slug}/pressupostos?${params}`);
+    },
+    enabled: !!slug,
+  });
+}
+
+export function useDiputacioLicitacions(slug: string, q?: string) {
+  return useInfiniteQuery({
+    queryKey: ["diputacio-licitacions", slug, q],
+    queryFn: async ({ pageParam }) => {
+      const params = new URLSearchParams();
+      if (pageParam) params.set("cursor", pageParam);
+      if (q) params.set("q", q);
+      params.set("limit", "25");
+      return fetcher<PaginatedLicitacionsResponse>(`/api/institucions/diputacions/${slug}/licitacions?${params}`);
+    },
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    enabled: !!slug,
+  });
+}
+
+export function useDiputacioRetribucions(slug: string, any?: number) {
+  return useQuery({
+    queryKey: ["diputacio-retribucions", slug, any],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (any) params.set("any", String(any));
+      return fetcher<DiputacioRetribucionsResponse>(`/api/institucions/diputacions/${slug}/retribucions?${params}`);
+    },
+    enabled: !!slug,
+  });
+}
+
+export function useDiputacioAgregats(slug: string) {
+  return useQuery({
+    queryKey: ["diputacio-agregats", slug],
+    queryFn: () => fetcher<DiputacioAgregatsResponse>(`/api/institucions/diputacions/${slug}/agregats`),
+    enabled: !!slug,
+  });
+}
+
+export function useDiputacioActes(slug: string) {
+  return useInfiniteQuery({
+    queryKey: ["diputacio-actes", slug],
+    queryFn: async ({ pageParam }) => {
+      const params = new URLSearchParams();
+      if (pageParam) params.set("cursor", pageParam);
+      params.set("limit", "25");
+      return fetcher<PaginatedActesResponse>(`/api/institucions/diputacions/${slug}/actes?${params}`);
+    },
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    enabled: !!slug,
+  });
+}
+
+export function useDiputacioActa(slug: string, id: string) {
+  return useQuery({
+    queryKey: ["diputacio-acta", slug, id],
+    queryFn: () => fetcher<DiputacioActaDetail>(`/api/institucions/diputacions/${slug}/actes/${id}`),
+    enabled: !!slug && !!id,
+  });
+}
+
+export function useDiputacioComposicio(slug: string) {
+  return useQuery({
+    queryKey: ["diputacio-composicio", slug],
+    queryFn: () => fetcher<{ items: DiputacioCarrec[] }>(`/api/institucions/diputacions/${slug}/composicio`),
+    enabled: !!slug,
+  });
+}
+
+export function useDiputacioCarrec(slug: string, id: string) {
+  return useQuery({
+    queryKey: ["diputacio-carrec", slug, id],
+    queryFn: () => fetcher<DiputacioCarrec>(`/api/institucions/diputacions/${slug}/composicio/${id}`),
+    enabled: !!slug && !!id,
+  });
+}
+
+export function useCreateDiputacioCarrec(slug: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: Record<string, unknown>) =>
+      mutationFn<DiputacioCarrec>(`/api/institucions/diputacions/${slug}/composicio`, "POST", data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["diputacio-composicio", slug] });
+      queryClient.invalidateQueries({ queryKey: ["diputacio-agregats", slug] });
+    },
+  });
+}
+
+export function useUpdateDiputacioCarrec(slug: string, id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: Record<string, unknown>) =>
+      mutationFn<DiputacioCarrec>(`/api/institucions/diputacions/${slug}/composicio/${id}`, "PUT", data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["diputacio-composicio", slug] }),
+  });
+}
+
+export function useDeleteDiputacioCarrec(slug: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      mutationFn<{ ok: boolean }>(`/api/institucions/diputacions/${slug}/composicio/${id}`, "DELETE"),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["diputacio-composicio", slug] });
+      queryClient.invalidateQueries({ queryKey: ["diputacio-agregats", slug] });
+    },
+  });
+}
+
+export function useDiputacioAgenda(slug: string) {
+  return useQuery({
+    queryKey: ["diputacio-agenda", slug],
+    queryFn: () => fetcher<{ items: DiputacioAgendaEntry[]; editableManualment: boolean }>(
+      `/api/institucions/diputacions/${slug}/agenda`
+    ),
+    enabled: !!slug,
+  });
+}
+
+export function useDiputacioAgendaEntry(slug: string, id: string) {
+  return useQuery({
+    queryKey: ["diputacio-agenda-entry", slug, id],
+    queryFn: async () => {
+      const { items } = await fetcher<{ items: DiputacioAgendaEntry[] }>(`/api/institucions/diputacions/${slug}/agenda`);
+      return items.find((i) => i.id === id) ?? null;
+    },
+    enabled: !!slug && !!id,
+  });
+}
+
+export function useCreateDiputacioAgenda(slug: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: Record<string, unknown>) =>
+      mutationFn<DiputacioAgendaEntry>(`/api/institucions/diputacions/${slug}/agenda`, "POST", data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["diputacio-agenda", slug] }),
+  });
+}
+
+export function useUpdateDiputacioAgenda(slug: string, id: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: Record<string, unknown>) =>
+      mutationFn<DiputacioAgendaEntry>(`/api/institucions/diputacions/${slug}/agenda/${id}`, "PUT", data),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["diputacio-agenda", slug] }),
+  });
+}
+
+export function useDeleteDiputacioAgenda(slug: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      mutationFn<{ ok: boolean }>(`/api/institucions/diputacions/${slug}/agenda/${id}`, "DELETE"),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["diputacio-agenda", slug] }),
+  });
+}
+
+export function useDiputacioIAHistorial(slug: string) {
+  return useQuery({
+    queryKey: ["diputacio-ia-historial", slug],
+    queryFn: () => fetcher<{ items: DiputacioIAQuery[] }>(`/api/institucions/diputacions/${slug}/ia`),
+    enabled: !!slug,
+  });
+}
+
+export function usePreguntaDiputacioIA(slug: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (pregunta: string) =>
+      mutationFn<{ resposta: string }>(`/api/institucions/diputacions/${slug}/ia`, "POST", { pregunta }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["diputacio-ia-historial", slug] }),
+  });
+}
+
+export function useDiputacioAnalisis(slug: string) {
+  return useQuery({
+    queryKey: ["diputacio-analisis", slug],
+    queryFn: () => fetcher<{ items: DiputacioAnalisi[] }>(`/api/institucions/diputacions/${slug}/analisi`),
+    enabled: !!slug,
+  });
+}
+
+export function useGenerarDiputacioAnalisi(slug: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (anyExercici: number) =>
+      mutationFn<DiputacioAnalisi>(`/api/institucions/diputacions/${slug}/analisi`, "POST", { anyExercici }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["diputacio-analisis", slug] }),
+  });
+}
+
+export function useSyncDiputacio() {
+  return useMutation({
+    mutationFn: (slug: string) =>
+      mutationFn<{ ok: boolean; results: Record<string, unknown> }>(
+        "/api/institucions/diputacions/sync", "POST", { slug }
+      ),
   });
 }

@@ -146,3 +146,107 @@ export interface PaginatedPostsResponse {
 }
 
 export type { CompteSocial, PostSocial, PlataformaSocial, SentimentPost, AnalisiEstat };
+
+// ─── Institucions: Diputacions ───────────────────────────────────────────────
+// Nota: els camps Decimal de Prisma (import, importAnualBrut...) es
+// serialitzen com a string via JSON — es tipen com a `string | null` aquí,
+// no com a `Decimal`.
+
+import type { Diputacio, DiputacioSyncLog } from "@prisma/client";
+
+export type DiputacioDetail = Diputacio & { syncLogs: DiputacioSyncLog[] };
+
+export interface DiputacioPressupostItem {
+  id: string;
+  anyExercici: number;
+  classificacioTipus: string;
+  classificacioCodi: string | null;
+  concepte: string | null;
+  import: string;
+  fontUrl: string | null;
+}
+
+export interface DiputacioPressupostsResponse {
+  items: DiputacioPressupostItem[];
+  anys: number[];
+  anySeleccionat: number | null;
+}
+
+export interface DiputacioLicitacioItem {
+  id: string;
+  expedient: string | null;
+  objecte: string;
+  adjudicatari: string | null;
+  importAdjudicacio: string | null;
+  dataPublicacio: string | null;
+  dataAdjudicacio: string | null;
+  estat: string | null;
+  url: string | null;
+}
+
+export interface PaginatedLicitacionsResponse {
+  items: DiputacioLicitacioItem[];
+  nextCursor: string | null;
+}
+
+export interface DiputacioRetribucioItem {
+  id: string;
+  any: number;
+  nom: string;
+  grupPolitic: string | null;
+  carrec: string | null;
+  regimDedicacio: string | null;
+  importAnualBrut: string | null;
+  dietaPerSessio: string | null;
+  fontUrl: string | null;
+}
+
+export interface DiputacioRetribucionsResponse {
+  items: DiputacioRetribucioItem[];
+  anys: number[];
+  anySeleccionat: number | null;
+}
+
+import type { DiputacioCarrec, DiputacioAgendaEntry, DiputacioIAQuery, DiputacioAnalisi } from "@prisma/client";
+
+export type { DiputacioCarrec, DiputacioAgendaEntry, DiputacioIAQuery, DiputacioAnalisi };
+
+export interface DiputacioActaListItem {
+  id: string;
+  organ: string;
+  titol: string | null;
+  data: string;
+  pdfUrl: string | null;
+  resum: string | null;
+}
+
+export interface PaginatedActesResponse {
+  items: DiputacioActaListItem[];
+  nextCursor: string | null;
+}
+
+export interface DiputacioActaDetail {
+  id: string;
+  diputacioId: string;
+  organ: string;
+  titol: string | null;
+  data: string;
+  pdfUrl: string | null;
+  textExtret: string | null;
+  resum: string | null;
+}
+
+export interface DiputacioAgregatsResponse {
+  pressupostPerAny: { anyExercici: number; total: number }[];
+  pressupostPerConcepte: { concepte: string; import: number }[];
+  licitacions: {
+    totalContractes: number;
+    importTotal: number;
+    topProveidors: { nom: string; import: number; nContractes: number }[];
+    concentracioTop3Pct: number;
+  };
+  retribucions: { any: number | null; mitjana: number; mediana: number; nCarrecs: number };
+  nCarrecsComposicio: number;
+}
+
+export type { Diputacio, DiputacioSyncLog };

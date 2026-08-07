@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Home, LogOut, ShieldCheck, ScrollText, Share2, HardDrive, FileText, Users, Landmark, Library, Search } from "lucide-react";
+import { Home, LogOut, ShieldCheck, ScrollText, Share2, HardDrive, FileText, Users, Landmark, Library, Search, Building2 } from "lucide-react";
 
 const LOGS_OWNER_EMAIL = "xlbert@proton.me";
 
@@ -12,6 +12,7 @@ const navItems = [
   { href: "/cerca-universal", icon: Search,   label: "Cerca universal",   module: null              },
   { href: "/intervencions",  icon: FileText,  label: "Intervencions",     module: "intervencions"   },
   { href: "/municipi",       icon: Landmark,  label: "Municipi",          module: "municipi"        },
+  { href: "/institucions",   icon: Building2, label: "Institucions",      module: "institucions"    },
   { href: "/coneixement",    icon: Library,   label: "Base Coneixement",  module: "coneixement"     },
   { href: "/arxius",         icon: HardDrive, label: "Arxius",            module: "drive"           },
   { href: "/xarxes-socials", icon: Share2,    label: "Xarxes Socials",    module: "xarxes-socials"  },
