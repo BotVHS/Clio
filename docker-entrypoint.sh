@@ -12,6 +12,17 @@ do
   node node_modules/prisma/build/index.js migrate resolve --rolled-back "$FAILED" 2>/dev/null || true
 done
 
+# migrate.sql (contenidor "migrate", executat abans que aquest) ja crea aquestes
+# taules amb CREATE TABLE IF NOT EXISTS. Si prisma migrate deploy encara no en
+# tenia constància (o la té marcada com a fallida), es marca com a aplicada
+# perquè no torni a intentar el CREATE TABLE i peti amb "already exists"
+# (P3018 -> migració fallida -> P3009 en tots els arrencaments següents).
+for APPLIED in \
+  "20260807160000_add_institucions_diputacions"
+do
+  node node_modules/prisma/build/index.js migrate resolve --applied "$APPLIED" 2>/dev/null || true
+done
+
 node node_modules/prisma/build/index.js migrate deploy
 
 echo "[clio] Seeding comarques i municipis..."

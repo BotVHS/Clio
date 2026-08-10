@@ -1,5 +1,5 @@
 -- CreateTable
-CREATE TABLE "Diputacio" (
+CREATE TABLE IF NOT EXISTS "Diputacio" (
     "id" TEXT NOT NULL,
     "slug" TEXT NOT NULL,
     "nom" TEXT NOT NULL,
@@ -36,7 +36,7 @@ CREATE TABLE "DiputacioCarrec" (
 );
 
 -- CreateTable
-CREATE TABLE "DiputacioRetribucio" (
+CREATE TABLE IF NOT EXISTS "DiputacioRetribucio" (
     "id" TEXT NOT NULL,
     "diputacioId" TEXT NOT NULL,
     "any" INTEGER NOT NULL,
@@ -53,7 +53,7 @@ CREATE TABLE "DiputacioRetribucio" (
 );
 
 -- CreateTable
-CREATE TABLE "DiputacioPressupost" (
+CREATE TABLE IF NOT EXISTS "DiputacioPressupost" (
     "id" TEXT NOT NULL,
     "diputacioId" TEXT NOT NULL,
     "anyExercici" INTEGER NOT NULL,
@@ -85,7 +85,7 @@ CREATE TABLE "DiputacioLicitacio" (
 );
 
 -- CreateTable
-CREATE TABLE "DiputacioActa" (
+CREATE TABLE IF NOT EXISTS "DiputacioActa" (
     "id" TEXT NOT NULL,
     "diputacioId" TEXT NOT NULL,
     "organ" TEXT NOT NULL,
@@ -103,7 +103,7 @@ CREATE TABLE "DiputacioActa" (
 );
 
 -- CreateTable
-CREATE TABLE "DiputacioAgendaEntry" (
+CREATE TABLE IF NOT EXISTS "DiputacioAgendaEntry" (
     "id" TEXT NOT NULL,
     "diputacioId" TEXT NOT NULL,
     "persona" TEXT NOT NULL,
@@ -120,7 +120,7 @@ CREATE TABLE "DiputacioAgendaEntry" (
 );
 
 -- CreateTable
-CREATE TABLE "DiputacioSyncLog" (
+CREATE TABLE IF NOT EXISTS "DiputacioSyncLog" (
     "id" TEXT NOT NULL,
     "diputacioId" TEXT,
     "dataset" TEXT NOT NULL,
@@ -135,7 +135,7 @@ CREATE TABLE "DiputacioSyncLog" (
 );
 
 -- CreateTable
-CREATE TABLE "DiputacioAnalisi" (
+CREATE TABLE IF NOT EXISTS "DiputacioAnalisi" (
     "id" TEXT NOT NULL,
     "diputacioId" TEXT NOT NULL,
     "anyExercici" INTEGER NOT NULL,
@@ -147,7 +147,7 @@ CREATE TABLE "DiputacioAnalisi" (
 );
 
 -- CreateTable
-CREATE TABLE "DiputacioIAQuery" (
+CREATE TABLE IF NOT EXISTS "DiputacioIAQuery" (
     "id" TEXT NOT NULL,
     "diputacioId" TEXT,
     "userId" TEXT NOT NULL,
@@ -162,37 +162,37 @@ CREATE TABLE "DiputacioIAQuery" (
 CREATE UNIQUE INDEX "Diputacio_slug_key" ON "Diputacio"("slug");
 
 -- CreateIndex
-CREATE INDEX "DiputacioCarrec_diputacioId_idx" ON "DiputacioCarrec"("diputacioId");
+CREATE INDEX IF NOT EXISTS "DiputacioCarrec_diputacioId_idx" ON "DiputacioCarrec"("diputacioId");
 
 -- CreateIndex
-CREATE INDEX "DiputacioRetribucio_diputacioId_any_idx" ON "DiputacioRetribucio"("diputacioId", "any");
+CREATE INDEX IF NOT EXISTS "DiputacioRetribucio_diputacioId_any_idx" ON "DiputacioRetribucio"("diputacioId", "any");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "DiputacioRetribucio_diputacioId_any_nom_key" ON "DiputacioRetribucio"("diputacioId", "any", "nom");
+CREATE UNIQUE INDEX IF NOT EXISTS "DiputacioRetribucio_diputacioId_any_nom_key" ON "DiputacioRetribucio"("diputacioId", "any", "nom");
 
 -- CreateIndex
-CREATE INDEX "DiputacioPressupost_diputacioId_anyExercici_idx" ON "DiputacioPressupost"("diputacioId", "anyExercici");
+CREATE INDEX IF NOT EXISTS "DiputacioPressupost_diputacioId_anyExercici_idx" ON "DiputacioPressupost"("diputacioId", "anyExercici");
 
 -- CreateIndex
-CREATE INDEX "DiputacioLicitacio_diputacioId_dataPublicacio_idx" ON "DiputacioLicitacio"("diputacioId", "dataPublicacio");
+CREATE INDEX IF NOT EXISTS "DiputacioLicitacio_diputacioId_dataPublicacio_idx" ON "DiputacioLicitacio"("diputacioId", "dataPublicacio");
 
 -- CreateIndex
-CREATE INDEX "DiputacioActa_diputacioId_data_idx" ON "DiputacioActa"("diputacioId", "data");
+CREATE INDEX IF NOT EXISTS "DiputacioActa_diputacioId_data_idx" ON "DiputacioActa"("diputacioId", "data");
 
 -- CreateIndex
-CREATE INDEX "DiputacioAgendaEntry_diputacioId_data_idx" ON "DiputacioAgendaEntry"("diputacioId", "data");
+CREATE INDEX IF NOT EXISTS "DiputacioAgendaEntry_diputacioId_data_idx" ON "DiputacioAgendaEntry"("diputacioId", "data");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "DiputacioAgendaEntry_diputacioId_externalId_key" ON "DiputacioAgendaEntry"("diputacioId", "externalId");
+CREATE UNIQUE INDEX IF NOT EXISTS "DiputacioAgendaEntry_diputacioId_externalId_key" ON "DiputacioAgendaEntry"("diputacioId", "externalId");
 
 -- CreateIndex
-CREATE INDEX "DiputacioSyncLog_diputacioId_dataset_idx" ON "DiputacioSyncLog"("diputacioId", "dataset");
+CREATE INDEX IF NOT EXISTS "DiputacioSyncLog_diputacioId_dataset_idx" ON "DiputacioSyncLog"("diputacioId", "dataset");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "DiputacioAnalisi_diputacioId_anyExercici_key" ON "DiputacioAnalisi"("diputacioId", "anyExercici");
+CREATE UNIQUE INDEX IF NOT EXISTS "DiputacioAnalisi_diputacioId_anyExercici_key" ON "DiputacioAnalisi"("diputacioId", "anyExercici");
 
 -- CreateIndex
-CREATE INDEX "DiputacioIAQuery_diputacioId_idx" ON "DiputacioIAQuery"("diputacioId");
+CREATE INDEX IF NOT EXISTS "DiputacioIAQuery_diputacioId_idx" ON "DiputacioIAQuery"("diputacioId");
 
 -- AddForeignKey
 ALTER TABLE "DiputacioCarrec" ADD CONSTRAINT "DiputacioCarrec_diputacioId_fkey" FOREIGN KEY ("diputacioId") REFERENCES "Diputacio"("id") ON DELETE CASCADE ON UPDATE CASCADE;
