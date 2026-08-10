@@ -89,6 +89,7 @@ export type AuditAction =
   | "CERCA_IA_SEARCH"
   | "CERCA_IA_HISTORIAL"
   | "CERCA_UNIVERSAL_SEARCH"
+  | "CERCA_UNIVERSAL_IA_SEARCH"
   // ── Importació i processament ──────────────────────────────────────────────
   | "IMPORT_INTERVENCIONS"
   | "EMBEDDINGS_GENERATE"

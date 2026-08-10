@@ -10,7 +10,7 @@ const LOGS_OWNER_EMAIL = "xlbert@proton.me";
 const navItems = [
   { href: "/",               icon: Home,      label: "Inici",             module: null              },
   { href: "/cerca-universal", icon: Search,   label: "Cerca universal",   module: null              },
-  { href: "/intervencions",  icon: FileText,  label: "Intervencions",     module: "intervencions"   },
+  { href: "/intervencions",  icon: FileText,  label: "Activitat Parlamentària", module: "intervencions"   },
   { href: "/municipi",       icon: Landmark,  label: "Municipi",          module: "municipi"        },
   { href: "/institucions",   icon: Building2, label: "Institucions",      module: "institucions"    },
   { href: "/coneixement",    icon: Library,   label: "Base Coneixement",  module: "coneixement"     },

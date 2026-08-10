@@ -2,11 +2,12 @@
 
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { Search, Mic, FileText, Landmark, BookOpen, FolderOpen } from "lucide-react";
+import { Search, Mic, FileText, Landmark, BookOpen, FolderOpen, Sparkles } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { UniversalHit, UniversalHitType } from "@/lib/cerca-universal";
+import { CercaUniversalIA } from "@/components/cerca-universal/CercaUniversalIA";
 
 const TYPE_META: Record<UniversalHitType, { label: string; icon: typeof Search }> = {
   intervencio: { label: "Intervencions", icon: Mic },
@@ -20,7 +21,10 @@ function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("ca-ES", { day: "numeric", month: "short", year: "numeric" });
 }
 
+type SearchMode = "rapida" | "ia";
+
 export default function CercaUniversalPage() {
+  const [searchMode, setSearchMode] = useState<SearchMode>("rapida");
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<UniversalHit[]>([]);
   const [loading, setLoading] = useState(false);
@@ -69,6 +73,31 @@ export default function CercaUniversalPage() {
         </p>
       </div>
 
+      <div className="flex items-center border border-border rounded-card overflow-hidden bg-surface shadow-card w-fit">
+        <button
+          type="button"
+          onClick={() => setSearchMode("rapida")}
+          className={`flex items-center gap-6 px-14 py-7 text-[12px] font-medium transition-all ${
+            searchMode === "rapida" ? "bg-brand text-white" : "text-text-secondary hover:text-text-primary hover:bg-background"
+          }`}
+        >
+          <Search size={12} />Cerca ràpida
+        </button>
+        <button
+          type="button"
+          onClick={() => setSearchMode("ia")}
+          className={`flex items-center gap-6 px-14 py-7 text-[12px] font-medium border-l border-border transition-all ${
+            searchMode === "ia" ? "bg-brand text-white" : "text-text-secondary hover:text-text-primary hover:bg-background"
+          }`}
+        >
+          <Sparkles size={12} />Cerca IA
+        </button>
+      </div>
+
+      {searchMode === "ia" ? (
+        <CercaUniversalIA />
+      ) : (
+        <>
       <Input
         value={query}
         onChange={(e) => setQuery(e.target.value)}
@@ -132,6 +161,8 @@ export default function CercaUniversalPage() {
           );
         })}
       </div>
+        </>
+      )}
     </div>
   );
 }
