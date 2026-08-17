@@ -25,6 +25,7 @@ import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { audit } from "./audit-logger";
 import { decryptField } from "./database-encryption";
+import { analyzePostAsync } from "./xarxes-socials-analisi";
 
 const SESSIO_ID = "default";
 /** Límit pràctic del timeline d'usuari a X, independent del mètode d'accés. */
@@ -272,7 +273,7 @@ export async function importTwitterPostsAsync(compteId: string): Promise<void> {
       }
       seguitsJaExistents = 0;
 
-      await prisma.postSocial.create({
+      const created = await prisma.postSocial.create({
         data: {
           compteId,
           registratPer: "scraper",
@@ -288,6 +289,13 @@ export async function importTwitterPostsAsync(compteId: string): Promise<void> {
       });
       existents.add(post.externalId);
       importats++;
+
+      // Dispara l'anàlisi IA en segon pla, igual que en la creació manual
+      // (app/api/xarxes-socials/posts/route.ts) — si no, els posts importats
+      // es queden a "Anàlisi pendent" per sempre.
+      analyzePostAsync(created.id).catch((err) =>
+        logger.error({ err, postId: created.id }, "[twitter-scraper] Error iniciant anàlisi del post importat")
+      );
 
       processats++;
       if (processats % TWEETS_PER_LOT === 0) {

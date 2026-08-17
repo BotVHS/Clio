@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Download, Trash2, Pencil, X, Check, FileText, Image as ImageIcon, AlertTriangle } from "lucide-react";
+import { ArrowLeft, Download, Trash2, Pencil, X, Check, FileText, Image as ImageIcon, AlertTriangle, Sparkles } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
@@ -47,6 +47,7 @@ export default function ConeixementDetailPage() {
   const [editNom, setEditNom] = useState("");
   const [editTipus, setEditTipus] = useState<TipusDoc>("ALTRE");
   const [saving, setSaving] = useState(false);
+  const [regenerantTitol, setRegenerantTitol] = useState(false);
 
   const canEdit = myPerms?.effective?.["coneixement"] === "EDIT";
   const canDelete = myPerms?.effective?.["coneixement.eliminar"] === "EDIT";
@@ -93,6 +94,21 @@ export default function ConeixementDetailPage() {
       toastError(err instanceof Error ? err.message : "Error desant els canvis");
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleRegenerarTitol() {
+    setRegenerantTitol(true);
+    try {
+      const res = await fetch(`/api/coneixement/${id}/regenerar-titol`, { method: "POST" });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || "Error regenerant el títol");
+      await load();
+      toastSuccess("Títol regenerat");
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : "Error regenerant el títol");
+    } finally {
+      setRegenerantTitol(false);
     }
   }
 
@@ -175,6 +191,16 @@ export default function ConeixementDetailPage() {
             <a href={`/api/coneixement/${doc.id}/download`} className="p-8 text-text-tertiary hover:text-text-primary transition-colors" title="Descarregar original">
               <Download size={16} />
             </a>
+            {canEdit && doc.contingut && (
+              <button
+                onClick={handleRegenerarTitol}
+                disabled={regenerantTitol}
+                className="p-8 text-text-tertiary hover:text-brand transition-colors disabled:opacity-50"
+                title="Reprocessar títol amb IA"
+              >
+                <Sparkles size={16} className={regenerantTitol ? "animate-pulse" : ""} />
+              </button>
+            )}
             {canEdit && (
               <button onClick={() => setEditing(true)} className="p-8 text-text-tertiary hover:text-text-primary transition-colors" title="Editar">
                 <Pencil size={16} />

@@ -74,6 +74,36 @@ ${contingut.slice(0, 4000)}`;
   }
 }
 
+/**
+ * Proposa un títol millor per a un document a partir del seu contingut,
+ * via el model de text local d'Ollama. Retorna null si Ollama no respon o
+ * la resposta no és vàlida (es manté el títol existent).
+ */
+export async function regenerarTitol(nomActual: string, contingut: string): Promise<string | null> {
+  try {
+    const prompt = `Ets un editor que millora títols de documents interns d'un partit polític en català.
+
+Proposa un títol MILLOR, clar i descriptiu per al document següent, a partir del seu contingut. El títol ha de ser concís (màxim 12 paraules), sense cometes ni punt final, i ha de reflectir fidelment de què tracta el document.
+
+Títol actual: ${nomActual}
+TEXT (inici del document):
+${contingut.slice(0, 4000)}
+
+Respon ÚNICAMENT amb JSON vàlid, sense cap explicació:
+{"titol":"El títol proposat"}`;
+
+    const raw = await ollamaGenerate(OLLAMA_TEXT_MODEL, prompt);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { titol?: string };
+    const titol = typeof parsed.titol === "string" ? parsed.titol.trim() : "";
+    if (!titol || titol.length > 200) return null;
+    return titol;
+  } catch (err) {
+    logger.warn({ err }, "[coneixement] Regeneració de títol fallida");
+    return null;
+  }
+}
+
 function setPas(id: string, pas: ConeixementProcessPas) {
   return prisma.documentConeixement.update({ where: { id }, data: { processatPas: pas } }).catch(() => null);
 }
