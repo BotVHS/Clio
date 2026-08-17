@@ -835,6 +835,35 @@ model TwitterScraperSessio {
   updatedAt DateTime  @updatedAt
 }
 
+/// Plataforma d'integració administrada des del panell d'admin (credencials
+/// de servei), diferent de PlataformaSocial (que és el compte que es MONITORA).
+enum XarxaSocialIntegracio {
+  TWITTER
+  TELEGRAM
+}
+
+/// Credencials xifrades a repòs (AES-256-GCM via ENCRYPTION_KEY, vegeu
+/// lib/database-encryption.ts) per a les integracions de xarxes socials
+/// configurables des de l'admin. Una fila per plataforma.
+model XarxaSocialCredencial {
+  plataforma     XarxaSocialIntegracio @id
+  /// Xifrat. X/Twitter: usuari del compte scraper.
+  usernameEnc    String?
+  /// Xifrat. X/Twitter: contrasenya del compte scraper.
+  passwordEnc    String?
+  /// Xifrat. X/Twitter: email de verificació (opcional).
+  emailEnc       String?
+  /// Xifrat. Telegram: token del bot (BotFather).
+  tokenEnc       String?
+  actiu          Boolean   @default(false)
+  verificatOk    Boolean?
+  verificatError String?
+  verificatAt    DateTime?
+  /// ID de l'usuari que ha desat les credencials per última vegada
+  actualitzatPer String?
+  updatedAt      DateTime  @updatedAt
+}
+
 // ─── Drive / Arxius ───────────────────────────────────────────────────────────
 
 enum DriveNodeType {

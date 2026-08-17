@@ -5,7 +5,7 @@ import { useSession } from "next-auth/react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { useMyPermissions } from "@/lib/hooks";
-import { ShieldCheck, Users, UsersRound, Bell, Newspaper, MapPin, Layers, Plug, MessageCircle, ExternalLink } from "lucide-react";
+import { ShieldCheck, Users, UsersRound, Bell, Newspaper, MapPin, Layers, Plug, Share2, ExternalLink } from "lucide-react";
 
 interface Tab {
   id: string;
@@ -34,8 +34,6 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     return min === "VIEW" ? level !== "NONE" : level === "EDIT";
   };
 
-  const isWhatsAppAdmin = session?.user?.email === "xlbert@proton.me";
-
   const tabGroups: { label: string; tabs: Tab[] }[] = [
     {
       label: "Usuaris i accés",
@@ -57,7 +55,9 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       tabs: [
         ...(can("admin.sistema") ? [{ id: "sistema", label: "Sistema", href: "/admin/sistema", icon: Layers }] : []),
         ...(can("admin.mcp") ? [{ id: "mcp", label: "MCP", href: "/admin/mcp", icon: Plug }] : []),
-        ...(isWhatsAppAdmin ? [{ id: "whatsapp", label: "WhatsApp", href: "/admin/whatsapp", icon: MessageCircle }] : []),
+        ...(can("admin.xarxes-socials")
+          ? [{ id: "xarxes-socials", label: "Xarxes Socials", href: "/admin/xarxes-socials", icon: Share2 }]
+          : []),
       ],
     },
   ].filter((g) => g.tabs.length > 0);

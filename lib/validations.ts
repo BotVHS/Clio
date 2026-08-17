@@ -83,9 +83,21 @@ export const postSocialFlagUpdateSchema = z.object({
   flagEditorial: z.enum(["BO", "CONTROVERSIAL", "CRITIC"]).nullable().optional(),
 });
 
+export const twitterCredencialSchema = z.object({
+  username: z.string().min(1, "L'usuari és obligatori").max(100),
+  password: z.string().min(1, "La contrasenya és obligatòria").max(200),
+  email: z.string().email("Email invàlid").optional().or(z.literal("")),
+});
+
+export const telegramCredencialSchema = z.object({
+  token: z.string().min(20, "Token de bot invàlid").max(200),
+});
+
 export type CompteSocialCreateInput = z.infer<typeof compteSocialCreateSchema>;
 export type PostSocialCreateInput = z.infer<typeof postSocialCreateSchema>;
 export type PostSocialFlagUpdateInput = z.infer<typeof postSocialFlagUpdateSchema>;
+export type TwitterCredencialInput = z.infer<typeof twitterCredencialSchema>;
+export type TelegramCredencialInput = z.infer<typeof telegramCredencialSchema>;
 
 // ─── Institucions: Diputacions ───────────────────────────────────────────────
 

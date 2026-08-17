@@ -481,6 +481,15 @@ export const PERMISSION_CATALOG: PermissionGroup[] = [
         kind: "feature",
         defaultLevel: "NONE",
       },
+      {
+        key: "admin.xarxes-socials",
+        label: "Integracions de Xarxes Socials",
+        description:
+          "Gestionar les credencials i connexions de X/Twitter, WhatsApp i Telegram (VIEW) i editar-les (EDIT)",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "feature",
+        defaultLevel: "NONE",
+      },
     ],
   },
 ];

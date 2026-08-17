@@ -18,10 +18,24 @@
  *  - TWITTER_SCRAPER_EMAIL     (opcional, sovint necessari per la verificació de login)
  */
 
-import { Scraper, type Tweet } from "@mbcse/agent-twitter-client";
+import type { Scraper, Tweet } from "@mbcse/agent-twitter-client";
 import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { audit } from "./audit-logger";
+import { decryptField } from "./database-encryption";
+
+/**
+ * Importació dinàmica: `@mbcse/agent-twitter-client` arrossega `@roamhq/wrtc`
+ * (WebRTC natiu, per a Twitter Spaces, que no fem servir). Si el binari natiu
+ * no està disponible per a la plataforma actual, aquell paquet llença un error
+ * en el moment d'importar-se — amb un `import` estàtic això tombaria tota la
+ * ruta API en carregar-la. Amb `import()` dinàmic, l'error només es produeix
+ * quan realment s'invoca la importació i queda capturat pel try/catch.
+ */
+async function loadScraperClass(): Promise<typeof Scraper> {
+  const mod = await import("@mbcse/agent-twitter-client");
+  return mod.Scraper;
+}
 
 const SESSIO_ID = "default";
 /** Límit pràctic del timeline d'usuari a X, independent del mètode d'accés. */
@@ -45,23 +59,41 @@ async function carregarCookiesDesades(): Promise<string[] | null> {
   return cookies as string[];
 }
 
-async function desarCookies(scraper: Scraper): Promise<void> {
+async function desarCookies(scraper: Scraper, username: string): Promise<void> {
   const cookies = await scraper.getCookies();
   const cookieStrings = cookies.map((c) => c.toString());
   await prisma.twitterScraperSessio.upsert({
     where: { id: SESSIO_ID },
-    create: {
-      id: SESSIO_ID,
-      cookies: cookieStrings,
-      username: process.env.TWITTER_SCRAPER_USERNAME,
-      lastLogin: new Date(),
-    },
-    update: {
-      cookies: cookieStrings,
-      username: process.env.TWITTER_SCRAPER_USERNAME,
-      lastLogin: new Date(),
-    },
+    create: { id: SESSIO_ID, cookies: cookieStrings, username, lastLogin: new Date() },
+    update: { cookies: cookieStrings, username, lastLogin: new Date() },
   });
+}
+
+interface TwitterCredentials {
+  username: string;
+  password: string;
+  email?: string;
+}
+
+/**
+ * Credencials de login: prioritza les desades (xifrades) des del panell
+ * d'admin i cau a les variables d'entorn si no n'hi ha cap de configurada
+ * o activa a BD.
+ */
+async function getCredentials(): Promise<TwitterCredentials | null> {
+  const cred = await prisma.xarxaSocialCredencial.findUnique({ where: { plataforma: "TWITTER" } });
+  if (cred?.actiu && cred.usernameEnc && cred.passwordEnc) {
+    return {
+      username: decryptField(cred.usernameEnc, "twitter.username"),
+      password: decryptField(cred.passwordEnc, "twitter.password"),
+      email: cred.emailEnc ? decryptField(cred.emailEnc, "twitter.email") : undefined,
+    };
+  }
+
+  const username = process.env.TWITTER_SCRAPER_USERNAME;
+  const password = process.env.TWITTER_SCRAPER_PASSWORD;
+  if (!username || !password) return null;
+  return { username, password, email: process.env.TWITTER_SCRAPER_EMAIL || undefined };
 }
 
 /**
@@ -74,7 +106,15 @@ async function getScraper(): Promise<Scraper> {
     return scraperSingleton;
   }
 
-  const scraper = new Scraper();
+  const credentials = await getCredentials();
+  if (!credentials) {
+    throw new Error(
+      "Cap credencial de X/Twitter configurada (panell d'admin → Xarxes Socials, o variables d'entorn TWITTER_SCRAPER_*)"
+    );
+  }
+
+  const ScraperClass = await loadScraperClass();
+  const scraper = new ScraperClass();
 
   const cookiesDesades = await carregarCookiesDesades();
   if (cookiesDesades) {
@@ -89,21 +129,33 @@ async function getScraper(): Promise<Scraper> {
     }
   }
 
-  const username = process.env.TWITTER_SCRAPER_USERNAME;
-  const password = process.env.TWITTER_SCRAPER_PASSWORD;
-  const email = process.env.TWITTER_SCRAPER_EMAIL;
-
-  if (!username || !password) {
-    throw new Error(
-      "TWITTER_SCRAPER_USERNAME i TWITTER_SCRAPER_PASSWORD no configurats al servidor"
-    );
-  }
-
-  await scraper.login(username, password, email || undefined);
-  await desarCookies(scraper);
+  await scraper.login(credentials.username, credentials.password, credentials.email);
+  await desarCookies(scraper, credentials.username);
 
   scraperSingleton = scraper;
   return scraper;
+}
+
+/**
+ * Prova de login amb unes credencials concretes (acció "Verificar connexió"
+ * del panell d'admin). Si té èxit, deixa la sessió llesta per reutilitzar-se
+ * a la propera importació (evita un segon login).
+ */
+export async function verifyTwitterLogin(
+  username: string,
+  password: string,
+  email?: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const ScraperClass = await loadScraperClass();
+    const scraper = new ScraperClass();
+    await scraper.login(username, password, email || undefined);
+    await desarCookies(scraper, username);
+    scraperSingleton = scraper;
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 interface PostImportat {

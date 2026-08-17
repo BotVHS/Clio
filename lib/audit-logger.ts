@@ -147,6 +147,8 @@ export type AuditAction =
   | "XARXES_SOCIALS_POST_ANALISI"
   | "XARXES_SOCIALS_POST_UPDATE"
   | "XARXES_SOCIALS_IMPORT_TWITTER"
+  | "XARXES_SOCIALS_CREDENCIAL_SAVE"
+  | "XARXES_SOCIALS_CREDENCIAL_VERIFY"
   // ── Drive / Arxius ─────────────────────────────────────────────────────────
   | "DRIVE_NODE_LIST"
   | "DRIVE_NODE_VIEW"
