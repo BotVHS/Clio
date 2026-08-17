@@ -8,6 +8,7 @@ import type {
   PaginatedResponse,
   SearchResponse,
   CompteSocialWithCounts,
+  PostSocialWithCompte,
   PaginatedPostsResponse,
   PropostaResolucioDetail,
   PaginatedPropostesResponse,
@@ -25,7 +26,11 @@ import type {
   DiputacioIAQuery,
   DiputacioAnalisi,
 } from "./types";
-import type { CompteSocialCreateInput, PostSocialCreateInput } from "./validations";
+import type {
+  CompteSocialCreateInput,
+  PostSocialCreateInput,
+  PostSocialFlagUpdateInput,
+} from "./validations";
 
 async function fetcher<T>(url: string): Promise<T> {
   const res = await fetch(url);
@@ -228,6 +233,22 @@ export function useCompteSocial(id: string) {
     queryKey: ["compte-social", id],
     queryFn: () => fetcher<CompteSocialWithCounts>(`/api/xarxes-socials/comptes/${id}`),
     enabled: !!id,
+    refetchInterval: (query) => {
+      const estat = query.state.data?.syncEstat;
+      return estat === "PENDENT" || estat === "PROCESSANT" ? 4000 : false;
+    },
+  });
+}
+
+export function useImportarPostsTwitter() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (compteId: string) =>
+      mutationFn<CompteSocialWithCounts>(`/api/xarxes-socials/comptes/${compteId}/importar`, "POST"),
+    onSuccess: (_, compteId) => {
+      queryClient.invalidateQueries({ queryKey: ["compte-social", compteId] });
+      queryClient.invalidateQueries({ queryKey: ["posts-socials", compteId] });
+    },
   });
 }
 
@@ -307,6 +328,15 @@ export function useRetriggertAnalisi() {
         `/api/xarxes-socials/posts/${postId}/analisi`,
         "POST"
       ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["posts-socials"] }),
+  });
+}
+
+export function useUpdatePostFlags() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ postId, data }: { postId: string; data: PostSocialFlagUpdateInput }) =>
+      mutationFn<PostSocialWithCompte>(`/api/xarxes-socials/posts/${postId}`, "PATCH", data),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["posts-socials"] }),
   });
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useState } from "react";
+import { useState } from "react";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
 import {
@@ -8,6 +8,8 @@ import {
   usePostsSocials,
   useDeletePostSocial,
   useRetriggertAnalisi,
+  useImportarPostsTwitter,
+  useUpdatePostFlags,
 } from "@/lib/hooks";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
@@ -30,8 +32,16 @@ import {
   Trash2,
   CheckCircle2,
   XCircle,
+  Download,
+  BookmarkPlus,
+  Bookmark,
 } from "lucide-react";
-import type { PlataformaSocial, PostSocialWithCompte, SentimentPost } from "@/lib/types";
+import type {
+  PlataformaSocial,
+  PostSocialWithCompte,
+  SentimentPost,
+  FlagEditorial,
+} from "@/lib/types";
 
 // ─── Configuració ─────────────────────────────────────────────────────────────
 
@@ -60,6 +70,12 @@ const SENTIMENT_CONFIG: Record<SentimentPost, { label: string; color: string }> 
   MIXT: { label: "Mixt", color: "#f59e0b" },
 };
 
+const FLAG_EDITORIAL_CONFIG: Record<FlagEditorial, { label: string; color: string }> = {
+  BO: { label: "Bon post", color: "#22c55e" },
+  CONTROVERSIAL: { label: "Post controversial", color: "#f59e0b" },
+  CRITIC: { label: "Post crític", color: "#ef4444" },
+};
+
 function formatDate(date: string | Date) {
   return new Date(date).toLocaleDateString("ca-ES", {
     day: "numeric",
@@ -77,11 +93,13 @@ function PostCard({
   isAdmin,
   onDelete,
   onRetrigger,
+  onUpdateFlags,
 }: {
   post: PostSocialWithCompte;
   isAdmin: boolean;
   onDelete: (id: string) => void;
   onRetrigger: (id: string) => void;
+  onUpdateFlags: (id: string, data: { enBaseConeixement?: boolean; flagEditorial?: FlagEditorial | null }) => void;
 }) {
   const [showAnalisi, setShowAnalisi] = useState(false);
 
@@ -105,7 +123,44 @@ function PostCard({
             </span>
           )}
         </div>
-        <div className="flex items-center gap-6">
+        <div className="flex items-center gap-4">
+          {/* Semàfor editorial */}
+          <div className="flex items-center gap-2 mr-6">
+            {(Object.keys(FLAG_EDITORIAL_CONFIG) as FlagEditorial[]).map((flag) => {
+              const config = FLAG_EDITORIAL_CONFIG[flag];
+              const actiu = post.flagEditorial === flag;
+              return (
+                <button
+                  key={flag}
+                  onClick={() =>
+                    onUpdateFlags(post.id, { flagEditorial: actiu ? null : flag })
+                  }
+                  title={config.label}
+                  className="w-[16px] h-[16px] rounded-full transition-transform hover:scale-110"
+                  style={{
+                    backgroundColor: actiu ? config.color : `${config.color}30`,
+                    boxShadow: actiu ? `0 0 0 2px ${config.color}40` : "none",
+                  }}
+                />
+              );
+            })}
+          </div>
+          {/* Base de Coneixement */}
+          <button
+            onClick={() => onUpdateFlags(post.id, { enBaseConeixement: !post.enBaseConeixement })}
+            title={
+              post.enBaseConeixement
+                ? "Treure de la Base de Coneixement"
+                : "Marcar per a la Base de Coneixement"
+            }
+            className={`w-[28px] h-[28px] flex items-center justify-center rounded-small transition-colors ${
+              post.enBaseConeixement
+                ? "text-brand bg-brand/10"
+                : "text-text-tertiary hover:text-brand hover:bg-brand/10"
+            }`}
+          >
+            {post.enBaseConeixement ? <Bookmark size={13} fill="currentColor" /> : <BookmarkPlus size={13} />}
+          </button>
           {isAdmin && (
             <button
               onClick={() => onDelete(post.id)}
@@ -310,9 +365,9 @@ function PostCard({
 export default function CompteSocialPage({
   params,
 }: {
-  params: Promise<{ id: string }>;
+  params: { id: string };
 }) {
-  const { id } = use(params);
+  const { id } = params;
   const { data: session } = useSession();
   const isAdmin = session?.user?.role === "ADMIN";
   const { toast } = useToast();
@@ -334,6 +389,8 @@ export default function CompteSocialPage({
 
   const deleteMutation = useDeletePostSocial();
   const retriggerMutation = useRetriggertAnalisi();
+  const importMutation = useImportarPostsTwitter();
+  const flagsMutation = useUpdatePostFlags();
 
   async function handleDeletePost(postId: string) {
     if (!confirm("Segur que vols eliminar aquest post?")) return;
@@ -352,6 +409,28 @@ export default function CompteSocialPage({
     } catch (err) {
       toast(err instanceof Error ? err.message : "Error reiniciant anàlisi", "error");
     }
+  }
+
+  async function handleImportar() {
+    try {
+      await importMutation.mutateAsync(id);
+      toast("Importació de posts iniciada en segon pla", "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Error iniciant la importació", "error");
+    }
+  }
+
+  function handleUpdateFlags(
+    postId: string,
+    data: { enBaseConeixement?: boolean; flagEditorial?: FlagEditorial | null }
+  ) {
+    flagsMutation.mutate(
+      { postId, data },
+      {
+        onError: (err) =>
+          toast(err instanceof Error ? err.message : "Error actualitzant el post", "error"),
+      }
+    );
   }
 
   const allPosts = postsData?.pages.flatMap((p) => p.items) ?? [];
@@ -410,13 +489,42 @@ export default function CompteSocialPage({
             {total} post{total !== 1 ? "s" : ""} registrats
           </p>
         </div>
-        <Link
-          href={`/xarxes-socials/${id}/nou-post`}
-          className="flex items-center gap-6 px-14 py-8 bg-brand text-white text-[13px] font-medium rounded-card hover:bg-brand-hover transition-colors shadow-card flex-shrink-0"
-        >
-          <Plus size={15} />
-          Nou post
-        </Link>
+        <div className="flex flex-col items-end gap-4 flex-shrink-0">
+          <div className="flex items-center gap-8">
+            {compte.plataforma === "TWITTER" && (
+              <button
+                onClick={handleImportar}
+                disabled={compte.syncEstat === "PROCESSANT" || importMutation.isPending}
+                title="Recupera l'històric de posts del compte via scraping (no API oficial)"
+                className="flex items-center gap-6 px-14 py-8 bg-surface border border-border text-[13px] font-medium text-text-secondary rounded-card hover:bg-background hover:border-text-tertiary disabled:opacity-50 disabled:cursor-not-allowed transition-colors shadow-card"
+              >
+                {compte.syncEstat === "PROCESSANT" ? (
+                  <Loader2 size={15} className="animate-spin" />
+                ) : (
+                  <Download size={15} />
+                )}
+                {compte.syncEstat === "PROCESSANT" ? "Important..." : "Recuperar posts"}
+              </button>
+            )}
+            <Link
+              href={`/xarxes-socials/${id}/nou-post`}
+              className="flex items-center gap-6 px-14 py-8 bg-brand text-white text-[13px] font-medium rounded-card hover:bg-brand-hover transition-colors shadow-card"
+            >
+              <Plus size={15} />
+              Nou post
+            </Link>
+          </div>
+          {compte.plataforma === "TWITTER" && compte.syncEstat === "ERROR" && compte.syncError && (
+            <p className="text-[11px] text-red-500 max-w-[280px] text-right">
+              Error important: {compte.syncError}
+            </p>
+          )}
+          {compte.plataforma === "TWITTER" && compte.syncEstat === "COMPLETAT" && compte.sincronitzatAt && (
+            <p className="text-[11px] text-text-tertiary">
+              Última importació: {formatDate(compte.sincronitzatAt)}
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Filtres */}
@@ -481,6 +589,7 @@ export default function CompteSocialPage({
               isAdmin={isAdmin}
               onDelete={handleDeletePost}
               onRetrigger={handleRetrigger}
+              onUpdateFlags={handleUpdateFlags}
             />
           ))}
 

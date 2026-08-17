@@ -22,6 +22,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.80.0",
     "@hapi/boom": "^10.0.1",
+    "@mbcse/agent-twitter-client": "^0.0.32",
     "@modelcontextprotocol/sdk": "^1.30.0",
     "@prisma/client": "^5.22.0",
     "@sentry/nextjs": "^10.69.0",

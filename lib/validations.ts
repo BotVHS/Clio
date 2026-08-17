@@ -78,8 +78,14 @@ export const postSocialCreateSchema = z.object({
   metadades: z.record(z.string(), z.unknown()).optional().nullable(),
 });
 
+export const postSocialFlagUpdateSchema = z.object({
+  enBaseConeixement: z.boolean().optional(),
+  flagEditorial: z.enum(["BO", "CONTROVERSIAL", "CRITIC"]).nullable().optional(),
+});
+
 export type CompteSocialCreateInput = z.infer<typeof compteSocialCreateSchema>;
 export type PostSocialCreateInput = z.infer<typeof postSocialCreateSchema>;
+export type PostSocialFlagUpdateInput = z.infer<typeof postSocialFlagUpdateSchema>;
 
 // ─── Institucions: Diputacions ───────────────────────────────────────────────
 

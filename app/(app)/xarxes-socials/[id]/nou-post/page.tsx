@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useCompteSocial, useCreatePostSocial } from "@/lib/hooks";
 import { BackButton } from "@/components/ui/BackButton";
@@ -29,9 +29,9 @@ const METADADES_PLACEHOLDER: Record<PlataformaSocial, string> = {
 export default function NouPostSocialPage({
   params,
 }: {
-  params: Promise<{ id: string }>;
+  params: { id: string };
 }) {
-  const { id } = use(params);
+  const { id } = params;
   const router = useRouter();
   const { toast } = useToast();
 

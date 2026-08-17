@@ -129,6 +129,8 @@ import type {
   PlataformaSocial,
   SentimentPost,
   AnalisiEstat,
+  OrigenPost,
+  FlagEditorial,
 } from "@prisma/client";
 
 export type CompteSocialWithCounts = CompteSocial & {
@@ -145,7 +147,15 @@ export interface PaginatedPostsResponse {
   total: number;
 }
 
-export type { CompteSocial, PostSocial, PlataformaSocial, SentimentPost, AnalisiEstat };
+export type {
+  CompteSocial,
+  PostSocial,
+  PlataformaSocial,
+  SentimentPost,
+  AnalisiEstat,
+  OrigenPost,
+  FlagEditorial,
+};
 
 // ─── Institucions: Diputacions ───────────────────────────────────────────────
 // Nota: els camps Decimal de Prisma (import, importAnualBrut...) es

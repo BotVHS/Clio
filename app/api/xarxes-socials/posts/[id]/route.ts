@@ -1,8 +1,9 @@
 import { NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { errorResponse } from "@/lib/api-utils";
+import { errorResponse, zodErrorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { postSocialFlagUpdateSchema } from "@/lib/validations";
 
 // ─── GET /api/xarxes-socials/posts/[id] ──────────────────────────────────────
 export async function GET(
@@ -29,6 +30,53 @@ export async function GET(
     action: "XARXES_SOCIALS_POST_VIEW",
     resource: "PostSocial",
     resourceId: id,
+    outcome: "SUCCESS",
+    severity: "INFO",
+    ipAddress: getClientIp(req),
+    userAgent: getUserAgent(req),
+  });
+
+  return Response.json(post);
+}
+
+// ─── PATCH /api/xarxes-socials/posts/[id] — curació manual (KB / semàfor) ────
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const session = await auth();
+  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+
+  const { id } = await params;
+
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return errorResponse("Cos invàlid", "BAD_REQUEST", 400);
+  }
+
+  const parsed = postSocialFlagUpdateSchema.safeParse(body);
+  if (!parsed.success) return zodErrorResponse(parsed.error);
+
+  const existing = await prisma.postSocial.findUnique({ where: { id } });
+  if (!existing) return errorResponse("Post no trobat", "NOT_FOUND", 404);
+
+  const post = await prisma.postSocial.update({
+    where: { id },
+    data: parsed.data,
+    include: {
+      compte: { select: { id: true, nom: true, plataforma: true, handle: true } },
+    },
+  });
+
+  await audit({
+    userId: session.user.id,
+    userEmail: session.user.email,
+    action: "XARXES_SOCIALS_POST_UPDATE",
+    resource: "PostSocial",
+    resourceId: id,
+    details: parsed.data,
     outcome: "SUCCESS",
     severity: "INFO",
     ipAddress: getClientIp(req),

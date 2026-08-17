@@ -715,6 +715,19 @@ enum AnalisiEstat {
   ERROR
 }
 
+/// Origen d'un PostSocial: entrada manual des del formulari o importat pel scraper
+enum OrigenPost {
+  MANUAL
+  IMPORTAT
+}
+
+/// Etiqueta editorial manual (semàfor verd/groc/vermell), independent de l'anàlisi IA
+enum FlagEditorial {
+  BO
+  CONTROVERSIAL
+  CRITIC
+}
+
 model CompteSocial {
   id         String           @id @default(cuid())
   /// Nom descriptiu (p. ex. "Aliança Catalana Vic")
@@ -730,19 +743,32 @@ model CompteSocial {
   createdAt  DateTime         @default(now())
   updatedAt  DateTime         @updatedAt
 
+  // ─── Importació automàtica (scraper) ──────────────────────────────────────
+  /// Estat de la darrera importació de posts en segon pla
+  syncEstat      AnalisiEstat @default(PENDENT)
+  /// Quan s'ha completat amb èxit la darrera importació
+  sincronitzatAt DateTime?
+  /// Missatge d'error de la darrera importació (si n'hi ha hagut)
+  syncError      String?
+
   posts PostSocial[]
 
   @@unique([plataforma, handle])
   @@index([plataforma])
   @@index([actiu])
+  @@index([syncEstat])
 }
 
 model PostSocial {
   id           String       @id @default(cuid())
   compteId     String
   compte       CompteSocial @relation(fields: [compteId], references: [id], onDelete: Cascade)
-  /// ID de l'usuari que ha registrat el post manualment
+  /// ID de l'usuari que ha registrat el post manualment ("scraper" si ve de la importació automàtica)
   registratPer String
+  /// Origen del registre: entrada manual o importat automàticament
+  origen       OrigenPost   @default(MANUAL)
+  /// ID del post a la plataforma d'origen (p. ex. tweet ID), per deduplicar en re-sincronitzacions
+  externalId   String?
 
   /// Data de publicació original a la plataforma
   dataPublicacio DateTime
@@ -754,6 +780,12 @@ model PostSocial {
   videoUrl       String?
   /// Metadades específiques de plataforma (likes, comentaris, shares, etc.)
   metadades      Json?
+
+  // ─── Curació manual ──────────────────────────────────────────────────────
+  /// Marcat perquè formi part de la Base de Coneixement
+  enBaseConeixement Boolean        @default(false)
+  /// Etiqueta editorial manual (Bon Post / Controversial / Crític)
+  flagEditorial     FlagEditorial?
 
   // ─── Anàlisi IA ──────────────────────────────────────────────────────────
   analisiEstat        AnalisiEstat   @default(PENDENT)
@@ -781,12 +813,26 @@ model PostSocial {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@unique([compteId, externalId])
   @@index([compteId])
   @@index([dataPublicacio(sort: Desc)])
   @@index([analisiEstat])
   @@index([esCritic])
   @@index([sentiment])
   @@index([registratPer])
+  @@index([enBaseConeixement])
+  @@index([flagEditorial])
+}
+
+/// Sessió persistent del scraper de X/Twitter (cookies de login). Evitar
+/// reautenticar-se a cada importació redueix el risc de bloqueig del compte
+/// i la probabilitat de topar amb verificacions anti-bot addicionals.
+model TwitterScraperSessio {
+  id        String    @id @default("default")
+  cookies   Json?
+  username  String?
+  lastLogin DateTime?
+  updatedAt DateTime  @updatedAt
 }
 
 // ─── Drive / Arxius ───────────────────────────────────────────────────────────
