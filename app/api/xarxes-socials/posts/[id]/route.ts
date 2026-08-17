@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse, zodErrorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { postSocialFlagUpdateSchema } from "@/lib/validations";
+import { generatePostEmbeddingAsync } from "@/lib/xarxes-socials-analisi";
+import { logger } from "@/lib/logger";
 
 // ─── GET /api/xarxes-socials/posts/[id] ──────────────────────────────────────
 export async function GET(
@@ -69,6 +71,14 @@ export async function PATCH(
       compte: { select: { id: true, nom: true, plataforma: true, handle: true } },
     },
   });
+
+  // Genera l'embedding en segon pla perquè el post aparegui a la cerca
+  // universal i a l'MCP — només cal quan es marca (no cal en desmarcar).
+  if (parsed.data.enBaseConeixement === true) {
+    generatePostEmbeddingAsync(id).catch((err) =>
+      logger.error({ err, postId: id }, "[xarxes-socials] Error iniciant l'embedding del post")
+    );
+  }
 
   await audit({
     userId: session.user.id,

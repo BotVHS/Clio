@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { Search, Mic, FileText, Landmark, BookOpen, FolderOpen, Sparkles } from "lucide-react";
+import { Search, Mic, FileText, Landmark, BookOpen, FolderOpen, Sparkles, Share2 } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -15,6 +15,7 @@ const TYPE_META: Record<UniversalHitType, { label: string; icon: typeof Search }
   municipi_decret: { label: "Municipi", icon: Landmark },
   coneixement: { label: "Base de Coneixement", icon: BookOpen },
   drive: { label: "Arxius", icon: FolderOpen },
+  post_social: { label: "Xarxes Socials", icon: Share2 },
 };
 
 function formatDate(iso: string): string {

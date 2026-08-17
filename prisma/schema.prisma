@@ -787,6 +787,11 @@ model PostSocial {
   /// Etiqueta editorial manual (Bon Post / Controversial / Crític)
   flagEditorial     FlagEditorial?
 
+  // ─── Embedding semàntic (per a la cerca universal i l'MCP quan enBaseConeixement=true) ──
+  embedding      Json?
+  embeddingModel String?
+  embeddingAt    DateTime?
+
   // ─── Anàlisi IA ──────────────────────────────────────────────────────────
   analisiEstat        AnalisiEstat   @default(PENDENT)
   /// Descripció de les imatges generada per visió IA

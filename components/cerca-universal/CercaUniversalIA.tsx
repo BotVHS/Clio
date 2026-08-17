@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Sparkles, Brain, Loader2, Mic, FileText, BookOpen, Zap } from "lucide-react";
+import { Sparkles, Brain, Loader2, Mic, FileText, BookOpen, Zap, Share2 } from "lucide-react";
 
 interface HitItem {
   id: string;
-  docType: "intervencio" | "proposta_resolucio" | "coneixement";
+  docType: "intervencio" | "proposta_resolucio" | "coneixement" | "post_social";
   politic: string | null;
   titol: string | null;
   data: number;
@@ -37,6 +37,7 @@ const DOC_META: Record<HitItem["docType"], { label: string; icon: typeof Mic; ur
   intervencio: { label: "Intervenció", icon: Mic, url: (id) => `/intervencio/${id}`, badge: "bg-brand-light text-brand border-brand/30" },
   proposta_resolucio: { label: "Proposta de Resolució", icon: FileText, url: (id) => `/propostes-resolucio/${id}`, badge: "bg-violet-50 text-violet-700 border-violet-200" },
   coneixement: { label: "Base de Coneixement", icon: BookOpen, url: (id) => `/coneixement/${id}`, badge: "bg-amber-50 text-amber-700 border-amber-200" },
+  post_social: { label: "Xarxes Socials", icon: Share2, url: () => `/xarxes-socials`, badge: "bg-sky-50 text-sky-700 border-sky-200" },
 };
 
 /** Renderitza una línia amb markdown bàsic: **bold**, *italic*, `code` */
@@ -162,6 +163,7 @@ export function CercaUniversalIA() {
   const intervCount = result?.hits.filter((h) => h.docType === "intervencio").length ?? 0;
   const prCount = result?.hits.filter((h) => h.docType === "proposta_resolucio").length ?? 0;
   const coneixementCount = result?.hits.filter((h) => h.docType === "coneixement").length ?? 0;
+  const postSocialCount = result?.hits.filter((h) => h.docType === "post_social").length ?? 0;
 
   return (
     <div className="space-y-16">
@@ -235,6 +237,7 @@ export function CercaUniversalIA() {
               {intervCount > 0 && <span className="flex items-center gap-4"><Mic size={11} />{intervCount} interv.</span>}
               {prCount > 0 && <span className="flex items-center gap-4 text-violet-600"><FileText size={11} />{prCount} prop.</span>}
               {coneixementCount > 0 && <span className="flex items-center gap-4 text-amber-600"><BookOpen size={11} />{coneixementCount} coneix.</span>}
+              {postSocialCount > 0 && <span className="flex items-center gap-4 text-sky-600"><Share2 size={11} />{postSocialCount} xxss</span>}
             </div>
           </div>
           <div className="rounded-card border border-brand/20 bg-brand-light overflow-hidden shadow-card">

@@ -14,7 +14,8 @@
 
 import { prisma } from "./prisma";
 import { logger } from "./logger";
-import type { SentimentPost } from "@prisma/client";
+import { generateEmbedding, buildEmbeddingTextPostSocial } from "./embeddings";
+import type { SentimentPost, Prisma } from "@prisma/client";
 
 const OLLAMA_HOST = process.env.OLLAMA_HOST || "http://localhost:11434";
 const OLLAMA_VISION_MODEL = process.env.OLLAMA_VISION_MODEL || "llava";
@@ -274,5 +275,48 @@ export async function analyzePostAsync(postId: string): Promise<void> {
     } catch (updateErr) {
       logger.error({ updateErr, postId }, "[xarxes-analisi] Error actualitzant estat ERROR");
     }
+  }
+}
+
+// ─── Embedding per a la Base de Coneixement ────────────────────────────────────
+
+/**
+ * Genera (o regenera) l'embedding semàntic d'un post marcat per a la Base de
+ * Coneixement, perquè hi aparegui a la cerca universal i a l'eina MCP
+ * cerca_base_coneixement. Fire-and-forget: mai propaga errors.
+ */
+export async function generatePostEmbeddingAsync(postId: string): Promise<void> {
+  try {
+    const post = await prisma.postSocial.findUnique({
+      where: { id: postId },
+      include: { compte: { select: { nom: true, plataforma: true } } },
+    });
+    if (!post || !post.enBaseConeixement) return;
+
+    const text = buildEmbeddingTextPostSocial({
+      compteNom: post.compte.nom,
+      plataforma: post.compte.plataforma,
+      dataPublicacio: post.dataPublicacio,
+      textPost: post.textPost,
+      resumIA: post.resumIA,
+      temesIA: post.temesIA,
+    });
+    if (!text.trim()) return;
+
+    const embedding = await generateEmbedding(text);
+    const embeddingModel = process.env.OLLAMA_EMBED_MODEL || process.env.OPENAI_EMBED_MODEL || "unknown";
+
+    await prisma.postSocial.update({
+      where: { id: postId },
+      data: {
+        embedding: embedding as unknown as Prisma.InputJsonValue,
+        embeddingModel,
+        embeddingAt: new Date(),
+      },
+    });
+
+    logger.info({ postId }, "[xarxes-analisi] Embedding de post generat");
+  } catch (err) {
+    logger.warn({ err, postId }, "[xarxes-analisi] Error generant l'embedding del post");
   }
 }

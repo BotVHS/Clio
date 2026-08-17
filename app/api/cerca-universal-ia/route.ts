@@ -172,6 +172,42 @@ async function coneixementSearch(queryEmbedding: number[] | null, canConeixement
     }));
 }
 
+// ─── Cerca semàntica: xarxes socials (posts marcats per a la Base de Coneixement) ──
+
+const POST_SOCIAL_LIMIT = 15;
+const POST_SOCIAL_MIN_SCORE = 0.25;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function postSocialSearch(queryEmbedding: number[] | null, canXarxesSocials: boolean): Promise<any[]> {
+  if (!canXarxesSocials || !queryEmbedding) return [];
+  const rows = await prisma.postSocial.findMany({
+    where: { enBaseConeixement: true, embeddingAt: { not: null } },
+    select: {
+      id: true, textPost: true, resumIA: true, dataPublicacio: true, embedding: true,
+      compte: { select: { nom: true, plataforma: true } },
+    },
+  });
+  return rows
+    .map((r) => ({ ...r, _score: cosineSimilarity(queryEmbedding, r.embedding as number[]) }))
+    .filter((r) => r._score > POST_SOCIAL_MIN_SCORE)
+    .sort((a, b) => b._score - a._score)
+    .slice(0, POST_SOCIAL_LIMIT)
+    .map((r) => ({
+      id: r.id,
+      docType: "post_social" as const,
+      titol: `Post de ${r.compte.nom} (${r.compte.plataforma})`,
+      politic: null,
+      data: r.dataPublicacio,
+      tipusIntervencio: null,
+      tipusConeixement: null,
+      comissio: null,
+      estat: null,
+      resum: r.resumIA,
+      textComplet: r.textPost,
+      _score: r._score,
+    }));
+}
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function dehyphenate(text: string): string {
@@ -208,6 +244,15 @@ Tipus: Document de la base de coneixement (${TIPUS_CONEIXEMENT_LABEL[h.tipusCone
 Títol: ${h.titol || ""}
 Text: ${cleanText}`;
       }
+      if (h.docType === "post_social") {
+        return `---
+ID: ${h.id}
+Tipus: Post de xarxes socials (marcat per a la Base de Coneixement)
+Títol: ${h.titol || ""}
+Data: ${dateStr}
+Resum: ${h.resum || ""}
+Text: ${cleanText}`;
+      }
       return `---
 ID: ${h.id}
 Tipus: Intervenció
@@ -236,8 +281,9 @@ export async function POST(req: NextRequest) {
   const canInterv = await hasPermission(userId, role, "cerca-ia", "VIEW");
   const canPropostes = canInterv;
   const canConeixement = await hasPermission(userId, role, "coneixement", "VIEW");
+  const canXarxesSocials = await hasPermission(userId, role, "xarxes-socials", "VIEW");
 
-  if (!canInterv && !canConeixement) {
+  if (!canInterv && !canConeixement && !canXarxesSocials) {
     return errorResponse("No tens accés a aquesta funcionalitat", "FORBIDDEN", 403);
   }
 
@@ -297,7 +343,8 @@ export async function POST(req: NextRequest) {
             canInterv ? prisma.intervencio.count({ where: { embeddingAt: { not: null } } }) : Promise.resolve(0),
             canPropostes ? prisma.propostaResolucio.count({ where: { embeddingAt: { not: null } } }) : Promise.resolve(0),
             canConeixement ? prisma.documentConeixement.count({ where: { embeddingAt: { not: null } } }) : Promise.resolve(0),
-          ]).then(([a, b, c]) => a + b + c),
+            canXarxesSocials ? prisma.postSocial.count({ where: { enBaseConeixement: true, embeddingAt: { not: null } } }) : Promise.resolve(0),
+          ]).then(([a, b, c, d]) => a + b + c + d),
         ]);
 
         emit({
@@ -308,12 +355,13 @@ export async function POST(req: NextRequest) {
             : "Cerca full-text (embeddings no disponibles)...",
         });
 
-        const [{ hits: mainHits, mode }, coneixementHits] = await Promise.all([
+        const [{ hits: mainHits, mode }, coneixementHits, postSocialHits] = await Promise.all([
           hybridSearchIntervPropostes(understanding.searchQuery, queryEmbedding, canInterv, canPropostes),
           coneixementSearch(queryEmbedding, canConeixement),
+          postSocialSearch(queryEmbedding, canXarxesSocials),
         ]);
 
-        const hits = [...mainHits, ...coneixementHits].sort((a, b) => (b._score ?? 0) - (a._score ?? 0));
+        const hits = [...mainHits, ...coneixementHits, ...postSocialHits].sort((a, b) => (b._score ?? 0) - (a._score ?? 0));
 
         emit({ type: "step", step: "interpreting", msg: `Interpretant ${hits.length} documents (mode: ${mode})...` });
 
@@ -346,7 +394,7 @@ export async function POST(req: NextRequest) {
           userEmail: session.user.email,
           action: "CERCA_UNIVERSAL_IA_SEARCH",
           resource: "Cerca",
-          details: { query, hitsCount: uiHits.length, mode, embeddingCount, canInterv, canConeixement },
+          details: { query, hitsCount: uiHits.length, mode, embeddingCount, canInterv, canConeixement, canXarxesSocials },
           outcome: "SUCCESS",
           severity: "INFO",
           ipAddress: ip,

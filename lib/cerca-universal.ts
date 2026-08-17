@@ -20,7 +20,7 @@ import type { Role } from "@prisma/client";
 
 const SEARCH_CACHE_TTL_SECONDS = 120;
 
-export type UniversalHitType = "intervencio" | "proposta_resolucio" | "municipi_decret" | "coneixement" | "drive";
+export type UniversalHitType = "intervencio" | "proposta_resolucio" | "municipi_decret" | "coneixement" | "drive" | "post_social";
 
 export interface UniversalHit {
   type: UniversalHitType;
@@ -129,6 +129,31 @@ async function searchConeixement(userId: string, role: Role, queryEmbedding: num
     }));
 }
 
+async function searchPostSocial(userId: string, role: Role, queryEmbedding: number[]): Promise<UniversalHit[]> {
+  if (!(await hasPermission(userId, role, "xarxes-socials", "VIEW"))) return [];
+  const rows = await prisma.postSocial.findMany({
+    where: { enBaseConeixement: true, embeddingAt: { not: null } },
+    select: {
+      id: true, compteId: true, textPost: true, resumIA: true, dataPublicacio: true, embedding: true,
+      compte: { select: { nom: true } },
+    },
+  });
+  return rows
+    .map((r) => ({ r, score: cosineSimilarity(queryEmbedding, r.embedding as number[]) }))
+    .filter((x) => x.score > MIN_SCORE)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, PER_SOURCE_LIMIT)
+    .map(({ r, score }) => ({
+      type: "post_social" as const,
+      id: r.id,
+      title: `Post de ${r.compte.nom}`,
+      snippet: truncate(r.resumIA || r.textPost),
+      date: r.dataPublicacio.toISOString(),
+      url: `/xarxes-socials/${r.compteId}`,
+      score,
+    }));
+}
+
 async function searchDrive(userId: string, role: Role, query: string): Promise<UniversalHit[]> {
   if (!(await hasPermission(userId, role, "drive", "VIEW"))) return [];
   const isAdmin = role === "ADMIN";
@@ -183,6 +208,7 @@ export async function runUniversalSearch(
       searchPropostes(userId, role, queryEmbedding),
       searchMunicipi(userId, role, queryEmbedding),
       searchConeixement(userId, role, queryEmbedding),
+      searchPostSocial(userId, role, queryEmbedding),
       searchDrive(userId, role, trimmed),
     ]);
 

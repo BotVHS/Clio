@@ -181,6 +181,27 @@ export function buildEmbeddingTextConeixement(doc: {
 }
 
 /**
+ * Construeix el text a embeddir a partir dels camps d'un post de xarxes
+ * socials marcat per a la Base de Coneixement.
+ */
+export function buildEmbeddingTextPostSocial(post: {
+  compteNom: string;
+  plataforma: string;
+  dataPublicacio: Date;
+  textPost?: string | null;
+  resumIA?: string | null;
+  temesIA?: string[];
+}): string {
+  const parts: string[] = [];
+  parts.push(`Compte: ${post.compteNom} (${post.plataforma})`);
+  parts.push(`Data: ${post.dataPublicacio.toLocaleDateString("ca-ES", { day: "numeric", month: "long", year: "numeric" })}`);
+  if (post.temesIA?.length) parts.push(`Temes: ${post.temesIA.join(", ")}`);
+  if (post.resumIA) parts.push(`Resum: ${post.resumIA}`);
+  if (post.textPost) parts.push(`Text: ${dehyphenate(post.textPost)}`);
+  return parts.join("\n").slice(0, MAX_TEXT_CHARS);
+}
+
+/**
  * Construeix el text a embeddir a partir dels camps d'una intervenció.
  */
 export function buildEmbeddingText(intervencio: {

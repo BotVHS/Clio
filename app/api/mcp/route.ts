@@ -60,7 +60,7 @@ function buildServer(user: { id: string; email: string; name: string; role: "ADM
     {
       title: "Cerca semàntica a la Base de Coneixement",
       description:
-        "Cerca semàntica sobre documents de referència pujats manualment: programa electoral, programa marc, notes de premsa i altres. Complementa 'cerca_intervencions' amb context addicional per redactar programes electorals o mocions. Retorna un extracte curt; fes servir 'obtenir_document' amb docType 'document_coneixement' per llegir el text complet.",
+        "Cerca semàntica sobre documents de referència pujats manualment (programa electoral, programa marc, notes de premsa i altres) i posts de xarxes socials marcats manualment per a la Base de Coneixement. Complementa 'cerca_intervencions' amb context addicional per redactar programes electorals o mocions. Retorna un extracte curt; fes servir 'obtenir_document' amb docType 'document_coneixement' o 'post_social' per llegir el text complet.",
       inputSchema: {
         query: z.string().min(1).describe("Consulta en llenguatge natural"),
         tipus: z.enum(["PROGRAMA_ELECTORAL", "PROGRAMA_MARC", "NOTA_PREMSA", "ALTRE", "tots"]).optional()
@@ -85,10 +85,10 @@ function buildServer(user: { id: string; email: string; name: string; role: "ADM
     "obtenir_document",
     {
       title: "Obtenir document complet",
-      description: "Retorna el text complet i les metadades d'una intervenció, proposta de resolució o document de la Base de Coneixement, a partir de l'id retornat per 'cerca_intervencions' o 'cerca_base_coneixement'.",
+      description: "Retorna el text complet i les metadades d'una intervenció, proposta de resolució, document de la Base de Coneixement o post de xarxes socials, a partir de l'id retornat per 'cerca_intervencions' o 'cerca_base_coneixement'.",
       inputSchema: {
         id: z.string().min(1),
-        docType: z.enum(["intervencio", "proposta_resolucio", "document_coneixement"]),
+        docType: z.enum(["intervencio", "proposta_resolucio", "document_coneixement", "post_social"]),
       },
     },
     async ({ id, docType }) => {

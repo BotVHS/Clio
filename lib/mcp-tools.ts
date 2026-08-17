@@ -49,6 +49,20 @@ async function requireConeixementAccess(user: McpAuthUser): Promise<void> {
   }
 }
 
+/** No llença: els posts de xarxes socials són opcionals dins cerca_base_coneixement. */
+async function hasXarxesSocialsAccess(user: McpAuthUser): Promise<boolean> {
+  return hasPermission(user.id, user.role, "xarxes-socials", "VIEW");
+}
+
+async function requireXarxesSocialsAccess(user: McpAuthUser): Promise<void> {
+  if (!(await hasXarxesSocialsAccess(user))) {
+    throw new McpToolError(
+      "Aquest usuari no té accés a Xarxes Socials — la clau MCP no pot consultar-ho.",
+      "FORBIDDEN"
+    );
+  }
+}
+
 async function auditToolCall(
   user: McpAuthUser,
   apiKeyId: string,
@@ -189,12 +203,23 @@ export interface ConeixementHit {
   score: number;
 }
 
+export interface PostSocialHit {
+  id: string;
+  docType: "post_social";
+  nom: string;
+  tipus: string; // plataforma (TIKTOK/TWITTER/INSTAGRAM), pel mateix camp que ConeixementHit.tipus
+  extracte: string | null;
+  temesPrincipals: string[];
+  score: number;
+}
+
 export async function cercaBaseConeixement(
   user: McpAuthUser,
   apiKeyId: string,
   input: CercaBaseConeixementInput
-): Promise<{ hits: ConeixementHit[] }> {
+): Promise<{ hits: (ConeixementHit | PostSocialHit)[] }> {
   await requireConeixementAccess(user);
+  const canXarxesSocials = await hasXarxesSocialsAccess(user);
 
   const query = (input.query || "").trim();
   if (!query) throw new McpToolError("El paràmetre 'query' és obligatori.", "BAD_INPUT");
@@ -209,13 +234,26 @@ export async function cercaBaseConeixement(
     throw new McpToolError(`No s'ha pogut generar l'embedding de la consulta: ${String(e)}`, "BAD_INPUT");
   }
 
-  const rows = await prisma.documentConeixement.findMany({
-    where: { embeddingAt: { not: null }, ...(tipus ? { tipus } : {}) },
-    select: { id: true, nom: true, tipus: true, contingut: true, temesPrincipals: true, embedding: true },
-  });
+  const [rows, postRows] = await Promise.all([
+    prisma.documentConeixement.findMany({
+      where: { embeddingAt: { not: null }, ...(tipus ? { tipus } : {}) },
+      select: { id: true, nom: true, tipus: true, contingut: true, temesPrincipals: true, embedding: true },
+    }),
+    // Els posts no tenen "tipus" de document (PROGRAMA_ELECTORAL...) — s'inclouen
+    // sempre que l'usuari hi tingui accés, independentment del filtre `tipus`.
+    canXarxesSocials
+      ? prisma.postSocial.findMany({
+          where: { enBaseConeixement: true, embeddingAt: { not: null } },
+          select: {
+            id: true, textPost: true, resumIA: true, temesIA: true, embedding: true,
+            compte: { select: { nom: true, plataforma: true } },
+          },
+        })
+      : Promise.resolve([]),
+  ]);
 
-  const scored: ConeixementHit[] = rows
-    .map((r) => ({
+  const scored: (ConeixementHit | PostSocialHit)[] = [
+    ...rows.map((r) => ({
       id: r.id,
       docType: "document_coneixement" as const,
       nom: r.nom,
@@ -223,7 +261,17 @@ export async function cercaBaseConeixement(
       extracte: snippet(r.contingut),
       temesPrincipals: r.temesPrincipals,
       score: cosineSimilarity(queryEmbedding, (r.embedding as number[]) || []),
-    }))
+    })),
+    ...postRows.map((r) => ({
+      id: r.id,
+      docType: "post_social" as const,
+      nom: `Post de ${r.compte.nom}`,
+      tipus: r.compte.plataforma,
+      extracte: snippet(r.resumIA || r.textPost),
+      temesPrincipals: r.temesIA,
+      score: cosineSimilarity(queryEmbedding, (r.embedding as number[]) || []),
+    })),
+  ]
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);
 
@@ -236,7 +284,7 @@ export async function cercaBaseConeixement(
 
 export interface ObtenirDocumentInput {
   id: string;
-  docType: "intervencio" | "proposta_resolucio" | "document_coneixement";
+  docType: "intervencio" | "proposta_resolucio" | "document_coneixement" | "post_social";
 }
 
 export async function obtenirDocument(
@@ -246,6 +294,33 @@ export async function obtenirDocument(
 ) {
   if (!input.id || !input.docType) {
     throw new McpToolError("Els paràmetres 'id' i 'docType' són obligatoris.", "BAD_INPUT");
+  }
+
+  if (input.docType === "post_social") {
+    await requireXarxesSocialsAccess(user);
+    const post = await prisma.postSocial.findUnique({
+      where: { id: input.id },
+      select: {
+        id: true, textPost: true, resumIA: true, temesIA: true, dataPublicacio: true,
+        enBaseConeixement: true, compte: { select: { nom: true, plataforma: true, handle: true } },
+      },
+    });
+    if (!post || !post.enBaseConeixement) {
+      await auditToolCall(user, apiKeyId, "obtenir_document", { docType: input.docType, id: input.id }, "FAILURE");
+      throw new McpToolError("Post de xarxes socials no trobat (o no marcat per a la Base de Coneixement).", "NOT_FOUND");
+    }
+    await auditToolCall(user, apiKeyId, "obtenir_document", { docType: input.docType, id: input.id });
+    return {
+      id: post.id,
+      docType: "post_social" as const,
+      compte: post.compte.nom,
+      plataforma: post.compte.plataforma,
+      handle: post.compte.handle,
+      data: post.dataPublicacio.toISOString(),
+      resum: post.resumIA,
+      contingut: post.textPost,
+      temesPrincipals: post.temesIA,
+    };
   }
 
   if (input.docType === "document_coneixement") {
