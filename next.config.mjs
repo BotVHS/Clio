@@ -1,8 +1,3 @@
-import path from "path";
-import { fileURLToPath } from "url";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Genera servidor standalone per a Docker (inclou totes les deps necessàries)
@@ -25,15 +20,6 @@ const nextConfig = {
   },
 
   webpack: (config, { isServer }) => {
-    // @roamhq/wrtc (WebRTC natiu de Twitter Spaces, via agent-twitter-client)
-    // sovint no té el binari precompilat disponible a l'entorn de desplegament.
-    // Només fem servir Scraper (lectura de timeline), mai Space, així que se
-    // substitueix per un stub inert — vegeu lib/stubs/wrtc-stub.js.
-    config.resolve.alias = {
-      ...config.resolve.alias,
-      "@roamhq/wrtc": path.resolve(__dirname, "lib/stubs/wrtc-stub.js"),
-    };
-
     if (!isServer) {
       config.resolve.fallback = {
         ...config.resolve.fallback,

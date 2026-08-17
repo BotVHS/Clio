@@ -1,6 +1,8 @@
 /**
  * Servei d'importació de posts de X/Twitter via scraping no oficial
- * (paquet `@mbcse/agent-twitter-client`).
+ * (paquet `@the-convocation/twitter-scraper` — la base activament mantinguda
+ * de la qual deriven la majoria de forks tipus "agent-twitter-client"; sense
+ * el codi de Twitter Spaces/WebRTC que no fem servir).
  *
  * ADVERTÈNCIA: no fa servir l'API oficial de X. Inicia sessió amb un compte
  * real (usuari/contrasenya) i llegeix el timeline igual que ho faria un
@@ -18,24 +20,11 @@
  *  - TWITTER_SCRAPER_EMAIL     (opcional, sovint necessari per la verificació de login)
  */
 
-import type { Scraper, Tweet } from "@mbcse/agent-twitter-client";
+import { Scraper, type Tweet } from "@the-convocation/twitter-scraper";
 import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { audit } from "./audit-logger";
 import { decryptField } from "./database-encryption";
-
-/**
- * Importació dinàmica: `@mbcse/agent-twitter-client` arrossega `@roamhq/wrtc`
- * (WebRTC natiu, per a Twitter Spaces, que no fem servir). Si el binari natiu
- * no està disponible per a la plataforma actual, aquell paquet llença un error
- * en el moment d'importar-se — amb un `import` estàtic això tombaria tota la
- * ruta API en carregar-la. Amb `import()` dinàmic, l'error només es produeix
- * quan realment s'invoca la importació i queda capturat pel try/catch.
- */
-async function loadScraperClass(): Promise<typeof Scraper> {
-  const mod = await import("@mbcse/agent-twitter-client");
-  return mod.Scraper;
-}
 
 const SESSIO_ID = "default";
 /** Límit pràctic del timeline d'usuari a X, independent del mètode d'accés. */
@@ -113,8 +102,7 @@ async function getScraper(): Promise<Scraper> {
     );
   }
 
-  const ScraperClass = await loadScraperClass();
-  const scraper = new ScraperClass();
+  const scraper = new Scraper();
 
   const cookiesDesades = await carregarCookiesDesades();
   if (cookiesDesades) {
@@ -147,8 +135,7 @@ export async function verifyTwitterLogin(
   email?: string
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
-    const ScraperClass = await loadScraperClass();
-    const scraper = new ScraperClass();
+    const scraper = new Scraper();
     await scraper.login(username, password, email || undefined);
     await desarCookies(scraper, username);
     scraperSingleton = scraper;
