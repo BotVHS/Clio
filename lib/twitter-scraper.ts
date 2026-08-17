@@ -48,7 +48,7 @@ async function carregarCookiesDesades(): Promise<string[] | null> {
   return cookies as string[];
 }
 
-async function desarCookies(scraper: Scraper, username: string): Promise<void> {
+async function desarCookies(scraper: Scraper, username = "(cookies manuals)"): Promise<void> {
   const cookies = await scraper.getCookies();
   const cookieStrings = cookies.map((c) => c.toString());
   await prisma.twitterScraperSessio.upsert({
@@ -95,15 +95,11 @@ async function getScraper(): Promise<Scraper> {
     return scraperSingleton;
   }
 
-  const credentials = await getCredentials();
-  if (!credentials) {
-    throw new Error(
-      "Cap credencial de X/Twitter configurada (panell d'admin → Xarxes Socials, o variables d'entorn TWITTER_SCRAPER_*)"
-    );
-  }
-
   const scraper = new Scraper();
 
+  // Prioritat: cookies de sessió ja desades (d'un login previ o importades
+  // manualment des del navegador) — evita passar pel flux de login de X,
+  // que és el punt més vigilat contra bots.
   const cookiesDesades = await carregarCookiesDesades();
   if (cookiesDesades) {
     try {
@@ -117,11 +113,53 @@ async function getScraper(): Promise<Scraper> {
     }
   }
 
+  const credentials = await getCredentials();
+  if (!credentials) {
+    throw new Error(
+      "Cap credencial ni cookies de X/Twitter configurades (panell d'admin → Xarxes Socials)"
+    );
+  }
+
   await scraper.login(credentials.username, credentials.password, credentials.email);
   await desarCookies(scraper, credentials.username);
 
   scraperSingleton = scraper;
   return scraper;
+}
+
+/**
+ * Desa i verifica una sessió a partir de cookies exportades manualment d'un
+ * navegador (alternativa al login automàtic quan aquest queda bloquejat per
+ * Cloudflare). S'accepta el valor tal qual de la capçalera `Cookie` d'una
+ * petició real a x.com (parells `nom=valor` separats per `; `).
+ */
+export async function verifyTwitterCookies(
+  cookieHeader: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const cookies = cookieHeader
+      .split(";")
+      .map((c) => c.trim())
+      .filter(Boolean);
+
+    if (cookies.length === 0) {
+      return { ok: false, error: "Cap cookie vàlida detectada" };
+    }
+
+    const scraper = new Scraper();
+    await scraper.setCookies(cookies);
+
+    const loggedIn = await scraper.isLoggedIn();
+    if (!loggedIn) {
+      return { ok: false, error: "Les cookies no semblen vàlides (sessió no reconeguda per X)" };
+    }
+
+    await desarCookies(scraper);
+    scraperSingleton = scraper;
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 /**

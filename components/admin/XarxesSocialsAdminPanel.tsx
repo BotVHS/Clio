@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Twitter, MessageCircle, Send, CheckCircle2, XCircle, ShieldCheck, Trash2 } from "lucide-react";
+import { Twitter, MessageCircle, Send, CheckCircle2, XCircle, ShieldCheck, Trash2, Cookie, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { useToast } from "@/components/ui/Toast";
@@ -94,6 +94,8 @@ function TwitterCredentialsSection() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [email, setEmail] = useState("");
+  const [cookies, setCookies] = useState("");
+  const [showCookiesHelp, setShowCookiesHelp] = useState(false);
 
   const { data, isLoading } = useQuery<CredencialsResponse>({
     queryKey: ["xarxes-socials-credencials"],
@@ -138,6 +140,25 @@ function TwitterCredentialsSection() {
       toastSuccess("Credencials desactivades");
       qc.invalidateQueries({ queryKey: ["xarxes-socials-credencials"] });
     },
+  });
+
+  const cookiesMut = useMutation({
+    mutationFn: () =>
+      fetch("/api/admin/xarxes-socials/credencials/twitter/cookies", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ cookies }),
+      }).then((r) => r.json()),
+    onSuccess: (res: { ok: boolean; error?: string }) => {
+      if (res.ok) {
+        toastSuccess("Sessió verificada amb les cookies");
+        setCookies("");
+      } else {
+        toastError(res.error || "Les cookies no són vàlides");
+      }
+      qc.invalidateQueries({ queryKey: ["xarxes-socials-credencials"] });
+    },
+    onError: (e) => toastError(e instanceof Error ? e.message : "Error desant les cookies"),
   });
 
   const estat = data?.TWITTER;
@@ -230,6 +251,66 @@ function TwitterCredentialsSection() {
             </>
           )}
         </div>
+      </Card>
+
+      <Card className="space-y-12">
+        <button
+          onClick={() => setShowCookiesHelp(!showCookiesHelp)}
+          className="w-full flex items-center justify-between gap-8"
+        >
+          <div className="flex items-center gap-8">
+            <Cookie size={14} className="text-text-tertiary" />
+            <p className="text-section-label uppercase text-text-tertiary">
+              Alternativa: cookies de sessió
+            </p>
+          </div>
+          <ChevronDown
+            size={14}
+            className={`text-text-tertiary transition-transform ${showCookiesHelp ? "rotate-180" : ""}`}
+          />
+        </button>
+
+        {showCookiesHelp && (
+          <div className="text-[12px] text-text-secondary leading-relaxed bg-background border border-border rounded-small p-10 space-y-6">
+            <p>
+              Si el login automàtic queda bloquejat (p. ex. error 403 de Cloudflare), pots evitar-lo del tot iniciant
+              sessió tu mateix, com a humà, des d&apos;un navegador normal amb el compte dedicat:
+            </p>
+            <ol className="list-decimal list-inside space-y-2">
+              <li>Inicia sessió a x.com amb el compte dedicat des d&apos;un navegador.</li>
+              <li>Obre les eines de desenvolupador (F12) → pestanya Network.</li>
+              <li>Recarrega la pàgina i clica qualsevol petició cap a x.com.</li>
+              <li>
+                A les capçaleres de la petició (Request Headers), copia el valor sencer de la capçalera{" "}
+                <span className="font-mono">Cookie</span>.
+              </li>
+              <li>Enganxa aquest valor aquí sota i desa.</li>
+            </ol>
+          </div>
+        )}
+
+        <div>
+          <label className="text-[10px] font-bold uppercase tracking-wider text-text-tertiary block mb-4">
+            Cookie (capçalera sencera del navegador)
+          </label>
+          <textarea
+            value={cookies}
+            onChange={(e) => setCookies(e.target.value)}
+            placeholder="auth_token=...; ct0=...; twid=...; ..."
+            rows={3}
+            className="w-full px-10 py-7 bg-background border border-border rounded-small text-[12px] font-mono outline-none focus:border-brand resize-none"
+          />
+        </div>
+
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => cookiesMut.mutate()}
+          loading={cookiesMut.isPending}
+          disabled={!cookies.trim()}
+        >
+          Desar i verificar cookies
+        </Button>
       </Card>
     </div>
   );

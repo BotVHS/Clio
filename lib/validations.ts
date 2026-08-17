@@ -93,11 +93,16 @@ export const telegramCredencialSchema = z.object({
   token: z.string().min(20, "Token de bot invàlid").max(200),
 });
 
+export const twitterCookiesSchema = z.object({
+  cookies: z.string().min(1, "Enganxa el valor de la capçalera Cookie").max(20000),
+});
+
 export type CompteSocialCreateInput = z.infer<typeof compteSocialCreateSchema>;
 export type PostSocialCreateInput = z.infer<typeof postSocialCreateSchema>;
 export type PostSocialFlagUpdateInput = z.infer<typeof postSocialFlagUpdateSchema>;
 export type TwitterCredencialInput = z.infer<typeof twitterCredencialSchema>;
 export type TelegramCredencialInput = z.infer<typeof telegramCredencialSchema>;
+export type TwitterCookiesInput = z.infer<typeof twitterCookiesSchema>;
 
 // ─── Institucions: Diputacions ───────────────────────────────────────────────
 
