@@ -11,7 +11,11 @@ function verifyCsrf(request: NextRequest): boolean {
   const pathname = request.nextUrl.pathname;
   if (!pathname.startsWith("/api/")) return true;
 
-  const PUBLIC_API_PREFIXES = ["/api/auth", "/api/share"];
+  // /api/mcp s'autentica per Bearer token (clau API o OAuth access token), mai
+  // per cookie de sessió — el check CSRF basat en Origin no aporta protecció
+  // aquí i bloquejava clients legítims (ChatGPT, claude.ai) que POSTegen des
+  // d'un origin diferent, p.ex. el registre dinàmic RFC 7591.
+  const PUBLIC_API_PREFIXES = ["/api/auth", "/api/share", "/api/mcp"];
   if (PUBLIC_API_PREFIXES.some((p) => pathname.startsWith(p))) return true;
 
   const origin = request.headers.get("origin");
