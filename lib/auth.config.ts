@@ -16,6 +16,8 @@ declare module "next-auth" {
       sessionId?: string;
       /** A.8.5 — si l'usuari té TOTP i/o passkey confirmats */
       twoFactorEnabled?: boolean;
+      /** Compte restringit a l'accés MCP: sense panell normal, només /compte/* i l'API MCP */
+      mcpOnly?: boolean;
     };
   }
 }
@@ -47,6 +49,8 @@ export const authConfig: NextAuthConfig = {
       (session.user as any).sessionId = token.sid;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (session.user as any).twoFactorEnabled = token.twoFactorEnabled;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (session.user as any).mcpOnly = token.mcpOnly ?? false;
       return session;
     },
   },

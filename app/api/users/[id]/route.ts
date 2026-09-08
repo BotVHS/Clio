@@ -14,6 +14,7 @@ const updateSchema = z.object({
   name: z.string().min(1).optional(),
   active: z.boolean().optional(),
   password: z.string().min(6).optional(),
+  mcpOnly: z.boolean().optional(),
 });
 
 export async function PUT(
@@ -36,8 +37,9 @@ export async function PUT(
     }
 
     // Un delegat no pot modificar comptes d'admins
+    let target: { role: string } | null = null;
     if (!isAdmin) {
-      const target = await prisma.user.findUnique({ where: { id: params.id }, select: { role: true } });
+      target = await prisma.user.findUnique({ where: { id: params.id }, select: { role: true } });
       if (target?.role === "ADMIN") {
         return errorResponse("No pots modificar un compte d'administrador", "FORBIDDEN", 403);
       }
@@ -47,6 +49,20 @@ export async function PUT(
     if (params.id === session.user.id && body.active === false) {
       return errorResponse("No pots desactivar el teu propi compte", "FORBIDDEN", 403);
     }
+
+    // "Només MCP" tanca l'accés al panell — no té sentit per a un admin, i no et
+    // pots tancar l'accés a tu mateix (un altre admin ho pot desfer, però és un
+    // bloqueig innecessari).
+    if (body.mcpOnly === true) {
+      if (params.id === session.user.id) {
+        return errorResponse("No et pots restringir el teu propi accés", "FORBIDDEN", 403);
+      }
+      const targetRole = body.role ?? target?.role ?? (await prisma.user.findUnique({ where: { id: params.id }, select: { role: true } }))?.role;
+      if (targetRole === "ADMIN") {
+        return errorResponse("Un compte d'administrador no pot ser \"només MCP\"", "VALIDATION_ERROR", 400);
+      }
+    }
+
     const parsed = updateSchema.safeParse(body);
     if (!parsed.success) return errorResponse("Dades invàlides", "VALIDATION_ERROR", 400);
 
@@ -71,12 +87,15 @@ export async function PUT(
     const user = await prisma.user.update({
       where: { id: params.id },
       data: updateData,
-      select: { id: true, name: true, email: true, role: true, active: true, createdAt: true },
+      select: { id: true, name: true, email: true, role: true, active: true, createdAt: true, mcpOnly: true },
     });
 
     const ip = getClientIp(req);
     const ua = getUserAgent(req);
     await audit({ userId: session.user.id, userEmail: session.user.email, action: "USER_UPDATE", resource: "User", resourceId: params.id, details: { fields: Object.keys(rest), passwordChanged: !!password }, outcome: "SUCCESS", severity: "WARN", ipAddress: ip, userAgent: ua });
+    if (rest.mcpOnly !== undefined) {
+      await audit({ userId: session.user.id, userEmail: session.user.email, action: rest.mcpOnly ? "USER_MCP_ONLY_ENABLED" : "USER_MCP_ONLY_DISABLED", resource: "User", resourceId: params.id, outcome: "SUCCESS", severity: "WARN", ipAddress: ip, userAgent: ua });
+    }
 
     // Events específics d'alt valor forense (A.8.15): credencials, estat i privilegis
     if (password) {

@@ -135,6 +135,7 @@ export function useCreateComissio() {
 // Users (admin)
 export type UserRecord = {
   id: string; name: string; email: string; role: string; active: boolean; createdAt: string;
+  mcpOnly: boolean;
   joventResponsable?: { rol: string; territori: string | null } | null;
 };
 

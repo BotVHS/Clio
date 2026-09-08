@@ -53,7 +53,7 @@ function publicUrl(req: NextRequest, path: string): URL {
 export default auth(function middleware(req) {
   const { nextUrl } = req;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const session = (req as any).auth as { user?: unknown } | null;
+  const session = (req as any).auth as { user?: { mcpOnly?: boolean } } | null;
 
   // CSRF check
   if (!verifyCsrf(req)) {
@@ -90,7 +90,18 @@ export default auth(function middleware(req) {
   }
 
   if (session?.user && isLoginPage) {
-    return NextResponse.redirect(publicUrl(req, "/"));
+    return NextResponse.redirect(publicUrl(req, session.user.mcpOnly ? "/compte" : "/"));
+  }
+
+  // Comptes "només MCP": sense accés al panell normal, únicament a /compte/*
+  // (clau MCP, seguretat/2FA) — l'API /api/mcp ja és pública més amunt.
+  if (session?.user?.mcpOnly) {
+    const MCP_ONLY_ALLOWED_PREFIXES = ["/compte", "/api/me"];
+    if (!MCP_ONLY_ALLOWED_PREFIXES.some((p) => pathname.startsWith(p))) {
+      const response = NextResponse.redirect(publicUrl(req, "/compte"));
+      addSecurityHeaders(response);
+      return response;
+    }
   }
 
   // Rewrite /arxius/folder/subfolder → /arxius

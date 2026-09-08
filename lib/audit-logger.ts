@@ -69,6 +69,8 @@ export type AuditAction =
   | "USER_ROLE_CHANGE"
   | "USER_ACTIVATED"
   | "USER_DEACTIVATED"
+  | "USER_MCP_ONLY_ENABLED"
+  | "USER_MCP_ONLY_DISABLED"
   // ── Permisos ───────────────────────────────────────────────────────────────
   | "MODULE_ACCESS_DENIED"
   | "USER_PERMISSIONS_UPDATE"

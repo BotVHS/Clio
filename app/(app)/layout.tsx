@@ -14,6 +14,7 @@ import { DesktopHeader } from "@/components/ui/DesktopHeader";
 import { InterventionPreviewPanel } from "@/components/ui/InterventionPreviewPanel";
 import { MainContentWrapper } from "@/components/ui/MainContentWrapper";
 import { InterventionPreviewProvider } from "@/contexts/InterventionPreviewContext";
+import { McpOnlyTopBar } from "@/components/ui/McpOnlyTopBar";
 
 export default async function AppLayout({
   children,
@@ -23,6 +24,23 @@ export default async function AppLayout({
   const session = await auth();
   if (!session?.user) {
     redirect("/login");
+  }
+
+  // Comptes "només MCP": sense sidenav ni navegació normal — el middleware ja
+  // restringeix la navegació a /compte/*, aquí només amaguem la interfície.
+  if (session.user.mcpOnly) {
+    return (
+      <ToastProvider>
+        <div className="min-h-screen">
+          <McpOnlyTopBar />
+          <main className="px-16 py-24 lg:px-40 lg:py-40">
+            <ErrorBoundary>{children}</ErrorBoundary>
+          </main>
+          <AlertRenderer />
+          <TwoFactorGateModal />
+        </div>
+      </ToastProvider>
+    );
   }
 
   const [visibleModules, joventResponsable] = await Promise.all([

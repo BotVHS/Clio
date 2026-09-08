@@ -6,7 +6,7 @@ import { useUsers, useUpdateUser, useDeleteUser } from "@/lib/hooks";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
-import { ShieldCheck, ShieldOff, Trash2, UserCircle, KeyRound, Ban, CheckCircle, ChevronDown, ChevronUp } from "lucide-react";
+import { ShieldCheck, ShieldOff, Trash2, UserCircle, KeyRound, Ban, CheckCircle, ChevronDown, ChevronUp, Plug } from "lucide-react";
 import { JoventRolSection } from "./JoventRolSection";
 import { ComissionsPanel } from "./ComissionsPanel";
 
@@ -43,6 +43,18 @@ export function UsuarisPanel() {
       toastSuccess(currentActive ? "Usuari bloquejat" : "Usuari activat");
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Error canviant estat";
+      setError(msg);
+      toastError(msg);
+    }
+  }
+
+  async function toggleMcpOnly(id: string, current: boolean) {
+    setError(null);
+    try {
+      await updateUser.mutateAsync({ id, data: { mcpOnly: !current } });
+      toastSuccess(current ? "Accés al panell restaurat" : "Usuari restringit a accés MCP");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Error canviant l'accés";
       setError(msg);
       toastError(msg);
     }
@@ -95,6 +107,7 @@ export function UsuarisPanel() {
                           {user.name}
                           {isMe && <span className="ml-8 text-[11px] text-text-tertiary font-normal">(tu)</span>}
                           {!user.active && <span className="ml-8 text-[11px] text-red-500 font-normal">Bloquejat</span>}
+                          {user.mcpOnly && <span className="ml-8 text-[11px] text-brand font-normal">Només MCP</span>}
                         </p>
                         <p className="text-[12px] text-text-tertiary truncate">{user.email}</p>
                       </div>
@@ -141,6 +154,21 @@ export function UsuarisPanel() {
                           >
                             {user.active ? <Ban size={13} /> : <CheckCircle size={13} />}
                             {user.active ? "Bloquejar" : "Activar"}
+                          </button>
+                        )}
+                        {!isMe && !isAdmin && (
+                          <button
+                            onClick={() => toggleMcpOnly(user.id, user.mcpOnly)}
+                            disabled={updateUser.isPending}
+                            title="Sense accés al panell normal — només pot connectar-hi via IA (MCP)"
+                            className={`flex items-center gap-6 text-[12px] px-10 py-6 rounded-small border transition-colors ${
+                              user.mcpOnly
+                                ? "border-brand/40 text-brand hover:border-brand"
+                                : "border-border text-text-secondary hover:text-brand hover:border-brand/40"
+                            }`}
+                          >
+                            <Plug size={13} />
+                            {user.mcpOnly ? "Restaurar accés al panell" : "Restringir a només MCP"}
                           </button>
                         )}
                         {!isMe && (
@@ -248,7 +276,7 @@ function ChangePasswordForm({ userId, onSuccess, onError }: { userId: string; on
 }
 
 function NewUserForm({ onError, onSuccess }: { onError: (msg: string | null) => void; onSuccess: () => void }) {
-  const [form, setForm] = useState({ name: "", email: "", password: "", role: "COLLABORADOR" });
+  const [form, setForm] = useState({ name: "", email: "", password: "", role: "COLLABORADOR", mcpOnly: false });
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -263,7 +291,7 @@ function NewUserForm({ onError, onSuccess }: { onError: (msg: string | null) => 
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Error creant usuari");
-      setForm({ name: "", email: "", password: "", role: "COLLABORADOR" });
+      setForm({ name: "", email: "", password: "", role: "COLLABORADOR", mcpOnly: false });
       onSuccess();
     } catch (err) {
       onError(err instanceof Error ? err.message : "Error creant usuari");
@@ -295,7 +323,7 @@ function NewUserForm({ onError, onSuccess }: { onError: (msg: string | null) => 
           </div>
           <div>
             <label className="text-section-label uppercase text-text-tertiary block mb-4">Rol</label>
-            <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}
+            <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value, mcpOnly: e.target.value === "ADMIN" ? false : form.mcpOnly })}
               className="w-full px-8 py-4 bg-background border border-border rounded-small text-[13px] outline-none">
               <option value="COLLABORADOR">Col·laborador</option>
               <option value="ASSESSOR">Assessor</option>
@@ -303,6 +331,20 @@ function NewUserForm({ onError, onSuccess }: { onError: (msg: string | null) => 
             </select>
           </div>
         </div>
+        {form.role !== "ADMIN" && (
+          <label className="flex items-start gap-8 text-[12px] text-text-secondary cursor-pointer">
+            <input
+              type="checkbox"
+              checked={form.mcpOnly}
+              onChange={(e) => setForm({ ...form, mcpOnly: e.target.checked })}
+              className="mt-2"
+            />
+            <span>
+              <span className="font-medium text-text-primary">Només accés MCP</span> — sense panell normal,
+              només podrà connectar-se a través d&apos;un client IA (Claude, ChatGPT...) amb la seva clau MCP.
+            </span>
+          </label>
+        )}
         <Button type="submit" size="sm" loading={loading}>Crear usuari</Button>
       </form>
     </Card>

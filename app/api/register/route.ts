@@ -15,6 +15,7 @@ const schema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
   role: z.enum(VALID_ROLES).default("COLLABORADOR"),
+  mcpOnly: z.boolean().default(false),
 });
 
 export async function POST(req: NextRequest) {
@@ -30,7 +31,11 @@ export async function POST(req: NextRequest) {
     const parsed = schema.safeParse(body);
     if (!parsed.success) return errorResponse("Dades invàlides", "VALIDATION_ERROR", 400);
 
-    const { name, email, password, role } = parsed.data;
+    const { name, email, password, role, mcpOnly } = parsed.data;
+
+    if (mcpOnly && role === "ADMIN") {
+      return errorResponse("Un compte d'administrador no pot ser \"només MCP\"", "VALIDATION_ERROR", 400);
+    }
 
     // Escalada de privilegis: només un ADMIN pot crear comptes ADMIN.
     // Un delegat amb "admin.usuaris" (no admin) mai pot promoure a ADMIN.
@@ -72,8 +77,8 @@ export async function POST(req: NextRequest) {
     const passwordHash = await hash(password, 12);
     const user = await prisma.user.create({
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      data: { name, email, passwordHash, role: role as any },
-      select: { id: true, name: true, email: true, role: true },
+      data: { name, email, passwordHash, role: role as any, mcpOnly },
+      select: { id: true, name: true, email: true, role: true, mcpOnly: true },
     });
 
     await audit({
@@ -82,7 +87,7 @@ export async function POST(req: NextRequest) {
       action: "USER_CREATE",
       resource: "User",
       resourceId: user.id,
-      details: { role: user.role },
+      details: { role: user.role, mcpOnly: user.mcpOnly },
       outcome: "SUCCESS",
       severity: "WARN",
       ipAddress,

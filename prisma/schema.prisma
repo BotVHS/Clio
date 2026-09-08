@@ -14,6 +14,11 @@ model User {
   passwordHash           String
   role                   Role                   @default(ASSESSOR)
   active                 Boolean                @default(true)
+  /// Compte restringit a l'accés extern per IA (MCP): sense accés al panell
+  /// normal, només a /compte/* (clau MCP, seguretat) i a l'API MCP. Els
+  /// permisos granulars de domini (intervencions, coneixement...) segueixen
+  /// aplicant-se igual a les eines MCP — aquest camp només tanca la UI web.
+  mcpOnly                Boolean                @default(false)
   createdAt              DateTime               @default(now())
   /// A.8.5 — instant del darrer canvi de contrasenya. Els JWT emesos abans
   /// d'aquesta marca es consideren invàlids (tanca totes les sessions actives).
