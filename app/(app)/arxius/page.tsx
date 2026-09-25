@@ -18,6 +18,7 @@ import { DRIVE_QUOTA_CHANGED_EVENT } from "@/components/drive/DriveQuotaBar";
 import { DriveListHeader } from "@/components/drive/DriveListHeader";
 import { DriveShortcutsHelp } from "@/components/drive/DriveShortcutsHelp";
 import { DriveFabMenu } from "@/components/drive/DriveFabMenu";
+import { DriveAskPanel } from "@/components/drive/DriveAskPanel";
 import { DriveTypeTile } from "@/components/drive/DriveIcon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { LongPressPoint } from "@/components/drive/useLongPress";
@@ -235,6 +236,8 @@ export default function ArxiusPage() {
   const [view, setView] = useState<SidebarView>("privat");
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
   const [breadcrumb, setBreadcrumb] = useState<BreadcrumbItem[]>([]);
+  // Preguntes IA sobre la carpeta actual (DriveAskPanel)
+  const [askOpen, setAskOpen] = useState(false);
   const [nodes, setNodes] = useState<DriveNode[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedNode, setSelectedNode] = useState<DriveNode | null>(null);
@@ -1745,6 +1748,7 @@ export default function ArxiusPage() {
           onSortChange={handleSortChange}
           searchScope={searchScope} onSearchScopeChange={canUpload ? setSearchScope : undefined}
           onExportCsv={canUpload ? exportCsv : undefined}
+          onAskFolder={currentFolderId && view !== "paperera" ? () => setAskOpen(true) : undefined}
         />
 
         {/* Paperera bar */}
@@ -2017,6 +2021,14 @@ export default function ArxiusPage() {
       </AnimatePresence>
 
       {/* Panels & Modals */}
+      {askOpen && currentFolderId && view !== "paperera" && (
+        <DriveAskPanel
+          carpetaId={currentFolderId}
+          carpetaNom={breadcrumb[breadcrumb.length - 1]?.nom ?? "Carpeta"}
+          onClose={() => setAskOpen(false)}
+          onOpenNode={(id) => { setAskOpen(false); openNodeById(id); }}
+        />
+      )}
       {panelNode && panelNode.tipus === "FITXER" && view !== "paperera" && (
         <DrivePreviewPanel
           node={panelNode as Parameters<typeof DrivePreviewPanel>[0]["node"]}

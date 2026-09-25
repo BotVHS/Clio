@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Search, Upload, FolderPlus, FolderUp, LayoutGrid, List, Menu, X, FileDown, Plus, ChevronDown,
   ArrowUpDown, Check, Folder, Image as ImageIcon, Video, Music, FileText, FileSpreadsheet, Files,
+  Sparkles,
 } from "lucide-react";
 import type { BreadcrumbItem } from "./DriveBreadcrumb";
 import { DriveBreadcrumb } from "./DriveBreadcrumb";
@@ -39,6 +40,8 @@ interface DriveToolbarProps {
   createDisabledReason?: string;
   /** Deixar anar un element sobre una carpeta de la ruta */
   onBreadcrumbDrop?: (draggedNodeId: string, targetFolderId: string) => void;
+  /** Preguntes IA sobre la carpeta actual (només es passa quan la vista és dins d'una carpeta) */
+  onAskFolder?: () => void;
 }
 
 const FILTER_OPTIONS: { value: string; label: string; icon: React.ElementType }[] = [
@@ -180,6 +183,7 @@ export function DriveToolbar({
   searchInputRef,
   createDisabledReason,
   onBreadcrumbDrop,
+  onAskFolder,
 }: DriveToolbarProps) {
   const createDisabled = !!createDisabledReason;
   const newMenu = useDropdown();
@@ -338,6 +342,20 @@ export function DriveToolbar({
                 ))}
               </MenuPanel>
             </div>
+          )}
+
+          {/* Preguntar a la carpeta (IA) */}
+          {onAskFolder && (
+            <button
+              type="button"
+              onClick={onAskFolder}
+              title="Preguntar a la carpeta"
+              aria-label="Preguntar a la carpeta"
+              className="inline-flex items-center gap-6 h-[40px] px-10 rounded-small text-[13px] font-medium text-text-secondary hover:text-brand hover:bg-brand-light/60 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+            >
+              <Sparkles size={16} aria-hidden />
+              <span className="hidden xl:inline">Preguntar a la carpeta</span>
+            </button>
           )}
 
           {/* Exportar CSV */}

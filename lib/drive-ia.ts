@@ -17,6 +17,7 @@ import crypto from "crypto";
 import fs from "fs/promises";
 import { readFile, writeFile, deleteFile, resolvePhysicalPath } from "./drive-storage";
 import { indexDriveNode } from "./drive-search";
+import { indexNodeChunksSafe } from "./drive-chunks-index";
 import { extractAllPdfText, type PdfTextOptions } from "./pdf-extract";
 import { assertSafeZip, isZipBuffer } from "./zip-guard";
 import type { DriveProcessingEstat } from "@prisma/client";
@@ -1054,6 +1055,10 @@ async function processNodeUnlimited(nodeId: string): Promise<void> {
 
     // 8. Indexar el text extret / resum a Meilisearch
     await indexDriveNode(nodeId);
+
+    // 9. Fragments + embeddings per a preguntes sobre carpetes (substitueix els anteriors;
+    //    sense text, els esborra). Els errors no canvien l'estat del node.
+    await indexNodeChunksSafe(nodeId, node.nom, textExtret);
   } catch (err) {
     logger.error({ err, nodeId }, "[drive-ia] Error fatal processant node");
     await prisma.driveNode.update({

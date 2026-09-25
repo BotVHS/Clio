@@ -13,7 +13,8 @@
 import { Queue, type JobsOptions } from "bullmq";
 import { createQueueConnection } from "./redis";
 
-export type EmbeddingsModel = "intervencio" | "proposta" | "municipi";
+// "drive-chunks": (re)genera els fragments RAG d'un fitxer Drive ja processat (backfill)
+export type EmbeddingsModel = "intervencio" | "proposta" | "municipi" | "drive-chunks";
 export type ReindexModel = "intervencio" | "proposta";
 
 export interface OcrJobData {
