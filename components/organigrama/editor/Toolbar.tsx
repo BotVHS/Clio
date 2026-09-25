@@ -27,8 +27,10 @@ import {
   Palette as PaletteIcon,
   Redo2,
   Search,
+  Share2,
   Spline,
   Undo2,
+  Workflow,
 } from "lucide-react";
 import {
   AMBIT_BADGE,
@@ -65,7 +67,7 @@ function Dropdown({
     <>
       <button ref={ref} type="button" className={DROPDOWN} onClick={() => setOpen((o) => !o)} disabled={disabled} title={title} aria-haspopup="menu" aria-expanded={open}>
         {icon}
-        {label && <span className="hidden xl:inline">{label}</span>}
+        {label && <span className="hidden 2xl:inline">{label}</span>}
         <ChevronDown size={13} className="text-text-tertiary" />
       </button>
       {open && rect && (
@@ -95,6 +97,7 @@ export function Toolbar({
   togglePalette,
   toggleInspector,
   isDesktop,
+  publicMode = false,
 }: {
   meta: DiagramMeta;
   readOnly: boolean;
@@ -106,13 +109,14 @@ export function Toolbar({
   selectionCount: number;
   onRename: (nom: string) => void;
   onSaveNow: () => void;
-  onOpen: (d: "export" | "import" | "shortcuts" | "versions") => void;
+  onOpen: (d: "export" | "import" | "shortcuts" | "versions" | "share") => void;
   onSearch: () => void;
   paletteOpen: boolean;
   inspectorOpen: boolean;
   togglePalette: () => void;
   toggleInspector: () => void;
   isDesktop: boolean;
+  publicMode?: boolean;
 }) {
   const [editingTitle, setEditingTitle] = useState(false);
   const [title, setTitle] = useState(meta.nom);
@@ -149,9 +153,15 @@ export function Toolbar({
 
   return (
     <header className="h-[52px] shrink-0 flex items-center gap-4 px-12 bg-surface border-b border-border min-w-0">
-      <Link href="/organigrama" className={ICON_BTN} aria-label="Tornar als organigrames" title="Tornar als organigrames">
-        <ArrowLeft size={16} strokeWidth={1.8} />
-      </Link>
+      {publicMode ? (
+        <span className="w-[32px] h-[32px] rounded-small bg-brand text-white flex items-center justify-center shrink-0" aria-hidden>
+          <Network size={16} />
+        </span>
+      ) : (
+        <Link href="/organigrama" className={ICON_BTN} aria-label="Tornar als organigrames" title="Tornar als organigrames">
+          <ArrowLeft size={16} strokeWidth={1.8} />
+        </Link>
+      )}
       <div className="min-w-0 flex items-center gap-8">
         {editingTitle && !readOnly ? (
           <input
@@ -173,7 +183,7 @@ export function Toolbar({
           <button
             type="button"
             onClick={() => !readOnly && setEditingTitle(true)}
-            className="text-[14px] font-semibold text-text-primary max-w-[260px] truncate px-6 h-[30px] rounded-small hover:ring-1 hover:ring-border text-left"
+            className="text-[14px] font-semibold text-text-primary max-w-[260px] min-w-[96px] truncate px-6 h-[30px] rounded-small hover:ring-1 hover:ring-border text-left"
             title={readOnly ? meta.nom : "Canvia el nom"}
           >
             {meta.nom}
@@ -184,11 +194,36 @@ export function Toolbar({
           {meta.territori ? ` · ${meta.territori}` : ""}
         </span>
         {!readOnly && <SaveIndicator state={saveState} onRetry={onSaveNow} />}
-        {readOnly && isDesktop && (
+        {readOnly && isDesktop && !publicMode && (
           <span className="inline-flex items-center gap-4 text-[11px] text-text-tertiary shrink-0">
             <Eye size={12} /> Només lectura
           </span>
         )}
+      </div>
+
+      {SEP}
+      <div className="p-2 rounded-small bg-background flex gap-2 shrink-0" role="radiogroup" aria-label="Vista">
+        {(
+          [
+            ["organigrama", "Organigrama", <Network key="o" size={14} />],
+            ["mindmap", "Mapa mental", <Workflow key="m" size={14} />],
+          ] as const
+        ).map(([v, label, icon]) => (
+          <button
+            key={v}
+            type="button"
+            role="radio"
+            aria-checked={config.view === v}
+            onClick={() => actions.setView(v)}
+            title={`${label} (M)`}
+            className={`inline-flex items-center gap-6 h-[28px] px-10 rounded-[6px] text-[12px] font-medium transition-colors ${
+              config.view === v ? "bg-surface text-brand shadow-card" : "text-text-secondary hover:text-text-primary"
+            }`}
+          >
+            {icon}
+            <span className="hidden 2xl:inline">{label}</span>
+          </button>
+        ))}
       </div>
 
       {!readOnly && (
@@ -215,16 +250,20 @@ export function Toolbar({
             {(close) => (
               <>
                 <MenuItem label="Reorganitzar ara" shortcut="Ctrl+Maj+L" onClick={() => { actions.relayout(); close(); }} />
-                <MenuItem
+                {config.view === "organigrama" && <MenuItem
                   label={config.layoutMode === "auto" ? "Mode automàtic (actiu)" : "Activar mode automàtic"}
                   active={config.layoutMode === "auto"}
                   onClick={() => { actions.setConfig({ layoutMode: config.layoutMode === "auto" ? "manual" : "auto" }); close(); }}
-                />
-                <MenuSeparator />
-                <MenuLabel>Direcció</MenuLabel>
-                {directions.map((d) => (
-                  <MenuItem key={d.value} label={d.label} active={config.direction === d.value} onClick={() => { actions.setConfig({ direction: d.value }); close(); }} />
-                ))}
+                />}
+                {config.view === "organigrama" && (
+                  <>
+                    <MenuSeparator />
+                    <MenuLabel>Direcció</MenuLabel>
+                    {directions.map((d) => (
+                      <MenuItem key={d.value} label={d.label} active={config.direction === d.value} onClick={() => { actions.setConfig({ direction: d.value }); close(); }} />
+                    ))}
+                  </>
+                )}
                 <MenuSeparator />
                 <MenuItem label="Plegar totes les branques" onClick={() => { actions.setCollapsedAll(true); close(); }} />
                 <MenuItem label="Desplegar-ho tot" shortcut="Maj+." onClick={() => { actions.setCollapsedAll(false); close(); }} />
@@ -272,9 +311,16 @@ export function Toolbar({
         <button type="button" className={ICON_BTN} onClick={onSearch} aria-label="Cercar" title="Cercar (Ctrl+F)">
           <Search size={16} strokeWidth={1.8} />
         </button>
-        <button type="button" className={ICON_BTN} onClick={() => onOpen("versions")} aria-label="Historial de versions" title="Historial de versions">
-          <History size={16} strokeWidth={1.8} />
-        </button>
+        {!publicMode && (
+          <button type="button" className={ICON_BTN} onClick={() => onOpen("versions")} aria-label="Historial de versions" title="Historial de versions">
+            <History size={16} strokeWidth={1.8} />
+          </button>
+        )}
+        {meta.permisos.compartir && !publicMode && (
+          <button type="button" className={ICON_BTN} onClick={() => onOpen("share")} aria-label="Compartir amb un enllaç" title="Compartir amb un enllaç">
+            <Share2 size={16} strokeWidth={1.8} />
+          </button>
+        )}
         {!readOnly && (
           <button type="button" className={ICON_BTN} onClick={() => onOpen("import")} aria-label="Importar" title="Importar Excel, CSV o JSON">
             <FileUp size={16} strokeWidth={1.8} />

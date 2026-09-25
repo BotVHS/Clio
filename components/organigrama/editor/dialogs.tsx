@@ -93,11 +93,17 @@ export function ExportDialog({
               { value: "pdf", label: "PDF" },
               { value: "png", label: "PNG" },
               { value: "svg", label: "SVG" },
+              { value: "xlsx", label: "Excel" },
               { value: "json", label: "JSON" },
             ]}
           />
         </Field>
-        {format !== "json" && (
+        {format === "xlsx" && (
+          <p className="text-[12px] text-text-secondary">
+            Llistat de totes les persones i càrrecs (inclosos els membres dels òrgans) amb el seu superior, àmbit, territori, contacte i mandat.
+          </p>
+        )}
+        {format !== "json" && format !== "xlsx" && (
           <>
             {hasSelection && (
               <Field label="Abast">

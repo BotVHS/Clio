@@ -26,11 +26,12 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
   });
   if (!org) return errorResponse("Organigrama no trobat", "NOT_FOUND", 404);
 
-  const [potEditar, potEliminar] = await Promise.all([
+  const [potEditar, potEliminar, potCompartir] = await Promise.all([
     hasPermission(user.id, user.role, "organigrama", "EDIT"),
     hasPermission(user.id, user.role, "organigrama.eliminar", "EDIT"),
+    hasPermission(user.id, user.role, "organigrama.compartir", "EDIT"),
   ]);
-  return NextResponse.json({ ...org, permisos: { editar: potEditar, eliminar: potEliminar } });
+  return NextResponse.json({ ...org, permisos: { editar: potEditar, eliminar: potEliminar, compartir: potCompartir } });
 }
 
 // ─── PATCH /api/organigrama/[id] ───────────────────────────────────────────────

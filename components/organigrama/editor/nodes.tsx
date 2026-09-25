@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Handle, NodeResizer, Position, type NodeProps } from "@xyflow/react";
-import { ChevronDown, ChevronRight, Lock, Mail, MapPin, Phone, Plus, Star, UserPlus, Users } from "lucide-react";
+import { ChevronDown, ChevronRight, Clock, ExternalLink, Lock, Mail, MapPin, Phone, Plus, Star, UserPlus, Users } from "lucide-react";
 import {
   AMBIT_BADGE,
   AMBIT_LABELS,
@@ -26,11 +26,22 @@ const HANDLES: { id: string; pos: Position }[] = [
   { id: "l", pos: Position.Left },
 ];
 
-function Handles() {
+/**
+ * Punts de connexió. En mode lectura també hi són (invisibles i inactius):
+ * React Flow no dibuixa les connexions d'un node que no en té.
+ */
+function Handles({ readOnly }: { readOnly: boolean }) {
   return (
     <>
       {HANDLES.map((h) => (
-        <Handle key={h.id} id={h.id} type="source" position={h.pos} className="org-handle" />
+        <Handle
+          key={h.id}
+          id={h.id}
+          type="source"
+          position={h.pos}
+          isConnectable={!readOnly}
+          className={readOnly ? "org-handle org-handle-ro" : "org-handle"}
+        />
       ))}
     </>
   );
@@ -71,7 +82,9 @@ function InlineText({
       if (el) {
         el.focus({ preventScroll: true });
         if (document.activeElement === el) {
-          el.select();
+          // Si ja s'hi ha escrit alguna cosa, el cursor va al final en lloc de seleccionar-ho
+          if (el.value === (value ?? "")) el.select();
+          else el.setSelectionRange(el.value.length, el.value.length);
           return;
         }
       }
@@ -79,6 +92,28 @@ function InlineText({
     };
     tryFocus();
     return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing]);
+
+  // Tecles premudes abans que el camp tingués el focus (vegeu l'editor)
+  useEffect(() => {
+    if (!editing) return;
+    const onKey = (ev: Event) => {
+      const key = (ev as CustomEvent<string>).detail;
+      if (key === "Backspace") setDraft((d) => d.slice(0, -1));
+      else if (key === "Escape") setEditingId(null);
+      else if (key === "Enter") {
+        setDraft((d) => {
+          queueMicrotask(() => {
+            if (d.trim() !== (value ?? "")) updateNodeData(id, { [field]: d.trim() });
+            setEditingId(null);
+          });
+          return d;
+        });
+      } else setDraft((d) => d + key);
+    };
+    window.addEventListener("organigrama:inline-key", onKey);
+    return () => window.removeEventListener("organigrama:inline-key", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing]);
 
@@ -116,7 +151,7 @@ function InlineText({
   return multiline ? <textarea rows={3} {...props} /> : <input {...props} />;
 }
 
-/** Contenidor comú: estats de selecció, cerca, bloqueig, plegat i botons +. */
+/** Contenidor comú: estats de selecció, cerca, bloqueig, plegat, enllaç i botons +. */
 function Shell({
   id,
   data,
@@ -126,6 +161,7 @@ function Shell({
   style,
   tree = true,
   ariaLabel,
+  radius = "var(--org-radius)",
 }: {
   id: string;
   data: OrgNodeData;
@@ -135,39 +171,52 @@ function Shell({
   style?: CSSProperties;
   tree?: boolean;
   ariaLabel: string;
+  radius?: string;
 }) {
-  const { readOnly, searchHits, activeHit, dropTargetId, descendantCount, toggleCollapse, addRelative, config } = useEditor();
+  const { readOnly, searchHits, activeHit, dropTargetId, descendantCount, toggleCollapse, addRelative, config, mindmap, openDiagram } =
+    useEditor();
   const dimmed = searchHits !== null && !searchHits.has(id);
   const hit = searchHits?.has(id);
   const count = descendantCount.get(id) ?? 0;
-  const horizontal = config.direction === "LR" || config.direction === "RL";
+  const isMind = config.view === "mindmap" && tree;
+  const horizontal = isMind || config.direction === "LR" || config.direction === "RL";
+  // Al mapa mental, els controls van cap a l'exterior de la branca
+  const flip = isMind && (mindmap?.side.get(id) ?? 1) < 0;
 
-  const outline: CSSProperties = {};
-  if (dropTargetId === id) {
-    outline.outline = "2px solid #10B981";
-    outline.outlineOffset = "3px";
-  } else if (selected) {
-    outline.outline = "2px solid #0f4c81";
-    outline.outlineOffset = "2px";
-  } else if (activeHit === id) {
-    outline.outline = "3px solid #F59E0B";
-    outline.outlineOffset = "2px";
-  } else if (hit) {
-    outline.outline = "2px solid #FBBF24";
-    outline.outlineOffset = "2px";
-  }
+  // Anell de selecció / resultat de cerca / destí de l'arrossegament
+  let ring: string | undefined;
+  if (dropTargetId === id) ring = "0 0 0 2px #10B981, 0 0 0 7px rgba(16,185,129,0.18)";
+  else if (selected) ring = "0 0 0 2px #0f4c81, 0 0 0 6px rgba(15,76,129,0.16)";
+  else if (activeHit === id) ring = "0 0 0 3px #F59E0B, 0 0 0 8px rgba(245,158,11,0.2)";
+  else if (hit) ring = "0 0 0 2px #FBBF24";
+
+  const sideCls = (near: string, far: string) => (flip ? far : near);
 
   return (
     <div
-      className={`org-node group relative transition-opacity duration-150 ${className}`}
-      style={{ ...style, ...outline, opacity: dimmed ? 0.25 : 1 }}
+      className={`org-node group relative transition-[opacity,box-shadow] duration-150 ${className}`}
+      style={{ ...style, boxShadow: ring, borderRadius: radius, opacity: dimmed ? 0.22 : 1 }}
       aria-label={ariaLabel}
       data-selected={selected || undefined}
     >
-      {!readOnly && <Handles />}
+      <Handles readOnly={readOnly} />
       {children}
       {data.locked && (
         <Lock size={12} className="absolute top-6 right-6 text-[var(--org-text2)] org-no-export" aria-label="Bloquejat" />
+      )}
+      {data.linkedDiagramId && openDiagram && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            openDiagram(data.linkedDiagramId!);
+          }}
+          className="nodrag org-no-export absolute -top-[10px] -right-[10px] z-10 w-[22px] h-[22px] rounded-full bg-[#0f4c81] text-white flex items-center justify-center shadow-card-md hover:scale-110 transition-transform"
+          title="Obrir l'organigrama enllaçat"
+          aria-label="Obrir l'organigrama enllaçat"
+        >
+          <ExternalLink size={11} />
+        </button>
       )}
       {tree && count > 0 && (
         <button
@@ -180,13 +229,17 @@ function Shell({
             data.collapsed
               ? "bg-[#0f4c81] text-white border-[#0f4c81]"
               : "bg-[var(--org-node-bg)] text-[var(--org-text2)] border-[var(--org-node-border)] opacity-0 group-hover:opacity-100 org-no-export"
-          } ${horizontal ? "top-1/2 -right-[14px] translate-x-full -translate-y-1/2" : "left-1/2 -bottom-[12px] -translate-x-1/2 translate-y-full"}`}
+          } ${
+            horizontal
+              ? `top-1/2 -translate-y-1/2 ${sideCls("-right-[14px] translate-x-full", "-left-[14px] -translate-x-full")}`
+              : "left-1/2 -bottom-[12px] -translate-x-1/2 translate-y-full"
+          }`}
           aria-label={data.collapsed ? `Desplegar ${count} elements` : "Plegar branca"}
           title={data.collapsed ? `Desplegar (${count})` : "Plegar branca"}
         >
           {data.collapsed ? (
             <>
-              <ChevronRight size={11} /> +{count}
+              <ChevronRight size={11} className={flip ? "rotate-180" : ""} /> +{count}
             </>
           ) : (
             <ChevronDown size={11} />
@@ -202,7 +255,9 @@ function Shell({
               addRelative(id, "child");
             }}
             className={`nodrag org-no-export absolute z-10 w-[22px] h-[22px] rounded-full bg-[#0f4c81] text-white flex items-center justify-center shadow-card-md hover:scale-110 transition-transform ${
-              horizontal ? "top-1/2 -right-[40px] -translate-y-1/2" : "left-1/2 -bottom-[40px] -translate-x-1/2"
+              horizontal
+                ? `top-1/2 -translate-y-1/2 ${sideCls("-right-[40px]", "-left-[40px]")}`
+                : "left-1/2 -bottom-[40px] -translate-x-1/2"
             }`}
             title="Afegir subordinat (Tab)"
             aria-label="Afegir subordinat"
@@ -226,6 +281,97 @@ function Shell({
         </>
       )}
     </div>
+  );
+}
+
+/** Dies que falten perquè acabi el mandat (null si no n'hi ha o és lluny). */
+function mandatDays(fi: string | undefined): number | null {
+  if (!fi) return null;
+  const t = Date.parse(fi);
+  if (Number.isNaN(t)) return null;
+  const days = Math.ceil((t - Date.now()) / 86_400_000);
+  return days <= 90 ? days : null;
+}
+
+function MandatBadge({ fi }: { fi: string | undefined }) {
+  const days = mandatDays(fi);
+  if (days === null) return null;
+  const expired = days < 0;
+  return (
+    <span
+      className={`inline-flex items-center gap-4 h-[18px] px-6 rounded-pill text-[10px] font-semibold ${expired ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"}`}
+      title={`Fi de mandat: ${fi}`}
+    >
+      <Clock size={10} /> {expired ? "Mandat caducat" : days === 0 ? "Mandat acaba avui" : `Mandat: ${days} d`}
+    </span>
+  );
+}
+
+// ─── Mapa mental ─────────────────────────────────────────────────────────────
+
+/** Node de l'arbre dibuixat en estil mapa mental (píndola, color de branca). */
+function MindNode({ id, data, selected, type }: { id: string; data: OrgNodeData; selected: boolean; type: string }) {
+  const { mindmap, theme } = useEditor();
+  const depth = mindmap?.depth.get(id) ?? 2;
+  const accent = nodeAccent(mindmap?.color.get(id) ?? data.color, theme);
+  const vacant = type === "persona" && data.estat === "VACANT";
+  const title = type === "persona" ? (vacant ? "Vacant" : data.nom || "Sense nom") : data.nom || "";
+  const subtitle = type === "persona" ? data.carrec : type === "organ" ? `${data.membres?.length ?? 0} membres` : data.codi;
+  const Icon = type === "organ" ? orgIcon(data.icona, Users) : type === "secretaria" ? orgIcon(data.icona) : null;
+  const days = mandatDays(data.fiMandat);
+
+  let box: CSSProperties;
+  let cls: string;
+  if (depth === 0) {
+    box = {
+      background: theme.mono ? "#FFFFFF" : `linear-gradient(135deg, ${accent.base}, ${accent.strong})`,
+      color: theme.mono ? "#000" : "#FFFFFF",
+      border: theme.mono ? "2px solid #000" : "none",
+      boxShadow: theme.shadow ? `0 10px 24px -8px ${accent.base}88` : undefined,
+    };
+    cls = "px-24 py-14 rounded-[20px] min-w-[180px] max-w-[300px]";
+  } else if (depth === 1) {
+    box = {
+      background: vacant ? "var(--org-node-bg)" : accent.tint,
+      color: "var(--org-text)",
+      border: `2px ${vacant ? "dashed" : "solid"} ${accent.base}`,
+      boxShadow: theme.shadow ? "0 2px 8px rgba(13,27,42,0.08)" : undefined,
+    };
+    cls = "px-16 py-8 rounded-pill min-w-[120px] max-w-[260px]";
+  } else {
+    box = {
+      background: "var(--org-node-bg)",
+      color: "var(--org-text)",
+      border: `1.5px ${vacant ? "dashed" : "solid"} ${vacant ? "#C9D3DE" : `${accent.base}66`}`,
+    };
+    cls = "px-12 py-6 rounded-pill min-w-[100px] max-w-[240px]";
+  }
+
+  return (
+    <Shell id={id} data={data} selected={selected} ariaLabel={`${title}${subtitle ? `, ${subtitle}` : ""}`} radius={depth === 0 ? "20px" : "999px"}>
+      <div className={`org-card org-mind flex items-center gap-8 ${cls}`} style={box}>
+        {Icon && <Icon size={depth === 0 ? 18 : 14} className="shrink-0 opacity-80" />}
+        {type === "persona" && depth > 0 && data.fotoUrl && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={data.fotoUrl} alt="" className="w-[22px] h-[22px] rounded-full object-cover shrink-0" />
+        )}
+        <div className="min-w-0 flex-1">
+          <InlineText
+            id={id}
+            field="nom"
+            value={vacant ? "" : data.nom}
+            placeholder={type === "persona" ? (vacant ? "Vacant" : "Nom") : "Nom"}
+            className={`truncate leading-tight ${depth === 0 ? "text-[17px] font-bold" : depth === 1 ? "text-[14px] font-semibold" : "text-[12.5px] font-medium"} ${vacant ? "italic opacity-60" : ""}`}
+          />
+          {subtitle && title !== subtitle && (
+            <div className={`truncate leading-tight ${depth === 0 ? "text-[12px] opacity-80" : "text-[11px]"}`} style={depth === 0 ? undefined : { color: "var(--org-text2)" }}>
+              {subtitle}
+            </div>
+          )}
+        </div>
+        {days !== null && <Clock size={12} className={days < 0 ? "text-red-600 shrink-0" : "text-amber-600 shrink-0"} aria-label="Mandat a punt de caducar" />}
+      </div>
+    </Shell>
   );
 }
 
@@ -283,7 +429,13 @@ function Avatar({ data, accent, size }: { data: OrgNodeData; accent: Accent; siz
 
 // ─── Persona ─────────────────────────────────────────────────────────────────
 
-export const PersonaNode = memo(function PersonaNode({ id, data, selected }: P) {
+export const PersonaNode = memo(function PersonaNode(props: P) {
+  const { config } = useEditor();
+  if (config.view === "mindmap") return <MindNode id={props.id} data={props.data} selected={!!props.selected} type="persona" />;
+  return <PersonaCard {...props} />;
+});
+
+function PersonaCard({ id, data, selected }: P) {
   const { theme, config } = useEditor();
   const accent = nodeAccent(data.color, theme);
   const f = config.cardFields;
@@ -313,8 +465,10 @@ export const PersonaNode = memo(function PersonaNode({ id, data, selected }: P) 
       ariaLabel={`Persona: ${data.nom || "Vacant"}, ${data.carrec ?? ""}`}
       className={vertical ? "w-[200px]" : mida === "S" ? "w-[200px]" : "w-[240px]"}
     >
-      <div className="relative overflow-hidden" style={style}>
-        {data.color && !solid && <div className="absolute inset-x-0 top-0 h-[3px]" style={{ background: accent.base }} />}
+      <div className="org-card relative overflow-hidden" style={style}>
+        {data.color && !solid && (
+          <div className="absolute inset-x-0 top-0 h-[3px]" style={{ background: `linear-gradient(90deg, ${accent.base}, ${accent.strong})` }} />
+        )}
         <div className={`flex ${vertical ? "flex-col items-center text-center gap-8 p-14" : "items-center gap-10"} ${mida === "S" ? "p-8" : "p-12"}`}>
           {f.foto && <Avatar data={data} accent={accent} size={avatar} />}
           <div className="min-w-0 flex-1 w-full">
@@ -352,6 +506,11 @@ export const PersonaNode = memo(function PersonaNode({ id, data, selected }: P) 
                 Mandat: {data.iniciMandat || "…"} – {data.fiMandat || "…"}
               </div>
             )}
+            {mandatDays(data.fiMandat) !== null && (
+              <div className="mt-6">
+                <MandatBadge fi={data.fiMandat} />
+              </div>
+            )}
             {f.etiquetes && data.etiquetes && data.etiquetes.length > 0 && (
               <div className={`flex flex-wrap gap-4 mt-6 ${vertical ? "justify-center" : ""}`}>
                 {data.etiquetes.slice(0, 4).map((t) => (
@@ -371,23 +530,35 @@ export const PersonaNode = memo(function PersonaNode({ id, data, selected }: P) 
       </div>
     </Shell>
   );
-});
+}
 
 // ─── Òrgan ───────────────────────────────────────────────────────────────────
 
-export const OrganNode = memo(function OrganNode({ id, data, selected }: P) {
+export const OrganNode = memo(function OrganNode(props: P) {
+  const { config } = useEditor();
+  if (config.view === "mindmap") return <MindNode id={props.id} data={props.data} selected={!!props.selected} type="organ" />;
+  return <OrganCard {...props} />;
+});
+
+function OrganCard({ id, data, selected }: P) {
   const { theme } = useEditor();
   const accent = nodeAccent(data.color, theme);
   const membres = [...(data.membres ?? [])].sort((a, b) => Number(!!b.lider) - Number(!!a.lider));
   const Icon = orgIcon(data.icona, Users);
   const minimal = theme.id === "minimal" || data.fons === "tint";
-  const headerBg = theme.mono ? "#FFFFFF" : minimal ? accent.tint : ["oliva", "ambre"].includes(accent.id) ? accent.strong : accent.base;
+  const headerBg = theme.mono
+    ? "#FFFFFF"
+    : minimal
+      ? accent.tint
+      : ["oliva", "ambre"].includes(accent.id)
+        ? `linear-gradient(135deg, ${accent.strong}, ${accent.strong})`
+        : `linear-gradient(135deg, ${accent.base}, ${accent.strong})`;
   const headerFg = theme.mono ? "#000000" : minimal ? accent.strong : "#FFFFFF";
   const shown = membres.slice(0, 12);
 
   return (
     <Shell id={id} data={data} selected={!!selected} ariaLabel={`Òrgan: ${data.nom ?? ""}`} className="w-[280px]">
-      <div className="overflow-hidden" style={cardStyle(accent, "blanc", data.vora, theme.shadow)}>
+      <div className="org-card overflow-hidden" style={cardStyle(accent, "blanc", data.vora, theme.shadow)}>
         <div
           className="px-12 py-10 flex items-center gap-8"
           style={{ background: headerBg, color: headerFg, borderBottom: theme.mono ? "1.5px solid #000" : undefined }}
@@ -452,18 +623,24 @@ export const OrganNode = memo(function OrganNode({ id, data, selected }: P) {
       </div>
     </Shell>
   );
-});
+}
 
 // ─── Secretaria ──────────────────────────────────────────────────────────────
 
-export const SecretariaNode = memo(function SecretariaNode({ id, data, selected }: P) {
+export const SecretariaNode = memo(function SecretariaNode(props: P) {
+  const { config } = useEditor();
+  if (config.view === "mindmap") return <MindNode id={props.id} data={props.data} selected={!!props.selected} type="secretaria" />;
+  return <SecretariaCard {...props} />;
+});
+
+function SecretariaCard({ id, data, selected }: P) {
   const { theme } = useEditor();
   const accent = nodeAccent(data.color, theme);
   const Icon = orgIcon(data.icona);
   return (
     <Shell id={id} data={data} selected={!!selected} ariaLabel={`Secretaria: ${data.nom ?? ""}`} className="w-[260px]">
-      <div className="flex overflow-hidden min-h-[64px]" style={cardStyle(accent, data.fons === "solid" ? "blanc" : data.fons, data.vora, theme.shadow)}>
-        <div className="w-[6px] shrink-0" style={{ background: accent.base }} />
+      <div className="org-card flex overflow-hidden min-h-[64px]" style={cardStyle(accent, data.fons === "solid" ? "blanc" : data.fons, data.vora, theme.shadow)}>
+        <div className="w-[6px] shrink-0" style={{ background: `linear-gradient(180deg, ${accent.base}, ${accent.strong})` }} />
         <div className="p-12 flex gap-10 items-start min-w-0 flex-1">
           <div className="w-[32px] h-[32px] rounded-small shrink-0 flex items-center justify-center" style={{ background: accent.tint, color: accent.strong }}>
             <Icon size={16} />
@@ -485,7 +662,7 @@ export const SecretariaNode = memo(function SecretariaNode({ id, data, selected 
       </div>
     </Shell>
   );
-});
+}
 
 // ─── Grup (contenidor) ───────────────────────────────────────────────────────
 

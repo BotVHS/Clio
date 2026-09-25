@@ -4,9 +4,10 @@
  */
 
 import { getViewportForBounds, type Node, type Rect } from "@xyflow/react";
-import type { OrgDocument } from "./types";
+import { buildTree } from "./layout";
+import { AMBIT_LABELS, ESTAT_LABELS, type OrgDocument } from "./types";
 
-export type ExportFormat = "png" | "svg" | "pdf" | "json";
+export type ExportFormat = "png" | "svg" | "pdf" | "json" | "xlsx";
 
 export interface ExportOptions {
   scale: number;
@@ -23,7 +24,8 @@ function exportFilter(el: HTMLElement | SVGElement): boolean {
     cls.contains("react-flow__minimap") ||
     cls.contains("react-flow__controls") ||
     cls.contains("react-flow__resize-control") ||
-    cls.contains("org-no-export")
+    cls.contains("org-no-export") ||
+    cls.contains("org-guide")
   );
 }
 
@@ -93,6 +95,10 @@ export async function exportDiagram(
   opts: ExportOptions & { pdfSize?: "a4" | "a3"; pdfHeader?: boolean },
 ): Promise<void> {
   const base = safeFilename(meta.nom);
+  if (format === "xlsx") {
+    await exportPeopleXlsx(doc, `${base}-persones.xlsx`);
+    return;
+  }
   if (format === "json") {
     const blob = new Blob([JSON.stringify({ nom: meta.nom, ...doc }, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
@@ -163,4 +169,66 @@ export async function renderThumbnail(root: HTMLElement, nodes: Node[], getBound
   } catch {
     return null;
   }
+}
+
+/**
+ * Llistat en Excel de totes les persones i càrrecs del diagrama (també els
+ * membres dels òrgans), amb el seu superior jeràrquic.
+ */
+export async function exportPeopleXlsx(doc: Pick<OrgDocument, "nodes" | "edges">, filename: string): Promise<void> {
+  const XLSX = await import("xlsx");
+  const tree = buildTree(doc.nodes, doc.edges);
+  const byId = new Map(doc.nodes.map((n) => [n.id, n]));
+  const name = (id: string | undefined) => {
+    const n = id ? byId.get(id) : undefined;
+    return n ? n.data.nom || n.data.carrec || "" : "";
+  };
+  const rows: Record<string, string>[] = [];
+  doc.nodes.forEach((n) => {
+    const d = n.data;
+    if (n.type === "persona") {
+      rows.push({
+        Tipus: "Persona",
+        Nom: d.estat === "VACANT" ? "" : d.nom ?? "",
+        Càrrec: d.carrec ?? "",
+        Estat: ESTAT_LABELS[d.estat ?? "OCUPAT"],
+        Superior: name(tree.parentOf.get(n.id)),
+        Àmbit: d.ambit ? AMBIT_LABELS[d.ambit] : "",
+        Territori: d.territori ?? "",
+        Email: d.email ?? "",
+        Telèfon: d.telefon ?? "",
+        "Inici mandat": d.iniciMandat ?? "",
+        "Fi mandat": d.fiMandat ?? "",
+        Etiquetes: (d.etiquetes ?? []).join(", "),
+      });
+    } else if (n.type === "organ" || n.type === "secretaria") {
+      rows.push({
+        Tipus: n.type === "organ" ? "Òrgan" : "Secretaria",
+        Nom: d.nom ?? "",
+        Càrrec: "",
+        Estat: "",
+        Superior: name(tree.parentOf.get(n.id)),
+        Àmbit: d.ambit ? AMBIT_LABELS[d.ambit] : "",
+        Territori: d.territori ?? "",
+        Email: "", Telèfon: "", "Inici mandat": "", "Fi mandat": "", Etiquetes: "",
+      });
+      (d.membres ?? []).forEach((m) =>
+        rows.push({
+          Tipus: "Membre d'òrgan",
+          Nom: m.vacant ? "" : m.nom,
+          Càrrec: m.carrec ?? "",
+          Estat: m.vacant ? "Vacant" : "Ocupat",
+          Superior: d.nom ?? "",
+          Àmbit: d.ambit ? AMBIT_LABELS[d.ambit] : "",
+          Territori: d.territori ?? "",
+          Email: "", Telèfon: "", "Inici mandat": "", "Fi mandat": "", Etiquetes: "",
+        }),
+      );
+    }
+  });
+  const ws = XLSX.utils.json_to_sheet(rows);
+  ws["!cols"] = [16, 26, 32, 12, 26, 12, 18, 26, 14, 12, 12, 20].map((wch) => ({ wch }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Persones");
+  XLSX.writeFile(wb, filename);
 }

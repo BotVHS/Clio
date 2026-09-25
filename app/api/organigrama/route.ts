@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
     where: { arxivat: arxivats },
     select: {
       id: true, nom: true, descripcio: true, ambit: true, territori: true,
-      miniatura: true, arxivat: true, createdAt: true, updatedAt: true,
+      miniatura: true, arxivat: true, createdAt: true, updatedAt: true, shareExpiresAt: true,
       creatPer: { select: { id: true, name: true } },
       editatPer: { select: { id: true, name: true } },
     },

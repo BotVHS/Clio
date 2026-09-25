@@ -294,6 +294,13 @@ export const PERMISSION_CATALOG: PermissionGroup[] = [
         kind: "section",
       },
       {
+        key: "organigrama.compartir",
+        label: "Compartir organigrames",
+        description: "Crear i revocar enllaços públics de només lectura (amb caducitat)",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+      },
+      {
         key: "organigrama.eliminar",
         label: "Eliminar organigrames",
         description: "Esborrar definitivament organigrames i el seu historial de versions",

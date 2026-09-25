@@ -8,6 +8,7 @@ import {
   Check,
   Copy,
   LayoutGrid,
+  Link2,
   List,
   Loader2,
   MoreVertical,
@@ -30,6 +31,7 @@ interface Item {
   territori: string | null;
   miniatura: string | null;
   arxivat: boolean;
+  shareExpiresAt: string | null;
   createdAt: string;
   updatedAt: string;
   creatPer: { id: string; name: string } | null;
@@ -278,6 +280,14 @@ export function OrganigramaIndex({ canEdit, canDelete }: { canEdit: boolean; can
                   <Network size={28} className="text-text-tertiary" />
                 )}
                 <AmbitBadge ambit={item.ambit} className="absolute top-10 left-10" />
+                {item.shareExpiresAt && new Date(item.shareExpiresAt) > new Date() && (
+                  <span
+                    className="absolute top-10 right-10 inline-flex items-center gap-4 h-[20px] px-8 rounded-pill bg-surface/90 border border-border text-[10px] font-medium text-text-secondary"
+                    title={`Enllaç públic actiu fins al ${new Date(item.shareExpiresAt).toLocaleDateString("ca-ES")}`}
+                  >
+                    <Link2 size={10} /> Compartit
+                  </span>
+                )}
               </div>
               <div className="p-14">
                 <p className="text-[14px] font-semibold text-text-primary truncate pr-24">{item.nom}</p>

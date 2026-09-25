@@ -7,6 +7,7 @@ import {
   ClipboardPaste,
   Copy,
   CopyPlus,
+  Crosshair,
   Edit3,
   FoldVertical,
   Lock,
@@ -18,7 +19,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import type { Tree } from "@/lib/organigrama/layout";
-import { ACCENTS, EDGE_KIND_LABELS, type OrgEdge, type OrgEdgeKind, type OrgNode } from "@/lib/organigrama/types";
+import { ACCENTS, EDGE_KIND_LABELS, type OrgEdge, type OrgEdgeKind, type OrgNode, type ViewMode } from "@/lib/organigrama/types";
 import type { EditorActions } from "./OrganigramaEditor";
 import { Menu, MenuItem, MenuLabel, MenuSeparator } from "./controls";
 
@@ -37,6 +38,7 @@ export function ContextMenu({
   edges,
   tree,
   screenToFlow,
+  view,
 }: {
   state: ContextMenuState;
   onClose: () => void;
@@ -45,6 +47,7 @@ export function ContextMenu({
   edges: OrgEdge[];
   tree: Tree;
   screenToFlow: (p: XYPosition) => XYPosition;
+  view: ViewMode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: state.x, top: state.y });
@@ -114,6 +117,7 @@ export function ContextMenu({
                   onClick={run(() => actions.toggleCollapse(node.id))}
                 />
                 <MenuItem icon={<Network size={14} />} label="Reorganitzar la branca" onClick={run(() => actions.relayout(node.id))} />
+                <MenuItem icon={<Crosshair size={14} />} label="Mode focus en la branca" shortcut="F" onClick={run(() => actions.setFocus(node.id))} />
               </>
             )}
             {isTree && tree.parentOf.has(node.id) && tree.parentOf.has(tree.parentOf.get(node.id)!) && (
@@ -204,6 +208,11 @@ export function ContextMenu({
             <MenuSeparator />
             <MenuItem label="Seleccionar-ho tot" shortcut="Ctrl+A" onClick={run(actions.selectAll)} />
             <MenuItem icon={<Network size={14} />} label="Reorganitzar" shortcut="Ctrl+Maj+L" onClick={run(() => actions.relayout())} />
+            <MenuItem
+              label={view === "mindmap" ? "Veure com a organigrama" : "Veure com a mapa mental"}
+              shortcut="M"
+              onClick={run(() => actions.setView(view === "mindmap" ? "organigrama" : "mindmap"))}
+            />
             <MenuSeparator />
             <MenuItem icon={<FoldVertical size={14} />} label="Plegar totes les branques" onClick={run(() => actions.setCollapsedAll(true))} />
             <MenuItem icon={<UnfoldVertical size={14} />} label="Desplegar-ho tot" onClick={run(() => actions.setCollapsedAll(false))} />

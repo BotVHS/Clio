@@ -1710,6 +1710,11 @@ model Organigrama {
   /// Comptador de revisions: es fa servir per detectar edicions concurrents
   revisio     Int                 @default(1)
   arxivat     Boolean             @default(false)
+  /// Enllaç públic de només lectura (token aleatori, caduca obligatòriament)
+  shareToken       String?        @unique
+  shareExpiresAt   DateTime?
+  /// Amaga email, telèfon i notes a l'enllaç públic
+  shareOcultaDades Boolean        @default(true)
   creatPerId  String?
   creatPer    User?               @relation("OrganigramaCreador", fields: [creatPerId], references: [id], onDelete: SetNull)
   editatPerId String?

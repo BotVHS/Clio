@@ -117,3 +117,77 @@ describe("Organigrama — utilitats", () => {
     expect(c.tint).toMatch(/^#[0-9a-f]{6}$/);
   });
 });
+
+// ─── Fase 2 ──────────────────────────────────────────────────────────────────
+import { mindmapInfo, mindmapLayout } from "@/lib/organigrama/mindmap";
+import { diffDocuments } from "@/lib/organigrama/diff";
+import { newShareToken, sanitizeForPublic } from "@/lib/organigrama/share";
+import { matchesFilter } from "@/components/organigrama/editor/focus";
+
+describe("Organigrama — mapa mental", () => {
+  const nodes = ["root", "a", "b", "c", "d", "a1", "a2"].map((id) => node(id));
+  const edges = [edge("root", "a"), edge("root", "b"), edge("root", "c"), edge("root", "d"), edge("a", "a1"), edge("a", "a2")];
+
+  it("reparteix les branques a banda i banda de l'arrel", () => {
+    const laid = mindmapLayout(nodes, edges, { levelGap: 80, siblingGap: 16 });
+    const cx = (id: string) => laid.find((n) => n.id === id)!.position.x;
+    const sides = ["a", "b", "c", "d"].map((id) => Math.sign(cx(id) - cx("root")));
+    expect(sides).toContain(1);
+    expect(sides).toContain(-1);
+    // Els néts continuen cap enfora pel mateix costat que el seu pare
+    const sideA = Math.sign(cx("a") - cx("root"));
+    expect(Math.sign(cx("a1") - cx("a"))).toBe(sideA);
+  });
+
+  it("assigna profunditat i hereta el color de la branca", () => {
+    const withColor = nodes.map((n) => (n.id === "a" ? { ...n, data: { ...n.data, color: "vermell" } } : n));
+    const info = mindmapInfo(withColor, edges);
+    expect(info.depth.get("root")).toBe(0);
+    expect(info.depth.get("a2")).toBe(2);
+    expect(info.color.get("a1")).toBe("vermell");
+    expect(info.color.get("b")).not.toBe(info.color.get("c"));
+  });
+});
+
+describe("Organigrama — comparació de versions", () => {
+  it("detecta persones afegides, eliminades i canvis de càrrec o superior", () => {
+    const before = { nodes: [node("a"), node("b", { carrec: "Vocal" }), node("c")], edges: [edge("a", "b"), edge("a", "c")] };
+    const after = {
+      nodes: [node("a"), node("b", { carrec: "Tresorer" }), node("d")],
+      edges: [edge("a", "b"), edge("b", "d")],
+    };
+    const d = diffDocuments(before, after);
+    expect(d.added.map((i) => i.id)).toEqual(["d"]);
+    expect(d.removed.map((i) => i.id)).toEqual(["c"]);
+    expect(d.changed[0].id).toBe("b");
+    expect(d.changed[0].canvis[0]).toContain("Tresorer");
+  });
+});
+
+describe("Organigrama — enllaç públic", () => {
+  it("genera tokens llargs i únics", () => {
+    const t = newShareToken();
+    expect(t).toMatch(/^[A-Za-z0-9_-]{32}$/);
+    expect(newShareToken()).not.toBe(t);
+  });
+
+  it("treu contactes, notes i enllaços privats", () => {
+    const doc = { versio: 1, nodes: [node("a", { email: "x@y.cat", telefon: "600", notes: "n", linkedDiagramId: "z", carrec: "C" })], edges: [] };
+    const out = sanitizeForPublic(doc, true) as typeof doc;
+    expect(out.nodes[0].data).toEqual({ nom: "a", carrec: "C" });
+    const keep = sanitizeForPublic(doc, false) as typeof doc;
+    expect(keep.nodes[0].data.email).toBe("x@y.cat");
+    expect(keep.nodes[0].data.linkedDiagramId).toBeUndefined();
+  });
+});
+
+describe("Organigrama — filtres", () => {
+  it("filtra vacants, mandats per caducar i àmbit", () => {
+    const soon = new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10);
+    expect(matchesFilter(node("v", { estat: "VACANT" }), { kind: "vacants" })).toBe(true);
+    expect(matchesFilter(node("o"), { kind: "vacants" })).toBe(false);
+    expect(matchesFilter(node("m", { fiMandat: soon }), { kind: "mandats" })).toBe(true);
+    expect(matchesFilter(node("m", { fiMandat: "2099-01-01" }), { kind: "mandats" })).toBe(false);
+    expect(matchesFilter(node("l", { ambit: "LOCAL" }), { kind: "ambit", ambit: "LOCAL" })).toBe(true);
+  });
+});
