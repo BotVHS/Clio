@@ -24,6 +24,8 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import type { LongPressPoint } from "@/components/drive/useLongPress";
 import type { DriveNode, DriveMenuRequest } from "@/components/drive/DriveCard";
 import type { BreadcrumbItem } from "@/components/drive/DriveBreadcrumb";
+import { useSuggestedFolderNotice } from "@/components/drive/useSuggestedFolderNotice";
+import { esCarpetaSafata } from "@/lib/drive-tags";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Trash2, RotateCcw, FolderInput, X, Download, Upload,
@@ -533,6 +535,25 @@ export default function ArxiusPage() {
   useEffect(() => {
     if (allDone && uploadStates.some((u) => u.status === "done")) notifyQuotaChanged();
   }, [allDone, uploadStates]);
+
+  // Suggeriment IA de carpeta: pujades a l'arrel privada o a "Safata"/"Inbox"
+  const currentFolderNom = breadcrumb.length ? breadcrumb[breadcrumb.length - 1].nom : null;
+  useSuggestedFolderNotice({
+    uploading: isUploading,
+    finished: allDone && uploadStates.some((u) => u.status === "done"),
+    listUrl: view !== "privat" ? null
+      : !currentFolderId ? "/api/drive/nodes"
+      : esCarpetaSafata(currentFolderNom) ? `/api/drive/nodes?parentId=${encodeURIComponent(currentFolderId)}` : null,
+    onFound: (found) => {
+      const byId = new Map(found.map((n) => [n.id, n]));
+      setNodes((prev) => prev.map((n) => byId.has(n.id) ? { ...n, ...byId.get(n.id) } : n));
+      toast(
+        found.length === 1 ? "1 fitxer té una carpeta suggerida" : `${found.length} fitxers tenen una carpeta suggerida`,
+        "info",
+        { action: { label: "Veure", onClick: () => setPanelNode(found[0]) } }
+      );
+    },
+  });
 
   // Neteja del temporitzador de clic en desmuntar
   useEffect(() => () => { if (clickTimerRef.current) clearTimeout(clickTimerRef.current); }, []);
@@ -1094,6 +1115,16 @@ export default function ArxiusPage() {
         setPanelNode((prev) => prev?.id === nodeId ? { ...prev, tags: clean } : prev);
       } else toastError(await readApiError(res, "Error desant les etiquetes"));
     } catch { toastError("Error de connexió"); }
+  }
+
+  /** Suggeriment IA (etiquetes/carpeta) resolt des del panell de detalls */
+  function handleIaSuggestion(nodeId: string, patch: Partial<DriveNode>, movedTo?: { id: string; nom: string }) {
+    setNodes((prev) => prev.map((n) => n.id === nodeId ? { ...n, ...patch } : n));
+    setPanelNode((prev) => prev?.id === nodeId ? { ...prev, ...patch } : prev);
+    if (movedTo) {
+      toastSuccess(`Mogut a «${movedTo.nom}»`);
+      fetchNodes();
+    }
   }
 
   function startRename(node: DriveNode) { setRenameId(node.id); setRenameName(node.nom); }
@@ -2036,6 +2067,8 @@ export default function ArxiusPage() {
           onToggleStar={() => toggleStar(panelNode)}
           onReprocessIA={() => reprocessIA(panelNode)}
           onTagsChange={(tags) => handleTagsChange(panelNode.id, tags)}
+          onIaSuggestion={(patch, movedTo) => handleIaSuggestion(panelNode.id, patch, movedTo)}
+          onIaError={toastError}
           onOpenViewer={() => setViewerNode(panelNode)}
           hideOnMobileWhenViewerOpen={!!viewerNode}
         />

@@ -292,6 +292,9 @@ export async function PUT(
     }
   }
 
+  // Un cop mogut, el suggeriment IA de carpeta ja no té sentit
+  if ("parentId" in data) data.carpetaSuggeridaId = null;
+
   // Si canvia l'espai o el propietari, s'ha de propagar a TOT el subarbre
   // (si no, els fills d'una carpeta moguda a l'Espai Comú quedarien invisibles)
   // i traspassar la quota dels fitxers entre propietaris.
