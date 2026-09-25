@@ -12,11 +12,15 @@
  *  3. Escriu una entrada d'auditoria (MCP_TOOL_CALL) sense contingut sensible.
  */
 
+import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { generateEmbedding } from "./embeddings";
 import { cosineSimilarity } from "./vector-math";
 import { hasPermission } from "./permissions";
 import { audit } from "./audit-logger";
+import { searchDriveFullText, searchDriveSemantic } from "./drive-search";
+import { resolveDriveAccess } from "./drive-mcp";
+import { driveHitSnippet, mergeDriveRankings, paginateText, DRIVE_TEXT_PAGE_CHARS } from "./drive-mcp-helpers";
 import type { McpAuthUser } from "./mcp-auth";
 
 const MAX_LIMIT = 30;
@@ -58,6 +62,16 @@ async function requireXarxesSocialsAccess(user: McpAuthUser): Promise<void> {
   if (!(await hasXarxesSocialsAccess(user))) {
     throw new McpToolError(
       "Aquest usuari no té accés a Xarxes Socials — la clau MCP no pot consultar-ho.",
+      "FORBIDDEN"
+    );
+  }
+}
+
+async function requireDriveAccess(user: McpAuthUser): Promise<void> {
+  const allowed = await hasPermission(user.id, user.role, "drive", "VIEW");
+  if (!allowed) {
+    throw new McpToolError(
+      "Aquest usuari no té accés al Drive — la clau MCP no pot consultar-lo.",
       "FORBIDDEN"
     );
   }
@@ -284,7 +298,9 @@ export async function cercaBaseConeixement(
 
 export interface ObtenirDocumentInput {
   id: string;
-  docType: "intervencio" | "proposta_resolucio" | "document_coneixement" | "post_social";
+  docType: "intervencio" | "proposta_resolucio" | "document_coneixement" | "post_social" | "drive_node";
+  /** Només per a drive_node: desplaçament (en caràcters) dins de textExtret. */
+  offset?: number;
 }
 
 export async function obtenirDocument(
@@ -294,6 +310,10 @@ export async function obtenirDocument(
 ) {
   if (!input.id || !input.docType) {
     throw new McpToolError("Els paràmetres 'id' i 'docType' són obligatoris.", "BAD_INPUT");
+  }
+
+  if (input.docType === "drive_node") {
+    return obtenirDriveNode(user, apiKeyId, input.id, input.offset ?? 0);
   }
 
   if (input.docType === "post_social") {
@@ -430,4 +450,294 @@ export async function llistarTemes(user: McpAuthUser, apiKeyId: string): Promise
   const result = Array.from(temes).sort((a, b) => a.localeCompare(b, "ca"));
   await auditToolCall(user, apiKeyId, "llistar_temes", { resultCount: result.length });
   return { temes: result };
+}
+
+// ─── Drive: cerca_arxius / llistar_carpeta / obtenir_document(drive_node) ───
+//
+// Accés: permís "drive" (VIEW) + accés al node = admin | propietari | Espai Comú |
+// compartició USER/GRUP vigent (sobre el node o un avantpassat), i cap node de la
+// cadena a la paperera (lib/drive-mcp.ts). Mai s'exposen rutaFisica, embeddings
+// ni camps de xifratge.
+
+const DRIVE_SNIPPET_CHARS = 280;
+const MAX_FOLDER_ITEMS = 500;
+
+export interface CercaArxiusInput {
+  query: string;
+  carpetaId?: string;
+  limit?: number;
+}
+
+export interface DriveFileHit {
+  id: string;
+  docType: "drive_node";
+  nom: string;
+  tipus: "FITXER" | "CARPETA";
+  ruta: string;
+  mimetype: string | null;
+  mida: number | null;
+  updatedAt: string;
+  resumIA: string | null;
+  snippet: string | null;
+  coincidencia: ("fulltext" | "semantic")[];
+  score: number;
+}
+
+/** Sense accés i inexistent es reporten igual, per no revelar l'existència del node. */
+function driveNotFound(what: string): McpToolError {
+  return new McpToolError(`${what} no trobat o sense accés.`, "NOT_FOUND");
+}
+
+export async function cercaArxius(
+  user: McpAuthUser,
+  apiKeyId: string,
+  input: CercaArxiusInput
+): Promise<{ hits: DriveFileHit[] }> {
+  await requireDriveAccess(user);
+
+  const query = (input.query || "").trim();
+  if (!query) throw new McpToolError("El paràmetre 'query' és obligatori.", "BAD_INPUT");
+  if (query.length > 500) throw new McpToolError("La consulta és massa llarga (màx. 500 caràcters).", "BAD_INPUT");
+  const limit = Math.min(Math.max(input.limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
+  const carpetaId = input.carpetaId?.trim() || undefined;
+  const isAdmin = user.role === "ADMIN";
+
+  if (carpetaId) {
+    const folder = (await resolveDriveAccess(user, [carpetaId])).get(carpetaId);
+    if (!folder?.access.ok || folder.chain[0]?.tipus !== "CARPETA") {
+      await auditToolCall(user, apiKeyId, "cerca_arxius", { query, carpetaId }, "FAILURE");
+      throw driveNotFound("Carpeta");
+    }
+  }
+
+  // Amb carpetaId es demanen més candidats perquè el filtre de subarbre en descarta
+  const fetchLimit = carpetaId ? Math.min(limit * 5, 100) : Math.min(limit * 2, 60);
+  const [ft, semIds] = await Promise.all([
+    searchDriveFullText(query, { userId: user.id, isAdmin, limit: fetchLimit }),
+    searchDriveSemantic(query, { userId: user.id, isAdmin, limit: fetchLimit }),
+  ]);
+  const ftById = new Map(ft.hits.map((h) => [h.id, h]));
+  const ranked = mergeDriveRankings(ft.hits.map((h) => h.id), semIds);
+  if (!ranked.length) {
+    await auditToolCall(user, apiKeyId, "cerca_arxius", { query, carpetaId, resultCount: 0 });
+    return { hits: [] };
+  }
+
+  // Re-comprovació contra la BD (l'índex pot estar desfasat: paperera, canvis d'espai...)
+  const ids = ranked.map((r) => r.id);
+  const [accessMap, nodes] = await Promise.all([
+    resolveDriveAccess(user, ids),
+    prisma.driveNode.findMany({
+      where: { id: { in: ids }, eliminat: false },
+      select: { id: true, nom: true, tipus: true, mimetype: true, mida: true, updatedAt: true, resumIA: true },
+    }),
+  ]);
+  const nodeById = new Map(nodes.map((n) => [n.id, n]));
+
+  const hits: DriveFileHit[] = [];
+  for (const r of ranked) {
+    if (hits.length >= limit) break;
+    const node = nodeById.get(r.id);
+    const acc = accessMap.get(r.id);
+    if (!node || !acc?.access.ok) continue;
+    if (carpetaId && (r.id === carpetaId || !acc.chain.some((c) => c.id === carpetaId))) continue;
+    hits.push({
+      id: node.id,
+      docType: "drive_node",
+      nom: node.nom,
+      tipus: node.tipus,
+      ruta: acc.ruta,
+      mimetype: node.mimetype,
+      mida: node.mida != null ? Number(node.mida) : null,
+      updatedAt: node.updatedAt.toISOString(),
+      resumIA: snippet(node.resumIA),
+      snippet: driveHitSnippet(ftById.get(r.id)?._formatted, DRIVE_SNIPPET_CHARS),
+      coincidencia: r.sources,
+      score: Math.round(r.score * 1000) / 1000,
+    });
+  }
+
+  await auditToolCall(user, apiKeyId, "cerca_arxius", { query, carpetaId, resultCount: hits.length });
+  return { hits };
+}
+
+export interface DriveListItem {
+  id: string;
+  nom: string;
+  tipus: "FITXER" | "CARPETA";
+  espai: "privat" | "comu" | "compartit_amb_mi";
+  mimetype: string | null;
+  mida: number | null;
+  updatedAt: string;
+  resumIA: string | null;
+  numFills: number | null;
+}
+
+type ListRow = {
+  id: string; nom: string; tipus: "FITXER" | "CARPETA"; esCompartit: boolean; ownerId: string | null;
+  mimetype: string | null; mida: bigint | null; updatedAt: Date; resumIA: string | null;
+  _count: { fills: number };
+};
+
+const LIST_SELECT = {
+  id: true, nom: true, tipus: true, esCompartit: true, ownerId: true,
+  mimetype: true, mida: true, updatedAt: true, resumIA: true,
+  _count: { select: { fills: { where: { eliminat: false } } } },
+} as const;
+
+function toListItem(n: ListRow, userId: string, forcedEspai?: DriveListItem["espai"]): DriveListItem {
+  return {
+    id: n.id,
+    nom: n.nom,
+    tipus: n.tipus,
+    espai: forcedEspai ?? (n.esCompartit ? "comu" : n.ownerId === userId ? "privat" : "compartit_amb_mi"),
+    mimetype: n.mimetype,
+    mida: n.mida != null ? Number(n.mida) : null,
+    updatedAt: n.updatedAt.toISOString(),
+    resumIA: snippet(n.resumIA),
+    numFills: n.tipus === "CARPETA" ? n._count.fills : null,
+  };
+}
+
+function sortListItems(items: DriveListItem[]): DriveListItem[] {
+  return items.sort((a, b) =>
+    a.tipus === b.tipus ? a.nom.localeCompare(b.nom, "ca") : a.tipus === "CARPETA" ? -1 : 1
+  );
+}
+
+export async function llistarCarpeta(
+  user: McpAuthUser,
+  apiKeyId: string,
+  input: { carpetaId?: string }
+): Promise<{ carpeta: { id: string; nom: string; ruta: string } | null; elements: DriveListItem[]; truncat: boolean }> {
+  await requireDriveAccess(user);
+  const carpetaId = input.carpetaId?.trim() || undefined;
+
+  if (!carpetaId) {
+    // Arrel: el meu Drive + Espai Comú + elements compartits amb mi (USER/GRUP)
+    const memberships = await prisma.grupMembre.findMany({ where: { userId: user.id }, select: { grupId: true } });
+    const grupIds = memberships.map((m) => m.grupId);
+    const [privats, comuns, shares] = await Promise.all([
+      prisma.driveNode.findMany({
+        where: { parentId: null, ownerId: user.id, esCompartit: false, eliminat: false },
+        select: LIST_SELECT, take: MAX_FOLDER_ITEMS + 1,
+      }),
+      prisma.driveNode.findMany({
+        where: { parentId: null, esCompartit: true, eliminat: false },
+        select: LIST_SELECT, take: MAX_FOLDER_ITEMS + 1,
+      }),
+      prisma.driveShare.findMany({
+        where: {
+          OR: [
+            { tipus: "USER", userId: user.id },
+            ...(grupIds.length ? [{ tipus: "GRUP" as const, grupId: { in: grupIds } }] : []),
+          ],
+          AND: [{ OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] }],
+          node: { eliminat: false, esCompartit: false, OR: [{ ownerId: null }, { ownerId: { not: user.id } }] },
+        },
+        select: { nodeId: true },
+        take: 200,
+      }),
+    ]);
+    let compartits: DriveListItem[] = [];
+    const sharedIds = Array.from(new Set(shares.map((s) => s.nodeId)));
+    if (sharedIds.length) {
+      const acc = await resolveDriveAccess(user, sharedIds);
+      const liveIds = sharedIds.filter((id) => acc.get(id)?.access.ok);
+      const rows = await prisma.driveNode.findMany({ where: { id: { in: liveIds } }, select: LIST_SELECT });
+      compartits = rows.map((n) => toListItem(n, user.id, "compartit_amb_mi"));
+    }
+    const truncat = privats.length > MAX_FOLDER_ITEMS || comuns.length > MAX_FOLDER_ITEMS;
+    const elements = [
+      ...sortListItems(privats.slice(0, MAX_FOLDER_ITEMS).map((n) => toListItem(n, user.id, "privat"))),
+      ...sortListItems(comuns.slice(0, MAX_FOLDER_ITEMS).map((n) => toListItem(n, user.id, "comu"))),
+      ...sortListItems(compartits),
+    ];
+    await auditToolCall(user, apiKeyId, "llistar_carpeta", { carpetaId: null, resultCount: elements.length });
+    return { carpeta: null, elements, truncat };
+  }
+
+  const folder = (await resolveDriveAccess(user, [carpetaId])).get(carpetaId);
+  if (!folder?.access.ok || folder.chain[0]?.tipus !== "CARPETA") {
+    await auditToolCall(user, apiKeyId, "llistar_carpeta", { carpetaId }, "FAILURE");
+    throw driveNotFound("Carpeta");
+  }
+
+  // Mateix filtre que GET /api/drive/nodes: dins l'Espai Comú només elements
+  // comuns; dins el Drive propi només els propis. Admin o accés per compartició
+  // (USER/GRUP) veuen tots els fills vius de la carpeta.
+  const via = folder.access.via;
+  const where: Prisma.DriveNodeWhereInput = { parentId: carpetaId, eliminat: false };
+  if (via === "espai_comu") where.esCompartit = true;
+  else if (via === "owner") Object.assign(where, { esCompartit: false, ownerId: user.id });
+
+  const rows = await prisma.driveNode.findMany({
+    where,
+    orderBy: [{ tipus: "asc" }, { nom: "asc" }],
+    select: LIST_SELECT,
+    take: MAX_FOLDER_ITEMS + 1,
+  });
+  const truncat = rows.length > MAX_FOLDER_ITEMS;
+  const elements = sortListItems(rows.slice(0, MAX_FOLDER_ITEMS).map((n) => toListItem(n, user.id)));
+  const nom = folder.chain[0].nom;
+
+  await auditToolCall(user, apiKeyId, "llistar_carpeta", { carpetaId, resultCount: elements.length });
+  return { carpeta: { id: carpetaId, nom, ruta: folder.ruta }, elements, truncat };
+}
+
+async function obtenirDriveNode(user: McpAuthUser, apiKeyId: string, id: string, offset: number) {
+  await requireDriveAccess(user);
+  const resolved = (await resolveDriveAccess(user, [id])).get(id);
+  if (!resolved?.access.ok) {
+    await auditToolCall(user, apiKeyId, "obtenir_document", { docType: "drive_node", id }, "FAILURE");
+    throw driveNotFound("Fitxer del Drive");
+  }
+  const node = await prisma.driveNode.findUnique({
+    where: { id },
+    select: {
+      id: true, nom: true, tipus: true, mimetype: true, mida: true, tags: true,
+      resumIA: true, paraulesClauIA: true, textExtret: true, processatIA: true,
+      createdAt: true, updatedAt: true, eliminat: true,
+    },
+  });
+  if (!node || node.eliminat) {
+    await auditToolCall(user, apiKeyId, "obtenir_document", { docType: "drive_node", id }, "FAILURE");
+    throw driveNotFound("Fitxer del Drive");
+  }
+
+  const page = paginateText(node.textExtret, offset, DRIVE_TEXT_PAGE_CHARS);
+
+  await auditToolCall(user, apiKeyId, "obtenir_document", { docType: "drive_node", id, offset: page.offset });
+  // Traça també al registre d'accés del node (visible al propietari a /access-log)
+  await audit({
+    userId: user.id,
+    userEmail: user.email,
+    action: "DRIVE_NODE_VIEW",
+    resource: "DriveNode",
+    resourceId: id,
+    details: { via: "mcp", apiKeyId, offset: page.offset },
+    outcome: "SUCCESS",
+    severity: "INFO",
+  }).catch(() => null);
+
+  return {
+    id: node.id,
+    docType: "drive_node" as const,
+    nom: node.nom,
+    tipus: node.tipus,
+    ruta: resolved.ruta,
+    mimetype: node.mimetype,
+    mida: node.mida != null ? Number(node.mida) : null,
+    creatAt: node.createdAt.toISOString(),
+    updatedAt: node.updatedAt.toISOString(),
+    processatIA: node.processatIA,
+    tags: node.tags,
+    resumIA: node.resumIA,
+    paraulesClauIA: node.paraulesClauIA,
+    textExtret: page.text,
+    textOffset: page.offset,
+    textTotalCaracters: page.totalChars,
+    textSeguentOffset: page.nextOffset,
+    textTruncat: page.truncated,
+  };
 }

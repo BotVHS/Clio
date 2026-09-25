@@ -8,24 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientIp } from "@/lib/audit-logger";
-
-/** Comprova recursivament que targetId és descendent de rootId. */
-async function isDescendantOf(rootId: string, targetId: string): Promise<boolean> {
-  if (rootId === targetId) return true;
-  let currentId: string | null = targetId;
-  const visited = new Set<string>();
-  while (currentId) {
-    if (currentId === rootId) return true;
-    if (visited.has(currentId)) break;
-    visited.add(currentId);
-    const n = await prisma.driveNode.findUnique({
-      where: { id: currentId },
-      select: { parentId: true },
-    });
-    currentId = n?.parentId ?? null;
-  }
-  return false;
-}
+import { isLiveDescendantOf } from "@/lib/drive-share-access";
 
 export async function GET(
   req: NextRequest,
@@ -67,8 +50,16 @@ export async function GET(
   // Si s'indica parentId, ha de ser descendent de l'arrel
   let listParentId = rootId;
   if (parentId && parentId !== rootId) {
-    const valid = await isDescendantOf(rootId, parentId);
+    const valid = await isLiveDescendantOf(rootId, parentId);
     if (!valid) return errorResponse("Carpeta no autoritzada", "FORBIDDEN", 403);
+    // No llistar carpetes a la paperera (ni fitxers) encara que siguin descendents
+    const target = await prisma.driveNode.findUnique({
+      where: { id: parentId },
+      select: { tipus: true, eliminat: true },
+    });
+    if (!target || target.eliminat || target.tipus !== "CARPETA") {
+      return errorResponse("Carpeta no trobada", "NOT_FOUND", 404);
+    }
     listParentId = parentId;
   }
 
@@ -89,7 +80,7 @@ export async function GET(
       mida: true,
       updatedAt: true,
       thumbPath: true,
-      _count: { select: { fills: true } },
+      _count: { select: { fills: { where: { eliminat: false } } } },
     },
   });
 
@@ -98,9 +89,11 @@ export async function GET(
     parentId: listParentId,
     page,
     pageSize: PAGE_SIZE,
-    children: children.map((c) => ({
+    // thumbPath és una ruta interna del disc: no s'exposa a usuaris anònims
+    children: children.map(({ thumbPath, ...c }) => ({
       ...c,
       mida: c.mida?.toString() ?? null,
+      hasThumb: !!thumbPath,
     })),
   });
 }

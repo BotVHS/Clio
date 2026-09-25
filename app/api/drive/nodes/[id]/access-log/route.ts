@@ -1,7 +1,7 @@
 // GET /api/drive/nodes/[id]/access-log — historial d'accés d'un node
-// Requereix ser propietari del node o admin
+// Requereix ser propietari del node o admin. Les IP només les veu un admin.
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
+import { checkPermission } from "@/lib/api-permissions";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 
@@ -9,8 +9,9 @@ export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("drive", "VIEW");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const { id } = await params;
 
@@ -30,7 +31,9 @@ export async function GET(
     where: {
       resource: "DriveNode",
       resourceId: id,
-      action: { in: ["DRIVE_DOWNLOAD", "DRIVE_PREVIEW", "DRIVE_VIEW"] },
+      // Noms d'acció reals registrats per download/preview/share (els antics
+      // "DRIVE_DOWNLOAD"/"DRIVE_PREVIEW"/"DRIVE_VIEW" no existeixen → llista sempre buida)
+      action: { in: ["DRIVE_FILE_DOWNLOAD", "DRIVE_NODE_VIEW", "DRIVE_SHARE_ACCESS"] },
     },
     orderBy: { timestamp: "desc" },
     take: 50,
@@ -43,5 +46,9 @@ export async function GET(
     },
   });
 
+  // Minimització de dades: el propietari veu qui i quan; la IP, només l'admin
+  if (session.user.role !== "ADMIN") {
+    return Response.json(entries.map((e) => ({ ...e, ipAddress: null })));
+  }
   return Response.json(entries);
 }

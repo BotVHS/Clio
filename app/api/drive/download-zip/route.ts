@@ -2,24 +2,28 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { resolvePhysicalPath } from "@/lib/drive-storage";
-import { readFile } from "fs/promises";
+import { buildZipResponse } from "@/lib/drive-zip";
 import { checkPermission } from "@/lib/api-permissions";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 export async function POST(req: NextRequest) {
   const perm = await checkPermission("drive.exportar", "VIEW");
   if (!perm.ok) return perm.response;
   const session = perm.session;
 
-  let body: { nodeIds: string[] };
+  const rl = checkRateLimit(`drive-zip:${session.user.id}`, 20, 10 * 60 * 1000);
+  if (!rl.allowed) return errorResponse("Massa descàrregues ZIP. Torna-ho a provar d'aquí a uns minuts.", "RATE_LIMITED", 429);
+
+  let body: { nodeIds?: unknown };
   try {
     body = await req.json();
   } catch {
     return errorResponse("Cos invàlid", "BAD_REQUEST", 400);
   }
 
-  const { nodeIds } = body;
-  if (!nodeIds?.length || nodeIds.length > 50) {
+  const nodeIds = body?.nodeIds;
+  if (!Array.isArray(nodeIds) || !nodeIds.length || nodeIds.length > 50 || !nodeIds.every((n) => typeof n === "string")) {
     return errorResponse("Entre 1 i 50 fitxers", "BAD_REQUEST", 400);
   }
 
@@ -38,34 +42,26 @@ export async function POST(req: NextRequest) {
 
   if (!nodes.length) return errorResponse("Cap fitxer accessible", "NOT_FOUND", 404);
 
-  const JSZip = (await import("jszip")).default;
-  const zip = new JSZip();
-
-  for (const node of nodes) {
-    if (!node.rutaFisica) continue;
-    try {
-      const absPath = resolvePhysicalPath(node.rutaFisica);
-      const buffer = await readFile(absPath);
-      zip.file(node.nom, buffer);
-    } catch {
-      // Skip inaccessible files
-    }
-  }
-
-  const zipBuffer = await zip.generateAsync({
-    type: "nodebuffer",
-    compression: "DEFLATE",
-    compressionOptions: { level: 6 },
-  });
+  await audit({
+    userId: session.user.id,
+    userEmail: session.user.email,
+    action: "DRIVE_FILE_DOWNLOAD",
+    resource: "DriveNode",
+    details: { zip: true, count: nodes.length, nodeIds: nodes.map((n) => n.id) },
+    outcome: "SUCCESS",
+    severity: "INFO",
+    ipAddress: getClientIp(req),
+    userAgent: getUserAgent(req),
+  }).catch(() => null);
 
   const filename =
     nodes.length === 1 ? `${nodes[0].nom}.zip` : `clio-arxius-${Date.now()}.zip`;
 
-  return new Response(new Uint8Array(zipBuffer), {
-    headers: {
-      "Content-Type": "application/zip",
-      "Content-Disposition": `attachment; filename="${encodeURIComponent(filename)}"`,
-      "Content-Length": zipBuffer.length.toString(),
-    },
-  });
+  // ZIP en streaming (sense carregar els fitxers en memòria), amb noms únics i sanititzats
+  return buildZipResponse(
+    nodes
+      .filter((n) => n.rutaFisica)
+      .map((n) => ({ path: n.nom, rutaFisica: n.rutaFisica! })),
+    filename
+  );
 }

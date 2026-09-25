@@ -1,13 +1,25 @@
-// GET /api/drive/download/[id] — stream de descàrrega
+// GET|HEAD /api/drive/download/[id] — descàrrega (attachment) amb streaming i HTTP Range
+// (permet reprendre descàrregues interrompudes). Vegeu lib/drive-preview.ts
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { resolvePhysicalPath } from "@/lib/drive-storage";
-import { createReadStream } from "fs";
 import { checkPermission } from "@/lib/api-permissions";
+import { resolveMimeType } from "@/lib/drive-file-types";
+import { serveFile, FileNotFoundError } from "@/lib/drive-preview";
+import { getNodeAccess } from "@/lib/drive-access";
 
-export async function GET(
+export const dynamic = "force-dynamic";
+
+/** Només auditem la petició "principal": no cada tros d'una descàrrega reprès/per rangs */
+function isPrimaryRequest(req: NextRequest): boolean {
+  if (req.method === "HEAD") return false;
+  const range = req.headers.get("range");
+  return !range || /^\s*bytes\s*=\s*0\s*-/i.test(range);
+}
+
+async function handler(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -18,42 +30,54 @@ export async function GET(
   const { id } = await params;
   const node = await prisma.driveNode.findUnique({
     where: { id },
-    select: { id: true, nom: true, mimetype: true, mida: true, rutaFisica: true, ownerId: true, esCompartit: true, eliminat: true },
+    select: {
+      id: true, nom: true, mimetype: true, mida: true, rutaFisica: true, ownerId: true, esCompartit: true, eliminat: true,
+      encryptedFileKey: true, encryptionIV: true, encryptionAuthTag: true,
+    },
   });
 
   if (!node || node.eliminat) return errorResponse("Fitxer no trobat", "NOT_FOUND", 404);
-  if (!node.esCompartit && node.ownerId !== session.user.id && session.user.role !== "ADMIN") {
-    return errorResponse("Sense permisos", "FORBIDDEN", 403);
+  // Regla única (lib/drive-access): propietari, admin, Espai Comú o compartició
+  // USER/GRUP vigent sobre el node o un avantpassat; res sota la paperera
+  const access = await getNodeAccess(session.user, id);
+  if (!access.canView) {
+    return access.trashed
+      ? errorResponse("Fitxer no trobat", "NOT_FOUND", 404)
+      : errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
   if (!node.rutaFisica) return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
 
-  await audit({
-    userId: session.user.id,
-    userEmail: session.user.email,
-    action: "DRIVE_FILE_DOWNLOAD",
-    resource: "DriveNode",
-    resourceId: id,
-    outcome: "SUCCESS",
-    severity: "INFO",
-    ipAddress: getClientIp(req),
-    userAgent: getUserAgent(req),
-  });
-
-  const mime = node.mimetype ?? "application/octet-stream";
-  const filename = encodeURIComponent(node.nom);
-
   // PERF-012: Streaming per evitar carregar fitxers grans en memòria (evita OOM)
+  let response: Response;
   try {
-    const abs = resolvePhysicalPath(node.rutaFisica);
-    const stream = createReadStream(abs);
-    const headers: Record<string, string> = {
-      "Content-Type": mime,
-      "Content-Disposition": `attachment; filename*=UTF-8''${filename}`,
-      "X-Content-Type-Options": "nosniff",
-    };
-    if (node.mida) headers["Content-Length"] = node.mida.toString();
-    return new Response(stream as unknown as ReadableStream, { headers });
-  } catch {
+    response = await serveFile(req, {
+      absPath: resolvePhysicalPath(node.rutaFisica),
+      filename: node.nom,
+      mime: resolveMimeType(node.mimetype, node.nom),
+      disposition: "attachment",
+      encryption: node,
+      etagSeed: `node:${id}`,
+    });
+  } catch (err) {
+    if (!(err instanceof FileNotFoundError)) console.error("[drive-download] Error servint fitxer:", err);
     return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
   }
+
+  if (response.ok && response.status !== 304 && isPrimaryRequest(req)) {
+    await audit({
+      userId: session.user.id,
+      userEmail: session.user.email,
+      action: "DRIVE_FILE_DOWNLOAD",
+      resource: "DriveNode",
+      resourceId: id,
+      outcome: "SUCCESS",
+      severity: "INFO",
+      ipAddress: getClientIp(req),
+      userAgent: getUserAgent(req),
+    });
+  }
+
+  return response;
 }
+
+export { handler as GET, handler as HEAD };

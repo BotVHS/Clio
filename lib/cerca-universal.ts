@@ -3,7 +3,9 @@
  * ja tenen embedding a l'esquema (Intervencions, Propostes de Resolució,
  * Decrets Municipals, Base de Coneixement, Drive), respectant els permisos
  * granulars de l'usuari (lib/permissions.ts) i, per al Drive, el mateix filtre
- * d'accés que ja fa servir lib/drive-search.ts.
+ * d'accés que ja fa servir lib/drive-search.ts (re-comprovat a la BD). El Drive
+ * combina a més cerca full-text (Meilisearch) perquè títols i números exactes
+ * també coincideixin.
  *
  * A diferència de "Cerca IA" (lib/cerca-ia-core.ts), aquí NO hi ha interpretació
  * amb LLM — només ranking per similitud, pensat per a un accés ràpid tipus
@@ -14,7 +16,9 @@ import { prisma } from "./prisma";
 import { generateEmbedding } from "./embeddings";
 import { cosineSimilarity } from "./vector-math";
 import { hasPermission } from "./permissions";
-import { searchDriveSemantic } from "./drive-search";
+import { searchDriveFullText, searchDriveSemantic } from "./drive-search";
+import { resolveDriveAccess } from "./drive-mcp";
+import { driveHitSnippet, mergeDriveRankings } from "./drive-mcp-helpers";
 import { getOrSetCache, hashKey } from "./cache";
 import type { Role } from "@prisma/client";
 
@@ -157,31 +161,46 @@ async function searchPostSocial(userId: string, role: Role, queryEmbedding: numb
 async function searchDrive(userId: string, role: Role, query: string): Promise<UniversalHit[]> {
   if (!(await hasPermission(userId, role, "drive", "VIEW"))) return [];
   const isAdmin = role === "ADMIN";
-  const ids = await searchDriveSemantic(query, { userId, isAdmin, limit: PER_SOURCE_LIMIT });
-  if (ids.length === 0) return [];
+  // Full-text (Meilisearch: títols, números i text literal) + semàntica (embeddings),
+  // fusionades per rang i deduplicades per id.
+  const [ft, semIds] = await Promise.all([
+    searchDriveFullText(query, { userId, isAdmin, limit: PER_SOURCE_LIMIT * 2 }),
+    searchDriveSemantic(query, { userId, isAdmin, limit: PER_SOURCE_LIMIT * 2 }),
+  ]);
+  const ranked = mergeDriveRankings(ft.hits.map((h) => h.id), semIds);
+  if (ranked.length === 0) return [];
+  const ftById = new Map(ft.hits.map((h) => [h.id, h]));
 
-  const nodes = await prisma.driveNode.findMany({
-    where: { id: { in: ids } },
-    select: { id: true, nom: true, resumIA: true, updatedAt: true },
-  });
+  // Filtre de permisos a la BD (font de veritat): l'índex pot estar desfasat.
+  // Es re-comprova també la cadena d'avantpassats (paperera) com a /api/drive/*.
+  const ids = ranked.map((r) => r.id);
+  const [nodes, accessMap] = await Promise.all([
+    prisma.driveNode.findMany({
+      where: { id: { in: ids }, eliminat: false },
+      select: { id: true, nom: true, resumIA: true, updatedAt: true },
+    }),
+    resolveDriveAccess({ id: userId, role }, ids),
+  ]);
   const byId = new Map(nodes.map((n) => [n.id, n]));
 
-  return ids
-    .map((id, idx): UniversalHit | null => {
+  return ranked
+    .map(({ id, score }): UniversalHit | null => {
       const node = byId.get(id);
-      if (!node) return null;
+      if (!node || !accessMap.get(id)?.access.ok) return null;
       return {
         type: "drive" as const,
         id: node.id,
         title: node.nom,
-        snippet: truncate(node.resumIA),
+        // Fragment on apareix la coincidència literal (text pla), o el resum IA
+        snippet: driveHitSnippet(ftById.get(id)?._formatted, 180) ?? truncate(node.resumIA),
         date: node.updatedAt.toISOString(),
         url: `/arxius/${node.id}/editar`,
-        // searchDriveSemantic ja ve ordenat per similitud — sintetitzem un score decreixent
-        score: 1 - idx / (ids.length + 1),
+        // Puntuació RRF normalitzada (0..1), comparable amb la resta de fonts
+        score,
       };
     })
-    .filter((h): h is UniversalHit => h !== null);
+    .filter((h): h is UniversalHit => h !== null)
+    .slice(0, PER_SOURCE_LIMIT);
 }
 
 export interface UniversalSearchResult {

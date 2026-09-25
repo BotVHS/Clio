@@ -90,11 +90,23 @@ export async function PUT(
       select: { id: true, name: true, email: true, role: true, active: true, createdAt: true, mcpOnly: true },
     });
 
+    // "Només MCP" activat: es tanquen totes les sessions web actives de l'usuari
+    // (si no, el JWT existent conservaria l'accés al panell fins a revalidar-se).
+    // Les claus/grants MCP no es toquen.
+    let sessionsRevoked = 0;
+    if (rest.mcpOnly === true) {
+      const r = await prisma.userSession.updateMany({
+        where: { userId: params.id, revokedAt: null },
+        data: { revokedAt: new Date(), revokedReason: "MCP_ONLY_ENABLED" },
+      });
+      sessionsRevoked = r.count;
+    }
+
     const ip = getClientIp(req);
     const ua = getUserAgent(req);
     await audit({ userId: session.user.id, userEmail: session.user.email, action: "USER_UPDATE", resource: "User", resourceId: params.id, details: { fields: Object.keys(rest), passwordChanged: !!password }, outcome: "SUCCESS", severity: "WARN", ipAddress: ip, userAgent: ua });
     if (rest.mcpOnly !== undefined) {
-      await audit({ userId: session.user.id, userEmail: session.user.email, action: rest.mcpOnly ? "USER_MCP_ONLY_ENABLED" : "USER_MCP_ONLY_DISABLED", resource: "User", resourceId: params.id, outcome: "SUCCESS", severity: "WARN", ipAddress: ip, userAgent: ua });
+      await audit({ userId: session.user.id, userEmail: session.user.email, action: rest.mcpOnly ? "USER_MCP_ONLY_ENABLED" : "USER_MCP_ONLY_DISABLED", resource: "User", resourceId: params.id, details: { sessionsRevoked }, outcome: "SUCCESS", severity: "WARN", ipAddress: ip, userAgent: ua });
     }
 
     // Events específics d'alt valor forense (A.8.15): credencials, estat i privilegis

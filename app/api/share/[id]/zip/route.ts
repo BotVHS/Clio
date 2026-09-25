@@ -6,53 +6,57 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { readFile } from "@/lib/drive-storage";
-import JSZip from "jszip";
+import { getSubtree } from "@/lib/drive-tree";
+import { buildZipResponse, type ZipEntry } from "@/lib/drive-zip";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { getClientIp, audit } from "@/lib/audit-logger";
+import { liveSubtreeIds, shareRateKey } from "@/lib/drive-share-access";
 
-/** Recull tots els fitxers recursivament sota un parentId. */
+/**
+ * Recull tots els fitxers (no eliminats) sota les carpetes/fitxers indicats amb
+ * 1 sola query (CTE). Els fitxers dins de subcarpetes eliminades s'ometen.
+ * `rootPrefix(rootId)` indica el prefix de ruta dins el ZIP per a cada arrel.
+ */
 async function collectFiles(
-  parentId: string,
-  prefix: string,
-  result: { path: string; rutaFisica: string; nom: string }[]
-) {
-  const children = await prisma.driveNode.findMany({
-    where: { parentId, eliminat: false },
-    select: { id: true, nom: true, tipus: true, rutaFisica: true },
+  rootIds: string[],
+  rootPrefix: (rootId: string, nom: string, tipus: string) => string
+): Promise<ZipEntry[]> {
+  const rows = await getSubtree(rootIds);
+  const noms = new Map<string, string>();
+  const nodes = await prisma.driveNode.findMany({
+    where: { id: { in: rows.map((r) => r.id) } },
+    select: { id: true, nom: true },
   });
+  for (const n of nodes) noms.set(n.id, n.nom);
 
-  for (const child of children) {
-    if (child.tipus === "FITXER" && child.rutaFisica) {
-      result.push({
-        path: prefix ? `${prefix}/${child.nom}` : child.nom,
-        rutaFisica: child.rutaFisica,
-        nom: child.nom,
-      });
-    } else if (child.tipus === "CARPETA") {
-      await collectFiles(
-        child.id,
-        prefix ? `${prefix}/${child.nom}` : child.nom,
-        result
-      );
+  const byParent = new Map<string, typeof rows>();
+  for (const r of rows) {
+    if (!r.parentId) continue;
+    const list = byParent.get(r.parentId) ?? [];
+    list.push(r);
+    byParent.set(r.parentId, list);
+  }
+
+  const result: ZipEntry[] = [];
+  const seen = new Set<string>();
+  const queue: { row: (typeof rows)[number]; prefix: string }[] = rows
+    .filter((r) => rootIds.includes(r.id))
+    .map((r) => ({ row: r, prefix: rootPrefix(r.id, noms.get(r.id) ?? "", r.tipus) }));
+  while (queue.length) {
+    const { row, prefix } = queue.shift()!;
+    if (seen.has(row.id) || row.eliminat) continue;
+    seen.add(row.id);
+    const nom = noms.get(row.id) ?? row.id;
+    if (row.tipus === "FITXER") {
+      if (row.rutaFisica) result.push({ path: prefix || nom, rutaFisica: row.rutaFisica });
+    } else {
+      for (const child of byParent.get(row.id) ?? []) {
+        const childNom = noms.get(child.id) ?? child.id;
+        queue.push({ row: child, prefix: prefix ? `${prefix}/${childNom}` : childNom });
+      }
     }
   }
-}
-
-/** Comprova que targetId és descendent de rootId. */
-async function isDescendantOf(rootId: string, targetId: string): Promise<boolean> {
-  if (rootId === targetId) return true;
-  let currentId: string | null = targetId;
-  const visited = new Set<string>();
-  while (currentId) {
-    if (currentId === rootId) return true;
-    if (visited.has(currentId)) break;
-    visited.add(currentId);
-    const n = await prisma.driveNode.findUnique({
-      where: { id: currentId },
-      select: { parentId: true },
-    });
-    currentId = n?.parentId ?? null;
-  }
-  return false;
+  return result;
 }
 
 export async function POST(
@@ -61,6 +65,13 @@ export async function POST(
 ) {
   const { id } = await params;
 
+  // SEC-004: generar un ZIP és car (CPU + E/S de tota la carpeta): 3 per minut per IP + enllaç
+  const ip = getClientIp(req) ?? "unknown";
+  const rl = checkRateLimit(shareRateKey("share-zip", ip, id), 3, 60_000);
+  if (!rl.allowed) {
+    return errorResponse("Massa peticions. Torna a intentar-ho més tard.", "RATE_LIMITED", 429);
+  }
+
   // Valida token
   const share = await prisma.driveShare.findUnique({
     where: { token: id },
@@ -68,68 +79,64 @@ export async function POST(
   });
 
   if (!share || share.tipus !== "PUBLIC" || share.node.eliminat) {
+    await audit({
+      action: "DRIVE_SHARE_ACCESS_FAILED", resource: "DriveNode",
+      details: { reason: "TOKEN_INVALID_O_ELIMINAT", anonymous: true, via: "zip" },
+      outcome: "FAILURE", severity: "WARN", ipAddress: ip,
+    }).catch(() => null);
     return errorResponse("Link no vàlid", "NOT_FOUND", 404);
   }
   if (share.expiresAt && share.expiresAt < new Date()) {
+    await audit({
+      action: "DRIVE_SHARE_ACCESS_FAILED", resource: "DriveNode", resourceId: share.nodeId,
+      details: { reason: "CADUCAT", anonymous: true, via: "zip" },
+      outcome: "FAILURE", severity: "WARN", ipAddress: ip,
+    }).catch(() => null);
     return errorResponse("Link caducat", "GONE", 410);
   }
   if (share.node.tipus !== "CARPETA") {
     return errorResponse("Aquest node no és una carpeta", "BAD_REQUEST", 400);
   }
 
-  let body: { nodeIds?: string[] } = {};
+  let body: { nodeIds?: unknown } = {};
   try { body = await req.json(); } catch { /* body buida → tots els fitxers */ }
 
   const rootId = share.node.id;
-  const files: { path: string; rutaFisica: string; nom: string }[] = [];
+  const nodeIds = body?.nodeIds;
+  if (nodeIds !== undefined && (!Array.isArray(nodeIds) || nodeIds.length > 500 || !nodeIds.every((n) => typeof n === "string"))) {
+    return errorResponse("nodeIds invàlid", "VALIDATION_ERROR", 400);
+  }
 
-  if (!body.nodeIds?.length) {
-    // Tots els fitxers recursivament
-    await collectFiles(rootId, "", files);
+  let files: ZipEntry[];
+  if (!nodeIds?.length) {
+    // Tots els fitxers recursivament (sense la carpeta arrel com a prefix)
+    files = await collectFiles([rootId], () => "");
   } else {
-    // Fitxers seleccionats — validar que tots són descendents
-    for (const nid of body.nodeIds) {
-      const valid = nid === rootId || await isDescendantOf(rootId, nid);
-      if (!valid) return errorResponse(`Node no autoritzat: ${nid}`, "FORBIDDEN", 403);
-
-      const node = await prisma.driveNode.findUnique({
-        where: { id: nid },
-        select: { nom: true, rutaFisica: true, tipus: true, eliminat: true },
-      });
-      if (node && node.tipus === "FITXER" && node.rutaFisica && !node.eliminat) {
-        files.push({ path: node.nom, rutaFisica: node.rutaFisica, nom: node.nom });
-      }
+    // Fitxers/carpetes seleccionats — validar que tots són descendents vius (no a la paperera)
+    // amb 1 sola query de subarbre en lloc de N consultes d'avantpassats
+    const ids = Array.from(new Set(nodeIds as string[]));
+    const allowed = await liveSubtreeIds(rootId);
+    if (!ids.every((nid) => allowed.has(nid))) {
+      return errorResponse("Node no autoritzat", "FORBIDDEN", 403);
     }
+    // Les carpetes seleccionades s'inclouen recursivament amb el seu nom com a prefix
+    files = await collectFiles(ids, (id, nom, tipus) => (id === rootId ? "" : tipus === "CARPETA" ? nom : ""));
   }
 
   if (!files.length) {
     return errorResponse("Cap fitxer per descarregar", "NOT_FOUND", 404);
   }
 
-  // Genera el ZIP
-  const zip = new JSZip();
-  for (const f of files) {
-    try {
-      const buffer = await readFile(f.rutaFisica);
-      zip.file(f.path, buffer);
-    } catch {
-      // Salta fitxers no disponibles
-    }
-  }
+  await audit({
+    action: "DRIVE_SHARE_ACCESS",
+    resource: "DriveNode",
+    resourceId: share.nodeId,
+    details: { shareId: share.id, anonymous: true, via: "zip", fitxers: files.length },
+    outcome: "SUCCESS",
+    severity: "INFO",
+    ipAddress: ip,
+  }).catch(() => null);
 
-  const zipBuffer = await zip.generateAsync({
-    type: "nodebuffer",
-    compression: "DEFLATE",
-    compressionOptions: { level: 6 },
-  });
-
-  const zipName = encodeURIComponent(`${share.node.nom}.zip`);
-
-  return new Response(zipBuffer as unknown as BodyInit, {
-    headers: {
-      "Content-Type": "application/zip",
-      "Content-Disposition": `attachment; filename*=UTF-8''${zipName}`,
-      "Content-Length": zipBuffer.length.toString(),
-    },
-  });
+  // ZIP en streaming (sense carregar-ho tot en memòria), rutes sanititzades i úniques
+  return buildZipResponse(files, `${share.node.nom}.zip`);
 }

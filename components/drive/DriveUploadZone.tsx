@@ -1,14 +1,23 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Upload, X, FileText, Image, Film, Music, Archive, File, FolderUp } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Upload, X, FileText, Image, Film, Music, Archive, File, FolderUp, RotateCw } from "lucide-react";
+import { UploadQueue, type UploadItem } from "@/lib/drive-upload-client";
 
 interface UploadFileState {
+  id: string;
   file: File;
   progress: number;
-  status: "pending" | "uploading" | "done" | "error";
+  status: "pending" | "uploading" | "done" | "error" | "cancelled";
   error?: string;
 }
+
+function toUploadState(i: UploadItem): UploadFileState {
+  return { id: i.id, file: i.file, progress: i.progress, status: i.status, error: i.error };
+}
+
+/** Màxim de fitxers per als quals es comprova si són duplicats abans de pujar */
+const MAX_HASH_CHECK_FILES = 50;
 
 interface DriveUploadZoneProps {
   parentId: string | null;
@@ -36,7 +45,8 @@ function getFileIcon(file: File) {
 }
 
 async function computeHash(file: File): Promise<string | null> {
-  if (file.size > 52_428_800) return null; // Skip for files > 50MB
+  // Per sobre de 50 MB no es calcula (arrayBuffer carrega el fitxer sencer en memòria)
+  if (file.size > 52_428_800 || file.size === 0) return null;
   try {
     const buffer = await file.arrayBuffer();
     const hashBuffer = await crypto.subtle.digest("SHA-256", buffer);
@@ -56,76 +66,61 @@ export function DriveUploadZone({ parentId, esCompartit, onUploaded }: DriveUplo
   const inputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
-  const xhrRef = useRef<XMLHttpRequest | null>(null);
+  const queueRef = useRef<UploadQueue | null>(null);
+  const clearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onUploadedRef = useRef(onUploaded);
+  onUploadedRef.current = onUploaded;
 
-  const isUploading = uploadStates.some((u) => u.status === "uploading");
-  const allDone = uploadStates.length > 0 && uploadStates.every((u) => u.status === "done");
+  // Cua de pujades per trossos: 3 fitxers en paral·lel, reintents i cancel·lació
+  function getQueue(): UploadQueue {
+    if (!queueRef.current) {
+      queueRef.current = new UploadQueue({
+        concurrency: 3,
+        onChange: (items) => setUploadStates(items.map(toUploadState)),
+        onIdle: ({ done, failed }) => {
+          if (done > 0) onUploadedRef.current();
+          // Si tot ha anat bé, amagar la llista al cap de 3 s
+          if (failed === 0) {
+            if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
+            clearTimerRef.current = setTimeout(() => {
+              if (!queueRef.current?.isBusy) queueRef.current?.clearFinished();
+            }, 3000);
+          }
+        },
+      });
+    }
+    return queueRef.current;
+  }
+
+  useEffect(() => {
+    return () => {
+      queueRef.current?.dispose();
+      if (clearTimerRef.current) clearTimeout(clearTimerRef.current);
+    };
+  }, []);
+
+  const isUploading = uploadStates.some((u) => u.status === "uploading" || u.status === "pending");
+  const allDone = uploadStates.length > 0 && !isUploading;
 
   const totalBytes = uploadStates.reduce((acc, u) => acc + u.file.size, 0);
 
   function proceedUpload(files: File[]) {
     if (!files.length) return;
-
-    const initial: UploadFileState[] = files.map((f) => ({
-      file: f,
-      progress: 0,
-      status: "uploading",
-    }));
-    setUploadStates(initial);
+    if (clearTimerRef.current) { clearTimeout(clearTimerRef.current); clearTimerRef.current = null; }
     setPendingFiles([]);
     setDuplicateWarnings([]);
-
-    const fd = new FormData();
-    for (const f of files) fd.append("files", f);
-    if (parentId) fd.append("parentId", parentId);
-    if (esCompartit) fd.append("esCompartit", "true");
-
-    const xhr = new XMLHttpRequest();
-    xhrRef.current = xhr;
-
-    xhr.upload.addEventListener("progress", (e) => {
-      if (e.lengthComputable) {
-        const pct = Math.round((e.loaded / e.total) * 100);
-        setUploadStates((prev) =>
-          prev.map((u) => ({ ...u, progress: pct, status: "uploading" as const }))
-        );
-      }
-    });
-
-    xhr.addEventListener("load", () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        setUploadStates((prev) =>
-          prev.map((u) => ({ ...u, status: "done" as const, progress: 100 }))
-        );
-        onUploaded();
-        setTimeout(() => setUploadStates([]), 3000);
-      } else {
-        let errorMsg = "Error pujant";
-        try { errorMsg = JSON.parse(xhr.responseText).error ?? errorMsg; } catch {}
-        setUploadStates((prev) =>
-          prev.map((u) => ({ ...u, status: "error" as const, error: errorMsg }))
-        );
-      }
-    });
-
-    xhr.addEventListener("error", () => {
-      setUploadStates((prev) =>
-        prev.map((u) => ({ ...u, status: "error" as const, error: "Error de xarxa" }))
-      );
-    });
-
-    xhr.open("POST", "/api/drive/upload");
-    xhr.send(fd);
+    getQueue().add(files, { parentId, esCompartit });
   }
 
   async function uploadFiles(files: FileList | File[]) {
-    const fileArr = Array.from(files).slice(0, 20);
+    const fileArr = Array.from(files);
     if (!fileArr.length) return;
 
     setCheckingDuplicates(true);
     const warnings: { filename: string; existingNom: string }[] = [];
 
-    for (const file of fileArr) {
+    // Comprovació de duplicats només per a fitxers petits (el hash es calcula en memòria)
+    for (const file of fileArr.slice(0, MAX_HASH_CHECK_FILES)) {
       try {
         const hash = await computeHash(file);
         if (hash) {
@@ -160,8 +155,7 @@ export function DriveUploadZone({ parentId, esCompartit, onUploaded }: DriveUplo
   }
 
   function cancelUpload() {
-    xhrRef.current?.abort();
-    setUploadStates([]);
+    queueRef.current?.cancelAll();
   }
 
   return (
@@ -232,7 +226,7 @@ export function DriveUploadZone({ parentId, esCompartit, onUploaded }: DriveUplo
             ? "Pujant fitxers..."
             : "Arrossega fitxers aquí o toca per seleccionar"}
         </p>
-        <p className="text-[11px] text-text-tertiary">Màxim 20 fitxers per pujada</p>
+        <p className="text-[11px] text-text-tertiary">Fins a 3 GB per fitxer</p>
       </label>
 
       {/* Duplicate warning */}
@@ -303,7 +297,7 @@ export function DriveUploadZone({ parentId, esCompartit, onUploaded }: DriveUplo
             )}
             {allDone && (
               <button
-                onClick={() => setUploadStates([])}
+                onClick={() => queueRef.current?.clearFinished()}
                 className="text-text-tertiary hover:text-text-secondary transition-colors"
                 title="Tancar"
               >
@@ -314,8 +308,8 @@ export function DriveUploadZone({ parentId, esCompartit, onUploaded }: DriveUplo
 
           {/* Per-file list with individual progress bars */}
           <div className="space-y-6 max-h-[300px] overflow-y-auto">
-            {uploadStates.map((f, i) => (
-              <div key={i} className="flex items-center gap-10">
+            {uploadStates.map((f) => (
+              <div key={f.id} className="flex items-center gap-10">
                 <div className="shrink-0">{getFileIcon(f.file)}</div>
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between mb-2">
@@ -325,6 +319,10 @@ export function DriveUploadZone({ parentId, esCompartit, onUploaded }: DriveUplo
                         ? "✓"
                         : f.status === "error"
                         ? "✗"
+                        : f.status === "cancelled"
+                        ? "Cancel·lat"
+                        : f.status === "pending"
+                        ? "En cua"
                         : `${f.progress}%`}
                     </span>
                   </div>
@@ -335,15 +333,35 @@ export function DriveUploadZone({ parentId, esCompartit, onUploaded }: DriveUplo
                           ? "bg-red-400"
                           : f.status === "done"
                           ? "bg-green-400"
+                          : f.status === "cancelled"
+                          ? "bg-gray-300"
                           : "bg-blue-500"
                       }`}
                       style={{ width: `${f.progress}%` }}
                     />
                   </div>
                   {f.status === "error" && f.error && (
-                    <p className="text-[10px] text-red-500 mt-2 truncate">{f.error}</p>
+                    <p className="text-[10px] text-red-500 mt-2 truncate" title={f.error}>{f.error}</p>
                   )}
                 </div>
+                {(f.status === "uploading" || f.status === "pending") && (
+                  <button
+                    onClick={() => queueRef.current?.cancel(f.id)}
+                    className="shrink-0 text-text-tertiary hover:text-red-500 transition-colors"
+                    title="Cancel·lar aquest fitxer"
+                  >
+                    <X size={12} />
+                  </button>
+                )}
+                {(f.status === "error" || f.status === "cancelled") && (
+                  <button
+                    onClick={() => queueRef.current?.retry(f.id)}
+                    className="shrink-0 text-text-tertiary hover:text-brand transition-colors"
+                    title="Tornar-ho a provar"
+                  >
+                    <RotateCw size={12} />
+                  </button>
+                )}
               </div>
             ))}
           </div>

@@ -39,6 +39,7 @@ model User {
   driveComentaris        DriveComentari[]
   driveQuota             DriveQuota?
   driveShares            DriveShare[]
+  driveStars             DriveStar[]
   grupMembres            GrupMembre[]
   termesMonitoratge      TermeMonitoratge[]
   alertesNoticia         AlertaNoticia[]
@@ -917,6 +918,9 @@ model DriveNode {
 
   // Metadades
   tags       String[]
+  /// DEPRECAT: estrella global (marcar un fitxer compartit el marcava per a
+  /// tothom). Substituït per DriveStar (estrelles per usuari). Es manté la
+  /// columna per compatibilitat; ja no es llegeix ni s'escriu des del servidor.
   estelat    Boolean   @default(false)
   eliminat   Boolean   @default(false)
   eliminatAt DateTime?
@@ -931,21 +935,43 @@ model DriveNode {
   modelIA        String?
   color          String? // color de carpeta (hex, e.g. "#f59e0b")
 
+  /// SHA-256 (hex) del contingut en clar, calculat en pujar el fitxer (o de
+  /// manera oportunista a /api/drive/check-hash). null = desconegut (fitxers
+  /// antics, importats per la sincronització o amb el contingut canviat: un
+  /// trigger de BD el posa a null si canvia rutaFisica sense canviar sha256).
+  sha256 String? @db.VarChar(64)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   versions   DriveVersion[]
   comentaris DriveComentari[]
   shares     DriveShare[]
+  stars      DriveStar[]
 
-  @@index([ownerId])
-  @@index([parentId])
+  // Els antics índexs simples [ownerId], [parentId] i [esCompartit] queden
+  // coberts pel prefix esquerre dels compostos; [estelat] ja no es consulta
+  // (vegeu DriveStar).
   @@index([ownerId, parentId])
+  @@index([parentId, eliminat])
+  @@index([ownerId, eliminat, eliminatAt])
+  @@index([esCompartit, parentId, eliminat])
   @@index([eliminat])
-  @@index([estelat])
-  @@index([esCompartit])
   @@index([processatIA])
   @@index([updatedAt(sort: Desc)])
+  @@index([sha256])
+}
+
+/// Estrella (destacat) d'un node del Drive per a un usuari concret.
+model DriveStar {
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  nodeId    String
+  node      DriveNode @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+
+  @@id([userId, nodeId])
+  @@index([nodeId])
 }
 
 model DriveVersion {

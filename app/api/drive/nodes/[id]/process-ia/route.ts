@@ -1,6 +1,7 @@
 // POST /api/drive/nodes/[id]/process-ia — (re)processar IA d'un fitxer
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
+import { checkPermission } from "@/lib/api-permissions";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
@@ -11,8 +12,12 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("drive.ia", "VIEW");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
+
+  const rl = checkRateLimit(`drive-process-ia:${session.user.id}`, 20, 10 * 60 * 1000);
+  if (!rl.allowed) return errorResponse("Massa sol·licituds de processament. Torna-ho a provar més tard.", "RATE_LIMITED", 429);
 
   const { id } = await params;
   const node = await prisma.driveNode.findUnique({

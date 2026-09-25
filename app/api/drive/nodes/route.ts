@@ -4,6 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { syncFolderContents } from "@/lib/drive-sync";
 import { checkPermission } from "@/lib/api-permissions";
+import { errorResponse } from "@/lib/api-utils";
+import { withUserStars } from "@/lib/drive-stars";
+import { getNodeAccess, filterViewableIds, type NodeAccess } from "@/lib/drive-access";
 
 export async function GET(req: NextRequest) {
   const perm = await checkPermission("drive", "VIEW");
@@ -15,14 +18,31 @@ export async function GET(req: NextRequest) {
   const shared = searchParams.get("shared") === "true";
   const estelatOnly = searchParams.get("estelat") === "true";
 
+  // Validar accés a la carpeta pare (evita sincronitzar/llistar carpetes alienes).
+  // Regla única (lib/drive-access): propietari, admin, Espai Comú o compartició
+  // USER/GRUP vigent sobre la carpeta o un avantpassat; res sota la paperera.
+  let parentAccess: NodeAccess | null = null;
+  if (parentId && !estelatOnly) {
+    parentAccess = await getNodeAccess(session.user, parentId);
+    if (!parentAccess.canView || parentAccess.node?.tipus !== "CARPETA") {
+      return errorResponse("Carpeta no trobada", "NOT_FOUND", 404);
+    }
+  }
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let where: any;
   if (estelatOnly) {
+    // Estrelles de l'usuari (DriveStar) sobre nodes als quals encara té accés.
+    // Els no-admin: propis, Espai Comú o compartits amb ell (es filtren després
+    // amb la regla única, que també exclou els que pengen de la paperera).
     where = {
       eliminat: false,
-      estelat: true,
-      OR: [{ ownerId: session.user.id }, { esCompartit: true }],
+      stars: { some: { userId: session.user.id } },
     };
+  } else if (parentAccess?.node && !parentAccess.node.esCompartit && !parentAccess.isOwner) {
+    // Carpeta d'un altre usuari: compartida amb mi (USER/GRUP) o admin. Tots els
+    // fills vius hi són accessibles per herència (mateix criteri que les eines MCP)
+    where = { parentId, eliminat: false };
   } else if (shared) {
     where = { parentId, esCompartit: true, eliminat: false };
   } else {
@@ -36,11 +56,12 @@ export async function GET(req: NextRequest) {
 
   // Sync filesystem → DB before querying: ensures deleted/added files are reflected immediately.
   // Skipped for virtual views (starred) that aggregate across all folders.
+  // Throttled per carpeta (TTL ~60 s) dins de syncFolderContents.
   if (!estelatOnly) {
     await syncFolderContents(parentId, session.user.id, shared).catch(() => null);
   }
 
-  const nodes = await prisma.driveNode.findMany({
+  let nodes = await prisma.driveNode.findMany({
     where,
     orderBy: [{ tipus: "asc" }, { nom: "asc" }],
     select: {
@@ -49,7 +70,6 @@ export async function GET(req: NextRequest) {
       tipus: true,
       mimetype: true,
       mida: true,
-      estelat: true,
       esCompartit: true,
       thumbPath: true,
       processatIA: true,
@@ -57,12 +77,16 @@ export async function GET(req: NextRequest) {
       tags: true,
       paraulesClauIA: true,
       color: true,
-      rutaFisica: true,
       createdAt: true,
       updatedAt: true,
-      _count: { select: { fills: true } },
+      _count: { select: { fills: { where: { eliminat: false } } } },
     },
   });
+
+  if (estelatOnly && session.user.role !== "ADMIN" && nodes.length) {
+    const visible = new Set(await filterViewableIds(session.user, nodes.map((n) => n.id)));
+    nodes = nodes.filter((n) => visible.has(n.id));
+  }
 
   await audit({
     userId: session.user.id,
@@ -77,5 +101,10 @@ export async function GET(req: NextRequest) {
     userAgent: getUserAgent(req),
   });
 
-  return Response.json(nodes.map((n) => ({ ...n, mida: n.mida?.toString() ?? null })));
+  // `estelat` es calcula per a l'usuari de la sessió (vegeu lib/drive-stars)
+  const withStars = estelatOnly
+    ? nodes.map((n) => ({ ...n, estelat: true }))
+    : await withUserStars(session.user.id, nodes);
+
+  return Response.json(withStars.map((n) => ({ ...n, mida: n.mida?.toString() ?? null })));
 }

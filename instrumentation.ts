@@ -34,6 +34,16 @@ export async function register() {
     console.warn("[startup] Meilisearch not available:", (e as Error).message);
   }
 
+  // Índex del Drive: atributs filtrables (eliminat, ownerId, esCompartit…).
+  // Sense aquesta configuració, la cerca full-text del Drive torna sempre buida.
+  try {
+    const { configureDriveIndex } = await import(/* webpackIgnore: true */ "./lib/drive-search");
+    await configureDriveIndex();
+    console.log("[startup] Meilisearch drive index configured");
+  } catch (e) {
+    console.warn("[startup] Meilisearch drive index not configured:", (e as Error).message);
+  }
+
   // Cua de feines en segon pla (BullMQ + Redis) — OCR, embeddings, reindexació.
   // webpackIgnore: lib/workers.ts arriba (via drive-ia/drive-storage) a mòduls
   // natius de Node (fs, path, crypto) que trenquen el bundle del runtime edge
@@ -76,39 +86,21 @@ export async function register() {
   cron.schedule("0 3 * * *", async () => {
     try {
       const { prisma } = await import(/* webpackIgnore: true */ "./lib/prisma");
-      const { deleteFile } = await import(/* webpackIgnore: true */ "./lib/drive-storage");
-      const { decrementUsed } = await import(/* webpackIgnore: true */ "./lib/drive-quota");
-      const { unindexDriveNode } = await import(/* webpackIgnore: true */ "./lib/drive-search");
+      const { purgeNodes } = await import(/* webpackIgnore: true */ "./lib/drive-tree");
 
       const cutoff = new Date();
       cutoff.setDate(cutoff.getDate() - 30);
 
       const oldNodes = await prisma.driveNode.findMany({
         where: { eliminat: true, eliminatAt: { lt: cutoff } },
-        select: { id: true, rutaFisica: true, mida: true, ownerId: true },
+        select: { id: true },
       });
 
       if (!oldNodes.length) return;
 
-      // PERF-007: Esborrats físics i desindexa en paral·lel (en lloc de seqüencial)
-      await Promise.all(oldNodes.map((node) => deleteFile(node.rutaFisica ?? "").catch(() => null)));
-      await Promise.all(oldNodes.map((node) => unindexDriveNode(node.id).catch(() => null)));
-
-      // Quota agrupada per owner per minimitzar queries
-      const quotaByOwner = new Map<string, bigint>();
-      for (const node of oldNodes) {
-        if (node.mida && node.ownerId) {
-          quotaByOwner.set(node.ownerId, (quotaByOwner.get(node.ownerId) ?? BigInt(0)) + node.mida);
-        }
-      }
-      await Promise.all(
-        Array.from(quotaByOwner.entries()).map(([ownerId, bytes]) =>
-          decrementUsed(ownerId, bytes).catch(() => null)
-        )
-      );
-
-      // Esborrat massiu a BD en una sola query
-      await prisma.driveNode.deleteMany({ where: { id: { in: oldNodes.map((n) => n.id) } } });
+      // Purga definitiva: descendents, fitxers físics, versions, miniatures,
+      // quota (únic decrement: la paperera no la decrementa) i índex de cerca.
+      await purgeNodes(oldNodes.map((n) => n.id), { rescueLive: true });
       console.log(`[cron] Auto-eliminats ${oldNodes.length} nodes de la paperera (>30 dies)`);
     } catch (err) {
       console.error("[cron] Error auto-eliminant paperera:", err);

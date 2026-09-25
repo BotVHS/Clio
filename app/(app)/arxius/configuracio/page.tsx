@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -13,6 +13,8 @@ import {
   Check,
   Info,
 } from "lucide-react";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { btn } from "@/components/drive/preview/ui";
 
 // ─── localStorage keys ───────────────────────────────────────────
 const KEYS = {
@@ -26,11 +28,17 @@ const KEYS = {
 
 function readKey(key: string, fallback: string): string {
   if (typeof window === "undefined") return fallback;
-  return localStorage.getItem(key) ?? fallback;
+  try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
 }
 
-function writeKey(key: string, value: string) {
-  localStorage.setItem(key, value);
+/** Llegeix una clau i valida que sigui un dels valors permesos (evita estats invàlids) */
+function readEnum<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
+  const v = readKey(key, fallback);
+  return (allowed as readonly string[]).includes(v) ? (v as T) : fallback;
+}
+
+function writeKey(key: string, value: string): boolean {
+  try { localStorage.setItem(key, value); return true; } catch { return false; }
 }
 
 // ─── Sub-components ──────────────────────────────────────────────
@@ -38,8 +46,8 @@ function writeKey(key: string, value: string) {
 function SectionTitle({ icon: Icon, label }: { icon: React.ElementType; label: string }) {
   return (
     <div className="flex items-center gap-8 mb-16">
-      <div className="w-[30px] h-[30px] rounded-card bg-brand/10 flex items-center justify-center shrink-0">
-        <Icon size={14} className="text-brand" />
+      <div className="w-[36px] h-[36px] rounded-full bg-brand-light flex items-center justify-center shrink-0">
+        <Icon size={16} className="text-brand" />
       </div>
       <h2 className="text-[14px] font-semibold text-text-primary">{label}</h2>
     </div>
@@ -60,22 +68,27 @@ function Toggle({
   disabled?: boolean;
 }) {
   return (
-    <div className={`flex items-start gap-12 py-10 ${disabled ? "opacity-40 pointer-events-none" : ""}`}>
+    <div className={`flex items-start gap-12 py-12 ${disabled ? "opacity-50" : ""}`}>
       <div className="flex-1 min-w-0">
         <p className="text-[13px] font-medium text-text-primary">{label}</p>
-        {description && <p className="text-[11px] text-text-tertiary mt-2 leading-snug">{description}</p>}
+        {description && <p className="text-[12px] text-text-secondary mt-2 leading-snug">{description}</p>}
       </div>
       <button
+        type="button"
+        role="switch"
+        aria-checked={value}
+        aria-label={label}
         onClick={() => onChange(!value)}
-        className={`relative w-[40px] h-[22px] rounded-full transition-colors shrink-0 mt-1 ${
-          value ? "bg-brand" : "bg-border"
-        }`}
+        disabled={disabled}
+        className="relative inline-flex items-center justify-center w-[48px] h-[40px] -my-8 shrink-0 group disabled:cursor-not-allowed"
       >
-        <span
-          className={`absolute top-[3px] left-[3px] w-[16px] h-[16px] rounded-full bg-white shadow transition-transform ${
-            value ? "translate-x-[18px]" : "translate-x-0"
-          }`}
-        />
+        <span className={`relative w-[40px] h-[22px] rounded-full transition-colors ${value ? "bg-brand" : "bg-[#CBD5E1] group-hover:bg-text-tertiary"}`}>
+          <span
+            className={`absolute top-[3px] left-[3px] w-[16px] h-[16px] rounded-full bg-white shadow transition-transform duration-200 ${
+              value ? "translate-x-[18px]" : "translate-x-0"
+            }`}
+          />
+        </span>
       </button>
     </div>
   );
@@ -91,15 +104,18 @@ function OptionGroup<T extends string>({
   options: { id: T; label: string; description?: string }[];
 }) {
   return (
-    <div className="flex flex-wrap gap-6 mt-2">
+    <div className="flex flex-wrap gap-6 mt-2" role="radiogroup">
       {options.map((opt) => (
         <button
           key={opt.id}
+          type="button"
+          role="radio"
+          aria-checked={value === opt.id}
           onClick={() => onChange(opt.id)}
-          className={`flex items-center gap-6 px-12 py-7 rounded-small border text-[12px] font-medium transition-all ${
+          className={`flex items-center gap-6 min-h-[36px] px-12 rounded-small border text-[12px] font-medium transition-all ${
             value === opt.id
               ? "border-brand bg-brand/5 text-brand"
-              : "border-border bg-background text-text-secondary hover:border-brand/40 hover:text-text-primary"
+              : "border-border bg-surface text-text-secondary hover:border-text-tertiary hover:text-text-primary"
           }`}
           title={opt.description}
         >
@@ -125,57 +141,91 @@ export default function DriveConfigPage() {
   const [viewSort, setViewSort]           = useState<"nom" | "creat" | "mida">("creat");
   const [uploadAutoAI, setUploadAutoAI]   = useState(false);
   const [saved, setSaved]                 = useState(false);
+  const [saveError, setSaveError]         = useState(false);
 
   // Load from localStorage on mount
   useEffect(() => {
-    setShareExpiry(readKey(KEYS.shareExpiry, "never"));
+    setShareExpiry(readEnum(KEYS.shareExpiry, ["never", "7", "30", "90"] as const, "never"));
     setShareRecursive(readKey(KEYS.shareRecursive, "true") === "true");
     setShareAutoNew(readKey(KEYS.shareAutoNew, "false") === "true");
-    setViewMode(readKey(KEYS.viewMode, "grid") as "grid" | "list");
-    setViewSort(readKey(KEYS.viewSort, "creat") as "nom" | "creat" | "mida");
+    setViewMode(readEnum(KEYS.viewMode, ["grid", "list"] as const, "grid"));
+    // Per defecte "nom": és l'ordenació per defecte real del llistat d'arxius
+    setViewSort(readEnum(KEYS.viewSort, ["nom", "creat", "mida"] as const, "nom"));
     setUploadAutoAI(readKey(KEYS.uploadAutoAI, "false") === "true");
     setMounted(true);
   }, []);
 
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (savedTimerRef.current) clearTimeout(savedTimerRef.current); }, []);
+
   function handleSave() {
-    writeKey(KEYS.shareExpiry,    shareExpiry);
-    writeKey(KEYS.shareRecursive, String(shareRecursive));
-    writeKey(KEYS.shareAutoNew,   String(shareAutoNew));
-    writeKey(KEYS.viewMode,       viewMode);
-    writeKey(KEYS.viewSort,       viewSort);
-    writeKey(KEYS.uploadAutoAI,   String(uploadAutoAI));
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
+    const ok = [
+      writeKey(KEYS.shareExpiry,    shareExpiry),
+      writeKey(KEYS.shareRecursive, String(shareRecursive)),
+      writeKey(KEYS.shareAutoNew,   String(shareAutoNew)),
+      writeKey(KEYS.viewMode,       viewMode),
+      writeKey(KEYS.viewSort,       viewSort),
+      writeKey(KEYS.uploadAutoAI,   String(uploadAutoAI)),
+    ].every(Boolean);
+    // La direcció d'ordenació desada des de la barra d'eines deixa de valer: s'aplica la per defecte
+    try { localStorage.removeItem("drive.view.sortDir"); } catch { /* ignore */ }
+    setSaveError(!ok);
+    setSaved(ok);
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    if (ok) savedTimerRef.current = setTimeout(() => setSaved(false), 2500);
+  }
+
+  function goBack() {
+    // Si s'ha obert directament (sense historial), torna a /arxius
+    if (window.history.length > 1) router.back();
+    else router.push("/arxius");
   }
 
   if (!mounted) {
     return (
-      <div className="flex-1 flex items-center justify-center">
-        <div className="w-[22px] h-[22px] border-2 border-brand border-t-transparent rounded-full animate-spin" />
+      <div className="flex-1 overflow-y-auto" aria-busy="true" aria-label="Carregant">
+        <div className="max-w-[620px] mx-auto px-16 sm:px-24 py-24 sm:py-32 space-y-16">
+          <Skeleton className="h-[12px] w-[60px]" />
+          <Skeleton className="h-[28px] w-[200px]" />
+          <Skeleton className="h-[13px] w-[300px] max-w-full" />
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="bg-surface border border-border rounded-card p-20 space-y-14 shadow-card">
+              <div className="flex items-center gap-8">
+                <Skeleton className="w-[36px] h-[36px] rounded-full" />
+                <Skeleton className="h-[14px] w-[140px]" />
+              </div>
+              <Skeleton className="h-[12px] w-3/4" />
+              <div className="flex gap-6">
+                {[0, 1, 2].map((j) => <Skeleton key={j} className="h-[36px] w-[80px]" />)}
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
     );
   }
 
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="max-w-[580px] mx-auto px-24 py-32">
+      <div className="max-w-[620px] mx-auto px-16 sm:px-24 py-24 sm:py-32">
 
         {/* Back + header */}
         <button
-          onClick={() => router.back()}
-          className="flex items-center gap-8 text-[12px] text-text-tertiary hover:text-text-primary transition-colors mb-24"
+          onClick={goBack}
+          type="button"
+          className="inline-flex items-center gap-6 min-h-[32px] text-[12px] font-medium text-text-secondary hover:text-text-primary transition-colors mb-6 rounded-small"
         >
           <ArrowLeft size={14} />
           Tornar
         </button>
 
-        <h1 className="text-[22px] font-bold text-text-primary mb-4">Configuració</h1>
-        <p className="text-[13px] text-text-tertiary mb-32">
+        <h1 className="text-page-title text-text-primary">Configuració</h1>
+        <p className="text-[13px] text-text-secondary mt-4 mb-24">
           Preferències personals emmagatzemades en aquest navegador.
         </p>
 
         {/* ─── Sharing settings ─── */}
-        <div className="bg-surface border border-border rounded-card p-20 mb-16">
+        <div className="bg-surface border border-border rounded-card shadow-card p-16 sm:p-20 mb-16">
           <SectionTitle icon={Share2} label="Compartició" />
 
           {/* Default expiry */}
@@ -184,10 +234,10 @@ export default function DriveConfigPage() {
               <Clock size={13} className="text-text-tertiary" />
               <p className="text-[13px] font-medium text-text-primary">Caducitat per defecte dels enllaços</p>
             </div>
-            <p className="text-[11px] text-text-tertiary mb-8 pl-21">
+            <p className="text-[12px] text-text-secondary mb-8 pl-22">
               S&apos;aplicarà automàticament en crear nous enllaços públics.
             </p>
-            <div className="pl-21">
+            <div className="pl-22">
               <OptionGroup
                 value={shareExpiry}
                 onChange={setShareExpiry}
@@ -233,7 +283,7 @@ export default function DriveConfigPage() {
         </div>
 
         {/* ─── View settings ─── */}
-        <div className="bg-surface border border-border rounded-card p-20 mb-16">
+        <div className="bg-surface border border-border rounded-card shadow-card p-16 sm:p-20 mb-16">
           <SectionTitle icon={Eye} label="Vista i ordenació" />
 
           {/* View mode */}
@@ -242,7 +292,7 @@ export default function DriveConfigPage() {
               <LayoutGrid size={13} className="text-text-tertiary" />
               <p className="text-[13px] font-medium text-text-primary">Vista per defecte</p>
             </div>
-            <div className="pl-21">
+            <div className="pl-22">
               <OptionGroup
                 value={viewMode}
                 onChange={setViewMode}
@@ -262,7 +312,7 @@ export default function DriveConfigPage() {
               <SortAsc size={13} className="text-text-tertiary" />
               <p className="text-[13px] font-medium text-text-primary">Ordenació per defecte</p>
             </div>
-            <div className="pl-21">
+            <div className="pl-22">
               <OptionGroup
                 value={viewSort}
                 onChange={setViewSort}
@@ -277,7 +327,7 @@ export default function DriveConfigPage() {
         </div>
 
         {/* ─── Upload settings ─── */}
-        <div className="bg-surface border border-border rounded-card p-20 mb-32">
+        <div className="bg-surface border border-border rounded-card shadow-card p-16 sm:p-20 mb-24">
           <SectionTitle icon={Upload} label="Pujada d'arxius" />
 
           <Toggle
@@ -296,14 +346,11 @@ export default function DriveConfigPage() {
         </div>
 
         {/* Save button */}
-        <div className="flex items-center gap-12">
+        <div className="sticky bottom-0 -mx-16 sm:mx-0 px-16 sm:px-0 py-12 sm:py-0 bg-background/95 sm:bg-transparent backdrop-blur-sm sm:backdrop-blur-none border-t border-border sm:border-0 flex flex-wrap items-center gap-8 sm:gap-12">
           <button
+            type="button"
             onClick={handleSave}
-            className={`flex items-center gap-8 px-20 py-10 rounded-small text-[13px] font-semibold transition-all ${
-              saved
-                ? "bg-green-500 text-white"
-                : "bg-brand text-white hover:bg-brand/90"
-            }`}
+            className={saved ? `${btn.primary} !bg-green-600 hover:!bg-green-700` : btn.primary}
           >
             {saved ? (
               <>
@@ -315,11 +362,15 @@ export default function DriveConfigPage() {
             )}
           </button>
           <button
-            onClick={() => router.back()}
-            className="px-16 py-10 rounded-small text-[13px] text-text-secondary border border-border hover:bg-background transition-colors"
+            type="button"
+            onClick={goBack}
+            className={btn.secondary}
           >
             Cancel·lar
           </button>
+          {saveError && (
+            <p role="alert" className="text-[12px] text-red-700">No s&apos;han pogut desar les preferències en aquest navegador</p>
+          )}
         </div>
 
       </div>

@@ -7,6 +7,8 @@ import { resolvePhysicalPath, ensureDir } from "@/lib/drive-storage";
 import { logger } from "@/lib/logger";
 import path from "path";
 import { checkPermission } from "@/lib/api-permissions";
+import { validateNodeName } from "@/lib/drive-upload";
+import { getNodeAccess } from "@/lib/drive-access";
 
 /** Derives the physical folder path from parent's rutaFisica or root defaults. */
 async function buildFolderPhysicalPath(
@@ -16,18 +18,25 @@ async function buildFolderPhysicalPath(
   isCompartit: boolean
 ): Promise<string> {
   const safeName = nom.trim().replace(/[/\\:*?"<>|]/g, "_");
+  let base: string | null = null;
   if (parentId) {
     const parent = await prisma.driveNode.findUnique({
       where: { id: parentId },
       select: { rutaFisica: true, tipus: true },
     });
-    if (parent?.rutaFisica) {
-      return path.join(parent.rutaFisica, safeName);
-    }
+    if (parent?.rutaFisica) base = parent.rutaFisica;
   }
   // Root-level folder
-  if (isCompartit) return path.join("comu", safeName);
-  return path.join("users", userId, safeName);
+  if (!base) base = isCompartit ? "comu" : path.join("users", userId);
+
+  // Dues carpetes germanes amb el mateix nom no poden compartir directori físic
+  let candidate = path.join(base, safeName);
+  for (let i = 2; i < 1000; i++) {
+    const taken = await prisma.driveNode.findFirst({ where: { rutaFisica: candidate }, select: { id: true } });
+    if (!taken) break;
+    candidate = path.join(base, `${safeName} (${i})`);
+  }
+  return candidate;
 }
 
 export async function POST(req: NextRequest) {
@@ -38,13 +47,22 @@ export async function POST(req: NextRequest) {
   let body: unknown;
   try { body = await req.json(); } catch { return errorResponse("Cos invàlid", "BAD_REQUEST", 400); }
 
-  const { nom, parentId, esCompartit } = body as { nom?: string; parentId?: string | null; esCompartit?: boolean };
+  const { nom, parentId, esCompartit: requestedShared } = body as { nom?: string; parentId?: string | null; esCompartit?: boolean };
 
-  if (!nom?.trim()) return errorResponse("El nom és obligatori", "VALIDATION_ERROR", 400);
+  if (typeof nom !== "string" || !nom.trim()) return errorResponse("El nom és obligatori", "VALIDATION_ERROR", 400);
+  if (parentId !== undefined && parentId !== null && typeof parentId !== "string") {
+    return errorResponse("parentId invàlid", "VALIDATION_ERROR", 400);
+  }
   // Sanitise length
   if (nom.trim().length > 255) return errorResponse("El nom és massa llarg", "VALIDATION_ERROR", 400);
+  // "." i ".." generarien rutes físiques fora de la carpeta pare; també es
+  // rebutgen separadors, caràcters de control i punts/espais finals
+  const nameErr = validateNodeName(nom.trim(), "CARPETA");
+  if (nameErr) return errorResponse(nameErr, "VALIDATION_ERROR", 400);
+  let esCompartit = requestedShared === true;
 
   // Verificar accés al pare
+  let ownerIdFromParent: string | null | undefined;
   if (parentId) {
     const parent = await prisma.driveNode.findUnique({
       where: { id: parentId },
@@ -52,9 +70,20 @@ export async function POST(req: NextRequest) {
     });
     if (!parent || parent.eliminat) return errorResponse("Carpeta pare no trobada", "NOT_FOUND", 404);
     if (parent.tipus !== "CARPETA") return errorResponse("El pare no és una carpeta", "BAD_REQUEST", 400);
-    if (!parent.esCompartit && parent.ownerId !== session.user.id && session.user.role !== "ADMIN") {
-      return errorResponse("Sense permisos", "FORBIDDEN", 403);
+    // Regla única (lib/drive-access): canEdit sobre el pare → propietari, admin,
+    // Espai Comú o compartició USER/GRUP d'ESCRIPTURA (directa o heretada)
+    const access = await getNodeAccess(session.user, parentId);
+    if (!access.canEdit) {
+      return access.canView || !access.trashed
+        ? errorResponse("Sense permisos", "FORBIDDEN", 403)
+        : errorResponse("Carpeta pare no trobada", "NOT_FOUND", 404);
     }
+    // La carpeta hereta l'espai del pare (si no, quedaria invisible al llistat)
+    esCompartit = parent.esCompartit;
+    // Mateixa regla que les pujades: hereta el propietari de la carpeta pare
+    // (només queda sense propietari dins d'una carpeta de l'Espai Comú sense
+    // propietari). El destinatari d'una compartició no se n'apropia.
+    ownerIdFromParent = parent.ownerId;
   }
 
   // Espai Comú arrel: només admin
@@ -67,7 +96,7 @@ export async function POST(req: NextRequest) {
     nom,
     parentId ?? null,
     session.user.id,
-    esCompartit ?? false
+    esCompartit
   );
 
   // Create the physical directory
@@ -83,8 +112,8 @@ export async function POST(req: NextRequest) {
     data: {
       nom:        nom.trim(),
       tipus:      "CARPETA",
-      ownerId:    esCompartit ? null : session.user.id,
-      esCompartit: esCompartit ?? false,
+      ownerId:    parentId ? (ownerIdFromParent ?? (esCompartit ? null : session.user.id)) : (esCompartit ? null : session.user.id),
+      esCompartit,
       parentId:   parentId ?? null,
       rutaFisica,
     },
@@ -103,5 +132,7 @@ export async function POST(req: NextRequest) {
     userAgent: getUserAgent(req),
   });
 
-  return Response.json(node, { status: 201 });
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { rutaFisica: _ruta, embedding: _emb, ...publicNode } = node;
+  return Response.json({ ...publicNode, mida: node.mida?.toString() ?? null }, { status: 201 });
 }

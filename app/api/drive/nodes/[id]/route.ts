@@ -3,40 +3,72 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
-import { indexDriveNode, unindexDriveNode } from "@/lib/drive-search";
-import { decrementUsed } from "@/lib/drive-quota";
-import { deleteFile } from "@/lib/drive-storage";
+import { indexDriveNodes, unindexDriveNodes } from "@/lib/drive-search";
+import { decrementUsed, incrementUsed } from "@/lib/drive-quota";
 import { checkPermission } from "@/lib/api-permissions";
+import { getSubtree, isDescendantOf, purgeNodes } from "@/lib/drive-tree";
+import { validateNodeName } from "@/lib/drive-upload";
+import { isStarred, setStar } from "@/lib/drive-stars";
+import { getNodeAccess, canMoveWithinShare, type NodeAccess } from "@/lib/drive-access";
 
-async function canAccess(userId: string, role: string, nodeId: string) {
-  const node = await prisma.driveNode.findUnique({
-    where: { id: nodeId },
-    select: { ownerId: true, esCompartit: true, eliminat: true, tipus: true },
-  });
-  if (!node) return null;
-  if (role === "ADMIN") return node;
-  if (node.esCompartit) return node;
-  if (node.ownerId === userId) return node;
-  return null;
+/**
+ * Camps interns que no s'han d'exposar al client. `estelat` és l'estrella de
+ * l'usuari de la sessió (DriveStar), no la columna global deprecada.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toPublicNode(node: any, estelat: boolean) {
+  if (!node) return node;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { rutaFisica, embedding, encryptedFileKey, encryptionIV, encryptionAuthTag, sha256, ...rest } = node;
+  return { ...rest, estelat, mida: node.mida?.toString() ?? null };
 }
 
 /**
- * PERF-001: Comprova si targetParentId és descendent de nodeId (per evitar cicles).
- * Utilitza CTE recursiu en lloc de N queries seqüencials → 1 sola query per arbre sencer.
+ * Accés al node segons la regla única (lib/drive-access). Amb `allowTrashed`
+ * (GET/DELETE: gestió de la paperera), admin/propietari/Espai Comú conserven
+ * l'accés a nodes a la paperera; les comparticions no s'hi apliquen mai.
+ * null = no existeix o sense accés (es respon 404, sense revelar-ne l'existència).
+ */
+async function canAccess(user: { id: string; role?: string | null }, nodeId: string, opts: { allowTrashed?: boolean } = {}) {
+  const acc = await getNodeAccess(user, nodeId, opts);
+  if (!acc.node || !acc.canView) return null;
+  return {
+    acc,
+    ownerId: acc.node.ownerId,
+    esCompartit: acc.node.esCompartit,
+    eliminat: acc.node.eliminat,
+    tipus: acc.node.tipus as "FITXER" | "CARPETA",
+    parentId: acc.node.parentId,
+  };
+}
+
+/** Permisos efectius que es retornen al client (additiu: la UI pot amagar accions). */
+function publicAccess(acc: NodeAccess) {
+  return {
+    via: acc.via,
+    permis: acc.permis ?? null,
+    canEdit: acc.canEdit,
+    canManage: acc.canManage,
+    isOwner: acc.isOwner,
+  };
+}
+
+/**
+ * Comprova si el subarbre conté nodes que no són de `userId` (p. ex. fitxers
+ * pujats per altres usuaris a una carpeta compartida, que queden sense
+ * propietari). Fer privat un subarbre així seria apropiar-se'n.
+ */
+async function hasForeignNodes(nodeId: string, userId: string): Promise<boolean> {
+  const subtree = await getSubtree([nodeId]);
+  return subtree.some((r) => r.ownerId !== userId);
+}
+
+/**
+ * PERF-001: Comprova si targetParentId és el mateix node o un descendent seu (per evitar cicles).
+ * Utilitza CTE recursiu (lib/drive-tree) → 1 sola query per arbre sencer.
  */
 async function isCycleMove(nodeId: string, targetParentId: string): Promise<boolean> {
-  if (nodeId === targetParentId) return true;
-  // Recorre l'arbre d'avantpassats de targetParentId amb un CTE recursiu
-  const ancestors = await prisma.$queryRaw<Array<{ id: string }>>`
-    WITH RECURSIVE ancestors AS (
-      SELECT id, "parentId" FROM "DriveNode" WHERE id = ${targetParentId}
-      UNION ALL
-      SELECT d.id, d."parentId" FROM "DriveNode" d
-      INNER JOIN ancestors a ON a."parentId" = d.id
-    )
-    SELECT id FROM ancestors
-  `;
-  return ancestors.some((a) => a.id === nodeId);
+  return isDescendantOf(nodeId, targetParentId);
 }
 
 // ─── GET ─────────────────────────────────────────────────────────────────────
@@ -50,12 +82,12 @@ export async function GET(
   const session = perm.session;
 
   const { id } = await params;
-  const node = await canAccess(session.user.id, session.user.role, id);
+  const node = await canAccess(session.user, id, { allowTrashed: true });
   if (!node) return errorResponse("No trobat", "NOT_FOUND", 404);
 
   const full = await prisma.driveNode.findUnique({
     where: { id },
-    include: { _count: { select: { fills: true, versions: true, comentaris: true } } },
+    include: { _count: { select: { fills: { where: { eliminat: false } }, versions: true, comentaris: true } } },
   });
 
   await audit({
@@ -70,7 +102,7 @@ export async function GET(
     userAgent: getUserAgent(req),
   });
 
-  return Response.json({ ...full, mida: full?.mida?.toString() ?? null });
+  return Response.json({ ...toPublicNode(full, await isStarred(session.user.id, id)), access: publicAccess(node.acc) });
 }
 
 // ─── PUT ─────────────────────────────────────────────────────────────────────
@@ -79,26 +111,37 @@ export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const perm = await checkPermission("drive", "EDIT");
+  // Marcar/desmarcar amb estrella és personal (DriveStar): n'hi ha prou amb
+  // VIEW. Qualsevol altre canvi del node requereix EDIT (es comprova més avall).
+  const perm = await checkPermission("drive", "VIEW");
   if (!perm.ok) return perm.response;
   const session = perm.session;
 
   const { id } = await params;
-  const access = await canAccess(session.user.id, session.user.role, id);
+  const access = await canAccess(session.user, id, { allowTrashed: true });
   if (!access) return errorResponse("No trobat", "NOT_FOUND", 404);
 
-  // No es pot modificar un element a la paperera (excepte el DELETE per restaurar)
-  if (access.eliminat) {
+  // No es pot modificar un element a la paperera (ni dins d'una carpeta a la
+  // paperera) — excepte el DELETE per restaurar
+  if (access.acc.trashed) {
     return errorResponse("No es pot modificar un element eliminat", "CONFLICT", 409);
-  }
-
-  // Operacions de propietari/admin únicament
-  if (!access.esCompartit && access.ownerId !== session.user.id && session.user.role !== "ADMIN") {
-    return errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
 
   let body: unknown;
   try { body = await req.json(); } catch { return errorResponse("Cos invàlid", "BAD_REQUEST", 400); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return errorResponse("Cos invàlid", "BAD_REQUEST", 400);
+  }
+
+  // L'estrella és personal: n'hi ha prou amb canView (ja comprovat). La resta
+  // de canvis (nom, color, tags, moure) requereixen canEdit: propietari, admin,
+  // Espai Comú o compartició d'ESCRIPTURA.
+  const onlyStar = Object.keys(body).every((k) => k === "estelat");
+  if (!onlyStar) {
+    const permEdit = await checkPermission("drive", "EDIT");
+    if (!permEdit.ok) return permEdit.response;
+    if (!access.acc.canEdit) return errorResponse("Sense permisos", "FORBIDDEN", 403);
+  }
 
   const {
     nom,
@@ -118,15 +161,29 @@ export async function PUT(
 
   const data: Record<string, unknown> = {};
   if (nom !== undefined) {
+    if (typeof nom !== "string") return errorResponse("Nom invàlid", "VALIDATION_ERROR", 400);
     const trimmedNom = nom.trim();
     if (!trimmedNom) return errorResponse("El nom no pot estar buit", "VALIDATION_ERROR", 400);
     if (trimmedNom.length > 255) return errorResponse("El nom no pot superar els 255 caràcters", "VALIDATION_ERROR", 400);
-    // Rebutja caràcters de path traversal en noms
-    if (/[/\\]/.test(trimmedNom)) return errorResponse("El nom conté caràcters no permesos", "VALIDATION_ERROR", 400);
+    // Rebutja separadors de ruta, caràcters de control, "."/"..", punts/espais
+    // finals i (per a fitxers) extensions bloquejades — mateixa regla que la pujada
+    const nameErr = validateNodeName(trimmedNom, access.tipus);
+    if (nameErr) return errorResponse(nameErr, "VALIDATION_ERROR", 400);
     data.nom = trimmedNom;
   }
-  if (estelat !== undefined) data.estelat = estelat;
-  if (color !== undefined) data.color = color;
+  if (estelat !== undefined) {
+    if (typeof estelat !== "boolean") return errorResponse("estelat ha de ser booleà", "VALIDATION_ERROR", 400);
+    // No va a `data`: es desa a DriveStar (per usuari) després de l'actualització
+  }
+  if (color !== undefined) {
+    if (color !== null && (typeof color !== "string" || !/^#[0-9a-fA-F]{3,8}$/.test(color))) {
+      return errorResponse("Color invàlid", "VALIDATION_ERROR", 400);
+    }
+    data.color = color;
+  }
+  if (parentId !== undefined && parentId !== null && typeof parentId !== "string") {
+    return errorResponse("parentId invàlid", "VALIDATION_ERROR", 400);
+  }
   if (tags !== undefined) {
     if (!Array.isArray(tags) || tags.length > 50 || tags.some(t => typeof t !== "string" || t.length > 100)) {
       return errorResponse("Tags invàlids", "VALIDATION_ERROR", 400);
@@ -141,32 +198,75 @@ export async function PUT(
   }
 
   // ── Lògica de moviment ─────────────────────────────────────────────────────
+  // Regles (H1):
+  //  - Canviar un node de l'Espai Comú a l'espai privat (canvi d'espai o de
+  //    propietari) només ho pot fer un ADMIN o el propietari actual (no nul) si
+  //    tot el subarbre és seu. Un node compartit sense propietari només es pot
+  //    moure dins l'Espai Comú (si no, qualsevol usuari se'l podria apropiar i
+  //    després purgar-lo).
+  //  - Col·locar un node a l'arrel de l'Espai Comú: ADMIN o el seu propietari
+  //    (mateixa regla que crear carpeta / compartir).
+  const isAdmin = session.user.role === "ADMIN";
+  const isOwner = access.ownerId !== null && access.ownerId === session.user.id;
+  const canLeaveSharedSpace = async () =>
+    isAdmin || (isOwner && !(await hasForeignNodes(id, session.user.id)));
+  // Si el propietari nou s'imposa a tot el subarbre (destí privat, o carpeta
+  // compartida amb propietari). Si no (Espai Comú sense propietari), cada
+  // descendent conserva el seu propietari i només canvia esCompartit.
+  let propagateOwner = false;
+
+  // Destinatari d'una compartició (via "share"): només pot moure dins el mateix
+  // subarbre compartit amb ESCRIPTURA (mai a l'arrel ni a un altre espai, i per
+  // tant mai no canvia l'espai ni el propietari — això és canManage).
+  const viaShare = access.acc.via === "share";
+
   if (parentId !== undefined) {
+    if (parentId === null && viaShare) {
+      return errorResponse("Només es pot moure dins la carpeta compartida", "FORBIDDEN", 403);
+    }
     if (parentId === null) {
+      const effectiveShared = typeof targetShared === "boolean" ? targetShared : access.esCompartit;
+      if (effectiveShared) {
+        const alreadyAtSharedRoot = access.esCompartit && access.parentId === null;
+        if (!alreadyAtSharedRoot && !isAdmin && !isOwner) {
+          return errorResponse("Sense permisos per moure a l'Espai Comú arrel", "FORBIDDEN", 403);
+        }
+      } else if (access.esCompartit && !(await canLeaveSharedSpace())) {
+        return errorResponse("Només un administrador pot treure elements de l'Espai Comú", "FORBIDDEN", 403);
+      }
       // Moure a l'arrel — si s'envia esCompartit explícitament, actualitzem l'espai
       data.parentId = null;
       if (typeof targetShared === "boolean") {
         data.esCompartit = targetShared;
-        data.ownerId = targetShared ? null : session.user.id;
+        // Mantenir el propietari original si en té (p. ex. admin movent fitxers d'un altre usuari).
+        // Moure a l'Espai Comú tampoc no li treu la propietat (vegeu UploadTarget).
+        data.ownerId = targetShared ? (access.ownerId ?? null) : (access.ownerId ?? session.user.id);
+        propagateOwner = !targetShared;
       }
     } else {
       // Moure a una carpeta concreta — validar i heretar esCompartit
-      const dest = await prisma.driveNode.findUnique({
-        where: { id: parentId },
-        select: { ownerId: true, esCompartit: true, tipus: true, eliminat: true },
-      });
+      const destAcc = await getNodeAccess(session.user, parentId);
+      const dest = destAcc.node;
 
-      if (!dest || dest.tipus !== "CARPETA" || dest.eliminat) {
+      if (!dest || dest.tipus !== "CARPETA" || destAcc.trashed) {
         return errorResponse("Carpeta destí no vàlida", "BAD_REQUEST", 400);
       }
 
-      // L'usuari ha de tenir accés a la carpeta destí
-      if (
-        !dest.esCompartit &&
-        dest.ownerId !== session.user.id &&
-        session.user.role !== "ADMIN"
-      ) {
+      // L'usuari ha de poder editar la carpeta destí (regla única)
+      if (!destAcc.canEdit) {
         return errorResponse("Sense permisos a la carpeta destí", "FORBIDDEN", 403);
+      }
+
+      // Si l'origen o el destí s'obtenen per compartició: només dins el mateix
+      // subarbre compartit amb ESCRIPTURA (evita treure fitxers d'una carpeta
+      // compartida o regalar-hi fitxers propis, que canviarien de propietari i quota)
+      if ((viaShare || destAcc.via === "share") && !canMoveWithinShare(access.acc, destAcc)) {
+        return errorResponse("Només es pot moure dins la mateixa carpeta compartida", "FORBIDDEN", 403);
+      }
+
+      // De l'Espai Comú a una carpeta privada: vegeu regles H1 més amunt
+      if (access.esCompartit && !dest.esCompartit && !(await canLeaveSharedSpace())) {
+        return errorResponse("Només un administrador pot treure elements de l'Espai Comú", "FORBIDDEN", 403);
       }
 
       // Evitar cicles quan es mou una carpeta
@@ -183,11 +283,68 @@ export async function PUT(
       data.parentId = parentId;
       // Heretar l'espai (compartit o privat) de la carpeta destí
       data.esCompartit = dest.esCompartit;
-      data.ownerId = dest.esCompartit ? null : session.user.id;
+      // El propietari és el de la carpeta destí (no qui mou: un admin no s'ha d'apropiar dels fitxers).
+      // Carpeta compartida sense propietari (Espai Comú pròpiament dit): es conserva l'actual.
+      data.ownerId = dest.esCompartit
+        ? (dest.ownerId ?? access.ownerId ?? null)
+        : (dest.ownerId ?? session.user.id);
+      propagateOwner = !dest.esCompartit || dest.ownerId !== null;
     }
   }
 
-  const updated = await prisma.driveNode.update({ where: { id }, data });
+  // Si canvia l'espai o el propietari, s'ha de propagar a TOT el subarbre
+  // (si no, els fills d'una carpeta moguda a l'Espai Comú quedarien invisibles)
+  // i traspassar la quota dels fitxers entre propietaris.
+  const spaceChanged =
+    ("esCompartit" in data && data.esCompartit !== access.esCompartit) ||
+    ("ownerId" in data && data.ownerId !== access.ownerId);
+  // Estat previ del subarbre (propietaris inclosos) per traspassar la quota
+  const subtreeBefore = spaceChanged ? await getSubtree([id]) : [];
+  const subtreeIds: string[] = spaceChanged ? subtreeBefore.map((r) => r.id) : [id];
+  const descendantIds = subtreeIds.filter((d) => d !== id);
+
+  const updated = await prisma.$transaction(async (tx) => {
+    // Només estrella: no es toca el node (ni el seu updatedAt)
+    if (!Object.keys(data).length) return tx.driveNode.findUniqueOrThrow({ where: { id } });
+    const u = await tx.driveNode.update({ where: { id }, data });
+    if (descendantIds.length) {
+      await tx.driveNode.updateMany({
+        where: { id: { in: descendantIds } },
+        data: propagateOwner
+          ? { esCompartit: u.esCompartit, ownerId: u.ownerId }
+          : { esCompartit: u.esCompartit },
+      });
+    }
+    return u;
+  });
+
+  if (spaceChanged) {
+    // Quota (regla única, vegeu UploadTarget a lib/drive-upload-server):
+    //  - Cap a un propietari nou → es traspassa (per propietari anterior).
+    //  - Cap a l'Espai Comú (sense propietari) → NO es descompta: els bytes
+    //    continuen comptant a qui els hi ha aportat. Si no, pujar a privat i
+    //    moure a l'Espai Comú permetria omplir el disc sense límit de quota.
+    //  - Nodes sense propietari que passen a en tenir (Espai Comú → privat):
+    //    els bytes ja es van carregar a qui els va pujar; NO es carreguen
+    //    també a l'adoptant (doble càrrec).
+    const newOwner = updated.ownerId;
+    // Sense propagació, només l'arrel pot canviar de propietari
+    const changed = propagateOwner ? subtreeBefore : subtreeBefore.filter((r) => r.id === id);
+    if (newOwner) {
+      const byPrevOwner = new Map<string, bigint>();
+      for (const r of changed) {
+        if (r.tipus !== "FITXER" || !r.mida || r.ownerId === newOwner || !r.ownerId) continue;
+        byPrevOwner.set(r.ownerId, (byPrevOwner.get(r.ownerId) ?? BigInt(0)) + BigInt(r.mida));
+      }
+      for (const [prevOwner, bytes] of Array.from(byPrevOwner.entries())) {
+        if (bytes <= BigInt(0)) continue;
+        await decrementUsed(prevOwner, bytes).catch(() => null);
+        await incrementUsed(newOwner, bytes).catch(() => null);
+      }
+    }
+  }
+
+  if (estelat !== undefined) await setStar(session.user.id, id, estelat);
 
   let action: "DRIVE_NODE_RENAME" | "DRIVE_NODE_MOVE" | "DRIVE_NODE_STAR" | "DRIVE_NODE_UPDATE" = "DRIVE_NODE_RENAME";
   if (parentId !== undefined) action = "DRIVE_NODE_MOVE";
@@ -200,16 +357,17 @@ export async function PUT(
     action,
     resource: "DriveNode",
     resourceId: id,
-    details: data,
+    details: estelat !== undefined ? { ...data, estelat } : data,
     outcome: "SUCCESS",
     severity: "INFO",
     ipAddress: getClientIp(req),
     userAgent: getUserAgent(req),
   });
 
-  indexDriveNode(id).catch(() => null);
+  if (Object.keys(data).length) indexDriveNodes(subtreeIds).catch(() => null);
 
-  return Response.json({ ...updated, mida: updated.mida?.toString() ?? null });
+  const starredNow = estelat !== undefined ? estelat : await isStarred(session.user.id, id);
+  return Response.json(toPublicNode(updated, starredNow));
 }
 
 // ─── DELETE ──────────────────────────────────────────────────────────────────
@@ -223,10 +381,13 @@ export async function DELETE(
   const session = perm.session;
 
   const { id } = await params;
-  const access = await canAccess(session.user.id, session.user.role, id);
+  const access = await canAccess(session.user, id, { allowTrashed: true });
   if (!access) return errorResponse("No trobat", "NOT_FOUND", 404);
 
-  if (!access.esCompartit && access.ownerId !== session.user.id && session.user.role !== "ADMIN") {
+  // Regla conservadora: els destinataris d'una compartició (fins i tot
+  // d'ESCRIPTURA) NO poden enviar a la paperera. Es mantenen les regles
+  // d'abans: propietari, admin o qualsevol usuari a l'Espai Comú.
+  if (access.acc.via === "share" || !access.acc.canEdit) {
     return errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
 
@@ -237,73 +398,21 @@ export async function DELETE(
     return errorResponse("Eliminació permanent: cal ser admin", "FORBIDDEN", 403);
   }
 
-  /**
-   * Recull TOTS els IDs + dades de quota dels descendents d'un node (BFS).
-   * Evita N+1: una sola query per nivell en lloc d'una query per node.
-   */
-  async function collectDescendants(rootId: string): Promise<{ id: string; mida: bigint | null; ownerId: string | null }[]> {
-    const result: { id: string; mida: bigint | null; ownerId: string | null }[] = [];
-    const queue: string[] = [rootId];
-    while (queue.length > 0) {
-      const batch = queue.splice(0, queue.length);
-      const children = await prisma.driveNode.findMany({
-        where: { parentId: { in: batch }, eliminat: false },
-        select: { id: true, mida: true, ownerId: true, tipus: true },
-      });
-      for (const c of children) {
-        result.push({ id: c.id, mida: c.mida, ownerId: c.ownerId });
-        if (c.tipus === "CARPETA") queue.push(c.id);
-      }
-    }
-    return result;
-  }
-
   if (permanent) {
-    const node = await prisma.driveNode.findUnique({ where: { id }, select: { mida: true, ownerId: true, rutaFisica: true, tipus: true } });
-    // Esborrar fitxer físic ABANS de la BD (evitar dades òrfenes si falla la BD)
-    if (node?.rutaFisica && node.tipus === "FITXER") {
-      await deleteFile(node.rutaFisica).catch(() => null);
-    }
-    await prisma.driveNode.delete({ where: { id } });
-    if (node?.mida && node.ownerId) {
-      await decrementUsed(node.ownerId, node.mida).catch(() => null);
-    }
-    unindexDriveNode(id).catch(() => null);
-  } else {
-    // Soft delete — only if not already deleted
-    if (!access.eliminat) {
-      const node = await prisma.driveNode.findUnique({ where: { id }, select: { mida: true, ownerId: true, tipus: true } });
-
-      // A3 — Atomic soft-delete: collect all descendant IDs first, then mark all in one transaction
-      const descendants = node?.tipus === "CARPETA" ? await collectDescendants(id) : [];
-      const allIds = [id, ...descendants.map((d) => d.id)];
-      const now = new Date();
-
-      await prisma.$transaction(
-        async (tx) => {
-          await tx.driveNode.updateMany({
-            where: { id: { in: allIds }, eliminat: false },
-            data: { eliminat: true, eliminatAt: now },
-          });
-        },
-        { isolationLevel: "ReadCommitted" }
-      );
-
-      // Decrement quota per al node principal + descendants (agrupat per owner per minimitzar queries)
-      const allNodes = [
-        { id, mida: node?.mida ?? null, ownerId: node?.ownerId ?? null },
-        ...descendants,
-      ];
-      const quotaByOwner = new Map<string, bigint>();
-      for (const n of allNodes) {
-        if (n.mida && n.ownerId) {
-          quotaByOwner.set(n.ownerId, (quotaByOwner.get(n.ownerId) ?? BigInt(0)) + n.mida);
-        }
-      }
-      for (const [ownerId, bytes] of Array.from(quotaByOwner.entries())) {
-        await decrementUsed(ownerId, bytes).catch(() => null);
-      }
-    }
+    // Purga definitiva: node + descendents, fitxers físics, versions, miniatures,
+    // quota (un sol decrement, aquí) i índex de cerca.
+    await purgeNodes([id]);
+  } else if (!access.eliminat) {
+    // Soft delete atòmic de tot el subarbre amb el mateix eliminatAt (permet
+    // restaurar exactament el lot). La quota NO es decrementa fins a la purga.
+    const subtree = await getSubtree([id]);
+    const allIds = subtree.filter((r) => !r.eliminat).map((r) => r.id);
+    const now = new Date();
+    await prisma.driveNode.updateMany({
+      where: { id: { in: allIds }, eliminat: false },
+      data: { eliminat: true, eliminatAt: now },
+    });
+    unindexDriveNodes(allIds).catch(() => null);
   }
 
   await audit({

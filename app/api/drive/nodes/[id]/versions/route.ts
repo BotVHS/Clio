@@ -1,26 +1,22 @@
 // GET /api/drive/nodes/[id]/versions — historial de versions
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
+import { checkPermission } from "@/lib/api-permissions";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
+import { getNodeAccess } from "@/lib/drive-access";
 
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("drive", "VIEW");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const { id } = await params;
-  const node = await prisma.driveNode.findUnique({
-    where: { id },
-    select: { ownerId: true, esCompartit: true, eliminat: true },
-  });
-
-  if (!node || node.eliminat) return errorResponse("Fitxer no trobat", "NOT_FOUND", 404);
-  if (!node.esCompartit && node.ownerId !== session.user.id && session.user.role !== "ADMIN") {
-    return errorResponse("Sense permisos", "FORBIDDEN", 403);
-  }
+  const access = await getNodeAccess(session.user, id);
+  if (!access.node || access.trashed) return errorResponse("Fitxer no trobat", "NOT_FOUND", 404);
+  if (!access.canView) return errorResponse("Sense permisos", "FORBIDDEN", 403);
 
   const versions = await prisma.driveVersion.findMany({
     where: { nodeId: id },

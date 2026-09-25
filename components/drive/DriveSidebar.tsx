@@ -1,153 +1,144 @@
 "use client";
 
-import { Home, Star, Clock, Globe, Trash2, X, BarChart3, ChevronRight, Settings } from "lucide-react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { Home, Star, Clock, Globe, Trash2, X, BarChart3, Settings, Users, Link2, HardDrive } from "lucide-react";
 import { DriveQuotaBar } from "./DriveQuotaBar";
 
-type SidebarView = "privat" | "estelat" | "recent" | "comú" | "paperera";
+export type SidebarView = "privat" | "estelat" | "recent" | "compartits" | "comú" | "paperera";
 
 interface DriveSidebarProps {
   activeView: SidebarView;
   onViewChange: (view: SidebarView) => void;
   mobileOpen?: boolean;
   onMobileClose?: () => void;
+  /** Recomptes opcionals per mostrar al costat de cada vista (només si són barats d'obtenir) */
+  counts?: Partial<Record<SidebarView, number>>;
 }
 
-const PRIMARY_ITEMS: { id: SidebarView; label: string; icon: React.ElementType }[] = [
-  { id: "privat",   label: "Els meus arxius", icon: Home  },
-  { id: "estelat",  label: "Destacats",        icon: Star  },
-  { id: "recent",   label: "Recent",           icon: Clock },
+type NavEntry = { id: SidebarView; label: string; icon: React.ElementType };
+
+const SECTIONS: { title: string; items: NavEntry[] }[] = [
+  {
+    title: "El meu espai",
+    items: [
+      { id: "privat", label: "Els meus arxius", icon: Home },
+      { id: "recent", label: "Recent", icon: Clock },
+      { id: "estelat", label: "Destacats", icon: Star },
+      { id: "paperera", label: "Paperera", icon: Trash2 },
+    ],
+  },
+  {
+    title: "Compartit",
+    items: [
+      { id: "compartits", label: "Compartit amb mi", icon: Users },
+      { id: "comú", label: "Espai Comú", icon: Globe },
+    ],
+  },
 ];
 
-const SECONDARY_ITEMS: { id: SidebarView; label: string; icon: React.ElementType }[] = [
-  { id: "comú",     label: "Espai Comú",       icon: Globe  },
-  { id: "paperera", label: "Paperera",          icon: Trash2 },
+const TOOLS: { href: string; label: string; icon: React.ElementType }[] = [
+  { href: "/arxius/enllacos", label: "Enllaços compartits", icon: Link2 },
+  { href: "/arxius/estadistiques", label: "Estadístiques", icon: BarChart3 },
+  { href: "/arxius/configuracio", label: "Configuració", icon: Settings },
 ];
 
-function NavItem({
-  id,
-  label,
-  icon: Icon,
-  active,
-  onClick,
-  danger,
-}: {
-  id: SidebarView;
-  label: string;
-  icon: React.ElementType;
-  active: boolean;
-  onClick: () => void;
-  danger?: boolean;
-}) {
-  return (
-    <button
-      key={id}
-      onClick={onClick}
-      className={`
-        w-full flex items-center gap-8 px-10 py-[9px] rounded-small text-[13px] lg:text-[12px]
-        font-medium transition-all group
-        ${active
-          ? danger
-            ? "bg-red-500/10 text-red-500"
-            : "bg-brand/10 text-brand"
-          : danger
-            ? "text-text-tertiary hover:text-red-400 hover:bg-red-500/5"
-            : "text-text-tertiary hover:text-text-secondary hover:bg-surface"
-        }
-      `}
-    >
-      <Icon
-        size={14}
-        className={`shrink-0 transition-colors ${active ? (danger ? "text-red-500" : "text-brand") : ""}`}
-      />
-      <span className="flex-1 text-left">{label}</span>
-      {active && !danger && (
-        <ChevronRight size={12} className="text-brand/50 shrink-0" />
-      )}
-    </button>
-  );
+const ITEM_BASE =
+  "relative w-full flex items-center gap-10 pl-12 pr-10 min-h-[44px] lg:min-h-[36px] rounded-small text-[14px] lg:text-[13px] " +
+  "transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50";
+
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return <p className="px-12 pt-16 pb-6 text-section-label uppercase text-text-tertiary">{children}</p>;
 }
 
-export function DriveSidebar({ activeView, onViewChange, mobileOpen = false, onMobileClose }: DriveSidebarProps) {
-  const router = useRouter();
-
+export function DriveSidebar({ activeView, onViewChange, mobileOpen = false, onMobileClose, counts }: DriveSidebarProps) {
   return (
     <aside
+      aria-label="Navegació del Drive"
       className={`
-        fixed lg:relative top-[56px] lg:top-0 bottom-0 left-0 z-[36]
-        flex flex-col w-[220px] lg:w-[190px] shrink-0 border-r border-border bg-surface
-        transition-transform duration-200 lg:translate-x-0
+        fixed lg:relative top-[48px] lg:top-0 bottom-[56px] lg:bottom-0 left-0 z-[36]
+        flex flex-col w-[264px] lg:w-[220px] shrink-0 border-r border-border bg-surface
+        shadow-2xl lg:shadow-none
+        transition-transform duration-200 ease-out lg:translate-x-0
         ${mobileOpen ? "translate-x-0" : "-translate-x-full"}
       `}
     >
-      {/* Mobile close */}
-      {onMobileClose && (
-        <button
-          onClick={onMobileClose}
-          className="lg:hidden absolute top-12 right-12 p-6 rounded-small text-text-tertiary hover:text-text-primary hover:bg-background transition-colors"
-        >
-          <X size={16} />
-        </button>
-      )}
-
-      <nav className="flex-1 px-8 py-12 space-y-[2px] mt-8 lg:mt-0 overflow-y-auto">
-        {/* Primary section */}
-        <div className="space-y-[2px]">
-          {PRIMARY_ITEMS.map(({ id, label, icon }) => (
-            <NavItem
-              key={id}
-              id={id}
-              label={label}
-              icon={icon}
-              active={activeView === id}
-              onClick={() => onViewChange(id)}
-            />
-          ))}
-        </div>
-
-        {/* Divider with label */}
-        <div className="!mt-12 !mb-6 px-10">
-          <p className="text-[10px] uppercase font-semibold tracking-[0.8px] text-text-tertiary/60">
-            Col·laboratiu
-          </p>
-        </div>
-
-        {/* Secondary section */}
-        <div className="space-y-[2px]">
-          {SECONDARY_ITEMS.map(({ id, label, icon }) => (
-            <NavItem
-              key={id}
-              id={id}
-              label={label}
-              icon={icon}
-              active={activeView === id}
-              onClick={() => onViewChange(id)}
-              danger={id === "paperera"}
-            />
-          ))}
-        </div>
-
-        {/* Bottom tools */}
-        <div className="!mt-12 border-t border-border pt-8 space-y-[2px]">
+      {/* Capçalera */}
+      <div className="flex items-center gap-10 px-16 h-[56px] lg:h-[60px] shrink-0">
+        <span className="flex items-center justify-center w-[32px] h-[32px] rounded-small bg-brand-light text-brand" aria-hidden>
+          <HardDrive size={17} />
+        </span>
+        <span className="flex-1 text-[15px] font-semibold text-text-primary tracking-[-0.2px]">Arxius</span>
+        {onMobileClose && (
           <button
-            onClick={() => router.push("/arxius/estadistiques")}
-            className="w-full flex items-center gap-8 px-10 py-[9px] rounded-small text-[12px] text-text-tertiary hover:text-text-secondary hover:bg-background transition-colors"
+            type="button"
+            onClick={onMobileClose}
+            aria-label="Tancar menú"
+            className="lg:hidden inline-flex items-center justify-center w-[40px] h-[40px] -mr-8 rounded-small text-text-tertiary hover:text-text-primary hover:bg-background transition-colors"
           >
-            <BarChart3 size={14} />
-            Estadístiques
+            <X size={18} aria-hidden />
           </button>
-          <button
-            onClick={() => router.push("/arxius/configuracio")}
-            className="w-full flex items-center gap-8 px-10 py-[9px] rounded-small text-[12px] text-text-tertiary hover:text-text-secondary hover:bg-background transition-colors"
-          >
-            <Settings size={14} />
-            Configuració
-          </button>
-        </div>
+        )}
+      </div>
+
+      <nav className="flex-1 min-h-0 px-8 pb-12 overflow-y-auto">
+        {SECTIONS.map((section, si) => (
+          <div key={section.title} role="group" aria-labelledby={`drive-nav-${si}`}>
+            <p id={`drive-nav-${si}`} className={`px-12 ${si === 0 ? "pt-4" : "pt-16"} pb-6 text-section-label uppercase text-text-tertiary`}>
+              {section.title}
+            </p>
+            <ul className="space-y-2">
+              {section.items.map(({ id, label, icon: Icon }) => {
+                const active = activeView === id;
+                const count = counts?.[id];
+                return (
+                  <li key={id}>
+                    <button
+                      type="button"
+                      onClick={() => onViewChange(id)}
+                      aria-current={active ? "page" : undefined}
+                      className={`${ITEM_BASE} ${
+                        active
+                          ? "bg-brand-light text-brand font-semibold"
+                          : "text-text-secondary font-medium hover:bg-background hover:text-text-primary"
+                      }`}
+                    >
+                      {active && <span aria-hidden className="absolute left-0 top-[8px] bottom-[8px] w-[3px] rounded-r-full bg-brand" />}
+                      <Icon size={17} aria-hidden className={`shrink-0 ${active ? "text-brand" : "text-text-tertiary"}`} />
+                      <span className="flex-1 text-left truncate">{label}</span>
+                      {typeof count === "number" && count > 0 && (
+                        <span className={`shrink-0 min-w-[20px] h-[20px] px-6 inline-flex items-center justify-center rounded-pill text-[11px] font-medium tabular-nums ${
+                          active ? "bg-brand text-white" : "bg-background text-text-tertiary"
+                        }`}>
+                          {count > 999 ? "999+" : count}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
+
+        <SectionTitle>Eines</SectionTitle>
+        <ul className="space-y-2">
+          {TOOLS.map(({ href, label, icon: Icon }) => (
+            <li key={href}>
+              <Link
+                href={href}
+                onClick={onMobileClose}
+                className={`${ITEM_BASE} font-medium text-text-secondary hover:bg-background hover:text-text-primary`}
+              >
+                <Icon size={17} aria-hidden className="shrink-0 text-text-tertiary" />
+                <span className="flex-1 truncate">{label}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
       </nav>
 
-      {/* Quota bar at bottom */}
-      <div className="border-t border-border">
+      {/* Espai d'emmagatzematge */}
+      <div className="shrink-0 border-t border-border pb-[env(safe-area-inset-bottom)]">
         <DriveQuotaBar />
       </div>
     </aside>

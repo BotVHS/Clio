@@ -1,17 +1,25 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef, KeyboardEvent } from "react";
-import { Plus, Trash2, Save } from "lucide-react";
+import { Plus, Trash2, Save, Loader2, Rows3, Columns3 } from "lucide-react";
+import { useUnsavedChangesWarning, saveDriveContent } from "./useUnsavedChangesWarning";
+import { detectDelimiter, type CsvDelimiter } from "./preview/csv";
+import { SaveStatus, btn } from "./preview/ui";
 
 interface DriveEditorCsvProps {
   nodeId: string;
   initialContent: string;
   onSaved?: () => void;
+  /** Notifica si hi ha canvis sense desar (p.ex. per confirmar abans de sortir) */
+  onDirtyChange?: (dirty: boolean) => void;
+  /** Codificació i BOM originals (de ?mode=edit) perquè el desat els conservi */
+  encoding?: string;
+  bom?: boolean;
 }
 
 // ── RFC 4180 parser ────────────────────────────────────────────────────────────
 
-function parseCsv(raw: string): string[][] {
+function parseCsv(raw: string, delimiter: CsvDelimiter = ","): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -43,7 +51,7 @@ function parseCsv(raw: string): string[][] {
       if (ch === '"') {
         inQuotes = true;
         i++;
-      } else if (ch === ",") {
+      } else if (ch === delimiter) {
         row.push(field);
         field = "";
         i++;
@@ -71,17 +79,17 @@ function parseCsv(raw: string): string[][] {
 
 // ── RFC 4180 serialiser ────────────────────────────────────────────────────────
 
-function serializeCsv(grid: string[][]): string {
+function serializeCsv(grid: string[][], delimiter: CsvDelimiter = ","): string {
   return grid
     .map((row) =>
       row
         .map((cell) => {
-          if (cell.includes('"') || cell.includes(",") || cell.includes("\n")) {
+          if (cell.includes('"') || cell.includes(delimiter) || cell.includes("\n") || cell.includes("\r")) {
             return `"${cell.replace(/"/g, '""')}"`;
           }
           return cell;
         })
-        .join(",")
+        .join(delimiter)
     )
     .join("\r\n");
 }
@@ -151,13 +159,31 @@ function withPadding(raw: string[][]): string[][] {
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-export function DriveEditorCsv({ nodeId, initialContent, onSaved }: DriveEditorCsvProps) {
+export function DriveEditorCsv({ nodeId, initialContent, onSaved, onDirtyChange, encoding, bom }: DriveEditorCsvProps) {
+  // Es conserva el separador original (p.ex. ";" als CSV d'Excel en català) en desar;
+  // abans es reescrivia sempre amb "," i el fitxer quedava en una sola columna
+  const [delimiter] = useState<CsvDelimiter>(() => detectDelimiter(initialContent));
   const [grid, setGrid] = useState<string[][]>(() =>
-    withPadding(parseCsv(initialContent))
+    withPadding(parseCsv(initialContent.replace(/^\uFEFF/, ""), detectDelimiter(initialContent)))
   );
   const [selected, setSelected] = useState<[number, number]>([0, 0]);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  /** Revisió de la graella: si canvia durant el desat, els canvis nous continuen "sense desar" */
+  const revRef = useRef(0);
+  const savingRef = useRef(false);
+  const gridRef = useRef(grid);
+  gridRef.current = grid;
+  useUnsavedChangesWarning(dirty);
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
+
+  function markEdited() {
+    revRef.current++;
+    setSaved(false);
+    setDirty(true);
+  }
 
   const inputRefs = useRef<Map<string, HTMLInputElement>>(new Map());
 
@@ -187,27 +213,36 @@ export function DriveEditorCsv({ nodeId, initialContent, onSaved }: DriveEditorC
   }
 
   const save = useCallback(async () => {
+    // Evita dos PUT simultanis (Ctrl+S / Ctrl+Enter repetits)
+    if (savingRef.current) return;
+    savingRef.current = true;
+    const rev = revRef.current;
     setSaving(true);
     setSaved(false);
+    setError(null);
     try {
-      const content = serializeCsv(trimGrid(grid));
-      await fetch(`/api/drive/nodes/${nodeId}/content`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "text", content }),
+      const content = serializeCsv(trimGrid(gridRef.current), delimiter);
+      await saveDriveContent(nodeId, {
+        type: "text",
+        content,
+        ...(encoding ? { encoding } : {}),
+        ...(bom ? { bom: true } : {}),
       });
-      setSaved(true);
+      if (revRef.current === rev) { setSaved(true); setDirty(false); }
       onSaved?.();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error desant el fitxer");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
-  }, [grid, nodeId, onSaved]);
+  }, [nodeId, onSaved, delimiter, encoding, bom]);
 
   // ── Ctrl+S global handler ──────────────────────────────────────────────────
 
   useEffect(() => {
     function onKeyDown(e: globalThis.KeyboardEvent) {
-      if ((e.ctrlKey || e.metaKey) && e.key === "s") {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         save();
       }
@@ -219,7 +254,7 @@ export function DriveEditorCsv({ nodeId, initialContent, onSaved }: DriveEditorC
   // ── Cell change ────────────────────────────────────────────────────────────
 
   function handleChange(r: number, c: number, value: string) {
-    setSaved(false);
+    markEdited();
     setGrid((prev) => {
       const next = prev.map((row) => [...row]);
       next[r][c] = value;
@@ -275,7 +310,7 @@ export function DriveEditorCsv({ nodeId, initialContent, onSaved }: DriveEditorC
   // ── Toolbar actions ────────────────────────────────────────────────────────
 
   function addRow() {
-    setSaved(false);
+    markEdited();
     setGrid((prev) => {
       const cols = prev[0]?.length ?? 1;
       const next = [...prev, Array(cols).fill("")];
@@ -284,16 +319,15 @@ export function DriveEditorCsv({ nodeId, initialContent, onSaved }: DriveEditorC
   }
 
   function addCol() {
-    setSaved(false);
+    markEdited();
     setGrid((prev) => withPadding(prev.map((row) => [...row, ""])));
   }
 
   function deleteRow() {
-    const rows = grid.length;
     // Count non-padding rows
     const dataRows = trimGrid(grid).length;
     if (dataRows <= 1) return;
-    setSaved(false);
+    markEdited();
     setGrid((prev) => {
       const [r] = selected;
       const next = prev.filter((_, i) => i !== r);
@@ -306,7 +340,7 @@ export function DriveEditorCsv({ nodeId, initialContent, onSaved }: DriveEditorC
   function deleteCol() {
     const dataCols = trimGrid(grid)[0]?.length ?? 1;
     if (dataCols <= 1) return;
-    setSaved(false);
+    markEdited();
     setGrid((prev) => {
       const [, c] = selected;
       const next = prev.map((row) => row.filter((_, i) => i !== c));
@@ -333,74 +367,44 @@ export function DriveEditorCsv({ nodeId, initialContent, onSaved }: DriveEditorC
       }}
     >
       {/* Toolbar */}
-      <div className="flex items-center gap-8 px-12 py-8 border-b border-gray-200 bg-gray-50">
-        {/* Add row */}
-        <button
-          onClick={addRow}
-          title="Afegir fila"
-          className="flex items-center gap-4 text-[12px] text-gray-600 px-8 py-4 rounded hover:bg-gray-200 transition-colors"
-        >
-          <Plus size={13} />
-          Afegir fila
-        </button>
-
-        {/* Add column */}
-        <button
-          onClick={addCol}
-          title="Afegir columna"
-          className="flex items-center gap-4 text-[12px] text-gray-600 px-8 py-4 rounded hover:bg-gray-200 transition-colors"
-        >
-          <Plus size={13} />
-          Afegir columna
-        </button>
-
-        {/* Delete row */}
-        <button
-          onClick={deleteRow}
-          disabled={dataRowCount <= 1}
-          title="Eliminar fila"
-          className="flex items-center gap-4 text-[12px] text-gray-600 px-8 py-4 rounded hover:bg-gray-200 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          <Trash2 size={13} />
-          Eliminar fila
-        </button>
-
-        {/* Delete column */}
-        <button
-          onClick={deleteCol}
-          disabled={dataColCount <= 1}
-          title="Eliminar columna"
-          className="flex items-center gap-4 text-[12px] text-gray-600 px-8 py-4 rounded hover:bg-gray-200 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-        >
-          <Trash2 size={13} />
-          Eliminar columna
-        </button>
-
-        {/* Separator */}
-        <div className="w-px h-16 bg-gray-300 mx-4" />
-
-        {/* Save */}
-        <button
-          onClick={save}
-          disabled={saving}
-          className="flex items-center gap-4 text-[12px] px-10 py-4 bg-blue-600 text-white rounded hover:bg-blue-700 transition-colors disabled:opacity-50"
-        >
-          <Save size={13} />
-          {saving ? "Desant..." : saved ? "Desat ✓" : "Desar"}
+      <div className="flex items-center gap-6 px-8 sm:px-12 py-8 border-b border-border bg-surface overflow-x-auto hide-scrollbar shrink-0">
+        <div className="flex items-center gap-2" role="group" aria-label="Files">
+          <button type="button" onClick={addRow} title="Afegir fila" className={`${btn.ghost} !px-10 !text-[12px]`}>
+            <Rows3 size={14} /> <Plus size={11} className="-ml-4" /> <span className="hidden sm:inline">Fila</span>
+          </button>
+          <button type="button" onClick={deleteRow} disabled={dataRowCount <= 1} title="Eliminar la fila seleccionada" className={`${btn.ghost} !px-10 !text-[12px] hover:!text-red-600`}>
+            <Trash2 size={14} /> <span className="hidden sm:inline">Fila</span>
+          </button>
+        </div>
+        <span className="w-px h-[20px] bg-border shrink-0" aria-hidden="true" />
+        <div className="flex items-center gap-2" role="group" aria-label="Columnes">
+          <button type="button" onClick={addCol} title="Afegir columna" className={`${btn.ghost} !px-10 !text-[12px]`}>
+            <Columns3 size={14} /> <Plus size={11} className="-ml-4" /> <span className="hidden sm:inline">Columna</span>
+          </button>
+          <button type="button" onClick={deleteCol} disabled={dataColCount <= 1} title="Eliminar la columna seleccionada" className={`${btn.ghost} !px-10 !text-[12px] hover:!text-red-600`}>
+            <Trash2 size={14} /> <span className="hidden sm:inline">Columna</span>
+          </button>
+        </div>
+        <div className="flex-1" />
+        <SaveStatus saving={saving} saved={saved} dirty={dirty} error={error} />
+        <button type="button" onClick={save} disabled={saving} className={`${btn.primary} shrink-0`} title="Desar (Ctrl+S)">
+          {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+          Desar
         </button>
       </div>
 
       {/* Grid */}
-      <div className="flex-1 overflow-auto">
-        <table className="border-collapse w-full">
+      <div className="flex-1 overflow-auto bg-background">
+        <table className="border-collapse w-full bg-surface">
           <thead>
             <tr>
               {/* Corner cell */}
-              <th className="bg-gray-100 text-gray-500 text-[11px] font-medium px-8 py-4 border border-gray-200 sticky top-0 left-0 z-20 min-w-[40px] select-none" />
+              <th className="bg-background text-text-tertiary text-[11px] font-medium px-8 py-4 border border-border sticky top-0 left-0 z-20 min-w-[44px] select-none" />
               {Array.from({ length: cols }, (_, c) => (
                 <th
                   key={c}
-                  className="bg-gray-100 text-gray-500 text-[11px] font-medium px-8 py-4 border border-gray-200 sticky top-0 z-10 min-w-[100px] text-center select-none"
+                  scope="col"
+                  className={`text-[11px] font-semibold px-8 py-4 border border-border sticky top-0 z-10 min-w-[100px] text-center select-none ${selected[1] === c ? "bg-brand-light text-brand" : "bg-background text-text-secondary"}`}
                 >
                   {colLabel(c)}
                 </th>
@@ -411,16 +415,16 @@ export function DriveEditorCsv({ nodeId, initialContent, onSaved }: DriveEditorC
             {grid.map((row, r) => (
               <tr key={r}>
                 {/* Row number */}
-                <td className="bg-gray-100 text-gray-400 text-[11px] px-8 py-4 border border-gray-200 sticky left-0 z-10 text-right min-w-[40px] select-none">
+                <th scope="row" className={`text-[11px] font-medium px-8 py-4 border border-border sticky left-0 z-10 text-right min-w-[44px] select-none tabular-nums ${selected[0] === r ? "bg-brand-light text-brand" : "bg-background text-text-tertiary"}`}>
                   {r + 1}
-                </td>
+                </th>
                 {row.map((cell, c) => {
                   const isSelected = selected[0] === r && selected[1] === c;
                   return (
                     <td
                       key={c}
                       onClick={() => setSelected([r, c])}
-                      className={`border border-gray-200 p-0 relative${isSelected ? " ring-2 ring-blue-400 ring-inset" : ""}`}
+                      className={`border border-border p-0 relative${isSelected ? " ring-2 ring-brand ring-inset" : ""}`}
                     >
                       <input
                         ref={(el) => {
@@ -432,7 +436,8 @@ export function DriveEditorCsv({ nodeId, initialContent, onSaved }: DriveEditorC
                         onChange={(e) => handleChange(r, c, e.target.value)}
                         onKeyDown={(e) => handleKeyDown(e, r, c)}
                         onFocus={() => setSelected([r, c])}
-                        className="w-full h-full px-6 py-4 text-[13px] outline-none border-0 bg-transparent focus:bg-blue-50"
+                        aria-label={`Cel·la ${colLabel(c)}${r + 1}`}
+                        className="w-full h-full min-h-[30px] px-8 py-4 text-[13px] text-text-primary outline-none border-0 bg-transparent focus:bg-brand-light/50 focus-visible:!outline-none"
                         spellCheck={false}
                       />
                     </td>

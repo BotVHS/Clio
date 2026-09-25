@@ -13,8 +13,12 @@ import path from "path";
 import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { generateEmbedding } from "./embeddings";
-import { readFile, writeFile, generatePhysicalPath } from "./drive-storage";
-import { extractAllPdfText } from "./pdf-extract";
+import crypto from "crypto";
+import fs from "fs/promises";
+import { readFile, writeFile, deleteFile, resolvePhysicalPath } from "./drive-storage";
+import { indexDriveNode } from "./drive-search";
+import { extractAllPdfText, type PdfTextOptions } from "./pdf-extract";
+import { assertSafeZip, isZipBuffer } from "./zip-guard";
 import type { DriveProcessingEstat } from "@prisma/client";
 
 const OLLAMA_HOST = process.env.OLLAMA_HOST || "http://localhost:11434";
@@ -36,6 +40,39 @@ const OCR_PDF_RENDER_SCALE = 2;
 const CHUNK_SIZE = 6_000;
 // Màxim de chunks a processar per document (evita bloquejos eterns)
 const MAX_CHUNKS = 20;
+// Mida màxima de fitxer que es llegeix en memòria per extreure text / descriure
+// imatges. Per sobre (vídeos, arxius de GB…) no es llegeix el fitxer.
+const MAX_IA_FILE_BYTES =
+  (Number(process.env.DRIVE_IA_MAX_FILE_MB) || 100) * 1024 * 1024;
+// Límit de text extret que es desa a la BD / s'indexa (evita files enormes)
+const MAX_TEXT_EXTRET_CHARS = 1_000_000;
+// Fulls de càlcul: files màximes per full i columnes màximes que es llegeixen
+// per a l'extracció de text (un !ref de A1:XFD1048576 no ha de recórrer-se sencer)
+const XLSX_TEXT_MAX_ROWS = 5_000;
+const XLSX_TEXT_MAX_COLS = 500;
+// PDFs: pàgines màximes i temps màxim per a l'extracció de text
+const PDF_TEXT_OPTS: PdfTextOptions = {
+  maxPages: Number(process.env.DRIVE_IA_PDF_MAX_PAGES) || 300,
+  timeoutMs: 120_000,
+};
+// Imatges: píxels màxims d'entrada per a sharp (evita "pixel bombs": un PNG de
+// pocs KB amb dimensions de 50.000×50.000 que ocuparia GB en descodificar-se)
+const SHARP_LIMIT_INPUT_PIXELS = 50_000_000;
+// Processaments IA simultanis dins d'aquest procés (sharp/mammoth/xlsx/pdfjs són
+// intensius en memòria i CPU; les pujades massives n'encuen molts de cop)
+const MAX_CONCURRENT_PROCESSING = Number(process.env.DRIVE_IA_CONCURRENCY) || 2;
+
+const THUMBS_DIR = ".thumbs";
+
+/** Ruta relativa per a una miniatura nova. Dins `.thumbs/` (la sync ignora dot-dirs). */
+function newThumbPath(): string {
+  return path.join(THUMBS_DIR, `${crypto.randomUUID()}.jpg`);
+}
+
+/** Cert si la miniatura és del format antic (fora de `.thumbs/`, p. ex. a l'arrel) i cal regenerar-la. */
+function isLegacyThumbPath(thumbPath: string | null | undefined): boolean {
+  return !!thumbPath && !path.normalize(thumbPath).startsWith(THUMBS_DIR + path.sep);
+}
 
 function ollamaHeaders(): Record<string, string> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -47,8 +84,32 @@ function ollamaHeaders(): Record<string, string> {
 
 // ─── Extracció de text ────────────────────────────────────────────────────────
 
+/**
+ * Limitador de concurrència senzill (en procés): com a molt `max` tasques
+ * simultànies; la resta esperen en una cua FIFO.
+ */
+function createLimiter(max: number) {
+  let active = 0;
+  const queue: (() => void)[] = [];
+  const next = () => {
+    if (active >= max) return;
+    const run = queue.shift();
+    if (run) { active++; run(); }
+  };
+  return function limit<T>(fn: () => Promise<T>): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      queue.push(() => {
+        fn().then(resolve, reject).finally(() => { active--; next(); });
+      });
+      next();
+    });
+  };
+}
+
+const processingLimit = createLimiter(MAX_CONCURRENT_PROCESSING);
+
 async function extractTextFromPdf(buffer: Buffer): Promise<string> {
-  return extractAllPdfText(buffer);
+  return extractAllPdfText(buffer, PDF_TEXT_OPTS);
 }
 
 async function extractTextFromDocx(buffer: Buffer): Promise<string> {
@@ -57,28 +118,51 @@ async function extractTextFromDocx(buffer: Buffer): Promise<string> {
     extractRawText: (opts: { buffer: Buffer }) => Promise<{ value: string }>;
     convertToHtml: (opts: { buffer: Buffer }) => Promise<{ value: string }>;
   };
+  // Anti zip bomb: mammoth descomprimeix les entrades senceres sense límit
+  await assertSafeZip(buffer);
   const result = await mammoth.extractRawText({ buffer });
   return result.value;
 }
 
 async function extractTextFromXlsx(buffer: Buffer): Promise<string> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const XLSX = require("xlsx") as {
-    read: (data: Buffer, opts: { type: string }) => { SheetNames: string[]; Sheets: Record<string, unknown> };
-    utils: { sheet_to_csv: (sheet: unknown) => string };
-  };
-  const wb = XLSX.read(buffer, { type: "buffer" });
+  const XLSX = require("xlsx") as typeof import("xlsx");
+  // Anti zip bomb (xlsx/ods són zips; els .xls antics són CFB sense compressió)
+  if (isZipBuffer(buffer)) await assertSafeZip(buffer);
+  const wb = XLSX.read(buffer, {
+    type: "buffer",
+    dense: true,
+    sheetRows: XLSX_TEXT_MAX_ROWS,
+    cellFormula: false,
+    cellHTML: false,
+    cellStyles: false,
+    bookVBA: false,
+  });
   const texts: string[] = [];
+  let total = 0;
   for (const name of wb.SheetNames) {
-    const csv = XLSX.utils.sheet_to_csv(wb.Sheets[name]);
+    const sheet = wb.Sheets[name];
+    if (!sheet) continue;
+    // Retallar columnes: un rang declarat enorme faria recórrer milions de cel·les buides
+    const ref = sheet["!ref"];
+    if (ref) {
+      const range = XLSX.utils.decode_range(ref);
+      if (range.e.c - range.s.c >= XLSX_TEXT_MAX_COLS) {
+        range.e.c = range.s.c + XLSX_TEXT_MAX_COLS - 1;
+        sheet["!ref"] = XLSX.utils.encode_range(range);
+      }
+    }
+    const csv = XLSX.utils.sheet_to_csv(sheet, { blankrows: false, strip: true });
     texts.push(`[${name}]\n${csv}`);
+    total += csv.length + name.length + 4;
+    if (total >= MAX_TEXT_EXTRET_CHARS) break;
   }
   return texts.join("\n\n");
 }
 
 async function extractTextFromOdt(buffer: Buffer): Promise<string> {
-  const JSZip = (await import("jszip")).default;
-  const zip = await JSZip.loadAsync(buffer);
+  // Anti zip bomb: valida mides abans de descomprimir content.xml
+  const { zip } = await assertSafeZip(buffer);
   const contentXml = await zip.file("content.xml")?.async("string");
   if (!contentXml) return "";
   // Strip XML tags, keep text content
@@ -94,6 +178,16 @@ async function extractTextFromOdt(buffer: Buffer): Promise<string> {
 }
 
 export async function extractText(
+  mimeType: string | null,
+  buffer: Buffer,
+  filename?: string
+): Promise<string | null> {
+  const text = await extractTextRaw(mimeType, buffer, filename);
+  // Límit de text extret (evita strings enormes a la BD / l'índex)
+  return text && text.length > MAX_TEXT_EXTRET_CHARS ? text.slice(0, MAX_TEXT_EXTRET_CHARS) : text;
+}
+
+async function extractTextRaw(
   mimeType: string | null,
   buffer: Buffer,
   filename?: string
@@ -120,7 +214,8 @@ export async function extractText(
       ext === "odt"
     ) return await extractTextFromOdt(buffer);
     if (mime.startsWith("text/") || ext === "csv" || ext === "md" || ext === "txt")
-      return buffer.toString("utf-8");
+      // Només es descodifica el tros que cabrà al límit (UTF-8: ≤4 bytes/caràcter)
+      return buffer.subarray(0, MAX_TEXT_EXTRET_CHARS * 4).toString("utf-8");
 
     return null;
   } catch (err) {
@@ -135,6 +230,8 @@ export async function extractText(
 export async function docxToHtml(buffer: Buffer): Promise<string> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const mammoth = require("mammoth");
+  // Anti zip bomb: llança ZipBombError abans que mammoth ho descomprimeixi tot
+  await assertSafeZip(buffer);
   const result = await mammoth.convertToHtml({
     buffer,
     styleMap: [
@@ -299,19 +396,20 @@ async function ollamaOcrImageBase64(base64: string, timeoutMs = 120_000): Promis
  * visió) i la redimensiona si cal, perquè imatges molt grans no disparin el
  * temps/memòria del model local.
  */
-async function toPngBase64(buffer: Buffer): Promise<string> {
+async function toPngBase64(buffer: Buffer): Promise<string | null> {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const sharp = require("sharp") as (buf: Buffer) => {
-      resize: (w: number, h: number, opts: object) => { png: () => { toBuffer: () => Promise<Buffer> } };
-    };
-    const png = await sharp(buffer)
+    const sharp = require("sharp") as typeof import("sharp");
+    const png = await sharp(buffer, { limitInputPixels: SHARP_LIMIT_INPUT_PIXELS })
       .resize(2000, 2000, { fit: "inside", withoutEnlargement: true })
       .png()
       .toBuffer();
     return png.toString("base64");
-  } catch {
-    return buffer.toString("base64");
+  } catch (err) {
+    // No es passa el buffer original a Tesseract/Ollama: si sharp no l'ha pogut
+    // descodificar (corrupte o massa píxels), els altres tampoc l'han de provar
+    logger.warn({ err }, "[drive-ia] No s'ha pogut normalitzar la imatge per a OCR");
+    return null;
   }
 }
 
@@ -362,9 +460,9 @@ async function renderPdfPagesToBase64(buffer: Buffer): Promise<string[]> {
  *    d'Ollama (OLLAMA_OCR_MODEL) només per aquesta pàgina.
  */
 export async function ocrPdfWithVision(buffer: Buffer, filename: string): Promise<string> {
-  // 1. Intent amb pdf-parse (totes les pàgines, sense límit)
+  // 1. Intent amb pdf-parse (amb límit de pàgines i temps)
   try {
-    const text = await extractAllPdfText(buffer);
+    const text = await extractAllPdfText(buffer, PDF_TEXT_OPTS);
     if (text && text.trim().length > 50) {
       return text.trim();
     }
@@ -413,6 +511,7 @@ export async function ocrImageWithVision(
   void mimeType;
   try {
     const base64 = await toPngBase64(buffer);
+    if (!base64) return "";
 
     const tesseractText = await ocrBufferWithTesseract(Buffer.from(base64, "base64")).catch((err) => {
       logger.warn({ err, filename }, "[drive-ia] Tesseract OCR fallat");
@@ -540,7 +639,9 @@ async function describeImageWithOllama(
   buffer: Buffer
 ): Promise<{ resum: string; paraulesClau: string[] } | null> {
   try {
-    const base64 = buffer.toString("base64");
+    // Normalitzada i limitada amb sharp (no s'envien "pixel bombs" al model)
+    const base64 = await toPngBase64(buffer);
+    if (!base64) return null;
     const res = await fetch(`${OLLAMA_HOST}/api/generate`, {
       method: "POST",
       headers: ollamaHeaders(),
@@ -608,10 +709,8 @@ ${text.slice(0, 12_000)}`,
 async function generateImageThumbnail(buffer: Buffer): Promise<Buffer | null> {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const sharp = require("sharp") as (buf: Buffer) => {
-      resize: (w: number, h: number, opts: object) => { jpeg: (opts: object) => { toBuffer: () => Promise<Buffer> } };
-    };
-    return await sharp(buffer)
+    const sharp = require("sharp") as typeof import("sharp");
+    return await sharp(buffer, { limitInputPixels: SHARP_LIMIT_INPUT_PIXELS })
       .resize(320, 320, { fit: "inside", withoutEnlargement: true })
       .jpeg({ quality: 75 })
       .toBuffer();
@@ -620,6 +719,38 @@ async function generateImageThumbnail(buffer: Buffer): Promise<Buffer | null> {
   }
 }
 
+/**
+ * Miniatura real (1a pàgina del PDF / imatge) via `getOrCreateThumbnail` de
+ * lib/drive-preview (la mateixa que serveix /api/drive/thumb, amb la mateixa
+ * clau de cache: així també se'n pre-escalfa la cache en disc).
+ * Retorna null si no es pot generar.
+ */
+async function generateRealThumbnail(
+  nodeId: string,
+  rutaFisica: string,
+  mime: string,
+  encryption: { encryptedFileKey: string | null; encryptionIV: string | null; encryptionAuthTag: string | null },
+  label: string
+): Promise<Buffer | null> {
+  try {
+    // Import dinàmic: evita la dependència circular (drive-preview-content → drive-ia)
+    const { getOrCreateThumbnail } = await import("./drive-preview");
+    const thumb = await getOrCreateThumbnail({
+      absPath: resolvePhysicalPath(rutaFisica),
+      mime,
+      cacheKey: `node:${nodeId}`,
+      width: 320,
+      encryption,
+      label,
+    });
+    return thumb?.buffer ?? null;
+  } catch (err) {
+    logger.warn({ err, nodeId }, "[drive-ia] No s'ha pogut generar la miniatura real");
+    return null;
+  }
+}
+
+/** Placeholder (icona PDF) si la rasterització de la 1a pàgina falla. */
 async function generatePdfThumbnail(nom: string): Promise<Buffer> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const sharp = require("sharp") as (buf: Buffer) => {
@@ -675,7 +806,12 @@ function isTextExtractableMime(mime: string, ext: string): boolean {
  *  - PROCESSAT: es va obtenir text/descripció útil (o el tipus no és extractable però el thumbnail sí)
  *  - ERROR: no es va poder extreure cap dada útil (extracció fallida, fitxer corrupte, IA no disponible)
  */
-export async function processNodeAsync(nodeId: string): Promise<void> {
+export function processNodeAsync(nodeId: string): Promise<void> {
+  // Serialitzat: com a molt MAX_CONCURRENT_PROCESSING nodes alhora en aquest procés
+  return processingLimit(() => processNodeUnlimited(nodeId));
+}
+
+async function processNodeUnlimited(nodeId: string): Promise<void> {
   let modelUsed = OLLAMA_TEXT_MODEL;
   try {
     // 1. Marcar com PROCESSANT
@@ -686,7 +822,10 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
 
     const node = await prisma.driveNode.findUnique({
       where: { id: nodeId },
-      select: { id: true, rutaFisica: true, mimetype: true, nom: true, thumbPath: true },
+      select: {
+        id: true, rutaFisica: true, mimetype: true, nom: true, thumbPath: true,
+        encryptedFileKey: true, encryptionIV: true, encryptionAuthTag: true,
+      },
     });
 
     if (!node?.rutaFisica) {
@@ -698,9 +837,19 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
       return;
     }
 
-    let buffer: Buffer;
+    const mimeType = node.mimetype;
+    const mime = mimeType?.toLowerCase() ?? "";
+    const ext = node.nom?.toLowerCase().split(".").pop() ?? "";
+    // Fitxers xifrats: el contingut al disc no és llegible sense desxifrar
+    const encrypted = !!node.encryptedFileKey;
+    const isImage = !encrypted && mime.startsWith("image/");
+    const isExtractable = !encrypted && isTextExtractableMime(mime, ext);
+    modelUsed = isImage ? OLLAMA_VISION_MODEL : OLLAMA_TEXT_MODEL;
+
+    // Mida real al disc ABANS de llegir-lo (no carregar fitxers de GB en memòria)
+    let fileSize: number;
     try {
-      buffer = await readFile(node.rutaFisica);
+      fileSize = (await fs.stat(resolvePhysicalPath(node.rutaFisica))).size;
     } catch (err) {
       logger.error({ err, nodeId, ruta: node.rutaFisica }, "[drive-ia] No s'ha pogut llegir el fitxer");
       await prisma.driveNode.update({
@@ -709,13 +858,25 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
       });
       return;
     }
+    const tooLarge = fileSize > MAX_IA_FILE_BYTES;
+    if (tooLarge && (isImage || isExtractable)) {
+      logger.warn({ nodeId, nom: node.nom, fileSize }, "[drive-ia] Fitxer massa gran — s'omet l'extracció");
+    }
 
-    const mimeType = node.mimetype;
-    const mime = mimeType?.toLowerCase() ?? "";
-    const ext = node.nom?.toLowerCase().split(".").pop() ?? "";
-    const isImage = mime.startsWith("image/");
-    const isExtractable = isTextExtractableMime(mime, ext);
-    modelUsed = isImage ? OLLAMA_VISION_MODEL : OLLAMA_TEXT_MODEL;
+    // Només es llegeix el fitxer si realment se n'ha d'extreure alguna cosa
+    let buffer: Buffer | null = null;
+    if ((isImage || isExtractable) && !tooLarge) {
+      try {
+        buffer = await readFile(node.rutaFisica);
+      } catch (err) {
+        logger.error({ err, nodeId, ruta: node.rutaFisica }, "[drive-ia] No s'ha pogut llegir el fitxer");
+        await prisma.driveNode.update({
+          where: { id: nodeId },
+          data: { processatIA: "ERROR" as DriveProcessingEstat },
+        });
+        return;
+      }
+    }
 
     // 2. Extreure text (documents de text) o descriure imatge (vision)
     let textExtret: string | null = null;
@@ -725,7 +886,7 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
     let extractionOk = false;
     let visionOk = false;
 
-    if (isImage) {
+    if (isImage && buffer) {
       // ── Imatges: descripció directa via Ollama Vision ──────────────────────
       const visionResult = await describeImageWithOllama(buffer);
       if (visionResult && visionResult.resum && visionResult.resum.trim().length > 0) {
@@ -736,7 +897,7 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
       } else {
         logger.warn({ nodeId, nom: node.nom }, "[drive-ia] Ollama vision no disponible o resposta buida");
       }
-    } else if (isExtractable) {
+    } else if (isExtractable && buffer) {
       // ── Documents: extracció de text ────────────────────────────────────────
       textExtret = await extractText(mimeType, buffer, node.nom);
 
@@ -750,6 +911,9 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
         }
       }
 
+      if (textExtret && textExtret.length > MAX_TEXT_EXTRET_CHARS) {
+        textExtret = textExtret.slice(0, MAX_TEXT_EXTRET_CHARS);
+      }
       if (textExtret && textExtret.trim().length > 0) {
         extractionOk = true;
       } else {
@@ -774,7 +938,7 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
           }
         }
       }
-    } else {
+    } else if (!tooLarge) {
       logger.info(
         { nodeId, nom: node.nom, mime },
         "[drive-ia] Tipus de fitxer no extractable — només thumbnail"
@@ -794,28 +958,38 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
       }
     }
 
-    // 5. Thumbnail
-    let thumbPath: string | null = null;
+    // 5. Thumbnail (dins `.thumbs/`; es conserva l'existent si no se'n genera cap de nou).
+    //    /api/drive/thumb genera la miniatura real al vol; aquí se'n desa una còpia
+    //    perquè `thumbPath` indiqui a la UI que n'hi ha (i com a fallback de la ruta).
+    //    Les miniatures antigues fora de `.thumbs/` (arrel) es regeneren i s'esborren.
+    let thumbPath: string | null = node.thumbPath;
     let thumbOk = false;
-    if (isImage) {
-      const thumbBuffer = await generateImageThumbnail(buffer);
+    const legacyThumb = isLegacyThumbPath(node.thumbPath);
+    if (isImage && buffer) {
+      const thumbBuffer =
+        (await generateRealThumbnail(node.id, node.rutaFisica, mime, node, node.nom)) ??
+        (await generateImageThumbnail(buffer));
       if (thumbBuffer) {
-        const relPath = generatePhysicalPath(`thumb_${node.nom}.jpg`);
+        const relPath = newThumbPath();
         await writeFile(relPath, thumbBuffer);
         thumbPath = relPath;
         thumbOk = true;
       }
-    } else if (mime === "application/pdf" && !node.thumbPath) {
+    } else if (mime === "application/pdf" && (!node.thumbPath || legacyThumb)) {
       try {
-        const thumbBuffer = await generatePdfThumbnail(node.nom);
-        const baseFilename = path.basename(node.rutaFisica).replace(/\.[^.]+$/, ".jpg");
-        const thumbRelPath = generatePhysicalPath(`thumb_${baseFilename}`);
+        // 1a pàgina real; placeholder només si la rasterització falla
+        const thumbBuffer =
+          (await generateRealThumbnail(node.id, node.rutaFisica, mime, node, node.nom)) ??
+          (await generatePdfThumbnail(node.nom));
+        const thumbRelPath = newThumbPath();
         await writeFile(thumbRelPath, thumbBuffer);
         thumbPath = thumbRelPath;
         thumbOk = true;
       } catch (err) {
         logger.error({ err, nodeId }, "[drive-ia] Error generant thumbnail PDF");
       }
+    } else if (node.thumbPath) {
+      thumbOk = true;
     }
 
     // 6. Decidir estat final
@@ -825,7 +999,10 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
     //      - thumbnail (fallback per tipus no extractables com imatges, vídeos, etc.)
     //    ERROR en cas contrari.
     let estatFinal: DriveProcessingEstat;
-    if (isImage) {
+    if (tooLarge && (isImage || isExtractable)) {
+      // No és un error: simplement no es processa el contingut de fitxers enormes
+      estatFinal = "PROCESSAT" as DriveProcessingEstat;
+    } else if (isImage) {
       // Imatges: èxit si vision OR thumbnail
       estatFinal = (visionOk || thumbOk)
         ? ("PROCESSAT" as DriveProcessingEstat)
@@ -869,6 +1046,14 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
         modelIA: modelUsed,
       },
     });
+
+    // Miniatura antiga substituïda → esborrar-la del disc
+    if (node.thumbPath && thumbPath !== node.thumbPath) {
+      await deleteFile(node.thumbPath).catch(() => null);
+    }
+
+    // 8. Indexar el text extret / resum a Meilisearch
+    await indexDriveNode(nodeId);
   } catch (err) {
     logger.error({ err, nodeId }, "[drive-ia] Error fatal processant node");
     await prisma.driveNode.update({

@@ -1,6 +1,8 @@
 // POST /api/drive/nodes/[id]/chat — xat sobre un document
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
+import { checkPermission } from "@/lib/api-permissions";
+import { getNodeAccess } from "@/lib/drive-access";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 
@@ -80,8 +82,13 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("drive.ia", "VIEW");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
+
+  // Cada pregunta és una crida al LLM (cost / càrrega): límit per usuari
+  const rl = checkRateLimit(`drive-chat:${session.user.id}`, 30, 10 * 60 * 1000);
+  if (!rl.allowed) return errorResponse("Massa preguntes. Torna-ho a provar d'aquí a uns minuts.", "RATE_LIMITED", 429);
 
   const { id } = await params;
   const node = await prisma.driveNode.findUnique({
@@ -97,12 +104,12 @@ export async function POST(
   });
 
   if (!node || node.eliminat) return errorResponse("No trobat", "NOT_FOUND", 404);
-  if (
-    !node.esCompartit &&
-    node.ownerId !== session.user.id &&
-    (session.user as { role?: string }).role !== "ADMIN"
-  ) {
-    return errorResponse("Sense permisos", "FORBIDDEN", 403);
+  // Preguntar sobre el document = llegir-lo: n'hi ha prou amb canView
+  const access = await getNodeAccess(session.user, id);
+  if (!access.canView) {
+    return access.trashed
+      ? errorResponse("No trobat", "NOT_FOUND", 404)
+      : errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
   if (!node.textExtret) {
     return errorResponse(
@@ -112,15 +119,16 @@ export async function POST(
     );
   }
 
-  let body: { question: string };
+  let body: { question?: unknown };
   try {
     body = await req.json();
   } catch {
     return errorResponse("Cos invàlid", "BAD_REQUEST", 400);
   }
 
-  const { question } = body;
-  if (!question?.trim()) return errorResponse("Pregunta requerida", "BAD_REQUEST", 400);
+  const question = body?.question;
+  if (typeof question !== "string" || !question.trim()) return errorResponse("Pregunta requerida", "BAD_REQUEST", 400);
+  if (question.length > 2000) return errorResponse("La pregunta és massa llarga (màxim 2.000 caràcters)", "VALIDATION_ERROR", 400);
 
   // Truncate text to avoid token limits (keep first 8000 chars)
   const contextText = node.textExtret.slice(0, 8000);
@@ -141,12 +149,12 @@ ${contextText}`;
     }
 
     if (!answer) {
-      return errorResponse("No s'ha pogut obtenir resposta", "INTERNAL_ERROR", 500);
+      return errorResponse("No s'ha pogut obtenir resposta", "BAD_GATEWAY", 502);
     }
 
     return Response.json({ answer });
   } catch (err) {
     console.error("[drive-chat] Error:", err);
-    return errorResponse("Error processant la pregunta", "INTERNAL_ERROR", 500);
+    return errorResponse("Error processant la pregunta", "BAD_GATEWAY", 502);
   }
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Search, Mic, FileText, Landmark, BookOpen, FolderOpen, Loader2 } from "lucide-react";
+import { Search, Mic, FileText, Landmark, BookOpen, FolderOpen, Loader2, Share2 } from "lucide-react";
 import type { UniversalHit, UniversalHitType } from "@/lib/cerca-universal";
 
 const TYPE_META: Record<UniversalHitType, { label: string; icon: typeof Search }> = {
@@ -11,6 +11,7 @@ const TYPE_META: Record<UniversalHitType, { label: string; icon: typeof Search }
   municipi_decret: { label: "Municipi", icon: Landmark },
   coneixement: { label: "Base de Coneixement", icon: BookOpen },
   drive: { label: "Arxius", icon: FolderOpen },
+  post_social: { label: "Xarxes Socials", icon: Share2 },
 };
 
 function formatDate(iso: string): string {

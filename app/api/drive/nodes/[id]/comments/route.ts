@@ -1,29 +1,31 @@
 // GET/POST /api/drive/nodes/[id]/comments — comentaris d'un node
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
+import { checkPermission } from "@/lib/api-permissions";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
-async function checkAccess(userId: string, role: string, nodeId: string) {
-  const node = await prisma.driveNode.findUnique({
-    where: { id: nodeId },
-    select: { ownerId: true, esCompartit: true, eliminat: true },
-  });
-  if (!node || node.eliminat) return null;
-  if (role === "ADMIN" || node.esCompartit || node.ownerId === userId) return node;
-  return null;
+import { getNodeAccess, type DriveAccessUser } from "@/lib/drive-access";
+
+/**
+ * Llegir i comentar requereixen només canView (lib/drive-access): un
+ * destinatari d'una compartició de LECTURA també pot comentar. Publicar exigeix
+ * a més el permís de mòdul drive EDIT (checkPermission).
+ */
+async function checkAccess(user: DriveAccessUser, nodeId: string): Promise<boolean> {
+  return (await getNodeAccess(user, nodeId)).canView;
 }
 
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("drive", "VIEW");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const { id } = await params;
-  if (!await checkAccess(session.user.id, session.user.role, id)) {
+  if (!await checkAccess(session.user, id)) {
     return errorResponse("No trobat", "NOT_FOUND", 404);
   }
 
@@ -46,11 +48,12 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("drive", "EDIT");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const { id } = await params;
-  if (!await checkAccess(session.user.id, session.user.role, id)) {
+  if (!await checkAccess(session.user, id)) {
     return errorResponse("No trobat", "NOT_FOUND", 404);
   }
 
