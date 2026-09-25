@@ -40,6 +40,7 @@ model User {
   driveQuota             DriveQuota?
   driveShares            DriveShare[]
   driveStars             DriveStar[]
+  driveEnllacos          DriveEnllac[]
   grupMembres            GrupMembre[]
   termesMonitoratge      TermeMonitoratge[]
   alertesNoticia         AlertaNoticia[]
@@ -949,6 +950,7 @@ model DriveNode {
   shares     DriveShare[]
   stars      DriveStar[]
   chunks     DriveChunk[]
+  enllacos   DriveEnllac[]
 
   // Els antics índexs simples [ownerId], [parentId] i [esCompartit] queden
   // coberts pel prefix esquerre dels compostos; [estelat] ja no es consulta
@@ -989,6 +991,33 @@ model DriveStar {
 
   @@id([userId, nodeId])
   @@index([nodeId])
+}
+
+/// Tipus d'entitat de Clio a la qual es pot vincular un node del Drive.
+enum DriveEnllacTipus {
+  INTERVENCIO
+  PROPOSTA_RESOLUCIO
+  MUNICIPI_DECRET
+  CONEIXEMENT
+  POST_SOCIAL
+}
+
+/// Vincle entre un node del Drive i un registre de Clio (intervenció, proposta,
+/// decret, document de coneixement o post social). `entitatId` no té FK perquè
+/// apunta a taules diferents segons `entitatTipus`: els vincles a entitats
+/// eliminades es descarten en resoldre'ls (vegeu lib/drive-enllacos.ts).
+model DriveEnllac {
+  id           String           @id @default(cuid())
+  nodeId       String
+  node         DriveNode        @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  entitatTipus DriveEnllacTipus
+  entitatId    String
+  creatPerId   String?
+  creatPer     User?            @relation(fields: [creatPerId], references: [id], onDelete: SetNull)
+  createdAt    DateTime         @default(now())
+
+  @@unique([nodeId, entitatTipus, entitatId])
+  @@index([entitatTipus, entitatId])
 }
 
 model DriveVersion {

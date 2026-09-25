@@ -10,6 +10,7 @@ import {
 import type { DriveNode } from "./DriveCard";
 import { DriveIcon } from "./DriveIcon";
 import { DocumentFrame } from "./preview/FilePreview";
+import { DriveLinksSection } from "./DriveLinksSection";
 import { Avatar, EmptyState, btn, formatFullDate, formatRelativeTime, inputClass } from "./preview/ui";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getPreviewCategory, isInlineMediaCategory, canGenerateThumbnail, formatBytes, shortTypeLabel } from "@/lib/drive-file-types";
@@ -584,6 +585,9 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
                 />
               )}
             </div>
+
+            {/* Vincles amb registres de Clio */}
+            {isFile && <DriveLinksSection nodeId={node.id} />}
 
             {onReprocessIA && isFile && (
               <div className="pt-4 border-t border-border">

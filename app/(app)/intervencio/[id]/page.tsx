@@ -7,6 +7,7 @@ import { ExternalLink, Star, FileText, Pencil, Video } from "lucide-react";
 import Link from "next/link";
 import { BackButton } from "@/components/ui/BackButton";
 import { CollapsibleText } from "@/components/ui/CollapsibleText";
+import { RelatedFilesCard } from "@/components/drive/RelatedFilesCard";
 
 const tipusLabels: Record<string, string> = {
   PREGUNTA_GOVERN: "Pregunta al Govern",
@@ -144,6 +145,9 @@ export default async function IntervencioDetailPage({
           </div>
         </section>
       )}
+
+      {/* Arxius del Drive vinculats */}
+      <RelatedFilesCard entitatTipus="INTERVENCIO" entitatId={i.id} />
 
       {/* Accions */}
       <div className="flex gap-8 pt-4 border-t border-border">
