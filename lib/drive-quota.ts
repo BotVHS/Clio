@@ -58,46 +58,64 @@ export async function incrementUsed(userId: string, bytes: bigint): Promise<void
   });
 }
 
+/** Error específic de quota exhaurida (per distingir-lo d'errors de BD). */
+export class QuotaExceededError extends Error {
+  constructor() {
+    super("Quota d'emmagatzematge exhaurida");
+    this.name = "QuotaExceededError";
+  }
+}
+
+/** Assegura que existeix la fila de quota (tolerant a creacions concurrents). */
+async function ensureQuotaRow(userId: string): Promise<void> {
+  try {
+    await getQuota(userId);
+  } catch (err) {
+    // P2002: una altra petició concurrent ha creat la fila just ara — ja existeix
+    if ((err as { code?: string }).code !== "P2002") throw err;
+  }
+}
+
 /**
- * Comprova i incrementa la quota ATÒMICAMENT en una sola transacció serialitzable.
+ * Comprova i incrementa la quota ATÒMICAMENT amb un únic UPDATE condicional.
  * Evita la race condition TOCTOU entre checkQuota() i incrementUsed() separats.
- * Llança un error si la quota és insuficient (la transacció fa rollback automàticament).
+ *
+ * Abans es feia amb una transacció Serializable, però amb pujades concurrents
+ * del mateix usuari (p.ex. 3 fitxers en paral·lel) Postgres avortava
+ * transaccions per conflicte de serialització (P2034) i l'usuari rebia
+ * "Quota insuficient" tot i tenir espai. L'UPDATE condicional és atòmic per
+ * fila i no pateix aquest problema.
+ *
+ * Llança QuotaExceededError si la quota és insuficient.
  */
 export async function reserveAndIncrementQuota(
   userId: string,
   bytes: bigint
 ): Promise<void> {
-  await prisma.$transaction(
-    async (tx) => {
-      // Upsert per assegurar que la fila existeix i llegir-la amb lock
-      await tx.driveQuota.upsert({
-        where: { userId },
-        update: {},
-        create: { userId, limitBytes: DEFAULT_QUOTA_BYTES, usedBytes: BigInt(0) },
-      });
-      const quota = await tx.driveQuota.findUniqueOrThrow({ where: { userId } });
-      if (quota.usedBytes + bytes > quota.limitBytes) {
-        throw new Error("Quota d'emmagatzematge exhaurida");
-      }
-      await tx.driveQuota.update({
-        where: { userId },
-        data: { usedBytes: { increment: bytes } },
-      });
-    },
-    { isolationLevel: "Serializable" }
-  );
+  if (bytes < BigInt(0)) throw new Error("bytes ha de ser >= 0");
+  await ensureQuotaRow(userId);
+  const updated = await prisma.$executeRaw`
+    UPDATE "DriveQuota"
+       SET "usedBytes" = "usedBytes" + ${bytes}, "updatedAt" = NOW()
+     WHERE "userId" = ${userId}
+       AND "usedBytes" + ${bytes} <= "limitBytes"
+  `;
+  if (updated === 0) throw new QuotaExceededError();
 }
 
 /**
- * Decrementa els bytes usats (sense baixar de zero).
+ * Decrementa els bytes usats (sense baixar de zero), de manera atòmica.
+ * Abans es llegia i s'escrivia el valor absolut, i una pujada concurrent
+ * entre la lectura i l'escriptura perdia el seu increment.
  */
 export async function decrementUsed(userId: string, bytes: bigint): Promise<void> {
-  const quota = await getQuota(userId);
-  const newUsed = quota.usedBytes > bytes ? quota.usedBytes - bytes : BigInt(0);
-  await prisma.driveQuota.update({
-    where: { userId },
-    data: { usedBytes: newUsed },
-  });
+  if (bytes <= BigInt(0)) return;
+  await ensureQuotaRow(userId);
+  await prisma.$executeRaw`
+    UPDATE "DriveQuota"
+       SET "usedBytes" = GREATEST("usedBytes" - ${bytes}, 0), "updatedAt" = NOW()
+     WHERE "userId" = ${userId}
+  `;
 }
 
 /**

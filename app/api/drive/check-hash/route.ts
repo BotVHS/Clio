@@ -1,14 +1,32 @@
 // POST /api/drive/check-hash — comprovar si un fitxer ja existeix per hash SHA-256
+//
+// Cos: { hash: string (sha256 hex), size: number }
+// Resposta: { duplicates: [{ id, nom }] } — només coincidències EXACTES de contingut.
+//
+// No hi ha columna de hash a la BD (sense canvis d'esquema), així que es
+// filtren candidats per mida i es calcula el SHA-256 dels fitxers al disc en
+// streaming. Abans es retornaven tots els fitxers de la mateixa mida com a
+// "duplicats", cosa que donava molts falsos positius.
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
+import { checkPermission } from "@/lib/api-permissions";
+import { hashFile } from "@/lib/drive-storage";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/** Mida màxima per a la qual es fa la comprovació (el client tampoc en calcula el hash per sobre). */
+const MAX_CHECK_SIZE = 50 * 1024 * 1024;
+/** Màxim de candidats a hashejar per petició (cost d'E/S acotat). */
+const MAX_CANDIDATES = 10;
 
 export async function POST(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("drive", "VIEW");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
-  let body: { hash: string; size: number };
+  let body: { hash?: unknown; size?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -16,9 +34,15 @@ export async function POST(req: NextRequest) {
   }
 
   const { hash, size } = body;
-  if (!hash) return errorResponse("Hash requerit", "BAD_REQUEST", 400);
+  if (typeof hash !== "string" || !/^[0-9a-f]{64}$/i.test(hash)) {
+    return errorResponse("Hash SHA-256 requerit", "BAD_REQUEST", 400);
+  }
+  if (typeof size !== "number" || !Number.isSafeInteger(size) || size <= 0) {
+    return errorResponse("Mida no vàlida", "BAD_REQUEST", 400);
+  }
+  if (size > MAX_CHECK_SIZE) return Response.json({ duplicates: [] });
 
-  // Find files with same size (quick pre-filter) owned by user or in shared space
+  // Pre-filtre per mida: fitxers de l'usuari o de l'Espai Comú
   const candidates = await prisma.driveNode.findMany({
     where: {
       tipus: "FITXER",
@@ -26,13 +50,22 @@ export async function POST(req: NextRequest) {
       mida: BigInt(size),
       OR: [{ ownerId: session.user.id }, { esCompartit: true }],
     },
-    select: { id: true, nom: true, rutaFisica: true },
+    select: { id: true, nom: true, rutaFisica: true, encryptedFileKey: true },
+    orderBy: { updatedAt: "desc" },
+    take: MAX_CANDIDATES,
   });
 
-  // Note: computing hash of every candidate could be slow; we return size-based pre-check candidates.
-  // A full hash comparison would require storing SHA-256 in the DB (future schema change).
-  // For now, return candidates for the client to treat as potential duplicates.
-  return Response.json({
-    duplicates: candidates.map((c) => ({ id: c.id, nom: c.nom })),
-  });
+  const wanted = hash.toLowerCase();
+  const duplicates: { id: string; nom: string }[] = [];
+  for (const c of candidates) {
+    // Els fitxers xifrats al disc no es poden comparar pel hash del contingut en clar
+    if (!c.rutaFisica || c.encryptedFileKey) continue;
+    try {
+      if ((await hashFile(c.rutaFisica)) === wanted) duplicates.push({ id: c.id, nom: c.nom });
+    } catch {
+      // Fitxer inexistent al disc o il·legible: s'ignora
+    }
+  }
+
+  return Response.json({ duplicates });
 }
