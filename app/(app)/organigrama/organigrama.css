@@ -38,6 +38,10 @@
 .org-canvas .react-flow__handle.connectingto {
   opacity: 1;
 }
+.org-canvas .org-handle.org-handle-ro {
+  opacity: 0 !important;
+  pointer-events: none;
+}
 .org-canvas .org-handle:hover {
   background: #0f4c81;
 }
@@ -109,4 +113,35 @@
 }
 .org-range:hover::-webkit-slider-thumb {
   box-shadow: 0 0 0 4px rgba(15, 76, 129, 0.12);
+}
+
+/* Targetes: lleu elevació en passar-hi per sobre */
+.org-canvas .org-card {
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+.org-canvas .react-flow__node:not(.dragging):hover .org-card {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px -6px rgba(13, 27, 42, 0.18), 0 2px 4px -1px rgba(13, 27, 42, 0.05);
+}
+.org-canvas .react-flow__node.dragging .org-card {
+  box-shadow: 0 16px 32px -10px rgba(13, 27, 42, 0.28);
+}
+
+/* Aparició suau dels nodes nous */
+@keyframes org-node-in {
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: scale(1); }
+}
+.org-canvas .org-node {
+  animation: org-node-in 180ms ease-out;
+}
+
+/* Mapa mental: connexions per sota dels nodes i sense transició de color brusca */
+.org-canvas .org-mind {
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .org-canvas .org-node { animation: none; }
+  .org-canvas .org-card { transition: none; }
 }

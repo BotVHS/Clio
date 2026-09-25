@@ -195,6 +195,9 @@ export type AuditAction =
   | "ORGANIGRAMA_DELETE"
   | "ORGANIGRAMA_VERSION_CREATE"
   | "ORGANIGRAMA_VERSION_RESTORE"
+  | "ORGANIGRAMA_SHARE_CREATE"
+  | "ORGANIGRAMA_SHARE_REVOKE"
+  | "ORGANIGRAMA_PUBLIC_VIEW"
   // ── Grups d'usuaris ────────────────────────────────────────────────────────
   | "GRUP_CREATE"
   | "GRUP_UPDATE"

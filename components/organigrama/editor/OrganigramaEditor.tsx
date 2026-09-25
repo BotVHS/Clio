@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Background,
   BackgroundVariant,
@@ -17,8 +18,10 @@ import {
   useNodesState,
   useReactFlow,
   useViewport,
+  ViewportPortal,
   type Connection,
   type FinalConnectionState,
+  type NodeChange,
   type NodeMouseHandler,
   type OnNodeDrag,
   type OnSelectionChangeParams,
@@ -39,6 +42,7 @@ import {
   wouldCreateCycle,
 } from "@/lib/organigrama/layout";
 import { renderThumbnail } from "@/lib/organigrama/export";
+import { mindmapInfo, mindmapLayout, mindmapPlaceNear } from "@/lib/organigrama/mindmap";
 import {
   getTheme,
   newId,
@@ -52,6 +56,7 @@ import {
   type OrgNode,
   type OrgNodeData,
   type OrgNodeKind,
+  type ViewMode,
 } from "@/lib/organigrama/types";
 import { EditorContext, type EditorContextValue } from "./context";
 import { NODE_TYPES } from "./nodes";
@@ -63,6 +68,8 @@ import { ContextMenu, type ContextMenuState } from "./ContextMenu";
 import { SearchBar, StatusBar, ShortcutsHelp, Legend, NodeSheet } from "./panels";
 import { ExportDialog, ImportDialog } from "./dialogs";
 import { VersionsPanel } from "./VersionsPanel";
+import { ShareDialog } from "./ShareDialog";
+import { FocusBanner, type OrgFilter, matchesFilter } from "./focus";
 import { BTN_PRIMARY, BTN_SECONDARY } from "./controls";
 
 // ─── Tipus compartits amb la resta de components de l'editor ─────────────────
@@ -74,7 +81,9 @@ export interface DiagramMeta {
   ambit: Ambit;
   territori: string | null;
   revisio: number;
-  permisos: { editar: boolean; eliminar: boolean };
+  permisos: { editar: boolean; eliminar: boolean; compartir?: boolean };
+  /** Només a l'enllaç públic: data de caducitat */
+  caduca?: string;
   editatPer?: { name: string } | null;
   updatedAt?: string;
 }
@@ -115,6 +124,9 @@ export interface EditorActions {
   sendToBack: (id: string) => void;
   /** Puja un nivell: passa a dependre del superior del seu superior */
   promote: (id: string) => void;
+  setView: (view: ViewMode) => void;
+  /** Mode focus: mostra només la branca d'aquest node (null per sortir) */
+  setFocus: (id: string | null) => void;
 }
 
 const CLIPBOARD_KEY = "clio:organigrama:clipboard";
@@ -174,7 +186,7 @@ function useIsDesktop(): boolean {
 
 // ─── Carregador ───────────────────────────────────────────────────────────────
 
-export function OrganigramaEditor({ id }: { id: string }) {
+export function OrganigramaEditor({ id, publicToken }: { id?: string; publicToken?: string }) {
   const [state, setState] = useState<
     { status: "loading" } | { status: "error"; message: string } | { status: "ready"; meta: DiagramMeta; doc: OrgDocument; key: number }
   >({ status: "loading" });
@@ -182,7 +194,8 @@ export function OrganigramaEditor({ id }: { id: string }) {
   const load = useCallback(async () => {
     setState({ status: "loading" });
     try {
-      const res = await fetch(`/api/organigrama/${id}`, { cache: "no-store" });
+      const url = publicToken ? `/api/share/organigrama/${encodeURIComponent(publicToken)}` : `/api/organigrama/${id}`;
+      const res = await fetch(url, { cache: "no-store" });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || "No s'ha pogut carregar l'organigrama");
       const { dades, ...meta } = body;
@@ -190,14 +203,20 @@ export function OrganigramaEditor({ id }: { id: string }) {
     } catch (e) {
       setState({ status: "error", message: e instanceof Error ? e.message : "Error desconegut" });
     }
-  }, [id]);
+  }, [id, publicToken]);
 
   useEffect(() => {
     load();
   }, [load]);
 
   return (
-    <div className="fixed left-0 right-0 top-[48px] bottom-[56px] lg:top-[52px] lg:bottom-0 lg:left-[220px] z-30 bg-background flex flex-col">
+    <div
+      className={
+        publicToken
+          ? "fixed inset-0 bg-background flex flex-col"
+          : "fixed left-0 right-0 top-[48px] bottom-[56px] lg:top-[52px] lg:bottom-0 lg:left-[220px] z-30 bg-background flex flex-col"
+      }
+    >
       {state.status === "loading" && (
         <div className="flex-1 flex items-center justify-center text-text-secondary gap-8 text-[13px]">
           <Loader2 size={16} className="animate-spin" /> Carregant l&apos;organigrama…
@@ -211,15 +230,17 @@ export function OrganigramaEditor({ id }: { id: string }) {
             <button type="button" className={BTN_PRIMARY} onClick={load}>
               Tornar-hi
             </button>
-            <Link href="/organigrama" className={BTN_SECONDARY}>
-              Tornar a la llista
-            </Link>
+            {!publicToken && (
+              <Link href="/organigrama" className={BTN_SECONDARY}>
+                Tornar a la llista
+              </Link>
+            )}
           </div>
         </div>
       )}
       {state.status === "ready" && (
         <ReactFlowProvider key={state.key}>
-          <EditorInner initialMeta={state.meta} initialDoc={state.doc} reload={load} />
+          <EditorInner initialMeta={state.meta} initialDoc={state.doc} reload={load} publicMode={!!publicToken} />
         </ReactFlowProvider>
       )}
     </div>
@@ -232,15 +253,18 @@ function EditorInner({
   initialMeta,
   initialDoc,
   reload,
+  publicMode = false,
 }: {
   initialMeta: DiagramMeta;
   initialDoc: OrgDocument;
   reload: () => void;
+  publicMode?: boolean;
 }) {
   const toast = useToast();
+  const router = useRouter();
   const rf = useReactFlow<OrgNode, OrgEdge>();
   const isDesktop = useIsDesktop();
-  const readOnly = !initialMeta.permisos.editar || !isDesktop;
+  const readOnly = publicMode || !initialMeta.permisos.editar || !isDesktop;
 
   const [meta, setMeta] = useState(initialMeta);
   const [nodes, setNodes, onNodesChange] = useNodesState<OrgNode>(sortGroupsFirst(initialDoc.nodes));
@@ -255,7 +279,10 @@ function EditorInner({
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [hitIndex, setHitIndex] = useState(0);
-  const [dialog, setDialog] = useState<null | "export" | "import" | "shortcuts" | "versions">(null);
+  const [dialog, setDialog] = useState<null | "export" | "import" | "shortcuts" | "versions" | "share">(null);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<OrgFilter | null>(null);
+  const [guides, setGuides] = useState<{ v: { x: number; y1: number; y2: number } | null; h: { y: number; x1: number; x2: number } | null }>({ v: null, h: null });
   const [saveState, setSaveState] = useState<SaveState>("saved");
   const [conflictBy, setConflictBy] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
@@ -266,7 +293,9 @@ function EditorInner({
   const nodesRef = useRef(nodes);
   const edgesRef = useRef(edges);
   const configRef = useRef(config);
+  const hiddenRef = useRef<Set<string>>(new Set());
   const editingRef = useRef(editingId);
+  const focusRef = useRef<string | null>(null);
   editingRef.current = editingId;
   nodesRef.current = nodes;
   edgesRef.current = edges;
@@ -276,7 +305,20 @@ function EditorInner({
 
   // ── Estructura derivada ────────────────────────────────────────────────────
   const tree = useMemo(() => buildTree(nodes, edges), [nodes, edges]);
-  const hidden = useMemo(() => hiddenByCollapse(nodes, tree), [nodes, tree]);
+  const hidden = useMemo(() => {
+    const h = hiddenByCollapse(nodes, tree);
+    if (focusId && nodes.some((n) => n.id === focusId)) {
+      // Mode focus: només la branca seleccionada (i els fills dels grups que hi són)
+      const keep = new Set([focusId, ...descendants(tree, focusId)]);
+      nodes.forEach((n) => {
+        if (!keep.has(n.id) && !(n.parentId && keep.has(n.parentId))) h.add(n.id);
+      });
+    }
+    return h;
+  }, [nodes, tree, focusId]);
+  hiddenRef.current = hidden;
+  focusRef.current = focusId;
+  const mindmap = useMemo(() => (config.view === "mindmap" ? mindmapInfo(nodes, edges, tree) : null), [config.view, nodes, edges, tree]);
   const descendantCount = useMemo(() => {
     const m = new Map<string, number>();
     nodes.forEach((n) => {
@@ -303,7 +345,15 @@ function EditorInner({
       })
       .map((n) => n.id);
   }, [nodes, query, searchOpen]);
-  const hitSet = useMemo(() => (hits ? new Set(hits) : null), [hits]);
+  const filterSet = useMemo(
+    () => (filter ? new Set(nodes.filter((n) => matchesFilter(n, filter)).map((n) => n.id)) : null),
+    [nodes, filter],
+  );
+  const hitSet = useMemo(() => {
+    if (!hits && !filterSet) return null;
+    if (hits && filterSet) return new Set(hits.filter((id) => filterSet.has(id)));
+    return hits ? new Set(hits) : filterSet;
+  }, [hits, filterSet]);
   const activeHit = hits && hits.length ? hits[Math.min(hitIndex, hits.length - 1)] : null;
 
   // ── Nodes i connexions tal com es pinten ──────────────────────────────────
@@ -538,17 +588,71 @@ function EditorInner({
     setLayoutRequest((r) => ({ n: r.n + 1, ...opts }));
   }, []);
 
+  /** Calcula la disposició segons la vista activa (organigrama o mapa mental). */
+  const computeLayout = useCallback((ns: OrgNode[], rootId?: string): OrgNode[] => {
+    const cfg = configRef.current;
+    if (cfg.view === "mindmap") {
+      return mindmapLayout(ns, edgesRef.current, {
+        levelGap: Math.max(40, cfg.spacing.rank),
+        siblingGap: Math.max(10, Math.round(cfg.spacing.node / 2)),
+        rootId,
+      });
+    }
+    return autoLayout(ns, edgesRef.current, {
+      direction: cfg.direction,
+      rankSep: cfg.spacing.rank,
+      nodeSep: cfg.spacing.node,
+      rootId,
+    });
+  }, []);
+
+  // Transició animada de posicions (les dades noves s'apliquen de seguida)
+  const animFrame = useRef<number>();
+  const animateTo = useCallback(
+    (target: OrgNode[], onDone?: () => void) => {
+      cancelAnimationFrame(animFrame.current!);
+      const from = new Map(nodesRef.current.map((n) => [n.id, n.position]));
+      const reduced = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const moved = target.some((n) => {
+        const f = from.get(n.id);
+        return f && (Math.abs(f.x - n.position.x) > 1 || Math.abs(f.y - n.position.y) > 1);
+      });
+      if (reduced || !moved) {
+        setNodes(target);
+        onDone?.();
+        return;
+      }
+      const targetPos = new Map(target.map((n) => [n.id, n.position]));
+      setNodes(target.map((n) => ({ ...n, position: from.get(n.id) ?? n.position })));
+      const start = performance.now();
+      const step = (t: number) => {
+        const k = Math.min(1, (t - start) / 320);
+        const e = 1 - Math.pow(1 - k, 3);
+        setNodes((ns) =>
+          ns.map((n) => {
+            const to = targetPos.get(n.id);
+            const fr = from.get(n.id);
+            if (!to || !fr) return n;
+            return { ...n, position: k >= 1 ? to : { x: fr.x + (to.x - fr.x) * e, y: fr.y + (to.y - fr.y) * e } };
+          }),
+        );
+        if (k < 1) animFrame.current = requestAnimationFrame(step);
+        else onDone?.();
+      };
+      animFrame.current = requestAnimationFrame(step);
+    },
+    [setNodes],
+  );
+
   useEffect(() => {
     if (!nodesInitialized) return;
     if (!ready) {
-      if (config.layoutMode === "auto" && !readOnly) {
-        setNodes((ns) =>
-          autoLayout(ns, edgesRef.current, { direction: config.direction, rankSep: config.spacing.rank, nodeSep: config.spacing.node }),
-        );
+      if (config.layoutMode === "auto" && config.view === "organigrama" && !readOnly) {
+        setNodes((ns) => computeLayout(ns));
       }
       setReady(true);
       requestAnimationFrame(() => {
-        if (initialDoc.viewport && config.layoutMode !== "auto") rf.setViewport(initialDoc.viewport);
+        if (initialDoc.viewport && (config.layoutMode !== "auto" || config.view === "mindmap")) rf.setViewport(initialDoc.viewport);
         else rf.fitView({ padding: 0.15, maxZoom: 1 });
       });
       return;
@@ -556,21 +660,17 @@ function EditorInner({
     // Cada petició s'executa un sol cop (no en tornar a mesurar els nodes, p.ex. després de desfer)
     if (layoutRequest.n === 0 || layoutRequest.n === layoutDone.current) return;
     layoutDone.current = layoutRequest.n;
-    const cfg = configRef.current;
-    setNodes((ns) =>
-      autoLayout(ns, edgesRef.current, {
-        direction: cfg.direction,
-        rankSep: cfg.spacing.rank,
-        nodeSep: cfg.spacing.node,
-        rootId: layoutRequest.rootId,
-      }),
-    );
-    if (layoutRequest.fit) requestAnimationFrame(() => rf.fitView({ padding: 0.15, maxZoom: 1, duration: 250 }));
+    const fit = layoutRequest.fit;
+    animateTo(computeLayout(nodesRef.current, layoutRequest.rootId), () => {
+      if (fit) rf.fitView({ padding: 0.15, maxZoom: 1, duration: 300 });
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [layoutRequest, nodesInitialized]);
 
+  // El mapa mental és de posicionament lliure: només es reorganitza quan es demana
   const afterStructureChange = useCallback(() => {
-    if (configRef.current.layoutMode === "auto") requestLayout();
+    const cfg = configRef.current;
+    if (cfg.layoutMode === "auto" && cfg.view === "organigrama") requestLayout();
   }, [requestLayout]);
 
   // ── Accions ────────────────────────────────────────────────────────────────
@@ -637,7 +737,9 @@ function EditorInner({
   const setConfig = useCallback(
     (patch: Partial<OrgConfig>) => {
       setConfigState((c) => ({ ...c, ...patch }));
-      if (("direction" in patch || "spacing" in patch || patch.layoutMode === "auto") && (patch.layoutMode ?? configRef.current.layoutMode) === "auto") {
+      const next = { ...configRef.current, ...patch };
+      const layoutKeys = "direction" in patch || "spacing" in patch || patch.layoutMode === "auto";
+      if (layoutKeys && ((next.view === "organigrama" && next.layoutMode === "auto") || (next.view === "mindmap" && "spacing" in patch))) {
         // La configuració nova s'ha d'aplicar abans de reorganitzar
         setTimeout(() => requestLayout({ fit: "direction" in patch }), 0);
       }
@@ -697,7 +799,10 @@ function EditorInner({
         rel = "child";
       }
       const cfg = configRef.current;
-      const position = placeNear(ns, t, ref, rel, cfg.direction, cfg.spacing);
+      const position =
+        cfg.view === "mindmap"
+          ? mindmapPlaceNear(ns, t, ref, rel, Math.max(40, cfg.spacing.rank), Math.max(10, Math.round(cfg.spacing.node / 2)))
+          : placeNear(ns, t, ref, rel, cfg.direction, cfg.spacing);
       const node = makeNode({ kind: "persona" }, position);
       if (ref.data.color) node.data.color = ref.data.color;
       if (ref.data.ambit) node.data.ambit = ref.data.ambit;
@@ -721,7 +826,10 @@ function EditorInner({
       // Clic a la paleta amb un node seleccionat: s'hi afegeix com a subordinat
       if (!position && treeKind && sel.length === 1 && isTreeNode(sel[0])) {
         const t = buildTree(nodesRef.current, edgesRef.current);
-        const p = placeNear(nodesRef.current, t, sel[0], "child", configRef.current.direction, configRef.current.spacing);
+        const p =
+          configRef.current.view === "mindmap"
+            ? mindmapPlaceNear(nodesRef.current, t, sel[0], "child")
+            : placeNear(nodesRef.current, t, sel[0], "child", configRef.current.direction, configRef.current.spacing);
         const node = makeNode(item, p);
         addNodes([node], [{ id: newId("e"), source: sel[0].id, target: node.id, type: "org", data: { kind: "jerarquia" } }], {
           select: node.id,
@@ -1027,6 +1135,43 @@ function EditorInner({
     [setNodes, setEdges, rf, cloneInto],
   );
 
+  /**
+   * Canvia entre organigrama i mapa mental. Cada vista recorda les seves
+   * posicions (data.altPos); si és la primera vegada, es calcula la
+   * disposició un cop els nodes s'han redibuixat amb el nou estil.
+   */
+  const setView = useCallback(
+    (view: ViewMode) => {
+      if (configRef.current.view === view) return;
+      const cur = nodesRef.current;
+      const movable = (n: OrgNode) => isTreeNode(n) && !n.parentId;
+      const haveAll = cur.filter(movable).every((n) => n.data.altPos);
+      const swapped = cur.map((n) =>
+        movable(n)
+          ? { ...n, position: haveAll ? n.data.altPos! : n.position, data: { ...n.data, altPos: { ...n.position } } }
+          : n,
+      );
+      setConfigState((c) => ({ ...c, view }));
+      if (haveAll) {
+        // Es reenquadra quan els nodes ja s'han mesurat amb l'estil nou
+        animateTo(swapped, () => setTimeout(() => rf.fitView({ padding: 0.15, maxZoom: 1, duration: 300 }), 80));
+      } else {
+        setNodes(swapped);
+        // Espera que els nodes es tornin a mesurar amb l'estil de la nova vista
+        setTimeout(() => requestLayout({ fit: true }), 120);
+      }
+    },
+    [animateTo, rf, setNodes, requestLayout],
+  );
+
+  const setFocus = useCallback(
+    (id: string | null) => {
+      setFocusId(id);
+      setTimeout(() => rf.fitView({ padding: 0.2, maxZoom: 1, duration: 300 }), 60);
+    },
+    [rf],
+  );
+
   const bringToFront = useCallback(
     (id: string) => {
       const max = Math.max(0, ...nodesRef.current.map((n) => n.zIndex ?? 0));
@@ -1051,6 +1196,8 @@ function EditorInner({
     updateEdgeData, changeNodeType, reverseEdge, deleteEdge, setConfig, focusNode, startEdit, insertDocument,
     bringToFront, sendToBack,
     promote: (id: string) => promoteRef.current(id),
+    setView,
+    setFocus,
   };
   const promoteRef = useRef<(id: string) => void>(() => {});
   const actionsRef = useRef(actions);
@@ -1114,6 +1261,89 @@ function EditorInner({
     [readOnly, rf, addNodes, connectKind],
   );
 
+  // ── Arrossegament: guies d'alineació i branques que es mouen juntes ──────
+  const handleNodesChange = useCallback(
+    (changes: NodeChange<OrgNode>[]) => {
+      const cfg = configRef.current;
+      const ns = nodesRef.current;
+      const byId = new Map(ns.map((n) => [n.id, n]));
+      const drags = changes.filter(
+        (c): c is Extract<NodeChange<OrgNode>, { type: "position" }> => c.type === "position" && !!c.dragging && !!c.position,
+      );
+      const extra: NodeChange<OrgNode>[] = [];
+      if (drags.length) {
+        const freeMove = cfg.view === "mindmap" || cfg.layoutMode === "manual";
+        // Guies intel·ligents: només arrossegant un sol node
+        if (cfg.smartGuides && freeMove && drags.length === 1) {
+          const c = drags[0];
+          const n = byId.get(c.id);
+          if (n && !n.parentId && c.position) {
+            const w = n.measured?.width ?? 200;
+            const h = n.measured?.height ?? 60;
+            const tol = 6 / Math.max(0.2, rf.getZoom());
+            let bestX: { d: number; x: number; o: OrgNode } | null = null;
+            let bestY: { d: number; y: number; o: OrgNode } | null = null;
+            for (const o of ns) {
+              if (o.id === c.id || o.parentId || o.selected || hiddenRef.current.has(o.id)) continue;
+              const ow = o.measured?.width ?? 200;
+              const oh = o.measured?.height ?? 60;
+              const xs = [o.position.x, o.position.x + ow / 2, o.position.x + ow];
+              const ys = [o.position.y, o.position.y + oh / 2, o.position.y + oh];
+              const mx = [c.position.x, c.position.x + w / 2, c.position.x + w];
+              const my = [c.position.y, c.position.y + h / 2, c.position.y + h];
+              mx.forEach((m, i) =>
+                xs.forEach((x) => {
+                  const d = Math.abs(m - x);
+                  if (d < tol && (!bestX || d < bestX.d)) bestX = { d, x: x - [0, w / 2, w][i], o };
+                }),
+              );
+              my.forEach((m, i) =>
+                ys.forEach((y) => {
+                  const d = Math.abs(m - y);
+                  if (d < tol && (!bestY || d < bestY.d)) bestY = { d, y: y - [0, h / 2, h][i], o };
+                }),
+              );
+            }
+            const bx = bestX as { d: number; x: number; o: OrgNode } | null;
+            const by = bestY as { d: number; y: number; o: OrgNode } | null;
+            if (bx) c.position = { ...c.position, x: bx.x };
+            if (by) c.position = { ...c.position, y: by.y };
+            const p = c.position;
+            setGuides({
+              v: bx
+                ? { x: p.x + w / 2, y1: Math.min(p.y, bx.o.position.y) - 12, y2: Math.max(p.y + h, bx.o.position.y + (bx.o.measured?.height ?? 60)) + 12 }
+                : null,
+              h: by
+                ? { y: p.y + h / 2, x1: Math.min(p.x, by.o.position.x) - 12, x2: Math.max(p.x + w, by.o.position.x + (by.o.measured?.width ?? 200)) + 12 }
+                : null,
+            });
+          }
+        }
+        // Mapa mental: la branca segueix el node que s'arrossega (Alt per moure'l sol)
+        if (cfg.view === "mindmap" && !altDown.current) {
+          const t = buildTree(ns, edgesRef.current);
+          const moving = new Set(drags.map((c) => c.id));
+          drags.forEach((c) => {
+            const n = byId.get(c.id);
+            if (!n || !isTreeNode(n) || !c.position) return;
+            const dx = c.position.x - n.position.x;
+            const dy = c.position.y - n.position.y;
+            if (!dx && !dy) return;
+            descendants(t, c.id).forEach((d) => {
+              const dn = byId.get(d);
+              if (!dn || moving.has(d) || dn.data.locked || dn.parentId || hiddenRef.current.has(d)) return;
+              moving.add(d);
+              extra.push({ type: "position", id: d, position: { x: dn.position.x + dx, y: dn.position.y + dy } });
+            });
+          });
+        }
+      }
+      if (changes.some((c) => c.type === "position" && c.dragging === false)) setGuides({ v: null, h: null });
+      onNodesChange(extra.length ? [...changes, ...extra] : changes);
+    },
+    [onNodesChange, rf],
+  );
+
   // ── Arrossegament: canvi de superior i grups ──────────────────────────────
   const findDropTarget = useCallback(
     (dragged: OrgNode): string | null => {
@@ -1159,7 +1389,7 @@ function EditorInner({
         const tn = nodesRef.current.find((n) => n.id === target);
         toast.toast(`Mogut sota ${tn?.data.nom || tn?.data.carrec || "el node"}`, "info", { action: { label: "Desfer", onClick: () => undo() } });
         if (tn?.data.collapsed) updateNodeData(target, { collapsed: false });
-        requestLayout();
+        requestLayout(configRef.current.view === "mindmap" ? { rootId: target } : {});
         return;
       }
 
@@ -1190,7 +1420,7 @@ function EditorInner({
       }
 
       // Moure un node de l'arbre a mà en mode automàtic → passa a mode manual
-      if (isTreeNode(node) && configRef.current.layoutMode === "auto" && !node.parentId) {
+      if (isTreeNode(node) && configRef.current.view === "organigrama" && configRef.current.layoutMode === "auto" && !node.parentId) {
         setConfigState((c) => ({ ...c, layoutMode: "manual" }));
         toast.toast("Posició manual: la disposició automàtica s'ha desactivat", "info", {
           action: { label: "Reorganitzar", onClick: () => actionsRef.current.setConfig({ layoutMode: "auto" }) },
@@ -1224,7 +1454,10 @@ function EditorInner({
       if (over && treeKind) {
         const t = buildTree(nodesRef.current, edgesRef.current);
         const ref = nodesRef.current.find((n) => n.id === over.id)!;
-        const pos = placeNear(nodesRef.current, t, ref, "child", configRef.current.direction, configRef.current.spacing);
+        const pos =
+          configRef.current.view === "mindmap"
+            ? mindmapPlaceNear(nodesRef.current, t, ref, "child")
+            : placeNear(nodesRef.current, t, ref, "child", configRef.current.direction, configRef.current.spacing);
         const node = makeNode(item, pos);
         addNodes([node], [{ id: newId("e"), source: over.id, target: node.id, type: "org", data: { kind: "jerarquia" } }], { select: node.id });
         return;
@@ -1262,7 +1495,16 @@ function EditorInner({
         save();
         return;
       }
-      // Mentre s'edita un text (o el camp encara no té el focus) no s'executen dreceres
+      // Node acabat de crear però el camp encara no té el focus: es reenvien les
+      // tecles al camp perquè no es perdi el que s'escriu de pressa
+      if (!typing && !dialog && editingRef.current && !mod) {
+        if (key.length === 1 || key === "Backspace" || key === "Enter" || key === "Escape") {
+          e.preventDefault();
+          window.dispatchEvent(new CustomEvent("organigrama:inline-key", { detail: key }));
+        }
+        return;
+      }
+      // Mentre s'edita un text no s'executen dreceres
       if (typing || dialog || editingRef.current) return;
       if (mod && key.toLowerCase() === "f") {
         e.preventDefault();
@@ -1283,7 +1525,18 @@ function EditorInner({
         else if (searchOpen) {
           setSearchOpen(false);
           setQuery("");
-        } else a.selectIds([]);
+          setFilter(null);
+        } else if (focusRef.current) a.setFocus(null);
+        else a.selectIds([]);
+        return;
+      }
+      if (!mod && !e.altKey && key.toLowerCase() === "f") {
+        const one = nodesRef.current.filter((n) => n.selected);
+        if (one.length === 1 && isTreeNode(one[0])) a.setFocus(one[0].id);
+        return;
+      }
+      if (!mod && !e.altKey && key.toLowerCase() === "m") {
+        a.setView(configRef.current.view === "mindmap" ? "organigrama" : "mindmap");
         return;
       }
       if (e.shiftKey && (key === "!" || key === "1" || e.code === "Digit1")) {
@@ -1479,6 +1732,14 @@ function EditorInner({
     [meta, toast],
   );
 
+  const openDiagram = useCallback(
+    async (target: string) => {
+      await save();
+      router.push(`/organigrama/${target}`);
+    },
+    [router, save],
+  );
+
   const onVersionRestored = useCallback(() => {
     toast.success("Versió restaurada");
     reload();
@@ -1498,8 +1759,10 @@ function EditorInner({
       searchHits: hitSet,
       activeHit,
       dropTargetId,
+      mindmap,
+      openDiagram: publicMode ? null : openDiagram,
     }),
-    [readOnly, theme, config, editingId, updateNodeData, descendantCount, toggleCollapse, addRelative, hitSet, activeHit, dropTargetId],
+    [readOnly, theme, config, editingId, updateNodeData, descendantCount, toggleCollapse, addRelative, hitSet, activeHit, dropTargetId, mindmap, publicMode, openDiagram],
   );
 
   const cssVars = {
@@ -1539,7 +1802,18 @@ function EditorInner({
         togglePalette={() => setPaletteOpen((o) => !o)}
         toggleInspector={() => setInspectorOpen((o) => !o)}
         isDesktop={isDesktop}
+        publicMode={publicMode}
       />
+
+      {focusId && (
+        <FocusBanner
+          focusId={focusId}
+          nodes={nodes}
+          tree={tree}
+          onFocus={(id) => setFocus(id)}
+          onExit={() => setFocus(null)}
+        />
+      )}
 
       {conflictBy && (
         <div className="shrink-0 px-16 py-8 bg-amber-50 border-b border-amber-200 flex items-center gap-12 text-[13px] text-amber-900">
@@ -1588,7 +1862,7 @@ function EditorInner({
           <ReactFlow<OrgNode, OrgEdge>
             nodes={renderNodes}
             edges={renderEdges}
-            onNodesChange={onNodesChange}
+            onNodesChange={handleNodesChange}
             onEdgesChange={onEdgesChange}
             onConnect={onConnect}
             onConnectEnd={onConnectEnd}
@@ -1649,8 +1923,32 @@ function EditorInner({
               setSheetNodeId(null);
             }}
           >
-            {config.grid.show && theme.grid && (
-              <Background variant={BackgroundVariant.Dots} gap={16} size={1.2} color={theme.vars.grid} />
+            {config.grid.show && theme.grid && config.background !== "none" && (
+              <Background
+                variant={
+                  config.background === "lines" ? BackgroundVariant.Lines : config.background === "cross" ? BackgroundVariant.Cross : BackgroundVariant.Dots
+                }
+                gap={config.background === "dots" ? 16 : 24}
+                size={config.background === "cross" ? 6 : 1.2}
+                lineWidth={0.6}
+                color={theme.vars.grid}
+              />
+            )}
+            {(guides.v || guides.h) && (
+              <ViewportPortal>
+                {guides.v && (
+                  <div
+                    className="org-guide absolute pointer-events-none"
+                    style={{ left: guides.v.x, top: guides.v.y1, height: guides.v.y2 - guides.v.y1, width: 0, borderLeft: "1px dashed #EC4899" }}
+                  />
+                )}
+                {guides.h && (
+                  <div
+                    className="org-guide absolute pointer-events-none"
+                    style={{ top: guides.h.y, left: guides.h.x1, width: guides.h.x2 - guides.h.x1, height: 0, borderTop: "1px dashed #EC4899" }}
+                  />
+                )}
+              </ViewportPortal>
             )}
             {config.showMinimap && isDesktop && (
               <MiniMap
@@ -1717,7 +2015,10 @@ function EditorInner({
               onClose={() => {
                 setSearchOpen(false);
                 setQuery("");
+                setFilter(null);
               }}
+              filter={filter}
+              setFilter={setFilter}
             />
           )}
 
@@ -1743,6 +2044,7 @@ function EditorInner({
             onClose={() => setDialog(null)}
             onRestored={onVersionRestored}
             beforeRestore={() => save()}
+            getCurrentDoc={buildDoc}
           />
         )}
       </div>
@@ -1758,6 +2060,7 @@ function EditorInner({
           edges={edges}
           tree={tree}
           screenToFlow={(p) => rf.screenToFlowPosition(p)}
+          view={config.view}
         />
       )}
       {dialog === "export" && (
@@ -1775,6 +2078,7 @@ function EditorInner({
         <ImportDialog onClose={() => setDialog(null)} config={config} onImport={(doc, mode) => insertDocument(doc, mode)} />
       )}
       {dialog === "shortcuts" && <ShortcutsHelp onClose={() => setDialog(null)} />}
+      {dialog === "share" && <ShareDialog organigramaId={meta.id} onClose={() => setDialog(null)} />}
     </EditorContext.Provider>
   );
 }

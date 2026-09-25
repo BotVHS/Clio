@@ -66,6 +66,10 @@ export interface OrgNodeData extends Record<string, unknown> {
   // Estat d'edició
   collapsed?: boolean;
   locked?: boolean;
+  /** Organigrama enllaçat (drill-down: p.ex. un comitè comarcal → el seu organigrama) */
+  linkedDiagramId?: string;
+  /** Posició del node a l'altra vista (organigrama ↔ mapa mental) */
+  altPos?: { x: number; y: number };
 }
 
 export type OrgNode = Node<OrgNodeData, OrgNodeKind>;
@@ -83,6 +87,8 @@ export interface OrgEdgeData extends Record<string, unknown> {
 export type OrgEdge = Edge<OrgEdgeData>;
 
 export type ThemeId = "institucional" | "minimal" | "fosc" | "colorit" | "bn";
+export type ViewMode = "organigrama" | "mindmap";
+export type BackgroundKind = "dots" | "lines" | "cross" | "none";
 export type LayoutDirection = "TB" | "LR" | "BT" | "RL";
 
 export interface CardFields {
@@ -96,7 +102,12 @@ export interface CardFields {
 }
 
 export interface OrgConfig {
+  /** Vista: organigrama jeràrquic o mapa mental radial amb nodes lliures */
+  view: ViewMode;
   theme: ThemeId;
+  background: BackgroundKind;
+  /** Guies d'alineació en arrossegar */
+  smartGuides: boolean;
   direction: LayoutDirection;
   spacing: { rank: number; node: number };
   grid: { show: boolean; snap: boolean; size: number };
@@ -117,7 +128,10 @@ export interface OrgDocument {
 }
 
 export const DEFAULT_CONFIG: OrgConfig = {
+  view: "organigrama",
   theme: "institucional",
+  background: "dots",
+  smartGuides: true,
   direction: "TB",
   spacing: { rank: 80, node: 40 },
   grid: { show: true, snap: true, size: 8 },

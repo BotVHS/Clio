@@ -51,7 +51,7 @@ export const OrgEdgeComponent = memo(function OrgEdgeComponent({
   markerEnd,
   markerStart,
 }: EdgeProps<OrgEdge>) {
-  const { config, theme } = useEditor();
+  const { config, theme, mindmap } = useEditor();
   const s = useInternalNode(source);
   const t = useInternalNode(target);
   if (!s || !t) return null;
@@ -59,6 +59,29 @@ export const OrgEdgeComponent = memo(function OrgEdgeComponent({
   const a = rect(s);
   const b = rect(t);
   const kind = data?.kind ?? "jerarquia";
+
+  // Mapa mental: corbes de color de la branca, més gruixudes a prop de l'arrel
+  if (config.view === "mindmap" && kind === "jerarquia") {
+    const right = b.cx >= a.cx;
+    const sp0 = sidePoint(a, right ? Position.Right : Position.Left);
+    const tp0 = sidePoint(b, right ? Position.Left : Position.Right);
+    const [p] = getBezierPath({
+      sourceX: sp0.x, sourceY: sp0.y, sourcePosition: sp0.pos,
+      targetX: tp0.x, targetY: tp0.y, targetPosition: tp0.pos,
+      curvature: 0.35,
+    });
+    const depth = mindmap?.depth.get(target) ?? 2;
+    const branch = theme.mono ? "#000000" : resolveAccent(mindmap?.color.get(target) ?? data?.color, theme.accent).base;
+    const w = depth <= 1 ? 4 : depth === 2 ? 2.5 : 1.75;
+    return (
+      <BaseEdge
+        id={id}
+        path={p}
+        interactionWidth={16}
+        style={{ stroke: selected ? "#0f4c81" : branch, strokeWidth: selected ? w + 1 : w, strokeLinecap: "round", opacity: 0.9 }}
+      />
+    );
+  }
   let sp: Side;
   let tp: Side;
   if (kind === "jerarquia") {
@@ -93,10 +116,10 @@ export const OrgEdgeComponent = memo(function OrgEdgeComponent({
       ? getBezierPath(params)
       : routing === "straight"
         ? getStraightPath(params)
-        : getSmoothStepPath({ ...params, borderRadius: routing === "step" ? 0 : 8 });
+        : getSmoothStepPath({ ...params, borderRadius: routing === "step" ? 0 : 14, offset: 24 });
 
   const color = selected ? "#0f4c81" : data?.color && !theme.mono ? resolveAccent(data.color).base : theme.vars.edge;
-  const width = (data?.width ?? 1.5) + (selected ? 0.5 : 0);
+  const width = (data?.width ?? 1.75) + (selected ? 0.5 : 0);
   const dash = kind === "dependencia" ? "6 4" : kind === "coordinacio" ? "1.5 4" : undefined;
 
   return (

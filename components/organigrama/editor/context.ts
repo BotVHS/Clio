@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext } from "react";
+import type { MindmapInfo } from "@/lib/organigrama/mindmap";
 import type { OrgConfig, OrgNodeData, Theme } from "@/lib/organigrama/types";
 
 export interface EditorContextValue {
@@ -19,6 +20,10 @@ export interface EditorContextValue {
   activeHit: string | null;
   /** Node sobre el qual es deixaria anar l'arrossegament actual (canvi de superior) */
   dropTargetId: string | null;
+  /** Profunditat, color i costat de cada node (només a la vista de mapa mental) */
+  mindmap: MindmapInfo | null;
+  /** Navega a un organigrama enllaçat (null a l'enllaç públic) */
+  openDiagram: ((id: string) => void) | null;
 }
 
 export const EditorContext = createContext<EditorContextValue | null>(null);

@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useRef } from "react";
 import { ChevronDown, ChevronUp, Mail, MapPin, Phone, Search, X } from "lucide-react";
 import { computeStats } from "@/lib/organigrama/layout";
-import { AMBIT_LABELS, ESTAT_LABELS, NODE_KIND_LABELS, type OrgEdge, type OrgNode, type OrgNodeKind } from "@/lib/organigrama/types";
+import { AMBIT_LABELS, ESTAT_LABELS, NODE_KIND_LABELS, type Ambit, type OrgEdge, type OrgNode, type OrgNodeKind } from "@/lib/organigrama/types";
+import type { OrgFilter } from "./focus";
 import { Modal } from "./controls";
 
 export function SearchBar({
@@ -13,6 +14,8 @@ export function SearchBar({
   index,
   onNext,
   onClose,
+  filter,
+  setFilter,
 }: {
   query: string;
   setQuery: (q: string) => void;
@@ -20,11 +23,19 @@ export function SearchBar({
   index: number;
   onNext: (dir: 1 | -1) => void;
   onClose: () => void;
+  filter: OrgFilter | null;
+  setFilter: (f: OrgFilter | null) => void;
 }) {
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => ref.current?.focus(), []);
+  const chip = (active: boolean) =>
+    `h-[24px] px-8 rounded-pill text-[11px] font-medium border transition-colors ${
+      active ? "bg-brand text-white border-brand" : "bg-surface text-text-secondary border-border hover:border-brand/40"
+    }`;
+  const toggle = (f: OrgFilter) => setFilter(filter && JSON.stringify(filter) === JSON.stringify(f) ? null : f);
   return (
-    <div className="org-no-export absolute top-12 left-1/2 -translate-x-1/2 z-20 w-[min(420px,calc(100%-24px))] h-[40px] rounded-card bg-surface border border-border shadow-card-hover flex items-center gap-8 px-12">
+    <div className="org-no-export absolute top-12 left-1/2 -translate-x-1/2 z-20 w-[min(460px,calc(100%-24px))] flex flex-col items-center gap-6">
+    <div className="w-full h-[40px] rounded-card bg-surface border border-border shadow-card-hover flex items-center gap-8 px-12">
       <Search size={15} className="text-text-tertiary shrink-0" />
       <input
         ref={ref}
@@ -57,6 +68,29 @@ export function SearchBar({
       <button type="button" onClick={onClose} className="w-[24px] h-[24px] rounded flex items-center justify-center text-text-secondary hover:bg-background" aria-label="Tancar la cerca">
         <X size={14} />
       </button>
+    </div>
+    <div className="flex flex-wrap justify-center gap-4" role="group" aria-label="Filtres">
+      <button type="button" className={chip(filter?.kind === "vacants")} onClick={() => toggle({ kind: "vacants" })}>
+        Vacants
+      </button>
+      <button type="button" className={chip(filter?.kind === "interins")} onClick={() => toggle({ kind: "interins" })}>
+        Interins / en funcions
+      </button>
+      <button type="button" className={chip(filter?.kind === "mandats")} onClick={() => toggle({ kind: "mandats" })}>
+        Mandats &lt; 90 dies
+      </button>
+      <select
+        value={filter?.kind === "ambit" ? filter.ambit : ""}
+        onChange={(e) => setFilter(e.target.value ? { kind: "ambit", ambit: e.target.value as Ambit } : null)}
+        className={`${chip(filter?.kind === "ambit")} pr-4 outline-none`}
+        aria-label="Filtrar per àmbit"
+      >
+        <option value="">Àmbit…</option>
+        {(Object.keys(AMBIT_LABELS) as Ambit[]).map((a) => (
+          <option key={a} value={a}>{AMBIT_LABELS[a]}</option>
+        ))}
+      </select>
+    </div>
     </div>
   );
 }
@@ -107,6 +141,7 @@ const SHORTCUTS: { group: string; items: [string, string][] }[] = [
       ["Doble clic al llenç", "Nova persona"],
       ["Arrossegar sobre un node", "Canviar-ne el superior (Alt: moure sense canviar)"],
       ["Alt + connectar", "Crear connexió de coordinació"],
+      ["Arrossegar (mapa mental)", "Mou el node amb tota la branca (Alt: només el node)"],
     ],
   },
   {
@@ -135,7 +170,9 @@ const SHORTCUTS: { group: string; items: [string, string][] }[] = [
   {
     group: "Vista",
     items: [
-      ["Ctrl+F o /", "Cercar"],
+      ["M", "Canviar entre organigrama i mapa mental"],
+      ["F", "Mode focus a la branca seleccionada"],
+      ["Ctrl+F o /", "Cercar i filtrar"],
       ["Maj+1", "Ajustar a la pantalla"],
       ["Maj+2", "Ajustar a la selecció"],
       ["Ctrl+0", "Zoom 100%"],

@@ -308,6 +308,11 @@ function NodeInspector({ node, actions }: { node: OrgNode; actions: EditorAction
             </Section>
           )}
           {treeKind && (
+            <Section title="Organigrama enllaçat" defaultOpen={!!d.linkedDiagramId}>
+              <LinkedDiagramField value={d.linkedDiagramId} onChange={(linkedDiagramId) => set({ linkedDiagramId })} />
+            </Section>
+          )}
+          {treeKind && (
             <Section title="Notes i etiquetes" defaultOpen={false}>
               <Field label="Etiquetes (separades per comes)">
                 <TextInput
@@ -378,6 +383,9 @@ function NodeInspector({ node, actions }: { node: OrgNode; actions: EditorAction
                 Reorganitzar aquesta branca
               </button>
               <Toggle label="Branca plegada" checked={!!d.collapsed} onChange={() => actions.toggleCollapse(node.id)} />
+              <button type="button" className="w-full h-[30px] rounded-small border border-border text-[12px] hover:bg-background" onClick={() => actions.setFocus(node.id)}>
+                Mode focus en aquesta branca (F)
+              </button>
             </Section>
           )}
         </>
@@ -759,8 +767,28 @@ function DiagramInspector({
         </Field>
       </Section>
       <Section title="Disposició">
-        <Toggle label="Disposició automàtica" checked={config.layoutMode === "auto"} onChange={(v) => actions.setConfig({ layoutMode: v ? "auto" : "manual" })} />
-        <Field label="Direcció">
+        <Field label="Vista">
+          <Segmented
+            value={config.view}
+            onChange={(v) => actions.setView(v)}
+            options={[
+              { value: "organigrama", label: "Organigrama" },
+              { value: "mindmap", label: "Mapa mental" },
+            ]}
+          />
+        </Field>
+        {config.view === "mindmap" && (
+          <p className="text-[11px] text-text-tertiary leading-relaxed">
+            Al mapa mental els nodes es mouen lliurement i arrosseguen tota la seva branca (amb Alt, només el node). «Reorganitzar» torna a repartir les branques.
+          </p>
+        )}
+        {config.view === "organigrama" && (
+          <Toggle label="Disposició automàtica" checked={config.layoutMode === "auto"} onChange={(v) => actions.setConfig({ layoutMode: v ? "auto" : "manual" })} />
+        )}
+        <button type="button" className="w-full h-[30px] rounded-small border border-border text-[12px] hover:bg-background" onClick={() => actions.relayout()}>
+          Reorganitzar ara
+        </button>
+        {config.view === "organigrama" && <Field label="Direcció">
           <Segmented
             value={config.direction}
             onChange={(direction) => actions.setConfig({ direction })}
@@ -772,7 +800,7 @@ function DiagramInspector({
               { value: "RL", label: "←", title: "De dreta a esquerra" },
             ]}
           />
-        </Field>
+        </Field>}
         <Field label="Separació entre nivells">
           <Slider label="Separació entre nivells" value={config.spacing.rank} min={20} max={300} step={10} onChange={(rank) => actions.setConfig({ spacing: { ...config.spacing, rank } })} />
         </Field>
@@ -804,7 +832,23 @@ function DiagramInspector({
         ))}
       </Section>
       <Section title="Llenç">
-        <Toggle label="Mostrar graella" checked={config.grid.show} onChange={(show) => actions.setConfig({ grid: { ...config.grid, show } })} />
+        <Toggle label="Mostrar fons" checked={config.grid.show} onChange={(show) => actions.setConfig({ grid: { ...config.grid, show } })} />
+        {config.grid.show && (
+          <Field label="Tipus de fons">
+            <Segmented
+              value={config.background}
+              onChange={(background) => actions.setConfig({ background })}
+              size="sm"
+              options={[
+                { value: "dots", label: "Punts" },
+                { value: "lines", label: "Línies" },
+                { value: "cross", label: "Creus" },
+                { value: "none", label: "Llis" },
+              ]}
+            />
+          </Field>
+        )}
+        <Toggle label="Guies d'alineació" checked={config.smartGuides} onChange={(smartGuides) => actions.setConfig({ smartGuides })} />
         <Toggle label="Ajustar a la graella" checked={config.grid.snap} onChange={(snap) => actions.setConfig({ grid: { ...config.grid, snap } })} />
         <Field label="Mida de la graella">
           <Segmented
@@ -818,5 +862,35 @@ function DiagramInspector({
         <Toggle label="Llegenda de connexions" checked={config.showLegend} onChange={(showLegend) => actions.setConfig({ showLegend })} />
       </Section>
     </>
+  );
+}
+
+// ─── Organigrama enllaçat ────────────────────────────────────────────────────
+
+function LinkedDiagramField({ value, onChange }: { value: string | undefined; onChange: (v: string | undefined) => void }) {
+  const [items, setItems] = useState<{ id: string; nom: string; ambit: Ambit }[] | null>(null);
+  const currentId = typeof window !== "undefined" ? window.location.pathname.split("/").pop() : undefined;
+  useEffect(() => {
+    fetch("/api/organigrama", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : []))
+      .then(setItems)
+      .catch(() => setItems([]));
+  }, []);
+  return (
+    <div className="space-y-6">
+      <select className={INPUT} value={value ?? ""} onChange={(e) => onChange(e.target.value || undefined)} disabled={!items}>
+        <option value="">— Cap —</option>
+        {items
+          ?.filter((i) => i.id !== currentId)
+          .map((i) => (
+            <option key={i.id} value={i.id}>
+              {i.nom} ({AMBIT_LABELS[i.ambit]})
+            </option>
+          ))}
+      </select>
+      <p className="text-[11px] text-text-tertiary leading-relaxed">
+        Enllaça aquest node amb un altre organigrama (p. ex. el comitè comarcal amb el seu organigrama). Apareix una icona al node per obrir-lo.
+      </p>
+    </div>
   );
 }
