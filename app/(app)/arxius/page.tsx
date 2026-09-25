@@ -2,8 +2,9 @@
 
 import { UploadQueue } from "@/lib/drive-upload-client";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useSession } from "next-auth/react";
 import { useToast } from "@/components/ui/Toast";
-import { DriveSidebar } from "@/components/drive/DriveSidebar";
+import { DriveSidebar, type SidebarView } from "@/components/drive/DriveSidebar";
 import { EspaiComuHome } from "@/components/drive/EspaiComuHome";
 import { DriveToolbar } from "@/components/drive/DriveToolbar";
 import { DriveCard } from "@/components/drive/DriveCard";
@@ -14,19 +15,67 @@ import { DriveViewer } from "@/components/drive/DriveViewer";
 import { DriveShareModal } from "@/components/drive/DriveShareModal";
 import { DriveMoveModal } from "@/components/drive/DriveMoveModal";
 import { DRIVE_QUOTA_CHANGED_EVENT } from "@/components/drive/DriveQuotaBar";
+import { DriveListHeader } from "@/components/drive/DriveListHeader";
+import { DriveShortcutsHelp } from "@/components/drive/DriveShortcutsHelp";
+import { DriveFabMenu } from "@/components/drive/DriveFabMenu";
+import { DriveIcon } from "@/components/drive/DriveIcon";
+import type { LongPressPoint } from "@/components/drive/useLongPress";
 import type { DriveNode } from "@/components/drive/DriveCard";
 import type { BreadcrumbItem } from "@/components/drive/DriveBreadcrumb";
 import {
   Trash2, RotateCcw, FolderInput, X, Download, Plus, Upload,
-  Clock, Star, Globe, Home, Check, File, Image, Film, Music,
+  Clock, Star, Globe, Home, Check, File, Image, Film, Music, Users,
 } from "lucide-react";
-
-type SidebarView = "privat" | "estelat" | "recent" | "comú" | "paperera";
 
 interface ContextMenuState {
   node: DriveNode;
   x: number;
   y: number;
+  /** "sheet": full inferior (mòbil, pulsació llarga) */
+  variant?: "popover" | "sheet";
+}
+
+// Id del node temporal que es mostra mentre s'escriu el nom d'una carpeta nova
+const NEW_FOLDER_ID = "__carpeta_nova__";
+const NEW_FOLDER_DEFAULT_NAME = "Carpeta nova";
+
+// Vista Recent: mida de pàgina de "Carregar més"
+const RECENT_PAGE = 50;
+const RECENT_GROUP_LABELS = ["Avui", "Aquesta setmana", "Aquest mes", "Més antic"] as const;
+
+/** Grup temporal d'un element de Recent: 0 avui, 1 aquesta setmana, 2 aquest mes, 3 més antic */
+function recentGroupOf(dateStr: string | undefined, now: Date): number {
+  const t = timeOf(dateStr);
+  const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+  const startToday = new Date(y, m, d).getTime();
+  const dayOfWeek = (now.getDay() + 6) % 7; // dilluns = 0
+  const startWeek = new Date(y, m, d - dayOfWeek).getTime();
+  const startMonth = new Date(y, m, 1).getTime();
+  if (t >= startToday) return 0;
+  if (t >= startWeek) return 1;
+  if (t >= startMonth) return 2;
+  return 3;
+}
+
+/**
+ * Tradueix els errors de pujada (missatge del servidor o de drive-upload-client) a textos
+ * més entenedors. La cua només conserva el missatge (no l'status HTTP), per això es fa per text:
+ * 403 arrel de l'Espai Comú, 429 massa pujades, 507 disc ple, 413 quota exhaurida.
+ */
+function friendlyUploadError(msg: string | undefined): string | undefined {
+  if (!msg) return msg;
+  const m = msg.toLocaleLowerCase("ca");
+  if (m.includes("espai comú arrel")) return "Només els administradors poden pujar a l'arrel de l'Espai Comú. Obre una carpeta per pujar-hi.";
+  if (m.includes("massa pujades") || m.includes("massa dades pendents")) return "Massa pujades alhora. Espera que acabin les pujades en curs i torna-ho a provar.";
+  if (m.includes("espai al disc")) return "El servidor s'ha quedat sense espai. Avisa un administrador.";
+  if (m.includes("quota")) return "Has superat la quota d'emmagatzematge. Allibera espai (p.ex. buidant la paperera) i torna-ho a provar.";
+  if (m === "sense permisos") return "No tens permís per pujar fitxers en aquesta carpeta.";
+  return msg;
+}
+
+/** Cert si l'element és de només lectura (vista "Compartit amb mi") */
+function isReadOnly(node: DriveNode): boolean {
+  return node.permis === "LECTURA";
 }
 
 interface UploadFileState {
@@ -80,6 +129,7 @@ const EMPTY_STATE: Record<SidebarView, { icon: React.ElementType; title: string;
   privat:   { icon: Home,   title: "Encara no tens cap arxiu",       subtitle: "Puja el primer fitxer o crea una carpeta" },
   estelat:  { icon: Star,   title: "Cap arxiu destacat",             subtitle: "Marca arxius amb ★ per trobar-los ràpidament" },
   recent:   { icon: Clock,  title: "Sense activitat recent",         subtitle: "Els fitxers que obris o modifiquis apareixeran aquí" },
+  compartits: { icon: Users, title: "Ningú no ha compartit res amb tu", subtitle: "Els arxius que altres persones comparteixin amb tu apareixeran aquí" },
   comú:     { icon: Globe,  title: "L'espai comú és buit",           subtitle: "Puja documents per compartir-los amb tot l'equip" },
   paperera: { icon: Trash2, title: "La paperera és buida",           subtitle: "Els arxius eliminats apareixeran aquí" },
 };
@@ -145,7 +195,10 @@ function timeOf(d?: string): number {
 }
 
 export default function ArxiusPage() {
-  const { success: toastSuccess, error: toastError } = useToast();
+  const { success: toastSuccess, error: toastError, toast } = useToast();
+  const toastInfo = useCallback((msg: string) => toast(msg, "info"), [toast]);
+  const { data: sessionData } = useSession();
+  const isAdmin = sessionData?.user?.role === "ADMIN";
 
   // ─── Drive state ─────────────────────────────────────────────────────────
   const [view, setView] = useState<SidebarView>("privat");
@@ -171,10 +224,28 @@ export default function ArxiusPage() {
   const [sortBy, setSortBy] = useState("name");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [searchScope, setSearchScope] = useState<"all" | "current">("all");
+  // Carpeta nova en línia (node temporal en mode reanomenar)
+  const [creatingFolder, setCreatingFolder] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // Vista Recent: paginació
+  const [recentHasMore, setRecentHasMore] = useState(false);
+  const [recentLoadingMore, setRecentLoadingMore] = useState(false);
+  const recentCursorRef = useRef<string | null>(null);
+  // Navegació amb teclat: element actiu (cursor) i àncora per a seleccions de rang
+  const cursorIdRef = useRef<string | null>(null);
+  const anchorIdRef = useRef<string | null>(null);
+  // "Mostrar a la carpeta": element a enfocar quan acabi de carregar la carpeta destí
+  const [pendingReveal, setPendingReveal] = useState<{ id: string; afterSeq: number } | null>(null);
+  const [fetchSeq, setFetchSeq] = useState(0);
+  const fetchSeqRef = useRef(0);
+  fetchSeqRef.current = fetchSeq;
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   // ─── Upload state ─────────────────────────────────────────────────────────
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const clearUploadsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const uploadQueueRef = useRef<UploadQueue | null>(null);
   const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [uploadStates, setUploadStates] = useState<UploadFileState[]>([]);
@@ -184,8 +255,18 @@ export default function ArxiusPage() {
   const allDone = uploadStates.length > 0 && !isUploading;
 
   const isCompartit = view === "comú";
-  // Només es pot pujar/crear carpetes on hi ha una ubicació real (no a Destacats/Recent/Paperera)
+  // Només es pot pujar/crear carpetes on hi ha una ubicació real (no a Destacats/Recent/Paperera/Compartit amb mi)
   const canUpload = view === "privat" || view === "comú";
+  // A l'arrel de l'Espai Comú només hi poden pujar/crear carpetes els administradors (regla del servidor)
+  const isEspaiComuRoot = view === "comú" && !currentFolderId;
+  const canCreateHere = canUpload && !(isEspaiComuRoot && !isAdmin);
+  const createDisabledReason = view === "compartits"
+    ? "No es pot pujar ni crear carpetes a «Compartit amb mi»"
+    : isEspaiComuRoot && !isAdmin
+      ? "Només els administradors poden pujar a l'arrel de l'Espai Comú"
+      : undefined;
+  const viewRef = useRef(view);
+  viewRef.current = view;
   // Estat actual en refs per a callbacks asíncrons (evita closures obsoletes)
   const renameIdRef = useRef<string | null>(null);
   renameIdRef.current = renameId;
@@ -223,7 +304,8 @@ export default function ArxiusPage() {
         return;
       }
       let url: string;
-      if (view === "recent") url = "/api/drive/recent";
+      if (view === "recent") url = `/api/drive/recent?limit=${RECENT_PAGE}`;
+      else if (view === "compartits") url = "/api/drive/shared-with-me";
       else if (view === "estelat") url = "/api/drive/nodes?estelat=true";
       else {
         const params = new URLSearchParams();
@@ -233,7 +315,16 @@ export default function ArxiusPage() {
       }
       const data = await load(url);
       // En cas d'error no es mostren els nodes d'una altra carpeta/vista
-      if (!signal.aborted) setNodes(data ?? []);
+      if (!signal.aborted) {
+        setNodes(data ?? []);
+        if (view === "recent") {
+          // El cursor és l'últim element en l'ordre del servidor (updatedAt desc), no el de pantalla
+          const last = data && data.length ? data[data.length - 1] : null;
+          recentCursorRef.current = last?.updatedAt ?? null;
+          setRecentHasMore(!!data && data.length >= RECENT_PAGE);
+        }
+        if (data) setFetchSeq((n) => n + 1);
+      }
     } catch (err) {
       // Ignora errors d'abort (navegació ràpida)
       if (isAbortError(err)) return;
@@ -297,6 +388,12 @@ export default function ArxiusPage() {
     setContextMenu(null);
     setBackgroundMenu(null);
     setRenameId(null);
+    setCreatingFolder(false);
+    setRecentHasMore(false);
+    setPendingReveal(null);
+    recentCursorRef.current = null;
+    cursorIdRef.current = null;
+    anchorIdRef.current = null;
   }
 
   // ─── URL ↔ carpeta ───────────────────────────────────────────────────────
@@ -309,7 +406,9 @@ export default function ArxiusPage() {
 
   // Obre un node per id: construeix la ruta completa pujant pels pares
   // (s'usa per a ?obrir=<id> des de la cerca i per a resultats de "Tot el Drive").
-  const openNodeById = useCallback(async (id: string) => {
+  // Amb `reveal`, obre la carpeta que el conté i el selecciona (sense obrir-lo): "Mostrar a la carpeta".
+  const openNodeById = useCallback(async (id: string, opts?: { reveal?: boolean }) => {
+    const reveal = !!opts?.reveal;
     type ApiNode = DriveNode & { parentId?: string | null; eliminat?: boolean };
     const getNode = async (nodeId: string): Promise<ApiNode | null> => {
       const res = await fetch(`/api/drive/nodes/${encodeURIComponent(nodeId)}`);
@@ -321,7 +420,8 @@ export default function ArxiusPage() {
       if (!target || target.eliminat) { toastError("L'arxiu no existeix o no hi tens accés"); return; }
       const chain: BreadcrumbItem[] = [];
       const shared = !!target.esCompartit;
-      if (target.tipus === "CARPETA") chain.push({ id: target.id, nom: target.nom });
+      const openInside = target.tipus === "CARPETA" && !reveal;
+      if (openInside) chain.push({ id: target.id, nom: target.nom });
       let cursor: string | null = target.parentId ?? null;
       for (let i = 0; cursor && i < 50; i++) {
         const parent = await getNode(cursor);
@@ -330,7 +430,7 @@ export default function ArxiusPage() {
         cursor = parent.parentId ?? null;
       }
       // Si no s'ha pogut resoldre la carpeta pare d'un fitxer, s'obre des de l'arrel
-      const folderId: string | null = target.tipus === "CARPETA"
+      const folderId: string | null = openInside
         ? target.id
         : (chain.length > 0 ? chain[chain.length - 1].id : null);
       const v: SidebarView = shared ? "comú" : "privat";
@@ -338,7 +438,12 @@ export default function ArxiusPage() {
       setCurrentFolderId(folderId);
       setBreadcrumb(chain);
       window.history.replaceState(null, "", v === "privat" ? buildUrl(chain) : "/arxius");
-      if (target.tipus === "FITXER") {
+      if (reveal) {
+        setSelectedNode(target);
+        cursorIdRef.current = target.id;
+        anchorIdRef.current = target.id;
+        setPendingReveal({ id: target.id, afterSeq: fetchSeqRef.current });
+      } else if (target.tipus === "FITXER") {
         setSelectedNode(target);
         setPanelNode(target);
         setViewerNode(target);
@@ -404,12 +509,14 @@ export default function ArxiusPage() {
         concurrency: 3,
         onChange: (items) => setUploadStates(items.map((i) => ({
           id: i.id, name: i.name, size: i.size, progress: i.progress, status: i.status,
-          error: i.status === "cancelled" ? "Cancel·lat" : i.error,
+          error: i.status === "cancelled" ? "Cancel·lat" : friendlyUploadError(i.error),
         }))),
         onIdle: ({ done, failed }) => {
           if (done) fetchNodes();
           if (!failed) {
-            setTimeout(() => {
+            if (clearUploadsTimerRef.current) clearTimeout(clearUploadsTimerRef.current);
+            clearUploadsTimerRef.current = setTimeout(() => {
+              clearUploadsTimerRef.current = null;
               const q = uploadQueueRef.current;
               if (q && !q.isBusy && !q.getItems().some((i) => i.status === "error")) q.clearFinished();
             }, 3500);
@@ -420,11 +527,20 @@ export default function ArxiusPage() {
     return uploadQueueRef.current;
   }
 
-  useEffect(() => () => uploadQueueRef.current?.dispose(), []);
+  useEffect(() => () => {
+    if (clearUploadsTimerRef.current) clearTimeout(clearUploadsTimerRef.current);
+    uploadQueueRef.current?.dispose();
+  }, []);
 
   function startUpload(files: FileList | File[], relativePaths?: (string | null)[]) {
     const fileArr = Array.from(files);
     if (!fileArr.length) return;
+    if (!canCreateHere) {
+      toastError(createDisabledReason ?? "Aquí no es poden pujar fitxers");
+      return;
+    }
+    // Una pujada nova no ha de fer desaparecer la llista per un temporitzador anterior
+    if (clearUploadsTimerRef.current) { clearTimeout(clearUploadsTimerRef.current); clearUploadsTimerRef.current = null; }
     getUploadQueue().add(fileArr, { parentId: currentFolderId, esCompartit: isCompartit, relativePaths });
   }
 
@@ -436,7 +552,7 @@ export default function ArxiusPage() {
   // Global drag & drop handlers
   function handleContentDragOver(e: React.DragEvent) {
     e.preventDefault();
-    if (canUpload && Array.from(e.dataTransfer.types).includes("Files")) {
+    if (canCreateHere && Array.from(e.dataTransfer.types).includes("Files")) {
       if (!globalDragOver) setGlobalDragOver(true);
     }
   }
@@ -452,6 +568,7 @@ export default function ArxiusPage() {
     // Ignore internal card drags (nodeId present = moving a Drive node, not an OS file drop)
     const internalNodeId = e.dataTransfer.getData("nodeId");
     if (!internalNodeId && e.dataTransfer.files.length && canUpload) {
+      if (!canCreateHere) { toastError(createDisabledReason ?? "Aquí no es poden pujar fitxers"); return; }
       collectDroppedFiles(e.dataTransfer)
         .then(({ files, relativePaths }) => startUpload(files, relativePaths))
         .catch(() => startUpload(e.dataTransfer.files));
@@ -459,51 +576,188 @@ export default function ArxiusPage() {
   }
 
   // ─── Keyboard shortcuts ───────────────────────────────────────────────────
-  const anyModalOpen = !!viewerNode || !!shareNode || moveNodeIds.length > 0;
+  const anyModalOpen = !!viewerNode || !!shareNode || moveNodeIds.length > 0 || shortcutsOpen;
+
+  /** Columnes reals de la quadrícula (depèn del punt de ruptura actual) */
+  function gridColumns(): number {
+    if (viewMode !== "grid") return 1;
+    const el = document.querySelector<HTMLElement>("[data-drive-grid]");
+    if (!el) return 1;
+    const cols = getComputedStyle(el).gridTemplateColumns.split(" ").filter(Boolean).length;
+    return Math.max(1, cols);
+  }
+
+  function focusNodeEl(id: string) {
+    const el = document.querySelector<HTMLElement>(`[data-drive-node="${CSS.escape(id)}"]`);
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    el.scrollIntoView({ block: "nearest" });
+  }
+
+  /** Ids entre dos elements (inclosos) en l'ordre visible */
+  function rangeIds(fromId: string, toId: string): Set<string> {
+    const list = orderedNodes;
+    const a = list.findIndex((n) => n.id === fromId);
+    const b = list.findIndex((n) => n.id === toId);
+    if (a < 0 || b < 0) return new Set([toId]);
+    const [lo, hi] = a < b ? [a, b] : [b, a];
+    return new Set(list.slice(lo, hi + 1).map((n) => n.id));
+  }
+
+  function moveCursor(key: string, extend: boolean) {
+    const list = orderedNodes;
+    if (!list.length) return;
+    const current = cursorIdRef.current ?? selectedNode?.id ?? null;
+    const idx = current ? list.findIndex((n) => n.id === current) : -1;
+    const cols = gridColumns();
+    let next: number;
+    if (idx < 0) {
+      next = key === "ArrowUp" || key === "ArrowLeft" ? list.length - 1 : 0;
+    } else {
+      const step = key === "ArrowLeft" ? -1 : key === "ArrowRight" ? 1 : key === "ArrowUp" ? -cols : cols;
+      next = idx + step;
+      if (next < 0) next = idx;
+      if (next >= list.length) {
+        // Baixant des d'una fila que no és l'última: va a l'últim element
+        const lastRow = Math.floor((list.length - 1) / cols);
+        next = key === "ArrowDown" && Math.floor(idx / cols) < lastRow ? list.length - 1 : idx;
+      }
+    }
+    const target = list[next];
+    cursorIdRef.current = target.id;
+    if (extend) {
+      const anchor = anchorIdRef.current ?? current ?? target.id;
+      anchorIdRef.current = anchor;
+      setSelectedIds(rangeIds(anchor, target.id));
+      setSelectedNode(null);
+      setPanelNode(null);
+    } else {
+      anchorIdRef.current = target.id;
+      setSelectedIds(new Set());
+      setSelectedNode(target);
+      // Si el panell d'informació és obert, segueix la selecció
+      setPanelNode((prev) => (prev ? (target.tipus === "FITXER" ? target : null) : null));
+    }
+    focusNodeEl(target.id);
+  }
+
+  function selectAllVisible() {
+    const ids = orderedNodes.map((n) => n.id);
+    if (!ids.length) return;
+    setSelectedIds(new Set(ids));
+    setSelectedNode(null);
+    setPanelNode(null);
+    anchorIdRef.current = ids[0];
+    cursorIdRef.current = ids[ids.length - 1];
+  }
+
+  const canStar = view !== "paperera" && view !== "compartits";
+
+  function handleGlobalKeyDown(e: KeyboardEvent) {
+    if (e.defaultPrevented) return;
+    const target = e.target as HTMLElement;
+    const tag = target.tagName;
+    const isInput = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+    const menuOpen = !!contextMenu || !!backgroundMenu;
+
+    if (e.key === "Escape") {
+      // L'input de reanomenar gestiona el seu propi Esc; els modals tenen prioritat
+      if (isInput || anyModalOpen) return;
+      setContextMenu(null);
+      setBackgroundMenu(null);
+      setSelectedIds(new Set());
+      if (!renameId) { setSelectedNode(null); setPanelNode(null); }
+      setRenameId(null);
+      setCreatingFolder(false);
+      return;
+    }
+    // Cap drecera amb un camp de text enfocat, amb un modal/visor obert o reanomenant
+    if (isInput || anyModalOpen || renameId) return;
+
+    // Ctrl/Cmd+A: seleccionar tots els elements visibles
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "a") {
+      if (menuOpen) return;
+      e.preventDefault();
+      selectAllVisible();
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    if (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      if (menuOpen) return;
+      e.preventDefault();
+      moveCursor(e.key, e.shiftKey);
+      return;
+    }
+    if (e.key === "/") {
+      e.preventDefault();
+      searchInputRef.current?.focus();
+      searchInputRef.current?.select();
+      return;
+    }
+    if (e.key === "?") {
+      e.preventDefault();
+      setContextMenu(null);
+      setBackgroundMenu(null);
+      setShortcutsOpen(true);
+      return;
+    }
+    const letter = e.key.length === 1 ? e.key.toLowerCase() : "";
+    if (letter === "n" || letter === "u") {
+      if (menuOpen) return;
+      e.preventDefault();
+      if (!canCreateHere) { if (createDisabledReason) toastInfo(createDisabledReason); return; }
+      if (letter === "n") startNewFolder();
+      else fileInputRef.current?.click();
+      return;
+    }
+    if (letter === "s") {
+      if (menuOpen || !canStar) return;
+      if (selectedIds.size > 0) { e.preventDefault(); starSelected(); return; }
+      if (selectedNode) { e.preventDefault(); toggleStar(selectedNode); }
+      return;
+    }
+
+    const canModify = view !== "paperera" && view !== "recent";
+    if (e.key === "F2" && selectedNode && view !== "paperera" && !isReadOnly(selectedNode)) {
+      e.preventDefault(); startRename(selectedNode); return;
+    }
+    if (e.key === "Delete" || e.key === "Backspace") {
+      if (selectedIds.size > 0) {
+        e.preventDefault();
+        if (view === "paperera") deleteSelectedPermanently(); else if (canModify) deleteSelected();
+        return;
+      }
+      if (selectedNode && canModify && !isReadOnly(selectedNode)) { e.preventDefault(); deleteNode(selectedNode); return; }
+      return;
+    }
+    if ((e.key === "Enter" || e.key === " ") && selectedNode && view !== "paperera") {
+      // Només si el focus és al document o a la targeta seleccionada. Si el focus és a una altra
+      // targeta (o a un botó), es deixa que el clic natiu actuï sobre l'element enfocat.
+      const onCard = target.closest?.("[data-drive-node]") as HTMLElement | null;
+      if (onCard ? onCard.dataset.driveNode !== selectedNode.id : target !== document.body) return;
+      e.preventDefault(); handleNodeDoubleClick(selectedNode); return;
+    }
+  }
+
+  // Sempre la darrera versió del gestor (evita dependències obsoletes a l'efecte)
+  const keyHandlerRef = useRef(handleGlobalKeyDown);
+  keyHandlerRef.current = handleGlobalKeyDown;
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return;
-      const target = e.target as HTMLElement;
-      const tag = target.tagName;
-      const isInput = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
-
-      if (e.key === "Escape") {
-        // L'input de reanomenar gestiona el seu propi Esc; els modals tenen prioritat
-        if (isInput || anyModalOpen) return;
-        setContextMenu(null);
-        setBackgroundMenu(null);
-        setSelectedIds(new Set());
-        if (!renameId) { setSelectedNode(null); setPanelNode(null); }
-        setRenameId(null);
-        return;
-      }
-      // Cap drecera amb un camp de text enfocat, amb un modal/visor obert o amb modificadors
-      if (isInput || anyModalOpen || renameId || e.ctrlKey || e.metaKey || e.altKey) return;
-
-      const canModify = view !== "paperera" && view !== "recent";
-      if (e.key === "F2" && selectedNode && view !== "paperera") {
-        e.preventDefault(); startRename(selectedNode); return;
-      }
-      if (e.key === "Delete" || e.key === "Backspace") {
-        if (selectedIds.size > 0) {
-          e.preventDefault();
-          if (view === "paperera") deleteSelectedPermanently(); else if (canModify) deleteSelected();
-          return;
-        }
-        if (selectedNode && canModify) { e.preventDefault(); deleteNode(selectedNode); return; }
-        return;
-      }
-      if ((e.key === "Enter" || e.key === " ") && selectedNode && view !== "paperera") {
-        // Només si el focus és al document o a la mateixa targeta (no a un botó de la barra, etc.)
-        const onCard = target.closest?.("[data-drive-node]");
-        if (target !== document.body && !onCard) return;
-        e.preventDefault(); handleNodeDoubleClick(selectedNode); return;
-      }
-    };
+    const handler = (e: KeyboardEvent) => keyHandlerRef.current(e);
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
+  }, []);
+
+  // "Mostrar a la carpeta": un cop carregada la carpeta destí, enfoca l'element
+  useEffect(() => {
+    if (!pendingReveal || loading || fetchSeq <= pendingReveal.afterSeq) return;
+    const { id } = pendingReveal;
+    setPendingReveal(null);
+    if (!nodes.some((n) => n.id === id)) return;
+    requestAnimationFrame(() => focusNodeEl(id));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedNode, selectedIds, renameId, view, anyModalOpen]);
+  }, [pendingReveal, loading, fetchSeq, nodes]);
 
   // ─── Navigation ───────────────────────────────────────────────────────────
   function openFolder(node: DriveNode) {
@@ -542,6 +796,8 @@ export default function ArxiusPage() {
   // ─── Selection ────────────────────────────────────────────────────────────
   function handleNodeClick(node: DriveNode) {
     if (clickTimerRef.current) { clearTimeout(clickTimerRef.current); clickTimerRef.current = null; }
+    cursorIdRef.current = node.id;
+    anchorIdRef.current = node.id;
     if (selectedNode?.id === node.id) {
       clickTimerRef.current = setTimeout(() => { setSelectedNode(null); setPanelNode(null); }, 250);
     } else {
@@ -558,10 +814,16 @@ export default function ArxiusPage() {
   function handleNodeDoubleClick(node: DriveNode) {
     // Cancel any pending single-click action (panel open)
     if (clickTimerRef.current) { clearTimeout(clickTimerRef.current); clickTimerRef.current = null; }
-    if (node.tipus === "CARPETA") openFolder(node);
+    if (node.tipus === "CARPETA") {
+      // Obrir carpetes compartides amb mi encara no està suportat
+      if (view === "compartits") { toastInfo("Encara no es poden obrir carpetes compartides des d'aquesta vista"); return; }
+      openFolder(node);
+    }
     else setViewerNode(node);
   }
   function handleNodeSelect(id: string) {
+    cursorIdRef.current = id;
+    anchorIdRef.current = id;
     setSelectedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -570,6 +832,27 @@ export default function ArxiusPage() {
     });
     setSelectedNode(null); setPanelNode(null);
   }
+  /** Maj+clic: selecciona el rang entre l'àncora i l'element */
+  function handleRangeSelect(id: string) {
+    if (clickTimerRef.current) { clearTimeout(clickTimerRef.current); clickTimerRef.current = null; }
+    const anchor = anchorIdRef.current ?? selectedNode?.id ?? null;
+    if (!anchor) { handleNodeSelect(id); return; }
+    anchorIdRef.current = anchor;
+    cursorIdRef.current = id;
+    setSelectedIds(rangeIds(anchor, id));
+    setSelectedNode(null);
+    setPanelNode(null);
+  }
+
+  /** Pulsació llarga (mòbil): en mode selecció commuta l'element; si no, obre el menú com a full inferior */
+  function handleLongPress(node: DriveNode, point: LongPressPoint) {
+    if (clickTimerRef.current) { clearTimeout(clickTimerRef.current); clickTimerRef.current = null; }
+    if (selectedIds.size > 0) { handleNodeSelect(node.id); return; }
+    setSelectedNode(node);
+    setBackgroundMenu(null);
+    setContextMenu({ node, x: point.x, y: point.y, variant: "sheet" });
+  }
+
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
 
   function handleContextMenu(e: React.MouseEvent, node: DriveNode) {
@@ -604,30 +887,63 @@ export default function ArxiusPage() {
     if (viewerNode && set.has(viewerNode.id)) setViewerNode(null);
   }
 
-  async function createFolder() {
-    if (!canUpload) return;
-    const nom = prompt("Nom de la nova carpeta:")?.trim();
+  /** Carpeta nova en línia: mostra un node temporal en mode reanomenar (Enter/blur crea, Esc cancel·la) */
+  function startNewFolder() {
+    if (!canCreateHere) { if (createDisabledReason) toastInfo(createDisabledReason); return; }
+    setContextMenu(null);
+    setBackgroundMenu(null);
+    setSelectedIds(new Set());
+    setSelectedNode(null);
+    setPanelNode(null);
+    setCreatingFolder(true);
+    setRenameId(NEW_FOLDER_ID);
+    setRenameName(NEW_FOLDER_DEFAULT_NAME);
+  }
+
+  async function createFolderNamed(nom: string) {
     if (!nom) return;
     try {
       const res = await fetch("/api/drive/nodes/folder", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ nom, parentId: currentFolderId, esCompartit: isCompartit }),
       });
-      if (res.ok) { toastSuccess("Carpeta creada"); fetchNodes(); }
+      if (res.ok) {
+        const created = await res.json().catch(() => null) as DriveNode | null;
+        toastSuccess("Carpeta creada");
+        if (created?.id) {
+          // Es mostra immediatament (el refresc posterior la deixarà en el seu lloc definitiu)
+          setNodes((prev) => prev.some((n) => n.id === created.id) ? prev : [...prev, created]);
+          setSelectedNode(created);
+          cursorIdRef.current = created.id;
+          anchorIdRef.current = created.id;
+        }
+        fetchNodes();
+      }
       else toastError(await readApiError(res, "Error creant la carpeta"));
     } catch { toastError("Error de connexió"); }
   }
 
+  /** Desfer l'enviament a la paperera: restaura cada node (POST /api/drive/restore/[id]) */
+  async function undoTrash(ids: string[]) {
+    const { okIds, failed, firstError } = await runBatch(ids, (id) => fetch(`/api/drive/restore/${id}`, { method: "POST" }));
+    if (okIds.length) toastSuccess(okIds.length === 1 ? "Restaurat" : `${plural(okIds.length, "element restaurat", "elements restaurats")}`);
+    if (failed) toastError(`${plural(failed, "element no s'ha", "elements no s'han")} pogut restaurar${firstError ? `: ${firstError}` : ""}`);
+    fetchNodes();
+    if (okIds.length) notifyQuotaChanged();
+  }
+
   async function deleteNode(node: DriveNode) {
-    // A la paperera, "Eliminar" vol dir eliminar definitivament
-    if (view === "paperera") {
-      if (!confirm(`Eliminar definitivament "${node.nom}"? Aquesta acció no es pot desfer.`)) return;
-    } else if (!confirm(`Eliminar "${node.nom}"?`)) return;
+    // A la paperera, "Eliminar" vol dir eliminar definitivament (i es demana confirmació).
+    // Fora de la paperera no es demana res: el toast permet desfer-ho.
     const permanent = view === "paperera";
+    if (permanent) {
+      if (!confirm(`Eliminar definitivament "${node.nom}"? Aquesta acció no es pot desfer.`)) return;
+    } else if (isReadOnly(node)) return;
     try {
       const res = await fetch(`/api/drive/nodes/${node.id}${permanent ? "?permanent=1" : ""}`, { method: "DELETE" });
       if (res.ok) {
-        toastSuccess(permanent ? "Eliminat definitivament" : "Mogut a la paperera");
+        if (permanent) toastSuccess("Eliminat definitivament");
+        else toastSuccess(`"${node.nom}" s'ha mogut a la paperera`, { action: { label: "Desfer", onClick: () => undoTrash([node.id]) } });
         clearIfAffected([node.id]);
         setSelectedIds((prev) => { if (!prev.has(node.id)) return prev; const n = new Set(prev); n.delete(node.id); return n; });
         fetchNodes();
@@ -638,10 +954,16 @@ export default function ArxiusPage() {
 
   async function deleteSelected() {
     if (!selectedIds.size) return;
-    const ids = Array.from(selectedIds);
-    if (!confirm(`Eliminar ${plural(ids.length, "element", "elements")}?`)) return;
+    // Els elements de només lectura no es poden eliminar (vista "Compartit amb mi")
+    const readOnlyIds = new Set(nodes.filter(isReadOnly).map((n) => n.id));
+    const ids = Array.from(selectedIds).filter((id) => !readOnlyIds.has(id));
+    if (!ids.length) { toastError("Els elements seleccionats són de només lectura"); return; }
     const { okIds, failed, firstError } = await runBatch(ids, (id) => fetch(`/api/drive/nodes/${id}`, { method: "DELETE" }));
-    if (okIds.length) toastSuccess(`${plural(okIds.length, "element eliminat", "elements eliminats")}`);
+    if (okIds.length) {
+      toastSuccess(`${plural(okIds.length, "element mogut", "elements moguts")} a la paperera`, {
+        action: { label: "Desfer", onClick: () => undoTrash(okIds) },
+      });
+    }
     if (failed) toastError(`${plural(failed, "element no s'ha", "elements no s'han")} pogut eliminar${firstError ? `: ${firstError}` : ""}`);
     clearIfAffected(okIds);
     // Es mantenen seleccionats els que han fallat per poder-ho reintentar
@@ -669,6 +991,35 @@ export default function ArxiusPage() {
       setSelectedNode((prev) => prev?.id === node.id ? { ...prev, estelat: next } : prev);
       setPanelNode((prev) => prev?.id === node.id ? { ...prev, estelat: next } : prev);
     } catch { toastError("Error de connexió"); }
+  }
+
+  /** Destacar / treure l'estrella de tota la selecció (si tots ja en tenen, es treu) */
+  async function starSelected() {
+    const ids = Array.from(selectedIds);
+    if (!ids.length) return;
+    const selected = nodes.filter((n) => selectedIds.has(n.id));
+    const next = !(selected.length > 0 && selected.every((n) => n.estelat));
+    const { okIds, failed, firstError } = await runBatch(ids, (id) => fetch(`/api/drive/nodes/${id}`, {
+      method: "PUT", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ estelat: next }),
+    }));
+    if (okIds.length) {
+      toastSuccess(next
+        ? `${plural(okIds.length, "element destacat", "elements destacats")}`
+        : `Estrella eliminada de ${plural(okIds.length, "element", "elements")}`);
+    }
+    if (failed) toastError(`${plural(failed, "element no s'ha", "elements no s'han")} pogut actualitzar${firstError ? `: ${firstError}` : ""}`);
+    if (!okIds.length) return;
+    const okSet = new Set(okIds);
+    if (view === "estelat" && !next) {
+      // A la vista Destacats, treure l'estrella treu els elements del llistat
+      setNodes((prev) => prev.filter((n) => !okSet.has(n.id)));
+      clearIfAffected(okIds);
+      setSelectedIds((prev) => new Set(Array.from(prev).filter((id) => !okSet.has(id))));
+      return;
+    }
+    setNodes((prev) => prev.map((n) => okSet.has(n.id) ? { ...n, estelat: next } : n));
+    setPanelNode((prev) => prev && okSet.has(prev.id) ? { ...prev, estelat: next } : prev);
   }
 
   async function reprocessIA(node: DriveNode) {
@@ -717,6 +1068,11 @@ export default function ArxiusPage() {
     renameIdRef.current = null;
     setRenameId(null);
     const nom = renameName.trim();
+    if (nodeId === NEW_FOLDER_ID) {
+      setCreatingFolder(false);
+      await createFolderNamed(nom);
+      return;
+    }
     const original = nodes.find((n) => n.id === nodeId) ?? trashNodes.find((n) => n.id === nodeId);
     if (!nom || nom === original?.nom) return;
     try {
@@ -741,6 +1097,45 @@ export default function ArxiusPage() {
   function cancelRename() {
     renameIdRef.current = null;
     setRenameId(null);
+    setCreatingFolder(false);
+  }
+
+  // ─── Recent: paginació i "Mostrar a la carpeta" ───────────────────────────
+  async function loadMoreRecent() {
+    const before = recentCursorRef.current;
+    if (!before || recentLoadingMore) return;
+    setRecentLoadingMore(true);
+    try {
+      const params = new URLSearchParams({ before, limit: String(RECENT_PAGE) });
+      const res = await fetch(`/api/drive/recent?${params}`);
+      if (!res.ok) { toastError(await readApiError(res, "No s'han pogut carregar més arxius")); return; }
+      const data = await res.json();
+      const page: DriveNode[] = Array.isArray(data) ? data : [];
+      if (viewRef.current !== "recent") return;
+      setNodes((prev) => {
+        const seen = new Set(prev.map((n) => n.id));
+        return [...prev, ...page.filter((n) => !seen.has(n.id))];
+      });
+      const last = page.length ? page[page.length - 1] : null;
+      recentCursorRef.current = last?.updatedAt ?? null;
+      setRecentHasMore(page.length >= RECENT_PAGE && !!last?.updatedAt);
+    } catch {
+      toastError("Error de connexió");
+    } finally {
+      setRecentLoadingMore(false);
+    }
+  }
+
+  function showInFolder(node: DriveNode) {
+    setContextMenu(null);
+    openNodeById(node.id, { reveal: true });
+  }
+
+  /** Etiqueta d'ubicació (carpeta pare) per a la vista Recent */
+  function locationLabelOf(node: DriveNode): string | undefined {
+    if (view !== "recent" || node.parent === undefined) return undefined;
+    if (node.parent) return node.parent.nom;
+    return node.esCompartit ? "Espai Comú" : "Els meus arxius";
   }
 
   async function handleColorChange(id: string, color: string | null) {
@@ -931,6 +1326,40 @@ export default function ArxiusPage() {
     return result;
   }, [displayNodes, searchQuery, activeFilter, sortBy, sortDir, view, remoteSearchEnabled, remoteHits]);
 
+  // Vista Recent: agrupació per data (Avui / Aquesta setmana / Aquest mes / Més antic),
+  // mantenint l'ordenació triada dins de cada grup
+  const recentGroups = useMemo(() => {
+    if (view !== "recent") return [];
+    const now = new Date();
+    const buckets: DriveNode[][] = RECENT_GROUP_LABELS.map(() => []);
+    for (const n of filteredNodes) buckets[recentGroupOf(n.updatedAt, now)].push(n);
+    return RECENT_GROUP_LABELS
+      .map((label, i) => ({ label, nodes: buckets[i] }))
+      .filter((g) => g.nodes.length > 0);
+  }, [view, filteredNodes]);
+
+  // Ordre visible real (el que segueix la navegació amb teclat i les seleccions de rang)
+  const orderedNodes = useMemo(
+    () => (view === "recent" ? recentGroups.flatMap((g) => g.nodes) : filteredNodes),
+    [view, recentGroups, filteredNodes],
+  );
+
+  // Node temporal de "Carpeta nova" (sempre al principi: les carpetes van primer)
+  const showNewFolderDraft = creatingFolder && renameId === NEW_FOLDER_ID;
+  const listNodes = useMemo<DriveNode[]>(
+    () => (showNewFolderDraft ? [{ id: NEW_FOLDER_ID, nom: NEW_FOLDER_DEFAULT_NAME, tipus: "CARPETA" }, ...orderedNodes] : orderedNodes),
+    [showNewFolderDraft, orderedNodes],
+  );
+
+  // Fitxers per al visor (anterior/següent) en l'ordre visible; memoitzat perquè el visor
+  // no reiniciï la precàrrega a cada render
+  const viewerNodes = useMemo(
+    () => orderedNodes
+      .filter((n) => n.tipus === "FITXER")
+      .map((n) => ({ id: n.id, nom: n.nom, mimetype: n.mimetype, mida: n.mida })),
+    [orderedNodes],
+  );
+
   // ─── Render helpers ───────────────────────────────────────────────────────
   function renderRenameInput(nodeId: string, isGrid: boolean) {
     const cls = isGrid
@@ -955,12 +1384,23 @@ export default function ArxiusPage() {
   }
 
   function renderNodeGrid(node: DriveNode) {
+    if (node.id === NEW_FOLDER_ID && renameId === NEW_FOLDER_ID) return (
+      <div key={node.id} className="flex flex-col gap-8 p-12 rounded-card border border-brand bg-surface" onClick={(e) => e.stopPropagation()}>
+        <div className="w-full aspect-[4/3] flex items-center justify-center bg-background rounded-small border border-border">
+          <DriveIcon tipus="CARPETA" size={32} />
+        </div>
+        {renderRenameInput(node.id, true)}
+      </div>
+    );
     if (renameId === node.id) return <div key={node.id} className="p-8" onClick={(e) => e.stopPropagation()}>{renderRenameInput(node.id, true)}</div>;
+    const selectionMode = selectedIds.size > 0;
     if (view === "paperera") return (
       <div key={node.id} className="relative" onClick={(e) => e.stopPropagation()}>
         <DriveCard node={node} selected={selectedNode?.id === node.id} isSelected={selectedIds.has(node.id)}
-          onClick={() => setSelectedNode(node)} onContextMenu={(e) => handleContextMenu(e, node)}
-          onSelect={(id) => handleNodeSelect(id)} />
+          onClick={() => { setSelectedNode(node); cursorIdRef.current = node.id; anchorIdRef.current = node.id; }}
+          onContextMenu={(e) => handleContextMenu(e, node)}
+          onSelect={(id) => handleNodeSelect(id)} onRangeSelect={handleRangeSelect}
+          onLongPress={(p) => handleLongPress(node, p)} selectionMode={selectionMode} />
         {selectedIds.size === 0 && (
           <button onClick={() => restoreFromTrash(node)}
             className="absolute bottom-8 right-8 p-4 bg-background border border-border rounded-small text-text-tertiary hover:text-brand transition-colors" title="Restaurar">
@@ -974,18 +1414,31 @@ export default function ArxiusPage() {
         <DriveCard node={node} selected={selectedNode?.id === node.id} isSelected={selectedIds.has(node.id)}
           onClick={() => handleNodeClick(node)} onDoubleClick={() => handleNodeDoubleClick(node)}
           onContextMenu={(e) => handleContextMenu(e, node)} onSelect={(id) => handleNodeSelect(id)}
-          onDropInto={canUpload ? handleDropInto : undefined} onRenameRequest={view === "recent" ? undefined : (id, nom) => { setRenameId(id); setRenameName(nom); }} />
+          onRangeSelect={handleRangeSelect} onLongPress={(p) => handleLongPress(node, p)} selectionMode={selectionMode}
+          locationLabel={locationLabelOf(node)} onLocationClick={view === "recent" ? () => showInFolder(node) : undefined}
+          onDropInto={canUpload ? handleDropInto : undefined}
+          onRenameRequest={view === "recent" || isReadOnly(node) ? undefined : (id, nom) => { setRenameId(id); setRenameName(nom); }} />
       </div>
     );
   }
 
   function renderNodeList(node: DriveNode) {
+    if (node.id === NEW_FOLDER_ID && renameId === NEW_FOLDER_ID) return (
+      <div key={node.id} className="flex items-center gap-12 px-12 py-4 rounded-small border border-brand/40 bg-surface mb-2" onClick={(e) => e.stopPropagation()}>
+        <span className="w-[16px] shrink-0" aria-hidden />
+        <DriveIcon tipus="CARPETA" size={16} />
+        <div className="flex-1 min-w-0">{renderRenameInput(node.id, true)}</div>
+      </div>
+    );
     if (renameId === node.id) return <div key={node.id} onClick={(e) => e.stopPropagation()}>{renderRenameInput(node.id, false)}</div>;
+    const selectionMode = selectedIds.size > 0;
     if (view === "paperera") return (
       <div key={node.id} className="relative flex items-center" onClick={(e) => e.stopPropagation()}>
         <DriveListItem node={node} selected={selectedNode?.id === node.id} isSelected={selectedIds.has(node.id)}
-          onClick={() => setSelectedNode(node)} onContextMenu={(e) => handleContextMenu(e, node)}
-          onSelect={(id) => handleNodeSelect(id)} />
+          onClick={() => { setSelectedNode(node); cursorIdRef.current = node.id; anchorIdRef.current = node.id; }}
+          onContextMenu={(e) => handleContextMenu(e, node)}
+          onSelect={(id) => handleNodeSelect(id)} onRangeSelect={handleRangeSelect}
+          onLongPress={(p) => handleLongPress(node, p)} selectionMode={selectionMode} />
         {selectedIds.size === 0 && (
           <button onClick={() => restoreFromTrash(node)}
             className="ml-8 shrink-0 p-4 bg-background border border-border rounded-small text-text-tertiary hover:text-brand transition-colors" title="Restaurar">
@@ -999,7 +1452,10 @@ export default function ArxiusPage() {
         <DriveListItem node={node} selected={selectedNode?.id === node.id} isSelected={selectedIds.has(node.id)}
           onClick={() => handleNodeClick(node)} onDoubleClick={() => handleNodeDoubleClick(node)}
           onContextMenu={(e) => handleContextMenu(e, node)} onSelect={(id) => handleNodeSelect(id)}
-          onDropInto={canUpload ? handleDropInto : undefined} onRenameRequest={view === "recent" ? undefined : (id, nom) => { setRenameId(id); setRenameName(nom); }} />
+          onRangeSelect={handleRangeSelect} onLongPress={(p) => handleLongPress(node, p)} selectionMode={selectionMode}
+          locationLabel={locationLabelOf(node)} onLocationClick={view === "recent" ? () => showInFolder(node) : undefined}
+          onDropInto={canUpload ? handleDropInto : undefined}
+          onRenameRequest={view === "recent" || isReadOnly(node) ? undefined : (id, nom) => { setRenameId(id); setRenameName(nom); }} />
       </div>
     );
   }
@@ -1026,7 +1482,7 @@ export default function ArxiusPage() {
       </div>
     );
     const { icon: Icon, title, subtitle } = EMPTY_STATE[view];
-    const showUploadAction = canUpload && activeFilter === "all";
+    const showUploadAction = canCreateHere && activeFilter === "all";
     return (
       <div className="flex flex-col items-center justify-center h-full gap-12 py-32">
         <div className="w-56 h-56 rounded-full bg-surface border border-border flex items-center justify-center">
@@ -1047,6 +1503,49 @@ export default function ArxiusPage() {
   }
 
   const showKeyboardHint = selectedNode && view !== "paperera" && view !== "recent";
+  const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
+  const selectedNodesList = nodes.filter((n) => selectedIds.has(n.id));
+  const allSelectedStarred = selectedNodesList.length > 0 && selectedNodesList.every((n) => n.estelat);
+  const allSelectedReadOnly = selectedNodesList.length > 0 && selectedNodesList.every(isReadOnly);
+
+  const gridCls = "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-12";
+  const listHeader = view !== "paperera" ? <DriveListHeader sortBy={sortBy} sortDir={sortDir} onSortChange={handleSortChange} /> : null;
+
+  /** Graella o llista d'un conjunt de nodes (data-drive-grid permet llegir les columnes reals) */
+  function renderNodes(list: DriveNode[], withHeader = true) {
+    return viewMode === "grid" ? (
+      <div data-drive-grid className={gridCls}>{list.map(renderNodeGrid)}</div>
+    ) : (
+      <div>{withHeader && listHeader}{list.map(renderNodeList)}</div>
+    );
+  }
+
+  function renderRecent() {
+    // El node temporal de carpeta nova mai apareix a Recent (no s'hi poden crear carpetes)
+    return (
+      <div className="flex flex-col gap-16">
+        {viewMode === "list" && listHeader}
+        {recentGroups.map((g) => (
+          <section key={g.label} aria-label={g.label}>
+            <h3 className="flex items-center gap-6 text-section-label uppercase text-text-tertiary mb-8">
+              {g.label}
+              <span className="text-[10px] font-normal normal-case tracking-normal text-text-tertiary/70">{g.nodes.length}</span>
+            </h3>
+            {renderNodes(g.nodes, false)}
+          </section>
+        ))}
+        {recentHasMore && !searchQuery && (
+          <div className="flex justify-center py-8">
+            <button type="button" disabled={recentLoadingMore}
+              onClick={(e) => { e.stopPropagation(); loadMoreRecent(); }}
+              className="text-[12px] px-14 py-8 rounded-small border border-border bg-surface text-text-secondary hover:text-text-primary hover:border-text-tertiary transition-colors disabled:opacity-60 disabled:cursor-wait">
+              {recentLoadingMore ? "Carregant..." : "Carregar més"}
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   // ─── Render ───────────────────────────────────────────────────────────────
   return (
@@ -1056,6 +1555,8 @@ export default function ArxiusPage() {
       <input ref={folderInputRef} type="file" multiple
         // @ts-expect-error webkitdirectory non-standard
         webkitdirectory="" className="hidden" onChange={handleFileInputChange} />
+      {/* Mòbil: fer una foto amb la càmera i pujar-la */}
+      <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFileInputChange} />
 
       {/* Mobile sidebar overlay */}
       {sidebarOpen && <div className="fixed inset-0 z-[35] bg-black/40 lg:hidden" onClick={() => setSidebarOpen(false)} />}
@@ -1068,11 +1569,13 @@ export default function ArxiusPage() {
         <DriveToolbar
           breadcrumb={breadcrumb} onNavigate={navigateTo}
           viewMode={viewMode} onViewModeChange={handleViewModeChange}
-          rootLabel={view === "comú" ? "Espai Comú" : view === "estelat" ? "Destacats" : view === "recent" ? "Recent" : view === "paperera" ? "Paperera" : "Els meus arxius"}
-          onUpload={() => fileInputRef.current?.click()}
-          onNewFolder={createFolder}
+          rootLabel={view === "comú" ? "Espai Comú" : view === "estelat" ? "Destacats" : view === "recent" ? "Recent" : view === "compartits" ? "Compartit amb mi" : view === "paperera" ? "Paperera" : "Els meus arxius"}
+          onUpload={() => { if (canCreateHere) fileInputRef.current?.click(); }}
+          onNewFolder={startNewFolder}
           onSearch={setSearchQuery} searchQuery={searchQuery}
-          canUpload={canUpload}
+          searchInputRef={searchInputRef}
+          canUpload={canUpload || view === "compartits"}
+          createDisabledReason={createDisabledReason}
           onMenuToggle={() => setSidebarOpen((v) => !v)}
           activeFilter={activeFilter} onFilterChange={setActiveFilter}
           sortBy={sortBy} sortDir={sortDir}
@@ -1114,7 +1617,7 @@ export default function ArxiusPage() {
           )}
 
           {loading ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-12">
+            <div className={gridCls}>
               {Array.from({ length: 8 }).map((_, i) => (
                 <div key={i} className="aspect-[4/3] bg-surface border border-border rounded-card animate-pulse" />
               ))}
@@ -1122,38 +1625,31 @@ export default function ArxiusPage() {
           ) : view === "comú" && !currentFolderId && !searchQuery ? (
             <EspaiComuHome
               nodes={filteredNodes}
-              onUpload={() => fileInputRef.current?.click()}
-              onNewFolder={createFolder}
+              onUpload={() => { if (canCreateHere) fileInputRef.current?.click(); else if (createDisabledReason) toastInfo(createDisabledReason); }}
+              onNewFolder={startNewFolder}
               onOpenNode={handleNodeDoubleClick}
-              renderGrid={() =>
-                viewMode === "grid" ? (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-12">
-                    {filteredNodes.map(renderNodeGrid)}
-                  </div>
-                ) : (
-                  <div>{filteredNodes.map(renderNodeList)}</div>
-                )
-              }
+              renderGrid={() => renderNodes(listNodes)}
             />
-          ) : filteredNodes.length === 0 ? (
+          ) : listNodes.length === 0 ? (
             renderEmptyState()
-          ) : viewMode === "grid" ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-12">
-              {filteredNodes.map(renderNodeGrid)}
-            </div>
+          ) : view === "recent" ? (
+            renderRecent()
           ) : (
-            <div>{filteredNodes.map(renderNodeList)}</div>
+            renderNodes(listNodes)
           )}
         </div>
 
         {/* Keyboard hint bar */}
         {showKeyboardHint && selectedIds.size === 0 && (
-          <div className="px-16 py-6 border-t border-border bg-surface/50 flex items-center gap-12 text-[10px] text-text-tertiary">
+          <div className="hidden lg:flex px-16 py-6 border-t border-border bg-surface/50 items-center gap-12 text-[10px] text-text-tertiary">
             <span><kbd className="px-4 py-1 bg-background border border-border rounded text-[10px]">F2</kbd> Reanomenar</span>
             <span><kbd className="px-4 py-1 bg-background border border-border rounded text-[10px]">Del</kbd> Eliminar</span>
             <span><kbd className="px-4 py-1 bg-background border border-border rounded text-[10px]">Enter</kbd> Obrir</span>
             <span><kbd className="px-4 py-1 bg-background border border-border rounded text-[10px]">Esc</kbd> Deseleccionar</span>
             <span className="ml-auto"><kbd className="px-4 py-1 bg-background border border-border rounded text-[10px]">Ctrl+clic</kbd> Selecció múltiple</span>
+            <button type="button" onClick={() => setShortcutsOpen(true)} className="hover:text-text-secondary transition-colors">
+              <kbd className="px-4 py-1 bg-background border border-border rounded text-[10px]">?</kbd> Totes les dreceres
+            </button>
           </div>
         )}
       </div>
@@ -1164,8 +1660,14 @@ export default function ArxiusPage() {
           <span className="text-[13px] text-gray-400">{selectedIds.size} seleccionat{selectedIds.size !== 1 ? "s" : ""}</span>
           <div className="w-px h-16 bg-white/20" />
           {canUpload && <button onClick={() => setMoveNodeIds(Array.from(selectedIds))} className="flex items-center gap-6 text-[13px] hover:text-blue-300 px-8 py-4 rounded-lg hover:bg-white/10 transition-colors"><FolderInput size={14} /> Moure</button>}
+          {canStar && (
+            <button onClick={starSelected} className="flex items-center gap-6 text-[13px] hover:text-yellow-300 px-8 py-4 rounded-lg hover:bg-white/10 transition-colors">
+              <Star size={14} className={allSelectedStarred ? "fill-yellow-400 text-yellow-400" : ""} />
+              <span className="hidden sm:inline">{allSelectedStarred ? "Treure estrella" : "Destacar"}</span>
+            </button>
+          )}
           <button onClick={downloadSelectedAsZip} className="flex items-center gap-6 text-[13px] hover:text-green-300 px-8 py-4 rounded-lg hover:bg-white/10 transition-colors"><Download size={14} /> ZIP</button>
-          {view !== "recent" && <button onClick={deleteSelected} className="flex items-center gap-6 text-[13px] hover:text-red-300 px-8 py-4 rounded-lg hover:bg-white/10 transition-colors"><Trash2 size={14} /> Eliminar</button>}
+          {view !== "recent" && !allSelectedReadOnly && <button onClick={deleteSelected} className="flex items-center gap-6 text-[13px] hover:text-red-300 px-8 py-4 rounded-lg hover:bg-white/10 transition-colors"><Trash2 size={14} /> Eliminar</button>}
           <button onClick={() => setSelectedIds(new Set())} aria-label="Desseleccionar" className="p-4 hover:bg-white/10 rounded-lg ml-4 transition-colors"><X size={14} /></button>
         </div>
       )}
@@ -1209,7 +1711,7 @@ export default function ArxiusPage() {
                         style={{ width: `${f.progress}%` }} />
                     </div>
                   )}
-                  {(f.status === "error" || f.status === "cancelled") && f.error && <p className="text-[10px] text-red-500 truncate" title={f.error}>{f.error}</p>}
+                  {(f.status === "error" || f.status === "cancelled") && f.error && <p className="text-[10px] leading-snug text-red-500 line-clamp-2 break-words" title={f.error}>{f.error}</p>}
                 </div>
                 {(f.status === "uploading" || f.status === "pending") && (
                   <button onClick={() => uploadQueueRef.current?.cancel(f.id)} aria-label={`Cancel·lar ${f.name}`}
@@ -1247,7 +1749,7 @@ export default function ArxiusPage() {
         <DriveViewer node={viewerNode} onClose={() => { setViewerNode(null); }}
           sidebarWidth={panelNode ? 300 : 0}
           onSaved={() => { fetchNodes(); toastSuccess("Desat correctament"); }}
-          allNodes={nodes.filter((n) => n.tipus !== "CARPETA").map((n) => ({ id: n.id, nom: n.nom, mimetype: n.mimetype }))}
+          allNodes={viewerNodes}
           mobileInfoNode={panelNode ?? undefined}
         />
       )}
@@ -1266,7 +1768,7 @@ export default function ArxiusPage() {
             onClick={(e) => e.stopPropagation()}
             onContextMenu={(e) => e.stopPropagation()}
           >
-            {canUpload && (
+            {canCreateHere && (
               <button
                 onClick={() => { fileInputRef.current?.click(); setBackgroundMenu(null); }}
                 className="w-full flex items-center gap-8 px-12 py-8 text-[12px] text-text-secondary hover:text-text-primary hover:bg-background transition-colors"
@@ -1275,7 +1777,7 @@ export default function ArxiusPage() {
                 Pujar fitxers
               </button>
             )}
-            {canUpload && (
+            {canCreateHere && (
               <button
                 onClick={() => { folderInputRef.current?.click(); setBackgroundMenu(null); }}
                 className="w-full flex items-center gap-8 px-12 py-8 text-[12px] text-text-secondary hover:text-text-primary hover:bg-background transition-colors"
@@ -1284,9 +1786,9 @@ export default function ArxiusPage() {
                 Pujar carpeta
               </button>
             )}
-            {canUpload && (
+            {canCreateHere && (
               <button
-                onClick={() => { setBackgroundMenu(null); createFolder(); }}
+                onClick={() => { setBackgroundMenu(null); startNewFolder(); }}
                 className="w-full flex items-center gap-8 px-12 py-8 text-[12px] text-text-secondary hover:text-text-primary hover:bg-background transition-colors"
               >
                 <Plus size={13} />
@@ -1325,30 +1827,43 @@ export default function ArxiusPage() {
           }} />
       )}
 
-      {/* Mobile FAB */}
-      {canUpload && (
-        <button onClick={() => fileInputRef.current?.click()}
-          className="lg:hidden fixed bottom-80 right-16 z-50 w-56 h-56 rounded-full bg-brand text-white shadow-xl flex items-center justify-center active:scale-95 transition-transform" title="Pujar fitxer">
-          <Plus size={24} />
-        </button>
+      {/* Mobile FAB (speed-dial) */}
+      {canCreateHere && selectedIds.size === 0 && (
+        <DriveFabMenu
+          onUploadFiles={() => fileInputRef.current?.click()}
+          onUploadFolder={() => folderInputRef.current?.click()}
+          onCamera={() => cameraInputRef.current?.click()}
+          onNewFolder={startNewFolder}
+        />
       )}
 
       {/* Context menu */}
-      {contextMenu && (
-        <DriveContextMenu node={contextMenu.node} x={contextMenu.x} y={contextMenu.y}
-          onClose={closeContextMenu}
-          onRestore={view === "paperera" ? () => restoreFromTrash(contextMenu.node) : undefined}
-          onInfo={contextMenu.node.tipus === "FITXER" ? () => setPanelNode(contextMenu.node) : undefined}
-          onRename={() => startRename(contextMenu.node)}
-          onDelete={() => deleteNode(contextMenu.node)}
-          onToggleStar={() => toggleStar(contextMenu.node)}
-          onShare={() => setShareNode(contextMenu.node)}
-          onReprocessIA={contextMenu.node.tipus === "FITXER" ? () => reprocessIA(contextMenu.node) : undefined}
-          onMove={canUpload || view === "estelat" ? () => setMoveNodeIds([contextMenu.node.id]) : undefined}
-          onColorChange={contextMenu.node.tipus === "CARPETA" ? handleColorChange : undefined}
-          onDuplicate={contextMenu.node.tipus === "FITXER" ? () => handleDuplicate(contextMenu.node) : undefined}
-        />
-      )}
+      {contextMenu && (() => {
+        const node = contextMenu.node;
+        const ro = isReadOnly(node);
+        const inShared = view === "compartits";
+        return (
+          <DriveContextMenu node={node} x={contextMenu.x} y={contextMenu.y}
+            variant={contextMenu.variant}
+            onClose={closeContextMenu}
+            onSelect={contextMenu.variant === "sheet" ? () => handleNodeSelect(node.id) : undefined}
+            onRestore={view === "paperera" ? () => restoreFromTrash(node) : undefined}
+            onInfo={node.tipus === "FITXER" ? () => setPanelNode(node) : undefined}
+            onShowInFolder={view === "recent" ? () => showInFolder(node) : undefined}
+            onRename={ro ? undefined : () => startRename(node)}
+            onDelete={ro ? undefined : () => deleteNode(node)}
+            // A "Compartit amb mi" l'estrella i la compartició són del propietari
+            onToggleStar={inShared ? undefined : () => toggleStar(node)}
+            onShare={inShared ? undefined : () => setShareNode(node)}
+            onReprocessIA={node.tipus === "FITXER" && !ro ? () => reprocessIA(node) : undefined}
+            onMove={!ro && (canUpload || view === "estelat" || inShared) ? () => setMoveNodeIds([node.id]) : undefined}
+            onColorChange={node.tipus === "CARPETA" && !ro ? handleColorChange : undefined}
+            onDuplicate={node.tipus === "FITXER" && !ro ? () => handleDuplicate(node) : undefined}
+          />
+        );
+      })()}
+
+      {shortcutsOpen && <DriveShortcutsHelp onClose={closeShortcuts} />}
     </div>
   );
 }

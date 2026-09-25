@@ -1,10 +1,10 @@
 "use client";
 
-import { Home, Star, Clock, Globe, Trash2, X, BarChart3, ChevronRight, Settings } from "lucide-react";
+import { Home, Star, Clock, Globe, Trash2, X, BarChart3, ChevronRight, Settings, Users, Link2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { DriveQuotaBar } from "./DriveQuotaBar";
 
-type SidebarView = "privat" | "estelat" | "recent" | "comú" | "paperera";
+export type SidebarView = "privat" | "estelat" | "recent" | "compartits" | "comú" | "paperera";
 
 interface DriveSidebarProps {
   activeView: SidebarView;
@@ -20,6 +20,7 @@ const PRIMARY_ITEMS: { id: SidebarView; label: string; icon: React.ElementType }
 ];
 
 const SECONDARY_ITEMS: { id: SidebarView; label: string; icon: React.ElementType }[] = [
+  { id: "compartits", label: "Compartit amb mi", icon: Users },
   { id: "comú",     label: "Espai Comú",       icon: Globe  },
   { id: "paperera", label: "Paperera",          icon: Trash2 },
 ];
@@ -132,6 +133,13 @@ export function DriveSidebar({ activeView, onViewChange, mobileOpen = false, onM
 
         {/* Bottom tools */}
         <div className="!mt-12 border-t border-border pt-8 space-y-[2px]">
+          <button
+            onClick={() => router.push("/arxius/enllacos")}
+            className="w-full flex items-center gap-8 px-10 py-[9px] rounded-small text-[12px] text-text-tertiary hover:text-text-secondary hover:bg-background transition-colors"
+          >
+            <Link2 size={14} />
+            Enllaços compartits
+          </button>
           <button
             onClick={() => router.push("/arxius/estadistiques")}
             className="w-full flex items-center gap-8 px-10 py-[9px] rounded-small text-[12px] text-text-tertiary hover:text-text-secondary hover:bg-background transition-colors"

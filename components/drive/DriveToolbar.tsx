@@ -27,6 +27,10 @@ interface DriveToolbarProps {
   onExportCsv?: () => void;
   /** Etiqueta de l'arrel de la ruta (depèn de la vista) */
   rootLabel?: string;
+  /** Referència al camp de cerca (drecera "/") */
+  searchInputRef?: React.Ref<HTMLInputElement>;
+  /** Si es passa, "Pujar" i "Nova carpeta" es mostren desactivats amb aquest motiu */
+  createDisabledReason?: string;
 }
 
 const FILTER_OPTIONS = [
@@ -69,7 +73,10 @@ export function DriveToolbar({
   onSearchScopeChange,
   onExportCsv,
   rootLabel,
+  searchInputRef,
+  createDisabledReason,
 }: DriveToolbarProps) {
+  const createDisabled = !!createDisabledReason;
   const [showFilters, setShowFilters] = useState(false);
 
   const hasActiveFilter = activeFilter !== "all" || sortBy !== "name" || sortDir !== "asc";
@@ -94,10 +101,17 @@ export function DriveToolbar({
         <div className="flex-1 flex items-center gap-8 px-10 py-6 bg-background border border-border rounded-small">
           <Search size={14} className="text-text-tertiary shrink-0" />
           <input
+            ref={searchInputRef}
             type="text"
             value={searchQuery}
             onChange={(e) => onSearch(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Escape" && searchQuery) { e.stopPropagation(); onSearch(""); } }}
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return;
+              e.stopPropagation();
+              // Primer Esc esborra la cerca; el segon treu el focus (per tornar a les dreceres)
+              if (searchQuery) onSearch("");
+              else e.currentTarget.blur();
+            }}
             placeholder="Cerca arxius..."
             aria-label="Cerca arxius"
             className="flex-1 bg-transparent text-[13px] outline-none placeholder:text-text-tertiary min-w-0"
@@ -168,15 +182,21 @@ export function DriveToolbar({
         {canUpload && (
           <>
             <button
+              type="button"
               onClick={onNewFolder}
-              className="hidden sm:flex items-center gap-6 text-[12px] px-10 py-6 rounded-small border border-border text-text-secondary hover:text-text-primary hover:border-text-tertiary transition-colors shrink-0"
+              disabled={createDisabled}
+              title={createDisabledReason ?? "Nova carpeta (N)"}
+              className="hidden sm:flex items-center gap-6 text-[12px] px-10 py-6 rounded-small border border-border text-text-secondary hover:text-text-primary hover:border-text-tertiary transition-colors shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-text-secondary disabled:hover:border-border"
             >
               <FolderPlus size={13} />
               <span className="hidden md:inline">Nova carpeta</span>
             </button>
             <button
+              type="button"
               onClick={onUpload}
-              className="flex items-center gap-6 text-[12px] px-10 py-6 rounded-small bg-brand text-white hover:bg-brand-hover transition-colors shrink-0"
+              disabled={createDisabled}
+              title={createDisabledReason ?? "Pujar fitxers (U)"}
+              className="flex items-center gap-6 text-[12px] px-10 py-6 rounded-small bg-brand text-white hover:bg-brand-hover transition-colors shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-brand"
             >
               <Upload size={13} />
               <span className="hidden sm:inline">Pujar</span>
@@ -262,8 +282,9 @@ export function DriveToolbar({
       {/* Row 2: Breadcrumb + mobile folder actions */}
       <div className="flex items-center justify-between gap-8 px-12 md:px-16 py-6 md:py-8">
         <DriveBreadcrumb items={breadcrumb} onNavigate={onNavigate} rootLabel={rootLabel} />
-        {canUpload && (
+        {canUpload && !createDisabled && (
           <button
+            type="button"
             onClick={onNewFolder}
             className="sm:hidden flex items-center gap-4 text-[11px] text-text-tertiary hover:text-text-secondary transition-colors shrink-0"
           >

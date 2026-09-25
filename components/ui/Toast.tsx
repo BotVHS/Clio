@@ -5,16 +5,29 @@ import { Check, X, AlertCircle, Info } from "lucide-react";
 
 type ToastType = "success" | "error" | "info";
 
+/** Acció opcional d'un toast (p.ex. "Desfer") */
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
+export interface ToastOptions {
+  action?: ToastAction;
+  /** Durada en ms (per defecte 4 s, o 6 s si hi ha acció) */
+  duration?: number;
+}
+
 interface Toast {
   id: string;
   message: string;
   type: ToastType;
+  action?: ToastAction;
 }
 
 interface ToastContextValue {
-  toast: (message: string, type?: ToastType) => void;
-  success: (message: string) => void;
-  error: (message: string) => void;
+  toast: (message: string, type?: ToastType, options?: ToastOptions) => void;
+  success: (message: string, options?: ToastOptions) => void;
+  error: (message: string, options?: ToastOptions) => void;
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null);
@@ -26,16 +39,17 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const toast = useCallback((message: string, type: ToastType = "info") => {
+  const toast = useCallback((message: string, type: ToastType = "info", options?: ToastOptions) => {
     const id = Math.random().toString(36).slice(2);
-    setToasts((prev) => [...prev, { id, message, type }]);
+    setToasts((prev) => [...prev, { id, message, type, action: options?.action }]);
     // SEC-011: Properly cleanup setTimeout to prevent memory leaks
-    const timeoutId = setTimeout(() => dismiss(id), 4000);
+    const duration = options?.duration ?? (options?.action ? 6000 : 4000);
+    const timeoutId = setTimeout(() => dismiss(id), duration);
     return () => clearTimeout(timeoutId);
   }, [dismiss]);
 
-  const success = useCallback((msg: string) => toast(msg, "success"), [toast]);
-  const error = useCallback((msg: string) => toast(msg, "error"), [toast]);
+  const success = useCallback((msg: string, options?: ToastOptions) => toast(msg, "success", options), [toast]);
+  const error = useCallback((msg: string, options?: ToastOptions) => toast(msg, "error", options), [toast]);
 
   return (
     <ToastContext.Provider value={{ toast, success, error }}>
@@ -72,11 +86,21 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
 
   return (
     <div
+      role={toast.type === "error" ? "alert" : "status"}
       className={`pointer-events-auto flex items-center gap-8 px-14 py-10 rounded-card border shadow-sm text-[13px] font-medium transition-all duration-200 ${bg[toast.type]} ${visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}
     >
       {icons[toast.type]}
       <span className="text-text-primary">{toast.message}</span>
-      <button type="button" onClick={() => onDismiss(toast.id)} className="ml-4 text-text-tertiary hover:text-text-primary">
+      {toast.action && (
+        <button
+          type="button"
+          onClick={() => { toast.action?.onClick(); onDismiss(toast.id); }}
+          className="ml-4 px-8 py-2 rounded-small text-[12px] font-semibold text-brand hover:bg-brand-light transition-colors"
+        >
+          {toast.action.label}
+        </button>
+      )}
+      <button type="button" onClick={() => onDismiss(toast.id)} aria-label="Tancar" className="ml-4 text-text-tertiary hover:text-text-primary">
         <X size={12} />
       </button>
     </div>

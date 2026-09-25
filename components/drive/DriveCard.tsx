@@ -2,8 +2,9 @@
 
 import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { Star, BrainCircuit, Check } from "lucide-react";
+import { Star, BrainCircuit, Check, Folder, User } from "lucide-react";
 import { DriveIcon } from "./DriveIcon";
+import { useLongPress, type LongPressPoint } from "./useLongPress";
 
 export interface DriveNode {
   id: string;
@@ -22,6 +23,12 @@ export interface DriveNode {
   color?: string | null;
   tags?: string[];
   paraulesClauIA?: string[];
+  /** Carpeta pare (vista Recent) */
+  parent?: { id: string; nom: string } | null;
+  /** Propietari (vista "Compartit amb mi") */
+  owner?: { id: string; nom: string } | null;
+  /** Permís rebut (vista "Compartit amb mi") */
+  permis?: "LECTURA" | "ESCRIPTURA";
 }
 
 interface DriveCardProps {
@@ -34,6 +41,15 @@ interface DriveCardProps {
   onSelect?: (id: string, addToSelection: boolean) => void;
   onDropInto?: (draggedNodeId: string, targetFolderId: string) => void;
   onRenameRequest?: (id: string, currentName: string) => void;
+  /** Maj+clic: selecciona el rang des de l'àncora fins a aquest element */
+  onRangeSelect?: (id: string) => void;
+  /** Pulsació llarga (mòbil) */
+  onLongPress?: (point: LongPressPoint) => void;
+  /** Mode selecció (mòbil): un toc afegeix/treu l'element de la selecció */
+  selectionMode?: boolean;
+  /** Ubicació (carpeta pare) clicable, p.ex. a la vista Recent */
+  locationLabel?: string;
+  onLocationClick?: () => void;
 }
 
 function formatSize(bytes: string | null | undefined): string {
@@ -63,7 +79,10 @@ function formatRelativeDate(dateStr?: string): string {
   return new Date(dateStr).toLocaleDateString("ca-ES", { day: "numeric", month: "short" });
 }
 
-export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, onContextMenu, onSelect, onDropInto, onRenameRequest }: DriveCardProps) {
+export function DriveCard({
+  node, selected, isSelected, onClick, onDoubleClick, onContextMenu, onSelect, onDropInto, onRenameRequest,
+  onRangeSelect, onLongPress, selectionMode, locationLabel, onLocationClick,
+}: DriveCardProps) {
   const isProcessing = node.processatIA === "PROCESSANT";
   const isProcessed = node.processatIA === "PROCESSAT";
   const multiSelected = isSelected ?? false;
@@ -76,12 +95,13 @@ export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, 
   const cardRef = useRef<HTMLButtonElement>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [hoverPos, setHoverPos] = useState<{ top: number; left: number; maxHeight: number } | null>(null);
+  const longPress = useLongPress(onLongPress);
 
   // Neteja el temporitzador de previsualització en desmuntar (evita setState en component desmuntat)
   useEffect(() => () => { if (hoverTimer.current) clearTimeout(hoverTimer.current); }, []);
 
   function handleMouseEnter() {
-    if (node.tipus !== "FITXER") return;
+    if (node.tipus !== "FITXER" || longPress.isRecentTouch()) return;
     if (hoverTimer.current) clearTimeout(hoverTimer.current);
     hoverTimer.current = setTimeout(() => {
       if (!cardRef.current) return;
@@ -101,16 +121,32 @@ export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, 
   }
 
   function handleClick(e: React.MouseEvent) {
-    if ((e.ctrlKey || e.metaKey) && onSelect) {
+    // El clic sintètic posterior a una pulsació llarga s'ignora
+    if (longPress.consumeFired()) { e.preventDefault(); return; }
+    if (e.shiftKey && onRangeSelect) {
       e.preventDefault();
+      onRangeSelect(node.id);
+    } else if ((e.ctrlKey || e.metaKey) && onSelect) {
+      e.preventDefault();
+      onSelect(node.id, true);
+    } else if (selectionMode && onSelect && longPress.isRecentTouch()) {
+      // Mòbil en mode selecció: un toc commuta la selecció
       onSelect(node.id, true);
     } else {
       onClick();
     }
   }
 
+  function handleContextMenu(e: React.MouseEvent) {
+    // A Android el menú natiu arriba durant la pulsació llarga: ja el gestiona onLongPress
+    if (onLongPress && longPress.isRecentTouch()) { e.preventDefault(); e.stopPropagation(); return; }
+    onContextMenu?.(e);
+  }
+
   // Mòbil: doble-tap obre/navega (ja que onDoubleClick no funciona en touch)
   function handleTouchEnd(e: React.TouchEvent) {
+    if (longPress.onTouchEnd(e)) { lastTapRef.current = 0; return; }
+    if (selectionMode) return;
     const now = Date.now();
     const delta = now - lastTapRef.current;
     if (delta < 350 && delta > 0) {
@@ -195,12 +231,15 @@ export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, 
       aria-pressed={selected || multiSelected}
       onClick={handleClick}
       onDoubleClick={onDoubleClick}
+      onTouchStart={longPress.onTouchStart}
+      onTouchMove={longPress.onTouchMove}
       onTouchEnd={handleTouchEnd}
-      onContextMenu={onContextMenu}
+      onTouchCancel={longPress.onTouchCancel}
+      onContextMenu={handleContextMenu}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
       style={multiSelected && colorBorder ? { borderColor: colorBorder, outlineColor: colorBorder } : colorBorder ? { borderColor: colorBorder + "66" } : undefined}
-      className={`group relative w-full text-left flex flex-col gap-8 p-12 rounded-card border transition-all duration-100 ${
+      className={`group relative w-full text-left flex flex-col gap-8 p-12 rounded-card border transition-all duration-100 select-none [-webkit-touch-callout:none] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${
         isDragging
           ? "opacity-50"
           : ""
@@ -224,6 +263,8 @@ export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, 
         className={`absolute top-8 left-8 z-10 flex items-center justify-center w-[18px] h-[18px] rounded-[4px] border transition-all duration-100 cursor-pointer ${
           multiSelected
             ? "bg-blue-500 border-blue-500 opacity-100"
+            : selectionMode
+            ? "bg-white/90 border-gray-300 opacity-100"
             : "bg-white/90 border-gray-300 opacity-0 group-hover:opacity-100"
         }`}
       >
@@ -284,7 +325,29 @@ export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, 
           {node.esCompartit && (
             <span className="text-[10px] text-blue-500/80 bg-blue-50 border border-blue-100 px-4 py-[1px] rounded-pill">Comú</span>
           )}
+          {node.permis === "LECTURA" && (
+            <span className="text-[10px] text-text-tertiary bg-background border border-border px-4 py-[1px] rounded-pill">Només lectura</span>
+          )}
         </div>
+        {node.owner && (
+          <p className="flex items-center gap-4 mt-2 text-[10px] text-text-tertiary truncate" title={`Propietari: ${node.owner.nom}`}>
+            <User size={10} className="shrink-0" />
+            <span className="truncate">{node.owner.nom}</span>
+          </p>
+        )}
+        {locationLabel && (
+          <span
+            role={onLocationClick ? "link" : undefined}
+            tabIndex={onLocationClick ? -1 : undefined}
+            onClick={onLocationClick ? (e) => { e.stopPropagation(); onLocationClick(); } : undefined}
+            onDoubleClick={(e) => e.stopPropagation()}
+            title={onLocationClick ? `Mostrar a la carpeta ${locationLabel}` : locationLabel}
+            className={`flex items-center gap-4 mt-2 text-[10px] text-text-tertiary truncate max-w-full ${onLocationClick ? "hover:text-brand hover:underline cursor-pointer" : ""}`}
+          >
+            <Folder size={10} className="shrink-0" />
+            <span className="truncate">{locationLabel}</span>
+          </span>
+        )}
       </div>
 
       {/* Badges */}
