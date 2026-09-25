@@ -6,6 +6,7 @@ import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { checkPermission } from "@/lib/api-permissions";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { errorResponse } from "@/lib/api-utils";
+import { getStarredIds } from "@/lib/drive-stars";
 
 export async function GET(req: NextRequest) {
   const perm = await checkPermission("drive", "VIEW");
@@ -56,6 +57,16 @@ export async function GET(req: NextRequest) {
     const hits = ft.hits.filter((h) => allowed.has(h.id));
     result = { hits, total: Math.max(ft.total - (ft.hits.length - hits.length), hits.length) };
   }
+
+  // `estelat` per a l'usuari de la sessió (DriveStar), com a la resta de l'API
+  const starred = await getStarredIds(
+    session.user.id,
+    (result.hits as { id: string }[]).map((h) => h.id)
+  );
+  result = {
+    ...result,
+    hits: (result.hits as { id: string }[]).map((h) => ({ ...h, estelat: starred.has(h.id) })),
+  };
 
   await audit({
     userId: session.user.id,

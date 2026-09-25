@@ -3,24 +3,28 @@
 // Cos: { hash: string (sha256 hex), size: number }
 // Resposta: { duplicates: [{ id, nom }] } — només coincidències EXACTES de contingut.
 //
-// No hi ha columna de hash a la BD (sense canvis d'esquema), així que es
-// filtren candidats per mida i es calcula el SHA-256 dels fitxers al disc en
-// streaming. Abans es retornaven tots els fitxers de la mateixa mida com a
-// "duplicats", cosa que donava molts falsos positius.
+// Es compara amb la columna DriveNode.sha256 (calculada en pujar el fitxer).
+// Per als fitxers antics sense hash (sha256 = null) es manté el càlcul al vol:
+// candidats de la mateixa mida, SHA-256 del fitxer al disc en streaming (amb
+// els mateixos límits d'abans), i el resultat es desa (backfill oportunista)
+// perquè la propera comprovació ja no hagi de llegir el disc.
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { checkPermission } from "@/lib/api-permissions";
 import { hashFile } from "@/lib/drive-storage";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { storeNodeHash } from "@/lib/drive-hash";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** Mida màxima per a la qual es fa la comprovació (el client tampoc en calcula el hash per sobre). */
 const MAX_CHECK_SIZE = 50 * 1024 * 1024;
-/** Màxim de candidats a hashejar per petició (cost d'E/S acotat). */
+/** Màxim de candidats sense hash a hashejar al vol per petició (cost d'E/S acotat). */
 const MAX_CANDIDATES = 10;
+/** Màxim de duplicats (per hash guardat) a retornar. */
+const MAX_STORED_MATCHES = 20;
 
 export async function POST(req: NextRequest) {
   const perm = await checkPermission("drive", "VIEW");
@@ -47,26 +51,39 @@ export async function POST(req: NextRequest) {
   }
   if (size > MAX_CHECK_SIZE) return Response.json({ duplicates: [] });
 
-  // Pre-filtre per mida: fitxers de l'usuari o de l'Espai Comú
+  const wanted = hash.toLowerCase();
+  const accessWhere = {
+    tipus: "FITXER" as const,
+    eliminat: false,
+    mida: BigInt(size),
+    OR: [{ ownerId: session.user.id }, { esCompartit: true }],
+  };
+
+  // 1. Coincidències pel hash guardat (índex DriveNode_sha256_idx)
+  const stored = await prisma.driveNode.findMany({
+    where: { ...accessWhere, sha256: wanted },
+    select: { id: true, nom: true },
+    orderBy: { updatedAt: "desc" },
+    take: MAX_STORED_MATCHES,
+  });
+  const duplicates: { id: string; nom: string }[] = stored.map((n) => ({ id: n.id, nom: n.nom }));
+
+  // 2. Fitxers antics sense hash: pre-filtre per mida i càlcul al vol
   const candidates = await prisma.driveNode.findMany({
-    where: {
-      tipus: "FITXER",
-      eliminat: false,
-      mida: BigInt(size),
-      OR: [{ ownerId: session.user.id }, { esCompartit: true }],
-    },
+    where: { ...accessWhere, sha256: null },
     select: { id: true, nom: true, rutaFisica: true, encryptedFileKey: true },
     orderBy: { updatedAt: "desc" },
     take: MAX_CANDIDATES,
   });
 
-  const wanted = hash.toLowerCase();
-  const duplicates: { id: string; nom: string }[] = [];
   for (const c of candidates) {
     // Els fitxers xifrats al disc no es poden comparar pel hash del contingut en clar
     if (!c.rutaFisica || c.encryptedFileKey) continue;
     try {
-      if ((await hashFile(c.rutaFisica)) === wanted) duplicates.push({ id: c.id, nom: c.nom });
+      const actual = await hashFile(c.rutaFisica);
+      // Backfill: desar el hash (només si el fitxer no ha canviat mentrestant)
+      await storeNodeHash(c.id, c.rutaFisica, actual);
+      if (actual === wanted) duplicates.push({ id: c.id, nom: c.nom });
     } catch {
       // Fitxer inexistent al disc o il·legible: s'ignora
     }

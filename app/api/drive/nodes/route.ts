@@ -5,6 +5,7 @@ import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { syncFolderContents } from "@/lib/drive-sync";
 import { checkPermission } from "@/lib/api-permissions";
 import { errorResponse } from "@/lib/api-utils";
+import { withUserStars } from "@/lib/drive-stars";
 
 export async function GET(req: NextRequest) {
   const perm = await checkPermission("drive", "VIEW");
@@ -33,10 +34,13 @@ export async function GET(req: NextRequest) {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let where: any;
   if (estelatOnly) {
+    // Estrelles de l'usuari (DriveStar) sobre nodes als quals encara té accés
     where = {
       eliminat: false,
-      estelat: true,
-      OR: [{ ownerId: session.user.id }, { esCompartit: true }],
+      stars: { some: { userId: session.user.id } },
+      ...(session.user.role === "ADMIN"
+        ? {}
+        : { OR: [{ ownerId: session.user.id }, { esCompartit: true }] }),
     };
   } else if (shared) {
     where = { parentId, esCompartit: true, eliminat: false };
@@ -65,7 +69,6 @@ export async function GET(req: NextRequest) {
       tipus: true,
       mimetype: true,
       mida: true,
-      estelat: true,
       esCompartit: true,
       thumbPath: true,
       processatIA: true,
@@ -92,5 +95,10 @@ export async function GET(req: NextRequest) {
     userAgent: getUserAgent(req),
   });
 
-  return Response.json(nodes.map((n) => ({ ...n, mida: n.mida?.toString() ?? null })));
+  // `estelat` es calcula per a l'usuari de la sessió (vegeu lib/drive-stars)
+  const withStars = estelatOnly
+    ? nodes.map((n) => ({ ...n, estelat: true }))
+    : await withUserStars(session.user.id, nodes);
+
+  return Response.json(withStars.map((n) => ({ ...n, mida: n.mida?.toString() ?? null })));
 }

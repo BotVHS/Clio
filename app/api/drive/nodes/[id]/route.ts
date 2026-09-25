@@ -8,14 +8,18 @@ import { decrementUsed, incrementUsed } from "@/lib/drive-quota";
 import { checkPermission } from "@/lib/api-permissions";
 import { getSubtree, isDescendantOf, purgeNodes } from "@/lib/drive-tree";
 import { validateNodeName } from "@/lib/drive-upload";
+import { isStarred, setStar } from "@/lib/drive-stars";
 
-/** Camps interns que no s'han d'exposar al client. */
+/**
+ * Camps interns que no s'han d'exposar al client. `estelat` és l'estrella de
+ * l'usuari de la sessió (DriveStar), no la columna global deprecada.
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-function toPublicNode(node: any) {
+function toPublicNode(node: any, estelat: boolean) {
   if (!node) return node;
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { rutaFisica, embedding, encryptedFileKey, encryptionIV, encryptionAuthTag, ...rest } = node;
-  return { ...rest, mida: node.mida?.toString() ?? null };
+  const { rutaFisica, embedding, encryptedFileKey, encryptionIV, encryptionAuthTag, sha256, ...rest } = node;
+  return { ...rest, estelat, mida: node.mida?.toString() ?? null };
 }
 
 async function canAccess(userId: string, role: string, nodeId: string) {
@@ -79,7 +83,7 @@ export async function GET(
     userAgent: getUserAgent(req),
   });
 
-  return Response.json(toPublicNode(full));
+  return Response.json(toPublicNode(full, await isStarred(session.user.id, id)));
 }
 
 // ─── PUT ─────────────────────────────────────────────────────────────────────
@@ -88,7 +92,9 @@ export async function PUT(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const perm = await checkPermission("drive", "EDIT");
+  // Marcar/desmarcar amb estrella és personal (DriveStar): n'hi ha prou amb
+  // VIEW. Qualsevol altre canvi del node requereix EDIT (es comprova més avall).
+  const perm = await checkPermission("drive", "VIEW");
   if (!perm.ok) return perm.response;
   const session = perm.session;
 
@@ -108,6 +114,15 @@ export async function PUT(
 
   let body: unknown;
   try { body = await req.json(); } catch { return errorResponse("Cos invàlid", "BAD_REQUEST", 400); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return errorResponse("Cos invàlid", "BAD_REQUEST", 400);
+  }
+
+  const onlyStar = Object.keys(body).every((k) => k === "estelat");
+  if (!onlyStar) {
+    const permEdit = await checkPermission("drive", "EDIT");
+    if (!permEdit.ok) return permEdit.response;
+  }
 
   const {
     nom,
@@ -139,7 +154,7 @@ export async function PUT(
   }
   if (estelat !== undefined) {
     if (typeof estelat !== "boolean") return errorResponse("estelat ha de ser booleà", "VALIDATION_ERROR", 400);
-    data.estelat = estelat;
+    // No va a `data`: es desa a DriveStar (per usuari) després de l'actualització
   }
   if (color !== undefined) {
     if (color !== null && (typeof color !== "string" || !/^#[0-9a-fA-F]{3,8}$/.test(color))) {
@@ -251,6 +266,8 @@ export async function PUT(
   const descendantIds = subtreeIds.filter((d) => d !== id);
 
   const updated = await prisma.$transaction(async (tx) => {
+    // Només estrella: no es toca el node (ni el seu updatedAt)
+    if (!Object.keys(data).length) return tx.driveNode.findUniqueOrThrow({ where: { id } });
     const u = await tx.driveNode.update({ where: { id }, data });
     if (descendantIds.length) {
       await tx.driveNode.updateMany({
@@ -282,6 +299,8 @@ export async function PUT(
     }
   }
 
+  if (estelat !== undefined) await setStar(session.user.id, id, estelat);
+
   let action: "DRIVE_NODE_RENAME" | "DRIVE_NODE_MOVE" | "DRIVE_NODE_STAR" | "DRIVE_NODE_UPDATE" = "DRIVE_NODE_RENAME";
   if (parentId !== undefined) action = "DRIVE_NODE_MOVE";
   if (estelat !== undefined) action = "DRIVE_NODE_STAR";
@@ -293,16 +312,17 @@ export async function PUT(
     action,
     resource: "DriveNode",
     resourceId: id,
-    details: data,
+    details: estelat !== undefined ? { ...data, estelat } : data,
     outcome: "SUCCESS",
     severity: "INFO",
     ipAddress: getClientIp(req),
     userAgent: getUserAgent(req),
   });
 
-  indexDriveNodes(subtreeIds).catch(() => null);
+  if (Object.keys(data).length) indexDriveNodes(subtreeIds).catch(() => null);
 
-  return Response.json(toPublicNode(updated));
+  const starredNow = estelat !== undefined ? estelat : await isStarred(session.user.id, id);
+  return Response.json(toPublicNode(updated, starredNow));
 }
 
 // ─── DELETE ──────────────────────────────────────────────────────────────────

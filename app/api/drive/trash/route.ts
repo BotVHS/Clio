@@ -1,5 +1,6 @@
 // GET /api/drive/trash — nodes a la paperera de l'usuari
 import { prisma } from "@/lib/prisma";
+import { withUserStars } from "@/lib/drive-stars";
 import { checkPermission } from "@/lib/api-permissions";
 
 export async function GET() {
@@ -11,15 +12,16 @@ export async function GET() {
     ? { eliminat: true }
     : { eliminat: true, OR: [{ ownerId: session.user.id }, { esCompartit: true }] };
 
-  const nodes = await prisma.driveNode.findMany({
+  const rawNodes = await prisma.driveNode.findMany({
     where,
     orderBy: { eliminatAt: "desc" },
     select: {
       id: true, nom: true, tipus: true, mimetype: true, mida: true,
       eliminatAt: true, esCompartit: true, thumbPath: true,
-      estelat: true, processatIA: true, color: true,
+      processatIA: true, color: true,
     },
   });
+  const nodes = await withUserStars(session.user.id, rawNodes);
 
   return Response.json(nodes.map((n) => ({ ...n, mida: n.mida?.toString() ?? null })));
 }

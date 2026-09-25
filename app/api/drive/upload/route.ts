@@ -9,6 +9,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { generatePhysicalPath, writeFile, deleteFile } from "@/lib/drive-storage";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { sha256OfBuffer } from "@/lib/drive-hash";
 import { reserveAndIncrementQuota, decrementUsed } from "@/lib/drive-quota";
 import { checkPermission } from "@/lib/api-permissions";
 import {
@@ -149,6 +150,7 @@ export async function POST(req: NextRequest) {
         rutaFisica: relativePath,
         target,
         tempPath,
+        sha256: sha256OfBuffer(buffer),
       });
       created.push({ id: node.id, nom: node.nom, mida: bytes.toString() });
     } catch (err) {

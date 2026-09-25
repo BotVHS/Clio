@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { checkPermission } from "@/lib/api-permissions";
+import { withUserStars } from "@/lib/drive-stars";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 function escapeCsvValue(value: string): string {
@@ -39,10 +40,11 @@ export async function GET(req: NextRequest) {
     ? { parentId, esCompartit: true, eliminat: false }
     : { parentId, ownerId: session.user.id, eliminat: false };
 
-  const nodes = await prisma.driveNode.findMany({
+  const rawNodes = await prisma.driveNode.findMany({
     where,
     orderBy: [{ tipus: "asc" }, { nom: "asc" }],
     select: {
+      id: true,
       nom: true,
       tipus: true,
       mimetype: true,
@@ -51,10 +53,11 @@ export async function GET(req: NextRequest) {
       updatedAt: true,
       tags: true,
       resumIA: true,
-      estelat: true,
       esCompartit: true,
     },
   });
+  // Estrelles per usuari (DriveStar)
+  const nodes = await withUserStars(session.user.id, rawNodes);
 
   const header =
     "Nom,Tipus,Mida (bytes),Mimetype,Data creació,Darrera modificació,Etiquetat,Compartit,Tags,Resum IA\n";

@@ -27,6 +27,7 @@ import {
   deleteFile,
   ensureDir,
   generatePhysicalPath,
+  hashFile,
   listDir,
   moveFile,
   readFile,
@@ -41,6 +42,7 @@ import { decrementUsed, reserveAndIncrementQuota } from "./drive-quota";
 import { processNodeAsync } from "./drive-ia";
 import { indexDriveNode } from "./drive-search";
 import { audit } from "./audit-logger";
+import { hashAndStoreNode } from "./drive-hash";
 import {
   IA_AUTO_PROCESS_MAX_BYTES,
   UPLOAD_SESSION_TTL_MS,
@@ -226,7 +228,16 @@ export function hiddenTempPathFor(finalPath: string): string {
 }
 
 /**
+ * Fitxers fins a aquesta mida es hashegen (SHA-256) abans de crear el node, dins
+ * la petició de `complete`; els més grans, en segon pla un cop creat (hashejar
+ * uns quants GB pot trigar prou perquè la petició caduqui).
+ */
+export const UPLOAD_SYNC_HASH_MAX_BYTES = 256 * 1024 * 1024;
+
+/**
  * Crea el DriveNode d'un fitxer i llança IA + indexació en segon pla.
+ * `sha256`: hash del contingut si ja es coneix; si no (undefined), es calcula
+ * en segon pla a partir del fitxer final.
  * Si es passa `tempPath`, el fitxer és encara a la ruta temporal: es mou a
  * `rutaFisica` just després de crear la fila; si el moviment falla, s'esborra
  * la fila i es llença l'error (el cridant neteja el fitxer temporal).
@@ -240,8 +251,9 @@ export async function createUploadedFileNode(params: {
   rutaFisica: string;
   target: UploadTarget;
   tempPath?: string;
+  sha256?: string;
 }) {
-  const { user, nom, mimetype, mida, rutaFisica, target, tempPath } = params;
+  const { user, nom, mimetype, mida, rutaFisica, target, tempPath, sha256 } = params;
   const node = await prisma.driveNode.create({
     data: {
       nom,
@@ -252,6 +264,7 @@ export async function createUploadedFileNode(params: {
       mimetype: mimetype || null,
       mida,
       rutaFisica,
+      sha256: sha256 ?? null,
       processatIA: "NO_PROCESSAT",
     },
   });
@@ -263,6 +276,10 @@ export async function createUploadedFileNode(params: {
       await prisma.driveNode.delete({ where: { id: node.id } }).catch(() => null);
       throw err;
     }
+  }
+
+  if (!sha256) {
+    hashAndStoreNode(node.id, rutaFisica).catch(() => null);
   }
 
   // IA + indexació en background (errors logats, no silenciats).
@@ -590,6 +607,11 @@ export async function completeUploadSession(
       return fail("La mida del fitxer rebut no coincideix", 500, "SIZE_MISMATCH");
     }
 
+    // Hash del contingut: els trossos s'escriuen al seu offset (poden arribar
+    // desordenats), així que es calcula sobre el fitxer muntat, en streaming.
+    // Els fitxers grans es hashegen en segon pla (createUploadedFileNode).
+    const sha256 = meta.mida <= UPLOAD_SYNC_HASH_MAX_BYTES ? await hashFile(data) : undefined;
+
     const destPath = generatePhysicalPath(
       meta.nom,
       target.esCompartit ? null : (target.ownerId ?? user.id),
@@ -609,6 +631,7 @@ export async function completeUploadSession(
       rutaFisica: destPath,
       target,
       tempPath,
+      sha256,
     });
     finalPath = null; // ja pertany al node
 
