@@ -23,6 +23,10 @@ export interface DriveNode {
   color?: string | null;
   tags?: string[];
   paraulesClauIA?: string[];
+  /** Etiquetes suggerides per la IA pendents d'acceptar/rebutjar */
+  tagsSuggerits?: string[];
+  /** Carpeta destí suggerida per la IA */
+  carpetaSuggeridaId?: string | null;
   /** Carpeta pare (vista Recent) */
   parent?: { id: string; nom: string } | null;
   /** Propietari (vista "Compartit amb mi") */

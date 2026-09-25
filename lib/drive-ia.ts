@@ -17,6 +17,7 @@ import crypto from "crypto";
 import fs from "fs/promises";
 import { readFile, writeFile, deleteFile, resolvePhysicalPath } from "./drive-storage";
 import { indexDriveNode } from "./drive-search";
+import { generarSuggerimentsIA } from "./drive-suggeriments";
 import { extractAllPdfText, type PdfTextOptions } from "./pdf-extract";
 import { assertSafeZip, isZipBuffer } from "./zip-guard";
 import type { DriveProcessingEstat } from "@prisma/client";
@@ -1054,6 +1055,9 @@ async function processNodeUnlimited(nodeId: string): Promise<void> {
 
     // 8. Indexar el text extret / resum a Meilisearch
     await indexDriveNode(nodeId);
+
+    // 9. Suggeriments IA: etiquetes (ara) i carpeta destí (en segon pla)
+    if (estatFinal === "PROCESSAT") await generarSuggerimentsIA(nodeId);
   } catch (err) {
     logger.error({ err, nodeId }, "[drive-ia] Error fatal processant node");
     await prisma.driveNode.update({

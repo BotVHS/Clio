@@ -934,6 +934,12 @@ model DriveNode {
   processatIAAt  DateTime?
   modelIA        String?
   color          String? // color de carpeta (hex, e.g. "#f59e0b")
+  /// Etiquetes suggerides per la IA (paraules clau mapejades a les etiquetes ja
+  /// usades a l'espai de treball), pendents d'acceptar o rebutjar.
+  tagsSuggerits      String[] @default([])
+  /// Carpeta suggerida per la IA (fitxers pujats a l'arrel privada o a
+  /// "Safata"/"Inbox"). Sense FK: l'accés es valida en llegir-la i en moure-hi.
+  carpetaSuggeridaId String?
 
   /// SHA-256 (hex) del contingut en clar, calculat en pujar el fitxer (o de
   /// manera oportunista a /api/drive/check-hash). null = desconegut (fitxers

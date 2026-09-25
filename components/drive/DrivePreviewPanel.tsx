@@ -12,6 +12,7 @@ import { DriveIcon } from "./DriveIcon";
 import { DocumentFrame } from "./preview/FilePreview";
 import { Avatar, EmptyState, btn, formatFullDate, formatRelativeTime, inputClass } from "./preview/ui";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { SuggestedTagsChips, SuggestedFolderBanner } from "./DriveIaSuggeriments";
 import { getPreviewCategory, isInlineMediaCategory, canGenerateThumbnail, formatBytes, shortTypeLabel } from "@/lib/drive-file-types";
 
 interface Comment {
@@ -52,6 +53,9 @@ interface DrivePreviewPanelProps {
   onReprocessIA?: () => void;
   onTagsChange?: (tags: string[]) => void;
   onOpenViewer?: () => void;
+  /** Suggeriment IA resolt (etiquetes/carpeta): canvis a aplicar al node; `movedTo` si s'ha mogut */
+  onIaSuggestion?: (patch: Partial<DriveNode>, movedTo?: { id: string; nom: string }) => void;
+  onIaError?: (msg: string) => void;
   /** Hide this panel on small screens (< sm) when the viewer modal is open — info is shown inside the viewer on mobile */
   hideOnMobileWhenViewerOpen?: boolean;
 }
@@ -176,7 +180,7 @@ function ListSkeleton({ rows = 3, avatar = false }: { rows?: number; avatar?: bo
   );
 }
 
-export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, onTagsChange, onOpenViewer, hideOnMobileWhenViewerOpen }: DrivePreviewPanelProps) {
+export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, onTagsChange, onOpenViewer, onIaSuggestion, onIaError, hideOnMobileWhenViewerOpen }: DrivePreviewPanelProps) {
   const reduce = useReducedMotion();
   const [tab, setTab] = useState<TabId>("info");
   const [comments, setComments] = useState<Comment[]>([]);
@@ -351,6 +355,9 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
   const isFile = node.tipus === "FITXER";
   const tags = node.tags ?? [];
   const suggestedTags = (node.paraulesClauIA ?? []).filter((k) => !tags.includes(k)).slice(0, 6);
+  // Suggeriments IA desats al servidor (lib/drive-suggeriments): substitueixen les paraules clau
+  const hasTagsSuggerits = !!node.tagsSuggerits && !!onIaSuggestion;
+  const tagsSuggerits = (node.tagsSuggerits ?? []).filter((k) => !tags.includes(k));
   const ownerLabel = node.owner?.name || node.owner?.email || (node.esCompartit ? "Espai Comú" : "Els meus arxius");
   const inlineCat = isInlineMediaCategory(getPreviewCategory(node.mimetype, node.nom));
 
@@ -479,6 +486,15 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
         {/* ── Info ── */}
         {tab === "info" && (
           <div className="space-y-20">
+            {node.carpetaSuggeridaId && onIaSuggestion && (
+              <SuggestedFolderBanner
+                nodeId={node.id}
+                carpetaSuggeridaId={node.carpetaSuggeridaId}
+                onMoved={(carpeta) => onIaSuggestion({ carpetaSuggeridaId: null }, carpeta)}
+                onDismissed={() => onIaSuggestion({ carpetaSuggeridaId: null })}
+                onError={onIaError}
+              />
+            )}
             <dl>
               {isFile && <MetaRow label="Tipus" title={node.mimetype ?? undefined}>{shortTypeLabel(node.mimetype, node.nom)}</MetaRow>}
               {isFile && node.mida && <MetaRow label="Mida">{formatSize(node.mida)}</MetaRow>}
@@ -528,7 +544,7 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
             )}
 
             {/* Classificació IA — suggeriment de carpeta */}
-            {node.processatIA === "PROCESSAT" && node.resumIA && isFile && (
+            {node.processatIA === "PROCESSAT" && node.resumIA && isFile && !node.carpetaSuggeridaId && (
               <FolderSuggestion nodeId={node.id} />
             )}
 
@@ -557,8 +573,17 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
                 <p className="text-[12px] text-text-tertiary mb-8">Sense etiquetes</p>
               )}
 
-              {/* IA suggested tags (paraulesClauIA not yet in tags) */}
-              {suggestedTags.length > 0 && onTagsChange && (
+              {hasTagsSuggerits && (
+                <SuggestedTagsChips
+                  nodeId={node.id}
+                  suggerits={tagsSuggerits}
+                  onChange={(next) => onIaSuggestion!(next)}
+                  onError={onIaError}
+                />
+              )}
+
+              {/* IA suggested tags (paraulesClauIA not yet in tags) — si no hi ha suggeriments desats */}
+              {!hasTagsSuggerits && suggestedTags.length > 0 && onTagsChange && (
                 <div className="mb-8">
                   <p className="text-[11px] text-text-secondary mb-4">Suggerides per IA</p>
                   <div className="flex flex-wrap gap-4">
