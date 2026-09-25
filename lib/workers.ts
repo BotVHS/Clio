@@ -1,6 +1,6 @@
 /**
  * Workers BullMQ — corren dins el mateix procés Node de l'app (com els
- * crons de instrumentation.ts), no en un contenidor separat, ja que el
+ * crons de instrumentation-node.ts), no en un contenidor separat, ja que el
  * desplegament actual és d'una sola instància.
  */
 import { Worker, type Job } from "bullmq";

@@ -11,7 +11,7 @@
  *  - Fallada silenciosa (mai trenca el flux de l'aplicació)
  *
  * La retenció d'aquests registres es gestiona a lib/log-retention.ts i s'executa
- * de forma programada des d'instrumentation.ts.
+ * de forma programada des d'instrumentation-node.ts.
  */
 
 import { prisma } from "./prisma";
