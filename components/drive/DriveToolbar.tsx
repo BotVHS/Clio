@@ -1,7 +1,11 @@
 "use client";
 
-import { useState } from "react";
-import { Search, Upload, FolderPlus, Grid, List, Menu, X, SlidersHorizontal, FileDown } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import {
+  Search, Upload, FolderPlus, FolderUp, LayoutGrid, List, Menu, X, FileDown, Plus, ChevronDown,
+  ArrowUpDown, Check, Folder, Image as ImageIcon, Video, Music, FileText, FileSpreadsheet, Files,
+} from "lucide-react";
 import type { BreadcrumbItem } from "./DriveBreadcrumb";
 import { DriveBreadcrumb } from "./DriveBreadcrumb";
 
@@ -12,6 +16,8 @@ interface DriveToolbarProps {
   onViewModeChange: (mode: "grid" | "list") => void;
   onUpload: () => void;
   onNewFolder: () => void;
+  /** Pujar una carpeta sencera (opció del menú "Nou") */
+  onUploadFolder?: () => void;
   onSearch: (q: string) => void;
   searchQuery: string;
   canUpload?: boolean;
@@ -31,27 +37,124 @@ interface DriveToolbarProps {
   searchInputRef?: React.Ref<HTMLInputElement>;
   /** Si es passa, "Pujar" i "Nova carpeta" es mostren desactivats amb aquest motiu */
   createDisabledReason?: string;
+  /** Deixar anar un element sobre una carpeta de la ruta */
+  onBreadcrumbDrop?: (draggedNodeId: string, targetFolderId: string) => void;
 }
 
-const FILTER_OPTIONS = [
-  { value: "all", label: "Tots" },
-  { value: "folder", label: "Carpetes" },
-  { value: "image", label: "Imatges" },
-  { value: "video", label: "Vídeos" },
-  { value: "audio", label: "Àudio" },
-  { value: "pdf", label: "PDFs" },
-  { value: "doc", label: "Documents" },
-  { value: "sheet", label: "Fulls de càlcul" },
+const FILTER_OPTIONS: { value: string; label: string; icon: React.ElementType }[] = [
+  { value: "all", label: "Tots", icon: Files },
+  { value: "folder", label: "Carpetes", icon: Folder },
+  { value: "doc", label: "Documents", icon: FileText },
+  { value: "pdf", label: "PDFs", icon: FileText },
+  { value: "sheet", label: "Fulls de càlcul", icon: FileSpreadsheet },
+  { value: "image", label: "Imatges", icon: ImageIcon },
+  { value: "video", label: "Vídeos", icon: Video },
+  { value: "audio", label: "Àudio", icon: Music },
 ];
 
-const SORT_OPTIONS = [
-  { by: "name", dir: "asc" as const, label: "Nom ↑" },
-  { by: "name", dir: "desc" as const, label: "Nom ↓" },
-  { by: "date", dir: "desc" as const, label: "Data modificació ↓" },
-  { by: "date", dir: "asc" as const, label: "Data modificació ↑" },
-  { by: "size", dir: "desc" as const, label: "Mida ↓" },
-  { by: "size", dir: "asc" as const, label: "Mida ↑" },
+const SORT_FIELDS: { by: string; label: string; short: string; defaultDir: "asc" | "desc"; asc: string; desc: string }[] = [
+  { by: "name", label: "Nom", short: "Nom", defaultDir: "asc", asc: "De la A a la Z", desc: "De la Z a la A" },
+  { by: "date", label: "Data de modificació", short: "Modificat", defaultDir: "desc", asc: "Més antic primer", desc: "Més recent primer" },
+  { by: "size", label: "Mida", short: "Mida", defaultDir: "desc", asc: "Més petit primer", desc: "Més gran primer" },
 ];
+
+const ICON_BTN =
+  "inline-flex items-center justify-center w-[40px] h-[40px] shrink-0 rounded-small text-text-secondary " +
+  "hover:text-text-primary hover:bg-background transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50";
+
+const MENU_ITEM =
+  "w-full flex items-center gap-10 px-12 min-h-[44px] sm:min-h-[36px] text-left text-[13px] text-text-primary " +
+  "hover:bg-background focus:bg-background focus:outline-none transition-colors disabled:opacity-50 disabled:pointer-events-none";
+
+/** Desplegable simple: tanca amb clic fora / Esc i permet navegar amb fletxes */
+function useDropdown() {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onDown(e: MouseEvent) {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setOpen(false);
+        (rootRef.current?.querySelector("[aria-haspopup]") as HTMLElement | null)?.focus();
+      }
+    }
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey, true);
+    // Enfoca el primer element (o el marcat) en obrir
+    requestAnimationFrame(() => {
+      const items = menuRef.current?.querySelectorAll<HTMLElement>("[role^=menuitem]:not([disabled])");
+      const checked = menuRef.current?.querySelector<HTMLElement>("[aria-checked=true]");
+      (checked ?? items?.[0])?.focus({ preventScroll: true });
+    });
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [open]);
+
+  function onMenuKeyDown(e: React.KeyboardEvent) {
+    const items = Array.from(menuRef.current?.querySelectorAll<HTMLElement>("[role^=menuitem]:not([disabled])") ?? []);
+    if (!items.length) return;
+    const idx = items.indexOf(document.activeElement as HTMLElement);
+    let next = -1;
+    if (e.key === "ArrowDown") next = (idx + 1) % items.length;
+    else if (e.key === "ArrowUp") next = (idx - 1 + items.length) % items.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = items.length - 1;
+    else if (e.key === "Tab") { setOpen(false); return; }
+    if (next >= 0) { e.preventDefault(); e.stopPropagation(); items[next].focus(); }
+  }
+
+  return { open, setOpen, rootRef, menuRef, onMenuKeyDown };
+}
+
+function MenuPanel({
+  open, menuRef, onKeyDown, label, align = "left", children,
+}: {
+  open: boolean;
+  menuRef: React.RefObject<HTMLDivElement>;
+  onKeyDown: (e: React.KeyboardEvent) => void;
+  label: string;
+  align?: "left" | "right";
+  children: React.ReactNode;
+}) {
+  const reduce = useReducedMotion();
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          ref={menuRef}
+          role="menu"
+          aria-label={label}
+          onKeyDown={onKeyDown}
+          initial={reduce ? false : { opacity: 0, y: -4, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={reduce ? { opacity: 0 } : { opacity: 0, y: -4, scale: 0.98 }}
+          transition={{ duration: 0.12, ease: "easeOut" }}
+          className={`absolute top-full mt-6 z-50 min-w-[220px] py-6 bg-surface border border-border rounded-card shadow-card-hover ${
+            align === "right" ? "right-0 origin-top-right" : "left-0 origin-top-left"
+          }`}
+        >
+          {children}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+function Kbd({ children }: { children: React.ReactNode }) {
+  return (
+    <kbd className="ml-auto hidden sm:inline-flex items-center justify-center min-w-[20px] h-[20px] px-5 rounded-[5px] border border-border bg-background text-[10px] font-sans font-medium text-text-tertiary">
+      {children}
+    </kbd>
+  );
+}
 
 export function DriveToolbar({
   breadcrumb,
@@ -60,6 +163,7 @@ export function DriveToolbar({
   onViewModeChange,
   onUpload,
   onNewFolder,
+  onUploadFolder,
   onSearch,
   searchQuery,
   canUpload = true,
@@ -75,34 +179,75 @@ export function DriveToolbar({
   rootLabel,
   searchInputRef,
   createDisabledReason,
+  onBreadcrumbDrop,
 }: DriveToolbarProps) {
   const createDisabled = !!createDisabledReason;
-  const [showFilters, setShowFilters] = useState(false);
+  const newMenu = useDropdown();
+  const sortMenu = useDropdown();
+  const currentSort = SORT_FIELDS.find((f) => f.by === sortBy) ?? SORT_FIELDS[0];
 
-  const hasActiveFilter = activeFilter !== "all" || sortBy !== "name" || sortDir !== "asc";
+  function runNew(fn: () => void) {
+    newMenu.setOpen(false);
+    fn();
+  }
 
   return (
-    <div className="flex flex-col gap-0 border-b border-border">
-      {/* Row 1: cerca + accions */}
-      <div className="flex items-center gap-6 md:gap-8 px-12 md:px-16 py-10 md:py-12">
-        {/* Mobile menu button */}
+    <div className="flex flex-col bg-surface border-b border-border">
+      {/* Fila 1: nou · cerca · ordenació · vista */}
+      <div className="flex items-center gap-6 sm:gap-8 px-8 sm:px-16 pt-10 pb-6">
         {onMenuToggle && (
-          <button
-            type="button"
-            onClick={onMenuToggle}
-            aria-label="Obrir menú"
-            className="lg:hidden p-6 rounded-small text-text-tertiary hover:text-text-primary hover:bg-surface transition-colors shrink-0"
-          >
-            <Menu size={16} />
+          <button type="button" onClick={onMenuToggle} aria-label="Obrir menú del Drive" className={`${ICON_BTN} lg:hidden`}>
+            <Menu size={18} aria-hidden />
           </button>
         )}
 
-        {/* Search */}
-        <div className="flex-1 flex items-center gap-8 px-10 py-6 bg-background border border-border rounded-small">
-          <Search size={14} className="text-text-tertiary shrink-0" />
+        {/* Botó principal "Nou" */}
+        {canUpload && (
+          <div ref={newMenu.rootRef} className="relative hidden sm:block shrink-0">
+            <button
+              type="button"
+              onClick={() => newMenu.setOpen((v) => !v)}
+              disabled={createDisabled}
+              title={createDisabledReason ?? "Crear o pujar"}
+              aria-haspopup="menu"
+              aria-expanded={newMenu.open}
+              className="inline-flex items-center gap-6 h-[40px] pl-12 pr-10 rounded-small bg-brand text-white text-[13px] font-semibold shadow-sm hover:bg-brand-hover active:scale-[0.98] transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-brand disabled:active:scale-100"
+            >
+              <Plus size={17} strokeWidth={2.4} aria-hidden />
+              Nou
+              <ChevronDown size={14} aria-hidden className={`opacity-80 transition-transform ${newMenu.open ? "rotate-180" : ""}`} />
+            </button>
+            <MenuPanel open={newMenu.open} menuRef={newMenu.menuRef} onKeyDown={newMenu.onMenuKeyDown} label="Crear o pujar">
+              <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => runNew(onNewFolder)}>
+                <FolderPlus size={16} className="text-text-secondary shrink-0" aria-hidden />
+                Carpeta nova
+                <Kbd>N</Kbd>
+              </button>
+              <div className="h-px bg-border my-6" role="separator" />
+              <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => runNew(onUpload)}>
+                <Upload size={16} className="text-text-secondary shrink-0" aria-hidden />
+                Pujar fitxers
+                <Kbd>U</Kbd>
+              </button>
+              {onUploadFolder && (
+                <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => runNew(onUploadFolder)}>
+                  <FolderUp size={16} className="text-text-secondary shrink-0" aria-hidden />
+                  Pujar carpeta
+                </button>
+              )}
+            </MenuPanel>
+          </div>
+        )}
+
+        {/* Cerca */}
+        <div
+          role="search"
+          className="group/search flex-1 min-w-0 max-w-[720px] flex items-center gap-8 h-[40px] pl-12 pr-4 bg-background border border-transparent rounded-pill transition-colors hover:bg-[#EDF1F6] focus-within:bg-surface focus-within:border-brand/60 focus-within:ring-2 focus-within:ring-brand/15"
+        >
+          <Search size={16} className="text-text-tertiary shrink-0" aria-hidden />
           <input
             ref={searchInputRef}
-            type="text"
+            type="search"
             value={searchQuery}
             onChange={(e) => onSearch(e.target.value)}
             onKeyDown={(e) => {
@@ -112,186 +257,158 @@ export function DriveToolbar({
               if (searchQuery) onSearch("");
               else e.currentTarget.blur();
             }}
-            placeholder="Cerca arxius..."
+            placeholder="Cerca al Drive"
             aria-label="Cerca arxius"
-            className="flex-1 bg-transparent text-[13px] outline-none placeholder:text-text-tertiary min-w-0"
+            className="flex-1 min-w-0 bg-transparent text-[14px] text-text-primary outline-none placeholder:text-text-tertiary [&::-webkit-search-cancel-button]:hidden"
           />
-          {searchQuery && (
-            <button type="button" onClick={() => onSearch("")} aria-label="Esborrar cerca" className="shrink-0 text-text-tertiary hover:text-text-primary">
-              <X size={12} />
+          {searchQuery ? (
+            <button
+              type="button"
+              onClick={() => onSearch("")}
+              aria-label="Esborrar cerca"
+              className="shrink-0 inline-flex items-center justify-center w-[32px] h-[32px] rounded-full text-text-tertiary hover:text-text-primary hover:bg-black/5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+            >
+              <X size={15} aria-hidden />
             </button>
+          ) : (
+            <kbd className="hidden lg:inline-flex items-center justify-center shrink-0 w-[22px] h-[22px] mr-6 rounded-[5px] border border-border bg-surface text-[11px] font-sans text-text-tertiary group-focus-within/search:hidden" aria-hidden>/</kbd>
+          )}
+          {onSearchScopeChange && (
+            <label className={`${searchQuery ? "flex" : "hidden sm:flex"} items-center shrink-0 border-l border-border pl-4`}>
+              <span className="sr-only">Àmbit de cerca</span>
+              <select
+                value={searchScope}
+                onChange={(e) => onSearchScopeChange(e.target.value as "all" | "current")}
+                className="h-[32px] pl-6 pr-4 bg-transparent text-[12px] font-medium text-text-secondary rounded-pill cursor-pointer outline-none hover:text-text-primary focus-visible:ring-2 focus-visible:ring-brand/50"
+              >
+                <option value="all">Tot el Drive</option>
+                <option value="current">Carpeta actual</option>
+              </select>
+            </label>
           )}
         </div>
 
-        {/* Filter button */}
-        {(onFilterChange || onSortChange) && (
-          <button
-            type="button"
-            onClick={() => setShowFilters((v) => !v)}
-            title="Filtres"
-            aria-label="Filtres i ordenació"
-            aria-expanded={showFilters}
-            className={`relative p-6 rounded-small border transition-colors shrink-0 ${
-              showFilters
-                ? "bg-surface border-text-tertiary text-text-primary"
-                : "border-border text-text-tertiary hover:text-text-secondary hover:border-text-tertiary"
-            }`}
-          >
-            <SlidersHorizontal size={14} />
-            {hasActiveFilter && (
-              <span className="absolute -top-[3px] -right-[3px] w-[8px] h-[8px] rounded-full bg-blue-500 border border-white" />
-            )}
-          </button>
-        )}
+        <div className="flex items-center gap-2 sm:gap-4 ml-auto shrink-0">
+          {/* Ordenació */}
+          {onSortChange && (
+            <div ref={sortMenu.rootRef} className="relative">
+              <button
+                type="button"
+                onClick={() => sortMenu.setOpen((v) => !v)}
+                aria-haspopup="menu"
+                aria-expanded={sortMenu.open}
+                aria-label={`Ordenar: ${currentSort.label}, ${sortDir === "asc" ? currentSort.asc : currentSort.desc}`}
+                title="Ordenar"
+                className="inline-flex items-center gap-6 h-[40px] px-10 rounded-small text-[13px] font-medium text-text-secondary hover:text-text-primary hover:bg-background transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+              >
+                <ArrowUpDown size={16} aria-hidden />
+                <span className="hidden md:inline">{currentSort.short}</span>
+              </button>
+              <MenuPanel open={sortMenu.open} menuRef={sortMenu.menuRef} onKeyDown={sortMenu.onMenuKeyDown} label="Ordenar per" align="right">
+                <p className="px-12 pt-4 pb-6 text-section-label uppercase text-text-tertiary">Ordenar per</p>
+                {SORT_FIELDS.map((f) => {
+                  const active = f.by === sortBy;
+                  return (
+                    <button
+                      key={f.by}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={active}
+                      className={MENU_ITEM}
+                      onClick={() => { onSortChange(f.by, active ? sortDir : f.defaultDir); sortMenu.setOpen(false); }}
+                    >
+                      <Check size={15} aria-hidden className={`shrink-0 ${active ? "text-brand" : "invisible"}`} />
+                      {f.label}
+                    </button>
+                  );
+                })}
+                <div className="h-px bg-border my-6" role="separator" />
+                {(["asc", "desc"] as const).map((dir) => (
+                  <button
+                    key={dir}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={sortDir === dir}
+                    className={MENU_ITEM}
+                    onClick={() => { onSortChange(sortBy, dir); sortMenu.setOpen(false); }}
+                  >
+                    <Check size={15} aria-hidden className={`shrink-0 ${sortDir === dir ? "text-brand" : "invisible"}`} />
+                    {dir === "asc" ? currentSort.asc : currentSort.desc}
+                  </button>
+                ))}
+              </MenuPanel>
+            </div>
+          )}
 
-        {/* Export CSV button */}
-        {onExportCsv && (
-          <button
-            type="button"
-            onClick={onExportCsv}
-            title="Exportar llistat CSV"
-            aria-label="Exportar llistat CSV"
-            className="p-6 rounded-small border border-border text-text-tertiary hover:text-text-secondary hover:border-text-tertiary transition-colors shrink-0"
-          >
-            <FileDown size={14} />
-          </button>
-        )}
+          {/* Exportar CSV */}
+          {onExportCsv && (
+            <button type="button" onClick={onExportCsv} title="Exportar llistat CSV" aria-label="Exportar llistat CSV" className={`${ICON_BTN} hidden sm:inline-flex`}>
+              <FileDown size={17} aria-hidden />
+            </button>
+          )}
 
-        {/* View toggle */}
-        <div className="flex border border-border rounded-small overflow-hidden shrink-0">
-          <button
-            type="button"
-            onClick={() => onViewModeChange("grid")}
-            aria-label="Vista de quadrícula"
-            aria-pressed={viewMode === "grid"}
-            className={`p-6 transition-colors ${viewMode === "grid" ? "bg-surface text-text-primary" : "text-text-tertiary hover:text-text-secondary"}`}
-          >
-            <Grid size={14} />
-          </button>
-          <button
-            type="button"
-            onClick={() => onViewModeChange("list")}
-            aria-label="Vista de llista"
-            aria-pressed={viewMode === "list"}
-            className={`p-6 transition-colors ${viewMode === "list" ? "bg-surface text-text-primary" : "text-text-tertiary hover:text-text-secondary"}`}
-          >
-            <List size={14} />
-          </button>
+          {/* Canvi de vista (control segmentat) */}
+          <div role="group" aria-label="Mode de visualització" className="flex items-center p-2 bg-background rounded-small border border-border">
+            {([
+              { mode: "list" as const, icon: List, label: "Vista de llista" },
+              { mode: "grid" as const, icon: LayoutGrid, label: "Vista de quadrícula" },
+            ]).map(({ mode, icon: Icon, label }) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => onViewModeChange(mode)}
+                aria-label={label}
+                aria-pressed={viewMode === mode}
+                title={label}
+                className={`inline-flex items-center justify-center w-[36px] h-[34px] rounded-[6px] transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
+                  viewMode === mode ? "bg-surface text-brand shadow-card" : "text-text-tertiary hover:text-text-primary"
+                }`}
+              >
+                <Icon size={16} aria-hidden />
+              </button>
+            ))}
+          </div>
         </div>
-
-        {canUpload && (
-          <>
-            <button
-              type="button"
-              onClick={onNewFolder}
-              disabled={createDisabled}
-              title={createDisabledReason ?? "Nova carpeta (N)"}
-              className="hidden sm:flex items-center gap-6 text-[12px] px-10 py-6 rounded-small border border-border text-text-secondary hover:text-text-primary hover:border-text-tertiary transition-colors shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:text-text-secondary disabled:hover:border-border"
-            >
-              <FolderPlus size={13} />
-              <span className="hidden md:inline">Nova carpeta</span>
-            </button>
-            <button
-              type="button"
-              onClick={onUpload}
-              disabled={createDisabled}
-              title={createDisabledReason ?? "Pujar fitxers (U)"}
-              className="flex items-center gap-6 text-[12px] px-10 py-6 rounded-small bg-brand text-white hover:bg-brand-hover transition-colors shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-brand"
-            >
-              <Upload size={13} />
-              <span className="hidden sm:inline">Pujar</span>
-            </button>
-          </>
-        )}
       </div>
 
-      {/* Filter panel */}
-      {showFilters && (
-        <div className="px-12 md:px-16 pb-12 pt-4 flex flex-col gap-10 border-t border-border bg-background/50">
-          {/* Type filters */}
-          {onFilterChange && (
-            <div className="flex flex-col gap-6">
-              <p className="text-[10px] uppercase font-semibold text-text-tertiary tracking-[0.8px]">Tipus</p>
-              <div className="flex flex-wrap gap-6">
-                {FILTER_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    onClick={() => onFilterChange(opt.value)}
-                    className={`text-[11px] px-8 py-4 rounded-pill border transition-colors ${
-                      activeFilter === opt.value
-                        ? "bg-blue-500 text-white border-blue-500"
-                        : "bg-surface border-border text-text-secondary hover:border-text-tertiary hover:text-text-primary"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+      {/* Fila 2: ruta */}
+      <div className="flex items-center gap-8 px-8 sm:px-12 min-h-[44px]">
+        <DriveBreadcrumb items={breadcrumb} onNavigate={onNavigate} rootLabel={rootLabel} onDropNode={onBreadcrumbDrop} />
+      </div>
 
-          {/* Sort options */}
-          {onSortChange && (
-            <div className="flex flex-col gap-6">
-              <p className="text-[10px] uppercase font-semibold text-text-tertiary tracking-[0.8px]">Ordenar per</p>
-              <div className="flex flex-wrap gap-6">
-                {SORT_OPTIONS.map((opt) => (
-                  <button
-                    key={`${opt.by}-${opt.dir}`}
-                    onClick={() => onSortChange(opt.by, opt.dir)}
-                    className={`text-[11px] px-8 py-4 rounded-pill border transition-colors ${
-                      sortBy === opt.by && sortDir === opt.dir
-                        ? "bg-blue-500 text-white border-blue-500"
-                        : "bg-surface border-border text-text-secondary hover:border-text-tertiary hover:text-text-primary"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Search scope */}
-          {onSearchScopeChange && (
-            <div className="flex flex-col gap-6">
-              <p className="text-[10px] uppercase font-semibold text-text-tertiary tracking-[0.8px]">Àmbit de cerca</p>
-              <div className="flex gap-6">
-                {[
-                  { value: "all" as const, label: "Tot el Drive" },
-                  { value: "current" as const, label: "Carpeta actual" },
-                ].map((opt) => (
-                  <button
-                    key={opt.value}
-                    onClick={() => onSearchScopeChange(opt.value)}
-                    className={`text-[11px] px-8 py-4 rounded-pill border transition-colors ${
-                      searchScope === opt.value
-                        ? "bg-blue-500 text-white border-blue-500"
-                        : "bg-surface border-border text-text-secondary hover:border-text-tertiary hover:text-text-primary"
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+      {/* Fila 3: filtres per tipus (desplaçament horitzontal en mòbil) */}
+      {onFilterChange && (
+        <div className="relative">
+          <div
+            role="toolbar"
+            aria-label="Filtrar per tipus"
+            className="flex items-center gap-6 overflow-x-auto hide-scrollbar px-12 sm:px-16 pb-10 pt-2 snap-x"
+          >
+            {FILTER_OPTIONS.map(({ value, label, icon: Icon }) => {
+              const active = activeFilter === value;
+              return (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => onFilterChange(active && value !== "all" ? "all" : value)}
+                  aria-pressed={active}
+                  className={`snap-start shrink-0 inline-flex items-center gap-6 h-[36px] sm:h-[32px] px-12 rounded-pill border text-[12px] font-medium whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
+                    active
+                      ? "bg-brand-light border-brand/30 text-brand"
+                      : "bg-surface border-border text-text-secondary hover:bg-background hover:text-text-primary"
+                  }`}
+                >
+                  {active && value !== "all" ? <Check size={13} aria-hidden /> : <Icon size={13} aria-hidden />}
+                  {label}
+                  {active && value !== "all" && <X size={12} aria-hidden className="-mr-2 opacity-70" />}
+                </button>
+              );
+            })}
+          </div>
+          {/* Degradat que insinua més filtres a la dreta (mòbil) */}
+          <div aria-hidden className="pointer-events-none absolute right-0 top-0 bottom-10 w-[32px] bg-gradient-to-l from-surface to-transparent sm:hidden" />
         </div>
       )}
-
-      {/* Row 2: Breadcrumb + mobile folder actions */}
-      <div className="flex items-center justify-between gap-8 px-12 md:px-16 py-6 md:py-8">
-        <DriveBreadcrumb items={breadcrumb} onNavigate={onNavigate} rootLabel={rootLabel} />
-        {canUpload && !createDisabled && (
-          <button
-            type="button"
-            onClick={onNewFolder}
-            className="sm:hidden flex items-center gap-4 text-[11px] text-text-tertiary hover:text-text-secondary transition-colors shrink-0"
-          >
-            <FolderPlus size={12} /> Carpeta
-          </button>
-        )}
-      </div>
     </div>
   );
 }

@@ -2,8 +2,9 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Download, Pencil, Trash2, Star, RefreshCw, Info, Share2, FolderInput, Palette, Copy, RotateCcw, CheckSquare, FolderOpen } from "lucide-react";
+import { motion } from "framer-motion";
 import type { DriveNode } from "./DriveCard";
-import { DriveIcon } from "./DriveIcon";
+import { DriveTypeTile } from "./DriveIcon";
 
 const FOLDER_COLORS = [
   { label: "Gris", value: null },
@@ -109,6 +110,27 @@ export function DriveContextMenu({
     setPos({ top, left });
   }, [x, y, showColorPicker, node.id, isSheet]);
 
+  // Enfoca el primer element en obrir (navegació amb teclat)
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      ref.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [node.id]);
+
+  function handleMenuKeyDown(e: React.KeyboardEvent) {
+    const items = Array.from(ref.current?.querySelectorAll<HTMLElement>("[role=menuitem], [data-color-swatch]") ?? []);
+    if (!items.length) return;
+    const idx = items.indexOf(document.activeElement as HTMLElement);
+    let next = -1;
+    if (e.key === "ArrowDown") next = (idx + 1) % items.length;
+    else if (e.key === "ArrowUp") next = (idx - 1 + items.length) % items.length;
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = items.length - 1;
+    else if (e.key === "Tab") { e.preventDefault(); onClose(); return; }
+    if (next >= 0) { e.preventDefault(); e.stopPropagation(); items[next].focus(); }
+  }
+
   const style: React.CSSProperties = {
     position: "fixed",
     zIndex: 1000,
@@ -118,199 +140,188 @@ export function DriveContextMenu({
     overflowY: "auto",
   };
 
-  // Els elements del full inferior són més alts per facilitar el toc
-  const itemCls = isSheet
-    ? "w-full flex items-center gap-12 px-16 py-12 text-[14px] text-text-secondary active:bg-background transition-colors"
-    : "w-full flex items-center gap-8 px-12 py-8 text-[12px] text-text-secondary hover:text-text-primary hover:bg-background transition-colors";
-  const dangerCls = isSheet
-    ? "w-full flex items-center gap-12 px-16 py-12 text-[14px] text-red-500 active:bg-red-50 transition-colors"
-    : "w-full flex items-center gap-8 px-12 py-8 text-[12px] text-red-500 hover:bg-red-50 transition-colors";
-  const iconSize = isSheet ? 16 : 13;
-  const divider = <div className="h-px bg-border mx-8 my-4" />;
+  const iconSize = isSheet ? 20 : 16;
+
+  type Item = {
+    key: string;
+    label: string;
+    icon: React.ElementType;
+    onClick: () => void;
+    danger?: boolean;
+    shortcut?: string;
+    iconClass?: string;
+    keepOpen?: boolean;
+    expanded?: boolean;
+  };
+
+  function run(fn: () => void, keepOpen?: boolean) {
+    fn();
+    if (!keepOpen) onClose();
+  }
+
+  function renderItem(it: Item) {
+    const Icon = it.icon;
+    return (
+      <button
+        key={it.key}
+        type="button"
+        role="menuitem"
+        aria-expanded={it.expanded}
+        onClick={() => run(it.onClick, it.keepOpen)}
+        className={`w-full flex items-center text-left transition-colors focus:outline-none ${
+          isSheet ? "gap-16 px-20 min-h-[52px] text-[15px]" : "gap-12 px-12 min-h-[34px] text-[13px] mx-0"
+        } ${
+          it.danger
+            ? "text-red-600 hover:bg-red-50 focus:bg-red-50 active:bg-red-50"
+            : "text-text-primary hover:bg-background focus:bg-background active:bg-background"
+        }`}
+      >
+        <Icon size={iconSize} aria-hidden className={`shrink-0 ${it.iconClass ?? (it.danger ? "text-red-500" : "text-text-secondary")}`} />
+        <span className="flex-1 truncate">{it.label}</span>
+        {it.shortcut && !isSheet && (
+          <kbd className="ml-16 shrink-0 text-[11px] font-sans text-text-tertiary tracking-[0.2px]">{it.shortcut}</kbd>
+        )}
+      </button>
+    );
+  }
+
+  function renderGroups(groups: (Item | false | null | undefined)[][], extra?: Record<number, React.ReactNode>) {
+    const clean = groups.map((g) => g.filter(Boolean) as Item[]);
+    const out: React.ReactNode[] = [];
+    let first = true;
+    clean.forEach((g, gi) => {
+      if (!g.length && !extra?.[gi]) return;
+      if (!first) out.push(<div key={`sep-${gi}`} role="separator" className={`h-px bg-border ${isSheet ? "my-6" : "my-4"}`} />);
+      first = false;
+      g.forEach((it) => out.push(renderItem(it)));
+      if (extra?.[gi]) out.push(<div key={`extra-${gi}`}>{extra[gi]}</div>);
+    });
+    return out;
+  }
 
   function wrap(children: React.ReactNode) {
     if (isSheet) {
       return (
         <div className="fixed inset-0 z-[1000] flex flex-col justify-end" onContextMenu={(e) => e.preventDefault()}>
           {/* Fons: el clic fora el gestiona el listener de mousedown */}
-          <div className="absolute inset-0 bg-black/40" aria-hidden />
-          <div
+          <motion.div
+            className="absolute inset-0 bg-black/40"
+            aria-hidden
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.15 }}
+          />
+          <motion.div
             ref={ref}
             role="menu"
             aria-label={`Accions per a ${node.nom}`}
-            className="relative bg-surface rounded-t-2xl shadow-2xl max-h-[80vh] overflow-y-auto pb-[max(12px,env(safe-area-inset-bottom))]"
+            onKeyDown={handleMenuKeyDown}
+            initial={{ y: "100%" }}
+            animate={{ y: 0 }}
+            transition={{ type: "spring", damping: 32, stiffness: 380 }}
+            className="relative bg-surface rounded-t-[20px] shadow-2xl max-h-[85vh] overflow-y-auto pb-[max(12px,env(safe-area-inset-bottom))]"
           >
-            <div className="flex justify-center pt-8 pb-4" aria-hidden>
-              <span className="w-[36px] h-[4px] rounded-full bg-border" />
+            <div className="flex justify-center pt-10 pb-4" aria-hidden>
+              <span className="w-[40px] h-[4px] rounded-full bg-[#D5DDE7]" />
             </div>
-            <div className="flex items-center gap-10 px-16 py-10 border-b border-border">
-              <DriveIcon tipus={node.tipus} mimetype={node.mimetype} size={20}
-                style={node.color && node.tipus === "CARPETA" ? { color: node.color } : undefined} />
-              <p className="flex-1 min-w-0 text-[14px] font-medium text-text-primary truncate">{node.nom}</p>
+            <div className="flex items-center gap-12 px-20 pt-6 pb-14 border-b border-border">
+              <DriveTypeTile tipus={node.tipus} mimetype={node.mimetype} nom={node.nom} color={node.color} size={40} />
+              <p className="flex-1 min-w-0 text-[15px] font-semibold text-text-primary truncate">{node.nom}</p>
             </div>
-            <div className="py-4">{children}</div>
-          </div>
+            <div className="py-6">{children}</div>
+          </motion.div>
         </div>
       );
     }
     return (
-      <div
+      <motion.div
         ref={ref}
         role="menu"
+        aria-label={`Accions per a ${node.nom}`}
         style={style}
-        className="bg-surface border border-border rounded-card shadow-card-hover py-4 min-w-[190px]"
+        onKeyDown={handleMenuKeyDown}
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 0.1, ease: "easeOut" }}
+        className="bg-surface border border-border rounded-card shadow-[0_10px_38px_-10px_rgba(13,27,42,0.25),0_4px_12px_-4px_rgba(13,27,42,0.10)] py-6 min-w-[240px] origin-top-left"
         onContextMenu={(e) => e.preventDefault()}
       >
         {children}
-      </div>
+      </motion.div>
     );
   }
 
   if (inTrash) {
-    return wrap(
-      <>
-        <button role="menuitem" onClick={() => { onRestore?.(); onClose(); }} className={itemCls}>
-          <RotateCcw size={iconSize} />
-          Restaurar
-        </button>
-        {onSelect && (
-          <button role="menuitem" onClick={() => { onSelect(); onClose(); }} className={itemCls}>
-            <CheckSquare size={iconSize} />
-            Seleccionar
-          </button>
-        )}
-        {onDelete && (
-          <>
-            {divider}
-            <button role="menuitem" onClick={() => { onDelete(); onClose(); }} className={dangerCls}>
-              <Trash2 size={iconSize} />
-              Eliminar definitivament
-            </button>
-          </>
-        )}
-      </>
-    );
+    return wrap(renderGroups([
+      [
+        { key: "restore", label: "Restaurar", icon: RotateCcw, onClick: () => onRestore?.() },
+        onSelect && { key: "select", label: "Seleccionar", icon: CheckSquare, onClick: onSelect },
+      ],
+      [
+        onDelete && { key: "delete", label: "Eliminar definitivament", icon: Trash2, onClick: onDelete, danger: true, shortcut: "Supr" },
+      ],
+    ]));
   }
 
-  return wrap(
-    <>
-      {/* Seleccionar (mòbil: entra en mode selecció) */}
-      {onSelect && (
-        <button role="menuitem" onClick={() => { onSelect(); onClose(); }} className={itemCls}>
-          <CheckSquare size={iconSize} />
-          Seleccionar
-        </button>
-      )}
+  const colorPicker = node.tipus === "CARPETA" && onColorChange && showColorPicker ? (
+    <div role="group" aria-label="Color de carpeta" className={`flex flex-wrap gap-8 ${isSheet ? "px-20 pb-12 pt-4" : "pl-40 pr-12 pb-8 pt-2"}`}>
+      {FOLDER_COLORS.map((c) => {
+        const current = (node.color ?? null) === c.value;
+        return (
+          <button
+            key={c.label}
+            type="button"
+            data-color-swatch
+            title={c.label}
+            aria-label={`Color ${c.label}`}
+            aria-pressed={current}
+            onClick={() => { onColorChange(node.id, c.value); onClose(); }}
+            className={`${isSheet ? "w-[32px] h-[32px]" : "w-[22px] h-[22px]"} rounded-full border-2 transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 ${
+              c.value === null ? "bg-gray-300 border-gray-400" : "border-white shadow"
+            } ${current ? "ring-2 ring-offset-2 ring-text-secondary" : ""}`}
+            style={c.value ? { backgroundColor: c.value } : undefined}
+          />
+        );
+      })}
+    </div>
+  ) : null;
 
-      {/* Info (mostra el panell lateral) */}
-      {onInfo && (
-        <button role="menuitem" onClick={() => { onInfo(); onClose(); }} className={itemCls}>
-          <Info size={iconSize} />
-          Info
-        </button>
-      )}
-
-      {/* Mostrar a la carpeta */}
-      {onShowInFolder && (
-        <button role="menuitem" onClick={() => { onShowInFolder(); onClose(); }} className={itemCls}>
-          <FolderOpen size={iconSize} />
-          Mostrar a la carpeta
-        </button>
-      )}
-
-      {/* Descarregar */}
-      {node.tipus === "FITXER" && (
-        <button role="menuitem" onClick={() => { window.open(`/api/drive/download/${node.id}`); onClose(); }} className={itemCls}>
-          <Download size={iconSize} />
-          Descarregar
-        </button>
-      )}
-
-      {divider}
-
-      {/* Reanomenar */}
-      {onRename && (
-        <button role="menuitem" onClick={() => { onRename(); onClose(); }} className={itemCls}>
-          <Pencil size={iconSize} />
-          Reanomenar
-        </button>
-      )}
-
-      {/* Moure a... */}
-      {onMove && (
-        <button role="menuitem" onClick={() => { onMove(); onClose(); }} className={itemCls}>
-          <FolderInput size={iconSize} />
-          Moure a...
-        </button>
-      )}
-
-      {/* Duplicar */}
-      {node.tipus === "FITXER" && onDuplicate && (
-        <button role="menuitem" onClick={() => { onDuplicate(); onClose(); }} className={itemCls}>
-          <Copy size={iconSize} />
-          Duplicar
-        </button>
-      )}
-
-      {/* Destacar */}
-      {onToggleStar && (
-        <button role="menuitem" onClick={() => { onToggleStar(); onClose(); }} className={itemCls}>
-          <Star size={iconSize} className={node.estelat ? "text-yellow-400 fill-yellow-400" : ""} />
-          {node.estelat ? "Treure estrella" : "Destacar"}
-        </button>
-      )}
-
-      {/* Color de carpeta */}
-      {node.tipus === "CARPETA" && onColorChange && (
-        <div>
-          <button role="menuitem" onClick={() => setShowColorPicker((v) => !v)} className={itemCls} aria-expanded={showColorPicker}>
-            <Palette size={iconSize} />
-            Color de carpeta
-          </button>
-          {showColorPicker && (
-            <div className={`flex flex-wrap gap-6 ${isSheet ? "px-16 pb-12" : "px-12 pb-8"}`}>
-              {FOLDER_COLORS.map((c) => (
-                <button
-                  key={c.label}
-                  title={c.label}
-                  aria-label={`Color ${c.label}`}
-                  onClick={() => { onColorChange(node.id, c.value); onClose(); }}
-                  className={`${isSheet ? "w-[28px] h-[28px]" : "w-[20px] h-[20px]"} rounded-full border-2 transition-transform hover:scale-110 ${
-                    c.value === null ? "bg-gray-300 border-gray-400" : "border-white shadow"
-                  } ${(node.color ?? null) === c.value ? "ring-2 ring-offset-1 ring-gray-500" : ""}`}
-                  style={c.value ? { backgroundColor: c.value } : undefined}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Compartir amb */}
-      {onShare && (
-        <button role="menuitem" onClick={() => { onShare(); onClose(); }} className={itemCls}>
-          <Share2 size={iconSize} />
-          Compartir amb...
-        </button>
-      )}
-
-      {((node.tipus === "FITXER" && onReprocessIA) || onDelete) && divider}
-
-      {/* Reprocessar IA */}
-      {node.tipus === "FITXER" && onReprocessIA && (
-        <button role="menuitem" onClick={() => { onReprocessIA(); onClose(); }} className={itemCls}>
-          <RefreshCw size={iconSize} />
-          Reprocessar IA
-        </button>
-      )}
-
-      {/* Eliminar */}
-      {onDelete && (
-        <button role="menuitem" onClick={() => { onDelete(); onClose(); }} className={dangerCls}>
-          <Trash2 size={iconSize} />
-          Eliminar
-        </button>
-      )}
-    </>
-  );
+  return wrap(renderGroups([
+    [
+      onSelect && { key: "select", label: "Seleccionar", icon: CheckSquare, onClick: onSelect },
+      onInfo && { key: "info", label: "Detalls", icon: Info, onClick: onInfo },
+      onShowInFolder && { key: "folder", label: "Mostrar a la carpeta", icon: FolderOpen, onClick: onShowInFolder },
+      node.tipus === "FITXER" && { key: "download", label: "Descarregar", icon: Download, onClick: () => { window.open(`/api/drive/download/${node.id}`); } },
+    ],
+    [
+      onShare && { key: "share", label: "Compartir amb...", icon: Share2, onClick: onShare },
+      onMove && { key: "move", label: "Moure a...", icon: FolderInput, onClick: onMove },
+      onRename && { key: "rename", label: "Reanomenar", icon: Pencil, onClick: onRename, shortcut: "F2" },
+      node.tipus === "FITXER" && onDuplicate && { key: "dup", label: "Fer una còpia", icon: Copy, onClick: onDuplicate },
+    ],
+    [
+      onToggleStar && {
+        key: "star",
+        label: node.estelat ? "Treure de destacats" : "Afegir a destacats",
+        icon: Star,
+        onClick: onToggleStar,
+        shortcut: "S",
+        iconClass: node.estelat ? "text-amber-400 fill-amber-400" : undefined,
+      },
+      node.tipus === "CARPETA" && onColorChange && {
+        key: "color",
+        label: "Color de carpeta",
+        icon: Palette,
+        onClick: () => setShowColorPicker((v) => !v),
+        keepOpen: true,
+        expanded: showColorPicker,
+      },
+    ],
+    [
+      node.tipus === "FITXER" && onReprocessIA && { key: "ia", label: "Reprocessar IA", icon: RefreshCw, onClick: onReprocessIA },
+    ],
+    [
+      onDelete && { key: "delete", label: "Moure a la paperera", icon: Trash2, onClick: onDelete, danger: true, shortcut: "Supr" },
+    ],
+  ], colorPicker ? { 2: colorPicker } : undefined));
 }

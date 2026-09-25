@@ -61,33 +61,35 @@ export function DriveShortcutsHelp({ onClose }: DriveShortcutsHelpProps) {
   }, [onClose]);
 
   return (
-    <div className="fixed inset-0 z-[1100] flex items-center justify-center p-16 bg-black/40" onClick={onClose}>
+    <div className="fixed inset-0 z-[1100] flex items-end sm:items-center justify-center sm:p-16 bg-black/40 backdrop-blur-[2px] animate-slide-up" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="drive-shortcuts-title"
-        className="w-full max-w-[520px] max-h-[85vh] overflow-y-auto bg-surface border border-border rounded-card shadow-2xl"
+        className="w-full sm:max-w-[560px] max-h-[85vh] overflow-y-auto bg-surface border border-border rounded-t-[20px] sm:rounded-card shadow-2xl pb-[env(safe-area-inset-bottom)]"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-8 px-20 py-14 border-b border-border">
-          <Keyboard size={16} className="text-brand" />
-          <h2 id="drive-shortcuts-title" className="flex-1 text-[14px] font-semibold text-text-primary">Dreceres de teclat</h2>
+        <div className="sticky top-0 bg-surface flex items-center gap-10 px-20 py-14 border-b border-border">
+          <span className="flex items-center justify-center w-[32px] h-[32px] rounded-small bg-brand-light text-brand" aria-hidden>
+            <Keyboard size={16} />
+          </span>
+          <h2 id="drive-shortcuts-title" className="flex-1 text-[15px] font-semibold text-text-primary">Dreceres de teclat</h2>
           <button ref={closeRef} type="button" onClick={onClose} aria-label="Tancar"
-            className="p-4 rounded-small text-text-tertiary hover:text-text-primary hover:bg-background transition-colors">
-            <X size={14} />
+            className="inline-flex items-center justify-center w-[36px] h-[36px] rounded-small text-text-tertiary hover:text-text-primary hover:bg-background transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50">
+            <X size={16} aria-hidden />
           </button>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-24 gap-y-16 px-20 py-16">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-32 gap-y-20 px-20 py-20">
           {GROUPS.map((g) => (
             <section key={g.title} className={g.title === "Accions" ? "sm:col-span-2" : undefined}>
               <h3 className="text-section-label uppercase text-text-tertiary mb-8">{g.title}</h3>
-              <ul className="space-y-6">
+              <ul className="space-y-8">
                 {g.items.map((it) => (
-                  <li key={it.label} className="flex items-center justify-between gap-12 text-[12px] text-text-secondary">
+                  <li key={it.label} className="flex items-center justify-between gap-12 text-[13px] text-text-secondary">
                     <span>{it.label}</span>
                     <span className="flex items-center gap-4 shrink-0">
                       {it.keys.map((k) => (
-                        <kbd key={k} className="min-w-[22px] text-center px-6 py-1 bg-background border border-border rounded text-[11px] text-text-primary font-sans">{k}</kbd>
+                        <kbd key={k} className="inline-flex items-center justify-center min-w-[24px] h-[24px] px-6 bg-surface border border-border border-b-2 rounded-[6px] text-[11px] font-medium text-text-primary font-sans">{k}</kbd>
                       ))}
                     </span>
                   </li>

@@ -18,13 +18,16 @@ import { DRIVE_QUOTA_CHANGED_EVENT } from "@/components/drive/DriveQuotaBar";
 import { DriveListHeader } from "@/components/drive/DriveListHeader";
 import { DriveShortcutsHelp } from "@/components/drive/DriveShortcutsHelp";
 import { DriveFabMenu } from "@/components/drive/DriveFabMenu";
-import { DriveIcon } from "@/components/drive/DriveIcon";
+import { DriveTypeTile } from "@/components/drive/DriveIcon";
+import { Skeleton } from "@/components/ui/Skeleton";
 import type { LongPressPoint } from "@/components/drive/useLongPress";
-import type { DriveNode } from "@/components/drive/DriveCard";
+import type { DriveNode, DriveMenuRequest } from "@/components/drive/DriveCard";
 import type { BreadcrumbItem } from "@/components/drive/DriveBreadcrumb";
+import { AnimatePresence, motion } from "framer-motion";
 import {
-  Trash2, RotateCcw, FolderInput, X, Download, Plus, Upload,
-  Clock, Star, Globe, Home, Check, File, Image, Film, Music, Users,
+  Trash2, RotateCcw, FolderInput, X, Download, Upload,
+  Clock, Star, Globe, Home, Check, Users, Search, FolderPlus, FolderUp, RefreshCw,
+  CloudUpload, ChevronDown, AlertCircle, FileText, Image as ImageIcon, FileSpreadsheet, Info,
 } from "lucide-react";
 
 interface ContextMenuState {
@@ -134,12 +137,40 @@ const EMPTY_STATE: Record<SidebarView, { icon: React.ElementType; title: string;
   paperera: { icon: Trash2, title: "La paperera és buida",           subtitle: "Els arxius eliminats apareixeran aquí" },
 };
 
-function getFileIcon(file: File) {
-  const mime = file.type.toLowerCase();
-  if (mime.startsWith("image/")) return <Image size={13} className="text-blue-400 shrink-0" />;
-  if (mime.startsWith("video/")) return <Film size={13} className="text-purple-400 shrink-0" />;
-  if (mime.startsWith("audio/")) return <Music size={13} className="text-pink-400 shrink-0" />;
-  return <File size={13} className="text-gray-400 shrink-0" />;
+// Classes compartides dels botons dels estats buits i de les barres flotants
+const PRIMARY_BTN =
+  "inline-flex items-center justify-center gap-6 h-[44px] sm:h-[38px] px-16 rounded-small bg-brand text-white text-[13px] font-semibold " +
+  "shadow-sm hover:bg-brand-hover active:scale-[0.98] transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2";
+const SECONDARY_BTN =
+  "inline-flex items-center justify-center gap-6 h-[44px] sm:h-[38px] px-16 rounded-small bg-surface border border-border text-text-primary text-[13px] font-medium " +
+  "shadow-card hover:bg-background hover:border-text-tertiary active:scale-[0.98] transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50";
+const BAR_BTN =
+  "inline-flex items-center justify-center gap-6 h-[44px] sm:h-[36px] min-w-[44px] sm:min-w-0 px-10 rounded-small text-[13px] font-medium " +
+  "text-white/90 hover:text-white hover:bg-white/10 active:bg-white/15 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white/60";
+const MENU_ITEM =
+  "w-full flex items-center gap-12 px-12 min-h-[36px] text-left text-[13px] text-text-primary hover:bg-background focus:bg-background focus:outline-none transition-colors";
+
+/** Composició d'icones per als estats buits (icona principal amb dues "fulles" decoratives) */
+function EmptyIllustration({ icon: Icon, tone = "brand" }: { icon: React.ElementType; tone?: "brand" | "neutral" }) {
+  return (
+    <div className="relative w-[120px] h-[96px]" aria-hidden>
+      <span className="absolute left-[10px] top-[18px] w-[46px] h-[58px] rounded-[10px] bg-surface border border-border shadow-card -rotate-[10deg] flex items-start justify-center pt-10">
+        <FileText size={16} className="text-blue-300" />
+      </span>
+      <span className="absolute right-[10px] top-[14px] w-[46px] h-[58px] rounded-[10px] bg-surface border border-border shadow-card rotate-[10deg] flex items-start justify-center pt-10">
+        <ImageIcon size={16} className="text-purple-300" />
+      </span>
+      <span className="absolute left-[34px] bottom-[20px] w-[52px] h-[10px] rounded-full bg-black/5 blur-[3px]" />
+      <span className={`absolute left-1/2 top-[8px] -translate-x-1/2 w-[64px] h-[64px] rounded-[18px] flex items-center justify-center shadow-card-md ring-4 ring-surface ${
+        tone === "brand" ? "bg-brand-light text-brand" : "bg-background text-text-tertiary"
+      }`}>
+        <Icon size={28} strokeWidth={1.75} />
+      </span>
+      <span className="absolute right-[18px] bottom-[16px] w-[22px] h-[22px] rounded-[6px] bg-surface border border-border shadow-card flex items-center justify-center">
+        <FileSpreadsheet size={12} className="text-green-400" />
+      </span>
+    </div>
+  );
 }
 
 function formatSizeNum(bytes: number): string {
@@ -250,6 +281,8 @@ export default function ArxiusPage() {
   const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [uploadStates, setUploadStates] = useState<UploadFileState[]>([]);
   const [globalDragOver, setGlobalDragOver] = useState(false);
+  // Panell de pujades plegat (només UI)
+  const [uploadPanelCollapsed, setUploadPanelCollapsed] = useState(false);
 
   const isUploading = uploadStates.some((u) => u.status === "uploading" || u.status === "pending");
   const allDone = uploadStates.length > 0 && !isUploading;
@@ -1363,8 +1396,8 @@ export default function ArxiusPage() {
   // ─── Render helpers ───────────────────────────────────────────────────────
   function renderRenameInput(nodeId: string, isGrid: boolean) {
     const cls = isGrid
-      ? "w-full px-8 py-4 bg-background border border-brand rounded-small text-[12px] outline-none"
-      : "w-full px-12 py-8 bg-background border border-brand rounded-small text-[13px] outline-none mb-2";
+      ? "w-full h-[34px] px-10 bg-surface border border-brand rounded-small text-[13px] text-text-primary outline-none ring-2 ring-brand/20"
+      : "w-full h-[36px] px-10 bg-surface border border-brand rounded-small text-[13px] text-text-primary outline-none ring-2 ring-brand/20";
     return (
       <input autoFocus value={renameName} onChange={(e) => setRenameName(e.target.value)}
         aria-label="Nou nom"
@@ -1383,40 +1416,62 @@ export default function ArxiusPage() {
     );
   }
 
+  /** Obre el menú d'accions des del botó "⋮" (full inferior en pantalles tàctils) */
+  function openMenuFor(node: DriveNode, req: DriveMenuRequest) {
+    setSelectedNode(node);
+    setBackgroundMenu(null);
+    setContextMenu({ node, x: req.x, y: req.y, variant: req.sheet ? "sheet" : undefined });
+  }
+
+  /** Botó "Restaurar" sempre visible a la paperera */
+  function restoreButton(node: DriveNode) {
+    if (selectedIds.size > 0) return undefined;
+    return (
+      <button type="button" onClick={(e) => { e.stopPropagation(); restoreFromTrash(node); }}
+        aria-label={`Restaurar ${node.nom}`} title="Restaurar"
+        className="hidden lg:inline-flex items-center justify-center w-[30px] h-[30px] rounded-full text-text-tertiary hover:text-brand hover:bg-brand-light transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50">
+        <RotateCcw size={15} aria-hidden />
+      </button>
+    );
+  }
+
   function renderNodeGrid(node: DriveNode) {
     if (node.id === NEW_FOLDER_ID && renameId === NEW_FOLDER_ID) return (
-      <div key={node.id} className="flex flex-col gap-8 p-12 rounded-card border border-brand bg-surface" onClick={(e) => e.stopPropagation()}>
-        <div className="w-full aspect-[4/3] flex items-center justify-center bg-background rounded-small border border-border">
-          <DriveIcon tipus="CARPETA" size={32} />
+      <div key={node.id} role="listitem" className="flex flex-col rounded-card border border-brand ring-2 ring-brand/20 bg-surface overflow-hidden shadow-card-hover" onClick={(e) => e.stopPropagation()}>
+        <div className="w-full aspect-[4/3] flex items-center justify-center bg-amber-50">
+          <DriveTypeTile tipus="CARPETA" size={72} className="!bg-transparent" />
         </div>
-        {renderRenameInput(node.id, true)}
+        <div className="px-10 py-9 border-t border-border">{renderRenameInput(node.id, true)}</div>
       </div>
     );
-    if (renameId === node.id) return <div key={node.id} className="p-8" onClick={(e) => e.stopPropagation()}>{renderRenameInput(node.id, true)}</div>;
+    if (renameId === node.id) return (
+      <div key={node.id} role="listitem" className="flex flex-col rounded-card border border-brand ring-2 ring-brand/20 bg-surface overflow-hidden shadow-card-hover" onClick={(e) => e.stopPropagation()}>
+        <div className="w-full aspect-[4/3] flex items-center justify-center bg-background">
+          <DriveTypeTile tipus={node.tipus} mimetype={node.mimetype} nom={node.nom} color={node.color} size={72} />
+        </div>
+        <div className="px-10 py-9 border-t border-border">{renderRenameInput(node.id, true)}</div>
+      </div>
+    );
     const selectionMode = selectedIds.size > 0;
     if (view === "paperera") return (
-      <div key={node.id} className="relative" onClick={(e) => e.stopPropagation()}>
+      <div key={node.id} role="listitem" onClick={(e) => e.stopPropagation()}>
         <DriveCard node={node} selected={selectedNode?.id === node.id} isSelected={selectedIds.has(node.id)}
           onClick={() => { setSelectedNode(node); cursorIdRef.current = node.id; anchorIdRef.current = node.id; }}
           onContextMenu={(e) => handleContextMenu(e, node)}
           onSelect={(id) => handleNodeSelect(id)} onRangeSelect={handleRangeSelect}
-          onLongPress={(p) => handleLongPress(node, p)} selectionMode={selectionMode} />
-        {selectedIds.size === 0 && (
-          <button onClick={() => restoreFromTrash(node)}
-            className="absolute bottom-8 right-8 p-4 bg-background border border-border rounded-small text-text-tertiary hover:text-brand transition-colors" title="Restaurar">
-            <RotateCcw size={12} />
-          </button>
-        )}
+          onLongPress={(p) => handleLongPress(node, p)} selectionMode={selectionMode}
+          onMoreActions={(req) => openMenuFor(node, req)} trailingAction={restoreButton(node)} />
       </div>
     );
     return (
-      <div key={node.id} onClick={(e) => e.stopPropagation()}>
+      <div key={node.id} role="listitem" onClick={(e) => e.stopPropagation()}>
         <DriveCard node={node} selected={selectedNode?.id === node.id} isSelected={selectedIds.has(node.id)}
           onClick={() => handleNodeClick(node)} onDoubleClick={() => handleNodeDoubleClick(node)}
           onContextMenu={(e) => handleContextMenu(e, node)} onSelect={(id) => handleNodeSelect(id)}
           onRangeSelect={handleRangeSelect} onLongPress={(p) => handleLongPress(node, p)} selectionMode={selectionMode}
           locationLabel={locationLabelOf(node)} onLocationClick={view === "recent" ? () => showInFolder(node) : undefined}
           onDropInto={canUpload ? handleDropInto : undefined}
+          onMoreActions={(req) => openMenuFor(node, req)}
           onRenameRequest={view === "recent" || isReadOnly(node) ? undefined : (id, nom) => { setRenameId(id); setRenameName(nom); }} />
       </div>
     );
@@ -1424,37 +1479,42 @@ export default function ArxiusPage() {
 
   function renderNodeList(node: DriveNode) {
     if (node.id === NEW_FOLDER_ID && renameId === NEW_FOLDER_ID) return (
-      <div key={node.id} className="flex items-center gap-12 px-12 py-4 rounded-small border border-brand/40 bg-surface mb-2" onClick={(e) => e.stopPropagation()}>
-        <span className="w-[16px] shrink-0" aria-hidden />
-        <DriveIcon tipus="CARPETA" size={16} />
-        <div className="flex-1 min-w-0">{renderRenameInput(node.id, true)}</div>
+      <div key={node.id} role="listitem" className="flex items-center gap-12 px-12 min-h-[56px] sm:min-h-[48px] py-6 bg-brand-light/50 border-b border-border" onClick={(e) => e.stopPropagation()}>
+        <span className="hidden sm:block w-[24px] shrink-0" aria-hidden />
+        <DriveTypeTile tipus="CARPETA" size={32} />
+        <div className="flex-1 min-w-0 max-w-[480px]">{renderRenameInput(node.id, true)}</div>
       </div>
     );
-    if (renameId === node.id) return <div key={node.id} onClick={(e) => e.stopPropagation()}>{renderRenameInput(node.id, false)}</div>;
+    if (renameId === node.id) return (
+      <div key={node.id} role="listitem" className="flex items-center gap-12 px-12 min-h-[56px] sm:min-h-[48px] py-6 bg-brand-light/50 border-b border-border" onClick={(e) => e.stopPropagation()}>
+        <span className="hidden sm:block w-[24px] shrink-0" aria-hidden />
+        <DriveTypeTile tipus={node.tipus} mimetype={node.mimetype} nom={node.nom} color={node.color} size={32} />
+        <div className="flex-1 min-w-0 max-w-[480px]">{renderRenameInput(node.id, false)}</div>
+      </div>
+    );
     const selectionMode = selectedIds.size > 0;
     if (view === "paperera") return (
-      <div key={node.id} className="relative flex items-center" onClick={(e) => e.stopPropagation()}>
+      <div key={node.id} role="listitem" onClick={(e) => e.stopPropagation()}>
         <DriveListItem node={node} selected={selectedNode?.id === node.id} isSelected={selectedIds.has(node.id)}
           onClick={() => { setSelectedNode(node); cursorIdRef.current = node.id; anchorIdRef.current = node.id; }}
           onContextMenu={(e) => handleContextMenu(e, node)}
           onSelect={(id) => handleNodeSelect(id)} onRangeSelect={handleRangeSelect}
-          onLongPress={(p) => handleLongPress(node, p)} selectionMode={selectionMode} />
-        {selectedIds.size === 0 && (
-          <button onClick={() => restoreFromTrash(node)}
-            className="ml-8 shrink-0 p-4 bg-background border border-border rounded-small text-text-tertiary hover:text-brand transition-colors" title="Restaurar">
-            <RotateCcw size={12} />
-          </button>
-        )}
+          onLongPress={(p) => handleLongPress(node, p)} selectionMode={selectionMode}
+          onMoreActions={(req) => openMenuFor(node, req)} trailingAction={restoreButton(node)} />
       </div>
     );
     return (
-      <div key={node.id} onClick={(e) => e.stopPropagation()}>
+      <div key={node.id} role="listitem" onClick={(e) => e.stopPropagation()}>
         <DriveListItem node={node} selected={selectedNode?.id === node.id} isSelected={selectedIds.has(node.id)}
           onClick={() => handleNodeClick(node)} onDoubleClick={() => handleNodeDoubleClick(node)}
           onContextMenu={(e) => handleContextMenu(e, node)} onSelect={(id) => handleNodeSelect(id)}
           onRangeSelect={handleRangeSelect} onLongPress={(p) => handleLongPress(node, p)} selectionMode={selectionMode}
           locationLabel={locationLabelOf(node)} onLocationClick={view === "recent" ? () => showInFolder(node) : undefined}
           onDropInto={canUpload ? handleDropInto : undefined}
+          showOwner={view === "compartits"}
+          onToggleStar={canStar ? () => toggleStar(node) : undefined}
+          onShare={view !== "compartits" ? () => setShareNode(node) : undefined}
+          onMoreActions={(req) => openMenuFor(node, req)}
           onRenameRequest={view === "recent" || isReadOnly(node) ? undefined : (id, nom) => { setRenameId(id); setRenameName(nom); }} />
       </div>
     );
@@ -1462,41 +1522,67 @@ export default function ArxiusPage() {
 
   function renderEmptyState() {
     if (searchQuery && remoteSearching) return (
-      <div className="flex items-center justify-center h-full py-32 text-[12px] text-text-tertiary">Cercant a tot el Drive...</div>
+      <div className="flex flex-col gap-12" aria-busy="true" aria-live="polite">
+        <p className="flex items-center gap-8 text-[13px] text-text-secondary">
+          <Search size={14} className="text-brand animate-pulse" aria-hidden /> Cercant a tot el Drive...
+        </p>
+        {renderSkeleton(4)}
+      </div>
     );
     if (searchQuery) return (
-      <div className="flex flex-col items-center justify-center h-full gap-10 py-32">
-        <div className="w-48 h-48 rounded-full bg-surface border border-border flex items-center justify-center">
-          <span className="text-[22px]">🔍</span>
+      <div className="flex flex-col items-center justify-center text-center min-h-full gap-16 py-48 px-16">
+        <EmptyIllustration icon={Search} tone="neutral" />
+        <div className="max-w-[360px] space-y-6">
+          <p className="text-[16px] font-semibold text-text-primary break-words">Cap resultat per «{searchQuery}»</p>
+          <p className="text-[13px] text-text-secondary leading-relaxed">Comprova l&apos;ortografia, prova amb un altre terme o amplia la cerca.</p>
         </div>
-        <div className="text-center">
-          <p className="text-[14px] font-medium text-text-primary">Cap resultat per &quot;{searchQuery}&quot;</p>
-          <p className="text-[12px] text-text-tertiary mt-4">Prova amb un altre terme o canvia el filtre</p>
+        <div className="flex flex-wrap items-center justify-center gap-8">
+          {canUpload && searchScope === "current" && (
+            <button type="button" onClick={(e) => { e.stopPropagation(); setSearchScope("all"); }} className={PRIMARY_BTN}>
+              <Search size={15} aria-hidden /> Cercar a tot el Drive
+            </button>
+          )}
+          <button type="button" onClick={(e) => { e.stopPropagation(); setSearchQuery(""); }} className={SECONDARY_BTN}>
+            <X size={15} aria-hidden /> Esborrar la cerca
+          </button>
         </div>
       </div>
     );
     if (activeFilter !== "all") return (
-      <div className="flex flex-col items-center justify-center h-full gap-10 py-32">
-        <p className="text-[14px] font-medium text-text-primary">Cap element amb aquest filtre</p>
-        <button type="button" onClick={() => setActiveFilter("all")} className="text-[12px] text-brand hover:underline">Treure el filtre</button>
+      <div className="flex flex-col items-center justify-center text-center min-h-full gap-16 py-48 px-16">
+        <EmptyIllustration icon={Search} tone="neutral" />
+        <div className="max-w-[360px] space-y-6">
+          <p className="text-[16px] font-semibold text-text-primary">Cap element amb aquest filtre</p>
+          <p className="text-[13px] text-text-secondary">No hi ha elements d&apos;aquest tipus en aquesta ubicació.</p>
+        </div>
+        <button type="button" onClick={(e) => { e.stopPropagation(); setActiveFilter("all"); }} className={SECONDARY_BTN}>
+          <X size={15} aria-hidden /> Treure el filtre
+        </button>
       </div>
     );
     const { icon: Icon, title, subtitle } = EMPTY_STATE[view];
     const showUploadAction = canCreateHere && activeFilter === "all";
     return (
-      <div className="flex flex-col items-center justify-center h-full gap-12 py-32">
-        <div className="w-56 h-56 rounded-full bg-surface border border-border flex items-center justify-center">
-          <Icon size={24} className="text-text-tertiary" />
-        </div>
-        <div className="text-center">
-          <p className="text-[14px] font-medium text-text-primary">{title}</p>
-          <p className="text-[12px] text-text-tertiary mt-4">{subtitle}</p>
+      <div className="flex flex-col items-center justify-center text-center min-h-full gap-16 py-48 px-16">
+        <EmptyIllustration icon={Icon} tone={view === "paperera" ? "neutral" : "brand"} />
+        <div className="max-w-[380px] space-y-6">
+          <p className="text-[17px] font-semibold text-text-primary tracking-[-0.2px]">{title}</p>
+          <p className="text-[13px] text-text-secondary leading-relaxed">{subtitle}</p>
         </div>
         {showUploadAction && (
-          <button type="button" onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-6 text-[12px] px-14 py-8 rounded-xl bg-brand text-white hover:bg-brand-hover transition-colors">
-            <Plus size={13} /> Pujar fitxer
-          </button>
+          <>
+            <div className="flex flex-wrap items-center justify-center gap-8">
+              <button type="button" onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }} className={PRIMARY_BTN}>
+                <Upload size={15} aria-hidden /> Pujar fitxers
+              </button>
+              <button type="button" onClick={(e) => { e.stopPropagation(); startNewFolder(); }} className={SECONDARY_BTN}>
+                <FolderPlus size={15} aria-hidden /> Carpeta nova
+              </button>
+            </div>
+            <p className="hidden lg:flex items-center gap-6 text-[12px] text-text-tertiary">
+              <CloudUpload size={14} aria-hidden /> També pots arrossegar fitxers i carpetes aquí
+            </p>
+          </>
         )}
       </div>
     );
@@ -1508,48 +1594,118 @@ export default function ArxiusPage() {
   const allSelectedStarred = selectedNodesList.length > 0 && selectedNodesList.every((n) => n.estelat);
   const allSelectedReadOnly = selectedNodesList.length > 0 && selectedNodesList.every(isReadOnly);
 
-  const gridCls = "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-12";
-  const listHeader = view !== "paperera" ? <DriveListHeader sortBy={sortBy} sortDir={sortDir} onSortChange={handleSortChange} /> : null;
+  // Columnes automàtiques segons l'amplada disponible (gridColumns() llegeix les columnes reals)
+  const gridCls = "grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] sm:grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-10 sm:gap-16";
+  const listCardCls = "bg-surface border border-border rounded-card shadow-card overflow-clip";
+  const listHeader = view !== "paperera"
+    ? <DriveListHeader sortBy={sortBy} sortDir={sortDir} onSortChange={handleSortChange} showOwner={view === "compartits"} />
+    : null;
+
+  /** Esquelet de càrrega amb la mateixa forma que la vista actual */
+  function renderSkeleton(count = 10) {
+    if (viewMode === "list") return (
+      <div className={listCardCls} aria-hidden>
+        <div className="h-[40px] border-b border-border" />
+        {Array.from({ length: count }).map((_, i) => (
+          <div key={i} className="flex items-center gap-12 px-12 h-[56px] sm:h-[48px] border-b border-border/70 last:border-b-0">
+            <span className="hidden sm:block w-[24px]" />
+            <Skeleton className="w-[32px] h-[32px] shrink-0" />
+            <Skeleton className="h-[12px] flex-1 max-w-[280px]" />
+            <Skeleton className="hidden sm:block h-[10px] w-[88px] ml-auto" />
+            <Skeleton className="hidden sm:block h-[10px] w-[56px]" />
+          </div>
+        ))}
+      </div>
+    );
+    return (
+      <div className={gridCls} aria-hidden>
+        {Array.from({ length: count }).map((_, i) => (
+          <div key={i} className="rounded-card border border-border bg-surface shadow-card overflow-hidden">
+            <Skeleton className="w-full aspect-[4/3] !rounded-none" />
+            <div className="flex items-center gap-8 px-10 py-10">
+              <Skeleton className="w-[20px] h-[20px] shrink-0" />
+              <div className="flex-1 space-y-6">
+                <Skeleton className="h-[10px] w-[80%]" />
+                <Skeleton className="h-[8px] w-[45%]" />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  }
 
   /** Graella o llista d'un conjunt de nodes (data-drive-grid permet llegir les columnes reals) */
   function renderNodes(list: DriveNode[], withHeader = true) {
     return viewMode === "grid" ? (
-      <div data-drive-grid className={gridCls}>{list.map(renderNodeGrid)}</div>
+      <div data-drive-grid role="list" aria-label="Arxius i carpetes" className={gridCls}>{list.map(renderNodeGrid)}</div>
     ) : (
-      <div>{withHeader && listHeader}{list.map(renderNodeList)}</div>
+      <div className={listCardCls}>
+        {withHeader && listHeader}
+        <div role="list" aria-label="Arxius i carpetes">{list.map(renderNodeList)}</div>
+      </div>
     );
   }
 
   function renderRecent() {
     // El node temporal de carpeta nova mai apareix a Recent (no s'hi poden crear carpetes)
-    return (
+    const loadMore = recentHasMore && !searchQuery && (
+      <div className="flex justify-center py-8">
+        <button type="button" disabled={recentLoadingMore}
+          onClick={(e) => { e.stopPropagation(); loadMoreRecent(); }}
+          className={`${SECONDARY_BTN} disabled:opacity-60 disabled:cursor-wait`}>
+          {recentLoadingMore ? <RefreshCw size={14} className="animate-spin" aria-hidden /> : <ChevronDown size={15} aria-hidden />}
+          {recentLoadingMore ? "Carregant..." : "Carregar més"}
+        </button>
+      </div>
+    );
+    if (viewMode === "list") return (
       <div className="flex flex-col gap-16">
-        {viewMode === "list" && listHeader}
+        <div className={listCardCls}>
+          {listHeader}
+          {recentGroups.map((g) => (
+            <section key={g.label} aria-label={g.label}>
+              <h3 className="flex items-center gap-6 px-12 h-[34px] bg-background/70 border-b border-border text-section-label uppercase text-text-secondary">
+                {g.label}
+                <span className="text-[11px] font-normal normal-case tracking-normal text-text-tertiary">{g.nodes.length}</span>
+              </h3>
+              <div role="list" aria-label={g.label}>{g.nodes.map(renderNodeList)}</div>
+            </section>
+          ))}
+        </div>
+        {loadMore}
+      </div>
+    );
+    return (
+      <div className="flex flex-col gap-24">
         {recentGroups.map((g) => (
           <section key={g.label} aria-label={g.label}>
-            <h3 className="flex items-center gap-6 text-section-label uppercase text-text-tertiary mb-8">
+            <h3 className="flex items-center gap-6 text-section-label uppercase text-text-secondary mb-10">
               {g.label}
-              <span className="text-[10px] font-normal normal-case tracking-normal text-text-tertiary/70">{g.nodes.length}</span>
+              <span className="text-[11px] font-normal normal-case tracking-normal text-text-tertiary">{g.nodes.length}</span>
             </h3>
             {renderNodes(g.nodes, false)}
           </section>
         ))}
-        {recentHasMore && !searchQuery && (
-          <div className="flex justify-center py-8">
-            <button type="button" disabled={recentLoadingMore}
-              onClick={(e) => { e.stopPropagation(); loadMoreRecent(); }}
-              className="text-[12px] px-14 py-8 rounded-small border border-border bg-surface text-text-secondary hover:text-text-primary hover:border-text-tertiary transition-colors disabled:opacity-60 disabled:cursor-wait">
-              {recentLoadingMore ? "Carregant..." : "Carregar més"}
-            </button>
-          </div>
-        )}
+        {loadMore}
       </div>
     );
   }
 
+  // Resum del panell de pujades
+  const uploadDone = uploadStates.filter((u) => u.status === "done").length;
+  const uploadFailed = uploadStates.filter((u) => u.status === "error" || u.status === "cancelled").length;
+  const uploadTotalBytes = uploadStates.reduce((acc, u) => acc + (u.status === "cancelled" ? 0 : u.size), 0);
+  const uploadSentBytes = uploadStates.reduce((acc, u) => acc + (u.status === "cancelled" ? 0 : u.status === "done" ? u.size : u.size * (u.progress / 100)), 0);
+  const uploadPercent = uploadTotalBytes > 0 ? Math.min(100, Math.round((uploadSentBytes / uploadTotalBytes) * 100)) : (allDone ? 100 : 0);
+
+  const rootLabel = view === "comú" ? "Espai Comú" : view === "estelat" ? "Destacats" : view === "recent" ? "Recent" : view === "compartits" ? "Compartit amb mi" : view === "paperera" ? "Paperera" : "Els meus arxius";
+  const dropTargetLabel = breadcrumb.length ? breadcrumb[breadcrumb.length - 1].nom : rootLabel;
+
   // ─── Render ───────────────────────────────────────────────────────────────
   return (
-    <div className="flex h-[calc(100vh-56px)] lg:h-screen overflow-hidden relative">
+    // Mòbil: a sang (anul·la el farciment del <main>); escriptori: targeta que omple l'alçada disponible
+    <div className="flex relative overflow-hidden -mx-16 -my-20 h-[calc(100dvh-120px)] lg:mx-0 lg:my-0 lg:h-[calc(100dvh-108px)] lg:min-h-[480px] bg-surface lg:border lg:border-border lg:rounded-card lg:shadow-card">
       {/* Hidden file inputs */}
       <input ref={fileInputRef} type="file" multiple className="hidden" onChange={handleFileInputChange} />
       <input ref={folderInputRef} type="file" multiple
@@ -1559,18 +1715,25 @@ export default function ArxiusPage() {
       <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={handleFileInputChange} />
 
       {/* Mobile sidebar overlay */}
-      {sidebarOpen && <div className="fixed inset-0 z-[35] bg-black/40 lg:hidden" onClick={() => setSidebarOpen(false)} />}
+      <AnimatePresence>
+        {sidebarOpen && (
+          <motion.div className="fixed inset-0 z-[35] bg-black/40 lg:hidden" onClick={() => setSidebarOpen(false)} aria-hidden
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} />
+        )}
+      </AnimatePresence>
 
       <DriveSidebar activeView={view} onViewChange={(v) => { changeView(v); setSidebarOpen(false); window.history.replaceState(null, "", "/arxius"); }}
         mobileOpen={sidebarOpen} onMobileClose={() => setSidebarOpen(false)} />
 
       {/* Main */}
-      <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
+      <div className="flex flex-col flex-1 min-w-0 overflow-hidden bg-background">
         <DriveToolbar
           breadcrumb={breadcrumb} onNavigate={navigateTo}
           viewMode={viewMode} onViewModeChange={handleViewModeChange}
-          rootLabel={view === "comú" ? "Espai Comú" : view === "estelat" ? "Destacats" : view === "recent" ? "Recent" : view === "compartits" ? "Compartit amb mi" : view === "paperera" ? "Paperera" : "Els meus arxius"}
+          rootLabel={rootLabel}
           onUpload={() => { if (canCreateHere) fileInputRef.current?.click(); }}
+          onUploadFolder={() => { if (canCreateHere) folderInputRef.current?.click(); }}
+          onBreadcrumbDrop={canUpload ? handleDropInto : undefined}
           onNewFolder={startNewFolder}
           onSearch={setSearchQuery} searchQuery={searchQuery}
           searchInputRef={searchInputRef}
@@ -1586,17 +1749,24 @@ export default function ArxiusPage() {
 
         {/* Paperera bar */}
         {view === "paperera" && trashNodes.length > 0 && (
-          <div className="flex items-center justify-between px-16 py-8 border-b border-border">
-            <p className="text-[12px] text-text-tertiary">{trashNodes.length} element{trashNodes.length !== 1 ? "s" : ""} a la paperera</p>
-            <button onClick={emptyTrash} className="flex items-center gap-6 text-[12px] text-red-500 hover:text-red-600 transition-colors">
-              <Trash2 size={13} /> Buidar paperera
+          <div className="flex items-center gap-10 mx-12 sm:mx-16 mt-12 px-12 py-8 rounded-card bg-surface border border-border shadow-card">
+            <span className="hidden sm:flex items-center justify-center w-[28px] h-[28px] rounded-full bg-background text-text-tertiary shrink-0" aria-hidden>
+              <Info size={15} />
+            </span>
+            <p className="flex-1 min-w-0 text-[13px] text-text-secondary">
+              <span className="font-medium text-text-primary">{trashNodes.length} element{trashNodes.length !== 1 ? "s" : ""}</span> a la paperera
+            </p>
+            <button type="button" onClick={emptyTrash}
+              className="shrink-0 inline-flex items-center gap-6 h-[40px] sm:h-[32px] px-12 rounded-small text-[13px] font-medium text-red-600 hover:bg-red-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400">
+              <Trash2 size={14} aria-hidden /> Buidar paperera
             </button>
           </div>
         )}
 
         {/* Content area with global drag & drop */}
+        <div className="relative flex-1 min-h-0 flex flex-col">
         <div
-          className="flex-1 overflow-auto px-16 py-12 relative"
+          className={`flex-1 overflow-auto px-12 sm:px-16 pt-12 sm:pt-16 relative ${selectedIds.size > 0 ? "pb-[160px]" : "pb-[120px] lg:pb-24"}`}
           onDragOver={handleContentDragOver}
           onDragLeave={handleContentDragLeave}
           onDrop={handleContentDrop}
@@ -1607,21 +1777,8 @@ export default function ArxiusPage() {
           }}
           onClick={() => { setContextMenu(null); setBackgroundMenu(null); setSelectedNode(null); setSelectedIds(new Set()); setPanelNode(null); setViewerNode(null); }}
         >
-          {/* Drag overlay */}
-          {globalDragOver && (
-            <div className="absolute inset-0 z-20 bg-brand/10 border-2 border-dashed border-brand rounded-lg flex flex-col items-center justify-center gap-10 pointer-events-none">
-              <Upload size={36} className="text-brand" />
-              <p className="text-[15px] font-semibold text-brand">Deixa anar per pujar</p>
-              {currentFolderId && <p className="text-[12px] text-brand/70">A la carpeta actual</p>}
-            </div>
-          )}
-
           {loading ? (
-            <div className={gridCls}>
-              {Array.from({ length: 8 }).map((_, i) => (
-                <div key={i} className="aspect-[4/3] bg-surface border border-border rounded-card animate-pulse" />
-              ))}
-            </div>
+            <div aria-busy="true" aria-label="Carregant arxius">{renderSkeleton()}</div>
           ) : view === "comú" && !currentFolderId && !searchQuery ? (
             <EspaiComuHome
               nodes={filteredNodes}
@@ -1639,99 +1796,225 @@ export default function ArxiusPage() {
           )}
         </div>
 
+          {/* Superposició per deixar anar fitxers del sistema operatiu */}
+          <AnimatePresence>
+            {globalDragOver && (
+              <motion.div
+                role="status"
+                aria-live="polite"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.12 }}
+                className="absolute inset-8 z-20 pointer-events-none rounded-[16px] border-2 border-dashed border-brand bg-brand-light/85 backdrop-blur-[2px] flex flex-col items-center justify-center gap-16 text-center px-16"
+              >
+                <motion.span
+                  initial={{ y: 8, scale: 0.9 }}
+                  animate={{ y: 0, scale: 1 }}
+                  transition={{ type: "spring", damping: 18, stiffness: 300 }}
+                  className="flex items-center justify-center w-[88px] h-[88px] rounded-full bg-surface text-brand shadow-card-hover"
+                >
+                  <CloudUpload size={40} strokeWidth={1.75} aria-hidden />
+                </motion.span>
+                <div className="space-y-4">
+                  <p className="text-[18px] font-semibold text-brand">Deixa anar per pujar</p>
+                  <p className="text-[13px] text-brand/80">
+                    Els fitxers i carpetes es pujaran a <span className="font-semibold">«{dropTargetLabel}»</span>
+                  </p>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+
         {/* Keyboard hint bar */}
         {showKeyboardHint && selectedIds.size === 0 && (
-          <div className="hidden lg:flex px-16 py-6 border-t border-border bg-surface/50 items-center gap-12 text-[10px] text-text-tertiary">
-            <span><kbd className="px-4 py-1 bg-background border border-border rounded text-[10px]">F2</kbd> Reanomenar</span>
-            <span><kbd className="px-4 py-1 bg-background border border-border rounded text-[10px]">Del</kbd> Eliminar</span>
-            <span><kbd className="px-4 py-1 bg-background border border-border rounded text-[10px]">Enter</kbd> Obrir</span>
-            <span><kbd className="px-4 py-1 bg-background border border-border rounded text-[10px]">Esc</kbd> Deseleccionar</span>
-            <span className="ml-auto"><kbd className="px-4 py-1 bg-background border border-border rounded text-[10px]">Ctrl+clic</kbd> Selecció múltiple</span>
-            <button type="button" onClick={() => setShortcutsOpen(true)} className="hover:text-text-secondary transition-colors">
-              <kbd className="px-4 py-1 bg-background border border-border rounded text-[10px]">?</kbd> Totes les dreceres
+          <div className="hidden lg:flex px-16 h-[34px] border-t border-border bg-surface items-center gap-16 text-[11px] text-text-tertiary">
+            {[["F2", "Reanomenar"], ["Supr", "Eliminar"], ["Enter", "Obrir"], ["Esc", "Deseleccionar"]].map(([k, label]) => (
+              <span key={k} className="inline-flex items-center gap-6">
+                <kbd className="inline-flex items-center justify-center min-w-[20px] h-[20px] px-5 bg-background border border-border rounded-[5px] text-[10px] font-sans font-medium text-text-secondary">{k}</kbd>
+                {label}
+              </span>
+            ))}
+            <span className="ml-auto inline-flex items-center gap-6">
+              <kbd className="inline-flex items-center justify-center h-[20px] px-5 bg-background border border-border rounded-[5px] text-[10px] font-sans font-medium text-text-secondary">Ctrl+clic</kbd>
+              Selecció múltiple
+            </span>
+            <button type="button" onClick={() => setShortcutsOpen(true)} className="inline-flex items-center gap-6 h-[26px] px-6 -mr-6 rounded-small hover:text-text-primary hover:bg-background transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50">
+              <kbd className="inline-flex items-center justify-center min-w-[20px] h-[20px] px-5 bg-background border border-border rounded-[5px] text-[10px] font-sans font-medium text-text-secondary">?</kbd>
+              Totes les dreceres
             </button>
           </div>
         )}
       </div>
 
-      {/* Multi-select bar */}
-      {view !== "paperera" && selectedIds.size > 0 && (
-        <div className="fixed bottom-[80px] left-1/2 -translate-x-1/2 lg:left-[calc(50%+110px)] z-50 flex items-center gap-8 bg-gray-900 text-white px-16 py-10 rounded-2xl shadow-2xl">
-          <span className="text-[13px] text-gray-400">{selectedIds.size} seleccionat{selectedIds.size !== 1 ? "s" : ""}</span>
-          <div className="w-px h-16 bg-white/20" />
-          {canUpload && <button onClick={() => setMoveNodeIds(Array.from(selectedIds))} className="flex items-center gap-6 text-[13px] hover:text-blue-300 px-8 py-4 rounded-lg hover:bg-white/10 transition-colors"><FolderInput size={14} /> Moure</button>}
-          {canStar && (
-            <button onClick={starSelected} className="flex items-center gap-6 text-[13px] hover:text-yellow-300 px-8 py-4 rounded-lg hover:bg-white/10 transition-colors">
-              <Star size={14} className={allSelectedStarred ? "fill-yellow-400 text-yellow-400" : ""} />
-              <span className="hidden sm:inline">{allSelectedStarred ? "Treure estrella" : "Destacar"}</span>
-            </button>
-          )}
-          <button onClick={downloadSelectedAsZip} className="flex items-center gap-6 text-[13px] hover:text-green-300 px-8 py-4 rounded-lg hover:bg-white/10 transition-colors"><Download size={14} /> ZIP</button>
-          {view !== "recent" && !allSelectedReadOnly && <button onClick={deleteSelected} className="flex items-center gap-6 text-[13px] hover:text-red-300 px-8 py-4 rounded-lg hover:bg-white/10 transition-colors"><Trash2 size={14} /> Eliminar</button>}
-          <button onClick={() => setSelectedIds(new Set())} aria-label="Desseleccionar" className="p-4 hover:bg-white/10 rounded-lg ml-4 transition-colors"><X size={14} /></button>
-        </div>
-      )}
-
-      {/* Trash multi-select bar */}
-      {view === "paperera" && selectedIds.size > 0 && (
-        <div className="fixed bottom-[80px] left-1/2 -translate-x-1/2 lg:left-[calc(50%+110px)] z-50 flex items-center gap-8 bg-gray-900 text-white px-16 py-10 rounded-2xl shadow-2xl">
-          <span className="text-[13px] text-gray-400">{selectedIds.size} seleccionat{selectedIds.size !== 1 ? "s" : ""}</span>
-          <div className="w-px h-16 bg-white/20" />
-          <button onClick={restoreSelected} className="flex items-center gap-6 text-[13px] hover:text-green-300 px-8 py-4 rounded-lg hover:bg-white/10 transition-colors"><RotateCcw size={14} /> Restaurar</button>
-          <button onClick={deleteSelectedPermanently} className="flex items-center gap-6 text-[13px] hover:text-red-300 px-8 py-4 rounded-lg hover:bg-white/10 transition-colors"><Trash2 size={14} /> Eliminar def.</button>
-          <button onClick={() => setSelectedIds(new Set())} aria-label="Desseleccionar" className="p-4 hover:bg-white/10 rounded-lg ml-4"><X size={14} /></button>
-        </div>
-      )}
-
-      {/* Floating upload progress panel */}
-      {uploadStates.length > 0 && (
-        <div className="fixed bottom-[100px] right-16 lg:right-20 z-[200] bg-white border border-border rounded-xl shadow-2xl p-16 w-[300px] max-h-[380px] overflow-hidden flex flex-col">
-          <div className="flex items-center justify-between mb-12 shrink-0">
-            <span className="text-[13px] font-semibold text-text-primary">
-              {isUploading ? "Pujant fitxers..." : allDone ? "Pujada completada" : "Pujada"}
-            </span>
-            {allDone && (
-              <button onClick={() => uploadQueueRef.current?.clearFinished()} aria-label="Tancar" className="text-text-tertiary hover:text-text-primary">
-                <X size={14} />
+      {/* Barra flotant de selecció múltiple */}
+      <div className="fixed inset-x-0 lg:left-[472px] lg:right-32 bottom-[76px] lg:bottom-40 z-50 flex justify-center px-12 pointer-events-none">
+        <AnimatePresence>
+          {selectedIds.size > 0 && (
+            <motion.div
+              key="selection-bar"
+              role="toolbar"
+              aria-label="Accions per als elements seleccionats"
+              initial={{ opacity: 0, y: 24, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 24, scale: 0.96 }}
+              transition={{ type: "spring", damping: 26, stiffness: 360 }}
+              className="pointer-events-auto flex items-center gap-2 sm:gap-4 max-w-full overflow-x-auto hide-scrollbar bg-[#0D1B2A] text-white pl-4 pr-6 py-4 rounded-[14px] shadow-[0_12px_32px_-8px_rgba(13,27,42,0.45)]"
+            >
+              <button type="button" onClick={() => setSelectedIds(new Set())} aria-label="Desseleccionar" title="Desseleccionar (Esc)" className={`${BAR_BTN} !px-0 w-[44px] sm:w-[36px]`}>
+                <X size={17} aria-hidden />
               </button>
-            )}
-          </div>
-          <div className="space-y-8 overflow-y-auto flex-1">
-            {uploadStates.map((f) => (
-              <div key={f.id} className="flex items-center gap-8">
-                <div className="shrink-0">{f.status === "done" ? <Check size={13} className="text-green-500" /> : f.status === "error" || f.status === "cancelled" ? <X size={13} className="text-red-400" /> : getFileIcon({ type: "", name: f.name } as unknown as File)}</div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[11px] text-text-primary truncate">{f.name}</span>
-                    <span className="text-[10px] text-text-tertiary shrink-0 ml-4">{formatSizeNum(f.size)}</span>
-                  </div>
-                  {f.status !== "error" && f.status !== "cancelled" && (
-                    <div className="h-[3px] bg-gray-100 rounded-full overflow-hidden">
-                      <div className={`h-full rounded-full transition-all ${f.status === "done" ? "bg-green-400" : "bg-brand"}`}
-                        style={{ width: `${f.progress}%` }} />
-                    </div>
+              <span className="text-[13px] font-semibold tabular-nums whitespace-nowrap pr-6" aria-live="polite">
+                {selectedIds.size} <span className="font-normal text-white/70">seleccionat{selectedIds.size !== 1 ? "s" : ""}</span>
+              </span>
+              <span className="w-px h-[20px] bg-white/15 mx-2 shrink-0" aria-hidden />
+              {view === "paperera" ? (
+                <>
+                  <button type="button" onClick={restoreSelected} className={BAR_BTN} title="Restaurar">
+                    <RotateCcw size={16} aria-hidden /> <span className="hidden sm:inline">Restaurar</span><span className="sr-only sm:hidden">Restaurar</span>
+                  </button>
+                  <button type="button" onClick={deleteSelectedPermanently} className={`${BAR_BTN} !text-red-300 hover:!text-red-200 hover:!bg-red-500/15`} title="Eliminar definitivament">
+                    <Trash2 size={16} aria-hidden /> <span className="hidden sm:inline">Eliminar definitivament</span><span className="sr-only sm:hidden">Eliminar definitivament</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  {canUpload && (
+                    <button type="button" onClick={() => setMoveNodeIds(Array.from(selectedIds))} className={BAR_BTN} title="Moure">
+                      <FolderInput size={16} aria-hidden /> <span className="hidden sm:inline">Moure</span><span className="sr-only sm:hidden">Moure</span>
+                    </button>
                   )}
-                  {(f.status === "error" || f.status === "cancelled") && f.error && <p className="text-[10px] leading-snug text-red-500 line-clamp-2 break-words" title={f.error}>{f.error}</p>}
-                </div>
-                {(f.status === "uploading" || f.status === "pending") && (
-                  <button onClick={() => uploadQueueRef.current?.cancel(f.id)} aria-label={`Cancel·lar ${f.name}`}
-                    className="shrink-0 text-text-tertiary hover:text-red-500"><X size={12} /></button>
-                )}
-                {(f.status === "error" || f.status === "cancelled") && (
-                  <button onClick={() => uploadQueueRef.current?.retry(f.id)} aria-label={`Reintentar ${f.name}`}
-                    className="shrink-0 text-[10px] text-brand hover:underline">Reintentar</button>
-                )}
-              </div>
-            ))}
-          </div>
-          {isUploading && (
-            <button onClick={() => uploadQueueRef.current?.cancelAll()}
-              className="mt-10 text-[11px] text-text-tertiary hover:text-red-500 transition-colors text-center shrink-0">
-              Cancel·lar pujada
-            </button>
+                  {canStar && (
+                    <button type="button" onClick={starSelected} className={BAR_BTN} title={allSelectedStarred ? "Treure estrella" : "Destacar"}>
+                      <Star size={16} aria-hidden className={allSelectedStarred ? "fill-amber-400 text-amber-400" : ""} />
+                      <span className="hidden sm:inline">{allSelectedStarred ? "Treure estrella" : "Destacar"}</span>
+                      <span className="sr-only sm:hidden">{allSelectedStarred ? "Treure estrella" : "Destacar"}</span>
+                    </button>
+                  )}
+                  <button type="button" onClick={downloadSelectedAsZip} className={BAR_BTN} title="Descarregar en ZIP">
+                    <Download size={16} aria-hidden /> <span className="hidden sm:inline">Descarregar</span><span className="sr-only sm:hidden">Descarregar en ZIP</span>
+                  </button>
+                  {view !== "recent" && !allSelectedReadOnly && (
+                    <button type="button" onClick={deleteSelected} className={`${BAR_BTN} hover:!text-red-200 hover:!bg-red-500/15`} title="Eliminar">
+                      <Trash2 size={16} aria-hidden /> <span className="hidden sm:inline">Eliminar</span><span className="sr-only sm:hidden">Eliminar</span>
+                    </button>
+                  )}
+                </>
+              )}
+            </motion.div>
           )}
-        </div>
-      )}
+        </AnimatePresence>
+      </div>
+
+      {/* Panell flotant de progrés de pujades */}
+      <AnimatePresence>
+        {uploadStates.length > 0 && (
+          <motion.section
+            key="upload-panel"
+            aria-label="Pujades"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 16 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+            className="fixed bottom-[88px] lg:bottom-20 right-12 left-12 sm:left-auto lg:right-20 z-[200] sm:w-[360px] bg-surface border border-border rounded-card shadow-[0_16px_40px_-12px_rgba(13,27,42,0.28)] overflow-hidden flex flex-col"
+          >
+            {/* Capçalera */}
+            <div className="flex items-center gap-10 pl-14 pr-6 h-[52px] bg-surface shrink-0">
+              <span className={`flex items-center justify-center w-[28px] h-[28px] rounded-full shrink-0 ${
+                isUploading ? "bg-brand-light text-brand" : uploadFailed > 0 ? "bg-red-50 text-red-500" : "bg-green-50 text-green-600"
+              }`} aria-hidden>
+                {isUploading ? <CloudUpload size={15} /> : uploadFailed > 0 ? <AlertCircle size={15} /> : <Check size={15} strokeWidth={2.6} />}
+              </span>
+              <div className="flex-1 min-w-0" aria-live="polite">
+                <p className="text-[13px] font-semibold text-text-primary truncate">
+                  {isUploading
+                    ? `Pujant ${uploadStates.length} fitxer${uploadStates.length !== 1 ? "s" : ""}`
+                    : uploadFailed > 0
+                      ? `${uploadFailed} pujada${uploadFailed !== 1 ? "es" : ""} amb errors`
+                      : `${uploadDone} pujada${uploadDone !== 1 ? "es" : ""} completada${uploadDone !== 1 ? "es" : ""}`}
+                </p>
+                <p className="text-[11px] text-text-tertiary truncate">
+                  {isUploading
+                    ? `${uploadDone} de ${uploadStates.length} · ${formatSizeNum(uploadSentBytes)} de ${formatSizeNum(uploadTotalBytes)}`
+                    : `${uploadDone} de ${uploadStates.length} completats`}
+                </p>
+              </div>
+              <button type="button" onClick={() => setUploadPanelCollapsed((v) => !v)}
+                aria-expanded={!uploadPanelCollapsed} aria-controls="drive-upload-list"
+                aria-label={uploadPanelCollapsed ? "Desplegar la llista de pujades" : "Plegar la llista de pujades"}
+                className="inline-flex items-center justify-center w-[40px] h-[40px] sm:w-[32px] sm:h-[32px] rounded-full text-text-tertiary hover:text-text-primary hover:bg-background transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50">
+                <ChevronDown size={17} aria-hidden className={`transition-transform duration-200 ${uploadPanelCollapsed ? "rotate-180" : ""}`} />
+              </button>
+              {allDone && (
+                <button type="button" onClick={() => uploadQueueRef.current?.clearFinished()} aria-label="Tancar el panell de pujades"
+                  className="inline-flex items-center justify-center w-[40px] h-[40px] sm:w-[32px] sm:h-[32px] rounded-full text-text-tertiary hover:text-text-primary hover:bg-background transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50">
+                  <X size={16} aria-hidden />
+                </button>
+              )}
+            </div>
+            {/* Progrés global */}
+            <div className="h-[3px] bg-background shrink-0" role="progressbar" aria-label="Progrés total de la pujada" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadPercent}>
+              <div className={`h-full transition-[width] duration-300 ${!isUploading && uploadFailed > 0 ? "bg-red-400" : !isUploading ? "bg-green-500" : "bg-brand"}`} style={{ width: `${uploadPercent}%` }} />
+            </div>
+            {/* Llista per fitxer */}
+            {!uploadPanelCollapsed && (
+              <>
+                <ul id="drive-upload-list" className="max-h-[min(300px,40vh)] overflow-y-auto py-4 border-t border-border">
+                  {uploadStates.map((f) => {
+                    const failed = f.status === "error" || f.status === "cancelled";
+                    return (
+                      <li key={f.id} className="flex items-center gap-10 px-14 py-8 hover:bg-background/60">
+                        <DriveTypeTile tipus="FITXER" nom={f.name} size={30} />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-[12px] font-medium text-text-primary truncate" title={f.name}>{f.name}</p>
+                          {failed ? (
+                            <p className="text-[11px] leading-snug text-red-500 line-clamp-2 break-words" title={f.error}>{f.status === "cancelled" && !f.error ? "Cancel·lat" : f.error ?? "Error"}</p>
+                          ) : f.status === "done" ? (
+                            <p className="text-[11px] text-text-tertiary">{formatSizeNum(f.size)}</p>
+                          ) : (
+                            <div className="flex items-center gap-8 mt-3">
+                              <div className="flex-1 h-[4px] bg-background rounded-full overflow-hidden">
+                                <div className={`h-full rounded-full bg-brand transition-[width] duration-300 ${f.status === "pending" ? "opacity-40" : ""}`} style={{ width: `${f.progress}%` }} />
+                              </div>
+                              <span className="text-[10px] text-text-tertiary tabular-nums shrink-0 w-[30px] text-right">{f.status === "pending" ? "—" : `${Math.round(f.progress)}%`}</span>
+                            </div>
+                          )}
+                        </div>
+                        {f.status === "done" && (
+                          <span className="flex items-center justify-center w-[22px] h-[22px] rounded-full bg-green-500 text-white shrink-0" aria-label="Completat">
+                            <Check size={13} strokeWidth={3} aria-hidden />
+                          </span>
+                        )}
+                        {(f.status === "uploading" || f.status === "pending") && (
+                          <button type="button" onClick={() => uploadQueueRef.current?.cancel(f.id)} aria-label={`Cancel·lar ${f.name}`} title="Cancel·lar"
+                            className="shrink-0 inline-flex items-center justify-center w-[36px] h-[36px] sm:w-[28px] sm:h-[28px] rounded-full text-text-tertiary hover:text-red-500 hover:bg-red-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50">
+                            <X size={14} aria-hidden />
+                          </button>
+                        )}
+                        {failed && (
+                          <button type="button" onClick={() => uploadQueueRef.current?.retry(f.id)} aria-label={`Reintentar ${f.name}`} title="Reintentar"
+                            className="shrink-0 inline-flex items-center justify-center w-[36px] h-[36px] sm:w-[28px] sm:h-[28px] rounded-full text-brand hover:bg-brand-light transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50">
+                            <RotateCcw size={14} aria-hidden />
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {isUploading && (
+                  <div className="flex justify-end px-10 py-6 border-t border-border shrink-0">
+                    <button type="button" onClick={() => uploadQueueRef.current?.cancelAll()}
+                      className="inline-flex items-center h-[36px] sm:h-[30px] px-10 rounded-small text-[12px] font-medium text-text-secondary hover:text-red-600 hover:bg-red-50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50">
+                      Cancel·lar totes
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </motion.section>
+        )}
+      </AnimatePresence>
 
       {/* Panels & Modals */}
       {panelNode && panelNode.tipus === "FITXER" && view !== "paperera" && (
@@ -1759,58 +2042,49 @@ export default function ArxiusPage() {
           onClick={() => setBackgroundMenu(null)}
           onContextMenu={(e) => { e.preventDefault(); setBackgroundMenu(null); }}
         >
-          <div
-            className="absolute bg-surface border border-border rounded-card shadow-card-hover py-4 min-w-[180px]"
+          <motion.div
+            role="menu"
+            aria-label="Accions de la carpeta"
+            initial={{ opacity: 0, scale: 0.97 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.1, ease: "easeOut" }}
+            className="absolute bg-surface border border-border rounded-card shadow-[0_10px_38px_-10px_rgba(13,27,42,0.25),0_4px_12px_-4px_rgba(13,27,42,0.10)] py-6 min-w-[220px] origin-top-left"
             style={{
-              top: Math.max(8, Math.min(backgroundMenu.y, window.innerHeight - 200)),
-              left: Math.max(8, Math.min(backgroundMenu.x, window.innerWidth - 200)),
+              top: Math.max(8, Math.min(backgroundMenu.y, window.innerHeight - 220)),
+              left: Math.max(8, Math.min(backgroundMenu.x, window.innerWidth - 230)),
             }}
             onClick={(e) => e.stopPropagation()}
             onContextMenu={(e) => e.stopPropagation()}
           >
             {canCreateHere && (
-              <button
-                onClick={() => { fileInputRef.current?.click(); setBackgroundMenu(null); }}
-                className="w-full flex items-center gap-8 px-12 py-8 text-[12px] text-text-secondary hover:text-text-primary hover:bg-background transition-colors"
-              >
-                <Upload size={13} />
-                Pujar fitxers
-              </button>
+              <>
+                <button type="button" role="menuitem" onClick={() => { setBackgroundMenu(null); startNewFolder(); }} className={MENU_ITEM}>
+                  <FolderPlus size={16} className="text-text-secondary shrink-0" aria-hidden />
+                  <span className="flex-1">Carpeta nova</span>
+                  <kbd className="text-[11px] font-sans text-text-tertiary">N</kbd>
+                </button>
+                <div role="separator" className="h-px bg-border my-4" />
+                <button type="button" role="menuitem" onClick={() => { fileInputRef.current?.click(); setBackgroundMenu(null); }} className={MENU_ITEM}>
+                  <Upload size={16} className="text-text-secondary shrink-0" aria-hidden />
+                  <span className="flex-1">Pujar fitxers</span>
+                  <kbd className="text-[11px] font-sans text-text-tertiary">U</kbd>
+                </button>
+                <button type="button" role="menuitem" onClick={() => { folderInputRef.current?.click(); setBackgroundMenu(null); }} className={MENU_ITEM}>
+                  <FolderUp size={16} className="text-text-secondary shrink-0" aria-hidden />
+                  <span className="flex-1">Pujar carpeta</span>
+                </button>
+                <div role="separator" className="h-px bg-border my-4" />
+              </>
             )}
-            {canCreateHere && (
-              <button
-                onClick={() => { folderInputRef.current?.click(); setBackgroundMenu(null); }}
-                className="w-full flex items-center gap-8 px-12 py-8 text-[12px] text-text-secondary hover:text-text-primary hover:bg-background transition-colors"
-              >
-                <Upload size={13} />
-                Pujar carpeta
-              </button>
-            )}
-            {canCreateHere && (
-              <button
-                onClick={() => { setBackgroundMenu(null); startNewFolder(); }}
-                className="w-full flex items-center gap-8 px-12 py-8 text-[12px] text-text-secondary hover:text-text-primary hover:bg-background transition-colors"
-              >
-                <Plus size={13} />
-                Nova carpeta
-              </button>
-            )}
-            <div className="h-px bg-border mx-8 my-4" />
-            <button
-              onClick={() => { fetchNodes(); setBackgroundMenu(null); }}
-              className="w-full flex items-center gap-8 px-12 py-8 text-[12px] text-text-secondary hover:text-text-primary hover:bg-background transition-colors"
-            >
-              <RotateCcw size={13} />
-              Actualitzar
+            <button type="button" role="menuitem" onClick={() => { fetchNodes(); setBackgroundMenu(null); }} className={MENU_ITEM}>
+              <RefreshCw size={16} className="text-text-secondary shrink-0" aria-hidden />
+              <span className="flex-1">Actualitzar</span>
             </button>
-            <button
-              onClick={() => { syncFiles(); setBackgroundMenu(null); }}
-              className="w-full flex items-center gap-8 px-12 py-8 text-[12px] text-text-secondary hover:text-text-primary hover:bg-background transition-colors"
-            >
-              <Check size={13} />
-              Sincronitzar arxius
+            <button type="button" role="menuitem" onClick={() => { syncFiles(); setBackgroundMenu(null); }} className={MENU_ITEM}>
+              <Check size={16} className="text-text-secondary shrink-0" aria-hidden />
+              <span className="flex-1">Sincronitzar arxius</span>
             </button>
-          </div>
+          </motion.div>
         </div>
       )}
       {shareNode && <DriveShareModal nodeId={shareNode.id} nodeName={shareNode.nom} nodeType={shareNode.tipus}
