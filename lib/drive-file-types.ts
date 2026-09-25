@@ -79,14 +79,17 @@ export function getExtension(filename: string | null | undefined): string {
 }
 
 /**
- * Mimetype efectiu: el desat a BD, o bé deduït de l'extensió quan no n'hi ha
- * o és genèric (application/octet-stream, que és el que envien molts navegadors).
+ * Mimetype efectiu. Si l'extensió és coneguda, mana l'extensió (igual que
+ * `trustedMimeType` al servidor): el desat ve del navegador i sovint és
+ * enganyós (Firefox puja .ts com a video/mp2t; Windows desa .csv com a
+ * application/vnd.ms-excel). Si no, el desat a BD, excepte si és genèric
+ * (application/octet-stream).
  */
 export function resolveMimeType(mime: string | null | undefined, filename?: string | null): string {
+  const fromExt = EXT_MIME[getExtension(filename)];
+  if (fromExt) return fromExt;
   const m = (mime ?? "").toLowerCase().split(";")[0].trim();
-  if (m && m !== "application/octet-stream" && m !== "binary/octet-stream") return m;
-  const ext = getExtension(filename);
-  return EXT_MIME[ext] ?? (m || "application/octet-stream");
+  return m || "application/octet-stream";
 }
 
 export function getPreviewCategory(mime: string | null | undefined, filename?: string | null): PreviewCategory {

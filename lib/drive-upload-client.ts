@@ -265,7 +265,11 @@ export async function uploadFileChunked(file: File, opts: UploadFileOptions): Pr
   }
   opts.onSession?.(uploadId);
 
-  const onAbortCleanup = () => { void abortUploadSession(uploadId); };
+  // Un cop confirmats tots els trossos, la fase de /complete és NO cancel·lable:
+  // si s'enviés el DELETE aquí, rebria 409 (el complete té el lock) i el node
+  // quedaria creat igualment, però el client el marcaria com a cancel·lat.
+  let completing = false;
+  const onAbortCleanup = () => { if (!completing) void abortUploadSession(uploadId); };
   signal?.addEventListener("abort", onAbortCleanup, { once: true });
 
   try {
@@ -343,10 +347,12 @@ export async function uploadFileChunked(file: File, opts: UploadFileOptions): Pr
 
     // 3. Completar (idempotent al servidor). Si la resposta es perd o el
     //    servidor està ocupat, es consulta l'estat abans de tornar-ho a provar.
+    //    Aquesta fase ignora el `signal`: el fitxer ja és al servidor sencer.
+    if (signal?.aborted) throw new UploadAbortedError();
+    completing = true;
     let missingRounds = 0;
     for (let attempt = 0; ; attempt++) {
-      if (signal?.aborted) throw new UploadAbortedError();
-      const res = await xhrRequest("POST", `${BASE}/${encodeURIComponent(uploadId)}/complete`, null, { signal });
+      const res = await xhrRequest("POST", `${BASE}/${encodeURIComponent(uploadId)}/complete`, null, {});
       if (res.status >= 200 && res.status < 300) {
         const up = (res.body?.uploaded as UploadedNode[] | undefined)?.[0];
         if (!up) throw new UploadError("Resposta del servidor no vàlida", res.status);
@@ -358,19 +364,26 @@ export async function uploadFileChunked(file: File, opts: UploadFileOptions): Pr
       const err = toError(res);
       if (res.status === 409 && err.code === "MISSING_CHUNKS" && missingRounds < 2) {
         missingRounds++;
+        // Tornem a pujar trossos: la pujada torna a ser cancel·lable
+        completing = false;
+        if (signal?.aborted) {
+          void abortUploadSession(uploadId);
+          throw new UploadAbortedError();
+        }
         const missing = Array.isArray(res.body?.missing) ? (res.body!.missing as number[]) : [];
         missing.forEach((i) => {
           if (received.delete(i)) confirmedBytes -= sizeOf(i);
         });
         await uploadChunks(missing);
+        completing = true;
         continue;
       }
       const busy = res.status === 409 && err.code === "UPLOAD_BUSY";
       if (!(busy || err.retryable) || attempt >= maxRetries + 5) throw err;
 
-      await sleep(retryDelayMs(Math.min(attempt, 4)), signal);
+      await sleep(retryDelayMs(Math.min(attempt, 4)));
       // Potser una petició anterior ja l'ha completat
-      const st = await xhrRequest("GET", `${BASE}/${encodeURIComponent(uploadId)}`, null, { signal });
+      const st = await xhrRequest("GET", `${BASE}/${encodeURIComponent(uploadId)}`, null, {});
       const completed = st.body?.completed as { nodeId: string; nom: string; mida: string } | null | undefined;
       if (st.status === 200 && completed) {
         signal?.removeEventListener("abort", onAbortCleanup);
@@ -380,7 +393,7 @@ export async function uploadFileChunked(file: File, opts: UploadFileOptions): Pr
     }
   } catch (err) {
     signal?.removeEventListener("abort", onAbortCleanup);
-    if (signal?.aborted || err instanceof UploadAbortedError) {
+    if (err instanceof UploadAbortedError || (signal?.aborted && !completing)) {
       // abortUploadSession ja s'ha cridat des del listener d'abort
       throw new UploadAbortedError();
     }
@@ -585,7 +598,9 @@ export class UploadQueue {
       })
       .catch((err: unknown) => {
         if (err instanceof UploadAbortedError || (err as Error)?.name === "AbortError") {
-          this.update(item.id, { status: "cancelled", uploadId: undefined });
+          // Es conserva l'uploadId: si la sessió s'havia completat igualment,
+          // "Reintentar" la reprèn (GET → completed) en lloc de duplicar el fitxer.
+          this.update(item.id, { status: "cancelled" });
         } else {
           const msg = err instanceof Error && err.message ? err.message : "Error pujant el fitxer";
           this.update(item.id, { status: "error", error: msg });

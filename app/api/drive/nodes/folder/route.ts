@@ -74,7 +74,9 @@ export async function POST(req: NextRequest) {
     }
     // La carpeta hereta l'espai del pare (si no, quedaria invisible al llistat)
     esCompartit = parent.esCompartit;
-    ownerIdFromParent = parent.esCompartit ? null : parent.ownerId;
+    // Mateixa regla que les pujades: hereta el propietari de la carpeta pare
+    // (només queda sense propietari dins d'una carpeta de l'Espai Comú sense propietari)
+    ownerIdFromParent = parent.ownerId;
   }
 
   // Espai Comú arrel: només admin
@@ -103,7 +105,7 @@ export async function POST(req: NextRequest) {
     data: {
       nom:        nom.trim(),
       tipus:      "CARPETA",
-      ownerId:    esCompartit ? null : (ownerIdFromParent ?? session.user.id),
+      ownerId:    parentId ? (ownerIdFromParent ?? (esCompartit ? null : session.user.id)) : (esCompartit ? null : session.user.id),
       esCompartit,
       parentId:   parentId ?? null,
       rutaFisica,

@@ -2,8 +2,8 @@
  * Generació de ZIPs del Drive en streaming (sense carregar els fitxers en memòria).
  *
  * JSZip (l'única llibreria de zip disponible) accepta streams de Node com a
- * entrada i `generateNodeStream({ streamFiles: true })` els va llegint a mesura
- * que el client consumeix la resposta. JSZip NO suporta ZIP64, per això es
+ * entrada i `generateInternalStream({ streamFiles: true })` els va llegint a
+ * mesura que el client consumeix la resposta (vegeu `createZipStream`). JSZip NO suporta ZIP64, per això es
  * limita la mida total per sota de 4 GiB (més enllà el fitxer quedaria corrupte).
  */
 
@@ -34,18 +34,28 @@ function lazyFileStream(abs: string): Readable {
     highWaterMark: 256 * 1024,
     async read(size) {
       try {
-        if (!fh) fh = await fs.open(abs, "r");
+        if (!fh) {
+          const opened = await fs.open(abs, "r");
+          // Si el stream s'ha destruït mentre s'obria (cancel·lació), tanquem de seguida
+          if (this.destroyed) {
+            await opened.close().catch(() => {});
+            return;
+          }
+          fh = opened;
+        }
+        const h = fh;
         const buf = Buffer.allocUnsafe(Math.max(size, 64 * 1024));
-        const { bytesRead } = await fh.read(buf, 0, buf.length, null);
+        const { bytesRead } = await h.read(buf, 0, buf.length, null);
+        if (this.destroyed) return;
         if (bytesRead === 0) {
-          await fh.close();
           fh = null;
+          await h.close();
           this.push(null);
           return;
         }
         this.push(buf.subarray(0, bytesRead));
       } catch (err) {
-        this.destroy(err as Error);
+        if (!this.destroyed) this.destroy(err as Error);
       }
     },
     destroy(err, cb) {
@@ -117,28 +127,85 @@ export async function buildZipResponse(entries: ZipEntry[], zipName: string): Pr
     );
   }
 
-  const JSZip = (await import("jszip")).default;
-  const zip = new JSZip();
-  const used = new Set<string>();
-  for (const f of valid) {
-    // Els streams s'obren de manera mandrosa quan JSZip hi arriba
-    zip.file(uniquePath(f.path, used), lazyFileStream(f.abs), { binary: true });
-  }
-
-  const nodeStream = zip.generateNodeStream({
-    type: "nodebuffer",
-    streamFiles: true,
-    compression: "DEFLATE",
-    compressionOptions: { level: 6 },
-  }) as unknown as Readable;
-
-  const webStream = Readable.toWeb(nodeStream) as unknown as ReadableStream<Uint8Array>;
+  const webStream = await createZipStream(valid);
 
   return new Response(webStream, {
     headers: {
       "Content-Type": "application/zip",
       "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(zipName)}`,
       "Cache-Control": "no-store",
+    },
+  });
+}
+
+/**
+ * Crea el ReadableStream web del ZIP a partir de fitxers ja validats.
+ *
+ * No s'usa `Readable.toWeb(zip.generateNodeStream())`: JSZip empra
+ * readable-stream@2 i, quan el client cancel·la la descàrrega, l'adaptador
+ * continua fent `controller.enqueue()` sobre un controller tancat
+ * (ERR_INVALID_STATE no capturat), `reader.cancel()` no es resol mai i els
+ * FileHandle dels streams mandrosos queden oberts. Aquí es construeix el
+ * ReadableStream a mà sobre `generateInternalStream`, amb contrapressió
+ * (pause/resume) i destrucció explícita dels streams d'entrada.
+ */
+export async function createZipStream(
+  files: { path: string; abs: string }[]
+): Promise<ReadableStream<Uint8Array>> {
+  const JSZip = (await import("jszip")).default;
+  const zip = new JSZip();
+  const used = new Set<string>();
+  const inputs: Readable[] = [];
+  for (const f of files) {
+    // Els streams s'obren de manera mandrosa quan JSZip hi arriba
+    const rs = lazyFileStream(f.abs);
+    inputs.push(rs);
+    zip.file(uniquePath(f.path, used), rs, { binary: true });
+  }
+
+  const destroyInputs = () => {
+    for (const rs of inputs) {
+      if (!rs.destroyed) rs.destroy();
+    }
+  };
+
+  const helper = zip.generateInternalStream({
+    type: "uint8array",
+    streamFiles: true,
+    compression: "DEFLATE",
+    compressionOptions: { level: 6 },
+  });
+
+  let done = false;
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      helper
+        .on("data", (chunk: Uint8Array) => {
+          if (done) return;
+          controller.enqueue(chunk);
+          // Contrapressió: parar JSZip fins que el consumidor demani més (pull)
+          if ((controller.desiredSize ?? 1) <= 0) helper.pause();
+        })
+        .on("end", () => {
+          if (done) return;
+          done = true;
+          controller.close();
+        })
+        .on("error", (err: Error) => {
+          if (done) return;
+          done = true;
+          destroyInputs();
+          controller.error(err);
+        });
+      helper.resume();
+    },
+    pull() {
+      if (!done) helper.resume();
+    },
+    cancel() {
+      done = true;
+      helper.pause();
+      destroyInputs();
     },
   });
 }

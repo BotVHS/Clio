@@ -37,7 +37,8 @@ export async function POST(
   if (node.tipus !== "FITXER") {
     return errorResponse("Només es poden duplicar fitxers", "BAD_REQUEST", 400);
   }
-  if (node.ownerId !== session.user.id && session.user.role !== "ADMIN") {
+  // Espai Comú: qualsevol usuari amb accés pot duplicar (mateixa regla que pujar-hi)
+  if (!node.esCompartit && node.ownerId !== session.user.id && session.user.role !== "ADMIN") {
     return errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
   if (!node.rutaFisica || !node.mida) {
@@ -54,9 +55,19 @@ export async function POST(
   // (si no, una còpia privada dins una carpeta de l'Espai Comú seria invisible).
   // Espai privat: la còpia és del propietari de l'original (un admin que duplica
   // un fitxer d'un altre usuari no se n'apropia) i es carrega a la seva quota.
-  // Espai Comú: sense propietari, però la quota es carrega a qui duplica
-  // (mateixa regla que les pujades, vegeu lib/drive-upload-server).
-  const newOwnerId = node.esCompartit ? null : (node.ownerId ?? session.user.id);
+  // Espai Comú: mateixa regla que les pujades (vegeu UploadTarget a
+  // lib/drive-upload-server): la còpia és del propietari de la carpeta pare
+  // compartida (i es carrega a la seva quota); si la carpeta no en té, queda
+  // sense propietari i la quota es carrega a qui duplica.
+  let newOwnerId: string | null;
+  if (node.esCompartit) {
+    const parent = node.parentId
+      ? await prisma.driveNode.findUnique({ where: { id: node.parentId }, select: { ownerId: true } })
+      : null;
+    newOwnerId = parent?.ownerId ?? null;
+  } else {
+    newOwnerId = node.ownerId ?? session.user.id;
+  }
   const quotaUserId = newOwnerId ?? session.user.id;
   const newPath = generatePhysicalPath(newNom, newOwnerId, node.esCompartit);
 

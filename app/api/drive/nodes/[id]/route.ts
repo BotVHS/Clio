@@ -191,6 +191,10 @@ export async function PUT(
   const isOwner = access.ownerId !== null && access.ownerId === session.user.id;
   const canLeaveSharedSpace = async () =>
     isAdmin || (isOwner && !(await hasForeignNodes(id, session.user.id)));
+  // Si el propietari nou s'imposa a tot el subarbre (destí privat, o carpeta
+  // compartida amb propietari). Si no (Espai Comú sense propietari), cada
+  // descendent conserva el seu propietari i només canvia esCompartit.
+  let propagateOwner = false;
 
   if (parentId !== undefined) {
     if (parentId === null) {
@@ -207,8 +211,10 @@ export async function PUT(
       data.parentId = null;
       if (typeof targetShared === "boolean") {
         data.esCompartit = targetShared;
-        // Mantenir el propietari original si en té (p. ex. admin movent fitxers d'un altre usuari)
-        data.ownerId = targetShared ? null : (access.ownerId ?? session.user.id);
+        // Mantenir el propietari original si en té (p. ex. admin movent fitxers d'un altre usuari).
+        // Moure a l'Espai Comú tampoc no li treu la propietat (vegeu UploadTarget).
+        data.ownerId = targetShared ? (access.ownerId ?? null) : (access.ownerId ?? session.user.id);
+        propagateOwner = !targetShared;
       }
     } else {
       // Moure a una carpeta concreta — validar i heretar esCompartit
@@ -249,8 +255,12 @@ export async function PUT(
       data.parentId = parentId;
       // Heretar l'espai (compartit o privat) de la carpeta destí
       data.esCompartit = dest.esCompartit;
-      // El propietari és el de la carpeta destí (no qui mou: un admin no s'ha d'apropiar dels fitxers)
-      data.ownerId = dest.esCompartit ? null : (dest.ownerId ?? session.user.id);
+      // El propietari és el de la carpeta destí (no qui mou: un admin no s'ha d'apropiar dels fitxers).
+      // Carpeta compartida sense propietari (Espai Comú pròpiament dit): es conserva l'actual.
+      data.ownerId = dest.esCompartit
+        ? (dest.ownerId ?? access.ownerId ?? null)
+        : (dest.ownerId ?? session.user.id);
+      propagateOwner = !dest.esCompartit || dest.ownerId !== null;
     }
   }
 
@@ -272,7 +282,9 @@ export async function PUT(
     if (descendantIds.length) {
       await tx.driveNode.updateMany({
         where: { id: { in: descendantIds } },
-        data: { esCompartit: u.esCompartit, ownerId: u.ownerId },
+        data: propagateOwner
+          ? { esCompartit: u.esCompartit, ownerId: u.ownerId }
+          : { esCompartit: u.esCompartit },
       });
     }
     return u;
@@ -284,16 +296,21 @@ export async function PUT(
     //  - Cap a l'Espai Comú (sense propietari) → NO es descompta: els bytes
     //    continuen comptant a qui els hi ha aportat. Si no, pujar a privat i
     //    moure a l'Espai Comú permetria omplir el disc sense límit de quota.
+    //  - Nodes sense propietari que passen a en tenir (Espai Comú → privat):
+    //    els bytes ja es van carregar a qui els va pujar; NO es carreguen
+    //    també a l'adoptant (doble càrrec).
     const newOwner = updated.ownerId;
+    // Sense propagació, només l'arrel pot canviar de propietari
+    const changed = propagateOwner ? subtreeBefore : subtreeBefore.filter((r) => r.id === id);
     if (newOwner) {
-      const byPrevOwner = new Map<string | null, bigint>();
-      for (const r of subtreeBefore) {
-        if (r.tipus !== "FITXER" || !r.mida || r.ownerId === newOwner) continue;
+      const byPrevOwner = new Map<string, bigint>();
+      for (const r of changed) {
+        if (r.tipus !== "FITXER" || !r.mida || r.ownerId === newOwner || !r.ownerId) continue;
         byPrevOwner.set(r.ownerId, (byPrevOwner.get(r.ownerId) ?? BigInt(0)) + BigInt(r.mida));
       }
       for (const [prevOwner, bytes] of Array.from(byPrevOwner.entries())) {
         if (bytes <= BigInt(0)) continue;
-        if (prevOwner) await decrementUsed(prevOwner, bytes).catch(() => null);
+        await decrementUsed(prevOwner, bytes).catch(() => null);
         await incrementUsed(newOwner, bytes).catch(() => null);
       }
     }

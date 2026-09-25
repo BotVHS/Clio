@@ -9,7 +9,6 @@ import { checkPermission } from "@/lib/api-permissions";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { getSubtree } from "@/lib/drive-tree";
 import { indexDriveNodes } from "@/lib/drive-search";
-import { incrementUsed } from "@/lib/drive-quota";
 
 /**
  * Token d'enllaç públic: 256 bits aleatoris (no el cuid per defecte de
@@ -111,12 +110,14 @@ export async function POST(
     //
     // Regla de propietat (M1):
     //  - Compartir: els nodes conserven el propietari (i la quota) actuals; el
-    //    que altres usuaris hi afegeixin després queda sense propietari.
+    //    que altres usuaris hi afegeixin després també és del propietari de la
+    //    carpeta (vegeu UploadTarget a lib/drive-upload-server).
     //  - Deixar de compartir: si el subarbre conté nodes que no són de qui ho
     //    demana (aportacions d'altres usuaris, sense propietari), només un ADMIN
     //    ho pot fer; si no, el propietari s'apropiaria de fitxers aliens (i
     //    després els podria purgar). Els nodes sense propietari passen al
-    //    propietari del node (o a l'admin si no en té) i es carreguen a la seva quota.
+    //    propietari del node (o a l'admin si no en té). NO es carreguen a la seva
+    //    quota: els bytes ja es van carregar a qui els va pujar (doble càrrec).
     const subtree = await getSubtree([id]);
     const ids = subtree.map((r) => r.id);
     const isAdmin = session.user.role === "ADMIN";
@@ -128,19 +129,12 @@ export async function POST(
       );
     }
     const adopter = target.ownerId ?? session.user.id;
-    // Bytes de fitxers sense propietari que passaran a ser de l'adoptant (quota)
-    const adoptedBytes = esCompartit
-      ? BigInt(0)
-      : subtree
-          .filter((r) => r.tipus === "FITXER" && !r.ownerId && r.mida)
-          .reduce((acc, r) => acc + BigInt(r.mida!), BigInt(0));
     await prisma.$transaction([
       prisma.driveNode.updateMany({ where: { id: { in: ids } }, data: { esCompartit } }),
       ...(!esCompartit
         ? [prisma.driveNode.updateMany({ where: { id: { in: ids }, ownerId: null }, data: { ownerId: adopter } })]
         : []),
     ]);
-    if (adoptedBytes > BigInt(0)) await incrementUsed(adopter, adoptedBytes).catch(() => null);
     indexDriveNodes(ids).catch(() => null);
     await audit({
       userId: session.user.id, userEmail: session.user.email,

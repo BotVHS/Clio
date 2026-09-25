@@ -64,18 +64,24 @@ export interface UploadTarget {
   /** rutaFisica de la carpeta pare (null → arrel personal/comú) */
   parentFolderPath: string | null;
   /**
-   * Propietari dels nodes que es creen: null a l'Espai Comú; a l'espai privat,
-   * el propietari de la carpeta pare (un admin que puja a la carpeta d'un altre
-   * usuari no se n'apropia) o l'usuari mateix a la seva arrel.
+   * Propietari dels nodes que es creen: sempre el propietari de la carpeta pare
+   * (privada o compartida: un admin, o un altre usuari que hi puja, no se
+   * n'apropia), o l'usuari mateix a la seva arrel privada. Només queda null a
+   * l'Espai Comú pròpiament dit (arrel o carpeta compartida sense propietari).
    */
   ownerId: string | null;
   /**
    * Usuari a qui es carrega la quota. Regla única:
-   *  - Espai privat → el propietari (ownerId).
-   *  - Espai Comú   → qui puja el fitxer. El node queda sense propietari i la
-   *    purga no el descompta (no se sap de qui és): és una asimetria acceptada
-   *    per evitar que l'Espai Comú permeti omplir el disc sense límit. Un admin
-   *    pot ajustar la quota si cal.
+   *  - Hi ha propietari (espai privat o carpeta compartida amb propietari) →
+   *    el propietari (ownerId): qui té la carpeta paga el que s'hi posa, igual
+   *    que a l'espai privat. Així el propietari no perd la propietat del
+   *    contingut de la seva carpeta compartida i la pot tornar a fer privada.
+   *  - Sense propietari (Espai Comú pròpiament dit) → qui puja el fitxer. El
+   *    node queda sense propietari i la purga no el descompta (no se sap de qui
+   *    és): és una asimetria acceptada per evitar que l'Espai Comú permeti
+   *    omplir el disc sense límit. Un admin pot ajustar la quota si cal. Si
+   *    després el node passa a tenir propietari (deixar de compartir, moure a
+   *    privat), NO es torna a carregar a l'adoptant: ja el va pagar qui el va pujar.
    */
   quotaUserId: string;
 }
@@ -116,7 +122,8 @@ export async function resolveUploadTarget(
   if (!parent.esCompartit && parent.ownerId !== user.id && user.role !== "ADMIN") {
     return fail("Sense permisos", 403, "FORBIDDEN");
   }
-  const ownerId = parent.esCompartit ? null : (parent.ownerId ?? user.id);
+  // Vegeu la regla de propietat/quota a UploadTarget
+  const ownerId = parent.esCompartit ? (parent.ownerId ?? null) : (parent.ownerId ?? user.id);
   return {
     ok: true,
     value: {
@@ -190,7 +197,8 @@ export async function ensureFolderChain(
         data: {
           nom,
           tipus: "CARPETA",
-          ownerId: current.esCompartit ? null : (current.ownerId ?? user.id),
+          // Mateixa regla que els fitxers (vegeu UploadTarget)
+          ownerId: current.esCompartit ? current.ownerId : (current.ownerId ?? user.id),
           esCompartit: current.esCompartit,
           parentId: current.parentId,
           rutaFisica,
@@ -258,7 +266,8 @@ export async function createUploadedFileNode(params: {
     data: {
       nom,
       tipus: "FITXER",
-      ownerId: target.esCompartit ? null : (target.ownerId ?? user.id),
+      // Vegeu la regla de propietat a UploadTarget (null només a l'Espai Comú sense propietari)
+      ownerId: target.esCompartit ? target.ownerId : (target.ownerId ?? user.id),
       esCompartit: target.esCompartit,
       parentId: target.parentId,
       mimetype: mimetype || null,
@@ -575,6 +584,8 @@ export async function completeUploadSession(
   }
 
   let finalPath: string | null = null;
+  let unreserved = false;
+  let nodeCreated = false;
   try {
     // Rellegir sota el bloqueig (una altra petició podria haver-la completat)
     const fresh = await readSessionMeta(meta.uploadId);
@@ -623,6 +634,12 @@ export async function completeUploadSession(
     await moveFile(data, tempPath);
     finalPath = tempPath;
 
+    // Abans de crear el node, la sessió deixa de tenir quota "reservada": un cop
+    // el node existeix la quota li pertany, i si el procés morís abans de desar
+    // `completed`, la neteja (o un DELETE) no l'ha d'alliberar mai.
+    await writeMeta({ ...meta, quotaReserved: false });
+    unreserved = true;
+
     const node = await createUploadedFileNode({
       user,
       nom: meta.nom,
@@ -634,13 +651,18 @@ export async function completeUploadSession(
       sha256,
     });
     finalPath = null; // ja pertany al node
+    nodeCreated = true;
 
     const completed = { nodeId: node.id, nom: node.nom, mida: String(meta.mida), parentId: target.parentId };
     // Marcar com a completada (la quota queda consumida) i esborrar els marcadors.
     // La sessió es conserva (només meta.json) perquè un reintent de `complete`
     // (p.ex. si la resposta es va perdre) retorni el mateix node; la neteja
     // periòdica l'esborrarà.
-    await writeMeta({ ...meta, completed }).catch(() => null);
+    await writeMeta({ ...meta, quotaReserved: false, completed }).catch((err) =>
+      // No fatal (el node ja existeix i quotaReserved ja és false), però un
+      // reintent de `complete` no trobaria el resultat
+      console.error("[upload] No s'ha pogut marcar la sessió com a completada", meta.uploadId, err)
+    );
     const dir = sessionDir(meta.uploadId);
     for (const name of await listDir(dir)) {
       if (CHUNK_RE.test(name)) await deleteFile(path.join(dir, name));
@@ -651,6 +673,12 @@ export async function completeUploadSession(
     // sessió es conserva (quota inclosa) perquè el client pugui reintentar o avortar.
     if (finalPath) {
       await moveFile(finalPath, dataPath(meta.uploadId)).catch(() => deleteFile(finalPath!));
+    }
+    // El node no s'ha creat: la quota torna a ser de la sessió (alliberable)
+    if (unreserved && !nodeCreated) {
+      await writeMeta(meta).catch((e) =>
+        console.error("[upload] No s'ha pogut restaurar la reserva de quota de la sessió", meta.uploadId, e)
+      );
     }
     console.error("[upload] Error completant la pujada", meta.uploadId, err);
     return fail("Error intern en muntar el fitxer", 500, "INTERNAL_ERROR");
@@ -690,7 +718,15 @@ export async function cleanupStaleSessions(now = Date.now()): Promise<number> {
       continue;
     }
     if (!(await acquireLock(name))) continue; // s'està completant ara mateix
-    await destroySession(meta, true);
+    // Rellegir sota el bloqueig: un `complete` concurrent pot haver acabat
+    // entre la lectura anterior i el lock (i la quota ja pertany al node).
+    const fresh = await readSessionMeta(name);
+    if (!fresh) {
+      await releaseLock(name).catch(() => null);
+      continue;
+    }
+    // destroySession no allibera quota de sessions completades
+    await destroySession(fresh, true);
     removed++;
   }
   return removed;
