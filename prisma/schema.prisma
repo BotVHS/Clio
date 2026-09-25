@@ -948,6 +948,7 @@ model DriveNode {
   comentaris DriveComentari[]
   shares     DriveShare[]
   stars      DriveStar[]
+  chunks     DriveChunk[]
 
   // Els antics índexs simples [ownerId], [parentId] i [esCompartit] queden
   // coberts pel prefix esquerre dels compostos; [estelat] ja no es consulta
@@ -960,6 +961,22 @@ model DriveNode {
   @@index([processatIA])
   @@index([updatedAt(sort: Desc)])
   @@index([sha256])
+}
+
+/// Fragment (chunk) del text extret d'un fitxer Drive amb el seu embedding,
+/// per a preguntes i respostes (RAG) sobre carpetes. Es regenera en cada
+/// processament IA; la purga del node els esborra per cascade.
+model DriveChunk {
+  id        String    @id @default(cuid())
+  nodeId    String
+  node      DriveNode @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  idx       Int
+  text      String    @db.Text
+  embedding Json
+  createdAt DateTime  @default(now())
+
+  @@unique([nodeId, idx])
+  @@index([nodeId])
 }
 
 /// Estrella (destacat) d'un node del Drive per a un usuari concret.
