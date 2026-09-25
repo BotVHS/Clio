@@ -9,6 +9,7 @@ import { checkPermission } from "@/lib/api-permissions";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { getSubtree } from "@/lib/drive-tree";
 import { indexDriveNodes } from "@/lib/drive-search";
+import { notifyDriveShare } from "@/lib/notificacions-drive";
 
 /**
  * Token d'enllaç públic: 256 bits aleatoris (no el cuid per defecte de
@@ -171,6 +172,7 @@ export async function POST(
       outcome: "SUCCESS", severity: "WARN",
       ipAddress: getClientIp(req), userAgent: getUserAgent(req),
     });
+    notifyDriveShare({ nodeId: id, tipus: "USER", userId, permis: permisValue, createdAt: share.createdAt, actor: session.user }).catch(() => null);
     return Response.json(share, { status: 201 });
   }
 
@@ -193,6 +195,7 @@ export async function POST(
       outcome: "SUCCESS", severity: "WARN",
       ipAddress: getClientIp(req), userAgent: getUserAgent(req),
     });
+    notifyDriveShare({ nodeId: id, tipus: "GRUP", grupId, permis: permisValue, createdAt: share.createdAt, actor: session.user }).catch(() => null);
     return Response.json(share, { status: 201 });
   }
 
