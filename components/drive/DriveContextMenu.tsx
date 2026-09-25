@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Download, Pencil, Trash2, Star, RefreshCw, Info, Share2, FolderInput, Palette, Copy } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Download, Pencil, Trash2, Star, RefreshCw, Info, Share2, FolderInput, Palette, Copy, RotateCcw } from "lucide-react";
 import type { DriveNode } from "./DriveCard";
 
 const FOLDER_COLORS = [
@@ -29,6 +29,8 @@ interface DriveContextMenuProps {
   onMove?: () => void;
   onColorChange?: (id: string, color: string | null) => void;
   onDuplicate?: () => void;
+  /** Si es passa, el menú entra en mode paperera: només Restaurar + Eliminar definitivament */
+  onRestore?: () => void;
 }
 
 export function DriveContextMenu({
@@ -45,31 +47,100 @@ export function DriveContextMenu({
   onMove,
   onColorChange,
   onDuplicate,
+  onRestore,
 }: DriveContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [showColorPicker, setShowColorPicker] = useState(false);
+  const [pos, setPos] = useState<{ top: number; left: number }>({ top: y, left: x });
+  const inTrash = !!onRestore;
 
+  // Tanca amb clic fora, Esc, scroll o redimensionament
   useEffect(() => {
     function handleClick(e: MouseEvent) {
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     }
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    function handleScroll(e: Event) {
+      if (ref.current && e.target instanceof Node && ref.current.contains(e.target)) return;
+      onClose();
+    }
     document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
+    document.addEventListener("keydown", handleKey);
+    window.addEventListener("resize", onClose);
+    window.addEventListener("scroll", handleScroll, true);
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      document.removeEventListener("keydown", handleKey);
+      window.removeEventListener("resize", onClose);
+      window.removeEventListener("scroll", handleScroll, true);
+    };
   }, [onClose]);
 
-  // Ajusta la posició per no sortir de la pantalla
+  // Ajusta la posició segons la mida real del menú perquè no surti de la pantalla
+  // (també quan s'obre el selector de colors i el menú creix)
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const margin = 8;
+    const { width, height } = el.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    let left = x;
+    let top = y;
+    if (left + width > vw - margin) left = Math.max(margin, x - width);
+    if (top + height > vh - margin) top = Math.max(margin, vh - height - margin);
+    left = Math.max(margin, Math.min(left, vw - width - margin));
+    setPos({ top, left });
+  }, [x, y, showColorPicker, node.id]);
+
   const style: React.CSSProperties = {
     position: "fixed",
     zIndex: 1000,
-    top: Math.min(y, window.innerHeight - 320),
-    left: Math.min(x, window.innerWidth - 210),
+    top: pos.top,
+    left: pos.left,
+    maxHeight: "calc(100vh - 16px)",
+    overflowY: "auto",
   };
+
+  if (inTrash) {
+    return (
+      <div
+        ref={ref}
+        role="menu"
+        style={style}
+        className="bg-surface border border-border rounded-card shadow-card-hover py-4 min-w-[190px]"
+        onContextMenu={(e) => e.preventDefault()}
+      >
+        <button
+          role="menuitem"
+          onClick={() => { onRestore?.(); onClose(); }}
+          className="w-full flex items-center gap-8 px-12 py-8 text-[12px] text-text-secondary hover:text-text-primary hover:bg-background transition-colors"
+        >
+          <RotateCcw size={13} />
+          Restaurar
+        </button>
+        <div className="h-px bg-border mx-8 my-4" />
+        <button
+          role="menuitem"
+          onClick={() => { onDelete(); onClose(); }}
+          className="w-full flex items-center gap-8 px-12 py-8 text-[12px] text-red-500 hover:bg-red-50 transition-colors"
+        >
+          <Trash2 size={13} />
+          Eliminar definitivament
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div
       ref={ref}
+      role="menu"
       style={style}
       className="bg-surface border border-border rounded-card shadow-card-hover py-4 min-w-[190px]"
+      onContextMenu={(e) => e.preventDefault()}
     >
       {/* Info (mostra el panell lateral) */}
       {onInfo && (
@@ -151,10 +222,11 @@ export function DriveContextMenu({
                 <button
                   key={c.label}
                   title={c.label}
+                  aria-label={`Color ${c.label}`}
                   onClick={() => { onColorChange(node.id, c.value); onClose(); }}
                   className={`w-[20px] h-[20px] rounded-full border-2 transition-transform hover:scale-110 ${
                     c.value === null ? "bg-gray-300 border-gray-400" : "border-white shadow"
-                  } ${node.color === c.value ? "ring-2 ring-offset-1 ring-gray-500" : ""}`}
+                  } ${(node.color ?? null) === c.value ? "ring-2 ring-offset-1 ring-gray-500" : ""}`}
                   style={c.value ? { backgroundColor: c.value } : undefined}
                 />
               ))}

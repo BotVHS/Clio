@@ -79,22 +79,22 @@ export async function POST(req: NextRequest) {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
 
-  let body: { nodeId: string };
+  let body: { nodeId?: unknown };
   try {
     body = await req.json();
   } catch {
     return errorResponse("Cos invàlid", "BAD_REQUEST", 400);
   }
 
-  const { nodeId } = body;
-  if (!nodeId) return errorResponse("nodeId requerit", "BAD_REQUEST", 400);
+  const nodeId = body?.nodeId;
+  if (typeof nodeId !== "string" || !nodeId) return errorResponse("nodeId requerit", "BAD_REQUEST", 400);
 
   const node = await prisma.driveNode.findUnique({
     where: { id: nodeId },
-    select: { nom: true, resumIA: true, paraulesClauIA: true, mimetype: true, ownerId: true },
+    select: { nom: true, resumIA: true, paraulesClauIA: true, mimetype: true, ownerId: true, eliminat: true },
   });
 
-  if (!node) return errorResponse("No trobat", "NOT_FOUND", 404);
+  if (!node || node.eliminat) return errorResponse("No trobat", "NOT_FOUND", 404);
   if (node.ownerId !== session.user.id && (session.user as { role?: string }).role !== "ADMIN") {
     return errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
@@ -133,13 +133,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!suggestedName || suggestedName.toLowerCase() === "cap") {
+    if (!suggestedName || suggestedName.trim().toLowerCase().replace(/[."']/g, "") === "cap") {
       return Response.json({ suggestion: null, reason: "Cap coincidència clara" });
     }
 
-    const matched = folders.find(
-      (f) => f.nom.toLowerCase() === suggestedName!.toLowerCase()
-    );
+    // Els LLM sovint afegeixen cometes, punts o text extra: normalitzar abans de comparar
+    const normalize = (v: string) =>
+      v.trim().replace(/^["'«“`*]+|["'»”`*.:;!]+$/g, "").trim().toLowerCase();
+    const wanted = normalize(suggestedName.split("\n")[0] ?? "");
+    const matched = folders.find((f) => normalize(f.nom) === wanted);
 
     return Response.json({
       suggestion: matched ? { id: matched.id, nom: matched.nom } : null,

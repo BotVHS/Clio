@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Star, BrainCircuit, Check } from "lucide-react";
 import { DriveIcon } from "./DriveIcon";
@@ -17,6 +17,7 @@ export interface DriveNode {
   processatIA?: string | null;
   resumIA?: string | null;
   updatedAt?: string;
+  createdAt?: string;
   _count?: { fills?: number };
   color?: string | null;
   tags?: string[];
@@ -49,6 +50,7 @@ function formatRelativeDate(dateStr?: string): string {
   if (!dateStr) return "";
   const now = Date.now();
   const d = new Date(dateStr).getTime();
+  if (isNaN(d)) return "";
   const diff = now - d;
   const min = 60_000;
   const hour = 3_600_000;
@@ -67,14 +69,20 @@ export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, 
   const multiSelected = isSelected ?? false;
   const [isDragging, setIsDragging] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
+  // Miniatura lleugera (/api/drive/thumb) → si falla, imatge original (només per a imatges) → icona
   const [thumbError, setThumbError] = useState(false);
+  const [previewError, setPreviewError] = useState(false);
   const lastTapRef = useRef<number>(0);
   const cardRef = useRef<HTMLButtonElement>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [hoverPos, setHoverPos] = useState<{ top: number; left: number; maxHeight: number } | null>(null);
 
+  // Neteja el temporitzador de previsualització en desmuntar (evita setState en component desmuntat)
+  useEffect(() => () => { if (hoverTimer.current) clearTimeout(hoverTimer.current); }, []);
+
   function handleMouseEnter() {
     if (node.tipus !== "FITXER") return;
+    if (hoverTimer.current) clearTimeout(hoverTimer.current);
     hoverTimer.current = setTimeout(() => {
       if (!cardRef.current) return;
       const rect = cardRef.current.getBoundingClientRect();
@@ -123,6 +131,8 @@ export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, 
   // Drag handlers for FITXER (draggable)
   function handleDragStart(e: React.DragEvent) {
     e.dataTransfer.setData("nodeId", node.id);
+    e.dataTransfer.effectAllowed = "move";
+    handleMouseLeave();
     setIsDragging(true);
   }
 
@@ -131,22 +141,34 @@ export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, 
   }
 
   // Drop handlers for CARPETA (drop target)
-  function handleDragOver(e: React.DragEvent) {
-    e.preventDefault();
-    setIsDragOver(true);
+  // Només reaccionem a arrossegaments interns (nodes del Drive). Els fitxers externs del SO
+  // es deixen propagar fins a la zona de pujada global.
+  function isInternalDrag(e: React.DragEvent) {
+    return Array.from(e.dataTransfer.types).some((t) => t.toLowerCase() === "nodeid");
   }
 
-  function handleDragLeave() {
+  function handleDragOver(e: React.DragEvent) {
+    if (!onDropInto || !isInternalDrag(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    if (!isDragOver) setIsDragOver(true);
+  }
+
+  function handleDragLeave(e: React.DragEvent) {
+    // Ignora el dragleave en passar per sobre d'elements fills (evita parpelleig)
+    if (e.currentTarget.contains(e.relatedTarget as Node)) return;
     setIsDragOver(false);
   }
 
   function handleDrop(e: React.DragEvent) {
-    e.preventDefault();
+    setIsDragOver(false);
     const draggedNodeId = e.dataTransfer.getData("nodeId");
-    if (draggedNodeId && onDropInto) {
+    if (!draggedNodeId) return; // fitxers externs → els gestiona la zona global
+    e.preventDefault();
+    e.stopPropagation();
+    if (onDropInto && draggedNodeId !== node.id) {
       onDropInto(draggedNodeId, node.id);
     }
-    setIsDragOver(false);
   }
 
   const colorBorder = node.color && node.tipus === "CARPETA" ? node.color : undefined;
@@ -164,12 +186,13 @@ export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, 
       };
 
   const isImage = node.mimetype?.startsWith("image/");
-  const isPDF = node.mimetype === "application/pdf" || node.nom.toLowerCase().endsWith(".pdf");
-  const isVideo = node.mimetype?.startsWith("video/") || /\.(mp4|webm|mov|avi|mkv)$/i.test(node.nom);
 
   return (
     <button
       ref={cardRef}
+      type="button"
+      data-drive-node={node.id}
+      aria-pressed={selected || multiSelected}
       onClick={handleClick}
       onDoubleClick={onDoubleClick}
       onTouchEnd={handleTouchEnd}
@@ -194,6 +217,9 @@ export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, 
     >
       {/* Checkbox — appears on hover or when any item is selected (multiSelected) */}
       <div
+        role="checkbox"
+        aria-checked={multiSelected}
+        aria-label={`Seleccionar ${node.nom}`}
         onClick={handleCheckboxClick}
         className={`absolute top-8 left-8 z-10 flex items-center justify-center w-[18px] h-[18px] rounded-[4px] border transition-all duration-100 cursor-pointer ${
           multiSelected
@@ -206,31 +232,26 @@ export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, 
 
       {/* Thumbnail o icona */}
       <div className="w-full aspect-[4/3] flex items-center justify-center bg-background rounded-small border border-border overflow-hidden">
-        {node.thumbPath && node.tipus === "FITXER" && !thumbError ? (
+        {node.tipus === "FITXER" && node.thumbPath && !thumbError ? (
           <img
-            src={`/api/drive/preview/${node.id}`}
+            src={`/api/drive/thumb/${node.id}`}
             alt={node.nom}
+            loading="lazy"
+            decoding="async"
             draggable={false}
             onError={() => setThumbError(true)}
             className="w-full h-full object-cover"
           />
-        ) : isVideo && node.tipus === "FITXER" ? (
-          <video
+        ) : node.tipus === "FITXER" && isImage && !previewError ? (
+          <img
             src={`/api/drive/preview/${node.id}`}
-            preload="metadata"
-            muted
+            alt={node.nom}
+            loading="lazy"
+            decoding="async"
             draggable={false}
-            className="w-full h-full object-cover pointer-events-none"
+            onError={() => setPreviewError(true)}
+            className="w-full h-full object-cover"
           />
-        ) : isPDF && node.tipus === "FITXER" ? (
-          <div className="w-full h-full relative overflow-hidden pointer-events-none">
-            <iframe
-              src={`/api/drive/preview/${node.id}#toolbar=0&navpanes=0&scrollbar=0&zoom=FitH`}
-              className="absolute top-0 left-0 border-0"
-              style={{ width: "200%", height: "200%", transform: "scale(0.5)", transformOrigin: "0 0" }}
-              title={node.nom}
-            />
-          </div>
         ) : (
           <DriveIcon
             tipus={node.tipus}
@@ -283,18 +304,21 @@ export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, 
           className="fixed z-[9999] w-[260px] bg-surface border border-border rounded-card shadow-xl overflow-hidden pointer-events-none flex flex-col"
           style={{ top: hoverPos.top, left: hoverPos.left, maxHeight: hoverPos.maxHeight }}
         >
-          {isImage && !thumbError ? (
+          {node.thumbPath && !thumbError ? (
             <img
-              src={`/api/drive/preview/${node.id}`}
+              src={`/api/drive/thumb/${node.id}`}
               alt={node.nom}
+              decoding="async"
               onError={() => setThumbError(true)}
               className="w-full object-cover max-h-[160px]"
             />
-          ) : isPDF ? (
-            <iframe
-              src={`/api/drive/preview/${node.id}#toolbar=0&navpanes=0&scrollbar=0`}
-              className="w-full h-[160px] border-0 pointer-events-none"
-              title={node.nom}
+          ) : isImage && !previewError ? (
+            <img
+              src={`/api/drive/preview/${node.id}`}
+              alt={node.nom}
+              decoding="async"
+              onError={() => setPreviewError(true)}
+              className="w-full object-cover max-h-[160px]"
             />
           ) : (
             <div className="flex items-center justify-center h-[72px] bg-background border-b border-border">
@@ -309,8 +333,8 @@ export function DriveCard({ node, selected, isSelected, onClick, onDoubleClick, 
             </div>
             {node.tags && node.tags.length > 0 && (
               <div className="flex flex-wrap gap-4">
-                {node.tags.slice(0, 5).map((tag) => (
-                  <span key={tag} className="text-[9px] px-5 py-[1px] bg-brand/10 text-brand rounded-pill">{tag}</span>
+                {node.tags.slice(0, 5).map((tag, i) => (
+                  <span key={`${tag}-${i}`} className="text-[9px] px-5 py-[1px] bg-brand/10 text-brand rounded-pill">{tag}</span>
                 ))}
               </div>
             )}

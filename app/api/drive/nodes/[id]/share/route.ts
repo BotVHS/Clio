@@ -7,6 +7,9 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { checkPermission } from "@/lib/api-permissions";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { getSubtree } from "@/lib/drive-tree";
+import { indexDriveNodes } from "@/lib/drive-search";
+import { incrementUsed } from "@/lib/drive-quota";
 
 async function canManage(userId: string, role: string, nodeId: string) {
   if (role === "ADMIN") return true;
@@ -35,6 +38,8 @@ export async function GET(
         userId: true,
         grupId: true,
         permis: true,
+        // Necessari per mostrar/copiar l'enllaç públic existent (només per a qui pot gestionar-lo: canManage)
+        token: true,
         expiresAt: true,
         createdAt: true,
         user: { select: { id: true, name: true, email: true } },
@@ -72,9 +77,45 @@ export async function POST(
 
   const permisValue = permis === "LECTURA" ? "LECTURA" : "ESCRIPTURA";
 
+  let expiresAtDate: Date | null = null;
+  if (expiresAt !== undefined && expiresAt !== null && expiresAt !== "") {
+    expiresAtDate = new Date(expiresAt);
+    if (isNaN(expiresAtDate.getTime())) {
+      return errorResponse("Data de caducitat invàlida", "VALIDATION_ERROR", 400);
+    }
+    if (expiresAtDate.getTime() <= Date.now()) {
+      return errorResponse("La data de caducitat ha de ser futura", "VALIDATION_ERROR", 400);
+    }
+  }
+
+  const target = await prisma.driveNode.findUnique({
+    where: { id },
+    select: { eliminat: true, ownerId: true, tipus: true },
+  });
+  if (!target || target.eliminat) return errorResponse("No trobat", "NOT_FOUND", 404);
+
   // Canviar Espai Comú
   if (typeof esCompartit === "boolean") {
-    await prisma.driveNode.update({ where: { id }, data: { esCompartit } });
+    // Propagar a tot el subarbre: si no, els fills d'una carpeta compartida
+    // quedarien fora del llistat de l'Espai Comú (que filtra per esCompartit).
+    // Si el node no té propietari (creat a l'Espai Comú) i es fa privat, passa
+    // a ser de qui el fa privat (si no, ningú excepte admin hi tindria accés).
+    const subtree = await getSubtree([id]);
+    const ids = subtree.map((r) => r.id);
+    // Bytes de fitxers sense propietari que passaran a ser de l'usuari (quota)
+    const adoptedBytes = esCompartit
+      ? BigInt(0)
+      : subtree
+          .filter((r) => r.tipus === "FITXER" && !r.ownerId && r.mida)
+          .reduce((acc, r) => acc + BigInt(r.mida!), BigInt(0));
+    await prisma.$transaction([
+      prisma.driveNode.updateMany({ where: { id: { in: ids } }, data: { esCompartit } }),
+      ...(!esCompartit
+        ? [prisma.driveNode.updateMany({ where: { id: { in: ids }, ownerId: null }, data: { ownerId: session.user.id } })]
+        : []),
+    ]);
+    if (adoptedBytes > BigInt(0)) await incrementUsed(session.user.id, adoptedBytes).catch(() => null);
+    indexDriveNodes(ids).catch(() => null);
     await audit({
       userId: session.user.id, userEmail: session.user.email,
       action: esCompartit ? "DRIVE_SHARE_CREATE" : "DRIVE_SHARE_DELETE",
@@ -134,19 +175,18 @@ export async function POST(
     return Response.json(share, { status: 201 });
   }
 
-  // PUBLIC share
-  const expiresAtDate = expiresAt ? new Date(expiresAt) : null;
-  const share = await prisma.driveShare.upsert({
-    where: { nodeId_userId: { nodeId: id, userId: "" } },
-    update: { ...(expiresAtDate !== null ? { expiresAt: expiresAtDate } : { expiresAt: null }) },
-    create: { nodeId: id, tipus: "PUBLIC", ...(expiresAtDate ? { expiresAt: expiresAtDate } : {}) },
-  }).catch(async () => {
-    const existing = await prisma.driveShare.findFirst({ where: { nodeId: id, tipus: "PUBLIC" } });
-    if (existing) {
-      return prisma.driveShare.update({ where: { id: existing.id }, data: { expiresAt: expiresAtDate } });
-    }
-    return prisma.driveShare.create({ data: { nodeId: id, tipus: "PUBLIC", ...(expiresAtDate ? { expiresAt: expiresAtDate } : {}) } });
-  });
+  // PUBLIC share — un sol enllaç públic per node. (L'antic upsert per
+  // nodeId_userId amb userId "" no trobava mai el registre existent i en creava
+  // un de nou a cada crida.)
+  const existing = await prisma.driveShare.findFirst({ where: { nodeId: id, tipus: "PUBLIC" } });
+  const share = existing
+    ? await prisma.driveShare.update({
+        where: { id: existing.id },
+        data: { expiresAt: expiresAtDate },
+      })
+    : await prisma.driveShare.create({
+        data: { nodeId: id, tipus: "PUBLIC", expiresAt: expiresAtDate },
+      });
 
   // Compartició pública: exposa el fitxer sense autenticació → severitat crítica
   await audit({

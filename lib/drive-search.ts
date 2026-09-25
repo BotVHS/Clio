@@ -7,6 +7,7 @@ import { Prisma } from "@prisma/client";
 import { generateEmbedding } from "./embeddings";
 import { prisma } from "./prisma";
 import { getOrSetCache, hashKey } from "./cache";
+import { logger } from "./logger";
 
 const DRIVE_SEARCH_CACHE_TTL_SECONDS = 120;
 
@@ -19,6 +20,19 @@ const DRIVE_INDEX = "drive-files";
 
 export function getDriveIndex() {
   return client.index(DRIVE_INDEX);
+}
+
+// Configuració de l'índex (atributs filtrables, etc.) aplicada un sol cop per procés.
+// Sense això, els filtres `eliminat`/`ownerId` fallen i la cerca sempre torna buida.
+let configurePromise: Promise<unknown> | null = null;
+export function ensureDriveIndexConfigured(): Promise<unknown> {
+  if (!configurePromise) {
+    configurePromise = configureDriveIndex().catch((err) => {
+      configurePromise = null; // reintentar a la propera crida
+      throw err;
+    });
+  }
+  return configurePromise;
 }
 
 export async function configureDriveIndex() {
@@ -58,6 +72,7 @@ export interface DriveSearchDoc {
  */
 export async function indexDriveNode(nodeId: string): Promise<void> {
   try {
+    await ensureDriveIndexConfigured();
     const node = await prisma.driveNode.findUnique({
       where: { id: nodeId },
       select: {
@@ -77,6 +92,11 @@ export async function indexDriveNode(nodeId: string): Promise<void> {
       },
     });
     if (!node) return;
+    if (node.eliminat) {
+      // Els nodes a la paperera no han d'aparèixer a la cerca
+      await getDriveIndex().deleteDocument(node.id);
+      return;
+    }
 
     const doc: DriveSearchDoc = {
       id: node.id,
@@ -95,9 +115,17 @@ export async function indexDriveNode(nodeId: string): Promise<void> {
     };
 
     await getDriveIndex().addDocuments([doc]);
-  } catch {
-    // Silenci: Meilisearch pot no estar disponible
+  } catch (err) {
+    // Meilisearch pot no estar disponible: no trenquem el flux, però ho registrem
+    logger.warn({ err, nodeId }, "[drive-search] Error indexant node");
   }
+}
+
+/**
+ * Indexa (o desindexa si són a la paperera) diversos nodes.
+ */
+export async function indexDriveNodes(nodeIds: string[]): Promise<void> {
+  for (const id of nodeIds) await indexDriveNode(id);
 }
 
 /**
@@ -106,8 +134,20 @@ export async function indexDriveNode(nodeId: string): Promise<void> {
 export async function unindexDriveNode(nodeId: string): Promise<void> {
   try {
     await getDriveIndex().deleteDocument(nodeId);
-  } catch {
-    // Silenci
+  } catch (err) {
+    logger.warn({ err, nodeId }, "[drive-search] Error desindexant node");
+  }
+}
+
+/**
+ * Elimina diversos nodes de l'índex en una sola crida.
+ */
+export async function unindexDriveNodes(nodeIds: string[]): Promise<void> {
+  if (!nodeIds.length) return;
+  try {
+    await getDriveIndex().deleteDocuments(nodeIds);
+  } catch (err) {
+    logger.warn({ err, count: nodeIds.length }, "[drive-search] Error desindexant nodes");
   }
 }
 
@@ -135,6 +175,7 @@ export async function searchDriveFullText(
   }
 ): Promise<{ hits: DriveSearchResult[]; total: number }> {
   try {
+    await ensureDriveIndexConfigured();
     const filter: string[] = ["eliminat = false"];
     if (!opts.isAdmin) {
       // Nodes propis o de l'espai comú
@@ -154,7 +195,8 @@ export async function searchDriveFullText(
       hits: result.hits as DriveSearchResult[],
       total: result.estimatedTotalHits ?? result.hits.length,
     };
-  } catch {
+  } catch (err) {
+    logger.warn({ err }, "[drive-search] Error en la cerca full-text");
     return { hits: [], total: 0 };
   }
 }
@@ -192,26 +234,37 @@ async function searchDriveSemanticUncached(
     }
     const whereClause = baseWhere;
 
-    const nodes = await prisma.driveNode.findMany({
-      where: whereClause,
-      select: { id: true, embedding: true },
-      take: 200,
-    });
-
-    // Calcular similitud cosinus
-    const scored = nodes
-      .map((node) => {
-        if (!node.embedding) return { id: node.id, score: 0 };
-        const emb = node.embedding as number[];
-        const score = cosineSimilarity(queryEmbedding, emb);
-        return { id: node.id, score };
-      })
-      .filter((n) => n.score > 0.3)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, opts.limit ?? 10);
+    // Recorre TOTS els candidats per pàgines (cursor per id) seleccionant només
+    // id + embedding, mantenint en memòria només els millors resultats.
+    const limit = opts.limit ?? 10;
+    const PAGE = 500;
+    let scored: { id: string; score: number }[] = [];
+    let cursor: string | undefined;
+    // eslint-disable-next-line no-constant-condition
+    while (true) {
+      const page = await prisma.driveNode.findMany({
+        where: whereClause,
+        select: { id: true, embedding: true },
+        orderBy: { id: "asc" },
+        take: PAGE,
+        ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
+      });
+      for (const node of page) {
+        if (!Array.isArray(node.embedding)) continue;
+        const score = cosineSimilarity(queryEmbedding, node.embedding as number[]);
+        if (score > 0.3) scored.push({ id: node.id, score });
+      }
+      if (scored.length > limit * 4) {
+        scored = scored.sort((a, b) => b.score - a.score).slice(0, limit);
+      }
+      if (page.length < PAGE) break;
+      cursor = page[page.length - 1].id;
+    }
+    scored = scored.sort((a, b) => b.score - a.score).slice(0, limit);
 
     return scored.map((n) => n.id);
-  } catch {
+  } catch (err) {
+    logger.warn({ err }, "[drive-search] Error en la cerca semàntica");
     return [];
   }
 }

@@ -30,7 +30,9 @@ export async function GET(
     where: {
       resource: "DriveNode",
       resourceId: id,
-      action: { in: ["DRIVE_DOWNLOAD", "DRIVE_PREVIEW", "DRIVE_VIEW"] },
+      // Noms d'acció reals registrats per download/preview/share (els antics
+      // "DRIVE_DOWNLOAD"/"DRIVE_PREVIEW"/"DRIVE_VIEW" no existeixen → llista sempre buida)
+      action: { in: ["DRIVE_FILE_DOWNLOAD", "DRIVE_NODE_VIEW", "DRIVE_SHARE_ACCESS"] },
     },
     orderBy: { timestamp: "desc" },
     take: 50,

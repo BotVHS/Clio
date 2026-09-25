@@ -112,15 +112,16 @@ export async function POST(
     );
   }
 
-  let body: { question: string };
+  let body: { question?: unknown };
   try {
     body = await req.json();
   } catch {
     return errorResponse("Cos invàlid", "BAD_REQUEST", 400);
   }
 
-  const { question } = body;
-  if (!question?.trim()) return errorResponse("Pregunta requerida", "BAD_REQUEST", 400);
+  const question = body?.question;
+  if (typeof question !== "string" || !question.trim()) return errorResponse("Pregunta requerida", "BAD_REQUEST", 400);
+  if (question.length > 2000) return errorResponse("La pregunta és massa llarga (màxim 2.000 caràcters)", "VALIDATION_ERROR", 400);
 
   // Truncate text to avoid token limits (keep first 8000 chars)
   const contextText = node.textExtret.slice(0, 8000);
@@ -141,12 +142,12 @@ ${contextText}`;
     }
 
     if (!answer) {
-      return errorResponse("No s'ha pogut obtenir resposta", "INTERNAL_ERROR", 500);
+      return errorResponse("No s'ha pogut obtenir resposta", "BAD_GATEWAY", 502);
     }
 
     return Response.json({ answer });
   } catch (err) {
     console.error("[drive-chat] Error:", err);
-    return errorResponse("Error processant la pregunta", "INTERNAL_ERROR", 500);
+    return errorResponse("Error processant la pregunta", "BAD_GATEWAY", 502);
   }
 }

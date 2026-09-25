@@ -25,7 +25,6 @@ const SECONDARY_ITEMS: { id: SidebarView; label: string; icon: React.ElementType
 ];
 
 function NavItem({
-  id,
   label,
   icon: Icon,
   active,
@@ -41,8 +40,9 @@ function NavItem({
 }) {
   return (
     <button
-      key={id}
+      type="button"
       onClick={onClick}
+      aria-current={active ? "page" : undefined}
       className={`
         w-full flex items-center gap-8 px-10 py-[9px] rounded-small text-[13px] lg:text-[12px]
         font-medium transition-all group
@@ -73,6 +73,7 @@ export function DriveSidebar({ activeView, onViewChange, mobileOpen = false, onM
 
   return (
     <aside
+      aria-label="Navegació del Drive"
       className={`
         fixed lg:relative top-[56px] lg:top-0 bottom-0 left-0 z-[36]
         flex flex-col w-[220px] lg:w-[190px] shrink-0 border-r border-border bg-surface
@@ -83,7 +84,9 @@ export function DriveSidebar({ activeView, onViewChange, mobileOpen = false, onM
       {/* Mobile close */}
       {onMobileClose && (
         <button
+          type="button"
           onClick={onMobileClose}
+          aria-label="Tancar menú"
           className="lg:hidden absolute top-12 right-12 p-6 rounded-small text-text-tertiary hover:text-text-primary hover:bg-background transition-colors"
         >
           <X size={16} />

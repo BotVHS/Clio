@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import {
   Upload, FolderPlus, Globe, Clock, FileText, Folders,
   Users, Sparkles, ArrowRight,
@@ -18,7 +18,9 @@ interface EspaiComuHomeProps {
 
 function formatRelativeDate(dateStr?: string): string {
   if (!dateStr) return "";
-  const diff = Date.now() - new Date(dateStr).getTime();
+  const t = new Date(dateStr).getTime();
+  if (isNaN(t)) return "";
+  const diff = Date.now() - t;
   const min = 60_000, hour = 3_600_000, day = 86_400_000;
   if (diff < min) return "Ara mateix";
   if (diff < hour) return `Fa ${Math.floor(diff / min)} min`;
@@ -29,8 +31,8 @@ function formatRelativeDate(dateStr?: string): string {
 }
 
 export function EspaiComuHome({ nodes, onUpload, onNewFolder, onOpenNode, renderGrid }: EspaiComuHomeProps) {
-  const files = nodes.filter((n) => n.tipus === "FITXER");
-  const folders = nodes.filter((n) => n.tipus === "CARPETA");
+  const files = useMemo(() => nodes.filter((n) => n.tipus === "FITXER"), [nodes]);
+  const folders = useMemo(() => nodes.filter((n) => n.tipus === "CARPETA"), [nodes]);
 
   const recentNodes = useMemo(
     () =>
@@ -206,16 +208,22 @@ function StatPill({ icon, value, label }: { icon: ReactNode; value: number; labe
 }
 
 function RecentCard({ node, onClick }: { node: DriveNode; onClick: () => void }) {
+  const [thumbError, setThumbError] = useState(false);
   return (
     <button
+      type="button"
       onClick={onClick}
+      title={node.nom}
       className="shrink-0 w-[110px] flex flex-col gap-6 p-8 rounded-xl border transition-all duration-100 text-left group hover:border-text-tertiary hover:bg-background bg-surface border-border"
     >
       <div className="w-full aspect-square rounded-lg flex items-center justify-center bg-background border border-border overflow-hidden">
-        {node.thumbPath && node.tipus === "FITXER" ? (
+        {node.thumbPath && node.tipus === "FITXER" && !thumbError ? (
           <img
-            src={`/api/drive/preview/${node.id}`}
+            src={`/api/drive/thumb/${node.id}`}
             alt={node.nom}
+            loading="lazy"
+            decoding="async"
+            onError={() => setThumbError(true)}
             draggable={false}
             className="w-full h-full object-cover"
           />

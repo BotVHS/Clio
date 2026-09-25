@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -26,11 +26,17 @@ const KEYS = {
 
 function readKey(key: string, fallback: string): string {
   if (typeof window === "undefined") return fallback;
-  return localStorage.getItem(key) ?? fallback;
+  try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
 }
 
-function writeKey(key: string, value: string) {
-  localStorage.setItem(key, value);
+/** Llegeix una clau i valida que sigui un dels valors permesos (evita estats invàlids) */
+function readEnum<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
+  const v = readKey(key, fallback);
+  return (allowed as readonly string[]).includes(v) ? (v as T) : fallback;
+}
+
+function writeKey(key: string, value: string): boolean {
+  try { localStorage.setItem(key, value); return true; } catch { return false; }
 }
 
 // ─── Sub-components ──────────────────────────────────────────────
@@ -66,6 +72,10 @@ function Toggle({
         {description && <p className="text-[11px] text-text-tertiary mt-2 leading-snug">{description}</p>}
       </div>
       <button
+        type="button"
+        role="switch"
+        aria-checked={value}
+        aria-label={label}
         onClick={() => onChange(!value)}
         className={`relative w-[40px] h-[22px] rounded-full transition-colors shrink-0 mt-1 ${
           value ? "bg-brand" : "bg-border"
@@ -125,27 +135,44 @@ export default function DriveConfigPage() {
   const [viewSort, setViewSort]           = useState<"nom" | "creat" | "mida">("creat");
   const [uploadAutoAI, setUploadAutoAI]   = useState(false);
   const [saved, setSaved]                 = useState(false);
+  const [saveError, setSaveError]         = useState(false);
 
   // Load from localStorage on mount
   useEffect(() => {
-    setShareExpiry(readKey(KEYS.shareExpiry, "never"));
+    setShareExpiry(readEnum(KEYS.shareExpiry, ["never", "7", "30", "90"] as const, "never"));
     setShareRecursive(readKey(KEYS.shareRecursive, "true") === "true");
     setShareAutoNew(readKey(KEYS.shareAutoNew, "false") === "true");
-    setViewMode(readKey(KEYS.viewMode, "grid") as "grid" | "list");
-    setViewSort(readKey(KEYS.viewSort, "creat") as "nom" | "creat" | "mida");
+    setViewMode(readEnum(KEYS.viewMode, ["grid", "list"] as const, "grid"));
+    // Per defecte "nom": és l'ordenació per defecte real del llistat d'arxius
+    setViewSort(readEnum(KEYS.viewSort, ["nom", "creat", "mida"] as const, "nom"));
     setUploadAutoAI(readKey(KEYS.uploadAutoAI, "false") === "true");
     setMounted(true);
   }, []);
 
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (savedTimerRef.current) clearTimeout(savedTimerRef.current); }, []);
+
   function handleSave() {
-    writeKey(KEYS.shareExpiry,    shareExpiry);
-    writeKey(KEYS.shareRecursive, String(shareRecursive));
-    writeKey(KEYS.shareAutoNew,   String(shareAutoNew));
-    writeKey(KEYS.viewMode,       viewMode);
-    writeKey(KEYS.viewSort,       viewSort);
-    writeKey(KEYS.uploadAutoAI,   String(uploadAutoAI));
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
+    const ok = [
+      writeKey(KEYS.shareExpiry,    shareExpiry),
+      writeKey(KEYS.shareRecursive, String(shareRecursive)),
+      writeKey(KEYS.shareAutoNew,   String(shareAutoNew)),
+      writeKey(KEYS.viewMode,       viewMode),
+      writeKey(KEYS.viewSort,       viewSort),
+      writeKey(KEYS.uploadAutoAI,   String(uploadAutoAI)),
+    ].every(Boolean);
+    // La direcció d'ordenació desada des de la barra d'eines deixa de valer: s'aplica la per defecte
+    try { localStorage.removeItem("drive.view.sortDir"); } catch { /* ignore */ }
+    setSaveError(!ok);
+    setSaved(ok);
+    if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    if (ok) savedTimerRef.current = setTimeout(() => setSaved(false), 2500);
+  }
+
+  function goBack() {
+    // Si s'ha obert directament (sense historial), torna a /arxius
+    if (window.history.length > 1) router.back();
+    else router.push("/arxius");
   }
 
   if (!mounted) {
@@ -162,7 +189,7 @@ export default function DriveConfigPage() {
 
         {/* Back + header */}
         <button
-          onClick={() => router.back()}
+          onClick={goBack}
           className="flex items-center gap-8 text-[12px] text-text-tertiary hover:text-text-primary transition-colors mb-24"
         >
           <ArrowLeft size={14} />
@@ -315,11 +342,14 @@ export default function DriveConfigPage() {
             )}
           </button>
           <button
-            onClick={() => router.back()}
+            onClick={goBack}
             className="px-16 py-10 rounded-small text-[13px] text-text-secondary border border-border hover:bg-background transition-colors"
           >
             Cancel·lar
           </button>
+          {saveError && (
+            <p role="alert" className="text-[12px] text-red-500">No s&apos;han pogut desar les preferències en aquest navegador</p>
+          )}
         </div>
 
       </div>

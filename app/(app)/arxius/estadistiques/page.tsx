@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { HardDrive, Files, Folder, TrendingUp, Clock } from "lucide-react";
+import Link from "next/link";
+import { HardDrive, Files, Folder, TrendingUp, Clock, ArrowLeft } from "lucide-react";
 
 interface DriveStats {
   totalFiles: number;
@@ -14,6 +15,8 @@ interface DriveStats {
 }
 
 function fmt(bytes: number): string {
+  if (!isFinite(bytes) || bytes <= 0) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1048576) return `${(bytes / 1024).toFixed(1)} KB`;
   if (bytes < 1073741824) return `${(bytes / 1048576).toFixed(1)} MB`;
   return `${(bytes / 1073741824).toFixed(2)} GB`;
@@ -38,23 +41,37 @@ export default function EstadistiquesPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/drive/stats")
+    const ctrl = new AbortController();
+    fetch("/api/drive/stats", { signal: ctrl.signal })
       .then((res) => {
         if (!res.ok) throw new Error("Error carregant estadístiques");
         return res.json();
       })
-      .then((data) => setStats(data))
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
+      .then((data: DriveStats) => setStats({
+        ...data,
+        byType: Array.isArray(data.byType) ? data.byType : [],
+        biggestFiles: Array.isArray(data.biggestFiles) ? data.biggestFiles : [],
+      }))
+      .catch((err) => { if (err?.name !== "AbortError") setError(err.message); })
+      .finally(() => { if (!ctrl.signal.aborted) setLoading(false); });
+    return () => ctrl.abort();
   }, []);
 
-  const usedPct = stats ? Math.min(100, (stats.usedBytes / stats.limitBytes) * 100) : 0;
+  // Quota 0 = sense límit: evita divisió per zero (NaN/Infinity)
+  const hasLimit = !!stats && stats.limitBytes > 0;
+  const usedPct = stats && hasLimit ? Math.max(0, Math.min(100, (stats.usedBytes / stats.limitBytes) * 100)) : 0;
+  const freeBytes = stats && hasLimit ? Math.max(0, stats.limitBytes - stats.usedBytes) : 0;
+  // Les barres es basen en el recompte (mateix criteri que l'ordenació de l'API i el número mostrat)
+  const maxTypeCount = stats ? Math.max(0, ...stats.byType.map((x) => x.count || 0)) : 0;
 
   return (
     <div className="flex-1 overflow-auto px-16 py-16 md:px-24 md:py-20">
       <div className="max-w-[860px] mx-auto space-y-20">
         {/* Header */}
         <div>
+          <Link href="/arxius" className="inline-flex items-center gap-6 text-[12px] text-text-tertiary hover:text-text-primary transition-colors mb-12">
+            <ArrowLeft size={14} /> Tornar als arxius
+          </Link>
           <h1 className="text-[18px] font-semibold text-text-primary">Estadístiques</h1>
           <p className="text-[12px] text-text-tertiary mt-2">Resum del teu espai d&apos;emmagatzematge</p>
         </div>
@@ -143,7 +160,7 @@ export default function EstadistiquesPage() {
                 </div>
                 <span className="text-[13px] font-medium text-text-primary">Espai usat</span>
               </div>
-              <span className="text-[12px] text-text-tertiary">{fmt(stats.usedBytes)} / {fmt(stats.limitBytes)}</span>
+              <span className="text-[12px] text-text-tertiary">{fmt(stats.usedBytes)} / {hasLimit ? fmt(stats.limitBytes) : "Il·limitat"}</span>
             </div>
             {/* Progress bar */}
             <div className="h-[8px] bg-background rounded-full overflow-hidden">
@@ -153,8 +170,8 @@ export default function EstadistiquesPage() {
               />
             </div>
             <div className="flex items-center justify-between mt-8">
-              <span className="text-[11px] text-text-tertiary">{usedPct.toFixed(1)}% utilitzat</span>
-              <span className="text-[11px] text-text-tertiary">{fmt(stats.limitBytes - stats.usedBytes)} lliure</span>
+              <span className="text-[11px] text-text-tertiary">{hasLimit ? `${usedPct.toFixed(1)}% utilitzat` : "Sense límit de quota"}</span>
+              {hasLimit && <span className="text-[11px] text-text-tertiary">{fmt(freeBytes)} lliure</span>}
             </div>
           </div>
         ) : null}
@@ -177,16 +194,15 @@ export default function EstadistiquesPage() {
             ) : stats && stats.byType.length > 0 ? (
               <div className="space-y-10">
                 {stats.byType.slice(0, 10).map((t) => {
-                  const maxBytes = Math.max(...stats.byType.map((x) => x.totalBytes));
-                  const pct = maxBytes > 0 ? (t.totalBytes / maxBytes) * 100 : 0;
+                  const pct = maxTypeCount > 0 ? (t.count / maxTypeCount) * 100 : 0;
                   const label = t.mimetype?.split("/")[1] ?? t.mimetype ?? "desconegut";
                   return (
                     <div key={t.mimetype} className="flex items-center gap-12">
-                      <span className="text-[11px] text-text-tertiary w-[80px] shrink-0 truncate">{label}</span>
+                      <span className="text-[11px] text-text-tertiary w-[80px] shrink-0 truncate" title={t.mimetype}>{label}</span>
                       <div className="flex-1 h-[6px] bg-background rounded-full overflow-hidden">
                         <div className="h-full bg-brand rounded-full" style={{ width: `${pct}%` }} />
                       </div>
-                      <span className="text-[11px] text-text-tertiary w-[40px] text-right shrink-0">{t.count}</span>
+                      <span className="text-[11px] text-text-tertiary w-[40px] text-right shrink-0" title={fmt(t.totalBytes)}>{t.count}</span>
                     </div>
                   );
                 })}

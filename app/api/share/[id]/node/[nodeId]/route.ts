@@ -5,25 +5,14 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { readFile } from "@/lib/drive-storage";
+import { createReadStream } from "fs";
+import fs from "fs/promises";
+import { Readable } from "stream";
+import { resolvePhysicalPath } from "@/lib/drive-storage";
+import { isDescendantOf } from "@/lib/drive-tree";
 
-/** Comprova que targetId és descendent de rootId. */
-async function isDescendantOf(rootId: string, targetId: string): Promise<boolean> {
-  if (rootId === targetId) return true;
-  let currentId: string | null = targetId;
-  const visited = new Set<string>();
-  while (currentId) {
-    if (currentId === rootId) return true;
-    if (visited.has(currentId)) break;
-    visited.add(currentId);
-    const n = await prisma.driveNode.findUnique({
-      where: { id: currentId },
-      select: { parentId: true },
-    });
-    currentId = n?.parentId ?? null;
-  }
-  return false;
-}
+// Tipus que el navegador pot executar (XSS a l'origen de l'app si es serveixen inline)
+const ACTIVE_MIME = /^(text\/html|application\/xhtml\+xml|image\/svg\+xml|text\/xml|application\/xml|text\/javascript|application\/javascript)/i;
 
 export async function GET(
   req: NextRequest,
@@ -65,22 +54,32 @@ export async function GET(
     return errorResponse("Fitxer no disponible", "NOT_FOUND", 404);
   }
 
-  let buffer: Buffer;
+  // Streaming des del disc (no carregar fitxers grans en memòria)
+  let abs: string;
+  let size: number;
   try {
-    buffer = await readFile(node.rutaFisica);
+    abs = resolvePhysicalPath(node.rutaFisica);
+    size = (await fs.stat(abs)).size;
   } catch {
     return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
   }
 
   const mime = node.mimetype ?? "application/octet-stream";
   const filename = encodeURIComponent(node.nom);
-  const disposition = inline ? "inline" : `attachment; filename*=UTF-8''${filename}`;
+  // Contingut actiu (HTML/SVG/XML) mai inline: es forçaria l'execució a l'origen de l'app
+  const canInline = inline && !ACTIVE_MIME.test(mime);
+  const disposition = canInline
+    ? `inline; filename*=UTF-8''${filename}`
+    : `attachment; filename*=UTF-8''${filename}`;
 
-  return new Response(new Uint8Array(buffer), {
+  const stream = Readable.toWeb(createReadStream(abs)) as unknown as ReadableStream<Uint8Array>;
+
+  return new Response(stream, {
     headers: {
       "Content-Type": mime,
       "Content-Disposition": disposition,
-      "Content-Length": buffer.length.toString(),
+      "Content-Length": size.toString(),
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }

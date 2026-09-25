@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Folder, ChevronRight, X, Loader2, Home, Globe } from "lucide-react";
 
 interface FolderNode {
@@ -19,7 +19,8 @@ interface BreadcrumbEntry {
 interface DriveMoveModalProps {
   nodeIds: string[];
   onClose: () => void;
-  onMoved: () => void;
+  /** Es crida quan almenys un element s'ha mogut. `failed` > 0 indica un moviment parcial. */
+  onMoved: (result: { moved: number; failed: number; error?: string }) => void;
 }
 
 type SpaceTab = "privat" | "comú";
@@ -31,22 +32,56 @@ export function DriveMoveModal({ nodeIds, onClose, onMoved }: DriveMoveModalProp
   const [moving, setMoving] = useState(false);
   const [currentParentId, setCurrentParentId] = useState<string | null>(null);
   const [breadcrumb, setBreadcrumb] = useState<BreadcrumbEntry[]>([{ id: null, nom: "Arrel" }]);
+  const [error, setError] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  // Clau estable: evita re-fetch si el pare passa un array nou amb els mateixos ids
+  const nodeIdsKey = nodeIds.join(",");
 
   const fetchFolders = useCallback(async (parentId: string | null, shared: boolean) => {
+    // Cancel·la la petició anterior: evita que una resposta endarrerida
+    // mostri les carpetes d'un altre nivell en navegar ràpid
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
     setLoading(true);
+    setError(null);
     try {
       const params = new URLSearchParams({ tipus: "CARPETA" });
       if (parentId) params.set("parentId", parentId);
       if (shared) params.set("shared", "true");
-      const res = await fetch(`/api/drive/nodes?${params}`);
-      if (res.ok) {
-        const data = await res.json();
-        setFolders(data.filter((f: FolderNode) => f.tipus === "CARPETA" && !nodeIds.includes(f.id)));
+      const res = await fetch(`/api/drive/nodes?${params}`, { signal: ctrl.signal });
+      if (!res.ok) {
+        setFolders([]);
+        setError("No s'han pogut carregar les carpetes");
+        return;
       }
+      const data = await res.json();
+      const excluded = new Set(nodeIdsKey.split(","));
+      // S'exclouen els elements que es mouen: així no es pot entrar (ni moure) dins d'ells mateixos
+      setFolders(
+        (Array.isArray(data) ? data : [])
+          .filter((f: FolderNode) => f.tipus === "CARPETA" && !excluded.has(f.id))
+          .sort((a: FolderNode, b: FolderNode) => a.nom.localeCompare(b.nom, "ca", { numeric: true, sensitivity: "base" }))
+      );
+    } catch (err) {
+      if ((err as { name?: string })?.name === "AbortError") return;
+      setFolders([]);
+      setError("Error de connexió");
     } finally {
-      setLoading(false);
+      if (abortRef.current === ctrl) setLoading(false);
     }
-  }, [nodeIds]);
+  }, [nodeIdsKey]);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  // Esc tanca el modal (captura per no disparar també les dreceres de la pàgina)
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { e.stopImmediatePropagation(); if (!moving) onClose(); }
+    };
+    window.addEventListener("keydown", handler, true);
+    return () => window.removeEventListener("keydown", handler, true);
+  }, [onClose, moving]);
 
   // Reset and fetch when tab changes
   useEffect(() => {
@@ -68,10 +103,12 @@ export function DriveMoveModal({ nodeIds, onClose, onMoved }: DriveMoveModalProp
   }
 
   async function handleMove() {
+    if (moving) return;
     setMoving(true);
+    setError(null);
     try {
       const isShared = activeTab === "comú";
-      const results = await Promise.all(
+      const results = await Promise.allSettled(
         nodeIds.map((id) =>
           fetch(`/api/drive/nodes/${id}`, {
             method: "PUT",
@@ -84,9 +121,25 @@ export function DriveMoveModal({ nodeIds, onClose, onMoved }: DriveMoveModalProp
           })
         )
       );
-      if (results.every((r) => r.ok)) {
-        onMoved();
+      let moved = 0;
+      let firstError: string | undefined;
+      for (const r of results) {
+        if (r.status === "fulfilled" && r.value.ok) { moved++; continue; }
+        if (!firstError) {
+          if (r.status === "fulfilled") {
+            const d = await r.value.json().catch(() => ({}));
+            firstError = d.error ?? `Error ${r.value.status}`;
+          } else {
+            firstError = "Error de connexió";
+          }
+        }
+      }
+      const failed = results.length - moved;
+      if (moved > 0) {
+        onMoved({ moved, failed, error: firstError });
         onClose();
+      } else {
+        setError(firstError ?? "No s'ha pogut moure");
       }
     } finally {
       setMoving(false);
@@ -96,14 +149,17 @@ export function DriveMoveModal({ nodeIds, onClose, onMoved }: DriveMoveModalProp
   return (
     <div
       className="fixed inset-0 z-[300] flex items-center justify-center bg-black/50"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+      onClick={(e) => { if (e.target === e.currentTarget && !moving) onClose(); }}
     >
-      <div className="bg-white rounded-2xl w-full max-w-md overflow-hidden shadow-2xl mx-16">
+      <div role="dialog" aria-modal="true" aria-labelledby="drive-move-title"
+        className="bg-white rounded-2xl w-full max-w-md overflow-hidden shadow-2xl mx-16 max-h-[90vh] flex flex-col">
         {/* Header */}
         <div className="px-20 py-16 border-b flex items-center justify-between">
-          <h2 className="font-semibold text-gray-900 text-[15px]">Moure a...</h2>
+          <h2 id="drive-move-title" className="font-semibold text-gray-900 text-[15px]">Moure a...</h2>
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Tancar"
             className="text-gray-400 hover:text-gray-600 transition-colors p-4 rounded-lg hover:bg-gray-100"
           >
             <X size={16} />
@@ -139,7 +195,7 @@ export function DriveMoveModal({ nodeIds, onClose, onMoved }: DriveMoveModalProp
         {/* Breadcrumb */}
         <div className="px-20 py-10 flex items-center gap-4 flex-wrap border-b bg-gray-50 min-h-[40px]">
           {breadcrumb.map((entry, idx) => (
-            <span key={idx} className="flex items-center gap-4">
+            <span key={`${entry.id ?? "root"}-${idx}`} className="flex items-center gap-4">
               {idx > 0 && <ChevronRight size={12} className="text-gray-400" />}
               <button
                 onClick={() => navigateBreadcrumb(entry, idx)}
@@ -192,8 +248,14 @@ export function DriveMoveModal({ nodeIds, onClose, onMoved }: DriveMoveModalProp
           )}
         </div>
 
+        {error && (
+          <div role="alert" className="px-20 py-8 text-[12px] text-red-600 bg-red-50 border-t border-red-100">
+            {error}
+          </div>
+        )}
+
         {/* Actions */}
-        <div className="px-20 py-12 border-t flex justify-between items-center gap-8 bg-gray-50">
+        <div className="px-20 py-12 border-t flex flex-wrap justify-between items-center gap-8 bg-gray-50">
           <div className="flex items-center gap-6">
             {activeTab === "comú" ? (
               <Globe size={13} className="text-blue-500" />
@@ -218,7 +280,7 @@ export function DriveMoveModal({ nodeIds, onClose, onMoved }: DriveMoveModalProp
             </button>
             <button
               onClick={handleMove}
-              disabled={moving}
+              disabled={moving || loading}
               className="text-[13px] px-14 py-8 rounded-xl bg-blue-500 text-white hover:bg-blue-600 transition-colors disabled:opacity-50 flex items-center gap-6"
             >
               {moving && <Loader2 size={12} className="animate-spin" />}

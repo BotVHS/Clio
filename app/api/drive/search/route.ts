@@ -13,25 +13,43 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const q = searchParams.get("q")?.trim() ?? "";
   const semantic = searchParams.get("semantic") === "true";
-  const limit = Math.min(parseInt(searchParams.get("limit") ?? "20", 10), 50);
-  const offset = parseInt(searchParams.get("offset") ?? "0", 10);
+  const limit = Math.min(Math.max(parseInt(searchParams.get("limit") ?? "20", 10) || 20, 1), 50);
+  const offset = Math.max(parseInt(searchParams.get("offset") ?? "0", 10) || 0, 0);
   const isAdmin = session.user.role === "ADMIN";
 
   if (!q) return Response.json({ hits: [], total: 0 });
+  if (q.length > 500) return Response.json({ hits: [], total: 0 });
+
+  // Filtre de permisos a la BD (font de veritat): l'índex de Meilisearch pot
+  // estar desfasat (elements a la paperera, moguts d'espai, etc.).
+  const accessWhere = {
+    eliminat: false,
+    ...(isAdmin ? {} : { OR: [{ ownerId: session.user.id }, { esCompartit: true }] }),
+  };
 
   let result: { hits: unknown[]; total: number };
 
   if (semantic) {
     const ids = await searchDriveSemantic(q, { userId: session.user.id, isAdmin, limit });
     const nodes = await prisma.driveNode.findMany({
-      where: { id: { in: ids }, eliminat: false },
+      where: { id: { in: ids }, ...accessWhere },
       select: { id: true, nom: true, tipus: true, mimetype: true, resumIA: true, ownerId: true, esCompartit: true },
     });
     // Mantenir ordre de similitud
     const ordered = ids.map((id) => nodes.find((n) => n.id === id)).filter(Boolean);
     result = { hits: ordered, total: ordered.length };
   } else {
-    result = await searchDriveFullText(q, { userId: session.user.id, isAdmin, limit, offset });
+    const ft = await searchDriveFullText(q, { userId: session.user.id, isAdmin, limit, offset });
+    const allowed = ft.hits.length
+      ? new Set(
+          (await prisma.driveNode.findMany({
+            where: { id: { in: ft.hits.map((h) => h.id) }, ...accessWhere },
+            select: { id: true },
+          })).map((n) => n.id)
+        )
+      : new Set<string>();
+    const hits = ft.hits.filter((h) => allowed.has(h.id));
+    result = { hits, total: Math.max(ft.total - (ft.hits.length - hits.length), hits.length) };
   }
 
   await audit({

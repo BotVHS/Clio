@@ -29,7 +29,9 @@ function formatSize(bytes: string | null | undefined): string {
 
 function formatDate(dateStr?: string): string {
   if (!dateStr) return "";
-  return new Date(dateStr).toLocaleDateString("ca-ES", { day: "2-digit", month: "short", year: "numeric" });
+  const d = new Date(dateStr);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("ca-ES", { day: "2-digit", month: "short", year: "numeric" });
 }
 
 export function DriveListItem({ node, selected, isSelected, onClick, onDoubleClick, onContextMenu, onSelect, onDropInto, onRenameRequest }: DriveListItemProps) {
@@ -69,6 +71,7 @@ export function DriveListItem({ node, selected, isSelected, onClick, onDoubleCli
   // Drag handlers for FITXER (draggable)
   function handleDragStart(e: React.DragEvent) {
     e.dataTransfer.setData("nodeId", node.id);
+    e.dataTransfer.effectAllowed = "move";
     setIsDragging(true);
   }
 
@@ -77,22 +80,32 @@ export function DriveListItem({ node, selected, isSelected, onClick, onDoubleCli
   }
 
   // Drop handlers for CARPETA (drop target)
-  function handleDragOver(e: React.DragEvent) {
-    e.preventDefault();
-    setIsDragOver(true);
+  // Només arrossegaments interns; els fitxers externs es propaguen a la zona de pujada global.
+  function isInternalDrag(e: React.DragEvent) {
+    return Array.from(e.dataTransfer.types).some((t) => t.toLowerCase() === "nodeid");
   }
 
-  function handleDragLeave() {
+  function handleDragOver(e: React.DragEvent) {
+    if (!onDropInto || !isInternalDrag(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    if (!isDragOver) setIsDragOver(true);
+  }
+
+  function handleDragLeave(e: React.DragEvent) {
+    if (e.currentTarget.contains(e.relatedTarget as Node)) return;
     setIsDragOver(false);
   }
 
   function handleDrop(e: React.DragEvent) {
-    e.preventDefault();
+    setIsDragOver(false);
     const draggedNodeId = e.dataTransfer.getData("nodeId");
-    if (draggedNodeId && onDropInto) {
+    if (!draggedNodeId) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (onDropInto && draggedNodeId !== node.id) {
       onDropInto(draggedNodeId, node.id);
     }
-    setIsDragOver(false);
   }
 
   const dragProps = node.tipus === "FITXER"
@@ -109,6 +122,9 @@ export function DriveListItem({ node, selected, isSelected, onClick, onDoubleCli
 
   return (
     <button
+      type="button"
+      data-drive-node={node.id}
+      aria-pressed={selected || multiSelected}
       onClick={handleClick}
       onDoubleClick={onDoubleClick}
       onTouchEnd={handleTouchEnd}
@@ -130,6 +146,9 @@ export function DriveListItem({ node, selected, isSelected, onClick, onDoubleCli
     >
       {/* Checkbox */}
       <div
+        role="checkbox"
+        aria-checked={multiSelected}
+        aria-label={`Seleccionar ${node.nom}`}
         onClick={handleCheckboxClick}
         className={`shrink-0 flex items-center justify-center w-[16px] h-[16px] rounded-[3px] border transition-all duration-100 cursor-pointer ${
           multiSelected
@@ -148,6 +167,7 @@ export function DriveListItem({ node, selected, isSelected, onClick, onDoubleCli
       />
       <span
         className="flex-1 min-w-0 text-[13px] font-medium text-text-primary truncate"
+        title={node.nom}
         onDoubleClick={(e) => { e.stopPropagation(); onRenameRequest?.(node.id, node.nom); }}
       >
         {node.nom}
@@ -158,10 +178,10 @@ export function DriveListItem({ node, selected, isSelected, onClick, onDoubleCli
         {node.esCompartit && (
           <span className="text-[10px] text-text-tertiary bg-surface border border-border px-6 py-1 rounded-pill">Comú</span>
         )}
-        <span className="text-[11px] text-text-tertiary w-[80px] text-right">
+        <span className="text-[11px] text-text-tertiary w-[64px] sm:w-[80px] text-right">
           {node.tipus === "FITXER" ? formatSize(node.mida) : "—"}
         </span>
-        <span className="text-[11px] text-text-tertiary w-[100px] text-right">{formatDate(node.updatedAt)}</span>
+        <span className="hidden sm:inline text-[11px] text-text-tertiary w-[100px] text-right">{formatDate(node.updatedAt)}</span>
       </div>
     </button>
   );

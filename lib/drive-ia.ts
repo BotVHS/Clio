@@ -13,7 +13,10 @@ import path from "path";
 import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { generateEmbedding } from "./embeddings";
-import { readFile, writeFile, generatePhysicalPath } from "./drive-storage";
+import crypto from "crypto";
+import fs from "fs/promises";
+import { readFile, writeFile, deleteFile, resolvePhysicalPath } from "./drive-storage";
+import { indexDriveNode } from "./drive-search";
 import { extractAllPdfText } from "./pdf-extract";
 import type { DriveProcessingEstat } from "@prisma/client";
 
@@ -36,6 +39,17 @@ const OCR_PDF_RENDER_SCALE = 2;
 const CHUNK_SIZE = 6_000;
 // Màxim de chunks a processar per document (evita bloquejos eterns)
 const MAX_CHUNKS = 20;
+// Mida màxima de fitxer que es llegeix en memòria per extreure text / descriure
+// imatges. Per sobre (vídeos, arxius de GB…) no es llegeix el fitxer.
+const MAX_IA_FILE_BYTES =
+  (Number(process.env.DRIVE_IA_MAX_FILE_MB) || 100) * 1024 * 1024;
+// Límit de text extret que es desa a la BD / s'indexa (evita files enormes)
+const MAX_TEXT_EXTRET_CHARS = 1_000_000;
+
+/** Ruta relativa per a una miniatura nova. Dins `.thumbs/` (la sync ignora dot-dirs). */
+function newThumbPath(): string {
+  return path.join(".thumbs", `${crypto.randomUUID()}.jpg`);
+}
 
 function ollamaHeaders(): Record<string, string> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -686,7 +700,7 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
 
     const node = await prisma.driveNode.findUnique({
       where: { id: nodeId },
-      select: { id: true, rutaFisica: true, mimetype: true, nom: true, thumbPath: true },
+      select: { id: true, rutaFisica: true, mimetype: true, nom: true, thumbPath: true, encryptedFileKey: true },
     });
 
     if (!node?.rutaFisica) {
@@ -698,9 +712,19 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
       return;
     }
 
-    let buffer: Buffer;
+    const mimeType = node.mimetype;
+    const mime = mimeType?.toLowerCase() ?? "";
+    const ext = node.nom?.toLowerCase().split(".").pop() ?? "";
+    // Fitxers xifrats: el contingut al disc no és llegible sense desxifrar
+    const encrypted = !!node.encryptedFileKey;
+    const isImage = !encrypted && mime.startsWith("image/");
+    const isExtractable = !encrypted && isTextExtractableMime(mime, ext);
+    modelUsed = isImage ? OLLAMA_VISION_MODEL : OLLAMA_TEXT_MODEL;
+
+    // Mida real al disc ABANS de llegir-lo (no carregar fitxers de GB en memòria)
+    let fileSize: number;
     try {
-      buffer = await readFile(node.rutaFisica);
+      fileSize = (await fs.stat(resolvePhysicalPath(node.rutaFisica))).size;
     } catch (err) {
       logger.error({ err, nodeId, ruta: node.rutaFisica }, "[drive-ia] No s'ha pogut llegir el fitxer");
       await prisma.driveNode.update({
@@ -709,13 +733,25 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
       });
       return;
     }
+    const tooLarge = fileSize > MAX_IA_FILE_BYTES;
+    if (tooLarge && (isImage || isExtractable)) {
+      logger.warn({ nodeId, nom: node.nom, fileSize }, "[drive-ia] Fitxer massa gran — s'omet l'extracció");
+    }
 
-    const mimeType = node.mimetype;
-    const mime = mimeType?.toLowerCase() ?? "";
-    const ext = node.nom?.toLowerCase().split(".").pop() ?? "";
-    const isImage = mime.startsWith("image/");
-    const isExtractable = isTextExtractableMime(mime, ext);
-    modelUsed = isImage ? OLLAMA_VISION_MODEL : OLLAMA_TEXT_MODEL;
+    // Només es llegeix el fitxer si realment se n'ha d'extreure alguna cosa
+    let buffer: Buffer | null = null;
+    if ((isImage || isExtractable) && !tooLarge) {
+      try {
+        buffer = await readFile(node.rutaFisica);
+      } catch (err) {
+        logger.error({ err, nodeId, ruta: node.rutaFisica }, "[drive-ia] No s'ha pogut llegir el fitxer");
+        await prisma.driveNode.update({
+          where: { id: nodeId },
+          data: { processatIA: "ERROR" as DriveProcessingEstat },
+        });
+        return;
+      }
+    }
 
     // 2. Extreure text (documents de text) o descriure imatge (vision)
     let textExtret: string | null = null;
@@ -725,7 +761,7 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
     let extractionOk = false;
     let visionOk = false;
 
-    if (isImage) {
+    if (isImage && buffer) {
       // ── Imatges: descripció directa via Ollama Vision ──────────────────────
       const visionResult = await describeImageWithOllama(buffer);
       if (visionResult && visionResult.resum && visionResult.resum.trim().length > 0) {
@@ -736,7 +772,7 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
       } else {
         logger.warn({ nodeId, nom: node.nom }, "[drive-ia] Ollama vision no disponible o resposta buida");
       }
-    } else if (isExtractable) {
+    } else if (isExtractable && buffer) {
       // ── Documents: extracció de text ────────────────────────────────────────
       textExtret = await extractText(mimeType, buffer, node.nom);
 
@@ -750,6 +786,9 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
         }
       }
 
+      if (textExtret && textExtret.length > MAX_TEXT_EXTRET_CHARS) {
+        textExtret = textExtret.slice(0, MAX_TEXT_EXTRET_CHARS);
+      }
       if (textExtret && textExtret.trim().length > 0) {
         extractionOk = true;
       } else {
@@ -774,7 +813,7 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
           }
         }
       }
-    } else {
+    } else if (!tooLarge) {
       logger.info(
         { nodeId, nom: node.nom, mime },
         "[drive-ia] Tipus de fitxer no extractable — només thumbnail"
@@ -794,13 +833,13 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
       }
     }
 
-    // 5. Thumbnail
-    let thumbPath: string | null = null;
+    // 5. Thumbnail (dins `.thumbs/`; es conserva l'existent si no se'n genera cap de nou)
+    let thumbPath: string | null = node.thumbPath;
     let thumbOk = false;
-    if (isImage) {
+    if (isImage && buffer) {
       const thumbBuffer = await generateImageThumbnail(buffer);
       if (thumbBuffer) {
-        const relPath = generatePhysicalPath(`thumb_${node.nom}.jpg`);
+        const relPath = newThumbPath();
         await writeFile(relPath, thumbBuffer);
         thumbPath = relPath;
         thumbOk = true;
@@ -808,14 +847,15 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
     } else if (mime === "application/pdf" && !node.thumbPath) {
       try {
         const thumbBuffer = await generatePdfThumbnail(node.nom);
-        const baseFilename = path.basename(node.rutaFisica).replace(/\.[^.]+$/, ".jpg");
-        const thumbRelPath = generatePhysicalPath(`thumb_${baseFilename}`);
+        const thumbRelPath = newThumbPath();
         await writeFile(thumbRelPath, thumbBuffer);
         thumbPath = thumbRelPath;
         thumbOk = true;
       } catch (err) {
         logger.error({ err, nodeId }, "[drive-ia] Error generant thumbnail PDF");
       }
+    } else if (node.thumbPath) {
+      thumbOk = true;
     }
 
     // 6. Decidir estat final
@@ -825,7 +865,10 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
     //      - thumbnail (fallback per tipus no extractables com imatges, vídeos, etc.)
     //    ERROR en cas contrari.
     let estatFinal: DriveProcessingEstat;
-    if (isImage) {
+    if (tooLarge && (isImage || isExtractable)) {
+      // No és un error: simplement no es processa el contingut de fitxers enormes
+      estatFinal = "PROCESSAT" as DriveProcessingEstat;
+    } else if (isImage) {
       // Imatges: èxit si vision OR thumbnail
       estatFinal = (visionOk || thumbOk)
         ? ("PROCESSAT" as DriveProcessingEstat)
@@ -869,6 +912,14 @@ export async function processNodeAsync(nodeId: string): Promise<void> {
         modelIA: modelUsed,
       },
     });
+
+    // Miniatura antiga substituïda → esborrar-la del disc
+    if (node.thumbPath && thumbPath !== node.thumbPath) {
+      await deleteFile(node.thumbPath).catch(() => null);
+    }
+
+    // 8. Indexar el text extret / resum a Meilisearch
+    await indexDriveNode(nodeId);
   } catch (err) {
     logger.error({ err, nodeId }, "[drive-ia] Error fatal processant node");
     await prisma.driveNode.update({

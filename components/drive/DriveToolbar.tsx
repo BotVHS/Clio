@@ -25,6 +25,8 @@ interface DriveToolbarProps {
   searchScope?: "all" | "current";
   onSearchScopeChange?: (s: "all" | "current") => void;
   onExportCsv?: () => void;
+  /** Etiqueta de l'arrel de la ruta (depèn de la vista) */
+  rootLabel?: string;
 }
 
 const FILTER_OPTIONS = [
@@ -66,6 +68,7 @@ export function DriveToolbar({
   searchScope = "all",
   onSearchScopeChange,
   onExportCsv,
+  rootLabel,
 }: DriveToolbarProps) {
   const [showFilters, setShowFilters] = useState(false);
 
@@ -78,7 +81,9 @@ export function DriveToolbar({
         {/* Mobile menu button */}
         {onMenuToggle && (
           <button
+            type="button"
             onClick={onMenuToggle}
+            aria-label="Obrir menú"
             className="lg:hidden p-6 rounded-small text-text-tertiary hover:text-text-primary hover:bg-surface transition-colors shrink-0"
           >
             <Menu size={16} />
@@ -92,11 +97,13 @@ export function DriveToolbar({
             type="text"
             value={searchQuery}
             onChange={(e) => onSearch(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Escape" && searchQuery) { e.stopPropagation(); onSearch(""); } }}
             placeholder="Cerca arxius..."
+            aria-label="Cerca arxius"
             className="flex-1 bg-transparent text-[13px] outline-none placeholder:text-text-tertiary min-w-0"
           />
           {searchQuery && (
-            <button onClick={() => onSearch("")} className="shrink-0 text-text-tertiary hover:text-text-primary">
+            <button type="button" onClick={() => onSearch("")} aria-label="Esborrar cerca" className="shrink-0 text-text-tertiary hover:text-text-primary">
               <X size={12} />
             </button>
           )}
@@ -105,8 +112,11 @@ export function DriveToolbar({
         {/* Filter button */}
         {(onFilterChange || onSortChange) && (
           <button
+            type="button"
             onClick={() => setShowFilters((v) => !v)}
             title="Filtres"
+            aria-label="Filtres i ordenació"
+            aria-expanded={showFilters}
             className={`relative p-6 rounded-small border transition-colors shrink-0 ${
               showFilters
                 ? "bg-surface border-text-tertiary text-text-primary"
@@ -123,8 +133,10 @@ export function DriveToolbar({
         {/* Export CSV button */}
         {onExportCsv && (
           <button
+            type="button"
             onClick={onExportCsv}
             title="Exportar llistat CSV"
+            aria-label="Exportar llistat CSV"
             className="p-6 rounded-small border border-border text-text-tertiary hover:text-text-secondary hover:border-text-tertiary transition-colors shrink-0"
           >
             <FileDown size={14} />
@@ -134,13 +146,19 @@ export function DriveToolbar({
         {/* View toggle */}
         <div className="flex border border-border rounded-small overflow-hidden shrink-0">
           <button
+            type="button"
             onClick={() => onViewModeChange("grid")}
+            aria-label="Vista de quadrícula"
+            aria-pressed={viewMode === "grid"}
             className={`p-6 transition-colors ${viewMode === "grid" ? "bg-surface text-text-primary" : "text-text-tertiary hover:text-text-secondary"}`}
           >
             <Grid size={14} />
           </button>
           <button
+            type="button"
             onClick={() => onViewModeChange("list")}
+            aria-label="Vista de llista"
+            aria-pressed={viewMode === "list"}
             className={`p-6 transition-colors ${viewMode === "list" ? "bg-surface text-text-primary" : "text-text-tertiary hover:text-text-secondary"}`}
           >
             <List size={14} />
@@ -243,7 +261,7 @@ export function DriveToolbar({
 
       {/* Row 2: Breadcrumb + mobile folder actions */}
       <div className="flex items-center justify-between gap-8 px-12 md:px-16 py-6 md:py-8">
-        <DriveBreadcrumb items={breadcrumb} onNavigate={onNavigate} />
+        <DriveBreadcrumb items={breadcrumb} onNavigate={onNavigate} rootLabel={rootLabel} />
         {canUpload && (
           <button
             onClick={onNewFolder}

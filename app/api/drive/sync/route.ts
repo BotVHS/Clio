@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { fileExists } from "@/lib/drive-storage";
+import { unindexDriveNodes } from "@/lib/drive-search";
 
 export async function POST(req: NextRequest) {
   const session = await auth();
@@ -31,10 +32,11 @@ export async function POST(req: NextRequest) {
     if (orphaned.length > 0) {
       await prisma.driveNode.updateMany({
         where: { id: { in: orphaned } },
-        data: { eliminat: true },
+        data: { eliminat: true, eliminatAt: new Date() },
       });
     }
 
+    unindexDriveNodes(orphaned).catch(() => null);
     return Response.json({ removed: orphaned.length, checked: nodes.length });
   }
 
@@ -54,9 +56,10 @@ export async function POST(req: NextRequest) {
   if (orphaned.length > 0) {
     await prisma.driveNode.updateMany({
       where: { id: { in: orphaned } },
-      data: { eliminat: true },
+      data: { eliminat: true, eliminatAt: new Date() },
     });
   }
 
+  unindexDriveNodes(orphaned).catch(() => null);
   return Response.json({ removed: orphaned.length, checked: nodes.length });
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Search, BrainCircuit, ArrowLeft } from "lucide-react";
 import Link from "next/link";
@@ -19,13 +19,14 @@ interface SearchResult {
 
 /** Sanititza el HTML de highlight de Meilisearch: només permet <em> per al ressaltat. */
 function sanitizeHighlight(html: string): string {
+  // Es talla ABANS d'escapar per no partir entitats (&amp;) ni etiquetes <em> ja escapades
   return html
+    .slice(0, 300)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/&lt;em&gt;/g, "<em>")
-    .replace(/&lt;\/em&gt;/g, "</em>")
-    .slice(0, 300);
+    .replace(/&lt;\/em&gt;/g, "</em>");
 }
 
 function formatHighlight(html?: string): React.ReactNode {
@@ -36,45 +37,80 @@ function formatHighlight(html?: string): React.ReactNode {
 export default function DriveCercaPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const [query, setQuery] = useState(searchParams.get("q") ?? "");
-  const [semantic, setSemantic] = useState(false);
+  const urlQuery = searchParams.get("q") ?? "";
+  const urlSemantic = searchParams.get("semantic") === "true";
+  const [query, setQuery] = useState(urlQuery);
+  const [semantic, setSemantic] = useState(urlSemantic);
   const [results, setResults] = useState<SearchResult[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Terme de la darrera cerca executada (per al missatge "Cap resultat"; no el text que s'està escrivint)
+  const [searchedQuery, setSearchedQuery] = useState("");
+  const abortRef = useRef<AbortController | null>(null);
 
-  useEffect(() => {
-    const q = searchParams.get("q") ?? "";
-    setQuery(q);
-    if (q) doSearch(q, semantic);
-  }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  async function doSearch(q: string, sem: boolean) {
-    if (!q.trim()) { setResults([]); setTotal(0); return; }
+  const doSearch = useCallback(async (q: string, sem: boolean) => {
+    abortRef.current?.abort();
+    if (!q.trim()) { setResults([]); setTotal(0); setSearchedQuery(""); setLoading(false); return; }
+    // Cancel·la la cerca anterior: una resposta lenta (p.ex. semàntica) no ha de sobreescriure la nova
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
     setLoading(true);
+    setError(null);
     try {
-      const params = new URLSearchParams({ q, semantic: sem ? "true" : "false" });
-      const res = await fetch(`/api/drive/search?${params}`);
-      if (res.ok) {
+      const params = new URLSearchParams({ q: q.trim(), semantic: sem ? "true" : "false" });
+      const res = await fetch(`/api/drive/search?${params}`, { signal: ctrl.signal });
+      if (!res.ok) {
+        const d = await res.json().catch(() => null);
+        setResults([]); setTotal(0);
+        setError(d?.error ?? "Error en la cerca");
+      } else {
         const data = await res.json();
-        setResults(data.hits ?? []);
-        setTotal(data.total ?? 0);
+        const hits: SearchResult[] = Array.isArray(data.hits) ? data.hits.filter(Boolean) : [];
+        setResults(hits);
+        setTotal(typeof data.total === "number" ? data.total : hits.length);
       }
-    } finally { setLoading(false); }
+      setSearchedQuery(q.trim());
+    } catch (err) {
+      if ((err as { name?: string })?.name === "AbortError") return;
+      setResults([]); setTotal(0);
+      setError("Error de connexió");
+    } finally {
+      if (abortRef.current === ctrl) setLoading(false);
+    }
+  }, []);
+
+  // L'URL és la font de veritat: q i semantic → cerca (un sol punt d'entrada, sense doble petició)
+  useEffect(() => {
+    setQuery(urlQuery);
+    setSemantic(urlSemantic);
+    doSearch(urlQuery, urlSemantic);
+  }, [urlQuery, urlSemantic, doSearch]);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  function pushSearch(q: string, sem: boolean) {
+    const params = new URLSearchParams();
+    if (q.trim()) params.set("q", q.trim());
+    if (sem) params.set("semantic", "true");
+    const qs = params.toString();
+    // Si l'URL no canvia (mateixa cerca), es força la repetició manualment
+    if (q.trim() === urlQuery && sem === urlSemantic) doSearch(q, sem);
+    else router.replace(`/arxius/cerca${qs ? `?${qs}` : ""}`);
   }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    router.push(`/arxius/cerca?q=${encodeURIComponent(query)}`);
-    doSearch(query, semantic);
+    pushSearch(query, semantic);
   }
 
   return (
     <div className="max-w-2xl space-y-24">
       <div className="flex items-center gap-12">
-        <Link href="/arxius" className="text-text-tertiary hover:text-text-primary transition-colors">
+        <Link href="/arxius" aria-label="Tornar als arxius" className="text-text-tertiary hover:text-text-primary transition-colors">
           <ArrowLeft size={18} />
         </Link>
-        <h1 className="text-page-title">Cerca d'Arxius</h1>
+        <h1 className="text-page-title">Cerca d&apos;Arxius</h1>
       </div>
 
       {/* Formulari */}
@@ -86,6 +122,7 @@ export default function DriveCercaPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Cerca per nom, contingut, resum IA..."
+            aria-label="Cerca d'arxius"
             className="flex-1 bg-transparent text-[14px] outline-none placeholder:text-text-tertiary"
             autoFocus
           />
@@ -95,7 +132,11 @@ export default function DriveCercaPage() {
             <input
               type="checkbox"
               checked={semantic}
-              onChange={(e) => { setSemantic(e.target.checked); }}
+              onChange={(e) => {
+                setSemantic(e.target.checked);
+                // Canviar el mode re-executa la cerca actual
+                if (query.trim()) pushSearch(query, e.target.checked);
+              }}
               className="accent-brand"
             />
             <BrainCircuit size={14} className="text-text-tertiary" />
@@ -106,6 +147,10 @@ export default function DriveCercaPage() {
           </button>
         </div>
       </form>
+
+      {error && (
+        <div role="alert" className="p-12 bg-red-50 border border-red-200 rounded-card text-[13px] text-red-600">{error}</div>
+      )}
 
       {/* Resultats */}
       {loading ? (
@@ -119,7 +164,7 @@ export default function DriveCercaPage() {
             {results.map((result) => (
               <Link
                 key={result.id}
-                href="/arxius"
+                href={`/arxius?obrir=${encodeURIComponent(result.id)}`}
                 className="flex items-start gap-12 p-16 bg-surface border border-border rounded-card hover:border-text-tertiary transition-colors"
               >
                 <DriveIcon tipus={result.tipus as "FITXER" | "CARPETA"} mimetype={result.mimetype} size={20} />
@@ -148,8 +193,8 @@ export default function DriveCercaPage() {
             ))}
           </div>
         </>
-      ) : query && !loading ? (
-        <p className="text-[13px] text-text-tertiary italic">Cap resultat per "{query}"</p>
+      ) : searchedQuery && !error ? (
+        <p className="text-[13px] text-text-tertiary italic">Cap resultat per &quot;{searchedQuery}&quot;</p>
       ) : null}
     </div>
   );

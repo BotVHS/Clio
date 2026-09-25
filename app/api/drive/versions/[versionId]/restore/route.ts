@@ -3,10 +3,11 @@ import { NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { resolvePhysicalPath, generatePhysicalPath, copyFile, getFileSize } from "@/lib/drive-storage";
+import path from "path";
+import { generatePhysicalPath, copyFile, getFileSize, deleteFile } from "@/lib/drive-storage";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { incrementUsed, decrementUsed } from "@/lib/drive-quota";
-import { indexDriveNode } from "@/lib/drive-search";
+import { processNodeAsync } from "@/lib/drive-ia";
 
 export async function POST(
   req: NextRequest,
@@ -18,49 +19,75 @@ export async function POST(
   const { versionId } = await params;
   const version = await prisma.driveVersion.findUnique({
     where: { id: versionId },
-    include: { node: { select: { id: true, ownerId: true, esCompartit: true, eliminat: true, rutaFisica: true, mida: true, nom: true } } },
+    include: { node: { select: { id: true, ownerId: true, esCompartit: true, eliminat: true, rutaFisica: true, mida: true, nom: true, tipus: true } } },
   });
 
-  if (!version || version.node.eliminat) return errorResponse("No trobat", "NOT_FOUND", 404);
+  if (!version || version.node.eliminat || version.node.tipus !== "FITXER") return errorResponse("No trobat", "NOT_FOUND", 404);
   if (version.node.ownerId !== session.user.id && session.user.role !== "ADMIN") {
     return errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
 
   const nodeId = version.node.id;
 
-  // 1. Backup current version before overwriting
-  const currentVersionCount = await prisma.driveVersion.count({ where: { nodeId } });
-  if (version.node.rutaFisica && version.node.mida) {
-    const backupPath = generatePhysicalPath("backup_" + version.node.nom, version.node.esCompartit ? null : version.node.ownerId, version.node.esCompartit);
-    await copyFile(version.node.rutaFisica, backupPath).catch(() => null);
-    await prisma.driveVersion.create({
-      data: {
-        nodeId,
-        versio: currentVersionCount + 1,
-        rutaFisica: backupPath,
-        mida: version.node.mida,
-        creatPer: session.user.id,
-      },
-    });
+  const node = version.node;
+  const dir = node.rutaFisica ? path.dirname(node.rutaFisica) : null;
+  const space = { owner: node.esCompartit ? null : node.ownerId, shared: node.esCompartit };
+
+  // 1. Copy version file to a new path (so we have a clean copy as current).
+  //    Primer això: si la versió no existeix al disc, no toquem res.
+  const newPath = generatePhysicalPath(node.nom, space.owner, space.shared, dir);
+  let newSize: bigint;
+  try {
+    await copyFile(version.rutaFisica, newPath);
+    newSize = await getFileSize(newPath);
+  } catch {
+    await deleteFile(newPath).catch(() => null);
+    return errorResponse("El fitxer de la versió no està disponible", "NOT_FOUND", 404);
   }
 
-  // 2. Copy version file to a new path (so we have a clean copy as current)
-  const newPath = generatePhysicalPath(version.node.nom, version.node.esCompartit ? null : version.node.ownerId, version.node.esCompartit);
-  await copyFile(version.rutaFisica, newPath);
-  const newSize = await getFileSize(newPath);
-
-  // 3. Update node
-  if (version.node.mida && version.node.ownerId) {
-    await decrementUsed(version.node.ownerId, version.node.mida).catch(() => null);
-    await incrementUsed(version.node.ownerId, newSize).catch(() => null);
+  // 2. Backup de la versió actual (el fitxer actual passa a ser una versió: no
+  //    cal copiar-lo, n'hi ha prou amb referenciar-lo). Número = màxim + 1, no el
+  //    recompte (evita números duplicats).
+  const lastVersion = await prisma.driveVersion.findFirst({
+    where: { nodeId },
+    orderBy: { versio: "desc" },
+    select: { versio: true },
+  });
+  let backupCreated = false;
+  if (node.rutaFisica) {
+    try {
+      await prisma.driveVersion.create({
+        data: {
+          nodeId,
+          versio: (lastVersion?.versio ?? 0) + 1,
+          rutaFisica: node.rutaFisica,
+          mida: node.mida ?? (await getFileSize(node.rutaFisica)),
+          creatPer: session.user.id,
+        },
+      });
+      backupCreated = true;
+    } catch {
+      // Fitxer actual inexistent: no hi ha res a preservar
+    }
   }
 
+  // 3. Update node + quota (només la diferència de mida)
   await prisma.driveNode.update({
     where: { id: nodeId },
-    data: { rutaFisica: newPath, mida: newSize },
+    data: { rutaFisica: newPath, mida: newSize, processatIA: "NO_PROCESSAT" },
   });
 
-  indexDriveNode(nodeId).catch(() => null);
+  if (node.ownerId) {
+    const oldSize = node.mida ?? BigInt(0);
+    if (newSize > oldSize) await incrementUsed(node.ownerId, newSize - oldSize).catch(() => null);
+    else if (newSize < oldSize) await decrementUsed(node.ownerId, oldSize - newSize).catch(() => null);
+  }
+
+  // Si no s'ha pogut guardar com a versió, el fitxer antic queda orfe → esborrar-lo
+  if (node.rutaFisica && !backupCreated) await deleteFile(node.rutaFisica).catch(() => null);
+
+  // Re-extreure text del contingut restaurat (reindexa en acabar)
+  processNodeAsync(nodeId).catch(() => null);
 
   await audit({
     userId: session.user.id,

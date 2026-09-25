@@ -29,6 +29,8 @@ interface DriveShareModalProps {
   nodeName: string;
   nodeType?: "FITXER" | "CARPETA";
   onClose: () => void;
+  /** Es crida quan canvia l'estat del node (p.ex. Espai Comú) perquè el pare refresqui el llistat */
+  onChanged?: () => void;
 }
 
 const EXPIRY_OPTIONS = [
@@ -62,7 +64,40 @@ function formatExpiry(dateStr: string | null | undefined): string {
 
 function readLocalStorage(key: string, fallback: string): string {
   if (typeof window === "undefined") return fallback;
-  return localStorage.getItem(key) ?? fallback;
+  try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
+}
+
+function isExpiryId(v: string): v is ExpiryId {
+  return EXPIRY_OPTIONS.some((o) => o.id === v);
+}
+
+async function readError(res: Response, fallback: string): Promise<string> {
+  const d = await res.json().catch(() => null);
+  return (d && typeof d.error === "string" && d.error) || fallback;
+}
+
+/** Copia text al porta-retalls amb fallback per a contextos no segurs (HTTP) */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch { /* prova el fallback */ }
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch {
+    return false;
+  }
 }
 
 function grupColor(color: string | null | undefined): string {
@@ -98,7 +133,7 @@ function PermisToggle({ value, onChange, disabled }: { value: Permis; onChange: 
   );
 }
 
-export function DriveShareModal({ nodeId, nodeName, nodeType, onClose }: DriveShareModalProps) {
+export function DriveShareModal({ nodeId, nodeName, nodeType, onClose, onChanged }: DriveShareModalProps) {
   const router = useRouter();
   const [loading, setLoading]             = useState(true);
   const [esCompartit, setEsCompartit]     = useState(false);
@@ -110,20 +145,31 @@ export function DriveShareModal({ nodeId, nodeName, nodeType, onClose }: DriveSh
   const [saving, setSaving]               = useState(false);
   const [expiryId, setExpiryId]           = useState<ExpiryId>("never");
   const [showExpiryPicker, setShowExpiryPicker] = useState(false);
+  const [error, setError]                 = useState<string | null>(null);
 
   const expiryPickerRef = useRef<HTMLDivElement>(null);
   const debounceRef     = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copiedTimerRef  = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const searchAbortRef  = useRef<AbortController | null>(null);
   const isFolder = nodeType === "CARPETA";
 
+  useEffect(() => () => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    searchAbortRef.current?.abort();
+  }, []);
+
   useEffect(() => {
+    // Captura: l'Esc del modal no ha d'arribar a les dreceres globals de la pàgina
     const handler = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        e.stopImmediatePropagation();
         if (showExpiryPicker) { setShowExpiryPicker(false); return; }
         onClose();
       }
     };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
+    window.addEventListener("keydown", handler, true);
+    return () => window.removeEventListener("keydown", handler, true);
   }, [onClose, showExpiryPicker]);
 
   useEffect(() => {
@@ -138,32 +184,50 @@ export function DriveShareModal({ nodeId, nodeName, nodeType, onClose }: DriveSh
   }, [showExpiryPicker]);
 
   useEffect(() => {
-    const defaultExpiry = readLocalStorage("drive.share.expiryDays", "never") as ExpiryId;
-    setExpiryId(defaultExpiry);
-    fetch(`/api/drive/nodes/${nodeId}/share`)
-      .then((r) => r.json())
+    const ctrl = new AbortController();
+    const stored = readLocalStorage("drive.share.expiryDays", "never");
+    setExpiryId(isExpiryId(stored) ? stored : "never");
+    setLoading(true);
+    setError(null);
+    fetch(`/api/drive/nodes/${nodeId}/share`, { signal: ctrl.signal })
+      .then(async (r) => {
+        if (!r.ok) throw new Error(await readError(r, "No s'ha pogut carregar la compartició"));
+        return r.json();
+      })
       .then((d) => {
         setEsCompartit(d.esCompartit ?? false);
-        const fetched: ShareEntry[] = d.shares ?? [];
+        const fetched: ShareEntry[] = Array.isArray(d.shares) ? d.shares : [];
         setShares(fetched);
         const pub = fetched.find((s) => s.tipus === "PUBLIC");
         if (pub) setExpiryId(dateToExpiryId(pub.expiresAt));
       })
-      .catch(() => null)
-      .finally(() => setLoading(false));
+      .catch((err) => {
+        if ((err as { name?: string })?.name === "AbortError") return;
+        setError(err instanceof Error ? err.message : "Error de connexió");
+      })
+      .finally(() => { if (!ctrl.signal.aborted) setLoading(false); });
+    return () => ctrl.abort();
   }, [nodeId]);
 
-  // Debounced search (users + groups)
+  // Debounced search (users + groups) — amb cancel·lació per evitar respostes desordenades
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    if (!searchQuery.trim()) { setSearchResults([]); return; }
+    searchAbortRef.current?.abort();
+    const q = searchQuery.trim();
+    if (!q) { setSearchResults([]); setSearching(false); return; }
     debounceRef.current = setTimeout(async () => {
+      const ctrl = new AbortController();
+      searchAbortRef.current = ctrl;
       setSearching(true);
       try {
-        const res = await fetch(`/api/drive/members?q=${encodeURIComponent(searchQuery)}`);
-        if (res.ok) setSearchResults(await res.json());
-      } finally {
-        setSearching(false);
+        const res = await fetch(`/api/drive/members?q=${encodeURIComponent(q)}`, { signal: ctrl.signal });
+        if (res.ok) {
+          const data = await res.json();
+          setSearchResults(Array.isArray(data) ? data : []);
+        }
+      } catch { /* abort o error de xarxa: es manté l'estat */ }
+      finally {
+        if (searchAbortRef.current === ctrl) setSearching(false);
       }
     }, 300);
   }, [searchQuery]);
@@ -171,12 +235,17 @@ export function DriveShareModal({ nodeId, nodeName, nodeType, onClose }: DriveSh
   async function toggleEsCompartit() {
     const next = !esCompartit;
     setSaving(true);
+    setError(null);
     try {
-      await fetch(`/api/drive/nodes/${nodeId}/share`, {
+      const res = await fetch(`/api/drive/nodes/${nodeId}/share`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ esCompartit: next }),
       });
+      if (!res.ok) { setError(await readError(res, "No s'ha pogut canviar l'Espai Comú")); return; }
       setEsCompartit(next);
+      onChanged?.();
+    } catch {
+      setError("Error de connexió");
     } finally { setSaving(false); }
   }
 
@@ -184,34 +253,51 @@ export function DriveShareModal({ nodeId, nodeName, nodeType, onClose }: DriveSh
 
   async function togglePublicShare() {
     setSaving(true);
+    setError(null);
     try {
       if (publicShare) {
-        await fetch(`/api/drive/nodes/${nodeId}/share?shareId=${publicShare.id}`, { method: "DELETE" });
+        const res = await fetch(`/api/drive/nodes/${nodeId}/share?shareId=${encodeURIComponent(publicShare.id)}`, { method: "DELETE" });
+        if (!res.ok) { setError(await readError(res, "No s'ha pogut desactivar l'enllaç")); return; }
         setShares((prev) => prev.filter((s) => s.id !== publicShare.id));
       } else {
         const res = await fetch(`/api/drive/nodes/${nodeId}/share`, {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ tipus: "PUBLIC", expiresAt: expiryIdToDate(expiryId) }),
         });
-        if (res.ok) { const share = await res.json(); setShares((prev) => [...prev, share]); }
+        if (!res.ok) { setError(await readError(res, "No s'ha pogut crear l'enllaç")); return; }
+        const share: ShareEntry = await res.json();
+        // Upsert: evita duplicats si ja existia un PUBLIC al servidor
+        setShares((prev) => [...prev.filter((s) => s.tipus !== "PUBLIC" && s.id !== share.id), share]);
       }
+    } catch {
+      setError("Error de connexió");
     } finally { setSaving(false); }
   }
 
   async function updateExpiry(newId: ExpiryId) {
-    setExpiryId(newId);
     setShowExpiryPicker(false);
-    if (!publicShare) return;
+    if (!publicShare) { setExpiryId(newId); return; }
+    const prevId = expiryId;
+    setExpiryId(newId);
     setSaving(true);
+    setError(null);
     try {
       const res = await fetch(`/api/drive/nodes/${nodeId}/share`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ tipus: "PUBLIC", expiresAt: expiryIdToDate(newId) }),
       });
-      if (res.ok) {
-        const updated = await res.json();
-        setShares((prev) => prev.map((s) => s.id === publicShare.id ? { ...s, expiresAt: updated.expiresAt } : s));
+      if (!res.ok) {
+        setExpiryId(prevId);
+        setError(await readError(res, "No s'ha pogut canviar la caducitat"));
+        return;
       }
+      const updated = await res.json();
+      setShares((prev) => prev.map((s) => s.id === publicShare.id
+        ? { ...s, expiresAt: updated.expiresAt ?? null, token: s.token ?? updated.token }
+        : s));
+    } catch {
+      setExpiryId(prevId);
+      setError("Error de connexió");
     } finally { setSaving(false); }
   }
 
@@ -220,6 +306,7 @@ export function DriveShareModal({ nodeId, nodeName, nodeType, onClose }: DriveSh
     if (result.type === "user" && shares.some((s) => s.tipus === "USER" && s.user?.id === result.id)) return;
     if (result.type === "group" && shares.some((s) => s.tipus === "GRUP" && s.grup?.id === result.id)) return;
     setSaving(true);
+    setError(null);
     try {
       const body = result.type === "user"
         ? { tipus: "USER", userId: result.id, permis: "ESCRIPTURA" }
@@ -228,37 +315,59 @@ export function DriveShareModal({ nodeId, nodeName, nodeType, onClose }: DriveSh
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (res.ok) { const share = await res.json(); setShares((prev) => [...prev, share]); }
+      if (!res.ok) { setError(await readError(res, "No s'ha pogut compartir")); return; }
+      const share: ShareEntry = await res.json();
+      setShares((prev) => [...prev.filter((s) => s.id !== share.id), share]);
+    } catch {
+      setError("Error de connexió");
     } finally { setSaving(false); }
   }
 
   async function updatePermis(shareId: string, permis: Permis) {
     const share = shares.find((s) => s.id === shareId);
-    if (!share) return;
+    if (!share || share.permis === permis) return;
+    const prevPermis = share.permis;
+    setError(null);
     setShares((prev) => prev.map((s) => s.id === shareId ? { ...s, permis } : s));
     const body = share.tipus === "USER"
       ? { tipus: "USER", userId: share.user?.id, permis }
       : { tipus: "GRUP", grupId: share.grup?.id, permis };
-    await fetch(`/api/drive/nodes/${nodeId}/share`, {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    let ok = false;
+    let msg = "No s'ha pogut canviar el permís";
+    try {
+      const res = await fetch(`/api/drive/nodes/${nodeId}/share`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      ok = res.ok;
+      if (!ok) msg = await readError(res, msg);
+    } catch { msg = "Error de connexió"; }
+    if (!ok) {
+      // Reverteix el canvi optimista
+      setShares((prev) => prev.map((s) => s.id === shareId ? { ...s, permis: prevPermis } : s));
+      setError(msg);
+    }
   }
 
   async function removeShare(shareId: string) {
     setSaving(true);
+    setError(null);
     try {
-      await fetch(`/api/drive/nodes/${nodeId}/share?shareId=${shareId}`, { method: "DELETE" });
+      const res = await fetch(`/api/drive/nodes/${nodeId}/share?shareId=${encodeURIComponent(shareId)}`, { method: "DELETE" });
+      if (!res.ok) { setError(await readError(res, "No s'ha pogut eliminar l'accés")); return; }
       setShares((prev) => prev.filter((s) => s.id !== shareId));
+    } catch {
+      setError("Error de connexió");
     } finally { setSaving(false); }
   }
 
-  function copyPublicLink() {
+  async function copyPublicLink() {
     if (!publicShare?.token) return;
-    navigator.clipboard.writeText(`${window.location.origin}/share/${publicShare.token}`).then(() => {
-      setCopiedToken(true);
-      setTimeout(() => setCopiedToken(false), 2000);
-    });
+    const ok = await copyText(`${window.location.origin}/share/${publicShare.token}`);
+    if (!ok) { setError("No s'ha pogut copiar l'enllaç"); return; }
+    setCopiedToken(true);
+    if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    copiedTimerRef.current = setTimeout(() => setCopiedToken(false), 2000);
   }
 
   const userAndGroupShares = shares.filter((s) => s.tipus === "USER" || s.tipus === "GRUP");
@@ -273,14 +382,15 @@ export function DriveShareModal({ nodeId, nodeName, nodeType, onClose }: DriveSh
     <div className="fixed inset-0 z-[300] flex items-center justify-center p-16">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} />
 
-      <div className="relative bg-surface border border-border rounded-card shadow-2xl w-full max-w-[460px] flex flex-col max-h-[92vh]">
+      <div role="dialog" aria-modal="true" aria-labelledby="drive-share-title"
+        className="relative bg-surface border border-border rounded-card shadow-2xl w-full max-w-[460px] flex flex-col max-h-[92vh]">
 
         {/* Header */}
         <div className="flex items-center justify-between px-20 py-14 border-b border-border shrink-0">
           <div className="flex items-center gap-10 min-w-0">
             {isFolder && <FolderOpen size={15} className="text-brand/60 shrink-0" />}
             <div className="min-w-0">
-              <h2 className="text-[14px] font-semibold text-text-primary">Compartir</h2>
+              <h2 id="drive-share-title" className="text-[14px] font-semibold text-text-primary">Compartir</h2>
               <p className="text-[11px] text-text-tertiary truncate mt-1">{nodeName}</p>
             </div>
           </div>
@@ -289,13 +399,18 @@ export function DriveShareModal({ nodeId, nodeName, nodeType, onClose }: DriveSh
               className="p-6 rounded-small text-text-tertiary hover:text-text-primary hover:bg-background transition-colors" title="Configuració">
               <Settings size={14} />
             </button>
-            <button onClick={onClose} className="p-6 rounded-small text-text-tertiary hover:text-text-primary hover:bg-background transition-colors">
+            <button onClick={onClose} aria-label="Tancar" className="p-6 rounded-small text-text-tertiary hover:text-text-primary hover:bg-background transition-colors">
               <X size={15} />
             </button>
           </div>
         </div>
 
         <div className="overflow-y-auto flex-1 px-20 py-16 space-y-20">
+          {error && (
+            <div role="alert" className="px-12 py-8 text-[12px] text-red-600 bg-red-50 border border-red-100 rounded-small">
+              {error}
+            </div>
+          )}
           {loading ? (
             <div className="flex justify-center py-24"><Loader2 size={20} className="animate-spin text-text-tertiary" /></div>
           ) : (
@@ -310,6 +425,7 @@ export function DriveShareModal({ nodeId, nodeName, nodeType, onClose }: DriveSh
                   <p className="text-[11px] text-text-tertiary mt-1">Visible per a tots els membres a l&apos;Espai Comú.</p>
                 </div>
                 <button onClick={toggleEsCompartit} disabled={saving}
+                  role="switch" aria-checked={esCompartit} aria-label="Espai Comú"
                   className={`relative w-[40px] h-[22px] rounded-full transition-colors shrink-0 ${esCompartit ? "bg-brand" : "bg-border"} disabled:opacity-50`}>
                   <span className={`absolute top-[3px] left-[3px] w-[16px] h-[16px] rounded-full bg-white shadow transition-transform ${esCompartit ? "translate-x-[18px]" : "translate-x-0"}`} />
                 </button>
@@ -331,11 +447,17 @@ export function DriveShareModal({ nodeId, nodeName, nodeType, onClose }: DriveSh
                     </p>
                   </div>
                   <button onClick={togglePublicShare} disabled={saving}
+                    role="switch" aria-checked={!!publicShare} aria-label="Enllaç públic"
                     className={`relative w-[40px] h-[22px] rounded-full transition-colors shrink-0 ${publicShare ? "bg-brand" : "bg-border"} disabled:opacity-50`}>
                     <span className={`absolute top-[3px] left-[3px] w-[16px] h-[16px] rounded-full bg-white shadow transition-transform ${publicShare ? "translate-x-[18px]" : "translate-x-0"}`} />
                   </button>
                 </div>
 
+                {publicShare && !publicShare.token && (
+                  <p className="ml-[48px] text-[11px] text-text-tertiary italic">
+                    Enllaç públic actiu. Desactiva&apos;l i torna&apos;l a activar per obtenir l&apos;URL.
+                  </p>
+                )}
                 {publicShare?.token && (
                   <div className="ml-[48px] space-y-6">
                     <div className="flex items-center gap-8 px-10 py-8 bg-background border border-border rounded-small">
@@ -389,6 +511,7 @@ export function DriveShareModal({ nodeId, nodeName, nodeType, onClose }: DriveSh
                 <div className="relative">
                   <input value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Cerca per nom, email o grup..."
+                    aria-label="Cerca usuaris o grups"
                     className="w-full px-10 py-8 bg-background border border-border rounded-small text-[12px] outline-none focus:border-brand pr-28" />
                   <Plus size={13} className="absolute right-10 top-1/2 -translate-y-1/2 text-text-tertiary pointer-events-none" />
                 </div>
@@ -409,7 +532,7 @@ export function DriveShareModal({ nodeId, nodeName, nodeType, onClose }: DriveSh
                           <button key={r.id} onClick={() => addShare(r)}
                             className="w-full flex items-center gap-10 px-12 py-8 hover:bg-background transition-colors text-left">
                             <div className="w-[28px] h-[28px] rounded-full bg-brand/10 text-brand flex items-center justify-center text-[11px] font-semibold shrink-0">
-                              {(r.name ?? r.email)[0].toUpperCase()}
+                              {((r.name || r.email || "?")[0] ?? "?").toUpperCase()}
                             </div>
                             <div className="min-w-0">
                               <p className="text-[12px] font-medium text-text-primary truncate">{r.name ?? "(sense nom)"}</p>
@@ -441,7 +564,7 @@ export function DriveShareModal({ nodeId, nodeName, nodeType, onClose }: DriveSh
                       <div key={s.id} className="flex items-center gap-10 py-6 px-4 rounded-small hover:bg-background transition-colors">
                         {s.tipus === "USER" ? (
                           <div className="w-[28px] h-[28px] rounded-full bg-brand/10 text-brand flex items-center justify-center text-[11px] font-semibold shrink-0">
-                            {(s.user?.name ?? s.user?.email ?? "?")[0].toUpperCase()}
+                            {((s.user?.name || s.user?.email || "?")[0] ?? "?").toUpperCase()}
                           </div>
                         ) : (
                           <div className="w-[28px] h-[28px] rounded-full flex items-center justify-center text-white shrink-0"
@@ -463,7 +586,7 @@ export function DriveShareModal({ nodeId, nodeName, nodeType, onClose }: DriveSh
                           )}
                         </div>
                         <PermisToggle value={s.permis} onChange={(p) => updatePermis(s.id, p)} disabled={saving} />
-                        <button onClick={() => removeShare(s.id)} disabled={saving}
+                        <button onClick={() => removeShare(s.id)} disabled={saving} aria-label="Eliminar accés"
                           className="text-text-tertiary hover:text-red-500 transition-colors shrink-0 disabled:opacity-50 ml-4" title="Eliminar accés">
                           <Trash2 size={13} />
                         </button>

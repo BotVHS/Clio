@@ -3,15 +3,24 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
-import { indexDriveNode, unindexDriveNode } from "@/lib/drive-search";
-import { decrementUsed } from "@/lib/drive-quota";
-import { deleteFile } from "@/lib/drive-storage";
+import { indexDriveNodes, unindexDriveNodes } from "@/lib/drive-search";
+import { decrementUsed, incrementUsed } from "@/lib/drive-quota";
 import { checkPermission } from "@/lib/api-permissions";
+import { getSubtree, isDescendantOf, purgeNodes } from "@/lib/drive-tree";
+
+/** Camps interns que no s'han d'exposar al client. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function toPublicNode(node: any) {
+  if (!node) return node;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { rutaFisica, embedding, encryptedFileKey, encryptionIV, encryptionAuthTag, ...rest } = node;
+  return { ...rest, mida: node.mida?.toString() ?? null };
+}
 
 async function canAccess(userId: string, role: string, nodeId: string) {
   const node = await prisma.driveNode.findUnique({
     where: { id: nodeId },
-    select: { ownerId: true, esCompartit: true, eliminat: true, tipus: true },
+    select: { ownerId: true, esCompartit: true, eliminat: true, tipus: true, parentId: true },
   });
   if (!node) return null;
   if (role === "ADMIN") return node;
@@ -21,22 +30,11 @@ async function canAccess(userId: string, role: string, nodeId: string) {
 }
 
 /**
- * PERF-001: Comprova si targetParentId és descendent de nodeId (per evitar cicles).
- * Utilitza CTE recursiu en lloc de N queries seqüencials → 1 sola query per arbre sencer.
+ * PERF-001: Comprova si targetParentId és el mateix node o un descendent seu (per evitar cicles).
+ * Utilitza CTE recursiu (lib/drive-tree) → 1 sola query per arbre sencer.
  */
 async function isCycleMove(nodeId: string, targetParentId: string): Promise<boolean> {
-  if (nodeId === targetParentId) return true;
-  // Recorre l'arbre d'avantpassats de targetParentId amb un CTE recursiu
-  const ancestors = await prisma.$queryRaw<Array<{ id: string }>>`
-    WITH RECURSIVE ancestors AS (
-      SELECT id, "parentId" FROM "DriveNode" WHERE id = ${targetParentId}
-      UNION ALL
-      SELECT d.id, d."parentId" FROM "DriveNode" d
-      INNER JOIN ancestors a ON a."parentId" = d.id
-    )
-    SELECT id FROM ancestors
-  `;
-  return ancestors.some((a) => a.id === nodeId);
+  return isDescendantOf(nodeId, targetParentId);
 }
 
 // ─── GET ─────────────────────────────────────────────────────────────────────
@@ -55,7 +53,7 @@ export async function GET(
 
   const full = await prisma.driveNode.findUnique({
     where: { id },
-    include: { _count: { select: { fills: true, versions: true, comentaris: true } } },
+    include: { _count: { select: { fills: { where: { eliminat: false } }, versions: true, comentaris: true } } },
   });
 
   await audit({
@@ -70,7 +68,7 @@ export async function GET(
     userAgent: getUserAgent(req),
   });
 
-  return Response.json({ ...full, mida: full?.mida?.toString() ?? null });
+  return Response.json(toPublicNode(full));
 }
 
 // ─── PUT ─────────────────────────────────────────────────────────────────────
@@ -122,11 +120,24 @@ export async function PUT(
     if (!trimmedNom) return errorResponse("El nom no pot estar buit", "VALIDATION_ERROR", 400);
     if (trimmedNom.length > 255) return errorResponse("El nom no pot superar els 255 caràcters", "VALIDATION_ERROR", 400);
     // Rebutja caràcters de path traversal en noms
-    if (/[/\\]/.test(trimmedNom)) return errorResponse("El nom conté caràcters no permesos", "VALIDATION_ERROR", 400);
+    if (/[/\\\0]/.test(trimmedNom) || trimmedNom === "." || trimmedNom === "..") {
+      return errorResponse("El nom conté caràcters no permesos", "VALIDATION_ERROR", 400);
+    }
     data.nom = trimmedNom;
   }
-  if (estelat !== undefined) data.estelat = estelat;
-  if (color !== undefined) data.color = color;
+  if (estelat !== undefined) {
+    if (typeof estelat !== "boolean") return errorResponse("estelat ha de ser booleà", "VALIDATION_ERROR", 400);
+    data.estelat = estelat;
+  }
+  if (color !== undefined) {
+    if (color !== null && (typeof color !== "string" || !/^#[0-9a-fA-F]{3,8}$/.test(color))) {
+      return errorResponse("Color invàlid", "VALIDATION_ERROR", 400);
+    }
+    data.color = color;
+  }
+  if (parentId !== undefined && parentId !== null && typeof parentId !== "string") {
+    return errorResponse("parentId invàlid", "VALIDATION_ERROR", 400);
+  }
   if (tags !== undefined) {
     if (!Array.isArray(tags) || tags.length > 50 || tags.some(t => typeof t !== "string" || t.length > 100)) {
       return errorResponse("Tags invàlids", "VALIDATION_ERROR", 400);
@@ -147,7 +158,8 @@ export async function PUT(
       data.parentId = null;
       if (typeof targetShared === "boolean") {
         data.esCompartit = targetShared;
-        data.ownerId = targetShared ? null : session.user.id;
+        // Mantenir el propietari original si en té (p. ex. admin movent fitxers d'un altre usuari)
+        data.ownerId = targetShared ? null : (access.ownerId ?? session.user.id);
       }
     } else {
       // Moure a una carpeta concreta — validar i heretar esCompartit
@@ -183,11 +195,47 @@ export async function PUT(
       data.parentId = parentId;
       // Heretar l'espai (compartit o privat) de la carpeta destí
       data.esCompartit = dest.esCompartit;
-      data.ownerId = dest.esCompartit ? null : session.user.id;
+      // El propietari és el de la carpeta destí (no qui mou: un admin no s'ha d'apropiar dels fitxers)
+      data.ownerId = dest.esCompartit ? null : (dest.ownerId ?? session.user.id);
     }
   }
 
-  const updated = await prisma.driveNode.update({ where: { id }, data });
+  // Si canvia l'espai o el propietari, s'ha de propagar a TOT el subarbre
+  // (si no, els fills d'una carpeta moguda a l'Espai Comú quedarien invisibles)
+  // i traspassar la quota dels fitxers entre propietaris.
+  const spaceChanged =
+    ("esCompartit" in data && data.esCompartit !== access.esCompartit) ||
+    ("ownerId" in data && data.ownerId !== access.ownerId);
+  const subtreeIds: string[] =
+    spaceChanged && access.tipus === "CARPETA"
+      ? (await getSubtree([id])).map((r) => r.id)
+      : [id];
+  const descendantIds = subtreeIds.filter((d) => d !== id);
+
+  const updated = await prisma.$transaction(async (tx) => {
+    const u = await tx.driveNode.update({ where: { id }, data });
+    if (descendantIds.length) {
+      await tx.driveNode.updateMany({
+        where: { id: { in: descendantIds } },
+        data: { esCompartit: u.esCompartit, ownerId: u.ownerId },
+      });
+    }
+    return u;
+  });
+
+  if (spaceChanged) {
+    const newOwner = updated.ownerId;
+    const files = await prisma.driveNode.findMany({
+      where: { id: { in: subtreeIds }, tipus: "FITXER" },
+      select: { id: true, mida: true },
+    });
+    const total = files.reduce((acc, f) => acc + (f.mida ?? BigInt(0)), BigInt(0));
+    // Tots els nodes del subarbre tenien (en principi) el mateix propietari que l'arrel
+    if (total > BigInt(0) && access.ownerId !== newOwner) {
+      if (access.ownerId) await decrementUsed(access.ownerId, total).catch(() => null);
+      if (newOwner) await incrementUsed(newOwner, total).catch(() => null);
+    }
+  }
 
   let action: "DRIVE_NODE_RENAME" | "DRIVE_NODE_MOVE" | "DRIVE_NODE_STAR" | "DRIVE_NODE_UPDATE" = "DRIVE_NODE_RENAME";
   if (parentId !== undefined) action = "DRIVE_NODE_MOVE";
@@ -207,9 +255,9 @@ export async function PUT(
     userAgent: getUserAgent(req),
   });
 
-  indexDriveNode(id).catch(() => null);
+  indexDriveNodes(subtreeIds).catch(() => null);
 
-  return Response.json({ ...updated, mida: updated.mida?.toString() ?? null });
+  return Response.json(toPublicNode(updated));
 }
 
 // ─── DELETE ──────────────────────────────────────────────────────────────────
@@ -237,73 +285,21 @@ export async function DELETE(
     return errorResponse("Eliminació permanent: cal ser admin", "FORBIDDEN", 403);
   }
 
-  /**
-   * Recull TOTS els IDs + dades de quota dels descendents d'un node (BFS).
-   * Evita N+1: una sola query per nivell en lloc d'una query per node.
-   */
-  async function collectDescendants(rootId: string): Promise<{ id: string; mida: bigint | null; ownerId: string | null }[]> {
-    const result: { id: string; mida: bigint | null; ownerId: string | null }[] = [];
-    const queue: string[] = [rootId];
-    while (queue.length > 0) {
-      const batch = queue.splice(0, queue.length);
-      const children = await prisma.driveNode.findMany({
-        where: { parentId: { in: batch }, eliminat: false },
-        select: { id: true, mida: true, ownerId: true, tipus: true },
-      });
-      for (const c of children) {
-        result.push({ id: c.id, mida: c.mida, ownerId: c.ownerId });
-        if (c.tipus === "CARPETA") queue.push(c.id);
-      }
-    }
-    return result;
-  }
-
   if (permanent) {
-    const node = await prisma.driveNode.findUnique({ where: { id }, select: { mida: true, ownerId: true, rutaFisica: true, tipus: true } });
-    // Esborrar fitxer físic ABANS de la BD (evitar dades òrfenes si falla la BD)
-    if (node?.rutaFisica && node.tipus === "FITXER") {
-      await deleteFile(node.rutaFisica).catch(() => null);
-    }
-    await prisma.driveNode.delete({ where: { id } });
-    if (node?.mida && node.ownerId) {
-      await decrementUsed(node.ownerId, node.mida).catch(() => null);
-    }
-    unindexDriveNode(id).catch(() => null);
-  } else {
-    // Soft delete — only if not already deleted
-    if (!access.eliminat) {
-      const node = await prisma.driveNode.findUnique({ where: { id }, select: { mida: true, ownerId: true, tipus: true } });
-
-      // A3 — Atomic soft-delete: collect all descendant IDs first, then mark all in one transaction
-      const descendants = node?.tipus === "CARPETA" ? await collectDescendants(id) : [];
-      const allIds = [id, ...descendants.map((d) => d.id)];
-      const now = new Date();
-
-      await prisma.$transaction(
-        async (tx) => {
-          await tx.driveNode.updateMany({
-            where: { id: { in: allIds }, eliminat: false },
-            data: { eliminat: true, eliminatAt: now },
-          });
-        },
-        { isolationLevel: "ReadCommitted" }
-      );
-
-      // Decrement quota per al node principal + descendants (agrupat per owner per minimitzar queries)
-      const allNodes = [
-        { id, mida: node?.mida ?? null, ownerId: node?.ownerId ?? null },
-        ...descendants,
-      ];
-      const quotaByOwner = new Map<string, bigint>();
-      for (const n of allNodes) {
-        if (n.mida && n.ownerId) {
-          quotaByOwner.set(n.ownerId, (quotaByOwner.get(n.ownerId) ?? BigInt(0)) + n.mida);
-        }
-      }
-      for (const [ownerId, bytes] of Array.from(quotaByOwner.entries())) {
-        await decrementUsed(ownerId, bytes).catch(() => null);
-      }
-    }
+    // Purga definitiva: node + descendents, fitxers físics, versions, miniatures,
+    // quota (un sol decrement, aquí) i índex de cerca.
+    await purgeNodes([id]);
+  } else if (!access.eliminat) {
+    // Soft delete atòmic de tot el subarbre amb el mateix eliminatAt (permet
+    // restaurar exactament el lot). La quota NO es decrementa fins a la purga.
+    const subtree = await getSubtree([id]);
+    const allIds = subtree.filter((r) => !r.eliminat).map((r) => r.id);
+    const now = new Date();
+    await prisma.driveNode.updateMany({
+      where: { id: { in: allIds }, eliminat: false },
+      data: { eliminat: true, eliminatAt: now },
+    });
+    unindexDriveNodes(allIds).catch(() => null);
   }
 
   await audit({

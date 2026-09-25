@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { syncFolderContents } from "@/lib/drive-sync";
 import { checkPermission } from "@/lib/api-permissions";
+import { errorResponse } from "@/lib/api-utils";
 
 export async function GET(req: NextRequest) {
   const perm = await checkPermission("drive", "VIEW");
@@ -14,6 +15,20 @@ export async function GET(req: NextRequest) {
   const parentId = searchParams.get("parentId") ?? null;
   const shared = searchParams.get("shared") === "true";
   const estelatOnly = searchParams.get("estelat") === "true";
+
+  // Validar accés a la carpeta pare (evita sincronitzar/llistar carpetes alienes)
+  if (parentId && !estelatOnly) {
+    const parent = await prisma.driveNode.findUnique({
+      where: { id: parentId },
+      select: { ownerId: true, esCompartit: true, tipus: true, eliminat: true },
+    });
+    if (
+      !parent || parent.tipus !== "CARPETA" || parent.eliminat ||
+      (!parent.esCompartit && parent.ownerId !== session.user.id && session.user.role !== "ADMIN")
+    ) {
+      return errorResponse("Carpeta no trobada", "NOT_FOUND", 404);
+    }
+  }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let where: any;
@@ -36,6 +51,7 @@ export async function GET(req: NextRequest) {
 
   // Sync filesystem → DB before querying: ensures deleted/added files are reflected immediately.
   // Skipped for virtual views (starred) that aggregate across all folders.
+  // Throttled per carpeta (TTL ~60 s) dins de syncFolderContents.
   if (!estelatOnly) {
     await syncFolderContents(parentId, session.user.id, shared).catch(() => null);
   }
@@ -57,10 +73,9 @@ export async function GET(req: NextRequest) {
       tags: true,
       paraulesClauIA: true,
       color: true,
-      rutaFisica: true,
       createdAt: true,
       updatedAt: true,
-      _count: { select: { fills: true } },
+      _count: { select: { fills: { where: { eliminat: false } } } },
     },
   });
 
