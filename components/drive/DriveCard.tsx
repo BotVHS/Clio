@@ -29,6 +29,8 @@ export interface DriveNode {
   owner?: { id: string; nom: string } | null;
   /** Permís rebut (vista "Compartit amb mi") */
   permis?: "LECTURA" | "ESCRIPTURA";
+  /** Qui l'està editant ara mateix (bloqueig d'edició viu) */
+  bloquejatPer?: { id: string; nom: string } | null;
 }
 
 /** Petició d'obrir el menú d'accions des del botó "⋮" d'una targeta o fila */
@@ -356,6 +358,11 @@ export function DriveCard({
           {node.esCompartit && (
             <span className="flex items-center justify-center w-[22px] h-[22px] rounded-full bg-surface/90 shadow-sm" title="Espai Comú">
               <Users size={11} className="text-brand" aria-hidden />
+            </span>
+          )}
+          {node.bloquejatPer && (
+            <span className="flex items-center justify-center w-[22px] h-[22px] rounded-full bg-amber-50 shadow-sm" title={`En edició per ${node.bloquejatPer.nom}`}>
+              <Lock size={11} className="text-amber-700" aria-label={`En edició per ${node.bloquejatPer.nom}`} />
             </span>
           )}
           {node.permis === "LECTURA" && (

@@ -15,7 +15,7 @@ import {
   Minus, Code, Undo2, Redo2, Save,
   Heading1, Heading2, Heading3, Type, Palette, Loader2,
 } from "lucide-react";
-import { useUnsavedChangesWarning, saveDriveContent } from "./useUnsavedChangesWarning";
+import { useUnsavedChangesWarning, useDriveEditorSave } from "./useUnsavedChangesWarning";
 import { SaveStatus, btn } from "./preview/ui";
 import { Skeleton } from "@/components/ui/Skeleton";
 
@@ -99,6 +99,7 @@ export function DriveRichEditor({ nodeId, initialHtml, onSaved, onDirtyChange }:
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useUnsavedChangesWarning(dirty);
+  const { save: saveContent, readOnly } = useDriveEditorSave();
   const colorInputRef = useRef<HTMLInputElement>(null);
   /** Revisió del document: si canvia durant el desat, els canvis nous continuen "sense desar" */
   const revRef = useRef(0);
@@ -129,6 +130,9 @@ export function DriveRichEditor({ nodeId, initialHtml, onSaved, onDirtyChange }:
     onUpdate() { revRef.current++; setSaved(false); setDirty(true); },
   });
 
+  // Només lectura (un altre usuari l'està editant): el contenteditable no el cobreix el <fieldset disabled>
+  useEffect(() => { if (editor && !editor.isDestroyed) editor.setEditable(!readOnly, false); }, [editor, readOnly]);
+
   const save = useCallback(async () => {
     // Evita dos PUT simultanis (Ctrl+S repetit)
     if (!editor || savingRef.current) return;
@@ -137,7 +141,7 @@ export function DriveRichEditor({ nodeId, initialHtml, onSaved, onDirtyChange }:
     setSaving(true);
     setError(null);
     try {
-      await saveDriveContent(nodeId, { type: "docx", content: editor.getHTML() });
+      await saveContent(nodeId, { type: "docx", content: editor.getHTML() });
       if (revRef.current === rev) { setSaved(true); setDirty(false); }
       onSaved?.();
     } catch (e) {
@@ -146,7 +150,7 @@ export function DriveRichEditor({ nodeId, initialHtml, onSaved, onDirtyChange }:
       savingRef.current = false;
       setSaving(false);
     }
-  }, [editor, nodeId, onSaved]);
+  }, [editor, nodeId, onSaved, saveContent]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
