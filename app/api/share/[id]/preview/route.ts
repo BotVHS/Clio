@@ -36,7 +36,8 @@ async function handler(
 
   // SEC-001: Search by token, NOT nodeId - prevents IDOR
   const share = await prisma.driveShare.findFirst({
-    where: { token: id, tipus: "PUBLIC" },
+    // Les sol·licituds de fitxers (NOMES_PUJADA) mai no donen accés de lectura
+    where: { token: id, tipus: "PUBLIC", permis: { not: "NOMES_PUJADA" } },
     include: {
       node: {
         select: {

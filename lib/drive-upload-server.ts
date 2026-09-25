@@ -332,6 +332,11 @@ export interface UploadSessionMeta {
   quotaReserved: boolean;
   /** Usuari a qui s'ha carregat la quota (UploadTarget.quotaUserId). Absent a sessions antigues → userId. */
   quotaUserId?: string;
+  /**
+   * Pujada anònima via sol·licitud de fitxers (/api/share/<token>/upload). En
+   * aquest cas `userId` és "fr:<shareId>:<hash d'IP>" (vegeu lib/drive-file-request-crypto).
+   */
+  fileRequest?: { shareId: string; uploaderNom: string | null; uploaderEmail: string | null };
   createdAt: string;
   /** Resultat, un cop completada (per fer `complete` idempotent) */
   completed?: { nodeId: string; nom: string; mida: string; parentId: string | null };
@@ -424,12 +429,24 @@ export async function checkFreeDiskSpace(bytes: number | bigint): Promise<Fail |
 
 /** Sessions actives (no completades) de l'usuari: nombre i bytes reservats. */
 async function activeSessionsOf(userId: string): Promise<{ count: number; bytes: number }> {
+  return activeSessionsMatching((id) => id === userId);
+}
+
+/**
+ * Sessions actives (no completades) amb un `userId` que comença per `prefix`
+ * (p.ex. totes les d'una sol·licitud de fitxers: "fr:<shareId>:").
+ */
+export async function activeSessionsWithPrefix(prefix: string): Promise<{ count: number; bytes: number }> {
+  return activeSessionsMatching((id) => id.startsWith(prefix));
+}
+
+async function activeSessionsMatching(match: (userId: string) => boolean): Promise<{ count: number; bytes: number }> {
   let count = 0;
   let bytes = 0;
   for (const name of await listDir(UPLOADS_TMP_DIR)) {
     if (!isValidUploadId(name)) continue;
     const meta = await readSessionMeta(name);
-    if (!meta || meta.userId !== userId || meta.completed) continue;
+    if (!meta || !match(meta.userId) || meta.completed) continue;
     count++;
     bytes += meta.mida;
   }
@@ -452,9 +469,17 @@ function withSessionLock<T>(fn: () => Promise<T>): Promise<T> {
  */
 export async function createUploadSession(
   input: Omit<UploadSessionMeta, "version" | "uploadId" | "quotaReserved" | "quotaUserId" | "createdAt" | "completed">
-    & { quotaUserId?: string }
+    & { quotaUserId?: string },
+  opts: {
+    /** Comprovació extra dins el mateix bloqueig (p.ex. límits d'una sol·licitud de fitxers) */
+    precheck?: () => Promise<Fail | null>;
+  } = {}
 ): Promise<{ ok: true; meta: UploadSessionMeta } | Fail> {
-  return withSessionLock(() => createUploadSessionUnlocked(input));
+  return withSessionLock(async () => {
+    const pre = opts.precheck ? await opts.precheck() : null;
+    if (pre) return pre;
+    return createUploadSessionUnlocked(input);
+  });
 }
 
 async function createUploadSessionUnlocked(
