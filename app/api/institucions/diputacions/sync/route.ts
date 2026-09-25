@@ -9,7 +9,7 @@ import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
  * POST /api/institucions/diputacions/sync
  * Body opcional: { slug?: string, datasets?: SyncDataset[] }
  *
- * Pot ser cridat pel scheduler intern (instrumentation.ts, directament via
+ * Pot ser cridat pel scheduler intern (instrumentation-node.ts, directament via
  * lib), per un ADMIN/usuari amb EDIT a institucions.diputacions.sync des del
  * botó "Sincronitzar ara", o per un cron extern via capçalera X-Cron-Secret.
  */

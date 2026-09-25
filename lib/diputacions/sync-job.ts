@@ -2,7 +2,7 @@
  * Orquestra la sincronització de dades públiques de les diputacions.
  * Cada funció `sync<Dataset>` fa la crida externa, escriu/actualitza les
  * files a Prisma i retorna un recompte — cridada tant pel cron
- * (instrumentation.ts) com per l'endpoint admin "Sincronitzar ara"
+ * (instrumentation-node.ts) com per l'endpoint admin "Sincronitzar ara"
  * (app/api/institucions/diputacions/sync/route.ts).
  */
 

@@ -15,7 +15,7 @@ import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
  *    de tots els periòdics actius (ignora dedup temporal, max 100 items per feed)
  *
  * Pot ser cridat:
- *  - Pel scheduler intern (instrumentation.ts, cada 5 min)
+ *  - Pel scheduler intern (instrumentation-node.ts, cada 5 min)
  *  - Manualment per un ADMIN des del panell
  *  - Per un cron extern via header X-Cron-Secret
  */
