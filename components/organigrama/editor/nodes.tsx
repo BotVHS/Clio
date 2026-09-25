@@ -6,6 +6,7 @@ import { ChevronDown, ChevronRight, Clock, ExternalLink, Lock, Mail, MapPin, Pho
 import {
   AMBIT_BADGE,
   AMBIT_LABELS,
+  getCategoria,
   initials,
   nodeAccent,
   type Accent,
@@ -427,10 +428,64 @@ function Avatar({ data, accent, size }: { data: OrgNodeData; accent: Accent; siz
   );
 }
 
+// ─── Bombolla circular (estil xarxa: cercle de color + etiqueta a sota) ───────
+
+function CircleBubble({
+  id,
+  data,
+  selected,
+  kind,
+}: {
+  id: string;
+  data: OrgNodeData;
+  selected: boolean;
+  kind: "persona" | "secretaria";
+}) {
+  const { theme } = useEditor();
+  const cat = kind === "secretaria" ? getCategoria(data.categoria) : null;
+  const accent = nodeAccent(data.color ?? cat?.color, theme);
+  const vacant = kind === "persona" && data.estat === "VACANT";
+  const size = data.mida === "L" ? 96 : data.mida === "S" ? 44 : 64;
+  const Icon = kind === "secretaria" ? orgIcon(data.icona ?? cat?.icona) : null;
+  const nom = kind === "persona" ? (vacant ? "Vacant" : data.nom || "Sense nom") : data.nom || "Sense nom";
+  const subtitle = kind === "persona" ? data.carrec : cat?.nom;
+
+  return (
+    <Shell id={id} data={data} selected={selected} ariaLabel={nom} className="flex flex-col items-center gap-6 w-[140px]" tree>
+      <div
+        className="org-card rounded-full flex items-center justify-center shrink-0 relative overflow-hidden"
+        style={{
+          width: size,
+          height: size,
+          background: vacant ? "var(--org-node-bg)" : accent.base,
+          border: vacant ? "2px dashed #9AAABB" : theme.mono ? "2px solid #000" : "none",
+          boxShadow: theme.shadow && !vacant ? `0 6px 16px -4px ${accent.base}77` : undefined,
+        }}
+      >
+        {kind === "persona" && data.fotoUrl && !vacant ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={data.fotoUrl} alt="" className="w-full h-full object-cover" />
+        ) : kind === "persona" ? (
+          vacant ? <UserPlus size={size * 0.4} className="text-text-tertiary" /> : (
+            <span className="text-white font-semibold" style={{ fontSize: size * 0.32 }}>{initials(data.nom)}</span>
+          )
+        ) : (
+          Icon && <Icon size={size * 0.4} className="text-white" />
+        )}
+      </div>
+      <div className="px-10 py-4 rounded-pill bg-[var(--org-node-bg)] border border-[var(--org-node-border)] shadow-card max-w-[160px]">
+        <InlineText id={id} field="nom" value={vacant ? "" : data.nom} placeholder={nom} className="text-[12px] font-semibold text-center leading-tight truncate" style={{ color: "var(--org-text)" }} />
+        {subtitle && <div className="text-[10px] text-center truncate" style={{ color: "var(--org-text2)" }}>{subtitle}</div>}
+      </div>
+    </Shell>
+  );
+}
+
 // ─── Persona ─────────────────────────────────────────────────────────────────
 
 export const PersonaNode = memo(function PersonaNode(props: P) {
   const { config } = useEditor();
+  if (config.cardStyle === "cercle") return <CircleBubble id={props.id} data={props.data} selected={!!props.selected} kind="persona" />;
   if (config.view === "mindmap") return <MindNode id={props.id} data={props.data} selected={!!props.selected} type="persona" />;
   return <PersonaCard {...props} />;
 });
@@ -629,14 +684,16 @@ function OrganCard({ id, data, selected }: P) {
 
 export const SecretariaNode = memo(function SecretariaNode(props: P) {
   const { config } = useEditor();
+  if (config.cardStyle === "cercle") return <CircleBubble id={props.id} data={props.data} selected={!!props.selected} kind="secretaria" />;
   if (config.view === "mindmap") return <MindNode id={props.id} data={props.data} selected={!!props.selected} type="secretaria" />;
   return <SecretariaCard {...props} />;
 });
 
 function SecretariaCard({ id, data, selected }: P) {
   const { theme } = useEditor();
-  const accent = nodeAccent(data.color, theme);
-  const Icon = orgIcon(data.icona);
+  const cat = getCategoria(data.categoria);
+  const accent = nodeAccent(data.color ?? cat.color, theme);
+  const Icon = orgIcon(data.icona ?? cat.icona);
   return (
     <Shell id={id} data={data} selected={!!selected} ariaLabel={`Secretaria: ${data.nom ?? ""}`} className="w-[260px]">
       <div className="org-card flex overflow-hidden min-h-[64px]" style={cardStyle(accent, data.fons === "solid" ? "blanc" : data.fons, data.vora, theme.shadow)}>
@@ -652,11 +709,18 @@ function SecretariaCard({ id, data, selected }: P) {
                 {data.responsable}
               </div>
             )}
-            {data.codi && (
-              <span className="inline-block mt-4 text-[10px] font-semibold tracking-[0.6px] px-6 rounded-pill" style={{ background: accent.tint, color: accent.strong }}>
-                {data.codi}
-              </span>
-            )}
+            <div className="flex items-center gap-6 mt-4 flex-wrap">
+              {data.categoria && data.categoria !== "secretaria" && (
+                <span className="inline-block text-[10px] font-medium px-6 rounded-pill" style={{ background: accent.tint, color: accent.strong }}>
+                  {cat.nom}
+                </span>
+              )}
+              {data.codi && (
+                <span className="inline-block text-[10px] font-semibold tracking-[0.6px] px-6 rounded-pill" style={{ background: accent.tint, color: accent.strong }}>
+                  {data.codi}
+                </span>
+              )}
+            </div>
           </div>
         </div>
       </div>

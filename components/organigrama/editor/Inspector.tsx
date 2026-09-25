@@ -18,12 +18,14 @@ import {
 import { computeStats } from "@/lib/organigrama/layout";
 import {
   AMBIT_LABELS,
+  CATEGORIES,
   EDGE_KIND_LABELS,
   ESTAT_LABELS,
   NODE_KIND_LABELS,
   newId,
   type Ambit,
   type CardFields,
+  type CategoriaId,
   type EstatCarrec,
   type MembreOrgan,
   type OrgConfig,
@@ -215,7 +217,21 @@ function NodeInspector({ node, actions }: { node: OrgNode; actions: EditorAction
             </>
           )}
           {kind === "secretaria" && (
-            <Section title="Secretaria">
+            <Section title="Secretaria / entitat">
+              <Field label="Categoria">
+                <select
+                  className={INPUT}
+                  value={d.categoria ?? "secretaria"}
+                  onChange={(e) => {
+                    const cat = CATEGORIES.find((c) => c.id === e.target.value);
+                    set({ categoria: e.target.value as CategoriaId, icona: d.icona ?? cat?.icona, color: d.color ?? cat?.color });
+                  }}
+                >
+                  {CATEGORIES.map((c) => (
+                    <option key={c.id} value={c.id}>{c.nom}</option>
+                  ))}
+                </select>
+              </Field>
               <Field label="Nom">
                 <TextInput value={d.nom} onChange={(nom) => set({ nom })} placeholder="Secretaria de Comunicació" />
               </Field>
@@ -774,6 +790,16 @@ function DiagramInspector({
             options={[
               { value: "organigrama", label: "Organigrama" },
               { value: "mindmap", label: "Mapa mental" },
+            ]}
+          />
+        </Field>
+        <Field label="Estil dels nodes">
+          <Segmented
+            value={config.cardStyle}
+            onChange={(cardStyle) => actions.setConfig({ cardStyle })}
+            options={[
+              { value: "targeta", label: "Targeta" },
+              { value: "cercle", label: "Xarxa (cercles)" },
             ]}
           />
         </Field>
