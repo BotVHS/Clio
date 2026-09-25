@@ -174,6 +174,8 @@ export type AuditAction =
   | "DRIVE_SHARE_DELETE"
   | "DRIVE_SHARE_ACCESS"
   | "DRIVE_SHARE_ACCESS_FAILED"
+  | "DRIVE_LINK_CREATE"
+  | "DRIVE_LINK_DELETE"
   // ── Jovent ─────────────────────────────────────────────────────────────────
   | "JOVENT_MILITANT_CREATE"
   | "JOVENT_MILITANT_UPDATE"

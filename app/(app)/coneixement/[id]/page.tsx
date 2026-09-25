@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { useMyPermissions } from "@/lib/hooks";
+import { RelatedFilesCard } from "@/components/drive/RelatedFilesCard";
 import { TIPUS_LABEL, formatSize, EstatBadge, type TipusDoc, type EstatDoc } from "@/components/coneixement/shared";
 
 interface ConeixementDocDetail {
@@ -253,6 +254,9 @@ export default function ConeixementDetailPage() {
           )}
         </Card>
       </section>
+
+      {/* Arxius del Drive vinculats */}
+      <RelatedFilesCard entitatTipus="CONEIXEMENT" entitatId={doc.id} />
     </div>
   );
 }
