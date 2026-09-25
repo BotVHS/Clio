@@ -2,7 +2,7 @@
 
 import { Link2, User, Users, Copy, CalendarClock, Trash2, Folder, FileText } from "lucide-react";
 import type { ShareItem } from "./types";
-import { TIPUS_LABEL, PERMIS_LABEL, formatDate } from "./types";
+import { TIPUS_LABEL, permisLabel, formatDate } from "./types";
 
 interface Props {
   items: ShareItem[];
@@ -103,7 +103,7 @@ export function ShareLinksList({ items, showOwner, onCopy, onEditExpiry, onRevok
                   </span>
                 </td>
                 <td className="px-12 py-10 text-[12px] text-text-secondary max-w-[180px] truncate">{targetLabel(s)}</td>
-                <td className="px-12 py-10 text-[12px] text-text-secondary">{s.tipus === "PUBLIC" ? "Lectura" : PERMIS_LABEL[s.permis]}</td>
+                <td className="px-12 py-10 text-[12px] text-text-secondary">{permisLabel(s)}</td>
                 <td className="px-12 py-10 text-[12px] text-text-secondary whitespace-nowrap">{s.expiresAt ? formatDate(s.expiresAt) : "Mai"}</td>
                 <td className="px-12 py-10"><StatusBadge s={s} /></td>
                 <td className="px-12 py-10"><div className="flex justify-end"><Actions s={s} {...actions} /></div></td>
@@ -130,7 +130,7 @@ export function ShareLinksList({ items, showOwner, onCopy, onEditExpiry, onRevok
             </div>
             <div className="flex items-center justify-between mt-10">
               <span className="text-[11px] text-text-tertiary">
-                {s.tipus === "PUBLIC" ? "Lectura" : PERMIS_LABEL[s.permis]} · Caduca: {s.expiresAt ? formatDate(s.expiresAt) : "mai"}
+                {permisLabel(s)} · Caduca: {s.expiresAt ? formatDate(s.expiresAt) : "mai"}
               </span>
               <Actions s={s} {...actions} />
             </div>

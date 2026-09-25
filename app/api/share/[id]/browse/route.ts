@@ -35,7 +35,8 @@ export async function GET(
     },
   });
 
-  if (!share || share.tipus !== "PUBLIC" || share.node.eliminat) {
+  // Les sol·licituds de fitxers (NOMES_PUJADA) mai no donen accés de lectura
+  if (!share || share.tipus !== "PUBLIC" || share.permis === "NOMES_PUJADA" || share.node.eliminat) {
     return errorResponse("Link no vàlid", "NOT_FOUND", 404);
   }
   if (share.expiresAt && share.expiresAt < new Date()) {

@@ -12,6 +12,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { sha256OfBuffer } from "@/lib/drive-hash";
 import { reserveAndIncrementQuota, decrementUsed } from "@/lib/drive-quota";
 import { checkPermission } from "@/lib/api-permissions";
+import { notifyDriveUpload } from "@/lib/notificacions-drive";
 import {
   SIMPLE_UPLOAD_MAX_BYTES,
   getExtension,
@@ -171,6 +172,9 @@ export async function POST(req: NextRequest) {
     severity: "INFO",
     ...reqInfo,
   });
+
+  // Propietari de la carpeta (si no és qui puja): notificació agregada per carpeta
+  if (created.length) notifyDriveUpload({ folderId: parentId, count: created.length, actor: session.user }).catch(() => null);
 
   // Si no s'ha pogut pujar cap fitxer, retornar error perquè el client ho mostri
   if (!created.length && errors.length) {

@@ -6,6 +6,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 import { getNodeAccess, type DriveAccessUser } from "@/lib/drive-access";
+import { notifyDriveComment } from "@/lib/notificacions-drive";
 
 /**
  * Llegir i comentar requereixen només canView (lib/drive-access): un
@@ -87,6 +88,9 @@ export async function POST(
     ipAddress: getClientIp(req),
     userAgent: getUserAgent(req),
   });
+
+  // Mencions (@[Nom](id) o @nom) i propietari del fitxer: sense bloquejar la resposta
+  notifyDriveComment({ nodeId: id, commentId: comment.id, text: comment.text, actor: session.user }).catch(() => null);
 
   return Response.json(comment, { status: 201 });
 }

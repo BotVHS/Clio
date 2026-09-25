@@ -11,6 +11,8 @@ import { reserveAndIncrementQuota, decrementUsed } from "@/lib/drive-quota";
 import { getEditorKind } from "@/lib/drive-file-types";
 import { encodeEditedText, isEditableTextEncoding } from "@/lib/drive-preview-content";
 import { getNodeAccess } from "@/lib/drive-access";
+import { claimContentSave } from "@/lib/drive-lock";
+import { parseIsoDate } from "@/lib/drive-lock-core";
 
 const MAX_CONTENT_BYTES = 50 * 1024 * 1024; // 50 MB per desat in-browser
 import { checkPermission } from "@/lib/api-permissions";
@@ -46,9 +48,17 @@ export async function PUT(
   let body: unknown;
   try { body = await req.json(); } catch { return errorResponse("Cos invàlid", "BAD_REQUEST", 400); }
 
-  const { type, content, sheets, encoding, bom } = body as {
+  const { type, content, sheets, encoding, bom, baseUpdatedAt: rawBase, forcar } = body as {
     type?: string; content?: unknown; sheets?: unknown; encoding?: unknown; bom?: unknown;
+    /** updatedAt (ISO) de la versió que l'editor va carregar → 409 si el contingut ha canviat */
+    baseUpdatedAt?: unknown;
+    /** Sobreescriure malgrat el conflicte (només qui té el bloqueig d'edició) */
+    forcar?: unknown;
   };
+  const baseUpdatedAt = parseIsoDate(rawBase);
+  if (rawBase !== undefined && rawBase !== null && !baseUpdatedAt) {
+    return errorResponse("baseUpdatedAt invàlid", "VALIDATION_ERROR", 400);
+  }
   if (encoding !== undefined && encoding !== null && !isEditableTextEncoding(encoding)) {
     return errorResponse("encoding invàlid", "VALIDATION_ERROR", 400);
   }
@@ -105,15 +115,15 @@ export async function PUT(
     }
   }
 
-  // Crear nova versió
+  // Còpia de la versió anterior al disc (al costat del fitxer actual). La fila
+  // DriveVersion es crea en reclamar el desat, en la mateixa transacció.
   const lastVersion = await prisma.driveVersion.findFirst({
     where: { nodeId: id },
     orderBy: { versio: "desc" },
     select: { versio: true },
   });
   const nextVersionNum = (lastVersion?.versio ?? 0) + 1;
-
-  // Desar còpia de la versió anterior si existeix (al costat del fitxer actual)
+  let versionCopy: { versio: number; rutaFisica: string; mida: bigint } | null = null;
   if (node.rutaFisica) {
     const versionPath = generatePhysicalPath(
       `v${nextVersionNum}_${node.nom}`,
@@ -123,15 +133,7 @@ export async function PUT(
     );
     try {
       await copyFile(node.rutaFisica, versionPath);
-      await prisma.driveVersion.create({
-        data: {
-          nodeId: id,
-          versio: nextVersionNum,
-          rutaFisica: versionPath,
-          mida: await getFileSize(versionPath),
-          creatPer: session.user.id,
-        },
-      });
+      versionCopy = { versio: nextVersionNum, rutaFisica: versionPath, mida: await getFileSize(versionPath) };
     } catch (err) {
       // Si falla la còpia de versió, continuem igualment (sense deixar fitxers orfes)
       console.warn("[drive-content] No s'ha pogut crear la versió", id, err);
@@ -139,14 +141,36 @@ export async function PUT(
     }
   }
 
+  // Bloqueig d'edició (423) + detecció de conflictes (409), atòmic (vegeu lib/drive-lock)
+  const claim = await claimContentSave(id, session.user.id, {
+    baseUpdatedAt,
+    forcar: forcar === true,
+    version: versionCopy,
+  });
+  if (!claim.ok || !claim.versionCreated) {
+    if (versionCopy) await deleteFile(versionCopy.rutaFisica).catch(() => null);
+  }
+  if (!claim.ok) {
+    if (delta > BigInt(0)) await decrementUsed(quotaUserId, delta).catch(() => null);
+    return Response.json(claim.body, { status: claim.status });
+  }
+
   // Escriure contingut nou
+  let newUpdatedAt: Date;
   const newPath = node.rutaFisica ?? generatePhysicalPath(node.nom, node.esCompartit ? null : node.ownerId, node.esCompartit);
   try {
     await writeFile(newPath, buffer);
-    await prisma.driveNode.update({
+    const updated = await prisma.driveNode.update({
       where: { id },
-      data: { rutaFisica: newPath, mida: newSize, processatIA: "NO_PROCESSAT" },
+      data: {
+        rutaFisica: newPath, mida: newSize, processatIA: "NO_PROCESSAT",
+        // Sempre posterior a la versió creada en reclamar (si no, el següent desat
+        // amb aquesta base es veuria a si mateix com a conflicte)
+        updatedAt: new Date(Math.max(Date.now(), claim.claimedAt.getTime() + 1)),
+      },
+      select: { updatedAt: true },
     });
+    newUpdatedAt = updated.updatedAt;
   } catch (err) {
     if (delta > BigInt(0)) await decrementUsed(quotaUserId, delta).catch(() => null);
     console.error("[drive-content] Error desant el contingut", id, err);
@@ -166,12 +190,12 @@ export async function PUT(
     action: "DRIVE_NODE_VIEW",
     resource: "DriveNode",
     resourceId: id,
-    details: { action: "content_save", type },
+    details: { action: "content_save", type, ...(forcar === true ? { forcar: true } : {}) },
     outcome: "SUCCESS",
     severity: "INFO",
     ipAddress: getClientIp(req),
     userAgent: getUserAgent(req),
   });
 
-  return Response.json({ success: true, version: nextVersionNum + 1 });
+  return Response.json({ success: true, version: nextVersionNum + 1, updatedAt: newUpdatedAt.toISOString() });
 }

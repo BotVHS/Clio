@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef, KeyboardEvent } from "react";
 import { Plus, Trash2, Save, Loader2, Rows3, Columns3 } from "lucide-react";
-import { useUnsavedChangesWarning, saveDriveContent } from "./useUnsavedChangesWarning";
+import { useUnsavedChangesWarning, useDriveEditorSave } from "./useUnsavedChangesWarning";
 import { detectDelimiter, type CsvDelimiter } from "./preview/csv";
 import { SaveStatus, btn } from "./preview/ui";
 
@@ -177,6 +177,7 @@ export function DriveEditorCsv({ nodeId, initialContent, onSaved, onDirtyChange,
   const gridRef = useRef(grid);
   gridRef.current = grid;
   useUnsavedChangesWarning(dirty);
+  const { save: saveContent } = useDriveEditorSave();
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
 
   function markEdited() {
@@ -222,7 +223,7 @@ export function DriveEditorCsv({ nodeId, initialContent, onSaved, onDirtyChange,
     setError(null);
     try {
       const content = serializeCsv(trimGrid(gridRef.current), delimiter);
-      await saveDriveContent(nodeId, {
+      await saveContent(nodeId, {
         type: "text",
         content,
         ...(encoding ? { encoding } : {}),
@@ -236,7 +237,7 @@ export function DriveEditorCsv({ nodeId, initialContent, onSaved, onDirtyChange,
       savingRef.current = false;
       setSaving(false);
     }
-  }, [nodeId, onSaved, delimiter, encoding, bom]);
+  }, [nodeId, onSaved, delimiter, encoding, bom, saveContent]);
 
   // ── Ctrl+S global handler ──────────────────────────────────────────────────
 

@@ -9,6 +9,7 @@ import {
 import { useRouter } from "next/navigation";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Avatar, DriveSheet, btn, inputClass } from "./preview/ui";
+import { DriveFileRequestSection, type FileRequestEntry } from "./DriveFileRequestSection";
 
 type Permis = "LECTURA" | "ESCRIPTURA";
 
@@ -162,6 +163,7 @@ export function DriveShareModal({ nodeId, nodeName, nodeType, onClose, onChanged
   const [expiryId, setExpiryId]           = useState<ExpiryId>("never");
   const [showExpiryPicker, setShowExpiryPicker] = useState(false);
   const [error, setError]                 = useState<string | null>(null);
+  const [fileRequest, setFileRequest]     = useState<FileRequestEntry | null>(null);
 
   const expiryPickerRef = useRef<HTMLDivElement>(null);
   const debounceRef     = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -212,7 +214,11 @@ export function DriveShareModal({ nodeId, nodeName, nodeType, onClose, onChanged
       })
       .then((d) => {
         setEsCompartit(d.esCompartit ?? false);
-        const fetched: ShareEntry[] = Array.isArray(d.shares) ? d.shares : [];
+        const all: (ShareEntry | (FileRequestEntry & { permis: string }))[] = Array.isArray(d.shares) ? d.shares : [];
+        // Les sol·licituds de fitxers (NOMES_PUJADA) es gestionen a la seva pròpia secció
+        const request = all.find((s) => s.permis === "NOMES_PUJADA") ?? null;
+        setFileRequest(request as FileRequestEntry | null);
+        const fetched = all.filter((s) => s !== request) as ShareEntry[];
         setShares(fetched);
         const pub = fetched.find((s) => s.tipus === "PUBLIC");
         if (pub) setExpiryId(dateToExpiryId(pub.expiresAt));
@@ -657,6 +663,8 @@ export function DriveShareModal({ nodeId, nodeName, nodeType, onClose, onChanged
                 )}
               </div>
             </section>
+
+            {isFolder && <DriveFileRequestSection nodeId={nodeId} initial={fileRequest} onError={setError} />}
 
             {/* ─── Espai Comú ─── */}
             <section aria-labelledby="share-comu-title" className="space-y-10">

@@ -1,9 +1,10 @@
 // GET /api/drive/nodes/[id]/access-log — historial d'accés d'un node
-// Requereix ser propietari del node o admin. Les IP només les veu un admin.
+// Requereix canManage (propietari del node o admin). Les IP només les veu un admin.
 import { NextRequest } from "next/server";
 import { checkPermission } from "@/lib/api-permissions";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
+import { getNodeAccess } from "@/lib/drive-access";
 
 export async function GET(
   _req: NextRequest,
@@ -15,14 +16,13 @@ export async function GET(
 
   const { id } = await params;
 
-  // Verificar que l'usuari és propietari o admin
+  // Regla única (lib/drive-access): canManage (propietari o admin) o propietari.
+  // `allowTrashed`: el propietari conserva l'historial dels nodes a la paperera.
+  // L'admin no depèn que el node existeixi (historial de nodes ja purgats).
   if (session.user.role !== "ADMIN") {
-    const node = await prisma.driveNode.findUnique({
-      where: { id },
-      select: { ownerId: true },
-    });
-    if (!node) return errorResponse("Node no trobat", "NOT_FOUND", 404);
-    if (node.ownerId !== session.user.id) {
+    const acc = await getNodeAccess(session.user, id, { allowTrashed: true });
+    if (!acc.node) return errorResponse("Node no trobat", "NOT_FOUND", 404);
+    if (!acc.canManage && !acc.isOwner) {
       return errorResponse("Sense permisos", "FORBIDDEN", 403);
     }
   }

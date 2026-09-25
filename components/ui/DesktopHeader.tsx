@@ -2,8 +2,8 @@
 
 import { usePathname } from "next/navigation";
 import Link from "next/link";
-import { Bell, Search } from "lucide-react";
-import { useState, useEffect } from "react";
+import { Search } from "lucide-react";
+import { NotificationBell } from "./NotificationBell";
 
 const ROUTE_LABELS: Record<string, string> = {
   "/":          "Inici",
@@ -46,16 +46,8 @@ interface DesktopHeaderProps {
 
 export function DesktopHeader({ userName, userRole }: DesktopHeaderProps) {
   const pathname = usePathname();
-  const [alertCount, setAlertCount] = useState(0);
   const label = getPageLabel(pathname);
   const date = formatDesktopDate();
-
-  useEffect(() => {
-    fetch("/api/alerts")
-      .then((r) => r.ok ? r.json() : [])
-      .then((data) => setAlertCount(Array.isArray(data) ? data.length : 0))
-      .catch(() => {});
-  }, [pathname]);
 
   return (
     <header className="hidden lg:flex fixed top-0 left-[220px] right-0 z-40 h-[52px] bg-surface border-b border-border items-center justify-between px-32 shadow-card">
@@ -66,7 +58,7 @@ export function DesktopHeader({ userName, userRole }: DesktopHeaderProps) {
         )}
       </div>
 
-      {/* Right: date + alerts + user */}
+      {/* Right: date + notificacions + user */}
       <div className="flex items-center gap-20">
         <button
           type="button"
@@ -81,15 +73,8 @@ export function DesktopHeader({ userName, userRole }: DesktopHeaderProps) {
 
         <span className="text-[12px] text-text-tertiary capitalize hidden xl:block">{date}</span>
 
-        {/* Alert bell */}
-        <div className="relative">
-          <Bell size={17} className={alertCount > 0 ? "text-brand" : "text-text-tertiary"} />
-          {alertCount > 0 && (
-            <span className="absolute -top-[4px] -right-[4px] w-[14px] h-[14px] rounded-full bg-brand text-white text-[9px] font-bold flex items-center justify-center">
-              {alertCount > 9 ? "9+" : alertCount}
-            </span>
-          )}
-        </div>
+        {/* Notificacions per usuari (les alertes de l'admin es mostren amb AlertRenderer) */}
+        <NotificationBell variant="desktop" />
 
         {/* User */}
         <Link href="/compte" className="flex items-center gap-8 rounded-card px-6 py-4 -mx-6 -my-4 hover:bg-background transition-colors" title="El meu compte">

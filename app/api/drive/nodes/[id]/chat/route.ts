@@ -5,6 +5,8 @@ import { getNodeAccess } from "@/lib/drive-access";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
+import { generateEmbedding } from "@/lib/embeddings";
+import { searchChunks } from "@/lib/drive-chunks-index";
 
 const OLLAMA_HOST = process.env.OLLAMA_HOST || "http://localhost:11434";
 const OLLAMA_TEXT_MODEL =
@@ -130,8 +132,23 @@ export async function POST(
   if (typeof question !== "string" || !question.trim()) return errorResponse("Pregunta requerida", "BAD_REQUEST", 400);
   if (question.length > 2000) return errorResponse("La pregunta és massa llarga (màxim 2.000 caràcters)", "VALIDATION_ERROR", 400);
 
-  // Truncate text to avoid token limits (keep first 8000 chars)
-  const contextText = node.textExtret.slice(0, 8000);
+  // Documents curts: text sencer. Llargs: els fragments (DriveChunk) més
+  // rellevants per a la pregunta, en ordre del document; si no n'hi ha o falla
+  // l'embedding, els primers 8000 caràcters (comportament anterior).
+  let contextText = node.textExtret.slice(0, 8000);
+  if (node.textExtret.length > 8000) {
+    try {
+      const top = await searchChunks([id], await generateEmbedding(question.trim()), 6);
+      if (top.length) {
+        contextText = top
+          .sort((a, b) => a.idx - b.idx)
+          .map((c) => c.text)
+          .join("\n\n[…]\n\n");
+      }
+    } catch (err) {
+      console.warn("[drive-chat] Sense fragments rellevants, s'usa l'inici del text:", err);
+    }
+  }
 
   const systemPrompt = `Ets un assistent que respon preguntes sobre documents. El document es diu "${node.nom}".
 

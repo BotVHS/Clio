@@ -8,6 +8,7 @@ import { createQueueConnection, isRedisConfigured } from "./redis";
 import { logger } from "./logger";
 import { prisma } from "./prisma";
 import { processNodeAsync } from "./drive-ia";
+import { reindexNodeChunksFromDb } from "./drive-chunks-index";
 import {
   generateEmbedding,
   buildEmbeddingText,
@@ -23,6 +24,10 @@ let started = false;
 
 async function processEmbeddingsJob(job: Job<EmbeddingsJobData>): Promise<void> {
   const { model, id } = job.data;
+  if (model === "drive-chunks") {
+    await reindexNodeChunksFromDb(id);
+    return;
+  }
   const { model: embeddingModel } = getEmbeddingProvider();
 
   if (model === "intervencio") {

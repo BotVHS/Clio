@@ -8,6 +8,8 @@ import { generatePhysicalPath, copyFile, getFileSize, deleteFile, moveFile } fro
 import { checkFreeDiskSpace, hiddenTempPathFor } from "@/lib/drive-upload-server";
 import { reserveAndIncrementQuota, decrementUsed } from "@/lib/drive-quota";
 import { indexDriveNode } from "@/lib/drive-search";
+import { getNodesAccess } from "@/lib/drive-access";
+import { canWriteDuplicateDest } from "@/lib/drive-access-core";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import path from "path";
 
@@ -34,11 +36,21 @@ export async function POST(
   if (!node || node.eliminat) {
     return errorResponse("Fitxer no trobat", "NOT_FOUND", 404);
   }
+  // Regla única (lib/drive-access): canView sobre l'original i canEdit sobre la
+  // carpeta destí (la mateixa carpeta pare). Sense accés → 404 (no es revela
+  // l'existència). Un avantpassat a la paperera també ho impedeix.
+  const accMap = await getNodesAccess(session.user, node.parentId ? [id, node.parentId] : [id]);
+  const srcAcc = accMap.get(id)!;
+  if (!srcAcc.canView) {
+    return errorResponse("Fitxer no trobat", "NOT_FOUND", 404);
+  }
   if (node.tipus !== "FITXER") {
     return errorResponse("Només es poden duplicar fitxers", "BAD_REQUEST", 400);
   }
-  // Espai Comú: qualsevol usuari amb accés pot duplicar (mateixa regla que pujar-hi)
-  if (!node.esCompartit && node.ownerId !== session.user.id && session.user.role !== "ADMIN") {
+  // Destí: la carpeta pare (propietari, admin, Espai Comú o compartició
+  // d'ESCRIPTURA). A l'arrel no hi ha carpeta: l'arrel privada és només del
+  // propietari (o admin) i la de l'Espai Comú és de tothom (mateixa regla que pujar-hi).
+  if (!canWriteDuplicateDest(srcAcc, node.parentId ? accMap.get(node.parentId) : undefined)) {
     return errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
   if (!node.rutaFisica || !node.mida) {

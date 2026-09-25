@@ -18,11 +18,14 @@ import { DRIVE_QUOTA_CHANGED_EVENT } from "@/components/drive/DriveQuotaBar";
 import { DriveListHeader } from "@/components/drive/DriveListHeader";
 import { DriveShortcutsHelp } from "@/components/drive/DriveShortcutsHelp";
 import { DriveFabMenu } from "@/components/drive/DriveFabMenu";
+import { DriveAskPanel } from "@/components/drive/DriveAskPanel";
 import { DriveTypeTile } from "@/components/drive/DriveIcon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { LongPressPoint } from "@/components/drive/useLongPress";
 import type { DriveNode, DriveMenuRequest } from "@/components/drive/DriveCard";
 import type { BreadcrumbItem } from "@/components/drive/DriveBreadcrumb";
+import { useSuggestedFolderNotice } from "@/components/drive/useSuggestedFolderNotice";
+import { esCarpetaSafata } from "@/lib/drive-tags";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Trash2, RotateCcw, FolderInput, X, Download, Upload,
@@ -235,6 +238,8 @@ export default function ArxiusPage() {
   const [view, setView] = useState<SidebarView>("privat");
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
   const [breadcrumb, setBreadcrumb] = useState<BreadcrumbItem[]>([]);
+  // Preguntes IA sobre la carpeta actual (DriveAskPanel)
+  const [askOpen, setAskOpen] = useState(false);
   const [nodes, setNodes] = useState<DriveNode[]>([]);
   const [loading, setLoading] = useState(false);
   const [selectedNode, setSelectedNode] = useState<DriveNode | null>(null);
@@ -530,6 +535,25 @@ export default function ArxiusPage() {
   useEffect(() => {
     if (allDone && uploadStates.some((u) => u.status === "done")) notifyQuotaChanged();
   }, [allDone, uploadStates]);
+
+  // Suggeriment IA de carpeta: pujades a l'arrel privada o a "Safata"/"Inbox"
+  const currentFolderNom = breadcrumb.length ? breadcrumb[breadcrumb.length - 1].nom : null;
+  useSuggestedFolderNotice({
+    uploading: isUploading,
+    finished: allDone && uploadStates.some((u) => u.status === "done"),
+    listUrl: view !== "privat" ? null
+      : !currentFolderId ? "/api/drive/nodes"
+      : esCarpetaSafata(currentFolderNom) ? `/api/drive/nodes?parentId=${encodeURIComponent(currentFolderId)}` : null,
+    onFound: (found) => {
+      const byId = new Map(found.map((n) => [n.id, n]));
+      setNodes((prev) => prev.map((n) => byId.has(n.id) ? { ...n, ...byId.get(n.id) } : n));
+      toast(
+        found.length === 1 ? "1 fitxer té una carpeta suggerida" : `${found.length} fitxers tenen una carpeta suggerida`,
+        "info",
+        { action: { label: "Veure", onClick: () => setPanelNode(found[0]) } }
+      );
+    },
+  });
 
   // Neteja del temporitzador de clic en desmuntar
   useEffect(() => () => { if (clickTimerRef.current) clearTimeout(clickTimerRef.current); }, []);
@@ -1091,6 +1115,16 @@ export default function ArxiusPage() {
         setPanelNode((prev) => prev?.id === nodeId ? { ...prev, tags: clean } : prev);
       } else toastError(await readApiError(res, "Error desant les etiquetes"));
     } catch { toastError("Error de connexió"); }
+  }
+
+  /** Suggeriment IA (etiquetes/carpeta) resolt des del panell de detalls */
+  function handleIaSuggestion(nodeId: string, patch: Partial<DriveNode>, movedTo?: { id: string; nom: string }) {
+    setNodes((prev) => prev.map((n) => n.id === nodeId ? { ...n, ...patch } : n));
+    setPanelNode((prev) => prev?.id === nodeId ? { ...prev, ...patch } : prev);
+    if (movedTo) {
+      toastSuccess(`Mogut a «${movedTo.nom}»`);
+      fetchNodes();
+    }
   }
 
   function startRename(node: DriveNode) { setRenameId(node.id); setRenameName(node.nom); }
@@ -1745,6 +1779,7 @@ export default function ArxiusPage() {
           onSortChange={handleSortChange}
           searchScope={searchScope} onSearchScopeChange={canUpload ? setSearchScope : undefined}
           onExportCsv={canUpload ? exportCsv : undefined}
+          onAskFolder={currentFolderId && view !== "paperera" ? () => setAskOpen(true) : undefined}
         />
 
         {/* Paperera bar */}
@@ -2017,6 +2052,14 @@ export default function ArxiusPage() {
       </AnimatePresence>
 
       {/* Panels & Modals */}
+      {askOpen && currentFolderId && view !== "paperera" && (
+        <DriveAskPanel
+          carpetaId={currentFolderId}
+          carpetaNom={breadcrumb[breadcrumb.length - 1]?.nom ?? "Carpeta"}
+          onClose={() => setAskOpen(false)}
+          onOpenNode={(id) => { setAskOpen(false); openNodeById(id); }}
+        />
+      )}
       {panelNode && panelNode.tipus === "FITXER" && view !== "paperera" && (
         <DrivePreviewPanel
           node={panelNode as Parameters<typeof DrivePreviewPanel>[0]["node"]}
@@ -2024,6 +2067,8 @@ export default function ArxiusPage() {
           onToggleStar={() => toggleStar(panelNode)}
           onReprocessIA={() => reprocessIA(panelNode)}
           onTagsChange={(tags) => handleTagsChange(panelNode.id, tags)}
+          onIaSuggestion={(patch, movedTo) => handleIaSuggestion(panelNode.id, patch, movedTo)}
+          onIaError={toastError}
           onOpenViewer={() => setViewerNode(panelNode)}
           hideOnMobileWhenViewerOpen={!!viewerNode}
         />

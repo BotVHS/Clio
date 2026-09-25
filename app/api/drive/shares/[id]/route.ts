@@ -7,17 +7,18 @@ import { errorResponse } from "@/lib/api-utils";
 import { checkPermission } from "@/lib/api-permissions";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { parseExpiresAt } from "@/lib/drive-share-management";
+import { getNodeAccess } from "@/lib/drive-access";
 
 async function loadManageable(shareId: string, userId: string, role: string) {
   const share = await prisma.driveShare.findUnique({
     where: { id: shareId },
     select: {
       id: true, nodeId: true, tipus: true, userId: true, grupId: true, expiresAt: true,
-      node: { select: { ownerId: true } },
     },
   });
   if (!share) return { error: errorResponse("No trobat", "NOT_FOUND", 404) } as const;
-  if (role !== "ADMIN" && share.node.ownerId !== userId) {
+  // Regla única (lib/drive-access): canManage (propietari o admin), també a la paperera
+  if (role !== "ADMIN" && !(await getNodeAccess({ id: userId, role }, share.nodeId, { allowTrashed: true })).canManage) {
     // No es revela l'existència de comparticions alienes
     return { error: errorResponse("No trobat", "NOT_FOUND", 404) } as const;
   }

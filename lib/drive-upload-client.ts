@@ -62,9 +62,16 @@ export interface UploadFileOptions {
   chunkConcurrency?: number;
   /** Reintents per petició (per defecte 5) */
   maxRetries?: number;
+  /**
+   * Base de l'API de pujada (per defecte /api/drive/upload). Les sol·licituds de
+   * fitxers fan servir /api/share/<token>/upload, amb el mateix protocol.
+   */
+  baseUrl?: string;
+  /** Camps extra del cos de `init` (p.ex. uploaderNom/uploaderEmail) */
+  initExtra?: Record<string, unknown>;
 }
 
-const BASE = "/api/drive/upload";
+const DEFAULT_BASE = "/api/drive/upload";
 const CHUNK_TIMEOUT_MS = 10 * 60 * 1000;
 
 // ─── Helpers de xarxa ─────────────────────────────────────────────────────────
@@ -169,9 +176,9 @@ async function withRetries(
 }
 
 /** Avorta una sessió al servidor (allibera la quota). No llança mai. */
-export async function abortUploadSession(uploadId: string): Promise<void> {
+export async function abortUploadSession(uploadId: string, baseUrl: string = DEFAULT_BASE): Promise<void> {
   try {
-    await fetch(`${BASE}/${encodeURIComponent(uploadId)}`, { method: "DELETE", keepalive: true });
+    await fetch(`${baseUrl}/${encodeURIComponent(uploadId)}`, { method: "DELETE", keepalive: true });
   } catch {
     // ignorar: la neteja periòdica del servidor l'acabarà esborrant
   }
@@ -199,6 +206,7 @@ export async function uploadFileChunked(file: File, opts: UploadFileOptions): Pr
   const maxRetries = opts.maxRetries ?? 5;
   const concurrency = Math.max(1, Math.min(opts.chunkConcurrency ?? 3, 6));
   const signal = opts.signal;
+  const BASE = opts.baseUrl ?? DEFAULT_BASE;
 
   const invalid = validateFileForUpload(file);
   if (invalid) throw new UploadError(invalid, 400, "VALIDATION_ERROR");
@@ -243,6 +251,7 @@ export async function uploadFileChunked(file: File, opts: UploadFileOptions): Pr
           "POST",
           `${BASE}/init`,
           JSON.stringify({
+            ...opts.initExtra,
             nom: file.name,
             mida: file.size,
             mimetype: file.type || null,
@@ -269,7 +278,7 @@ export async function uploadFileChunked(file: File, opts: UploadFileOptions): Pr
   // si s'enviés el DELETE aquí, rebria 409 (el complete té el lock) i el node
   // quedaria creat igualment, però el client el marcaria com a cancel·lat.
   let completing = false;
-  const onAbortCleanup = () => { if (!completing) void abortUploadSession(uploadId); };
+  const onAbortCleanup = () => { if (!completing) void abortUploadSession(uploadId, BASE); };
   signal?.addEventListener("abort", onAbortCleanup, { once: true });
 
   try {
@@ -367,7 +376,7 @@ export async function uploadFileChunked(file: File, opts: UploadFileOptions): Pr
         // Tornem a pujar trossos: la pujada torna a ser cancel·lable
         completing = false;
         if (signal?.aborted) {
-          void abortUploadSession(uploadId);
+          void abortUploadSession(uploadId, BASE);
           throw new UploadAbortedError();
         }
         const missing = Array.isArray(res.body?.missing) ? (res.body!.missing as number[]) : [];
@@ -441,6 +450,10 @@ export interface UploadQueueOptions {
   onIdle?: (summary: { done: number; failed: number; cancelled: number }) => void;
   chunkConcurrency?: number;
   maxRetries?: number;
+  /** Base de l'API de pujada (vegeu UploadFileOptions.baseUrl) */
+  baseUrl?: string;
+  /** Camps extra del cos de `init`, llegits en començar cada fitxer */
+  getInitExtra?: () => Record<string, unknown>;
 }
 
 let itemSeq = 0;
@@ -502,7 +515,7 @@ export class UploadQueue {
     } else if (item.status === "uploading") {
       this.controllers.get(id)?.abort();
     } else if (item.status === "error" && item.uploadId) {
-      void abortUploadSession(item.uploadId);
+      void abortUploadSession(item.uploadId, this.opts.baseUrl);
       this.update(id, { status: "cancelled", uploadId: undefined });
     }
     this.maybeIdle();
@@ -531,7 +544,7 @@ export class UploadQueue {
   clearFinished(): void {
     for (const i of this.items) {
       // Alliberar la quota reservada de les sessions fallides que no es reprendran
-      if (i.status === "error" && i.uploadId) void abortUploadSession(i.uploadId);
+      if (i.status === "error" && i.uploadId) void abortUploadSession(i.uploadId, this.opts.baseUrl);
     }
     this.items = this.items.filter((i) => i.status === "pending" || i.status === "uploading");
     this.emit(true);
@@ -595,6 +608,8 @@ export class UploadQueue {
       resumeUploadId: item.uploadId ?? null,
       chunkConcurrency: this.opts.chunkConcurrency,
       maxRetries: this.opts.maxRetries,
+      baseUrl: this.opts.baseUrl,
+      initExtra: this.opts.getInitExtra?.(),
       onSession: (uploadId) => this.update(item.id, { uploadId }, false),
       onProgress: (loaded, total) =>
         this.update(item.id, { loaded, progress: total ? Math.floor((loaded / total) * 100) : 0 }, false),

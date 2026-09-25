@@ -78,7 +78,8 @@ export async function POST(
     include: { node: { select: { id: true, nom: true, tipus: true, eliminat: true } } },
   });
 
-  if (!share || share.tipus !== "PUBLIC" || share.node.eliminat) {
+  // Les sol·licituds de fitxers (NOMES_PUJADA) mai no donen accés de lectura
+  if (!share || share.tipus !== "PUBLIC" || share.permis === "NOMES_PUJADA" || share.node.eliminat) {
     await audit({
       action: "DRIVE_SHARE_ACCESS_FAILED", resource: "DriveNode",
       details: { reason: "TOKEN_INVALID_O_ELIMINAT", anonymous: true, via: "zip" },

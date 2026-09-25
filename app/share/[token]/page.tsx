@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { PublicShareClient, ExpiredShare } from "./PublicShareClient";
+import { FileRequestClient } from "./FileRequestClient";
 
 interface Props {
   params: Promise<{ token: string }>;
@@ -32,6 +33,7 @@ export default async function SharePage({ params }: Props) {
           mida: true,
           tipus: true,
           eliminat: true,
+          owner: { select: { active: true } },
         },
       },
     },
@@ -43,6 +45,21 @@ export default async function SharePage({ params }: Props) {
 
   if (share.expiresAt && share.expiresAt < new Date()) {
     return <ExpiredShare />;
+  }
+
+  // Sol·licitud de fitxers: només zona de pujada. No s'envia res de la carpeta
+  // (ni nom, ni id, ni contingut) al navegador.
+  if (share.permis === "NOMES_PUJADA") {
+    if (share.node.tipus !== "CARPETA" || !share.node.owner?.active) notFound();
+    return (
+      <FileRequestClient
+        token={token}
+        missatge={share.missatge}
+        requiresPassword={!!share.passwordHash}
+        maxFitxers={share.maxFitxers}
+        maxBytes={share.maxBytes !== null ? share.maxBytes.toString() : null}
+      />
+    );
   }
 
   return (

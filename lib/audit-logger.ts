@@ -164,6 +164,7 @@ export type AuditAction =
   | "DRIVE_NODE_STAR"
   | "DRIVE_SEARCH"
   | "DRIVE_IA_PROCESS"
+  | "DRIVE_IA_ASK"
   | "DRIVE_COMMENT_CREATE"
   | "DRIVE_QUOTA_UPDATE"
   | "DRIVE_TRASH_EMPTY"
@@ -174,6 +175,8 @@ export type AuditAction =
   | "DRIVE_SHARE_DELETE"
   | "DRIVE_SHARE_ACCESS"
   | "DRIVE_SHARE_ACCESS_FAILED"
+  | "DRIVE_LINK_CREATE"
+  | "DRIVE_LINK_DELETE"
   // ── Jovent ─────────────────────────────────────────────────────────────────
   | "JOVENT_MILITANT_CREATE"
   | "JOVENT_MILITANT_UPDATE"

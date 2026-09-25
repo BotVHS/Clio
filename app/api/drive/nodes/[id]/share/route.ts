@@ -9,6 +9,10 @@ import { checkPermission } from "@/lib/api-permissions";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { getSubtree } from "@/lib/drive-tree";
 import { indexDriveNodes } from "@/lib/drive-search";
+import { getNodeAccess } from "@/lib/drive-access";
+import { notifyDriveShare } from "@/lib/notificacions-drive";
+import { serializeShare } from "@/lib/drive-file-request";
+import { upsertFileRequest } from "@/lib/drive-file-request-manage";
 
 /**
  * Token d'enllaç públic: 256 bits aleatoris (no el cuid per defecte de
@@ -18,10 +22,14 @@ function generateShareToken(): string {
   return crypto.randomBytes(32).toString("base64url");
 }
 
+/**
+ * Regla única (lib/drive-access): gestionar comparticions és canManage
+ * (propietari o admin). `allowTrashed`: es poden revisar/revocar les
+ * comparticions d'un node a la paperera (POST ja ho impedeix per separat).
+ */
 async function canManage(userId: string, role: string, nodeId: string) {
   if (role === "ADMIN") return true;
-  const node = await prisma.driveNode.findUnique({ where: { id: nodeId }, select: { ownerId: true } });
-  return node?.ownerId === userId;
+  return (await getNodeAccess({ id: userId, role }, nodeId, { allowTrashed: true })).canManage;
 }
 
 export async function GET(
@@ -51,13 +59,15 @@ export async function GET(
         token: true,
         expiresAt: true,
         createdAt: true,
+        // Sol·licitud de fitxers (NOMES_PUJADA): passwordHash només per derivar hasPassword
+        maxBytes: true, maxFitxers: true, passwordHash: true, usos: true, bytesRebuts: true, missatge: true,
         user: { select: { id: true, name: true, email: true } },
         grup: { select: { id: true, nom: true, color: true, _count: { select: { membres: true } } } },
       },
     }),
   ]);
 
-  return Response.json({ esCompartit: node?.esCompartit, shares });
+  return Response.json({ esCompartit: node?.esCompartit, shares: shares.map((s) => serializeShare(s)) });
 }
 
 export async function POST(
@@ -81,8 +91,13 @@ export async function POST(
     grupId?: string;
     esCompartit?: boolean;
     expiresAt?: string;
-    permis?: "LECTURA" | "ESCRIPTURA";
+    permis?: "LECTURA" | "ESCRIPTURA" | "NOMES_PUJADA";
   };
+
+  // Sol·licitud de fitxers: enllaç públic que només permet pujar a la carpeta
+  if (tipus === "PUBLIC" && permis === "NOMES_PUJADA") {
+    return upsertFileRequest(req, session.user, id, body);
+  }
 
   const permisValue = permis === "LECTURA" ? "LECTURA" : "ESCRIPTURA";
 
@@ -171,7 +186,8 @@ export async function POST(
       outcome: "SUCCESS", severity: "WARN",
       ipAddress: getClientIp(req), userAgent: getUserAgent(req),
     });
-    return Response.json(share, { status: 201 });
+    notifyDriveShare({ nodeId: id, tipus: "USER", userId, permis: permisValue, createdAt: share.createdAt, actor: session.user }).catch(() => null);
+    return Response.json(serializeShare(share), { status: 201 });
   }
 
   // GRUP share
@@ -193,13 +209,16 @@ export async function POST(
       outcome: "SUCCESS", severity: "WARN",
       ipAddress: getClientIp(req), userAgent: getUserAgent(req),
     });
-    return Response.json(share, { status: 201 });
+    notifyDriveShare({ nodeId: id, tipus: "GRUP", grupId, permis: permisValue, createdAt: share.createdAt, actor: session.user }).catch(() => null);
+    return Response.json(serializeShare(share), { status: 201 });
   }
 
   // PUBLIC share — un sol enllaç públic per node. (L'antic upsert per
   // nodeId_userId amb userId "" no trobava mai el registre existent i en creava
   // un de nou a cada crida.)
-  const existing = await prisma.driveShare.findFirst({ where: { nodeId: id, tipus: "PUBLIC" } });
+  const existing = await prisma.driveShare.findFirst({
+    where: { nodeId: id, tipus: "PUBLIC", permis: { not: "NOMES_PUJADA" } },
+  });
   const share = existing
     ? await prisma.driveShare.update({
         where: { id: existing.id },
@@ -218,7 +237,7 @@ export async function POST(
     ipAddress: getClientIp(req), userAgent: getUserAgent(req),
   });
 
-  return Response.json(share, { status: 201 });
+  return Response.json(serializeShare(share), { status: 201 });
 }
 
 export async function DELETE(

@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Save, Loader2, ChevronsDown } from "lucide-react";
-import { useUnsavedChangesWarning, saveDriveContent } from "./useUnsavedChangesWarning";
+import { useUnsavedChangesWarning, useDriveEditorSave } from "./useUnsavedChangesWarning";
 import { colLabel } from "./preview/csv";
 import { SaveStatus, btn } from "./preview/ui";
 
@@ -36,6 +36,7 @@ export function DriveEditorExcel({ nodeId, initialSheets, onSaved, onDirtyChange
   const sheetsRef = useRef(sheets);
   sheetsRef.current = sheets;
   useUnsavedChangesWarning(dirty);
+  const { save: saveContent } = useDriveEditorSave();
   useEffect(() => { setVisibleRows(ROW_PAGE); }, [activeSheet]);
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
 
@@ -67,7 +68,7 @@ export function DriveEditorExcel({ nodeId, initialSheets, onSaved, onDirtyChange
     setSaving(true);
     setError(null);
     try {
-      await saveDriveContent(nodeId, { type: "xlsx", sheets: sheetsRef.current });
+      await saveContent(nodeId, { type: "xlsx", sheets: sheetsRef.current });
       if (revRef.current === rev) { setSaved(true); setDirty(false); }
       onSaved?.();
     } catch (e) {
@@ -76,7 +77,7 @@ export function DriveEditorExcel({ nodeId, initialSheets, onSaved, onDirtyChange
       savingRef.current = false;
       setSaving(false);
     }
-  }, [nodeId, onSaved]);
+  }, [nodeId, onSaved, saveContent]);
 
   // Ctrl+S / Cmd+S
   useEffect(() => {

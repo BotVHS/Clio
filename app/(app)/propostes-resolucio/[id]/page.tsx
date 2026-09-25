@@ -11,6 +11,7 @@ import Link from "next/link";
 import { usePropostaResolucio, useDeletePropostaResolucio } from "@/lib/hooks";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
+import { RelatedFilesCard } from "@/components/drive/RelatedFilesCard";
 import type { PropostaEstructura, SubProposta } from "@/lib/propostes-grups";
 import type { PropostaGrup } from "@/lib/types";
 
@@ -272,6 +273,9 @@ export default function PropostaResolucioPage() {
           {estructura.carrec && <p className="text-[12px] text-text-secondary">{estructura.carrec}</p>}
         </div>
       )}
+
+      {/* ─── Arxius del Drive vinculats ────────────────────────────────────── */}
+      <RelatedFilesCard entitatTipus="PROPOSTA_RESOLUCIO" entitatId={pr.id} />
 
       {/* ─── Actions ───────────────────────────────────────────────────────── */}
       <div className="flex items-center gap-10 pt-8 border-t border-border">

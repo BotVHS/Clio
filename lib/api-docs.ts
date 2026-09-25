@@ -199,6 +199,257 @@ export function generateOpenAPISpec(): OpenAPISpec {
         },
       },
 
+      // Drive: chunked (resumable) upload for large files
+      "/drive/upload/init": {
+        post: {
+          summary: "Start chunked upload",
+          description:
+            "Start a resumable chunked upload (for files above the simple multipart limit). The parent folder requires edit access; quota is reserved up front.",
+          tags: ["Drive"],
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    nom: { type: "string" },
+                    mida: { type: "integer", description: "Total size in bytes" },
+                    mimetype: { type: "string" },
+                    chunkSize: { type: "integer" },
+                    parentId: { type: "string" },
+                    esCompartit: { type: "boolean" },
+                    relativePath: { type: "string", description: "Relative path for folder uploads (missing folders are created)" },
+                  },
+                  required: ["nom", "mida"],
+                },
+              },
+            },
+          },
+          responses: {
+            201: { description: "Upload session created: { uploadId, chunkSize, totalChunks, received: [] }" },
+            400: { description: "Invalid request" },
+            401: { description: "Not authenticated" },
+            403: { description: "Insufficient permissions on the parent folder" },
+            404: { description: "Parent folder not found" },
+            507: { description: "Quota or disk space exceeded" },
+          },
+        },
+      },
+
+      "/drive/upload/{uploadId}/chunk": {
+        put: {
+          summary: "Upload chunk",
+          description: "Upload one chunk as a raw binary body (streamed to disk). Its size must match the expected chunk size.",
+          tags: ["Drive"],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            { name: "uploadId", in: "path", required: true, schema: { type: "string" } },
+            { name: "index", in: "query", required: true, schema: { type: "integer", minimum: 0 }, description: "Zero-based chunk index" },
+          ],
+          requestBody: {
+            required: true,
+            content: { "application/octet-stream": { schema: { type: "string", format: "binary" } } },
+          },
+          responses: {
+            200: { description: "Chunk stored: { index, bytes }" },
+            400: { description: "Invalid index or chunk size mismatch" },
+            401: { description: "Not authenticated" },
+            404: { description: "Upload session not found or expired" },
+            409: { description: "Upload already completed, completing or aborting" },
+            413: { description: "Chunk too large" },
+          },
+        },
+      },
+
+      "/drive/upload/{uploadId}/complete": {
+        post: {
+          summary: "Complete chunked upload",
+          description: "Assemble the received chunks and create the DriveNode. Idempotent once completed.",
+          tags: ["Drive"],
+          security: [{ BearerAuth: [] }],
+          parameters: [{ name: "uploadId", in: "path", required: true, schema: { type: "string" } }],
+          responses: {
+            201: { description: "File created: { uploaded: [{ id, nom, mida }], errors: [] }" },
+            401: { description: "Not authenticated" },
+            404: { description: "Upload session not found or expired" },
+            409: { description: "Missing chunks (response includes `missing`) or upload being completed" },
+          },
+        },
+      },
+
+      "/drive/upload/{uploadId}": {
+        get: {
+          summary: "Chunked upload status",
+          description: "Session status (received chunks) to resume an interrupted upload.",
+          tags: ["Drive"],
+          security: [{ BearerAuth: [] }],
+          parameters: [{ name: "uploadId", in: "path", required: true, schema: { type: "string" } }],
+          responses: {
+            200: { description: "{ uploadId, nom, mida, chunkSize, totalChunks, received, completing, completed }" },
+            401: { description: "Not authenticated" },
+            404: { description: "Upload session not found" },
+          },
+        },
+        delete: {
+          summary: "Abort chunked upload",
+          description: "Abort the upload, delete received chunks and release the reserved quota.",
+          tags: ["Drive"],
+          security: [{ BearerAuth: [] }],
+          parameters: [{ name: "uploadId", in: "path", required: true, schema: { type: "string" } }],
+          responses: {
+            204: { description: "Aborted (or session already gone)" },
+            401: { description: "Not authenticated" },
+            409: { description: "Upload already completed or being completed" },
+          },
+        },
+      },
+
+      "/drive/thumb/{id}": {
+        get: {
+          summary: "File thumbnail",
+          description:
+            "JPEG thumbnail of a file (images and PDFs rendered on the fly and cached). Same access checks as preview. Supports ETag / If-None-Match.",
+          tags: ["Drive"],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            { name: "id", in: "path", required: true, schema: { type: "string" } },
+            { name: "w", in: "query", schema: { type: "integer", enum: [160, 320, 640], default: 320 }, description: "Width bucket" },
+          ],
+          responses: {
+            200: { description: "image/jpeg" },
+            304: { description: "Not modified" },
+            401: { description: "Not authenticated" },
+            403: { description: "Insufficient permissions" },
+            404: { description: "No thumbnail available (client should fall back to an icon or preview)" },
+          },
+        },
+      },
+
+      "/drive/recent": {
+        get: {
+          summary: "Recent files",
+          description: "Most recently modified files (own files and Espai Comú), newest first.",
+          tags: ["Drive"],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            { name: "limit", in: "query", schema: { type: "integer", minimum: 1, maximum: 100, default: 20 } },
+            { name: "before", in: "query", schema: { type: "string", format: "date-time" }, description: "Only files with updatedAt < before (pagination cursor)" },
+          ],
+          responses: {
+            200: { description: "List of drive nodes" },
+            400: { description: "Invalid limit or before" },
+            401: { description: "Not authenticated" },
+          },
+        },
+      },
+
+      "/drive/shared-with-me": {
+        get: {
+          summary: "Shared with me",
+          description:
+            "Nodes shared with the current user (USER shares, or GRUP shares of groups the user belongs to). Excludes trashed nodes, expired shares and own nodes; returns the highest permission per node.",
+          tags: ["Drive"],
+          security: [{ BearerAuth: [] }],
+          responses: {
+            200: { description: "List of drive nodes with the effective permission" },
+            401: { description: "Not authenticated" },
+          },
+        },
+      },
+
+      "/drive/shares": {
+        get: {
+          summary: "List my shares",
+          description: "Shares (public links, users and groups) of the current user's nodes. Admins can pass all=1 to list everyone's.",
+          tags: ["Drive"],
+          security: [{ BearerAuth: [] }],
+          parameters: [
+            { name: "tipus", in: "query", schema: { type: "string", enum: ["PUBLIC", "USER", "GRUP"] } },
+            { name: "expired", in: "query", schema: { type: "string", enum: ["1", "0"] }, description: "1 = only expired, 0 = only active" },
+            { name: "all", in: "query", schema: { type: "string", enum: ["1"] }, description: "Admins only" },
+          ],
+          responses: {
+            200: { description: "List of shares" },
+            400: { description: "Invalid tipus" },
+            401: { description: "Not authenticated" },
+          },
+        },
+      },
+
+      "/drive/shares/{id}": {
+        patch: {
+          summary: "Update share expiry",
+          description: "Change a share's expiry. Only the node owner or an admin.",
+          tags: ["Drive"],
+          security: [{ BearerAuth: [] }],
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: { expiresAt: { type: "string", format: "date-time", nullable: true } },
+                  required: ["expiresAt"],
+                },
+              },
+            },
+          },
+          responses: {
+            200: { description: "{ success, id, expiresAt }" },
+            400: { description: "Invalid expiresAt" },
+            401: { description: "Not authenticated" },
+            404: { description: "Share not found" },
+          },
+        },
+        delete: {
+          summary: "Revoke share",
+          description: "Revoke a share. Only the node owner or an admin.",
+          tags: ["Drive"],
+          security: [{ BearerAuth: [] }],
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          responses: {
+            200: { description: "Share revoked" },
+            401: { description: "Not authenticated" },
+            404: { description: "Share not found" },
+          },
+        },
+      },
+
+      "/drive/versions/purge": {
+        post: {
+          summary: "Purge old versions",
+          description:
+            "Permanently delete file versions older than N days (own files; admins can pass all=true). Versions do not count towards quota.",
+          tags: ["Drive"],
+          security: [{ BearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    olderThanDays: { type: "integer", minimum: 1 },
+                    all: { type: "boolean", description: "Admins only" },
+                  },
+                  required: ["olderThanDays"],
+                },
+              },
+            },
+          },
+          responses: {
+            200: { description: "{ deleted, freedBytes }" },
+            400: { description: "Invalid request" },
+            401: { description: "Not authenticated" },
+            403: { description: "all=true requires admin" },
+            429: { description: "Rate limited" },
+          },
+        },
+      },
+
       "/share/{id}/download": {
         get: {
           summary: "Download shared file",
