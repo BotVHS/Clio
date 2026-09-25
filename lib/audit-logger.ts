@@ -188,6 +188,13 @@ export type AuditAction =
   | "JOVENT_PERMIS_REVOKE"
   | "JOVENT_OBJECTIU_UPDATE"
   | "JOVENT_INFORME_VIEW"
+  // ── Organigrama ────────────────────────────────────────────────────────────
+  | "ORGANIGRAMA_CREATE"
+  | "ORGANIGRAMA_UPDATE"
+  | "ORGANIGRAMA_DUPLICATE"
+  | "ORGANIGRAMA_DELETE"
+  | "ORGANIGRAMA_VERSION_CREATE"
+  | "ORGANIGRAMA_VERSION_RESTORE"
   // ── Grups d'usuaris ────────────────────────────────────────────────────────
   | "GRUP_CREATE"
   | "GRUP_UPDATE"

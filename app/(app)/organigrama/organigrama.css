@@ -1,0 +1,112 @@
+/* Organigrama: ajustos de React Flow i controls propis de l'editor */
+
+.org-canvas .react-flow__node {
+  font-family: inherit;
+}
+
+/* Els nodes porten els seus propis estils; React Flow no hi ha de posar vora ni fons */
+.org-canvas .react-flow__node-persona,
+.org-canvas .react-flow__node-organ,
+.org-canvas .react-flow__node-secretaria,
+.org-canvas .react-flow__node-grup,
+.org-canvas .react-flow__node-text,
+.org-canvas .react-flow__node-forma {
+  background: transparent;
+  border: none;
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.org-canvas .react-flow__node.dragging .org-node {
+  filter: drop-shadow(0 12px 20px rgba(13, 27, 42, 0.16));
+}
+
+/* Punts de connexió: només visibles en passar-hi per sobre o amb el node seleccionat */
+.org-canvas .org-handle {
+  width: 10px;
+  height: 10px;
+  background: #ffffff;
+  border: 1.5px solid #0f4c81;
+  opacity: 0;
+  transition: opacity 120ms, transform 120ms, background 120ms;
+}
+.org-canvas .react-flow__node:hover .org-handle,
+.org-canvas .react-flow__node.selected .org-handle,
+.org-canvas .react-flow.connecting .org-handle,
+.org-canvas .react-flow__handle.connectingfrom,
+.org-canvas .react-flow__handle.connectingto {
+  opacity: 1;
+}
+.org-canvas .org-handle:hover {
+  background: #0f4c81;
+}
+
+.org-canvas .react-flow__selection,
+.org-canvas .react-flow__nodesselection-rect {
+  background: rgba(15, 76, 129, 0.06);
+  border: 1px solid rgba(15, 76, 129, 0.5);
+}
+
+.org-canvas .react-flow__edge.selected .react-flow__edge-path {
+  stroke: #0f4c81;
+}
+
+.org-canvas .react-flow__minimap {
+  background: rgba(255, 255, 255, 0.95);
+}
+
+.org-canvas .react-flow__resize-control.handle {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: #ffffff;
+  border: 1.5px solid #0f4c81;
+}
+
+/* Connexions "destacades": traç animat */
+.org-edge-animated {
+  stroke-dasharray: 6 4 !important;
+  animation: org-dash 1.2s linear infinite;
+}
+@keyframes org-dash {
+  to { stroke-dashoffset: -20; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .org-edge-animated { animation: none; }
+  .org-canvas .org-node { transition: none !important; }
+}
+
+/* Control lliscant de l'inspector */
+.org-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(to right, #0f4c81 var(--val, 50%), #e8edf3 var(--val, 50%));
+  outline: none;
+}
+.org-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1.5px solid #0f4c81;
+  box-shadow: 0 1px 3px rgba(13, 27, 42, 0.2);
+  cursor: pointer;
+}
+.org-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #ffffff;
+  border: 1.5px solid #0f4c81;
+  box-shadow: 0 1px 3px rgba(13, 27, 42, 0.2);
+  cursor: pointer;
+}
+.org-range:hover::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgba(15, 76, 129, 0.12);
+}
