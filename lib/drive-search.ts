@@ -8,6 +8,7 @@ import { generateEmbedding } from "./embeddings";
 import { prisma } from "./prisma";
 import { getOrSetCache, hashKey } from "./cache";
 import { logger } from "./logger";
+import { getSharedSubtreeIds } from "./drive-access";
 
 const DRIVE_SEARCH_CACHE_TTL_SECONDS = 120;
 
@@ -39,7 +40,8 @@ export async function configureDriveIndex() {
   const index = client.index(DRIVE_INDEX);
   await index.updateSettings({
     searchableAttributes: ["nom", "textExtret", "resumIA", "tags", "paraulesClauIA"],
-    filterableAttributes: ["ownerId", "esCompartit", "eliminat", "tipus", "mimetype"],
+    // `id`: per filtrar els nodes compartits amb l'usuari (vegeu sharedFilterIds)
+    filterableAttributes: ["id", "ownerId", "esCompartit", "eliminat", "tipus", "mimetype"],
     sortableAttributes: ["updatedAt", "mida"],
     rankingRules: ["words", "typo", "proximity", "attribute", "sort", "exactness"],
     typoTolerance: {
@@ -163,7 +165,24 @@ export interface DriveSearchResult {
 }
 
 /**
- * Cerca full-text a l'índex drive-files.
+ * Ids dels nodes compartits amb l'usuari (USER/GRUP, directes o per un
+ * avantpassat; vegeu getSharedSubtreeIds a lib/drive-access). Buit per a
+ * admins o si falla la BD (la cerca continua amb propis + Espai Comú).
+ */
+async function sharedFilterIds(opts: { userId: string; isAdmin?: boolean }): Promise<string[]> {
+  if (opts.isAdmin) return [];
+  try {
+    return await getSharedSubtreeIds({ id: opts.userId, role: "USER" });
+  } catch (err) {
+    logger.warn({ err }, "[drive-search] Error obtenint els nodes compartits");
+    return [];
+  }
+}
+
+/**
+ * Cerca full-text a l'índex drive-files. Els no-admin veuen nodes propis, de
+ * l'Espai Comú i compartits amb ells (el filtre definitiu es fa a la BD: vegeu
+ * lib/drive-access i les rutes/eines que criden aquesta funció).
  */
 export async function searchDriveFullText(
   query: string,
@@ -176,20 +195,37 @@ export async function searchDriveFullText(
 ): Promise<{ hits: DriveSearchResult[]; total: number }> {
   try {
     await ensureDriveIndexConfigured();
-    const filter: string[] = ["eliminat = false"];
-    if (!opts.isAdmin) {
-      // Nodes propis o de l'espai comú
-      filter.push(`(ownerId = "${opts.userId}" OR esCompartit = true)`);
-    }
+    const base = ["eliminat = false"];
+    const ownClause = `ownerId = ${JSON.stringify(opts.userId)} OR esCompartit = true`;
+    const shared = opts.isAdmin ? [] : await sharedFilterIds(opts);
+    const buildFilter = (withShared: boolean) => {
+      if (opts.isAdmin) return base.join(" AND ");
+      // Nodes propis, de l'espai comú o compartits amb l'usuari
+      const sharedClause = withShared && shared.length
+        ? ` OR id IN [${shared.map((id) => JSON.stringify(id)).join(", ")}]`
+        : "";
+      return [...base, `(${ownClause}${sharedClause})`].join(" AND ");
+    };
+    const run = (filter: string) =>
+      getDriveIndex().search(query, {
+        limit: opts.limit ?? 20,
+        offset: opts.offset ?? 0,
+        filter,
+        attributesToHighlight: ["nom", "textExtret", "resumIA"],
+        highlightPreTag: "<mark>",
+        highlightPostTag: "</mark>",
+      });
 
-    const result = await getDriveIndex().search(query, {
-      limit: opts.limit ?? 20,
-      offset: opts.offset ?? 0,
-      filter: filter.join(" AND "),
-      attributesToHighlight: ["nom", "textExtret", "resumIA"],
-      highlightPreTag: "<mark>",
-      highlightPostTag: "</mark>",
-    });
+    let result;
+    try {
+      result = await run(buildFilter(true));
+    } catch (err) {
+      // `id` encara no filtrable (canvi de configuració pendent a Meilisearch):
+      // es degrada a propis + Espai Comú en lloc de retornar res
+      if (!shared.length) throw err;
+      logger.warn({ err }, "[drive-search] Filtre per compartits no disponible; es cerca sense");
+      result = await run(buildFilter(false));
+    }
 
     return {
       hits: result.hits as DriveSearchResult[],
@@ -230,7 +266,13 @@ async function searchDriveSemanticUncached(
       NOT: [{ embedding: Prisma.AnyNull }],
     };
     if (!opts.isAdmin) {
-      baseWhere.OR = [{ ownerId: opts.userId }, { esCompartit: true }];
+      // Nodes propis, de l'espai comú o compartits amb l'usuari
+      const shared = await sharedFilterIds(opts);
+      baseWhere.OR = [
+        { ownerId: opts.userId },
+        { esCompartit: true },
+        ...(shared.length ? [{ id: { in: shared } }] : []),
+      ];
     }
     const whereClause = baseWhere;
 

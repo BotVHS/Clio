@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { checkPermission } from "@/lib/api-permissions";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
+import { getNodeAccess } from "@/lib/drive-access";
 
 export async function GET(
   req: NextRequest,
@@ -13,15 +14,9 @@ export async function GET(
   const session = perm.session;
 
   const { id } = await params;
-  const node = await prisma.driveNode.findUnique({
-    where: { id },
-    select: { ownerId: true, esCompartit: true, eliminat: true },
-  });
-
-  if (!node || node.eliminat) return errorResponse("Fitxer no trobat", "NOT_FOUND", 404);
-  if (!node.esCompartit && node.ownerId !== session.user.id && session.user.role !== "ADMIN") {
-    return errorResponse("Sense permisos", "FORBIDDEN", 403);
-  }
+  const access = await getNodeAccess(session.user, id);
+  if (!access.node || access.trashed) return errorResponse("Fitxer no trobat", "NOT_FOUND", 404);
+  if (!access.canView) return errorResponse("Sense permisos", "FORBIDDEN", 403);
 
   const versions = await prisma.driveVersion.findMany({
     where: { nodeId: id },

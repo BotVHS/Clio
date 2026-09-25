@@ -1,6 +1,7 @@
 // POST /api/drive/nodes/[id]/chat — xat sobre un document
 import { NextRequest } from "next/server";
 import { checkPermission } from "@/lib/api-permissions";
+import { getNodeAccess } from "@/lib/drive-access";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
@@ -103,12 +104,12 @@ export async function POST(
   });
 
   if (!node || node.eliminat) return errorResponse("No trobat", "NOT_FOUND", 404);
-  if (
-    !node.esCompartit &&
-    node.ownerId !== session.user.id &&
-    (session.user as { role?: string }).role !== "ADMIN"
-  ) {
-    return errorResponse("Sense permisos", "FORBIDDEN", 403);
+  // Preguntar sobre el document = llegir-lo: n'hi ha prou amb canView
+  const access = await getNodeAccess(session.user, id);
+  if (!access.canView) {
+    return access.trashed
+      ? errorResponse("No trobat", "NOT_FOUND", 404)
+      : errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
   if (!node.textExtret) {
     return errorResponse(

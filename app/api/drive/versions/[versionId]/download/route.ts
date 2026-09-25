@@ -8,6 +8,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { resolvePhysicalPath } from "@/lib/drive-storage";
 import { resolveMimeType } from "@/lib/drive-file-types";
 import { serveFile, FileNotFoundError } from "@/lib/drive-preview";
+import { getNodeAccess } from "@/lib/drive-access";
 
 export const dynamic = "force-dynamic";
 
@@ -31,8 +32,11 @@ async function handler(
   if (!version || version.node.eliminat) return errorResponse("Versió no trobada", "NOT_FOUND", 404);
 
   const { node } = version;
-  if (!node.esCompartit && node.ownerId !== session.user.id && session.user.role !== "ADMIN") {
-    return errorResponse("Sense permisos", "FORBIDDEN", 403);
+  const access = await getNodeAccess(session.user, node.id);
+  if (!access.canView) {
+    return access.trashed
+      ? errorResponse("Versió no trobada", "NOT_FOUND", 404)
+      : errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
 
   let response: Response;

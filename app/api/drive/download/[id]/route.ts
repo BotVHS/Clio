@@ -8,6 +8,7 @@ import { resolvePhysicalPath } from "@/lib/drive-storage";
 import { checkPermission } from "@/lib/api-permissions";
 import { resolveMimeType } from "@/lib/drive-file-types";
 import { serveFile, FileNotFoundError } from "@/lib/drive-preview";
+import { getNodeAccess } from "@/lib/drive-access";
 
 export const dynamic = "force-dynamic";
 
@@ -36,8 +37,13 @@ async function handler(
   });
 
   if (!node || node.eliminat) return errorResponse("Fitxer no trobat", "NOT_FOUND", 404);
-  if (!node.esCompartit && node.ownerId !== session.user.id && session.user.role !== "ADMIN") {
-    return errorResponse("Sense permisos", "FORBIDDEN", 403);
+  // Regla única (lib/drive-access): propietari, admin, Espai Comú o compartició
+  // USER/GRUP vigent sobre el node o un avantpassat; res sota la paperera
+  const access = await getNodeAccess(session.user, id);
+  if (!access.canView) {
+    return access.trashed
+      ? errorResponse("Fitxer no trobat", "NOT_FOUND", 404)
+      : errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
   if (!node.rutaFisica) return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
 

@@ -19,6 +19,7 @@ import { resolvePhysicalPath } from "@/lib/drive-storage";
 import { checkPermission } from "@/lib/api-permissions";
 import { canGenerateThumbnail, resolveMimeType } from "@/lib/drive-file-types";
 import { getOrCreateThumbnail, imageResponse, makeEtag, thumbBucket, isNotModified } from "@/lib/drive-preview";
+import { getNodeAccess } from "@/lib/drive-access";
 
 export const dynamic = "force-dynamic";
 
@@ -40,11 +41,12 @@ async function handler(req: NextRequest, { params }: { params: Promise<{ id: str
   });
 
   if (!node || node.eliminat || node.tipus !== "FITXER") return errorResponse("Fitxer no trobat", "NOT_FOUND", 404);
-  if (!node.esCompartit && node.ownerId !== session.user.id && session.user.role !== "ADMIN") {
-    const share = await prisma.driveShare.findFirst({
-      where: { nodeId: id, tipus: "USER", userId: session.user.id },
-    });
-    if (!share) return errorResponse("Sense permisos", "FORBIDDEN", 403);
+  // Mateixa regla que /api/drive/preview/[id] (lib/drive-access)
+  const access = await getNodeAccess(session.user, id);
+  if (!access.canView) {
+    return access.trashed
+      ? errorResponse("Fitxer no trobat", "NOT_FOUND", 404)
+      : errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
 
   const width = thumbBucket(Number(req.nextUrl.searchParams.get("w")) || 320);

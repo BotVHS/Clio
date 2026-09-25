@@ -5,14 +5,15 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
-async function checkAccess(userId: string, role: string, nodeId: string) {
-  const node = await prisma.driveNode.findUnique({
-    where: { id: nodeId },
-    select: { ownerId: true, esCompartit: true, eliminat: true },
-  });
-  if (!node || node.eliminat) return null;
-  if (role === "ADMIN" || node.esCompartit || node.ownerId === userId) return node;
-  return null;
+import { getNodeAccess, type DriveAccessUser } from "@/lib/drive-access";
+
+/**
+ * Llegir i comentar requereixen només canView (lib/drive-access): un
+ * destinatari d'una compartició de LECTURA també pot comentar. Publicar exigeix
+ * a més el permís de mòdul drive EDIT (checkPermission).
+ */
+async function checkAccess(user: DriveAccessUser, nodeId: string): Promise<boolean> {
+  return (await getNodeAccess(user, nodeId)).canView;
 }
 
 export async function GET(
@@ -24,7 +25,7 @@ export async function GET(
   const session = perm.session;
 
   const { id } = await params;
-  if (!await checkAccess(session.user.id, session.user.role, id)) {
+  if (!await checkAccess(session.user, id)) {
     return errorResponse("No trobat", "NOT_FOUND", 404);
   }
 
@@ -52,7 +53,7 @@ export async function POST(
   const session = perm.session;
 
   const { id } = await params;
-  if (!await checkAccess(session.user.id, session.user.role, id)) {
+  if (!await checkAccess(session.user, id)) {
     return errorResponse("No trobat", "NOT_FOUND", 404);
   }
 

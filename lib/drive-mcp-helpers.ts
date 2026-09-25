@@ -4,16 +4,9 @@
  * Testejats a __tests__/drive-mcp.test.ts.
  */
 
-/** Fila de la cadena d'avantpassats d'un node: índex 0 = el node, últim = l'arrel. */
-export interface DriveChainRow {
-  id: string;
-  parentId: string | null;
-  nom: string;
-  tipus: string;
-  ownerId: string | null;
-  esCompartit: boolean;
-  eliminat: boolean;
-}
+import { decideNodeAccess, type DriveChainRow, type DrivePermis } from "./drive-access-core";
+
+export type { DriveChainRow } from "./drive-access-core";
 
 export type DriveAccessResult =
   | { ok: true; via: "admin" | "owner" | "espai_comu" | "share" }
@@ -21,25 +14,34 @@ export type DriveAccessResult =
 
 /**
  * Avalua l'accés d'un usuari a un node a partir de la seva cadena d'avantpassats
- * (node primer). Mateixa regla que les rutes /api/drive/*:
+ * (node primer). Adaptador de la regla única (lib/drive-access-core.ts) al
+ * format de les eines MCP:
  *  - node inexistent, a la paperera o sota un avantpassat a la paperera → NOT_FOUND
- *  - admin | propietari | Espai Comú → accés
+ *  - admin | Espai Comú | propietari → accés (`espai_comu` té prioritat sobre
+ *    `owner`: els llistats MCP filtren per espai)
  *  - compartició USER/GRUP vigent sobre el node o qualsevol avantpassat → accés
- *    (`sharedIds` = ids de la cadena amb compartició vigent per a l'usuari)
+ *    (`shares` = ids de la cadena amb compartició vigent per a l'usuari, o
+ *    mapa id → permís)
  */
 export function evaluateDriveAccess(
   chain: readonly DriveChainRow[],
-  user: { id: string; role: string },
-  sharedIds: ReadonlySet<string> = new Set()
+  user: { id: string; role?: string | null },
+  shares: ReadonlySet<string> | ReadonlyMap<string, DrivePermis> = new Set()
 ): DriveAccessResult {
-  if (!chain.length) return { ok: false, reason: "NOT_FOUND" };
-  if (chain.some((r) => r.eliminat)) return { ok: false, reason: "NOT_FOUND" };
-  const node = chain[0];
-  if (user.role === "ADMIN") return { ok: true, via: "admin" };
-  if (node.esCompartit) return { ok: true, via: "espai_comu" };
-  if (node.ownerId === user.id) return { ok: true, via: "owner" };
-  if (chain.some((r) => sharedIds.has(r.id))) return { ok: true, via: "share" };
-  return { ok: false, reason: "FORBIDDEN" };
+  const map: ReadonlyMap<string, DrivePermis> =
+    shares instanceof Map
+      ? shares
+      : new Map(Array.from(shares as ReadonlySet<string>).map((id) => [id, "LECTURA" as DrivePermis]));
+  return toDriveAccessResult(decideNodeAccess(chain, user, map));
+}
+
+/** Converteix un NodeAccess (regla única) al format DriveAccessResult de les eines MCP. */
+export function toDriveAccessResult(acc: ReturnType<typeof decideNodeAccess>): DriveAccessResult {
+  if (!acc.node || acc.trashed) return { ok: false, reason: "NOT_FOUND" };
+  if (!acc.canView || !acc.via) return { ok: false, reason: "FORBIDDEN" };
+  if (acc.via === "admin") return { ok: true, via: "admin" };
+  if (acc.node.esCompartit) return { ok: true, via: "espai_comu" };
+  return { ok: true, via: acc.via === "comu" ? "espai_comu" : acc.via };
 }
 
 /**

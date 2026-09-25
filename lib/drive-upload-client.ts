@@ -418,6 +418,14 @@ export interface UploadItem {
   loaded: number;
   status: UploadItemStatus;
   error?: string;
+  /**
+   * Status HTTP de l'últim error (0 = error de xarxa / timeout). undefined si no
+   * n'hi ha o si l'error no ve del servidor (p. ex. validació local). Permet a la
+   * UI distingir 403/404/507… sense haver de comparar el text del missatge.
+   */
+  errorStatus?: number;
+  /** Codi d'error de l'API (`code` del cos JSON), si n'hi ha */
+  errorCode?: string;
   node?: UploadedNode;
   uploadId?: string;
 }
@@ -511,7 +519,7 @@ export class UploadQueue {
     const item = this.items.find((i) => i.id === id);
     if (!item || (item.status !== "error" && item.status !== "cancelled")) return;
     if (validateFileForUpload(item.file)) return;
-    this.update(id, { status: "pending", error: undefined });
+    this.update(id, { status: "pending", error: undefined, errorStatus: undefined, errorCode: undefined });
     this.pump();
   }
 
@@ -577,7 +585,7 @@ export class UploadQueue {
     this.active++;
     const ctrl = new AbortController();
     this.controllers.set(item.id, ctrl);
-    this.update(item.id, { status: "uploading", error: undefined });
+    this.update(item.id, { status: "uploading", error: undefined, errorStatus: undefined, errorCode: undefined });
 
     uploadFileChunked(item.file, {
       parentId: item.parentId,
@@ -603,7 +611,12 @@ export class UploadQueue {
           this.update(item.id, { status: "cancelled" });
         } else {
           const msg = err instanceof Error && err.message ? err.message : "Error pujant el fitxer";
-          this.update(item.id, { status: "error", error: msg });
+          this.update(item.id, {
+            status: "error",
+            error: msg,
+            errorStatus: err instanceof UploadError ? err.status : undefined,
+            errorCode: err instanceof UploadError ? err.code : undefined,
+          });
         }
       })
       .finally(() => {

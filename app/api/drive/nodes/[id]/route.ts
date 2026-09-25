@@ -9,6 +9,7 @@ import { checkPermission } from "@/lib/api-permissions";
 import { getSubtree, isDescendantOf, purgeNodes } from "@/lib/drive-tree";
 import { validateNodeName } from "@/lib/drive-upload";
 import { isStarred, setStar } from "@/lib/drive-stars";
+import { getNodeAccess, canMoveWithinShare, type NodeAccess } from "@/lib/drive-access";
 
 /**
  * Camps interns que no s'han d'exposar al client. `estelat` és l'estrella de
@@ -22,16 +23,34 @@ function toPublicNode(node: any, estelat: boolean) {
   return { ...rest, estelat, mida: node.mida?.toString() ?? null };
 }
 
-async function canAccess(userId: string, role: string, nodeId: string) {
-  const node = await prisma.driveNode.findUnique({
-    where: { id: nodeId },
-    select: { ownerId: true, esCompartit: true, eliminat: true, tipus: true, parentId: true },
-  });
-  if (!node) return null;
-  if (role === "ADMIN") return node;
-  if (node.esCompartit) return node;
-  if (node.ownerId === userId) return node;
-  return null;
+/**
+ * Accés al node segons la regla única (lib/drive-access). Amb `allowTrashed`
+ * (GET/DELETE: gestió de la paperera), admin/propietari/Espai Comú conserven
+ * l'accés a nodes a la paperera; les comparticions no s'hi apliquen mai.
+ * null = no existeix o sense accés (es respon 404, sense revelar-ne l'existència).
+ */
+async function canAccess(user: { id: string; role?: string | null }, nodeId: string, opts: { allowTrashed?: boolean } = {}) {
+  const acc = await getNodeAccess(user, nodeId, opts);
+  if (!acc.node || !acc.canView) return null;
+  return {
+    acc,
+    ownerId: acc.node.ownerId,
+    esCompartit: acc.node.esCompartit,
+    eliminat: acc.node.eliminat,
+    tipus: acc.node.tipus as "FITXER" | "CARPETA",
+    parentId: acc.node.parentId,
+  };
+}
+
+/** Permisos efectius que es retornen al client (additiu: la UI pot amagar accions). */
+function publicAccess(acc: NodeAccess) {
+  return {
+    via: acc.via,
+    permis: acc.permis ?? null,
+    canEdit: acc.canEdit,
+    canManage: acc.canManage,
+    isOwner: acc.isOwner,
+  };
 }
 
 /**
@@ -63,7 +82,7 @@ export async function GET(
   const session = perm.session;
 
   const { id } = await params;
-  const node = await canAccess(session.user.id, session.user.role, id);
+  const node = await canAccess(session.user, id, { allowTrashed: true });
   if (!node) return errorResponse("No trobat", "NOT_FOUND", 404);
 
   const full = await prisma.driveNode.findUnique({
@@ -83,7 +102,7 @@ export async function GET(
     userAgent: getUserAgent(req),
   });
 
-  return Response.json(toPublicNode(full, await isStarred(session.user.id, id)));
+  return Response.json({ ...toPublicNode(full, await isStarred(session.user.id, id)), access: publicAccess(node.acc) });
 }
 
 // ─── PUT ─────────────────────────────────────────────────────────────────────
@@ -99,17 +118,13 @@ export async function PUT(
   const session = perm.session;
 
   const { id } = await params;
-  const access = await canAccess(session.user.id, session.user.role, id);
+  const access = await canAccess(session.user, id, { allowTrashed: true });
   if (!access) return errorResponse("No trobat", "NOT_FOUND", 404);
 
-  // No es pot modificar un element a la paperera (excepte el DELETE per restaurar)
-  if (access.eliminat) {
+  // No es pot modificar un element a la paperera (ni dins d'una carpeta a la
+  // paperera) — excepte el DELETE per restaurar
+  if (access.acc.trashed) {
     return errorResponse("No es pot modificar un element eliminat", "CONFLICT", 409);
-  }
-
-  // Operacions de propietari/admin únicament
-  if (!access.esCompartit && access.ownerId !== session.user.id && session.user.role !== "ADMIN") {
-    return errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
 
   let body: unknown;
@@ -118,10 +133,14 @@ export async function PUT(
     return errorResponse("Cos invàlid", "BAD_REQUEST", 400);
   }
 
+  // L'estrella és personal: n'hi ha prou amb canView (ja comprovat). La resta
+  // de canvis (nom, color, tags, moure) requereixen canEdit: propietari, admin,
+  // Espai Comú o compartició d'ESCRIPTURA.
   const onlyStar = Object.keys(body).every((k) => k === "estelat");
   if (!onlyStar) {
     const permEdit = await checkPermission("drive", "EDIT");
     if (!permEdit.ok) return permEdit.response;
+    if (!access.acc.canEdit) return errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
 
   const {
@@ -196,7 +215,15 @@ export async function PUT(
   // descendent conserva el seu propietari i només canvia esCompartit.
   let propagateOwner = false;
 
+  // Destinatari d'una compartició (via "share"): només pot moure dins el mateix
+  // subarbre compartit amb ESCRIPTURA (mai a l'arrel ni a un altre espai, i per
+  // tant mai no canvia l'espai ni el propietari — això és canManage).
+  const viaShare = access.acc.via === "share";
+
   if (parentId !== undefined) {
+    if (parentId === null && viaShare) {
+      return errorResponse("Només es pot moure dins la carpeta compartida", "FORBIDDEN", 403);
+    }
     if (parentId === null) {
       const effectiveShared = typeof targetShared === "boolean" ? targetShared : access.esCompartit;
       if (effectiveShared) {
@@ -218,22 +245,23 @@ export async function PUT(
       }
     } else {
       // Moure a una carpeta concreta — validar i heretar esCompartit
-      const dest = await prisma.driveNode.findUnique({
-        where: { id: parentId },
-        select: { ownerId: true, esCompartit: true, tipus: true, eliminat: true },
-      });
+      const destAcc = await getNodeAccess(session.user, parentId);
+      const dest = destAcc.node;
 
-      if (!dest || dest.tipus !== "CARPETA" || dest.eliminat) {
+      if (!dest || dest.tipus !== "CARPETA" || destAcc.trashed) {
         return errorResponse("Carpeta destí no vàlida", "BAD_REQUEST", 400);
       }
 
-      // L'usuari ha de tenir accés a la carpeta destí
-      if (
-        !dest.esCompartit &&
-        dest.ownerId !== session.user.id &&
-        session.user.role !== "ADMIN"
-      ) {
+      // L'usuari ha de poder editar la carpeta destí (regla única)
+      if (!destAcc.canEdit) {
         return errorResponse("Sense permisos a la carpeta destí", "FORBIDDEN", 403);
+      }
+
+      // Si l'origen o el destí s'obtenen per compartició: només dins el mateix
+      // subarbre compartit amb ESCRIPTURA (evita treure fitxers d'una carpeta
+      // compartida o regalar-hi fitxers propis, que canviarien de propietari i quota)
+      if ((viaShare || destAcc.via === "share") && !canMoveWithinShare(access.acc, destAcc)) {
+        return errorResponse("Només es pot moure dins la mateixa carpeta compartida", "FORBIDDEN", 403);
       }
 
       // De l'Espai Comú a una carpeta privada: vegeu regles H1 més amunt
@@ -353,10 +381,13 @@ export async function DELETE(
   const session = perm.session;
 
   const { id } = await params;
-  const access = await canAccess(session.user.id, session.user.role, id);
+  const access = await canAccess(session.user, id, { allowTrashed: true });
   if (!access) return errorResponse("No trobat", "NOT_FOUND", 404);
 
-  if (!access.esCompartit && access.ownerId !== session.user.id && session.user.role !== "ADMIN") {
+  // Regla conservadora: els destinataris d'una compartició (fins i tot
+  // d'ESCRIPTURA) NO poden enviar a la paperera. Es mantenen les regles
+  // d'abans: propietari, admin o qualsevol usuari a l'Espai Comú.
+  if (access.acc.via === "share" || !access.acc.canEdit) {
     return errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
 

@@ -40,6 +40,7 @@ import {
 } from "./drive-storage";
 import { decrementUsed, reserveAndIncrementQuota } from "./drive-quota";
 import { processNodeAsync } from "./drive-ia";
+import { getNodeAccess } from "./drive-access";
 import { indexDriveNode } from "./drive-search";
 import { audit } from "./audit-logger";
 import { hashAndStoreNode } from "./drive-hash";
@@ -65,8 +66,9 @@ export interface UploadTarget {
   parentFolderPath: string | null;
   /**
    * Propietari dels nodes que es creen: sempre el propietari de la carpeta pare
-   * (privada o compartida: un admin, o un altre usuari que hi puja, no se
-   * n'apropia), o l'usuari mateix a la seva arrel privada. Només queda null a
+   * (privada o compartida: un admin, un altre usuari de l'Espai Comú o el
+   * destinatari d'una compartició d'ESCRIPTURA que hi puja no se n'apropia),
+   * o l'usuari mateix a la seva arrel privada. Només queda null a
    * l'Espai Comú pròpiament dit (arrel o carpeta compartida sense propietari).
    */
   ownerId: string | null;
@@ -119,8 +121,14 @@ export async function resolveUploadTarget(
   });
   if (!parent || parent.eliminat) return fail("Carpeta pare no trobada", 404, "NOT_FOUND");
   if (parent.tipus !== "CARPETA") return fail("El pare no és una carpeta", 400, "BAD_REQUEST");
-  if (!parent.esCompartit && parent.ownerId !== user.id && user.role !== "ADMIN") {
-    return fail("Sense permisos", 403, "FORBIDDEN");
+  // Regla única (lib/drive-access): cal canEdit sobre la carpeta pare →
+  // propietari, admin, Espai Comú o compartició USER/GRUP d'ESCRIPTURA (directa o
+  // heretada d'un avantpassat). Un avantpassat a la paperera també ho impedeix.
+  const access = await getNodeAccess(user, parentId);
+  if (!access.canEdit) {
+    return access.canView || !access.trashed
+      ? fail("Sense permisos", 403, "FORBIDDEN")
+      : fail("Carpeta pare no trobada", 404, "NOT_FOUND");
   }
   // Vegeu la regla de propietat/quota a UploadTarget
   const ownerId = parent.esCompartit ? (parent.ownerId ?? null) : (parent.ownerId ?? user.id);

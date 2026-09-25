@@ -13,6 +13,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { resolvePhysicalPath } from "@/lib/drive-storage";
 import { checkPermission } from "@/lib/api-permissions";
 import { handlePreview } from "@/lib/drive-preview-route";
+import { getNodeAccess } from "@/lib/drive-access";
 
 export const dynamic = "force-dynamic";
 
@@ -38,12 +39,13 @@ async function handler(req: NextRequest, { params }: { params: Promise<{ id: str
   });
 
   if (!node || node.eliminat) return errorResponse("Fitxer no trobat", "NOT_FOUND", 404);
-  if (!node.esCompartit && node.ownerId !== session.user.id && session.user.role !== "ADMIN") {
-    // Comprovar share USER
-    const share = await prisma.driveShare.findFirst({
-      where: { nodeId: id, tipus: "USER", userId: session.user.id },
-    });
-    if (!share) return errorResponse("Sense permisos", "FORBIDDEN", 403);
+  // Regla única (lib/drive-access): inclou comparticions GRUP, heretades d'una
+  // carpeta avantpassada i la caducitat; res sota la paperera
+  const access = await getNodeAccess(session.user, id);
+  if (!access.canView) {
+    return access.trashed
+      ? errorResponse("Fitxer no trobat", "NOT_FOUND", 404)
+      : errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
   if (node.tipus !== "FITXER" || !node.rutaFisica) return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
 
@@ -60,7 +62,8 @@ async function handler(req: NextRequest, { params }: { params: Promise<{ id: str
     mimetype: node.mimetype,
     encryption: node,
     cacheKey: `node:${id}`,
-    allowEdit: true,
+    // ?mode=edit (contingut complet per a l'editor) només amb permís d'edició
+    allowEdit: access.canEdit,
   });
 }
 

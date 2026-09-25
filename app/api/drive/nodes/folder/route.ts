@@ -8,6 +8,7 @@ import { logger } from "@/lib/logger";
 import path from "path";
 import { checkPermission } from "@/lib/api-permissions";
 import { validateNodeName } from "@/lib/drive-upload";
+import { getNodeAccess } from "@/lib/drive-access";
 
 /** Derives the physical folder path from parent's rutaFisica or root defaults. */
 async function buildFolderPhysicalPath(
@@ -69,13 +70,19 @@ export async function POST(req: NextRequest) {
     });
     if (!parent || parent.eliminat) return errorResponse("Carpeta pare no trobada", "NOT_FOUND", 404);
     if (parent.tipus !== "CARPETA") return errorResponse("El pare no és una carpeta", "BAD_REQUEST", 400);
-    if (!parent.esCompartit && parent.ownerId !== session.user.id && session.user.role !== "ADMIN") {
-      return errorResponse("Sense permisos", "FORBIDDEN", 403);
+    // Regla única (lib/drive-access): canEdit sobre el pare → propietari, admin,
+    // Espai Comú o compartició USER/GRUP d'ESCRIPTURA (directa o heretada)
+    const access = await getNodeAccess(session.user, parentId);
+    if (!access.canEdit) {
+      return access.canView || !access.trashed
+        ? errorResponse("Sense permisos", "FORBIDDEN", 403)
+        : errorResponse("Carpeta pare no trobada", "NOT_FOUND", 404);
     }
     // La carpeta hereta l'espai del pare (si no, quedaria invisible al llistat)
     esCompartit = parent.esCompartit;
     // Mateixa regla que les pujades: hereta el propietari de la carpeta pare
-    // (només queda sense propietari dins d'una carpeta de l'Espai Comú sense propietari)
+    // (només queda sense propietari dins d'una carpeta de l'Espai Comú sense
+    // propietari). El destinatari d'una compartició no se n'apropia.
     ownerIdFromParent = parent.ownerId;
   }
 

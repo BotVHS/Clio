@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { resolvePhysicalPath } from "@/lib/drive-storage";
 import { handlePreview } from "@/lib/drive-preview-route";
+import { getNodeAccess } from "@/lib/drive-access";
 
 export const dynamic = "force-dynamic";
 
@@ -30,8 +31,11 @@ async function handler(
   });
 
   if (!version || version.node.eliminat) return errorResponse("No trobat", "NOT_FOUND", 404);
-  if (!version.node.esCompartit && version.node.ownerId !== session.user.id && session.user.role !== "ADMIN") {
-    return errorResponse("Sense permisos", "FORBIDDEN", 403);
+  const access = await getNodeAccess(session.user, version.nodeId);
+  if (!access.canView) {
+    return access.trashed
+      ? errorResponse("No trobat", "NOT_FOUND", 404)
+      : errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
 
   let absPath: string;
