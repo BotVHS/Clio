@@ -1,6 +1,8 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
-import { Send, X, BrainCircuit, Loader2 } from "lucide-react";
+import { motion, useReducedMotion } from "framer-motion";
+import { Send, BrainCircuit, Loader2, Sparkles, AlertTriangle } from "lucide-react";
+import { DriveSheet, btn, inputClass } from "./preview/ui";
 
 interface Message {
   role: "user" | "assistant";
@@ -15,6 +17,7 @@ interface DriveDocChatProps {
 }
 
 export function DriveDocChat({ nodeId, nodeName, hasText, onClose }: DriveDocChatProps) {
+  const reduce = useReducedMotion();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -84,114 +87,126 @@ export function DriveDocChat({ nodeId, nodeName, hasText, onClose }: DriveDocCha
     setInput(s);
   }
 
+  const canAsk = hasText && !loading;
+
   return (
-    <div
-      className="fixed inset-0 z-[250] flex items-end justify-center sm:items-center bg-black/50 backdrop-blur-sm p-0 sm:p-16"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    <DriveSheet
+      onClose={onClose}
+      zClass="z-[250]"
+      widthClass="sm:max-w-[560px]"
+      panelClassName="sm:h-[640px]"
+      ariaLabel="Xat sobre el document"
+      icon={<BrainCircuit size={17} />}
+      title="Xat sobre el document"
+      subtitle={<span title={nodeName}>{nodeName}</span>}
+      footer={
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            sendMessage();
+          }}
+          className="flex items-end gap-8"
+        >
+          <label htmlFor="drive-doc-chat-input" className="sr-only">Pregunta</label>
+          <textarea
+            id="drive-doc-chat-input"
+            data-autofocus
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+            }}
+            rows={1}
+            placeholder={hasText ? "Pregunta sobre el document…" : "Cal processar el document amb IA primer"}
+            disabled={!canAsk}
+            className={`${inputClass} resize-none max-h-[120px] leading-snug`}
+          />
+          <button
+            type="submit"
+            disabled={!input.trim() || !canAsk}
+            aria-label="Enviar"
+            title="Enviar (Enter)"
+            className={`${btn.primary} !px-0 w-[40px] shrink-0`}
+          >
+            {loading ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
+          </button>
+        </form>
+      }
     >
-      <div role="dialog" aria-modal="true" aria-label="Xat sobre el document" className="flex flex-col w-full max-w-lg h-[600px] max-h-[90vh] bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl overflow-hidden">
-        {/* Header */}
-        <div className="flex items-center justify-between px-20 py-14 border-b shrink-0">
-          <div className="flex items-center gap-10 min-w-0">
-            <BrainCircuit size={16} className="text-brand shrink-0" />
-            <div className="min-w-0">
-              <p className="text-[13px] font-semibold text-gray-900">Xat sobre el document</p>
-              <p className="text-[11px] text-gray-400 truncate">{nodeName}</p>
+      <div className="flex flex-col min-h-full p-16 gap-12" aria-live="polite">
+        {!hasText && (
+          <div className="flex items-start gap-8 p-12 bg-amber-50 border border-amber-100 rounded-small text-[12px] text-amber-800 leading-snug">
+            <AlertTriangle size={14} className="shrink-0 mt-[1px]" />
+            <span>Aquest document no té text extret. Processa&apos;l amb IA primer per poder fer preguntes.</span>
+          </div>
+        )}
+        {messages.length === 0 && hasText && (
+          <div className="flex-1 flex flex-col items-center justify-center gap-14 text-center py-24">
+            <span className="w-[52px] h-[52px] rounded-full bg-brand-light text-brand flex items-center justify-center">
+              <Sparkles size={22} />
+            </span>
+            <div className="space-y-4">
+              <p className="text-[14px] font-semibold text-text-primary">Pregunta el que vulguis</p>
+              <p className="text-[12px] text-text-secondary max-w-[300px]">Les respostes es basen només en el contingut d&apos;aquest document.</p>
+            </div>
+            <div className="flex flex-wrap gap-6 justify-center">
+              {[
+                "De què tracta?",
+                "Quines són les conclusions?",
+                "Quins punts importants hi ha?",
+              ].map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => handleSuggestion(s)}
+                  className="min-h-[36px] text-[12px] font-medium px-12 rounded-pill border border-border bg-surface text-text-secondary hover:border-brand/40 hover:text-brand hover:bg-brand-light/50 transition-colors"
+                >
+                  {s}
+                </button>
+              ))}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tancar xat"
-            className="p-6 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-all shrink-0"
+        )}
+        {messages.map((m, i) => (
+          <motion.div
+            key={i}
+            initial={reduce ? false : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.18 }}
+            className={`flex items-end gap-8 ${m.role === "user" ? "justify-end" : "justify-start"}`}
           >
-            <X size={16} />
-          </button>
-        </div>
-
-        {/* Messages */}
-        <div className="flex-1 overflow-y-auto p-16 space-y-12">
-          {!hasText && (
-            <div className="p-12 bg-amber-50 border border-amber-200 rounded-xl text-[12px] text-amber-700">
-              Aquest document no té text extret. Processa&apos;l amb IA primer per poder fer
-              preguntes.
-            </div>
-          )}
-          {messages.length === 0 && hasText && (
-            <div className="flex flex-col items-center justify-center h-full gap-12 text-center">
-              <BrainCircuit size={32} className="text-brand/30" />
-              <p className="text-[13px] text-gray-400">
-                Fes una pregunta sobre el contingut del document
-              </p>
-              <div className="flex flex-wrap gap-6 justify-center">
-                {[
-                  "De què tracta?",
-                  "Quines són les conclusions?",
-                  "Quins punts importants hi ha?",
-                ].map((s) => (
-                  <button
-                    key={s}
-                    onClick={() => handleSuggestion(s)}
-                    className="text-[11px] px-10 py-6 rounded-full border border-brand/20 text-brand hover:bg-brand/5 transition-colors"
-                  >
-                    {s}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          {messages.map((m, i) => (
-            <div key={i} className={`flex ${m.role === "user" ? "justify-end" : "justify-start"}`}>
-              <div
-                className={`max-w-[85%] rounded-2xl px-14 py-10 text-[13px] leading-relaxed whitespace-pre-wrap break-words ${
-                  m.role === "user"
-                    ? "bg-brand text-white rounded-tr-sm"
-                    : "bg-gray-100 text-gray-800 rounded-tl-sm"
-                }`}
-              >
-                {m.content}
-              </div>
-            </div>
-          ))}
-          {loading && (
-            <div className="flex justify-start">
-              <div className="bg-gray-100 rounded-2xl rounded-tl-sm px-14 py-10">
-                <Loader2 size={14} className="text-gray-400 animate-spin" />
-              </div>
-            </div>
-          )}
-          <div ref={bottomRef} />
-        </div>
-
-        {/* Input */}
-        <div className="px-16 py-12 border-t shrink-0">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              sendMessage();
-            }}
-            className="flex gap-8"
-          >
-            <input
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder={hasText ? "Pregunta sobre el document..." : "Processant IA primer..."}
-              disabled={!hasText || loading}
-              autoFocus={hasText}
-              aria-label="Pregunta"
-              className="flex-1 px-12 py-8 bg-gray-50 border border-gray-200 rounded-xl text-[13px] outline-none focus:border-brand/40 disabled:opacity-50"
-            />
-            <button
-              type="submit"
-              disabled={!input.trim() || loading || !hasText}
-              aria-label="Enviar"
-              className="p-8 bg-brand text-white rounded-xl hover:bg-brand-hover transition-colors disabled:opacity-50"
+            {m.role === "assistant" && (
+              <span className="w-[26px] h-[26px] rounded-full bg-brand-light text-brand flex items-center justify-center shrink-0" aria-hidden="true">
+                <BrainCircuit size={13} />
+              </span>
+            )}
+            <div
+              className={`max-w-[82%] rounded-card px-14 py-10 text-[13px] leading-relaxed whitespace-pre-wrap break-words ${
+                m.role === "user"
+                  ? "bg-brand text-white rounded-br-[4px]"
+                  : m.content.startsWith("Error") ? "bg-red-50 text-red-800 border border-red-100 rounded-bl-[4px]"
+                  : "bg-background text-text-primary border border-border rounded-bl-[4px]"
+              }`}
             >
-              <Send size={14} />
-            </button>
-          </form>
-        </div>
+              <span className="sr-only">{m.role === "user" ? "Tu: " : "IA: "}</span>
+              {m.content}
+            </div>
+          </motion.div>
+        ))}
+        {loading && (
+          <div className="flex items-end gap-8" role="status" aria-label="La IA està responent">
+            <span className="w-[26px] h-[26px] rounded-full bg-brand-light text-brand flex items-center justify-center shrink-0" aria-hidden="true">
+              <BrainCircuit size={13} />
+            </span>
+            <div className="bg-background border border-border rounded-card rounded-bl-[4px] px-14 py-12 flex items-center gap-4">
+              {[0, 1, 2].map((d) => (
+                <span key={d} className="w-[6px] h-[6px] rounded-full bg-text-tertiary animate-bounce" style={{ animationDelay: `${d * 120}ms` }} />
+              ))}
+            </div>
+          </div>
+        )}
+        <div ref={bottomRef} />
       </div>
-    </div>
+    </DriveSheet>
   );
 }

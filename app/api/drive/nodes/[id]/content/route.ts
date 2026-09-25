@@ -9,6 +9,8 @@ import { jsonToXlsx, htmlToDocx, processNodeAsync } from "@/lib/drive-ia";
 import { indexDriveNode } from "@/lib/drive-search";
 import { reserveAndIncrementQuota, decrementUsed } from "@/lib/drive-quota";
 import { getEditorKind } from "@/lib/drive-file-types";
+import { encodeEditedText, isEditableTextEncoding } from "@/lib/drive-preview-content";
+import { getNodeAccess } from "@/lib/drive-access";
 
 const MAX_CONTENT_BYTES = 50 * 1024 * 1024; // 50 MB per desat in-browser
 import { checkPermission } from "@/lib/api-permissions";
@@ -35,14 +37,21 @@ export async function PUT(
     // Escriure text pla sobre un fitxer xifrat el faria il·legible
     return errorResponse("Els fitxers xifrats no es poden editar al navegador", "UNSUPPORTED_TYPE", 415);
   }
-  if (!node.esCompartit && node.ownerId !== session.user.id && session.user.role !== "ADMIN") {
+  // Propietari, admin, Espai Comú o compartició ESCRIPTURA (usuari/grup, també heretada)
+  const access = await getNodeAccess(session.user, id);
+  if (!access.canEdit) {
     return errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
 
   let body: unknown;
   try { body = await req.json(); } catch { return errorResponse("Cos invàlid", "BAD_REQUEST", 400); }
 
-  const { type, content, sheets } = body as { type?: string; content?: unknown; sheets?: unknown };
+  const { type, content, sheets, encoding, bom } = body as {
+    type?: string; content?: unknown; sheets?: unknown; encoding?: unknown; bom?: unknown;
+  };
+  if (encoding !== undefined && encoding !== null && !isEditableTextEncoding(encoding)) {
+    return errorResponse("encoding invàlid", "VALIDATION_ERROR", 400);
+  }
   if (content !== undefined && typeof content !== "string") {
     return errorResponse("content ha de ser text", "VALIDATION_ERROR", 400);
   }
@@ -71,7 +80,8 @@ export async function PUT(
   } else if (editorKind === "docx" && content) {
     buffer = await htmlToDocx(content);
   } else if ((editorKind === "text" || editorKind === "csv") && content !== undefined) {
-    buffer = Buffer.from(content, "utf-8");
+    // Conserva l'encoding i el BOM originals (l'editor els rep en mode=edit i els retorna)
+    buffer = encodeEditedText(content, isEditableTextEncoding(encoding) ? encoding : null, bom === true);
   } else {
     return errorResponse("Tipus de fitxer no editable o dades incorrectes", "UNSUPPORTED_TYPE", 415);
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useEditor, EditorContent } from "@tiptap/react";
+import { useEditor, EditorContent, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
 import { Color } from "@tiptap/extension-color";
@@ -13,20 +13,24 @@ import {
   AlignLeft, AlignCenter, AlignRight, AlignJustify,
   List, ListOrdered, Indent, Outdent,
   Minus, Code, Undo2, Redo2, Save,
-  Heading1, Heading2, Heading3, Type, Palette,
+  Heading1, Heading2, Heading3, Type, Palette, Loader2,
 } from "lucide-react";
 import { useUnsavedChangesWarning, saveDriveContent } from "./useUnsavedChangesWarning";
+import { SaveStatus, btn } from "./preview/ui";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 interface DriveRichEditorProps {
   nodeId: string;
   initialHtml: string;
   onSaved?: () => void;
   mimeType?: string;
+  /** Notifica si hi ha canvis sense desar (p.ex. per confirmar abans de sortir) */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 /** Separador vertical entre grups */
 function Sep() {
-  return <div className="w-px h-[22px] bg-gray-200 rounded-full shrink-0" />;
+  return <div className="w-px h-[22px] bg-border rounded-full shrink-0 mx-2" aria-hidden="true" />;
 }
 
 interface TBtnProps {
@@ -44,9 +48,11 @@ function TBtn({ onClick, active, disabled, title, children }: TBtnProps) {
       onMouseDown={(e) => { e.preventDefault(); onClick(); }}
       disabled={disabled}
       title={title}
+      aria-label={title}
+      aria-pressed={active}
       className={[
-        "flex items-center justify-center w-[34px] h-[34px] shrink-0 rounded-lg transition-all duration-100 select-none",
-        active ? "bg-blue-600 text-white shadow-sm" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900",
+        "flex items-center justify-center w-[36px] h-[36px] shrink-0 rounded-small transition-colors duration-100 select-none",
+        active ? "bg-brand-light text-brand" : "text-text-secondary hover:bg-background hover:text-text-primary",
         disabled ? "opacity-30 cursor-not-allowed" : "cursor-pointer",
       ].filter(Boolean).join(" ")}
     >
@@ -55,7 +61,6 @@ function TBtn({ onClick, active, disabled, title, children }: TBtnProps) {
   );
 }
 
-const ToolbarButton = TBtn;
 
 /**
  * Prepara l'HTML de mammoth/ODT per a TipTap. IMPORTANT: no s'han de descodificar
@@ -88,13 +93,17 @@ const RICH_EDITOR_CSS = `
 .drive-rich-editor .ProseMirror img{max-width:100%;height:auto}
 `;
 
-export function DriveRichEditor({ nodeId, initialHtml, onSaved, mimeType }: DriveRichEditorProps) {
+export function DriveRichEditor({ nodeId, initialHtml, onSaved, onDirtyChange }: DriveRichEditorProps) {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useUnsavedChangesWarning(dirty);
   const colorInputRef = useRef<HTMLInputElement>(null);
+  /** Revisió del document: si canvia durant el desat, els canvis nous continuen "sense desar" */
+  const revRef = useRef(0);
+  const savingRef = useRef(false);
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -110,27 +119,33 @@ export function DriveRichEditor({ nodeId, initialHtml, onSaved, mimeType }: Driv
       handleKeyDown(view, event) {
         if (event.key === "Tab") {
           event.preventDefault();
-          if (event.shiftKey) return (view as any).editor?.commands.liftListItem("listItem") ?? false;
-          return (view as any).editor?.commands.sinkListItem("listItem") ?? false;
+          const ed = (view as unknown as { editor?: Editor }).editor;
+          if (event.shiftKey) return ed?.commands.liftListItem("listItem") ?? false;
+          return ed?.commands.sinkListItem("listItem") ?? false;
         }
         return false;
       },
     },
-    onUpdate() { setSaved(false); setDirty(true); },
+    onUpdate() { revRef.current++; setSaved(false); setDirty(true); },
   });
 
   const save = useCallback(async () => {
-    if (!editor) return;
+    // Evita dos PUT simultanis (Ctrl+S repetit)
+    if (!editor || savingRef.current) return;
+    savingRef.current = true;
+    const rev = revRef.current;
     setSaving(true);
     setError(null);
     try {
       await saveDriveContent(nodeId, { type: "docx", content: editor.getHTML() });
-      setSaved(true);
-      setDirty(false);
+      if (revRef.current === rev) { setSaved(true); setDirty(false); }
       onSaved?.();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error desant el document");
-    } finally { setSaving(false); }
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   }, [editor, nodeId, onSaved]);
 
   useEffect(() => {
@@ -146,12 +161,12 @@ export function DriveRichEditor({ nodeId, initialHtml, onSaved, mimeType }: Driv
     : "#000000";
 
   return (
-    <div className="flex flex-col h-full bg-white">
+    <div className="flex flex-col h-full bg-surface">
 
       {/* ══════════ TOOLBAR ══════════ */}
-      <div className="border-b border-gray-200 bg-white shrink-0">
+      <div className="border-b border-border bg-surface shrink-0" role="toolbar" aria-label="Format del document">
         {editor ? (
-          <div className="flex items-center gap-4 px-12 py-6
+          <div className="flex items-center gap-2 px-8 sm:px-12 py-6
                           overflow-x-auto overflow-y-hidden
                           [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
 
@@ -180,8 +195,8 @@ export function DriveRichEditor({ nodeId, initialHtml, onSaved, mimeType }: Driv
             <div
               title="Color del text"
               onMouseDown={(e) => { e.preventDefault(); colorInputRef.current?.click(); }}
-              className="relative flex items-center justify-center w-[34px] h-[34px] shrink-0 rounded-lg
-                         cursor-pointer text-gray-600 hover:bg-gray-100 transition-all duration-100 select-none"
+              className="relative flex items-center justify-center w-[36px] h-[36px] shrink-0 rounded-small
+                         cursor-pointer text-text-secondary hover:bg-background hover:text-text-primary transition-colors duration-100 select-none"
             >
               <div className="flex flex-col items-center gap-0.5">
                 <Palette size={17} />
@@ -218,8 +233,7 @@ export function DriveRichEditor({ nodeId, initialHtml, onSaved, mimeType }: Driv
 
             {/* Spacer */}
             <div className="flex-1" />
-            {error && <span className="text-[11px] text-red-600 max-w-[240px] truncate shrink-0" title={error}>{error}</span>}
-            {dirty && !error && <span className="text-[11px] text-amber-600 whitespace-nowrap shrink-0">Canvis sense desar</span>}
+            <span className="pl-8 shrink-0"><SaveStatus saving={saving} saved={saved} dirty={dirty} error={error} /></span>
 
             {/* Desar */}
             <button
@@ -227,21 +241,18 @@ export function DriveRichEditor({ nodeId, initialHtml, onSaved, mimeType }: Driv
               onClick={save}
               disabled={saving}
               title="Desar (Ctrl+S)"
-              className={[
-                "flex items-center gap-6 px-14 py-7 rounded-lg font-semibold text-[13px] ml-8",
-                "transition-all duration-150 whitespace-nowrap shrink-0",
-                saved ? "bg-green-500 text-white" : "bg-blue-600 text-white hover:bg-blue-700 active:scale-95",
-                saving ? "opacity-60 cursor-wait" : "",
-              ].join(" ")}
+              className={`${btn.primary} ml-8 shrink-0 whitespace-nowrap`}
             >
-              <Save size={15} />
-              {saving ? "Desant…" : saved ? "✓ Desat" : "Desar"}
+              {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+              Desar
             </button>
 
           </div>
         ) : (
-          <div className="flex items-center px-4 h-14">
-            <span className="text-sm text-gray-400 animate-pulse">Carregant editor…</span>
+          <div className="flex items-center gap-6 px-12 h-[48px]" aria-label="Carregant editor">
+            {Array.from({ length: 10 }).map((_, i) => <Skeleton key={i} className="w-[30px] h-[30px] shrink-0" />)}
+            <div className="flex-1" />
+            <Skeleton className="w-[84px] h-[34px] shrink-0" />
           </div>
         )}
       </div>
@@ -250,10 +261,10 @@ export function DriveRichEditor({ nodeId, initialHtml, onSaved, mimeType }: Driv
       {/* No hi ha @tailwindcss/typography (la classe "prose" no feia res) i el preflight de
           Tailwind treu mides de títols i vinyetes de llistes: estils explícits per al document */}
       <style>{RICH_EDITOR_CSS}</style>
-      <div className="flex-1 overflow-auto bg-[#eef0f3]">
+      <div className="flex-1 overflow-auto bg-background">
         <EditorContent
           editor={editor}
-          className="drive-rich-editor max-w-[850px] mx-auto my-0 sm:my-24 bg-white sm:shadow-md sm:rounded-sm
+          className="drive-rich-editor max-w-[850px] mx-auto my-0 sm:my-24 bg-white sm:shadow-card-md sm:border sm:border-border sm:rounded-small
                      px-16 sm:px-48 md:px-72 py-20 sm:py-48 text-[15px] text-gray-800 leading-relaxed
                      [&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[500px]"
         />

@@ -15,7 +15,7 @@
 
 import { useEffect, useMemo, useRef, useState, useCallback, type ReactNode } from "react";
 import {
-  Loader2, FileX, Download, ExternalLink, ZoomIn, ZoomOut, Maximize2, RotateCw, Copy, Check,
+  FileX, Download, ExternalLink, ZoomIn, ZoomOut, Maximize2, RotateCw, Copy, Check,
   WrapText, Archive, Folder, FileText, AlertTriangle, Presentation, Music,
 } from "lucide-react";
 import { getPreviewCategory, resolveMimeType, formatBytes, type PreviewCategory } from "@/lib/drive-file-types";
@@ -52,11 +52,13 @@ export interface FilePreviewProps {
   thumbUrl?: string;
   onLoaded?: (info: PreviewLoadedInfo) => void;
   className?: string;
+  /** Fons del contenidor: "dark" per al visor a pantalla completa (imatges sobre fons fosc) */
+  tone?: "light" | "dark";
 }
 
 // ─── Component principal ─────────────────────────────────────────────────────
 
-export function FilePreview({ nom, mimetype, size, previewUrl, downloadUrl, thumbUrl, onLoaded, className = "" }: FilePreviewProps) {
+export function FilePreview({ nom, mimetype, size, previewUrl, downloadUrl, thumbUrl, onLoaded, className = "", tone = "light" }: FilePreviewProps) {
   const mime = resolveMimeType(mimetype, nom);
   const cat = getPreviewCategory(mime, nom);
   const onLoadedRef = useRef(onLoaded);
@@ -67,7 +69,7 @@ export function FilePreview({ nom, mimetype, size, previewUrl, downloadUrl, thum
   const content = (() => {
     switch (cat) {
       case "image":
-        return <ImagePreview key={previewUrl} src={previewUrl} alt={nom} downloadUrl={downloadUrl} onLoaded={report} />;
+        return <ImagePreview key={previewUrl} src={previewUrl} alt={nom} downloadUrl={downloadUrl} onLoaded={report} tone={tone} />;
       case "pdf":
         return <PdfPreview key={previewUrl} src={previewUrl} nom={nom} thumbUrl={thumbUrl} downloadUrl={downloadUrl} onLoaded={report} />;
       case "video":
@@ -83,12 +85,22 @@ export function FilePreview({ nom, mimetype, size, previewUrl, downloadUrl, thum
 
 // ─── Estats comuns ───────────────────────────────────────────────────────────
 
-export function PreviewLoading({ label = "Carregant..." }: { label?: string }) {
+export function PreviewLoading({ label = "Carregant...", tone = "light" }: { label?: string; tone?: "light" | "dark" }) {
+  const bar = tone === "dark" ? "bg-white/10" : "bg-border";
   return (
-    <div className="flex items-center justify-center h-full min-h-[240px]" role="status" aria-live="polite">
-      <div className="flex flex-col items-center gap-12">
-        <Loader2 size={28} className="text-gray-300 animate-spin" />
-        <p className="text-[13px] text-gray-400">{label}</p>
+    <div className="flex items-center justify-center h-full min-h-[240px] p-24" role="status" aria-live="polite">
+      <div className="flex flex-col items-center gap-16 w-full max-w-[280px]">
+        <div
+          aria-hidden="true"
+          className={`w-full rounded-small p-16 space-y-10 animate-pulse ${tone === "dark" ? "bg-white/5 border border-white/10" : "bg-surface border border-border shadow-card"}`}
+        >
+          <div className={`h-[10px] w-1/2 rounded-full ${bar}`} />
+          <div className={`h-[8px] w-full rounded-full ${bar}`} />
+          <div className={`h-[8px] w-11/12 rounded-full ${bar}`} />
+          <div className={`h-[8px] w-4/5 rounded-full ${bar}`} />
+          <div className={`h-[8px] w-2/3 rounded-full ${bar}`} />
+        </div>
+        <p className={`text-[12px] font-medium ${tone === "dark" ? "text-white/60" : "text-text-secondary"}`}>{label}</p>
       </div>
     </div>
   );
@@ -112,37 +124,41 @@ export function PreviewFallback({
   icon?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center h-full min-h-[240px] gap-12 p-24 text-center">
-      {icon ?? <FileX size={40} className="text-gray-300" />}
+    <div className="flex flex-col items-center justify-center h-full min-h-[240px] gap-14 p-24 text-center bg-background">
+      <div className="w-[64px] h-[64px] rounded-full bg-surface border border-border shadow-card flex items-center justify-center">
+        {icon ?? <FileX size={28} className="text-text-tertiary" />}
+      </div>
       <div className="space-y-4 max-w-[420px]">
-        <p className="text-[14px] font-medium text-gray-600">{title}</p>
+        <p className="text-[15px] font-semibold text-text-primary">{title}</p>
         {nom && (
-          <p className="text-[12px] text-gray-400 break-all">
+          <p className="text-[12px] text-text-secondary break-all">
             {nom}{size ? ` · ${formatBytes(size)}` : ""}
           </p>
         )}
-        {detail && <p className="text-[12px] text-gray-400">{detail}</p>}
+        {detail && <p className="text-[12px] text-text-secondary leading-relaxed">{detail}</p>}
       </div>
-      <div className="flex flex-wrap items-center justify-center gap-8 mt-4">
-        {downloadUrl && (
-          <a
-            href={downloadUrl}
-            className="inline-flex items-center gap-6 text-[13px] px-16 py-8 bg-brand text-white rounded-xl hover:bg-brand-hover transition-colors"
-          >
-            <Download size={14} /> Descarregar
-          </a>
-        )}
-        {openUrl && (
-          <a
-            href={openUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-6 text-[13px] px-16 py-8 border border-gray-200 text-gray-600 rounded-xl hover:bg-gray-50 transition-colors"
-          >
-            <ExternalLink size={14} /> Obrir en pestanya nova
-          </a>
-        )}
-      </div>
+      {(downloadUrl || openUrl) && (
+        <div className="flex flex-wrap items-center justify-center gap-8 mt-4">
+          {downloadUrl && (
+            <a
+              href={downloadUrl}
+              className="inline-flex items-center gap-6 min-h-[40px] text-[13px] font-medium px-16 bg-brand text-white rounded-small shadow-sm hover:bg-brand-hover transition-colors"
+            >
+              <Download size={14} /> Descarregar
+            </a>
+          )}
+          {openUrl && (
+            <a
+              href={openUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-6 min-h-[40px] text-[13px] font-medium px-16 border border-border bg-surface text-text-primary rounded-small shadow-card hover:bg-background hover:border-text-tertiary transition-colors"
+            >
+              <ExternalLink size={14} /> Obrir en pestanya nova
+            </a>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -170,7 +186,7 @@ function errorMessage(status: number): string {
 
 const ZOOM_STEPS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8];
 
-function ImagePreview({ src, alt, downloadUrl, onLoaded }: { src: string; alt: string; downloadUrl?: string; onLoaded: (i: PreviewLoadedInfo) => void }) {
+function ImagePreview({ src, alt, downloadUrl, onLoaded, tone = "light" }: { src: string; alt: string; downloadUrl?: string; onLoaded: (i: PreviewLoadedInfo) => void; tone?: "light" | "dark" }) {
   const [status, setStatus] = useState<"loading" | "ok" | "error">("loading");
   const [zoom, setZoom] = useState<number | "fit">("fit");
   const [rotation, setRotation] = useState(0);
@@ -242,7 +258,11 @@ function ImagePreview({ src, alt, downloadUrl, onLoaded }: { src: string; alt: s
       <div
         ref={scrollRef}
         className={`h-full w-full overflow-auto ${isFit ? "flex items-center justify-center" : ""} ${!isFit ? "cursor-grab active:cursor-grabbing" : ""}`}
-        style={{ background: "repeating-conic-gradient(#ececec 0% 25%, #fafafa 0% 50%) 0 0 / 20px 20px" }}
+        style={{
+          background: tone === "dark"
+            ? "repeating-conic-gradient(#141c28 0% 25%, #111823 0% 50%) 0 0 / 20px 20px"
+            : "repeating-conic-gradient(#ececec 0% 25%, #fafafa 0% 50%) 0 0 / 20px 20px",
+        }}
         onDoubleClick={() => setZoom((z) => (z === "fit" ? 1 : "fit"))}
         onPointerDown={(e) => {
           if (isFit || e.button !== 0 || !scrollRef.current) return;
@@ -259,7 +279,7 @@ function ImagePreview({ src, alt, downloadUrl, onLoaded }: { src: string; alt: s
       >
         {status === "loading" && (
           <div className="absolute inset-0 pointer-events-none">
-            <PreviewLoading />
+            <PreviewLoading tone={tone} />
           </div>
         )}
         <div
@@ -294,7 +314,7 @@ function ImagePreview({ src, alt, downloadUrl, onLoaded }: { src: string; alt: s
       </div>
 
       {status === "ok" && (
-        <div className="absolute bottom-12 left-1/2 -translate-x-1/2 flex items-center gap-2 px-6 py-4 rounded-xl bg-gray-900/80 text-white shadow-lg backdrop-blur-sm">
+        <div className="absolute bottom-12 left-1/2 -translate-x-1/2 flex items-center gap-2 px-6 py-4 rounded-card bg-[#0b1220]/85 border border-white/10 text-white shadow-lg backdrop-blur-md">
           <ToolBtn title="Allunyar (-)" onClick={() => setZoomStep(-1)}><ZoomOut size={15} /></ToolBtn>
           <span className="text-[11px] tabular-nums w-[42px] text-center select-none">{pct}%</span>
           <ToolBtn title="Apropar (+)" onClick={() => setZoomStep(1)}><ZoomIn size={15} /></ToolBtn>
@@ -321,7 +341,7 @@ function ToolBtn({ title, onClick, children }: { title: string; onClick: () => v
       title={title}
       aria-label={title}
       onClick={onClick}
-      className="flex items-center justify-center min-w-[30px] h-[30px] rounded-lg hover:bg-white/15 transition-colors"
+      className="flex items-center justify-center min-w-[36px] h-[36px] rounded-small hover:bg-white/15 transition-colors focus-visible:outline-white"
     >
       {children}
     </button>
@@ -352,14 +372,14 @@ function PdfPreview({ src, nom, thumbUrl, downloadUrl, onLoaded }: {
           // eslint-disable-next-line @next/next/no-img-element
           <img src={thumbUrl} alt={nom} className="max-h-[50vh] max-w-full rounded-md shadow-xl bg-white" onError={(e) => { e.currentTarget.style.display = "none"; }} />
         ) : (
-          <FileText size={48} className="text-gray-300" />
+          <FileText size={48} className="text-text-tertiary" />
         )}
         <div className="flex flex-wrap items-center justify-center gap-8">
-          <a href={src} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-6 text-[13px] px-16 py-10 bg-brand text-white rounded-xl hover:bg-brand-hover transition-colors">
+          <a href={src} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-6 min-h-[40px] text-[13px] font-medium px-16 bg-brand text-white rounded-small shadow-sm hover:bg-brand-hover transition-colors">
             <ExternalLink size={14} /> Obrir el PDF
           </a>
           {downloadUrl && (
-            <a href={downloadUrl} className="inline-flex items-center gap-6 text-[13px] px-16 py-10 border border-gray-300 bg-white text-gray-700 rounded-xl hover:bg-gray-50 transition-colors">
+            <a href={downloadUrl} className="inline-flex items-center gap-6 min-h-[40px] text-[13px] font-medium px-16 border border-border bg-surface text-text-primary rounded-small shadow-card hover:bg-background transition-colors">
               <Download size={14} /> Descarregar
             </a>
           )}
@@ -628,7 +648,7 @@ function CsvPreview({ content, nom, truncNote }: { content: string; nom: string;
   return (
     <div className="flex flex-col h-full bg-white">
       {truncNote && <Banner>{truncNote}</Banner>}
-      {!truncNote && moreRows && <Banner>Es mostren les primeres {CSV_MAX_RENDER_ROWS.toLocaleString("ca-ES")} files. Descarrega el fitxer per veure'l sencer.</Banner>}
+      {!truncNote && moreRows && <Banner>Es mostren les primeres {CSV_MAX_RENDER_ROWS.toLocaleString("ca-ES")} files. Descarrega el fitxer per veure&apos;l sencer.</Banner>}
       <div className="flex items-center gap-10 px-12 py-6 text-[11px] text-gray-400 border-b border-gray-100 shrink-0">
         <span>{body.length.toLocaleString("ca-ES")}{moreRows ? "+" : ""} files · {maxCols} columnes · separador: {delimName}</span>
         <div className="flex-1" />
@@ -682,7 +702,7 @@ function SheetPreview({ sheets, truncated }: { sheets: { name: string; rows: str
       {(truncated && sheetTruncated) && (
         <Banner>
           Previsualització parcial: {current.rows.length.toLocaleString("ca-ES")} de {(current.totalRows ?? 0).toLocaleString("ca-ES")} files
-          {current.totalCols && current.totalCols > maxCols ? ` i ${maxCols} de ${current.totalCols} columnes` : ""}. Descarrega o edita el fitxer per veure'l sencer.
+          {current.totalCols && current.totalCols > maxCols ? ` i ${maxCols} de ${current.totalCols} columnes` : ""}. Descarrega o edita el fitxer per veure&apos;l sencer.
         </Banner>
       )}
       <div className="flex-1 min-h-0 overflow-auto">

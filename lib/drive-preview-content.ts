@@ -25,7 +25,7 @@ export const ZIP_PREVIEW_MAX_ENTRIES = 5000;
 export const PPTX_PREVIEW_MAX_SLIDES = 300;
 
 export type PreviewJson =
-  | { type: "text"; content: string; truncated: boolean; size: number; encoding: string; category: PreviewCategory }
+  | { type: "text"; content: string; truncated: boolean; size: number; encoding: string; category: PreviewCategory; bom?: boolean }
   | { type: "html"; content: string; truncated?: boolean }
   | { type: "xlsx"; sheets: { name: string; rows: string[][]; totalRows?: number; totalCols?: number }[]; truncated: boolean }
   | { type: "slides"; slides: { index: number; title: string; paragraphs: string[] }[]; truncated: boolean }
@@ -211,6 +211,9 @@ export async function buildPreviewJson(opts: BuildPreviewOptions): Promise<Previ
         size: totalSize,
         encoding,
         category: cat === "unknown" ? "text" : cat,
+        // L'editor ho retorna en desar perquè el fitxer conservi el BOM/encoding original
+        // (Excel necessita el BOM UTF-8 per llegir bé els accents d'un CSV)
+        ...(hasUtf8Bom(head) ? { bom: true } : {}),
       };
     }
 
@@ -325,4 +328,70 @@ async function zipPreview(buffer: Buffer): Promise<PreviewJson> {
   });
   entries.sort((a, b) => (a.isDir !== b.isDir ? (a.isDir ? -1 : 1) : a.name.localeCompare(b.name, "ca")));
   return { type: "zip", entries, truncated: total > entries.length, total };
+}
+
+// ─── Codificació en desar (editors de text/CSV) ─────────────────────────────
+
+export const EDITABLE_TEXT_ENCODINGS = ["utf-8", "utf-16le", "utf-16be", "windows-1252", "latin1"] as const;
+export type EditableTextEncoding = (typeof EDITABLE_TEXT_ENCODINGS)[number];
+
+export function isEditableTextEncoding(v: unknown): v is EditableTextEncoding {
+  return typeof v === "string" && (EDITABLE_TEXT_ENCODINGS as readonly string[]).includes(v);
+}
+
+export function hasUtf8Bom(buf: Uint8Array): boolean {
+  return buf.length >= 3 && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf;
+}
+
+const UTF8_BOM = Buffer.from([0xef, 0xbb, 0xbf]);
+
+/** Caràcters de Windows-1252 al rang 0x80–0x9F (on difereix de Latin-1) */
+const CP1252_EXTRA: Record<number, number> = {
+  0x20ac: 0x80, 0x201a: 0x82, 0x0192: 0x83, 0x201e: 0x84, 0x2026: 0x85, 0x2020: 0x86, 0x2021: 0x87,
+  0x02c6: 0x88, 0x2030: 0x89, 0x0160: 0x8a, 0x2039: 0x8b, 0x0152: 0x8c, 0x017d: 0x8e, 0x2018: 0x91,
+  0x2019: 0x92, 0x201c: 0x93, 0x201d: 0x94, 0x2022: 0x95, 0x2013: 0x96, 0x2014: 0x97, 0x02dc: 0x98,
+  0x2122: 0x99, 0x0161: 0x9a, 0x203a: 0x9b, 0x0153: 0x9c, 0x017e: 0x9e, 0x0178: 0x9f,
+};
+
+/** Codifica en Windows-1252; null si algun caràcter no s'hi pot representar */
+function encodeCp1252(text: string): Buffer | null {
+  const out = Buffer.allocUnsafe(text.length);
+  let n = 0;
+  for (const ch of text) {
+    const cp = ch.codePointAt(0)!;
+    if (cp < 0x80 || (cp >= 0xa0 && cp <= 0xff)) out[n++] = cp;
+    else if (CP1252_EXTRA[cp] !== undefined) out[n++] = CP1252_EXTRA[cp];
+    else return null;
+  }
+  return out.subarray(0, n);
+}
+
+/**
+ * Converteix el text editat a bytes respectant la codificació original del fitxer
+ * (vegeu `buildPreviewJson` → `encoding`/`bom`). Sense informació: UTF-8 sense BOM.
+ * Si el text ja no cap a Windows-1252/Latin-1 (p.ex. s'hi ha afegit un emoji),
+ * es desa en UTF-8 amb BOM perquè Excel i altres programes el llegeixin bé.
+ */
+export function encodeEditedText(content: string, encoding?: EditableTextEncoding | null, bom?: boolean): Buffer {
+  switch (encoding) {
+    case "utf-16le":
+      return Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(content, "utf16le")]);
+    case "utf-16be": {
+      const le = Buffer.from(content, "utf16le");
+      const be = Buffer.allocUnsafe(le.length);
+      for (let i = 0; i + 1 < le.length; i += 2) { be[i] = le[i + 1]; be[i + 1] = le[i]; }
+      return Buffer.concat([Buffer.from([0xfe, 0xff]), be]);
+    }
+    case "windows-1252":
+    case "latin1": {
+      const enc = encodeCp1252(content);
+      if (enc) return enc;
+      return Buffer.concat([UTF8_BOM, Buffer.from(content, "utf-8")]);
+    }
+    case "utf-8":
+    default: {
+      const body = Buffer.from(content, "utf-8");
+      return bom ? Buffer.concat([UTF8_BOM, body]) : body;
+    }
+  }
 }

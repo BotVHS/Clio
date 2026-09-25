@@ -2,7 +2,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { PublicShareClient } from "./PublicShareClient";
+import { PublicShareClient, ExpiredShare } from "./PublicShareClient";
 
 interface Props {
   params: Promise<{ token: string }>;
@@ -42,17 +42,7 @@ export default async function SharePage({ params }: Props) {
   }
 
   if (share.expiresAt && share.expiresAt < new Date()) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50 p-16">
-        <div className="rounded-2xl bg-white p-32 shadow-xl text-center max-w-md">
-          <div className="mb-16 text-5xl">⏰</div>
-          <h1 className="text-[22px] font-bold text-gray-800 mb-8">Enllaç caducat</h1>
-          <p className="text-[14px] text-gray-500">
-            Aquest enllaç de compartició ja no és vàlid perquè ha superat la data de caducitat.
-          </p>
-        </div>
-      </div>
-    );
+    return <ExpiredShare />;
   }
 
   return (

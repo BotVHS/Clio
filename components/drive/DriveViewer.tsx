@@ -2,10 +2,12 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { motion, useReducedMotion } from "framer-motion";
 import { X, Download, Pencil, ChevronLeft, ChevronRight, BrainCircuit, ExternalLink } from "lucide-react";
 import { DriveDocChat } from "./DriveDocChat";
 import { DriveIcon } from "./DriveIcon";
 import { FilePreview, type PreviewLoadedInfo } from "./preview/FilePreview";
+import { Kbd } from "./preview/ui";
 import { getPreviewCategory, getEditorKind, shortTypeLabel, formatBytes, canGenerateThumbnail } from "@/lib/drive-file-types";
 
 export interface ViewerNode {
@@ -43,8 +45,9 @@ function isTypingTarget(t: EventTarget | null): boolean {
   return ["INPUT", "TEXTAREA", "SELECT", "VIDEO", "AUDIO"].indexOf(el.tagName) >= 0 || el.isContentEditable;
 }
 
-export function DriveViewer({ node, onClose, onSaved: _onSaved, allNodes, sidebarWidth = 0, mobileInfoNode }: DriveViewerProps) {
+export function DriveViewer({ node, onClose, allNodes, sidebarWidth = 0, mobileInfoNode }: DriveViewerProps) {
   const router = useRouter();
+  const reduce = useReducedMotion();
   const [currentNode, setCurrentNode] = useState<ViewerNode>(node);
   const [loaded, setLoaded] = useState<PreviewLoadedInfo | null>(null);
   const [showChat, setShowChat] = useState(false);
@@ -129,78 +132,64 @@ export function DriveViewer({ node, onClose, onSaved: _onSaved, allNodes, sideba
     loaded !== null && loaded.type !== "binary" && loaded.type !== "error";
 
   const onLoaded = useCallback((info: PreviewLoadedInfo) => setLoaded(info), []);
+  // Imatges i vídeo es mostren directament sobre el fons fosc; la resta, dins una "fulla" clara
+  const isMediaStage = cat === "image" || cat === "video";
+
+  const toolBtn =
+    "inline-flex items-center justify-center gap-6 h-[40px] min-w-[40px] px-10 rounded-small text-[13px] font-medium text-white/75 " +
+    "hover:text-white hover:bg-white/10 active:bg-white/15 transition-colors focus-visible:outline-white disabled:opacity-30 disabled:pointer-events-none";
+  const navBtn =
+    "absolute top-1/2 -translate-y-1/2 z-10 w-[44px] h-[44px] rounded-full flex items-center justify-center " +
+    "bg-[#0b1220]/70 border border-white/10 text-white/80 backdrop-blur-md shadow-lg hover:bg-[#0b1220]/90 hover:text-white " +
+    "transition-all focus-visible:outline-white";
 
   return (
     <div
-      className="fixed inset-0 z-[200] flex items-stretch justify-center bg-black/60 sm:right-[var(--drive-viewer-offset)]"
+      className="fixed inset-0 z-[200] flex items-stretch justify-center bg-[#070b12]/90 backdrop-blur-sm sm:right-[var(--drive-viewer-offset)]"
       style={{ ["--drive-viewer-offset" as string]: `${sidebarWidth}px` }}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div
+      <motion.div
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-label={`Previsualització: ${currentNode.nom}`}
-        className="relative flex flex-col bg-white w-full max-w-6xl sm:m-16 md:m-24 sm:rounded-2xl overflow-hidden shadow-2xl"
+        initial={reduce ? false : { opacity: 0, scale: 0.985 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+        className="relative flex flex-col w-full text-white"
       >
-        {/* Header */}
-        <div className="flex items-center justify-between gap-8 px-12 sm:px-16 py-10 border-b border-gray-100 bg-white shrink-0">
-          <div className="flex items-center gap-6 min-w-0">
-            {fileNodes.length > 1 && (
-              <div className="flex items-center shrink-0">
-                <button
-                  type="button"
-                  onClick={() => prevNode && switchNode(prevNode)}
-                  disabled={!prevNode}
-                  className="p-6 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-all disabled:opacity-30 disabled:hover:bg-transparent"
-                  title={prevNode ? `${prevNode.nom} (←)` : undefined}
-                  aria-label="Fitxer anterior"
-                >
-                  <ChevronLeft size={18} />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => nextNode && switchNode(nextNode)}
-                  disabled={!nextNode}
-                  className="p-6 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-all disabled:opacity-30 disabled:hover:bg-transparent"
-                  title={nextNode ? `${nextNode.nom} (→)` : undefined}
-                  aria-label="Fitxer següent"
-                >
-                  <ChevronRight size={18} />
-                </button>
-              </div>
-            )}
-            <DriveIcon tipus="FITXER" mimetype={currentNode.mimetype} nom={currentNode.nom} size={16} className="shrink-0 hidden sm:block" />
-            <span className="text-[14px] sm:text-[15px] font-semibold text-gray-800 truncate" title={currentNode.nom}>{currentNode.nom}</span>
-            <span className="hidden sm:inline text-[11px] text-gray-400 bg-gray-100 px-6 py-2 rounded-full shrink-0">
-              {shortTypeLabel(currentNode.mimetype, currentNode.nom)}
-              {size ? ` · ${formatBytes(size)}` : ""}
+        {/* Barra d'eines fosca */}
+        <div className="flex items-center justify-between gap-8 px-8 sm:px-16 h-[56px] pt-[env(safe-area-inset-top)] box-content shrink-0 bg-gradient-to-b from-black/50 to-transparent">
+          <div className="flex items-center gap-10 min-w-0 pl-4">
+            <span className="hidden sm:flex w-[32px] h-[32px] rounded-small bg-white/10 items-center justify-center shrink-0">
+              <DriveIcon tipus="FITXER" mimetype={currentNode.mimetype} nom={currentNode.nom} size={16} />
             </span>
+            <div className="min-w-0">
+              <p className="text-[14px] font-semibold text-white truncate leading-tight" title={currentNode.nom}>{currentNode.nom}</p>
+              <p className="text-[11px] text-white/55 truncate leading-tight mt-2">
+                {shortTypeLabel(currentNode.mimetype, currentNode.nom)}
+                {size ? ` · ${formatBytes(size)}` : ""}
+              </p>
+            </div>
             {showCounter && (
-              <span className="text-[11px] text-gray-400 shrink-0 tabular-nums">
-                {currentIndex + 1}/{fileNodes.length}
+              <span
+                className="shrink-0 text-[11px] font-semibold tabular-nums text-white/80 bg-white/10 border border-white/10 px-8 py-2 rounded-pill"
+                aria-label={`Fitxer ${currentIndex + 1} de ${fileNodes.length}`}
+              >
+                {currentIndex + 1} / {fileNodes.length}
               </span>
             )}
           </div>
-          <div className="flex items-center gap-4 sm:gap-6 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             {chatAvailable && (
-              <button
-                type="button"
-                onClick={() => setShowChat(true)}
-                title="Xat IA"
-                className="flex items-center gap-6 text-[12px] p-6 sm:px-12 sm:py-6 rounded-lg border border-gray-200 text-gray-600 hover:text-gray-900 hover:border-gray-400 transition-all"
-              >
-                <BrainCircuit size={14} /> <span className="hidden md:inline">Xat IA</span>
+              <button type="button" onClick={() => setShowChat(true)} title="Xat IA sobre el document" aria-label="Xat IA" className={toolBtn}>
+                <BrainCircuit size={16} /> <span className="hidden md:inline">Xat IA</span>
               </button>
             )}
             {isEditable && (
-              <button
-                type="button"
-                onClick={handleEdit}
-                title="Editar"
-                className="flex items-center gap-6 text-[12px] p-6 sm:px-12 sm:py-6 rounded-lg border border-gray-200 text-gray-600 hover:text-gray-900 hover:border-gray-400 transition-all"
-              >
-                <Pencil size={14} /> <span className="hidden md:inline">Editar</span>
+              <button type="button" onClick={handleEdit} title="Editar" aria-label="Editar" className={toolBtn}>
+                <Pencil size={16} /> <span className="hidden md:inline">Editar</span>
               </button>
             )}
             {(cat === "image" || cat === "pdf" || cat === "video" || cat === "audio") && (
@@ -209,50 +198,88 @@ export function DriveViewer({ node, onClose, onSaved: _onSaved, allNodes, sideba
                 target="_blank"
                 rel="noopener noreferrer"
                 title="Obrir en pestanya nova"
-                className="hidden sm:flex items-center p-6 rounded-lg border border-gray-200 text-gray-600 hover:text-gray-900 hover:border-gray-400 transition-all"
+                aria-label="Obrir en pestanya nova"
+                className={`${toolBtn} hidden sm:inline-flex`}
               >
-                <ExternalLink size={14} />
+                <ExternalLink size={16} />
               </a>
             )}
-            <a
-              href={downloadUrl}
-              title="Descarregar"
-              className="flex items-center gap-6 text-[12px] p-6 sm:px-12 sm:py-6 rounded-lg border border-gray-200 text-gray-600 hover:text-gray-900 hover:border-gray-400 transition-all"
-            >
-              <Download size={14} /> <span className="hidden md:inline">Descarregar</span>
+            <a href={downloadUrl} title="Descarregar" aria-label="Descarregar" className={toolBtn}>
+              <Download size={16} /> <span className="hidden md:inline">Descarregar</span>
             </a>
+            <span className="w-px h-[20px] bg-white/15 mx-4" aria-hidden="true" />
             <button
               ref={closeBtnRef}
               type="button"
               onClick={onClose}
               title="Tancar (Esc)"
               aria-label="Tancar"
-              className="p-6 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-all"
+              className={toolBtn}
             >
               <X size={18} />
             </button>
           </div>
         </div>
 
-        {/* Content — on mobile constrain height to leave room for info panel below */}
-        <div className={`min-h-0 overflow-hidden bg-gray-50 ${mobileInfoNode ? "h-[55vh] sm:h-auto sm:flex-1" : "flex-1"}`}>
-          <FilePreview
-            key={currentNode.id}
-            nom={currentNode.nom}
-            mimetype={currentNode.mimetype}
-            size={size}
-            previewUrl={previewUrl}
-            downloadUrl={downloadUrl}
-            thumbUrl={thumbUrl}
-            onLoaded={onLoaded}
-          />
+        {/* Contingut — en mòbil es deixa espai per al panell d'informació */}
+        <div
+          className={`relative min-h-0 px-0 sm:px-64 pb-0 sm:pb-8 ${mobileInfoNode ? "h-[55vh] sm:h-auto sm:flex-1" : "flex-1"}`}
+          onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+        >
+          <div className={`h-full w-full overflow-hidden sm:rounded-card ${isMediaStage ? "" : "bg-surface shadow-2xl"}`}>
+            <FilePreview
+              key={currentNode.id}
+              nom={currentNode.nom}
+              mimetype={currentNode.mimetype}
+              size={size}
+              previewUrl={previewUrl}
+              downloadUrl={downloadUrl}
+              thumbUrl={thumbUrl}
+              onLoaded={onLoaded}
+              tone={isMediaStage ? "dark" : "light"}
+            />
+          </div>
+
+          {prevNode && (
+            <button
+              type="button"
+              onClick={() => switchNode(prevNode)}
+              className={`${navBtn} left-8 sm:left-12`}
+              title={`${prevNode.nom} (←)`}
+              aria-label={`Fitxer anterior: ${prevNode.nom}`}
+            >
+              <ChevronLeft size={22} />
+            </button>
+          )}
+          {nextNode && (
+            <button
+              type="button"
+              onClick={() => switchNode(nextNode)}
+              className={`${navBtn} right-8 sm:right-12`}
+              title={`${nextNode.nom} (→)`}
+              aria-label={`Fitxer següent: ${nextNode.nom}`}
+            >
+              <ChevronRight size={22} />
+            </button>
+          )}
+        </div>
+
+        {/* Dreceres de teclat (escriptori) */}
+        <div className="hidden sm:flex items-center justify-center gap-16 h-[36px] shrink-0 text-[11px] text-white/45 select-none" aria-hidden="true">
+          {fileNodes.length > 1 && (
+            <span className="flex items-center gap-6"><Kbd dark>←</Kbd><Kbd dark>→</Kbd> Navegar</span>
+          )}
+          {cat === "image" && (
+            <span className="flex items-center gap-6"><Kbd dark>+</Kbd><Kbd dark>−</Kbd><Kbd dark>0</Kbd> Zoom</span>
+          )}
+          <span className="flex items-center gap-6"><Kbd dark>Esc</Kbd> Tancar</span>
         </div>
 
         {/* ── Mobile info panel — only visible on small screens (sm+: hidden, side panel takes over) ── */}
         {mobileInfoNode && (
           <MobileInfoPanel node={mobileInfoNode} viewerNodeId={currentNode.id} />
         )}
-      </div>
+      </motion.div>
       {showChat && (
         <DriveDocChat
           nodeId={currentNode.id}
@@ -273,42 +300,43 @@ function MobileInfoPanel({ node, viewerNodeId }: { node: MobileInfoNode; viewerN
   if (node.id !== viewerNodeId) return null;
 
   return (
-    <div className="sm:hidden border-t border-gray-100 bg-white overflow-y-auto flex-shrink-0" style={{ maxHeight: "38vh" }}>
-      <div className="px-16 py-12 space-y-10">
+    <div className="sm:hidden bg-surface text-text-primary rounded-t-[16px] overflow-y-auto flex-shrink-0 shadow-2xl" style={{ maxHeight: "38vh" }}>
+      <div className="px-16 pt-10 pb-[max(16px,env(safe-area-inset-bottom))] space-y-12">
+        <div className="mx-auto w-[36px] h-[4px] rounded-full bg-border" aria-hidden="true" />
         <div className="flex items-center gap-8 flex-wrap">
           {node.mimetype && (
-            <span className="text-[11px] bg-gray-100 text-gray-500 px-8 py-3 rounded-full">
+            <span className="text-[11px] font-semibold bg-background border border-border text-text-secondary px-8 py-2 rounded-pill">
               {shortTypeLabel(node.mimetype, node.nom)}
             </span>
           )}
-          {node.mida && <span className="text-[11px] text-gray-400">{formatBytes(node.mida)}</span>}
-          {node.estelat && <span className="text-[11px] text-yellow-500">★ Destacat</span>}
+          {node.mida && <span className="text-[12px] text-text-secondary">{formatBytes(node.mida)}</span>}
+          {node.estelat && <span className="text-[12px] font-medium text-amber-700">★ Destacat</span>}
         </div>
 
         {node.resumIA && (
           <div className="space-y-4">
-            <p className="text-[10px] uppercase font-semibold tracking-[0.8px] text-gray-400">Resum IA</p>
-            <p className="text-[12px] text-gray-600 leading-relaxed">{node.resumIA}</p>
+            <p className="text-section-label uppercase text-text-tertiary">Resum IA</p>
+            <p className="text-[13px] text-text-primary leading-relaxed">{node.resumIA}</p>
           </div>
         )}
 
         {node.paraulesClauIA && node.paraulesClauIA.length > 0 && (
-          <div className="space-y-4">
-            <p className="text-[10px] uppercase font-semibold tracking-[0.8px] text-gray-400">Paraules clau</p>
+          <div className="space-y-6">
+            <p className="text-section-label uppercase text-text-tertiary">Paraules clau</p>
             <div className="flex flex-wrap gap-4">
               {node.paraulesClauIA.map((k) => (
-                <span key={k} className="text-[10px] bg-gray-100 text-gray-500 px-6 py-2 rounded-full">{k}</span>
+                <span key={k} className="text-[11px] bg-background border border-border text-text-secondary px-8 py-2 rounded-pill">{k}</span>
               ))}
             </div>
           </div>
         )}
 
         {node.tags && node.tags.length > 0 && (
-          <div className="space-y-4">
-            <p className="text-[10px] uppercase font-semibold tracking-[0.8px] text-gray-400">Etiquetes</p>
+          <div className="space-y-6">
+            <p className="text-section-label uppercase text-text-tertiary">Etiquetes</p>
             <div className="flex flex-wrap gap-4">
               {node.tags.map((t) => (
-                <span key={t} className="text-[10px] bg-blue-50 border border-blue-200 text-blue-600 px-6 py-2 rounded-full">{t}</span>
+                <span key={t} className="text-[11px] font-medium bg-brand-light text-brand px-8 py-2 rounded-pill">{t}</span>
               ))}
             </div>
           </div>
@@ -316,9 +344,9 @@ function MobileInfoPanel({ node, viewerNodeId }: { node: MobileInfoNode; viewerN
 
         <a
           href={`/api/drive/download/${viewerNodeId}`}
-          className="inline-flex items-center gap-6 text-[12px] px-14 py-8 bg-gray-900 text-white rounded-xl hover:bg-gray-700 transition-colors"
+          className="flex items-center justify-center gap-6 w-full min-h-[44px] text-[14px] font-medium bg-brand text-white rounded-small hover:bg-brand-hover transition-colors"
         >
-          <Download size={13} /> Descarregar
+          <Download size={15} /> Descarregar
         </a>
       </div>
     </div>
