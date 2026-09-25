@@ -1047,6 +1047,7 @@ enum DriveShareTipus {
 enum DriveSharePermis {
   LECTURA
   ESCRIPTURA
+  NOMES_PUJADA // sol·licitud de fitxers: enllaç PUBLIC que només permet pujar a la carpeta
 }
 
 model DriveShare {
@@ -1062,6 +1063,14 @@ model DriveShare {
   token     String?          @unique @default(cuid())
   createdAt DateTime         @default(now())
   expiresAt DateTime?
+
+  // ── Sol·licitud de fitxers (permis = NOMES_PUJADA) ──
+  maxBytes     BigInt? // bytes totals acceptats (null = sense límit propi; la quota s'aplica igualment)
+  maxFitxers   Int? // fitxers totals acceptats
+  passwordHash String? // bcrypt; null = sense contrasenya
+  usos         Int     @default(0) // fitxers rebuts
+  bytesRebuts  BigInt  @default(0)
+  missatge     String? // text que veu qui puja
 
   @@unique([nodeId, userId])
   @@unique([nodeId, grupId])
