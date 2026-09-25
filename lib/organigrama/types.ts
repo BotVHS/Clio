@@ -47,7 +47,8 @@ export interface OrgNodeData extends Record<string, unknown> {
   tipusOrgan?: "EXECUTIU" | "DELIBERATIU" | "CONSULTIU" | "GARANTIES" | "ALTRE";
   membres?: MembreOrgan[];
   membresPrevistos?: number;
-  // Secretaria
+  // Secretaria / entitat genèrica
+  categoria?: CategoriaId;
   codi?: string;
   icona?: string;
   descripcio?: string;
@@ -117,6 +118,8 @@ export interface OrgConfig {
   defaultEdgeRouting: "smoothstep" | "step" | "bezier" | "straight";
   showLegend: boolean;
   showMinimap: boolean;
+  /** Estil dels nodes de persona/entitat: targeta (per defecte) o bombolla circular amb etiqueta a sota */
+  cardStyle: "targeta" | "cercle";
 }
 
 export interface OrgDocument {
@@ -140,6 +143,7 @@ export const DEFAULT_CONFIG: OrgConfig = {
   defaultEdgeRouting: "smoothstep",
   showLegend: false,
   showMinimap: true,
+  cardStyle: "targeta",
 };
 
 /** Completa un document desat (possiblement antic o parcial) amb els valors per defecte. */
@@ -283,6 +287,29 @@ export const EDGE_KIND_LABELS: Record<OrgEdgeKind, string> = {
   dependencia: "Dependència funcional",
   coordinacio: "Coordinació",
 };
+
+export type CategoriaId = "secretaria" | "empresa" | "entitat" | "institucio" | "associacio" | "administracio" | "altre";
+
+export interface CategoriaDef {
+  id: CategoriaId;
+  nom: string;
+  icona: string;
+  color: string;
+}
+
+export const CATEGORIES: CategoriaDef[] = [
+  { id: "secretaria", nom: "Secretaria", icona: "Briefcase", color: "blau" },
+  { id: "empresa", nom: "Empresa", icona: "Building2", color: "ambre" },
+  { id: "entitat", nom: "Entitat", icona: "Users", color: "violeta" },
+  { id: "institucio", nom: "Institució", icona: "Landmark", color: "pissarra" },
+  { id: "associacio", nom: "Associació", icona: "Handshake", color: "turquesa" },
+  { id: "administracio", nom: "Administració", icona: "Landmark", color: "cel" },
+  { id: "altre", nom: "Altre", icona: "Shapes", color: "rosa" },
+];
+
+export function getCategoria(id: CategoriaId | undefined): CategoriaDef {
+  return CATEGORIES.find((c) => c.id === id) ?? CATEGORIES[0];
+}
 
 export const NODE_KIND_LABELS: Record<OrgNodeKind, string> = {
   persona: "Persona",

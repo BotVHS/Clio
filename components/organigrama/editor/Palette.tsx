@@ -1,12 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { FileSpreadsheet, LayoutTemplate, Search, Shapes, Users } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { FileSpreadsheet, LayoutTemplate, Plus, Search, Shapes, Users } from "lucide-react";
 import type { XYPosition } from "@xyflow/react";
 import { TEMPLATES } from "@/lib/organigrama/templates";
 import {
   ACCENTS,
+  CATEGORIES,
+  getCategoria,
   newId,
+  type CategoriaId,
   type FormaShape,
   type OrgNode,
   type OrgNodeKind,
@@ -20,6 +23,8 @@ export const PALETTE_MIME = "application/x-clio-organigrama";
 export interface PaletteItem {
   kind: OrgNodeKind;
   variant?: string;
+  /** Dades inicials del node (p.ex. en reutilitzar una persona del directori) */
+  data?: Partial<import("@/lib/organigrama/types").OrgNodeData>;
 }
 
 /** Crea un node nou amb les dades per defecte segons l'element de la paleta. */
@@ -30,11 +35,14 @@ export function makeNode(item: PaletteItem, position: XYPosition): OrgNode {
     case "persona":
       return item.variant === "vacant"
         ? { ...base, type: "persona", data: { nom: "", carrec: "Càrrec vacant", estat: "VACANT" } }
-        : { ...base, type: "persona", data: { nom: "", carrec: "", estat: "OCUPAT" } };
+        : { ...base, type: "persona", data: { nom: "", carrec: "", estat: "OCUPAT", ...item.data } };
     case "organ":
       return { ...base, type: "organ", data: { nom: "Nou òrgan", tipusOrgan: "EXECUTIU", membres: [] } };
-    case "secretaria":
-      return { ...base, type: "secretaria", data: { nom: "Secretaria de…", icona: "Briefcase", color: "blau" } };
+    case "secretaria": {
+      const cat = getCategoria(item.variant as CategoriaId | undefined);
+      const nom = item.variant && item.variant !== "secretaria" ? `Nova ${cat.nom.toLowerCase()}` : "Secretaria de…";
+      return { ...base, type: "secretaria", data: { nom, categoria: item.variant as CategoriaId | undefined, icona: cat.icona, color: cat.color, ...item.data } };
+    }
     case "grup":
       return { ...base, type: "grup", width: 480, height: 280, data: { nom: "Grup", color: "pissarra", vora: "dashed" } };
     case "text": {
@@ -79,10 +87,18 @@ const ITEMS: { group: string; items: (PaletteItem & { label: string; preview: Re
           </div>
         ),
       },
-      {
-        kind: "secretaria", label: "Secretaria",
-        preview: <div className="w-[40px] h-[22px] rounded-[4px] border border-border bg-surface flex overflow-hidden"><span className="w-[3px] bg-[#16A34A]" /></div>,
-      },
+      ...CATEGORIES.map((c) => {
+        const hex = ACCENTS.find((a) => a.id === c.color)?.base ?? "#16A34A";
+        return {
+          kind: "secretaria" as const, variant: c.id, label: c.nom,
+          preview: (
+            <div className="w-[40px] h-[22px] rounded-[4px] border border-border bg-surface flex items-center gap-4 overflow-hidden px-3">
+              <span className="w-[10px] h-[10px] rounded-full shrink-0" style={{ background: hex }} />
+              <span className="text-[8px] text-text-tertiary truncate">{c.nom}</span>
+            </div>
+          ),
+        };
+      }),
       {
         kind: "grup", label: "Grup",
         preview: <div className="w-[40px] h-[28px] rounded-[6px] border border-dashed border-[#475569]/50 bg-[#475569]/5" />,
@@ -124,18 +140,44 @@ const ITEMS: { group: string; items: (PaletteItem & { label: string; preview: Re
   },
 ];
 
+interface DirectoriEntry {
+  nom: string; carrec?: string; email?: string; telefon?: string; fotoUrl?: string; territori?: string; kind: "persona" | "secretaria";
+}
+
 export function Palette({ actions, nodes, onImport }: { actions: EditorActions; nodes: OrgNode[]; onImport: () => void }) {
   const [tab, setTab] = useState<"elements" | "plantilles" | "index">("elements");
   const [q, setQ] = useState("");
+  const [directori, setDirectori] = useState<DirectoriEntry[] | null>(null);
+
+  useEffect(() => {
+    if (tab !== "index" || directori !== null) return;
+    fetch("/api/organigrama/directori", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : []))
+      .then(setDirectori)
+      .catch(() => setDirectori([]));
+  }, [tab, directori]);
+
+  const norm = (s: string) => s.toLocaleLowerCase("ca").normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const needle = norm(q.trim());
 
   const people = useMemo(() => {
-    const norm = (s: string) => s.toLocaleLowerCase("ca").normalize("NFD").replace(/[̀-ͯ]/g, "");
-    const needle = norm(q.trim());
     return nodes
       .filter((n) => n.type === "persona" || n.type === "organ" || n.type === "secretaria")
       .filter((n) => !needle || norm(`${n.data.nom ?? ""} ${n.data.carrec ?? ""} ${n.data.territori ?? ""}`).includes(needle))
       .sort((a, b) => (a.data.nom || a.data.carrec || "").localeCompare(b.data.nom || b.data.carrec || "", "ca"));
-  }, [nodes, q]);
+  }, [nodes, needle]);
+
+  const localKeys = useMemo(
+    () => new Set(nodes.map((n) => `${n.type}:${(n.data.nom ?? "").toLowerCase()}:${(n.data.carrec ?? "").toLowerCase()}`)),
+    [nodes],
+  );
+  const directoriResults = useMemo(() => {
+    if (!directori) return [];
+    return directori
+      .filter((p) => !localKeys.has(`${p.kind}:${p.nom.toLowerCase()}:${(p.carrec ?? "").toLowerCase()}`))
+      .filter((p) => !needle || norm(`${p.nom} ${p.carrec ?? ""} ${p.territori ?? ""}`).includes(needle))
+      .slice(0, 60);
+  }, [directori, localKeys, needle]);
 
   return (
     <aside className="w-[248px] shrink-0 bg-surface border-r border-border flex flex-col min-h-0" aria-label="Paleta d'elements">
@@ -246,23 +288,55 @@ export function Palette({ actions, nodes, onImport }: { actions: EditorActions; 
             />
           </div>
           <div className="flex-1 overflow-y-auto px-6 pb-12" role="list">
-            {people.length === 0 && <p className="px-6 text-[12px] text-text-tertiary">Cap element.</p>}
+            {people.length === 0 && directoriResults.length === 0 && <p className="px-6 text-[12px] text-text-tertiary">Cap element.</p>}
             {people.map((n) => (
-              <button
-                key={n.id}
-                type="button"
-                role="listitem"
-                onClick={() => actions.focusNode(n.id)}
-                className={`w-full text-left px-8 py-6 rounded-small hover:bg-background ${n.selected ? "bg-brand-light" : ""}`}
-              >
-                <p className={`text-[12px] font-medium truncate ${n.data.estat === "VACANT" ? "italic text-text-tertiary" : "text-text-primary"}`}>
-                  {n.type === "persona" ? n.data.nom || "Vacant" : n.data.nom}
-                </p>
-                <p className="text-[11px] text-text-tertiary truncate">
-                  {n.type === "persona" ? n.data.carrec : n.type === "organ" ? `Òrgan · ${n.data.membres?.length ?? 0} membres` : "Secretaria"}
-                </p>
-              </button>
+              <div key={n.id} className={`group w-full flex items-center gap-4 rounded-small hover:bg-background ${n.selected ? "bg-brand-light" : ""}`}>
+                <button type="button" role="listitem" onClick={() => actions.focusNode(n.id)} className="flex-1 min-w-0 text-left px-8 py-6">
+                  <p className={`text-[12px] font-medium truncate ${n.data.estat === "VACANT" ? "italic text-text-tertiary" : "text-text-primary"}`}>
+                    {n.type === "persona" ? n.data.nom || "Vacant" : n.data.nom}
+                  </p>
+                  <p className="text-[11px] text-text-tertiary truncate">
+                    {n.type === "persona" ? n.data.carrec : n.type === "organ" ? `Òrgan · ${n.data.membres?.length ?? 0} membres` : "Secretaria"}
+                  </p>
+                </button>
+                {n.type !== "organ" && (
+                  <button
+                    type="button"
+                    title="Torna a fer servir aquesta persona en un altre lloc del diagrama"
+                    onClick={() => actions.addFromPalette({ kind: n.type, data: n.data })}
+                    className="shrink-0 mr-4 w-[22px] h-[22px] rounded flex items-center justify-center text-text-tertiary opacity-0 group-hover:opacity-100 hover:text-brand"
+                  >
+                    <Plus size={12} />
+                  </button>
+                )}
+              </div>
             ))}
+            {directoriResults.length > 0 && (
+              <>
+                <p className="text-section-label uppercase text-text-tertiary px-8 pt-12 pb-4">D&apos;altres organigrames</p>
+                {directoriResults.map((p) => (
+                  <button
+                    key={`${p.kind}-${p.nom}-${p.carrec ?? ""}`}
+                    type="button"
+                    role="listitem"
+                    title="Afegeix una còpia d'aquesta persona al diagrama"
+                    onClick={() =>
+                      actions.addFromPalette({
+                        kind: p.kind,
+                        data: { nom: p.nom, carrec: p.carrec, email: p.email, telefon: p.telefon, fotoUrl: p.fotoUrl, territori: p.territori, estat: "OCUPAT" },
+                      })
+                    }
+                    className="w-full text-left px-8 py-6 rounded-small hover:bg-background flex items-center gap-6"
+                  >
+                    <Plus size={12} className="text-brand shrink-0" />
+                    <span className="min-w-0">
+                      <p className="text-[12px] font-medium truncate text-text-primary">{p.nom}</p>
+                      <p className="text-[11px] text-text-tertiary truncate">{p.carrec ?? (p.kind === "secretaria" ? "Secretaria/entitat" : "")}</p>
+                    </span>
+                  </button>
+                ))}
+              </>
+            )}
           </div>
         </div>
       )}
