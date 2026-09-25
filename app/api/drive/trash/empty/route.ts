@@ -1,7 +1,6 @@
 // POST /api/drive/trash/empty — buidar paperera
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { purgeNodes } from "@/lib/drive-tree";
 import { checkPermission } from "@/lib/api-permissions";
@@ -13,7 +12,10 @@ export async function POST(req: NextRequest) {
 
   const where = session.user.role === "ADMIN"
     ? { eliminat: true }
-    : { eliminat: true, ownerId: session.user.id };
+    // Només l'espai privat propi: un element de l'Espai Comú (encara que en sigui
+    // el propietari) pot contenir aportacions d'altres usuaris → el purga un admin
+    // o el cron de 30 dies.
+    : { eliminat: true, ownerId: session.user.id, esCompartit: false };
 
   const nodes = await prisma.driveNode.findMany({
     where,

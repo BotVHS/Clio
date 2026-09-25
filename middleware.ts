@@ -15,8 +15,15 @@ function verifyCsrf(request: NextRequest): boolean {
   // per cookie de sessió — el check CSRF basat en Origin no aporta protecció
   // aquí i bloquejava clients legítims (ChatGPT, claude.ai) que POSTegen des
   // d'un origin diferent, p.ex. el registre dinàmic RFC 7591.
-  const PUBLIC_API_PREFIXES = ["/api/auth", "/api/share", "/api/mcp"];
+  // Prefixos amb barra final: "/api/share" sense barra també eximia qualsevol
+  // ruta futura que hi comencés (p. ex. "/api/shared-...").
+  const PUBLIC_API_PREFIXES = ["/api/auth/", "/api/share/", "/api/mcp"];
   if (PUBLIC_API_PREFIXES.some((p) => pathname.startsWith(p))) return true;
+
+  // Fetch Metadata: el navegador marca les peticions iniciades des d'un altre
+  // lloc. Una petició de canvi d'estat "cross-site" amb cookies de sessió és
+  // exactament el patró CSRF, encara que no dugui capçalera Origin.
+  if (request.headers.get("sec-fetch-site") === "cross-site") return false;
 
   const origin = request.headers.get("origin");
   if (!origin) return true;
@@ -50,6 +57,17 @@ function publicUrl(req: NextRequest, path: string): URL {
   return new URL(path, `${proto}://${host}`);
 }
 
+/**
+ * Rutes de previsualització que el visor mostra en un iframe del mateix origen
+ * (PDF, imatges...): X-Frame-Options SAMEORIGIN en lloc de DENY.
+ */
+const FRAMEABLE_PATHS: RegExp[] = [
+  /^\/api\/drive\/preview\/[^/]+\/?$/,
+  /^\/api\/drive\/versions\/[^/]+\/preview\/?$/,
+  /^\/api\/share\/[^/]+\/preview\/?$/,
+  /^\/api\/share\/[^/]+\/node\/.+$/,
+];
+
 export default auth(function middleware(req) {
   const { nextUrl } = req;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -64,6 +82,7 @@ export default auth(function middleware(req) {
   }
 
   const pathname = nextUrl.pathname;
+  const frameable = FRAMEABLE_PATHS.some((re) => re.test(pathname));
 
   // Rutes públiques — no cal sessió
   // /api/mcp i /.well-known/ s'autentiquen amb el seu propi mecanisme (clau API o
@@ -71,7 +90,7 @@ export default auth(function middleware(req) {
   const PUBLIC_PATHS = ["/share/", "/api/share/", "/api/premsa/cron", "/api/mcp", "/.well-known/", "/oblidat-contrasenya", "/reset-password"];
   if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {
     const response = NextResponse.next();
-    addSecurityHeaders(response);
+    addSecurityHeaders(response, frameable);
     return response;
   }
 
@@ -99,7 +118,7 @@ export default auth(function middleware(req) {
     const MCP_ONLY_ALLOWED_PREFIXES = ["/compte", "/api/me"];
     if (!MCP_ONLY_ALLOWED_PREFIXES.some((p) => pathname.startsWith(p))) {
       const response = NextResponse.redirect(publicUrl(req, "/compte"));
-      addSecurityHeaders(response);
+      addSecurityHeaders(response, frameable);
       return response;
     }
   }
@@ -114,26 +133,26 @@ export default auth(function middleware(req) {
       const url = nextUrl.clone();
       url.pathname = "/arxius";
       const response = NextResponse.rewrite(url);
-      addSecurityHeaders(response);
+      addSecurityHeaders(response, frameable);
       return response;
     }
   }
 
   const response = NextResponse.next();
-  addSecurityHeaders(response);
+  addSecurityHeaders(response, frameable);
   return response;
 });
 
 // SEC-015: Add security headers to all responses
 // NOTE: Content-Security-Policy is defined in next.config.mjs headers() to avoid
 // overriding the correct CSP (which needs 'unsafe-inline' for Next.js hydration scripts).
-function addSecurityHeaders(response: NextResponse): void {
+function addSecurityHeaders(response: NextResponse, frameable = false): void {
   response.headers.set(
     "Strict-Transport-Security",
     "max-age=31536000; includeSubDomains; preload"
   );
   response.headers.set("X-Content-Type-Options", "nosniff");
-  response.headers.set("X-Frame-Options", "DENY");
+  response.headers.set("X-Frame-Options", frameable ? "SAMEORIGIN" : "DENY");
   response.headers.set("X-XSS-Protection", "1; mode=block");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
 }

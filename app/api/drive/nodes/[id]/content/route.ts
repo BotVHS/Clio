@@ -8,6 +8,7 @@ import { generatePhysicalPath, writeFile, getFileSize, copyFile, deleteFile } fr
 import { jsonToXlsx, htmlToDocx, processNodeAsync } from "@/lib/drive-ia";
 import { indexDriveNode } from "@/lib/drive-search";
 import { reserveAndIncrementQuota, decrementUsed } from "@/lib/drive-quota";
+import { getEditorKind } from "@/lib/drive-file-types";
 
 const MAX_CONTENT_BYTES = 50 * 1024 * 1024; // 50 MB per desat in-browser
 import { checkPermission } from "@/lib/api-permissions";
@@ -58,22 +59,18 @@ export async function PUT(
     return errorResponse("sheets invàlid", "VALIDATION_ERROR", 400);
   }
 
-  const mime = node.mimetype?.toLowerCase() ?? "";
+  // Mateix criteri que el visor/editor (lib/drive-file-types → getEditorKind):
+  // decideix per extensió + mimetype, de manera que .json, codi o fitxers desats
+  // com a application/octet-stream també es poden desar. Els .odt/.ods no són
+  // editables (l'editor escriu bytes DOCX/XLSX, que corromprien el fitxer).
+  const editorKind = getEditorKind(node.mimetype, node.nom);
   let buffer: Buffer;
 
-  if (
-    (mime === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" || mime === "application/vnd.ms-excel") &&
-    sheets
-  ) {
+  if (editorKind === "xlsx" && sheets) {
     buffer = jsonToXlsx({ sheets: sheets as { name: string; rows: string[][] }[] });
-  } else if (
-    (mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
-     mime === "application/msword" ||
-     mime === "application/vnd.oasis.opendocument.text") &&
-    content
-  ) {
+  } else if (editorKind === "docx" && content) {
     buffer = await htmlToDocx(content);
-  } else if (mime.startsWith("text/") && content !== undefined) {
+  } else if ((editorKind === "text" || editorKind === "csv") && content !== undefined) {
     buffer = Buffer.from(content, "utf-8");
   } else {
     return errorResponse("Tipus de fitxer no editable o dades incorrectes", "UNSUPPORTED_TYPE", 415);
@@ -87,9 +84,12 @@ export async function PUT(
   const oldSize = node.mida ?? BigInt(0);
   const newSize = BigInt(buffer.length);
   const delta = newSize - oldSize;
-  if (node.ownerId && delta > BigInt(0)) {
+  // Fitxer de l'Espai Comú (sense propietari): el creixement es carrega a qui
+  // edita (mateixa regla que les pujades, vegeu lib/drive-upload-server).
+  const quotaUserId = node.ownerId ?? session.user.id;
+  if (delta > BigInt(0)) {
     try {
-      await reserveAndIncrementQuota(node.ownerId, delta);
+      await reserveAndIncrementQuota(quotaUserId, delta);
     } catch {
       return errorResponse("Quota d'emmagatzematge exhaurida", "INSUFFICIENT_STORAGE", 507);
     }
@@ -138,7 +138,7 @@ export async function PUT(
       data: { rutaFisica: newPath, mida: newSize, processatIA: "NO_PROCESSAT" },
     });
   } catch (err) {
-    if (node.ownerId && delta > BigInt(0)) await decrementUsed(node.ownerId, delta).catch(() => null);
+    if (delta > BigInt(0)) await decrementUsed(quotaUserId, delta).catch(() => null);
     console.error("[drive-content] Error desant el contingut", id, err);
     return errorResponse("Error desant el fitxer", "INTERNAL_ERROR", 500);
   }

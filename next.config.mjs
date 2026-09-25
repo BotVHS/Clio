@@ -71,6 +71,22 @@ const nextConfig = {
         { key: 'Content-Security-Policy', value: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'self'" },
       ],
     },
+    // El preview de versions anteriors d'un fitxer (mateix visor en iframe)
+    {
+      source: '/api/drive/versions/:versionId/preview',
+      headers: [
+        { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+        { key: 'Content-Security-Policy', value: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'self'" },
+      ],
+    },
+    // Fitxers dins d'una carpeta compartida (share page, visor en iframe)
+    {
+      source: '/api/share/:id/node/:path*',
+      headers: [
+        { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+        { key: 'Content-Security-Policy', value: "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'self'" },
+      ],
+    },
     // El preview de fitxers compartits (share page)
     {
       source: '/api/share/(.*)/preview',

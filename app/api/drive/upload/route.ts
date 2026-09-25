@@ -8,6 +8,7 @@ import { NextRequest } from "next/server";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { generatePhysicalPath, writeFile, deleteFile } from "@/lib/drive-storage";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { reserveAndIncrementQuota, decrementUsed } from "@/lib/drive-quota";
 import { checkPermission } from "@/lib/api-permissions";
 import {
@@ -19,8 +20,10 @@ import {
   validateFileSize,
 } from "@/lib/drive-upload";
 import {
+  checkFreeDiskSpace,
   createUploadedFileNode,
   ensureFolderChain,
+  hiddenTempPathFor,
   resolveUploadTarget,
 } from "@/lib/drive-upload-server";
 
@@ -46,6 +49,12 @@ export async function POST(req: NextRequest) {
       413
     );
   }
+
+  // Límit de peticions per usuari (cada petició pot dur fins a 50 MB)
+  const rl = checkRateLimit(`drive-upload:${session.user.id}`, 300, 60 * 60 * 1000);
+  if (!rl.allowed) return errorResponse("Massa pujades. Torna-ho a provar més tard.", "RATE_LIMITED", 429);
+  const diskErr = await checkFreeDiskSpace(contentLength);
+  if (diskErr) return errorResponse(diskErr.error, diskErr.code, diskErr.status);
 
   let formData: FormData;
   try { formData = await req.formData(); } catch { return errorResponse("Formulari invàlid", "BAD_REQUEST", 400); }
@@ -105,31 +114,32 @@ export async function POST(req: NextRequest) {
 
     const bytes = BigInt(file.size);
 
-    // Quota atòmica (UPDATE condicional)
-    if (!target.esCompartit) {
-      try {
-        await reserveAndIncrementQuota(session.user.id, bytes);
-      } catch (err) {
-        errors.push({
-          name: file.name,
-          error: (err as Error).name === "QuotaExceededError" ? "Quota insuficient" : "Error comprovant la quota",
-        });
-        continue;
-      }
+    // Quota atòmica (UPDATE condicional). Sempre, també a l'Espai Comú:
+    // es carrega a target.quotaUserId (vegeu UploadTarget a drive-upload-server).
+    try {
+      await reserveAndIncrementQuota(target.quotaUserId, bytes);
+    } catch (err) {
+      errors.push({
+        name: file.name,
+        error: (err as Error).name === "QuotaExceededError" ? "Quota insuficient" : "Error comprovant la quota",
+      });
+      continue;
     }
 
     const relativePath = generatePhysicalPath(
       nom,
-      target.esCompartit ? null : session.user.id,
+      target.esCompartit ? null : target.ownerId,
       target.esCompartit,
       target.parentFolderPath
     );
+    // S'escriu a una ruta temporal oculta i es reanomena després de crear la fila
+    const tempPath = hiddenTempPathFor(relativePath);
 
     // Qualsevol error a partir d'aquí ha d'alliberar la quota i el fitxer físic
     // (abans, si writeFile fallava, la quota quedava reservada per sempre).
     try {
       const buffer = Buffer.from(await file.arrayBuffer());
-      await writeFile(relativePath, buffer);
+      await writeFile(tempPath, buffer);
 
       const node = await createUploadedFileNode({
         user: session.user,
@@ -138,14 +148,13 @@ export async function POST(req: NextRequest) {
         mida: bytes,
         rutaFisica: relativePath,
         target,
+        tempPath,
       });
       created.push({ id: node.id, nom: node.nom, mida: bytes.toString() });
     } catch (err) {
       console.error("[upload] Error guardant el fitxer", file.name, err);
-      await deleteFile(relativePath).catch(() => null);
-      if (!target.esCompartit) {
-        await decrementUsed(session.user.id, bytes).catch(() => null);
-      }
+      await deleteFile(tempPath).catch(() => null);
+      await decrementUsed(target.quotaUserId, bytes).catch(() => null);
       errors.push({ name: file.name, error: "Error intern en guardar el fitxer" });
     }
   }

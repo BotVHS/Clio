@@ -1,9 +1,11 @@
 // POST /api/drive/nodes/[id]/duplicate — crear còpia d'un fitxer
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
+import { checkPermission } from "@/lib/api-permissions";
+import { validateNodeName } from "@/lib/drive-upload";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { generatePhysicalPath, copyFile, getFileSize, deleteFile } from "@/lib/drive-storage";
+import { generatePhysicalPath, copyFile, getFileSize, deleteFile, moveFile } from "@/lib/drive-storage";
+import { checkFreeDiskSpace, hiddenTempPathFor } from "@/lib/drive-upload-server";
 import { reserveAndIncrementQuota, decrementUsed } from "@/lib/drive-quota";
 import { indexDriveNode } from "@/lib/drive-search";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
@@ -13,8 +15,9 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("drive", "EDIT");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const { id } = await params;
   const node = await prisma.driveNode.findUnique({
@@ -45,29 +48,41 @@ export async function POST(
   const ext = path.extname(node.nom);
   const baseName = node.nom.slice(0, node.nom.length - ext.length);
   const newNom = `${baseName} (còpia)${ext}`;
+  const nameErr = validateNodeName(newNom, "FITXER");
+  if (nameErr) return errorResponse(nameErr, "VALIDATION_ERROR", 400);
   // La còpia queda a la mateixa carpeta i al mateix espai que l'original
   // (si no, una còpia privada dins una carpeta de l'Espai Comú seria invisible).
-  const newPath = generatePhysicalPath(newNom, node.esCompartit ? null : session.user.id, node.esCompartit);
-  const newOwnerId = node.esCompartit ? null : session.user.id;
+  // Espai privat: la còpia és del propietari de l'original (un admin que duplica
+  // un fitxer d'un altre usuari no se n'apropia) i es carrega a la seva quota.
+  // Espai Comú: sense propietari, però la quota es carrega a qui duplica
+  // (mateixa regla que les pujades, vegeu lib/drive-upload-server).
+  const newOwnerId = node.esCompartit ? null : (node.ownerId ?? session.user.id);
+  const quotaUserId = newOwnerId ?? session.user.id;
+  const newPath = generatePhysicalPath(newNom, newOwnerId, node.esCompartit);
 
+  const diskErr = await checkFreeDiskSpace(node.mida);
+  if (diskErr) return errorResponse(diskErr.error, diskErr.code, diskErr.status);
+
+  // Còpia a una ruta temporal oculta; es reanomena un cop creada la fila (la
+  // sincronització amb el disc ignora els fitxers ocults → no la importa abans).
+  const tempPath = hiddenTempPathFor(newPath);
   try {
-    await copyFile(node.rutaFisica, newPath);
-    const newSize = await getFileSize(newPath);
+    await copyFile(node.rutaFisica, tempPath);
+    const newSize = await getFileSize(tempPath);
 
     // SEC-HOTFIX: Use atomic reserveAndIncrementQuota to prevent TOCTOU race condition
     // This ensures the quota check and increment happen together in a serializable transaction
-    if (newOwnerId) {
-      try {
-        await reserveAndIncrementQuota(newOwnerId, newSize);
-      } catch {
-        // Quota check failed - clean up the copied file (ruta relativa → via drive-storage)
-        await deleteFile(newPath).catch(() => null);
-        return errorResponse("Quota d'emmagatzematge exhaurida", "INSUFFICIENT_STORAGE", 507);
-      }
+    try {
+      await reserveAndIncrementQuota(quotaUserId, newSize);
+    } catch {
+      // Quota check failed - clean up the copied file (ruta relativa → via drive-storage)
+      await deleteFile(tempPath).catch(() => null);
+      return errorResponse("Quota d'emmagatzematge exhaurida", "INSUFFICIENT_STORAGE", 507);
     }
 
     // Create new DB record (hereta les dades d'IA: el contingut és idèntic)
     let newNode;
+    let createdId: string | null = null;
     try {
       newNode = await prisma.driveNode.create({
         data: {
@@ -92,9 +107,12 @@ export async function POST(
           encryptionAuthTag: node.encryptionAuthTag,
         },
       });
+      createdId = newNode.id;
+      await moveFile(tempPath, newPath);
     } catch (dbErr) {
-      await deleteFile(newPath).catch(() => null);
-      if (newOwnerId) await decrementUsed(newOwnerId, newSize).catch(() => null);
+      if (createdId) await prisma.driveNode.delete({ where: { id: createdId } }).catch(() => null);
+      await deleteFile(tempPath).catch(() => null);
+      await decrementUsed(quotaUserId, newSize).catch(() => null);
       throw dbErr;
     }
 

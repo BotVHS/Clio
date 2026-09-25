@@ -1,11 +1,11 @@
 // GET /api/drive/trash — nodes a la paperera de l'usuari
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { errorResponse } from "@/lib/api-utils";
+import { checkPermission } from "@/lib/api-permissions";
 
 export async function GET() {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("drive", "VIEW");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const where = session.user.role === "ADMIN"
     ? { eliminat: true }

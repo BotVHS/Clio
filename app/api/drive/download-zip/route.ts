@@ -4,11 +4,16 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { buildZipResponse } from "@/lib/drive-zip";
 import { checkPermission } from "@/lib/api-permissions";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 export async function POST(req: NextRequest) {
   const perm = await checkPermission("drive.exportar", "VIEW");
   if (!perm.ok) return perm.response;
   const session = perm.session;
+
+  const rl = checkRateLimit(`drive-zip:${session.user.id}`, 20, 10 * 60 * 1000);
+  if (!rl.allowed) return errorResponse("Massa descàrregues ZIP. Torna-ho a provar d'aquí a uns minuts.", "RATE_LIMITED", 429);
 
   let body: { nodeIds?: unknown };
   try {
@@ -36,6 +41,18 @@ export async function POST(req: NextRequest) {
   });
 
   if (!nodes.length) return errorResponse("Cap fitxer accessible", "NOT_FOUND", 404);
+
+  await audit({
+    userId: session.user.id,
+    userEmail: session.user.email,
+    action: "DRIVE_FILE_DOWNLOAD",
+    resource: "DriveNode",
+    details: { zip: true, count: nodes.length, nodeIds: nodes.map((n) => n.id) },
+    outcome: "SUCCESS",
+    severity: "INFO",
+    ipAddress: getClientIp(req),
+    userAgent: getUserAgent(req),
+  }).catch(() => null);
 
   const filename =
     nodes.length === 1 ? `${nodes[0].nom}.zip` : `clio-arxius-${Date.now()}.zip`;

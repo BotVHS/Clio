@@ -1,6 +1,7 @@
 // POST /api/drive/suggest-folder — suggereix una carpeta per a un fitxer basat en el contingut
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
+import { checkPermission } from "@/lib/api-permissions";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 
@@ -76,8 +77,12 @@ Quina carpeta és la més adequada per a aquest fitxer? Respon ÚNICAMENT amb el
 }
 
 export async function POST(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("drive.ia", "VIEW");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
+
+  const rl = checkRateLimit(`drive-suggest-folder:${session.user.id}`, 30, 10 * 60 * 1000);
+  if (!rl.allowed) return errorResponse("Massa sol·licituds. Torna-ho a provar d'aquí a uns minuts.", "RATE_LIMITED", 429);
 
   let body: { nodeId?: unknown };
   try {

@@ -12,6 +12,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { checkPermission } from "@/lib/api-permissions";
 import { hashFile } from "@/lib/drive-storage";
+import { checkRateLimit } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +26,10 @@ export async function POST(req: NextRequest) {
   const perm = await checkPermission("drive", "VIEW");
   if (!perm.ok) return perm.response;
   const session = perm.session;
+
+  // Cada petició pot hashejar fins a MAX_CANDIDATES fitxers del disc
+  const rl = checkRateLimit(`drive-check-hash:${session.user.id}`, 300, 10 * 60 * 1000);
+  if (!rl.allowed) return errorResponse("Massa comprovacions. Torna-ho a provar d'aquí a uns minuts.", "RATE_LIMITED", 429);
 
   let body: { hash?: unknown; size?: unknown };
   try {

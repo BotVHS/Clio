@@ -2,7 +2,7 @@
 // POST   /api/drive/nodes/[id]/share — afegeix/modifica compartició
 // DELETE /api/drive/nodes/[id]/share — elimina compartició
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
+import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { checkPermission } from "@/lib/api-permissions";
@@ -10,6 +10,14 @@ import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { getSubtree } from "@/lib/drive-tree";
 import { indexDriveNodes } from "@/lib/drive-search";
 import { incrementUsed } from "@/lib/drive-quota";
+
+/**
+ * Token d'enllaç públic: 256 bits aleatoris (no el cuid per defecte de
+ * l'esquema, que és predictible en part).
+ */
+function generateShareToken(): string {
+  return crypto.randomBytes(32).toString("base64url");
+}
 
 async function canManage(userId: string, role: string, nodeId: string) {
   if (role === "ADMIN") return true;
@@ -21,8 +29,10 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  // Retorna els tokens dels enllaços públics → mateix permís que gestionar-los
+  const perm = await checkPermission("drive.compartir", "EDIT");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
   const { id } = await params;
   if (!await canManage(session.user.id, session.user.role, id)) {
     return errorResponse("Sense permisos", "FORBIDDEN", 403);
@@ -98,11 +108,27 @@ export async function POST(
   if (typeof esCompartit === "boolean") {
     // Propagar a tot el subarbre: si no, els fills d'una carpeta compartida
     // quedarien fora del llistat de l'Espai Comú (que filtra per esCompartit).
-    // Si el node no té propietari (creat a l'Espai Comú) i es fa privat, passa
-    // a ser de qui el fa privat (si no, ningú excepte admin hi tindria accés).
+    //
+    // Regla de propietat (M1):
+    //  - Compartir: els nodes conserven el propietari (i la quota) actuals; el
+    //    que altres usuaris hi afegeixin després queda sense propietari.
+    //  - Deixar de compartir: si el subarbre conté nodes que no són de qui ho
+    //    demana (aportacions d'altres usuaris, sense propietari), només un ADMIN
+    //    ho pot fer; si no, el propietari s'apropiaria de fitxers aliens (i
+    //    després els podria purgar). Els nodes sense propietari passen al
+    //    propietari del node (o a l'admin si no en té) i es carreguen a la seva quota.
     const subtree = await getSubtree([id]);
     const ids = subtree.map((r) => r.id);
-    // Bytes de fitxers sense propietari que passaran a ser de l'usuari (quota)
+    const isAdmin = session.user.role === "ADMIN";
+    if (!esCompartit && !isAdmin && subtree.some((r) => r.ownerId !== session.user.id)) {
+      return errorResponse(
+        "Aquesta carpeta conté elements d'altres usuaris: només un administrador la pot treure de l'Espai Comú",
+        "FORBIDDEN",
+        403
+      );
+    }
+    const adopter = target.ownerId ?? session.user.id;
+    // Bytes de fitxers sense propietari que passaran a ser de l'adoptant (quota)
     const adoptedBytes = esCompartit
       ? BigInt(0)
       : subtree
@@ -111,10 +137,10 @@ export async function POST(
     await prisma.$transaction([
       prisma.driveNode.updateMany({ where: { id: { in: ids } }, data: { esCompartit } }),
       ...(!esCompartit
-        ? [prisma.driveNode.updateMany({ where: { id: { in: ids }, ownerId: null }, data: { ownerId: session.user.id } })]
+        ? [prisma.driveNode.updateMany({ where: { id: { in: ids }, ownerId: null }, data: { ownerId: adopter } })]
         : []),
     ]);
-    if (adoptedBytes > BigInt(0)) await incrementUsed(session.user.id, adoptedBytes).catch(() => null);
+    if (adoptedBytes > BigInt(0)) await incrementUsed(adopter, adoptedBytes).catch(() => null);
     indexDriveNodes(ids).catch(() => null);
     await audit({
       userId: session.user.id, userEmail: session.user.email,
@@ -140,7 +166,8 @@ export async function POST(
     const share = await prisma.driveShare.upsert({
       where: { nodeId_userId: { nodeId: id, userId } },
       update: { permis: permisValue },
-      create: { nodeId: id, tipus: "USER", userId, permis: permisValue },
+      // Només els enllaços PUBLIC necessiten token
+      create: { nodeId: id, tipus: "USER", userId, permis: permisValue, token: null },
       include: { user: { select: { id: true, name: true, email: true } } },
     });
     await audit({
@@ -162,7 +189,7 @@ export async function POST(
     const share = await prisma.driveShare.upsert({
       where: { nodeId_grupId: { nodeId: id, grupId } },
       update: { permis: permisValue },
-      create: { nodeId: id, tipus: "GRUP", grupId, permis: permisValue },
+      create: { nodeId: id, tipus: "GRUP", grupId, permis: permisValue, token: null },
       include: { grup: { select: { id: true, nom: true, color: true, _count: { select: { membres: true } } } } },
     });
     await audit({
@@ -182,10 +209,10 @@ export async function POST(
   const share = existing
     ? await prisma.driveShare.update({
         where: { id: existing.id },
-        data: { expiresAt: expiresAtDate },
+        data: { expiresAt: expiresAtDate, ...(existing.token ? {} : { token: generateShareToken() }) },
       })
     : await prisma.driveShare.create({
-        data: { nodeId: id, tipus: "PUBLIC", expiresAt: expiresAtDate },
+        data: { nodeId: id, tipus: "PUBLIC", expiresAt: expiresAtDate, token: generateShareToken() },
       });
 
   // Compartició pública: exposa el fitxer sense autenticació → severitat crítica

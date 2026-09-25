@@ -47,6 +47,7 @@ export async function POST(req: NextRequest) {
       totalChunks: input.totalChunks,
       parentId: target.value.parentId,
       esCompartit: target.value.esCompartit,
+      quotaUserId: target.value.quotaUserId,
       dirs: dirsRes.dirs,
     });
     if (!res.ok) return errorResponse(res.error, res.code, res.status);

@@ -1,12 +1,11 @@
 // GET /api/drive/stats — estadístiques personals de Drive per a l'usuari autenticat
-import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
+import { checkPermission } from "@/lib/api-permissions";
 import { prisma } from "@/lib/prisma";
-import { errorResponse } from "@/lib/api-utils";
 
-export async function GET(_req: NextRequest) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+export async function GET() {
+  const perm = await checkPermission("drive", "VIEW");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const userId = session.user.id;
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);

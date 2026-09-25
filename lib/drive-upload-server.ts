@@ -18,6 +18,7 @@
 
 import crypto from "crypto";
 import path from "path";
+import fs from "fs/promises";
 import type { Session } from "next-auth";
 import { prisma } from "./prisma";
 import {
@@ -60,13 +61,29 @@ export interface UploadTarget {
   esCompartit: boolean;
   /** rutaFisica de la carpeta pare (null → arrel personal/comú) */
   parentFolderPath: string | null;
+  /**
+   * Propietari dels nodes que es creen: null a l'Espai Comú; a l'espai privat,
+   * el propietari de la carpeta pare (un admin que puja a la carpeta d'un altre
+   * usuari no se n'apropia) o l'usuari mateix a la seva arrel.
+   */
+  ownerId: string | null;
+  /**
+   * Usuari a qui es carrega la quota. Regla única:
+   *  - Espai privat → el propietari (ownerId).
+   *  - Espai Comú   → qui puja el fitxer. El node queda sense propietari i la
+   *    purga no el descompta (no se sap de qui és): és una asimetria acceptada
+   *    per evitar que l'Espai Comú permeti omplir el disc sense límit. Un admin
+   *    pot ajustar la quota si cal.
+   */
+  quotaUserId: string;
 }
 
 /**
- * Valida la carpeta pare i en deriva `esCompartit`.
+ * Valida la carpeta pare i en deriva `esCompartit` i el propietari.
  * Si hi ha carpeta pare, `esCompartit` s'hereta d'ella (abans es confiava en el
  * valor del client i es podia pujar un fitxer "compartit" dins una carpeta
  * privada, saltant-se la quota).
+ * Pujar a l'arrel de l'Espai Comú: només admin (mateixa regla que crear carpeta).
  */
 export async function resolveUploadTarget(
   user: SessionUser,
@@ -74,7 +91,19 @@ export async function resolveUploadTarget(
   esCompartitRequested: boolean
 ): Promise<{ ok: true; value: UploadTarget } | Fail> {
   if (!parentId) {
-    return { ok: true, value: { parentId: null, esCompartit: esCompartitRequested, parentFolderPath: null } };
+    if (esCompartitRequested && user.role !== "ADMIN") {
+      return fail("Sense permisos per pujar a l'Espai Comú arrel", 403, "FORBIDDEN");
+    }
+    return {
+      ok: true,
+      value: {
+        parentId: null,
+        esCompartit: esCompartitRequested,
+        parentFolderPath: null,
+        ownerId: esCompartitRequested ? null : user.id,
+        quotaUserId: user.id,
+      },
+    };
   }
   const parent = await prisma.driveNode.findUnique({
     where: { id: parentId },
@@ -85,9 +114,16 @@ export async function resolveUploadTarget(
   if (!parent.esCompartit && parent.ownerId !== user.id && user.role !== "ADMIN") {
     return fail("Sense permisos", 403, "FORBIDDEN");
   }
+  const ownerId = parent.esCompartit ? null : (parent.ownerId ?? user.id);
   return {
     ok: true,
-    value: { parentId, esCompartit: parent.esCompartit, parentFolderPath: parent.rutaFisica ?? null },
+    value: {
+      parentId,
+      esCompartit: parent.esCompartit,
+      parentFolderPath: parent.rutaFisica ?? null,
+      ownerId,
+      quotaUserId: ownerId ?? user.id,
+    },
   };
 }
 
@@ -123,13 +159,13 @@ export async function ensureFolderChain(
           eliminat: false,
           esCompartit: current.esCompartit,
           // A l'arrel personal només les carpetes pròpies
-          ...(current.parentId === null && !current.esCompartit ? { ownerId: user.id } : {}),
+          ...(current.parentId === null && !current.esCompartit ? { ownerId: current.ownerId ?? user.id } : {}),
         },
         select: { id: true, rutaFisica: true },
         orderBy: { createdAt: "asc" },
       });
       if (existing) {
-        current = { parentId: existing.id, esCompartit: current.esCompartit, parentFolderPath: existing.rutaFisica ?? null };
+        current = { ...current, parentId: existing.id, parentFolderPath: existing.rutaFisica ?? null };
         continue;
       }
 
@@ -140,7 +176,7 @@ export async function ensureFolderChain(
 
       const safeName = nom.replace(/[/\\:*?"<>|]/g, "_");
       const base = current.parentFolderPath
-        ?? (current.esCompartit ? "comu" : path.join("users", user.id));
+        ?? (current.esCompartit ? "comu" : path.join("users", current.ownerId ?? user.id));
       const rutaFisica = path.join(base, safeName);
       try {
         await ensureDir(resolvePhysicalPath(rutaFisica) + "/.keep");
@@ -152,7 +188,7 @@ export async function ensureFolderChain(
         data: {
           nom,
           tipus: "CARPETA",
-          ownerId: current.esCompartit ? null : user.id,
+          ownerId: current.esCompartit ? null : (current.ownerId ?? user.id),
           esCompartit: current.esCompartit,
           parentId: current.parentId,
           rutaFisica,
@@ -171,7 +207,7 @@ export async function ensureFolderChain(
         ...reqInfo,
       }).catch(() => null);
 
-      current = { parentId: node.id, esCompartit: current.esCompartit, parentFolderPath: rutaFisica };
+      current = { ...current, parentId: node.id, parentFolderPath: rutaFisica };
     }
     return { ok: true as const, value: current };
   });
@@ -180,8 +216,21 @@ export async function ensureFolderChain(
 // ─── Creació del DriveNode ────────────────────────────────────────────────────
 
 /**
- * Crea el DriveNode d'un fitxer ja escrit a `rutaFisica` i llança IA +
- * indexació en segon pla. Si la BD falla, llença l'error (el cridant neteja).
+ * Ruta temporal "oculta" (prefix ".") al mateix directori que la ruta final.
+ * El fitxer s'hi escriu abans de crear el DriveNode i es reanomena després:
+ * així la sincronització amb el disc (lib/drive-sync, que ignora els fitxers
+ * ocults) mai no l'importa com a fitxer nou abans que existeixi la fila.
+ */
+export function hiddenTempPathFor(finalPath: string): string {
+  return path.join(path.dirname(finalPath), `.${path.basename(finalPath)}.${crypto.randomUUID()}.part`);
+}
+
+/**
+ * Crea el DriveNode d'un fitxer i llança IA + indexació en segon pla.
+ * Si es passa `tempPath`, el fitxer és encara a la ruta temporal: es mou a
+ * `rutaFisica` just després de crear la fila; si el moviment falla, s'esborra
+ * la fila i es llença l'error (el cridant neteja el fitxer temporal).
+ * Si la BD falla, llença l'error (el cridant neteja).
  */
 export async function createUploadedFileNode(params: {
   user: SessionUser;
@@ -190,13 +239,14 @@ export async function createUploadedFileNode(params: {
   mida: bigint;
   rutaFisica: string;
   target: UploadTarget;
+  tempPath?: string;
 }) {
-  const { user, nom, mimetype, mida, rutaFisica, target } = params;
+  const { user, nom, mimetype, mida, rutaFisica, target, tempPath } = params;
   const node = await prisma.driveNode.create({
     data: {
       nom,
       tipus: "FITXER",
-      ownerId: target.esCompartit ? null : user.id,
+      ownerId: target.esCompartit ? null : (target.ownerId ?? user.id),
       esCompartit: target.esCompartit,
       parentId: target.parentId,
       mimetype: mimetype || null,
@@ -205,6 +255,15 @@ export async function createUploadedFileNode(params: {
       processatIA: "NO_PROCESSAT",
     },
   });
+
+  if (tempPath) {
+    try {
+      await moveFile(tempPath, rutaFisica);
+    } catch (err) {
+      await prisma.driveNode.delete({ where: { id: node.id } }).catch(() => null);
+      throw err;
+    }
+  }
 
   // IA + indexació en background (errors logats, no silenciats).
   // drive-ia llegeix el fitxer sencer en memòria: per a fitxers grans no es
@@ -237,6 +296,8 @@ export interface UploadSessionMeta {
   dirs: string[];
   /** true si s'ha reservat quota (cal alliberar-la si s'avorta) */
   quotaReserved: boolean;
+  /** Usuari a qui s'ha carregat la quota (UploadTarget.quotaUserId). Absent a sessions antigues → userId. */
+  quotaUserId?: string;
   createdAt: string;
   /** Resultat, un cop completada (per fer `complete` idempotent) */
   completed?: { nodeId: string; nom: string; mida: string; parentId: string | null };
@@ -302,32 +363,103 @@ export async function isLocked(uploadId: string): Promise<boolean> {
   return (await statPath(lockPath(uploadId))) !== null;
 }
 
+/** Sessions de pujada actives (no completades) simultànies per usuari. */
+export const MAX_ACTIVE_SESSIONS_PER_USER = 10;
+/** Bytes totals reservats per sessions actives d'un mateix usuari (10 GB). */
+export const MAX_RESERVED_BYTES_PER_USER = 10 * 1024 * 1024 * 1024;
+/** Marge d'espai lliure que s'ha de conservar al disc del Drive (1 GB). */
+export const DISK_FREE_MARGIN_BYTES = 1024 * 1024 * 1024;
+
+/**
+ * Comprova que el disc del Drive té prou espai lliure per a `bytes` + marge.
+ * Si statfs no està disponible, no bloqueja (la quota continua aplicant-se).
+ */
+export async function checkFreeDiskSpace(bytes: number | bigint): Promise<Fail | null> {
+  let free: bigint;
+  try {
+    const st = await fs.statfs(resolvePhysicalPath("."));
+    free = BigInt(st.bavail) * BigInt(st.bsize);
+  } catch {
+    return null;
+  }
+  if (free < BigInt(bytes) + BigInt(DISK_FREE_MARGIN_BYTES)) {
+    return fail("No queda prou espai al disc del servidor", 507, "INSUFFICIENT_STORAGE");
+  }
+  return null;
+}
+
+/** Sessions actives (no completades) de l'usuari: nombre i bytes reservats. */
+async function activeSessionsOf(userId: string): Promise<{ count: number; bytes: number }> {
+  let count = 0;
+  let bytes = 0;
+  for (const name of await listDir(UPLOADS_TMP_DIR)) {
+    if (!isValidUploadId(name)) continue;
+    const meta = await readSessionMeta(name);
+    if (!meta || meta.userId !== userId || meta.completed) continue;
+    count++;
+    bytes += meta.mida;
+  }
+  return { count, bytes };
+}
+
+// Serialitza la creació de sessions (el recompte de sessions actives + creació
+// ha de ser atòmic dins el procés).
+let sessionChain: Promise<unknown> = Promise.resolve();
+function withSessionLock<T>(fn: () => Promise<T>): Promise<T> {
+  const run = sessionChain.then(fn, fn);
+  sessionChain = run.catch(() => null);
+  return run;
+}
+
 /**
  * Crea una sessió nova: reserva quota i escriu les metadades.
  * Si falla alguna cosa, allibera la quota reservada.
+ * La quota es reserva SEMPRE (també a l'Espai Comú) contra `quotaUserId`.
  */
 export async function createUploadSession(
-  input: Omit<UploadSessionMeta, "version" | "uploadId" | "quotaReserved" | "createdAt" | "completed">
+  input: Omit<UploadSessionMeta, "version" | "uploadId" | "quotaReserved" | "quotaUserId" | "createdAt" | "completed">
+    & { quotaUserId?: string }
+): Promise<{ ok: true; meta: UploadSessionMeta } | Fail> {
+  return withSessionLock(() => createUploadSessionUnlocked(input));
+}
+
+async function createUploadSessionUnlocked(
+  input: Omit<UploadSessionMeta, "version" | "uploadId" | "quotaReserved" | "quotaUserId" | "createdAt" | "completed">
+    & { quotaUserId?: string }
 ): Promise<{ ok: true; meta: UploadSessionMeta } | Fail> {
   const uploadId = crypto.randomUUID();
-  const reserve = !input.esCompartit;
+  const reserve = true;
+  const quotaUserId = input.quotaUserId ?? input.userId;
   const bytes = BigInt(input.mida);
 
-  if (reserve) {
-    try {
-      await reserveAndIncrementQuota(input.userId, bytes);
-    } catch (err) {
-      if ((err as Error).name === "QuotaExceededError") {
-        return fail("Quota insuficient", 413, "QUOTA_EXCEEDED");
-      }
-      throw err;
+  const active = await activeSessionsOf(input.userId);
+  if (active.count >= MAX_ACTIVE_SESSIONS_PER_USER) {
+    return fail(
+      `Massa pujades simultànies (màxim ${MAX_ACTIVE_SESSIONS_PER_USER}). Espera que acabin o cancel·la-les.`,
+      429,
+      "TOO_MANY_UPLOADS"
+    );
+  }
+  if (active.bytes + input.mida > MAX_RESERVED_BYTES_PER_USER) {
+    return fail("Massa dades pendents de pujar alhora. Espera que acabin les pujades en curs.", 429, "TOO_MANY_UPLOADS");
+  }
+  const diskErr = await checkFreeDiskSpace(input.mida);
+  if (diskErr) return diskErr;
+
+  try {
+    await reserveAndIncrementQuota(quotaUserId, bytes);
+  } catch (err) {
+    if ((err as Error).name === "QuotaExceededError") {
+      return fail("Quota insuficient", 413, "QUOTA_EXCEEDED");
     }
+    throw err;
   }
 
   const meta: UploadSessionMeta = {
     version: 1,
     uploadId,
     ...input,
+    quotaUserId,
     quotaReserved: reserve,
     createdAt: new Date().toISOString(),
   };
@@ -335,7 +467,7 @@ export async function createUploadSession(
     await writeMeta(meta);
     await touchFile(dataPath(uploadId));
   } catch (err) {
-    if (reserve) await decrementUsed(input.userId, bytes).catch(() => null);
+    await decrementUsed(quotaUserId, bytes).catch(() => null);
     await removeDir(sessionDir(uploadId)).catch(() => null);
     throw err;
   }
@@ -403,7 +535,7 @@ export async function writeChunk(
  */
 export async function destroySession(meta: UploadSessionMeta, releaseQuota: boolean): Promise<void> {
   if (releaseQuota && meta.quotaReserved && !meta.completed) {
-    await decrementUsed(meta.userId, BigInt(meta.mida)).catch((err) =>
+    await decrementUsed(meta.quotaUserId ?? meta.userId, BigInt(meta.mida)).catch((err) =>
       console.warn("[upload] No s'ha pogut alliberar la quota de la sessió", meta.uploadId, err)
     );
   }
@@ -442,7 +574,10 @@ export async function completeUploadSession(
     // Revalidar destí (la carpeta pot haver canviat des de l'inici)
     const targetRes = await resolveUploadTarget(user, meta.parentId, meta.esCompartit);
     if (!targetRes.ok) return targetRes;
-    if (targetRes.value.esCompartit !== meta.esCompartit) {
+    if (
+      targetRes.value.esCompartit !== meta.esCompartit ||
+      targetRes.value.quotaUserId !== (meta.quotaUserId ?? meta.userId)
+    ) {
       return fail("La carpeta destí ha canviat d'espai", 409, "TARGET_CHANGED");
     }
     const chainRes = await ensureFolderChain(user, targetRes.value, meta.dirs ?? [], reqInfo);
@@ -457,12 +592,14 @@ export async function completeUploadSession(
 
     const destPath = generatePhysicalPath(
       meta.nom,
-      target.esCompartit ? null : user.id,
+      target.esCompartit ? null : (target.ownerId ?? user.id),
       target.esCompartit,
       target.parentFolderPath
     );
-    await moveFile(data, destPath);
-    finalPath = destPath;
+    // Primer a una ruta temporal oculta; es reanomena un cop creada la fila
+    const tempPath = hiddenTempPathFor(destPath);
+    await moveFile(data, tempPath);
+    finalPath = tempPath;
 
     const node = await createUploadedFileNode({
       user,
@@ -471,6 +608,7 @@ export async function completeUploadSession(
       mida: BigInt(meta.mida),
       rutaFisica: destPath,
       target,
+      tempPath,
     });
     finalPath = null; // ja pertany al node
 

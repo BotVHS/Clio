@@ -24,6 +24,7 @@ import {
   retryDelayMs,
   validateFileName,
   validateInitInput,
+  validateNodeName,
 } from "@/lib/drive-upload";
 
 // ─── Mocks per al mòdul de servidor ───────────────────────────────────────────
@@ -74,6 +75,40 @@ describe("drive-upload: extensions", () => {
   });
   it("manté la llista SEC-017", () => {
     for (const e of [".exe", ".php", ".js", ".ps1", ".reg"]) expect(BLOCKED_EXTENSIONS.has(e)).toBe(true);
+  });
+  it("ignora punts i espais finals (Windows els elimina)", () => {
+    expect(getExtension("virus.exe.")).toBe(".exe");
+    expect(getExtension("virus.exe . .")).toBe(".exe");
+    expect(getExtension("virus.EXE   ")).toBe(".exe");
+    expect(isBlockedExtension("virus.exe.")).toBe(true);
+    expect(isBlockedExtension("virus.exe ")).toBe(true);
+    expect(isBlockedExtension(".sh.")).toBe(true);
+    expect(isBlockedExtension("informe.pdf.")).toBe(false);
+  });
+  it("bloqueja extensions executables addicionals", () => {
+    for (const n of ["a.jar", "a.LNK", "a.msc", "a.scf", "a.msix", "a.appx", "a.appxbundle", "a.xll", "a.cpl", "a.gadget", "a.application", "a.vbscript", "a.ws"]) {
+      expect(isBlockedExtension(n)).toBe(true);
+    }
+    // Documents habituals: es serveixen sandboxejats / com a adjunt
+    for (const n of ["web.html", "web.htm", "logo.svg", "doc.xhtml"]) expect(isBlockedExtension(n)).toBe(false);
+  });
+  it("validateFileName rebutja noms acabats en punt o espai", () => {
+    expect(validateFileName("virus.exe.")).not.toBeNull();
+    expect(validateFileName("informe.")).not.toBeNull();
+    expect(validateFileName("informe.pdf")).toBeNull();
+    // Els espais exteriors es retallen abans de validar
+    expect(validateFileName("  informe.pdf  ")).toBeNull();
+  });
+  it("validateNodeName aplica extensions només a fitxers", () => {
+    expect(validateNodeName("script.sh", "FITXER")).not.toBeNull();
+    expect(validateNodeName("script.sh", "CARPETA")).toBeNull();
+    expect(validateNodeName("carpeta.", "CARPETA")).not.toBeNull();
+    expect(validateNodeName("a/b", "CARPETA")).not.toBeNull();
+    expect(validateNodeName("informe.docx", "FITXER")).toBeNull();
+  });
+  it("validateInitInput rebutja extensions amb punt final", () => {
+    const r = validateInitInput({ nom: "x.exe.", mida: 10 });
+    expect(r.ok).toBe(false);
   });
 });
 
@@ -186,7 +221,11 @@ describe("drive-upload-server: sessions", () => {
     srv = await import("@/lib/drive-upload-server");
   });
   afterAll(async () => { await fs.rm(root, { recursive: true, force: true }); });
-  beforeEach(() => { quota.used = BigInt(0); created.length = 0; });
+  beforeEach(async () => {
+    quota.used = BigInt(0);
+    created.length = 0;
+    await fs.rm(path.join(root, ".uploads"), { recursive: true, force: true });
+  });
 
   const MB = 1024 * 1024;
   const baseInput = (mida: number) => ({
@@ -286,5 +325,41 @@ describe("drive-upload-server: sessions", () => {
     expect(await srv.cleanupStaleSessions(future)).toBe(1);
     expect(quota.used).toBe(BigInt(0));
     expect(await srv.readSessionMeta(meta.uploadId)).toBeNull();
+  });
+
+  it("limita les sessions simultànies per usuari", async () => {
+    for (let i = 0; i < srv.MAX_ACTIVE_SESSIONS_PER_USER; i++) {
+      expect((await srv.createUploadSession(baseInput(MB))).ok).toBe(true);
+    }
+    const r = await srv.createUploadSession(baseInput(MB));
+    expect(r.ok).toBe(false);
+    expect(r.status).toBe(429);
+    // Un altre usuari no es veu afectat
+    expect((await srv.createUploadSession({ ...baseInput(MB), userId: "user-2" })).ok).toBe(true);
+  });
+
+  it("reserva quota també a l'Espai Comú (a qui puja)", async () => {
+    const r = await srv.createUploadSession({ ...baseInput(2 * MB), esCompartit: true, quotaUserId: "user-1" });
+    expect(r.ok).toBe(true);
+    expect(r.meta.quotaReserved).toBe(true);
+    expect(quota.used).toBe(BigInt(2 * MB));
+  });
+
+  it("només admin pot pujar a l'arrel de l'Espai Comú", async () => {
+    const nonAdmin = await srv.resolveUploadTarget({ id: "user-1", role: "USER" } as never, null, true);
+    expect(nonAdmin.ok).toBe(false);
+    expect(nonAdmin.status).toBe(403);
+    const admin = await srv.resolveUploadTarget({ id: "admin-1", role: "ADMIN" } as never, null, true);
+    expect(admin.ok).toBe(true);
+    expect(admin.value.ownerId).toBeNull();
+    expect(admin.value.quotaUserId).toBe("admin-1");
+    const priv = await srv.resolveUploadTarget({ id: "user-1", role: "USER" } as never, null, false);
+    expect(priv.ok && priv.value.ownerId).toBe("user-1");
+  });
+
+  it("la ruta temporal és oculta i al mateix directori", () => {
+    const tmp = srv.hiddenTempPathFor(path.join("users", "u1", "abc.pdf"));
+    expect(path.dirname(tmp)).toBe(path.join("users", "u1"));
+    expect(path.basename(tmp).startsWith(".")).toBe(true);
   });
 });

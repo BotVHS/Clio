@@ -7,6 +7,7 @@ import { indexDriveNodes, unindexDriveNodes } from "@/lib/drive-search";
 import { decrementUsed, incrementUsed } from "@/lib/drive-quota";
 import { checkPermission } from "@/lib/api-permissions";
 import { getSubtree, isDescendantOf, purgeNodes } from "@/lib/drive-tree";
+import { validateNodeName } from "@/lib/drive-upload";
 
 /** Camps interns que no s'han d'exposar al client. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -27,6 +28,16 @@ async function canAccess(userId: string, role: string, nodeId: string) {
   if (node.esCompartit) return node;
   if (node.ownerId === userId) return node;
   return null;
+}
+
+/**
+ * Comprova si el subarbre conté nodes que no són de `userId` (p. ex. fitxers
+ * pujats per altres usuaris a una carpeta compartida, que queden sense
+ * propietari). Fer privat un subarbre així seria apropiar-se'n.
+ */
+async function hasForeignNodes(nodeId: string, userId: string): Promise<boolean> {
+  const subtree = await getSubtree([nodeId]);
+  return subtree.some((r) => r.ownerId !== userId);
 }
 
 /**
@@ -116,13 +127,14 @@ export async function PUT(
 
   const data: Record<string, unknown> = {};
   if (nom !== undefined) {
+    if (typeof nom !== "string") return errorResponse("Nom invàlid", "VALIDATION_ERROR", 400);
     const trimmedNom = nom.trim();
     if (!trimmedNom) return errorResponse("El nom no pot estar buit", "VALIDATION_ERROR", 400);
     if (trimmedNom.length > 255) return errorResponse("El nom no pot superar els 255 caràcters", "VALIDATION_ERROR", 400);
-    // Rebutja caràcters de path traversal en noms
-    if (/[/\\\0]/.test(trimmedNom) || trimmedNom === "." || trimmedNom === "..") {
-      return errorResponse("El nom conté caràcters no permesos", "VALIDATION_ERROR", 400);
-    }
+    // Rebutja separadors de ruta, caràcters de control, "."/"..", punts/espais
+    // finals i (per a fitxers) extensions bloquejades — mateixa regla que la pujada
+    const nameErr = validateNodeName(trimmedNom, access.tipus);
+    if (nameErr) return errorResponse(nameErr, "VALIDATION_ERROR", 400);
     data.nom = trimmedNom;
   }
   if (estelat !== undefined) {
@@ -152,8 +164,30 @@ export async function PUT(
   }
 
   // ── Lògica de moviment ─────────────────────────────────────────────────────
+  // Regles (H1):
+  //  - Canviar un node de l'Espai Comú a l'espai privat (canvi d'espai o de
+  //    propietari) només ho pot fer un ADMIN o el propietari actual (no nul) si
+  //    tot el subarbre és seu. Un node compartit sense propietari només es pot
+  //    moure dins l'Espai Comú (si no, qualsevol usuari se'l podria apropiar i
+  //    després purgar-lo).
+  //  - Col·locar un node a l'arrel de l'Espai Comú: ADMIN o el seu propietari
+  //    (mateixa regla que crear carpeta / compartir).
+  const isAdmin = session.user.role === "ADMIN";
+  const isOwner = access.ownerId !== null && access.ownerId === session.user.id;
+  const canLeaveSharedSpace = async () =>
+    isAdmin || (isOwner && !(await hasForeignNodes(id, session.user.id)));
+
   if (parentId !== undefined) {
     if (parentId === null) {
+      const effectiveShared = typeof targetShared === "boolean" ? targetShared : access.esCompartit;
+      if (effectiveShared) {
+        const alreadyAtSharedRoot = access.esCompartit && access.parentId === null;
+        if (!alreadyAtSharedRoot && !isAdmin && !isOwner) {
+          return errorResponse("Sense permisos per moure a l'Espai Comú arrel", "FORBIDDEN", 403);
+        }
+      } else if (access.esCompartit && !(await canLeaveSharedSpace())) {
+        return errorResponse("Només un administrador pot treure elements de l'Espai Comú", "FORBIDDEN", 403);
+      }
       // Moure a l'arrel — si s'envia esCompartit explícitament, actualitzem l'espai
       data.parentId = null;
       if (typeof targetShared === "boolean") {
@@ -181,6 +215,11 @@ export async function PUT(
         return errorResponse("Sense permisos a la carpeta destí", "FORBIDDEN", 403);
       }
 
+      // De l'Espai Comú a una carpeta privada: vegeu regles H1 més amunt
+      if (access.esCompartit && !dest.esCompartit && !(await canLeaveSharedSpace())) {
+        return errorResponse("Només un administrador pot treure elements de l'Espai Comú", "FORBIDDEN", 403);
+      }
+
       // Evitar cicles quan es mou una carpeta
       if (access.tipus === "CARPETA") {
         if (await isCycleMove(id, parentId)) {
@@ -206,10 +245,9 @@ export async function PUT(
   const spaceChanged =
     ("esCompartit" in data && data.esCompartit !== access.esCompartit) ||
     ("ownerId" in data && data.ownerId !== access.ownerId);
-  const subtreeIds: string[] =
-    spaceChanged && access.tipus === "CARPETA"
-      ? (await getSubtree([id])).map((r) => r.id)
-      : [id];
+  // Estat previ del subarbre (propietaris inclosos) per traspassar la quota
+  const subtreeBefore = spaceChanged ? await getSubtree([id]) : [];
+  const subtreeIds: string[] = spaceChanged ? subtreeBefore.map((r) => r.id) : [id];
   const descendantIds = subtreeIds.filter((d) => d !== id);
 
   const updated = await prisma.$transaction(async (tx) => {
@@ -224,16 +262,23 @@ export async function PUT(
   });
 
   if (spaceChanged) {
+    // Quota (regla única, vegeu UploadTarget a lib/drive-upload-server):
+    //  - Cap a un propietari nou → es traspassa (per propietari anterior).
+    //  - Cap a l'Espai Comú (sense propietari) → NO es descompta: els bytes
+    //    continuen comptant a qui els hi ha aportat. Si no, pujar a privat i
+    //    moure a l'Espai Comú permetria omplir el disc sense límit de quota.
     const newOwner = updated.ownerId;
-    const files = await prisma.driveNode.findMany({
-      where: { id: { in: subtreeIds }, tipus: "FITXER" },
-      select: { id: true, mida: true },
-    });
-    const total = files.reduce((acc, f) => acc + (f.mida ?? BigInt(0)), BigInt(0));
-    // Tots els nodes del subarbre tenien (en principi) el mateix propietari que l'arrel
-    if (total > BigInt(0) && access.ownerId !== newOwner) {
-      if (access.ownerId) await decrementUsed(access.ownerId, total).catch(() => null);
-      if (newOwner) await incrementUsed(newOwner, total).catch(() => null);
+    if (newOwner) {
+      const byPrevOwner = new Map<string | null, bigint>();
+      for (const r of subtreeBefore) {
+        if (r.tipus !== "FITXER" || !r.mida || r.ownerId === newOwner) continue;
+        byPrevOwner.set(r.ownerId, (byPrevOwner.get(r.ownerId) ?? BigInt(0)) + BigInt(r.mida));
+      }
+      for (const [prevOwner, bytes] of Array.from(byPrevOwner.entries())) {
+        if (bytes <= BigInt(0)) continue;
+        if (prevOwner) await decrementUsed(prevOwner, bytes).catch(() => null);
+        await incrementUsed(newOwner, bytes).catch(() => null);
+      }
     }
   }
 

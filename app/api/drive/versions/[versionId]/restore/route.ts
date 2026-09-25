@@ -1,6 +1,6 @@
 // POST /api/drive/versions/[versionId]/restore — restaurar a una versió anterior
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
+import { checkPermission } from "@/lib/api-permissions";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import path from "path";
@@ -13,8 +13,9 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ versionId: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  const perm = await checkPermission("drive", "EDIT");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const { versionId } = await params;
   const version = await prisma.driveVersion.findUnique({

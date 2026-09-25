@@ -1,13 +1,14 @@
 // GET /api/drive/members — usuaris i grups per compartir fitxers
 // Retorna: [{ type: "user"|"group", id, name/nom, email?, membres? }]
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
+import { checkPermission } from "@/lib/api-permissions";
 import { prisma } from "@/lib/prisma";
-import { errorResponse } from "@/lib/api-utils";
 
 export async function GET(req: NextRequest) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  // Directori d'usuaris/grups: només per a qui pot compartir
+  const perm = await checkPermission("drive.compartir", "EDIT");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const { searchParams } = new URL(req.url);
   const q = searchParams.get("q")?.trim() ?? "";

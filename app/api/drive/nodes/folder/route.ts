@@ -7,6 +7,7 @@ import { resolvePhysicalPath, ensureDir } from "@/lib/drive-storage";
 import { logger } from "@/lib/logger";
 import path from "path";
 import { checkPermission } from "@/lib/api-permissions";
+import { validateNodeName } from "@/lib/drive-upload";
 
 /** Derives the physical folder path from parent's rutaFisica or root defaults. */
 async function buildFolderPhysicalPath(
@@ -53,10 +54,10 @@ export async function POST(req: NextRequest) {
   }
   // Sanitise length
   if (nom.trim().length > 255) return errorResponse("El nom és massa llarg", "VALIDATION_ERROR", 400);
-  // "." i ".." generarien rutes físiques fora de la carpeta pare
-  if (/[/\\\0]/.test(nom.trim()) || nom.trim() === "." || nom.trim() === "..") {
-    return errorResponse("El nom conté caràcters no permesos", "VALIDATION_ERROR", 400);
-  }
+  // "." i ".." generarien rutes físiques fora de la carpeta pare; també es
+  // rebutgen separadors, caràcters de control i punts/espais finals
+  const nameErr = validateNodeName(nom.trim(), "CARPETA");
+  if (nameErr) return errorResponse(nameErr, "VALIDATION_ERROR", 400);
   let esCompartit = requestedShared === true;
 
   // Verificar accés al pare

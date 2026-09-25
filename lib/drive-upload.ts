@@ -54,11 +54,20 @@ export const BLOCKED_EXTENSIONS: ReadonlySet<string> = new Set([
   ".cgi", ".pl", ".py", ".rb",
   ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh",
   ".hta", ".scr", ".pif", ".reg",
+  // Paquets / dreceres / complements executables de Windows i Java
+  ".jar", ".lnk", ".msc", ".scf", ".msix", ".msixbundle", ".appx", ".appxbundle",
+  ".xll", ".cpl", ".gadget", ".application", ".vbscript", ".ws",
+  // NOTA: .html/.htm/.svg NO es bloquegen: són documents habituals i es serveixen
+  // sempre com a adjunt o en sandbox (vegeu lib/drive-preview*.ts).
 ]);
 
-/** Retorna l'extensió en minúscules (amb punt) o "" si no en té. */
+/**
+ * Retorna l'extensió en minúscules (amb punt) o "" si no en té.
+ * Els punts i espais finals s'ignoren: Windows els elimina en desar el fitxer,
+ * de manera que "virus.exe." o "virus.exe " acabarien sent "virus.exe".
+ */
 export function getExtension(filename: string): string {
-  const base = filename.split(/[\\/]/).pop() ?? "";
+  const base = (filename.split(/[\\/]/).pop() ?? "").replace(/[.\s]+$/, "");
   const idx = base.lastIndexOf(".");
   if (idx <= 0 || idx === base.length - 1) {
     // Sense punt, fitxer ocult sense extensió (".bashrc") o acabat en punt
@@ -86,6 +95,23 @@ export function validateFileName(nom: unknown): string | null {
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f]/.test(trimmed)) return "El nom de fitxer conté caràcters no vàlids";
   if (trimmed === "." || trimmed === "..") return "Nom de fitxer no vàlid";
+  // Windows elimina punts/espais finals ("informe.exe." → "informe.exe"): es
+  // rebutgen per evitar saltar-se el filtre d'extensions.
+  if (/[.\s]$/.test(trimmed)) return "El nom no pot acabar en punt ni en espai";
+  return null;
+}
+
+/**
+ * Validació comuna de noms de node (crear carpeta, reanomenar, duplicar).
+ * Per a fitxers, a més, rebutja les extensions bloquejades (SEC-017).
+ * Retorna un missatge d'error o null si és vàlid.
+ */
+export function validateNodeName(nom: unknown, tipus: "FITXER" | "CARPETA"): string | null {
+  const err = validateFileName(nom);
+  if (err) return err;
+  if (tipus === "FITXER" && isBlockedExtension(nom as string)) {
+    return `Extensió de fitxer no permesa: ${getExtension(nom as string)}`;
+  }
   return null;
 }
 

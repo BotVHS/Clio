@@ -4,6 +4,8 @@ import { searchDriveFullText, searchDriveSemantic } from "@/lib/drive-search";
 import { prisma } from "@/lib/prisma";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { checkPermission } from "@/lib/api-permissions";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { errorResponse } from "@/lib/api-utils";
 
 export async function GET(req: NextRequest) {
   const perm = await checkPermission("drive", "VIEW");
@@ -30,6 +32,9 @@ export async function GET(req: NextRequest) {
   let result: { hits: unknown[]; total: number };
 
   if (semantic) {
+    // La cerca semàntica calcula un embedding per consulta (cost de CPU/IA)
+    const rl = checkRateLimit(`drive-semantic:${session.user.id}`, 30, 60 * 1000);
+    if (!rl.allowed) return errorResponse("Massa cerques semàntiques. Espera un moment.", "RATE_LIMITED", 429);
     const ids = await searchDriveSemantic(q, { userId: session.user.id, isAdmin, limit });
     const nodes = await prisma.driveNode.findMany({
       where: { id: { in: ids }, ...accessWhere },
