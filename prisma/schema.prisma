@@ -57,6 +57,9 @@ model User {
   diputacioIAQueries     DiputacioIAQuery[]
   notificacions          Notificacio[]          @relation("NotificacioDestinatari")
   notificacionsActor     Notificacio[]          @relation("NotificacioActor")
+  organigramesCreats     Organigrama[]          @relation("OrganigramaCreador")
+  organigramesEditats    Organigrama[]          @relation("OrganigramaEditor")
+  organigramaVersions    OrganigramaVersio[]
 }
 
 // ─── Claus API per a l'accés MCP (Model Context Protocol) ───────────────────
@@ -1677,4 +1680,59 @@ model Notificacio {
   createdAt DateTime         @default(now())
 
   @@index([userId, llegida, createdAt])
+}
+
+// ─── Organigrama ───────────────────────────────────────────────────────────────
+// Esquemes visuals de l'organització del partit (secretaries, comitès executius
+// nacionals/comarcals/locals, responsables...). El contingut del diagrama
+// (nodes, connexions, viewport i configuració visual) es desa sencer com a JSON
+// a `dades`; vegeu lib/organigrama/types.ts per a l'esquema.
+
+enum OrganigramaAmbit {
+  NACIONAL
+  VEGUERIA
+  COMARCAL
+  LOCAL
+  SECTORIAL
+  ALTRE
+}
+
+model Organigrama {
+  id          String              @id @default(cuid())
+  nom         String
+  descripcio  String?
+  ambit       OrganigramaAmbit    @default(NACIONAL)
+  /// Territori lliure (comarca, municipi, vegueria...) per filtrar
+  territori   String?
+  dades       Json
+  /// Miniatura PNG (data URL) generada al client en desar
+  miniatura   String?
+  /// Comptador de revisions: es fa servir per detectar edicions concurrents
+  revisio     Int                 @default(1)
+  arxivat     Boolean             @default(false)
+  creatPerId  String?
+  creatPer    User?               @relation("OrganigramaCreador", fields: [creatPerId], references: [id], onDelete: SetNull)
+  editatPerId String?
+  editatPer   User?               @relation("OrganigramaEditor", fields: [editatPerId], references: [id], onDelete: SetNull)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  versions    OrganigramaVersio[]
+
+  @@index([arxivat, updatedAt])
+  @@index([ambit])
+}
+
+model OrganigramaVersio {
+  id            String      @id @default(cuid())
+  organigramaId String
+  organigrama   Organigrama @relation(fields: [organigramaId], references: [id], onDelete: Cascade)
+  /// Nom opcional ("Abans del congrés"); null = instantània automàtica
+  nom           String?
+  revisio       Int
+  dades         Json
+  creatPerId    String?
+  creatPer      User?       @relation(fields: [creatPerId], references: [id], onDelete: SetNull)
+  createdAt     DateTime    @default(now())
+
+  @@index([organigramaId, createdAt])
 }
