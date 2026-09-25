@@ -281,6 +281,35 @@ export const PERMISSION_CATALOG: PermissionGroup[] = [
     ],
   },
   {
+    key: "organigrama",
+    label: "Organigrama",
+    sectionKey: "organigrama",
+    features: [
+      {
+        key: "organigrama",
+        label: "Secció Organigrama",
+        description:
+          "Esquemes visuals de l'organització del partit: secretaries, comitès executius i responsables (EDIT permet crear i editar organigrames)",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "section",
+      },
+      {
+        key: "organigrama.compartir",
+        label: "Compartir organigrames",
+        description: "Crear i revocar enllaços públics de només lectura (amb caducitat)",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+      },
+      {
+        key: "organigrama.eliminar",
+        label: "Eliminar organigrames",
+        description: "Esborrar definitivament organigrames i el seu historial de versions",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+      },
+    ],
+  },
+  {
     key: "municipi",
     label: "Municipi",
     sectionKey: "municipi",
