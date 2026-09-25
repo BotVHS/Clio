@@ -1,4 +1,5 @@
 // GET /api/drive/stats — estadístiques personals de Drive per a l'usuari autenticat
+// `versions` i `trash`: nodes propis (admin: de tothom).
 import { checkPermission } from "@/lib/api-permissions";
 import { prisma } from "@/lib/prisma";
 
@@ -8,6 +9,7 @@ export async function GET() {
   const session = perm.session;
 
   const userId = session.user.id;
+  const isAdmin = session.user.role === "ADMIN";
   const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
   const [
@@ -17,6 +19,8 @@ export async function GET() {
     byTypeRaw,
     biggestFiles,
     recentActivity,
+    versionsAgg,
+    trashAgg,
   ] = await Promise.all([
     // Nombre de fitxers no eliminats de l'usuari
     prisma.driveNode.count({
@@ -63,6 +67,20 @@ export async function GET() {
         ],
       },
     }),
+
+    // Versions antigues (fitxers físics separats; no compten a la quota)
+    prisma.driveVersion.aggregate({
+      where: isAdmin ? {} : { node: { ownerId: userId } },
+      _count: { id: true },
+      _sum: { mida: true },
+    }),
+
+    // Paperera: elements eliminats (en eliminar una carpeta es marca tot el subarbre)
+    prisma.driveNode.aggregate({
+      where: isAdmin ? { eliminat: true } : { eliminat: true, ownerId: userId },
+      _count: { id: true },
+      _sum: { mida: true },
+    }),
   ]);
 
   const byType = byTypeRaw.map((row) => ({
@@ -84,5 +102,13 @@ export async function GET() {
       mimetype: f.mimetype ?? "application/octet-stream",
     })),
     recentActivity,
+    versions: {
+      count: versionsAgg._count.id,
+      bytes: versionsAgg._sum.mida ? Number(versionsAgg._sum.mida) : 0,
+    },
+    trash: {
+      count: trashAgg._count.id,
+      bytes: trashAgg._sum.mida ? Number(trashAgg._sum.mida) : 0,
+    },
   });
 }
