@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Save } from "lucide-react";
+import { useUnsavedChangesWarning, saveDriveContent } from "./useUnsavedChangesWarning";
 
 interface DriveEditorTextProps {
   nodeId: string;
@@ -13,18 +14,22 @@ export function DriveEditorText({ nodeId, initialContent, onSaved }: DriveEditor
   const [content, setContent] = useState(initialContent);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const taRef = useRef<HTMLTextAreaElement>(null);
+  useUnsavedChangesWarning(dirty);
 
   async function save() {
+    if (saving) return;
     setSaving(true);
+    setError(null);
     try {
-      await fetch(`/api/drive/nodes/${nodeId}/content`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "text", content }),
-      });
+      await saveDriveContent(nodeId, { type: "text", content });
       setSaved(true);
+      setDirty(false);
       onSaved?.();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error desant el fitxer");
     } finally {
       setSaving(false);
     }
@@ -33,7 +38,7 @@ export function DriveEditorText({ nodeId, initialContent, onSaved }: DriveEditor
   // Ctrl+S / Cmd+S
   useEffect(() => {
     function handler(e: KeyboardEvent) {
-      if ((e.ctrlKey || e.metaKey) && e.key === "s") {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         save();
       }
@@ -52,6 +57,8 @@ export function DriveEditorText({ nodeId, initialContent, onSaved }: DriveEditor
       const end = ta.selectionEnd;
       const next = content.substring(0, start) + "  " + content.substring(end);
       setContent(next);
+      setDirty(true);
+      setSaved(false);
       requestAnimationFrame(() => { ta.selectionStart = ta.selectionEnd = start + 2; });
     }
   }
@@ -59,7 +66,11 @@ export function DriveEditorText({ nodeId, initialContent, onSaved }: DriveEditor
   return (
     <div className="flex flex-col h-full">
       <div className="flex items-center justify-between px-16 py-8 border-b border-border bg-surface">
-        <p className="text-[12px] text-text-tertiary">Editor de text · <kbd className="bg-gray-100 px-4 py-1 rounded text-[11px] font-mono">Ctrl+S</kbd> per desar</p>
+        <p className="text-[12px] text-text-tertiary">
+          Editor de text · <kbd className="bg-gray-100 px-4 py-1 rounded text-[11px] font-mono">Ctrl+S</kbd> per desar
+          {dirty && <span className="ml-8 text-amber-600">· Canvis sense desar</span>}
+          {error && <span className="ml-8 text-red-600">· {error}</span>}
+        </p>
         <button
           onClick={save}
           disabled={saving}
@@ -72,7 +83,7 @@ export function DriveEditorText({ nodeId, initialContent, onSaved }: DriveEditor
       <textarea
         ref={taRef}
         value={content}
-        onChange={(e) => { setContent(e.target.value); setSaved(false); }}
+        onChange={(e) => { setContent(e.target.value); setSaved(false); setDirty(true); }}
         onKeyDown={handleKeyDown}
         className="flex-1 resize-none px-16 py-12 outline-none text-[13px] font-mono text-text-primary bg-background leading-relaxed"
         spellCheck={false}

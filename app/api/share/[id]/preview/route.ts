@@ -1,106 +1,106 @@
-// GET /api/share/[id]/preview — previsualització pública inline (sense login)
+// GET|HEAD /api/share/[id]/preview — previsualització pública inline (sense login)
+// Mateix contracte que /api/drive/preview/[id] (vegeu lib/drive-preview-route.ts), sense ?mode=edit:
+//   imatge/PDF/vídeo/àudio → bytes inline amb streaming + Range (seek) + ETag
+//   text/DOCX/XLSX/PPTX/ZIP → JSON estructurat (text truncat a 1 MB)
+//   ?thumb=1&w=320 → miniatura JPEG
+// Tipus actius (HTML, SVG, XML…) es serveixen amb CSP sandbox / text/plain: un enllaç
+// públic mai pot executar scripts a l'origen de l'aplicació.
 import { NextRequest } from "next/server";
-import { createReadStream } from "fs";
-import { stat } from "fs/promises";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { readFile, resolvePhysicalPath } from "@/lib/drive-storage";
+import { resolvePhysicalPath } from "@/lib/drive-storage";
+import { handlePreview } from "@/lib/drive-preview-route";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { getClientIp, audit } from "@/lib/audit-logger";
+import { isPrimaryRequest, shareRateKey } from "@/lib/drive-share-access";
 
-export async function GET(
+export const dynamic = "force-dynamic";
+
+async function handler(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+
+  // SEC-004: Rate limiting per IP + enllaç. Les continuacions de Range (seek de vídeo)
+  // i les miniatures tenen un límit propi més alt per no trencar la reproducció.
+  const ip = getClientIp(req) ?? "unknown";
+  const isThumb = req.nextUrl.searchParams.get("thumb") === "1";
+  const primary = isPrimaryRequest(req) && !isThumb;
+  const rl = primary
+    ? checkRateLimit(shareRateKey("share-pv", ip, id), 60, 60_000)
+    : checkRateLimit(shareRateKey("share-pv-range", ip, id), 600, 60_000);
+  if (!rl.allowed) {
+    return errorResponse("Massa peticions. Torna a intentar-ho més tard.", "RATE_LIMITED", 429);
+  }
 
   // SEC-001: Search by token, NOT nodeId - prevents IDOR
   const share = await prisma.driveShare.findFirst({
     where: { token: id, tipus: "PUBLIC" },
     include: {
       node: {
-        select: { nom: true, mimetype: true, rutaFisica: true, eliminat: true },
+        select: {
+          nom: true, mimetype: true, rutaFisica: true, eliminat: true, tipus: true,
+          encryptedFileKey: true, encryptionIV: true, encryptionAuthTag: true,
+        },
       },
     },
   });
 
   if (!share || share.node.eliminat) {
+    await audit({
+      action: "DRIVE_SHARE_ACCESS_FAILED", resource: "DriveNode",
+      details: { reason: "TOKEN_INVALID_O_ELIMINAT", anonymous: true, via: "preview" },
+      outcome: "FAILURE", severity: "WARN", ipAddress: ip,
+    }).catch(() => null);
     return errorResponse("Fitxer no trobat o ja no és públic", "NOT_FOUND", 404);
   }
 
   if (share.expiresAt && share.expiresAt < new Date()) {
+    await audit({
+      action: "DRIVE_SHARE_ACCESS_FAILED", resource: "DriveNode", resourceId: share.nodeId,
+      details: { reason: "CADUCAT", anonymous: true, via: "preview" },
+      outcome: "FAILURE", severity: "WARN", ipAddress: ip,
+    }).catch(() => null);
     return errorResponse("El link públic ha caducat", "GONE", 410);
   }
 
-  if (!share.node.rutaFisica) {
+  if (share.node.tipus !== "FITXER" || !share.node.rutaFisica) {
     return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
   }
 
-  const mime = share.node.mimetype?.toLowerCase() ?? "application/octet-stream";
-  const absPath = resolvePhysicalPath(share.node.rutaFisica);
-
-  // Vídeo i àudio: streaming amb Range
-  if (mime.startsWith("video/") || mime.startsWith("audio/")) {
-    let fileSize: number;
-    try {
-      const fileStat = await stat(absPath);
-      fileSize = fileStat.size;
-    } catch {
-      return errorResponse("Fitxer físic no trobat", "NOT_FOUND", 404);
-    }
-
-    const rangeHeader = req.headers.get("range");
-    if (rangeHeader) {
-      const match = rangeHeader.match(/bytes=(\d+)-(\d*)/);
-      if (match) {
-        const start = parseInt(match[1], 10);
-        const end = match[2] ? parseInt(match[2], 10) : Math.min(start + 2_097_152, fileSize - 1);
-        const safeEnd = Math.min(end, fileSize - 1);
-        const stream = createReadStream(absPath, { start, end: safeEnd });
-        const readable = new ReadableStream({
-          start(controller) {
-            stream.on("data", (c) => controller.enqueue(c instanceof Buffer ? c : Buffer.from(c)));
-            stream.on("end", () => controller.close());
-            stream.on("error", (err) => controller.error(err));
-          },
-          cancel() { stream.destroy(); },
-        });
-        return new Response(readable, {
-          status: 206,
-          headers: {
-            "Content-Type": mime,
-            "Content-Range": `bytes ${start}-${safeEnd}/${fileSize}`,
-            "Accept-Ranges": "bytes",
-            "Content-Length": (safeEnd - start + 1).toString(),
-          },
-        });
-      }
-    }
-
-    const stream = createReadStream(absPath);
-    const readable = new ReadableStream({
-      start(controller) {
-        stream.on("data", (c) => controller.enqueue(c instanceof Buffer ? c : Buffer.from(c)));
-        stream.on("end", () => controller.close());
-        stream.on("error", (err) => controller.error(err));
-      },
-      cancel() { stream.destroy(); },
-    });
-    return new Response(readable, {
-      headers: { "Content-Type": mime, "Content-Length": fileSize.toString(), "Accept-Ranges": "bytes", "Content-Disposition": "inline" },
-    });
-  }
-
-  // Imatges i PDF: inline
-  let buffer: Buffer;
+  let absPath: string;
   try {
-    buffer = await readFile(share.node.rutaFisica);
+    absPath = resolvePhysicalPath(share.node.rutaFisica);
   } catch {
     return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
   }
-  return new Response(new Uint8Array(buffer), {
-    headers: {
-      "Content-Type": mime,
-      "Content-Disposition": "inline",
-      "Content-Length": buffer.length.toString(),
-    },
+
+  const res = await handlePreview(req, {
+    absPath,
+    nom: share.node.nom,
+    mimetype: share.node.mimetype,
+    encryption: share.node,
+    cacheKey: `share:${share.id}`,
+    allowEdit: false,
+    // Contingut públic: no deixar-lo en cap caché (proxies/CDN ni disc del navegador)
+    cacheControl: "private, no-store",
   });
+  // Els enllaços públics no s'han d'indexar
+  res.headers.set("X-Robots-Tag", "noindex, nofollow");
+
+  if (primary && res.status >= 200 && res.status < 300) {
+    await audit({
+      action: "DRIVE_SHARE_ACCESS",
+      resource: "DriveNode",
+      resourceId: share.nodeId,
+      details: { shareId: share.id, anonymous: true, via: "preview" },
+      outcome: "SUCCESS",
+      severity: "INFO",
+      ipAddress: ip,
+    }).catch(() => null);
+  }
+  return res;
 }
+
+export { handler as GET, handler as HEAD };

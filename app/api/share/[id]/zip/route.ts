@@ -6,8 +6,11 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { getSubtree, isDescendantOf } from "@/lib/drive-tree";
+import { getSubtree } from "@/lib/drive-tree";
 import { buildZipResponse, type ZipEntry } from "@/lib/drive-zip";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { getClientIp, audit } from "@/lib/audit-logger";
+import { liveSubtreeIds, shareRateKey } from "@/lib/drive-share-access";
 
 /**
  * Recull tots els fitxers (no eliminats) sota les carpetes/fitxers indicats amb
@@ -62,6 +65,13 @@ export async function POST(
 ) {
   const { id } = await params;
 
+  // SEC-004: generar un ZIP és car (CPU + E/S de tota la carpeta): 3 per minut per IP + enllaç
+  const ip = getClientIp(req) ?? "unknown";
+  const rl = checkRateLimit(shareRateKey("share-zip", ip, id), 3, 60_000);
+  if (!rl.allowed) {
+    return errorResponse("Massa peticions. Torna a intentar-ho més tard.", "RATE_LIMITED", 429);
+  }
+
   // Valida token
   const share = await prisma.driveShare.findUnique({
     where: { token: id },
@@ -69,9 +79,19 @@ export async function POST(
   });
 
   if (!share || share.tipus !== "PUBLIC" || share.node.eliminat) {
+    await audit({
+      action: "DRIVE_SHARE_ACCESS_FAILED", resource: "DriveNode",
+      details: { reason: "TOKEN_INVALID_O_ELIMINAT", anonymous: true, via: "zip" },
+      outcome: "FAILURE", severity: "WARN", ipAddress: ip,
+    }).catch(() => null);
     return errorResponse("Link no vàlid", "NOT_FOUND", 404);
   }
   if (share.expiresAt && share.expiresAt < new Date()) {
+    await audit({
+      action: "DRIVE_SHARE_ACCESS_FAILED", resource: "DriveNode", resourceId: share.nodeId,
+      details: { reason: "CADUCAT", anonymous: true, via: "zip" },
+      outcome: "FAILURE", severity: "WARN", ipAddress: ip,
+    }).catch(() => null);
     return errorResponse("Link caducat", "GONE", 410);
   }
   if (share.node.tipus !== "CARPETA") {
@@ -92,12 +112,12 @@ export async function POST(
     // Tots els fitxers recursivament (sense la carpeta arrel com a prefix)
     files = await collectFiles([rootId], () => "");
   } else {
-    // Fitxers/carpetes seleccionats — validar que tots són descendents
+    // Fitxers/carpetes seleccionats — validar que tots són descendents vius (no a la paperera)
+    // amb 1 sola query de subarbre en lloc de N consultes d'avantpassats
     const ids = Array.from(new Set(nodeIds as string[]));
-    for (const nid of ids) {
-      if (!(await isDescendantOf(rootId, nid))) {
-        return errorResponse("Node no autoritzat", "FORBIDDEN", 403);
-      }
+    const allowed = await liveSubtreeIds(rootId);
+    if (!ids.every((nid) => allowed.has(nid))) {
+      return errorResponse("Node no autoritzat", "FORBIDDEN", 403);
     }
     // Les carpetes seleccionades s'inclouen recursivament amb el seu nom com a prefix
     files = await collectFiles(ids, (id, nom, tipus) => (id === rootId ? "" : tipus === "CARPETA" ? nom : ""));
@@ -106,6 +126,16 @@ export async function POST(
   if (!files.length) {
     return errorResponse("Cap fitxer per descarregar", "NOT_FOUND", 404);
   }
+
+  await audit({
+    action: "DRIVE_SHARE_ACCESS",
+    resource: "DriveNode",
+    resourceId: share.nodeId,
+    details: { shareId: share.id, anonymous: true, via: "zip", fitxers: files.length },
+    outcome: "SUCCESS",
+    severity: "INFO",
+    ipAddress: ip,
+  }).catch(() => null);
 
   // ZIP en streaming (sense carregar-ho tot en memòria), rutes sanititzades i úniques
   return buildZipResponse(files, `${share.node.nom}.zip`);

@@ -8,7 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientIp } from "@/lib/audit-logger";
-import { isDescendantOf } from "@/lib/drive-tree";
+import { isLiveDescendantOf } from "@/lib/drive-share-access";
 
 export async function GET(
   req: NextRequest,
@@ -50,7 +50,7 @@ export async function GET(
   // Si s'indica parentId, ha de ser descendent de l'arrel
   let listParentId = rootId;
   if (parentId && parentId !== rootId) {
-    const valid = await isDescendantOf(rootId, parentId);
+    const valid = await isLiveDescendantOf(rootId, parentId);
     if (!valid) return errorResponse("Carpeta no autoritzada", "FORBIDDEN", 403);
     // No llistar carpetes a la paperera (ni fitxers) encara que siguin descendents
     const target = await prisma.driveNode.findUnique({
@@ -89,9 +89,11 @@ export async function GET(
     parentId: listParentId,
     page,
     pageSize: PAGE_SIZE,
-    children: children.map((c) => ({
+    // thumbPath és una ruta interna del disc: no s'exposa a usuaris anònims
+    children: children.map(({ thumbPath, ...c }) => ({
       ...c,
       mida: c.mida?.toString() ?? null,
+      hasThumb: !!thumbPath,
     })),
   });
 }

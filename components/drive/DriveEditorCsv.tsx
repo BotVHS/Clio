@@ -2,6 +2,8 @@
 
 import { useState, useEffect, useCallback, useRef, KeyboardEvent } from "react";
 import { Plus, Trash2, Save } from "lucide-react";
+import { useUnsavedChangesWarning, saveDriveContent } from "./useUnsavedChangesWarning";
+import { detectDelimiter, type CsvDelimiter } from "./preview/csv";
 
 interface DriveEditorCsvProps {
   nodeId: string;
@@ -11,7 +13,7 @@ interface DriveEditorCsvProps {
 
 // ── RFC 4180 parser ────────────────────────────────────────────────────────────
 
-function parseCsv(raw: string): string[][] {
+function parseCsv(raw: string, delimiter: CsvDelimiter = ","): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
@@ -43,7 +45,7 @@ function parseCsv(raw: string): string[][] {
       if (ch === '"') {
         inQuotes = true;
         i++;
-      } else if (ch === ",") {
+      } else if (ch === delimiter) {
         row.push(field);
         field = "";
         i++;
@@ -71,17 +73,17 @@ function parseCsv(raw: string): string[][] {
 
 // ── RFC 4180 serialiser ────────────────────────────────────────────────────────
 
-function serializeCsv(grid: string[][]): string {
+function serializeCsv(grid: string[][], delimiter: CsvDelimiter = ","): string {
   return grid
     .map((row) =>
       row
         .map((cell) => {
-          if (cell.includes('"') || cell.includes(",") || cell.includes("\n")) {
+          if (cell.includes('"') || cell.includes(delimiter) || cell.includes("\n") || cell.includes("\r")) {
             return `"${cell.replace(/"/g, '""')}"`;
           }
           return cell;
         })
-        .join(",")
+        .join(delimiter)
     )
     .join("\r\n");
 }
@@ -152,12 +154,18 @@ function withPadding(raw: string[][]): string[][] {
 // ── Component ─────────────────────────────────────────────────────────────────
 
 export function DriveEditorCsv({ nodeId, initialContent, onSaved }: DriveEditorCsvProps) {
+  // Es conserva el separador original (p.ex. ";" als CSV d'Excel en català) en desar;
+  // abans es reescrivia sempre amb "," i el fitxer quedava en una sola columna
+  const [delimiter] = useState<CsvDelimiter>(() => detectDelimiter(initialContent));
   const [grid, setGrid] = useState<string[][]>(() =>
-    withPadding(parseCsv(initialContent))
+    withPadding(parseCsv(initialContent.replace(/^\uFEFF/, ""), detectDelimiter(initialContent)))
   );
   const [selected, setSelected] = useState<[number, number]>([0, 0]);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useUnsavedChangesWarning(dirty);
 
   const inputRefs = useRef<Map<string, HTMLInputElement>>(new Map());
 
@@ -189,25 +197,25 @@ export function DriveEditorCsv({ nodeId, initialContent, onSaved }: DriveEditorC
   const save = useCallback(async () => {
     setSaving(true);
     setSaved(false);
+    setError(null);
     try {
-      const content = serializeCsv(trimGrid(grid));
-      await fetch(`/api/drive/nodes/${nodeId}/content`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "text", content }),
-      });
+      const content = serializeCsv(trimGrid(grid), delimiter);
+      await saveDriveContent(nodeId, { type: "text", content });
       setSaved(true);
+      setDirty(false);
       onSaved?.();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error desant el fitxer");
     } finally {
       setSaving(false);
     }
-  }, [grid, nodeId, onSaved]);
+  }, [grid, nodeId, onSaved, delimiter]);
 
   // ── Ctrl+S global handler ──────────────────────────────────────────────────
 
   useEffect(() => {
     function onKeyDown(e: globalThis.KeyboardEvent) {
-      if ((e.ctrlKey || e.metaKey) && e.key === "s") {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         save();
       }
@@ -220,6 +228,7 @@ export function DriveEditorCsv({ nodeId, initialContent, onSaved }: DriveEditorC
 
   function handleChange(r: number, c: number, value: string) {
     setSaved(false);
+    setDirty(true);
     setGrid((prev) => {
       const next = prev.map((row) => [...row]);
       next[r][c] = value;
@@ -276,6 +285,7 @@ export function DriveEditorCsv({ nodeId, initialContent, onSaved }: DriveEditorC
 
   function addRow() {
     setSaved(false);
+    setDirty(true);
     setGrid((prev) => {
       const cols = prev[0]?.length ?? 1;
       const next = [...prev, Array(cols).fill("")];
@@ -285,6 +295,7 @@ export function DriveEditorCsv({ nodeId, initialContent, onSaved }: DriveEditorC
 
   function addCol() {
     setSaved(false);
+    setDirty(true);
     setGrid((prev) => withPadding(prev.map((row) => [...row, ""])));
   }
 
@@ -294,6 +305,7 @@ export function DriveEditorCsv({ nodeId, initialContent, onSaved }: DriveEditorC
     const dataRows = trimGrid(grid).length;
     if (dataRows <= 1) return;
     setSaved(false);
+    setDirty(true);
     setGrid((prev) => {
       const [r] = selected;
       const next = prev.filter((_, i) => i !== r);
@@ -307,6 +319,7 @@ export function DriveEditorCsv({ nodeId, initialContent, onSaved }: DriveEditorC
     const dataCols = trimGrid(grid)[0]?.length ?? 1;
     if (dataCols <= 1) return;
     setSaved(false);
+    setDirty(true);
     setGrid((prev) => {
       const [, c] = selected;
       const next = prev.map((row) => row.filter((_, i) => i !== c));
@@ -333,7 +346,7 @@ export function DriveEditorCsv({ nodeId, initialContent, onSaved }: DriveEditorC
       }}
     >
       {/* Toolbar */}
-      <div className="flex items-center gap-8 px-12 py-8 border-b border-gray-200 bg-gray-50">
+      <div className="flex items-center gap-8 px-12 py-8 border-b border-gray-200 bg-gray-50 overflow-x-auto">
         {/* Add row */}
         <button
           onClick={addRow}
@@ -388,6 +401,8 @@ export function DriveEditorCsv({ nodeId, initialContent, onSaved }: DriveEditorC
           <Save size={13} />
           {saving ? "Desant..." : saved ? "Desat ✓" : "Desar"}
         </button>
+        {error && <span className="text-[11px] text-red-600 truncate" title={error}>{error}</span>}
+        {dirty && !error && <span className="text-[11px] text-amber-600">Canvis sense desar</span>}
       </div>
 
       {/* Grid */}

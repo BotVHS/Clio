@@ -7,6 +7,7 @@ import { DriveEditorExcel } from "@/components/drive/DriveEditorExcel";
 import { DriveEditorWord } from "@/components/drive/DriveEditorWord";
 import { DriveEditorText } from "@/components/drive/DriveEditorText";
 import { DriveEditorCsv } from "@/components/drive/DriveEditorCsv";
+import { getEditorKind } from "@/lib/drive-file-types";
 
 interface NodeMeta {
   id: string;
@@ -20,28 +21,16 @@ type ContentData =
   | { type: "text"; content: string }
   | { type: "binary" | "error"; message?: string };
 
+/**
+ * Tipus d'editor segons el fitxer (mateixa detecció que el visor: lib/drive-file-types).
+ * Nota: el .doc binari antic i els ODT/ODS NO són editables (desar-los els corrompria).
+ */
 function getEditorType(mime: string | null | undefined, nom: string): "xlsx" | "docx" | "csv" | "text" | null {
-  const nomLower = nom.toLowerCase();
-  if (!mime) {
-    if (nomLower.endsWith(".csv")) return "csv";
-    if (nomLower.match(/\.(txt|md|js|ts|jsx|tsx|json|xml|yml|yaml|html|css|sh|py|rb|go)$/)) return "text";
-    return null;
-  }
-  const m = mime.toLowerCase();
-  if (m.includes("spreadsheetml") || m === "application/vnd.ms-excel") return "xlsx";
-  if (m.includes("wordprocessingml") || m === "application/msword" ||
-      m === "application/vnd.oasis.opendocument.text") return "docx";
-  if (m === "text/csv" || nomLower.endsWith(".csv")) return "csv";
-  if (
-    m.startsWith("text/") ||
-    m.includes("json") ||
-    m.includes("xml") ||
-    m.includes("javascript") ||
-    m.includes("typescript") ||
-    nomLower.match(/\.(txt|md|js|ts|jsx|tsx|json|xml|yml|yaml|html|css|sh|py|rb|go)$/)
-  ) return "text";
-  return null;
+  return getEditorKind(mime, nom);
 }
+
+/** Per sobre d'aquesta mida, els CSV s'editen com a text pla en lloc de la graella */
+const CSV_GRID_MAX_CHARS = 512 * 1024;
 
 export default function EditarPage() {
   const { id } = useParams<{ id: string }>();
@@ -52,11 +41,13 @@ export default function EditarPage() {
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     async function load() {
       setLoading(true);
       try {
-        const metaRes = await fetch(`/api/drive/nodes/${id}`);
-        if (!metaRes.ok) { setContent({ type: "error", message: "Fitxer no trobat" }); return; }
+        const metaRes = await fetch(`/api/drive/nodes/${id}`, { signal });
+        if (!metaRes.ok) { setContent({ type: "error", message: metaRes.status === 403 ? "No tens permís per obrir aquest fitxer" : "Fitxer no trobat" }); return; }
         const meta: NodeMeta = await metaRes.json();
         setNode(meta);
 
@@ -66,17 +57,38 @@ export default function EditarPage() {
           return;
         }
 
-        const contentRes = await fetch(`/api/drive/preview/${id}`);
-        if (!contentRes.ok) { setContent({ type: "error", message: "Error carregant el contingut" }); return; }
+        // mode=edit: contingut COMPLET (la previsualització normal es trunca a 1 MB i
+        // desar-la hauria esborrat la resta del fitxer)
+        const contentRes = await fetch(`/api/drive/preview/${id}?mode=edit`, { signal, cache: "no-store" });
+        if (!contentRes.ok) {
+          const body = await contentRes.json().catch(() => null) as { error?: string } | null;
+          setContent({
+            type: "error",
+            message: contentRes.status === 413
+              ? (body?.error ?? "El fitxer és massa gran per editar-lo al navegador. Descarrega'l per editar-lo.")
+              : "Error carregant el contingut",
+          });
+          return;
+        }
         const data = await contentRes.json();
+        if (data?.type === "text" && data.truncated) {
+          setContent({ type: "error", message: "El fitxer és massa gran per editar-lo al navegador. Descarrega'l per editar-lo." });
+          return;
+        }
+        if (data?.type === "binary") {
+          setContent({ type: "error", message: data.reason ?? "No s'ha pogut llegir el contingut del fitxer" });
+          return;
+        }
         setContent(data);
-      } catch {
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
         setContent({ type: "error", message: "Error de xarxa" });
       } finally {
-        setLoading(false);
+        if (!signal.aborted) setLoading(false);
       }
     }
     load();
+    return () => controller.abort();
   }, [id]);
 
   function handleSaved() {
@@ -142,13 +154,14 @@ export default function EditarPage() {
             initialHtml={content.content}
             onSaved={handleSaved}
           />
-        ) : editorType === "csv" && content?.type === "text" ? (
+        ) : editorType === "csv" && content?.type === "text" && content.content.length <= CSV_GRID_MAX_CHARS ? (
           <DriveEditorCsv
             nodeId={id}
             initialContent={content.content}
             onSaved={handleSaved}
           />
-        ) : editorType === "text" && content?.type === "text" ? (
+        ) : (editorType === "text" || editorType === "csv") && content?.type === "text" ? (
+          // CSV molt grans: la graella (un <input> per cel·la) penjaria el navegador → editor de text
           <DriveEditorText
             nodeId={id}
             initialContent={content.content}

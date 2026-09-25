@@ -15,6 +15,7 @@ import {
   Minus, Code, Undo2, Redo2, Save,
   Heading1, Heading2, Heading3, Type, Palette,
 } from "lucide-react";
+import { useUnsavedChangesWarning, saveDriveContent } from "./useUnsavedChangesWarning";
 
 interface DriveRichEditorProps {
   nodeId: string;
@@ -25,7 +26,7 @@ interface DriveRichEditorProps {
 
 /** Separador vertical entre grups */
 function Sep() {
-  return <div className="w-px h-9 bg-gray-200 rounded-full shrink-0" />;
+  return <div className="w-px h-[22px] bg-gray-200 rounded-full shrink-0" />;
 }
 
 interface TBtnProps {
@@ -44,7 +45,7 @@ function TBtn({ onClick, active, disabled, title, children }: TBtnProps) {
       disabled={disabled}
       title={title}
       className={[
-        "flex items-center justify-center w-12 h-12 shrink-0 rounded-xl transition-all duration-100 select-none",
+        "flex items-center justify-center w-[34px] h-[34px] shrink-0 rounded-lg transition-all duration-100 select-none",
         active ? "bg-blue-600 text-white shadow-sm" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900",
         disabled ? "opacity-30 cursor-not-allowed" : "cursor-pointer",
       ].filter(Boolean).join(" ")}
@@ -56,21 +57,43 @@ function TBtn({ onClick, active, disabled, title, children }: TBtnProps) {
 
 const ToolbarButton = TBtn;
 
+/**
+ * Prepara l'HTML de mammoth/ODT per a TipTap. IMPORTANT: no s'han de descodificar
+ * &lt; &gt; &amp; — abans es feia, i un text literal com "a < b" o "<script>" del
+ * document es convertia en etiquetes HTML reals (contingut perdut o injectat).
+ */
 function normalizeHtml(html: string): string {
-  if (!html) return "<p></p>";
+  if (!html || !html.trim()) return "<p></p>";
   return html
-    .replace(/&nbsp;/gi, "\u00A0")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&apos;/g, "'");
+    .replace(/<script[\s\S]*?<\/script\s*>/gi, "")
+    .replace(/\s+on\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]*)/gi, "");
 }
+
+const RICH_EDITOR_CSS = `
+.drive-rich-editor .ProseMirror h1{font-size:1.9em;font-weight:700;line-height:1.25;margin:1em 0 .45em}
+.drive-rich-editor .ProseMirror h2{font-size:1.45em;font-weight:700;line-height:1.3;margin:.9em 0 .35em}
+.drive-rich-editor .ProseMirror h3{font-size:1.2em;font-weight:600;margin:.8em 0 .3em}
+.drive-rich-editor .ProseMirror p{margin:0 0 .6em}
+.drive-rich-editor .ProseMirror ul{list-style:disc;padding-left:1.6em;margin:.4em 0}
+.drive-rich-editor .ProseMirror ol{list-style:decimal;padding-left:1.6em;margin:.4em 0}
+.drive-rich-editor .ProseMirror li>p{margin:.1em 0}
+.drive-rich-editor .ProseMirror blockquote{border-left:3px solid #d1d5db;padding-left:1em;color:#555;margin:.8em 0}
+.drive-rich-editor .ProseMirror pre{background:#1e1e2e;color:#e5e7eb;padding:12px 16px;border-radius:6px;font-family:ui-monospace,monospace;font-size:.85em;overflow-x:auto}
+.drive-rich-editor .ProseMirror code{font-family:ui-monospace,monospace;font-size:.9em;background:#f1f5f9;padding:1px 4px;border-radius:3px}
+.drive-rich-editor .ProseMirror pre code{background:none;padding:0}
+.drive-rich-editor .ProseMirror hr{border:none;border-top:1px solid #e5e7eb;margin:1.4em 0}
+.drive-rich-editor .ProseMirror mark{background:#fef08a;padding:0 2px;border-radius:2px}
+.drive-rich-editor .ProseMirror table{border-collapse:collapse;margin:1em 0}
+.drive-rich-editor .ProseMirror td,.drive-rich-editor .ProseMirror th{border:1px solid #cbd5e1;padding:4px 8px}
+.drive-rich-editor .ProseMirror img{max-width:100%;height:auto}
+`;
 
 export function DriveRichEditor({ nodeId, initialHtml, onSaved, mimeType }: DriveRichEditorProps) {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useUnsavedChangesWarning(dirty);
   const colorInputRef = useRef<HTMLInputElement>(null);
 
   const editor = useEditor({
@@ -93,26 +116,26 @@ export function DriveRichEditor({ nodeId, initialHtml, onSaved, mimeType }: Driv
         return false;
       },
     },
-    onUpdate() { setSaved(false); },
+    onUpdate() { setSaved(false); setDirty(true); },
   });
 
   const save = useCallback(async () => {
     if (!editor) return;
     setSaving(true);
+    setError(null);
     try {
-      await fetch(`/api/drive/nodes/${nodeId}/content`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "docx", content: editor.getHTML() }),
-      });
+      await saveDriveContent(nodeId, { type: "docx", content: editor.getHTML() });
       setSaved(true);
+      setDirty(false);
       onSaved?.();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error desant el document");
     } finally { setSaving(false); }
   }, [editor, nodeId, onSaved]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); save(); }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -128,42 +151,41 @@ export function DriveRichEditor({ nodeId, initialHtml, onSaved, mimeType }: Driv
       {/* ══════════ TOOLBAR ══════════ */}
       <div className="border-b border-gray-200 bg-white shrink-0">
         {editor ? (
-          <div className="flex items-center gap-1 px-4 py-3
+          <div className="flex items-center gap-4 px-12 py-6
                           overflow-x-auto overflow-y-hidden
-                          [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
-               style={{ gap: "15px" }}>
+                          [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
 
             {/* Historial */}
-            <TBtn title="Desfer (Ctrl+Z)" onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()}><Undo2 size={22} /></TBtn>
-            <TBtn title="Refer (Ctrl+Y)" onClick={() => editor.chain().focus().redo().run()} disabled={!editor.can().redo()}><Redo2 size={22} /></TBtn>
+            <TBtn title="Desfer (Ctrl+Z)" onClick={() => editor.chain().focus().undo().run()} disabled={!editor.can().undo()}><Undo2 size={17} /></TBtn>
+            <TBtn title="Refer (Ctrl+Y)" onClick={() => editor.chain().focus().redo().run()} disabled={!editor.can().redo()}><Redo2 size={17} /></TBtn>
 
             <Sep />
 
             {/* Títols */}
-            <TBtn title="Text normal" active={editor.isActive("paragraph")} onClick={() => editor.chain().focus().setParagraph().run()}><Type size={22} /></TBtn>
-            <TBtn title="Títol 1" active={editor.isActive("heading", { level: 1 })} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}><Heading1 size={22} /></TBtn>
-            <TBtn title="Títol 2" active={editor.isActive("heading", { level: 2 })} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}><Heading2 size={22} /></TBtn>
-            <TBtn title="Títol 3" active={editor.isActive("heading", { level: 3 })} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}><Heading3 size={22} /></TBtn>
+            <TBtn title="Text normal" active={editor.isActive("paragraph")} onClick={() => editor.chain().focus().setParagraph().run()}><Type size={17} /></TBtn>
+            <TBtn title="Títol 1" active={editor.isActive("heading", { level: 1 })} onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}><Heading1 size={17} /></TBtn>
+            <TBtn title="Títol 2" active={editor.isActive("heading", { level: 2 })} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}><Heading2 size={17} /></TBtn>
+            <TBtn title="Títol 3" active={editor.isActive("heading", { level: 3 })} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}><Heading3 size={17} /></TBtn>
 
             <Sep />
 
             {/* Format */}
-            <TBtn title="Negreta (Ctrl+B)" active={editor.isActive("bold")} onClick={() => editor.chain().focus().toggleBold().run()}><Bold size={22} /></TBtn>
-            <TBtn title="Cursiva (Ctrl+I)" active={editor.isActive("italic")} onClick={() => editor.chain().focus().toggleItalic().run()}><Italic size={22} /></TBtn>
-            <TBtn title="Subratllat (Ctrl+U)" active={editor.isActive("underline")} onClick={() => editor.chain().focus().toggleUnderline().run()}><UnderlineIcon size={22} /></TBtn>
-            <TBtn title="Ratllat" active={editor.isActive("strike")} onClick={() => editor.chain().focus().toggleStrike().run()}><Strikethrough size={22} /></TBtn>
-            <TBtn title="Ressaltat" active={editor.isActive("highlight")} onClick={() => editor.chain().focus().toggleHighlight().run()}><Highlighter size={22} /></TBtn>
+            <TBtn title="Negreta (Ctrl+B)" active={editor.isActive("bold")} onClick={() => editor.chain().focus().toggleBold().run()}><Bold size={17} /></TBtn>
+            <TBtn title="Cursiva (Ctrl+I)" active={editor.isActive("italic")} onClick={() => editor.chain().focus().toggleItalic().run()}><Italic size={17} /></TBtn>
+            <TBtn title="Subratllat (Ctrl+U)" active={editor.isActive("underline")} onClick={() => editor.chain().focus().toggleUnderline().run()}><UnderlineIcon size={17} /></TBtn>
+            <TBtn title="Ratllat" active={editor.isActive("strike")} onClick={() => editor.chain().focus().toggleStrike().run()}><Strikethrough size={17} /></TBtn>
+            <TBtn title="Ressaltat" active={editor.isActive("highlight")} onClick={() => editor.chain().focus().toggleHighlight().run()}><Highlighter size={17} /></TBtn>
 
             {/* Color */}
             <div
               title="Color del text"
               onMouseDown={(e) => { e.preventDefault(); colorInputRef.current?.click(); }}
-              className="relative flex items-center justify-center w-12 h-12 shrink-0 rounded-xl
+              className="relative flex items-center justify-center w-[34px] h-[34px] shrink-0 rounded-lg
                          cursor-pointer text-gray-600 hover:bg-gray-100 transition-all duration-100 select-none"
             >
               <div className="flex flex-col items-center gap-0.5">
-                <Palette size={22} />
-                <div className="w-5 h-1.5 rounded-full" style={{ backgroundColor: currentColor }} />
+                <Palette size={17} />
+                <div className="w-[16px] h-[3px] rounded-full" style={{ backgroundColor: currentColor }} />
               </div>
               <input ref={colorInputRef} type="color"
                 className="absolute inset-0 opacity-0 w-full h-full cursor-pointer"
@@ -175,27 +197,29 @@ export function DriveRichEditor({ nodeId, initialHtml, onSaved, mimeType }: Driv
             <Sep />
 
             {/* Alineació */}
-            <TBtn title="Esquerra" active={editor.isActive({ textAlign: "left" })} onClick={() => editor.chain().focus().setTextAlign("left").run()}><AlignLeft size={22} /></TBtn>
-            <TBtn title="Centre" active={editor.isActive({ textAlign: "center" })} onClick={() => editor.chain().focus().setTextAlign("center").run()}><AlignCenter size={22} /></TBtn>
-            <TBtn title="Dreta" active={editor.isActive({ textAlign: "right" })} onClick={() => editor.chain().focus().setTextAlign("right").run()}><AlignRight size={22} /></TBtn>
-            <TBtn title="Justificat" active={editor.isActive({ textAlign: "justify" })} onClick={() => editor.chain().focus().setTextAlign("justify").run()}><AlignJustify size={22} /></TBtn>
+            <TBtn title="Esquerra" active={editor.isActive({ textAlign: "left" })} onClick={() => editor.chain().focus().setTextAlign("left").run()}><AlignLeft size={17} /></TBtn>
+            <TBtn title="Centre" active={editor.isActive({ textAlign: "center" })} onClick={() => editor.chain().focus().setTextAlign("center").run()}><AlignCenter size={17} /></TBtn>
+            <TBtn title="Dreta" active={editor.isActive({ textAlign: "right" })} onClick={() => editor.chain().focus().setTextAlign("right").run()}><AlignRight size={17} /></TBtn>
+            <TBtn title="Justificat" active={editor.isActive({ textAlign: "justify" })} onClick={() => editor.chain().focus().setTextAlign("justify").run()}><AlignJustify size={17} /></TBtn>
 
             <Sep />
 
             {/* Llistes */}
-            <TBtn title="Llista amb vinyetes" active={editor.isActive("bulletList")} onClick={() => editor.chain().focus().toggleBulletList().run()}><List size={22} /></TBtn>
-            <TBtn title="Llista numerada" active={editor.isActive("orderedList")} onClick={() => editor.chain().focus().toggleOrderedList().run()}><ListOrdered size={22} /></TBtn>
-            <TBtn title="Augmentar sagnat" onClick={() => editor.chain().focus().sinkListItem("listItem").run()} disabled={!editor.can().sinkListItem("listItem")}><Indent size={22} /></TBtn>
-            <TBtn title="Reduir sagnat" onClick={() => editor.chain().focus().liftListItem("listItem").run()} disabled={!editor.can().liftListItem("listItem")}><Outdent size={22} /></TBtn>
+            <TBtn title="Llista amb vinyetes" active={editor.isActive("bulletList")} onClick={() => editor.chain().focus().toggleBulletList().run()}><List size={17} /></TBtn>
+            <TBtn title="Llista numerada" active={editor.isActive("orderedList")} onClick={() => editor.chain().focus().toggleOrderedList().run()}><ListOrdered size={17} /></TBtn>
+            <TBtn title="Augmentar sagnat" onClick={() => editor.chain().focus().sinkListItem("listItem").run()} disabled={!editor.can().sinkListItem("listItem")}><Indent size={17} /></TBtn>
+            <TBtn title="Reduir sagnat" onClick={() => editor.chain().focus().liftListItem("listItem").run()} disabled={!editor.can().liftListItem("listItem")}><Outdent size={17} /></TBtn>
 
             <Sep />
 
             {/* Inserir */}
-            <TBtn title="Línia horitzontal" onClick={() => editor.chain().focus().setHorizontalRule().run()}><Minus size={22} /></TBtn>
-            <TBtn title="Bloc de codi" active={editor.isActive("codeBlock")} onClick={() => editor.chain().focus().toggleCodeBlock().run()}><Code size={22} /></TBtn>
+            <TBtn title="Línia horitzontal" onClick={() => editor.chain().focus().setHorizontalRule().run()}><Minus size={17} /></TBtn>
+            <TBtn title="Bloc de codi" active={editor.isActive("codeBlock")} onClick={() => editor.chain().focus().toggleCodeBlock().run()}><Code size={17} /></TBtn>
 
             {/* Spacer */}
             <div className="flex-1" />
+            {error && <span className="text-[11px] text-red-600 max-w-[240px] truncate shrink-0" title={error}>{error}</span>}
+            {dirty && !error && <span className="text-[11px] text-amber-600 whitespace-nowrap shrink-0">Canvis sense desar</span>}
 
             {/* Desar */}
             <button
@@ -204,13 +228,13 @@ export function DriveRichEditor({ nodeId, initialHtml, onSaved, mimeType }: Driv
               disabled={saving}
               title="Desar (Ctrl+S)"
               className={[
-                "flex items-center gap-2 px-5 py-3 rounded-xl font-semibold text-[15px] ml-2",
+                "flex items-center gap-6 px-14 py-7 rounded-lg font-semibold text-[13px] ml-8",
                 "transition-all duration-150 whitespace-nowrap shrink-0",
                 saved ? "bg-green-500 text-white" : "bg-blue-600 text-white hover:bg-blue-700 active:scale-95",
                 saving ? "opacity-60 cursor-wait" : "",
               ].join(" ")}
             >
-              <Save size={20} />
+              <Save size={15} />
               {saving ? "Desant…" : saved ? "✓ Desat" : "Desar"}
             </button>
 
@@ -223,13 +247,17 @@ export function DriveRichEditor({ nodeId, initialHtml, onSaved, mimeType }: Driv
       </div>
 
       {/* ══════════ ÀREA D'EDICIÓ ══════════ */}
-      <EditorContent
-        editor={editor}
-        className="flex-1 overflow-auto px-8 md:px-32 py-12 md:py-16 outline-none
-                   text-[15px] text-gray-800 leading-relaxed
-                   prose prose-base max-w-none focus:outline-none
-                   [&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[500px]"
-      />
+      {/* No hi ha @tailwindcss/typography (la classe "prose" no feia res) i el preflight de
+          Tailwind treu mides de títols i vinyetes de llistes: estils explícits per al document */}
+      <style>{RICH_EDITOR_CSS}</style>
+      <div className="flex-1 overflow-auto bg-[#eef0f3]">
+        <EditorContent
+          editor={editor}
+          className="drive-rich-editor max-w-[850px] mx-auto my-0 sm:my-24 bg-white sm:shadow-md sm:rounded-sm
+                     px-16 sm:px-48 md:px-72 py-20 sm:py-48 text-[15px] text-gray-800 leading-relaxed
+                     [&_.ProseMirror]:outline-none [&_.ProseMirror]:min-h-[500px]"
+        />
+      </div>
     </div>
   );
 }

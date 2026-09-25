@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { X, Download, RefreshCw, Star, BrainCircuit, Tag, Eye, Folder } from "lucide-react";
+import { X, Download, RefreshCw, Star, BrainCircuit, Tag, Eye, Folder, Play, ExternalLink, Loader2 } from "lucide-react";
 import type { DriveNode } from "./DriveCard";
 import { DriveIcon } from "./DriveIcon";
+import { DocumentFrame } from "./preview/FilePreview";
+import { getPreviewCategory, isInlineMediaCategory, canGenerateThumbnail, formatBytes } from "@/lib/drive-file-types";
 
 interface Comment {
   id: string;
@@ -40,19 +42,74 @@ interface DrivePreviewPanelProps {
   hideOnMobileWhenViewerOpen?: boolean;
 }
 
-const PREVIEWABLE = ["application/pdf", "image/"];
-function canPreview(mime?: string | null): boolean {
-  if (!mime) return false;
-  return PREVIEWABLE.some((p) => mime.startsWith(p));
-}
+/** Previsualització de la versió d'un fitxer dins el panell */
+type VersionPreview =
+  | { id: string; versio: number; kind: "text"; content: string; truncated: boolean }
+  | { id: string; versio: number; kind: "html"; content: string }
+  | { id: string; versio: number; kind: "message"; content: string };
 
-function formatSize(bytes: string | null | undefined): string {
-  if (!bytes) return "";
-  const n = parseInt(bytes, 10);
-  if (isNaN(n)) return "";
-  if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`;
-  if (n < 1073741824) return `${(n / 1048576).toFixed(1)} MB`;
-  return `${(n / 1073741824).toFixed(2)} GB`;
+const formatSize = (bytes: string | null | undefined) => formatBytes(bytes);
+
+/**
+ * Miniatura del fitxer al capçal del panell. Usa /api/drive/thumb (JPEG petit i
+ * cachejat) en lloc de carregar la imatge original o el PDF sencer en un iframe.
+ */
+function PanelThumbnail({ node, onOpen }: { node: { id: string; nom: string; mimetype?: string | null }; onOpen?: () => void }) {
+  const cat = getPreviewCategory(node.mimetype, node.nom);
+  const [state, setState] = useState<"loading" | "ok" | "error">("loading");
+  useEffect(() => { setState("loading"); }, [node.id]);
+
+  const hasThumb = canGenerateThumbnail(node.mimetype, node.nom);
+  if (!hasThumb && cat !== "video" && cat !== "image") return null;
+  if (state === "error" && cat !== "video") return null;
+
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      disabled={!onOpen}
+      className="group relative border-b border-border bg-background flex items-center justify-center w-full overflow-hidden"
+      style={{ height: 180 }}
+      title={onOpen ? "Obrir vista prèvia" : undefined}
+    >
+      {cat === "video" ? (
+        <>
+          <video
+            src={`/api/drive/preview/${node.id}#t=0.5`}
+            preload="metadata"
+            muted
+            playsInline
+            className="max-h-full max-w-full object-contain pointer-events-none"
+          />
+          <span className="absolute inset-0 flex items-center justify-center">
+            <span className="w-[44px] h-[44px] rounded-full bg-black/55 text-white flex items-center justify-center">
+              <Play size={18} className="ml-2" />
+            </span>
+          </span>
+        </>
+      ) : (
+        <>
+          {state === "loading" && <Loader2 size={18} className="absolute text-text-tertiary animate-spin" />}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            key={node.id}
+            src={hasThumb ? `/api/drive/thumb/${node.id}?w=640` : `/api/drive/preview/${node.id}`}
+            alt={node.nom}
+            loading="lazy"
+            decoding="async"
+            onLoad={() => setState("ok")}
+            onError={() => setState("error")}
+            className={`max-h-full max-w-full object-contain transition-opacity ${state === "ok" ? "opacity-100" : "opacity-0"} ${cat === "pdf" ? "shadow-md bg-white" : ""}`}
+          />
+        </>
+      )}
+      {onOpen && (
+        <span className="absolute bottom-6 right-6 opacity-0 group-hover:opacity-100 transition-opacity text-[10px] px-6 py-2 rounded bg-black/60 text-white">
+          Obrir
+        </span>
+      )}
+    </button>
+  );
 }
 
 function formatAccessTimestamp(dateStr: string): string {
@@ -102,12 +159,20 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
   const [loadingLogs, setLoadingLogs] = useState(false);
   const [newComment, setNewComment] = useState("");
   const [sendingComment, setSendingComment] = useState(false);
-  const [previewingVersion, setPreviewingVersion] = useState<{ id: string; content: string; versio: number } | null>(null);
+  const [previewingVersion, setPreviewingVersion] = useState<VersionPreview | null>(null);
+  const [loadingVersion, setLoadingVersion] = useState<string | null>(null);
   const [restoringVersion, setRestoringVersion] = useState<string | null>(null);
 
   // Close on Escape
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    // El visor i el xat gestionen el seu Esc en fase de captura i l'aturen; aquí només
+    // es tanca el panell si ningú altre l'ha consumit ni s'està escrivint en un camp.
+    const handler = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const t = e.target as HTMLElement | null;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      onClose();
+    };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, [onClose]);
@@ -121,17 +186,18 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
   }, [node.id]);
 
   useEffect(() => {
+    // Només acceptar arrays: una resposta d'error ({ error }) trencava el .map() del render
     if (tab === "comentaris") {
-      fetch(`/api/drive/nodes/${node.id}/comments`).then((r) => r.json()).then(setComments).catch(() => null);
+      fetch(`/api/drive/nodes/${node.id}/comments`).then((r) => (r.ok ? r.json() : [])).then((d) => setComments(Array.isArray(d) ? d : [])).catch(() => null);
     }
     if (tab === "versions") {
-      fetch(`/api/drive/nodes/${node.id}/versions`).then((r) => r.json()).then(setVersions).catch(() => null);
+      fetch(`/api/drive/nodes/${node.id}/versions`).then((r) => (r.ok ? r.json() : [])).then((d) => setVersions(Array.isArray(d) ? d : [])).catch(() => null);
     }
     if (tab === "accessos") {
       setLoadingLogs(true);
       fetch(`/api/drive/nodes/${node.id}/access-log`)
         .then((r) => r.ok ? r.json() : [])
-        .then(setAccessLogs)
+        .then((d) => setAccessLogs(Array.isArray(d) ? d : []))
         .catch(() => setAccessLogs([]))
         .finally(() => setLoadingLogs(false));
     }
@@ -157,14 +223,35 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
   }
 
   async function previewVersion(v: Version) {
-    const res = await fetch(`/api/drive/versions/${v.id}/preview`);
-    if (res.ok) {
+    const url = `/api/drive/versions/${v.id}/preview`;
+    const cat = getPreviewCategory(node.mimetype, node.nom);
+    // Imatges, PDF, vídeo i àudio: el navegador els mostra directament (inline amb Range)
+    if (isInlineMediaCategory(cat)) {
+      window.open(url, "_blank", "noopener,noreferrer");
+      return;
+    }
+    setLoadingVersion(v.id);
+    try {
+      const res = await fetch(url);
+      if (!res.ok) {
+        setPreviewingVersion({ id: v.id, versio: v.versio, kind: "message", content: `No s'ha pogut carregar la versió (error ${res.status}).` });
+        return;
+      }
       const data = await res.json();
       if (data.type === "text") {
-        setPreviewingVersion({ id: v.id, content: data.content, versio: v.versio });
+        setPreviewingVersion({ id: v.id, versio: v.versio, kind: "text", content: data.content, truncated: !!data.truncated });
+      } else if (data.type === "html") {
+        setPreviewingVersion({ id: v.id, versio: v.versio, kind: "html", content: data.content });
       } else {
-        window.open(`/api/drive/versions/${v.id}/download`);
+        setPreviewingVersion({
+          id: v.id, versio: v.versio, kind: "message",
+          content: data.reason ?? "Aquesta versió no es pot previsualitzar al panell. Descarrega-la per obrir-la.",
+        });
       }
+    } catch {
+      setPreviewingVersion({ id: v.id, versio: v.versio, kind: "message", content: "Error de xarxa carregant la versió." });
+    } finally {
+      setLoadingVersion(null);
     }
   }
 
@@ -201,7 +288,7 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
         {/* Header */}
         <div className="flex items-center justify-between px-16 py-12 border-b border-border">
           <div className="flex items-center gap-8 min-w-0">
-            <DriveIcon tipus={node.tipus} mimetype={node.mimetype} size={16} />
+            <DriveIcon tipus={node.tipus} mimetype={node.mimetype} nom={node.nom} size={16} />
             <span className="text-[13px] font-medium text-text-primary truncate">{node.nom}</span>
           </div>
           {onOpenViewer && node.tipus === "FITXER" && (
@@ -219,15 +306,9 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
           </button>
         </div>
 
-        {/* Preview inline (PDF / imatge) */}
-        {node.tipus === "FITXER" && canPreview(node.mimetype) && (
-          <div className="border-b border-border bg-background flex items-center justify-center" style={{ height: 160 }}>
-            {node.mimetype?.startsWith("image/") ? (
-              <img src={`/api/drive/preview/${node.id}`} alt={node.nom} className="max-h-full max-w-full object-contain" />
-            ) : (
-              <iframe src={`/api/drive/preview/${node.id}`} className="w-full h-full" title="Preview" />
-            )}
-          </div>
+        {/* Miniatura (imatge / PDF / vídeo) — clic per obrir el visor */}
+        {node.tipus === "FITXER" && (
+          <PanelThumbnail node={node} onOpen={onOpenViewer} />
         )}
 
         {/* Tabs */}
@@ -396,9 +477,28 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
                       ← Tornar
                     </button>
                   </div>
-                  <pre className="text-[11px] font-mono bg-background border border-border rounded-small p-8 overflow-auto max-h-[300px] whitespace-pre-wrap text-text-secondary">
-                    {previewingVersion.content}
-                  </pre>
+                  {previewingVersion.kind === "text" ? (
+                    <>
+                      <pre className="text-[11px] font-mono bg-background border border-border rounded-small p-8 overflow-auto max-h-[360px] whitespace-pre-wrap break-words text-text-secondary">
+                        {previewingVersion.content}
+                      </pre>
+                      {previewingVersion.truncated && (
+                        <p className="text-[10px] text-amber-600">Previsualització parcial (fitxer gran). Descarrega la versió per veure-la sencera.</p>
+                      )}
+                    </>
+                  ) : previewingVersion.kind === "html" ? (
+                    <div className="border border-border rounded-small overflow-hidden" style={{ height: 380 }}>
+                      <DocumentFrame html={previewingVersion.content} title={`Versió ${previewingVersion.versio}`} />
+                    </div>
+                  ) : (
+                    <p className="text-[12px] text-text-tertiary">{previewingVersion.content}</p>
+                  )}
+                  <a
+                    href={`/api/drive/versions/${previewingVersion.id}/download`}
+                    className="inline-flex items-center gap-4 text-[11px] text-text-secondary hover:text-text-primary"
+                  >
+                    <Download size={11} /> Descarregar v{previewingVersion.versio}
+                  </a>
                 </div>
               ) : versions.length === 0 ? (
                 <p className="text-[12px] text-text-tertiary italic">Sense versions anteriors</p>
@@ -414,8 +514,10 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
                     <div className="flex items-center gap-8">
                       <button
                         onClick={() => previewVersion(v)}
-                        className="text-[11px] text-brand hover:underline"
+                        disabled={loadingVersion === v.id}
+                        className="inline-flex items-center gap-4 text-[11px] text-brand hover:underline disabled:opacity-50"
                       >
+                        {loadingVersion === v.id ? <Loader2 size={10} className="animate-spin" /> : isInlineMediaCategory(getPreviewCategory(node.mimetype, node.nom)) ? <ExternalLink size={10} /> : null}
                         Veure
                       </button>
                       <span className="text-text-tertiary">·</span>

@@ -1,41 +1,71 @@
-// GET /api/drive/versions/[versionId]/download — descarregar versió anterior
+// GET|HEAD /api/drive/versions/[versionId]/download — descarregar versió anterior
+// Streaming + HTTP Range; nom del fitxer codificat segons RFC 5987 (accents, espais…).
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
+import { checkPermission } from "@/lib/api-permissions";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { readFile } from "@/lib/drive-storage";
+import { resolvePhysicalPath } from "@/lib/drive-storage";
+import { resolveMimeType } from "@/lib/drive-file-types";
+import { serveFile, FileNotFoundError } from "@/lib/drive-preview";
 
-export async function GET(
+export const dynamic = "force-dynamic";
+
+async function handler(
   req: NextRequest,
   { params }: { params: Promise<{ versionId: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  // Mateix permís que /api/drive/download/[id]
+  const perm = await checkPermission("drive.exportar", "VIEW");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
 
   const { versionId } = await params;
   const version = await prisma.driveVersion.findUnique({
     where: { id: versionId },
     include: {
-      node: { select: { nom: true, mimetype: true, ownerId: true, esCompartit: true } },
+      node: { select: { id: true, nom: true, mimetype: true, ownerId: true, esCompartit: true, eliminat: true } },
     },
   });
 
-  if (!version) return errorResponse("Versió no trobada", "NOT_FOUND", 404);
+  if (!version || version.node.eliminat) return errorResponse("Versió no trobada", "NOT_FOUND", 404);
 
   const { node } = version;
   if (!node.esCompartit && node.ownerId !== session.user.id && session.user.role !== "ADMIN") {
     return errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
 
-  const buffer = await readFile(version.rutaFisica);
-  const mime = node.mimetype ?? "application/octet-stream";
-  const filename = encodeURIComponent(`v${version.versio}_${node.nom}`);
+  let response: Response;
+  try {
+    response = await serveFile(req, {
+      absPath: resolvePhysicalPath(version.rutaFisica),
+      filename: `v${version.versio}_${node.nom}`,
+      mime: resolveMimeType(node.mimetype, node.nom),
+      disposition: "attachment",
+      etagSeed: `version:${versionId}`,
+    });
+  } catch (err) {
+    if (!(err instanceof FileNotFoundError)) console.error("[drive-version-download] Error:", err);
+    return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
+  }
 
-  return new Response(new Uint8Array(buffer), {
-    headers: {
-      "Content-Type": mime,
-      "Content-Disposition": `attachment; filename="${filename}"`,
-      "Content-Length": buffer.length.toString(),
-    },
-  });
+  // Auditar només la petició principal (no cada tros d'una descàrrega per rangs)
+  const range = req.headers.get("range");
+  if (response.ok && req.method !== "HEAD" && (!range || /^\s*bytes\s*=\s*0\s*-/i.test(range))) {
+    await audit({
+      userId: session.user.id,
+      userEmail: session.user.email,
+      action: "DRIVE_FILE_DOWNLOAD",
+      resource: "DriveNode",
+      resourceId: node.id,
+      details: { versionId, versio: version.versio },
+      outcome: "SUCCESS",
+      severity: "INFO",
+      ipAddress: getClientIp(req),
+      userAgent: getUserAgent(req),
+    });
+  }
+  return response;
 }
+
+export { handler as GET, handler as HEAD };

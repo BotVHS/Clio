@@ -1,25 +1,30 @@
-// GET /api/share/[id]/download — descàrrega pública (sense login, per token PUBLIC)
+// GET|HEAD /api/share/[id]/download — descàrrega pública (sense login, per token PUBLIC)
 // El id es verifica contra DriveShare.tipus = PUBLIC
+// Streaming + HTTP Range (reprendre descàrregues). Els fitxers xifrats es desxifren
+// de forma asíncrona (sense readFileSync, que bloquejava l'event loop).
 import { NextRequest } from "next/server";
+import { stat } from "fs/promises";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { resolvePhysicalPath } from "@/lib/drive-storage";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientIp, audit } from "@/lib/audit-logger";
-import { createReadStream } from "fs";
-import { decryptFile, decryptFileKey } from "@/lib/file-encryption";
-import { readFileSync, statSync } from "fs";
+import { resolveMimeType } from "@/lib/drive-file-types";
+import { serveFile, FileNotFoundError, isEncrypted, MAX_ENCRYPTED_IN_MEMORY } from "@/lib/drive-preview";
+import { isPrimaryRequest } from "@/lib/drive-share-access";
 
-// SEC-HOTFIX: Memory safety - limit in-memory reads to 512MB, stream larger files
-const MAX_MEMORY_FILE_SIZE = 512 * 1024 * 1024; // 512 MB
+export const dynamic = "force-dynamic";
 
-export async function GET(
+async function handler(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   // SEC-004: Rate limiting per IP en endpoints públics sense autenticació
   const ip = getClientIp(req) ?? "unknown";
-  const rl = checkRateLimit(`share-dl:${ip}`, 20, 60_000);
+  const primary = isPrimaryRequest(req);
+  const rl = primary
+    ? checkRateLimit(`share-dl:${ip}`, 20, 60_000)
+    : checkRateLimit(`share-dl-range:${ip}`, 300, 60_000);
   if (!rl.allowed) {
     return errorResponse("Massa peticions. Torna a intentar-ho més tard.", "RATE_LIMITED", 429);
   }
@@ -69,81 +74,54 @@ export async function GET(
   }
 
   // SEC-HOTFIX: Validate file size to prevent OOM/DoS attacks
-  const abs = resolvePhysicalPath(share.node.rutaFisica);
+  let abs: string;
   let fileSize: number;
   try {
-    const stats = statSync(abs);
-    fileSize = stats.size;
-    // Prevent absurdly large files (>3GB is the upload limit)
-    if (fileSize > 3 * 1024 * 1024 * 1024) {
-      return errorResponse("Fitxer massa gran", "BAD_REQUEST", 400);
-    }
+    abs = resolvePhysicalPath(share.node.rutaFisica);
+    fileSize = (await stat(abs)).size;
   } catch {
     return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
   }
-
-  // SEC-004: Audit public share access
-  await audit({
-    action: "DRIVE_SHARE_ACCESS",
-    resource: "DriveNode",
-    resourceId: share.nodeId,
-    details: { shareId: share.id, anonymous: true },
-    outcome: "SUCCESS",
-    severity: "INFO",
-    ipAddress: getClientIp(req),
-  }).catch(() => null);  // Never break download due to audit failure
-
-  const mime = share.node.mimetype ?? "application/octet-stream";
-  const filename = encodeURIComponent(share.node.nom);
-
-  // SEC-HOTFIX: For large unencrypted files, use streaming. For encrypted files >512MB, reject (can't stream decrypt safely).
-  const isEncrypted = !!(share.node.encryptedFileKey && share.node.encryptionIV && share.node.encryptionAuthTag);
-
-  if (isEncrypted && fileSize > MAX_MEMORY_FILE_SIZE) {
+  // Prevent absurdly large files (>3GB is the upload limit)
+  if (fileSize > 3 * 1024 * 1024 * 1024) {
+    return errorResponse("Fitxer massa gran", "BAD_REQUEST", 400);
+  }
+  // Encrypted files must be decrypted in memory (GCM): reject > 512 MB
+  if (isEncrypted(share.node) && fileSize > MAX_ENCRYPTED_IN_MEMORY) {
     return errorResponse("Fitxer xifrat massa gran per descarregar (>512MB)", "BAD_REQUEST", 400);
   }
 
-  // SEC-002: Decrypt if file is encrypted (small files only)
+  // SEC-004: Audit public share access (una sola vegada per descàrrega, no per cada rang)
+  if (primary) {
+    await audit({
+      action: "DRIVE_SHARE_ACCESS",
+      resource: "DriveNode",
+      resourceId: share.nodeId,
+      details: { shareId: share.id, anonymous: true },
+      outcome: "SUCCESS",
+      severity: "INFO",
+      ipAddress: getClientIp(req),
+    }).catch(() => null);  // Never break download due to audit failure
+  }
+
   try {
-    let buffer: Buffer;
-
-    if (isEncrypted) {
-      // File is encrypted: decrypt it (guaranteed ≤512MB due to check above)
-      try {
-        const encryptedBuffer = readFileSync(abs);
-        const fileKey = decryptFileKey(share.node.encryptedFileKey, share.node.nom);
-        const iv = Buffer.from(share.node.encryptionIV, "hex");
-        const authTag = Buffer.from(share.node.encryptionAuthTag, "hex");
-
-        const decrypted = decryptFile(encryptedBuffer, fileKey, iv, authTag, share.node.nom);
-        buffer = decrypted.buffer;
-      } catch (decryptErr) {
-        console.error(`[download] Failed to decrypt file ${share.node.nom}:`, decryptErr);
-        return errorResponse("Error desxifrant fitxer", "INTERNAL_SERVER_ERROR", 500);
-      }
-
-      const headers: Record<string, string> = {
-        "Content-Type": mime,
-        "Content-Disposition": `attachment; filename*=UTF-8''${filename}`,
-        "X-Content-Type-Options": "nosniff",
-        "Content-Length": buffer.length.toString(),
-      };
-
-      return new Response(buffer, { headers });
-    } else {
-      // File is not encrypted: stream for any size
-      const stream = createReadStream(abs);
-      const headers: Record<string, string> = {
-        "Content-Type": mime,
-        "Content-Disposition": `attachment; filename*=UTF-8''${filename}`,
-        "X-Content-Type-Options": "nosniff",
-        "Content-Length": fileSize.toString(),
-      };
-
-      return new Response(stream as any, { headers });
-    }
+    const res = await serveFile(req, {
+      absPath: abs,
+      filename: share.node.nom,
+      mime: resolveMimeType(share.node.mimetype, share.node.nom),
+      disposition: "attachment",
+      encryption: share.node,
+      etagSeed: `share:${share.id}`,
+      extraHeaders: { "X-Robots-Tag": "noindex, nofollow" },
+    });
+    return res;
   } catch (err) {
-    console.error(`[download] File access error:`, err);
-    return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
+    if (err instanceof FileNotFoundError) {
+      return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
+    }
+    console.error(`[share-download] Error servint fitxer:`, err instanceof Error ? err.message : err);
+    return errorResponse("Error desxifrant o llegint el fitxer", "INTERNAL_SERVER_ERROR", 500);
   }
 }
+
+export { handler as GET, handler as HEAD };

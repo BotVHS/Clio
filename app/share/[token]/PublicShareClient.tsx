@@ -6,6 +6,8 @@ import {
   ChevronRight, CheckSquare, Square, FolderOpen, ArrowLeft, Package,
   Loader2, Eye,
 } from "lucide-react";
+import { FilePreview } from "@/components/drive/preview/FilePreview";
+import { getPreviewCategory, canGenerateThumbnail, shortTypeLabel } from "@/lib/drive-file-types";
 
 interface Props {
   token: string;
@@ -23,7 +25,7 @@ interface BrowseNode {
   mimetype?: string | null;
   mida?: string | null;
   updatedAt: string;
-  thumbPath?: string | null;
+  hasThumb?: boolean;
   _count?: { fills: number };
 }
 
@@ -75,66 +77,54 @@ function canPreview(mimetype?: string | null): boolean {
 // ─── File view (single file share) ──────────────────────────────────────────
 
 function FileShareView({
-  token, nodeId, nom, mimetype, mida,
+  token, nom, mimetype, mida,
 }: {
   token: string; nodeId: string; nom: string; mimetype?: string | null; mida?: number | null;
 }) {
   const Icon = getMimeIcon(mimetype);
-  const downloadUrl = `/api/share/${token}/node/${nodeId}`;
-  const previewUrl = `/api/share/${token}/node/${nodeId}?inline=1`;
-  const showPreview = canPreview(mimetype);
-  const mime = mimetype?.toLowerCase() ?? "";
+  // Rutes per token (validen PUBLIC + caducitat): streaming amb Range (seek de vídeo/àudio),
+  // JSON per a text/DOCX/XLSX i miniatura per a PDFs en mòbil
+  const downloadUrl = `/api/share/${token}/download`;
+  const previewUrl = `/api/share/${token}/preview`;
+  const thumbUrl = canGenerateThumbnail(mimetype, nom) ? `${previewUrl}?thumb=1&w=640` : undefined;
+  const cat = getPreviewCategory(mimetype, nom);
+  const tall = cat !== "audio" && cat !== "unknown" && cat !== "legacy-doc";
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-16">
-      <div className="w-full max-w-[560px] bg-white rounded-2xl shadow-xl overflow-hidden">
-        {showPreview && (
-          <div className="w-full bg-gray-900 flex items-center justify-center" style={{ minHeight: 280, maxHeight: 420 }}>
-            {mime.startsWith("image/") ? (
-              <img src={previewUrl} alt={nom} className="max-w-full max-h-[420px] object-contain" />
-            ) : mime === "application/pdf" ? (
-              <object data={previewUrl} type="application/pdf" className="w-full" style={{ height: 420, border: "none" }}>
-                <div className="flex flex-col items-center justify-center h-full gap-12 text-white/60 p-24">
-                  <p className="text-[13px]">El teu navegador no pot mostrar PDFs.</p>
-                  <a href={previewUrl} target="_blank" rel="noopener noreferrer" className="text-[13px] underline text-white/80">Obrir en nova pestanya</a>
-                </div>
-              </object>
-            ) : mime.startsWith("video/") ? (
-              <video src={previewUrl} controls preload="metadata" className="w-full max-h-[420px]" />
-            ) : mime.startsWith("audio/") ? (
-              <div className="flex flex-col items-center gap-16 p-32">
-                <div className="w-[72px] h-[72px] rounded-full bg-white/10 flex items-center justify-center">
-                  <Music size={28} className="text-white/60" />
-                </div>
-                <audio src={previewUrl} controls preload="metadata" className="w-[280px] max-w-full" />
-              </div>
-            ) : null}
+    <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-12 sm:p-24">
+      <div className="w-full max-w-5xl bg-white rounded-2xl shadow-xl overflow-hidden flex flex-col">
+        <div className="flex items-center gap-12 px-16 sm:px-24 py-14 border-b border-gray-100">
+          <div className="w-[40px] h-[40px] rounded-xl bg-gray-100 flex items-center justify-center shrink-0">
+            <Icon size={20} className="text-gray-500" />
           </div>
-        )}
-        <div className="px-28 py-24">
-          <div className="flex items-start gap-14">
-            <div className="w-[48px] h-[48px] rounded-xl bg-gray-100 flex items-center justify-center shrink-0">
-              <Icon size={22} className="text-gray-500" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <h1 className="text-[18px] font-semibold text-gray-900 truncate">{nom}</h1>
-              <div className="flex items-center gap-8 mt-4">
-                {mimetype && <span className="text-[12px] text-gray-400">{mimetype.split("/")[1] ?? mimetype}</span>}
-                {mida && <span className="text-[12px] text-gray-400">· {formatSize(mida)}</span>}
-              </div>
+          <div className="flex-1 min-w-0">
+            <h1 className="text-[15px] sm:text-[17px] font-semibold text-gray-900 truncate" title={nom}>{nom}</h1>
+            <div className="flex items-center gap-8 mt-2">
+              <span className="text-[12px] text-gray-400">{shortTypeLabel(mimetype, nom)}</span>
+              {mida ? <span className="text-[12px] text-gray-400">· {formatSize(mida)}</span> : null}
             </div>
           </div>
           <a
             href={downloadUrl}
-            className="mt-20 flex items-center justify-center gap-10 w-full py-12 bg-blue-600 text-white text-[14px] font-medium rounded-xl hover:bg-blue-700 transition-colors"
+            className="flex items-center gap-8 px-14 py-10 bg-blue-600 text-white text-[13px] font-medium rounded-xl hover:bg-blue-700 transition-colors shrink-0"
           >
-            <Download size={16} />
-            Descarregar {nom}
+            <Download size={15} />
+            <span className="hidden sm:inline">Descarregar</span>
           </a>
-          <p className="mt-16 text-center text-[11px] text-gray-400">
-            Compartit via <span className="font-medium">Clio</span>
-          </p>
         </div>
+        <div className={`bg-gray-50 ${tall ? "h-[70vh] min-h-[360px]" : "min-h-[240px]"}`}>
+          <FilePreview
+            nom={nom}
+            mimetype={mimetype}
+            size={mida}
+            previewUrl={previewUrl}
+            downloadUrl={downloadUrl}
+            thumbUrl={thumbUrl}
+          />
+        </div>
+        <p className="py-10 text-center text-[11px] text-gray-400 border-t border-gray-100">
+          Compartit via <span className="font-medium">Clio</span>
+        </p>
       </div>
     </div>
   );
@@ -150,6 +140,14 @@ function FolderShareView({ token, rootId, rootNom }: { token: string; rootId: st
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [downloading, setDownloading] = useState(false);
   const [previewNode, setPreviewNode] = useState<BrowseNode | null>(null);
+
+  // Esc tanca la previsualització
+  useEffect(() => {
+    if (!previewNode) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setPreviewNode(null); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [previewNode]);
 
   const fetchFolder = useCallback(async (parentId: string) => {
     setLoading(true);
@@ -218,7 +216,8 @@ function FolderShareView({ token, rootId, rootNom }: { token: string; rootId: st
         a.href = url;
         a.download = `${rootNom}.zip`;
         a.click();
-        URL.revokeObjectURL(url);
+        // Revocar massa aviat pot cancel·lar la descàrrega en alguns navegadors (Firefox/Safari)
+        setTimeout(() => URL.revokeObjectURL(url), 30_000);
       }
     } finally {
       setDownloading(false);
@@ -460,7 +459,9 @@ function FolderShareView({ token, rootId, rootNom }: { token: string; rootId: st
               <video
                 src={`/api/share/${token}/node/${previewNode.id}?inline=1`}
                 controls
-                className="w-full rounded-xl max-h-[85vh]"
+                playsInline
+                preload="metadata"
+                className="w-full rounded-xl max-h-[85vh] bg-black"
               />
             )}
             {previewNode.mimetype?.startsWith("audio/") && (

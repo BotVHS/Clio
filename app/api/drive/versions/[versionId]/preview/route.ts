@@ -1,17 +1,27 @@
-// GET /api/drive/versions/[versionId]/preview — previsualitzar una versió anterior
+// GET|HEAD /api/drive/versions/[versionId]/preview — previsualitzar una versió anterior
+// Mateix contracte que /api/drive/preview/[id] (vegeu lib/drive-preview-route.ts), sense ?mode=edit:
+//   imatge/PDF/vídeo/àudio → bytes inline amb Range; text/DOCX/XLSX/… → JSON; ?thumb=1 → miniatura
 import { NextRequest } from "next/server";
-import { auth } from "@/lib/auth";
+import { checkPermission } from "@/lib/api-permissions";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { resolvePhysicalPath, readFile } from "@/lib/drive-storage";
-import { stat } from "fs/promises";
+import { resolvePhysicalPath } from "@/lib/drive-storage";
+import { handlePreview } from "@/lib/drive-preview-route";
 
-export async function GET(
+export const dynamic = "force-dynamic";
+
+async function handler(
   req: NextRequest,
   { params }: { params: Promise<{ versionId: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  // Mateix permís que /api/drive/preview/[id]
+  const perm = await checkPermission("drive", "VIEW");
+  if (!perm.ok) return perm.response;
+  const session = perm.session;
+  if (req.nextUrl.searchParams.get("raw") === "1") {
+    const exp = await checkPermission("drive.exportar", "VIEW");
+    if (!exp.ok) return exp.response;
+  }
 
   const { versionId } = await params;
   const version = await prisma.driveVersion.findUnique({
@@ -24,42 +34,20 @@ export async function GET(
     return errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
 
-  const absPath = resolvePhysicalPath(version.rutaFisica);
-  const mime = version.node.mimetype ?? "application/octet-stream";
-
+  let absPath: string;
   try {
-    const fileStat = await stat(absPath);
-    // For text/readable types, return content as JSON
-    if (
-      mime.startsWith("text/") ||
-      mime.includes("json") ||
-      mime.includes("xml") ||
-      mime.includes("csv") ||
-      mime.includes("javascript") ||
-      mime.includes("typescript")
-    ) {
-      const buffer = await readFile(version.rutaFisica);
-      return new Response(JSON.stringify({ type: "text", content: buffer.toString("utf-8") }), {
-        headers: { "Content-Type": "application/json" },
-      });
-    }
-    // For inline types (image, pdf), stream directly
-    if (mime.startsWith("image/") || mime === "application/pdf") {
-      const buffer = await readFile(version.rutaFisica);
-      return new Response(new Uint8Array(buffer), {
-        headers: {
-          "Content-Type": mime,
-          "Content-Disposition": "inline",
-          "Content-Length": fileStat.size.toString(),
-        },
-      });
-    }
-    // Default: offer download
-    return new Response(null, {
-      status: 302,
-      headers: { Location: `/api/drive/versions/${versionId}/download` },
-    });
+    absPath = resolvePhysicalPath(version.rutaFisica);
   } catch {
     return errorResponse("Fitxer físic no trobat", "NOT_FOUND", 404);
   }
+
+  return handlePreview(req, {
+    absPath,
+    nom: version.node.nom,
+    mimetype: version.node.mimetype,
+    cacheKey: `version:${versionId}`,
+    allowEdit: false,
+  });
 }
+
+export { handler as GET, handler as HEAD };
