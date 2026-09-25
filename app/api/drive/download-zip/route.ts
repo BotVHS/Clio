@@ -2,6 +2,7 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
+import { filterViewableIds } from "@/lib/drive-access";
 import { buildZipResponse } from "@/lib/drive-zip";
 import { checkPermission } from "@/lib/api-permissions";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -27,18 +28,16 @@ export async function POST(req: NextRequest) {
     return errorResponse("Entre 1 i 50 fitxers", "BAD_REQUEST", 400);
   }
 
-  const nodes = await prisma.driveNode.findMany({
-    where: {
-      id: { in: nodeIds },
-      eliminat: false,
-      tipus: "FITXER",
-      OR: [
-        { ownerId: session.user.id },
-        { esCompartit: true },
-      ],
-    },
-    select: { id: true, nom: true, rutaFisica: true, mimetype: true },
-  });
+  // Regla única (lib/drive-access): només els fitxers que l'usuari pot veure
+  // (propietari, admin, Espai Comú o compartició USER/GRUP, també heretada;
+  // res que sigui a la paperera, ni per un avantpassat).
+  const viewable = await filterViewableIds(session.user, nodeIds as string[]);
+  const nodes = viewable.length
+    ? await prisma.driveNode.findMany({
+        where: { id: { in: viewable }, eliminat: false, tipus: "FITXER" },
+        select: { id: true, nom: true, rutaFisica: true, mimetype: true },
+      })
+    : [];
 
   if (!nodes.length) return errorResponse("Cap fitxer accessible", "NOT_FOUND", 404);
 

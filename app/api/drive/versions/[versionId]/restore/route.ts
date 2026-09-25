@@ -3,6 +3,7 @@ import { NextRequest } from "next/server";
 import { checkPermission } from "@/lib/api-permissions";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
+import { getNodeAccess } from "@/lib/drive-access";
 import path from "path";
 import { generatePhysicalPath, copyFile, getFileSize, deleteFile } from "@/lib/drive-storage";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
@@ -24,7 +25,11 @@ export async function POST(
   });
 
   if (!version || version.node.eliminat || version.node.tipus !== "FITXER") return errorResponse("No trobat", "NOT_FOUND", 404);
-  if (version.node.ownerId !== session.user.id && session.user.role !== "ADMIN") {
+  // Regla única (lib/drive-access): propietari, admin, Espai Comú o compartició
+  // d'ESCRIPTURA (també heretada). Sense cap accés → 404 (no es revela l'existència).
+  const access = await getNodeAccess(session.user, version.node.id);
+  if (!access.canView) return errorResponse("No trobat", "NOT_FOUND", 404);
+  if (!access.canEdit) {
     return errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
 

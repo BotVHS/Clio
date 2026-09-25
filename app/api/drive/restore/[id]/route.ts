@@ -6,6 +6,7 @@ import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { indexDriveNodes } from "@/lib/drive-search";
 import { getSubtree } from "@/lib/drive-tree";
 import { checkPermission } from "@/lib/api-permissions";
+import { getNodeAccess } from "@/lib/drive-access";
 
 export async function POST(
   req: NextRequest,
@@ -18,11 +19,14 @@ export async function POST(
   const { id } = await params;
   const node = await prisma.driveNode.findUnique({
     where: { id },
-    select: { ownerId: true, esCompartit: true, eliminat: true, eliminatAt: true, parentId: true },
+    select: { eliminat: true, eliminatAt: true, parentId: true },
   });
 
   if (!node) return errorResponse("Node no trobat a la paperera", "NOT_FOUND", 404);
-  if (!node.esCompartit && node.ownerId !== session.user.id && session.user.role !== "ADMIN") {
+  // Regla única (lib/drive-access) amb `allowTrashed`: admin, propietari o Espai
+  // Comú. Les comparticions mai no donen accés a la paperera.
+  const access = await getNodeAccess(session.user, id, { allowTrashed: true });
+  if (!access.canEdit) {
     return errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
   // Idempotent: pot haver estat restaurat ja pel lot d'un avantpassat (restauració múltiple en paral·lel)

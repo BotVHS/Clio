@@ -4,6 +4,7 @@ import { checkPermission } from "@/lib/api-permissions";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
+import { getNodeAccess } from "@/lib/drive-access";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { processNodeAsync } from "@/lib/drive-ia";
 import { ocrQueue, PRIORITY_MANUAL } from "@/lib/queue";
@@ -22,12 +23,16 @@ export async function POST(
   const { id } = await params;
   const node = await prisma.driveNode.findUnique({
     where: { id },
-    select: { ownerId: true, esCompartit: true, eliminat: true, tipus: true },
+    select: { eliminat: true, tipus: true },
   });
 
   if (!node || node.eliminat) return errorResponse("Fitxer no trobat", "NOT_FOUND", 404);
+  // Regla única (lib/drive-access): propietari, admin, Espai Comú o compartició
+  // d'ESCRIPTURA (també heretada). Sense cap accés → 404 (no es revela l'existència).
+  const access = await getNodeAccess(session.user, id);
+  if (!access.canView) return errorResponse("Fitxer no trobat", "NOT_FOUND", 404);
   if (node.tipus !== "FITXER") return errorResponse("Només fitxers poden ser processats", "VALIDATION_ERROR", 400);
-  if (!node.esCompartit && node.ownerId !== session.user.id && session.user.role !== "ADMIN") {
+  if (!access.canEdit) {
     return errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
 

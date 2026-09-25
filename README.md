@@ -75,6 +75,13 @@ d'adjuntar centenars de documents manualment.
 - Les eines (`cerca_intervencions`, `cerca_base_coneixement`, `obtenir_document`, `llistar_temes`)
   reutilitzen la mateixa cerca semàntica que "Cerca IA" (`lib/embeddings.ts`, `lib/mcp-tools.ts`) i
   respecten els permisos granulars de l'usuari propietari de la clau — cap eina escriu a la base de dades.
+- Eines del **Drive** (requereixen el permís `drive`): `cerca_arxius` (cerca per paraula exacta i
+  semàntica, opcionalment dins d'una carpeta amb `carpetaId`), `llistar_carpeta` (sense `carpetaId`
+  retorna l'arrel: Drive propi, Espai Comú i compartits amb l'usuari) i `obtenir_document` amb
+  `docType: "drive_node"`, que retorna el text extret per pàgines de 20.000 caràcters (torna a cridar
+  amb `offset` = `textSeguentOffset` fins que sigui `null`). L'accés és el mateix que al web
+  (`lib/drive-access.ts`: propietari, admin, Espai Comú o compartició USER/GRUP vigent, mai la
+  paperera) i mai s'exposen rutes físiques, embeddings ni claus de xifratge.
 - La secció **Base de Coneixement** (`/coneixement`) permet pujar programa electoral, programa marc,
   notes de premsa o qualsevol altre document de referència en PDF, imatge o text. El text s'extreu
   automàticament (amb OCR local via Ollama per a PDFs escanejats o imatges — `lib/drive-ia.ts`,

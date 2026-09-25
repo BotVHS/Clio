@@ -4,6 +4,7 @@ import { checkPermission } from "@/lib/api-permissions";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
+import { getNodeAccess } from "@/lib/drive-access";
 
 const OLLAMA_HOST = process.env.OLLAMA_HOST || "http://localhost:11434";
 const OLLAMA_TEXT_MODEL =
@@ -96,13 +97,14 @@ export async function POST(req: NextRequest) {
 
   const node = await prisma.driveNode.findUnique({
     where: { id: nodeId },
-    select: { nom: true, resumIA: true, paraulesClauIA: true, mimetype: true, ownerId: true, eliminat: true },
+    select: { nom: true, resumIA: true, paraulesClauIA: true, mimetype: true, eliminat: true },
   });
 
   if (!node || node.eliminat) return errorResponse("No trobat", "NOT_FOUND", 404);
-  if (node.ownerId !== session.user.id && (session.user as { role?: string }).role !== "ADMIN") {
-    return errorResponse("Sense permisos", "FORBIDDEN", 403);
-  }
+  // Regla única (lib/drive-access): cal poder veure el fitxer (propietari, admin,
+  // Espai Comú o compartició USER/GRUP, també heretada). Sense accés → 404.
+  const access = await getNodeAccess(session.user, nodeId);
+  if (!access.canView) return errorResponse("No trobat", "NOT_FOUND", 404);
   if (!node.resumIA && !node.paraulesClauIA?.length) {
     return Response.json({ suggestion: null, reason: "Sense prou context IA" });
   }

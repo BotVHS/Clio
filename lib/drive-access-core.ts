@@ -157,3 +157,16 @@ export function canMoveWithinShare(node: NodeAccess, dest: NodeAccess): boolean 
   const destRoots = new Set(dest.writeShareRootIds);
   return nodeRoots.some((id) => destRoots.has(id));
 }
+
+/**
+ * Duplicar un fitxer: la còpia queda a la mateixa carpeta pare, per tant cal
+ * canEdit sobre aquesta carpeta (`parent`). A l'arrel (`parent` absent) no hi ha
+ * carpeta: l'arrel privada és només del propietari/admin i la de l'Espai Comú
+ * és de tothom → canEdit sobre l'original, però no per compartició.
+ * (canView sobre l'original es comprova a part.)
+ */
+export function canWriteDuplicateDest(source: NodeAccess, parent: NodeAccess | undefined): boolean {
+  if (!source.canView) return false;
+  if (source.node?.parentId) return parent?.canEdit === true;
+  return source.canEdit && source.via !== "share";
+}

@@ -9,6 +9,7 @@ import { checkPermission } from "@/lib/api-permissions";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { getSubtree } from "@/lib/drive-tree";
 import { indexDriveNodes } from "@/lib/drive-search";
+import { getNodeAccess } from "@/lib/drive-access";
 
 /**
  * Token d'enllaç públic: 256 bits aleatoris (no el cuid per defecte de
@@ -18,10 +19,14 @@ function generateShareToken(): string {
   return crypto.randomBytes(32).toString("base64url");
 }
 
+/**
+ * Regla única (lib/drive-access): gestionar comparticions és canManage
+ * (propietari o admin). `allowTrashed`: es poden revisar/revocar les
+ * comparticions d'un node a la paperera (POST ja ho impedeix per separat).
+ */
 async function canManage(userId: string, role: string, nodeId: string) {
   if (role === "ADMIN") return true;
-  const node = await prisma.driveNode.findUnique({ where: { id: nodeId }, select: { ownerId: true } });
-  return node?.ownerId === userId;
+  return (await getNodeAccess({ id: userId, role }, nodeId, { allowTrashed: true })).canManage;
 }
 
 export async function GET(

@@ -342,7 +342,12 @@ export default function ComptesMcpPage() {
             <code className="bg-background border border-border rounded-small px-4 py-1">cerca_base_coneixement</code>,{" "}
             <code className="bg-background border border-border rounded-small px-4 py-1">obtenir_document</code> i{" "}
             <code className="bg-background border border-border rounded-small px-4 py-1">llistar_temes</code> per
-            treballar sobre el corpus del partit.
+            treballar sobre el corpus del partit. Amb el permís de Drive, també té{" "}
+            <code className="bg-background border border-border rounded-small px-4 py-1">cerca_arxius</code> (cerca de fitxers per paraula exacta i per significat),{" "}
+            <code className="bg-background border border-border rounded-small px-4 py-1">llistar_carpeta</code> (navegar per carpetes: Drive propi, Espai Comú i compartits amb tu) i{" "}
+            <code className="bg-background border border-border rounded-small px-4 py-1">obtenir_document</code> amb docType{" "}
+            <code className="bg-background border border-border rounded-small px-4 py-1">drive_node</code> per llegir el text d&apos;un fitxer per pàgines
+            (paràmetre <code className="bg-background border border-border rounded-small px-4 py-1">offset</code>). Només veu els fitxers als quals tens accés.
           </p>
 
           <p className="text-[12px] font-semibold text-text-primary mb-4 mt-12">claude.ai (navegador)</p>
