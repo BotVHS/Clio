@@ -51,6 +51,18 @@ function getMimeType(filename: string): string {
 // Throttle per carpeta: evita re-escanejar el disc a cada llistat (i les
 // creacions duplicades per sincronitzacions concurrents de la mateixa carpeta).
 const SYNC_TTL_MS = 60_000;
+
+// Antiguitat mínima (mtime) perquè la sync importi un element del disc.
+// La pujada escriu el fitxer final ABANS de crear-ne la fila a la BD: una sync
+// concurrent el veuria "orfe", l'importaria com a node duplicat i en comptaria
+// la mida dues vegades a la quota. Els elements recents es deixen per a la
+// propera sync (si de debò són orfes, s'importaran llavors).
+export const SYNC_MIN_AGE_MS = 2 * 60_000;
+
+/** Cert si l'element s'ha modificat fa menys de SYNC_MIN_AGE_MS (o té mtime futur). */
+export function isTooRecentForSync(mtimeMs: number, now = Date.now()): boolean {
+  return now - mtimeMs < SYNC_MIN_AGE_MS;
+}
 const lastSyncAt = new Map<string, number>();
 const inFlight = new Map<string, Promise<{ added: number; removed: number }>>();
 
@@ -157,6 +169,7 @@ export async function autoSyncFolder(
 
   let added = 0;
   let removed = 0;
+  const nowMs = Date.now();
 
   // 1. Add physical files not in DB
   // NOTE: match by rutaFisica (physical path), NOT by nom.
@@ -172,6 +185,8 @@ export async function autoSyncFolder(
       try {
         const absFile = resolvePhysicalPath(entryRelPath);
         const stat = await fs.stat(absFile);
+        // Pujada en curs (fitxer escrit, fila a la BD encara no creada): no importar
+        if (isTooRecentForSync(stat.mtimeMs, nowMs)) continue;
         const mida = BigInt(stat.size);
         const mime = getMimeType(entry.name);
         await prisma.driveNode.create({
@@ -194,6 +209,9 @@ export async function autoSyncFolder(
       }
     } else if (entry.isDirectory()) {
       try {
+        // Carpeta creada fa poc (possiblement per l'API, fila encara no creada)
+        const stat = await fs.stat(resolvePhysicalPath(entryRelPath));
+        if (isTooRecentForSync(stat.mtimeMs, nowMs)) continue;
         await prisma.driveNode.create({
           data: {
             nom:         entry.name,

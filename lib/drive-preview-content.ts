@@ -52,23 +52,22 @@ function isZipBuffer(buf: Buffer): boolean {
  * ABANS que mammoth / xlsx / JSZip inflin el contingut en memòria.
  */
 export async function inspectZipSafety(buffer: Buffer): Promise<JSZipType> {
-  const JSZip = (await import("jszip")).default;
-  const zip = await JSZip.loadAsync(buffer);
-  let uncompressed = 0;
-  let compressed = 0;
-  zip.forEach((_path, entry) => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const data = (entry as any)._data as { uncompressedSize?: number; compressedSize?: number } | undefined;
-    uncompressed += Number(data?.uncompressedSize ?? 0);
-    compressed += Number(data?.compressedSize ?? 0);
-  });
-  if (uncompressed > ZIP_MAX_UNCOMPRESSED) {
-    throw new ZipBombError("El document descomprimit és massa gran per previsualitzar-lo");
+  // Comprova les mides declarades I infla realment cada entrada amb pressupost
+  // (les mides del directori central es poden falsejar)
+  const { assertSafeZip, ZipBombError: GuardZipBombError } = await import("@/lib/zip-guard");
+  try {
+    const { zip } = await assertSafeZip(buffer, {
+      maxTotalUncompressed: ZIP_MAX_UNCOMPRESSED,
+      maxRatio: ZIP_MAX_RATIO,
+      ratioMinBytes: ZIP_RATIO_MIN_TOTAL,
+    });
+    return zip as JSZipType;
+  } catch (err) {
+    if (err instanceof GuardZipBombError) {
+      throw new ZipBombError("El document té una mida o compressió anòmala i no es previsualitza per seguretat");
+    }
+    throw err;
   }
-  if (uncompressed > ZIP_RATIO_MIN_TOTAL && uncompressed / Math.max(compressed, 1) > ZIP_MAX_RATIO) {
-    throw new ZipBombError("El document té una compressió anòmala i no es previsualitza per seguretat");
-  }
-  return zip;
 }
 
 export interface BuildPreviewOptions {

@@ -208,21 +208,93 @@ export async function extractPdfPages(
     .trim();
 }
 
+export interface PdfTextOptions {
+  /** Parse only the first N pages (default: no limit — whole document). */
+  maxPages?: number;
+  /**
+   * Abort extraction after this many ms (default: no timeout). Checked between
+   * pages (cooperative); on timeout the promise rejects with `PdfTimeoutError`.
+   */
+  timeoutMs?: number;
+}
+
+export class PdfTimeoutError extends Error {
+  constructor(ms: number) {
+    super(`PDF text extraction timed out after ${ms} ms`);
+    this.name = "PdfTimeoutError";
+  }
+}
+
 /**
  * Extract all text from a PDF buffer already in memory (e.g. an uploaded file).
  * Unlike `extractPdfPages`, this doesn't target a page range — it reads the
  * whole document, which is what bulk-import flows (propostes, decrets...) need.
+ *
+ * `opts.maxPages` / `opts.timeoutMs` bound the work for untrusted uploads
+ * (Drive). Without options the behaviour is unchanged (whole document, no timeout).
  */
-export async function extractAllPdfText(buffer: Buffer): Promise<string> {
+export async function extractAllPdfText(
+  buffer: Buffer,
+  opts: PdfTextOptions = {}
+): Promise<string> {
   const PDFParse = await loadPDFParse();
-  const parser = new PDFParse({ data: new Uint8Array(buffer) });
-  const result = await parser.getText();
+  const hardened = opts.maxPages !== undefined || opts.timeoutMs !== undefined;
+  const parser = new PDFParse({
+    data: new Uint8Array(buffer),
+    // Untrusted input: never evaluate PDF-provided code as JS
+    ...(hardened ? { isEvalSupported: false } : {}),
+  });
 
-  return result.pages
-    .map((p: { text: string }) => p.text.trim())
-    .filter(Boolean)
-    .join("\n\n---\n\n")
-    .trim();
+  try {
+    let pages: { text: string }[];
+    if (opts.timeoutMs && opts.timeoutMs > 0) {
+      pages = await getPagesWithDeadline(parser, opts.timeoutMs, opts.maxPages);
+    } else {
+      const result = await parser.getText(
+        opts.maxPages && opts.maxPages > 0 ? { first: opts.maxPages } : undefined
+      );
+      pages = result.pages;
+    }
+
+    return pages
+      .map((p: { text: string }) => p.text.trim())
+      .filter(Boolean)
+      .join("\n\n---\n\n")
+      .trim();
+  } finally {
+    // Free pdfjs resources
+    await parser.destroy().catch(() => undefined);
+  }
+}
+
+/**
+ * Page-by-page extraction with a cooperative deadline.
+ * pdfjs (fake worker in Node) resolves everything through microtasks, so a
+ * plain `setTimeout` race never fires while a long document is being parsed:
+ * we parse one page at a time and yield to the event loop (setImmediate)
+ * between pages, checking the deadline each time.
+ */
+async function getPagesWithDeadline(
+  parser: PDFParseClass,
+  timeoutMs: number,
+  maxPages?: number
+): Promise<{ text: string }[]> {
+  const deadline = Date.now() + timeoutMs;
+  const checkDeadline = async () => {
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    if (Date.now() > deadline) throw new PdfTimeoutError(timeoutMs);
+  };
+
+  await checkDeadline();
+  const first = await parser.getText({ partial: [1] });
+  const pages: { text: string }[] = [...first.pages];
+  const limit = maxPages && maxPages > 0 ? Math.min(first.total, maxPages) : first.total;
+  for (let i = 2; i <= limit; i++) {
+    await checkDeadline();
+    const r = await parser.getText({ partial: [i] });
+    pages.push(...r.pages);
+  }
+  return pages;
 }
 
 /**
