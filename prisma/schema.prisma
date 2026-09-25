@@ -36,6 +36,7 @@ model User {
   modulePermissions      UserModulePermission[]
   permissions            UserPermission[]
   driveNodes             DriveNode[]
+  driveNodesBloquejats   DriveNode[]            @relation("DriveNodeBloqueig")
   driveComentaris        DriveComentari[]
   driveQuota             DriveQuota?
   driveShares            DriveShare[]
@@ -949,6 +950,12 @@ model DriveNode {
   /// antics, importats per la sincronització o amb el contingut canviat: un
   /// trigger de BD el posa a null si canvia rutaFisica sense canviar sha256).
   sha256 String? @db.VarChar(64)
+
+  /// Bloqueig d'edició al navegador (vegeu lib/drive-lock-core.ts): qui l'edita
+  /// i fins quan (TTL curt renovat per heartbeat). Caducat = lliure.
+  bloquejatPerId String?
+  bloquejatPer   User?     @relation("DriveNodeBloqueig", fields: [bloquejatPerId], references: [id], onDelete: SetNull)
+  bloquejatFins  DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

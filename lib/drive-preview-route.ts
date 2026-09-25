@@ -35,6 +35,8 @@ export interface PreviewTarget {
   allowEdit?: boolean;
   /** Cache-Control dels bytes inline (per defecte revalidació per ETag) */
   cacheControl?: string;
+  /** Només ?mode=edit: camps extra per a l'editor (updatedAt, bloqueig d'edició) */
+  editMeta?: () => Promise<Record<string, unknown>>;
 }
 
 export async function handlePreview(req: Request, target: PreviewTarget): Promise<Response> {
@@ -88,7 +90,8 @@ export async function handlePreview(req: Request, target: PreviewTarget): Promis
     const mode = target.allowEdit && url.searchParams.get("mode") === "edit" ? "edit" : "preview";
     const fileStat = await stat(target.absPath).catch(() => null);
     if (!fileStat) throw new FileNotFoundError("Fitxer físic no trobat");
-    const etag = makeEtag(["json-v3", target.cacheKey, fileStat.size, fileStat.mtimeMs, mode]);
+    const extra = mode === "edit" && target.editMeta ? await target.editMeta() : null;
+    const etag = makeEtag(["json-v3", target.cacheKey, fileStat.size, fileStat.mtimeMs, mode, extra ? JSON.stringify(extra) : ""]);
     // Revalidació barata abans de fer conversions cares (DOCX/XLSX)
     const inm = req.headers.get("if-none-match");
     if (inm && inm.split(",").map((s) => s.trim()).includes(etag)) {
@@ -101,7 +104,7 @@ export async function handlePreview(req: Request, target: PreviewTarget): Promis
       encryption: target.encryption,
       mode,
     });
-    return jsonWithEtag(req, body, etag, target.cacheControl ? { "Cache-Control": target.cacheControl } : {});
+    return jsonWithEtag(req, extra ? { ...body, ...extra } : body, etag, target.cacheControl ? { "Cache-Control": target.cacheControl } : {});
   } catch (err) {
     if (err instanceof FileNotFoundError) return errorResponse("Fitxer físic no trobat", "NOT_FOUND", 404);
     if (err instanceof PreviewTooLargeError) return errorResponse(err.message, "PAYLOAD_TOO_LARGE", 413);

@@ -241,6 +241,11 @@ export function DriveListItem({
                 <Users size={10} aria-hidden /> <span className="hidden sm:inline">Comú</span>
               </span>
             )}
+            {node.bloquejatPer && (
+              <span className="shrink-0 inline-flex items-center gap-3 text-[10px] font-medium text-amber-800 bg-amber-50 border border-amber-100 px-6 h-[18px] rounded-pill" title={`En edició per ${node.bloquejatPer.nom}`}>
+                <Lock size={10} aria-hidden /> <span className="hidden sm:inline">En edició per {node.bloquejatPer.nom}</span>
+              </span>
+            )}
             {node.permis === "LECTURA" && (
               <span className="shrink-0 inline-flex items-center gap-3 text-[10px] font-medium text-text-secondary bg-background border border-border px-6 h-[18px] rounded-pill" title="Només lectura">
                 <Lock size={10} aria-hidden /> <span className="hidden sm:inline">Només lectura</span>

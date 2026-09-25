@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Save, Loader2 } from "lucide-react";
-import { useUnsavedChangesWarning, saveDriveContent } from "./useUnsavedChangesWarning";
+import { useUnsavedChangesWarning, useDriveEditorSave } from "./useUnsavedChangesWarning";
 import { Kbd, SaveStatus, btn } from "./preview/ui";
 
 interface DriveEditorTextProps {
@@ -29,6 +29,7 @@ export function DriveEditorText({ nodeId, initialContent, onSaved, onDirtyChange
   const contentRef = useRef(content);
   contentRef.current = content;
   useUnsavedChangesWarning(dirty);
+  const { save: saveContent } = useDriveEditorSave();
 
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
 
@@ -45,7 +46,7 @@ export function DriveEditorText({ nodeId, initialContent, onSaved, onDirtyChange
     setSaving(true);
     setError(null);
     try {
-      await saveDriveContent(nodeId, {
+      await saveContent(nodeId, {
         type: "text",
         content: contentRef.current,
         ...(encoding ? { encoding } : {}),
@@ -59,7 +60,7 @@ export function DriveEditorText({ nodeId, initialContent, onSaved, onDirtyChange
       savingRef.current = false;
       setSaving(false);
     }
-  }, [nodeId, encoding, bom, onSaved]);
+  }, [nodeId, encoding, bom, onSaved, saveContent]);
 
   // Ctrl+S / Cmd+S
   useEffect(() => {

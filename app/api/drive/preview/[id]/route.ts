@@ -14,6 +14,7 @@ import { resolvePhysicalPath } from "@/lib/drive-storage";
 import { checkPermission } from "@/lib/api-permissions";
 import { handlePreview } from "@/lib/drive-preview-route";
 import { getNodeAccess } from "@/lib/drive-access";
+import { getDriveLockInfo } from "@/lib/drive-lock";
 
 export const dynamic = "force-dynamic";
 
@@ -34,7 +35,7 @@ async function handler(req: NextRequest, { params }: { params: Promise<{ id: str
     where: { id },
     select: {
       nom: true, mimetype: true, rutaFisica: true, ownerId: true, esCompartit: true, eliminat: true, tipus: true,
-      encryptedFileKey: true, encryptionIV: true, encryptionAuthTag: true,
+      encryptedFileKey: true, encryptionIV: true, encryptionAuthTag: true, updatedAt: true,
     },
   });
 
@@ -64,6 +65,8 @@ async function handler(req: NextRequest, { params }: { params: Promise<{ id: str
     cacheKey: `node:${id}`,
     // ?mode=edit (contingut complet per a l'editor) només amb permís d'edició
     allowEdit: access.canEdit,
+    // L'editor detecta conflictes amb updatedAt (baseUpdatedAt en desar) i mostra qui l'edita
+    editMeta: async () => ({ updatedAt: node.updatedAt.toISOString(), bloqueig: await getDriveLockInfo(id) }),
   });
 }
 

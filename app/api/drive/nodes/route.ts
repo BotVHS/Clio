@@ -81,6 +81,8 @@ export async function GET(req: NextRequest) {
       color: true,
       createdAt: true,
       updatedAt: true,
+      bloquejatFins: true,
+      bloquejatPer: { select: { id: true, name: true } },
       _count: { select: { fills: { where: { eliminat: false } } } },
     },
   });
@@ -108,5 +110,13 @@ export async function GET(req: NextRequest) {
     ? nodes.map((n) => ({ ...n, estelat: true }))
     : await withUserStars(session.user.id, nodes);
 
-  return Response.json(withStars.map((n) => ({ ...n, mida: n.mida?.toString() ?? null })));
+  // Bloqueig d'edició: només si és viu ("En edició per X" a la graella i la llista)
+  const now = Date.now();
+  return Response.json(withStars.map(({ bloquejatFins, bloquejatPer, ...n }) => ({
+    ...n,
+    mida: n.mida?.toString() ?? null,
+    bloquejatPer: bloquejatPer && bloquejatFins && bloquejatFins.getTime() > now
+      ? { id: bloquejatPer.id, nom: bloquejatPer.name }
+      : null,
+  })));
 }

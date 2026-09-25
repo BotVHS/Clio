@@ -1,8 +1,12 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, FileX, Download, Check } from "lucide-react";
+import { useSession } from "next-auth/react";
+import { ArrowLeft, FileX, Download, Check, Lock, RotateCcw, ShieldAlert } from "lucide-react";
+import { DriveEditorSaveContext, type DriveEditorSaveContextValue } from "@/components/drive/useUnsavedChangesWarning";
+import { useDriveEditLock } from "@/components/drive/useDriveEditLock";
+import { DriveSaveConflictDialog, type SaveConflictChoice } from "@/components/drive/DriveSaveConflictDialog";
 import { DriveEditorExcel } from "@/components/drive/DriveEditorExcel";
 import { DriveEditorWord } from "@/components/drive/DriveEditorWord";
 import { DriveEditorText } from "@/components/drive/DriveEditorText";
@@ -71,6 +75,27 @@ export default function EditarPage() {
   const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { data: sessionData } = useSession();
+  const isAdmin = sessionData?.user?.role === "ADMIN";
+  // Bloqueig d'edició (un sol editor alhora) i detecció de conflictes en desar
+  const lock = useDriveEditLock(id);
+  const readOnly = lock.state.status === "blocked";
+  /** updatedAt de la versió carregada/desada: es torna al servidor com a baseUpdatedAt */
+  const baseRef = useRef<string | null>(null);
+  /** Incrementar-lo torna a carregar el contingut (i remunta l'editor) */
+  const [reloadKey, setReloadKey] = useState(0);
+  const [conflict, setConflict] = useState<{
+    per: { id: string; nom: string } | null;
+    actual: string | null;
+    resolve: (c: SaveConflictChoice) => void;
+  } | null>(null);
+
+  // En recuperar el bloqueig després d'estar en només lectura, el contingut pot haver canviat
+  const prevLockStatusRef = useRef(lock.state.status);
+  useEffect(() => {
+    if (prevLockStatusRef.current === "blocked" && lock.state.status === "held") setReloadKey((k) => k + 1);
+    prevLockStatusRef.current = lock.state.status;
+  }, [lock.state.status]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -111,6 +136,7 @@ export default function EditarPage() {
           setContent({ type: "error", message: data.reason ?? "No s'ha pogut llegir el contingut del fitxer" });
           return;
         }
+        baseRef.current = typeof data?.updatedAt === "string" ? data.updatedAt : null;
         setContent(data);
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
@@ -121,7 +147,66 @@ export default function EditarPage() {
     }
     load();
     return () => controller.abort();
-  }, [id]);
+  }, [id, reloadKey]);
+
+  // Desat dels editors: afegeix baseUpdatedAt i gestiona 423 (bloquejat) i 409 (conflicte)
+  const lockStateRef = useRef(lock.state);
+  lockStateRef.current = lock.state;
+  const { markBlocked } = lock;
+  const saveWithLock = useCallback<DriveEditorSaveContextValue["save"]>(async (nodeId, body) => {
+    const st = lockStateRef.current;
+    if (st.status === "blocked") throw new Error(`${st.per.nom} està editant aquest document`);
+    const put = async (targetId: string, payload: Record<string, unknown>) => {
+      const res = await fetch(`/api/drive/nodes/${targetId}/content`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+      return { res, data };
+    };
+    const errMsg = (status: number, data: Record<string, unknown> | null) =>
+      (typeof data?.error === "string" && data.error) || `Error ${status} desant el fitxer`;
+
+    let { res, data } = await put(nodeId, { ...body, ...(baseRef.current ? { baseUpdatedAt: baseRef.current } : {}) });
+
+    if (res.status === 409 && data?.code === "CONFLICT") {
+      const choice = await new Promise<SaveConflictChoice>((resolve) => setConflict({
+        per: (data?.per as { id: string; nom: string } | null) ?? null,
+        actual: typeof data?.actual === "string" ? data.actual : null,
+        resolve,
+      }));
+      setConflict(null);
+      if (choice === "cancel") throw new Error("No s'ha desat: el document ha canviat mentrestant");
+      if (choice === "reload") {
+        setReloadKey((k) => k + 1);
+        throw new Error("Canvis descartats");
+      }
+      if (choice === "copy") {
+        // Còpia del fitxer (mateixa carpeta) i els canvis es desen a la còpia
+        const dup = await fetch(`/api/drive/nodes/${nodeId}/duplicate`, { method: "POST" });
+        const copy = (await dup.json().catch(() => null)) as { id?: string; error?: string } | null;
+        if (!dup.ok || !copy?.id) throw new Error(copy?.error ?? "No s'ha pogut crear la còpia");
+        const r = await put(copy.id, body);
+        if (!r.res.ok) throw new Error(errMsg(r.res.status, r.data));
+        router.replace(`/arxius/${copy.id}/editar`);
+        return;
+      }
+      // Sobreescriure: només ho accepta el servidor si tenim el bloqueig
+      ({ res, data } = await put(nodeId, { ...body, forcar: true }));
+    }
+
+    if (res.status === 423 && data?.bloquejatPer) {
+      markBlocked(data.bloquejatPer as { id: string; nom: string }, String(data.fins ?? ""));
+    }
+    if (!res.ok) throw new Error(errMsg(res.status, data));
+    if (typeof data?.updatedAt === "string") baseRef.current = data.updatedAt;
+  }, [markBlocked, router]);
+
+  const saveCtx = useMemo<DriveEditorSaveContextValue>(
+    () => ({ save: saveWithLock, readOnly }),
+    [saveWithLock, readOnly]
+  );
 
   useEffect(() => () => { if (savedTimerRef.current) clearTimeout(savedTimerRef.current); }, []);
 
@@ -165,7 +250,7 @@ export default function EditarPage() {
             <>
               <h1 className="text-[14px] font-semibold text-text-primary truncate leading-tight" title={node.nom}>{node.nom}</h1>
               <p className="text-[11px] text-text-secondary mt-2 leading-tight truncate">
-                {editorType ? `Editant · ${EDITOR_LABEL[editorType]}` : shortTypeLabel(node.mimetype, node.nom)}
+                {editorType ? `${readOnly ? "Només lectura" : "Editant"} · ${EDITOR_LABEL[editorType]}` : shortTypeLabel(node.mimetype, node.nom)}
                 {dirty && <span className="text-amber-700 font-medium"> · Canvis sense desar</span>}
               </p>
             </>
@@ -190,8 +275,42 @@ export default function EditarPage() {
         )}
       </header>
 
+      {/* Algú altre edita el document: mode només lectura */}
+      {lock.state.status === "blocked" && (
+        <div role="status" className="flex flex-wrap items-center gap-8 sm:gap-12 px-12 sm:px-16 py-8 bg-amber-50 border-b border-amber-100 text-[13px] text-amber-900 shrink-0">
+          <Lock size={14} className="shrink-0" aria-hidden />
+          <span className="flex-1 min-w-[180px] leading-snug">
+            <strong className="font-semibold">{lock.state.per.nom}</strong> està editant aquest document.
+            <span className="text-amber-800"> El pots consultar, però no desar-hi canvis fins que acabi.</span>
+          </span>
+          <div className="flex items-center gap-8 shrink-0">
+            <button type="button" onClick={() => { lock.retry(); }} className={`${btn.secondary} !py-4 !text-[12px]`}>
+              <RotateCcw size={13} /> Tornar a intentar
+            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm(`Segur que vols prendre el control del document? ${lock.state.status === "blocked" ? lock.state.per.nom : "L'altre usuari"} podria perdre els canvis que no hagi desat.`)) lock.force();
+                }}
+                className={`${btn.danger} !py-4 !text-[12px]`}
+              >
+                <ShieldAlert size={13} /> Forçar
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {conflict && (
+        <DriveSaveConflictDialog per={conflict.per} actual={conflict.actual} onChoose={conflict.resolve} />
+      )}
+
       {/* Editor */}
+      <DriveEditorSaveContext.Provider value={saveCtx}>
       <main className="flex-1 min-h-0 overflow-hidden">
+        {/* Només lectura: desactiva tots els controls dels editors (TipTap ho fa via readOnly del context) */}
+        <fieldset disabled={readOnly && !loading && content?.type !== "error"} className="h-full min-w-0 m-0 p-0 border-0">
         {loading ? (
           <EditorSkeleton />
         ) : content?.type === "error" ? (
@@ -258,7 +377,9 @@ export default function EditarPage() {
             </div>
           </div>
         )}
+        </fieldset>
       </main>
+      </DriveEditorSaveContext.Provider>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { createContext, useContext, useEffect } from "react";
 
 /**
  * Avisa abans de tancar/recarregar la pestanya si hi ha canvis sense desar als editors del Drive.
@@ -31,4 +31,24 @@ export async function saveDriveContent(nodeId: string, body: unknown): Promise<v
     const data = await res.json().catch(() => null) as { error?: string; message?: string } | null;
     throw new Error(data?.error ?? data?.message ?? `Error ${res.status} desant el fitxer`);
   }
+}
+
+/**
+ * Com desen els editors del Drive. Per defecte, saveDriveContent; la pàgina
+ * d'edició (arxius/[id]/editar) el substitueix per afegir-hi el bloqueig
+ * d'edició i la detecció de conflictes (baseUpdatedAt → 409), i posa
+ * `readOnly` quan un altre usuari està editant el document.
+ */
+export interface DriveEditorSaveContextValue {
+  save: (nodeId: string, body: Record<string, unknown>) => Promise<void>;
+  readOnly: boolean;
+}
+
+export const DriveEditorSaveContext = createContext<DriveEditorSaveContextValue>({
+  save: saveDriveContent,
+  readOnly: false,
+});
+
+export function useDriveEditorSave(): DriveEditorSaveContextValue {
+  return useContext(DriveEditorSaveContext);
 }
