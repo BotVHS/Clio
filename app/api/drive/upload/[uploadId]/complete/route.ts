@@ -4,6 +4,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { checkPermission } from "@/lib/api-permissions";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { completeUploadSession, getSessionForUser } from "@/lib/drive-upload-server";
+import { notifyDriveUpload } from "@/lib/notificacions-drive";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -45,6 +46,8 @@ export async function POST(req: NextRequest, { params }: Ctx) {
       severity: "INFO",
       ...reqInfo,
     }).catch(() => null);
+    // Carpeta de destinació de la pujada (no les subcarpetes creades): agregat per carpeta
+    notifyDriveUpload({ folderId: meta.parentId, count: 1, actor: session.user }).catch(() => null);
   }
 
   return Response.json(

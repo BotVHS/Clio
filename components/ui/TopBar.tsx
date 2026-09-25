@@ -3,6 +3,7 @@
 import { signOut } from "next-auth/react";
 import Link from "next/link";
 import { LogOut, Search } from "lucide-react";
+import { NotificationBell } from "./NotificationBell";
 
 interface TopBarProps {
   userName?: string | null;
@@ -32,6 +33,7 @@ export function TopBar({ userName }: TopBarProps) {
         >
           <Search size={18} />
         </button>
+        <NotificationBell variant="mobile" />
         {userName && (
           <Link href="/compte" className="text-[12px] text-white/60 hover:text-white transition-colors">
             {userName.split(" ")[0]}

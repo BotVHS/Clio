@@ -54,6 +54,8 @@ model User {
   diputacioCarrecs       DiputacioCarrec[]
   diputacioAgendaEntries DiputacioAgendaEntry[]
   diputacioIAQueries     DiputacioIAQuery[]
+  notificacions          Notificacio[]          @relation("NotificacioDestinatari")
+  notificacionsActor     Notificacio[]          @relation("NotificacioActor")
 }
 
 // ─── Claus API per a l'accés MCP (Model Context Protocol) ───────────────────
@@ -1628,4 +1630,35 @@ model DiputacioIAQuery {
   createdAt   DateTime   @default(now())
 
   @@index([diputacioId])
+}
+
+// ─── Notificacions per usuari ─────────────────────────────────────────────────
+// A diferència d'Alert (difusió de l'admin), cada fila és d'un sol destinatari.
+// Vegeu lib/notificacions.ts.
+
+enum NotificacioTipus {
+  DRIVE_MENCIO
+  DRIVE_COMPARTIT
+  DRIVE_COMENTARI
+  DRIVE_PUJADA
+  SISTEMA
+}
+
+model Notificacio {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation("NotificacioDestinatari", fields: [userId], references: [id], onDelete: Cascade)
+  tipus     NotificacioTipus
+  titol     String
+  cos       String?
+  /// Ruta interna on porta la notificació (p. ex. /arxius?obrir=<id>)
+  url       String?
+  /// Id de l'entitat relacionada (node del Drive, comentari...)
+  entitatId String?
+  actorId   String?
+  actor     User?            @relation("NotificacioActor", fields: [actorId], references: [id], onDelete: SetNull)
+  llegida   Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@index([userId, llegida, createdAt])
 }

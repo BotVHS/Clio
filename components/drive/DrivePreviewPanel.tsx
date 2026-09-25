@@ -6,7 +6,9 @@ import {
   X, Download, RefreshCw, Star, BrainCircuit, Tag, Eye, Folder, Play, ExternalLink, Loader2,
   History, MessageSquare, Activity, Info, RotateCcw, ArrowLeft, Send, Globe, Home, Plus,
   FileClock, StickyNote, ShieldCheck,
+  Upload, FolderPlus, Pencil, FolderInput, Trash2, Copy, Share2, Unlink,
 } from "lucide-react";
+import { MentionInput, MentionText } from "./MentionInput";
 import type { DriveNode } from "./DriveCard";
 import { DriveIcon } from "./DriveIcon";
 import { DocumentFrame } from "./preview/FilePreview";
@@ -38,6 +40,9 @@ interface AccessLog {
   userEmail: string | null;
   ipAddress: string | null;
   createdAt: string;
+  /** /activitat: autor de l'acció i detalls no sensibles */
+  usuari?: { id: string; name: string | null } | null;
+  details?: { count?: number } & Record<string, unknown>;
 }
 
 interface DrivePreviewPanelProps {
@@ -142,7 +147,30 @@ const ACCESS_META: Record<string, { label: string; icon: ReactNode; cls: string 
   DRIVE_PREVIEW: { label: "Previsualització", icon: <Eye size={12} />, cls: "bg-purple-50 text-purple-700" },
   DRIVE_VIEW: { label: "Obert", icon: <ExternalLink size={12} />, cls: "bg-background text-text-secondary" },
   DRIVE_NODE_VIEW: { label: "Obert", icon: <ExternalLink size={12} />, cls: "bg-background text-text-secondary" },
+  // Activitat (GET /api/drive/nodes/[id]/activitat, a partir de l'AuditLog)
+  DRIVE_FILE_DOWNLOAD: { label: "Descàrrega", icon: <Download size={12} />, cls: "bg-blue-50 text-blue-700" },
+  DRIVE_SHARE_ACCESS: { label: "Obert per enllaç públic", icon: <Globe size={12} />, cls: "bg-purple-50 text-purple-700" },
+  DRIVE_FILE_UPLOAD: { label: "Pujada", icon: <Upload size={12} />, cls: "bg-emerald-50 text-emerald-700" },
+  DRIVE_FOLDER_CREATE: { label: "Carpeta creada", icon: <FolderPlus size={12} />, cls: "bg-emerald-50 text-emerald-700" },
+  DRIVE_NODE_RENAME: { label: "Canvi de nom", icon: <Pencil size={12} />, cls: "bg-amber-50 text-amber-700" },
+  DRIVE_NODE_UPDATE: { label: "Modificat", icon: <Pencil size={12} />, cls: "bg-amber-50 text-amber-700" },
+  DRIVE_NODE_MOVE: { label: "Mogut", icon: <FolderInput size={12} />, cls: "bg-amber-50 text-amber-700" },
+  DRIVE_NODE_DELETE: { label: "A la paperera", icon: <Trash2 size={12} />, cls: "bg-red-50 text-red-700" },
+  DRIVE_NODE_RESTORE: { label: "Restaurat", icon: <RotateCcw size={12} />, cls: "bg-emerald-50 text-emerald-700" },
+  DRIVE_NODE_DUPLICATE: { label: "Duplicat", icon: <Copy size={12} />, cls: "bg-background text-text-secondary" },
+  DRIVE_VERSION_RESTORE: { label: "Versió restaurada", icon: <History size={12} />, cls: "bg-amber-50 text-amber-700" },
+  DRIVE_COMMENT_CREATE: { label: "Nota afegida", icon: <MessageSquare size={12} />, cls: "bg-brand-light text-brand" },
+  DRIVE_IA_PROCESS: { label: "Processat amb IA", icon: <BrainCircuit size={12} />, cls: "bg-purple-50 text-purple-700" },
+  DRIVE_SHARE_CREATE: { label: "Compartit", icon: <Share2 size={12} />, cls: "bg-blue-50 text-blue-700" },
+  DRIVE_SHARE_DELETE: { label: "Compartició retirada", icon: <Unlink size={12} />, cls: "bg-background text-text-secondary" },
 };
+
+/** Etiqueta d'una entrada d'activitat (amb el recompte de les pujades múltiples). */
+function activityLabel(log: AccessLog, fallback: string): string {
+  const n = Number(log.details?.count);
+  if (log.action === "DRIVE_FILE_UPLOAD" && Number.isFinite(n) && n > 1) return `Pujada de ${n} fitxers`;
+  return fallback;
+}
 
 // ─── Peces locals ────────────────────────────────────────────────────────────
 
@@ -234,14 +262,15 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
     const url =
       tab === "comentaris" ? `/api/drive/nodes/${node.id}/comments`
       : tab === "versions" ? `/api/drive/nodes/${node.id}/versions`
-      : `/api/drive/nodes/${node.id}/access-log`;
+      : `/api/drive/nodes/${node.id}/activitat`;
     const key = `${node.id}:${tab}:${reloadKey}`;
     setTabError(null);
     fetch(url, { signal: ctrl.signal })
       .then(async (r) => {
         if (!r.ok) throw new Error(r.status === 403 ? "No tens permís per veure aquesta informació" : "No s'ha pogut carregar");
         const d = await r.json();
-        const arr = Array.isArray(d) ? d : [];
+        // /activitat retorna { items }: la resta, arrays
+        const arr = Array.isArray(d) ? d : Array.isArray(d?.items) ? d.items : [];
         if (tab === "comentaris") setComments(arr);
         else if (tab === "versions") setVersions(arr);
         else setAccessLogs(arr);
@@ -740,14 +769,12 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
               className="rounded-small border border-border bg-surface focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/15 transition-all"
             >
               <label htmlFor="drive-panel-note" className="sr-only">Nova nota</label>
-              <textarea
+              <MentionInput
                 id="drive-panel-note"
                 value={newComment}
-                onChange={(e) => setNewComment(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); sendComment(); }
-                }}
-                placeholder="Escriu una nota per a l'equip…"
+                onChange={setNewComment}
+                onSubmit={sendComment}
+                placeholder="Escriu una nota per a l'equip… (@ per mencionar)"
                 rows={3}
                 className="block w-full px-12 pt-10 pb-4 bg-transparent text-[13px] text-text-primary placeholder:text-text-tertiary resize-none outline-none"
               />
@@ -779,7 +806,7 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
                           {formatRelativeTime(c.createdAt)}
                         </time>
                       </div>
-                      <p className="text-[12px] text-text-primary leading-relaxed mt-2 whitespace-pre-wrap break-words bg-background rounded-small rounded-tl-[2px] px-10 py-8">{c.text}</p>
+                      <p className="text-[12px] text-text-primary leading-relaxed mt-2 whitespace-pre-wrap break-words bg-background rounded-small rounded-tl-[2px] px-10 py-8"><MentionText text={c.text} /></p>
                     </div>
                   </li>
                 ))}
@@ -795,7 +822,7 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
           ) : tabError ? (
             <EmptyState compact tone="error" icon={<Activity size={20} />} title={tabError} action={retry} />
           ) : accessLogs.length === 0 ? (
-            <EmptyState compact icon={<ShieldCheck size={20} />} title="Sense activitat registrada" description="Aquí apareixeran les obertures i descàrregues del fitxer." />
+            <EmptyState compact icon={<ShieldCheck size={20} />} title="Sense activitat registrada" description="Aquí apareixeran els canvis, les notes i els accessos." />
           ) : (
             <ul className="space-y-2 -mx-4">
               {accessLogs.map((log) => {
@@ -805,13 +832,13 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
                     <span className={`w-[28px] h-[28px] rounded-full flex items-center justify-center shrink-0 ${meta.cls}`}>{meta.icon}</span>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-baseline justify-between gap-8">
-                        <p className="text-[12px] font-medium text-text-primary">{meta.label}</p>
+                        <p className="text-[12px] font-medium text-text-primary">{activityLabel(log, meta.label)}</p>
                         <time dateTime={log.createdAt} title={formatFullDate(log.createdAt)} className="text-[11px] text-text-tertiary shrink-0">
                           {formatRelativeTime(log.createdAt)}
                         </time>
                       </div>
                       <p className="text-[11px] text-text-secondary truncate mt-2">
-                        {log.userEmail ?? "Anònim"}
+                        {log.usuari?.name ?? log.userEmail ?? "Anònim"}
                         {log.ipAddress && <span className="text-text-tertiary font-mono"> · {log.ipAddress}</span>}
                       </p>
                     </div>
