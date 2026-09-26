@@ -57,6 +57,8 @@ model User {
   diputacioIAQueries     DiputacioIAQuery[]
   notificacions          Notificacio[]          @relation("NotificacioDestinatari")
   notificacionsActor     Notificacio[]          @relation("NotificacioActor")
+  driveTasquesAssignades DriveTasca[]           @relation("DriveTascaAssignat")
+  driveTasquesCreades    DriveTasca[]           @relation("DriveTascaCreador")
 }
 
 // ─── Claus API per a l'accés MCP (Model Context Protocol) ───────────────────
@@ -956,6 +958,8 @@ model DriveNode {
   bloquejatPerId String?
   bloquejatPer   User?     @relation("DriveNodeBloqueig", fields: [bloquejatPerId], references: [id], onDelete: SetNull)
   bloquejatFins  DateTime?
+  /// Estat del document (flux de revisió). null = sense estat.
+  estat          DriveEstat?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -966,6 +970,7 @@ model DriveNode {
   stars      DriveStar[]
   chunks     DriveChunk[]
   enllacos   DriveEnllac[]
+  tasques    DriveTasca[]
 
   // Els antics índexs simples [ownerId], [parentId] i [esCompartit] queden
   // coberts pel prefix esquerre dels compostos; [estelat] ja no es consulta
@@ -1658,6 +1663,8 @@ enum NotificacioTipus {
   DRIVE_COMENTARI
   DRIVE_PUJADA
   SISTEMA
+  DRIVE_TASCA
+  DRIVE_VENCIMENT
 }
 
 model Notificacio {
@@ -1675,6 +1682,41 @@ model Notificacio {
   actor     User?            @relation("NotificacioActor", fields: [actorId], references: [id], onDelete: SetNull)
   llegida   Boolean          @default(false)
   createdAt DateTime         @default(now())
+  /// Ajornada ("snooze") a la safata "Per a mi" fins a aquest instant
+  posposadaFins DateTime?
 
   @@index([userId, llegida, createdAt])
+}
+
+// ─── Drive: estats de document i tasques/revisions assignades ────────────────
+// Vegeu lib/drive-tasques.ts.
+
+enum DriveEstat {
+  ESBORRANY
+  REVISIO
+  APROVAT
+  ARXIVAT
+}
+
+/// Tasca (o revisió) assignada a un usuari sobre un node del Drive.
+model DriveTasca {
+  id                  String    @id @default(cuid())
+  nodeId              String
+  node                DriveNode @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  assignatId          String
+  assignat            User      @relation("DriveTascaAssignat", fields: [assignatId], references: [id], onDelete: Cascade)
+  creatPerId          String
+  creatPer            User      @relation("DriveTascaCreador", fields: [creatPerId], references: [id], onDelete: Cascade)
+  text                String
+  venciment           DateTime?
+  fetaAt              DateTime?
+  /// Recordatori "vençà en 24 h" ja enviat
+  recordatoriEnviatAt DateTime?
+  /// Avís "vençuda" ja enviat
+  vencudaAvisadaAt    DateTime?
+  createdAt           DateTime  @default(now())
+
+  @@index([assignatId, fetaAt])
+  @@index([venciment])
+  @@index([nodeId])
 }

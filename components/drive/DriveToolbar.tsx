@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
-  Search, Upload, FolderPlus, FolderUp, LayoutGrid, List, Menu, X, FileDown, Plus, ChevronDown,
+  Search, Upload, FolderPlus, FolderUp, LayoutGrid, List, SquareKanban, Menu, X, FileDown, Plus, ChevronDown,
   ArrowUpDown, Check, Folder, Image as ImageIcon, Video, Music, FileText, FileSpreadsheet, Files,
   Sparkles,
 } from "lucide-react";
@@ -13,8 +13,8 @@ import { DriveBreadcrumb } from "./DriveBreadcrumb";
 interface DriveToolbarProps {
   breadcrumb: BreadcrumbItem[];
   onNavigate: (id: string | null) => void;
-  viewMode: "grid" | "list";
-  onViewModeChange: (mode: "grid" | "list") => void;
+  viewMode: "grid" | "list" | "kanban";
+  onViewModeChange: (mode: "grid" | "list" | "kanban") => void;
   onUpload: () => void;
   onNewFolder: () => void;
   /** Pujar una carpeta sencera (opció del menú "Nou") */
@@ -370,6 +370,7 @@ export function DriveToolbar({
             {([
               { mode: "list" as const, icon: List, label: "Vista de llista" },
               { mode: "grid" as const, icon: LayoutGrid, label: "Vista de quadrícula" },
+              { mode: "kanban" as const, icon: SquareKanban, label: "Tauler per estats" },
             ]).map(({ mode, icon: Icon, label }) => (
               <button
                 key={mode}

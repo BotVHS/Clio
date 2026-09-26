@@ -108,6 +108,7 @@ export async function register() {
   });
 
   console.log("[scheduler] Drive trash auto-delete scheduled at 03:00 daily");
+  (await import(/* webpackIgnore: true */ "./lib/drive-tasques-cron")).registerTasquesCron(cron);
 
   // Sincronització de dades públiques de les diputacions (pressupostos,
   // licitacions, retribucions, actes, agenda) — cada dia a les 03:30.
