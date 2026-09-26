@@ -126,5 +126,6 @@ export function startWorkers(): void {
   );
   reindexWorker.on("failed", (job, err) => logger.error({ err, jobId: job?.id, data: job?.data }, "[workers:reindex] job failed"));
 
+  void import("./drive-compromisos-queue").then((m) => m.startDriveCompromisosWorker());
   logger.info("[workers] Cua de feines en segon pla iniciada (ocr, embeddings, reindex)");
 }

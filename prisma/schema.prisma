@@ -966,6 +966,7 @@ model DriveNode {
   stars      DriveStar[]
   chunks     DriveChunk[]
   enllacos   DriveEnllac[]
+  analisisCompromisos DriveAnalisiCompromisos[]
 
   // Els antics índexs simples [ownerId], [parentId] i [esCompartit] queden
   // coberts pel prefix esquerre dels compostos; [estelat] ja no es consulta
@@ -1677,4 +1678,37 @@ model Notificacio {
   createdAt DateTime         @default(now())
 
   @@index([userId, llegida, createdAt])
+}
+
+// ─── Drive: compromisos i coherència ─────────────────────────────────────────
+// Anàlisi IA d'un fitxer del Drive: extreu compromisos/afirmacions i els
+// contrasta amb les nostres posicions prèvies (intervencions, base de
+// coneixement, altres documents del Drive). Vegeu lib/drive-compromisos.ts.
+// Una fila per versió del contingut (sha256 o updatedAt): si el fitxer canvia
+// es genera una anàlisi nova.
+
+enum DriveAnalisiCompromisosEstat {
+  PENDENT
+  FET
+  ERROR
+}
+
+model DriveAnalisiCompromisos {
+  id                String                       @id @default(cuid())
+  nodeId            String
+  node              DriveNode                    @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  /// "sha:<sha256>" o "upd:<updatedAt ISO>" del node en el moment de l'anàlisi
+  sha256OrUpdatedAt String
+  estat             DriveAnalisiCompromisosEstat @default(PENDENT)
+  /// Resultat (FET) o progrés (PENDENT) — vegeu lib/drive-compromisos-core.ts
+  resultat          Json?
+  error             String?
+  model             String?
+  /// Usuari que ha demanat l'anàlisi (sense FK): abast de fonts i notificació
+  solicitantId      String?
+  createdAt         DateTime                     @default(now())
+  updatedAt         DateTime                     @updatedAt
+
+  @@unique([nodeId, sha256OrUpdatedAt])
+  @@index([nodeId, updatedAt(sort: Desc)])
 }
