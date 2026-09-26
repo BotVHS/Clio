@@ -995,6 +995,7 @@ model DriveNode {
   @@index([processatIA])
   @@index([updatedAt(sort: Desc)])
   @@index([sha256])
+  politicaRetencio DrivePoliticaRetencio?
   /// Etiqueta de confidencialitat (null = hereta; efectiva = la més alta del node i avantpassats; per defecte INTERN). Vegeu lib/drive-classificacio.ts
   classificacio Classificacio?
   /// Plantilla de document (lib/drive-plantilles.ts): apareix a "Nou des de plantilla"
@@ -1688,6 +1689,7 @@ enum NotificacioTipus {
   DRIVE_COMENTARI
   DRIVE_PUJADA
   SISTEMA
+  SEGURETAT
   DRIVE_VIGILANCIA
   TERMINI
   DRIVE_TASCA
@@ -2024,4 +2026,53 @@ model DriveVigilanciaCoincidencia {
 
   @@id([vigilanciaId, nodeId])
   @@index([nodeId])
+}
+
+// ─── Alertes de seguretat (accés anòmal) ──────────────────────────────────────
+// Generades per lib/anomaly-detector.ts (cron cada 5 min) a partir d'AuditLog.
+// Sense FK a User (com AuditLog): una alerta no s'ha de perdre si l'usuari
+// s'elimina. `dedupeKey` evita repetir la mateixa alerta a cada execució.
+
+enum AlertaSeguretatEstat {
+  OBERTA
+  REVISADA
+  DESCARTADA
+}
+
+model AlertaSeguretat {
+  id          String               @id @default(cuid())
+  userId      String?
+  regla       String
+  severitat   LogSeverity          @default(WARN)
+  detalls     Json
+  estat       AlertaSeguretatEstat @default(OBERTA)
+  dedupeKey   String               @unique
+  resoltPerId String?
+  resoltAt    DateTime?
+  createdAt   DateTime             @default(now())
+
+  @@index([estat, createdAt(sort: Desc)])
+  @@index([userId])
+}
+
+// ─── Retenció legal i política de retenció per carpeta (Drive) ────────────────
+// Vegeu lib/drive-retencio.ts. La retenció legal s'hereta pels descendents i
+// impedeix qualsevol purga definitiva (esborrat permanent, buidar paperera,
+// cron de 30 dies, purga de versions) i la neteja dels logs d'auditoria del node.
+
+model DrivePoliticaRetencio {
+  id                  String    @id @default(cuid())
+  nodeId              String    @unique
+  node                DriveNode @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  legalHold           Boolean   @default(false)
+  holdMotiu           String?
+  holdPerId           String?
+  holdAt              DateTime?
+  /// Els fitxers del subarbre creats fa més d'aquests dies van a la paperera
+  /// (cron diari). La política més propera (avantpassat més proper) mana.
+  eliminarDespresDies Int?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([legalHold])
 }

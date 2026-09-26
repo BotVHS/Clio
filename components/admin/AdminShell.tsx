@@ -5,7 +5,7 @@ import { useSession } from "next-auth/react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { useMyPermissions } from "@/lib/hooks";
-import { ShieldCheck, Users, UsersRound, Bell, Newspaper, MapPin, Layers, Plug, Share2, ExternalLink } from "lucide-react";
+import { ShieldCheck, Users, UsersRound, Bell, Newspaper, MapPin, Layers, Plug, Share2, ExternalLink, ShieldAlert } from "lucide-react";
 
 interface Tab {
   id: string;
@@ -55,6 +55,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       tabs: [
         ...(can("admin.sistema") ? [{ id: "sistema", label: "Sistema", href: "/admin/sistema", icon: Layers }] : []),
         ...(can("admin.mcp") ? [{ id: "mcp", label: "MCP", href: "/admin/mcp", icon: Plug }] : []),
+        ...(isAdmin ? [{ id: "seguretat", label: "Seguretat", href: "/admin/seguretat/alertes", icon: ShieldAlert }] : []),
         ...(can("admin.xarxes-socials")
           ? [{ id: "xarxes-socials", label: "Xarxes Socials", href: "/admin/xarxes-socials", icon: Share2 }]
           : []),

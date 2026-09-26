@@ -254,7 +254,15 @@ export type AuditAction =
   // Drive: etiquetes de confidencialitat (lib/drive-classificacio.ts)
   | "DRIVE_CLASSIFICATION_CHANGE"
   | "DRIVE_POLICY_BLOCKED"
-  | "DRIVE_ENCRYPTION_JOB";
+  | "DRIVE_ENCRYPTION_JOB"
+  // Alertes d'accés anòmal (lib/anomaly-detector.ts) i retenció legal del Drive (lib/drive-retencio.ts)
+  | "SECURITY_ALERT_CREATE"
+  | "SECURITY_ALERT_RESOLVE"
+  | "SECURITY_SESSIONS_REVOKED"
+  | "DRIVE_LEGAL_HOLD_SET"
+  | "DRIVE_LEGAL_HOLD_RELEASE"
+  | "DRIVE_RETENTION_UPDATE"
+  | "DRIVE_RETENTION_PURGE";
 
 export interface AuditLogParams {
   userId?: string | null;

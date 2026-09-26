@@ -13,6 +13,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { deleteFile } from "@/lib/drive-storage";
 import { parsePurgeBody } from "@/lib/drive-share-management";
+import { getAllHeldNodeIds } from "@/lib/drive-retencio";
 
 const BATCH = 1000;
 const MAX_BATCHES = 50;
@@ -39,6 +40,7 @@ export async function POST(req: NextRequest) {
   const where = {
     createdAt: { lt: cutoff },
     ...(all ? {} : { node: { ownerId: session.user.id } }),
+    nodeId: { notIn: await getAllHeldNodeIds() }, // retenció legal: mai es purguen
   };
 
   let deleted = 0;

@@ -9,10 +9,33 @@
  * - Tracks deleted count for monitoring
  */
 
+import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
+import { getAllHeldNodeIds } from "./drive-retencio";
+import { driveAuditRetentionDays } from "./drive-retencio-core";
 
 // Default retention period: 90 days (ISO/IEC 27001:2022 § 8.15)
 const DEFAULT_RETENTION_DAYS = 90;
+
+/**
+ * Condició dels registres a eliminar:
+ *  - més antics que `cutoffDate`;
+ *  - les accions DRIVE_* es conserven com a mínim AUDIT_LOG_DRIVE_RETENTION_DAYS
+ *    (per defecte 2 anys);
+ *  - mai els registres d'un node sota retenció legal (lib/drive-retencio.ts).
+ */
+export async function retentionWhere(cutoffDate: Date): Promise<Prisma.AuditLogWhereInput> {
+  const driveCutoff = new Date(Date.now() - driveAuditRetentionDays() * 86_400_000);
+  const held = await getAllHeldNodeIds().catch(() => null);
+  if (held === null) throw new Error("No s'han pogut llegir les retencions legals: no s'esborra cap log");
+  return {
+    AND: [
+      { timestamp: { lt: cutoffDate } },
+      { OR: [{ NOT: { action: { startsWith: "DRIVE_" } } }, { timestamp: { lt: driveCutoff } }] },
+      ...(held.length ? [{ OR: [{ resourceId: null }, { resourceId: { notIn: held } }] }] : []),
+    ],
+  };
+}
 
 // In-memory tracking of last cleanup
 let lastCleanupAt: Date | null = null;
@@ -37,13 +60,10 @@ export async function cleanupOldLogs(
     const cutoffDate = new Date();
     cutoffDate.setDate(cutoffDate.getDate() - retentionDays);
 
-    // Delete logs older than cutoff date
+    // Delete logs older than cutoff date (excepte DRIVE_* dins la seva retenció
+    // pròpia i registres de nodes sota retenció legal: vegeu retentionWhere)
     const result = await prisma.auditLog.deleteMany({
-      where: {
-        timestamp: {
-          lt: cutoffDate,
-        },
-      },
+      where: await retentionWhere(cutoffDate),
     });
 
     lastCleanupAt = new Date();
@@ -106,11 +126,7 @@ export async function getLogsToDelete(
     cutoffDate.setDate(cutoffDate.getDate() - retentionDays);
 
     const count = await prisma.auditLog.count({
-      where: {
-        timestamp: {
-          lt: cutoffDate,
-        },
-      },
+      where: await retentionWhere(cutoffDate),
     });
 
     return count;
