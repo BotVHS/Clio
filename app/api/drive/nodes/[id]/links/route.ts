@@ -33,7 +33,7 @@ export async function GET(
     where: { nodeId: id, entitatTipus: { in: Array.from(allowed) } },
     orderBy: { createdAt: "desc" },
     select: {
-      id: true, entitatTipus: true, entitatId: true, createdAt: true,
+      id: true, entitatTipus: true, entitatId: true, createdAt: true, suggerit: true,
       creatPer: { select: { id: true, name: true } },
     },
   });
@@ -106,9 +106,20 @@ export async function POST(
     });
   } catch (error) {
     if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
-      return errorResponse("Aquest fitxer ja està vinculat a aquest registre", "CONFLICT", 409);
+      // Si era un vincle suggerit automàticament, afegir-lo equival a acceptar-lo
+      const accepted = await prisma.driveEnllac.updateMany({
+        where: { nodeId: id, entitatTipus, entitatId, suggerit: true },
+        data: { suggerit: false, creatPerId: session.user.id },
+      });
+      if (accepted.count) {
+        link = await prisma.driveEnllac.findFirstOrThrow({
+          where: { nodeId: id, entitatTipus, entitatId },
+          select: { id: true, entitatTipus: true, entitatId: true, createdAt: true, creatPer: { select: { id: true, name: true } } },
+        });
+      } else return errorResponse("Aquest fitxer ja està vinculat a aquest registre", "CONFLICT", 409);
+    } else {
+      throw error;
     }
-    throw error;
   }
 
   await audit({

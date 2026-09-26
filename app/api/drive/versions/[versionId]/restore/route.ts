@@ -9,6 +9,7 @@ import { generatePhysicalPath, copyFile, getFileSize, deleteFile } from "@/lib/d
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { incrementUsed, decrementUsed } from "@/lib/drive-quota";
 import { processNodeAsync } from "@/lib/drive-ia";
+import { guardaContingutRegistrat } from "@/lib/drive-tramit";
 
 export async function POST(
   req: NextRequest,
@@ -34,6 +35,8 @@ export async function POST(
   }
 
   const nodeId = version.node.id;
+  const registrat = await guardaContingutRegistrat(session.user, nodeId);
+  if (registrat) return registrat;
 
   const node = version.node;
   const dir = node.rutaFisica ? path.dirname(node.rutaFisica) : null;
