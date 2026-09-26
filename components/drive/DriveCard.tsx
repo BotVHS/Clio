@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Star, BrainCircuit, Check, Folder, User, Users, Lock, MoreVertical } from "lucide-react";
 import { DriveIcon, DriveTypeTile, getDriveTypeVisual } from "./DriveIcon";
 import { useLongPress, type LongPressPoint } from "./useLongPress";
+import { DriveEstatBadge } from "./DriveEstatBadge";
 
 export interface DriveNode {
   id: string;
@@ -35,6 +36,8 @@ export interface DriveNode {
   permis?: "LECTURA" | "ESCRIPTURA";
   /** Qui l'està editant ara mateix (bloqueig d'edició viu) */
   bloquejatPer?: { id: string; nom: string } | null;
+  /** Estat del document (flux de revisió) */
+  estat?: "ESBORRANY" | "REVISIO" | "APROVAT" | "ARXIVAT" | null;
 }
 
 /** Petició d'obrir el menú d'accions des del botó "⋮" d'una targeta o fila */
@@ -395,6 +398,7 @@ export function DriveCard({
           {meta.length > 0 && (
             <p className="text-[11px] leading-[16px] text-text-tertiary truncate">{meta.join(" · ")}</p>
           )}
+          {node.estat && <DriveEstatBadge nodeId={node.id} estat={node.estat} editable={node.permis !== "LECTURA"} className="mt-2" />}
           {node.owner && (
             <p className="flex items-center gap-4 mt-2 text-[11px] text-text-tertiary min-w-0" title={`Propietari: ${node.owner.nom}`}>
               <User size={10} className="shrink-0" aria-hidden />

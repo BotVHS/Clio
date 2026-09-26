@@ -10,6 +10,9 @@ import { DriveToolbar } from "@/components/drive/DriveToolbar";
 import { DriveCard } from "@/components/drive/DriveCard";
 import { DriveListItem } from "@/components/drive/DriveListItem";
 import { DrivePreviewPanel } from "@/components/drive/DrivePreviewPanel";
+import { DriveKanban } from "@/components/drive/DriveKanban";
+import { DriveInbox } from "@/components/drive/DriveInbox";
+import { DRIVE_ESTAT_CHANGED_EVENT } from "@/components/drive/DriveEstatBadge";
 import { DriveContextMenu } from "@/components/drive/DriveContextMenu";
 import { DriveViewer } from "@/components/drive/DriveViewer";
 import { DriveShareModal } from "@/components/drive/DriveShareModal";
@@ -138,6 +141,7 @@ const EMPTY_STATE: Record<SidebarView, { icon: React.ElementType; title: string;
   compartits: { icon: Users, title: "Ningú no ha compartit res amb tu", subtitle: "Els arxius que altres persones comparteixin amb tu apareixeran aquí" },
   comú:     { icon: Globe,  title: "L'espai comú és buit",           subtitle: "Puja documents per compartir-los amb tot l'equip" },
   paperera: { icon: Trash2, title: "La paperera és buida",           subtitle: "Els arxius eliminats apareixeran aquí" },
+  permi:    { icon: Clock,  title: "Ho tens tot al dia",             subtitle: "No tens tasques ni suggeriments pendents" },
 };
 
 // Classes compartides dels botons dels estats buits i de les barres flotants
@@ -248,7 +252,7 @@ export default function ArxiusPage() {
   const [viewerNode, setViewerNode] = useState<DriveNode | null>(null);
   const [shareNode, setShareNode] = useState<DriveNode | null>(null);
   const [moveNodeIds, setMoveNodeIds] = useState<string[]>([]);
-  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [viewMode, setViewMode] = useState<"grid" | "list" | "kanban">("grid");
   const [searchQuery, setSearchQuery] = useState("");
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [backgroundMenu, setBackgroundMenu] = useState<{ x: number; y: number } | null>(null);
@@ -341,6 +345,7 @@ export default function ArxiusPage() {
         if (!signal.aborted) setTrashNodes(data ?? []);
         return;
       }
+      if (view === "permi") { setNodes([]); return; } // Safata "Per a mi": DriveInbox carrega les seves dades
       let url: string;
       if (view === "recent") url = `/api/drive/recent?limit=${RECENT_PAGE}`;
       else if (view === "compartits") url = "/api/drive/shared-with-me";
@@ -390,7 +395,7 @@ export default function ArxiusPage() {
     const savedView = readPref(PREF_VIEW_MODE);
     const savedSort = readPref(PREF_SORT);
     const savedDir = readPref(PREF_SORT_DIR);
-    if (savedView === "grid" || savedView === "list") setViewMode(savedView);
+    if (savedView === "grid" || savedView === "list" || savedView === "kanban") setViewMode(savedView);
     const sortPref = savedSort ? SORT_FROM_PREF[savedSort] : undefined;
     if (sortPref) {
       setSortBy(sortPref.by);
@@ -398,7 +403,14 @@ export default function ArxiusPage() {
     }
   }, []);
 
-  function handleViewModeChange(mode: "grid" | "list") {
+  // Canvis d'estat (insígnia, kanban, panell): es reflecteixen a la llista carregada
+  useEffect(() => {
+    const h = (e: Event) => { const d = (e as CustomEvent).detail; if (d?.nodeId) setNodes((prev) => prev.map((n) => (n.id === d.nodeId ? { ...n, estat: d.estat } : n))); };
+    window.addEventListener(DRIVE_ESTAT_CHANGED_EVENT, h);
+    return () => window.removeEventListener(DRIVE_ESTAT_CHANGED_EVENT, h);
+  }, []);
+
+  function handleViewModeChange(mode: "grid" | "list" | "kanban") {
     setViewMode(mode);
     writePref(PREF_VIEW_MODE, mode);
   }
@@ -1733,7 +1745,7 @@ export default function ArxiusPage() {
   const uploadSentBytes = uploadStates.reduce((acc, u) => acc + (u.status === "cancelled" ? 0 : u.status === "done" ? u.size : u.size * (u.progress / 100)), 0);
   const uploadPercent = uploadTotalBytes > 0 ? Math.min(100, Math.round((uploadSentBytes / uploadTotalBytes) * 100)) : (allDone ? 100 : 0);
 
-  const rootLabel = view === "comú" ? "Espai Comú" : view === "estelat" ? "Destacats" : view === "recent" ? "Recent" : view === "compartits" ? "Compartit amb mi" : view === "paperera" ? "Paperera" : "Els meus arxius";
+  const rootLabel = view === "permi" ? "Per a mi" : view === "comú" ? "Espai Comú" : view === "estelat" ? "Destacats" : view === "recent" ? "Recent" : view === "compartits" ? "Compartit amb mi" : view === "paperera" ? "Paperera" : "Els meus arxius";
   const dropTargetLabel = breadcrumb.length ? breadcrumb[breadcrumb.length - 1].nom : rootLabel;
 
   // ─── Render ───────────────────────────────────────────────────────────────
@@ -1812,7 +1824,9 @@ export default function ArxiusPage() {
           }}
           onClick={() => { setContextMenu(null); setBackgroundMenu(null); setSelectedNode(null); setSelectedIds(new Set()); setPanelNode(null); setViewerNode(null); }}
         >
-          {loading ? (
+          {view === "permi" ? (
+            <DriveInbox onOpen={(id) => openNodeById(id)} />
+          ) : loading ? (
             <div aria-busy="true" aria-label="Carregant arxius">{renderSkeleton()}</div>
           ) : view === "comú" && !currentFolderId && !searchQuery ? (
             <EspaiComuHome
@@ -1826,6 +1840,8 @@ export default function ArxiusPage() {
             renderEmptyState()
           ) : view === "recent" ? (
             renderRecent()
+          ) : viewMode === "kanban" && view !== "paperera" ? (
+            <DriveKanban nodes={listNodes} onOpen={handleNodeDoubleClick} />
           ) : (
             renderNodes(listNodes)
           )}

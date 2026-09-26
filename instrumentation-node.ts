@@ -108,6 +108,9 @@ export async function registerNode() {
 
   console.log("[scheduler] Drive trash auto-delete scheduled at 03:00 daily");
 
+  // Recordatoris de tasques de documents (24h abans i en vèncer)
+  (await import("@/lib/drive-tasques-cron")).registerTasquesCron(cron);
+
   // Sincronització de dades públiques de les diputacions (pressupostos,
   // licitacions, retribucions, actes, agenda) — cada dia a les 03:30.
   cron.schedule("30 3 * * *", async () => {

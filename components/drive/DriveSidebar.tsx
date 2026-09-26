@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { Home, Star, Clock, Globe, Trash2, X, BarChart3, Settings, Users, Link2, HardDrive } from "lucide-react";
+import { Home, Star, Clock, Globe, Trash2, X, BarChart3, Settings, Users, Link2, HardDrive, Inbox } from "lucide-react";
 import { DriveQuotaBar } from "./DriveQuotaBar";
 
-export type SidebarView = "privat" | "estelat" | "recent" | "compartits" | "comú" | "paperera";
+export type SidebarView = "privat" | "estelat" | "recent" | "compartits" | "comú" | "paperera" | "permi";
 
 interface DriveSidebarProps {
   activeView: SidebarView;
@@ -22,6 +22,7 @@ const SECTIONS: { title: string; items: NavEntry[] }[] = [
     title: "El meu espai",
     items: [
       { id: "privat", label: "Els meus arxius", icon: Home },
+      { id: "permi", label: "Per a mi", icon: Inbox },
       { id: "recent", label: "Recent", icon: Clock },
       { id: "estelat", label: "Destacats", icon: Star },
       { id: "paperera", label: "Paperera", icon: Trash2 },

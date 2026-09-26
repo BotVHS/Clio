@@ -78,6 +78,7 @@ export async function GET(req: NextRequest) {
       paraulesClauIA: true,
       tagsSuggerits: true,
       carpetaSuggeridaId: true,
+      estat: true,
       color: true,
       createdAt: true,
       updatedAt: true,
