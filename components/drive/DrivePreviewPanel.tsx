@@ -18,6 +18,7 @@ import { DriveTerminisSection } from "./DriveTerminisSection";
 import { DriveTramitSection } from "./DriveTramitSection";
 import { DriveClassificacioSelector } from "./DriveClassificacioSelector";
 import { DriveCompareButton } from "./DriveCompareView";
+import { DriveCompromisosPanel } from "./DriveCompromisosPanel";
 import { Avatar, EmptyState, btn, formatFullDate, formatRelativeTime, inputClass } from "./preview/ui";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SuggestedTagsChips, SuggestedFolderBanner } from "./DriveIaSuggeriments";
@@ -651,6 +652,7 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
             {isFile && <DriveTerminisSection nodeId={node.id} />}
             {isFile && <DriveTramitSection nodeId={node.id} />}
             <DriveClassificacioSelector nodeId={node.id} />
+            {isFile && <DriveCompromisosPanel nodeId={node.id} nodeNom={node.nom} />}
 
             {onReprocessIA && isFile && (
               <div className="pt-4 border-t border-border">

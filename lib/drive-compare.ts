@@ -272,7 +272,10 @@ export async function explainCompare(
   opts: { llm?: LlmFn } = {}
 ): Promise<ExplicaResult> {
   const [da, db] = await resolveCompareDocs(user, [a, b]);
-  const allowExternal = !da.confidencial && !db.confidencial;
+  // Xifrat en repòs o etiqueta CONFIDENCIAL/SECRET → només IA local
+  const { allowExternalAIForNodes } = await import("./drive-classificacio-server");
+  const allowExternal =
+    !da.confidencial && !db.confidencial && (await allowExternalAIForNodes([da.nodeId, db.nodeId]));
   const { provider } = llmProviderFor({ tier: "smart", allowExternal });
   const clau = explicaCacheKey(da, db, provider);
 
