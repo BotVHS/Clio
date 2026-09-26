@@ -30,6 +30,7 @@ import {
   Share2,
   Spline,
   Undo2,
+  Waypoints,
   Workflow,
 } from "lucide-react";
 import {
@@ -224,6 +225,25 @@ export function Toolbar({
             <span className="hidden 2xl:inline">{label}</span>
           </button>
         ))}
+        {!readOnly && (
+          <button
+            type="button"
+            role="radio"
+            aria-checked={config.cardStyle === "cercle"}
+            onClick={() => {
+              const cercle = config.cardStyle === "cercle";
+              actions.setConfig({ cardStyle: cercle ? "targeta" : "cercle" });
+              if (!cercle) setTimeout(() => actions.relayout(), 0);
+            }}
+            title="Nodes com a cercles connectats (xarxa de relacions)"
+            className={`inline-flex items-center gap-6 h-[28px] px-10 rounded-[6px] text-[12px] font-medium transition-colors ${
+              config.cardStyle === "cercle" ? "bg-surface text-brand shadow-card" : "text-text-secondary hover:text-text-primary"
+            }`}
+          >
+            <Waypoints size={14} />
+            <span className="hidden 2xl:inline">Xarxa</span>
+          </button>
+        )}
       </div>
 
       {!readOnly && (
