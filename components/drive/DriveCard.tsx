@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Star, BrainCircuit, Check, Folder, User, Users, Lock, MoreVertical } from "lucide-react";
 import { DriveIcon, DriveTypeTile, getDriveTypeVisual } from "./DriveIcon";
 import { useLongPress, type LongPressPoint } from "./useLongPress";
+import { DriveClassificacioBadge } from "./DriveClassificacioBadge";
 
 export interface DriveNode {
   id: string;
@@ -35,6 +36,8 @@ export interface DriveNode {
   permis?: "LECTURA" | "ESCRIPTURA";
   /** Qui l'està editant ara mateix (bloqueig d'edició viu) */
   bloquejatPer?: { id: string; nom: string } | null;
+  /** Etiqueta de confidencialitat explícita (null = hereta). Vegeu lib/drive-classificacio.ts */
+  classificacio?: string | null;
 }
 
 /** Petició d'obrir el menú d'accions des del botó "⋮" d'una targeta o fila */
@@ -364,6 +367,7 @@ export function DriveCard({
               <Users size={11} className="text-brand" aria-hidden />
             </span>
           )}
+          <DriveClassificacioBadge value={node.classificacio} compact />
           {node.bloquejatPer && (
             <span className="flex items-center justify-center w-[22px] h-[22px] rounded-full bg-amber-50 shadow-sm" title={`En edició per ${node.bloquejatPer.nom}`}>
               <Lock size={11} className="text-amber-700" aria-label={`En edició per ${node.bloquejatPer.nom}`} />

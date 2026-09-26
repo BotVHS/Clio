@@ -88,9 +88,12 @@ function ollamaHeaders(): Record<string, string> {
   return headers;
 }
 
-/** Respon el prompt amb Anthropic (si hi ha clau) o Ollama. Llança si falla. */
-export async function askDriveLlm(prompt: string): Promise<string> {
-  if (process.env.ANTHROPIC_API_KEY) {
+/**
+ * Respon el prompt amb Anthropic (si hi ha clau) o Ollama. Llança si falla.
+ * `localOnly`: mai un proveïdor extern (fonts CONFIDENCIAL/SECRET, lib/drive-classificacio).
+ */
+export async function askDriveLlm(prompt: string, opts: { localOnly?: boolean } = {}): Promise<string> {
+  if (process.env.ANTHROPIC_API_KEY && !opts.localOnly) {
     const Anthropic = (await import("@anthropic-ai/sdk")).default;
     const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
     const message = await client.messages.create({

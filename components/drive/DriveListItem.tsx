@@ -6,6 +6,7 @@ import { DriveTypeTile, getDriveTypeVisual } from "./DriveIcon";
 import { menuRequestFrom, NODE_ACTION_BTN, NODE_ACTION_REVEAL, type DriveNode, type DriveMenuRequest } from "./DriveCard";
 import { listGridCols } from "./DriveListHeader";
 import { useLongPress, type LongPressPoint } from "./useLongPress";
+import { DriveClassificacioBadge } from "./DriveClassificacioBadge";
 
 interface DriveListItemProps {
   node: DriveNode;
@@ -241,6 +242,7 @@ export function DriveListItem({
                 <Users size={10} aria-hidden /> <span className="hidden sm:inline">Comú</span>
               </span>
             )}
+            <DriveClassificacioBadge value={node.classificacio} />
             {node.bloquejatPer && (
               <span className="shrink-0 inline-flex items-center gap-3 text-[10px] font-medium text-amber-800 bg-amber-50 border border-amber-100 px-6 h-[18px] rounded-pill" title={`En edició per ${node.bloquejatPer.nom}`}>
                 <Lock size={10} aria-hidden /> <span className="hidden sm:inline">En edició per {node.bloquejatPer.nom}</span>

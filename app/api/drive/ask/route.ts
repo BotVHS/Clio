@@ -17,6 +17,8 @@ import { getSubtree } from "@/lib/drive-tree";
 import { generateEmbedding } from "@/lib/embeddings";
 import { searchChunks } from "@/lib/drive-chunks-index";
 import { askDriveLlm, buildAskPrompt, liveFileIdsInSubtree } from "@/lib/drive-ask";
+import { allowTextProcessing } from "@/lib/drive-classificacio";
+import { allowExternalAIForNodes } from "@/lib/drive-classificacio-server";
 
 const MAX_PREGUNTA = 2000;
 const MAX_NODE_IDS = 200;
@@ -72,7 +74,8 @@ export async function POST(req: NextRequest) {
   let fileIds = liveFileIdsInSubtree(tree, visibleRoots).slice(0, MAX_SCOPE_FILES);
   if (fileIds.length) {
     const acc = await getNodesAccess(session.user, fileIds);
-    fileIds = fileIds.filter((id) => acc.get(id)?.canView);
+    // SECRET mai no s'usa com a font (ni text ni fragments)
+    fileIds = fileIds.filter((id) => acc.get(id)?.canView && allowTextProcessing(acc.get(id)!.classificacio));
   }
 
   const auditBase = {
@@ -123,7 +126,9 @@ export async function POST(req: NextRequest) {
   // ── Generació ───────────────────────────────────────────────────────────────
   let resposta: string;
   try {
-    resposta = await askDriveLlm(buildAskPrompt(pregunta, fonts));
+    // Fonts CONFIDENCIAL/SECRET → només LLM local (Ollama)
+    const localOnly = !(await allowExternalAIForNodes(fonts.map((f) => f.nodeId)));
+    resposta = await askDriveLlm(buildAskPrompt(pregunta, fonts), { localOnly });
   } catch (err) {
     logger.error({ err }, "[drive-ask] Error del LLM");
     await audit({ ...auditBase, outcome: "FAILURE", severity: "WARN", details: { scopeFiles: fileIds.length, error: "llm" } });

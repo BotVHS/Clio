@@ -8,6 +8,8 @@ import { checkPermission } from "@/lib/api-permissions";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { parseExpiresAt } from "@/lib/drive-share-management";
 import { getNodeAccess } from "@/lib/drive-access";
+import { getEffectiveClassificacio, policyBlockedResponse } from "@/lib/drive-classificacio-server";
+import { maxShareDays, resolveShareExpiry } from "@/lib/drive-classificacio";
 
 async function loadManageable(shareId: string, userId: string, role: string) {
   const share = await prisma.driveShare.findUnique({
@@ -45,6 +47,22 @@ export async function PATCH(
   const found = await loadManageable(id, session.user.id, session.user.role);
   if ("error" in found) return found.error;
   const { share } = found;
+
+  // Etiqueta de confidencialitat: CONFIDENCIAL/SECRET exigeixen caducitat (≤ 90/30 dies)
+  const classificacio = await getEffectiveClassificacio(share.nodeId);
+  if (parsed.value === null && maxShareDays(classificacio) !== null) {
+    return policyBlockedResponse({
+      rule: "SHARE_EXPIRY", classificacio, nodeId: share.nodeId, user: session.user, req, status: 400,
+      details: { shareId: id },
+    });
+  }
+  const expiry = resolveShareExpiry(classificacio, parsed.value);
+  if (!expiry.ok) {
+    return policyBlockedResponse({
+      rule: "SHARE_EXPIRY", classificacio, nodeId: share.nodeId, user: session.user, req, message: expiry.error,
+      status: 400, details: { shareId: id },
+    });
+  }
 
   const updated = await prisma.driveShare.update({
     where: { id },

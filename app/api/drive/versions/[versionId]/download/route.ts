@@ -9,6 +9,7 @@ import { resolvePhysicalPath } from "@/lib/drive-storage";
 import { resolveMimeType } from "@/lib/drive-file-types";
 import { serveFile, FileNotFoundError } from "@/lib/drive-preview";
 import { getNodeAccess } from "@/lib/drive-access";
+import { policyBlockedResponse } from "@/lib/drive-classificacio-server";
 
 export const dynamic = "force-dynamic";
 
@@ -38,6 +39,13 @@ async function handler(
       ? errorResponse("Versió no trobada", "NOT_FOUND", 404)
       : errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
+  // Etiqueta de confidencialitat (SECRET: només propietari/admin)
+  if (!access.canDownload) {
+    return policyBlockedResponse({
+      rule: "DOWNLOAD", classificacio: access.classificacio, nodeId: node.id, user: session.user, req,
+      details: { versionId, via: "version-download" },
+    });
+  }
 
   let response: Response;
   try {
@@ -46,6 +54,7 @@ async function handler(
       filename: `v${version.versio}_${node.nom}`,
       mime: resolveMimeType(node.mimetype, node.nom),
       disposition: "attachment",
+      encryption: version,
       etagSeed: `version:${versionId}`,
     });
   } catch (err) {

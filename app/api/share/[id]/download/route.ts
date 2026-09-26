@@ -3,6 +3,7 @@
 // Streaming + HTTP Range (reprendre descàrregues). Els fitxers xifrats es desxifren
 // de forma asíncrona (sense readFileSync, que bloquejava l'event loop).
 import { NextRequest } from "next/server";
+import { publicShareBlocked } from "@/lib/drive-classificacio-server";
 import { stat } from "fs/promises";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
@@ -73,6 +74,9 @@ async function handler(
   if (!share.node.rutaFisica) {
     return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
   }
+  // Etiqueta de confidencialitat: CONFIDENCIAL/SECRET mai per enllaç públic
+  const blocked = await publicShareBlocked(share.nodeId, req, { shareId: share.id, step: "download" });
+  if (blocked) return blocked;
 
   // SEC-HOTFIX: Validate file size to prevent OOM/DoS attacks
   let abs: string;

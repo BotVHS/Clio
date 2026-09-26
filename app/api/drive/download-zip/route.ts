@@ -2,7 +2,8 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { filterViewableIds } from "@/lib/drive-access";
+import { getNodesAccess } from "@/lib/drive-access";
+import { auditPolicyBlocked, policyBlockedResponse } from "@/lib/drive-classificacio-server";
 import { buildZipResponse } from "@/lib/drive-zip";
 import { checkPermission } from "@/lib/api-permissions";
 import { checkRateLimit } from "@/lib/rate-limit";
@@ -31,15 +32,36 @@ export async function POST(req: NextRequest) {
   // Regla única (lib/drive-access): només els fitxers que l'usuari pot veure
   // (propietari, admin, Espai Comú o compartició USER/GRUP, també heretada;
   // res que sigui a la paperera, ni per un avantpassat).
-  const viewable = await filterViewableIds(session.user, nodeIds as string[]);
-  const nodes = viewable.length
+  const accMap = await getNodesAccess(session.user, nodeIds as string[]);
+  const viewable = (nodeIds as string[]).filter((nid) => accMap.get(nid)?.canView);
+  // Etiqueta de confidencialitat: els SECRET només el propietari/admin
+  const blockedIds = viewable.filter((nid) => !accMap.get(nid)!.canDownload);
+  const downloadable = viewable.filter((nid) => accMap.get(nid)!.canDownload);
+  if (blockedIds.length) {
+    await auditPolicyBlocked({
+      rule: "DOWNLOAD", classificacio: accMap.get(blockedIds[0])!.classificacio, nodeId: blockedIds[0],
+      user: session.user, req, details: { via: "zip", count: blockedIds.length },
+    });
+  }
+  const nodes = downloadable.length
     ? await prisma.driveNode.findMany({
-        where: { id: { in: viewable }, eliminat: false, tipus: "FITXER" },
-        select: { id: true, nom: true, rutaFisica: true, mimetype: true },
+        where: { id: { in: downloadable }, eliminat: false, tipus: "FITXER" },
+        select: {
+          id: true, nom: true, rutaFisica: true, mimetype: true,
+          encryptedFileKey: true, encryptionIV: true, encryptionAuthTag: true,
+        },
       })
     : [];
 
-  if (!nodes.length) return errorResponse("Cap fitxer accessible", "NOT_FOUND", 404);
+  if (!nodes.length) {
+    if (blockedIds.length) {
+      return policyBlockedResponse({
+        rule: "DOWNLOAD", classificacio: accMap.get(blockedIds[0])!.classificacio, nodeId: blockedIds[0],
+        user: session.user, req, details: { via: "zip" },
+      });
+    }
+    return errorResponse("Cap fitxer accessible", "NOT_FOUND", 404);
+  }
 
   await audit({
     userId: session.user.id,
@@ -60,7 +82,7 @@ export async function POST(req: NextRequest) {
   return buildZipResponse(
     nodes
       .filter((n) => n.rutaFisica)
-      .map((n) => ({ path: n.nom, rutaFisica: n.rutaFisica! })),
+      .map((n) => ({ path: n.nom, rutaFisica: n.rutaFisica!, encryption: n })),
     filename
   );
 }

@@ -79,6 +79,7 @@ export async function GET(req: NextRequest) {
       tagsSuggerits: true,
       carpetaSuggeridaId: true,
       color: true,
+      classificacio: true,
       createdAt: true,
       updatedAt: true,
       bloquejatFins: true,

@@ -19,7 +19,9 @@ import { cosineSimilarity } from "./vector-math";
 import { hasPermission } from "./permissions";
 import { audit } from "./audit-logger";
 import { searchDriveFullText, searchDriveSemantic } from "./drive-search";
-import { resolveDriveAccess } from "./drive-mcp";
+// Eines MCP: els nodes SECRET queden ocults (lib/drive-classificacio)
+import { resolveDriveAccessMcp as resolveDriveAccess } from "./drive-mcp";
+import { NOT_EXPLICIT_SECRET } from "./drive-classificacio-server";
 import { driveHitSnippet, mergeDriveRankings, paginateText, DRIVE_TEXT_PAGE_CHARS } from "./drive-mcp-helpers";
 import type { McpAuthUser } from "./mcp-auth";
 
@@ -619,11 +621,11 @@ export async function llistarCarpeta(
     const grupIds = memberships.map((m) => m.grupId);
     const [privats, comuns, shares] = await Promise.all([
       prisma.driveNode.findMany({
-        where: { parentId: null, ownerId: user.id, esCompartit: false, eliminat: false },
+        where: { parentId: null, ownerId: user.id, esCompartit: false, eliminat: false, ...NOT_EXPLICIT_SECRET },
         select: LIST_SELECT, take: MAX_FOLDER_ITEMS + 1,
       }),
       prisma.driveNode.findMany({
-        where: { parentId: null, esCompartit: true, eliminat: false },
+        where: { parentId: null, esCompartit: true, eliminat: false, ...NOT_EXPLICIT_SECRET },
         select: LIST_SELECT, take: MAX_FOLDER_ITEMS + 1,
       }),
       prisma.driveShare.findMany({
@@ -667,7 +669,7 @@ export async function llistarCarpeta(
   // comuns; dins el Drive propi només els propis. Admin o accés per compartició
   // (USER/GRUP) veuen tots els fills vius de la carpeta.
   const via = folder.access.via;
-  const where: Prisma.DriveNodeWhereInput = { parentId: carpetaId, eliminat: false };
+  const where: Prisma.DriveNodeWhereInput = { parentId: carpetaId, eliminat: false, ...NOT_EXPLICIT_SECRET };
   if (via === "espai_comu") where.esCompartit = true;
   else if (via === "owner") Object.assign(where, { esCompartit: false, ownerId: user.id });
 

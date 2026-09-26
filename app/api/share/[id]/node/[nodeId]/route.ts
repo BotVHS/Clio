@@ -8,6 +8,7 @@
 // - Rate limit per IP + enllaç, auditoria de l'accés (sense registrar mai el token)
 
 import { NextRequest } from "next/server";
+import { publicShareBlocked } from "@/lib/drive-classificacio-server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { resolvePhysicalPath } from "@/lib/drive-storage";
@@ -76,6 +77,9 @@ async function handler(
   if (!node || node.eliminat || node.tipus !== "FITXER" || !node.rutaFisica) {
     return errorResponse("Fitxer no disponible", "NOT_FOUND", 404);
   }
+  // Etiqueta de confidencialitat (la cadena inclou l'arrel compartida)
+  const blocked = await publicShareBlocked(nodeId, req, { shareId: share.id, step: "node" });
+  if (blocked) return blocked;
 
   let abs: string;
   try {

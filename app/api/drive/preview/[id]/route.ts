@@ -15,6 +15,7 @@ import { checkPermission } from "@/lib/api-permissions";
 import { handlePreview } from "@/lib/drive-preview-route";
 import { getNodeAccess } from "@/lib/drive-access";
 import { getDriveLockInfo } from "@/lib/drive-lock";
+import { policyBlockedResponse } from "@/lib/drive-classificacio-server";
 
 export const dynamic = "force-dynamic";
 
@@ -49,6 +50,12 @@ async function handler(req: NextRequest, { params }: { params: Promise<{ id: str
       : errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
   if (node.tipus !== "FITXER" || !node.rutaFisica) return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
+  // Etiqueta de confidencialitat: ?raw=1 són els bytes complets (com una descàrrega)
+  if (req.nextUrl.searchParams.get("raw") === "1" && !access.canDownload) {
+    return policyBlockedResponse({
+      rule: "DOWNLOAD", classificacio: access.classificacio, nodeId: id, user: session.user, req, details: { via: "preview-raw" },
+    });
+  }
 
   let absPath: string;
   try {

@@ -2,6 +2,7 @@
 import { NextRequest } from "next/server";
 import { checkPermission } from "@/lib/api-permissions";
 import { getNodeAccess } from "@/lib/drive-access";
+import { allowExternalAI } from "@/lib/drive-classificacio";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
@@ -158,8 +159,8 @@ ${contextText}`;
   try {
     let answer: string;
 
-    // Try Anthropic first if API key is available, otherwise use Ollama
-    if (process.env.ANTHROPIC_API_KEY) {
+    // Anthropic si hi ha clau i l'etiqueta ho permet (CONFIDENCIAL/SECRET: només Ollama local)
+    if (process.env.ANTHROPIC_API_KEY && allowExternalAI(access.classificacio)) {
       answer = await askAnthropic(systemPrompt, question.trim());
     } else {
       answer = await askOllama(systemPrompt, question.trim());

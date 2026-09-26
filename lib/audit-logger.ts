@@ -226,7 +226,11 @@ export type AuditAction =
   | "CONEIXEMENT_DOCUMENT_UPDATE"
   | "CONEIXEMENT_DOCUMENT_DELETE"
   | "CONEIXEMENT_DOCUMENT_DOWNLOAD"
-  | "CONEIXEMENT_DOCUMENT_REGENERATE_TITOL";
+  | "CONEIXEMENT_DOCUMENT_REGENERATE_TITOL"
+  // Drive: etiquetes de confidencialitat (lib/drive-classificacio.ts)
+  | "DRIVE_CLASSIFICATION_CHANGE"
+  | "DRIVE_POLICY_BLOCKED"
+  | "DRIVE_ENCRYPTION_JOB";
 
 export interface AuditLogParams {
   userId?: string | null;

@@ -22,6 +22,8 @@ import { generarSuggerimentsIA } from "./drive-suggeriments";
 import { extractAllPdfText, type PdfTextOptions } from "./pdf-extract";
 import { assertSafeZip, isZipBuffer } from "./zip-guard";
 import type { DriveProcessingEstat } from "@prisma/client";
+import { clearTextForNodes, iaPolicyForNode } from "./drive-classificacio-server";
+import { encryptionAvailable, readPlainFile } from "./drive-encryption-at-rest";
 
 const OLLAMA_HOST = process.env.OLLAMA_HOST || "http://localhost:11434";
 export const OLLAMA_TEXT_MODEL =
@@ -816,6 +818,10 @@ export function processNodeAsync(nodeId: string): Promise<void> {
 async function processNodeUnlimited(nodeId: string): Promise<void> {
   let modelUsed = OLLAMA_TEXT_MODEL;
   try {
+    // 0. Etiqueta de confidencialitat (lib/drive-classificacio): SECRET → sense text; CONFIDENCIAL → sense IA externa
+    const politica = await iaPolicyForNode(nodeId);
+    if (!politica.allowText) return void (await clearTextForNodes([nodeId]));
+
     // 1. Marcar com PROCESSANT
     await prisma.driveNode.update({
       where: { id: nodeId },
@@ -843,7 +849,7 @@ async function processNodeUnlimited(nodeId: string): Promise<void> {
     const mime = mimeType?.toLowerCase() ?? "";
     const ext = node.nom?.toLowerCase().split(".").pop() ?? "";
     // Fitxers xifrats: el contingut al disc no és llegible sense desxifrar
-    const encrypted = !!node.encryptedFileKey;
+    const encrypted = !!node.encryptedFileKey && !encryptionAvailable();
     const isImage = !encrypted && mime.startsWith("image/");
     const isExtractable = !encrypted && isTextExtractableMime(mime, ext);
     modelUsed = isImage ? OLLAMA_VISION_MODEL : OLLAMA_TEXT_MODEL;
@@ -869,7 +875,7 @@ async function processNodeUnlimited(nodeId: string): Promise<void> {
     let buffer: Buffer | null = null;
     if ((isImage || isExtractable) && !tooLarge) {
       try {
-        buffer = await readFile(node.rutaFisica);
+        buffer = await readPlainFile(node.rutaFisica, node, node.nom);
       } catch (err) {
         logger.error({ err, nodeId, ruta: node.rutaFisica }, "[drive-ia] No s'ha pogut llegir el fitxer");
         await prisma.driveNode.update({
@@ -930,7 +936,7 @@ async function processNodeUnlimited(nodeId: string): Promise<void> {
           paraulesClauIA = result.paraulesClau;
         } else {
           // Fallback a Anthropic si Ollama falla i tenim API key
-          if (process.env.ANTHROPIC_API_KEY) {
+          if (process.env.ANTHROPIC_API_KEY && politica.allowExternal) {
             const fallback = await summarizeWithAnthropic(textExtret);
             if (fallback) {
               resumIA = fallback.resum;
@@ -951,7 +957,7 @@ async function processNodeUnlimited(nodeId: string): Promise<void> {
     let embedding: number[] | null = null;
     let embeddingOk = false;
     const embedText = [node.nom, resumIA, textExtret].filter(Boolean).join("\n").slice(0, 8000);
-    if (embedText.trim().length > 10) {
+    if (embedText.trim().length > 10 && politica.allowEmbeddings) {
       try {
         embedding = await generateEmbedding(embedText);
         if (embedding && embedding.length > 0) embeddingOk = true;
@@ -967,7 +973,8 @@ async function processNodeUnlimited(nodeId: string): Promise<void> {
     let thumbPath: string | null = node.thumbPath;
     let thumbOk = false;
     const legacyThumb = isLegacyThumbPath(node.thumbPath);
-    if (isImage && buffer) {
+    // Fitxers xifrats: cap miniatura en clar al disc
+    if (isImage && buffer && !node.encryptedFileKey) {
       const thumbBuffer =
         (await generateRealThumbnail(node.id, node.rutaFisica, mime, node, node.nom)) ??
         (await generateImageThumbnail(buffer));
@@ -977,7 +984,7 @@ async function processNodeUnlimited(nodeId: string): Promise<void> {
         thumbPath = relPath;
         thumbOk = true;
       }
-    } else if (mime === "application/pdf" && (!node.thumbPath || legacyThumb)) {
+    } else if (mime === "application/pdf" && !node.encryptedFileKey && (!node.thumbPath || legacyThumb)) {
       try {
         // 1a pàgina real; placeholder només si la rasterització falla
         const thumbBuffer =
@@ -1059,10 +1066,10 @@ async function processNodeUnlimited(nodeId: string): Promise<void> {
 
     // 9. Fragments + embeddings per a preguntes sobre carpetes (substitueix els anteriors;
     //    sense text, els esborra). Els errors no canvien l'estat del node.
-    await indexNodeChunksSafe(nodeId, node.nom, textExtret);
+    await indexNodeChunksSafe(nodeId, node.nom, politica.allowEmbeddings ? textExtret : null);
 
     // 10. Suggeriments IA: etiquetes (ara) i carpeta destí (en segon pla)
-    if (estatFinal === "PROCESSAT") await generarSuggerimentsIA(nodeId);
+    if (estatFinal === "PROCESSAT" && (politica.allowExternal || !process.env.ANTHROPIC_API_KEY)) await generarSuggerimentsIA(nodeId);
   } catch (err) {
     logger.error({ err, nodeId }, "[drive-ia] Error fatal processant node");
     await prisma.driveNode.update({

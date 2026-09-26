@@ -124,7 +124,11 @@ export async function claimContentSave(
     baseUpdatedAt: Date | null;
     forcar: boolean;
     /** Còpia del contingut anterior ja feta al disc (null si no n'hi ha) */
-    version: { versio: number; rutaFisica: string; mida: bigint } | null;
+    version: {
+      versio: number; rutaFisica: string; mida: bigint;
+      /** Xifratge en repòs de la còpia (lib/drive-encryption-at-rest) */
+      encryptedFileKey?: string | null; encryptionIV?: string | null; encryptionAuthTag?: string | null;
+    } | null;
   }
 ): Promise<ClaimResult> {
   let version = opts.version;

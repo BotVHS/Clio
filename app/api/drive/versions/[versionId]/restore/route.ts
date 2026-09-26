@@ -9,6 +9,8 @@ import { generatePhysicalPath, copyFile, getFileSize, deleteFile } from "@/lib/d
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { incrementUsed, decrementUsed } from "@/lib/drive-quota";
 import { processNodeAsync } from "@/lib/drive-ia";
+import { pickEncryption } from "@/lib/drive-encryption-at-rest";
+import { encryptSubtreeInBackground } from "@/lib/drive-encryption-job";
 
 export async function POST(
   req: NextRequest,
@@ -21,7 +23,14 @@ export async function POST(
   const { versionId } = await params;
   const version = await prisma.driveVersion.findUnique({
     where: { id: versionId },
-    include: { node: { select: { id: true, ownerId: true, esCompartit: true, eliminat: true, rutaFisica: true, mida: true, nom: true, tipus: true } } },
+    include: {
+      node: {
+        select: {
+          id: true, ownerId: true, esCompartit: true, eliminat: true, rutaFisica: true, mida: true, nom: true, tipus: true,
+          encryptedFileKey: true, encryptionIV: true, encryptionAuthTag: true,
+        },
+      },
+    },
   });
 
   if (!version || version.node.eliminat || version.node.tipus !== "FITXER") return errorResponse("No trobat", "NOT_FOUND", 404);
@@ -69,6 +78,8 @@ export async function POST(
           rutaFisica: node.rutaFisica,
           mida: node.mida ?? (await getFileSize(node.rutaFisica)),
           creatPer: session.user.id,
+          // El fitxer actual passa a ser la versió: conserva el seu xifratge
+          ...pickEncryption(node),
         },
       });
       backupCreated = true;
@@ -80,7 +91,8 @@ export async function POST(
   // 3. Update node + quota (només la diferència de mida)
   await prisma.driveNode.update({
     where: { id: nodeId },
-    data: { rutaFisica: newPath, mida: newSize, processatIA: "NO_PROCESSAT" },
+    // La còpia restaurada és byte a byte: hereta el xifratge de la versió (o en clar)
+    data: { rutaFisica: newPath, mida: newSize, processatIA: "NO_PROCESSAT", ...pickEncryption(version) },
   });
 
   if (node.ownerId) {
@@ -94,6 +106,10 @@ export async function POST(
 
   // Re-extreure text del contingut restaurat (reindexa en acabar)
   processNodeAsync(nodeId).catch(() => null);
+  // Una versió antiga en clar restaurada en un node confidencial: tornar-la a xifrar
+  if (!version.encryptedFileKey && access.classificacio !== "PUBLIC" && access.classificacio !== "INTERN") {
+    encryptSubtreeInBackground(nodeId);
+  }
 
   await audit({
     userId: session.user.id,
