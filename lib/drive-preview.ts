@@ -522,7 +522,8 @@ export async function getOrCreateThumbnail(opts: {
   const etag = makeEtag(["thumb", opts.cacheKey, fileStat.size, fileStat.mtimeMs, width]);
   const hash = etag.slice(3, -1).replace(/[^a-zA-Z0-9_-]/g, "");
   let cachePath: string | null = null;
-  try {
+  // Fitxers xifrats en repòs: cap miniatura en clar a la cache del disc
+  if (!isEncrypted(opts.encryption)) try {
     cachePath = resolvePhysicalPath(path.join(".cache", "thumbs", hash.slice(0, 2), `${hash}.jpg`));
     const cached = await fsReadFile(cachePath);
     return { buffer: cached, etag };

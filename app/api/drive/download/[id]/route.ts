@@ -9,6 +9,7 @@ import { checkPermission } from "@/lib/api-permissions";
 import { resolveMimeType } from "@/lib/drive-file-types";
 import { serveFile, FileNotFoundError } from "@/lib/drive-preview";
 import { getNodeAccess } from "@/lib/drive-access";
+import { policyBlockedResponse } from "@/lib/drive-classificacio-server";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +45,12 @@ async function handler(
     return access.trashed
       ? errorResponse("Fitxer no trobat", "NOT_FOUND", 404)
       : errorResponse("Sense permisos", "FORBIDDEN", 403);
+  }
+  // Etiqueta de confidencialitat (SECRET: només propietari/admin)
+  if (!access.canDownload) {
+    return policyBlockedResponse({
+      rule: "DOWNLOAD", classificacio: access.classificacio, nodeId: id, user: session.user, req, details: { via: "download" },
+    });
   }
   if (!node.rutaFisica) return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
 

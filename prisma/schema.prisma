@@ -990,6 +990,8 @@ model DriveNode {
   @@index([processatIA])
   @@index([updatedAt(sort: Desc)])
   @@index([sha256])
+  /// Etiqueta de confidencialitat (null = hereta; efectiva = la més alta del node i avantpassats; per defecte INTERN). Vegeu lib/drive-classificacio.ts
+  classificacio Classificacio?
   /// Plantilla de document (lib/drive-plantilles.ts): apareix a "Nou des de plantilla"
   esPlantilla Boolean @default(false)
   tramit      DriveTramit?
@@ -1064,6 +1066,10 @@ model DriveVersion {
   createdAt  DateTime  @default(now())
 
   @@index([nodeId])
+  /// Xifratge en repòs de la còpia de la versió (mateix format que DriveNode; null = en clar)
+  encryptedFileKey  String?
+  encryptionIV      String?
+  encryptionAuthTag String?
 }
 
 model DriveComentari {
@@ -1923,4 +1929,12 @@ model ComptadorDocument {
   ultim       Int    @default(0)
 
   @@id([tipus, legislatura])
+}
+
+/// Etiqueta de confidencialitat dels nodes del Drive (ordre creixent). Vegeu lib/drive-classificacio.ts
+enum Classificacio {
+  PUBLIC
+  INTERN
+  CONFIDENCIAL
+  SECRET
 }

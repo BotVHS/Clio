@@ -13,6 +13,8 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { FILE_REQUEST_PERMIS, parseFileRequestConfig, serializeShare } from "@/lib/drive-file-request";
+import { fileRequestBlocked, getEffectiveClassificacio, policyBlockedResponse } from "@/lib/drive-classificacio-server";
+import { resolveShareExpiry } from "@/lib/drive-classificacio";
 
 const BCRYPT_ROUNDS = 12;
 
@@ -39,6 +41,19 @@ export async function upsertFileRequest(
   if (!node.ownerId) {
     return errorResponse("Aquesta carpeta no té propietari: no s'hi poden sol·licitar fitxers", "VALIDATION_ERROR", 400);
   }
+
+  // Etiqueta de confidencialitat: prohibida a SECRET; caducitat obligatòria a CONFIDENCIAL
+  const classificacio = await getEffectiveClassificacio(nodeId);
+  const blocked = await fileRequestBlocked(nodeId, req, user);
+  if (blocked) return blocked;
+  const expiry = resolveShareExpiry(classificacio, cfg.expiresAt);
+  if (!expiry.ok) {
+    return policyBlockedResponse({
+      rule: "SHARE_EXPIRY", classificacio, nodeId, user, req, message: expiry.error, status: 400,
+      details: { via: "file-request" },
+    });
+  }
+  cfg.expiresAt = expiry.expiresAt;
 
   const existing = await prisma.driveShare.findFirst({
     where: { nodeId, tipus: "PUBLIC", permis: FILE_REQUEST_PERMIS },

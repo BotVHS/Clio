@@ -36,16 +36,16 @@ export async function getAncestorChains(ids: readonly string[]): Promise<Map<str
   const rows = await prisma.$queryRaw<Array<DriveChainRow & { origin: string; depth: number }>>`
     WITH RECURSIVE anc AS (
       SELECT id AS origin, id, "parentId", nom, tipus::text AS tipus, "ownerId", "esCompartit",
-             eliminat, 0 AS depth, ARRAY[id] AS path
+             eliminat, classificacio::text AS classificacio, 0 AS depth, ARRAY[id] AS path
       FROM "DriveNode" WHERE id IN (${Prisma.join(unique)})
       UNION ALL
       SELECT a.origin, d.id, d."parentId", d.nom, d.tipus::text, d."ownerId", d."esCompartit",
-             d.eliminat, a.depth + 1, a.path || d.id
+             d.eliminat, d.classificacio::text, a.depth + 1, a.path || d.id
       FROM "DriveNode" d
       INNER JOIN anc a ON a."parentId" = d.id
       WHERE NOT d.id = ANY(a.path) AND a.depth < 64
     )
-    SELECT origin, id, "parentId", nom, tipus, "ownerId", "esCompartit", eliminat, depth FROM anc
+    SELECT origin, id, "parentId", nom, tipus, "ownerId", "esCompartit", eliminat, classificacio, depth FROM anc
   `;
   return groupChains(rows.map((r) => ({ ...r, depth: Number(r.depth) })));
 }

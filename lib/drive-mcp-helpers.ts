@@ -78,8 +78,8 @@ export function groupChains<T extends DriveChainRow & { origin: string; depth: n
       list
         .slice()
         .sort((a, b) => a.depth - b.depth)
-        .map(({ id, parentId, nom, tipus, ownerId, esCompartit, eliminat }) => ({
-          id, parentId, nom, tipus, ownerId, esCompartit, eliminat,
+        .map(({ id, parentId, nom, tipus, ownerId, esCompartit, eliminat, classificacio }) => ({
+          id, parentId, nom, tipus, ownerId, esCompartit, eliminat, classificacio: classificacio ?? null,
         }))
     );
   });

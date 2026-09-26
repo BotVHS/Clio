@@ -11,11 +11,38 @@ import fs from "fs/promises";
 import { Readable } from "stream";
 import { resolvePhysicalPath } from "./drive-storage";
 import { errorResponse } from "./api-utils";
+import { isEncrypted, readDecrypted, MAX_ENCRYPTED_IN_MEMORY, type EncryptionMeta } from "./drive-preview";
+
+/**
+ * Stream mandrós d'un fitxer xifrat: es desxifra sencer (GCM) quan JSZip hi
+ * arriba, de manera que com a molt un fitxer desxifrat és en memòria alhora.
+ */
+function lazyDecryptedStream(abs: string, meta: EncryptionMeta): Readable {
+  let started = false;
+  return new Readable({
+    highWaterMark: 256 * 1024,
+    read() {
+      if (started) return;
+      started = true;
+      readDecrypted(abs, meta, "zip")
+        .then((buf) => {
+          if (this.destroyed) return;
+          for (let i = 0; i < buf.length; i += 256 * 1024) this.push(buf.subarray(i, i + 256 * 1024));
+          this.push(null);
+        })
+        .catch((err) => {
+          if (!this.destroyed) this.destroy(err as Error);
+        });
+    },
+  });
+}
 
 export interface ZipEntry {
   /** Ruta dins del ZIP (segments separats per "/"; es sanititza) */
   path: string;
   rutaFisica: string;
+  /** Xifratge en repòs (lib/drive-encryption-at-rest): el fitxer es desxifra en afegir-lo */
+  encryption?: EncryptionMeta | null;
 }
 
 const MAX_ZIP_BYTES = Math.min(
@@ -103,15 +130,17 @@ export async function buildZipResponse(entries: ZipEntry[], zipName: string): Pr
   }
 
   // Comprovar existència i mida real abans de començar a enviar
-  const valid: { path: string; abs: string }[] = [];
+  const valid: { path: string; abs: string; encryption?: EncryptionMeta | null }[] = [];
   let total = 0;
   for (const e of entries) {
     try {
       const abs = resolvePhysicalPath(e.rutaFisica);
       const st = await fs.stat(abs);
       if (!st.isFile()) continue;
+      // Els xifrats es desxifren en memòria: se salten els que superen el límit
+      if (isEncrypted(e.encryption) && st.size > MAX_ENCRYPTED_IN_MEMORY) continue;
       total += st.size;
-      valid.push({ path: e.path, abs });
+      valid.push({ path: e.path, abs, encryption: isEncrypted(e.encryption) ? e.encryption : null });
     } catch {
       // Salta fitxers no disponibles
     }
@@ -150,7 +179,7 @@ export async function buildZipResponse(entries: ZipEntry[], zipName: string): Pr
  * (pause/resume) i destrucció explícita dels streams d'entrada.
  */
 export async function createZipStream(
-  files: ({ path: string; abs: string } | { path: string; data: Uint8Array })[]
+  files: ({ path: string; abs: string; encryption?: EncryptionMeta | null } | { path: string; data: Uint8Array })[]
 ): Promise<ReadableStream<Uint8Array>> {
   const JSZip = (await import("jszip")).default;
   const zip = new JSZip();
@@ -163,7 +192,7 @@ export async function createZipStream(
       continue;
     }
     // Els streams s'obren de manera mandrosa quan JSZip hi arriba
-    const rs = lazyFileStream(f.abs);
+    const rs = f.encryption ? lazyDecryptedStream(f.abs, f.encryption) : lazyFileStream(f.abs);
     inputs.push(rs);
     zip.file(uniquePath(f.path, used), rs, { binary: true });
   }

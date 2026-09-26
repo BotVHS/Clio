@@ -7,6 +7,7 @@ import { DriveIcon, DriveTypeTile, getDriveTypeVisual } from "./DriveIcon";
 import { DriveTramitBadge } from "./DriveTramitSection";
 import { useLongPress, type LongPressPoint } from "./useLongPress";
 import { DriveEstatBadge } from "./DriveEstatBadge";
+import { DriveClassificacioBadge } from "./DriveClassificacioBadge";
 
 export interface DriveNode {
   id: string;
@@ -42,6 +43,8 @@ export interface DriveNode {
   /** Capa parlamentària: plantilla i tràmit (vegeu DriveTramitSection) */
   esPlantilla?: boolean;
   tramit?: { tipus: string; estat: string } | null;
+  /** Etiqueta de confidencialitat explícita (null = hereta). Vegeu lib/drive-classificacio.ts */
+  classificacio?: string | null;
 }
 
 /** Petició d'obrir el menú d'accions des del botó "⋮" d'una targeta o fila */
@@ -372,6 +375,7 @@ export function DriveCard({
             </span>
           )}
           <DriveTramitBadge tramit={node.tramit} esPlantilla={node.esPlantilla} compact />
+          <DriveClassificacioBadge value={node.classificacio} compact />
           {node.bloquejatPer && (
             <span className="flex items-center justify-center w-[22px] h-[22px] rounded-full bg-amber-50 shadow-sm" title={`En edició per ${node.bloquejatPer.nom}`}>
               <Lock size={11} className="text-amber-700" aria-label={`En edició per ${node.bloquejatPer.nom}`} />

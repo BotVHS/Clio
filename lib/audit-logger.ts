@@ -247,7 +247,11 @@ export type AuditAction =
   | "TERMINI_DELETE"
   | "TERMINI_DOCUMENT_LINK"
   | "TERMINI_DOCUMENT_UNLINK"
-  | "TERMINI_DOSSIER_DOWNLOAD";
+  | "TERMINI_DOSSIER_DOWNLOAD"
+  // Drive: etiquetes de confidencialitat (lib/drive-classificacio.ts)
+  | "DRIVE_CLASSIFICATION_CHANGE"
+  | "DRIVE_POLICY_BLOCKED"
+  | "DRIVE_ENCRYPTION_JOB";
 
 export interface AuditLogParams {
   userId?: string | null;

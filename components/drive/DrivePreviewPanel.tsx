@@ -16,6 +16,7 @@ import { DriveLinksSection } from "./DriveLinksSection";
 import { DriveTasquesSection } from "./DriveTasquesSection";
 import { DriveTerminisSection } from "./DriveTerminisSection";
 import { DriveTramitSection } from "./DriveTramitSection";
+import { DriveClassificacioSelector } from "./DriveClassificacioSelector";
 import { Avatar, EmptyState, btn, formatFullDate, formatRelativeTime, inputClass } from "./preview/ui";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SuggestedTagsChips, SuggestedFolderBanner } from "./DriveIaSuggeriments";
@@ -648,6 +649,7 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
             {isFile && <DriveTasquesSection nodeId={node.id} />}
             {isFile && <DriveTerminisSection nodeId={node.id} />}
             {isFile && <DriveTramitSection nodeId={node.id} />}
+            <DriveClassificacioSelector nodeId={node.id} />
 
             {onReprocessIA && isFile && (
               <div className="pt-4 border-t border-border">

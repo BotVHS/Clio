@@ -27,6 +27,7 @@ import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { shareRateKey } from "@/lib/drive-share-access";
 import { isExpired } from "@/lib/drive-share-management";
 import { FILE_REQUEST_PERMIS, checkFileRequestLimits, isAllowedOrigin } from "@/lib/drive-file-request";
+import { fileRequestBlocked } from "./drive-classificacio-server";
 import {
   UPLOAD_GRANT_COOKIE,
   fileRequestSessionOwner,
@@ -158,6 +159,9 @@ export async function loadUploadShare(req: NextRequest, token: string, step: str
   if (isExpired(share.expiresAt)) return fail("CADUCAT", 410, "Aquest enllaç ha caducat");
   const owner = share.node.owner;
   if (!owner || !owner.active) return fail("SENSE_PROPIETARI_ACTIU", 404, "Enllaç no vàlid");
+  // Etiqueta de confidencialitat: la carpeta ha passat a SECRET després de crear la sol·licitud
+  const blocked = await fileRequestBlocked(share.nodeId, req, null);
+  if (blocked) return fail("POLICY_BLOCKED", 404, "Enllaç no vàlid");
 
   return {
     ok: true,

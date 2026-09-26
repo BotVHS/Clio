@@ -18,6 +18,7 @@ import { guardaContingutRegistrat } from "@/lib/drive-tramit";
 
 const MAX_CONTENT_BYTES = 50 * 1024 * 1024; // 50 MB per desat in-browser
 import { checkPermission } from "@/lib/api-permissions";
+import { encryptionAvailable, pickEncryption, shouldEncryptFor, writeEncryptedFile } from "@/lib/drive-encryption-at-rest";
 
 export async function PUT(
   req: NextRequest,
@@ -32,13 +33,13 @@ export async function PUT(
     where: { id },
     select: {
       nom: true, mimetype: true, rutaFisica: true, ownerId: true, esCompartit: true, eliminat: true,
-      tipus: true, mida: true, encryptedFileKey: true,
+      tipus: true, mida: true, encryptedFileKey: true, encryptionIV: true, encryptionAuthTag: true,
     },
   });
 
   if (!node || node.eliminat || node.tipus !== "FITXER") return errorResponse("Fitxer no trobat", "NOT_FOUND", 404);
-  if (node.encryptedFileKey) {
-    // Escriure text pla sobre un fitxer xifrat el faria il·legible
+  if (node.encryptedFileKey && !encryptionAvailable()) {
+    // Sense la clau mestra no es pot tornar a xifrar (escriure'l en clar el faria il·legible)
     return errorResponse("Els fitxers xifrats no es poden editar al navegador", "UNSUPPORTED_TYPE", 415);
   }
   // Propietari, admin, Espai Comú o compartició ESCRIPTURA (usuari/grup, també heretada)
@@ -128,7 +129,7 @@ export async function PUT(
     select: { versio: true },
   });
   const nextVersionNum = (lastVersion?.versio ?? 0) + 1;
-  let versionCopy: { versio: number; rutaFisica: string; mida: bigint } | null = null;
+  let versionCopy: ({ versio: number; rutaFisica: string; mida: bigint } & ReturnType<typeof pickEncryption>) | null = null;
   if (node.rutaFisica) {
     const versionPath = generatePhysicalPath(
       `v${nextVersionNum}_${node.nom}`,
@@ -138,7 +139,8 @@ export async function PUT(
     );
     try {
       await copyFile(node.rutaFisica, versionPath);
-      versionCopy = { versio: nextVersionNum, rutaFisica: versionPath, mida: await getFileSize(versionPath) };
+      // Còpia byte a byte: si l'original és xifrat, la versió conserva la mateixa clau
+      versionCopy = { versio: nextVersionNum, rutaFisica: versionPath, mida: await getFileSize(versionPath), ...pickEncryption(node) };
     } catch (err) {
       // Si falla la còpia de versió, continuem igualment (sense deixar fitxers orfes)
       console.warn("[drive-content] No s'ha pogut crear la versió", id, err);
@@ -164,7 +166,13 @@ export async function PUT(
   let newUpdatedAt: Date;
   const newPath = node.rutaFisica ?? generatePhysicalPath(node.nom, node.esCompartit ? null : node.ownerId, node.esCompartit);
   try {
-    await writeFile(newPath, buffer);
+    // Xifratge en repòs: si ja era xifrat o l'etiqueta efectiva ho exigeix
+    let encFields: Awaited<ReturnType<typeof writeEncryptedFile>> | null = null;
+    if (node.encryptedFileKey || shouldEncryptFor(access.classificacio)) {
+      encFields = await writeEncryptedFile(newPath, buffer, node.nom);
+    } else {
+      await writeFile(newPath, buffer);
+    }
     const updated = await prisma.driveNode.update({
       where: { id },
       data: {
@@ -173,6 +181,7 @@ export async function PUT(
         // BD (que buida sha256 quan canvia rutaFisica) no salta, i el hash antic
         // quedava desat (check-hash donava duplicats falsos). Es recalcula aquí.
         sha256: sha256OfBuffer(buffer),
+        ...(encFields ?? {}),
         // Sempre posterior a la versió creada en reclamar (si no, el següent desat
         // amb aquesta base es veuria a si mateix com a conflicte)
         updatedAt: new Date(Math.max(Date.now(), claim.claimedAt.getTime() + 1)),

@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { getSubtree } from "@/lib/drive-tree";
 import { buildZipResponse, type ZipEntry } from "@/lib/drive-zip";
+import { filterPublicShareable, publicShareBlocked } from "@/lib/drive-classificacio-server";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientIp, audit } from "@/lib/audit-logger";
 import { liveSubtreeIds, shareRateKey } from "@/lib/drive-share-access";
@@ -25,9 +26,12 @@ async function collectFiles(
   const noms = new Map<string, string>();
   const nodes = await prisma.driveNode.findMany({
     where: { id: { in: rows.map((r) => r.id) } },
-    select: { id: true, nom: true },
+    select: { id: true, nom: true, encryptedFileKey: true, encryptionIV: true, encryptionAuthTag: true },
   });
   for (const n of nodes) noms.set(n.id, n.nom);
+  const encById = new Map(nodes.map((n) => [n.id, n]));
+  // Etiqueta de confidencialitat: CONFIDENCIAL/SECRET mai per enllaç públic
+  const shareable = await filterPublicShareable(rows.filter((r) => r.tipus === "FITXER").map((r) => r.id));
 
   const byParent = new Map<string, typeof rows>();
   for (const r of rows) {
@@ -48,7 +52,9 @@ async function collectFiles(
     seen.add(row.id);
     const nom = noms.get(row.id) ?? row.id;
     if (row.tipus === "FITXER") {
-      if (row.rutaFisica) result.push({ path: prefix || nom, rutaFisica: row.rutaFisica });
+      if (row.rutaFisica && shareable.has(row.id)) {
+        result.push({ path: prefix || nom, rutaFisica: row.rutaFisica, encryption: encById.get(row.id) });
+      }
     } else {
       for (const child of byParent.get(row.id) ?? []) {
         const childNom = noms.get(child.id) ?? child.id;
@@ -98,6 +104,8 @@ export async function POST(
   if (share.node.tipus !== "CARPETA") {
     return errorResponse("Aquest node no és una carpeta", "BAD_REQUEST", 400);
   }
+  const blocked = await publicShareBlocked(share.node.id, req, { shareId: share.id, step: "zip" });
+  if (blocked) return blocked;
 
   let body: { nodeIds?: unknown } = {};
   try { body = await req.json(); } catch { /* body buida → tots els fitxers */ }

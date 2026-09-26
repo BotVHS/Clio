@@ -6,6 +6,7 @@
 // Tipus actius (HTML, SVG, XML…) es serveixen amb CSP sandbox / text/plain: un enllaç
 // públic mai pot executar scripts a l'origen de l'aplicació.
 import { NextRequest } from "next/server";
+import { publicShareBlocked } from "@/lib/drive-classificacio-server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { resolvePhysicalPath } from "@/lib/drive-storage";
@@ -69,6 +70,8 @@ async function handler(
   if (share.node.tipus !== "FITXER" || !share.node.rutaFisica) {
     return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
   }
+  const blocked = await publicShareBlocked(share.nodeId, req, { shareId: share.id, step: "preview" });
+  if (blocked) return blocked;
 
   let absPath: string;
   try {
