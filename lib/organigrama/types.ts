@@ -71,6 +71,12 @@ export interface OrgNodeData extends Record<string, unknown> {
   linkedDiagramId?: string;
   /** Posició del node a l'altra vista (organigrama ↔ mapa mental) */
   altPos?: { x: number; y: number };
+  /** Vincle amb un usuari de Clio (User.id): manté nom/email/estat sincronitzats */
+  userId?: string;
+  /** Identificador estable de la persona/entitat, per reconèixer-la al directori encara que es dupliqui el node */
+  personId?: string;
+  layerId?: string;
+  customFields?: Record<string, string | number | boolean | null>;
 }
 
 export type OrgNode = Node<OrgNodeData, OrgNodeKind>;
@@ -91,6 +97,23 @@ export type ThemeId = "institucional" | "minimal" | "fosc" | "colorit" | "bn";
 export type ViewMode = "organigrama" | "mindmap";
 export type BackgroundKind = "dots" | "lines" | "cross" | "none";
 export type LayoutDirection = "TB" | "LR" | "BT" | "RL";
+
+export interface Layer {
+  id: string;
+  nom: string;
+  visible: boolean;
+}
+
+export type CustomFieldType = "text" | "number" | "date" | "bool" | "select";
+
+export interface CustomFieldDef {
+  key: string;
+  label: string;
+  type: CustomFieldType;
+  options?: string[];
+  /** Tipus de node on apareix (per defecte, persona) */
+  appliesTo?: OrgNodeKind[];
+}
 
 export interface CardFields {
   foto: boolean;
@@ -120,6 +143,10 @@ export interface OrgConfig {
   showMinimap: boolean;
   /** Estil dels nodes de persona/entitat: targeta (per defecte) o bombolla circular amb etiqueta a sota */
   cardStyle: "targeta" | "cercle";
+  layers: Layer[];
+  customFieldDefs: CustomFieldDef[];
+  /** Només ADMIN o responsables del territori de l'organigrama poden editar-lo */
+  restringitTerritori?: boolean;
 }
 
 export interface OrgDocument {
@@ -144,6 +171,8 @@ export const DEFAULT_CONFIG: OrgConfig = {
   showLegend: false,
   showMinimap: true,
   cardStyle: "targeta",
+  layers: [{ id: "default", nom: "General", visible: true }],
+  customFieldDefs: [],
 };
 
 /** Completa un document desat (possiblement antic o parcial) amb els valors per defecte. */
@@ -163,6 +192,8 @@ export function normalizeDocument(raw: unknown): OrgDocument {
       spacing: { ...DEFAULT_CONFIG.spacing, ...(cfg.spacing ?? {}) },
       grid: { ...DEFAULT_CONFIG.grid, ...(cfg.grid ?? {}) },
       cardFields: { ...DEFAULT_CONFIG.cardFields, ...(cfg.cardFields ?? {}) },
+      layers: Array.isArray(cfg.layers) && cfg.layers.length ? cfg.layers : DEFAULT_CONFIG.layers,
+      customFieldDefs: Array.isArray(cfg.customFieldDefs) ? cfg.customFieldDefs : [],
     },
   };
 }
