@@ -382,6 +382,7 @@ model Comissio {
   color         String
   createdAt     DateTime      @default(now())
   intervencions Intervencio[]
+  driveTramits  DriveTramit[]
   terminis      TerminiParlamentari[]
 }
 
@@ -989,6 +990,9 @@ model DriveNode {
   @@index([processatIA])
   @@index([updatedAt(sort: Desc)])
   @@index([sha256])
+  /// Plantilla de document (lib/drive-plantilles.ts): apareix a "Nou des de plantilla"
+  esPlantilla Boolean @default(false)
+  tramit      DriveTramit?
   terminiDocuments TerminiDocument[]
 }
 
@@ -1042,6 +1046,8 @@ model DriveEnllac {
   creatPerId   String?
   creatPer     User?            @relation(fields: [creatPerId], references: [id], onDelete: SetNull)
   createdAt    DateTime         @default(now())
+  /// Vincle suggerit automàticament (referències parlamentàries, lib/drive-parlament.ts), pendent d'acceptar
+  suggerit     Boolean          @default(false)
 
   @@unique([nodeId, entitatTipus, entitatId])
   @@index([entitatTipus, entitatId])
@@ -1862,4 +1868,59 @@ model TerminiRecordatori {
   enviatAt  DateTime                @default(now())
 
   @@id([terminiId, userId, tipus])
+}
+
+// ─── Drive: capa parlamentària (tràmits i plantilles) ─────────────────────────
+
+enum DriveTramitTipus {
+  MOCIO
+  PREGUNTA
+  ESMENA
+  PROPOSTA_RESOLUCIO
+  PNL
+  SOLLICITUD_COMPAREIXENCA
+  ALTRE
+}
+
+enum DriveTramitEstat {
+  ESBORRANY
+  REVISIO_GRUP
+  APROVAT_GRUP
+  REGISTRAT
+  TRAMITAT
+  RETIRAT
+}
+
+/// Metadades de tràmit parlamentari d'un document del Drive (lib/drive-tramit.ts).
+/// REGISTRAT/TRAMITAT → contingut només lectura (excepte admin).
+model DriveTramit {
+  nodeId       String           @id
+  node         DriveNode        @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  tipus        DriveTramitTipus
+  estat        DriveTramitEstat @default(ESBORRANY)
+  numRegistre  String?
+  dataRegistre DateTime?
+  /// Número de tram normalitzat (000-00000/00)
+  numTram      String?
+  bopc         String?
+  legislatura  String?
+  comissioId   String?
+  comissio     Comissio?        @relation(fields: [comissioId], references: [id], onDelete: SetNull)
+  /// ParlamentPerson.codiPersona (sense FK)
+  diputatCodi  String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@index([estat])
+  @@index([numTram])
+  @@index([comissioId])
+}
+
+/// Comptador atòmic per numerar documents creats des de plantilla ({{num}}).
+model ComptadorDocument {
+  tipus       String
+  legislatura String
+  ultim       Int    @default(0)
+
+  @@id([tipus, legislatura])
 }

@@ -42,6 +42,8 @@ interface DriveToolbarProps {
   onBreadcrumbDrop?: (draggedNodeId: string, targetFolderId: string) => void;
   /** Preguntes IA sobre la carpeta actual (només es passa quan la vista és dins d'una carpeta) */
   onAskFolder?: () => void;
+  /** "Nou des de plantilla" (menú "Nou") */
+  onNewFromTemplate?: () => void;
 }
 
 const FILTER_OPTIONS: { value: string; label: string; icon: React.ElementType }[] = [
@@ -184,6 +186,7 @@ export function DriveToolbar({
   createDisabledReason,
   onBreadcrumbDrop,
   onAskFolder,
+  onNewFromTemplate,
 }: DriveToolbarProps) {
   const createDisabled = !!createDisabledReason;
   const newMenu = useDropdown();
@@ -237,6 +240,12 @@ export function DriveToolbar({
                 <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => runNew(onUploadFolder)}>
                   <FolderUp size={16} className="text-text-secondary shrink-0" aria-hidden />
                   Pujar carpeta
+                </button>
+              )}
+              {onNewFromTemplate && (
+                <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => runNew(onNewFromTemplate)}>
+                  <FileText size={16} className="text-text-secondary shrink-0" aria-hidden />
+                  Nou des de plantilla
                 </button>
               )}
             </MenuPanel>

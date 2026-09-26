@@ -22,6 +22,7 @@ import { DriveListHeader } from "@/components/drive/DriveListHeader";
 import { DriveShortcutsHelp } from "@/components/drive/DriveShortcutsHelp";
 import { DriveFabMenu } from "@/components/drive/DriveFabMenu";
 import { DriveAskPanel } from "@/components/drive/DriveAskPanel";
+import { DriveNovaDesDePlantilla } from "@/components/drive/DriveNovaDesDePlantilla";
 import { DriveTypeTile } from "@/components/drive/DriveIcon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { LongPressPoint } from "@/components/drive/useLongPress";
@@ -241,6 +242,7 @@ export default function ArxiusPage() {
   // ─── Drive state ─────────────────────────────────────────────────────────
   const [view, setView] = useState<SidebarView>("privat");
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
+  const [plantillaOpen, setPlantillaOpen] = useState(false);
   const [breadcrumb, setBreadcrumb] = useState<BreadcrumbItem[]>([]);
   // Preguntes IA sobre la carpeta actual (DriveAskPanel)
   const [askOpen, setAskOpen] = useState(false);
@@ -1792,6 +1794,7 @@ export default function ArxiusPage() {
           searchScope={searchScope} onSearchScopeChange={canUpload ? setSearchScope : undefined}
           onExportCsv={canUpload ? exportCsv : undefined}
           onAskFolder={currentFolderId && view !== "paperera" ? () => setAskOpen(true) : undefined}
+          onNewFromTemplate={canCreateHere ? () => setPlantillaOpen(true) : undefined}
         />
 
         {/* Paperera bar */}
@@ -2068,6 +2071,10 @@ export default function ArxiusPage() {
       </AnimatePresence>
 
       {/* Panels & Modals */}
+      {plantillaOpen && (
+        <DriveNovaDesDePlantilla parentId={currentFolderId} esCompartit={isCompartit} onClose={() => setPlantillaOpen(false)}
+          onCreated={(n) => { setPlantillaOpen(false); fetchNodes(); openNodeById(n.id); }} />
+      )}
       {askOpen && currentFolderId && view !== "paperera" && (
         <DriveAskPanel
           carpetaId={currentFolderId}

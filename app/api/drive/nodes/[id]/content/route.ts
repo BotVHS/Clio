@@ -14,6 +14,7 @@ import { getNodeAccess } from "@/lib/drive-access";
 import { claimContentSave } from "@/lib/drive-lock";
 import { parseIsoDate } from "@/lib/drive-lock-core";
 import { sha256OfBuffer } from "@/lib/drive-hash";
+import { guardaContingutRegistrat } from "@/lib/drive-tramit";
 
 const MAX_CONTENT_BYTES = 50 * 1024 * 1024; // 50 MB per desat in-browser
 import { checkPermission } from "@/lib/api-permissions";
@@ -45,6 +46,9 @@ export async function PUT(
   if (!access.canEdit) {
     return errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
+  // Tràmit registrat → només lectura (excepte admin), vegeu lib/drive-tramit
+  const registrat = await guardaContingutRegistrat(session.user, id);
+  if (registrat) return registrat;
 
   let body: unknown;
   try { body = await req.json(); } catch { return errorResponse("Cos invàlid", "BAD_REQUEST", 400); }
