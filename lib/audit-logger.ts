@@ -181,6 +181,9 @@ export type AuditAction =
   | "DRIVE_TASCA_CREATE"
   | "DRIVE_TASCA_UPDATE"
   | "DRIVE_TASCA_DELETE"
+  | "DRIVE_VIGILANCIA_CREATE"
+  | "DRIVE_VIGILANCIA_UPDATE"
+  | "DRIVE_VIGILANCIA_DELETE"
   // ── Jovent ─────────────────────────────────────────────────────────────────
   | "JOVENT_MILITANT_CREATE"
   | "JOVENT_MILITANT_UPDATE"

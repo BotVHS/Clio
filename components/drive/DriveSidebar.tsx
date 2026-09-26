@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Home, Star, Clock, Globe, Trash2, X, BarChart3, Settings, Users, Link2, HardDrive, Inbox } from "lucide-react";
+import { Home, Star, Clock, Globe, Trash2, X, BarChart3, Settings, Users, Link2, HardDrive, Inbox, Bell } from "lucide-react";
 import { DriveQuotaBar } from "./DriveQuotaBar";
 import { Copy } from "lucide-react";
 import { DrivePinnedFolders } from "./DrivePinnedFolders";
@@ -43,6 +43,7 @@ const TOOLS: { href: string; label: string; icon: React.ElementType }[] = [
   { href: "/arxius/enllacos", label: "Enllaços compartits", icon: Link2 },
   { href: "/arxius/estadistiques", label: "Estadístiques", icon: BarChart3 },
   { href: "/arxius/duplicats", label: "Duplicats", icon: Copy },
+  { href: "/arxius/vigilancies", label: "Vigilàncies", icon: Bell },
   { href: "/arxius/configuracio", label: "Configuració", icon: Settings },
 ];
 
