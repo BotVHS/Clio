@@ -9,6 +9,7 @@ import { generatePhysicalPath, copyFile, getFileSize, deleteFile } from "@/lib/d
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { incrementUsed, decrementUsed } from "@/lib/drive-quota";
 import { processNodeAsync } from "@/lib/drive-ia";
+import { isLockedByOther } from "@/lib/drive-lock-core";
 
 export async function POST(
   req: NextRequest,
@@ -21,7 +22,7 @@ export async function POST(
   const { versionId } = await params;
   const version = await prisma.driveVersion.findUnique({
     where: { id: versionId },
-    include: { node: { select: { id: true, ownerId: true, esCompartit: true, eliminat: true, rutaFisica: true, mida: true, nom: true, tipus: true } } },
+    include: { node: { select: { id: true, ownerId: true, esCompartit: true, eliminat: true, rutaFisica: true, mida: true, nom: true, tipus: true, bloquejatPerId: true, bloquejatFins: true } } },
   });
 
   if (!version || version.node.eliminat || version.node.tipus !== "FITXER") return errorResponse("No trobat", "NOT_FOUND", 404);
@@ -31,6 +32,22 @@ export async function POST(
   if (!access.canView) return errorResponse("No trobat", "NOT_FOUND", 404);
   if (!access.canEdit) {
     return errorResponse("Sense permisos", "FORBIDDEN", 403);
+  }
+
+  // Mateixa regla que desar el contingut (lib/drive-lock-core): si un altre
+  // usuari té el document obert en edició, restaurar-lo li trepitjaria els canvis.
+  if (isLockedByOther(version.node, session.user.id, new Date())) {
+    const holder = await prisma.user.findUnique({ where: { id: version.node.bloquejatPerId! }, select: { id: true, name: true } });
+    const nom = holder?.name ?? "Un altre usuari";
+    return Response.json(
+      {
+        error: `${nom} està editant aquest document`,
+        code: "LOCKED",
+        bloquejatPer: { id: version.node.bloquejatPerId, nom },
+        fins: version.node.bloquejatFins!.toISOString(),
+      },
+      { status: 423 }
+    );
   }
 
   const nodeId = version.node.id;

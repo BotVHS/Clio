@@ -264,7 +264,7 @@ export async function claimUsage(shareId: string, mida: bigint): Promise<boolean
     UPDATE "DriveShare"
     SET "usos" = "usos" + 1, "bytesRebuts" = "bytesRebuts" + ${mida}
     WHERE id = ${shareId}
-      AND ("expiresAt" IS NULL OR "expiresAt" > NOW())
+      AND ("expiresAt" IS NULL OR "expiresAt" > (NOW() AT TIME ZONE 'UTC'))
       AND ("maxFitxers" IS NULL OR "usos" < "maxFitxers")
       AND ("maxBytes" IS NULL OR "bytesRebuts" + ${mida} <= "maxBytes")
   `;

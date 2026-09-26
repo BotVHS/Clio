@@ -13,6 +13,7 @@ import { encodeEditedText, isEditableTextEncoding } from "@/lib/drive-preview-co
 import { getNodeAccess } from "@/lib/drive-access";
 import { claimContentSave } from "@/lib/drive-lock";
 import { parseIsoDate } from "@/lib/drive-lock-core";
+import { sha256OfBuffer } from "@/lib/drive-hash";
 
 const MAX_CONTENT_BYTES = 50 * 1024 * 1024; // 50 MB per desat in-browser
 import { checkPermission } from "@/lib/api-permissions";
@@ -164,6 +165,10 @@ export async function PUT(
       where: { id },
       data: {
         rutaFisica: newPath, mida: newSize, processatIA: "NO_PROCESSAT",
+        // El contingut canvia però la ruta física normalment no: el trigger de
+        // BD (que buida sha256 quan canvia rutaFisica) no salta, i el hash antic
+        // quedava desat (check-hash donava duplicats falsos). Es recalcula aquí.
+        sha256: sha256OfBuffer(buffer),
         // Sempre posterior a la versió creada en reclamar (si no, el següent desat
         // amb aquesta base es veuria a si mateix com a conflicte)
         updatedAt: new Date(Math.max(Date.now(), claim.claimedAt.getTime() + 1)),

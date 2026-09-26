@@ -82,6 +82,56 @@ export async function getLiveSharePermis(
   return out;
 }
 
+/**
+ * Accés de DIVERSOS usuaris a UN node amb un nombre fix de queries (cadena +
+ * comparticions de la cadena + pertinences a grups), en lloc de 2-3 per usuari.
+ * Per a notificacions (mencions) i similars. userId → NodeAccess.
+ */
+export async function getUsersNodeAccess(
+  users: readonly DriveAccessUser[],
+  nodeId: string,
+  opts: DecideOptions = {}
+): Promise<Map<string, NodeAccess>> {
+  const out = new Map<string, NodeAccess>();
+  if (!users.length) return out;
+  const chain = (await getAncestorChains([nodeId])).get(nodeId) ?? [];
+  const pending = users.filter((u) => needsShareLookup(chain, u));
+  const sharesByUser = new Map<string, Map<string, DrivePermis>>();
+  if (pending.length) {
+    const pendingIds = pending.map((u) => u.id);
+    const now = new Date();
+    const [shares, memberships] = await Promise.all([
+      prisma.driveShare.findMany({
+        where: {
+          nodeId: { in: chain.map((r) => r.id) },
+          tipus: { in: ["USER", "GRUP"] },
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        },
+        select: { nodeId: true, tipus: true, userId: true, grupId: true, permis: true },
+      }),
+      prisma.grupMembre.findMany({ where: { userId: { in: pendingIds } }, select: { userId: true, grupId: true } }),
+    ]);
+    const grupsByUser = new Map<string, Set<string>>();
+    for (const m of memberships) {
+      const set = grupsByUser.get(m.userId) ?? new Set<string>();
+      set.add(m.grupId);
+      grupsByUser.set(m.userId, set);
+    }
+    for (const u of pending) {
+      const grups = grupsByUser.get(u.id);
+      const map = new Map<string, DrivePermis>();
+      for (const s of shares) {
+        const applies =
+          (s.tipus === "USER" && s.userId === u.id) || (s.tipus === "GRUP" && !!s.grupId && !!grups?.has(s.grupId));
+        if (applies) map.set(s.nodeId, maxPermis(map.get(s.nodeId), s.permis as DrivePermis)!);
+      }
+      sharesByUser.set(u.id, map);
+    }
+  }
+  for (const u of users) out.set(u.id, decideNodeAccess(chain, u, sharesByUser.get(u.id) ?? new Map(), opts));
+  return out;
+}
+
 /** Ids (d'entre `nodeIds`) amb una compartició USER/GRUP vigent per a l'usuari. */
 export async function getSharedNodeIdsForUser(userId: string, nodeIds: readonly string[]): Promise<Set<string>> {
   return new Set((await getLiveSharePermis(userId, nodeIds)).keys());
