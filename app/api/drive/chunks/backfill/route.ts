@@ -15,10 +15,18 @@ const FALLBACK_BATCH_SIZE = 5;
 // Màxim de nodes encuats per crida (es pot tornar a cridar fins a 0 pendents).
 const MAX_ENQUEUE = 5000;
 
-const pendingWhere: Prisma.DriveNodeWhereInput = {
+// Text buit (""): l'extracció no ha trobat res i indexNodeChunks no hi crea cap
+// fragment, així que el node es quedava "pendent" per sempre i, sense cua, el
+// lot inline tornava a agafar sempre els mateixos nodes (el backfill no avançava).
+const ambTextWhere: Prisma.DriveNodeWhereInput = {
   tipus: "FITXER",
   eliminat: false,
   textExtret: { not: null },
+  NOT: { textExtret: "" },
+};
+
+const pendingWhere: Prisma.DriveNodeWhereInput = {
+  ...ambTextWhere,
   chunks: { none: {} },
 };
 
@@ -27,7 +35,7 @@ export async function GET() {
   if (!perm.ok) return perm.response;
 
   const [ambText, pendents] = await Promise.all([
-    prisma.driveNode.count({ where: { tipus: "FITXER", eliminat: false, textExtret: { not: null } } }),
+    prisma.driveNode.count({ where: ambTextWhere }),
     prisma.driveNode.count({ where: pendingWhere }),
   ]);
   return Response.json({ ambText, ambFragments: ambText - pendents, pendents, queued: !!embeddingsQueue });

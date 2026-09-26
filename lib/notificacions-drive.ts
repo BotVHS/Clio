@@ -9,7 +9,7 @@
 
 import { prisma } from "./prisma";
 import { logger } from "./logger";
-import { getNodeAccess, type DriveAccessUser } from "./drive-access";
+import { getUsersNodeAccess, type DriveAccessUser } from "./drive-access";
 import { notify } from "./notificacions";
 import {
   extractPlainMentions,
@@ -44,10 +44,9 @@ async function filterUsersWhoCanView(userIds: readonly string[], nodeId: string)
     where: { id: { in: Array.from(userIds) }, active: true },
     select: { id: true, role: true },
   });
-  const checks = await Promise.all(
-    users.map(async (u) => ((await getNodeAccess(u as DriveAccessUser, nodeId)).canView ? u.id : null))
-  );
-  return checks.filter((id): id is string => !!id);
+  // Una sola passada per a tots els usuaris (abans, 2-3 queries per usuari mencionat)
+  const acc = await getUsersNodeAccess(users as DriveAccessUser[], nodeId);
+  return users.filter((u) => acc.get(u.id)?.canView).map((u) => u.id);
 }
 
 /**

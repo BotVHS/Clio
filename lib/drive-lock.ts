@@ -54,11 +54,16 @@ export async function acquireDriveLock(
   const now = opts.now ?? new Date();
   const fins = new Date(now.getTime() + DRIVE_LOCK_TTL_MS);
   const forcar = opts.forcar === true;
+  // Les columnes són TIMESTAMP (sense zona) en UTC, com les escriu Prisma. Un
+  // paràmetre Date del SQL cru arriba com a timestamptz i Postgres el convertiria
+  // amb la zona horària de la sessió: amb una BD que no sigui UTC el bloqueig es
+  // desava desplaçat unes hores (i caducava a l'instant). Es converteix a UTC explícitament.
   const rows = await prisma.$queryRaw<Array<{ id: string }>>`
-    UPDATE "DriveNode" SET "bloquejatPerId" = ${userId}, "bloquejatFins" = ${fins}
+    UPDATE "DriveNode"
+    SET "bloquejatPerId" = ${userId}, "bloquejatFins" = (${fins}::timestamptz AT TIME ZONE 'UTC')
     WHERE id = ${nodeId}
       AND (${forcar} OR "bloquejatPerId" IS NULL OR "bloquejatFins" IS NULL
-           OR "bloquejatFins" <= ${now} OR "bloquejatPerId" = ${userId})
+           OR "bloquejatFins" <= (${now}::timestamptz AT TIME ZONE 'UTC') OR "bloquejatPerId" = ${userId})
     RETURNING id
   `;
   if (rows.length) return { ok: true, fins };
