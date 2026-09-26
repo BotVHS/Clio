@@ -123,6 +123,8 @@ import { mindmapInfo, mindmapLayout } from "@/lib/organigrama/mindmap";
 import { diffDocuments } from "@/lib/organigrama/diff";
 import { newShareToken, sanitizeForPublic } from "@/lib/organigrama/share";
 import { matchesFilter } from "@/components/organigrama/editor/focus";
+import { forceLayout } from "@/lib/organigrama/force";
+import { buildDirectory, normName } from "@/lib/organigrama/directori";
 
 describe("Organigrama — mapa mental", () => {
   const nodes = ["root", "a", "b", "c", "d", "a1", "a2"].map((id) => node(id));
@@ -189,5 +191,48 @@ describe("Organigrama — filtres", () => {
     expect(matchesFilter(node("m", { fiMandat: soon }), { kind: "mandats" })).toBe(true);
     expect(matchesFilter(node("m", { fiMandat: "2099-01-01" }), { kind: "mandats" })).toBe(false);
     expect(matchesFilter(node("l", { ambit: "LOCAL" }), { kind: "ambit", ambit: "LOCAL" })).toBe(true);
+  });
+});
+
+describe("Organigrama — layout de xarxa (forces)", () => {
+  it("separa nodes que comencen superposats", () => {
+    const nodes = ["a", "b", "c"].map((id) => ({ ...node(id), position: { x: 0, y: 0 } }));
+    const edges = [edge("a", "b"), edge("a", "c")];
+    const laid = forceLayout(nodes, edges, { linkDistance: 120, iterations: 100 });
+    const dist = (i: string, j: string) => {
+      const a = laid.find((n) => n.id === i)!.position;
+      const b = laid.find((n) => n.id === j)!.position;
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    };
+    expect(dist("a", "b")).toBeGreaterThan(20);
+    expect(dist("b", "c")).toBeGreaterThan(20);
+  });
+
+  it("no mou nodes bloquejats ni dins d'un grup", () => {
+    const locked = { ...node("a", { locked: true }), position: { x: 5, y: 5 } };
+    const nodes = [locked, node("b")];
+    const laid = forceLayout(nodes, [edge("a", "b")], { linkDistance: 100, iterations: 50 });
+    expect(laid.find((n) => n.id === "a")!.position).toEqual({ x: 5, y: 5 });
+  });
+});
+
+describe("Organigrama — directori", () => {
+  it("agrupa per userId per sobre del nom, i per nom normalitzat si no n'hi ha", () => {
+    const docs = [
+      { nodes: [node("a", { userId: "u1", carrec: "Secretari" })] },
+      { nodes: [node("b", { userId: "u1", nom: "Anna Puig", carrec: "Vocal" })] },
+      { nodes: [node("c", { nom: "Míriam Soler" })] },
+      { nodes: [node("d", { nom: "MIRIAM SOLER", carrec: "Tresorera" })] },
+    ];
+    const dir = buildDirectory(docs);
+    expect(dir).toHaveLength(2);
+    const byUser = dir.find((d) => d.userId === "u1")!;
+    expect(byUser.altresCarrecs).toContain("Vocal");
+    const bySoler = dir.find((d) => normName(d.nom) === normName("Míriam Soler"))!;
+    expect(bySoler.altresCarrecs).toContain("Tresorera");
+  });
+
+  it("ignora persones vacants", () => {
+    expect(buildDirectory([{ nodes: [node("v", { estat: "VACANT" })] }])).toHaveLength(0);
   });
 });

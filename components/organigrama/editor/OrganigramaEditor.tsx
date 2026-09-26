@@ -43,6 +43,7 @@ import {
 } from "@/lib/organigrama/layout";
 import { renderThumbnail } from "@/lib/organigrama/export";
 import { mindmapInfo, mindmapLayout, mindmapPlaceNear } from "@/lib/organigrama/mindmap";
+import { forceLayout } from "@/lib/organigrama/force";
 import {
   getTheme,
   newId,
@@ -82,6 +83,8 @@ export interface DiagramMeta {
   territori: string | null;
   revisio: number;
   permisos: { editar: boolean; eliminar: boolean; compartir?: boolean };
+  isAdmin?: boolean;
+  restringitTerritori?: boolean;
   /** Només a l'enllaç públic: data de caducitat */
   caduca?: string;
   editatPer?: { name: string } | null;
@@ -307,6 +310,12 @@ function EditorInner({
   const tree = useMemo(() => buildTree(nodes, edges), [nodes, edges]);
   const hidden = useMemo(() => {
     const h = hiddenByCollapse(nodes, tree);
+    const hiddenLayers = new Set(config.layers.filter((l) => !l.visible).map((l) => l.id));
+    if (hiddenLayers.size) {
+      nodes.forEach((n) => {
+        if (n.data.layerId && hiddenLayers.has(n.data.layerId)) h.add(n.id);
+      });
+    }
     if (focusId && nodes.some((n) => n.id === focusId)) {
       // Mode focus: només la branca seleccionada (i els fills dels grups que hi són)
       const keep = new Set([focusId, ...descendants(tree, focusId)]);
@@ -315,7 +324,7 @@ function EditorInner({
       });
     }
     return h;
-  }, [nodes, tree, focusId]);
+  }, [nodes, tree, focusId, config.layers]);
   hiddenRef.current = hidden;
   focusRef.current = focusId;
   const mindmap = useMemo(() => (config.view === "mindmap" ? mindmapInfo(nodes, edges, tree) : null), [config.view, nodes, edges, tree]);
@@ -591,6 +600,9 @@ function EditorInner({
   /** Calcula la disposició segons la vista activa (organigrama o mapa mental). */
   const computeLayout = useCallback((ns: OrgNode[], rootId?: string): OrgNode[] => {
     const cfg = configRef.current;
+    if (cfg.cardStyle === "cercle") {
+      return forceLayout(ns, edgesRef.current, { linkDistance: Math.max(80, cfg.spacing.rank), iterations: 220 });
+    }
     if (cfg.view === "mindmap") {
       return mindmapLayout(ns, edgesRef.current, {
         levelGap: Math.max(40, cfg.spacing.rank),
@@ -703,6 +715,17 @@ function EditorInner({
     },
     [rf, selectIds, setNodes, afterStructureChange],
   );
+
+  // Ve d'un resultat de la cerca global (?focus=nodeId): l'enfoca un sol cop en carregar
+  const focusedFromUrl = useRef(false);
+  useEffect(() => {
+    if (!ready || focusedFromUrl.current) return;
+    const id = new URLSearchParams(window.location.search).get("focus");
+    if (id && nodesRef.current.some((n) => n.id === id)) {
+      focusedFromUrl.current = true;
+      setTimeout(() => focusNode(id), 200);
+    }
+  }, [ready, focusNode]);
 
   const updateNodeData = useCallback(
     (id: string, patch: Partial<OrgNodeData>) => {
@@ -1711,7 +1734,7 @@ function EditorInner({
 
   // ── Metadades ──────────────────────────────────────────────────────────────
   const saveMeta = useCallback(
-    async (patch: Partial<Pick<DiagramMeta, "nom" | "descripcio" | "ambit" | "territori">>) => {
+    async (patch: Partial<Pick<DiagramMeta, "nom" | "descripcio" | "ambit" | "territori" | "restringitTerritori">>) => {
       const prev = meta;
       setMeta((m) => ({ ...m, ...patch }));
       try {

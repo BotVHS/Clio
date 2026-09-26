@@ -70,6 +70,8 @@ export const updateSchema = z.object({
   dades: dadesSchema.optional(),
   miniatura: miniaturaSchema.optional().nullable(),
   arxivat: z.boolean().optional(),
+  /** Només ADMIN: restringeix l'edició als responsables del territori (vegeu route.ts) */
+  restringitTerritori: z.boolean().optional(),
   /** Revisió sobre la qual s'ha fet l'edició; si no coincideix → 409 */
   revisio: z.number().int().min(1).optional(),
 });
