@@ -7,6 +7,7 @@ import { indexDriveNodes, unindexDriveNodes } from "@/lib/drive-search";
 import { decrementUsed, incrementUsed } from "@/lib/drive-quota";
 import { checkPermission } from "@/lib/api-permissions";
 import { getSubtree, isDescendantOf, purgeNodes } from "@/lib/drive-tree";
+import { subtreeHasHold, LEGAL_HOLD_ERROR } from "@/lib/drive-retencio";
 import { validateNodeName } from "@/lib/drive-upload";
 import { isStarred, setStar } from "@/lib/drive-stars";
 import { getNodeAccess, canMoveWithinShare, type NodeAccess } from "@/lib/drive-access";
@@ -400,6 +401,8 @@ export async function DELETE(
   if (permanent && session.user.role !== "ADMIN") {
     return errorResponse("Eliminació permanent: cal ser admin", "FORBIDDEN", 403);
   }
+
+  if (permanent && (await subtreeHasHold([id]))) return errorResponse(LEGAL_HOLD_ERROR.message, LEGAL_HOLD_ERROR.code, LEGAL_HOLD_ERROR.status);
 
   if (permanent) {
     // Purga definitiva: node + descendents, fitxers físics, versions, miniatures,

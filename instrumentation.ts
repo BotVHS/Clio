@@ -59,6 +59,9 @@ export async function register() {
   const cron = await import(/* webpackIgnore: true */ "node-cron");
   const { runSyncJob } = await import("@/lib/sync-job");
 
+  (await import(/* webpackIgnore: true */ "./lib/anomaly-detector")).registerAnomalyCron(cron);
+  (await import(/* webpackIgnore: true */ "./lib/drive-retencio")).registerRetencioCron(cron);
+
   // "1 0,12 * * *" → minute 1 of hours 0 and 12 every day
   cron.schedule("1 0,12 * * *", async () => {
     console.log("[scheduler] Starting scheduled parlament sync…");

@@ -13,6 +13,7 @@ import { encodeEditedText, isEditableTextEncoding } from "@/lib/drive-preview-co
 import { getNodeAccess } from "@/lib/drive-access";
 import { claimContentSave } from "@/lib/drive-lock";
 import { parseIsoDate } from "@/lib/drive-lock-core";
+import { isUnderHold } from "@/lib/drive-retencio";
 
 const MAX_CONTENT_BYTES = 50 * 1024 * 1024; // 50 MB per desat in-browser
 import { checkPermission } from "@/lib/api-permissions";
@@ -139,6 +140,12 @@ export async function PUT(
       console.warn("[drive-content] No s'ha pogut crear la versió", id, err);
       await deleteFile(versionPath).catch(() => null);
     }
+  }
+
+  // Retenció legal: no es pot sobreescriure sense conservar la versió anterior
+  if (node.rutaFisica && !versionCopy && (await isUnderHold([id])).size) {
+    if (delta > BigInt(0)) await decrementUsed(quotaUserId, delta).catch(() => null);
+    return errorResponse("Sota retenció legal: no s'ha pogut conservar la versió anterior", "LEGAL_HOLD", 423);
   }
 
   // Bloqueig d'edició (423) + detecció de conflictes (409), atòmic (vegeu lib/drive-lock)

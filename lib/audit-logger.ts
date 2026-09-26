@@ -226,7 +226,15 @@ export type AuditAction =
   | "CONEIXEMENT_DOCUMENT_UPDATE"
   | "CONEIXEMENT_DOCUMENT_DELETE"
   | "CONEIXEMENT_DOCUMENT_DOWNLOAD"
-  | "CONEIXEMENT_DOCUMENT_REGENERATE_TITOL";
+  | "CONEIXEMENT_DOCUMENT_REGENERATE_TITOL"
+  // Alertes d'accés anòmal (lib/anomaly-detector.ts) i retenció legal del Drive (lib/drive-retencio.ts)
+  | "SECURITY_ALERT_CREATE"
+  | "SECURITY_ALERT_RESOLVE"
+  | "SECURITY_SESSIONS_REVOKED"
+  | "DRIVE_LEGAL_HOLD_SET"
+  | "DRIVE_LEGAL_HOLD_RELEASE"
+  | "DRIVE_RETENTION_UPDATE"
+  | "DRIVE_RETENTION_PURGE";
 
 export interface AuditLogParams {
   userId?: string | null;
