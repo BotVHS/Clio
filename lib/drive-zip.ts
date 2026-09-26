@@ -150,13 +150,18 @@ export async function buildZipResponse(entries: ZipEntry[], zipName: string): Pr
  * (pause/resume) i destrucció explícita dels streams d'entrada.
  */
 export async function createZipStream(
-  files: { path: string; abs: string }[]
+  files: ({ path: string; abs: string } | { path: string; data: Uint8Array })[]
 ): Promise<ReadableStream<Uint8Array>> {
   const JSZip = (await import("jszip")).default;
   const zip = new JSZip();
   const used = new Set<string>();
   const inputs: Readable[] = [];
   for (const f of files) {
+    // Contingut ja en memòria (fitxers desxifrats o generats, p. ex. el dossier de sessió)
+    if ("data" in f) {
+      zip.file(uniquePath(f.path, used), f.data, { binary: true });
+      continue;
+    }
     // Els streams s'obren de manera mandrosa quan JSZip hi arriba
     const rs = lazyFileStream(f.abs);
     inputs.push(rs);

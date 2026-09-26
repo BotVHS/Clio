@@ -127,6 +127,8 @@ export async function register() {
 
   console.log("[scheduler] Diputacions sync scheduled at 03:30 daily");
 
+  (await import(/* webpackIgnore: true */ "./lib/terminis")).registerTerminisCron(cron);
+
   // ─── Premsa: scraping cada 2 minuts ──────────────────────────────────────
   // Evita solapaments: si un cicle encara corre, salta aquest tick.
   let premsaCronRunning = false;

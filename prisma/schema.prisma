@@ -57,6 +57,8 @@ model User {
   diputacioIAQueries     DiputacioIAQuery[]
   notificacions          Notificacio[]          @relation("NotificacioDestinatari")
   notificacionsActor     Notificacio[]          @relation("NotificacioActor")
+  terminisCreats         TerminiParlamentari[]
+  terminiRecordatoris    TerminiRecordatori[]
 }
 
 // ─── Claus API per a l'accés MCP (Model Context Protocol) ───────────────────
@@ -375,6 +377,7 @@ model Comissio {
   color         String
   createdAt     DateTime      @default(now())
   intervencions Intervencio[]
+  terminis      TerminiParlamentari[]
 }
 
 model Intervencio {
@@ -978,6 +981,7 @@ model DriveNode {
   @@index([processatIA])
   @@index([updatedAt(sort: Desc)])
   @@index([sha256])
+  terminiDocuments TerminiDocument[]
 }
 
 /// Fragment (chunk) del text extret d'un fitxer Drive amb el seu embedding,
@@ -1658,6 +1662,7 @@ enum NotificacioTipus {
   DRIVE_COMENTARI
   DRIVE_PUJADA
   SISTEMA
+  TERMINI
 }
 
 model Notificacio {
@@ -1677,4 +1682,79 @@ model Notificacio {
   createdAt DateTime         @default(now())
 
   @@index([userId, llegida, createdAt])
+}
+
+// ─── Terminis parlamentaris (agenda) ─────────────────────────────────────────
+// Calendari de terminis (esmenes, sessions, respostes del Govern…) amb
+// recordatoris (lib/terminis-cron.ts) i documents del Drive vinculats
+// ("Dossier de sessió"). Vegeu lib/terminis-core.ts.
+
+enum TerminiTipus {
+  ESMENES
+  SESSIO_PLE
+  COMISSIO
+  RESPOSTA_GOVERN
+  PRORROGA
+  ALTRE
+}
+
+enum TerminiFont {
+  MANUAL
+  AUTO
+}
+
+enum TerminiRecordatoriTipus {
+  H72
+  H24
+  DIA
+}
+
+model TerminiParlamentari {
+  id         String       @id @default(cuid())
+  tipus      TerminiTipus
+  titol      String
+  descripcio String?
+  data       DateTime
+  comissioId String?
+  comissio   Comissio?    @relation(fields: [comissioId], references: [id], onDelete: SetNull)
+  /// Número de tramitació del Parlament (p. ex. "250-00123/13")
+  numTram    String?
+  font       TerminiFont  @default(MANUAL)
+  /// Identificador a la font externa (dedup en sincronitzacions AUTO; null si és MANUAL)
+  externalId String?      @unique
+  creatPerId String?
+  creatPer   User?        @relation(fields: [creatPerId], references: [id], onDelete: SetNull)
+  /// Ids d'usuaris que reben els recordatoris (a més del creador i dels propietaris dels documents)
+  seguidors  String[]     @default([])
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  documents    TerminiDocument[]
+  recordatoris TerminiRecordatori[]
+
+  @@index([data])
+  @@index([comissioId, data])
+}
+
+model TerminiDocument {
+  terminiId String
+  termini   TerminiParlamentari @relation(fields: [terminiId], references: [id], onDelete: Cascade)
+  nodeId    String
+  node      DriveNode           @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  createdAt DateTime            @default(now())
+
+  @@id([terminiId, nodeId])
+  @@index([nodeId])
+}
+
+/// Recordatori ja enviat (dedup: un per termini, usuari i finestra).
+model TerminiRecordatori {
+  terminiId String
+  termini   TerminiParlamentari     @relation(fields: [terminiId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tipus     TerminiRecordatoriTipus
+  enviatAt  DateTime                @default(now())
+
+  @@id([terminiId, userId, tipus])
 }

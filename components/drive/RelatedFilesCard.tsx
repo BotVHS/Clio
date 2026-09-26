@@ -29,7 +29,7 @@ interface RelatedFile {
   updatedAt: string;
 }
 
-interface SearchHit {
+export interface SearchHit {
   id: string;
   nom: string;
   tipus: "FITXER" | "CARPETA";
@@ -183,7 +183,7 @@ export function RelatedFilesCard({ entitatTipus, entitatId }: { entitatTipus: Dr
 
 // ─── Selector de fitxers del Drive ───────────────────────────────────────────
 
-function DriveFilePicker({
+export function DriveFilePicker({
   onClose, onPick, busyId, linkedIds,
 }: {
   onClose: () => void;
