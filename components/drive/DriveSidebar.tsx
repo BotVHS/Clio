@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { Home, Star, Clock, Globe, Trash2, X, BarChart3, Settings, Users, Link2, HardDrive, Inbox } from "lucide-react";
 import { DriveQuotaBar } from "./DriveQuotaBar";
+import { Copy } from "lucide-react";
+import { DrivePinnedFolders } from "./DrivePinnedFolders";
 
 export type SidebarView = "privat" | "estelat" | "recent" | "compartits" | "comú" | "paperera" | "permi";
 
@@ -40,6 +42,7 @@ const SECTIONS: { title: string; items: NavEntry[] }[] = [
 const TOOLS: { href: string; label: string; icon: React.ElementType }[] = [
   { href: "/arxius/enllacos", label: "Enllaços compartits", icon: Link2 },
   { href: "/arxius/estadistiques", label: "Estadístiques", icon: BarChart3 },
+  { href: "/arxius/duplicats", label: "Duplicats", icon: Copy },
   { href: "/arxius/configuracio", label: "Configuració", icon: Settings },
 ];
 
@@ -120,6 +123,8 @@ export function DriveSidebar({ activeView, onViewChange, mobileOpen = false, onM
             </ul>
           </div>
         ))}
+
+        <DrivePinnedFolders onNavigate={onMobileClose} />
 
         <SectionTitle>Eines</SectionTitle>
         <ul className="space-y-2">
