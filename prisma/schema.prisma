@@ -1938,3 +1938,17 @@ enum Classificacio {
   CONFIDENCIAL
   SECRET
 }
+
+/// Resultats d'anàlisis IA reutilitzables (cache). P. ex. tipus "compare":
+/// explicació dels canvis entre dos documents/versions. `clau` = hash dels
+/// identificadors + contingut (sha256/updatedAt), per invalidar-la si canvien.
+model DriveAnalisi {
+  id        String   @id @default(cuid())
+  tipus     String
+  clau      String   @unique
+  resultat  Json
+  model     String
+  createdAt DateTime @default(now())
+
+  @@index([tipus, createdAt])
+}

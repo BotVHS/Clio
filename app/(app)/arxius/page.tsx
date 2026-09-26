@@ -23,6 +23,7 @@ import { DriveShortcutsHelp } from "@/components/drive/DriveShortcutsHelp";
 import { DriveFabMenu } from "@/components/drive/DriveFabMenu";
 import { DriveAskPanel } from "@/components/drive/DriveAskPanel";
 import { DriveNovaDesDePlantilla } from "@/components/drive/DriveNovaDesDePlantilla";
+import { DriveCompareButton } from "@/components/drive/DriveCompareView";
 import { DriveTypeTile } from "@/components/drive/DriveIcon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { LongPressPoint } from "@/components/drive/useLongPress";
@@ -1946,6 +1947,7 @@ export default function ArxiusPage() {
                       <span className="sr-only sm:hidden">{allSelectedStarred ? "Treure estrella" : "Destacar"}</span>
                     </button>
                   )}
+                  {selectedNodesList.length === 2 && selectedNodesList.every((n) => n.tipus === "FITXER") && <DriveCompareButton a={`node:${selectedNodesList[0].id}`} b={`node:${selectedNodesList[1].id}`} label="Comparar" title="Comparar els dos documents" className={BAR_BTN} />}
                   <button type="button" onClick={downloadSelectedAsZip} className={BAR_BTN} title="Descarregar en ZIP">
                     <Download size={16} aria-hidden /> <span className="hidden sm:inline">Descarregar</span><span className="sr-only sm:hidden">Descarregar en ZIP</span>
                   </button>

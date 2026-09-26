@@ -17,6 +17,7 @@ import { DriveTasquesSection } from "./DriveTasquesSection";
 import { DriveTerminisSection } from "./DriveTerminisSection";
 import { DriveTramitSection } from "./DriveTramitSection";
 import { DriveClassificacioSelector } from "./DriveClassificacioSelector";
+import { DriveCompareButton } from "./DriveCompareView";
 import { Avatar, EmptyState, btn, formatFullDate, formatRelativeTime, inputClass } from "./preview/ui";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SuggestedTagsChips, SuggestedFolderBanner } from "./DriveIaSuggeriments";
@@ -751,6 +752,7 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
                         >
                           <Download size={12} /> Descarregar
                         </a>
+                        {!/^(image|video|audio)\//.test(node.mimetype ?? "") && <DriveCompareButton a={`version:${v.id}`} b={`node:${node.id}`} label="Compara amb l'actual" className="inline-flex items-center gap-4 min-h-[32px] px-6 rounded-[6px] text-[11px] font-medium text-text-secondary hover:text-brand hover:bg-brand-light transition-colors" />}
                         <button
                           type="button"
                           onClick={() => restoreVersion(v)}
