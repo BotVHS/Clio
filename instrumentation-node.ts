@@ -111,6 +111,9 @@ export async function registerNode() {
   // Recordatoris de tasques de documents (24h abans i en vèncer)
   (await import("@/lib/drive-tasques-cron")).registerTasquesCron(cron);
 
+  // Recordatoris de terminis parlamentaris (72 h, 24 h i el mateix dia)
+  (await import("@/lib/terminis")).registerTerminisCron(cron);
+
   // Sincronització de dades públiques de les diputacions (pressupostos,
   // licitacions, retribucions, actes, agenda) — cada dia a les 03:30.
   cron.schedule("30 3 * * *", async () => {
