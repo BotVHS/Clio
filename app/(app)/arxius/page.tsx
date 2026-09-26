@@ -26,6 +26,9 @@ import type { DriveNode, DriveMenuRequest } from "@/components/drive/DriveCard";
 import type { BreadcrumbItem } from "@/components/drive/DriveBreadcrumb";
 import { useSuggestedFolderNotice } from "@/components/drive/useSuggestedFolderNotice";
 import { esCarpetaSafata } from "@/lib/drive-tags";
+import { DriveBulkBarButtons } from "@/components/drive/DriveBulkBarButtons";
+import { useDriveUrlActions } from "@/components/drive/useDriveUrlActions";
+import { DRIVE_PINS_CHANGED_EVENT } from "@/components/drive/DrivePinnedFolders";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Trash2, RotateCcw, FolderInput, X, Download, Upload,
@@ -530,6 +533,14 @@ export default function ArxiusPage() {
     resolveSegments();
     return () => { cancelled = true; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Accions externes (Ctrl+K, carpetes fixades): ?accio=... o esdeveniment a /arxius
+  useDriveUrlActions((a) => {
+    if (a.accio === "obrir") openNodeById(a.id);
+    else if (a.accio === "nova-carpeta") startNewFolder();
+    else if (a.accio === "pujar") { if (canCreateHere) fileInputRef.current?.click(); else toastInfo(createDisabledReason ?? "Aquí no es poden pujar fitxers"); }
+    else if (["privat", "estelat", "recent", "compartits", "comú", "paperera"].includes(a.vista)) { changeView(a.vista as SidebarView); window.history.replaceState(null, "", "/arxius"); }
+  });
 
   // Refresca la quota quan acaba una pujada
   useEffect(() => {
@@ -1038,6 +1049,7 @@ export default function ArxiusPage() {
       });
       if (!res.ok) { toastError(await readApiError(res, "Error actualitzant el destacat")); return; }
       toastSuccess(next ? "Destacat" : "Estrella eliminada");
+      if (node.tipus === "CARPETA") window.dispatchEvent(new Event(DRIVE_PINS_CHANGED_EVENT));
       if (view === "estelat" && !next) {
         // A la vista Destacats, treure l'estrella treu l'element del llistat
         setNodes((prev) => prev.filter((n) => n.id !== node.id));
@@ -1067,6 +1079,7 @@ export default function ArxiusPage() {
     }
     if (failed) toastError(`${plural(failed, "element no s'ha", "elements no s'han")} pogut actualitzar${firstError ? `: ${firstError}` : ""}`);
     if (!okIds.length) return;
+    window.dispatchEvent(new Event(DRIVE_PINS_CHANGED_EVENT));
     const okSet = new Set(okIds);
     if (view === "estelat" && !next) {
       // A la vista Destacats, treure l'estrella treu els elements del llistat
@@ -1926,6 +1939,10 @@ export default function ArxiusPage() {
                       <span className="hidden sm:inline">{allSelectedStarred ? "Treure estrella" : "Destacar"}</span>
                       <span className="sr-only sm:hidden">{allSelectedStarred ? "Treure estrella" : "Destacar"}</span>
                     </button>
+                  )}
+                  {view !== "recent" && !allSelectedReadOnly && (
+                    <DriveBulkBarButtons nodes={selectedNodesList.filter((n) => !isReadOnly(n))} className={BAR_BTN}
+                      onApplied={(p) => setNodes((prev) => prev.map((n) => (p[n.id] ? { ...n, ...p[n.id] } : n)))} />
                   )}
                   <button type="button" onClick={downloadSelectedAsZip} className={BAR_BTN} title="Descarregar en ZIP">
                     <Download size={16} aria-hidden /> <span className="hidden sm:inline">Descarregar</span><span className="sr-only sm:hidden">Descarregar en ZIP</span>
