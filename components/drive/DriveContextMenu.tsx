@@ -76,8 +76,12 @@ export function DriveContextMenu({
     function handleKey(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
     }
+    // Obrir el menú sobre un fitxer obre també el panell de detalls, que redistribueix la quadrícula
+    // i pot provocar un "scroll" de disseny just després: aquests primers instants no tanquen el menú.
+    const openedAt = performance.now();
     function handleScroll(e: Event) {
       if (ref.current && e.target instanceof Node && ref.current.contains(e.target)) return;
+      if (performance.now() - openedAt < 400) return;
       onClose();
     }
     document.addEventListener("mousedown", handleClick);

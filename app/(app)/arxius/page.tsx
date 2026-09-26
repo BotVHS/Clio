@@ -277,6 +277,27 @@ export default function ArxiusPage() {
   fetchSeqRef.current = fetchSeq;
   const searchInputRef = useRef<HTMLInputElement>(null);
 
+  // El panell de detalls (DrivePreviewPanel) és una columna fixa de 300px a la dreta (sm+).
+  // Es reserva l'espai que tapa del contingut perquè la darrera columna de la quadrícula i els
+  // botons de la barra d'eines no quedin amagats (i inaccessibles) a sota del panell.
+  const driveRootRef = useRef<HTMLDivElement>(null);
+  const [panelInset, setPanelInset] = useState(0);
+  const panelVisible = !!panelNode && panelNode.tipus === "FITXER" && view !== "paperera";
+  useEffect(() => {
+    if (!panelVisible) { setPanelInset(0); return; }
+    const PANEL_WIDTH = 300;
+    const measure = () => {
+      const el = driveRootRef.current;
+      // Mòbil (< sm): el panell ocupa tota la pantalla, no cal reservar res
+      if (!el || window.innerWidth < 640) { setPanelInset(0); return; }
+      const right = el.getBoundingClientRect().right;
+      setPanelInset(Math.max(0, Math.round(right - (window.innerWidth - PANEL_WIDTH))));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [panelVisible]);
+
   // ─── Upload state ─────────────────────────────────────────────────────────
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -1739,7 +1760,7 @@ export default function ArxiusPage() {
   // ─── Render ───────────────────────────────────────────────────────────────
   return (
     // Mòbil: a sang (anul·la el farciment del <main>); escriptori: targeta que omple l'alçada disponible
-    <div className="flex relative overflow-hidden -mx-16 -my-20 h-[calc(100dvh-120px)] lg:mx-0 lg:my-0 lg:h-[calc(100dvh-108px)] lg:min-h-[480px] bg-surface lg:border lg:border-border lg:rounded-card lg:shadow-card">
+    <div ref={driveRootRef} className="flex relative overflow-hidden -mx-16 -my-20 h-[calc(100dvh-120px)] lg:mx-0 lg:my-0 lg:h-[calc(100dvh-108px)] lg:min-h-[480px] bg-surface lg:border lg:border-border lg:rounded-card lg:shadow-card">
       {/* Hidden file inputs */}
       <input ref={fileInputRef} type="file" multiple className="hidden" onChange={handleFileInputChange} />
       <input ref={folderInputRef} type="file" multiple
@@ -1760,8 +1781,9 @@ export default function ArxiusPage() {
         mobileOpen={sidebarOpen} onMobileClose={() => setSidebarOpen(false)} />
 
       {/* Main */}
-      <div className="flex flex-col flex-1 min-w-0 overflow-hidden bg-background">
+      <div className="flex flex-col flex-1 min-w-0 overflow-hidden bg-background" style={panelInset ? { paddingRight: panelInset } : undefined}>
         <DriveToolbar
+          compact={panelInset > 0}
           breadcrumb={breadcrumb} onNavigate={navigateTo}
           viewMode={viewMode} onViewModeChange={handleViewModeChange}
           rootLabel={rootLabel}

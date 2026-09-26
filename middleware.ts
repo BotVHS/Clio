@@ -127,7 +127,7 @@ export default auth(function middleware(req) {
   if (session?.user && pathname.startsWith("/arxius/")) {
     const rest = pathname.slice("/arxius/".length);
     const firstSegment = rest.split("/")[0];
-    const STATIC_ARXIUS = ["configuracio", "estadistiques", "cerca"];
+    const STATIC_ARXIUS = ["configuracio", "estadistiques", "cerca", "enllacos"];
     const isKnownRoute = STATIC_ARXIUS.includes(firstSegment) || rest.includes("/editar");
     if (!isKnownRoute) {
       const url = nextUrl.clone();
