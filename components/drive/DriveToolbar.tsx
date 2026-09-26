@@ -44,6 +44,11 @@ interface DriveToolbarProps {
   onAskFolder?: () => void;
   /** "Nou des de plantilla" (menú "Nou") */
   onNewFromTemplate?: () => void;
+  /**
+   * Amplada reduïda (p.ex. amb el panell de detalls obert a la dreta): s'amaguen els elements
+   * secundaris de la fila de cerca perquè el camp de text no quedi aixafat a zero.
+   */
+  compact?: boolean;
 }
 
 const FILTER_OPTIONS: { value: string; label: string; icon: React.ElementType }[] = [
@@ -187,6 +192,7 @@ export function DriveToolbar({
   onBreadcrumbDrop,
   onAskFolder,
   onNewFromTemplate,
+  compact = false,
 }: DriveToolbarProps) {
   const createDisabled = !!createDisabledReason;
   const newMenu = useDropdown();
@@ -284,10 +290,10 @@ export function DriveToolbar({
               <X size={15} aria-hidden />
             </button>
           ) : (
-            <kbd className="hidden lg:inline-flex items-center justify-center shrink-0 w-[22px] h-[22px] mr-6 rounded-[5px] border border-border bg-surface text-[11px] font-sans text-text-tertiary group-focus-within/search:hidden" aria-hidden>/</kbd>
+            <kbd className={`hidden ${compact ? "" : "lg:inline-flex"} items-center justify-center shrink-0 w-[22px] h-[22px] mr-6 rounded-[5px] border border-border bg-surface text-[11px] font-sans text-text-tertiary group-focus-within/search:hidden`} aria-hidden>/</kbd>
           )}
           {onSearchScopeChange && (
-            <label className={`${searchQuery ? "flex" : "hidden sm:flex"} items-center shrink-0 border-l border-border pl-4`}>
+            <label className={`${searchQuery ? "flex" : compact ? "hidden" : "hidden sm:flex"} items-center shrink-0 border-l border-border pl-4`}>
               <span className="sr-only">Àmbit de cerca</span>
               <select
                 value={searchScope}
@@ -315,7 +321,7 @@ export function DriveToolbar({
                 className="inline-flex items-center gap-6 h-[40px] px-10 rounded-small text-[13px] font-medium text-text-secondary hover:text-text-primary hover:bg-background transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
               >
                 <ArrowUpDown size={16} aria-hidden />
-                <span className="hidden md:inline">{currentSort.short}</span>
+                <span className={compact ? "hidden" : "hidden md:inline"}>{currentSort.short}</span>
               </button>
               <MenuPanel open={sortMenu.open} menuRef={sortMenu.menuRef} onKeyDown={sortMenu.onMenuKeyDown} label="Ordenar per" align="right">
                 <p className="px-12 pt-4 pb-6 text-section-label uppercase text-text-tertiary">Ordenar per</p>
