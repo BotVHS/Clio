@@ -10,8 +10,9 @@ import { resolvePhysicalPath } from "@/lib/drive-storage";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientIp, audit } from "@/lib/audit-logger";
 import { resolveMimeType } from "@/lib/drive-file-types";
-import { serveFile, FileNotFoundError, isEncrypted, MAX_ENCRYPTED_IN_MEMORY } from "@/lib/drive-preview";
+import { FileNotFoundError, isEncrypted, MAX_ENCRYPTED_IN_MEMORY } from "@/lib/drive-preview";
 import { isPrimaryRequest } from "@/lib/drive-share-access";
+import { mustWatermarkNode, publicShareDelivery, serveMaybeWatermarked } from "@/lib/drive-watermark-server";
 
 export const dynamic = "force-dynamic";
 
@@ -106,7 +107,10 @@ async function handler(
   }
 
   try {
-    const res = await serveFile(req, {
+    const wm = (await mustWatermarkNode(share.nodeId, { publicShare: true }))
+      ? publicShareDelivery(share.id, req, { nodeId: share.nodeId, nomFitxer: share.node.nom })
+      : null;
+    const res = await serveMaybeWatermarked(req, {
       absPath: abs,
       filename: share.node.nom,
       mime: resolveMimeType(share.node.mimetype, share.node.nom),
@@ -114,7 +118,7 @@ async function handler(
       encryption: share.node,
       etagSeed: `share:${share.id}`,
       extraHeaders: { "X-Robots-Tag": "noindex, nofollow" },
-    });
+    }, wm);
     return res;
   } catch (err) {
     if (err instanceof FileNotFoundError) {

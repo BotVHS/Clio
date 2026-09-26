@@ -226,7 +226,10 @@ export type AuditAction =
   | "CONEIXEMENT_DOCUMENT_UPDATE"
   | "CONEIXEMENT_DOCUMENT_DELETE"
   | "CONEIXEMENT_DOCUMENT_DOWNLOAD"
-  | "CONEIXEMENT_DOCUMENT_REGENERATE_TITOL";
+  | "CONEIXEMENT_DOCUMENT_REGENERATE_TITOL"
+  // Drive: marca d'aigua i traça de filtracions
+  | "DRIVE_WATERMARK_UPDATE"
+  | "DRIVE_TRACE_LOOKUP";
 
 export interface AuditLogParams {
   userId?: string | null;

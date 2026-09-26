@@ -8,6 +8,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { resolvePhysicalPath } from "@/lib/drive-storage";
 import { handlePreview } from "@/lib/drive-preview-route";
 import { getNodeAccess } from "@/lib/drive-access";
+import { mustWatermark, sessionDelivery } from "@/lib/drive-watermark-server";
 
 export const dynamic = "force-dynamic";
 
@@ -51,6 +52,9 @@ async function handler(
     mimetype: version.node.mimetype,
     cacheKey: `version:${versionId}`,
     allowEdit: false,
+    watermark: (await mustWatermark(access))
+      ? sessionDelivery(session.user, req, { nodeId: version.nodeId, versionId, via: "PREVIEW", nomFitxer: version.node.nom })
+      : null,
   });
 }
 

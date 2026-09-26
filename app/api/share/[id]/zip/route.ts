@@ -11,6 +11,9 @@ import { buildZipResponse, type ZipEntry } from "@/lib/drive-zip";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientIp, audit } from "@/lib/audit-logger";
 import { liveSubtreeIds, shareRateKey } from "@/lib/drive-share-access";
+import {
+  watermarkedNodeIds, zipEntryTransform, checkZipWatermarkable, publicShareDelivery,
+} from "@/lib/drive-watermark-server";
 
 /**
  * Recull tots els fitxers (no eliminats) sota les carpetes/fitxers indicats amb
@@ -20,7 +23,7 @@ import { liveSubtreeIds, shareRateKey } from "@/lib/drive-share-access";
 async function collectFiles(
   rootIds: string[],
   rootPrefix: (rootId: string, nom: string, tipus: string) => string
-): Promise<ZipEntry[]> {
+): Promise<(ZipEntry & { nodeId: string })[]> {
   const rows = await getSubtree(rootIds);
   const noms = new Map<string, string>();
   const nodes = await prisma.driveNode.findMany({
@@ -37,7 +40,7 @@ async function collectFiles(
     byParent.set(r.parentId, list);
   }
 
-  const result: ZipEntry[] = [];
+  const result: (ZipEntry & { nodeId: string })[] = [];
   const seen = new Set<string>();
   const queue: { row: (typeof rows)[number]; prefix: string }[] = rows
     .filter((r) => rootIds.includes(r.id))
@@ -48,7 +51,7 @@ async function collectFiles(
     seen.add(row.id);
     const nom = noms.get(row.id) ?? row.id;
     if (row.tipus === "FITXER") {
-      if (row.rutaFisica) result.push({ path: prefix || nom, rutaFisica: row.rutaFisica });
+      if (row.rutaFisica) result.push({ path: prefix || nom, rutaFisica: row.rutaFisica, nodeId: row.id });
     } else {
       for (const child of byParent.get(row.id) ?? []) {
         const childNom = noms.get(child.id) ?? child.id;
@@ -108,7 +111,7 @@ export async function POST(
     return errorResponse("nodeIds invàlid", "VALIDATION_ERROR", 400);
   }
 
-  let files: ZipEntry[];
+  let files: (ZipEntry & { nodeId: string })[];
   if (!nodeIds?.length) {
     // Tots els fitxers recursivament (sense la carpeta arrel com a prefix)
     files = await collectFiles([rootId], () => "");
@@ -137,6 +140,25 @@ export async function POST(
     severity: "INFO",
     ipAddress: ip,
   }).catch(() => null);
+
+  // Marca d'aigua (flag heretat, DRIVE_WATERMARK_PUBLIC_SHARES o polítiques): còpies traçables via ZIP
+  const wmIds = await watermarkedNodeIds(files.map((f) => f.nodeId), { publicShare: true });
+  if (wmIds.size) {
+    const meta = await prisma.driveNode.findMany({
+      where: { id: { in: Array.from(wmIds) } },
+      select: { id: true, nom: true, mimetype: true, encryptedFileKey: true, encryptionIV: true, encryptionAuthTag: true },
+    });
+    const byId = new Map(meta.map((n) => [n.id, { id: n.id, nom: n.nom, mimetype: n.mimetype, encryption: n }]));
+    const refusal = await checkZipWatermarkable(
+      files.filter((f) => byId.has(f.nodeId)).map((f) => ({ node: byId.get(f.nodeId)!, rutaFisica: f.rutaFisica }))
+    );
+    if (refusal) return refusal;
+    const delivery = publicShareDelivery(share.id, req, { nodeId: share.nodeId, via: "ZIP" });
+    files = files.map((f) => {
+      const node = byId.get(f.nodeId);
+      return node ? { ...f, transform: zipEntryTransform(node, delivery) ?? undefined } : f;
+    });
+  }
 
   // ZIP en streaming (sense carregar-ho tot en memòria), rutes sanititzades i úniques
   return buildZipResponse(files, `${share.node.nom}.zip`);

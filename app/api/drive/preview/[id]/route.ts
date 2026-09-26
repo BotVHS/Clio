@@ -15,6 +15,7 @@ import { checkPermission } from "@/lib/api-permissions";
 import { handlePreview } from "@/lib/drive-preview-route";
 import { getNodeAccess } from "@/lib/drive-access";
 import { getDriveLockInfo } from "@/lib/drive-lock";
+import { mustWatermark, sessionDelivery } from "@/lib/drive-watermark-server";
 
 export const dynamic = "force-dynamic";
 
@@ -67,6 +68,9 @@ async function handler(req: NextRequest, { params }: { params: Promise<{ id: str
     allowEdit: access.canEdit,
     // L'editor detecta conflictes amb updatedAt (baseUpdatedAt en desar) i mostra qui l'edita
     editMeta: async () => ({ updatedAt: node.updatedAt.toISOString(), bloqueig: await getDriveLockInfo(id) }),
+    watermark: (await mustWatermark(access))
+      ? sessionDelivery(session.user, req, { nodeId: id, via: "PREVIEW", nomFitxer: node.nom })
+      : null,
   });
 }
 

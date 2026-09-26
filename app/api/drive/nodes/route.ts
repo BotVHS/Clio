@@ -83,6 +83,7 @@ export async function GET(req: NextRequest) {
       updatedAt: true,
       bloquejatFins: true,
       bloquejatPer: { select: { id: true, name: true } },
+      marcaAigua: true,
       _count: { select: { fills: { where: { eliminat: false } } } },
     },
   });
