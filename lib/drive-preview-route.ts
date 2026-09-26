@@ -19,10 +19,11 @@ import {
   getPreviewCategory, isInlineMediaCategory, isBrowserRenderableImage, trustedMimeType, canGenerateThumbnail,
 } from "@/lib/drive-file-types";
 import {
-  serveFile, FileNotFoundError, jsonWithEtag, makeEtag, getOrCreateThumbnail, imageResponse, thumbBucket,
+  FileNotFoundError, jsonWithEtag, makeEtag, getOrCreateThumbnail, imageResponse, thumbBucket,
   type EncryptionMeta,
 } from "@/lib/drive-preview";
 import { buildPreviewJson, PreviewTooLargeError } from "@/lib/drive-preview-content";
+import { serveMaybeWatermarked, type WatermarkDelivery } from "@/lib/drive-watermark-server";
 
 export interface PreviewTarget {
   absPath: string;
@@ -37,6 +38,8 @@ export interface PreviewTarget {
   cacheControl?: string;
   /** Només ?mode=edit: camps extra per a l'editor (updatedAt, bloqueig d'edició) */
   editMeta?: () => Promise<Record<string, unknown>>;
+  /** Si cal marca d'aigua: bytes inline marcats (còpia traçable) i miniatures petites */
+  watermark?: WatermarkDelivery | null;
 }
 
 export async function handlePreview(req: Request, target: PreviewTarget): Promise<Response> {
@@ -55,7 +58,8 @@ export async function handlePreview(req: Request, target: PreviewTarget): Promis
         absPath: target.absPath,
         mime,
         cacheKey: target.cacheKey,
-        width: thumbBucket(Number(url.searchParams.get("w")) || 320),
+        // Amb marca d'aigua, miniatures petites (una de 1280 px seria una còpia llegible sense marca)
+        width: Math.min(thumbBucket(Number(url.searchParams.get("w")) || 320), target.watermark ? 320 : Infinity),
         encryption: target.encryption,
         label: target.nom,
       });
@@ -67,7 +71,7 @@ export async function handlePreview(req: Request, target: PreviewTarget): Promis
     const raw = url.searchParams.get("raw") === "1";
     if (raw || isInlineMediaCategory(cat)) {
       // Imatges que el navegador no pinta (HEIC, TIFF…) → JPEG convertit al vol
-      if (!raw && cat === "image" && !isBrowserRenderableImage(mime)) {
+      if (!raw && cat === "image" && !isBrowserRenderableImage(mime) && !target.watermark) {
         const converted = await getOrCreateThumbnail({
           absPath: target.absPath, mime, cacheKey: target.cacheKey, width: 1280,
           encryption: target.encryption, label: target.nom,
@@ -75,7 +79,7 @@ export async function handlePreview(req: Request, target: PreviewTarget): Promis
         if (converted) return imageResponse(req, converted.buffer, converted.etag, "private, max-age=0, must-revalidate");
         return errorResponse("Format d'imatge no suportat pel navegador", "UNSUPPORTED_MEDIA_TYPE", 415);
       }
-      return await serveFile(req, {
+      return await serveMaybeWatermarked(req, {
         absPath: target.absPath,
         filename: target.nom,
         mime,
@@ -83,7 +87,7 @@ export async function handlePreview(req: Request, target: PreviewTarget): Promis
         encryption: target.encryption,
         cacheControl: target.cacheControl,
         etagSeed: target.cacheKey,
-      });
+      }, target.watermark ?? null);
     }
 
     // ── JSON estructurat ──────────────────────────────────────────────────

@@ -14,7 +14,8 @@ import { errorResponse } from "@/lib/api-utils";
 import { resolvePhysicalPath } from "@/lib/drive-storage";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientIp, audit } from "@/lib/audit-logger";
-import { serveFile, FileNotFoundError } from "@/lib/drive-preview";
+import { FileNotFoundError } from "@/lib/drive-preview";
+import { mustWatermarkNode, publicShareDelivery, serveMaybeWatermarked } from "@/lib/drive-watermark-server";
 import { isLiveDescendantOf, isPrimaryRequest, shareRateKey } from "@/lib/drive-share-access";
 
 export const dynamic = "force-dynamic";
@@ -90,7 +91,10 @@ async function handler(
 
   let res: Response;
   try {
-    res = await serveFile(req, {
+    const wm = (await mustWatermarkNode(nodeId, { publicShare: true }))
+      ? publicShareDelivery(share.id, req, { nodeId, nomFitxer: node.nom })
+      : null;
+    res = await serveMaybeWatermarked(req, {
       absPath: abs,
       filename: node.nom,
       mime: node.mimetype ?? "application/octet-stream",
@@ -99,7 +103,7 @@ async function handler(
       cacheControl: "private, no-store",
       etagSeed: `share-node:${share.id}:${nodeId}`,
       extraHeaders: { "X-Robots-Tag": "noindex, nofollow" },
-    });
+    }, wm);
   } catch (err) {
     if (!(err instanceof FileNotFoundError)) {
       console.error("[share-node] Error servint fitxer:", err instanceof Error ? err.message : err);

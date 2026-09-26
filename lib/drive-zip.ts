@@ -43,6 +43,8 @@ export interface ZipEntry {
   rutaFisica: string;
   /** Xifratge en repòs (lib/drive-encryption-at-rest): el fitxer es desxifra en afegir-lo */
   encryption?: EncryptionMeta | null;
+  /** Contingut transformat (p. ex. marca d'aigua): es crida quan JSZip hi arriba */
+  transform?: (abs: string) => Promise<Buffer>;
 }
 
 const MAX_ZIP_BYTES = Math.min(
@@ -94,6 +96,38 @@ function lazyFileStream(abs: string): Readable {
   });
 }
 
+/** Fitxer validat per al ZIP (ruta dins del ZIP + ruta absoluta al disc) */
+export type ZipFile = {
+  path: string;
+  abs: string;
+  /** Xifratge en repòs: el fitxer es desxifra en afegir-lo */
+  encryption?: EncryptionMeta | null;
+  /** Contingut transformat (p. ex. marca d'aigua; ja desxifra si cal) */
+  transform?: (abs: string) => Promise<Buffer>;
+};
+
+/** Stream que genera el contingut (transformat) només quan JSZip hi arriba */
+function lazyBufferStream(abs: string, transform: (abs: string) => Promise<Buffer>): Readable {
+  let started = false;
+  return new Readable({
+    highWaterMark: 256 * 1024,
+    read() {
+      if (started) return;
+      started = true;
+      transform(abs).then(
+        (buf) => {
+          if (this.destroyed) return;
+          this.push(buf);
+          this.push(null);
+        },
+        (err) => {
+          if (!this.destroyed) this.destroy(err as Error);
+        }
+      );
+    },
+  });
+}
+
 /** Neteja un segment de nom: sense separadors, ni "."/"..", ni caràcters de control. */
 function sanitizeSegment(seg: string): string {
   // eslint-disable-next-line no-control-regex
@@ -130,7 +164,7 @@ export async function buildZipResponse(entries: ZipEntry[], zipName: string): Pr
   }
 
   // Comprovar existència i mida real abans de començar a enviar
-  const valid: { path: string; abs: string; encryption?: EncryptionMeta | null }[] = [];
+  const valid: ZipFile[] = [];
   let total = 0;
   for (const e of entries) {
     try {
@@ -140,7 +174,7 @@ export async function buildZipResponse(entries: ZipEntry[], zipName: string): Pr
       // Els xifrats es desxifren en memòria: se salten els que superen el límit
       if (isEncrypted(e.encryption) && st.size > MAX_ENCRYPTED_IN_MEMORY) continue;
       total += st.size;
-      valid.push({ path: e.path, abs, encryption: isEncrypted(e.encryption) ? e.encryption : null });
+      valid.push({ path: e.path, abs, encryption: isEncrypted(e.encryption) ? e.encryption : null, transform: e.transform });
     } catch {
       // Salta fitxers no disponibles
     }
@@ -179,7 +213,7 @@ export async function buildZipResponse(entries: ZipEntry[], zipName: string): Pr
  * (pause/resume) i destrucció explícita dels streams d'entrada.
  */
 export async function createZipStream(
-  files: ({ path: string; abs: string; encryption?: EncryptionMeta | null } | { path: string; data: Uint8Array })[]
+  files: (ZipFile | { path: string; data: Uint8Array })[]
 ): Promise<ReadableStream<Uint8Array>> {
   const JSZip = (await import("jszip")).default;
   const zip = new JSZip();
@@ -192,7 +226,9 @@ export async function createZipStream(
       continue;
     }
     // Els streams s'obren de manera mandrosa quan JSZip hi arriba
-    const rs = f.encryption ? lazyDecryptedStream(f.abs, f.encryption) : lazyFileStream(f.abs);
+    const rs = f.transform
+      ? lazyBufferStream(f.abs, f.transform)
+      : f.encryption ? lazyDecryptedStream(f.abs, f.encryption) : lazyFileStream(f.abs);
     inputs.push(rs);
     zip.file(uniquePath(f.path, used), rs, { binary: true });
   }

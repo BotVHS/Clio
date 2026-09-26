@@ -978,6 +978,8 @@ model DriveNode {
   stars      DriveStar[]
   chunks     DriveChunk[]
   enllacos   DriveEnllac[]
+  /// Marca d'aigua dinàmica en servir-ne els bytes (s'hereta als descendents). Vegeu lib/drive-watermark-server.ts
+  marcaAigua Boolean @default(false)
   /// Fitxa IA (tipus, autor, data, punts clau, entitats i coincidències amb Clio): lib/drive-fitxa.ts
   fitxaIA    Json?
   vigilanciaCoincidencies DriveVigilanciaCoincidencia[]
@@ -2075,4 +2077,39 @@ model DrivePoliticaRetencio {
   updatedAt           DateTime  @updatedAt
 
   @@index([legalHold])
+}
+
+// ─── Drive: còpies traçables amb marca d'aigua (atribució de filtracions) ────
+// Una fila per cada còpia amb marca d'aigua lliurada (descàrrega, preview, ZIP
+// o enllaç públic). Sense FKs: el registre ha de sobreviure a la purga del
+// node, de l'usuari o de l'enllaç. Vegeu lib/drive-watermark-server.ts.
+
+enum DriveEntregaVia {
+  DOWNLOAD
+  PREVIEW
+  ZIP
+  SHARE
+}
+
+model DriveEntrega {
+  id          String          @id @default(cuid())
+  /// Identificador curt (10 caràcters base32) incrustat a la còpia
+  traceId     String          @unique @db.VarChar(16)
+  nodeId      String
+  versionId   String?
+  userId      String?
+  shareId     String?
+  /// HMAC-SHA256 de la IP (mai la IP en clar)
+  ipHash      String?         @db.VarChar(64)
+  userAgent   String?
+  via         DriveEntregaVia
+  /// Instantànies per si el node o l'usuari s'esborren
+  nomFitxer   String?
+  destinatari String?
+  createdAt   DateTime        @default(now())
+
+  @@index([nodeId, createdAt])
+  @@index([userId, createdAt])
+  @@index([shareId])
+  @@index([createdAt])
 }

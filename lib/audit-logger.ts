@@ -262,7 +262,10 @@ export type AuditAction =
   | "DRIVE_LEGAL_HOLD_SET"
   | "DRIVE_LEGAL_HOLD_RELEASE"
   | "DRIVE_RETENTION_UPDATE"
-  | "DRIVE_RETENTION_PURGE";
+  | "DRIVE_RETENTION_PURGE"
+  // Drive: marca d'aigua i traça de filtracions
+  | "DRIVE_WATERMARK_UPDATE"
+  | "DRIVE_TRACE_LOOKUP";
 
 export interface AuditLogParams {
   userId?: string | null;

@@ -7,9 +7,10 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { resolvePhysicalPath } from "@/lib/drive-storage";
 import { resolveMimeType } from "@/lib/drive-file-types";
-import { serveFile, FileNotFoundError } from "@/lib/drive-preview";
+import { FileNotFoundError } from "@/lib/drive-preview";
 import { getNodeAccess } from "@/lib/drive-access";
 import { policyBlockedResponse } from "@/lib/drive-classificacio-server";
+import { mustWatermark, sessionDelivery, serveMaybeWatermarked } from "@/lib/drive-watermark-server";
 
 export const dynamic = "force-dynamic";
 
@@ -49,14 +50,17 @@ async function handler(
 
   let response: Response;
   try {
-    response = await serveFile(req, {
+    const wm = (await mustWatermark(access))
+      ? sessionDelivery(session.user, req, { nodeId: node.id, versionId, via: "DOWNLOAD", nomFitxer: node.nom })
+      : null;
+    response = await serveMaybeWatermarked(req, {
       absPath: resolvePhysicalPath(version.rutaFisica),
       filename: `v${version.versio}_${node.nom}`,
       mime: resolveMimeType(node.mimetype, node.nom),
       disposition: "attachment",
       encryption: version,
       etagSeed: `version:${versionId}`,
-    });
+    }, wm);
   } catch (err) {
     if (!(err instanceof FileNotFoundError)) console.error("[drive-version-download] Error:", err);
     return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);

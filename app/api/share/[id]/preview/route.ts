@@ -14,6 +14,7 @@ import { handlePreview } from "@/lib/drive-preview-route";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientIp, audit } from "@/lib/audit-logger";
 import { isPrimaryRequest, shareRateKey } from "@/lib/drive-share-access";
+import { mustWatermarkNode, publicShareDelivery } from "@/lib/drive-watermark-server";
 
 export const dynamic = "force-dynamic";
 
@@ -89,6 +90,9 @@ async function handler(
     allowEdit: false,
     // Contingut públic: no deixar-lo en cap caché (proxies/CDN ni disc del navegador)
     cacheControl: "private, no-store",
+    watermark: (await mustWatermarkNode(share.nodeId, { publicShare: true }))
+      ? publicShareDelivery(share.id, req, { nodeId: share.nodeId, nomFitxer: share.node.nom })
+      : null,
   });
   // Els enllaços públics no s'han d'indexar
   res.headers.set("X-Robots-Tag", "noindex, nofollow");

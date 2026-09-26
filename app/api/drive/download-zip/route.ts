@@ -8,6 +8,9 @@ import { buildZipResponse } from "@/lib/drive-zip";
 import { checkPermission } from "@/lib/api-permissions";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import {
+  watermarkedNodeIds, zipEntryTransform, checkZipWatermarkable, sessionDelivery,
+} from "@/lib/drive-watermark-server";
 
 export async function POST(req: NextRequest) {
   const perm = await checkPermission("drive.exportar", "VIEW");
@@ -63,6 +66,18 @@ export async function POST(req: NextRequest) {
     return errorResponse("Cap fitxer accessible", "NOT_FOUND", 404);
   }
 
+  // Marca d'aigua: cada fitxer marcat del ZIP és una còpia traçable (DriveEntrega via ZIP)
+  const wmIds = await watermarkedNodeIds(nodes.map((n) => n.id));
+  const wmNodes = nodes.filter((n) => wmIds.has(n.id) && n.rutaFisica);
+  if (wmNodes.length) {
+    const refusal = await checkZipWatermarkable(wmNodes.map((n) => ({
+      node: { id: n.id, nom: n.nom, mimetype: n.mimetype, encryption: n },
+      rutaFisica: n.rutaFisica!,
+    })));
+    if (refusal) return refusal;
+  }
+  const delivery = sessionDelivery(session.user, req, { nodeId: "", via: "ZIP" });
+
   await audit({
     userId: session.user.id,
     userEmail: session.user.email,
@@ -82,7 +97,14 @@ export async function POST(req: NextRequest) {
   return buildZipResponse(
     nodes
       .filter((n) => n.rutaFisica)
-      .map((n) => ({ path: n.nom, rutaFisica: n.rutaFisica!, encryption: n })),
+      .map((n) => ({
+        path: n.nom,
+        rutaFisica: n.rutaFisica!,
+        encryption: n,
+        transform: wmIds.has(n.id)
+          ? zipEntryTransform({ id: n.id, nom: n.nom, mimetype: n.mimetype, encryption: n }, delivery) ?? undefined
+          : undefined,
+      })),
     filename
   );
 }
