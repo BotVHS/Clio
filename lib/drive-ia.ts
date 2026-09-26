@@ -19,6 +19,7 @@ import { readFile, writeFile, deleteFile, resolvePhysicalPath } from "./drive-st
 import { indexDriveNode } from "./drive-search";
 import { indexNodeChunksSafe } from "./drive-chunks-index";
 import { generarSuggerimentsIA } from "./drive-suggeriments";
+import { postProcessDriveIA } from "./drive-fitxa";
 import { extractAllPdfText, type PdfTextOptions } from "./pdf-extract";
 import { assertSafeZip, isZipBuffer } from "./zip-guard";
 import type { DriveProcessingEstat } from "@prisma/client";
@@ -1063,6 +1064,9 @@ async function processNodeUnlimited(nodeId: string): Promise<void> {
 
     // 10. Suggeriments IA: etiquetes (ara) i carpeta destí (en segon pla)
     if (estatFinal === "PROCESSAT") await generarSuggerimentsIA(nodeId);
+
+    // 11. Fitxa IA (entitats ↔ Clio) i vigilàncies (lib/drive-fitxa.ts)
+    if (estatFinal === "PROCESSAT") await postProcessDriveIA(nodeId, { nom: node.nom, text: textExtret, resum: resumIA, embedding });
   } catch (err) {
     logger.error({ err, nodeId }, "[drive-ia] Error fatal processant node");
     await prisma.driveNode.update({

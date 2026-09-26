@@ -57,6 +57,7 @@ model User {
   diputacioIAQueries     DiputacioIAQuery[]
   notificacions          Notificacio[]          @relation("NotificacioDestinatari")
   notificacionsActor     Notificacio[]          @relation("NotificacioActor")
+  driveVigilancies       DriveVigilancia[]
 }
 
 // ─── Claus API per a l'accés MCP (Model Context Protocol) ───────────────────
@@ -966,6 +967,9 @@ model DriveNode {
   stars      DriveStar[]
   chunks     DriveChunk[]
   enllacos   DriveEnllac[]
+  /// Fitxa IA (tipus, autor, data, punts clau, entitats i coincidències amb Clio): lib/drive-fitxa.ts
+  fitxaIA    Json?
+  vigilanciaCoincidencies DriveVigilanciaCoincidencia[]
 
   // Els antics índexs simples [ownerId], [parentId] i [esCompartit] queden
   // coberts pel prefix esquerre dels compostos; [estelat] ja no es consulta
@@ -1015,6 +1019,7 @@ enum DriveEnllacTipus {
   MUNICIPI_DECRET
   CONEIXEMENT
   POST_SOCIAL
+  MUNICIPI
 }
 
 /// Vincle entre un node del Drive i un registre de Clio (intervenció, proposta,
@@ -1658,6 +1663,7 @@ enum NotificacioTipus {
   DRIVE_COMENTARI
   DRIVE_PUJADA
   SISTEMA
+  DRIVE_VIGILANCIA
 }
 
 model Notificacio {
@@ -1677,4 +1683,37 @@ model Notificacio {
   createdAt DateTime         @default(now())
 
   @@index([userId, llegida, createdAt])
+}
+
+/// Vigilància ("watch query") d'un usuari sobre el Drive: quan un fitxer nou
+/// (o reprocessat) té un embedding prou semblant a la consulta i l'usuari el pot
+/// veure, es registra la coincidència i se l'avisa (lib/drive-vigilancies.ts).
+model DriveVigilancia {
+  id                   String    @id @default(cuid())
+  userId               String
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  consulta             String
+  embedding            Json
+  filtres              Json?
+  llindar              Float     @default(0.78)
+  actiu                Boolean   @default(true)
+  createdAt            DateTime  @default(now())
+  ultimaCoincidenciaAt DateTime?
+
+  coincidencies DriveVigilanciaCoincidencia[]
+
+  @@index([userId])
+  @@index([actiu])
+}
+
+model DriveVigilanciaCoincidencia {
+  vigilanciaId String
+  vigilancia   DriveVigilancia @relation(fields: [vigilanciaId], references: [id], onDelete: Cascade)
+  nodeId       String
+  node         DriveNode       @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  score        Float
+  createdAt    DateTime        @default(now())
+
+  @@id([vigilanciaId, nodeId])
+  @@index([nodeId])
 }

@@ -40,6 +40,7 @@ const TIPUS_BADGE: Record<DriveEnllacTipus, string> = {
   MUNICIPI_DECRET: "bg-amber-50 text-amber-700",
   CONEIXEMENT: "bg-emerald-50 text-emerald-700",
   POST_SOCIAL: "bg-pink-50 text-pink-700",
+  MUNICIPI: "bg-teal-50 text-teal-700",
 };
 
 function TipusBadge({ tipus }: { tipus: DriveEnllacTipus }) {

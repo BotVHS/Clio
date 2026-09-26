@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Home, Star, Clock, Globe, Trash2, X, BarChart3, Settings, Users, Link2, HardDrive } from "lucide-react";
+import { Bell } from "lucide-react";
 import { DriveQuotaBar } from "./DriveQuotaBar";
 
 export type SidebarView = "privat" | "estelat" | "recent" | "compartits" | "comú" | "paperera";
@@ -39,6 +40,7 @@ const SECTIONS: { title: string; items: NavEntry[] }[] = [
 const TOOLS: { href: string; label: string; icon: React.ElementType }[] = [
   { href: "/arxius/enllacos", label: "Enllaços compartits", icon: Link2 },
   { href: "/arxius/estadistiques", label: "Estadístiques", icon: BarChart3 },
+  { href: "/arxius/vigilancies", label: "Vigilàncies", icon: Bell },
   { href: "/arxius/configuracio", label: "Configuració", icon: Settings },
 ];
 

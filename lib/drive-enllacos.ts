@@ -123,6 +123,16 @@ export async function resolveEntitats(
           }));
           break;
         }
+        case "MUNICIPI": {
+          const rows = await prisma.municipi.findMany({
+            where: { id: { in: ids } },
+            select: { id: true, nom: true, comarca: { select: { nom: true } } },
+          });
+          rows.forEach((r) => put({
+            tipus, id: r.id, title: r.nom, subtitle: r.comarca.nom, date: null, url: entitatUrl(tipus, r.id, { nom: r.nom }),
+          }));
+          break;
+        }
       }
     })
   );
@@ -174,6 +184,11 @@ export async function searchEntitats(
             where: { OR: [{ textPost: contains }, { compte: { nom: contains } }] },
             orderBy: { dataPublicacio: "desc" }, take, select: { id: true },
           })).map((r) => ({ tipus, id: r.id }));
+        case "MUNICIPI":
+          return (await prisma.municipi.findMany({
+            where: { OR: [{ nom: contains }, { sinonims: { some: { nom: contains } } }] },
+            orderBy: { nom: "asc" }, take, select: { id: true },
+          })).map((r) => ({ tipus, id: r.id }));
       }
     })
   );
@@ -211,6 +226,7 @@ export async function suggestEntitats(
           case "MUNICIPI_DECRET": rows = await prisma.municipiDecret.findMany({ where: withEmb, select: sel }); break;
           case "CONEIXEMENT": rows = await prisma.documentConeixement.findMany({ where: withEmb, select: sel }); break;
           case "POST_SOCIAL": rows = await prisma.postSocial.findMany({ where: { ...withEmb, enBaseConeixement: true }, select: sel }); break;
+          case "MUNICIPI": break; // sense embeddings: els suggereix la fitxa IA (lib/drive-fitxa.ts)
         }
         return rows
           .filter((r) => !exclude.has(entitatKey(tipus, r.id)))
