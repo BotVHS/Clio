@@ -60,6 +60,45 @@ export const OrgEdgeComponent = memo(function OrgEdgeComponent({
   const b = rect(t);
   const kind = data?.kind ?? "jerarquia";
 
+  // Graf de xarxa (nodes en cercle): línia directa entre les vores dels
+  // cercles, sense encaminament ortogonal ni costat fix — com un graf de
+  // relacions (Gephi, vis-network...), no com un organigrama institucional.
+  if (config.cardStyle === "cercle") {
+    const dx = b.cx - a.cx;
+    const dy = b.cy - a.cy;
+    const dist = Math.hypot(dx, dy) || 1;
+    const ux = dx / dist;
+    const uy = dy / dist;
+    const ra = Math.min(a.w, a.h) / 2;
+    const rb = Math.min(b.w, b.h) / 2;
+    const x1 = a.cx + ux * ra;
+    const y1 = a.cy + uy * ra;
+    const x2 = b.cx - ux * rb;
+    const y2 = b.cy - uy * rb;
+    const netColor = data?.color
+      ? resolveAccent(data.color).base
+      : theme.mono
+        ? "#000000"
+        : theme.id === "fosc"
+          ? "#34D399"
+          : "#0D9488";
+    const dash = kind === "dependencia" ? "5 4" : kind === "coordinacio" ? "1.5 3" : undefined;
+    return (
+      <BaseEdge
+        id={id}
+        path={`M${x1},${y1} L${x2},${y2}`}
+        interactionWidth={16}
+        style={{
+          stroke: selected ? "#0f4c81" : netColor,
+          strokeWidth: selected ? 2.5 : kind === "jerarquia" ? 1.75 : 1.25,
+          strokeDasharray: dash,
+          strokeLinecap: "round",
+          opacity: 0.85,
+        }}
+      />
+    );
+  }
+
   // Mapa mental: corbes de color de la branca, més gruixudes a prop de l'arrel
   if (config.view === "mindmap" && kind === "jerarquia") {
     const right = b.cx >= a.cx;
