@@ -978,6 +978,8 @@ model DriveNode {
   stars      DriveStar[]
   chunks     DriveChunk[]
   enllacos   DriveEnllac[]
+  /// Dades personals detectades (lib/pii-detector): tipus + recomptes + mostres emmascarades, MAI valors en clar
+  dadesPersonals Json?
   /// Marca d'aigua dinàmica en servir-ne els bytes (s'hereta als descendents). Vegeu lib/drive-watermark-server.ts
   marcaAigua Boolean @default(false)
   /// Fitxa IA (tipus, autor, data, punts clau, entitats i coincidències amb Clio): lib/drive-fitxa.ts
@@ -2112,4 +2114,40 @@ model DriveEntrega {
   @@index([userId, createdAt])
   @@index([shareId])
   @@index([createdAt])
+}
+
+// ─── RGPD: sol·licituds d'exercici de drets ─────────────────────────────────
+
+enum SollicitudRgpdTipus {
+  ACCES
+  SUPRESSIO
+  RECTIFICACIO
+}
+
+enum SollicitudRgpdEstat {
+  PENDENT
+  EN_CURS
+  COMPLETADA
+  DENEGADA
+}
+
+/// Sol·licitud d'un interessat (art. 15-17 RGPD). Termini legal: 1 mes (30 dies).
+/// La supressió NO s'executa automàticament: només es genera un pla revisable.
+model SollicitudRgpd {
+  id         String              @id @default(cuid())
+  tipus      SollicitudRgpdTipus
+  /// Identificació de l'interessat: { email?, dni?, nom? }
+  subjecte   Json
+  estat      SollicitudRgpdEstat @default(PENDENT)
+  termini    DateTime
+  /// Resum de l'última exportació / pla de supressió (recomptes, ids), sense contingut
+  resultat   Json?
+  notes      String?
+  /// Sense FK (com AuditLog): la sol·licitud es conserva encara que s'elimini l'usuari
+  creatPerId String
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+
+  @@index([estat, termini])
+  @@index([createdAt(sort: Desc)])
 }

@@ -411,6 +411,8 @@ export default function ArxiusPage() {
   const fetchNodesRef = useRef(fetchNodesImpl);
   fetchNodesRef.current = fetchNodesImpl;
   const fetchNodes = useCallback(() => fetchNodesRef.current(), []);
+  // Components autònoms (p. ex. anonimització RGPD) que creen nodes demanen refrescar la vista
+  useEffect(() => { const h = () => fetchNodes(); window.addEventListener("drive:nodes-changed", h); return () => window.removeEventListener("drive:nodes-changed", h); }, [fetchNodes]);
 
   useEffect(() => {
     fetchNodesImpl();

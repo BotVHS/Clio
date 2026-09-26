@@ -265,7 +265,14 @@ export type AuditAction =
   | "DRIVE_RETENTION_PURGE"
   // Drive: marca d'aigua i traça de filtracions
   | "DRIVE_WATERMARK_UPDATE"
-  | "DRIVE_TRACE_LOOKUP";
+  | "DRIVE_TRACE_LOOKUP"
+  // RGPD (dades personals al Drive i sol·licituds d'interessats)
+  | "DRIVE_REDACTION"
+  | "DRIVE_PERSONAL_DATA_PUBLIC_SHARE"
+  | "GDPR_REQUEST_CREATE"
+  | "GDPR_REQUEST_UPDATE"
+  | "GDPR_REQUEST_EXPORT"
+  | "GDPR_ERASURE_PLAN";
 
 export interface AuditLogParams {
   userId?: string | null;

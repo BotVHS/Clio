@@ -1068,6 +1068,7 @@ async function processNodeUnlimited(nodeId: string): Promise<void> {
     // 9. Fragments + embeddings per a preguntes sobre carpetes (substitueix els anteriors;
     //    sense text, els esborra). Els errors no canvien l'estat del node.
     await indexNodeChunksSafe(nodeId, node.nom, politica.allowEmbeddings ? textExtret : null);
+    await import("./drive-dades-personals").then((m) => m.desarDadesPersonalsNode(nodeId, textExtret)).catch(() => null); // RGPD
 
     // 10. Suggeriments IA: etiquetes (ara) i carpeta destí (en segon pla)
     if (estatFinal === "PROCESSAT" && (politica.allowExternal || !process.env.ANTHROPIC_API_KEY)) await generarSuggerimentsIA(nodeId);

@@ -15,6 +15,7 @@ import { serializeShare } from "@/lib/drive-file-request";
 import { upsertFileRequest } from "@/lib/drive-file-request-manage";
 import { getEffectiveClassificacio, policyBlockedResponse } from "@/lib/drive-classificacio-server";
 import { canPublicLink, maxShareDays, resolveShareExpiry } from "@/lib/drive-classificacio";
+import { guardPublicShareDadesPersonals } from "@/lib/drive-dades-personals";
 
 /**
  * Token d'enllaç públic: 256 bits aleatoris (no el cuid per defecte de
@@ -237,6 +238,8 @@ export async function POST(
   const existing = await prisma.driveShare.findFirst({
     where: { nodeId: id, tipus: "PUBLIC", permis: { not: "NOMES_PUJADA" } },
   });
+  // RGPD: un enllaç públic NOU d'un node amb dades personals exige confirmació + motiu (auditat)
+  const dpGuard = existing ? null : await guardPublicShareDadesPersonals(req, session.user, id, body); if (dpGuard) return dpGuard;
   const share = existing
     ? await prisma.driveShare.update({
         where: { id: existing.id },
