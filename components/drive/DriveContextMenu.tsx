@@ -5,6 +5,7 @@ import { Download, Pencil, Trash2, Star, RefreshCw, Info, Share2, FolderInput, P
 import { motion } from "framer-motion";
 import type { DriveNode } from "./DriveCard";
 import { DriveTypeTile } from "./DriveIcon";
+import { pdfToolEntries, type PdfToolMode } from "./DrivePdfToolsDialog";
 
 const FOLDER_COLORS = [
   { label: "Gris", value: null },
@@ -41,6 +42,8 @@ interface DriveContextMenuProps {
   onShowInFolder?: () => void;
   /** "sheet": full inferior a pantalla completa (mòbil, pulsació llarga) */
   variant?: "popover" | "sheet";
+  /** Eines PDF (fitxers PDF o imatge): obre DrivePdfToolsDialog */
+  onPdfTool?: (mode: PdfToolMode) => void;
 }
 
 export function DriveContextMenu({
@@ -61,6 +64,7 @@ export function DriveContextMenu({
   onSelect,
   onShowInFolder,
   variant = "popover",
+  onPdfTool,
 }: DriveContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [showColorPicker, setShowColorPicker] = useState(false);
@@ -324,6 +328,7 @@ export function DriveContextMenu({
     [
       node.tipus === "FITXER" && onReprocessIA && { key: "ia", label: "Reprocessar IA", icon: RefreshCw, onClick: onReprocessIA },
     ],
+    onPdfTool ? pdfToolEntries(node).map((e) => ({ key: `pdf-${e.mode}`, label: e.label, icon: e.icon, onClick: () => onPdfTool(e.mode) })) : [],
     [
       onDelete && { key: "delete", label: "Moure a la paperera", icon: Trash2, onClick: onDelete, danger: true, shortcut: "Supr" },
     ],

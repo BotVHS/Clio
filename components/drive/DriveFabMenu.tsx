@@ -2,17 +2,19 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Plus, Upload, FolderUp, Camera, FolderPlus } from "lucide-react";
+import { Plus, Upload, FolderUp, Camera, FolderPlus, ScanLine } from "lucide-react";
 
 interface DriveFabMenuProps {
   onUploadFiles: () => void;
   onUploadFolder: () => void;
   onCamera: () => void;
   onNewFolder: () => void;
+  /** Escàner de documents (components/drive/DriveScanner) */
+  onScan?: () => void;
 }
 
 /** Botó flotant (mòbil) que obre un full inferior amb les accions de creació */
-export function DriveFabMenu({ onUploadFiles, onUploadFolder, onCamera, onNewFolder }: DriveFabMenuProps) {
+export function DriveFabMenu({ onUploadFiles, onUploadFolder, onCamera, onNewFolder, onScan }: DriveFabMenuProps) {
   const [open, setOpen] = useState(false);
   const reduce = useReducedMotion();
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -33,6 +35,7 @@ export function DriveFabMenu({ onUploadFiles, onUploadFolder, onCamera, onNewFol
     { label: "Pujar fitxers", icon: Upload, onClick: onUploadFiles, tint: "bg-brand-light text-brand" },
     { label: "Pujar carpeta", icon: FolderUp, onClick: onUploadFolder, tint: "bg-green-50 text-green-600" },
     { label: "Fer una foto", icon: Camera, onClick: onCamera, tint: "bg-purple-50 text-purple-600" },
+    ...(onScan ? [{ label: "Escanejar document", icon: ScanLine, onClick: onScan, tint: "bg-sky-50 text-sky-600" }] : []),
   ];
 
   return (

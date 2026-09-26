@@ -24,6 +24,7 @@ import { DriveFabMenu } from "@/components/drive/DriveFabMenu";
 import { DriveAskPanel } from "@/components/drive/DriveAskPanel";
 import { DriveNovaDesDePlantilla } from "@/components/drive/DriveNovaDesDePlantilla";
 import { DriveCompareButton } from "@/components/drive/DriveCompareView";
+import { DrivePdfToolsDialog, DrivePdfSelectionButtons, type PdfToolRequest } from "@/components/drive/DrivePdfToolsDialog";
 import { DriveTypeTile } from "@/components/drive/DriveIcon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { LongPressPoint } from "@/components/drive/useLongPress";
@@ -254,6 +255,7 @@ export default function ArxiusPage() {
   const [loading, setLoading] = useState(false);
   const [selectedNode, setSelectedNode] = useState<DriveNode | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [pdfTool, setPdfTool] = useState<PdfToolRequest | null>(null);
   const [panelNode, setPanelNode] = useState<DriveNode | null>(null);
   const [viewerNode, setViewerNode] = useState<DriveNode | null>(null);
   const [shareNode, setShareNode] = useState<DriveNode | null>(null);
@@ -1992,6 +1994,7 @@ export default function ArxiusPage() {
                   <button type="button" onClick={downloadSelectedAsZip} className={BAR_BTN} title="Descarregar en ZIP">
                     <Download size={16} aria-hidden /> <span className="hidden sm:inline">Descarregar</span><span className="sr-only sm:hidden">Descarregar en ZIP</span>
                   </button>
+                  <DrivePdfSelectionButtons nodes={selectedNodesList} onOpen={setPdfTool} className={BAR_BTN} />
                   {view !== "recent" && !allSelectedReadOnly && (
                     <button type="button" onClick={deleteSelected} className={`${BAR_BTN} hover:!text-red-200 hover:!bg-red-500/15`} title="Eliminar">
                       <Trash2 size={16} aria-hidden /> <span className="hidden sm:inline">Eliminar</span><span className="sr-only sm:hidden">Eliminar</span>
@@ -2219,6 +2222,7 @@ export default function ArxiusPage() {
           onUploadFolder={() => folderInputRef.current?.click()}
           onCamera={() => cameraInputRef.current?.click()}
           onNewFolder={startNewFolder}
+          onScan={() => setPdfTool({ mode: "escanejar" })}
         />
       )}
 
@@ -2244,10 +2248,15 @@ export default function ArxiusPage() {
             onMove={!ro && (canUpload || view === "estelat" || inShared) ? () => setMoveNodeIds([node.id]) : undefined}
             onColorChange={node.tipus === "CARPETA" && !ro ? handleColorChange : undefined}
             onDuplicate={node.tipus === "FITXER" && !ro ? () => handleDuplicate(node) : undefined}
+            onPdfTool={node.tipus === "FITXER" && view !== "paperera" ? (mode) => setPdfTool({ mode, nodes: [node] }) : undefined}
           />
         );
       })()}
 
+      {pdfTool && (
+        <DrivePdfToolsDialog request={pdfTool} parentId={currentFolderId} esCompartit={isCompartit} onClose={() => setPdfTool(null)}
+          onDone={({ count, nom, destiAlternatiu }) => { fetchNodes(); notifyQuotaChanged(); setSelectedIds(new Set()); toastSuccess(count > 1 ? `${count} PDF creats` : `Creat «${nom ?? "PDF"}»${destiAlternatiu ? " a Els meus arxius" : ""}`); }} />
+      )}
       {shortcutsOpen && <DriveShortcutsHelp onClose={closeShortcuts} />}
     </div>
   );
