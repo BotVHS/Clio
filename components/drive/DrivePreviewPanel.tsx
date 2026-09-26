@@ -16,6 +16,7 @@ import { DriveLinksSection } from "./DriveLinksSection";
 import { Avatar, EmptyState, btn, formatFullDate, formatRelativeTime, inputClass } from "./preview/ui";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SuggestedTagsChips, SuggestedFolderBanner } from "./DriveIaSuggeriments";
+import { DriveDadesPersonalsBanner } from "./DriveDadesPersonalsBanner";
 import { getPreviewCategory, isInlineMediaCategory, canGenerateThumbnail, formatBytes, shortTypeLabel } from "@/lib/drive-file-types";
 
 interface Comment {
@@ -516,6 +517,7 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
         {/* ── Info ── */}
         {tab === "info" && (
           <div className="space-y-20">
+            <DriveDadesPersonalsBanner nodeId={node.id} nodeType={node.tipus} nom={node.nom} mimetype={node.mimetype} processatIA={node.processatIA} />
             {node.carpetaSuggeridaId && onIaSuggestion && (
               <SuggestedFolderBanner
                 nodeId={node.id}

@@ -226,7 +226,14 @@ export type AuditAction =
   | "CONEIXEMENT_DOCUMENT_UPDATE"
   | "CONEIXEMENT_DOCUMENT_DELETE"
   | "CONEIXEMENT_DOCUMENT_DOWNLOAD"
-  | "CONEIXEMENT_DOCUMENT_REGENERATE_TITOL";
+  | "CONEIXEMENT_DOCUMENT_REGENERATE_TITOL"
+  // RGPD (dades personals al Drive i sol·licituds d'interessats)
+  | "DRIVE_REDACTION"
+  | "DRIVE_PERSONAL_DATA_PUBLIC_SHARE"
+  | "GDPR_REQUEST_CREATE"
+  | "GDPR_REQUEST_UPDATE"
+  | "GDPR_REQUEST_EXPORT"
+  | "GDPR_ERASURE_PLAN";
 
 export interface AuditLogParams {
   userId?: string | null;
