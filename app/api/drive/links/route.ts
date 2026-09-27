@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
   }
 
   const links = await prisma.driveEnllac.findMany({
-    where: { entitatTipus, entitatId, node: { eliminat: false } },
+    where: { entitatTipus, entitatId, suggerit: false, node: { eliminat: false } },
     orderBy: { createdAt: "desc" },
     take: MAX_ITEMS,
     select: {

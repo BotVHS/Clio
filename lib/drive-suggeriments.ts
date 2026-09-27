@@ -14,6 +14,7 @@ import { getNodeAccess, getSharedSubtreeIds, type DriveAccessUser } from "./driv
 import { isDriveAdmin } from "./drive-access-core";
 import { suggerirTags, esCarpetaSafata, type WorkspaceTag } from "./drive-tags";
 import { getCandidateFolders, suggestFolder } from "./drive-folder-suggest";
+import { suggerirEnllacosParlament } from "./drive-parlament";
 
 /** Màxim d'etiquetes diferents de l'espai de treball que es consideren */
 const MAX_WORKSPACE_TAGS = 500;
@@ -118,6 +119,8 @@ export async function generarSuggerimentsIA(nodeId: string): Promise<void> {
   } catch (err) {
     logger.warn({ err, nodeId }, "[drive-suggeriments] Error calculant etiquetes suggerides");
   }
+  // Vincles suggerits per referències parlamentàries (tram, registre), vegeu lib/drive-parlament
+  await suggerirEnllacosParlament(nodeId);
   void actualitzarCarpetaSuggerida(nodeId).catch((err) => {
     logger.warn({ err, nodeId }, "[drive-suggeriments] Error calculant la carpeta suggerida");
   });

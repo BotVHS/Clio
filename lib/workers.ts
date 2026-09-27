@@ -1,6 +1,6 @@
 /**
  * Workers BullMQ — corren dins el mateix procés Node de l'app (com els
- * crons de instrumentation.ts), no en un contenidor separat, ja que el
+ * crons de instrumentation-node.ts), no en un contenidor separat, ja que el
  * desplegament actual és d'una sola instància.
  */
 import { Worker, type Job } from "bullmq";
@@ -9,6 +9,7 @@ import { logger } from "./logger";
 import { prisma } from "./prisma";
 import { processNodeAsync } from "./drive-ia";
 import { reindexNodeChunksFromDb } from "./drive-chunks-index";
+import { startDrivePdfWorker } from "./drive-pdf-jobs";
 import {
   generateEmbedding,
   buildEmbeddingText,
@@ -125,6 +126,9 @@ export function startWorkers(): void {
     { connection, concurrency: 5 }
   );
   reindexWorker.on("failed", (job, err) => logger.error({ err, jobId: job?.id, data: job?.data }, "[workers:reindex] job failed"));
+
+  void import("./drive-compromisos-queue").then((m) => m.startDriveCompromisosWorker());
+  startDrivePdfWorker(); // eines PDF del Drive (lib/drive-pdf-jobs)
 
   logger.info("[workers] Cua de feines en segon pla iniciada (ocr, embeddings, reindex)");
 }

@@ -13,7 +13,7 @@ function parseQuotaGb(val: string | undefined): bigint {
   return BigInt(n) * BigInt(1_073_741_824);
 }
 
-const DEFAULT_QUOTA_BYTES = parseQuotaGb(process.env.DRIVE_DEFAULT_QUOTA_GB);
+export const DEFAULT_QUOTA_BYTES = parseQuotaGb(process.env.DRIVE_DEFAULT_QUOTA_GB);
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -21,15 +21,29 @@ const DEFAULT_QUOTA_BYTES = parseQuotaGb(process.env.DRIVE_DEFAULT_QUOTA_GB);
  * Obté (o crea si no existeix) la quota d'un usuari.
  */
 export async function getQuota(userId: string) {
-  return prisma.driveQuota.upsert({
-    where: { userId },
-    update: {},
-    create: {
-      userId,
-      limitBytes: DEFAULT_QUOTA_BYTES,
-      usedBytes: BigInt(0),
-    },
-  });
+  try {
+    return await prisma.driveQuota.upsert({
+      where: { userId },
+      update: {},
+      create: {
+        userId,
+        limitBytes: DEFAULT_QUOTA_BYTES,
+        usedBytes: BigInt(0),
+      },
+    });
+  } catch (err) {
+    // L'upsert de Prisma no és atòmic (SELECT + INSERT): dues peticions
+    // concurrents del primer ús poden intentar crear la fila alhora i una rep
+    // P2002 (500 opac). La fila ja existeix: es llegeix.
+    if (!isUniqueViolation(err)) throw err;
+    const row = await prisma.driveQuota.findUnique({ where: { userId } });
+    if (!row) throw err;
+    return row;
+  }
+}
+
+function isUniqueViolation(err: unknown): boolean {
+  return (err as { code?: string } | null)?.code === "P2002";
 }
 
 /**
@@ -47,7 +61,7 @@ export async function checkQuota(userId: string, bytesNeeded: bigint): Promise<v
  * Incrementa els bytes usats.
  */
 export async function incrementUsed(userId: string, bytes: bigint): Promise<void> {
-  await prisma.driveQuota.upsert({
+  const args = {
     where: { userId },
     update: { usedBytes: { increment: bytes } },
     create: {
@@ -55,7 +69,15 @@ export async function incrementUsed(userId: string, bytes: bigint): Promise<void
       limitBytes: DEFAULT_QUOTA_BYTES,
       usedBytes: bytes,
     },
-  });
+  };
+  try {
+    await prisma.driveQuota.upsert(args);
+  } catch (err) {
+    // Creació concurrent de la fila (P2002): ara ja existeix i es reintenta
+    // (l'upsert farà l'increment). Abans l'increment es perdia.
+    if (!isUniqueViolation(err)) throw err;
+    await prisma.driveQuota.upsert(args);
+  }
 }
 
 /** Error específic de quota exhaurida (per distingir-lo d'errors de BD). */
@@ -72,7 +94,7 @@ async function ensureQuotaRow(userId: string): Promise<void> {
     await getQuota(userId);
   } catch (err) {
     // P2002: una altra petició concurrent ha creat la fila just ara — ja existeix
-    if ((err as { code?: string }).code !== "P2002") throw err;
+    if (!isUniqueViolation(err)) throw err;
   }
 }
 
@@ -96,7 +118,7 @@ export async function reserveAndIncrementQuota(
   await ensureQuotaRow(userId);
   const updated = await prisma.$executeRaw`
     UPDATE "DriveQuota"
-       SET "usedBytes" = "usedBytes" + ${bytes}, "updatedAt" = NOW()
+       SET "usedBytes" = "usedBytes" + ${bytes}, "updatedAt" = (NOW() AT TIME ZONE 'UTC')
      WHERE "userId" = ${userId}
        AND "usedBytes" + ${bytes} <= "limitBytes"
   `;
@@ -113,7 +135,7 @@ export async function decrementUsed(userId: string, bytes: bigint): Promise<void
   await ensureQuotaRow(userId);
   await prisma.$executeRaw`
     UPDATE "DriveQuota"
-       SET "usedBytes" = GREATEST("usedBytes" - ${bytes}, 0), "updatedAt" = NOW()
+       SET "usedBytes" = GREATEST("usedBytes" - ${bytes}, 0), "updatedAt" = (NOW() AT TIME ZONE 'UTC')
      WHERE "userId" = ${userId}
   `;
 }

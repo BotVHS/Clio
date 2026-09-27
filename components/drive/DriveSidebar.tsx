@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { Home, Star, Clock, Globe, Trash2, X, BarChart3, Settings, Users, Link2, HardDrive } from "lucide-react";
+import { Home, Star, Clock, Globe, Trash2, X, BarChart3, Settings, Users, Link2, HardDrive, Inbox, Bell } from "lucide-react";
 import { DriveQuotaBar } from "./DriveQuotaBar";
+import { Copy } from "lucide-react";
+import { DrivePinnedFolders } from "./DrivePinnedFolders";
+import { DriveColleccionsSidebar } from "./DriveColleccionsSidebar";
 
-export type SidebarView = "privat" | "estelat" | "recent" | "compartits" | "comú" | "paperera";
+export type SidebarView = "privat" | "estelat" | "recent" | "compartits" | "comú" | "paperera" | "permi";
 
 interface DriveSidebarProps {
   activeView: SidebarView;
@@ -22,6 +25,7 @@ const SECTIONS: { title: string; items: NavEntry[] }[] = [
     title: "El meu espai",
     items: [
       { id: "privat", label: "Els meus arxius", icon: Home },
+      { id: "permi", label: "Per a mi", icon: Inbox },
       { id: "recent", label: "Recent", icon: Clock },
       { id: "estelat", label: "Destacats", icon: Star },
       { id: "paperera", label: "Paperera", icon: Trash2 },
@@ -39,6 +43,8 @@ const SECTIONS: { title: string; items: NavEntry[] }[] = [
 const TOOLS: { href: string; label: string; icon: React.ElementType }[] = [
   { href: "/arxius/enllacos", label: "Enllaços compartits", icon: Link2 },
   { href: "/arxius/estadistiques", label: "Estadístiques", icon: BarChart3 },
+  { href: "/arxius/duplicats", label: "Duplicats", icon: Copy },
+  { href: "/arxius/vigilancies", label: "Vigilàncies", icon: Bell },
   { href: "/arxius/configuracio", label: "Configuració", icon: Settings },
 ];
 
@@ -119,6 +125,9 @@ export function DriveSidebar({ activeView, onViewChange, mobileOpen = false, onM
             </ul>
           </div>
         ))}
+
+        <DrivePinnedFolders onNavigate={onMobileClose} />
+        <DriveColleccionsSidebar onNavigate={onMobileClose} />
 
         <SectionTitle>Eines</SectionTitle>
         <ul className="space-y-2">

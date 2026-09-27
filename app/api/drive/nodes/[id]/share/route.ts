@@ -13,6 +13,9 @@ import { getNodeAccess } from "@/lib/drive-access";
 import { notifyDriveShare } from "@/lib/notificacions-drive";
 import { serializeShare } from "@/lib/drive-file-request";
 import { upsertFileRequest } from "@/lib/drive-file-request-manage";
+import { getEffectiveClassificacio, policyBlockedResponse } from "@/lib/drive-classificacio-server";
+import { canPublicLink, maxShareDays, resolveShareExpiry } from "@/lib/drive-classificacio";
+import { guardPublicShareDadesPersonals } from "@/lib/drive-dades-personals";
 
 /**
  * Token d'enllaç públic: 256 bits aleatoris (no el cuid per defecte de
@@ -166,6 +169,22 @@ export async function POST(
     return errorResponse("Tipus invàlid", "VALIDATION_ERROR", 400);
   }
 
+  // Etiqueta de confidencialitat (lib/drive-classificacio): enllaços públics
+  // prohibits a CONFIDENCIAL/SECRET; caducitat obligatòria i limitada (90/30 dies)
+  const classificacio = await getEffectiveClassificacio(id);
+  if (tipus === "PUBLIC" && !canPublicLink(classificacio)) {
+    return policyBlockedResponse({ rule: "PUBLIC_LINK", classificacio, nodeId: id, user: session.user, req });
+  }
+  const expiry = resolveShareExpiry(classificacio, expiresAtDate);
+  if (!expiry.ok) {
+    return policyBlockedResponse({
+      rule: "SHARE_EXPIRY", classificacio, nodeId: id, user: session.user, req, message: expiry.error, status: 400,
+      details: { tipus, maxDays: expiry.maxDays },
+    });
+  }
+  // Només s'imposa caducitat a USER/GRUP quan l'etiqueta ho exigeix (si no, com abans: sense caducitat)
+  const labelExpiry = maxShareDays(classificacio) !== null ? expiry.expiresAt : undefined;
+
   // USER share
   if (tipus === "USER") {
     if (!userId) return errorResponse("Cal indicar userId", "VALIDATION_ERROR", 400);
@@ -174,9 +193,9 @@ export async function POST(
 
     const share = await prisma.driveShare.upsert({
       where: { nodeId_userId: { nodeId: id, userId } },
-      update: { permis: permisValue },
+      update: { permis: permisValue, ...(labelExpiry !== undefined ? { expiresAt: labelExpiry } : {}) },
       // Només els enllaços PUBLIC necessiten token
-      create: { nodeId: id, tipus: "USER", userId, permis: permisValue, token: null },
+      create: { nodeId: id, tipus: "USER", userId, permis: permisValue, token: null, expiresAt: labelExpiry ?? null },
       include: { user: { select: { id: true, name: true, email: true } } },
     });
     await audit({
@@ -198,8 +217,8 @@ export async function POST(
 
     const share = await prisma.driveShare.upsert({
       where: { nodeId_grupId: { nodeId: id, grupId } },
-      update: { permis: permisValue },
-      create: { nodeId: id, tipus: "GRUP", grupId, permis: permisValue, token: null },
+      update: { permis: permisValue, ...(labelExpiry !== undefined ? { expiresAt: labelExpiry } : {}) },
+      create: { nodeId: id, tipus: "GRUP", grupId, permis: permisValue, token: null, expiresAt: labelExpiry ?? null },
       include: { grup: { select: { id: true, nom: true, color: true, _count: { select: { membres: true } } } } },
     });
     await audit({
@@ -219,6 +238,8 @@ export async function POST(
   const existing = await prisma.driveShare.findFirst({
     where: { nodeId: id, tipus: "PUBLIC", permis: { not: "NOMES_PUJADA" } },
   });
+  // RGPD: un enllaç públic NOU d'un node amb dades personals exige confirmació + motiu (auditat)
+  const dpGuard = existing ? null : await guardPublicShareDadesPersonals(req, session.user, id, body); if (dpGuard) return dpGuard;
   const share = existing
     ? await prisma.driveShare.update({
         where: { id: existing.id },

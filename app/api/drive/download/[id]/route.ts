@@ -7,8 +7,10 @@ import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { resolvePhysicalPath } from "@/lib/drive-storage";
 import { checkPermission } from "@/lib/api-permissions";
 import { resolveMimeType } from "@/lib/drive-file-types";
-import { serveFile, FileNotFoundError } from "@/lib/drive-preview";
+import { FileNotFoundError } from "@/lib/drive-preview";
 import { getNodeAccess } from "@/lib/drive-access";
+import { policyBlockedResponse } from "@/lib/drive-classificacio-server";
+import { mustWatermark, sessionDelivery, serveMaybeWatermarked } from "@/lib/drive-watermark-server";
 
 export const dynamic = "force-dynamic";
 
@@ -45,19 +47,28 @@ async function handler(
       ? errorResponse("Fitxer no trobat", "NOT_FOUND", 404)
       : errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
+  // Etiqueta de confidencialitat (SECRET: només propietari/admin)
+  if (!access.canDownload) {
+    return policyBlockedResponse({
+      rule: "DOWNLOAD", classificacio: access.classificacio, nodeId: id, user: session.user, req, details: { via: "download" },
+    });
+  }
   if (!node.rutaFisica) return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
 
   // PERF-012: Streaming per evitar carregar fitxers grans en memòria (evita OOM)
   let response: Response;
   try {
-    response = await serveFile(req, {
+    const wm = (await mustWatermark(access))
+      ? sessionDelivery(session.user, req, { nodeId: id, via: "DOWNLOAD", nomFitxer: node.nom })
+      : null;
+    response = await serveMaybeWatermarked(req, {
       absPath: resolvePhysicalPath(node.rutaFisica),
       filename: node.nom,
       mime: resolveMimeType(node.mimetype, node.nom),
       disposition: "attachment",
       encryption: node,
       etagSeed: `node:${id}`,
-    });
+    }, wm);
   } catch (err) {
     if (!(err instanceof FileNotFoundError)) console.error("[drive-download] Error servint fitxer:", err);
     return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);

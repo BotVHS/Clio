@@ -3,9 +3,12 @@
 import { useState, useRef } from "react";
 import { Star, BrainCircuit, Check, Folder, User, Users, Lock, MoreVertical, Share2 } from "lucide-react";
 import { DriveTypeTile, getDriveTypeVisual } from "./DriveIcon";
+import { DriveTramitBadge } from "./DriveTramitSection";
 import { menuRequestFrom, NODE_ACTION_BTN, NODE_ACTION_REVEAL, type DriveNode, type DriveMenuRequest } from "./DriveCard";
 import { listGridCols } from "./DriveListHeader";
 import { useLongPress, type LongPressPoint } from "./useLongPress";
+import { DriveEstatBadge } from "./DriveEstatBadge";
+import { DriveClassificacioBadge } from "./DriveClassificacioBadge";
 
 interface DriveListItemProps {
   node: DriveNode;
@@ -236,11 +239,14 @@ export function DriveListItem({
               {node.nom}
             </span>
             {node.estelat && <Star size={12} className="shrink-0 text-amber-400 fill-amber-400" aria-label="Destacat" />}
+            {node.estat && <DriveEstatBadge nodeId={node.id} estat={node.estat} editable={node.permis !== "LECTURA"} className="shrink-0" />}
             {node.esCompartit && (
               <span className="shrink-0 inline-flex items-center gap-3 text-[10px] font-medium text-brand bg-brand-light px-6 h-[18px] rounded-pill" title="Espai Comú">
                 <Users size={10} aria-hidden /> <span className="hidden sm:inline">Comú</span>
               </span>
             )}
+            <DriveTramitBadge tramit={node.tramit} esPlantilla={node.esPlantilla} />
+            <DriveClassificacioBadge value={node.classificacio} />
             {node.bloquejatPer && (
               <span className="shrink-0 inline-flex items-center gap-3 text-[10px] font-medium text-amber-800 bg-amber-50 border border-amber-100 px-6 h-[18px] rounded-pill" title={`En edició per ${node.bloquejatPer.nom}`}>
                 <Lock size={10} aria-hidden /> <span className="hidden sm:inline">En edició per {node.bloquejatPer.nom}</span>

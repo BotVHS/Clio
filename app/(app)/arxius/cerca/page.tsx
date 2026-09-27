@@ -8,6 +8,8 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { DriveIcon } from "@/components/drive/DriveIcon";
+import { VigilaCercaButton } from "@/components/drive/DriveVigilanciesManager";
+import { DesaColleccioButton } from "@/components/drive/DriveColleccioEditor";
 import { categorizeMime } from "@/components/drive/DriveQuotaBar";
 import { EmptyState, btn } from "@/components/drive/preview/ui";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -229,6 +231,8 @@ export default function DriveCercaPage() {
               );
             })}
           </div>
+          <VigilaCercaButton consulta={searchedQuery} filtres={{ scope, kind }} />
+          <DesaColleccioButton q={searchedQuery} semantic={semantic} kind={kind} scope={scope} />
           {semantic && (
             <span className="text-[12px] text-text-secondary">Troba documents relacionats encara que no continguin les paraules exactes.</span>
           )}

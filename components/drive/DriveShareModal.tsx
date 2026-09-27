@@ -10,6 +10,8 @@ import { useRouter } from "next/navigation";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Avatar, DriveSheet, btn, inputClass } from "./preview/ui";
 import { DriveFileRequestSection, type FileRequestEntry } from "./DriveFileRequestSection";
+import { useDadesPersonalsConfirm } from "./DriveDadesPersonalsConfirm";
+import { DriveShareKitOptions } from "./DriveShareKitOptions";
 
 type Permis = "LECTURA" | "ESCRIPTURA";
 
@@ -170,6 +172,7 @@ export function DriveShareModal({ nodeId, nodeName, nodeType, onClose, onChanged
   const copiedTimerRef  = useRef<ReturnType<typeof setTimeout> | null>(null);
   const searchAbortRef  = useRef<AbortController | null>(null);
   const isFolder = nodeType === "CARPETA";
+  const dpConfirm = useDadesPersonalsConfirm();
 
   useEffect(() => () => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -282,10 +285,8 @@ export function DriveShareModal({ nodeId, nodeName, nodeType, onClose, onChanged
         if (!res.ok) { setError(await readError(res, "No s'ha pogut desactivar l'enllaç")); return; }
         setShares((prev) => prev.filter((s) => s.id !== publicShare.id));
       } else {
-        const res = await fetch(`/api/drive/nodes/${nodeId}/share`, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ tipus: "PUBLIC", expiresAt: expiryIdToDate(expiryId) }),
-        });
+        const res = await dpConfirm.postShare(nodeId, { tipus: "PUBLIC", expiresAt: expiryIdToDate(expiryId) });
+        if (!res) return; // RGPD: confirmació cancel·lada
         if (!res.ok) { setError(await readError(res, "No s'ha pogut crear l'enllaç")); return; }
         const share: ShareEntry = await res.json();
         // Upsert: evita duplicats si ja existia un PUBLIC al servidor
@@ -652,6 +653,7 @@ export function DriveShareModal({ nodeId, nodeName, nodeType, onClose, onChanged
                         </div>
                       )}
                     </div>
+                    {publicShare && <DriveShareKitOptions shareId={publicShare.id} isFolder={isFolder} />}
                   </div>
                 )}
 
@@ -685,6 +687,7 @@ export function DriveShareModal({ nodeId, nodeName, nodeType, onClose, onChanged
           </>
         )}
       </div>
+      {dpConfirm.element}
     </DriveSheet>
   );
 }

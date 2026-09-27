@@ -13,9 +13,22 @@ import type { DriveNode } from "./DriveCard";
 import { DriveIcon } from "./DriveIcon";
 import { DocumentFrame } from "./preview/FilePreview";
 import { DriveLinksSection } from "./DriveLinksSection";
+import { DriveTasquesSection } from "./DriveTasquesSection";
+import { DriveLecturaSection } from "./DriveLecturaSection";
+import { DriveTerminisSection } from "./DriveTerminisSection";
+import { DriveTramitSection } from "./DriveTramitSection";
+import { DriveClassificacioSelector } from "./DriveClassificacioSelector";
+import { DriveCompareButton } from "./DriveCompareView";
+import { DriveCompromisosPanel } from "./DriveCompromisosPanel";
+import { DriveAdaptacionsPanel } from "./DriveAdaptacionsPanel";
+import { DriveFitxaCard } from "./DriveFitxaCard";
+import { DriveRetencioSection } from "./DriveRetencioSection";
+import { DriveMarcaAiguaToggle } from "./DriveMarcaAiguaToggle";
+import { DriveComunicatSection } from "./DriveComunicatSection";
 import { Avatar, EmptyState, btn, formatFullDate, formatRelativeTime, inputClass } from "./preview/ui";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SuggestedTagsChips, SuggestedFolderBanner } from "./DriveIaSuggeriments";
+import { DriveDadesPersonalsBanner } from "./DriveDadesPersonalsBanner";
 import { getPreviewCategory, isInlineMediaCategory, canGenerateThumbnail, formatBytes, shortTypeLabel } from "@/lib/drive-file-types";
 
 interface Comment {
@@ -516,6 +529,8 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
         {/* ── Info ── */}
         {tab === "info" && (
           <div className="space-y-20">
+            {isFile && <DriveFitxaCard nodeId={node.id} estat={node.processatIA} />}
+            <DriveDadesPersonalsBanner nodeId={node.id} nodeType={node.tipus} nom={node.nom} mimetype={node.mimetype} processatIA={node.processatIA} />
             {node.carpetaSuggeridaId && onIaSuggestion && (
               <SuggestedFolderBanner
                 nodeId={node.id}
@@ -642,6 +657,17 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
 
             {/* Vincles amb registres de Clio */}
             {isFile && <DriveLinksSection nodeId={node.id} />}
+            {isFile && <DriveLecturaSection nodeId={node.id} />}
+            {isFile && <DriveTasquesSection nodeId={node.id} />}
+            {isFile && <DriveTerminisSection nodeId={node.id} />}
+            {isFile && <DriveTramitSection nodeId={node.id} />}
+            <DriveClassificacioSelector nodeId={node.id} />
+            {isFile && <DriveCompromisosPanel nodeId={node.id} nodeNom={node.nom} />}
+            {isFile && <DriveAdaptacionsPanel nodeId={node.id} />}
+            <DriveRetencioSection nodeId={node.id} isFolder={!isFile} />
+
+            <DriveMarcaAiguaToggle nodeId={node.id} />
+            {isFile && <DriveComunicatSection nodeId={node.id} />}
 
             {onReprocessIA && isFile && (
               <div className="pt-4 border-t border-border">
@@ -743,6 +769,7 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
                         >
                           <Download size={12} /> Descarregar
                         </a>
+                        {!/^(image|video|audio)\//.test(node.mimetype ?? "") && <DriveCompareButton a={`version:${v.id}`} b={`node:${node.id}`} label="Compara amb l'actual" className="inline-flex items-center gap-4 min-h-[32px] px-6 rounded-[6px] text-[11px] font-medium text-text-secondary hover:text-brand hover:bg-brand-light transition-colors" />}
                         <button
                           type="button"
                           onClick={() => restoreVersion(v)}

@@ -2,9 +2,12 @@
 
 import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { Star, BrainCircuit, Check, Folder, User, Users, Lock, MoreVertical } from "lucide-react";
+import { Star, BrainCircuit, Check, Folder, User, Users, Lock, MoreVertical, Droplets } from "lucide-react";
 import { DriveIcon, DriveTypeTile, getDriveTypeVisual } from "./DriveIcon";
+import { DriveTramitBadge } from "./DriveTramitSection";
 import { useLongPress, type LongPressPoint } from "./useLongPress";
+import { DriveEstatBadge } from "./DriveEstatBadge";
+import { DriveClassificacioBadge } from "./DriveClassificacioBadge";
 
 export interface DriveNode {
   id: string;
@@ -35,6 +38,15 @@ export interface DriveNode {
   permis?: "LECTURA" | "ESCRIPTURA";
   /** Qui l'està editant ara mateix (bloqueig d'edició viu) */
   bloquejatPer?: { id: string; nom: string } | null;
+  /** Estat del document (flux de revisió) */
+  estat?: "ESBORRANY" | "REVISIO" | "APROVAT" | "ARXIVAT" | null;
+  /** Capa parlamentària: plantilla i tràmit (vegeu DriveTramitSection) */
+  esPlantilla?: boolean;
+  tramit?: { tipus: string; estat: string } | null;
+  /** Etiqueta de confidencialitat explícita (null = hereta). Vegeu lib/drive-classificacio.ts */
+  classificacio?: string | null;
+  /** Marca d'aigua activa al propi node (vegeu DriveMarcaAiguaToggle) */
+  marcaAigua?: boolean;
 }
 
 /** Petició d'obrir el menú d'accions des del botó "⋮" d'una targeta o fila */
@@ -364,9 +376,16 @@ export function DriveCard({
               <Users size={11} className="text-brand" aria-hidden />
             </span>
           )}
+          <DriveTramitBadge tramit={node.tramit} esPlantilla={node.esPlantilla} compact />
+          <DriveClassificacioBadge value={node.classificacio} compact />
           {node.bloquejatPer && (
             <span className="flex items-center justify-center w-[22px] h-[22px] rounded-full bg-amber-50 shadow-sm" title={`En edició per ${node.bloquejatPer.nom}`}>
               <Lock size={11} className="text-amber-700" aria-label={`En edició per ${node.bloquejatPer.nom}`} />
+            </span>
+          )}
+          {node.marcaAigua && (
+            <span className="flex items-center justify-center w-[22px] h-[22px] rounded-full bg-surface/90 shadow-sm" title="Marca d'aigua">
+              <Droplets size={11} className="text-brand" aria-label="Marca d'aigua" />
             </span>
           )}
           {node.permis === "LECTURA" && (
@@ -395,6 +414,7 @@ export function DriveCard({
           {meta.length > 0 && (
             <p className="text-[11px] leading-[16px] text-text-tertiary truncate">{meta.join(" · ")}</p>
           )}
+          {node.estat && <DriveEstatBadge nodeId={node.id} estat={node.estat} editable={node.permis !== "LECTURA"} className="mt-2" />}
           {node.owner && (
             <p className="flex items-center gap-4 mt-2 text-[11px] text-text-tertiary min-w-0" title={`Propietari: ${node.owner.nom}`}>
               <User size={10} className="shrink-0" aria-hidden />

@@ -1,6 +1,6 @@
 "use client";
 
-import { Link2, User, Users, Copy, CalendarClock, Trash2, Folder, FileText } from "lucide-react";
+import { Link2, User, Users, Copy, CalendarClock, Trash2, Folder, FileText, BarChart3 } from "lucide-react";
 import type { ShareItem } from "./types";
 import { TIPUS_LABEL, permisLabel, formatDate } from "./types";
 
@@ -10,6 +10,8 @@ interface Props {
   onCopy: (s: ShareItem) => void;
   onEditExpiry: (s: ShareItem) => void;
   onRevoke: (s: ShareItem) => void;
+  /** Estadístiques de descàrrega (només enllaços públics de lectura) */
+  onStats?: (s: ShareItem) => void;
 }
 
 function TipusIcon({ tipus }: { tipus: ShareItem["tipus"] }) {
@@ -37,13 +39,18 @@ function targetLabel(s: ShareItem): string {
   return s.target?.nom ?? "—";
 }
 
-function Actions({ s, onCopy, onEditExpiry, onRevoke }: Omit<Props, "items" | "showOwner"> & { s: ShareItem }) {
+function Actions({ s, onCopy, onEditExpiry, onRevoke, onStats }: Omit<Props, "items" | "showOwner"> & { s: ShareItem }) {
   const btn = "p-6 rounded-small text-text-tertiary hover:text-text-primary hover:bg-background transition-colors disabled:opacity-40 disabled:pointer-events-none";
   return (
     <div className="flex items-center gap-2">
       {s.url && (
         <button type="button" className={btn} onClick={() => onCopy(s)} title="Copiar enllaç" aria-label="Copiar enllaç">
           <Copy size={15} />
+        </button>
+      )}
+      {onStats && s.tipus === "PUBLIC" && s.permis !== "NOMES_PUJADA" && (
+        <button type="button" className={btn} onClick={() => onStats(s)} title="Estadístiques" aria-label="Estadístiques">
+          <BarChart3 size={15} />
         </button>
       )}
       <button type="button" className={btn} onClick={() => onEditExpiry(s)} title="Canviar caducitat" aria-label="Canviar caducitat">
@@ -72,8 +79,8 @@ function NodeName({ s }: { s: ShareItem }) {
   );
 }
 
-export function ShareLinksList({ items, showOwner, onCopy, onEditExpiry, onRevoke }: Props) {
-  const actions = { onCopy, onEditExpiry, onRevoke };
+export function ShareLinksList({ items, showOwner, onCopy, onEditExpiry, onRevoke, onStats }: Props) {
+  const actions = { onCopy, onEditExpiry, onRevoke, onStats };
   return (
     <>
       {/* Escriptori: taula */}

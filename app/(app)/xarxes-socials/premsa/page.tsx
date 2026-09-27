@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
+import { PremsaDesaDriveButton } from "@/components/xarxes-socials/PremsaDesaDriveButton";
 import {
   Newspaper,
   Bell,
@@ -178,6 +179,7 @@ function NoticiaCard({ noticia }: { noticia: Noticia }) {
                 ))}
               </div>
             )}
+            <div className="mt-8"><PremsaDesaDriveButton noticiaId={noticia.id} /></div>
           </div>
         </div>
       </div>

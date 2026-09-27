@@ -1,6 +1,6 @@
 /**
  * Validates required environment variables at application startup.
- * Call this from instrumentation.ts to catch misconfigurations early.
+ * Call this from instrumentation-node.ts to catch misconfigurations early.
  */
 
 export function validateEnv(): void {

@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Link2, Loader2, Plus, Search, Sparkles, X } from "lucide-react";
+import { Check, Link2, Loader2, Plus, Search, Sparkles, X } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 import { useMyPermissions } from "@/lib/hooks";
 import { ENLLAC_TIPUS_INFO, type DriveEnllacTipus } from "@/lib/drive-enllacos-core";
@@ -32,6 +32,8 @@ interface Enllac {
   createdAt: string;
   creatPer: { id: string; name: string | null } | null;
   entitat: Entitat | null;
+  /** Suggerit automàticament per referències parlamentàries (pendent d'acceptar) */
+  suggerit?: boolean;
 }
 
 const TIPUS_BADGE: Record<DriveEnllacTipus, string> = {
@@ -40,6 +42,8 @@ const TIPUS_BADGE: Record<DriveEnllacTipus, string> = {
   MUNICIPI_DECRET: "bg-amber-50 text-amber-700",
   CONEIXEMENT: "bg-emerald-50 text-emerald-700",
   POST_SOCIAL: "bg-pink-50 text-pink-700",
+  MUNICIPI: "bg-teal-50 text-teal-700",
+  NOTICIA: "bg-orange-50 text-orange-700",
 };
 
 function TipusBadge({ tipus }: { tipus: DriveEnllacTipus }) {
@@ -121,7 +125,20 @@ export function DriveLinksSection({ nodeId }: { nodeId: string }) {
     }
   }
 
-  const linkedKeys = new Set((links ?? []).map((l) => `${l.entitatTipus}:${l.entitatId}`));
+  const linkedKeys = new Set((links ?? []).filter((l) => !l.suggerit).map((l) => `${l.entitatTipus}:${l.entitatId}`));
+  const detectats = (links ?? []).filter((l) => l.suggerit && l.entitat);
+  const acceptats = links === null ? null : links.filter((l) => !l.suggerit);
+
+  async function acceptLink(l: Enllac) {
+    setBusy(l.id);
+    try {
+      const res = await fetch(`/api/drive/nodes/${nodeId}/links/${l.id}/acceptar`, { method: "POST" });
+      if (!res.ok) { toast(await readError(res, "No s'ha pogut acceptar el vincle"), "error"); return; }
+      setLinks((prev) => (prev ?? []).map((x) => (x.id === l.id ? { ...x, suggerit: false } : x)));
+    } finally {
+      setBusy(null);
+    }
+  }
 
   return (
     <div>
@@ -130,19 +147,38 @@ export function DriveLinksSection({ nodeId }: { nodeId: string }) {
         <p className="text-section-label uppercase text-text-tertiary">Vinculat a</p>
       </div>
 
-      {links === null ? (
+      {canEdit && detectats.length > 0 && (
+        <div className="mb-8">
+          <p className="text-[11px] text-text-secondary mb-4">Detectats al document (tram / registre)</p>
+          <div className="flex flex-wrap gap-4">
+            {detectats.map((l) => (
+              <span key={l.id} className="inline-flex items-center gap-4 max-w-full pl-8 pr-2 py-2 rounded-pill border border-dashed border-brand/40 bg-brand-light text-[11px] text-text-primary">
+                <span className="truncate max-w-[180px]" title={`${ENLLAC_TIPUS_INFO[l.entitatTipus].label}: ${l.entitat!.title}`}>{l.entitat!.title}</span>
+                <button type="button" onClick={() => acceptLink(l)} disabled={busy === l.id} aria-label="Acceptar el vincle" title="Acceptar" className="w-[22px] h-[22px] inline-flex items-center justify-center rounded-full text-emerald-700 hover:bg-emerald-50 disabled:opacity-40">
+                  {busy === l.id ? <Loader2 size={11} className="animate-spin" /> : <Check size={12} />}
+                </button>
+                <button type="button" onClick={() => removeLink(l)} disabled={busy === l.id} aria-label="Rebutjar el vincle" title="Rebutjar" className="w-[22px] h-[22px] inline-flex items-center justify-center rounded-full text-text-tertiary hover:text-red-600 hover:bg-red-50 disabled:opacity-40">
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {acceptats === null ? (
         <p className="text-[12px] text-text-tertiary inline-flex items-center gap-6"><Loader2 size={12} className="animate-spin" /> Carregant…</p>
-      ) : links.length === 0 ? (
+      ) : acceptats.length === 0 ? (
         <p className="text-[12px] text-text-tertiary mb-8">Sense vincles</p>
       ) : (
         <ul className="space-y-4 mb-8">
-          {links.map((l) => (
+          {acceptats.map((l) => (
             <li key={l.id} className="flex items-center gap-8 px-8 py-6 rounded-small border border-border bg-surface">
               <div className="flex-1 min-w-0">
                 <TipusBadge tipus={l.entitatTipus} />
                 {l.entitat ? (
                   l.entitat.url ? (
-                    <Link href={l.entitat.url} className="block text-[12px] font-medium text-text-primary hover:text-brand truncate mt-2" title={l.entitat.title}>
+                    <Link href={l.entitat.url} {...(/^https?:/i.test(l.entitat.url) ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="block text-[12px] font-medium text-text-primary hover:text-brand truncate mt-2" title={l.entitat.title}>
                       {l.entitat.title}
                     </Link>
                   ) : (

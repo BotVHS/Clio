@@ -6,6 +6,7 @@
 
 import { buildDriveRuta, toDriveAccessResult, type DriveAccessResult, type DriveChainRow } from "./drive-mcp-helpers";
 import { getNodesAccess } from "./drive-access";
+import { allowMCP } from "./drive-classificacio";
 
 // Compatibilitat: abans vivien aquí
 export { getAncestorChains, getSharedNodeIdsForUser } from "./drive-access";
@@ -33,6 +34,23 @@ export async function resolveDriveAccess(
       chain: acc.chain,
       ruta: buildDriveRuta(acc.chain, user.id),
     });
+  }
+  return out;
+}
+
+/**
+ * Com resolveDriveAccess, per a les eines MCP: els nodes amb etiqueta efectiva
+ * SECRET (lib/drive-classificacio) s'hi veuen com a inexistents.
+ */
+export async function resolveDriveAccessMcp(
+  user: { id: string; role: string },
+  ids: readonly string[]
+): Promise<Map<string, ResolvedDriveAccess>> {
+  const accMap = await getNodesAccess(user, ids);
+  const out = await resolveDriveAccess(user, ids);
+  for (const id of ids) {
+    const c = accMap.get(id)?.classificacio;
+    if (c && !allowMCP(c)) out.set(id, { ...out.get(id)!, access: { ok: false, reason: "NOT_FOUND" } });
   }
   return out;
 }

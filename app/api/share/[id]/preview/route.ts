@@ -6,6 +6,7 @@
 // Tipus actius (HTML, SVG, XML…) es serveixen amb CSP sandbox / text/plain: un enllaç
 // públic mai pot executar scripts a l'origen de l'aplicació.
 import { NextRequest } from "next/server";
+import { publicShareBlocked } from "@/lib/drive-classificacio-server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { resolvePhysicalPath } from "@/lib/drive-storage";
@@ -13,6 +14,9 @@ import { handlePreview } from "@/lib/drive-preview-route";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientIp, audit } from "@/lib/audit-logger";
 import { isPrimaryRequest, shareRateKey } from "@/lib/drive-share-access";
+import { mustWatermarkNode, publicShareDelivery } from "@/lib/drive-watermark-server";
+import { shareGate } from "@/lib/drive-embargo";
+import { recordShareDownload } from "@/lib/drive-share-stats";
 
 export const dynamic = "force-dynamic";
 
@@ -65,10 +69,14 @@ async function handler(
     }).catch(() => null);
     return errorResponse("El link públic ha caducat", "GONE", 410);
   }
+  const embargat = shareGate(req, share, "PREVIEW");
+  if (embargat) return embargat;
 
   if (share.node.tipus !== "FITXER" || !share.node.rutaFisica) {
     return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
   }
+  const blocked = await publicShareBlocked(share.nodeId, req, { shareId: share.id, step: "preview" });
+  if (blocked) return blocked;
 
   let absPath: string;
   try {
@@ -86,6 +94,9 @@ async function handler(
     allowEdit: false,
     // Contingut públic: no deixar-lo en cap caché (proxies/CDN ni disc del navegador)
     cacheControl: "private, no-store",
+    watermark: (await mustWatermarkNode(share.nodeId, { publicShare: true }))
+      ? publicShareDelivery(share.id, req, { nodeId: share.nodeId, nomFitxer: share.node.nom })
+      : null,
   });
   // Els enllaços públics no s'han d'indexar
   res.headers.set("X-Robots-Tag", "noindex, nofollow");
@@ -100,6 +111,7 @@ async function handler(
       severity: "INFO",
       ipAddress: ip,
     }).catch(() => null);
+    void recordShareDownload(req, { shareId: share.id, nodeId: share.nodeId, via: "PREVIEW" });
   }
   return res;
 }

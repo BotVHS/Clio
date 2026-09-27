@@ -401,7 +401,8 @@ function PdfPreview({ src, nom, thumbUrl, downloadUrl, onLoaded }: {
         href={src}
         target="_blank"
         rel="noopener noreferrer"
-        className="absolute top-10 right-10 hidden sm:inline-flex items-center gap-4 text-[11px] px-8 py-4 rounded-lg bg-white/90 border border-gray-200 text-gray-600 hover:text-gray-900 shadow-sm"
+        // A baix: a dalt a la dreta tapava els botons de descarregar/imprimir del visor PDF del navegador
+        className="absolute bottom-12 right-24 hidden sm:inline-flex items-center gap-4 text-[11px] px-8 py-4 rounded-lg bg-white/90 border border-gray-200 text-gray-600 hover:text-gray-900 shadow-sm"
         title="Obrir en pestanya nova"
       >
         <ExternalLink size={12} /> Pestanya nova
@@ -572,7 +573,10 @@ function CodePreview({ content, nom, truncNote, encoding }: { content: string; n
   const lineCount = useMemo(() => {
     let n = 1;
     for (let i = 0; i < content.length; i++) if (content.charCodeAt(i) === 10) n++;
-    return n;
+    // El salt de línia final no obre una línia nova (el <pre> no la mostra): no es compta,
+    // perquè el comptador i la columna de números coincideixin amb el text
+    if (content.length > 0 && content.charCodeAt(content.length - 1) === 10) n--;
+    return Math.max(1, n);
   }, [content]);
   const gutter = useMemo(
     () => (wrap ? "" : Array.from({ length: lineCount }, (_, i) => i + 1).join("\n")),
@@ -593,7 +597,7 @@ function CodePreview({ content, nom, truncNote, encoding }: { content: string; n
       {truncNote && <Banner>{truncNote}</Banner>}
       <div className={`flex items-center gap-8 px-12 py-6 text-[11px] shrink-0 border-b ${dark ? "border-white/10 text-white/50" : "border-gray-100 text-gray-400"}`}>
         <span className="font-mono uppercase">{lang ?? "text"}</span>
-        <span>· {lineCount.toLocaleString("ca-ES")} línies</span>
+        <span>· {lineCount.toLocaleString("ca-ES")} {lineCount === 1 ? "línia" : "línies"}</span>
         {encoding && encoding !== "utf-8" && <span>· {encoding}</span>}
         <div className="flex-1" />
         <button type="button" onClick={() => setWrap((w) => !w)} title="Ajustar línies" aria-pressed={wrap}

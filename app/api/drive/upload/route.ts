@@ -4,6 +4,7 @@
 // a més el middleware de Next 14 ja el copia sencer abans d'arribar aquí.
 // Per sobre de SIMPLE_UPLOAD_MAX_BYTES cal fer servir la pujada per trossos:
 //   POST /api/drive/upload/init → PUT .../<uploadId>/chunk?index=N → POST .../<uploadId>/complete
+import { DrivePolicyError } from "@/lib/drive-encryption-at-rest";
 import { NextRequest } from "next/server";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
@@ -158,7 +159,7 @@ export async function POST(req: NextRequest) {
       console.error("[upload] Error guardant el fitxer", file.name, err);
       await deleteFile(tempPath).catch(() => null);
       await decrementUsed(target.quotaUserId, bytes).catch(() => null);
-      errors.push({ name: file.name, error: "Error intern en guardar el fitxer" });
+      errors.push({ name: file.name, error: err instanceof DrivePolicyError ? err.message : "Error intern en guardar el fitxer" });
     }
   }
 

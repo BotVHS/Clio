@@ -18,6 +18,8 @@
  *    → només propietari o admin.
  */
 
+import { canDownloadClassificacio, effectiveClassificacio, type Classificacio } from "./drive-classificacio";
+
 /** Fila de la cadena d'avantpassats d'un node: índex 0 = el node, últim = l'arrel. */
 export interface DriveChainRow {
   id: string;
@@ -27,6 +29,8 @@ export interface DriveChainRow {
   ownerId: string | null;
   esCompartit: boolean;
   eliminat: boolean;
+  /** Etiqueta explícita del node (null/absent = hereta). Vegeu lib/drive-classificacio.ts */
+  classificacio?: string | null;
 }
 
 export type DrivePermis = "LECTURA" | "ESCRIPTURA";
@@ -58,6 +62,14 @@ export interface NodeAccess {
    * l'usuari: arrels dels subarbres compartits on pot editar.
    */
   writeShareRootIds: string[];
+  /** Etiqueta de confidencialitat efectiva (la més alta de la cadena; per defecte INTERN) */
+  classificacio: Classificacio;
+  /**
+   * Pot obtenir els bytes del fitxer (descàrrega, ZIP, ?raw=1, versions)
+   * segons l'etiqueta: SECRET només propietari/admin. Les rutes exigeixen
+   * a més el permís drive.exportar.
+   */
+  canDownload: boolean;
 }
 
 export interface DecideOptions {
@@ -103,6 +115,20 @@ export function decideNodeAccess(
   shares: ReadonlyMap<string, DrivePermis> = new Map(),
   opts: DecideOptions = {}
 ): NodeAccess {
+  const acc = decideBaseAccess(chain, user, shares, opts);
+  // Etiqueta efectiva (la més alta de la cadena) i política de descàrrega (lib/drive-classificacio)
+  const classificacio = effectiveClassificacio(chain);
+  const canDownload =
+    acc.canView && canDownloadClassificacio(classificacio, { isOwner: acc.isOwner, isAdmin: isDriveAdmin(user) });
+  return { ...acc, classificacio, canDownload };
+}
+
+function decideBaseAccess(
+  chain: readonly DriveChainRow[],
+  user: DriveAccessUser,
+  shares: ReadonlyMap<string, DrivePermis>,
+  opts: DecideOptions
+): Omit<NodeAccess, "classificacio" | "canDownload"> {
   const node = chain[0] ?? null;
   const trashed = chain.some((r) => r.eliminat);
   const base = { node, chain: chain.slice(), trashed };

@@ -57,10 +57,21 @@ model User {
   diputacioIAQueries     DiputacioIAQuery[]
   notificacions          Notificacio[]          @relation("NotificacioDestinatari")
   notificacionsActor     Notificacio[]          @relation("NotificacioActor")
+  comunicatsAprovats     DriveComunicat[]       @relation("DriveComunicatAprovador")
+  driveVigilancies       DriveVigilancia[]
+  terminisCreats         TerminiParlamentari[]
+  terminiRecordatoris    TerminiRecordatori[]
+  driveTasquesAssignades DriveTasca[]           @relation("DriveTascaAssignat")
+  driveTasquesCreades    DriveTasca[]           @relation("DriveTascaCreador")
   organigramesCreats     Organigrama[]          @relation("OrganigramaCreador")
   organigramesEditats    Organigrama[]          @relation("OrganigramaEditor")
   organigramaVersions    OrganigramaVersio[]
   organigramaComentaris  OrganigramaComentari[]
+  driveAdaptacions       DriveAdaptacio[]
+  driveColleccions       DriveColleccio[]
+  driveEspaisCreats      DriveEspai[]           @relation("DriveEspaiCreador")
+  lecturesCreades        LecturaObligatoria[]
+  confirmacionsLectura   ConfirmacioLectura[]
 }
 
 // ─── Claus API per a l'accés MCP (Model Context Protocol) ───────────────────
@@ -379,6 +390,9 @@ model Comissio {
   color         String
   createdAt     DateTime      @default(now())
   intervencions Intervencio[]
+  driveTramits  DriveTramit[]
+  terminis      TerminiParlamentari[]
+  driveEspais   DriveEspai[]
 }
 
 model Intervencio {
@@ -960,6 +974,8 @@ model DriveNode {
   bloquejatPerId String?
   bloquejatPer   User?     @relation("DriveNodeBloqueig", fields: [bloquejatPerId], references: [id], onDelete: SetNull)
   bloquejatFins  DateTime?
+  /// Estat del document (flux de revisió). null = sense estat.
+  estat          DriveEstat?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -970,6 +986,16 @@ model DriveNode {
   stars      DriveStar[]
   chunks     DriveChunk[]
   enllacos   DriveEnllac[]
+  comunicat  DriveComunicat?
+  /// Dades personals detectades (lib/pii-detector): tipus + recomptes + mostres emmascarades, MAI valors en clar
+  dadesPersonals Json?
+  /// Marca d'aigua dinàmica en servir-ne els bytes (s'hereta als descendents). Vegeu lib/drive-watermark-server.ts
+  marcaAigua Boolean @default(false)
+  /// Fitxa IA (tipus, autor, data, punts clau, entitats i coincidències amb Clio): lib/drive-fitxa.ts
+  fitxaIA    Json?
+  vigilanciaCoincidencies DriveVigilanciaCoincidencia[]
+  analisisCompromisos DriveAnalisiCompromisos[]
+  tasques    DriveTasca[]
 
   // Els antics índexs simples [ownerId], [parentId] i [esCompartit] queden
   // coberts pel prefix esquerre dels compostos; [estelat] ja no es consulta
@@ -982,6 +1008,16 @@ model DriveNode {
   @@index([processatIA])
   @@index([updatedAt(sort: Desc)])
   @@index([sha256])
+  politicaRetencio DrivePoliticaRetencio?
+  /// Etiqueta de confidencialitat (null = hereta; efectiva = la més alta del node i avantpassats; per defecte INTERN). Vegeu lib/drive-classificacio.ts
+  classificacio Classificacio?
+  /// Plantilla de document (lib/drive-plantilles.ts): apareix a "Nou des de plantilla"
+  esPlantilla Boolean @default(false)
+  tramit      DriveTramit?
+  terminiDocuments TerminiDocument[]
+  adaptacions DriveAdaptacio[]
+  espai       DriveEspai?
+  lecturesObligatories LecturaObligatoria[]
 }
 
 /// Fragment (chunk) del text extret d'un fitxer Drive amb el seu embedding,
@@ -1019,6 +1055,8 @@ enum DriveEnllacTipus {
   MUNICIPI_DECRET
   CONEIXEMENT
   POST_SOCIAL
+  MUNICIPI
+  NOTICIA
 }
 
 /// Vincle entre un node del Drive i un registre de Clio (intervenció, proposta,
@@ -1034,6 +1072,8 @@ model DriveEnllac {
   creatPerId   String?
   creatPer     User?            @relation(fields: [creatPerId], references: [id], onDelete: SetNull)
   createdAt    DateTime         @default(now())
+  /// Vincle suggerit automàticament (referències parlamentàries, lib/drive-parlament.ts), pendent d'acceptar
+  suggerit     Boolean          @default(false)
 
   @@unique([nodeId, entitatTipus, entitatId])
   @@index([entitatTipus, entitatId])
@@ -1050,6 +1090,10 @@ model DriveVersion {
   createdAt  DateTime  @default(now())
 
   @@index([nodeId])
+  /// Xifratge en repòs de la còpia de la versió (mateix format que DriveNode; null = en clar)
+  encryptedFileKey  String?
+  encryptionIV      String?
+  encryptionAuthTag String?
 }
 
 model DriveComentari {
@@ -1086,6 +1130,8 @@ model Grup {
   createdAt  DateTime     @default(now())
   membres    GrupMembre[]
   shares     DriveShare[]
+  driveEspais DriveEspai[]
+  lecturesObligatories LecturaObligatoria[]
 }
 
 model GrupMembre {
@@ -1095,6 +1141,7 @@ model GrupMembre {
   userId    String
   user      User     @relation(fields: [userId], references: [id])
   createdAt DateTime @default(now())
+  rol       RolGrup  @default(MEMBRE)
 
   @@unique([grupId, userId])
   @@index([grupId])
@@ -1136,6 +1183,10 @@ model DriveShare {
   usos         Int     @default(0) // fitxers rebuts
   bytesRebuts  BigInt  @default(0)
   missatge     String? // text que veu qui puja
+  actiuDes     DateTime? // embargament: l'enllaç no és accessible fins aquesta data
+  kitPremsa    Boolean @default(false) // kit de premsa: pàgina pública amb portada
+  demanaMitja  Boolean @default(false) // demana el mitjà abans de descarregar
+  descarregues DriveShareDescarrega[]
 
   @@unique([nodeId, userId])
   @@unique([nodeId, grupId])
@@ -1662,6 +1713,13 @@ enum NotificacioTipus {
   DRIVE_COMENTARI
   DRIVE_PUJADA
   SISTEMA
+  COMUNICAT
+  SEGURETAT
+  DRIVE_VIGILANCIA
+  TERMINI
+  DRIVE_TASCA
+  DRIVE_VENCIMENT
+  LECTURA
 }
 
 model Notificacio {
@@ -1679,6 +1737,8 @@ model Notificacio {
   actor     User?            @relation("NotificacioActor", fields: [actorId], references: [id], onDelete: SetNull)
   llegida   Boolean          @default(false)
   createdAt DateTime         @default(now())
+  /// Ajornada ("snooze") a la safata "Per a mi" fins a aquest instant
+  posposadaFins DateTime?
 
   @@index([userId, llegida, createdAt])
 }
@@ -1745,6 +1805,538 @@ model OrganigramaVersio {
   createdAt     DateTime    @default(now())
 
   @@index([organigramaId, createdAt])
+}
+
+// ─── Drive: estats de document i tasques/revisions assignades ────────────────
+// Vegeu lib/drive-tasques.ts.
+
+enum DriveEstat {
+  ESBORRANY
+  REVISIO
+  APROVAT
+  ARXIVAT
+}
+
+/// Tasca (o revisió) assignada a un usuari sobre un node del Drive.
+model DriveTasca {
+  id                  String    @id @default(cuid())
+  nodeId              String
+  node                DriveNode @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  assignatId          String
+  assignat            User      @relation("DriveTascaAssignat", fields: [assignatId], references: [id], onDelete: Cascade)
+  creatPerId          String
+  creatPer            User      @relation("DriveTascaCreador", fields: [creatPerId], references: [id], onDelete: Cascade)
+  text                String
+  venciment           DateTime?
+  fetaAt              DateTime?
+  /// Recordatori "vençà en 24 h" ja enviat
+  recordatoriEnviatAt DateTime?
+  /// Avís "vençuda" ja enviat
+  vencudaAvisadaAt    DateTime?
+  createdAt           DateTime  @default(now())
+
+  @@index([assignatId, fetaAt])
+  @@index([venciment])
+  @@index([nodeId])
+}
+
+// ─── Terminis parlamentaris (agenda) ─────────────────────────────────────────
+// Calendari de terminis (esmenes, sessions, respostes del Govern…) amb
+// recordatoris (lib/terminis-cron.ts) i documents del Drive vinculats
+// ("Dossier de sessió"). Vegeu lib/terminis-core.ts.
+
+enum TerminiTipus {
+  ESMENES
+  SESSIO_PLE
+  COMISSIO
+  RESPOSTA_GOVERN
+  PRORROGA
+  ALTRE
+}
+
+enum TerminiFont {
+  MANUAL
+  AUTO
+}
+
+enum TerminiRecordatoriTipus {
+  H72
+  H24
+  DIA
+}
+
+model TerminiParlamentari {
+  id         String       @id @default(cuid())
+  tipus      TerminiTipus
+  titol      String
+  descripcio String?
+  data       DateTime
+  comissioId String?
+  comissio   Comissio?    @relation(fields: [comissioId], references: [id], onDelete: SetNull)
+  /// Número de tramitació del Parlament (p. ex. "250-00123/13")
+  numTram    String?
+  font       TerminiFont  @default(MANUAL)
+  /// Identificador a la font externa (dedup en sincronitzacions AUTO; null si és MANUAL)
+  externalId String?      @unique
+  creatPerId String?
+  creatPer   User?        @relation(fields: [creatPerId], references: [id], onDelete: SetNull)
+  /// Ids d'usuaris que reben els recordatoris (a més del creador i dels propietaris dels documents)
+  seguidors  String[]     @default([])
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  documents    TerminiDocument[]
+  recordatoris TerminiRecordatori[]
+
+  @@index([data])
+  @@index([comissioId, data])
+}
+
+model TerminiDocument {
+  terminiId String
+  termini   TerminiParlamentari @relation(fields: [terminiId], references: [id], onDelete: Cascade)
+  nodeId    String
+  node      DriveNode           @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  createdAt DateTime            @default(now())
+
+  @@id([terminiId, nodeId])
+  @@index([nodeId])
+}
+
+/// Recordatori ja enviat (dedup: un per termini, usuari i finestra).
+model TerminiRecordatori {
+  terminiId String
+  termini   TerminiParlamentari     @relation(fields: [terminiId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tipus     TerminiRecordatoriTipus
+  enviatAt  DateTime                @default(now())
+
+  @@id([terminiId, userId, tipus])
+}
+
+// ─── Drive: capa parlamentària (tràmits i plantilles) ─────────────────────────
+
+enum DriveTramitTipus {
+  MOCIO
+  PREGUNTA
+  ESMENA
+  PROPOSTA_RESOLUCIO
+  PNL
+  SOLLICITUD_COMPAREIXENCA
+  ALTRE
+}
+
+enum DriveTramitEstat {
+  ESBORRANY
+  REVISIO_GRUP
+  APROVAT_GRUP
+  REGISTRAT
+  TRAMITAT
+  RETIRAT
+}
+
+/// Metadades de tràmit parlamentari d'un document del Drive (lib/drive-tramit.ts).
+/// REGISTRAT/TRAMITAT → contingut només lectura (excepte admin).
+model DriveTramit {
+  nodeId       String           @id
+  node         DriveNode        @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  tipus        DriveTramitTipus
+  estat        DriveTramitEstat @default(ESBORRANY)
+  numRegistre  String?
+  dataRegistre DateTime?
+  /// Número de tram normalitzat (000-00000/00)
+  numTram      String?
+  bopc         String?
+  legislatura  String?
+  comissioId   String?
+  comissio     Comissio?        @relation(fields: [comissioId], references: [id], onDelete: SetNull)
+  /// ParlamentPerson.codiPersona (sense FK)
+  diputatCodi  String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@index([estat])
+  @@index([numTram])
+  @@index([comissioId])
+}
+
+/// Comptador atòmic per numerar documents creats des de plantilla ({{num}}).
+model ComptadorDocument {
+  tipus       String
+  legislatura String
+  ultim       Int    @default(0)
+
+  @@id([tipus, legislatura])
+}
+
+/// Etiqueta de confidencialitat dels nodes del Drive (ordre creixent). Vegeu lib/drive-classificacio.ts
+enum Classificacio {
+  PUBLIC
+  INTERN
+  CONFIDENCIAL
+  SECRET
+}
+
+/// Resultats d'anàlisis IA reutilitzables (cache). P. ex. tipus "compare":
+/// explicació dels canvis entre dos documents/versions. `clau` = hash dels
+/// identificadors + contingut (sha256/updatedAt), per invalidar-la si canvien.
+model DriveAnalisi {
+  id        String   @id @default(cuid())
+  tipus     String
+  clau      String   @unique
+  resultat  Json
+  model     String
+  createdAt DateTime @default(now())
+
+  @@index([tipus, createdAt])
+}
+
+// ─── Drive: compromisos i coherència ─────────────────────────────────────────
+// Anàlisi IA d'un fitxer del Drive: extreu compromisos/afirmacions i els
+// contrasta amb les nostres posicions prèvies (intervencions, base de
+// coneixement, altres documents del Drive). Vegeu lib/drive-compromisos.ts.
+// Una fila per versió del contingut (sha256 o updatedAt): si el fitxer canvia
+// es genera una anàlisi nova.
+
+enum DriveAnalisiCompromisosEstat {
+  PENDENT
+  FET
+  ERROR
+}
+
+model DriveAnalisiCompromisos {
+  id                String                       @id @default(cuid())
+  nodeId            String
+  node              DriveNode                    @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  /// "sha:<sha256>" o "upd:<updatedAt ISO>" del node en el moment de l'anàlisi
+  sha256OrUpdatedAt String
+  estat             DriveAnalisiCompromisosEstat @default(PENDENT)
+  /// Resultat (FET) o progrés (PENDENT) — vegeu lib/drive-compromisos-core.ts
+  resultat          Json?
+  error             String?
+  model             String?
+  /// Usuari que ha demanat l'anàlisi (sense FK): abast de fonts i notificació
+  solicitantId      String?
+  createdAt         DateTime                     @default(now())
+  updatedAt         DateTime                     @updatedAt
+
+  @@unique([nodeId, sha256OrUpdatedAt])
+  @@index([nodeId, updatedAt(sort: Desc)])
+}
+
+/// Vigilància ("watch query") d'un usuari sobre el Drive: quan un fitxer nou
+/// (o reprocessat) té un embedding prou semblant a la consulta i l'usuari el pot
+/// veure, es registra la coincidència i se l'avisa (lib/drive-vigilancies.ts).
+model DriveVigilancia {
+  id                   String    @id @default(cuid())
+  userId               String
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  consulta             String
+  embedding            Json
+  filtres              Json?
+  llindar              Float     @default(0.78)
+  actiu                Boolean   @default(true)
+  createdAt            DateTime  @default(now())
+  ultimaCoincidenciaAt DateTime?
+
+  coincidencies DriveVigilanciaCoincidencia[]
+
+  @@index([userId])
+  @@index([actiu])
+}
+
+model DriveVigilanciaCoincidencia {
+  vigilanciaId String
+  vigilancia   DriveVigilancia @relation(fields: [vigilanciaId], references: [id], onDelete: Cascade)
+  nodeId       String
+  node         DriveNode       @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  score        Float
+  createdAt    DateTime        @default(now())
+
+  @@id([vigilanciaId, nodeId])
+  @@index([nodeId])
+}
+
+// ─── Alertes de seguretat (accés anòmal) ──────────────────────────────────────
+// Generades per lib/anomaly-detector.ts (cron cada 5 min) a partir d'AuditLog.
+// Sense FK a User (com AuditLog): una alerta no s'ha de perdre si l'usuari
+// s'elimina. `dedupeKey` evita repetir la mateixa alerta a cada execució.
+
+enum AlertaSeguretatEstat {
+  OBERTA
+  REVISADA
+  DESCARTADA
+}
+
+model AlertaSeguretat {
+  id          String               @id @default(cuid())
+  userId      String?
+  regla       String
+  severitat   LogSeverity          @default(WARN)
+  detalls     Json
+  estat       AlertaSeguretatEstat @default(OBERTA)
+  dedupeKey   String               @unique
+  resoltPerId String?
+  resoltAt    DateTime?
+  createdAt   DateTime             @default(now())
+
+  @@index([estat, createdAt(sort: Desc)])
+  @@index([userId])
+}
+
+// ─── Retenció legal i política de retenció per carpeta (Drive) ────────────────
+// Vegeu lib/drive-retencio.ts. La retenció legal s'hereta pels descendents i
+// impedeix qualsevol purga definitiva (esborrat permanent, buidar paperera,
+// cron de 30 dies, purga de versions) i la neteja dels logs d'auditoria del node.
+
+model DrivePoliticaRetencio {
+  id                  String    @id @default(cuid())
+  nodeId              String    @unique
+  node                DriveNode @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  legalHold           Boolean   @default(false)
+  holdMotiu           String?
+  holdPerId           String?
+  holdAt              DateTime?
+  /// Els fitxers del subarbre creats fa més d'aquests dies van a la paperera
+  /// (cron diari). La política més propera (avantpassat més proper) mana.
+  eliminarDespresDies Int?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  @@index([legalHold])
+}
+
+// ─── Drive: còpies traçables amb marca d'aigua (atribució de filtracions) ────
+// Una fila per cada còpia amb marca d'aigua lliurada (descàrrega, preview, ZIP
+// o enllaç públic). Sense FKs: el registre ha de sobreviure a la purga del
+// node, de l'usuari o de l'enllaç. Vegeu lib/drive-watermark-server.ts.
+
+enum DriveEntregaVia {
+  DOWNLOAD
+  PREVIEW
+  ZIP
+  SHARE
+}
+
+model DriveEntrega {
+  id          String          @id @default(cuid())
+  /// Identificador curt (10 caràcters base32) incrustat a la còpia
+  traceId     String          @unique @db.VarChar(16)
+  nodeId      String
+  versionId   String?
+  userId      String?
+  shareId     String?
+  /// HMAC-SHA256 de la IP (mai la IP en clar)
+  ipHash      String?         @db.VarChar(64)
+  userAgent   String?
+  via         DriveEntregaVia
+  /// Instantànies per si el node o l'usuari s'esborren
+  nomFitxer   String?
+  destinatari String?
+  createdAt   DateTime        @default(now())
+
+  @@index([nodeId, createdAt])
+  @@index([userId, createdAt])
+  @@index([shareId])
+  @@index([createdAt])
+}
+
+// ─── RGPD: sol·licituds d'exercici de drets ─────────────────────────────────
+
+enum SollicitudRgpdTipus {
+  ACCES
+  SUPRESSIO
+  RECTIFICACIO
+}
+
+enum SollicitudRgpdEstat {
+  PENDENT
+  EN_CURS
+  COMPLETADA
+  DENEGADA
+}
+
+/// Sol·licitud d'un interessat (art. 15-17 RGPD). Termini legal: 1 mes (30 dies).
+/// La supressió NO s'executa automàticament: només es genera un pla revisable.
+model SollicitudRgpd {
+  id         String              @id @default(cuid())
+  tipus      SollicitudRgpdTipus
+  /// Identificació de l'interessat: { email?, dni?, nom? }
+  subjecte   Json
+  estat      SollicitudRgpdEstat @default(PENDENT)
+  termini    DateTime
+  /// Resum de l'última exportació / pla de supressió (recomptes, ids), sense contingut
+  resultat   Json?
+  notes      String?
+  /// Sense FK (com AuditLog): la sol·licitud es conserva encara que s'elimini l'usuari
+  creatPerId String
+  createdAt  DateTime            @default(now())
+  updatedAt  DateTime            @updatedAt
+
+  @@index([estat, termini])
+  @@index([createdAt(sort: Desc)])
+}
+
+// ─── Governança d'equips: rols de grup i lectura obligatòria ─────────────────
+// Vegeu lib/grup-roles.ts i lib/drive-lectures.ts.
+
+enum RolGrup {
+  MEMBRE
+  ADMIN_GRUP
+  TECNIC
+  PORTAVEU
+  SECRETARIA
+}
+
+/// Lectura obligatòria d'un document del Drive: els destinataris (membres del
+/// grup i/o usuaris concrets, resolts en crear-la) han de confirmar "He llegit i entès".
+model LecturaObligatoria {
+  id            String               @id @default(cuid())
+  nodeId        String
+  node          DriveNode            @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  grupId        String?
+  grup          Grup?                @relation(fields: [grupId], references: [id], onDelete: SetNull)
+  /// Destinataris resolts en crear-la (membres del grup + usuaris indicats)
+  userIds       String[]
+  dataLimit     DateTime?
+  creatPerId    String
+  creatPer      User                 @relation(fields: [creatPerId], references: [id], onDelete: Cascade)
+  createdAt     DateTime             @default(now())
+  confirmacions ConfirmacioLectura[]
+
+  @@index([nodeId])
+}
+
+model ConfirmacioLectura {
+  lecturaId    String
+  lectura      LecturaObligatoria @relation(fields: [lecturaId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  confirmadaAt DateTime           @default(now())
+
+  @@id([lecturaId, userId])
+  @@index([userId])
+}
+
+// ─── Comunicats de premsa amb embargament + kit de premsa ─────────────────────
+// Vegeu lib/drive-comunicat.ts, lib/drive-embargo.ts i lib/drive-share-stats.ts.
+
+enum DriveComunicatEstat {
+  ESBORRANY
+  APROVAT
+  EMBARGAT
+  PUBLICAT
+  RETIRAT
+}
+
+model DriveComunicat {
+  nodeId       String              @id
+  node         DriveNode           @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  estat        DriveComunicatEstat @default(ESBORRANY)
+  embargoFins  DateTime?
+  aprovatPerId String?
+  aprovatPer   User?               @relation("DriveComunicatAprovador", fields: [aprovatPerId], references: [id], onDelete: SetNull)
+  aprovatAt    DateTime?
+  publicatAt   DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  @@index([estat, embargoFins])
+}
+
+enum DriveShareDescarregaVia {
+  DOWNLOAD
+  ZIP
+  PREVIEW
+}
+
+/// Registre anònim de descàrregues d'enllaços públics (estadístiques).
+/// ipHash = HMAC de la IP (mai la IP en clar). nodeId sense FK: el fitxer pot
+/// desaparèixer i l'estadística es conserva fins que s'esborra l'enllaç.
+model DriveShareDescarrega {
+  id        String                  @id @default(cuid())
+  shareId   String
+  share     DriveShare              @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  nodeId    String?
+  via       DriveShareDescarregaVia
+  ipHash    String
+  userAgent String?
+  mitja     String?
+  createdAt DateTime                @default(now())
+
+  @@index([shareId, createdAt])
+}
+
+// ─── Drive: col·leccions intel·ligents i espais de treball ──────────────────
+// Col·lecció = cerca desada dinàmica (regles validades a lib/drive-colleccions-core.ts).
+// Espai = carpeta arrel d'una comissió/campanya amb tauler (lib/drive-espais.ts).
+
+model DriveColleccio {
+  id         String   @id @default(cuid())
+  ownerId    String
+  owner      User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  nom        String
+  icona      String?
+  color      String?
+  regles     Json
+  /// Visible (només lectura) per a tots els usuaris del Drive
+  compartida Boolean  @default(false)
+  ordre      Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([ownerId, ordre])
+  @@index([compartida])
+}
+
+model DriveEspai {
+  id         String    @id @default(cuid())
+  nom        String
+  descripcio String?
+  color      String?
+  /// Carpeta arrel (l'accés a l'espai és el canView d'aquesta carpeta)
+  arrelId    String    @unique
+  arrel      DriveNode @relation(fields: [arrelId], references: [id], onDelete: Cascade)
+  comissioId String?
+  comissio   Comissio? @relation(fields: [comissioId], references: [id], onDelete: SetNull)
+  grupId     String?
+  grup       Grup?     @relation(fields: [grupId], references: [id], onDelete: SetNull)
+  dataInici  DateTime?
+  dataFi     DateTime?
+  creatPerId String
+  creatPer   User      @relation("DriveEspaiCreador", fields: [creatPerId], references: [id])
+  createdAt  DateTime  @default(now())
+
+  @@index([comissioId])
+  @@index([grupId])
+}
+
+/// Canal d'una adaptació de text (lib/drive-adaptacions.ts)
+enum DriveAdaptacioCanal {
+  X
+  INSTAGRAM
+  WHATSAPP
+  TELEGRAM
+  NOTA_BREU
+}
+
+/// Adaptació d'un document del Drive a un canal de comunicació (fil d'X,
+/// Instagram, WhatsApp, Telegram, nota breu). Una per node i canal: regenerar
+/// la sobreescriu. `editatPerId` = darrera edició manual (null = text de la IA).
+model DriveAdaptacio {
+  id          String              @id @default(cuid())
+  nodeId      String
+  node        DriveNode           @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  canal       DriveAdaptacioCanal
+  text        String
+  editatPerId String?
+  editatPer   User?               @relation(fields: [editatPerId], references: [id], onDelete: SetNull)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@unique([nodeId, canal])
+  @@index([editatPerId])
 }
 
 /// Comentaris ancorats a un node concret d'un organigrama (p.ex. per discutir

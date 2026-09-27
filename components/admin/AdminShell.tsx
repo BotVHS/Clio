@@ -5,7 +5,7 @@ import { useSession } from "next-auth/react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { useMyPermissions } from "@/lib/hooks";
-import { ShieldCheck, Users, UsersRound, Bell, Newspaper, MapPin, Layers, Plug, Share2, ExternalLink } from "lucide-react";
+import { ShieldCheck, Users, UsersRound, Bell, Newspaper, MapPin, Layers, Plug, Share2, ExternalLink, ShieldAlert, FileLock2, FolderInput } from "lucide-react";
 
 interface Tab {
   id: string;
@@ -40,6 +40,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       tabs: [
         ...(can("admin.usuaris") ? [{ id: "usuaris", label: "Usuaris", href: "/admin", icon: Users }] : []),
         ...(can("admin.grups") ? [{ id: "grups", label: "Grups", href: "/admin/grups", icon: UsersRound }] : []),
+        ...(can("admin.usuaris") ? [{ id: "drive-orfes", label: "Drive orfe", href: "/admin/drive-orfes", icon: FolderInput }] : []),
         ...(can("admin.alertes") ? [{ id: "alertes", label: "Alertes", href: "/admin/alertes", icon: Bell }] : []),
       ],
     },
@@ -55,9 +56,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       tabs: [
         ...(can("admin.sistema") ? [{ id: "sistema", label: "Sistema", href: "/admin/sistema", icon: Layers }] : []),
         ...(can("admin.mcp") ? [{ id: "mcp", label: "MCP", href: "/admin/mcp", icon: Plug }] : []),
+        ...(isAdmin ? [{ id: "seguretat", label: "Seguretat", href: "/admin/seguretat/alertes", icon: ShieldAlert }] : []),
         ...(can("admin.xarxes-socials")
           ? [{ id: "xarxes-socials", label: "Xarxes Socials", href: "/admin/xarxes-socials", icon: Share2 }]
           : []),
+        ...(can("admin.rgpd") ? [{ id: "rgpd", label: "RGPD", href: "/admin/rgpd", icon: FileLock2 }] : []),
       ],
     },
   ].filter((g) => g.tabs.length > 0);

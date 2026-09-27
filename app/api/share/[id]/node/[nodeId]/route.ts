@@ -8,13 +8,17 @@
 // - Rate limit per IP + enllaç, auditoria de l'accés (sense registrar mai el token)
 
 import { NextRequest } from "next/server";
+import { publicShareBlocked } from "@/lib/drive-classificacio-server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { resolvePhysicalPath } from "@/lib/drive-storage";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientIp, audit } from "@/lib/audit-logger";
-import { serveFile, FileNotFoundError } from "@/lib/drive-preview";
+import { FileNotFoundError } from "@/lib/drive-preview";
+import { mustWatermarkNode, publicShareDelivery, serveMaybeWatermarked } from "@/lib/drive-watermark-server";
 import { isLiveDescendantOf, isPrimaryRequest, shareRateKey } from "@/lib/drive-share-access";
+import { shareGate } from "@/lib/drive-embargo";
+import { recordShareDownload } from "@/lib/drive-share-stats";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +62,8 @@ async function handler(
     }).catch(() => null);
     return errorResponse("Link caducat", "GONE", 410);
   }
+  const embargat = shareGate(req, share, inline ? "PREVIEW" : "DOWNLOAD");
+  if (embargat) return embargat;
 
   // Valida que nodeId és l'arrel o un descendent, sense cap carpeta a la paperera pel camí
   const rootId = share.node.id;
@@ -76,6 +82,9 @@ async function handler(
   if (!node || node.eliminat || node.tipus !== "FITXER" || !node.rutaFisica) {
     return errorResponse("Fitxer no disponible", "NOT_FOUND", 404);
   }
+  // Etiqueta de confidencialitat (la cadena inclou l'arrel compartida)
+  const blocked = await publicShareBlocked(nodeId, req, { shareId: share.id, step: "node" });
+  if (blocked) return blocked;
 
   let abs: string;
   try {
@@ -86,7 +95,10 @@ async function handler(
 
   let res: Response;
   try {
-    res = await serveFile(req, {
+    const wm = (await mustWatermarkNode(nodeId, { publicShare: true }))
+      ? publicShareDelivery(share.id, req, { nodeId, nomFitxer: node.nom })
+      : null;
+    res = await serveMaybeWatermarked(req, {
       absPath: abs,
       filename: node.nom,
       mime: node.mimetype ?? "application/octet-stream",
@@ -95,7 +107,7 @@ async function handler(
       cacheControl: "private, no-store",
       etagSeed: `share-node:${share.id}:${nodeId}`,
       extraHeaders: { "X-Robots-Tag": "noindex, nofollow" },
-    });
+    }, wm);
   } catch (err) {
     if (!(err instanceof FileNotFoundError)) {
       console.error("[share-node] Error servint fitxer:", err instanceof Error ? err.message : err);
@@ -114,6 +126,7 @@ async function handler(
       severity: "INFO",
       ipAddress: ip,
     }).catch(() => null);
+    void recordShareDownload(req, { shareId: share.id, nodeId, via: inline ? "PREVIEW" : "DOWNLOAD" });
   }
   return res;
 }

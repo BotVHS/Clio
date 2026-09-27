@@ -16,6 +16,8 @@ export const ENLLAC_TIPUS = [
   "MUNICIPI_DECRET",
   "CONEIXEMENT",
   "POST_SOCIAL",
+  "MUNICIPI",
+  "NOTICIA",
 ] as const satisfies readonly DriveEnllacTipus[];
 
 export interface EnllacTipusInfo {
@@ -31,6 +33,8 @@ export const ENLLAC_TIPUS_INFO: Record<DriveEnllacTipus, EnllacTipusInfo> = {
   MUNICIPI_DECRET: { label: "Decret municipal", permKey: "municipi" },
   CONEIXEMENT: { label: "Base de coneixement", permKey: "coneixement" },
   POST_SOCIAL: { label: "Post social", permKey: "xarxes-socials" },
+  MUNICIPI: { label: "Municipi", permKey: "municipi" },
+  NOTICIA: { label: "Notícia de premsa", permKey: "premsa" },
 };
 
 export function isEnllacTipus(v: unknown): v is DriveEnllacTipus {
@@ -61,13 +65,17 @@ export function parseEnllacInput(body: unknown): ParsedEnllacInput {
  * URL de la pàgina de detall de l'entitat. Els posts socials no tenen pàgina
  * pròpia: s'obre el compte (cal `compteId`, resolt al servidor).
  */
-export function entitatUrl(tipus: DriveEnllacTipus, id: string, extra?: { compteId?: string | null }): string | null {
+export function entitatUrl(tipus: DriveEnllacTipus, id: string, extra?: { compteId?: string | null; nom?: string | null; url?: string | null }): string | null {
   switch (tipus) {
     case "INTERVENCIO": return `/intervencio/${id}`;
     case "PROPOSTA_RESOLUCIO": return `/propostes-resolucio/${id}`;
     case "MUNICIPI_DECRET": return `/municipi/decrets/${id}`;
     case "CONEIXEMENT": return `/coneixement/${id}`;
     case "POST_SOCIAL": return extra?.compteId ? `/xarxes-socials/${extra.compteId}` : null;
+    // Sense pàgina pròpia de municipi: cerca d'arxius pel nom (resolt al servidor)
+    case "MUNICIPI": return extra?.nom ? `/arxius/cerca?${new URLSearchParams({ q: extra.nom }).toString()}` : null;
+    // Notícia: sense pàgina de detall; s'obre l'article original (només http/https)
+    case "NOTICIA": return extra?.url && /^https?:\/\//i.test(extra.url) ? extra.url : null;
   }
 }
 

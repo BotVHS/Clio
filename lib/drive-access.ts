@@ -36,16 +36,16 @@ export async function getAncestorChains(ids: readonly string[]): Promise<Map<str
   const rows = await prisma.$queryRaw<Array<DriveChainRow & { origin: string; depth: number }>>`
     WITH RECURSIVE anc AS (
       SELECT id AS origin, id, "parentId", nom, tipus::text AS tipus, "ownerId", "esCompartit",
-             eliminat, 0 AS depth, ARRAY[id] AS path
+             eliminat, classificacio::text AS classificacio, 0 AS depth, ARRAY[id] AS path
       FROM "DriveNode" WHERE id IN (${Prisma.join(unique)})
       UNION ALL
       SELECT a.origin, d.id, d."parentId", d.nom, d.tipus::text, d."ownerId", d."esCompartit",
-             d.eliminat, a.depth + 1, a.path || d.id
+             d.eliminat, d.classificacio::text, a.depth + 1, a.path || d.id
       FROM "DriveNode" d
       INNER JOIN anc a ON a."parentId" = d.id
       WHERE NOT d.id = ANY(a.path) AND a.depth < 64
     )
-    SELECT origin, id, "parentId", nom, tipus, "ownerId", "esCompartit", eliminat, depth FROM anc
+    SELECT origin, id, "parentId", nom, tipus, "ownerId", "esCompartit", eliminat, classificacio, depth FROM anc
   `;
   return groupChains(rows.map((r) => ({ ...r, depth: Number(r.depth) })));
 }
@@ -79,6 +79,56 @@ export async function getLiveSharePermis(
     select: { nodeId: true, permis: true },
   });
   for (const s of shares) out.set(s.nodeId, maxPermis(out.get(s.nodeId), s.permis as DrivePermis)!);
+  return out;
+}
+
+/**
+ * Accés de DIVERSOS usuaris a UN node amb un nombre fix de queries (cadena +
+ * comparticions de la cadena + pertinences a grups), en lloc de 2-3 per usuari.
+ * Per a notificacions (mencions) i similars. userId → NodeAccess.
+ */
+export async function getUsersNodeAccess(
+  users: readonly DriveAccessUser[],
+  nodeId: string,
+  opts: DecideOptions = {}
+): Promise<Map<string, NodeAccess>> {
+  const out = new Map<string, NodeAccess>();
+  if (!users.length) return out;
+  const chain = (await getAncestorChains([nodeId])).get(nodeId) ?? [];
+  const pending = users.filter((u) => needsShareLookup(chain, u));
+  const sharesByUser = new Map<string, Map<string, DrivePermis>>();
+  if (pending.length) {
+    const pendingIds = pending.map((u) => u.id);
+    const now = new Date();
+    const [shares, memberships] = await Promise.all([
+      prisma.driveShare.findMany({
+        where: {
+          nodeId: { in: chain.map((r) => r.id) },
+          tipus: { in: ["USER", "GRUP"] },
+          OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+        },
+        select: { nodeId: true, tipus: true, userId: true, grupId: true, permis: true },
+      }),
+      prisma.grupMembre.findMany({ where: { userId: { in: pendingIds } }, select: { userId: true, grupId: true } }),
+    ]);
+    const grupsByUser = new Map<string, Set<string>>();
+    for (const m of memberships) {
+      const set = grupsByUser.get(m.userId) ?? new Set<string>();
+      set.add(m.grupId);
+      grupsByUser.set(m.userId, set);
+    }
+    for (const u of pending) {
+      const grups = grupsByUser.get(u.id);
+      const map = new Map<string, DrivePermis>();
+      for (const s of shares) {
+        const applies =
+          (s.tipus === "USER" && s.userId === u.id) || (s.tipus === "GRUP" && !!s.grupId && !!grups?.has(s.grupId));
+        if (applies) map.set(s.nodeId, maxPermis(map.get(s.nodeId), s.permis as DrivePermis)!);
+      }
+      sharesByUser.set(u.id, map);
+    }
+  }
+  for (const u of users) out.set(u.id, decideNodeAccess(chain, u, sharesByUser.get(u.id) ?? new Map(), opts));
   return out;
 }
 

@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { getCandidateFolders, suggestFolder } from "@/lib/drive-folder-suggest";
 import { getNodeAccess } from "@/lib/drive-access";
+import { allowExternalAI, policyMessage } from "@/lib/drive-classificacio";
 
 export async function POST(req: NextRequest) {
   const perm = await checkPermission("drive.ia", "VIEW");
@@ -38,6 +39,10 @@ export async function POST(req: NextRequest) {
     return errorResponse("No trobat", "NOT_FOUND", 404);
   }
 
+  // Etiqueta CONFIDENCIAL/SECRET: el resum no pot sortir cap a una IA externa
+  if (process.env.ANTHROPIC_API_KEY && !allowExternalAI(access.classificacio)) {
+    return Response.json({ suggestion: null, reason: policyMessage("EXTERNAL_AI", access.classificacio) });
+  }
   const ctx = { nom: node.nom, resumIA: node.resumIA, paraulesClau: node.paraulesClauIA ?? [] };
   if (!ctx.resumIA && !ctx.paraulesClau.length) {
     return Response.json({ suggestion: null, reason: "Sense prou context IA" });

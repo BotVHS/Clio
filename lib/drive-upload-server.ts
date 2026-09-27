@@ -52,7 +52,21 @@ import {
   missingChunks,
 } from "./drive-upload";
 
+import { DrivePolicyError, encryptFileInPlace, shouldEncryptFor } from "./drive-encryption-at-rest";
+import { getFolderClassificacio } from "./drive-classificacio-server";
+
 type SessionUser = Session["user"];
+
+/**
+ * Xifra al seu lloc el fitxer pujat (encara a la ruta temporal) si l'etiqueta
+ * efectiva de la carpeta destí ho exigeix. null = es desa en clar.
+ * Llença DrivePolicyError si el fitxer és massa gran per xifrar-lo.
+ */
+async function encryptUploadIfRequired(relPath: string, parentId: string | null, nom: string) {
+  const c = await getFolderClassificacio(parentId);
+  if (!shouldEncryptFor(c)) return null;
+  return encryptFileInPlace(relPath, nom, c);
+}
 
 export type Fail = { ok: false; error: string; status: number; code: string };
 const fail = (error: string, status: number, code: string): Fail => ({ ok: false, error, status, code });
@@ -269,7 +283,11 @@ export async function createUploadedFileNode(params: {
   tempPath?: string;
   sha256?: string;
 }) {
-  const { user, nom, mimetype, mida, rutaFisica, target, tempPath, sha256 } = params;
+  const { user, nom, mimetype, mida, rutaFisica, target, tempPath } = params;
+  let { sha256 } = params;
+  // Xifratge en repòs segons l'etiqueta heretada de la carpeta (lib/drive-encryption-at-rest)
+  const encryption = await encryptUploadIfRequired(tempPath ?? rutaFisica, target.parentId, nom);
+  if (encryption) sha256 = sha256 ?? encryption.sha256;
   const node = await prisma.driveNode.create({
     data: {
       nom,
@@ -283,6 +301,7 @@ export async function createUploadedFileNode(params: {
       rutaFisica,
       sha256: sha256 ?? null,
       processatIA: "NO_PROCESSAT",
+      ...(encryption?.fields ?? {}),
     },
   });
 
@@ -713,6 +732,7 @@ export async function completeUploadSession(
         console.error("[upload] No s'ha pogut restaurar la reserva de quota de la sessió", meta.uploadId, e)
       );
     }
+    if (err instanceof DrivePolicyError) return fail(err.message, err.status, "POLICY_BLOCKED");
     console.error("[upload] Error completant la pujada", meta.uploadId, err);
     return fail("Error intern en muntar el fitxer", 500, "INTERNAL_ERROR");
   } finally {

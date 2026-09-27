@@ -16,6 +16,7 @@ import { prisma } from "./prisma";
 import { deleteFile, resolvePhysicalPath } from "./drive-storage";
 import { decrementUsed } from "./drive-quota";
 import { unindexDriveNodes } from "./drive-search";
+import { excludeHeldFromPurge } from "./drive-retencio";
 
 export interface DriveTreeRow {
   id: string;
@@ -89,7 +90,8 @@ export async function purgeNodes(
   rootIds: string[],
   opts: { rescueLive?: boolean } = {}
 ): Promise<{ deleted: number }> {
-  let rows = await getSubtree(rootIds);
+  // Retenció legal: mai es purguen nodes retinguts ni els seus avantpassats
+  let rows = await excludeHeldFromPurge(await getSubtree(rootIds));
   if (!rows.length) return { deleted: 0 };
 
   // Buidat de paperera / cron: un descendent NO eliminat (dades antigues on es

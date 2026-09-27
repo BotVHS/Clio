@@ -9,10 +9,10 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { AtSign, Bell, CheckCheck, FolderUp, Loader2, MessageSquare, Share2, Info } from "lucide-react";
+import { AtSign, Bell, CheckCheck, FolderUp, Loader2, MessageSquare, Share2, Info, Eye } from "lucide-react";
 import { formatFullDate, formatRelativeTime } from "@/components/drive/preview/ui";
 
-type Tipus = "DRIVE_MENCIO" | "DRIVE_COMPARTIT" | "DRIVE_COMENTARI" | "DRIVE_PUJADA" | "SISTEMA";
+type Tipus = "DRIVE_MENCIO" | "DRIVE_COMPARTIT" | "DRIVE_COMENTARI" | "DRIVE_PUJADA" | "SISTEMA" | "DRIVE_VIGILANCIA";
 
 interface Notificacio {
   id: string;
@@ -39,6 +39,7 @@ const TIPUS_META: Record<Tipus, { icon: ReactNode; cls: string }> = {
   DRIVE_COMENTARI: { icon: <MessageSquare size={13} />, cls: "bg-amber-50 text-amber-700" },
   DRIVE_PUJADA: { icon: <FolderUp size={13} />, cls: "bg-purple-50 text-purple-700" },
   SISTEMA: { icon: <Info size={13} />, cls: "bg-background text-text-secondary" },
+  DRIVE_VIGILANCIA: { icon: <Eye size={13} />, cls: "bg-teal-50 text-teal-700" },
 };
 
 interface NotificationBellProps {

@@ -3,18 +3,19 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
-  Search, Upload, FolderPlus, FolderUp, LayoutGrid, List, Menu, X, FileDown, Plus, ChevronDown,
+  Search, Upload, FolderPlus, FolderUp, LayoutGrid, List, SquareKanban, Menu, X, FileDown, Plus, ChevronDown,
   ArrowUpDown, Check, Folder, Image as ImageIcon, Video, Music, FileText, FileSpreadsheet, Files,
   Sparkles,
 } from "lucide-react";
 import type { BreadcrumbItem } from "./DriveBreadcrumb";
 import { DriveBreadcrumb } from "./DriveBreadcrumb";
+import { DriveArgumentariButton } from "./DriveArgumentariDialog";
 
 interface DriveToolbarProps {
   breadcrumb: BreadcrumbItem[];
   onNavigate: (id: string | null) => void;
-  viewMode: "grid" | "list";
-  onViewModeChange: (mode: "grid" | "list") => void;
+  viewMode: "grid" | "list" | "kanban";
+  onViewModeChange: (mode: "grid" | "list" | "kanban") => void;
   onUpload: () => void;
   onNewFolder: () => void;
   /** Pujar una carpeta sencera (opció del menú "Nou") */
@@ -42,6 +43,15 @@ interface DriveToolbarProps {
   onBreadcrumbDrop?: (draggedNodeId: string, targetFolderId: string) => void;
   /** Preguntes IA sobre la carpeta actual (només es passa quan la vista és dins d'una carpeta) */
   onAskFolder?: () => void;
+  /** Carpeta per a "Genera argumentari" (null/undefined = no es mostra) */
+  argumentariCarpetaId?: string | null;
+  /** "Nou des de plantilla" (menú "Nou") */
+  onNewFromTemplate?: () => void;
+  /**
+   * Amplada reduïda (p.ex. amb el panell de detalls obert a la dreta): s'amaguen els elements
+   * secundaris de la fila de cerca perquè el camp de text no quedi aixafat a zero.
+   */
+  compact?: boolean;
 }
 
 const FILTER_OPTIONS: { value: string; label: string; icon: React.ElementType }[] = [
@@ -184,6 +194,9 @@ export function DriveToolbar({
   createDisabledReason,
   onBreadcrumbDrop,
   onAskFolder,
+  argumentariCarpetaId,
+  onNewFromTemplate,
+  compact = false,
 }: DriveToolbarProps) {
   const createDisabled = !!createDisabledReason;
   const newMenu = useDropdown();
@@ -239,6 +252,12 @@ export function DriveToolbar({
                   Pujar carpeta
                 </button>
               )}
+              {onNewFromTemplate && (
+                <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => runNew(onNewFromTemplate)}>
+                  <FileText size={16} className="text-text-secondary shrink-0" aria-hidden />
+                  Nou des de plantilla
+                </button>
+              )}
             </MenuPanel>
           </div>
         )}
@@ -275,10 +294,10 @@ export function DriveToolbar({
               <X size={15} aria-hidden />
             </button>
           ) : (
-            <kbd className="hidden lg:inline-flex items-center justify-center shrink-0 w-[22px] h-[22px] mr-6 rounded-[5px] border border-border bg-surface text-[11px] font-sans text-text-tertiary group-focus-within/search:hidden" aria-hidden>/</kbd>
+            <kbd className={`hidden ${compact ? "" : "lg:inline-flex"} items-center justify-center shrink-0 w-[22px] h-[22px] mr-6 rounded-[5px] border border-border bg-surface text-[11px] font-sans text-text-tertiary group-focus-within/search:hidden`} aria-hidden>/</kbd>
           )}
           {onSearchScopeChange && (
-            <label className={`${searchQuery ? "flex" : "hidden sm:flex"} items-center shrink-0 border-l border-border pl-4`}>
+            <label className={`${searchQuery ? "flex" : compact ? "hidden" : "hidden sm:flex"} items-center shrink-0 border-l border-border pl-4`}>
               <span className="sr-only">Àmbit de cerca</span>
               <select
                 value={searchScope}
@@ -306,7 +325,7 @@ export function DriveToolbar({
                 className="inline-flex items-center gap-6 h-[40px] px-10 rounded-small text-[13px] font-medium text-text-secondary hover:text-text-primary hover:bg-background transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
               >
                 <ArrowUpDown size={16} aria-hidden />
-                <span className="hidden md:inline">{currentSort.short}</span>
+                <span className={compact ? "hidden" : "hidden md:inline"}>{currentSort.short}</span>
               </button>
               <MenuPanel open={sortMenu.open} menuRef={sortMenu.menuRef} onKeyDown={sortMenu.onMenuKeyDown} label="Ordenar per" align="right">
                 <p className="px-12 pt-4 pb-6 text-section-label uppercase text-text-tertiary">Ordenar per</p>
@@ -358,6 +377,13 @@ export function DriveToolbar({
             </button>
           )}
 
+          {argumentariCarpetaId && (
+            <DriveArgumentariButton
+              carpetaId={argumentariCarpetaId}
+              className="inline-flex items-center gap-6 h-[40px] px-10 rounded-small text-[13px] font-medium text-text-secondary hover:text-brand hover:bg-brand-light/60 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+            />
+          )}
+
           {/* Exportar CSV */}
           {onExportCsv && (
             <button type="button" onClick={onExportCsv} title="Exportar llistat CSV" aria-label="Exportar llistat CSV" className={`${ICON_BTN} hidden sm:inline-flex`}>
@@ -370,6 +396,7 @@ export function DriveToolbar({
             {([
               { mode: "list" as const, icon: List, label: "Vista de llista" },
               { mode: "grid" as const, icon: LayoutGrid, label: "Vista de quadrícula" },
+              { mode: "kanban" as const, icon: SquareKanban, label: "Tauler per estats" },
             ]).map(({ mode, icon: Icon, label }) => (
               <button
                 key={mode}

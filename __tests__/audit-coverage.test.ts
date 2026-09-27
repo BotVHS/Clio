@@ -13,7 +13,7 @@ import path from "path";
 const ROOT = path.resolve(__dirname, "..");
 const SCAN_DIRS = ["app", "lib", "services"].map((d) => path.join(ROOT, d));
 /** Fitxers solts fora dels directoris escanejats que també emeten auditoria. */
-const EXTRA_FILES = [path.join(ROOT, "instrumentation.ts")];
+const EXTRA_FILES = ["instrumentation.ts", "instrumentation-node.ts"].map((f) => path.join(ROOT, f));
 
 function walk(dir: string, out: string[] = []): string[] {
   if (!fs.existsSync(dir)) return out;

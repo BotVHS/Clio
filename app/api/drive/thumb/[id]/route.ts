@@ -20,6 +20,7 @@ import { checkPermission } from "@/lib/api-permissions";
 import { canGenerateThumbnail, resolveMimeType } from "@/lib/drive-file-types";
 import { getOrCreateThumbnail, imageResponse, makeEtag, thumbBucket, isNotModified } from "@/lib/drive-preview";
 import { getNodeAccess } from "@/lib/drive-access";
+import { mustWatermark } from "@/lib/drive-watermark-server";
 
 export const dynamic = "force-dynamic";
 
@@ -49,7 +50,9 @@ async function handler(req: NextRequest, { params }: { params: Promise<{ id: str
       : errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
 
-  const width = thumbBucket(Number(req.nextUrl.searchParams.get("w")) || 320);
+  let width = thumbBucket(Number(req.nextUrl.searchParams.get("w")) || 320);
+  // Amb marca d'aigua, com a molt 320 px (una miniatura gran seria una còpia llegible sense marca)
+  if (width > 320 && (await mustWatermark(access))) width = 320;
   const etag = makeEtag(["thumb-route", id, node.updatedAt.getTime(), width]);
   if (isNotModified(req, etag)) {
     return new Response(null, { status: 304, headers: { ETag: etag, "Cache-Control": THUMB_CACHE } });

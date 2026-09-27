@@ -519,6 +519,15 @@ export const PERMISSION_CATALOG: PermissionGroup[] = [
         kind: "feature",
         defaultLevel: "NONE",
       },
+      {
+        key: "admin.rgpd",
+        label: "Sol·licituds RGPD",
+        description:
+          "Registrar i atendre sol·licituds d'accés, supressió i rectificació d'interessats (EDIT exporta les seves dades)",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "feature",
+        defaultLevel: "NONE",
+      },
     ],
   },
 ];

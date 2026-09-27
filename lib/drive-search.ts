@@ -263,7 +263,7 @@ async function searchDriveSemanticUncached(
     const baseWhere: any = {
       eliminat: false,
       processatIA: "PROCESSAT" as const,
-      NOT: [{ embedding: Prisma.AnyNull }],
+      NOT: [{ embedding: { equals: Prisma.AnyNull } }],
     };
     if (!opts.isAdmin) {
       // Nodes propis, de l'espai comú o compartits amb l'usuari

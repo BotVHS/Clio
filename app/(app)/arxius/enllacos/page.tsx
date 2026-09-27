@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
 import { ShareLinksList } from "@/components/drive/links/ShareLinksList";
 import { ExpiryDialog, RevokeDialog } from "@/components/drive/links/ShareDialogs";
+import { ShareStatsDialog } from "@/components/drive/links/ShareStatsDialog";
 import type { ShareItem } from "@/components/drive/links/types";
 import { copyText, readError } from "@/components/drive/links/types";
 
@@ -75,6 +76,7 @@ export default function EnllacosPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const [editing, setEditing] = useState<ShareItem | null>(null);
   const [revoking, setRevoking] = useState<ShareItem | null>(null);
+  const [stats, setStats] = useState<ShareItem | null>(null);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -234,6 +236,7 @@ export default function EnllacosPage() {
               onCopy={handleCopy}
               onEditExpiry={setEditing}
               onRevoke={setRevoking}
+              onStats={setStats}
             />
           </>
         )}
@@ -253,6 +256,7 @@ export default function EnllacosPage() {
           onConfirm={() => revoke(revoking)}
         />
       )}
+      {stats && <ShareStatsDialog share={stats} onClose={() => setStats(null)} />}
     </div>
   );
 }

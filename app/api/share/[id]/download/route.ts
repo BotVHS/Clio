@@ -3,6 +3,7 @@
 // Streaming + HTTP Range (reprendre descàrregues). Els fitxers xifrats es desxifren
 // de forma asíncrona (sense readFileSync, que bloquejava l'event loop).
 import { NextRequest } from "next/server";
+import { publicShareBlocked } from "@/lib/drive-classificacio-server";
 import { stat } from "fs/promises";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
@@ -10,8 +11,11 @@ import { resolvePhysicalPath } from "@/lib/drive-storage";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientIp, audit } from "@/lib/audit-logger";
 import { resolveMimeType } from "@/lib/drive-file-types";
-import { serveFile, FileNotFoundError, isEncrypted, MAX_ENCRYPTED_IN_MEMORY } from "@/lib/drive-preview";
+import { FileNotFoundError, isEncrypted, MAX_ENCRYPTED_IN_MEMORY } from "@/lib/drive-preview";
 import { isPrimaryRequest } from "@/lib/drive-share-access";
+import { mustWatermarkNode, publicShareDelivery, serveMaybeWatermarked } from "@/lib/drive-watermark-server";
+import { shareGate } from "@/lib/drive-embargo";
+import { recordShareDownload } from "@/lib/drive-share-stats";
 
 export const dynamic = "force-dynamic";
 
@@ -69,10 +73,15 @@ async function handler(
     }).catch(() => null);
     return errorResponse("El link públic ha caducat", "GONE", 410);
   }
+  const embargat = shareGate(req, share, "DOWNLOAD");
+  if (embargat) return embargat;
 
   if (!share.node.rutaFisica) {
     return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
   }
+  // Etiqueta de confidencialitat: CONFIDENCIAL/SECRET mai per enllaç públic
+  const blocked = await publicShareBlocked(share.nodeId, req, { shareId: share.id, step: "download" });
+  if (blocked) return blocked;
 
   // SEC-HOTFIX: Validate file size to prevent OOM/DoS attacks
   let abs: string;
@@ -103,10 +112,14 @@ async function handler(
       severity: "INFO",
       ipAddress: getClientIp(req),
     }).catch(() => null);  // Never break download due to audit failure
+    void recordShareDownload(req, { shareId: share.id, nodeId: share.nodeId, via: "DOWNLOAD" });
   }
 
   try {
-    const res = await serveFile(req, {
+    const wm = (await mustWatermarkNode(share.nodeId, { publicShare: true }))
+      ? publicShareDelivery(share.id, req, { nodeId: share.nodeId, nomFitxer: share.node.nom })
+      : null;
+    const res = await serveMaybeWatermarked(req, {
       absPath: abs,
       filename: share.node.nom,
       mime: resolveMimeType(share.node.mimetype, share.node.nom),
@@ -114,7 +127,7 @@ async function handler(
       encryption: share.node,
       etagSeed: `share:${share.id}`,
       extraHeaders: { "X-Robots-Tag": "noindex, nofollow" },
-    });
+    }, wm);
     return res;
   } catch (err) {
     if (err instanceof FileNotFoundError) {

@@ -11,7 +11,7 @@
  *  - Fallada silenciosa (mai trenca el flux de l'aplicació)
  *
  * La retenció d'aquests registres es gestiona a lib/log-retention.ts i s'executa
- * de forma programada des d'instrumentation.ts.
+ * de forma programada des d'instrumentation-node.ts.
  */
 
 import { prisma } from "./prisma";
@@ -177,6 +177,17 @@ export type AuditAction =
   | "DRIVE_SHARE_ACCESS_FAILED"
   | "DRIVE_LINK_CREATE"
   | "DRIVE_LINK_DELETE"
+  | "DRIVE_OWNER_TRANSFER"
+  | "DRIVE_LECTURA_CREATE"
+  | "DRIVE_LECTURA_DELETE"
+  | "DRIVE_LECTURA_CONFIRM"
+  | "DRIVE_NODE_ESTAT"
+  | "DRIVE_TASCA_CREATE"
+  | "DRIVE_TASCA_UPDATE"
+  | "DRIVE_TASCA_DELETE"
+  | "DRIVE_VIGILANCIA_CREATE"
+  | "DRIVE_VIGILANCIA_UPDATE"
+  | "DRIVE_VIGILANCIA_DELETE"
   // ── Jovent ─────────────────────────────────────────────────────────────────
   | "JOVENT_MILITANT_CREATE"
   | "JOVENT_MILITANT_UPDATE"
@@ -204,6 +215,7 @@ export type AuditAction =
   | "GRUP_DELETE"
   | "GRUP_MEMBRE_ADD"
   | "GRUP_MEMBRE_REMOVE"
+  | "GRUP_MEMBRE_ROL"
   // ── Territori (comarques i municipis) ──────────────────────────────────────
   | "COMARCA_CREATE"
   | "COMARCA_UPDATE"
@@ -236,7 +248,48 @@ export type AuditAction =
   | "CONEIXEMENT_DOCUMENT_UPDATE"
   | "CONEIXEMENT_DOCUMENT_DELETE"
   | "CONEIXEMENT_DOCUMENT_DOWNLOAD"
-  | "CONEIXEMENT_DOCUMENT_REGENERATE_TITOL";
+  | "CONEIXEMENT_DOCUMENT_REGENERATE_TITOL"
+  // Terminis parlamentaris (agenda)
+  | "TERMINI_CREATE"
+  | "TERMINI_UPDATE"
+  | "TERMINI_DELETE"
+  | "TERMINI_DOCUMENT_LINK"
+  | "TERMINI_DOCUMENT_UNLINK"
+  | "TERMINI_DOSSIER_DOWNLOAD"
+  // Drive: etiquetes de confidencialitat (lib/drive-classificacio.ts)
+  | "DRIVE_CLASSIFICATION_CHANGE"
+  | "DRIVE_POLICY_BLOCKED"
+  | "DRIVE_ENCRYPTION_JOB"
+  // Alertes d'accés anòmal (lib/anomaly-detector.ts) i retenció legal del Drive (lib/drive-retencio.ts)
+  | "SECURITY_ALERT_CREATE"
+  | "SECURITY_ALERT_RESOLVE"
+  | "SECURITY_SESSIONS_REVOKED"
+  | "DRIVE_LEGAL_HOLD_SET"
+  | "DRIVE_LEGAL_HOLD_RELEASE"
+  | "DRIVE_RETENTION_UPDATE"
+  | "DRIVE_RETENTION_PURGE"
+  // Drive: marca d'aigua i traça de filtracions
+  | "DRIVE_WATERMARK_UPDATE"
+  | "DRIVE_TRACE_LOOKUP"
+  // RGPD (dades personals al Drive i sol·licituds d'interessats)
+  | "DRIVE_REDACTION"
+  | "DRIVE_PERSONAL_DATA_PUBLIC_SHARE"
+  | "GDPR_REQUEST_CREATE"
+  | "GDPR_REQUEST_UPDATE"
+  | "GDPR_REQUEST_EXPORT"
+  | "GDPR_ERASURE_PLAN"
+  // Drive: col·leccions intel·ligents i espais de treball
+  | "DRIVE_COLLECCIO_CREATE"
+  | "DRIVE_COLLECCIO_UPDATE"
+  | "DRIVE_COLLECCIO_DELETE"
+  | "DRIVE_ESPAI_CREATE"
+  | "DRIVE_ESPAI_UPDATE"
+  | "DRIVE_ESPAI_DELETE"
+  // Drive: eines de comunicació (retalls de premsa, argumentaris, adaptacions per canal)
+  | "PREMSA_DESA_DRIVE"
+  | "DRIVE_ARGUMENTARI_CREATE"
+  | "DRIVE_ADAPTACIO_GENERATE"
+  | "DRIVE_ADAPTACIO_UPDATE";
 
 export interface AuditLogParams {
   userId?: string | null;

@@ -127,7 +127,8 @@ export default auth(function middleware(req) {
   if (session?.user && pathname.startsWith("/arxius/")) {
     const rest = pathname.slice("/arxius/".length);
     const firstSegment = rest.split("/")[0];
-    const STATIC_ARXIUS = ["configuracio", "estadistiques", "cerca"];
+    // Subpàgines reals de /arxius (cal afegir-hi cada pàgina nova: si no, es reescriu a /arxius)
+    const STATIC_ARXIUS = ["configuracio", "estadistiques", "cerca", "enllacos", "duplicats", "vigilancies", "traca", "espai", "colleccions"];
     const isKnownRoute = STATIC_ARXIUS.includes(firstSegment) || rest.includes("/editar");
     if (!isKnownRoute) {
       const url = nextUrl.clone();

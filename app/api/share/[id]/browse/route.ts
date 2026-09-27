@@ -9,6 +9,8 @@ import { errorResponse } from "@/lib/api-utils";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientIp } from "@/lib/audit-logger";
 import { isLiveDescendantOf } from "@/lib/drive-share-access";
+import { PUBLIC_LISTABLE, publicShareBlocked } from "@/lib/drive-classificacio-server";
+import { shareGate } from "@/lib/drive-embargo";
 
 export async function GET(
   req: NextRequest,
@@ -42,17 +44,24 @@ export async function GET(
   if (share.expiresAt && share.expiresAt < new Date()) {
     return errorResponse("Link caducat", "GONE", 410);
   }
+  const embargat = shareGate(req, share, "BROWSE");
+  if (embargat) return embargat;
   if (share.node.tipus !== "CARPETA") {
     return errorResponse("Aquest node no és una carpeta", "BAD_REQUEST", 400);
   }
 
   const rootId = share.node.id;
+  // Etiqueta de confidencialitat: carpeta CONFIDENCIAL/SECRET → l'enllaç deixa de funcionar
+  const blocked = await publicShareBlocked(rootId, req, { shareId: share.id, step: "browse" });
+  if (blocked) return blocked;
 
   // Si s'indica parentId, ha de ser descendent de l'arrel
   let listParentId = rootId;
   if (parentId && parentId !== rootId) {
     const valid = await isLiveDescendantOf(rootId, parentId);
     if (!valid) return errorResponse("Carpeta no autoritzada", "FORBIDDEN", 403);
+    const blockedSub = await publicShareBlocked(parentId, req, { shareId: share.id, step: "browse" });
+    if (blockedSub) return blockedSub;
     // No llistar carpetes a la paperera (ni fitxers) encara que siguin descendents
     const target = await prisma.driveNode.findUnique({
       where: { id: parentId },
@@ -69,7 +78,8 @@ export async function GET(
   const PAGE_SIZE = 100;
 
   const children = await prisma.driveNode.findMany({
-    where: { parentId: listParentId, eliminat: false },
+    // Els fills amb etiqueta explícita CONFIDENCIAL/SECRET no es mostren
+    where: { parentId: listParentId, eliminat: false, ...PUBLIC_LISTABLE },
     orderBy: [{ tipus: "asc" }, { nom: "asc" }],
     take: PAGE_SIZE,
     skip: (page - 1) * PAGE_SIZE,

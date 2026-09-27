@@ -10,6 +10,9 @@ import { DriveToolbar } from "@/components/drive/DriveToolbar";
 import { DriveCard } from "@/components/drive/DriveCard";
 import { DriveListItem } from "@/components/drive/DriveListItem";
 import { DrivePreviewPanel } from "@/components/drive/DrivePreviewPanel";
+import { DriveKanban } from "@/components/drive/DriveKanban";
+import { DriveInbox } from "@/components/drive/DriveInbox";
+import { DRIVE_ESTAT_CHANGED_EVENT } from "@/components/drive/DriveEstatBadge";
 import { DriveContextMenu } from "@/components/drive/DriveContextMenu";
 import { DriveViewer } from "@/components/drive/DriveViewer";
 import { DriveShareModal } from "@/components/drive/DriveShareModal";
@@ -19,6 +22,9 @@ import { DriveListHeader } from "@/components/drive/DriveListHeader";
 import { DriveShortcutsHelp } from "@/components/drive/DriveShortcutsHelp";
 import { DriveFabMenu } from "@/components/drive/DriveFabMenu";
 import { DriveAskPanel } from "@/components/drive/DriveAskPanel";
+import { DriveNovaDesDePlantilla } from "@/components/drive/DriveNovaDesDePlantilla";
+import { DriveCompareButton } from "@/components/drive/DriveCompareView";
+import { DrivePdfToolsDialog, DrivePdfSelectionButtons, type PdfToolRequest } from "@/components/drive/DrivePdfToolsDialog";
 import { DriveTypeTile } from "@/components/drive/DriveIcon";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { LongPressPoint } from "@/components/drive/useLongPress";
@@ -26,6 +32,11 @@ import type { DriveNode, DriveMenuRequest } from "@/components/drive/DriveCard";
 import type { BreadcrumbItem } from "@/components/drive/DriveBreadcrumb";
 import { useSuggestedFolderNotice } from "@/components/drive/useSuggestedFolderNotice";
 import { esCarpetaSafata } from "@/lib/drive-tags";
+import { DriveBulkBarButtons } from "@/components/drive/DriveBulkBarButtons";
+import { DriveArgumentariButton } from "@/components/drive/DriveArgumentariDialog";
+import { useDriveUrlActions } from "@/components/drive/useDriveUrlActions";
+import { useDriveColleccio, announceColleccioActiva, type ColleccioActiva } from "@/components/drive/useDriveColleccio";
+import { DRIVE_PINS_CHANGED_EVENT } from "@/components/drive/DrivePinnedFolders";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Trash2, RotateCcw, FolderInput, X, Download, Upload,
@@ -138,6 +149,7 @@ const EMPTY_STATE: Record<SidebarView, { icon: React.ElementType; title: string;
   compartits: { icon: Users, title: "Ningú no ha compartit res amb tu", subtitle: "Els arxius que altres persones comparteixin amb tu apareixeran aquí" },
   comú:     { icon: Globe,  title: "L'espai comú és buit",           subtitle: "Puja documents per compartir-los amb tot l'equip" },
   paperera: { icon: Trash2, title: "La paperera és buida",           subtitle: "Els arxius eliminats apareixeran aquí" },
+  permi:    { icon: Clock,  title: "Ho tens tot al dia",             subtitle: "No tens tasques ni suggeriments pendents" },
 };
 
 // Classes compartides dels botons dels estats buits i de les barres flotants
@@ -236,7 +248,10 @@ export default function ArxiusPage() {
 
   // ─── Drive state ─────────────────────────────────────────────────────────
   const [view, setView] = useState<SidebarView>("privat");
+  // Col·lecció intel·ligent activa (?colleccio=<id>): mostra'n els resultats amb la graella/llista
+  const [colleccio, setColleccio] = useState<ColleccioActiva | null>(null);
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
+  const [plantillaOpen, setPlantillaOpen] = useState(false);
   const [breadcrumb, setBreadcrumb] = useState<BreadcrumbItem[]>([]);
   // Preguntes IA sobre la carpeta actual (DriveAskPanel)
   const [askOpen, setAskOpen] = useState(false);
@@ -244,11 +259,12 @@ export default function ArxiusPage() {
   const [loading, setLoading] = useState(false);
   const [selectedNode, setSelectedNode] = useState<DriveNode | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [pdfTool, setPdfTool] = useState<PdfToolRequest | null>(null);
   const [panelNode, setPanelNode] = useState<DriveNode | null>(null);
   const [viewerNode, setViewerNode] = useState<DriveNode | null>(null);
   const [shareNode, setShareNode] = useState<DriveNode | null>(null);
   const [moveNodeIds, setMoveNodeIds] = useState<string[]>([]);
-  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [viewMode, setViewMode] = useState<"grid" | "list" | "kanban">("grid");
   const [searchQuery, setSearchQuery] = useState("");
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null);
   const [backgroundMenu, setBackgroundMenu] = useState<{ x: number; y: number } | null>(null);
@@ -277,6 +293,27 @@ export default function ArxiusPage() {
   fetchSeqRef.current = fetchSeq;
   const searchInputRef = useRef<HTMLInputElement>(null);
 
+  // El panell de detalls (DrivePreviewPanel) és una columna fixa de 300px a la dreta (sm+).
+  // Es reserva l'espai que tapa del contingut perquè la darrera columna de la quadrícula i els
+  // botons de la barra d'eines no quedin amagats (i inaccessibles) a sota del panell.
+  const driveRootRef = useRef<HTMLDivElement>(null);
+  const [panelInset, setPanelInset] = useState(0);
+  const panelVisible = !!panelNode && panelNode.tipus === "FITXER" && view !== "paperera";
+  useEffect(() => {
+    if (!panelVisible) { setPanelInset(0); return; }
+    const PANEL_WIDTH = 300;
+    const measure = () => {
+      const el = driveRootRef.current;
+      // Mòbil (< sm): el panell ocupa tota la pantalla, no cal reservar res
+      if (!el || window.innerWidth < 640) { setPanelInset(0); return; }
+      const right = el.getBoundingClientRect().right;
+      setPanelInset(Math.max(0, Math.round(right - (window.innerWidth - PANEL_WIDTH))));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [panelVisible]);
+
   // ─── Upload state ─────────────────────────────────────────────────────────
   const fileInputRef = useRef<HTMLInputElement>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
@@ -294,7 +331,7 @@ export default function ArxiusPage() {
 
   const isCompartit = view === "comú";
   // Només es pot pujar/crear carpetes on hi ha una ubicació real (no a Destacats/Recent/Paperera/Compartit amb mi)
-  const canUpload = view === "privat" || view === "comú";
+  const canUpload = (view === "privat" || view === "comú") && !colleccio;
   // A l'arrel de l'Espai Comú només hi poden pujar/crear carpetes els administradors (regla del servidor)
   const isEspaiComuRoot = view === "comú" && !currentFolderId;
   const canCreateHere = canUpload && !(isEspaiComuRoot && !isAdmin);
@@ -316,6 +353,7 @@ export default function ArxiusPage() {
   // FIX C2: AbortController per cancel·lar peticions obsoletes i evitar race conditions
   // (navegació ràpida entre carpetes que podria mostrar nodes de la carpeta equivocada)
   const fetchAbortRef = useRef<AbortController | null>(null);
+  const colleccioId = colleccio?.id ?? null;
 
   const fetchNodesImpl = useCallback(async () => {
     // Cancel·la qualsevol petició anterior en vol
@@ -336,11 +374,24 @@ export default function ArxiusPage() {
 
     setLoading(true);
     try {
+      if (colleccioId) {
+        const res = await fetch(`/api/drive/colleccions/${encodeURIComponent(colleccioId)}/nodes?pageSize=200`, { signal });
+        const d = await res.json().catch(() => null);
+        if (signal.aborted) return;
+        if (!res.ok) { toastError(d?.error ?? "No s'ha pogut carregar la col·lecció"); setNodes([]); return; }
+        setNodes(Array.isArray(d?.nodes) ? d.nodes : []);
+        const nom = d?.colleccio?.nom;
+        if (nom) setColleccio((prev) => (prev && prev.id === colleccioId && prev.nom !== nom ? { id: prev.id, nom } : prev));
+        if (typeof d?.total === "number" && d.total > (d.nodes?.length ?? 0)) toast(`Es mostren els ${d.nodes.length} més recents de ${d.total}${d.truncat ? "+" : ""}`, "info");
+        setFetchSeq((n) => n + 1);
+        return;
+      }
       if (view === "paperera") {
         const data = await load("/api/drive/trash");
         if (!signal.aborted) setTrashNodes(data ?? []);
         return;
       }
+      if (view === "permi") { setNodes([]); return; } // Safata "Per a mi": DriveInbox carrega les seves dades
       let url: string;
       if (view === "recent") url = `/api/drive/recent?limit=${RECENT_PAGE}`;
       else if (view === "compartits") url = "/api/drive/shared-with-me";
@@ -372,13 +423,15 @@ export default function ArxiusPage() {
       // Només la petició vigent pot apagar l'indicador de càrrega
       if (fetchAbortRef.current === ctrl) setLoading(false);
     }
-  }, [view, currentFolderId, isCompartit, toastError]);
+  }, [view, currentFolderId, isCompartit, toastError, colleccioId, toast]);
 
   // Referència estable a la darrera versió: els callbacks asíncrons (p.ex. final de pujada)
   // refresquen SEMPRE la carpeta que s'està veient, no la de quan van començar.
   const fetchNodesRef = useRef(fetchNodesImpl);
   fetchNodesRef.current = fetchNodesImpl;
   const fetchNodes = useCallback(() => fetchNodesRef.current(), []);
+  // Components autònoms (p. ex. anonimització RGPD) que creen nodes demanen refrescar la vista
+  useEffect(() => { const h = () => fetchNodes(); window.addEventListener("drive:nodes-changed", h); return () => window.removeEventListener("drive:nodes-changed", h); }, [fetchNodes]);
 
   useEffect(() => {
     fetchNodesImpl();
@@ -390,7 +443,7 @@ export default function ArxiusPage() {
     const savedView = readPref(PREF_VIEW_MODE);
     const savedSort = readPref(PREF_SORT);
     const savedDir = readPref(PREF_SORT_DIR);
-    if (savedView === "grid" || savedView === "list") setViewMode(savedView);
+    if (savedView === "grid" || savedView === "list" || savedView === "kanban") setViewMode(savedView);
     const sortPref = savedSort ? SORT_FROM_PREF[savedSort] : undefined;
     if (sortPref) {
       setSortBy(sortPref.by);
@@ -398,7 +451,14 @@ export default function ArxiusPage() {
     }
   }, []);
 
-  function handleViewModeChange(mode: "grid" | "list") {
+  // Canvis d'estat (insígnia, kanban, panell): es reflecteixen a la llista carregada
+  useEffect(() => {
+    const h = (e: Event) => { const d = (e as CustomEvent).detail; if (d?.nodeId) setNodes((prev) => prev.map((n) => (n.id === d.nodeId ? { ...n, estat: d.estat } : n))); };
+    window.addEventListener(DRIVE_ESTAT_CHANGED_EVENT, h);
+    return () => window.removeEventListener(DRIVE_ESTAT_CHANGED_EVENT, h);
+  }, []);
+
+  function handleViewModeChange(mode: "grid" | "list" | "kanban") {
     setViewMode(mode);
     writePref(PREF_VIEW_MODE, mode);
   }
@@ -416,6 +476,8 @@ export default function ArxiusPage() {
   // reiniciï la carpeta actual.
   function changeView(v: SidebarView) {
     setView(v);
+    setColleccio(null);
+    announceColleccioActiva(null);
     setCurrentFolderId(null);
     setBreadcrumb([]);
     setSelectedNode(null);
@@ -530,6 +592,17 @@ export default function ArxiusPage() {
     resolveSegments();
     return () => { cancelled = true; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Accions externes (Ctrl+K, carpetes fixades): ?accio=... o esdeveniment a /arxius
+  useDriveUrlActions((a) => {
+    if (a.accio === "obrir") openNodeById(a.id);
+    else if (a.accio === "nova-carpeta") startNewFolder();
+    else if (a.accio === "pujar") { if (canCreateHere) fileInputRef.current?.click(); else toastInfo(createDisabledReason ?? "Aquí no es poden pujar fitxers"); }
+    else if (["privat", "estelat", "recent", "compartits", "comú", "paperera"].includes(a.vista)) { changeView(a.vista as SidebarView); window.history.replaceState(null, "", "/arxius"); }
+  });
+
+  // Col·leccions intel·ligents (barra lateral o ?colleccio=<id>)
+  useDriveColleccio((c) => { changeView("privat"); setColleccio(c); announceColleccioActiva(c.id); setSidebarOpen(false); });
 
   // Refresca la quota quan acaba una pujada
   useEffect(() => {
@@ -821,7 +894,7 @@ export default function ArxiusPage() {
     // Des de Destacats/Recent/cerca global la carpeta no és filla de la ruta actual:
     // es resol la ruta completa i es canvia a l'espai corresponent
     const inList = nodes.some((n) => n.id === node.id);
-    if (view === "estelat" || view === "recent" || !inList) {
+    if (view === "estelat" || view === "recent" || !inList || colleccio) {
       openNodeById(node.id);
       return;
     }
@@ -1038,6 +1111,7 @@ export default function ArxiusPage() {
       });
       if (!res.ok) { toastError(await readApiError(res, "Error actualitzant el destacat")); return; }
       toastSuccess(next ? "Destacat" : "Estrella eliminada");
+      if (node.tipus === "CARPETA") window.dispatchEvent(new Event(DRIVE_PINS_CHANGED_EVENT));
       if (view === "estelat" && !next) {
         // A la vista Destacats, treure l'estrella treu l'element del llistat
         setNodes((prev) => prev.filter((n) => n.id !== node.id));
@@ -1067,6 +1141,7 @@ export default function ArxiusPage() {
     }
     if (failed) toastError(`${plural(failed, "element no s'ha", "elements no s'han")} pogut actualitzar${firstError ? `: ${firstError}` : ""}`);
     if (!okIds.length) return;
+    window.dispatchEvent(new Event(DRIVE_PINS_CHANGED_EVENT));
     const okSet = new Set(okIds);
     if (view === "estelat" && !next) {
       // A la vista Destacats, treure l'estrella treu els elements del llistat
@@ -1594,7 +1669,9 @@ export default function ArxiusPage() {
         </button>
       </div>
     );
-    const { icon: Icon, title, subtitle } = EMPTY_STATE[view];
+    const { icon: Icon, title, subtitle } = colleccio
+      ? { icon: Search, title: "Aquesta col·lecció és buida", subtitle: "Cap fitxer al qual tinguis accés compleix les regles de la col·lecció" }
+      : EMPTY_STATE[view];
     const showUploadAction = canCreateHere && activeFilter === "all";
     return (
       <div className="flex flex-col items-center justify-center text-center min-h-full gap-16 py-48 px-16">
@@ -1733,13 +1810,13 @@ export default function ArxiusPage() {
   const uploadSentBytes = uploadStates.reduce((acc, u) => acc + (u.status === "cancelled" ? 0 : u.status === "done" ? u.size : u.size * (u.progress / 100)), 0);
   const uploadPercent = uploadTotalBytes > 0 ? Math.min(100, Math.round((uploadSentBytes / uploadTotalBytes) * 100)) : (allDone ? 100 : 0);
 
-  const rootLabel = view === "comú" ? "Espai Comú" : view === "estelat" ? "Destacats" : view === "recent" ? "Recent" : view === "compartits" ? "Compartit amb mi" : view === "paperera" ? "Paperera" : "Els meus arxius";
+  const rootLabel = colleccio ? colleccio.nom : view === "permi" ? "Per a mi" : view === "comú" ? "Espai Comú" : view === "estelat" ? "Destacats" : view === "recent" ? "Recent" : view === "compartits" ? "Compartit amb mi" : view === "paperera" ? "Paperera" : "Els meus arxius";
   const dropTargetLabel = breadcrumb.length ? breadcrumb[breadcrumb.length - 1].nom : rootLabel;
 
   // ─── Render ───────────────────────────────────────────────────────────────
   return (
     // Mòbil: a sang (anul·la el farciment del <main>); escriptori: targeta que omple l'alçada disponible
-    <div className="flex relative overflow-hidden -mx-16 -my-20 h-[calc(100dvh-120px)] lg:mx-0 lg:my-0 lg:h-[calc(100dvh-108px)] lg:min-h-[480px] bg-surface lg:border lg:border-border lg:rounded-card lg:shadow-card">
+    <div ref={driveRootRef} className="flex relative overflow-hidden -mx-16 -my-20 h-[calc(100dvh-120px)] lg:mx-0 lg:my-0 lg:h-[calc(100dvh-108px)] lg:min-h-[480px] bg-surface lg:border lg:border-border lg:rounded-card lg:shadow-card">
       {/* Hidden file inputs */}
       <input ref={fileInputRef} type="file" multiple className="hidden" onChange={handleFileInputChange} />
       <input ref={folderInputRef} type="file" multiple
@@ -1760,8 +1837,9 @@ export default function ArxiusPage() {
         mobileOpen={sidebarOpen} onMobileClose={() => setSidebarOpen(false)} />
 
       {/* Main */}
-      <div className="flex flex-col flex-1 min-w-0 overflow-hidden bg-background">
+      <div className="flex flex-col flex-1 min-w-0 overflow-hidden bg-background" style={panelInset ? { paddingRight: panelInset } : undefined}>
         <DriveToolbar
+          compact={panelInset > 0}
           breadcrumb={breadcrumb} onNavigate={navigateTo}
           viewMode={viewMode} onViewModeChange={handleViewModeChange}
           rootLabel={rootLabel}
@@ -1780,6 +1858,8 @@ export default function ArxiusPage() {
           searchScope={searchScope} onSearchScopeChange={canUpload ? setSearchScope : undefined}
           onExportCsv={canUpload ? exportCsv : undefined}
           onAskFolder={currentFolderId && view !== "paperera" ? () => setAskOpen(true) : undefined}
+          argumentariCarpetaId={currentFolderId && view !== "paperera" ? currentFolderId : null}
+          onNewFromTemplate={canCreateHere ? () => setPlantillaOpen(true) : undefined}
         />
 
         {/* Paperera bar */}
@@ -1812,7 +1892,9 @@ export default function ArxiusPage() {
           }}
           onClick={() => { setContextMenu(null); setBackgroundMenu(null); setSelectedNode(null); setSelectedIds(new Set()); setPanelNode(null); setViewerNode(null); }}
         >
-          {loading ? (
+          {view === "permi" ? (
+            <DriveInbox onOpen={(id) => openNodeById(id)} />
+          ) : loading ? (
             <div aria-busy="true" aria-label="Carregant arxius">{renderSkeleton()}</div>
           ) : view === "comú" && !currentFolderId && !searchQuery ? (
             <EspaiComuHome
@@ -1826,6 +1908,8 @@ export default function ArxiusPage() {
             renderEmptyState()
           ) : view === "recent" ? (
             renderRecent()
+          ) : viewMode === "kanban" && view !== "paperera" ? (
+            <DriveKanban nodes={listNodes} onOpen={handleNodeDoubleClick} />
           ) : (
             renderNodes(listNodes)
           )}
@@ -1927,9 +2011,16 @@ export default function ArxiusPage() {
                       <span className="sr-only sm:hidden">{allSelectedStarred ? "Treure estrella" : "Destacar"}</span>
                     </button>
                   )}
+                  {selectedNodesList.length === 2 && selectedNodesList.every((n) => n.tipus === "FITXER") && <DriveCompareButton a={`node:${selectedNodesList[0].id}`} b={`node:${selectedNodesList[1].id}`} label="Comparar" title="Comparar els dos documents" className={BAR_BTN} />}
+                  {view !== "recent" && !allSelectedReadOnly && (
+                    <DriveBulkBarButtons nodes={selectedNodesList.filter((n) => !isReadOnly(n))} className={BAR_BTN}
+                      onApplied={(p) => setNodes((prev) => prev.map((n) => (p[n.id] ? { ...n, ...p[n.id] } : n)))} />
+                  )}
+                  <DriveArgumentariButton nodeIds={selectedNodesList.map((n) => n.id)} className={BAR_BTN} label="Argumentari" />
                   <button type="button" onClick={downloadSelectedAsZip} className={BAR_BTN} title="Descarregar en ZIP">
                     <Download size={16} aria-hidden /> <span className="hidden sm:inline">Descarregar</span><span className="sr-only sm:hidden">Descarregar en ZIP</span>
                   </button>
+                  <DrivePdfSelectionButtons nodes={selectedNodesList} onOpen={setPdfTool} className={BAR_BTN} />
                   {view !== "recent" && !allSelectedReadOnly && (
                     <button type="button" onClick={deleteSelected} className={`${BAR_BTN} hover:!text-red-200 hover:!bg-red-500/15`} title="Eliminar">
                       <Trash2 size={16} aria-hidden /> <span className="hidden sm:inline">Eliminar</span><span className="sr-only sm:hidden">Eliminar</span>
@@ -2052,6 +2143,10 @@ export default function ArxiusPage() {
       </AnimatePresence>
 
       {/* Panels & Modals */}
+      {plantillaOpen && (
+        <DriveNovaDesDePlantilla parentId={currentFolderId} esCompartit={isCompartit} onClose={() => setPlantillaOpen(false)}
+          onCreated={(n) => { setPlantillaOpen(false); fetchNodes(); openNodeById(n.id); }} />
+      )}
       {askOpen && currentFolderId && view !== "paperera" && (
         <DriveAskPanel
           carpetaId={currentFolderId}
@@ -2153,6 +2248,7 @@ export default function ArxiusPage() {
           onUploadFolder={() => folderInputRef.current?.click()}
           onCamera={() => cameraInputRef.current?.click()}
           onNewFolder={startNewFolder}
+          onScan={() => setPdfTool({ mode: "escanejar" })}
         />
       )}
 
@@ -2178,10 +2274,15 @@ export default function ArxiusPage() {
             onMove={!ro && (canUpload || view === "estelat" || inShared) ? () => setMoveNodeIds([node.id]) : undefined}
             onColorChange={node.tipus === "CARPETA" && !ro ? handleColorChange : undefined}
             onDuplicate={node.tipus === "FITXER" && !ro ? () => handleDuplicate(node) : undefined}
+            onPdfTool={node.tipus === "FITXER" && view !== "paperera" ? (mode) => setPdfTool({ mode, nodes: [node] }) : undefined}
           />
         );
       })()}
 
+      {pdfTool && (
+        <DrivePdfToolsDialog request={pdfTool} parentId={currentFolderId} esCompartit={isCompartit} onClose={() => setPdfTool(null)}
+          onDone={({ count, nom, destiAlternatiu }) => { fetchNodes(); notifyQuotaChanged(); setSelectedIds(new Set()); toastSuccess(count > 1 ? `${count} PDF creats` : `Creat «${nom ?? "PDF"}»${destiAlternatiu ? " a Els meus arxius" : ""}`); }} />
+      )}
       {shortcutsOpen && <DriveShortcutsHelp onClose={closeShortcuts} />}
     </div>
   );

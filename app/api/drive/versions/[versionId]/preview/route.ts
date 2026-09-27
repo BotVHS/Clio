@@ -7,7 +7,9 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { resolvePhysicalPath } from "@/lib/drive-storage";
 import { handlePreview } from "@/lib/drive-preview-route";
+import { policyBlockedResponse } from "@/lib/drive-classificacio-server";
 import { getNodeAccess } from "@/lib/drive-access";
+import { mustWatermark, sessionDelivery } from "@/lib/drive-watermark-server";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +39,13 @@ async function handler(
       ? errorResponse("No trobat", "NOT_FOUND", 404)
       : errorResponse("Sense permisos", "FORBIDDEN", 403);
   }
+  // Etiqueta de confidencialitat: ?raw=1 són els bytes complets (com una descàrrega)
+  if (req.nextUrl.searchParams.get("raw") === "1" && !access.canDownload) {
+    return policyBlockedResponse({
+      rule: "DOWNLOAD", classificacio: access.classificacio, nodeId: version.nodeId, user: session.user, req,
+      details: { versionId, via: "version-preview-raw" },
+    });
+  }
 
   let absPath: string;
   try {
@@ -49,8 +58,12 @@ async function handler(
     absPath,
     nom: version.node.nom,
     mimetype: version.node.mimetype,
+    encryption: version,
     cacheKey: `version:${versionId}`,
     allowEdit: false,
+    watermark: (await mustWatermark(access))
+      ? sessionDelivery(session.user, req, { nodeId: version.nodeId, versionId, via: "PREVIEW", nomFitxer: version.node.nom })
+      : null,
   });
 }
 

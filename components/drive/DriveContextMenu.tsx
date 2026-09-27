@@ -5,6 +5,7 @@ import { Download, Pencil, Trash2, Star, RefreshCw, Info, Share2, FolderInput, P
 import { motion } from "framer-motion";
 import type { DriveNode } from "./DriveCard";
 import { DriveTypeTile } from "./DriveIcon";
+import { pdfToolEntries, type PdfToolMode } from "./DrivePdfToolsDialog";
 
 const FOLDER_COLORS = [
   { label: "Gris", value: null },
@@ -41,6 +42,8 @@ interface DriveContextMenuProps {
   onShowInFolder?: () => void;
   /** "sheet": full inferior a pantalla completa (mòbil, pulsació llarga) */
   variant?: "popover" | "sheet";
+  /** Eines PDF (fitxers PDF o imatge): obre DrivePdfToolsDialog */
+  onPdfTool?: (mode: PdfToolMode) => void;
 }
 
 export function DriveContextMenu({
@@ -61,6 +64,7 @@ export function DriveContextMenu({
   onSelect,
   onShowInFolder,
   variant = "popover",
+  onPdfTool,
 }: DriveContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
   const [showColorPicker, setShowColorPicker] = useState(false);
@@ -76,8 +80,12 @@ export function DriveContextMenu({
     function handleKey(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
     }
+    // Obrir el menú sobre un fitxer obre també el panell de detalls, que redistribueix la quadrícula
+    // i pot provocar un "scroll" de disseny just després: aquests primers instants no tanquen el menú.
+    const openedAt = performance.now();
     function handleScroll(e: Event) {
       if (ref.current && e.target instanceof Node && ref.current.contains(e.target)) return;
+      if (performance.now() - openedAt < 400) return;
       onClose();
     }
     document.addEventListener("mousedown", handleClick);
@@ -320,6 +328,7 @@ export function DriveContextMenu({
     [
       node.tipus === "FITXER" && onReprocessIA && { key: "ia", label: "Reprocessar IA", icon: RefreshCw, onClick: onReprocessIA },
     ],
+    onPdfTool ? pdfToolEntries(node).map((e) => ({ key: `pdf-${e.mode}`, label: e.label, icon: e.icon, onClick: () => onPdfTool(e.mode) })) : [],
     [
       onDelete && { key: "delete", label: "Moure a la paperera", icon: Trash2, onClick: onDelete, danger: true, shortcut: "Supr" },
     ],
