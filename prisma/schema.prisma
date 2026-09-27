@@ -65,6 +65,8 @@ model User {
   organigramesCreats     Organigrama[]          @relation("OrganigramaCreador")
   organigramesEditats    Organigrama[]          @relation("OrganigramaEditor")
   organigramaVersions    OrganigramaVersio[]
+  driveColleccions       DriveColleccio[]
+  driveEspaisCreats      DriveEspai[]           @relation("DriveEspaiCreador")
 }
 
 // ─── Claus API per a l'accés MCP (Model Context Protocol) ───────────────────
@@ -385,6 +387,7 @@ model Comissio {
   intervencions Intervencio[]
   driveTramits  DriveTramit[]
   terminis      TerminiParlamentari[]
+  driveEspais   DriveEspai[]
 }
 
 model Intervencio {
@@ -1004,6 +1007,7 @@ model DriveNode {
   esPlantilla Boolean @default(false)
   tramit      DriveTramit?
   terminiDocuments TerminiDocument[]
+  espai       DriveEspai?
 }
 
 /// Fragment (chunk) del text extret d'un fitxer Drive amb el seu embedding,
@@ -1115,6 +1119,7 @@ model Grup {
   createdAt  DateTime     @default(now())
   membres    GrupMembre[]
   shares     DriveShare[]
+  driveEspais DriveEspai[]
 }
 
 model GrupMembre {
@@ -2112,4 +2117,48 @@ model DriveEntrega {
   @@index([userId, createdAt])
   @@index([shareId])
   @@index([createdAt])
+}
+
+// ─── Drive: col·leccions intel·ligents i espais de treball ──────────────────
+// Col·lecció = cerca desada dinàmica (regles validades a lib/drive-colleccions-core.ts).
+// Espai = carpeta arrel d'una comissió/campanya amb tauler (lib/drive-espais.ts).
+
+model DriveColleccio {
+  id         String   @id @default(cuid())
+  ownerId    String
+  owner      User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  nom        String
+  icona      String?
+  color      String?
+  regles     Json
+  /// Visible (només lectura) per a tots els usuaris del Drive
+  compartida Boolean  @default(false)
+  ordre      Int      @default(0)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([ownerId, ordre])
+  @@index([compartida])
+}
+
+model DriveEspai {
+  id         String    @id @default(cuid())
+  nom        String
+  descripcio String?
+  color      String?
+  /// Carpeta arrel (l'accés a l'espai és el canView d'aquesta carpeta)
+  arrelId    String    @unique
+  arrel      DriveNode @relation(fields: [arrelId], references: [id], onDelete: Cascade)
+  comissioId String?
+  comissio   Comissio? @relation(fields: [comissioId], references: [id], onDelete: SetNull)
+  grupId     String?
+  grup       Grup?     @relation(fields: [grupId], references: [id], onDelete: SetNull)
+  dataInici  DateTime?
+  dataFi     DateTime?
+  creatPerId String
+  creatPer   User      @relation("DriveEspaiCreador", fields: [creatPerId], references: [id])
+  createdAt  DateTime  @default(now())
+
+  @@index([comissioId])
+  @@index([grupId])
 }

@@ -33,6 +33,7 @@ import { useSuggestedFolderNotice } from "@/components/drive/useSuggestedFolderN
 import { esCarpetaSafata } from "@/lib/drive-tags";
 import { DriveBulkBarButtons } from "@/components/drive/DriveBulkBarButtons";
 import { useDriveUrlActions } from "@/components/drive/useDriveUrlActions";
+import { useDriveColleccio, announceColleccioActiva, type ColleccioActiva } from "@/components/drive/useDriveColleccio";
 import { DRIVE_PINS_CHANGED_EVENT } from "@/components/drive/DrivePinnedFolders";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -245,6 +246,8 @@ export default function ArxiusPage() {
 
   // ─── Drive state ─────────────────────────────────────────────────────────
   const [view, setView] = useState<SidebarView>("privat");
+  // Col·lecció intel·ligent activa (?colleccio=<id>): mostra'n els resultats amb la graella/llista
+  const [colleccio, setColleccio] = useState<ColleccioActiva | null>(null);
   const [currentFolderId, setCurrentFolderId] = useState<string | null>(null);
   const [plantillaOpen, setPlantillaOpen] = useState(false);
   const [breadcrumb, setBreadcrumb] = useState<BreadcrumbItem[]>([]);
@@ -325,7 +328,7 @@ export default function ArxiusPage() {
 
   const isCompartit = view === "comú";
   // Només es pot pujar/crear carpetes on hi ha una ubicació real (no a Destacats/Recent/Paperera/Compartit amb mi)
-  const canUpload = view === "privat" || view === "comú";
+  const canUpload = (view === "privat" || view === "comú") && !colleccio;
   // A l'arrel de l'Espai Comú només hi poden pujar/crear carpetes els administradors (regla del servidor)
   const isEspaiComuRoot = view === "comú" && !currentFolderId;
   const canCreateHere = canUpload && !(isEspaiComuRoot && !isAdmin);
@@ -347,6 +350,7 @@ export default function ArxiusPage() {
   // FIX C2: AbortController per cancel·lar peticions obsoletes i evitar race conditions
   // (navegació ràpida entre carpetes que podria mostrar nodes de la carpeta equivocada)
   const fetchAbortRef = useRef<AbortController | null>(null);
+  const colleccioId = colleccio?.id ?? null;
 
   const fetchNodesImpl = useCallback(async () => {
     // Cancel·la qualsevol petició anterior en vol
@@ -367,6 +371,18 @@ export default function ArxiusPage() {
 
     setLoading(true);
     try {
+      if (colleccioId) {
+        const res = await fetch(`/api/drive/colleccions/${encodeURIComponent(colleccioId)}/nodes?pageSize=200`, { signal });
+        const d = await res.json().catch(() => null);
+        if (signal.aborted) return;
+        if (!res.ok) { toastError(d?.error ?? "No s'ha pogut carregar la col·lecció"); setNodes([]); return; }
+        setNodes(Array.isArray(d?.nodes) ? d.nodes : []);
+        const nom = d?.colleccio?.nom;
+        if (nom) setColleccio((prev) => (prev && prev.id === colleccioId && prev.nom !== nom ? { id: prev.id, nom } : prev));
+        if (typeof d?.total === "number" && d.total > (d.nodes?.length ?? 0)) toast(`Es mostren els ${d.nodes.length} més recents de ${d.total}${d.truncat ? "+" : ""}`, "info");
+        setFetchSeq((n) => n + 1);
+        return;
+      }
       if (view === "paperera") {
         const data = await load("/api/drive/trash");
         if (!signal.aborted) setTrashNodes(data ?? []);
@@ -404,7 +420,7 @@ export default function ArxiusPage() {
       // Només la petició vigent pot apagar l'indicador de càrrega
       if (fetchAbortRef.current === ctrl) setLoading(false);
     }
-  }, [view, currentFolderId, isCompartit, toastError]);
+  }, [view, currentFolderId, isCompartit, toastError, colleccioId, toast]);
 
   // Referència estable a la darrera versió: els callbacks asíncrons (p.ex. final de pujada)
   // refresquen SEMPRE la carpeta que s'està veient, no la de quan van començar.
@@ -455,6 +471,8 @@ export default function ArxiusPage() {
   // reiniciï la carpeta actual.
   function changeView(v: SidebarView) {
     setView(v);
+    setColleccio(null);
+    announceColleccioActiva(null);
     setCurrentFolderId(null);
     setBreadcrumb([]);
     setSelectedNode(null);
@@ -577,6 +595,9 @@ export default function ArxiusPage() {
     else if (a.accio === "pujar") { if (canCreateHere) fileInputRef.current?.click(); else toastInfo(createDisabledReason ?? "Aquí no es poden pujar fitxers"); }
     else if (["privat", "estelat", "recent", "compartits", "comú", "paperera"].includes(a.vista)) { changeView(a.vista as SidebarView); window.history.replaceState(null, "", "/arxius"); }
   });
+
+  // Col·leccions intel·ligents (barra lateral o ?colleccio=<id>)
+  useDriveColleccio((c) => { changeView("privat"); setColleccio(c); announceColleccioActiva(c.id); setSidebarOpen(false); });
 
   // Refresca la quota quan acaba una pujada
   useEffect(() => {
@@ -868,7 +889,7 @@ export default function ArxiusPage() {
     // Des de Destacats/Recent/cerca global la carpeta no és filla de la ruta actual:
     // es resol la ruta completa i es canvia a l'espai corresponent
     const inList = nodes.some((n) => n.id === node.id);
-    if (view === "estelat" || view === "recent" || !inList) {
+    if (view === "estelat" || view === "recent" || !inList || colleccio) {
       openNodeById(node.id);
       return;
     }
@@ -1643,7 +1664,9 @@ export default function ArxiusPage() {
         </button>
       </div>
     );
-    const { icon: Icon, title, subtitle } = EMPTY_STATE[view];
+    const { icon: Icon, title, subtitle } = colleccio
+      ? { icon: Search, title: "Aquesta col·lecció és buida", subtitle: "Cap fitxer al qual tinguis accés compleix les regles de la col·lecció" }
+      : EMPTY_STATE[view];
     const showUploadAction = canCreateHere && activeFilter === "all";
     return (
       <div className="flex flex-col items-center justify-center text-center min-h-full gap-16 py-48 px-16">
@@ -1782,7 +1805,7 @@ export default function ArxiusPage() {
   const uploadSentBytes = uploadStates.reduce((acc, u) => acc + (u.status === "cancelled" ? 0 : u.status === "done" ? u.size : u.size * (u.progress / 100)), 0);
   const uploadPercent = uploadTotalBytes > 0 ? Math.min(100, Math.round((uploadSentBytes / uploadTotalBytes) * 100)) : (allDone ? 100 : 0);
 
-  const rootLabel = view === "permi" ? "Per a mi" : view === "comú" ? "Espai Comú" : view === "estelat" ? "Destacats" : view === "recent" ? "Recent" : view === "compartits" ? "Compartit amb mi" : view === "paperera" ? "Paperera" : "Els meus arxius";
+  const rootLabel = colleccio ? colleccio.nom : view === "permi" ? "Per a mi" : view === "comú" ? "Espai Comú" : view === "estelat" ? "Destacats" : view === "recent" ? "Recent" : view === "compartits" ? "Compartit amb mi" : view === "paperera" ? "Paperera" : "Els meus arxius";
   const dropTargetLabel = breadcrumb.length ? breadcrumb[breadcrumb.length - 1].nom : rootLabel;
 
   // ─── Render ───────────────────────────────────────────────────────────────
