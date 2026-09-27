@@ -15,6 +15,8 @@ import { liveSubtreeIds, shareRateKey } from "@/lib/drive-share-access";
 import {
   watermarkedNodeIds, zipEntryTransform, checkZipWatermarkable, publicShareDelivery,
 } from "@/lib/drive-watermark-server";
+import { shareGate } from "@/lib/drive-embargo";
+import { recordShareDownload } from "@/lib/drive-share-stats";
 
 /**
  * Recull tots els fitxers (no eliminats) sota les carpetes/fitxers indicats amb
@@ -104,6 +106,8 @@ export async function POST(
     }).catch(() => null);
     return errorResponse("Link caducat", "GONE", 410);
   }
+  const embargat = shareGate(req, share, "ZIP");
+  if (embargat) return embargat;
   if (share.node.tipus !== "CARPETA") {
     return errorResponse("Aquest node no és una carpeta", "BAD_REQUEST", 400);
   }
@@ -167,6 +171,7 @@ export async function POST(
       return node ? { ...f, transform: zipEntryTransform(node, delivery) ?? undefined } : f;
     });
   }
+  void recordShareDownload(req, { shareId: share.id, nodeId: share.nodeId, via: "ZIP" });
 
   // ZIP en streaming (sense carregar-ho tot en memòria), rutes sanititzades i úniques
   return buildZipResponse(files, `${share.node.nom}.zip`);

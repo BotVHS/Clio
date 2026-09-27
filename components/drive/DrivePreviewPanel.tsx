@@ -23,6 +23,7 @@ import { DriveCompromisosPanel } from "./DriveCompromisosPanel";
 import { DriveFitxaCard } from "./DriveFitxaCard";
 import { DriveRetencioSection } from "./DriveRetencioSection";
 import { DriveMarcaAiguaToggle } from "./DriveMarcaAiguaToggle";
+import { DriveComunicatSection } from "./DriveComunicatSection";
 import { Avatar, EmptyState, btn, formatFullDate, formatRelativeTime, inputClass } from "./preview/ui";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SuggestedTagsChips, SuggestedFolderBanner } from "./DriveIaSuggeriments";
@@ -664,6 +665,7 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
             <DriveRetencioSection nodeId={node.id} isFolder={!isFile} />
 
             <DriveMarcaAiguaToggle nodeId={node.id} />
+            {isFile && <DriveComunicatSection nodeId={node.id} />}
 
             {onReprocessIA && isFile && (
               <div className="pt-4 border-t border-border">

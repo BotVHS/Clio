@@ -118,6 +118,8 @@ export async function registerNode() {
   (await import("@/lib/anomaly-detector")).registerAnomalyCron(cron);
   (await import("@/lib/drive-retencio")).registerRetencioCron(cron);
   (await import("@/lib/drive-lectures")).registerLecturesCron(cron);
+  // Publicació automàtica de comunicats embargats (cada minut)
+  (await import("@/lib/drive-embargo")).registerEmbargoCron(cron);
 
   // Sincronització de dades públiques de les diputacions (pressupostos,
   // licitacions, retribucions, actes, agenda) — cada dia a les 03:30.

@@ -11,6 +11,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { Avatar, DriveSheet, btn, inputClass } from "./preview/ui";
 import { DriveFileRequestSection, type FileRequestEntry } from "./DriveFileRequestSection";
 import { useDadesPersonalsConfirm } from "./DriveDadesPersonalsConfirm";
+import { DriveShareKitOptions } from "./DriveShareKitOptions";
 
 type Permis = "LECTURA" | "ESCRIPTURA";
 
@@ -652,6 +653,7 @@ export function DriveShareModal({ nodeId, nodeName, nodeType, onClose, onChanged
                         </div>
                       )}
                     </div>
+                    {publicShare && <DriveShareKitOptions shareId={publicShare.id} isFolder={isFolder} />}
                   </div>
                 )}
 

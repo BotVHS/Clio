@@ -4,6 +4,9 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { PublicShareClient, ExpiredShare } from "./PublicShareClient";
 import { FileRequestClient } from "./FileRequestClient";
+import { EmbargoedShare, PressKitLanding } from "./PressKit";
+import { isEmbargoed } from "@/lib/drive-comunicat-core";
+import { loadPressKitInfo } from "@/lib/drive-premsa-kit";
 
 interface Props {
   params: Promise<{ token: string }>;
@@ -47,6 +50,11 @@ export default async function SharePage({ params }: Props) {
     return <ExpiredShare />;
   }
 
+  // Embargament: no s'envia res del contingut fins a actiuDes (lib/drive-embargo.ts)
+  if (share.actiuDes && isEmbargoed(share.actiuDes)) {
+    return <EmbargoedShare actiuDes={share.actiuDes.toISOString()} />;
+  }
+
   // Sol·licitud de fitxers: només zona de pujada. No s'envia res de la carpeta
   // (ni nom, ni id, ni contingut) al navegador.
   if (share.permis === "NOMES_PUJADA") {
@@ -62,7 +70,7 @@ export default async function SharePage({ params }: Props) {
     );
   }
 
-  return (
+  const view = (
     <PublicShareClient
       token={token}
       nodeId={share.node.id}
@@ -72,4 +80,6 @@ export default async function SharePage({ params }: Props) {
       tipus={share.node.tipus}
     />
   );
+  if (!share.kitPremsa) return view;
+  return <PressKitLanding token={token} info={await loadPressKitInfo(share.node.id)}>{view}</PressKitLanding>;
 }

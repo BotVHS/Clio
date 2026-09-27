@@ -14,6 +14,8 @@ import { resolveMimeType } from "@/lib/drive-file-types";
 import { FileNotFoundError, isEncrypted, MAX_ENCRYPTED_IN_MEMORY } from "@/lib/drive-preview";
 import { isPrimaryRequest } from "@/lib/drive-share-access";
 import { mustWatermarkNode, publicShareDelivery, serveMaybeWatermarked } from "@/lib/drive-watermark-server";
+import { shareGate } from "@/lib/drive-embargo";
+import { recordShareDownload } from "@/lib/drive-share-stats";
 
 export const dynamic = "force-dynamic";
 
@@ -71,6 +73,8 @@ async function handler(
     }).catch(() => null);
     return errorResponse("El link públic ha caducat", "GONE", 410);
   }
+  const embargat = shareGate(req, share, "DOWNLOAD");
+  if (embargat) return embargat;
 
   if (!share.node.rutaFisica) {
     return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
@@ -108,6 +112,7 @@ async function handler(
       severity: "INFO",
       ipAddress: getClientIp(req),
     }).catch(() => null);  // Never break download due to audit failure
+    void recordShareDownload(req, { shareId: share.id, nodeId: share.nodeId, via: "DOWNLOAD" });
   }
 
   try {
