@@ -277,7 +277,14 @@ export type AuditAction =
   | "GDPR_REQUEST_CREATE"
   | "GDPR_REQUEST_UPDATE"
   | "GDPR_REQUEST_EXPORT"
-  | "GDPR_ERASURE_PLAN";
+  | "GDPR_ERASURE_PLAN"
+  // Drive: col·leccions intel·ligents i espais de treball
+  | "DRIVE_COLLECCIO_CREATE"
+  | "DRIVE_COLLECCIO_UPDATE"
+  | "DRIVE_COLLECCIO_DELETE"
+  | "DRIVE_ESPAI_CREATE"
+  | "DRIVE_ESPAI_UPDATE"
+  | "DRIVE_ESPAI_DELETE";
 
 export interface AuditLogParams {
   userId?: string | null;

@@ -5,6 +5,7 @@ import { Home, Star, Clock, Globe, Trash2, X, BarChart3, Settings, Users, Link2,
 import { DriveQuotaBar } from "./DriveQuotaBar";
 import { Copy } from "lucide-react";
 import { DrivePinnedFolders } from "./DrivePinnedFolders";
+import { DriveColleccionsSidebar } from "./DriveColleccionsSidebar";
 
 export type SidebarView = "privat" | "estelat" | "recent" | "compartits" | "comú" | "paperera" | "permi";
 
@@ -126,6 +127,7 @@ export function DriveSidebar({ activeView, onViewChange, mobileOpen = false, onM
         ))}
 
         <DrivePinnedFolders onNavigate={onMobileClose} />
+        <DriveColleccionsSidebar onNavigate={onMobileClose} />
 
         <SectionTitle>Eines</SectionTitle>
         <ul className="space-y-2">
