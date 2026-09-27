@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import type { BreadcrumbItem } from "./DriveBreadcrumb";
 import { DriveBreadcrumb } from "./DriveBreadcrumb";
+import { DriveArgumentariButton } from "./DriveArgumentariDialog";
 
 interface DriveToolbarProps {
   breadcrumb: BreadcrumbItem[];
@@ -42,6 +43,8 @@ interface DriveToolbarProps {
   onBreadcrumbDrop?: (draggedNodeId: string, targetFolderId: string) => void;
   /** Preguntes IA sobre la carpeta actual (només es passa quan la vista és dins d'una carpeta) */
   onAskFolder?: () => void;
+  /** Carpeta per a "Genera argumentari" (null/undefined = no es mostra) */
+  argumentariCarpetaId?: string | null;
   /** "Nou des de plantilla" (menú "Nou") */
   onNewFromTemplate?: () => void;
   /**
@@ -191,6 +194,7 @@ export function DriveToolbar({
   createDisabledReason,
   onBreadcrumbDrop,
   onAskFolder,
+  argumentariCarpetaId,
   onNewFromTemplate,
   compact = false,
 }: DriveToolbarProps) {
@@ -371,6 +375,13 @@ export function DriveToolbar({
               <Sparkles size={16} aria-hidden />
               <span className="hidden xl:inline">Preguntar a la carpeta</span>
             </button>
+          )}
+
+          {argumentariCarpetaId && (
+            <DriveArgumentariButton
+              carpetaId={argumentariCarpetaId}
+              className="inline-flex items-center gap-6 h-[40px] px-10 rounded-small text-[13px] font-medium text-text-secondary hover:text-brand hover:bg-brand-light/60 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/50"
+            />
           )}
 
           {/* Exportar CSV */}

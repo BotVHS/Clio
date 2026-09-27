@@ -43,6 +43,7 @@ const TIPUS_BADGE: Record<DriveEnllacTipus, string> = {
   CONEIXEMENT: "bg-emerald-50 text-emerald-700",
   POST_SOCIAL: "bg-pink-50 text-pink-700",
   MUNICIPI: "bg-teal-50 text-teal-700",
+  NOTICIA: "bg-orange-50 text-orange-700",
 };
 
 function TipusBadge({ tipus }: { tipus: DriveEnllacTipus }) {
@@ -177,7 +178,7 @@ export function DriveLinksSection({ nodeId }: { nodeId: string }) {
                 <TipusBadge tipus={l.entitatTipus} />
                 {l.entitat ? (
                   l.entitat.url ? (
-                    <Link href={l.entitat.url} className="block text-[12px] font-medium text-text-primary hover:text-brand truncate mt-2" title={l.entitat.title}>
+                    <Link href={l.entitat.url} {...(/^https?:/i.test(l.entitat.url) ? { target: "_blank", rel: "noopener noreferrer" } : {})} className="block text-[12px] font-medium text-text-primary hover:text-brand truncate mt-2" title={l.entitat.title}>
                       {l.entitat.title}
                     </Link>
                   ) : (

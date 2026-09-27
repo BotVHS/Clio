@@ -265,7 +265,12 @@ export type AuditAction =
   | "DRIVE_RETENTION_PURGE"
   // Drive: marca d'aigua i traça de filtracions
   | "DRIVE_WATERMARK_UPDATE"
-  | "DRIVE_TRACE_LOOKUP";
+  | "DRIVE_TRACE_LOOKUP"
+  // Drive: eines de comunicació (retalls de premsa, argumentaris, adaptacions per canal)
+  | "PREMSA_DESA_DRIVE"
+  | "DRIVE_ARGUMENTARI_CREATE"
+  | "DRIVE_ADAPTACIO_GENERATE"
+  | "DRIVE_ADAPTACIO_UPDATE";
 
 export interface AuditLogParams {
   userId?: string | null;

@@ -8,8 +8,8 @@
  *  - Fitxers: només els que l'usuari pot veure (getNodesAccess) i només si té
  *    "drive.exportar". Els xifrats en repòs es desxifren (readFileContent).
  *
- * No hi ha cap tipus de vincle Drive ↔ notícia (DriveEnllacTipus), per això el
- * dossier no inclou notícies.
+ * Els vincles Drive ↔ notícia (DriveEnllacTipus NOTICIA, "Desa a Drive" de
+ * premsa) encara no s'inclouen al dossier.
  */
 
 import fs from "fs/promises";

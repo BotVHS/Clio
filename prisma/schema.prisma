@@ -65,6 +65,7 @@ model User {
   organigramesCreats     Organigrama[]          @relation("OrganigramaCreador")
   organigramesEditats    Organigrama[]          @relation("OrganigramaEditor")
   organigramaVersions    OrganigramaVersio[]
+  driveAdaptacions       DriveAdaptacio[]
 }
 
 // ─── Claus API per a l'accés MCP (Model Context Protocol) ───────────────────
@@ -1004,6 +1005,7 @@ model DriveNode {
   esPlantilla Boolean @default(false)
   tramit      DriveTramit?
   terminiDocuments TerminiDocument[]
+  adaptacions DriveAdaptacio[]
 }
 
 /// Fragment (chunk) del text extret d'un fitxer Drive amb el seu embedding,
@@ -1042,6 +1044,7 @@ enum DriveEnllacTipus {
   CONEIXEMENT
   POST_SOCIAL
   MUNICIPI
+  NOTICIA
 }
 
 /// Vincle entre un node del Drive i un registre de Clio (intervenció, proposta,
@@ -2112,4 +2115,31 @@ model DriveEntrega {
   @@index([userId, createdAt])
   @@index([shareId])
   @@index([createdAt])
+}
+
+/// Canal d'una adaptació de text (lib/drive-adaptacions.ts)
+enum DriveAdaptacioCanal {
+  X
+  INSTAGRAM
+  WHATSAPP
+  TELEGRAM
+  NOTA_BREU
+}
+
+/// Adaptació d'un document del Drive a un canal de comunicació (fil d'X,
+/// Instagram, WhatsApp, Telegram, nota breu). Una per node i canal: regenerar
+/// la sobreescriu. `editatPerId` = darrera edició manual (null = text de la IA).
+model DriveAdaptacio {
+  id          String              @id @default(cuid())
+  nodeId      String
+  node        DriveNode           @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  canal       DriveAdaptacioCanal
+  text        String
+  editatPerId String?
+  editatPer   User?               @relation(fields: [editatPerId], references: [id], onDelete: SetNull)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@unique([nodeId, canal])
+  @@index([editatPerId])
 }

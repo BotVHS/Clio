@@ -19,6 +19,7 @@ import { DriveTramitSection } from "./DriveTramitSection";
 import { DriveClassificacioSelector } from "./DriveClassificacioSelector";
 import { DriveCompareButton } from "./DriveCompareView";
 import { DriveCompromisosPanel } from "./DriveCompromisosPanel";
+import { DriveAdaptacionsPanel } from "./DriveAdaptacionsPanel";
 import { DriveFitxaCard } from "./DriveFitxaCard";
 import { DriveRetencioSection } from "./DriveRetencioSection";
 import { DriveMarcaAiguaToggle } from "./DriveMarcaAiguaToggle";
@@ -657,6 +658,7 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
             {isFile && <DriveTramitSection nodeId={node.id} />}
             <DriveClassificacioSelector nodeId={node.id} />
             {isFile && <DriveCompromisosPanel nodeId={node.id} nodeNom={node.nom} />}
+            {isFile && <DriveAdaptacionsPanel nodeId={node.id} />}
             <DriveRetencioSection nodeId={node.id} isFolder={!isFile} />
 
             <DriveMarcaAiguaToggle nodeId={node.id} />
