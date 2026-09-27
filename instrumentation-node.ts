@@ -117,6 +117,7 @@ export async function registerNode() {
   // Alertes d'accés anòmal (cada 5 min) i retenció de carpetes (diària)
   (await import("@/lib/anomaly-detector")).registerAnomalyCron(cron);
   (await import("@/lib/drive-retencio")).registerRetencioCron(cron);
+  (await import("@/lib/drive-lectures")).registerLecturesCron(cron);
 
   // Sincronització de dades públiques de les diputacions (pressupostos,
   // licitacions, retribucions, actes, agenda) — cada dia a les 03:30.

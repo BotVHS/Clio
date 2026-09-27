@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/Toast";
 import { ShieldCheck, ShieldOff, Trash2, UserCircle, KeyRound, Ban, CheckCircle, ChevronDown, ChevronUp, Plug } from "lucide-react";
 import { JoventRolSection } from "./JoventRolSection";
 import { ComissionsPanel } from "./ComissionsPanel";
+import { DriveTraspasForm } from "./DriveTraspasForm";
 
 export function UsuarisPanel() {
   const { data: session } = useSession();
@@ -19,6 +20,7 @@ export function UsuarisPanel() {
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [traspasId, setTraspasId] = useState<string | null>(null);
 
   async function toggleRole(id: string, currentRole: string) {
     setError(null);
@@ -41,6 +43,8 @@ export function UsuarisPanel() {
     try {
       await updateUser.mutateAsync({ id, data: { active: !currentActive } });
       toastSuccess(currentActive ? "Usuari bloquejat" : "Usuari activat");
+      // En bloquejar-lo, el seu Drive queda orfe: s'ofereix traspassar-lo
+      if (currentActive) { setTraspasId(id); setExpandedId(id); }
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Error canviant estat";
       setError(msg);
@@ -198,6 +202,9 @@ export function UsuarisPanel() {
                           )
                         )}
                       </div>
+                      {traspasId === user.id && !user.active && (
+                        <DriveTraspasForm fromUserId={user.id} fromName={user.name} onCancel={() => setTraspasId(null)} />
+                      )}
                       <ChangePasswordForm userId={user.id} onSuccess={() => toastSuccess("Contrasenya actualitzada")} onError={toastError} />
                       <JoventRolSection user={user} onSuccess={() => toastSuccess("Rol Jovent actualitzat")} onError={toastError} />
                     </div>

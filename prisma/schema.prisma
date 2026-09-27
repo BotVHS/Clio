@@ -65,6 +65,8 @@ model User {
   organigramesCreats     Organigrama[]          @relation("OrganigramaCreador")
   organigramesEditats    Organigrama[]          @relation("OrganigramaEditor")
   organigramaVersions    OrganigramaVersio[]
+  lecturesCreades        LecturaObligatoria[]
+  confirmacionsLectura   ConfirmacioLectura[]
 }
 
 // ─── Claus API per a l'accés MCP (Model Context Protocol) ───────────────────
@@ -1006,6 +1008,7 @@ model DriveNode {
   esPlantilla Boolean @default(false)
   tramit      DriveTramit?
   terminiDocuments TerminiDocument[]
+  lecturesObligatories LecturaObligatoria[]
 }
 
 /// Fragment (chunk) del text extret d'un fitxer Drive amb el seu embedding,
@@ -1117,6 +1120,7 @@ model Grup {
   createdAt  DateTime     @default(now())
   membres    GrupMembre[]
   shares     DriveShare[]
+  lecturesObligatories LecturaObligatoria[]
 }
 
 model GrupMembre {
@@ -1126,6 +1130,7 @@ model GrupMembre {
   userId    String
   user      User     @relation(fields: [userId], references: [id])
   createdAt DateTime @default(now())
+  rol       RolGrup  @default(MEMBRE)
 
   @@unique([grupId, userId])
   @@index([grupId])
@@ -1698,6 +1703,7 @@ enum NotificacioTipus {
   TERMINI
   DRIVE_TASCA
   DRIVE_VENCIMENT
+  LECTURA
 }
 
 model Notificacio {
@@ -2150,4 +2156,45 @@ model SollicitudRgpd {
 
   @@index([estat, termini])
   @@index([createdAt(sort: Desc)])
+}
+
+// ─── Governança d'equips: rols de grup i lectura obligatòria ─────────────────
+// Vegeu lib/grup-roles.ts i lib/drive-lectures.ts.
+
+enum RolGrup {
+  MEMBRE
+  ADMIN_GRUP
+  TECNIC
+  PORTAVEU
+  SECRETARIA
+}
+
+/// Lectura obligatòria d'un document del Drive: els destinataris (membres del
+/// grup i/o usuaris concrets, resolts en crear-la) han de confirmar "He llegit i entès".
+model LecturaObligatoria {
+  id            String               @id @default(cuid())
+  nodeId        String
+  node          DriveNode            @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  grupId        String?
+  grup          Grup?                @relation(fields: [grupId], references: [id], onDelete: SetNull)
+  /// Destinataris resolts en crear-la (membres del grup + usuaris indicats)
+  userIds       String[]
+  dataLimit     DateTime?
+  creatPerId    String
+  creatPer      User                 @relation(fields: [creatPerId], references: [id], onDelete: Cascade)
+  createdAt     DateTime             @default(now())
+  confirmacions ConfirmacioLectura[]
+
+  @@index([nodeId])
+}
+
+model ConfirmacioLectura {
+  lecturaId    String
+  lectura      LecturaObligatoria @relation(fields: [lecturaId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  confirmadaAt DateTime           @default(now())
+
+  @@id([lecturaId, userId])
+  @@index([userId])
 }
