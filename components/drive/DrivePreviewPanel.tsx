@@ -14,6 +14,7 @@ import { DriveIcon } from "./DriveIcon";
 import { DocumentFrame } from "./preview/FilePreview";
 import { DriveLinksSection } from "./DriveLinksSection";
 import { DriveTasquesSection } from "./DriveTasquesSection";
+import { DriveLecturaSection } from "./DriveLecturaSection";
 import { DriveTerminisSection } from "./DriveTerminisSection";
 import { DriveTramitSection } from "./DriveTramitSection";
 import { DriveClassificacioSelector } from "./DriveClassificacioSelector";
@@ -652,6 +653,7 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
 
             {/* Vincles amb registres de Clio */}
             {isFile && <DriveLinksSection nodeId={node.id} />}
+            {isFile && <DriveLecturaSection nodeId={node.id} />}
             {isFile && <DriveTasquesSection nodeId={node.id} />}
             {isFile && <DriveTerminisSection nodeId={node.id} />}
             {isFile && <DriveTramitSection nodeId={node.id} />}

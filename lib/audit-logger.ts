@@ -177,6 +177,10 @@ export type AuditAction =
   | "DRIVE_SHARE_ACCESS_FAILED"
   | "DRIVE_LINK_CREATE"
   | "DRIVE_LINK_DELETE"
+  | "DRIVE_OWNER_TRANSFER"
+  | "DRIVE_LECTURA_CREATE"
+  | "DRIVE_LECTURA_DELETE"
+  | "DRIVE_LECTURA_CONFIRM"
   | "DRIVE_NODE_ESTAT"
   | "DRIVE_TASCA_CREATE"
   | "DRIVE_TASCA_UPDATE"
@@ -211,6 +215,7 @@ export type AuditAction =
   | "GRUP_DELETE"
   | "GRUP_MEMBRE_ADD"
   | "GRUP_MEMBRE_REMOVE"
+  | "GRUP_MEMBRE_ROL"
   // ── Territori (comarques i municipis) ──────────────────────────────────────
   | "COMARCA_CREATE"
   | "COMARCA_UPDATE"

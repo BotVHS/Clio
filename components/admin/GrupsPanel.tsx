@@ -5,6 +5,7 @@ import { useUsers } from "@/lib/hooks";
 import { useToast } from "@/components/ui/Toast";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { ROLS_GRUP, ROL_GRUP_LABELS } from "@/lib/grup-roles-core";
 import { Trash2, Plus, ChevronDown, ChevronUp, Pencil, X, UsersRound, Loader2 } from "lucide-react";
 
 // ─── Grups Panel ──────────────────────────────────────────────────────────────
@@ -17,7 +18,7 @@ interface GrupData {
   descripcio: string | null;
   color: string | null;
   _count: { membres: number };
-  membres: { id: string; userId: string; user: { id: string; name: string | null; email: string } }[];
+  membres: { id: string; userId: string; rol?: string; user: { id: string; name: string | null; email: string } }[];
 }
 
 interface UserOption { id: string; name: string | null; email: string }
@@ -110,6 +111,18 @@ export function GrupsPanel() {
     await fetch(`/api/admin/grups/${grupId}/membres?userId=${userId}`, { method: "DELETE" });
     setGrups((prev) => prev.map((g) => g.id === grupId
       ? { ...g, membres: g.membres.filter((m) => m.userId !== userId), _count: { membres: g._count.membres - 1 } }
+      : g
+    ));
+  }
+
+  async function changeRol(grupId: string, userId: string, rol: string) {
+    const res = await fetch(`/api/admin/grups/${grupId}/membres`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId, rol }),
+    });
+    if (!res.ok) { const d = await res.json().catch(() => ({})); toastError(d.error ?? "Error canviant el rol"); return; }
+    setGrups((prev) => prev.map((g) => g.id === grupId
+      ? { ...g, membres: g.membres.map((m) => m.userId === userId ? { ...m, rol } : m) }
       : g
     ));
   }
@@ -285,6 +298,11 @@ export function GrupsPanel() {
                               <p className="text-[12px] font-medium text-text-primary truncate">{m.user.name ?? "(sense nom)"}</p>
                               <p className="text-[11px] text-text-tertiary truncate">{m.user.email}</p>
                             </div>
+                            <select value={m.rol ?? "MEMBRE"} onChange={(e) => changeRol(grup.id, m.userId, e.target.value)}
+                              aria-label="Rol al grup"
+                              className="px-6 py-2 border border-border rounded-small text-[11px] bg-background outline-none focus:border-brand shrink-0">
+                              {ROLS_GRUP.map((r) => <option key={r} value={r}>{ROL_GRUP_LABELS[r]}</option>)}
+                            </select>
                             <button onClick={() => removeMembre(grup.id, m.userId)}
                               className="text-text-tertiary hover:text-red-500 transition-colors shrink-0" title="Eliminar del grup">
                               <X size={13} />

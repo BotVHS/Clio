@@ -13,7 +13,7 @@ function parseQuotaGb(val: string | undefined): bigint {
   return BigInt(n) * BigInt(1_073_741_824);
 }
 
-const DEFAULT_QUOTA_BYTES = parseQuotaGb(process.env.DRIVE_DEFAULT_QUOTA_GB);
+export const DEFAULT_QUOTA_BYTES = parseQuotaGb(process.env.DRIVE_DEFAULT_QUOTA_GB);
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
