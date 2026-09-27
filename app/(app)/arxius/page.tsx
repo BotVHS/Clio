@@ -33,6 +33,7 @@ import type { BreadcrumbItem } from "@/components/drive/DriveBreadcrumb";
 import { useSuggestedFolderNotice } from "@/components/drive/useSuggestedFolderNotice";
 import { esCarpetaSafata } from "@/lib/drive-tags";
 import { DriveBulkBarButtons } from "@/components/drive/DriveBulkBarButtons";
+import { DriveArgumentariButton } from "@/components/drive/DriveArgumentariDialog";
 import { useDriveUrlActions } from "@/components/drive/useDriveUrlActions";
 import { useDriveColleccio, announceColleccioActiva, type ColleccioActiva } from "@/components/drive/useDriveColleccio";
 import { DRIVE_PINS_CHANGED_EVENT } from "@/components/drive/DrivePinnedFolders";
@@ -1857,6 +1858,7 @@ export default function ArxiusPage() {
           searchScope={searchScope} onSearchScopeChange={canUpload ? setSearchScope : undefined}
           onExportCsv={canUpload ? exportCsv : undefined}
           onAskFolder={currentFolderId && view !== "paperera" ? () => setAskOpen(true) : undefined}
+          argumentariCarpetaId={currentFolderId && view !== "paperera" ? currentFolderId : null}
           onNewFromTemplate={canCreateHere ? () => setPlantillaOpen(true) : undefined}
         />
 
@@ -2014,6 +2016,7 @@ export default function ArxiusPage() {
                     <DriveBulkBarButtons nodes={selectedNodesList.filter((n) => !isReadOnly(n))} className={BAR_BTN}
                       onApplied={(p) => setNodes((prev) => prev.map((n) => (p[n.id] ? { ...n, ...p[n.id] } : n)))} />
                   )}
+                  <DriveArgumentariButton nodeIds={selectedNodesList.map((n) => n.id)} className={BAR_BTN} label="Argumentari" />
                   <button type="button" onClick={downloadSelectedAsZip} className={BAR_BTN} title="Descarregar en ZIP">
                     <Download size={16} aria-hidden /> <span className="hidden sm:inline">Descarregar</span><span className="sr-only sm:hidden">Descarregar en ZIP</span>
                   </button>

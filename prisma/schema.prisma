@@ -66,6 +66,7 @@ model User {
   organigramesCreats     Organigrama[]          @relation("OrganigramaCreador")
   organigramesEditats    Organigrama[]          @relation("OrganigramaEditor")
   organigramaVersions    OrganigramaVersio[]
+  driveAdaptacions       DriveAdaptacio[]
   driveColleccions       DriveColleccio[]
   driveEspaisCreats      DriveEspai[]           @relation("DriveEspaiCreador")
   lecturesCreades        LecturaObligatoria[]
@@ -1013,6 +1014,7 @@ model DriveNode {
   esPlantilla Boolean @default(false)
   tramit      DriveTramit?
   terminiDocuments TerminiDocument[]
+  adaptacions DriveAdaptacio[]
   espai       DriveEspai?
   lecturesObligatories LecturaObligatoria[]
 }
@@ -1053,6 +1055,7 @@ enum DriveEnllacTipus {
   CONEIXEMENT
   POST_SOCIAL
   MUNICIPI
+  NOTICIA
 }
 
 /// Vincle entre un node del Drive i un registre de Clio (intervenció, proposta,
@@ -2302,4 +2305,31 @@ model DriveEspai {
 
   @@index([comissioId])
   @@index([grupId])
+}
+
+/// Canal d'una adaptació de text (lib/drive-adaptacions.ts)
+enum DriveAdaptacioCanal {
+  X
+  INSTAGRAM
+  WHATSAPP
+  TELEGRAM
+  NOTA_BREU
+}
+
+/// Adaptació d'un document del Drive a un canal de comunicació (fil d'X,
+/// Instagram, WhatsApp, Telegram, nota breu). Una per node i canal: regenerar
+/// la sobreescriu. `editatPerId` = darrera edició manual (null = text de la IA).
+model DriveAdaptacio {
+  id          String              @id @default(cuid())
+  nodeId      String
+  node        DriveNode           @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  canal       DriveAdaptacioCanal
+  text        String
+  editatPerId String?
+  editatPer   User?               @relation(fields: [editatPerId], references: [id], onDelete: SetNull)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@unique([nodeId, canal])
+  @@index([editatPerId])
 }

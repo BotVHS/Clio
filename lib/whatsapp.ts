@@ -251,7 +251,7 @@ function extractText(msg: any): string {
 }
 
 /** Markdown → format WhatsApp: **bold** → *bold*, etc. */
-function markdownToWhatsApp(text: string): string {
+export function markdownToWhatsApp(text: string): string {
   return text
     .replace(/\*\*([^*\n]+)\*\*/g, "*$1*")  // **bold** → *bold*
     .replace(/\[REF:[^\]]+\]/g, "")         // Eliminem refs internes

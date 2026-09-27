@@ -133,6 +133,17 @@ export async function resolveEntitats(
           }));
           break;
         }
+        case "NOTICIA": {
+          const rows = await prisma.noticia.findMany({
+            where: { id: { in: ids } },
+            select: { id: true, titol: true, url: true, publicatAt: true, periodic: { select: { nom: true } } },
+          });
+          rows.forEach((r) => put({
+            tipus, id: r.id, title: r.titol, subtitle: r.periodic.nom,
+            date: r.publicatAt.toISOString(), url: entitatUrl(tipus, r.id, { url: r.url }),
+          }));
+          break;
+        }
       }
     })
   );
@@ -189,6 +200,11 @@ export async function searchEntitats(
             where: { OR: [{ nom: contains }, { sinonims: { some: { nom: contains } } }] },
             orderBy: { nom: "asc" }, take, select: { id: true },
           })).map((r) => ({ tipus, id: r.id }));
+        case "NOTICIA":
+          return (await prisma.noticia.findMany({
+            where: { OR: [{ titol: contains }, { resumIA: contains }, { temes: { has: q } }] },
+            orderBy: { publicatAt: "desc" }, take, select: { id: true },
+          })).map((r) => ({ tipus, id: r.id }));
       }
     })
   );
@@ -227,6 +243,7 @@ export async function suggestEntitats(
           case "CONEIXEMENT": rows = await prisma.documentConeixement.findMany({ where: withEmb, select: sel }); break;
           case "POST_SOCIAL": rows = await prisma.postSocial.findMany({ where: { ...withEmb, enBaseConeixement: true }, select: sel }); break;
           case "MUNICIPI": break; // sense embeddings: els suggereix la fitxa IA (lib/drive-fitxa.ts)
+          case "NOTICIA": break; // massa volum per escanejar: el vincle el crea "Desa a Drive" (premsa)
         }
         return rows
           .filter((r) => !exclude.has(entitatKey(tipus, r.id)))

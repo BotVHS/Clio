@@ -284,7 +284,12 @@ export type AuditAction =
   | "DRIVE_COLLECCIO_DELETE"
   | "DRIVE_ESPAI_CREATE"
   | "DRIVE_ESPAI_UPDATE"
-  | "DRIVE_ESPAI_DELETE";
+  | "DRIVE_ESPAI_DELETE"
+  // Drive: eines de comunicació (retalls de premsa, argumentaris, adaptacions per canal)
+  | "PREMSA_DESA_DRIVE"
+  | "DRIVE_ARGUMENTARI_CREATE"
+  | "DRIVE_ADAPTACIO_GENERATE"
+  | "DRIVE_ADAPTACIO_UPDATE";
 
 export interface AuditLogParams {
   userId?: string | null;
