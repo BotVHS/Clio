@@ -6,6 +6,7 @@ import { checkPermission } from "@/lib/api-permissions";
 import { hasPermission } from "@/lib/permissions";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { AUTO_SNAPSHOT_MS, MAX_VERSIONS, dadesTooLarge, updateSchema } from "@/lib/organigrama/schema";
+import { potEditarPerTerritori } from "@/lib/organigrama/territori";
 
 type Ctx = { params: { id: string } };
 
@@ -19,19 +20,25 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
     where: { id: params.id },
     select: {
       id: true, nom: true, descripcio: true, ambit: true, territori: true, dades: true,
-      revisio: true, arxivat: true, createdAt: true, updatedAt: true,
+      revisio: true, arxivat: true, restringitTerritori: true, createdAt: true, updatedAt: true,
       creatPer: { select: { id: true, name: true } },
       editatPer: { select: { id: true, name: true } },
     },
   });
   if (!org) return errorResponse("Organigrama no trobat", "NOT_FOUND", 404);
 
-  const [potEditar, potEliminar, potCompartir] = await Promise.all([
+  const [permGeneral, potEliminar, potCompartir, permTerritori] = await Promise.all([
     hasPermission(user.id, user.role, "organigrama", "EDIT"),
     hasPermission(user.id, user.role, "organigrama.eliminar", "EDIT"),
     hasPermission(user.id, user.role, "organigrama.compartir", "EDIT"),
+    potEditarPerTerritori(user.id, user.role, org),
   ]);
-  return NextResponse.json({ ...org, permisos: { editar: potEditar, eliminar: potEliminar, compartir: potCompartir } });
+  const potEditar = permGeneral && permTerritori;
+  return NextResponse.json({
+    ...org,
+    isAdmin: user.role === "ADMIN",
+    permisos: { editar: potEditar, eliminar: potEliminar && permTerritori, compartir: potCompartir && permTerritori },
+  });
 }
 
 // ─── PATCH /api/organigrama/[id] ───────────────────────────────────────────────
@@ -57,9 +64,14 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 
   const actual = await prisma.organigrama.findUnique({
     where: { id: params.id },
-    select: { revisio: true, dades: true, editatPer: { select: { name: true } } },
+    select: { revisio: true, dades: true, territori: true, restringitTerritori: true, editatPer: { select: { name: true } } },
   });
   if (!actual) return errorResponse("Organigrama no trobat", "NOT_FOUND", 404);
+  if (!(await potEditarPerTerritori(user.id, user.role, actual))) {
+    return errorResponse("Aquest organigrama només el poden editar els responsables del seu territori", "FORBIDDEN", 403);
+  }
+  // Activar/desactivar la restricció territorial només ho pot fer un ADMIN
+  if ("restringitTerritori" in meta && user.role !== "ADMIN") delete (meta as Record<string, unknown>).restringitTerritori;
   if (revisio !== undefined && revisio !== actual.revisio) {
     return NextResponse.json(
       {

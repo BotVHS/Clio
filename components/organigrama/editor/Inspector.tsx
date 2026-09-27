@@ -8,6 +8,8 @@ import {
   ArrowDown,
   ArrowUp,
   Copy,
+  Eye,
+  EyeOff,
   Lock,
   Plus,
   Star,
@@ -26,6 +28,8 @@ import {
   type Ambit,
   type CardFields,
   type CategoriaId,
+  type CustomFieldDef,
+  type CustomFieldType,
   type EstatCarrec,
   type MembreOrgan,
   type OrgConfig,
@@ -89,7 +93,7 @@ export function Inspector({
   actions,
 }: {
   meta: DiagramMeta;
-  onMetaChange: (patch: Partial<Pick<DiagramMeta, "nom" | "descripcio" | "ambit" | "territori">>) => void;
+  onMetaChange: (patch: Partial<Pick<DiagramMeta, "nom" | "descripcio" | "ambit" | "territori" | "restringitTerritori">>) => void;
   nodes: OrgNode[];
   edges: OrgEdge[];
   selectedNodes: OrgNode[];
@@ -130,7 +134,7 @@ export function Inspector({
         )}
       </div>
       <div className="flex-1 overflow-y-auto">
-        {single && <NodeInspector key={single.id} node={single} actions={actions} />}
+        {single && <NodeInspector key={single.id} node={single} actions={actions} config={config} organigramaId={meta.id} />}
         {multi && <MultiInspector nodes={selectedNodes} actions={actions} />}
         {edge && <EdgeInspector key={edge.id} edge={edge} actions={actions} />}
         {!single && !multi && !edge && (
@@ -143,7 +147,7 @@ export function Inspector({
 
 // ─── Node ────────────────────────────────────────────────────────────────────
 
-function NodeInspector({ node, actions }: { node: OrgNode; actions: EditorActions }) {
+function NodeInspector({ node, actions, config, organigramaId }: { node: OrgNode; actions: EditorActions; config: OrgConfig; organigramaId: string }) {
   const [tab, setTab] = useState<"contingut" | "estil" | "disposicio">("contingut");
   const d = node.data;
   const set = (patch: Partial<OrgNodeData>) => actions.updateNodeData(node.id, patch);
@@ -182,6 +186,10 @@ function NodeInspector({ node, actions }: { node: OrgNode; actions: EditorAction
                 </select>
               </Field>
               <PhotoField value={d.fotoUrl} onChange={(fotoUrl) => set({ fotoUrl })} />
+              <UserLinkField
+                userId={d.userId}
+                onChange={(userId, user) => set({ userId, ...(user ? { nom: d.nom || user.name, email: d.email || user.email } : {}) })}
+              />
             </Section>
           )}
           {kind === "organ" && (
@@ -328,6 +336,17 @@ function NodeInspector({ node, actions }: { node: OrgNode; actions: EditorAction
               <LinkedDiagramField value={d.linkedDiagramId} onChange={(linkedDiagramId) => set({ linkedDiagramId })} />
             </Section>
           )}
+          {treeKind && config.customFieldDefs.some((f) => (f.appliesTo ?? ["persona"]).includes(kind)) && (
+            <Section title="Camps personalitzats" defaultOpen={false}>
+              {config.customFieldDefs
+                .filter((f) => (f.appliesTo ?? ["persona"]).includes(kind))
+                .map((f) => (
+                  <Field key={f.key} label={f.label}>
+                    <CustomFieldInput def={f} value={d.customFields?.[f.key]} onChange={(v) => set({ customFields: { ...d.customFields, [f.key]: v } })} />
+                  </Field>
+                ))}
+            </Section>
+          )}
           {treeKind && (
             <Section title="Notes i etiquetes" defaultOpen={false}>
               <Field label="Etiquetes (separades per comes)">
@@ -342,6 +361,7 @@ function NodeInspector({ node, actions }: { node: OrgNode; actions: EditorAction
               </Field>
             </Section>
           )}
+          {treeKind && <CommentsSection organigramaId={organigramaId} nodeId={node.id} />}
         </>
       )}
 
@@ -369,6 +389,15 @@ function NodeInspector({ node, actions }: { node: OrgNode; actions: EditorAction
               )}
             </div>
             <Toggle label="Bloquejat" checked={!!d.locked} onChange={(locked) => set({ locked })} />
+            {config.layers.length > 1 && (
+              <Field label="Capa">
+                <select className={INPUT} value={d.layerId ?? config.layers[0].id} onChange={(e) => set({ layerId: e.target.value })}>
+                  {config.layers.map((l) => (
+                    <option key={l.id} value={l.id}>{l.nom}</option>
+                  ))}
+                </select>
+              </Field>
+            )}
             <div className="flex gap-8">
               <button type="button" className="flex-1 inline-flex items-center justify-center gap-4 h-[30px] rounded-small border border-border text-[12px] hover:bg-background" onClick={() => actions.bringToFront(node.id)}>
                 <ArrowUp size={12} /> Al davant
@@ -723,7 +752,7 @@ function DiagramInspector({
   edges,
 }: {
   meta: DiagramMeta;
-  onMetaChange: (patch: Partial<Pick<DiagramMeta, "nom" | "descripcio" | "ambit" | "territori">>) => void;
+  onMetaChange: (patch: Partial<Pick<DiagramMeta, "nom" | "descripcio" | "ambit" | "territori" | "restringitTerritori">>) => void;
   config: OrgConfig;
   actions: EditorActions;
   nodes: OrgNode[];
@@ -887,7 +916,332 @@ function DiagramInspector({
         <Toggle label="Minimapa" checked={config.showMinimap} onChange={(showMinimap) => actions.setConfig({ showMinimap })} />
         <Toggle label="Llegenda de connexions" checked={config.showLegend} onChange={(showLegend) => actions.setConfig({ showLegend })} />
       </Section>
+      <LayersSection config={config} actions={actions} />
+      <CustomFieldsSection config={config} actions={actions} />
+      {meta.isAdmin && (
+        <Section title="Territori">
+          <Toggle
+            label="Només el pot editar el territori"
+            checked={!!meta.restringitTerritori}
+            onChange={(restringitTerritori) => onMetaChange({ restringitTerritori })}
+          />
+          <p className="text-[11px] text-text-tertiary leading-relaxed">
+            Si s&apos;activa, només un ADMIN o un responsable de Jovent el territori del qual coincideixi amb el d&apos;aquest organigrama el podran editar.
+          </p>
+        </Section>
+      )}
     </>
+  );
+}
+
+// ─── Capes ───────────────────────────────────────────────────────────────────
+
+function LayersSection({ config, actions }: { config: OrgConfig; actions: EditorActions }) {
+  return (
+    <Section title="Capes" defaultOpen={false}>
+      {config.layers.map((l, i) => (
+        <div key={l.id} className="flex items-center gap-6">
+          <input
+            className="flex-1 h-[28px] px-8 text-[12px] rounded-small border border-border outline-none focus:border-brand"
+            value={l.nom}
+            onChange={(e) => {
+              const layers = [...config.layers];
+              layers[i] = { ...l, nom: e.target.value };
+              actions.setConfig({ layers });
+            }}
+          />
+          <button
+            type="button"
+            title={l.visible ? "Amaga la capa" : "Mostra la capa"}
+            onClick={() => {
+              const layers = [...config.layers];
+              layers[i] = { ...l, visible: !l.visible };
+              actions.setConfig({ layers });
+            }}
+            className="w-[26px] h-[26px] rounded-small flex items-center justify-center text-text-secondary hover:bg-background"
+          >
+            {l.visible ? <Eye size={13} /> : <EyeOff size={13} />}
+          </button>
+          {config.layers.length > 1 && (
+            <button
+              type="button"
+              title="Elimina la capa"
+              onClick={() => actions.setConfig({ layers: config.layers.filter((x) => x.id !== l.id) })}
+              className="w-[26px] h-[26px] rounded-small flex items-center justify-center text-text-secondary hover:text-red-600 hover:bg-background"
+            >
+              <X size={13} />
+            </button>
+          )}
+        </div>
+      ))}
+      <button
+        type="button"
+        onClick={() => actions.setConfig({ layers: [...config.layers, { id: newId("l"), nom: `Capa ${config.layers.length + 1}`, visible: true }] })}
+        className="w-full inline-flex items-center justify-center gap-4 h-[28px] rounded-small border border-dashed border-border text-[12px] text-text-secondary hover:border-brand/40 hover:text-brand"
+      >
+        <Plus size={12} /> Nova capa
+      </button>
+      <p className="text-[11px] text-text-tertiary leading-relaxed">Assigna nodes a una capa des de la pestanya Disposició del node.</p>
+    </Section>
+  );
+}
+
+// ─── Camps personalitzats ─────────────────────────────────────────────────────
+
+const FIELD_TYPES: { value: CustomFieldType; label: string }[] = [
+  { value: "text", label: "Text" },
+  { value: "number", label: "Número" },
+  { value: "date", label: "Data" },
+  { value: "bool", label: "Sí/No" },
+  { value: "select", label: "Llista" },
+];
+
+function CustomFieldsSection({ config, actions }: { config: OrgConfig; actions: EditorActions }) {
+  return (
+    <Section title="Camps personalitzats" defaultOpen={false}>
+      {config.customFieldDefs.map((f, i) => (
+        <div key={f.key} className="rounded-small border border-border p-6 space-y-4">
+          <div className="flex items-center gap-6">
+            <input
+              className="flex-1 h-[26px] px-6 text-[12px] rounded-[6px] border border-transparent hover:border-border focus:border-brand outline-none"
+              value={f.label}
+              placeholder="Nom del camp"
+              onChange={(e) => {
+                const defs = [...config.customFieldDefs];
+                defs[i] = { ...f, label: e.target.value };
+                actions.setConfig({ customFieldDefs: defs });
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => actions.setConfig({ customFieldDefs: config.customFieldDefs.filter((x) => x.key !== f.key) })}
+              className="w-[22px] h-[22px] flex items-center justify-center text-text-tertiary hover:text-red-600"
+            >
+              <X size={12} />
+            </button>
+          </div>
+          <select
+            className="w-full h-[24px] px-6 text-[11px] rounded-[6px] border border-border"
+            value={f.type}
+            onChange={(e) => {
+              const defs = [...config.customFieldDefs];
+              defs[i] = { ...f, type: e.target.value as CustomFieldType };
+              actions.setConfig({ customFieldDefs: defs });
+            }}
+          >
+            {FIELD_TYPES.map((t) => (
+              <option key={t.value} value={t.value}>{t.label}</option>
+            ))}
+          </select>
+          {f.type === "select" && (
+            <input
+              className="w-full h-[24px] px-6 text-[11px] rounded-[6px] border border-border"
+              value={(f.options ?? []).join(", ")}
+              placeholder="Opcions separades per comes"
+              onChange={(e) => {
+                const defs = [...config.customFieldDefs];
+                defs[i] = { ...f, options: e.target.value.split(",").map((s) => s.trim()).filter(Boolean) };
+                actions.setConfig({ customFieldDefs: defs });
+              }}
+            />
+          )}
+        </div>
+      ))}
+      <button
+        type="button"
+        onClick={() =>
+          actions.setConfig({
+            customFieldDefs: [...config.customFieldDefs, { key: newId("f"), label: "Camp nou", type: "text", appliesTo: ["persona"] }],
+          })
+        }
+        className="w-full inline-flex items-center justify-center gap-4 h-[28px] rounded-small border border-dashed border-border text-[12px] text-text-secondary hover:border-brand/40 hover:text-brand"
+      >
+        <Plus size={12} /> Nou camp
+      </button>
+      <p className="text-[11px] text-text-tertiary leading-relaxed">Apareixen a les persones, dins la pestanya Contingut del node.</p>
+    </Section>
+  );
+}
+
+function CustomFieldInput({
+  def,
+  value,
+  onChange,
+}: {
+  def: CustomFieldDef;
+  value: string | number | boolean | null | undefined;
+  onChange: (v: string | number | boolean | null) => void;
+}) {
+  if (def.type === "bool") {
+    return <Toggle label="" checked={!!value} onChange={onChange} />;
+  }
+  if (def.type === "select") {
+    return (
+      <select className={INPUT} value={(value as string) ?? ""} onChange={(e) => onChange(e.target.value || null)}>
+        <option value="">—</option>
+        {(def.options ?? []).map((o) => (
+          <option key={o} value={o}>{o}</option>
+        ))}
+      </select>
+    );
+  }
+  if (def.type === "number") {
+    return <input type="number" className={INPUT} value={(value as number) ?? ""} onChange={(e) => onChange(e.target.value === "" ? null : Number(e.target.value))} />;
+  }
+  if (def.type === "date") {
+    return <input type="date" className={INPUT} value={(value as string) ?? ""} onChange={(e) => onChange(e.target.value || null)} />;
+  }
+  return <TextInput value={(value as string) ?? ""} onChange={(v) => onChange(v || null)} />;
+}
+
+// ─── Vincle amb usuari de Clio ─────────────────────────────────────────────────
+
+interface ClioUser {
+  id: string;
+  name: string;
+  email: string;
+  active: boolean;
+}
+
+function UserLinkField({ userId, onChange }: { userId: string | undefined; onChange: (userId: string | undefined, user?: ClioUser) => void }) {
+  const [q, setQ] = useState("");
+  const [results, setResults] = useState<ClioUser[] | null>(null);
+  const [current, setCurrent] = useState<ClioUser | null>(null);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!userId) {
+      setCurrent(null);
+      return;
+    }
+    fetch(`/api/organigrama/usuaris?q=${encodeURIComponent(userId)}`)
+      .then((r) => (r.ok ? r.json() : []))
+      .then((list: ClioUser[]) => setCurrent(list.find((u) => u.id === userId) ?? null))
+      .catch(() => setCurrent(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
+
+  useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(() => {
+      fetch(`/api/organigrama/usuaris?q=${encodeURIComponent(q)}`)
+        .then((r) => (r.ok ? r.json() : []))
+        .then(setResults)
+        .catch(() => setResults([]));
+    }, 200);
+    return () => clearTimeout(t);
+  }, [q, open]);
+
+  return (
+    <Field label="Vincle amb usuari de Clio">
+      {current ? (
+        <div className="flex items-center gap-6 h-[32px] px-8 rounded-small bg-background text-[12px]">
+          <span className={`flex-1 truncate ${!current.active ? "text-red-600" : "text-text-primary"}`}>
+            {current.name} {!current.active && "(compte donat de baixa)"}
+          </span>
+          <button type="button" onClick={() => onChange(undefined)} className="text-text-tertiary hover:text-red-600">
+            <X size={12} />
+          </button>
+        </div>
+      ) : (
+        <div className="relative">
+          <input
+            className={INPUT}
+            placeholder="Cerca per nom o email…"
+            value={q}
+            onFocus={() => setOpen(true)}
+            onChange={(e) => setQ(e.target.value)}
+            onBlur={() => setTimeout(() => setOpen(false), 150)}
+          />
+          {open && results && results.length > 0 && (
+            <div className="absolute z-10 mt-2 w-full max-h-[160px] overflow-y-auto rounded-small border border-border bg-surface shadow-card-hover">
+              {results.map((u) => (
+                <button
+                  key={u.id}
+                  type="button"
+                  onMouseDown={() => {
+                    onChange(u.id, u);
+                    setOpen(false);
+                    setQ("");
+                  }}
+                  className="w-full text-left px-8 py-6 text-[12px] hover:bg-background"
+                >
+                  <p className="text-text-primary truncate">{u.name}</p>
+                  <p className="text-text-tertiary truncate text-[11px]">{u.email}</p>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </Field>
+  );
+}
+
+// ─── Comentaris ────────────────────────────────────────────────────────────────
+
+interface NodeComment {
+  id: string;
+  text: string;
+  createdAt: string;
+  autor: { id: string; name: string } | null;
+}
+
+function CommentsSection({ organigramaId, nodeId }: { organigramaId: string; nodeId: string }) {
+  const [comments, setComments] = useState<NodeComment[] | null>(null);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = () =>
+    fetch(`/api/organigrama/${organigramaId}/comments?nodeId=${encodeURIComponent(nodeId)}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : []))
+      .then(setComments)
+      .catch(() => setComments([]));
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [organigramaId, nodeId]);
+
+  const send = async () => {
+    if (!text.trim()) return;
+    setBusy(true);
+    try {
+      await fetch(`/api/organigrama/${organigramaId}/comments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nodeId, text: text.trim() }),
+      });
+      setText("");
+      await load();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Section title={`Comentaris${comments?.length ? ` (${comments.length})` : ""}`} defaultOpen={false}>
+      {comments?.map((c) => (
+        <div key={c.id} className="rounded-small bg-background p-8">
+          <p className="text-[12px] text-text-primary whitespace-pre-wrap">{c.text}</p>
+          <p className="text-[10px] text-text-tertiary mt-4">
+            {c.autor?.name ?? "—"} · {new Date(c.createdAt).toLocaleString("ca-ES", { dateStyle: "short", timeStyle: "short" })}
+          </p>
+        </div>
+      ))}
+      {comments?.length === 0 && <p className="text-[11px] text-text-tertiary">Encara no hi ha cap comentari.</p>}
+      <div className="flex gap-6">
+        <textarea
+          className={`${TEXTAREA} min-h-[56px]`}
+          value={text}
+          placeholder="Escriu un comentari…"
+          onChange={(e) => setText(e.target.value)}
+        />
+      </div>
+      <button type="button" disabled={!text.trim() || busy} className="w-full h-[28px] rounded-small bg-brand text-white text-[12px] font-medium disabled:opacity-50" onClick={send}>
+        Comenta
+      </button>
+    </Section>
   );
 }
 

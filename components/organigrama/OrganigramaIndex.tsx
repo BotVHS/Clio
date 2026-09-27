@@ -20,6 +20,7 @@ import {
 import { useToast } from "@/components/ui/Toast";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { TEMPLATES } from "@/lib/organigrama/templates";
+import type { SearchHit } from "@/app/api/organigrama/search/route";
 import { AMBIT_BADGE, AMBIT_LABELS, type Ambit } from "@/lib/organigrama/types";
 import { BTN_PRIMARY, BTN_SECONDARY, Field, INPUT, Menu, MenuItem, MenuSeparator, Modal, Segmented } from "./editor/controls";
 
@@ -66,6 +67,23 @@ export function OrganigramaIndex({ canEdit, canDelete }: { canEdit: boolean; can
   const [arxivats, setArxivats] = useState(false);
   const [ambit, setAmbit] = useState<"TOTS" | Ambit>("TOTS");
   const [q, setQ] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [globalHits, setGlobalHits] = useState<SearchHit[] | null>(null);
+
+  useEffect(() => {
+    const needle = q.trim();
+    if (needle.length < 2) {
+      setGlobalHits(null);
+      return;
+    }
+    const t = setTimeout(() => {
+      fetch(`/api/organigrama/search?q=${encodeURIComponent(needle)}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : []))
+        .then(setGlobalHits)
+        .catch(() => setGlobalHits([]));
+    }, 250);
+    return () => clearTimeout(t);
+  }, [q]);
   const [sort, setSort] = useState<"updated" | "nom">("updated");
   const [view, setView] = useState<"grid" | "list">("grid");
   const [creating, setCreating] = useState(false);
@@ -198,9 +216,38 @@ export function OrganigramaIndex({ canEdit, canDelete }: { canEdit: boolean; can
             ]}
           />
         </div>
-        <div className="h-[34px] w-full sm:w-[240px] rounded-small bg-surface border border-border focus-within:border-brand/40 px-10 flex items-center gap-6">
-          <Search size={14} className="text-text-tertiary" />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cerca…" className="flex-1 bg-transparent outline-none text-[13px]" aria-label="Cerca organigrames" />
+        <div className="relative h-[34px] w-full sm:w-[280px]">
+          <div className="h-[34px] rounded-small bg-surface border border-border focus-within:border-brand/40 px-10 flex items-center gap-6">
+            <Search size={14} className="text-text-tertiary" />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              onFocus={() => setSearchOpen(true)}
+              onBlur={() => setTimeout(() => setSearchOpen(false), 150)}
+              placeholder="Cerca organigrames o persones…"
+              className="flex-1 bg-transparent outline-none text-[13px]"
+              aria-label="Cerca organigrames i persones"
+            />
+          </div>
+          {searchOpen && q.trim().length >= 2 && globalHits && globalHits.length > 0 && (
+            <div className="absolute z-20 mt-4 w-full max-h-[280px] overflow-y-auto rounded-small border border-border bg-surface shadow-card-hover">
+              <p className="px-10 pt-8 pb-4 text-section-label uppercase text-text-tertiary">Persones i entitats</p>
+              {globalHits.map((h) => (
+                <button
+                  key={`${h.organigramaId}-${h.nodeId}`}
+                  type="button"
+                  onMouseDown={() => router.push(`/organigrama/${h.organigramaId}?focus=${h.nodeId}`)}
+                  className="w-full text-left px-10 py-6 hover:bg-background"
+                >
+                  <p className="text-[12px] font-medium text-text-primary truncate">{h.nom}</p>
+                  <p className="text-[11px] text-text-tertiary truncate">
+                    {h.carrec ? `${h.carrec} · ` : ""}
+                    {h.organigramaNom}
+                  </p>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
         <select value={sort} onChange={(e) => setSort(e.target.value as "updated" | "nom")} className="h-[34px] rounded-small border border-border bg-surface px-8 text-[13px]" aria-label="Ordenar">
           <option value="updated">Modificat recentment</option>

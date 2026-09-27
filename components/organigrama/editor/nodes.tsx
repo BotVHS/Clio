@@ -439,24 +439,27 @@ function CircleBubble({
   id: string;
   data: OrgNodeData;
   selected: boolean;
-  kind: "persona" | "secretaria";
+  kind: "persona" | "secretaria" | "organ";
 }) {
   const { theme } = useEditor();
   const cat = kind === "secretaria" ? getCategoria(data.categoria) : null;
-  const accent = nodeAccent(data.color ?? cat?.color, theme);
+  const accent = nodeAccent(data.color ?? cat?.color ?? (kind === "organ" ? "pissarra" : undefined), theme);
   const vacant = kind === "persona" && data.estat === "VACANT";
-  const size = data.mida === "L" ? 96 : data.mida === "S" ? 44 : 64;
-  const Icon = kind === "secretaria" ? orgIcon(data.icona ?? cat?.icona) : null;
+  const size = kind === "organ" ? 84 : data.mida === "L" ? 96 : data.mida === "S" ? 44 : 64;
+  const Icon = kind === "secretaria" ? orgIcon(data.icona ?? cat?.icona) : kind === "organ" ? orgIcon(data.icona, Users) : null;
   const nom = kind === "persona" ? (vacant ? "Vacant" : data.nom || "Sense nom") : data.nom || "Sense nom";
-  const subtitle = kind === "persona" ? data.carrec : cat?.nom;
+  const membres = data.membres?.filter((m) => !m.vacant).length ?? 0;
+  const subtitle = kind === "persona" ? data.carrec : kind === "organ" ? `${membres} membres` : cat?.nom;
 
+  // El node "oficial" (mesurat per React Flow, on s'enganxen les connexions) és
+  // exactament el cercle: l'etiqueta es dibuixa a fora, en posició absoluta, per
+  // no eixamplar la caixa del node i perquè les línies de la xarxa arribin al
+  // cercle, no a l'etiqueta (com als grafs de relacions de referència).
   return (
-    <Shell id={id} data={data} selected={selected} ariaLabel={nom} className="flex flex-col items-center gap-6 w-[140px]" tree>
+    <Shell id={id} data={data} selected={selected} ariaLabel={`${nom}${subtitle ? `, ${subtitle}` : ""}`} tree={false} radius="9999px" style={{ width: size, height: size }}>
       <div
-        className="org-card rounded-full flex items-center justify-center shrink-0 relative overflow-hidden"
+        className="org-card w-full h-full rounded-full flex items-center justify-center overflow-hidden"
         style={{
-          width: size,
-          height: size,
           background: vacant ? "var(--org-node-bg)" : accent.base,
           border: vacant ? "2px dashed #9AAABB" : theme.mono ? "2px solid #000" : "none",
           boxShadow: theme.shadow && !vacant ? `0 6px 16px -4px ${accent.base}77` : undefined,
@@ -470,10 +473,17 @@ function CircleBubble({
             <span className="text-white font-semibold" style={{ fontSize: size * 0.32 }}>{initials(data.nom)}</span>
           )
         ) : (
-          Icon && <Icon size={size * 0.4} className="text-white" />
+          <>
+            {Icon && <Icon size={size * (kind === "organ" ? 0.34 : 0.4)} className="text-white" />}
+            {kind === "organ" && data.membresPrevistos ? (
+              <span className="absolute bottom-2 right-2 text-[9px] font-bold bg-white/25 rounded-pill px-4 leading-[13px] text-white">
+                {membres}/{data.membresPrevistos}
+              </span>
+            ) : null}
+          </>
         )}
       </div>
-      <div className="px-10 py-4 rounded-pill bg-[var(--org-node-bg)] border border-[var(--org-node-border)] shadow-card max-w-[160px]">
+      <div className="absolute top-full mt-6 left-1/2 -translate-x-1/2 z-10 px-10 py-4 rounded-pill bg-[var(--org-node-bg)] border border-[var(--org-node-border)] shadow-card max-w-[160px] whitespace-nowrap">
         <InlineText id={id} field="nom" value={vacant ? "" : data.nom} placeholder={nom} className="text-[12px] font-semibold text-center leading-tight truncate" style={{ color: "var(--org-text)" }} />
         {subtitle && <div className="text-[10px] text-center truncate" style={{ color: "var(--org-text2)" }}>{subtitle}</div>}
       </div>
@@ -591,6 +601,7 @@ function PersonaCard({ id, data, selected }: P) {
 
 export const OrganNode = memo(function OrganNode(props: P) {
   const { config } = useEditor();
+  if (config.cardStyle === "cercle") return <CircleBubble id={props.id} data={props.data} selected={!!props.selected} kind="organ" />;
   if (config.view === "mindmap") return <MindNode id={props.id} data={props.data} selected={!!props.selected} type="organ" />;
   return <OrganCard {...props} />;
 });

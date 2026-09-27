@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { checkPermission } from "@/lib/api-permissions";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { potEditarPerTerritori } from "@/lib/organigrama/territori";
 
 type Ctx = { params: { id: string; versioId: string } };
 
@@ -30,13 +31,16 @@ export async function POST(req: NextRequest, { params }: Ctx) {
   const user = perm.session.user;
 
   const [org, versio] = await Promise.all([
-    prisma.organigrama.findUnique({ where: { id: params.id }, select: { dades: true, revisio: true } }),
+    prisma.organigrama.findUnique({ where: { id: params.id }, select: { dades: true, revisio: true, territori: true, restringitTerritori: true } }),
     prisma.organigramaVersio.findFirst({
       where: { id: params.versioId, organigramaId: params.id },
       select: { dades: true, nom: true, createdAt: true },
     }),
   ]);
   if (!org || !versio) return errorResponse("Versió no trobada", "NOT_FOUND", 404);
+  if (!(await potEditarPerTerritori(user.id, user.role, org))) {
+    return errorResponse("Aquest organigrama només el poden editar els responsables del seu territori", "FORBIDDEN", 403);
+  }
 
   const revisio = org.revisio + 1;
   await prisma.$transaction([

@@ -5,6 +5,7 @@ import { errorResponse, zodErrorResponse } from "@/lib/api-utils";
 import { checkPermission } from "@/lib/api-permissions";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { versionCreateSchema } from "@/lib/organigrama/schema";
+import { potEditarPerTerritori } from "@/lib/organigrama/territori";
 
 type Ctx = { params: { id: string } };
 
@@ -39,9 +40,12 @@ export async function POST(req: NextRequest, { params }: Ctx) {
 
   const org = await prisma.organigrama.findUnique({
     where: { id: params.id },
-    select: { dades: true, revisio: true },
+    select: { dades: true, revisio: true, territori: true, restringitTerritori: true },
   });
   if (!org) return errorResponse("Organigrama no trobat", "NOT_FOUND", 404);
+  if (!(await potEditarPerTerritori(user.id, user.role, org))) {
+    return errorResponse("Aquest organigrama només el poden editar els responsables del seu territori", "FORBIDDEN", 403);
+  }
 
   const versio = await prisma.organigramaVersio.create({
     data: {

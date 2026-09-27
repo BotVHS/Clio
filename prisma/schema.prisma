@@ -66,6 +66,7 @@ model User {
   organigramesCreats     Organigrama[]          @relation("OrganigramaCreador")
   organigramesEditats    Organigrama[]          @relation("OrganigramaEditor")
   organigramaVersions    OrganigramaVersio[]
+  organigramaComentaris  OrganigramaComentari[]
   driveAdaptacions       DriveAdaptacio[]
   driveColleccions       DriveColleccio[]
   driveEspaisCreats      DriveEspai[]           @relation("DriveEspaiCreador")
@@ -1775,6 +1776,9 @@ model Organigrama {
   shareExpiresAt   DateTime?
   /// Amaga email, telèfon i notes a l'enllaç públic
   shareOcultaDades Boolean        @default(true)
+  /// Si és cert, només ADMIN o els responsables (Jovent) del territori de
+  /// l'organigrama poden editar-lo (encara que tinguin el permís "organigrama" EDIT)
+  restringitTerritori Boolean     @default(false)
   creatPerId  String?
   creatPer    User?               @relation("OrganigramaCreador", fields: [creatPerId], references: [id], onDelete: SetNull)
   editatPerId String?
@@ -1782,6 +1786,7 @@ model Organigrama {
   createdAt   DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
   versions    OrganigramaVersio[]
+  comentaris  OrganigramaComentari[]
 
   @@index([arxivat, updatedAt])
   @@index([ambit])
@@ -2332,4 +2337,20 @@ model DriveAdaptacio {
 
   @@unique([nodeId, canal])
   @@index([editatPerId])
+}
+
+/// Comentaris ancorats a un node concret d'un organigrama (p.ex. per discutir
+/// un nomenament abans de confirmar-lo).
+model OrganigramaComentari {
+  id            String      @id @default(cuid())
+  organigramaId String
+  organigrama   Organigrama @relation(fields: [organigramaId], references: [id], onDelete: Cascade)
+  /// Id del node dins el JSON del diagrama (no és una FK: el node viu al Json)
+  nodeId        String
+  text          String
+  autorId       String?
+  autor         User?       @relation(fields: [autorId], references: [id], onDelete: SetNull)
+  createdAt     DateTime    @default(now())
+
+  @@index([organigramaId, nodeId])
 }
