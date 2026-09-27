@@ -15,6 +15,8 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientIp, audit } from "@/lib/audit-logger";
 import { serveFile, FileNotFoundError } from "@/lib/drive-preview";
 import { isLiveDescendantOf, isPrimaryRequest, shareRateKey } from "@/lib/drive-share-access";
+import { shareGate } from "@/lib/drive-embargo";
+import { recordShareDownload } from "@/lib/drive-share-stats";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +60,8 @@ async function handler(
     }).catch(() => null);
     return errorResponse("Link caducat", "GONE", 410);
   }
+  const blocked = shareGate(req, share, inline ? "PREVIEW" : "DOWNLOAD");
+  if (blocked) return blocked;
 
   // Valida que nodeId és l'arrel o un descendent, sense cap carpeta a la paperera pel camí
   const rootId = share.node.id;
@@ -114,6 +118,7 @@ async function handler(
       severity: "INFO",
       ipAddress: ip,
     }).catch(() => null);
+    void recordShareDownload(req, { shareId: share.id, nodeId, via: inline ? "PREVIEW" : "DOWNLOAD" });
   }
   return res;
 }

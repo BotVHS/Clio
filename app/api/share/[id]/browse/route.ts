@@ -9,6 +9,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientIp } from "@/lib/audit-logger";
 import { isLiveDescendantOf } from "@/lib/drive-share-access";
+import { shareGate } from "@/lib/drive-embargo";
 
 export async function GET(
   req: NextRequest,
@@ -42,6 +43,8 @@ export async function GET(
   if (share.expiresAt && share.expiresAt < new Date()) {
     return errorResponse("Link caducat", "GONE", 410);
   }
+  const blocked = shareGate(req, share, "BROWSE");
+  if (blocked) return blocked;
   if (share.node.tipus !== "CARPETA") {
     return errorResponse("Aquest node no és una carpeta", "BAD_REQUEST", 400);
   }

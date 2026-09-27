@@ -109,6 +109,8 @@ export async function register() {
 
   console.log("[scheduler] Drive trash auto-delete scheduled at 03:00 daily");
 
+  (await import(/* webpackIgnore: true */ "./lib/drive-embargo")).registerEmbargoCron(cron);
+
   // Sincronització de dades públiques de les diputacions (pressupostos,
   // licitacions, retribucions, actes, agenda) — cada dia a les 03:30.
   cron.schedule("30 3 * * *", async () => {

@@ -57,6 +57,7 @@ model User {
   diputacioIAQueries     DiputacioIAQuery[]
   notificacions          Notificacio[]          @relation("NotificacioDestinatari")
   notificacionsActor     Notificacio[]          @relation("NotificacioActor")
+  comunicatsAprovats     DriveComunicat[]       @relation("DriveComunicatAprovador")
 }
 
 // ─── Claus API per a l'accés MCP (Model Context Protocol) ───────────────────
@@ -966,6 +967,7 @@ model DriveNode {
   stars      DriveStar[]
   chunks     DriveChunk[]
   enllacos   DriveEnllac[]
+  comunicat  DriveComunicat?
 
   // Els antics índexs simples [ownerId], [parentId] i [esCompartit] queden
   // coberts pel prefix esquerre dels compostos; [estelat] ja no es consulta
@@ -1132,6 +1134,10 @@ model DriveShare {
   usos         Int     @default(0) // fitxers rebuts
   bytesRebuts  BigInt  @default(0)
   missatge     String? // text que veu qui puja
+  actiuDes     DateTime? // embargament: l'enllaç no és accessible fins aquesta data
+  kitPremsa    Boolean @default(false) // kit de premsa: pàgina pública amb portada
+  demanaMitja  Boolean @default(false) // demana el mitjà abans de descarregar
+  descarregues DriveShareDescarrega[]
 
   @@unique([nodeId, userId])
   @@unique([nodeId, grupId])
@@ -1658,6 +1664,7 @@ enum NotificacioTipus {
   DRIVE_COMENTARI
   DRIVE_PUJADA
   SISTEMA
+  COMUNICAT
 }
 
 model Notificacio {
@@ -1677,4 +1684,53 @@ model Notificacio {
   createdAt DateTime         @default(now())
 
   @@index([userId, llegida, createdAt])
+}
+
+// ─── Comunicats de premsa amb embargament + kit de premsa ─────────────────────
+// Vegeu lib/drive-comunicat.ts, lib/drive-embargo.ts i lib/drive-share-stats.ts.
+
+enum DriveComunicatEstat {
+  ESBORRANY
+  APROVAT
+  EMBARGAT
+  PUBLICAT
+  RETIRAT
+}
+
+model DriveComunicat {
+  nodeId       String              @id
+  node         DriveNode           @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  estat        DriveComunicatEstat @default(ESBORRANY)
+  embargoFins  DateTime?
+  aprovatPerId String?
+  aprovatPer   User?               @relation("DriveComunicatAprovador", fields: [aprovatPerId], references: [id], onDelete: SetNull)
+  aprovatAt    DateTime?
+  publicatAt   DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  @@index([estat, embargoFins])
+}
+
+enum DriveShareDescarregaVia {
+  DOWNLOAD
+  ZIP
+  PREVIEW
+}
+
+/// Registre anònim de descàrregues d'enllaços públics (estadístiques).
+/// ipHash = HMAC de la IP (mai la IP en clar). nodeId sense FK: el fitxer pot
+/// desaparèixer i l'estadística es conserva fins que s'esborra l'enllaç.
+model DriveShareDescarrega {
+  id        String                  @id @default(cuid())
+  shareId   String
+  share     DriveShare              @relation(fields: [shareId], references: [id], onDelete: Cascade)
+  nodeId    String?
+  via       DriveShareDescarregaVia
+  ipHash    String
+  userAgent String?
+  mitja     String?
+  createdAt DateTime                @default(now())
+
+  @@index([shareId, createdAt])
 }

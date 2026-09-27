@@ -11,6 +11,8 @@ import { buildZipResponse, type ZipEntry } from "@/lib/drive-zip";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { getClientIp, audit } from "@/lib/audit-logger";
 import { liveSubtreeIds, shareRateKey } from "@/lib/drive-share-access";
+import { shareGate } from "@/lib/drive-embargo";
+import { recordShareDownload } from "@/lib/drive-share-stats";
 
 /**
  * Recull tots els fitxers (no eliminats) sota les carpetes/fitxers indicats amb
@@ -95,6 +97,8 @@ export async function POST(
     }).catch(() => null);
     return errorResponse("Link caducat", "GONE", 410);
   }
+  const blocked = shareGate(req, share, "ZIP");
+  if (blocked) return blocked;
   if (share.node.tipus !== "CARPETA") {
     return errorResponse("Aquest node no és una carpeta", "BAD_REQUEST", 400);
   }
@@ -137,6 +141,8 @@ export async function POST(
     severity: "INFO",
     ipAddress: ip,
   }).catch(() => null);
+
+  void recordShareDownload(req, { shareId: share.id, nodeId: share.nodeId, via: "ZIP" });
 
   // ZIP en streaming (sense carregar-ho tot en memòria), rutes sanititzades i úniques
   return buildZipResponse(files, `${share.node.nom}.zip`);

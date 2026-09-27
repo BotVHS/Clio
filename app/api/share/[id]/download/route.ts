@@ -12,6 +12,8 @@ import { getClientIp, audit } from "@/lib/audit-logger";
 import { resolveMimeType } from "@/lib/drive-file-types";
 import { serveFile, FileNotFoundError, isEncrypted, MAX_ENCRYPTED_IN_MEMORY } from "@/lib/drive-preview";
 import { isPrimaryRequest } from "@/lib/drive-share-access";
+import { shareGate } from "@/lib/drive-embargo";
+import { recordShareDownload } from "@/lib/drive-share-stats";
 
 export const dynamic = "force-dynamic";
 
@@ -69,6 +71,8 @@ async function handler(
     }).catch(() => null);
     return errorResponse("El link públic ha caducat", "GONE", 410);
   }
+  const blocked = shareGate(req, share, "DOWNLOAD");
+  if (blocked) return blocked;
 
   if (!share.node.rutaFisica) {
     return errorResponse("Fitxer físic no disponible", "NOT_FOUND", 404);
@@ -103,6 +107,7 @@ async function handler(
       severity: "INFO",
       ipAddress: getClientIp(req),
     }).catch(() => null);  // Never break download due to audit failure
+    void recordShareDownload(req, { shareId: share.id, nodeId: share.nodeId, via: "DOWNLOAD" });
   }
 
   try {

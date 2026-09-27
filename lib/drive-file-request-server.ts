@@ -25,6 +25,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { shareRateKey } from "@/lib/drive-share-access";
+import { shareGate } from "@/lib/drive-embargo";
 import { isExpired } from "@/lib/drive-share-management";
 import { FILE_REQUEST_PERMIS, checkFileRequestLimits, isAllowedOrigin } from "@/lib/drive-file-request";
 import {
@@ -132,7 +133,7 @@ export async function loadUploadShare(req: NextRequest, token: string, step: str
   const share = await prisma.driveShare.findUnique({
     where: { token },
     select: {
-      id: true, token: true, tipus: true, permis: true, nodeId: true, expiresAt: true,
+      id: true, token: true, tipus: true, permis: true, nodeId: true, expiresAt: true, actiuDes: true,
       maxBytes: true, maxFitxers: true, passwordHash: true, usos: true, bytesRebuts: true, missatge: true,
       node: {
         select: {
@@ -156,6 +157,8 @@ export async function loadUploadShare(req: NextRequest, token: string, step: str
   }
   if (share.node.eliminat || share.node.tipus !== "CARPETA") return fail("CARPETA_NO_DISPONIBLE", 404, "Enllaç no vàlid");
   if (isExpired(share.expiresAt)) return fail("CADUCAT", 410, "Aquest enllaç ha caducat");
+  const embargat = shareGate(req, share, "UPLOAD");
+  if (embargat) return { ok: false, response: embargat };
   const owner = share.node.owner;
   if (!owner || !owner.active) return fail("SENSE_PROPIETARI_ACTIU", 404, "Enllaç no vàlid");
 
