@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { KeyRound, Landmark } from "lucide-react";
+import { KeyRound, Landmark, Lock } from "lucide-react";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 
@@ -188,12 +188,17 @@ export function LoginForm({ variant = { kind: "clio" } }: { variant?: LoginVaria
             <h2 className="text-[30px] font-bold text-white leading-tight">
               {variant.nom ?? "Accés als municipis"}
             </h2>
-            <p className="text-[15px] text-white/60 leading-relaxed max-w-[300px]">
-              Espai de treball restringit. Només hi poden entrar els usuaris autoritzats expressament per a aquest municipi.
+            <p className="text-[15px] text-white/70 leading-relaxed max-w-[320px]">
+              {variant.nom
+                ? "Espai de treball restringit. Només hi poden entrar els usuaris autoritzats expressament per a aquest municipi."
+                : "Espais de treball restringits. Només hi poden entrar els usuaris autoritzats expressament per a cada municipi."}
+            </p>
+            <p className="inline-flex items-center gap-8 text-[12px] font-medium text-white/80 px-12 py-6 rounded-pill bg-white/10 ring-1 ring-inset ring-white/15">
+              <Lock size={13} /> Accés restringit
             </p>
           </div>
 
-          <p className="text-[12px] text-white/30">© {new Date().getFullYear()} Aliança Catalana</p>
+          <p className="text-[12px] text-white/50">© {new Date().getFullYear()} Aliança Catalana</p>
         </div>
       ) : (
         <div className="hidden lg:flex lg:w-[45%] bg-brand flex-col justify-between p-48 relative overflow-hidden">
@@ -221,9 +226,12 @@ export function LoginForm({ variant = { kind: "clio" } }: { variant?: LoginVaria
       {/* Right panel — form */}
       <div className="flex-1 flex items-center justify-center px-24 py-48 bg-background">
         <div className="w-full max-w-[360px]">
-          <div className="lg:hidden text-center mb-40">
+          <div className="lg:hidden flex flex-col items-center text-center mb-40">
             {isMunicipi ? (
               <>
+                <span className="mx-auto mb-12 w-[48px] h-[48px] rounded-card bg-gradient-to-br from-slate-600 to-slate-900 shadow-card-md flex items-center justify-center">
+                  <Landmark size={22} className="text-white" />
+                </span>
                 <p className="text-[10px] font-bold tracking-[2px] uppercase text-slate-500 mb-6">Espai municipal</p>
                 <h1 className="text-[26px] font-bold tracking-tight text-text-primary">{variant.nom ?? "Municipis"}</h1>
               </>

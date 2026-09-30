@@ -2,14 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { requireMunicipiApi } from "@/lib/municipi-access";
-import { PRIORITATS, TIPUS, normalitzaEtiquetes } from "@/lib/municipi-tauler";
+import { canMunicipi, requireMunicipiApi } from "@/lib/municipi-access";
+import { PRIORITATS, TIPUS, isDataLimitValida, normalitzaEtiquetes } from "@/lib/municipi-tauler";
 import {
-  TASCA_SELECT,
+  creaTascaNumerada,
   ensureColumnes,
   filtraMembres,
   ordreFinal,
-  seguentNumero,
+  registraActivitat,
   tascaDTO,
 } from "@/lib/municipi-tauler-db";
 
@@ -22,8 +22,10 @@ const createSchema = z.object({
   prioritat: z.enum(PRIORITATS as [string, ...string[]]).optional(),
   punts: z.number().int().min(0).max(100).optional().nullable(),
   etiquetes: z.array(z.string()).optional(),
-  dataLimit: z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).optional().nullable(),
+  dataLimit: z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).refine(isDataLimitValida).optional().nullable(),
   assignats: z.array(z.string().max(64)).max(20).optional(),
+  /** Decret municipal que motiva la targeta (del mateix espai) */
+  decretId: z.string().max(64).optional().nullable(),
 });
 
 /** POST /api/municipi/[slug]/tauler/tasques — nova targeta (al backlog si no s'indica sprint). */
@@ -50,36 +52,38 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
     sprintId = sprint.id;
   }
 
+  let decretId: string | null = null;
+  if (b.decretId) {
+    if (!canMunicipi(perm.access, "decrets", "VIEW")) return errorResponse("No tens accés als decrets del municipi", "FORBIDDEN", 403);
+    const decret = await prisma.municipiDecret.findFirst({ where: { id: b.decretId, espaiId }, select: { id: true } });
+    if (!decret) return errorResponse("Decret no trobat", "NOT_FOUND", 404);
+    decretId = decret.id;
+  }
+
   const assignats = await filtraMembres(espaiId, b.assignats ?? []);
   const ordre = await ordreFinal({ espaiId, sprintId, columnaId: columna.id });
 
-  // El número és únic per espai: en cas de col·lisió concurrent es reintenta
-  for (let intent = 0; intent < 4; intent++) {
-    try {
-      const tasca = await prisma.municipiTasca.create({
-        data: {
-          espaiId,
-          numero: await seguentNumero(espaiId),
-          titol: b.titol,
-          descripcio: b.descripcio?.trim() || null,
-          tipus: (b.tipus as "TASCA") ?? "TASCA",
-          prioritat: (b.prioritat as "MITJANA") ?? "MITJANA",
-          punts: b.punts ?? null,
-          etiquetes: normalitzaEtiquetes(b.etiquetes),
-          dataLimit: b.dataLimit ? new Date(b.dataLimit) : null,
-          columnaId: columna.id,
-          sprintId,
-          ordre,
-          completadaAt: columna.finalitza ? new Date() : null,
-          creadorId: perm.session.user.id,
-          assignats: { create: assignats.map((userId) => ({ userId })) },
-        },
-        select: TASCA_SELECT,
-      });
-      return NextResponse.json(tascaDTO(tasca), { status: 201 });
-    } catch (e) {
-      if ((e as { code?: string }).code !== "P2002") throw e;
-    }
-  }
-  return errorResponse("No s'ha pogut crear la targeta, torna-ho a provar", "CONFLICT", 409);
+  const tasca = await creaTascaNumerada(espaiId, {
+    titol: b.titol,
+    descripcio: b.descripcio?.trim() || null,
+    tipus: (b.tipus as "TASCA") ?? "TASCA",
+    prioritat: (b.prioritat as "MITJANA") ?? "MITJANA",
+    punts: b.punts ?? null,
+    etiquetes: normalitzaEtiquetes(b.etiquetes),
+    dataLimit: b.dataLimit ? new Date(b.dataLimit) : null,
+    columnaId: columna.id,
+    sprintId,
+    ordre,
+    completadaAt: columna.finalitza ? new Date() : null,
+    decretId,
+    creadorId: perm.session.user.id,
+    assignats: { create: assignats.map((userId) => ({ userId })) },
+  });
+  if (!tasca) return errorResponse("No s'ha pogut crear la targeta, torna-ho a provar", "CONFLICT", 409);
+
+  await registraActivitat(prisma, { espaiId, tascaId: tasca.id, actorId: perm.session.user.id }, [
+    { tipus: "CREADA" },
+    ...tasca.assignats.map((a) => ({ tipus: "ASSIGNAT" as const, usuariId: a.user.id, dades: { nom: a.user.name } })),
+  ]);
+  return NextResponse.json(tascaDTO(tasca), { status: 201 });
 }

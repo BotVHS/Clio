@@ -39,10 +39,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "La contrasenya no compleix la política", code: "VALIDATION_ERROR", errors: policy.errors }, { status: 400 });
   }
 
-  await prisma.user.update({
-    where: { id: user.id },
-    data: { passwordHash: await hash(newPassword, 12), passwordChangedAt: new Date() },
-  });
+  // A banda de passwordChangedAt, es revoquen explícitament les sessions i els
+  // dispositius de confiança: una cookie robada no ha de sobreviure al canvi.
+  const ara = new Date();
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash: await hash(newPassword, 12), passwordChangedAt: ara },
+    }),
+    prisma.userSession.updateMany({
+      where: { userId: user.id, revokedAt: null },
+      data: { revokedAt: ara, revokedReason: "PASSWORD_CHANGED" },
+    }),
+    prisma.trustedDevice.deleteMany({ where: { userId: user.id } }),
+  ]);
 
   await audit({
     userId: user.id, userEmail: user.email, action: "PASSWORD_CHANGED", resource: "User",

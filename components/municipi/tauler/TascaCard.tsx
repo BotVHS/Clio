@@ -1,7 +1,7 @@
 "use client";
 
 import { memo } from "react";
-import { AlignLeft, ListChecks, MessageSquare } from "lucide-react";
+import { AlignLeft, Landmark, ListChecks, MessageSquare } from "lucide-react";
 import { TIPUS_META, clauTasca, type TascaDTO } from "@/lib/municipi-tauler";
 import { AvatarStack, DataLimitChip, EtiquetaChip, PrioritatIcon, PuntsPill, TipusIcon } from "./ui";
 
@@ -90,6 +90,7 @@ export const TascaCard = memo(function TascaCard({
       <div className="flex items-center gap-8 mt-8 min-h-[22px]">
         <DataLimitChip dataLimit={tasca.dataLimit} finalitzada={finalitzada} />
         {tasca.teDescripcio && <AlignLeft size={12} className="text-text-tertiary" aria-label="Té descripció" />}
+        {tasca.teDecret && <Landmark size={12} className="text-text-tertiary" aria-label="Vinculada a un decret" />}
         {tasca.comentaris > 0 && (
           <span className="flex items-center gap-3 text-[10px] font-semibold text-text-tertiary tabular-nums">
             <MessageSquare size={11} /> {tasca.comentaris}

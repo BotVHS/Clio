@@ -2,6 +2,8 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
 import { requireMunicipiApi } from "@/lib/municipi-access";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { errorResponse } from "@/lib/api-utils";
 import { callLLM } from "@/lib/cerca-ia-core";
 import { audit } from "@/lib/audit-logger";
 
@@ -51,18 +53,25 @@ function parseJSON(raw: string): EstructuraDecret {
 
 type Params = { params: { slug: string } };
 
+/** Decrets per execució: la resta queden pendents per a la següent. */
+const MAX_PER_LOT = 200;
+
 export async function POST(req: NextRequest, { params }: Params) {
   const perm = await requireMunicipiApi(params.slug, "decrets", "EDIT");
   if (!perm.ok) return perm.response;
   const espaiId = perm.access.espai.id;
+
+  // Cada decret és una crida al LLM: límit de freqüència per usuari i espai
+  const rl = checkRateLimit(`municipi-process-ai:${perm.session.user.id}:${espaiId}`, 5, 10 * 60 * 1000);
+  if (!rl.allowed) return errorResponse("Massa processaments seguits: torna-ho a provar d'aquí a uns minuts", "RATE_LIMITED", 429);
 
   let onlyUnprocessed = true;
   let specificIds: string[] | undefined;
   try {
     const body = await req.json().catch(() => ({}));
     if (typeof body?.onlyUnprocessed === "boolean") onlyUnprocessed = body.onlyUnprocessed;
-    if (Array.isArray(body?.ids) && body.ids.every((x: unknown) => typeof x === "string")) {
-      specificIds = body.ids;
+    if (Array.isArray(body?.ids) && body.ids.every((x: unknown) => typeof x === "string" && x.length <= 64)) {
+      specificIds = body.ids.slice(0, MAX_PER_LOT);
     }
   } catch { /* empty body OK */ }
 
@@ -82,6 +91,7 @@ export async function POST(req: NextRequest, { params }: Params) {
 
         const batch = await prisma.municipiDecret.findMany({
           where,
+          take: MAX_PER_LOT,
           select: { id: true, titol: true, contingut: true },
           orderBy: { createdAt: "asc" },
         });

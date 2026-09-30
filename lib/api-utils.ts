@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { auth } from "./auth";
 import { logger } from "./logger";
+import { hostPublic, hostsDeConfianca, parseHostsExtra } from "./host-allowlist";
+import { parseMunicipiBaseHosts } from "./municipi-permissions";
 export function errorResponse(message: string, code: string, status: number) {
   return NextResponse.json({ error: message, code }, { status });
 }
@@ -15,6 +17,32 @@ export function getPublicOrigin(req: Request): string {
   const proto =
     req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ??
     (host.startsWith("localhost") || host.startsWith("127.0.0.1") ? "http" : "https");
+  return `${proto}://${host}`;
+}
+
+/**
+ * Com getPublicOrigin, però només amb hosts de confiança (vegeu
+ * lib/host-allowlist.ts). Obligatori per a enllaços que viatgen per correu amb
+ * un secret (restabliment de contrasenya): un X-Forwarded-Host del client els
+ * podria apuntar a un domini de l'atacant i robar el token.
+ */
+export function getTrustedOrigin(req: Request): string {
+  const confianca = hostsDeConfianca({
+    urls: [process.env.NEXTAUTH_URL, process.env.AUTH_URL, process.env.NEXT_PUBLIC_APP_URL],
+    baseHosts: [...parseMunicipiBaseHosts(process.env.MUNICIPI_BASE_HOSTS), ...parseHostsExtra(process.env.CLIO_TRUSTED_HOSTS)],
+  });
+  let canonic = "localhost";
+  try {
+    canonic = new URL(process.env.NEXTAUTH_URL ?? process.env.AUTH_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? "").host || canonic;
+  } catch {
+    /* sense URL configurada */
+  }
+  const host = hostPublic(req.headers.get("x-forwarded-host"), req.headers.get("host"), confianca, canonic);
+  const fwdProto = req.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+  const proto =
+    fwdProto === "http" || fwdProto === "https"
+      ? fwdProto
+      : host.startsWith("localhost") || host.startsWith("127.0.0.1") ? "http" : "https";
   return `${proto}://${host}`;
 }
 

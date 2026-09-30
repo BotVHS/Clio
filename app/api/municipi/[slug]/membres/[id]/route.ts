@@ -5,7 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { validatePassword } from "@/lib/password-policy";
-import { canAssignRol, requireMunicipiApi } from "@/lib/municipi-access";
+import { canAssignRol, canMunicipi, requireMunicipiApi, rolPermisos } from "@/lib/municipi-access";
+import { municipiLevelAtLeast } from "@/lib/municipi-permissions";
 
 type Params = { params: { slug: string; id: string } };
 
@@ -82,6 +83,15 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     if (!membre.user.municipiOnly) {
       return errorResponse("La contrasenya d'un usuari de Clio no es gestiona des del municipi", "FORBIDDEN", 403);
     }
+    // Restablir la contrasenya d'algú amb els mateixos permisos equival a poder
+    // actuar en nom seu: només ho fan qui gestiona permisos o un admin de Clio
+    if (!access.clioAdmin && !canMunicipi(access, "permisos", "EDIT")) {
+      const objectiu = rolPermisos(membre.rol);
+      const inferior = Object.keys(objectiu).some((k) => municipiLevelAtLeast(access.permisos[k], objectiu[k]) && !municipiLevelAtLeast(objectiu[k], access.permisos[k]));
+      if (!inferior) {
+        return errorResponse("Només pots restablir la contrasenya d'usuaris amb menys permisos que tu", "FORBIDDEN", 403);
+      }
+    }
     if (membre.user._count.municipiMembres > 1 && !access.clioAdmin) {
       return errorResponse("Aquest compte té accés a altres municipis: demana-ho a un administrador de Clio", "FORBIDDEN", 403);
     }
@@ -95,11 +105,20 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       });
       return errorResponse(`Contrasenya insegura: ${policy.errors.join(". ")}`, "VALIDATION_ERROR", 400);
     }
-    // passwordChangedAt invalida les sessions obertes del compte
-    await prisma.user.update({
-      where: { id: membre.userId },
-      data: { passwordHash: await hash(body.password, 12), passwordChangedAt: new Date() },
-    });
+    // Es revoquen les sessions obertes del compte (com a /api/auth/reset-password):
+    // passwordChangedAt sol no n'hi ha prou, perquè es compara amb l'iat del JWT i
+    // el middleware el renova a cada petició, de manera que la sessió antiga revivia
+    const ara = new Date();
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: membre.userId },
+        data: { passwordHash: await hash(body.password, 12), passwordChangedAt: ara },
+      }),
+      prisma.userSession.updateMany({
+        where: { userId: membre.userId, revokedAt: null },
+        data: { revokedAt: ara, revokedReason: "PASSWORD_RESET" },
+      }),
+    ]);
     await audit({
       userId: session.user.id, userEmail: session.user.email,
       action: "MUNICIPI_USUARI_PASSWORD_RESET", resource: "User", resourceId: membre.userId,
@@ -130,7 +149,13 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     return errorResponse("No pots treure un usuari amb més permisos que els teus", "FORBIDDEN", 403);
   }
 
-  await prisma.municipiMembre.delete({ where: { id: membre.id } });
+  // Qui surt del municipi deixa de constar com a responsable de les seves
+  // targetes i subtasques (si no, el seu nom hi continuaria visible)
+  const [, assignacions] = await prisma.$transaction([
+    prisma.municipiMembre.delete({ where: { id: membre.id } }),
+    prisma.municipiTascaAssignat.deleteMany({ where: { userId: membre.userId, tasca: { espaiId } } }),
+    prisma.municipiSubtasca.updateMany({ where: { assignatId: membre.userId, tasca: { espaiId } }, data: { assignatId: null } }),
+  ]);
 
   let desactivat = false;
   if (membre.user.municipiOnly && membre.user._count.municipiMembres <= 1) {
@@ -145,7 +170,7 @@ export async function DELETE(req: NextRequest, { params }: Params) {
   await audit({
     userId: session.user.id, userEmail: session.user.email,
     action: "MUNICIPI_MEMBRE_REMOVE", resource: "MunicipiMembre", resourceId: membre.id,
-    details: { espaiId, userId: membre.userId, rol: membre.rol.nom, compteDesactivat: desactivat },
+    details: { espaiId, userId: membre.userId, rol: membre.rol.nom, compteDesactivat: desactivat, targetesDesassignades: assignacions.count },
     outcome: "SUCCESS", severity: "WARN",
     ipAddress: getClientIp(req), userAgent: getUserAgent(req),
   });

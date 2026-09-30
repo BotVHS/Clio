@@ -80,7 +80,8 @@ export interface CitaCorpus {
 export interface PreguntaAnalitzada {
   pregunta: string;
   categoria: string;
-  respostaPartit: string;
+  /** null si el lector no té accés al corpus de Clio (vegeu analisiSenseCorpus) */
+  respostaPartit: string | null;
   cites: CitaCorpus[];
   oportunitat: "ALTA" | "MITJANA" | "BAIXA";
   angleAtac: string;

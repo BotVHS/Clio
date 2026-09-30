@@ -37,9 +37,12 @@ export async function PUT(req: NextRequest, { params }: { params: { slug: string
   if (!cols.some((c) => !c.finalitza)) return errorResponse("Cal almenys una columna que no sigui final", "VALIDATION_ERROR", 400);
 
   await ensureColumnes(espaiId);
+  // Visibles = al backlog o en un sprint obert, i no arxivades. Les altres (sprints
+  // tancats, arxiu) no es veuen al tauler i no han d'impedir eliminar la columna
+  const visibles = { arxivadaAt: null, OR: [{ sprintId: null }, { sprint: { estat: { not: "TANCAT" as const } } }] };
   const existents = await prisma.municipiColumna.findMany({
     where: { espaiId },
-    select: { id: true, nom: true, finalitza: true, _count: { select: { tasques: true } } },
+    select: { id: true, nom: true, finalitza: true, _count: { select: { tasques: { where: visibles } } } },
   });
   const byId = new Map(existents.map((c) => [c.id, c]));
   for (const c of cols) if (c.id && !byId.has(c.id)) return errorResponse("Columna no trobada", "NOT_FOUND", 404);
@@ -49,6 +52,24 @@ export async function PUT(req: NextRequest, { params }: { params: { slug: string
   const ambTargetes = esborrar.find((c) => c._count.tasques > 0);
   if (ambTargetes) {
     return errorResponse(`La columna «${ambTargetes.nom}» encara té targetes: mou-les abans d'eliminar-la`, "CONFLICT", 409);
+  }
+
+  // Targetes amagades de les columnes que s'eliminen: van a la primera columna que
+  // es manté amb el mateix caràcter (final o no), per no alterar l'històric
+  const amagades = esborrar.length
+    ? await prisma.municipiTasca.groupBy({ by: ["columnaId"], where: { columnaId: { in: esborrar.map((c) => c.id) } }, _count: true })
+    : [];
+  const recol: Array<{ de: string; finalitza: boolean }> = [];
+  for (const g of amagades) {
+    const col = esborrar.find((c) => c.id === g.columnaId)!;
+    if (!cols.some((c) => c.id && c.finalitza === col.finalitza)) {
+      return errorResponse(
+        `La columna «${col.nom}» té targetes de sprints tancats o arxivades: cal conservar almenys una columna ${col.finalitza ? "final" : "no final"} ja existent on moure-les`,
+        "CONFLICT",
+        409
+      );
+    }
+    recol.push({ de: col.id, finalitza: col.finalitza });
   }
 
   const now = new Date();
@@ -69,7 +90,11 @@ export async function PUT(req: NextRequest, { params }: { params: { slug: string
         await tx.municipiColumna.create({ data: { espaiId, ...data } });
       }
     }
-    if (esborrar.length) await tx.municipiColumna.deleteMany({ where: { id: { in: esborrar.map((c) => c.id) } } });
+    for (const r of recol) {
+      const desti = cols.find((c) => c.id && c.finalitza === r.finalitza)!;
+      await tx.municipiTasca.updateMany({ where: { columnaId: r.de, espaiId }, data: { columnaId: desti.id } });
+    }
+    if (esborrar.length) await tx.municipiColumna.deleteMany({ where: { id: { in: esborrar.map((c) => c.id) }, espaiId } });
   });
 
   await audit({

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { errorResponse, getPublicOrigin } from "@/lib/api-utils";
+import { errorResponse, getTrustedOrigin } from "@/lib/api-utils";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { createResetToken, hasReachedMonthlyLimit } from "@/lib/password-reset";
 import { sendPasswordResetEmail } from "@/lib/mailer";
@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
   }
 
   const rawToken = await createResetToken(user.id, ip);
-  const resetUrl = `${getPublicOrigin(req)}/reset-password?token=${rawToken}`;
+  const resetUrl = `${getTrustedOrigin(req)}/reset-password?token=${rawToken}`;
   const sent = await sendPasswordResetEmail(user.email, user.name, resetUrl);
 
   await audit({

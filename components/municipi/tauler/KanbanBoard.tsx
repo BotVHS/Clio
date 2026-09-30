@@ -2,9 +2,10 @@
 
 import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { CheckCircle2, Plus } from "lucide-react";
+import { Archive, CheckCircle2, Plus } from "lucide-react";
 import { colorClasses, ordrePerIndex, type ColumnaDTO, type TascaDTO } from "@/lib/municipi-tauler";
 import { DRAG_MIME, TascaCard } from "./TascaCard";
+import { ActionButton } from "./ui";
 
 interface Props {
   slug: string;
@@ -17,6 +18,8 @@ interface Props {
   onOpen: (id: string) => void;
   onMove: (id: string, columnaId: string, ordre: number) => void;
   onQuickAdd: (columnaId: string, titol: string) => Promise<void>;
+  /** Arxiva les targetes (visibles) d'una columna final; només sense sprint actiu */
+  onArchiveDone?: (ids: string[]) => void;
 }
 
 /** Posició d'inserció segons la Y del punter respecte al centre de cada targeta. */
@@ -29,7 +32,7 @@ function indexInsercio(list: HTMLElement, clientY: number, dragId: string | null
   return cards.length;
 }
 
-export function KanbanBoard({ slug, columnes, tasques, comptesWip, canEdit, onOpen, onMove, onQuickAdd }: Props) {
+export function KanbanBoard({ slug, columnes, tasques, comptesWip, canEdit, onOpen, onMove, onQuickAdd, onArchiveDone }: Props) {
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<{ columnaId: string; index: number } | null>(null);
   const lists = useRef<Record<string, HTMLDivElement | null>>({});
@@ -94,7 +97,17 @@ export function KanbanBoard({ slug, columnes, tasques, comptesWip, canEdit, onOp
                   {col.limitWip !== null && <span className={excedit ? "text-white/80" : "text-text-tertiary"}>/{col.limitWip}</span>}
                 </span>
               </div>
-              {punts > 0 && <p className="text-[10px] text-text-tertiary mt-3 pl-16 tabular-nums">{punts} punts</p>}
+              {punts > 0 && <p className="text-[11px] text-text-secondary mt-3 pl-16 tabular-nums">{punts} punts</p>}
+              {col.finalitza && onArchiveDone && items.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onArchiveDone(items.map((t) => t.id))}
+                  className="mt-6 ml-12 inline-flex items-center gap-4 text-[11px] font-medium text-text-secondary hover:text-text-primary transition-colors"
+                  title="Treu del tauler les targetes completades (es poden recuperar)"
+                >
+                  <Archive size={12} /> {items.length === 1 ? "Arxiva la completada" : `Arxiva les ${items.length} completades`}
+                </button>
+              )}
             </header>
 
             {/* Targetes */}
@@ -126,7 +139,7 @@ export function KanbanBoard({ slug, columnes, tasques, comptesWip, canEdit, onOp
               </AnimatePresence>
               {isOver && over.index >= items.filter((t) => t.id !== dragId).length && <DropLine className={cc.bar} />}
               {items.length === 0 && !isOver && (
-                <div className="h-[64px] rounded-[10px] border-2 border-dashed border-slate-200 flex items-center justify-center text-[11px] text-text-tertiary">
+                <div className="h-[64px] rounded-[10px] border-2 border-dashed border-slate-200 flex items-center justify-center text-[11px] text-text-secondary">
                   {canEdit ? "Arrossega targetes aquí" : "Sense targetes"}
                 </div>
               )}
@@ -173,14 +186,14 @@ export function QuickAdd({ onAdd, label = "Afegeix una targeta" }: { onAdd: (tit
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="mx-8 mb-8 flex items-center gap-6 px-8 py-6 rounded-small text-[12px] font-medium text-text-tertiary hover:text-text-primary hover:bg-white/80 transition-colors"
+        className="mx-8 mb-8 flex items-center gap-6 px-8 py-6 rounded-small text-[12px] font-medium text-text-secondary hover:text-text-primary hover:bg-white/80 transition-colors"
       >
         <Plus size={14} /> {label}
       </button>
     );
   }
   return (
-    <div className="mx-8 mb-8 bg-surface rounded-[10px] border border-border shadow-card p-8">
+    <div className="mx-8 mb-8 bg-surface rounded-[10px] border border-brand/30 ring-2 ring-brand/10 shadow-card p-8">
       <textarea
         autoFocus
         rows={2}
@@ -192,20 +205,16 @@ export function QuickAdd({ onAdd, label = "Afegeix una targeta" }: { onAdd: (tit
           if (e.key === "Escape") { setOpen(false); setTitol(""); }
         }}
         placeholder="Què cal fer? (Enter per crear)"
+        aria-label="Títol de la targeta nova"
         className="w-full resize-none text-[13px] outline-none placeholder:text-text-tertiary"
       />
       <div className="flex items-center justify-end gap-6 mt-4">
-        <button type="button" onClick={() => { setOpen(false); setTitol(""); }} className="text-[12px] text-text-tertiary hover:text-text-primary px-6 py-4">
+        <ActionButton size="sm" variant="ghost" onClick={() => { setOpen(false); setTitol(""); }}>
           Cancel·la
-        </button>
-        <button
-          type="button"
-          onClick={submit}
-          disabled={busy || !titol.trim()}
-          className="text-[12px] font-semibold px-10 py-5 rounded-small bg-brand text-white hover:bg-brand-hover disabled:opacity-50"
-        >
+        </ActionButton>
+        <ActionButton size="sm" onClick={submit} loading={busy} disabled={!titol.trim()}>
           Crear
-        </button>
+        </ActionButton>
       </div>
     </div>
   );

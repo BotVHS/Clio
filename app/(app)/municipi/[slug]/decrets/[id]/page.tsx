@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
+import { DecretTasques } from "@/components/municipi/DecretTasques";
 
 interface EstructuraDecret {
   ajuntament: string | null;
@@ -33,6 +34,14 @@ const OPORTUNITAT_CFG: Record<string, { label: string; color: string; icon: Reac
 };
 
 export default function MunicipiDecretPage() {
+  const { can } = useMunicipi();
+  if (!can("decrets")) {
+    return <p className="text-[13px] text-text-secondary">El teu rol no permet veure els decrets d&apos;aquest municipi.</p>;
+  }
+  return <DecretDetall />;
+}
+
+function DecretDetall() {
   const params = useParams();
   const router = useRouter();
   const id = params.id as string;
@@ -44,7 +53,7 @@ export default function MunicipiDecretPage() {
 
   if (isLoading) {
     return (
-      <div className="max-w-3xl mx-auto px-16 py-24 space-y-16">
+      <div className="max-w-4xl space-y-16">
         <div className="h-8 w-32 bg-border rounded animate-pulse" />
         <div className="h-32 bg-surface border border-border rounded-card animate-pulse" />
         <div className="h-64 bg-surface border border-border rounded-card animate-pulse" />
@@ -54,7 +63,7 @@ export default function MunicipiDecretPage() {
 
   if (!decret) {
     return (
-      <div className="max-w-3xl mx-auto px-16 py-24 text-center space-y-8">
+      <div className="max-w-4xl py-40 text-center space-y-8 rounded-card border border-dashed border-border bg-surface">
         <p className="text-[15px] text-text-secondary">Decret no trobat</p>
         <Link href={`${basePath}/decrets`} className="text-brand text-[13px] underline">Tornar</Link>
       </div>
@@ -72,14 +81,14 @@ export default function MunicipiDecretPage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-16 py-24 space-y-20">
-      <Link href={`${basePath}/decrets`} className="flex items-center gap-6 text-[13px] text-text-tertiary hover:text-text-primary transition-colors w-fit">
+    <div className="max-w-4xl space-y-20">
+      <Link href={`${basePath}/decrets`} className="flex items-center gap-6 text-[13px] font-medium text-text-secondary hover:text-text-primary transition-colors w-fit">
         <ArrowLeft size={14} />
         Decrets d&apos;Alcaldia
       </Link>
 
       {/* ─── Hero header ──────────────────────────────────────────────────── */}
-      <div className="relative overflow-hidden rounded-card bg-gradient-to-br from-slate-600 via-slate-700 to-slate-900 px-28 py-24 shadow-card-md">
+      <div className="relative overflow-hidden rounded-[16px] bg-gradient-to-br from-slate-600 via-slate-700 to-slate-900 px-20 sm:px-28 py-24 shadow-card-md">
         <div className="absolute -top-16 -right-16 w-[180px] h-[180px] rounded-full bg-white/5 pointer-events-none" />
         <div className="absolute -bottom-12 -left-12 w-[120px] h-[120px] rounded-full bg-white/5 pointer-events-none" />
 
@@ -102,7 +111,7 @@ export default function MunicipiDecretPage() {
             )}
           </div>
 
-          <h1 className="text-[22px] font-bold text-white leading-tight">{decret.titol}</h1>
+          <h1 className="text-[20px] sm:text-[22px] font-bold text-white leading-tight break-words">{decret.titol}</h1>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-20 gap-y-8 text-[12px] text-white/80">
             {decret.ajuntament && <MetaRow icon={Landmark} label="Ajuntament">{decret.ajuntament}</MetaRow>}
@@ -132,6 +141,8 @@ export default function MunicipiDecretPage() {
           </div>
         </div>
       )}
+
+      <DecretTasques decretId={decret.id} decretTitol={decret.titol} />
 
       {/* Resum */}
       {decret.resum && (
@@ -236,9 +247,9 @@ export default function MunicipiDecretPage() {
 function MetaRow({ icon: Icon, label, children }: { icon: React.ElementType; label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-start gap-8">
-      <Icon size={12} className="text-white/50 mt-[3px] flex-shrink-0" />
+      <Icon size={12} className="text-white/60 mt-[3px] flex-shrink-0" />
       <div className="min-w-0 flex-1">
-        <p className="text-[10px] uppercase tracking-wider font-semibold text-white/40 mb-1">{label}</p>
+        <p className="text-[10px] uppercase tracking-wider font-semibold text-white/60 mb-1">{label}</p>
         <p className="text-[12px] text-white/90 leading-snug">{children}</p>
       </div>
     </div>
@@ -263,7 +274,7 @@ function AnalistaSection({
   isProcessed: boolean;
   initialAnalisi: AnalisiDecret | null;
 }) {
-  const { slug, apiBase, can } = useMunicipi();
+  const { slug, apiBase, can, clioUser } = useMunicipi();
   const { success: toastSuccess, error: toastError } = useToast();
   const queryClient = useQueryClient();
   const [running, setRunning] = useState(false);
@@ -328,7 +339,7 @@ function AnalistaSection({
         </div>
         <h2 className="text-[14px] font-bold text-text-primary">Analista del partit</h2>
         <div className="flex-1 h-[1px] bg-border" />
-        {!running && can("decrets.analisi", "EDIT") && (
+        {!running && can("decrets.analisi", "EDIT") && clioUser && (
           <Button size="sm" variant={analisi ? "secondary" : "primary"} onClick={handleAnalitzar} disabled={!isProcessed}>
             <Search size={12} />
             {analisi ? "Reanalitzar" : "Analitzar amb IA"}
@@ -433,7 +444,11 @@ function PreguntaCard({ pregunta }: { pregunta: PreguntaAnalitzada }) {
               <Quote size={10} className="text-slate-500" />
               El nostre corpus
             </p>
-            <p className="text-[12px] text-text-secondary leading-relaxed whitespace-pre-wrap">{pregunta.respostaPartit}</p>
+            {pregunta.respostaPartit ? (
+              <p className="text-[12px] text-text-secondary leading-relaxed whitespace-pre-wrap">{pregunta.respostaPartit}</p>
+            ) : (
+              <p className="text-[12px] text-text-tertiary italic">Només visible per als usuaris amb accés al corpus de Clio.</p>
+            )}
           </div>
 
           {pregunta.cites.length > 0 && (

@@ -15,6 +15,7 @@ import { auth } from "./auth";
 import { prisma } from "./prisma";
 import { errorResponse } from "./api-utils";
 import { audit } from "./audit-logger";
+import { hasPermission } from "./permissions";
 import { rolPermisos } from "./municipi-db";
 import {
   emptyMunicipiPermisos,
@@ -207,4 +208,33 @@ export async function municipiBasePath(slug: string): Promise<string> {
     parseMunicipiBaseHosts(process.env.MUNICIPI_BASE_HOSTS)
   );
   return hostSlug === slug ? "" : `/municipi/${slug}`;
+}
+
+/**
+ * L'"Analista del partit" creua els decrets amb el corpus intern de Clio
+ * (intervencions i propostes). Només hi té accés qui pot veure aquest corpus a
+ * Clio: mai un compte exclusiu de municipi, per molts permisos que tingui dins
+ * de l'espai.
+ */
+export async function potVeureCorpusClio(user: MunicipiUserLike): Promise<boolean> {
+  if (user.municipiOnly) return false;
+  const [intervencions, propostes] = await Promise.all([
+    hasPermission(user.id, user.role, "intervencions", "VIEW"),
+    hasPermission(user.id, user.role, "propostes-resolucio", "VIEW"),
+  ]);
+  return intervencions && propostes;
+}
+
+/** Treu d'una anàlisi desada la part que prové del corpus de Clio (síntesi i cites). */
+export function analisiSenseCorpus<T>(analisi: T): T {
+  if (!analisi || typeof analisi !== "object" || !("preguntes" in analisi)) return analisi;
+  const a = analisi as unknown as { preguntes?: unknown };
+  if (!Array.isArray(a.preguntes)) return analisi;
+  return {
+    ...(analisi as object),
+    preguntes: a.preguntes.map((p) =>
+      p && typeof p === "object" ? { ...(p as object), respostaPartit: null, cites: [] } : p
+    ),
+    corpusOcult: true,
+  } as T;
 }

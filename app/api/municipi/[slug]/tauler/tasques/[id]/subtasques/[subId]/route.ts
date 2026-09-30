@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { requireMunicipiApi } from "@/lib/municipi-access";
+import { canMunicipi, requireMunicipiApi } from "@/lib/municipi-access";
 import { carregaTasca, filtraMembres } from "@/lib/municipi-tauler-db";
 
 type Params = { params: { slug: string; id: string; subId: string } };
@@ -45,7 +45,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       ...(assignatId !== undefined && { assignatId }),
     },
   });
-  return NextResponse.json(await carregaTasca(espaiId, params.id));
+  return NextResponse.json(await carregaTasca(espaiId, params.id, canMunicipi(perm.access, "decrets", "VIEW")));
 }
 
 export async function DELETE(_req: NextRequest, { params }: Params) {
@@ -56,5 +56,5 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   const sub = await loadSub(espaiId, params.id, params.subId);
   if (!sub) return errorResponse("Subtasca no trobada", "NOT_FOUND", 404);
   await prisma.municipiSubtasca.delete({ where: { id: sub.id } });
-  return NextResponse.json(await carregaTasca(espaiId, params.id));
+  return NextResponse.json(await carregaTasca(espaiId, params.id, canMunicipi(perm.access, "decrets", "VIEW")));
 }

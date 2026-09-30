@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { requireMunicipiApi } from "@/lib/municipi-access";
+import { canMunicipi, requireMunicipiApi } from "@/lib/municipi-access";
 import { carregaTasca, filtraMembres } from "@/lib/municipi-tauler-db";
 
 const schema = z.object({
@@ -30,5 +30,5 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
   await prisma.municipiSubtasca.create({
     data: { tascaId: tasca.id, titol: parsed.data.titol, assignatId: assignatId ?? null, ordre: (last?.ordre ?? 0) + 1000 },
   });
-  return NextResponse.json(await carregaTasca(espaiId, tasca.id), { status: 201 });
+  return NextResponse.json(await carregaTasca(espaiId, tasca.id, canMunicipi(perm.access, "decrets", "VIEW")), { status: 201 });
 }

@@ -127,6 +127,27 @@ export function avatarClasses(id: string): string {
   return AVATAR_CLASSES[h % AVATAR_CLASSES.length];
 }
 
+// ─── Dates rebudes de l'API ──────────────────────────────────────────────────
+
+/**
+ * Cert si `s` és un dia de calendari real "YYYY-MM-DD" (anys 1900-2999). La
+ * regex sola deixa passar 2026-13-45 (new Date → Invalid Date, error 500 a la
+ * BD) o 2026-02-30 (que JavaScript converteix en silenci en el 2 de març).
+ */
+export function isDiaValid(s: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (y < 1900 || y > 2999 || mo < 1 || mo > 12 || d < 1) return false;
+  return d <= new Date(Date.UTC(y, mo, 0)).getUTCDate();
+}
+
+/** Data límit d'una targeta: dia "YYYY-MM-DD" o instant ISO 8601 amb un dia de calendari vàlid. */
+export function isDataLimitValida(s: string): boolean {
+  if (s.length === 10) return isDiaValid(s);
+  return isDiaValid(s.slice(0, 10)) && !Number.isNaN(new Date(s).getTime());
+}
+
 // ─── Ordenació fraccionària ──────────────────────────────────────────────────
 
 /**
@@ -285,6 +306,9 @@ export interface TascaDTO {
   subtasques: { total: number; fetes: number };
   comentaris: number;
   teDescripcio: boolean;
+  /** Té un decret municipal vinculat */
+  teDecret: boolean;
+  arxivadaAt: string | null;
 }
 
 export interface SprintTancatDTO extends SprintDTO {
@@ -314,10 +338,40 @@ export interface ComentariDTO {
   autor: MembreTauler | null;
 }
 
+export interface ActivitatDTO {
+  id: string;
+  tipus: string;
+  dades: unknown;
+  createdAt: string;
+  actor: MembreTauler | null;
+}
+
+export interface DecretVinculatDTO {
+  id: string;
+  titol: string;
+  numero: string | null;
+  data: string;
+}
+
 export interface TascaDetallDTO extends TascaDTO {
   descripcio: string | null;
   creador: MembreTauler | null;
   updatedAt: string;
   llistaSubtasques: SubtascaDTO[];
   llistaComentaris: ComentariDTO[];
+  /** Historial (més recent primer, fins a 100 entrades) */
+  activitat: ActivitatDTO[];
+  /** Decret vinculat; null si no n'hi ha o si qui mira no pot veure els decrets (vegeu teDecret) */
+  decret: DecretVinculatDTO | null;
+  /** Sprint tancat on va quedar la targeta (llavors l'estat i el sprint són només de lectura) */
+  sprintTancat: { id: string; nom: string } | null;
+}
+
+/** Avís d'assignació del tauler ("t'han assignat RIP-12"). */
+export interface AvisDTO {
+  id: string;
+  createdAt: string;
+  actor: MembreTauler | null;
+  tasca: { id: string; numero: number; titol: string };
+  nou: boolean;
 }

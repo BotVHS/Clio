@@ -3,7 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
-import { requireMunicipiApi } from "@/lib/municipi-access";
+import { currentMunicipiUser, potVeureCorpusClio, requireMunicipiApi } from "@/lib/municipi-access";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { generateQuestions, assessQuestion, synthesize, type PreguntaAnalitzada, type AnalisiDecret } from "@/lib/municipi-analista";
 
 export async function POST(
@@ -13,6 +14,20 @@ export async function POST(
   const perm = await requireMunicipiApi(params.slug, "decrets.analisi", "EDIT");
   if (!perm.ok) return perm.response;
   const session = perm.session;
+
+  // L'anàlisi consulta el corpus intern de Clio: vedat als comptes exclusius i
+  // a qui no pot veure intervencions i propostes a Clio.
+  if (!(await potVeureCorpusClio(await currentMunicipiUser(session)))) {
+    return errorResponse(
+      "L'Analista del partit creua el decret amb el corpus de Clio: cal tenir-hi accés (intervencions i propostes)",
+      "FORBIDDEN",
+      403
+    );
+  }
+
+  // Una anàlisi són ~8 crides al LLM i diversos escanejos d'embeddings
+  const rl = checkRateLimit(`municipi-analitzar:${session.user.id}`, 20, 60 * 60 * 1000);
+  if (!rl.allowed) return errorResponse("Has arribat al límit d'anàlisis per hora", "RATE_LIMITED", 429);
 
   const { id } = params;
 

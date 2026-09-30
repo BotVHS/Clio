@@ -8,7 +8,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/components/ui/Toast";
-import type { ColumnaDTO, TascaDetallDTO, TascaDTO, TaulerDTO } from "@/lib/municipi-tauler";
+import type { AvisDTO, ColumnaDTO, TascaDetallDTO, TascaDTO, TaulerDTO } from "@/lib/municipi-tauler";
 
 async function req<T>(url: string, method = "GET", body?: unknown): Promise<T> {
   const res = await fetch(url, {
@@ -41,6 +41,34 @@ export function useTascaDetall(apiBase: string, id: string | null) {
   });
 }
 
+/** Avisos d'assignació del tauler (es refresquen cada minut). */
+export function useAvisos(apiBase: string) {
+  return useQuery({
+    queryKey: ["municipi-avisos", apiBase],
+    queryFn: () => req<{ avisos: AvisDTO[]; noLlegits: number }>(`${apiBase}/tauler/avisos`),
+    refetchInterval: 60_000,
+    staleTime: 30_000,
+  });
+}
+
+/** Targetes arxivades (només quan es demanen). */
+export function useArxivades(apiBase: string, q: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["municipi-arxivades", apiBase, q],
+    queryFn: () => req<TascaDTO[]>(`${apiBase}/tauler/arxivades${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+    enabled,
+  });
+}
+
+export type AccioLot =
+  | { accio: "sprint"; sprintId: string | null }
+  | { accio: "estat"; columnaId: string }
+  | { accio: "assignar"; userId: string }
+  | { accio: "prioritat"; prioritat: string }
+  | { accio: "arxivar" }
+  | { accio: "desarxivar" }
+  | { accio: "eliminar" };
+
 export type TascaPatch = Partial<{
   titol: string;
   descripcio: string | null;
@@ -53,11 +81,12 @@ export type TascaPatch = Partial<{
   columnaId: string;
   sprintId: string | null;
   ordre: number;
+  decretId: string | null;
 }>;
 
 export function useTaulerMutations(apiBase: string) {
   const qc = useQueryClient();
-  const { error: toastError } = useToast();
+  const { error: toastError, success: toastOk } = useToast();
   const key = taulerKey(apiBase);
 
   const refresh = () => qc.invalidateQueries({ queryKey: key });
@@ -167,5 +196,48 @@ export function useTaulerMutations(apiBase: string) {
     onError: (e) => toastError(e instanceof Error ? e.message : "No s'han pogut desar les columnes"),
   });
 
-  return { actualitza, crea, elimina, detall, sprint, columnes, refresh };
+  /** Accions en bloc: el servidor diu quantes targetes ha canviat; es recarrega el tauler. */
+  const lot = useMutation({
+    mutationFn: ({ ids, accio }: { ids: string[]; accio: AccioLot }) =>
+      req<{ afectades: number; ignorades: number }>(`${apiBase}/tauler/tasques/lot`, "POST", { ids, ...accio }),
+    onSuccess: (r, v) => {
+      refresh();
+      qc.invalidateQueries({ queryKey: ["municipi-arxivades", apiBase] });
+      for (const id of v.ids) qc.invalidateQueries({ queryKey: tascaKey(apiBase, id) });
+      const verb: Record<AccioLot["accio"], string> = {
+        sprint: "mogudes", estat: "mogudes", assignar: "assignades", prioritat: "actualitzades",
+        arxivar: "arxivades", desarxivar: "recuperades", eliminar: "eliminades",
+      };
+      toastOk(`${r.afectades} ${r.afectades === 1 ? "targeta" : "targetes"} ${verb[v.accio.accio]}${r.ignorades > 0 ? ` (${r.ignorades} sense canvis)` : ""}`);
+    },
+    onError: (e) => toastError(e instanceof Error ? e.message : "No s'ha pogut aplicar l'acció"),
+  });
+
+  const duplica = useMutation({
+    mutationFn: (id: string) => req<TascaDTO>(`${apiBase}/tauler/tasques/${id}/duplicar`, "POST"),
+    onSuccess: (tasca) => {
+      qc.setQueryData<TaulerDTO>(key, (prev) => (prev ? { ...prev, tasques: [...prev.tasques, tasca].sort((a, b) => a.ordre - b.ordre) } : prev));
+    },
+    onError: (e) => toastError(e instanceof Error ? e.message : "No s'ha pogut duplicar la targeta"),
+  });
+
+  /** Converteix una subtasca en targeta: actualitza el detall de la mare i afegeix la nova al tauler. */
+  const convertir = useMutation({
+    mutationFn: ({ tascaId, subId }: { tascaId: string; subId: string }) =>
+      req<{ tasca: TascaDTO; detall: TascaDetallDTO }>(`${apiBase}/tauler/tasques/${tascaId}/subtasques/${subId}/convertir`, "POST"),
+    onSuccess: ({ tasca, detall: d }) => {
+      qc.setQueryData(tascaKey(apiBase, d.id), d);
+      qc.setQueryData<TaulerDTO>(key, (prev) =>
+        prev
+          ? {
+              ...prev,
+              tasques: [...prev.tasques.map((t) => (t.id === d.id ? { ...t, subtasques: d.subtasques } : t)), tasca].sort((a, b) => a.ordre - b.ordre),
+            }
+          : prev
+      );
+    },
+    onError: (e) => toastError(e instanceof Error ? e.message : "No s'ha pogut convertir la subtasca"),
+  });
+
+  return { actualitza, crea, elimina, detall, sprint, columnes, lot, duplica, convertir, refresh };
 }

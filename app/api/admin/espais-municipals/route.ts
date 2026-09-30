@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { createEspaiMunicipal, requireClioAdminApi } from "@/lib/municipi-access";
+import { esConflicteUnic } from "@/lib/municipi-db";
 import { isValidMunicipiSlug, slugifyMunicipi } from "@/lib/municipi-permissions";
 
 /** GET /api/admin/espais-municipals — tots els municipis amb recomptes. */
@@ -42,7 +43,11 @@ export async function POST(req: NextRequest) {
     return errorResponse("Ja existeix un municipi amb aquest identificador", "CONFLICT", 409);
   }
 
-  const espai = await createEspaiMunicipal({ slug, nom: parsed.data.nom, descripcio: parsed.data.descripcio });
+  const espai = await createEspaiMunicipal({ slug, nom: parsed.data.nom, descripcio: parsed.data.descripcio }).catch((e) => {
+    if (esConflicteUnic(e)) return null;
+    throw e;
+  });
+  if (!espai) return errorResponse("Ja existeix un municipi amb aquest identificador", "CONFLICT", 409);
 
   await audit({
     userId: perm.session.user.id, userEmail: perm.session.user.email,

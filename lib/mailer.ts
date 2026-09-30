@@ -42,12 +42,17 @@ export async function sendMail(opts: { to: string; subject: string; html: string
   }
 }
 
+/** Escapa text per inserir-lo a l'HTML del correu (el nom el tria qui crea el compte). */
+function escapaHtml(v: string): string {
+  return v.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
+}
+
 export async function sendPasswordResetEmail(to: string, name: string, resetUrl: string): Promise<boolean> {
   const text = `Hola ${name},\n\nHas demanat restablir la contrasenya del teu compte a Clio. Fes servir aquest enllaç (vàlid durant 1 hora):\n\n${resetUrl}\n\nSi no ho has demanat tu, pots ignorar aquest correu.`;
   const html = `
-    <p>Hola ${name},</p>
+    <p>Hola ${escapaHtml(name)},</p>
     <p>Has demanat restablir la contrasenya del teu compte a Clio. Fes servir aquest enllaç (vàlid durant 1 hora):</p>
-    <p><a href="${resetUrl}">${resetUrl}</a></p>
+    <p><a href="${escapaHtml(resetUrl)}">${escapaHtml(resetUrl)}</a></p>
     <p>Si no ho has demanat tu, pots ignorar aquest correu.</p>
   `.trim();
   return sendMail({ to, subject: "Restabliment de contrasenya — Clio", html, text });

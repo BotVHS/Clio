@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ChevronRight, Landmark, Settings } from "lucide-react";
+import { ChevronRight, Landmark, Settings, ShieldCheck } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { currentMunicipiUser, isClioAdmin, listUserEspais } from "@/lib/municipi-access";
+import { EmptyState, HeroCard } from "@/components/municipi/tauler/ui";
 
 /**
  * /municipi — municipis de l'usuari. Sense sessió, el middleware hi serveix
@@ -18,59 +19,66 @@ export default async function MunicipisPage() {
   const admin = isClioAdmin(user);
 
   return (
-    <div className="max-w-3xl space-y-20">
-      <div className="relative overflow-hidden rounded-card bg-gradient-to-br from-slate-600 via-slate-700 to-slate-900 px-24 py-20 shadow-card-md">
-        <div className="absolute -top-12 -right-12 w-[140px] h-[140px] rounded-full bg-white/5 pointer-events-none" />
-        <div className="relative flex items-center gap-14">
-          <div className="w-[44px] h-[44px] rounded-card bg-white/15 flex items-center justify-center flex-shrink-0">
-            <Landmark size={20} className="text-white" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <h1 className="text-[20px] font-bold text-white leading-tight">Municipis</h1>
-            <p className="text-[12px] text-white/70 mt-3">Espais de treball compartimentats per municipi</p>
-          </div>
-          {admin && (
+    <div className="max-w-4xl space-y-20">
+      <HeroCard
+        icon={<Landmark size={20} />}
+        title="Municipis"
+        subtitle="Espais de treball compartimentats per municipi"
+        right={
+          admin && (
             <Link
               href="/admin/municipis"
-              className="flex items-center gap-6 text-[12px] font-medium text-white/80 hover:text-white px-10 py-6 rounded-card bg-white/10 hover:bg-white/15 transition-colors"
+              className="inline-flex items-center gap-6 h-[32px] text-[12px] font-semibold text-white px-12 rounded-small bg-white/10 hover:bg-white/20 ring-1 ring-inset ring-white/15 transition-colors"
             >
               <Settings size={13} /> Gestionar
             </Link>
-          )}
-        </div>
-      </div>
+          )
+        }
+      />
 
       {espais.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-10 py-40 text-center border border-dashed border-border rounded-card">
-          <Landmark size={28} className="text-text-tertiary" />
-          <div className="max-w-sm">
-            <p className="text-[14px] font-medium text-text-primary">No tens accés a cap municipi</p>
-            <p className="text-[12px] text-text-tertiary mt-3">
-              {admin
-                ? "Com a administrador pots crear municipis i afegir-t'hi des de l'administració."
-                : "L'accés als municipis s'ha d'autoritzar expressament. Demana-ho a un administrador."}
-            </p>
-          </div>
-        </div>
+        <EmptyState
+          className="border border-dashed border-border rounded-card bg-surface"
+          icon={<Landmark size={20} />}
+          title="No tens accés a cap municipi"
+          text={
+            admin
+              ? "Com a administrador pots crear municipis i afegir-t'hi des de l'administració."
+              : "L'accés als municipis s'ha d'autoritzar expressament. Demana-ho a un administrador."
+          }
+        />
       ) : (
         <div className="space-y-8">
-          {espais.map((e) => (
-            <Link
-              key={e.id}
-              href={`/municipi/${e.slug}`}
-              className="flex items-center gap-12 px-16 py-14 rounded-card border border-border bg-surface hover:border-slate-300 hover:bg-slate-50 transition-colors"
-            >
-              <div className="w-[34px] h-[34px] rounded-card bg-slate-100 flex items-center justify-center shrink-0">
-                <Landmark size={16} className="text-slate-600" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-[14px] font-semibold text-text-primary truncate">{e.nom}</p>
-                {e.descripcio && <p className="text-[12px] text-text-tertiary truncate">{e.descripcio}</p>}
-              </div>
-              <span className="text-[11px] px-8 py-[2px] rounded-pill border border-border text-text-secondary">{e.rolNom}</span>
-              <ChevronRight size={15} className="text-text-tertiary" />
-            </Link>
-          ))}
+          <p className="text-[11px] font-bold uppercase tracking-[1px] text-text-secondary px-2">
+            {espais.length === 1 ? "El teu municipi" : `Els teus municipis · ${espais.length}`}
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-10">
+            {espais.map((e) => (
+              <Link
+                key={e.id}
+                href={`/municipi/${e.slug}`}
+                className="group flex items-center gap-12 px-16 py-14 rounded-card border border-border bg-surface shadow-card hover:shadow-card-hover hover:border-slate-300 hover:-translate-y-[1px] transition-all"
+              >
+                <div className="w-[40px] h-[40px] rounded-card bg-gradient-to-br from-slate-600 to-slate-900 flex items-center justify-center shrink-0 shadow-sm">
+                  <Landmark size={17} className="text-white" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-[15px] font-semibold text-text-primary truncate group-hover:text-brand transition-colors">{e.nom}</p>
+                  {e.descripcio ? (
+                    <p className="text-[12px] text-text-secondary truncate">{e.descripcio}</p>
+                  ) : (
+                    <p className="inline-flex items-center gap-4 text-[12px] text-text-secondary">
+                      <ShieldCheck size={12} className="text-text-tertiary" /> {e.rolNom}
+                    </p>
+                  )}
+                </div>
+                {e.descripcio && (
+                  <span className="hidden md:inline-flex text-[11px] font-medium px-8 py-[3px] rounded-pill border border-border text-text-secondary bg-background whitespace-nowrap">{e.rolNom}</span>
+                )}
+                <ChevronRight size={16} className="text-text-tertiary group-hover:text-brand group-hover:translate-x-[2px] transition-all shrink-0" />
+              </Link>
+            ))}
+          </div>
         </div>
       )}
     </div>
