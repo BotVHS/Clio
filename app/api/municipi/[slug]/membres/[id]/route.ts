@@ -95,11 +95,20 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       });
       return errorResponse(`Contrasenya insegura: ${policy.errors.join(". ")}`, "VALIDATION_ERROR", 400);
     }
-    // passwordChangedAt invalida les sessions obertes del compte
-    await prisma.user.update({
-      where: { id: membre.userId },
-      data: { passwordHash: await hash(body.password, 12), passwordChangedAt: new Date() },
-    });
+    // Es revoquen les sessions obertes del compte (com a /api/auth/reset-password):
+    // passwordChangedAt sol no n'hi ha prou, perquè es compara amb l'iat del JWT i
+    // el middleware el renova a cada petició, de manera que la sessió antiga revivia
+    const ara = new Date();
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: membre.userId },
+        data: { passwordHash: await hash(body.password, 12), passwordChangedAt: ara },
+      }),
+      prisma.userSession.updateMany({
+        where: { userId: membre.userId, revokedAt: null },
+        data: { revokedAt: ara, revokedReason: "PASSWORD_RESET" },
+      }),
+    ]);
     await audit({
       userId: session.user.id, userEmail: session.user.email,
       action: "MUNICIPI_USUARI_PASSWORD_RESET", resource: "User", resourceId: membre.userId,
