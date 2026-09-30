@@ -127,10 +127,13 @@ function decretContext(decret: DecretInput): string {
 
 // ─── API pública ──────────────────────────────────────────────────────────────
 
-export async function generateQuestions(decret: DecretInput): Promise<PreguntaGenerada[]> {
+/** Funció LLM (per defecte, la de Clio; l'espai pot triar-ne una altra: lib/ia-decrets.ts). */
+type Llm = (system: string, user: string, maxTokens?: number) => Promise<string>;
+
+export async function generateQuestions(decret: DecretInput, llm: Llm = callLLM): Promise<PreguntaGenerada[]> {
   const contingut = (decret.contingut || "").slice(0, 10000);
   const userMsg = `${decretContext(decret)}\n\nText del decret:\n${contingut}`;
-  const raw = await callLLM(QUESTIONS_PROMPT, userMsg, 1000);
+  const raw = await llm(QUESTIONS_PROMPT, userMsg, 1000);
   const parsed = parseJSON<PreguntaGenerada[]>(raw);
   if (!Array.isArray(parsed)) throw new Error("Format de preguntes invàlid");
   return parsed
@@ -141,7 +144,8 @@ export async function generateQuestions(decret: DecretInput): Promise<PreguntaGe
 
 export async function assessQuestion(
   decret: DecretInput,
-  pregunta: PreguntaGenerada
+  pregunta: PreguntaGenerada,
+  llm: Llm = callLLM
 ): Promise<PreguntaAnalitzada> {
   // 1. Consulta el nostre propi corpus (intervencions + PR) sobre aquesta pregunta concreta
   const cercaResult = await runCercaIAForBot(pregunta.pregunta).catch((e) => {
@@ -157,7 +161,7 @@ export async function assessQuestion(
   let connexioPropia: string | null = null;
 
   try {
-    const raw = await callLLM(VEREDICTE_PROMPT, veredicteMsg, 500);
+    const raw = await llm(VEREDICTE_PROMPT, veredicteMsg, 500);
     const parsed = parseJSON<{ oportunitat?: string; angleAtac?: string; connexioPropia?: string | null }>(raw);
     if (parsed.oportunitat === "ALTA" || parsed.oportunitat === "MITJANA" || parsed.oportunitat === "BAIXA") {
       oportunitat = parsed.oportunitat;
@@ -181,7 +185,8 @@ export async function assessQuestion(
 
 export async function synthesize(
   decret: DecretInput,
-  preguntes: PreguntaAnalitzada[]
+  preguntes: PreguntaAnalitzada[],
+  llm: Llm = callLLM
 ): Promise<{ oportunitatGlobal: "ALTA" | "MITJANA" | "BAIXA"; titularSuggerit: string | null; resumExecutiu: string }> {
   const fallback = {
     oportunitatGlobal: "BAIXA" as const,
@@ -196,7 +201,7 @@ export async function synthesize(
   const userMsg = `${decretContext(decret)}\n\nPreguntes analitzades:\n${summary}`;
 
   try {
-    const raw = await callLLM(SINTESI_PROMPT, userMsg, 500);
+    const raw = await llm(SINTESI_PROMPT, userMsg, 500);
     const parsed = parseJSON<{ oportunitatGlobal?: string; titularSuggerit?: string | null; resumExecutiu?: string }>(raw);
     return {
       oportunitatGlobal:

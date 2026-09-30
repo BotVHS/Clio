@@ -141,7 +141,8 @@ function DecretCard({ decret }: { decret: MunicipiDecretListItem }) {
 // ─── Importació + processament ───────────────────────────────────────────────
 
 function ImportSection() {
-  const { slug, apiBase } = useMunicipi();
+  const { slug, apiBase, basePath, can } = useMunicipi();
+  const [aiModel, setAiModel] = useState<string | null | undefined>(undefined);
   const { success: toastSuccess, error: toastError } = useToast();
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -201,7 +202,8 @@ function ImportSection() {
           if (!line.trim()) continue;
           try {
             const msg = JSON.parse(line);
-            if (msg.type === "progress") setAiProgress(msg);
+            if (msg.type === "start") setAiModel(msg.model ?? null);
+            else if (msg.type === "progress") setAiProgress(msg);
             else if (msg.type === "done") {
               setAiDone({ done: msg.done, skipped: msg.skipped, errors: msg.errors });
               setAiProgress(null);
@@ -302,6 +304,16 @@ function ImportSection() {
         <p className="text-[12px] text-text-secondary">
           Extreu ajuntament, alcalde, import econòmic, base legal i temes de cada decret.
         </p>
+        {(aiModel !== undefined || can("permisos", "EDIT")) && (
+          <p className="text-[11px] text-text-tertiary">
+            {aiModel !== undefined && <>Model: <span className="font-semibold text-text-secondary">{aiModel ?? "per defecte de Clio"}</span></>}
+            {can("permisos", "EDIT") && (
+              <Link href={`${basePath}/configuracio`} className="ml-6 text-brand hover:underline">
+                {aiModel !== undefined ? "Canviar" : "Triar el model d'IA"}
+              </Link>
+            )}
+          </p>
+        )}
         <Button size="sm" onClick={handleProcessAI} loading={aiRunning} disabled={aiRunning}>
           <Sparkles size={13} />
           {aiRunning ? "Processant..." : "Processar pendents"}

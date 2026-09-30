@@ -5,6 +5,7 @@ import { logger } from "@/lib/logger";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { currentMunicipiUser, potVeureCorpusClio, requireMunicipiApi } from "@/lib/municipi-access";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { iaEspai } from "@/lib/ia-decrets";
 import { generateQuestions, assessQuestion, synthesize, type PreguntaAnalitzada, type AnalisiDecret } from "@/lib/municipi-analista";
 
 export async function POST(
@@ -40,6 +41,8 @@ export async function POST(
     return errorResponse("El decret no té prou text per analitzar", "VALIDATION_ERROR", 400);
   }
 
+  // Model de l'espai només si s'ha autoritzat per a l'Analista (envia fragments del corpus)
+  const ia = await iaEspai(perm.access.espai.id);
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream({
@@ -49,7 +52,7 @@ export async function POST(
       try {
         // ── Pas 1: generar preguntes d'investigació ────────────────────────────
         emit({ type: "step", step: "questions", msg: "Generant preguntes d'investigació..." });
-        const preguntes = await generateQuestions(decret);
+        const preguntes = await generateQuestions(decret, ia.analista);
 
         if (preguntes.length === 0) {
           emit({ type: "error", error: "No s'han pogut generar preguntes per a aquest decret" });
@@ -65,7 +68,7 @@ export async function POST(
           const p = preguntes[i];
           emit({ type: "progress", done: i, total: preguntes.length, currentPregunta: p.pregunta, status: "processing" });
           try {
-            const analitzada = await assessQuestion(decret, p);
+            const analitzada = await assessQuestion(decret, p, ia.analista);
             resultats.push(analitzada);
             emit({
               type: "progress",
@@ -89,7 +92,7 @@ export async function POST(
 
         // ── Pas 3: síntesi global ────────────────────────────────────────────────
         emit({ type: "step", step: "synthesis", msg: "Sintetitzant veredicte global..." });
-        const sintesi = await synthesize(decret, resultats);
+        const sintesi = await synthesize(decret, resultats, ia.analista);
 
         const analisi: AnalisiDecret = {
           ...sintesi,

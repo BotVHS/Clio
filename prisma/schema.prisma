@@ -535,6 +535,10 @@ model EspaiMunicipal {
   nom        String
   descripcio String?
   actiu      Boolean  @default(true)
+  /// Model d'IA per als decrets (catàleg a lib/ia-models.ts); null = el per defecte de Clio
+  iaModel    String?
+  /// Usa també aquest model per a l'Analista del partit (envia fragments del corpus de Clio)
+  iaAnalista Boolean  @default(false)
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 

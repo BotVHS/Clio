@@ -4,7 +4,7 @@ import { logger } from "@/lib/logger";
 import { requireMunicipiApi } from "@/lib/municipi-access";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { errorResponse } from "@/lib/api-utils";
-import { callLLM } from "@/lib/cerca-ia-core";
+import { iaEspai } from "@/lib/ia-decrets";
 import { audit } from "@/lib/audit-logger";
 
 const SYSTEM_PROMPT = `Ets un analitzador documental especialitzat en decrets d'alcaldia d'ajuntaments catalans. Respon ÚNICAMENT amb un objecte JSON vàlid, sense cap text addicional ni explicació, sense fences de markdown.
@@ -75,6 +75,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     }
   } catch { /* empty body OK */ }
 
+  const ia = await iaEspai(espaiId);
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream({
@@ -96,7 +97,7 @@ export async function POST(req: NextRequest, { params }: Params) {
           orderBy: { createdAt: "asc" },
         });
 
-        emit({ type: "start", total: batch.length });
+        emit({ type: "start", total: batch.length, model: ia.model?.label ?? null });
 
         if (batch.length === 0) {
           emit({ type: "done", total: 0, done: 0, errors: 0, skipped: 0 });
@@ -114,7 +115,7 @@ export async function POST(req: NextRequest, { params }: Params) {
           emit({ type: "progress", done, errors, skipped, total: batch.length, currentTitol: decret.titol, status: "processing" });
 
           try {
-            const raw = await callLLM(SYSTEM_PROMPT, decret.contingut.slice(0, 12000));
+            const raw = await ia.decrets(SYSTEM_PROMPT, decret.contingut.slice(0, 12000));
             const estructura = parseJSON(raw);
 
             const newTitol = estructura.titolPrincipal || decret.titol;
