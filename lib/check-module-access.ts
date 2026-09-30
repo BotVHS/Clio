@@ -19,6 +19,8 @@ export async function requireModuleAccess(
 ): Promise<void> {
   const session = await auth();
   if (!session?.user) redirect("/login");
+  // Comptes exclusius de municipi: cap secció de Clio
+  if (session.user.municipiOnly) redirect("/municipi");
 
   const allowed = await hasPermission(session.user.id, session.user.role, moduleKey, min);
   if (!allowed) {

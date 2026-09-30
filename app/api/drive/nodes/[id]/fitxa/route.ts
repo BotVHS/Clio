@@ -31,10 +31,8 @@ export async function GET(
   const fitxa = readFitxaIA(node.fitxaIA);
   if (!fitxa) return Response.json({ fitxa: null, processatIA: node.processatIA });
 
-  const [canMunicipi, canEditDrive] = await Promise.all([
-    hasPermission(session.user.id, session.user.role, "municipi", "VIEW"),
-    hasPermission(session.user.id, session.user.role, "drive", "EDIT"),
-  ]);
+  // Vincles amb el catàleg territorial de municipis: n'hi ha prou amb poder editar al Drive
+  const canEditDrive = await hasPermission(session.user.id, session.user.role, "drive", "EDIT");
 
   const municipiIds = fitxa.coincidencies.municipis.map((m) => m.municipiId);
   const [vinculats, existents] = await Promise.all([
@@ -54,7 +52,7 @@ export async function GET(
 
   return Response.json({
     processatIA: node.processatIA,
-    canVincular: canMunicipi && canEditDrive,
+    canVincular: canEditDrive,
     fitxa: {
       tipusDocument: fitxa.tipusDocument,
       autorOGrup: fitxa.autorOGrup,
@@ -73,7 +71,7 @@ export async function GET(
         const m = fitxa.coincidencies.municipis.find((c) => c.text === text && alive.has(c.municipiId));
         return {
           text,
-          municipi: m && canMunicipi ? { id: m.municipiId, nom: m.nom, vinculat: linked.has(m.municipiId) } : null,
+          municipi: m ? { id: m.municipiId, nom: m.nom, vinculat: linked.has(m.municipiId) } : null,
           url: entitatCercaUrl(m?.nom ?? text),
         };
       }),

@@ -401,34 +401,34 @@ export function useDeletePropostaResolucio() {
   });
 }
 
-// Municipi: Decrets d'Alcaldia
-export function useMunicipiDecrets() {
+// Municipi: Decrets d'Alcaldia (sempre dins d'un espai municipal)
+export function useMunicipiDecrets(slug: string) {
   return useInfiniteQuery({
-    queryKey: ["municipi-decrets"],
+    queryKey: ["municipi-decrets", slug],
     queryFn: async ({ pageParam }) => {
       const params = new URLSearchParams();
       if (pageParam) params.set("cursor", pageParam);
       params.set("limit", "20");
-      return fetcher<PaginatedMunicipiDecretsResponse>(`/api/municipi/decrets?${params}`);
+      return fetcher<PaginatedMunicipiDecretsResponse>(`/api/municipi/${encodeURIComponent(slug)}/decrets?${params}`);
     },
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
   });
 }
 
-export function useMunicipiDecret(id: string) {
+export function useMunicipiDecret(slug: string, id: string) {
   return useQuery({
-    queryKey: ["municipi-decret", id],
-    queryFn: () => fetcher<MunicipiDecretDetail>(`/api/municipi/decrets/${id}`),
+    queryKey: ["municipi-decret", slug, id],
+    queryFn: () => fetcher<MunicipiDecretDetail>(`/api/municipi/${encodeURIComponent(slug)}/decrets/${id}`),
     enabled: !!id,
   });
 }
 
-export function useDeleteMunicipiDecret() {
+export function useDeleteMunicipiDecret(slug: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => mutationFn<{ ok: boolean }>(`/api/municipi/decrets/${id}`, "DELETE"),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["municipi-decrets"] }); },
+    mutationFn: (id: string) => mutationFn<{ ok: boolean }>(`/api/municipi/${encodeURIComponent(slug)}/decrets/${id}`, "DELETE"),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["municipi-decrets", slug] }); },
   });
 }
 

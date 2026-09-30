@@ -19,6 +19,10 @@ model User {
   /// permisos granulars de domini (intervencions, coneixement...) segueixen
   /// aplicant-se igual a les eines MCP — aquest camp només tanca la UI web.
   mcpOnly                Boolean                @default(false)
+  /// Compte exclusiu d'un o més espais municipals (vegeu EspaiMunicipal): sense
+  /// accés a Clio, només a /municipi/* i /api/municipi/*. L'accés concret a cada
+  /// municipi el donen les files de MunicipiMembre.
+  municipiOnly           Boolean                @default(false)
   createdAt              DateTime               @default(now())
   /// A.8.5 — instant del darrer canvi de contrasenya. Els JWT emesos abans
   /// d'aquesta marca es consideren invàlids (tanca totes les sessions actives).
@@ -48,6 +52,7 @@ model User {
   joventResponsable      JoventResponsable?
   propostesResolucio     PropostaResolucio[]
   municipiDecrets        MunicipiDecret[]
+  municipiMembres        MunicipiMembre[]       @relation("MunicipiMembreUsuari")
   mcpApiKeys             McpApiKey[]
   documentsConeixement   DocumentConeixement[]
   mcpOAuthCodes          McpOAuthCode[]
@@ -511,10 +516,67 @@ enum PropostaEstat {
 
 // ─── Municipi: Decrets d'Alcaldia ───────────────────────────────────────────────
 
+// ─── Espais municipals compartimentats ─────────────────────────────────────────
+// Cada municipi és un espai tancat: ningú hi té accés (ni els administradors de
+// Clio al contingut) si no n'és membre explícitament. Els membres poden ser
+// usuaris de Clio o comptes exclusius del municipi (User.municipiOnly). Cada
+// espai té els seus propis rols amb permisos (lib/municipi-permissions.ts).
+
+model EspaiMunicipal {
+  id         String   @id @default(cuid())
+  /// Identificador per a l'URL: {slug}.domini o /municipi/{slug}
+  slug       String   @unique
+  nom        String
+  descripcio String?
+  actiu      Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  rols    MunicipiRol[]
+  membres MunicipiMembre[]
+  decrets MunicipiDecret[]
+}
+
+model MunicipiRol {
+  id         String         @id @default(cuid())
+  espaiId    String
+  espai      EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  nom        String
+  descripcio String?
+  /// Rol de sistema (Administrador): permisos complets, no es pot editar ni eliminar
+  sistema    Boolean        @default(false)
+  /// Mapa clau → nivell (NONE | VIEW | EDIT) — catàleg a lib/municipi-permissions.ts
+  permisos   Json
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  membres MunicipiMembre[]
+
+  @@unique([espaiId, nom])
+  @@index([espaiId])
+}
+
+model MunicipiMembre {
+  id        String         @id @default(cuid())
+  espaiId   String
+  espai     EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User           @relation("MunicipiMembreUsuari", fields: [userId], references: [id], onDelete: Cascade)
+  rolId     String
+  rol       MunicipiRol    @relation(fields: [rolId], references: [id], onDelete: Restrict)
+  createdAt DateTime       @default(now())
+
+  @@unique([espaiId, userId])
+  @@index([userId])
+  @@index([rolId])
+}
+
 model MunicipiDecret {
-  id      String @id @default(cuid())
+  id      String         @id @default(cuid())
+  espaiId String
+  espai   EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
   autorId String
-  autor   User   @relation(fields: [autorId], references: [id])
+  autor   User           @relation(fields: [autorId], references: [id])
 
   titol      String
   numero     String?
@@ -548,6 +610,7 @@ model MunicipiDecret {
   updatedAt DateTime @updatedAt
 
   @@index([autorId])
+  @@index([espaiId, data])
   @@index([data])
 }
 

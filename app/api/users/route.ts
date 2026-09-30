@@ -26,7 +26,9 @@ export async function GET(req: NextRequest) {
   }
 
   try {
+    // Els comptes exclusius de municipi es gestionen des de /admin/municipis
     const users = await prisma.user.findMany({
+      where: { municipiOnly: false },
       select: {
         id: true, name: true, email: true, role: true, active: true, createdAt: true, mcpOnly: true,
         joventResponsable: { select: { rol: true, territori: true } },

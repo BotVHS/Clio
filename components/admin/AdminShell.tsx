@@ -5,7 +5,7 @@ import { useSession } from "next-auth/react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import { useMyPermissions } from "@/lib/hooks";
-import { ShieldCheck, Users, UsersRound, Bell, Newspaper, MapPin, Layers, Plug, Share2, ExternalLink, ShieldAlert, FileLock2, FolderInput } from "lucide-react";
+import { ShieldCheck, Users, UsersRound, Bell, Newspaper, MapPin, Layers, Plug, Share2, ExternalLink, ShieldAlert, FileLock2, FolderInput, Landmark } from "lucide-react";
 
 interface Tab {
   id: string;
@@ -43,6 +43,11 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         ...(can("admin.usuaris") ? [{ id: "drive-orfes", label: "Drive orfe", href: "/admin/drive-orfes", icon: FolderInput }] : []),
         ...(can("admin.alertes") ? [{ id: "alertes", label: "Alertes", href: "/admin/alertes", icon: Bell }] : []),
       ],
+    },
+    {
+      // Espais municipals compartimentats: només admins (no és delegable)
+      label: "Municipis",
+      tabs: [...(isAdmin ? [{ id: "municipis", label: "Municipis", href: "/admin/municipis", icon: Landmark }] : [])],
     },
     {
       label: "Contingut",

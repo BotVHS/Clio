@@ -63,6 +63,7 @@ export async function resolveMentionedUserIds(text: string): Promise<string[]> {
       const candidates = await prisma.user.findMany({
         where: {
           active: true,
+          municipiOnly: false,
           OR: firstWords.flatMap((h) => [
             { name: { contains: h, mode: "insensitive" as const } },
             { email: { startsWith: h, mode: "insensitive" as const } },
@@ -77,7 +78,7 @@ export async function resolveMentionedUserIds(text: string): Promise<string[]> {
       const unmatched = handles.filter((h) => !matchPlainMentions([h], candidates).length);
       if (unmatched.length) {
         const all = await prisma.user.findMany({
-          where: { active: true },
+          where: { active: true, municipiOnly: false },
           select: { id: true, name: true, email: true },
           take: 2000,
         });

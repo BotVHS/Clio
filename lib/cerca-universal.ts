@@ -16,6 +16,7 @@ import { prisma } from "./prisma";
 import { generateEmbedding } from "./embeddings";
 import { cosineSimilarity } from "./vector-math";
 import { hasPermission } from "./permissions";
+import { espaisAmbPermis } from "./municipi-db";
 import { searchDriveFullText, searchDriveSemantic } from "./drive-search";
 import { resolveDriveAccess } from "./drive-mcp";
 import { driveHitSnippet, mergeDriveRankings } from "./drive-mcp-helpers";
@@ -89,11 +90,14 @@ async function searchPropostes(userId: string, role: Role, queryEmbedding: numbe
     }));
 }
 
-async function searchMunicipi(userId: string, role: Role, queryEmbedding: number[]): Promise<UniversalHit[]> {
-  if (!(await hasPermission(userId, role, "municipi", "VIEW"))) return [];
+/** Decrets: només dels espais municipals on l'usuari és membre amb permís de veure'ls. */
+async function searchMunicipi(userId: string, _role: Role, queryEmbedding: number[]): Promise<UniversalHit[]> {
+  const espais = await espaisAmbPermis(userId, "decrets", "VIEW");
+  if (espais.length === 0) return [];
+  const slugById = new Map(espais.map((e) => [e.id, e.slug]));
   const rows = await prisma.municipiDecret.findMany({
-    where: { embeddingAt: { not: null } },
-    select: { id: true, titol: true, data: true, resum: true, embedding: true },
+    where: { espaiId: { in: espais.map((e) => e.id) }, embeddingAt: { not: null } },
+    select: { id: true, espaiId: true, titol: true, data: true, resum: true, embedding: true },
   });
   return rows
     .map((r) => ({ r, score: cosineSimilarity(queryEmbedding, r.embedding as number[]) }))
@@ -106,7 +110,7 @@ async function searchMunicipi(userId: string, role: Role, queryEmbedding: number
       title: r.titol,
       snippet: truncate(r.resum),
       date: r.data.toISOString(),
-      url: `/municipi/decrets/${r.id}`,
+      url: `/municipi/${slugById.get(r.espaiId)}/decrets/${r.id}`,
       score,
     }));
 }

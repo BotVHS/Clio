@@ -17,6 +17,7 @@ export async function GET(req: NextRequest) {
     prisma.user.findMany({
       where: {
         active: true,
+        municipiOnly: false,
         id: { not: session.user.id },
         ...(q ? { OR: [
           { name: { contains: q, mode: "insensitive" } },

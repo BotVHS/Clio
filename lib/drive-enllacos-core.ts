@@ -23,17 +23,23 @@ export const ENLLAC_TIPUS = [
 export interface EnllacTipusInfo {
   /** Etiqueta curta en català per a la UI */
   label: string;
-  /** Clau del catàleg de permisos (lib/permissions-catalog.ts) del mòdul de l'entitat */
-  permKey: string;
+  /**
+   * Clau del catàleg de permisos (lib/permissions-catalog.ts) del mòdul de l'entitat.
+   * null: entitat compartimentada fora del catàleg global (decrets dels espais
+   * municipals), que no es pot vincular ni consultar des del Drive.
+   */
+  permKey: string | null;
 }
 
 export const ENLLAC_TIPUS_INFO: Record<DriveEnllacTipus, EnllacTipusInfo> = {
   INTERVENCIO: { label: "Intervenció", permKey: "intervencions" },
   PROPOSTA_RESOLUCIO: { label: "Proposta de resolució", permKey: "propostes-resolucio" },
-  MUNICIPI_DECRET: { label: "Decret municipal", permKey: "municipi" },
+  // Decrets: compartimentats per espai municipal (lib/municipi-access.ts)
+  MUNICIPI_DECRET: { label: "Decret municipal", permKey: null },
   CONEIXEMENT: { label: "Base de coneixement", permKey: "coneixement" },
   POST_SOCIAL: { label: "Post social", permKey: "xarxes-socials" },
-  MUNICIPI: { label: "Municipi", permKey: "municipi" },
+  // Catàleg territorial (comarques i municipis), no pas els espais municipals
+  MUNICIPI: { label: "Municipi", permKey: "drive" },
   NOTICIA: { label: "Notícia de premsa", permKey: "premsa" },
 };
 

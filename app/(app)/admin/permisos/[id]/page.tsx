@@ -30,7 +30,7 @@ export default async function PermisosUsuariPage({
   if (user.role === "ADMIN") redirect("/admin/permisos");
 
   const otherUsers = await prisma.user.findMany({
-    where: { id: { not: user.id }, role: { not: "ADMIN" } },
+    where: { id: { not: user.id }, role: { not: "ADMIN" }, municipiOnly: false },
     orderBy: { name: "asc" },
     select: { id: true, name: true, email: true, role: true, active: true },
   });

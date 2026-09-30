@@ -15,6 +15,7 @@ import { InterventionPreviewPanel } from "@/components/ui/InterventionPreviewPan
 import { MainContentWrapper } from "@/components/ui/MainContentWrapper";
 import { InterventionPreviewProvider } from "@/contexts/InterventionPreviewContext";
 import { McpOnlyTopBar } from "@/components/ui/McpOnlyTopBar";
+import { MunicipiOnlyTopBar } from "@/components/municipi/MunicipiOnlyTopBar";
 
 export default async function AppLayout({
   children,
@@ -43,10 +44,29 @@ export default async function AppLayout({
     );
   }
 
-  const [visibleModules, joventResponsable] = await Promise.all([
+  // Comptes exclusius de municipi: sense res de Clio — el middleware ja els
+  // limita a /municipi/*; aquí només es mostra la barra de l'espai municipal.
+  if (session.user.municipiOnly) {
+    return (
+      <ToastProvider>
+        <div className="min-h-screen">
+          <MunicipiOnlyTopBar userName={session.user.name} />
+          <main className="px-16 py-24 lg:px-40 lg:py-32">
+            <ErrorBoundary>{children}</ErrorBoundary>
+          </main>
+        </div>
+      </ToastProvider>
+    );
+  }
+
+  const [visibleModules, joventResponsable, espaisMunicipals] = await Promise.all([
     getUserVisibleModules(session.user.id, session.user.role),
     prisma.joventResponsable.findUnique({ where: { userId: session.user.id }, select: { id: true } }),
+    prisma.municipiMembre.count({ where: { userId: session.user.id, espai: { actiu: true } } }),
   ]);
+  // Municipis: fora del catàleg global de permisos — el mòdul només es mostra a
+  // qui és membre d'algun espai municipal (i als admins, que els gestionen)
+  if (espaisMunicipals > 0 || session.user.role === "ADMIN") visibleModules.add("municipi");
   const visibleModulesList = Array.from(visibleModules);
   const hasJovent =
     (!!joventResponsable && visibleModules.has("jovent")) || session.user.role === "ADMIN";

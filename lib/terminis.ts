@@ -274,7 +274,7 @@ export async function terminiDestinataris(t: {
   for (const d of t.documents) if (d.node.ownerId && !d.node.eliminat) ids.add(d.node.ownerId);
   if (!ids.size) return [];
   const users = await prisma.user.findMany({
-    where: { id: { in: Array.from(ids) }, active: true, mcpOnly: false },
+    where: { id: { in: Array.from(ids) }, active: true, mcpOnly: false, municipiOnly: false },
     select: { id: true, role: true },
   });
   const allowed = await Promise.all(users.map(async (u) => ((await hasPermission(u.id, u.role, "agenda", "VIEW")) ? u.id : null)));

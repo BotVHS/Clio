@@ -310,42 +310,6 @@ export const PERMISSION_CATALOG: PermissionGroup[] = [
     ],
   },
   {
-    key: "municipi",
-    label: "Municipi",
-    sectionKey: "municipi",
-    features: [
-      {
-        key: "municipi",
-        label: "Secció Municipi",
-        description: "Decrets d'alcaldia i seguiment municipal",
-        levels: ["NONE", "VIEW", "EDIT"],
-        kind: "section",
-      },
-      {
-        key: "municipi.decrets.crear",
-        label: "Importar decrets",
-        description: "Pujar en massa PDFs de decrets d'alcaldia i processar-los amb IA",
-        levels: ["NONE", "EDIT"],
-        kind: "action",
-      },
-      {
-        key: "municipi.decrets.eliminar",
-        label: "Eliminar decrets",
-        description: "Esborrar decrets importats",
-        levels: ["NONE", "EDIT"],
-        kind: "action",
-      },
-      {
-        key: "municipi.decrets.analisi",
-        label: "Anàlisi de l'Analista del partit",
-        description:
-          "Generar preguntes concretes sobre un decret i creuar-les amb el nostre corpus d'intervencions per detectar oportunitats polítiques",
-        levels: ["NONE", "EDIT"],
-        kind: "action",
-      },
-    ],
-  },
-  {
     key: "institucions",
     label: "Institucions",
     sectionKey: "institucions",

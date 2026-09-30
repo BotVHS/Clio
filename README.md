@@ -144,6 +144,13 @@ token) queda auditat amb les accions `MCP_OAUTH_*`.
 - **Cerca universal**: `Ctrl/⌘+K` obre una paleta de cerca semàntica sobre intervencions,
   propostes, municipi, Base de Coneixement i Arxius alhora (respectant els permisos de l'usuari a
   cada font); també disponible com a pàgina completa a `/cerca-universal`.
+- **Espais municipals compartimentats**: cada municipi és un espai tancat (decrets d'alcaldia i
+  Analista del partit) al qual només entren els usuaris afegits expressament — ni tan sols els
+  administradors de Clio en veuen el contingut si no en són membres. Des d'Administració →
+  Municipis es creen municipis, comptes exclusius (sense accés a Clio) i s'hi afegeixen usuaris de
+  Clio. Cada municipi té els seus rols (Administrador, Assessor, Consulta i els que es creïn) amb
+  una matriu de permisos pròpia. Accés per `{municipi}.localhost:3000` (o el domini de
+  `MUNICIPI_BASE_HOSTS`) o per `/municipi`, amb pantalla de login pròpia.
 
 ## Estructura del projecte
 

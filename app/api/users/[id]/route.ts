@@ -45,6 +45,13 @@ export async function PUT(
       }
     }
 
+    // Els comptes exclusius de municipi es gestionen des de /admin/municipis:
+    // mai se'ls pot promoure a ADMIN ni tocar-los des de la gestió d'usuaris de Clio
+    const municipiTarget = await prisma.user.findUnique({ where: { id: params.id }, select: { municipiOnly: true } });
+    if (municipiTarget?.municipiOnly) {
+      return errorResponse("Aquest compte és exclusiu de municipis: gestiona'l des d'Administració → Municipis", "FORBIDDEN", 403);
+    }
+
     // Can't deactivate yourself
     if (params.id === session.user.id && body.active === false) {
       return errorResponse("No pots desactivar el teu propi compte", "FORBIDDEN", 403);

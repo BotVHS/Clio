@@ -36,6 +36,20 @@ async function isMcpOnly(session: Session): Promise<boolean> {
   }
 }
 
+/**
+ * Comptes exclusius de municipi: cap funcionalitat de Clio (el seu accés passa
+ * només per lib/municipi-access.ts). Com amb mcpOnly, es confirma a la BD.
+ */
+async function isMunicipiOnly(session: Session): Promise<boolean> {
+  if (session.user.municipiOnly) return true;
+  try {
+    const u = await prisma.user.findUnique({ where: { id: session.user.id }, select: { municipiOnly: true } });
+    return !!u?.municipiOnly;
+  } catch {
+    return false;
+  }
+}
+
 type CheckResult =
   | { ok: true; session: Session }
   | { ok: false; response: Response };
@@ -63,6 +77,23 @@ export async function checkPermission(
     return {
       ok: false,
       response: errorResponse("Aquest compte només té accés via MCP", "FORBIDDEN", 403),
+    };
+  }
+
+  if (await isMunicipiOnly(session)) {
+    await audit({
+      userId: session.user.id,
+      userEmail: session.user.email,
+      action: "PERMISSION_DENIED",
+      resource: "UserPermission",
+      resourceId: key,
+      details: { key, min, reason: "MUNICIPI_ONLY" },
+      outcome: "FAILURE",
+      severity: "WARN",
+    }).catch(() => null);
+    return {
+      ok: false,
+      response: errorResponse("Aquest compte només té accés als municipis assignats", "FORBIDDEN", 403),
     };
   }
 

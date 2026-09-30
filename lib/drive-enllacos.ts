@@ -43,13 +43,16 @@ interface SessionUserLike {
 /** Tipus d'entitat que l'usuari pot veure (permís VIEW del mòdul corresponent). */
 export async function allowedEnllacTipus(user: SessionUserLike): Promise<Set<DriveEnllacTipus>> {
   const checks = await Promise.all(
-    ENLLAC_TIPUS.map(async (t) => [t, await hasPermission(user.id, user.role, ENLLAC_TIPUS_INFO[t].permKey, "VIEW")] as const)
+    ENLLAC_TIPUS.map(async (t) => [t, await canAccessEnllacTipus(user, t)] as const)
   );
   return new Set(checks.filter(([, ok]) => ok).map(([t]) => t));
 }
 
 export async function canAccessEnllacTipus(user: SessionUserLike, tipus: DriveEnllacTipus): Promise<boolean> {
-  return hasPermission(user.id, user.role, ENLLAC_TIPUS_INFO[tipus].permKey, "VIEW");
+  // Entitats compartimentades (decrets municipals): mai des del Drive, ni per als admins
+  const permKey = ENLLAC_TIPUS_INFO[tipus].permKey;
+  if (permKey === null) return false;
+  return hasPermission(user.id, user.role, permKey, "VIEW");
 }
 
 /**
