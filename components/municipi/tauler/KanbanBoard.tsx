@@ -104,7 +104,7 @@ export function KanbanBoard({ slug, columnes, tasques, comptesWip, canEdit, onOp
                   className="mt-4 ml-12 inline-flex items-center gap-4 text-[11px] font-medium text-text-tertiary hover:text-text-primary"
                   title="Treu del tauler les targetes completades (es poden recuperar)"
                 >
-                  <Archive size={12} /> Arxiva les {items.length} completades
+                  <Archive size={12} /> {items.length === 1 ? "Arxiva la completada" : `Arxiva les ${items.length} completades`}
                 </button>
               )}
             </header>

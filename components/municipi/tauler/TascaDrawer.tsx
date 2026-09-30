@@ -777,7 +777,7 @@ function DecretEditor({
             <button
               type="button"
               onClick={() => { setObert(true); toggle(); }}
-              className={`${decret ? "shrink-0 p-4" : "w-full text-left px-6 py-4"} rounded-small text-[13px] text-text-tertiary hover:bg-background hover:text-text-primary`}
+              className={`${decret ? "shrink-0 p-4" : "text-left px-6 py-4 whitespace-nowrap"} rounded-small text-[13px] text-text-tertiary hover:bg-background hover:text-text-primary`}
               title={decret ? "Canviar el decret" : "Vincular un decret"}
             >
               {decret ? <Link2 size={13} /> : "Vincula un decret..."}
