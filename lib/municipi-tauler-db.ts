@@ -1,0 +1,189 @@
+/**
+ * Tauler kanban dels espais municipals — part amb BD. NOMÉS servidor.
+ * Tota consulta va filtrada per espai: cap id rebut del client s'usa sense
+ * comprovar que pertany a l'espai de la ruta.
+ */
+
+import type { Prisma } from "@prisma/client";
+import { prisma } from "./prisma";
+import {
+  DEFAULT_COLUMNES,
+  sprintStats,
+  type ColumnaDTO,
+  type MembreTauler,
+  type SprintDTO,
+  type TascaDetallDTO,
+  type TascaDTO,
+  type TaulerDTO,
+} from "./municipi-tauler";
+
+const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
+
+export const TASCA_SELECT = {
+  id: true,
+  numero: true,
+  titol: true,
+  tipus: true,
+  prioritat: true,
+  punts: true,
+  etiquetes: true,
+  dataLimit: true,
+  columnaId: true,
+  sprintId: true,
+  ordre: true,
+  completadaAt: true,
+  createdAt: true,
+  descripcio: true,
+  assignats: { select: { user: { select: { id: true, name: true } } } },
+  subtasques: { select: { feta: true } },
+  _count: { select: { comentaris: true } },
+} satisfies Prisma.MunicipiTascaSelect;
+
+type TascaRow = Prisma.MunicipiTascaGetPayload<{ select: typeof TASCA_SELECT }>;
+
+export function tascaDTO(t: TascaRow): TascaDTO {
+  return {
+    id: t.id,
+    numero: t.numero,
+    titol: t.titol,
+    tipus: t.tipus,
+    prioritat: t.prioritat,
+    punts: t.punts,
+    etiquetes: t.etiquetes,
+    dataLimit: iso(t.dataLimit),
+    columnaId: t.columnaId,
+    sprintId: t.sprintId,
+    ordre: t.ordre,
+    completadaAt: iso(t.completadaAt),
+    createdAt: t.createdAt.toISOString(),
+    assignats: t.assignats.map((a) => a.user).sort((a, b) => a.name.localeCompare(b.name)),
+    subtasques: { total: t.subtasques.length, fetes: t.subtasques.filter((s) => s.feta).length },
+    comentaris: t._count.comentaris,
+    teDescripcio: !!t.descripcio?.trim(),
+  };
+}
+
+function sprintDTO(s: {
+  id: string; nom: string; objectiu: string | null; dataInici: Date | null; dataFi: Date | null;
+  estat: SprintDTO["estat"]; iniciatAt: Date | null; tancatAt: Date | null;
+}): SprintDTO {
+  return {
+    id: s.id, nom: s.nom, objectiu: s.objectiu, estat: s.estat,
+    dataInici: iso(s.dataInici), dataFi: iso(s.dataFi), iniciatAt: iso(s.iniciatAt), tancatAt: iso(s.tancatAt),
+  };
+}
+
+/** Crea les columnes per defecte si l'espai encara no en té. */
+export async function ensureColumnes(espaiId: string): Promise<void> {
+  const n = await prisma.municipiColumna.count({ where: { espaiId } });
+  if (n > 0) return;
+  await prisma.municipiColumna.createMany({
+    data: DEFAULT_COLUMNES.map((c, i) => ({ espaiId, nom: c.nom, color: c.color, finalitza: c.finalitza, limitWip: c.limitWip, ordre: (i + 1) * 1000 })),
+  });
+}
+
+/** Membres de l'espai que poden rebre targetes. */
+export async function membresTauler(espaiId: string): Promise<MembreTauler[]> {
+  const rows = await prisma.municipiMembre.findMany({
+    where: { espaiId, user: { active: true } },
+    select: { user: { select: { id: true, name: true } } },
+    orderBy: { user: { name: "asc" } },
+  });
+  return rows.map((r) => r.user);
+}
+
+/** Filtra els ids que són membres de l'espai (la resta es descarten). */
+export async function filtraMembres(espaiId: string, ids: string[]): Promise<string[]> {
+  if (!ids.length) return [];
+  const rows = await prisma.municipiMembre.findMany({
+    where: { espaiId, userId: { in: ids } },
+    select: { userId: true },
+  });
+  const ok = new Set(rows.map((r) => r.userId));
+  return Array.from(new Set(ids)).filter((id) => ok.has(id));
+}
+
+/** Tot el que necessita el tauler: columnes, sprints oberts, targetes vives, membres. */
+export async function carregaTauler(espaiId: string): Promise<TaulerDTO> {
+  await ensureColumnes(espaiId);
+  const [columnes, sprints, tancats, tasques, membres] = await Promise.all([
+    prisma.municipiColumna.findMany({ where: { espaiId }, orderBy: { ordre: "asc" } }),
+    prisma.municipiSprint.findMany({
+      where: { espaiId, estat: { not: "TANCAT" } },
+      orderBy: [{ estat: "asc" }, { createdAt: "asc" }],
+    }),
+    prisma.municipiSprint.findMany({
+      where: { espaiId, estat: "TANCAT" },
+      orderBy: { tancatAt: "desc" },
+      take: 12,
+      include: { tasques: { select: { punts: true, completadaAt: true, columna: { select: { finalitza: true } } } } },
+    }),
+    prisma.municipiTasca.findMany({
+      where: { espaiId, OR: [{ sprintId: null }, { sprint: { estat: { not: "TANCAT" } } }] },
+      select: TASCA_SELECT,
+      orderBy: { ordre: "asc" },
+    }),
+    membresTauler(espaiId),
+  ]);
+
+  return {
+    columnes: columnes.map(
+      (c): ColumnaDTO => ({ id: c.id, nom: c.nom, color: c.color, ordre: c.ordre, limitWip: c.limitWip, finalitza: c.finalitza })
+    ),
+    // ACTIU primer (l'enum s'ordena per declaració: PLANIFICAT < ACTIU)
+    sprints: sprints.map(sprintDTO).sort((a, b) => (a.estat === "ACTIU" ? -1 : b.estat === "ACTIU" ? 1 : 0)),
+    sprintsTancats: tancats.map(({ tasques: ts, ...s }) => {
+      const st = sprintStats(ts.map((t) => ({ punts: t.punts, completadaAt: t.completadaAt, finalitzada: t.columna.finalitza })));
+      // L'abast es desa en tancar: les targetes pendents ja no hi són però formaven part del compromís
+      const total = Math.max(st.total, s.targetesCompromeses ?? 0);
+      const punts = Math.max(st.punts, s.puntsCompromesos ?? 0);
+      return {
+        ...sprintDTO(s),
+        stats: { ...st, total, punts, progres: punts > 0 ? st.puntsFets / punts : total > 0 ? st.fetes / total : 0 },
+      };
+    }),
+    tasques: tasques.map(tascaDTO),
+    membres,
+  };
+}
+
+export async function carregaTasca(espaiId: string, id: string): Promise<TascaDetallDTO | null> {
+  const t = await prisma.municipiTasca.findFirst({
+    where: { id, espaiId },
+    select: {
+      ...TASCA_SELECT,
+      updatedAt: true,
+      creador: { select: { id: true, name: true } },
+      subtasques: {
+        select: { id: true, titol: true, feta: true, ordre: true, assignat: { select: { id: true, name: true } } },
+        orderBy: { ordre: "asc" },
+      },
+      comentaris: {
+        select: { id: true, text: true, createdAt: true, autor: { select: { id: true, name: true } } },
+        orderBy: { createdAt: "asc" },
+      },
+    },
+  });
+  if (!t) return null;
+  const base = tascaDTO({ ...t, subtasques: t.subtasques.map((s) => ({ feta: s.feta })) });
+  return {
+    ...base,
+    descripcio: t.descripcio,
+    creador: t.creador,
+    updatedAt: t.updatedAt.toISOString(),
+    llistaSubtasques: t.subtasques,
+    llistaComentaris: t.comentaris.map((c) => ({ ...c, createdAt: c.createdAt.toISOString() })),
+  };
+}
+
+/** Número correlatiu següent de targeta de l'espai. */
+export async function seguentNumero(espaiId: string): Promise<number> {
+  const max = await prisma.municipiTasca.aggregate({ where: { espaiId }, _max: { numero: true } });
+  return (max._max.numero ?? 0) + 1;
+}
+
+/** Ordre per afegir una targeta al final d'una columna/llista. */
+export async function ordreFinal(where: Prisma.MunicipiTascaWhereInput): Promise<number> {
+  const last = await prisma.municipiTasca.findFirst({ where, orderBy: { ordre: "desc" }, select: { ordre: true } });
+  return (last?.ordre ?? 0) + 1000;
+}

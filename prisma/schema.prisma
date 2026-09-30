@@ -53,6 +53,10 @@ model User {
   propostesResolucio     PropostaResolucio[]
   municipiDecrets        MunicipiDecret[]
   municipiMembres        MunicipiMembre[]       @relation("MunicipiMembreUsuari")
+  municipiTasquesCreades MunicipiTasca[]          @relation("MunicipiTascaCreador")
+  municipiAssignacions   MunicipiTascaAssignat[]
+  municipiSubtasques     MunicipiSubtasca[]
+  municipiComentaris     MunicipiTascaComentari[]
   mcpApiKeys             McpApiKey[]
   documentsConeixement   DocumentConeixement[]
   mcpOAuthCodes          McpOAuthCode[]
@@ -532,9 +536,12 @@ model EspaiMunicipal {
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
-  rols    MunicipiRol[]
-  membres MunicipiMembre[]
-  decrets MunicipiDecret[]
+  rols     MunicipiRol[]
+  membres  MunicipiMembre[]
+  decrets  MunicipiDecret[]
+  columnes MunicipiColumna[]
+  sprints  MunicipiSprint[]
+  tasques  MunicipiTasca[]
 }
 
 model MunicipiRol {
@@ -569,6 +576,142 @@ model MunicipiMembre {
   @@unique([espaiId, userId])
   @@index([userId])
   @@index([rolId])
+}
+
+// ─── Tauler kanban dels espais municipals ─────────────────────────────────────
+// Columnes configurables (estats), sprints i targetes amb subtasques, persones
+// assignades i comentaris. Una targeta sense sprint és al backlog.
+
+enum MunicipiSprintEstat {
+  PLANIFICAT
+  ACTIU
+  TANCAT
+}
+
+enum MunicipiTascaPrioritat {
+  BAIXA
+  MITJANA
+  ALTA
+  URGENT
+}
+
+enum MunicipiTascaTipus {
+  TASCA
+  INCIDENCIA
+  MILLORA
+  INVESTIGACIO
+}
+
+model MunicipiColumna {
+  id        String         @id @default(cuid())
+  espaiId   String
+  espai     EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  nom       String
+  /// Clau de color de la paleta del tauler (lib/municipi-tauler.ts)
+  color     String         @default("slate")
+  ordre     Float
+  /// Límit WIP (nombre màxim de targetes del sprint actiu); null = sense límit
+  limitWip  Int?
+  /// Columna de "fet": les targetes que hi entren compten com a completades
+  finalitza Boolean        @default(false)
+  createdAt DateTime       @default(now())
+
+  tasques MunicipiTasca[]
+
+  @@index([espaiId, ordre])
+}
+
+model MunicipiSprint {
+  id        String              @id @default(cuid())
+  espaiId   String
+  espai     EspaiMunicipal      @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  nom       String
+  objectiu  String?
+  dataInici DateTime?
+  dataFi    DateTime?
+  estat     MunicipiSprintEstat @default(PLANIFICAT)
+  iniciatAt DateTime?
+  tancatAt  DateTime?
+  /// Abast del sprint en tancar-lo (les pendents se'n van, però compten per a la velocitat)
+  targetesCompromeses Int?
+  puntsCompromesos    Int?
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+
+  tasques MunicipiTasca[]
+
+  @@index([espaiId, estat])
+}
+
+model MunicipiTasca {
+  id           String                 @id @default(cuid())
+  espaiId      String
+  espai        EspaiMunicipal         @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  /// Número correlatiu dins l'espai (clau visible: RIP-12)
+  numero       Int
+  titol        String
+  descripcio   String?
+  tipus        MunicipiTascaTipus     @default(TASCA)
+  prioritat    MunicipiTascaPrioritat @default(MITJANA)
+  punts        Int?
+  etiquetes    String[]
+  dataLimit    DateTime?
+  columnaId    String
+  columna      MunicipiColumna        @relation(fields: [columnaId], references: [id], onDelete: Restrict)
+  /// null = backlog
+  sprintId     String?
+  sprint       MunicipiSprint?        @relation(fields: [sprintId], references: [id], onDelete: SetNull)
+  /// Posició dins la columna / llista (fraccionària per reordenar sense reescriure)
+  ordre        Float
+  completadaAt DateTime?
+  creadorId    String?
+  creador      User?                  @relation("MunicipiTascaCreador", fields: [creadorId], references: [id], onDelete: SetNull)
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+
+  assignats  MunicipiTascaAssignat[]
+  subtasques MunicipiSubtasca[]
+  comentaris MunicipiTascaComentari[]
+
+  @@unique([espaiId, numero])
+  @@index([espaiId, sprintId])
+  @@index([columnaId])
+}
+
+model MunicipiTascaAssignat {
+  tascaId String
+  tasca   MunicipiTasca @relation(fields: [tascaId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([tascaId, userId])
+  @@index([userId])
+}
+
+model MunicipiSubtasca {
+  id         String        @id @default(cuid())
+  tascaId    String
+  tasca      MunicipiTasca @relation(fields: [tascaId], references: [id], onDelete: Cascade)
+  titol      String
+  feta       Boolean       @default(false)
+  ordre      Float
+  assignatId String?
+  assignat   User?         @relation(fields: [assignatId], references: [id], onDelete: SetNull)
+  createdAt  DateTime      @default(now())
+
+  @@index([tascaId])
+}
+
+model MunicipiTascaComentari {
+  id        String        @id @default(cuid())
+  tascaId   String
+  tasca     MunicipiTasca @relation(fields: [tascaId], references: [id], onDelete: Cascade)
+  autorId   String?
+  autor     User?         @relation(fields: [autorId], references: [id], onDelete: SetNull)
+  text      String
+  createdAt DateTime      @default(now())
+
+  @@index([tascaId, createdAt])
 }
 
 model MunicipiDecret {

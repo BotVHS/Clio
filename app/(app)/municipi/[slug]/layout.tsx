@@ -54,7 +54,8 @@ export default async function MunicipiEspaiLayout({
         clioAdmin: access.clioAdmin,
       }}
     >
-      <div className="max-w-4xl space-y-16">
+      {/* Sense amplada màxima: el tauler kanban ocupa tota l'amplada; cada pàgina limita la seva */}
+      <div className="space-y-16">
         <div className="flex items-center gap-12">
           <div className="w-[36px] h-[36px] rounded-card bg-gradient-to-br from-slate-600 to-slate-900 flex items-center justify-center shrink-0">
             <Landmark size={17} className="text-white" />

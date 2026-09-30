@@ -128,7 +128,7 @@ const RESOURCES = [
   "Alert", "AuditLog", "Cerca", "CercaIAQuery", "Comarca", "Comissio", "CompteSocial",
   "DocumentConeixement", "DriveComentari", "EspaiMunicipal", "DriveNode", "DriveQuota", "Grup", "Intervencio",
   "JoventInforme", "JoventObjectiu", "JoventResponsable", "McpApiKey", "McpOAuthClient",
-  "McpOAuthToken", "MilitantJove", "Module", "Municipi", "MunicipiDecret", "MunicipiMembre", "MunicipiRol", "Noticia",
+  "McpOAuthToken", "MilitantJove", "Module", "Municipi", "MunicipiDecret", "MunicipiColumna", "MunicipiMembre", "MunicipiRol", "MunicipiSprint", "MunicipiTasca", "Noticia",
   "ParlamentPerson", "Periodic", "PostSocial", "PropostaResolucio", "Session",
   "TermeMonitoratge", "User", "UserPermission", "WhatsAppMessage", "WhatsAppSession",
 ];

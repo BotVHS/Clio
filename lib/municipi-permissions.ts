@@ -61,6 +61,25 @@ export const MUNICIPI_PERMISSION_CATALOG: MunicipiPermGroup[] = [
     ],
   },
   {
+    key: "tauler",
+    label: "Tauler i sprints",
+    features: [
+      {
+        key: "tauler",
+        label: "Tauler kanban",
+        description: "Veure el tauler, el backlog i els sprints (Editar: crear, moure i editar targetes, subtasques i comentaris)",
+        levels: ["NONE", "VIEW", "EDIT"],
+      },
+      {
+        key: "tauler.sprints",
+        label: "Gestionar sprints i columnes",
+        description: "Crear, iniciar i tancar sprints, i configurar les columnes del tauler",
+        levels: ["NONE", "EDIT"],
+        parent: "tauler",
+      },
+    ],
+  },
+  {
     key: "gestio",
     label: "Gestió del municipi",
     features: [
@@ -159,6 +178,8 @@ export const DEFAULT_MUNICIPI_ROLS: Array<{ nom: string; descripcio: string; sis
       decrets: "EDIT",
       "decrets.analisi": "EDIT",
       "decrets.eliminar": "NONE",
+      tauler: "EDIT",
+      "tauler.sprints": "NONE",
       membres: "VIEW",
       permisos: "NONE",
     },
@@ -171,6 +192,8 @@ export const DEFAULT_MUNICIPI_ROLS: Array<{ nom: string; descripcio: string; sis
       decrets: "VIEW",
       "decrets.analisi": "NONE",
       "decrets.eliminar": "NONE",
+      tauler: "VIEW",
+      "tauler.sprints": "NONE",
       membres: "NONE",
       permisos: "NONE",
     },

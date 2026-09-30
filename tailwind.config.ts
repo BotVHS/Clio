@@ -4,6 +4,8 @@ const config: Config = {
   content: [
     "./components/**/*.{js,ts,jsx,tsx,mdx}",
     "./app/**/*.{js,ts,jsx,tsx,mdx}",
+    // Paletes de classes definides a lib (p. ex. lib/municipi-tauler.ts)
+    "./lib/**/*.{ts,tsx}",
   ],
   theme: {
     extend: {

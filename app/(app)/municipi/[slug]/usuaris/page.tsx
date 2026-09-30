@@ -8,5 +8,9 @@ export default function MunicipiUsuarisPage() {
   if (!can("membres")) {
     return <p className="text-[13px] text-text-secondary">El teu rol no permet veure els usuaris d&apos;aquest municipi.</p>;
   }
-  return <MunicipiMembresPanel apiBase={apiBase} canEdit={can("membres", "EDIT")} clioAdmin={clioAdmin} />;
+  return (
+    <div className="max-w-4xl">
+      <MunicipiMembresPanel apiBase={apiBase} canEdit={can("membres", "EDIT")} clioAdmin={clioAdmin} />
+    </div>
+  );
 }

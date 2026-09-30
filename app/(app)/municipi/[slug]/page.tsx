@@ -12,6 +12,7 @@ export default async function MunicipiEspaiIndex({ params }: { params: { slug: s
   if (!access || !canEnterMunicipi(access)) return null;
 
   const base = await municipiBasePath(access.espai.slug);
+  if (canMunicipi(access, "tauler")) redirect(`${base}/tauler`);
   if (canMunicipi(access, "decrets")) redirect(`${base}/decrets`);
   if (canMunicipi(access, "membres")) redirect(`${base}/usuaris`);
   if (canMunicipi(access, "permisos", "EDIT")) redirect(`${base}/permisos`);
