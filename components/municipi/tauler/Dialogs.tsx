@@ -15,23 +15,15 @@ import {
   type SprintDTO,
   type TascaDTO,
 } from "@/lib/municipi-tauler";
-import { Avatar, MembresPicker, Modal, Popover } from "./ui";
+import { ActionButton, Avatar, Field, IconButton, MembresPicker, Modal, Popover, controlCls, labelCls, textareaCls } from "./ui";
 
-const inputCls =
-  "w-full px-10 py-8 bg-surface border border-border rounded-small text-[13px] text-text-primary outline-none focus:border-brand/40 focus:ring-2 focus:ring-brand/10";
-const labelCls = "block text-[11px] font-semibold uppercase tracking-[0.6px] text-text-tertiary mb-4";
-
-function Footer({ onCancel, busy, label, disabled, danger }: { onCancel: () => void; busy?: boolean; label: string; disabled?: boolean; danger?: boolean }) {
+function Footer({ onCancel, busy, label, disabled, success }: { onCancel: () => void; busy?: boolean; label: string; disabled?: boolean; success?: boolean }) {
   return (
     <div className="flex justify-end gap-8 pt-16 mt-4 border-t border-border">
-      <button type="button" onClick={onCancel} className="px-12 py-7 rounded-small text-[13px] text-text-secondary hover:bg-background">Cancel·la</button>
-      <button
-        type="submit"
-        disabled={busy || disabled}
-        className={`px-14 py-7 rounded-small text-[13px] font-semibold text-white disabled:opacity-50 ${danger ? "bg-emerald-600 hover:bg-emerald-700" : "bg-brand hover:bg-brand-hover"}`}
-      >
+      <ActionButton variant="ghost" onClick={onCancel}>Cancel·la</ActionButton>
+      <ActionButton type="submit" variant={success ? "success" : "primary"} loading={busy} disabled={disabled}>
         {busy ? "Desant..." : label}
-      </button>
+      </ActionButton>
     </div>
   );
 }
@@ -78,34 +70,40 @@ export function SprintDialog({
         }}
         className="space-y-14"
       >
-        <div>
-          <label className={labelCls}>Nom</label>
-          <input className={inputCls} value={nom} onChange={(e) => setNom(e.target.value)} placeholder="p. ex. Sprint 4 — Pressupostos" maxLength={120} />
-        </div>
-        <div>
-          <label className={labelCls}>Objectiu del sprint</label>
-          <textarea className={`${inputCls} resize-none`} rows={3} value={objectiu} onChange={(e) => setObjectiu(e.target.value)} placeholder="Què volem aconseguir en aquest sprint?" maxLength={1000} />
-        </div>
+        <Field label="Nom">
+          <input className={controlCls} value={nom} onChange={(e) => setNom(e.target.value)} placeholder="p. ex. Sprint 4 — Pressupostos" maxLength={120} />
+        </Field>
+        <Field label="Objectiu del sprint">
+          <textarea className={textareaCls} rows={3} value={objectiu} onChange={(e) => setObjectiu(e.target.value)} placeholder="Què volem aconseguir en aquest sprint?" maxLength={1000} />
+        </Field>
         <div className="grid grid-cols-2 gap-12">
-          <div>
-            <label className={labelCls}>Inici</label>
-            <input type="date" className={inputCls} value={inici} onChange={(e) => { setInici(e.target.value); if (!fi && e.target.value) setFi(mesDies(e.target.value, 14)); }} required={mode === "iniciar"} />
-          </div>
-          <div>
-            <label className={labelCls}>Fi</label>
-            <input type="date" className={inputCls} value={fi} onChange={(e) => setFi(e.target.value)} required={mode === "iniciar"} />
-          </div>
+          <Field label="Inici">
+            <input type="date" className={controlCls} value={inici} onChange={(e) => { setInici(e.target.value); if (!fi && e.target.value) setFi(mesDies(e.target.value, 14)); }} required={mode === "iniciar"} />
+          </Field>
+          <Field label="Fi">
+            <input type="date" className={`${controlCls} ${invalid ? "!border-rose-300 focus:!ring-rose-100" : ""}`} value={fi} onChange={(e) => setFi(e.target.value)} required={mode === "iniciar"} aria-invalid={invalid} />
+          </Field>
         </div>
         {inici && (
-          <div className="flex gap-6">
-            {[7, 14, 21].map((d) => (
-              <button key={d} type="button" onClick={() => setFi(mesDies(inici, d))} className="text-[11px] font-semibold px-8 py-4 rounded-pill bg-background text-text-secondary hover:bg-slate-200">
-                {d / 7} {d === 7 ? "setmana" : "setmanes"}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-6">
+            <span className="text-[11px] text-text-secondary mr-2">Durada:</span>
+            {[7, 14, 21].map((d) => {
+              const on = fi === mesDies(inici, d);
+              return (
+                <button
+                  key={d}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setFi(mesDies(inici, d))}
+                  className={`text-[11px] font-semibold px-10 py-4 rounded-pill border transition-colors ${on ? "bg-brand-light text-brand border-brand/30" : "bg-surface text-text-secondary border-border hover:border-slate-300 hover:text-text-primary"}`}
+                >
+                  {d / 7} {d === 7 ? "setmana" : "setmanes"}
+                </button>
+              );
+            })}
           </div>
         )}
-        {invalid && <p className="text-[12px] text-rose-600">La data de fi ha de ser posterior a la d&apos;inici.</p>}
+        {invalid && <p className="text-[12px] text-rose-600" role="alert">La data de fi ha de ser posterior a la d&apos;inici.</p>}
         <Footer onCancel={onClose} busy={busy} label={mode === "iniciar" ? "Iniciar sprint" : mode === "crear" ? "Crear sprint" : "Desar"} disabled={invalid} />
       </form>
     </Modal>
@@ -137,24 +135,24 @@ export function TancarSprintDialog({
     <Modal open={open} onClose={onClose} title={`Tanca ${sprint?.nom ?? "el sprint"}`} width={480}>
       <form onSubmit={(e) => { e.preventDefault(); onSubmit(dest); }} className="space-y-16">
         <div className="flex items-center gap-14 p-14 rounded-card bg-gradient-to-br from-emerald-50 to-white border border-emerald-100">
-          <span className="w-[44px] h-[44px] rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0"><Trophy size={20} /></span>
-          <div className="text-[13px] text-text-secondary">
+          <span className="w-[44px] h-[44px] rounded-full bg-emerald-500 text-white flex items-center justify-center shrink-0 shadow-sm"><Trophy size={20} /></span>
+          <div className="flex-1 text-[13px] text-text-secondary">
             <p><span className="text-[20px] font-bold text-text-primary tabular-nums">{stats.fetes}</span> de {stats.total} targetes completades</p>
             {stats.punts > 0 && <p className="tabular-nums">{stats.puntsFets} de {stats.punts} punts</p>}
           </div>
+          <span className="text-[18px] font-bold text-emerald-700 tabular-nums">{Math.round(stats.progres * 100)}%</span>
         </div>
         {pendents > 0 ? (
-          <div>
-            <label className={labelCls}>{pendents} {pendents === 1 ? "targeta pendent" : "targetes pendents"}: on van?</label>
-            <select className={inputCls} value={dest} onChange={(e) => setDest(e.target.value)}>
+          <Field label={`${pendents} ${pendents === 1 ? "targeta pendent" : "targetes pendents"}: on van?`}>
+            <select className={controlCls} value={dest} onChange={(e) => setDest(e.target.value)}>
               <option value="backlog">Al backlog</option>
               {sprintsPlanificats.map((s) => <option key={s.id} value={s.id}>Al sprint «{s.nom}»</option>)}
             </select>
-          </div>
+          </Field>
         ) : (
           <p className="flex items-center gap-6 text-[13px] text-emerald-700"><CheckCircle2 size={15} /> Totes les targetes estan completades. Bona feina!</p>
         )}
-        <Footer onCancel={onClose} busy={busy} label="Tancar sprint" danger />
+        <Footer onCancel={onClose} busy={busy} label="Tancar sprint" success />
       </form>
     </Modal>
   );
@@ -196,15 +194,15 @@ export function ColumnesDialog({
         {cols.map((c, i) => {
           const cc = colorClasses(c.color);
           return (
-            <div key={c.id ?? `nova-${i}`} className="flex items-center gap-8 p-8 rounded-card border border-border bg-surface">
+            <div key={c.id ?? `nova-${i}`} className="flex flex-wrap sm:flex-nowrap items-center gap-8 p-8 rounded-card border border-border bg-surface hover:border-slate-300 transition-colors">
               <div className="flex flex-col">
-                <button type="button" onClick={() => move(i, -1)} disabled={i === 0} className="p-2 text-text-tertiary hover:text-text-primary disabled:opacity-30" aria-label="Pujar"><ArrowUp size={12} /></button>
-                <button type="button" onClick={() => move(i, 1)} disabled={i === cols.length - 1} className="p-2 text-text-tertiary hover:text-text-primary disabled:opacity-30" aria-label="Baixar"><ArrowDown size={12} /></button>
+                <IconButton label={`Pujar ${c.nom || "la columna"}`} size={18} onClick={() => move(i, -1)} disabled={i === 0}><ArrowUp size={12} /></IconButton>
+                <IconButton label={`Baixar ${c.nom || "la columna"}`} size={18} onClick={() => move(i, 1)} disabled={i === cols.length - 1}><ArrowDown size={12} /></IconButton>
               </div>
               <Popover
                 width={176}
                 trigger={(_o, toggle) => (
-                  <button type="button" onClick={toggle} className={`w-[26px] h-[26px] rounded-full ${cc.dot} ring-2 ring-offset-2 ring-transparent hover:ring-slate-200 shrink-0`} aria-label="Color" />
+                  <button type="button" onClick={toggle} className={`w-[26px] h-[26px] rounded-full ${cc.dot} ring-2 ring-offset-2 ring-transparent hover:ring-slate-200 shrink-0 transition-shadow`} aria-label={`Color de ${c.nom || "la columna"}: ${c.color}`} />
                 )}
               >
                 {(close) => (
@@ -215,8 +213,8 @@ export function ColumnesDialog({
                   </div>
                 )}
               </Popover>
-              <input className={`${inputCls} flex-1`} value={c.nom} onChange={(e) => upd(i, { nom: e.target.value })} maxLength={40} placeholder="Nom de la columna" />
-              <label className="flex items-center gap-4 text-[11px] text-text-tertiary whitespace-nowrap" title="Límit de targetes en curs (WIP)">
+              <input className={`${controlCls} flex-1 min-w-[140px] h-[34px]`} value={c.nom} onChange={(e) => upd(i, { nom: e.target.value })} maxLength={40} placeholder="Nom de la columna" aria-label="Nom de la columna" />
+              <label className="flex items-center gap-4 text-[11px] font-semibold text-text-secondary whitespace-nowrap" title="Límit de targetes en curs (WIP)">
                 WIP
                 <input
                   type="number"
@@ -224,27 +222,27 @@ export function ColumnesDialog({
                   max={99}
                   value={c.limitWip ?? ""}
                   onChange={(e) => upd(i, { limitWip: e.target.value ? Math.max(1, Math.min(99, parseInt(e.target.value, 10) || 1)) : null })}
-                  className="w-[52px] px-6 py-6 bg-surface border border-border rounded-small text-[12px] outline-none"
+                  className={`${controlCls} !w-[56px] h-[34px] !px-8 text-[12px]`}
                   placeholder="∞"
                 />
               </label>
               <button
                 type="button"
                 onClick={() => upd(i, { finalitza: !c.finalitza })}
-                className={`flex items-center gap-4 text-[11px] font-semibold px-8 py-6 rounded-small border whitespace-nowrap ${c.finalitza ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "text-text-tertiary border-border hover:text-text-primary"}`}
+                aria-pressed={c.finalitza}
+                className={`flex items-center gap-4 h-[34px] text-[11px] font-semibold px-10 rounded-small border whitespace-nowrap transition-colors ${c.finalitza ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "text-text-secondary border-border hover:border-slate-300 hover:text-text-primary"}`}
                 title="Les targetes d'aquesta columna compten com a completades"
               >
                 <CheckCircle2 size={12} /> Final
               </button>
-              <button
-                type="button"
+              <IconButton
+                label={c.count > 0 ? "Té targetes: mou-les abans d'eliminar la columna" : "Eliminar columna"}
+                tone="danger"
                 onClick={() => setCols((cs) => cs.filter((_, k) => k !== i))}
                 disabled={c.count > 0 || cols.length <= 1}
-                title={c.count > 0 ? "Té targetes: mou-les abans" : "Eliminar columna"}
-                className="p-4 text-text-tertiary hover:text-rose-600 disabled:opacity-30 disabled:hover:text-text-tertiary"
               >
                 <Trash2 size={14} />
-              </button>
+              </IconButton>
             </div>
           );
         })}
@@ -252,7 +250,7 @@ export function ColumnesDialog({
           <button
             type="button"
             onClick={() => setCols((cs) => [...cs, { nom: "", color: COLUMNA_COLORS[cs.length % COLUMNA_COLORS.length], limitWip: null, finalitza: false, count: 0 }])}
-            className="w-full flex items-center justify-center gap-6 py-8 rounded-card border-2 border-dashed border-slate-200 text-[12px] font-semibold text-text-tertiary hover:text-brand hover:border-brand/40"
+            className="w-full flex items-center justify-center gap-6 py-10 rounded-card border-2 border-dashed border-slate-200 text-[12px] font-semibold text-text-secondary hover:text-brand hover:border-brand/40 hover:bg-brand-light/40 transition-colors"
           >
             <Plus size={14} /> Afegeix una columna
           </button>
@@ -310,55 +308,50 @@ export function NovaTascaDialog({
         }}
         className="space-y-14"
       >
-        <input autoFocus className={`${inputCls} text-[15px] font-semibold`} value={d.titol} onChange={(e) => set({ titol: e.target.value })} placeholder="Títol de la targeta" maxLength={200} />
-        <textarea className={`${inputCls} resize-none`} rows={4} value={d.descripcio ?? ""} onChange={(e) => set({ descripcio: e.target.value || null })} placeholder="Descripció (opcional)" />
+        <input autoFocus className={`${controlCls} h-[42px] text-[15px] font-semibold`} value={d.titol} onChange={(e) => set({ titol: e.target.value })} placeholder="Títol de la targeta" aria-label="Títol de la targeta" maxLength={200} />
+        <textarea className={textareaCls} rows={4} value={d.descripcio ?? ""} onChange={(e) => set({ descripcio: e.target.value || null })} placeholder="Descripció (opcional)" aria-label="Descripció" />
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-12">
-          <div>
-            <label className={labelCls}>Tipus</label>
-            <select className={inputCls} value={d.tipus} onChange={(e) => set({ tipus: e.target.value })}>
+          <Field label="Tipus">
+            <select className={controlCls} value={d.tipus} onChange={(e) => set({ tipus: e.target.value })}>
               {TIPUS.map((t) => <option key={t} value={t}>{TIPUS_META[t].label}</option>)}
             </select>
-          </div>
-          <div>
-            <label className={labelCls}>Prioritat</label>
-            <select className={inputCls} value={d.prioritat} onChange={(e) => set({ prioritat: e.target.value })}>
+          </Field>
+          <Field label="Prioritat">
+            <select className={controlCls} value={d.prioritat} onChange={(e) => set({ prioritat: e.target.value })}>
               {PRIORITATS.map((p) => <option key={p} value={p}>{PRIORITAT_META[p].label}</option>)}
             </select>
-          </div>
-          <div>
-            <label className={labelCls}>Punts</label>
-            <select className={inputCls} value={d.punts ?? ""} onChange={(e) => set({ punts: e.target.value ? parseInt(e.target.value, 10) : null })}>
+          </Field>
+          <Field label="Punts">
+            <select className={controlCls} value={d.punts ?? ""} onChange={(e) => set({ punts: e.target.value ? parseInt(e.target.value, 10) : null })}>
               <option value="">—</option>
               {[1, 2, 3, 5, 8, 13, 21].map((p) => <option key={p} value={p}>{p}</option>)}
             </select>
-          </div>
-          <div>
-            <label className={labelCls}>Sprint</label>
-            <select className={inputCls} value={d.sprintId ?? ""} onChange={(e) => set({ sprintId: e.target.value || null })}>
+          </Field>
+          <Field label="Sprint">
+            <select className={controlCls} value={d.sprintId ?? ""} onChange={(e) => set({ sprintId: e.target.value || null })}>
               <option value="">Backlog</option>
               {sprints.map((s) => <option key={s.id} value={s.id}>{s.nom}{s.estat === "ACTIU" ? " (actiu)" : ""}</option>)}
             </select>
-          </div>
-          <div>
-            <label className={labelCls}>Estat</label>
-            <select className={inputCls} value={d.columnaId} onChange={(e) => set({ columnaId: e.target.value })}>
+          </Field>
+          <Field label="Estat">
+            <select className={controlCls} value={d.columnaId} onChange={(e) => set({ columnaId: e.target.value })}>
               {columnes.map((c) => <option key={c.id} value={c.id}>{c.nom}</option>)}
             </select>
-          </div>
-          <div>
-            <label className={labelCls}>Data límit</label>
-            <input type="date" className={inputCls} value={d.dataLimit ?? ""} onChange={(e) => set({ dataLimit: e.target.value || null })} />
-          </div>
+          </Field>
+          <Field label="Data límit">
+            <input type="date" className={controlCls} value={d.dataLimit ?? ""} onChange={(e) => set({ dataLimit: e.target.value || null })} />
+          </Field>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-12">
           <div>
-            <label className={labelCls}>Assignada a</label>
+            <span className={labelCls}>Assignada a</span>
             <Popover
+              block
               width={260}
               trigger={(_o, toggle) => (
-                <button type="button" onClick={toggle} className={`${inputCls} flex items-center gap-4 flex-wrap min-h-[38px] text-left`}>
+                <button type="button" onClick={toggle} aria-label="Assignada a" className={`${controlCls} flex items-center gap-4 text-left`}>
                   {d.assignats.length === 0 ? <span className="text-text-tertiary">Ningú</span> : membres.filter((m) => d.assignats.includes(m.id)).map((m) => <Avatar key={m.id} membre={m} size={22} ring={false} />)}
                 </button>
               )}
@@ -372,10 +365,9 @@ export function NovaTascaDialog({
               )}
             </Popover>
           </div>
-          <div>
-            <label className={labelCls}>Etiquetes</label>
-            <input className={inputCls} value={etiquetes} onChange={(e) => setEtiquetes(e.target.value)} placeholder="urbanisme, ple, premsa" />
-          </div>
+          <Field label="Etiquetes" hint="Separades per comes">
+            <input className={controlCls} value={etiquetes} onChange={(e) => setEtiquetes(e.target.value)} placeholder="urbanisme, ple, premsa" />
+          </Field>
         </div>
 
         <Footer onCancel={onClose} busy={busy} label="Crear targeta" disabled={!d.titol.trim()} />

@@ -12,11 +12,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
-import { KeyRound, Plus, Trash2, UserCircle, UserPlus } from "lucide-react";
+import { KeyRound, Plus, Trash2, UserPlus, Users } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
 import type { MunicipiRolRow } from "./MunicipiRolsPanel";
+import { ActionButton, Avatar, EmptyState, IconButton, fieldCls } from "./tauler/ui";
 
 interface MembreRow {
   id: string;
@@ -106,9 +107,15 @@ export function MunicipiMembresPanel({
 
   if (!membres) {
     return (
-      <div className="space-y-8">
+      <div className="border border-border rounded-card divide-y divide-border bg-surface" aria-busy="true">
         {[1, 2, 3].map((i) => (
-          <div key={i} className="h-[52px] bg-surface border border-border rounded-card animate-pulse" />
+          <div key={i} className="flex items-center gap-12 px-16 py-14">
+            <span className="w-[34px] h-[34px] rounded-full bg-slate-100 animate-pulse" />
+            <span className="flex-1 space-y-6">
+              <span className="block h-[10px] w-[160px] rounded bg-slate-100 animate-pulse" />
+              <span className="block h-[8px] w-[120px] rounded bg-slate-100 animate-pulse" />
+            </span>
+          </div>
         ))}
       </div>
     );
@@ -118,14 +125,20 @@ export function MunicipiMembresPanel({
 
   return (
     <div className="space-y-12">
-      <div className="flex items-start justify-between gap-12">
-        <p className="text-[12px] text-text-secondary max-w-xl">
-          Només aquests usuaris poden entrar al municipi. Els comptes exclusius no tenen accés a Clio.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-12">
+        <div className="max-w-xl">
+          <h2 className="text-[15px] font-bold text-text-primary flex items-center gap-8">
+            Usuaris amb accés
+            <span className="min-w-[22px] h-[20px] px-6 inline-flex items-center justify-center rounded-pill bg-slate-200/80 text-[11px] font-bold text-text-secondary tabular-nums">{membres.length}</span>
+          </h2>
+          <p className="text-[12px] text-text-secondary mt-2">
+            Només aquests usuaris poden entrar al municipi. Els comptes exclusius no tenen accés a Clio.
+          </p>
+        </div>
         {canEdit && !adding && (
-          <Button size="sm" variant="secondary" className="shrink-0 whitespace-nowrap" onClick={() => setAdding(true)}>
-            <UserPlus size={13} /> Afegir usuari
-          </Button>
+          <ActionButton size="bar" onClick={() => setAdding(true)}>
+            <UserPlus size={14} /> Afegir usuari
+          </ActionButton>
         )}
       </div>
 
@@ -144,22 +157,27 @@ export function MunicipiMembresPanel({
       )}
 
       {membres.length === 0 ? (
-        <div className="py-32 text-center border border-dashed border-border rounded-card">
-          <p className="text-[13px] text-text-secondary">Encara no hi ha cap usuari amb accés a aquest municipi.</p>
-        </div>
+        <EmptyState
+          className="border border-dashed border-border rounded-card bg-surface"
+          icon={<Users size={20} />}
+          title="Encara no hi ha cap usuari"
+          text="Afegeix-hi usuaris perquè puguin entrar al municipi."
+        />
       ) : (
-        <div className="border border-border rounded-card divide-y divide-border bg-surface">
+        <div className="border border-border rounded-card divide-y divide-border bg-surface shadow-card">
           {membres.map((m) => {
             const isSelf = m.user.id === selfId;
             const editable = canEdit && (!isSelf || clioAdmin);
             return (
-              <div key={m.id} className="px-14 py-10 space-y-8">
-                <div className="flex items-center gap-10 flex-wrap">
-                  <UserCircle size={22} className={m.user.active ? "text-text-tertiary" : "text-red-400"} />
+              <div key={m.id} className="px-16 py-12 space-y-10 hover:bg-slate-50/60 transition-colors first:rounded-t-card last:rounded-b-card">
+                <div className="flex items-center gap-12 flex-wrap">
+                  <span className={m.user.active ? "" : "opacity-40 grayscale"}>
+                    <Avatar membre={{ id: m.user.id, name: m.user.name }} size={34} ring={false} />
+                  </span>
                   <div className="flex-1 min-w-[180px]">
                     <p className="text-[13px] font-semibold text-text-primary flex items-center gap-6 flex-wrap">
                       {m.user.name}
-                      {isSelf && <span className="text-[10px] text-text-tertiary font-normal">(tu)</span>}
+                      {isSelf && <span className="text-[11px] text-text-secondary font-normal">(tu)</span>}
                       <span
                         className={`text-[10px] font-semibold px-6 py-[1px] rounded-pill border ${
                           m.user.municipiOnly
@@ -169,9 +187,9 @@ export function MunicipiMembresPanel({
                       >
                         {m.user.municipiOnly ? "Exclusiu municipi" : "Usuari de Clio"}
                       </span>
-                      {!m.user.active && <span className="text-[10px] text-red-500">Desactivat</span>}
+                      {!m.user.active && <span className="text-[10px] font-semibold px-6 py-[1px] rounded-pill border border-red-200 bg-red-50 text-red-700">Desactivat</span>}
                     </p>
-                    <p className="text-[12px] text-text-tertiary truncate">{m.user.email}</p>
+                    <p className="text-[12px] text-text-secondary truncate">{m.user.email}</p>
                   </div>
 
                   {editable ? (
@@ -179,47 +197,41 @@ export function MunicipiMembresPanel({
                       value={m.rol.id}
                       disabled={busyId === m.id}
                       onChange={(e) => changeRol(m, e.target.value)}
-                      className="px-8 py-5 bg-background border border-border rounded-small text-[12px] outline-none"
+                      aria-label={`Rol de ${m.user.name}`}
+                      className={`${fieldCls} !w-auto min-w-[150px] h-[32px] text-[12px] font-medium cursor-pointer`}
                     >
                       {rols.map((r) => (
                         <option key={r.id} value={r.id}>{r.nom}</option>
                       ))}
                     </select>
                   ) : (
-                    <span className="text-[12px] px-8 py-[3px] rounded-pill border border-border text-text-secondary">{m.rol.nom}</span>
+                    <span className="text-[12px] font-medium px-10 py-[3px] rounded-pill border border-border bg-background text-text-secondary">{m.rol.nom}</span>
                   )}
 
                   {editable && m.user.municipiOnly && (
-                    <button
+                    <IconButton
+                      label={`Canviar la contrasenya de ${m.user.name}`}
                       onClick={() => setResetFor((cur) => (cur === m.id ? null : m.id))}
-                      className="p-5 text-text-tertiary hover:text-text-primary"
-                      title="Canviar la contrasenya"
+                      aria-expanded={resetFor === m.id}
+                      className={resetFor === m.id ? "bg-background text-text-primary" : ""}
                     >
                       <KeyRound size={14} />
-                    </button>
+                    </IconButton>
                   )}
                   {editable &&
                     (confirmRemove === m.id ? (
-                      <span className="flex items-center gap-6 text-[12px]">
-                        <button
-                          onClick={() => remove(m)}
-                          disabled={busyId === m.id}
-                          className="px-8 py-4 rounded-small bg-red-500 text-white hover:bg-red-600"
-                        >
-                          Treure
-                        </button>
-                        <button onClick={() => setConfirmRemove(null)} className="text-text-tertiary hover:text-text-primary">
+                      <span className="flex items-center gap-4">
+                        <ActionButton size="sm" variant="danger" onClick={() => remove(m)} loading={busyId === m.id}>
+                          Treure l&apos;accés
+                        </ActionButton>
+                        <ActionButton size="sm" variant="ghost" onClick={() => setConfirmRemove(null)}>
                           No
-                        </button>
+                        </ActionButton>
                       </span>
                     ) : (
-                      <button
-                        onClick={() => setConfirmRemove(m.id)}
-                        className="p-5 text-text-tertiary hover:text-red-500"
-                        title="Treure l'accés al municipi"
-                      >
+                      <IconButton label={`Treure l'accés de ${m.user.name}`} tone="danger" onClick={() => setConfirmRemove(m.id)}>
                         <Trash2 size={14} />
-                      </button>
+                      </IconButton>
                     ))}
                 </div>
 
@@ -286,16 +298,21 @@ function AfegirMembreForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="border border-border rounded-card p-14 bg-surface space-y-12">
+    <form onSubmit={handleSubmit} className="border border-brand/20 rounded-card p-16 bg-surface shadow-card space-y-12">
+      <h3 className="text-[14px] font-bold text-text-primary flex items-center gap-8">
+        <UserPlus size={15} className="text-brand" /> Afegir un usuari
+      </h3>
       {clioAdmin && (
-        <div className="flex items-center gap-0 rounded-small border border-border overflow-hidden w-fit">
+        <div className="inline-flex p-3 rounded-[10px] bg-slate-100 border border-border" role="radiogroup" aria-label="Tipus d'usuari">
           {(["nou", "existent"] as const).map((m) => (
             <button
               key={m}
               type="button"
+              role="radio"
+              aria-checked={mode === m}
               onClick={() => setMode(m)}
-              className={`px-10 py-5 text-[12px] font-medium border-r border-border last:border-r-0 ${
-                mode === m ? "bg-text-primary text-white" : "bg-background text-text-tertiary hover:text-text-primary"
+              className={`h-[28px] px-10 rounded-[8px] text-[12px] font-semibold transition-all ${
+                mode === m ? "bg-surface text-text-primary shadow-card" : "text-text-secondary hover:text-text-primary"
               }`}
             >
               {m === "nou" ? "Nou usuari exclusiu" : "Usuari existent de Clio"}
@@ -304,7 +321,7 @@ function AfegirMembreForm({
         </div>
       )}
 
-      <p className="text-[12px] text-text-tertiary">
+      <p className="text-[12px] text-text-secondary">
         {mode === "nou"
           ? "Es crea un compte que només pot entrar a aquest municipi (no té accés a Clio)."
           : "Dona accés al municipi a un compte que ja existeix, amb el rol que triïs."}
@@ -326,22 +343,22 @@ function AfegirMembreForm({
             placeholder="Mínim 12 caràcters, amb majúscules, números i símbols"
           />
         )}
-        <div className="flex flex-col gap-4">
-          <label className="text-section-label uppercase text-text-tertiary">Rol</label>
+        <label className="flex flex-col gap-4">
+          <span className="text-section-label uppercase text-text-secondary">Rol</span>
           <select
             value={rolId}
             onChange={(e) => setRolId(e.target.value)}
-            className="w-full px-12 py-8 bg-surface border border-border rounded-small text-[14px] outline-none"
+            className={`${fieldCls} h-[42px] text-[14px] cursor-pointer`}
             required
           >
             {rols.map((r) => (
               <option key={r.id} value={r.id}>{r.nom}</option>
             ))}
           </select>
-        </div>
+        </label>
       </div>
 
-      <div className="flex items-center gap-8 justify-end">
+      <div className="flex items-center gap-8 justify-end pt-4">
         <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel·lar</Button>
         <Button type="submit" size="sm" loading={saving} disabled={!rolId}>
           {!saving && <Plus size={12} />} {mode === "nou" ? "Crear i donar accés" : "Donar accés"}
@@ -377,7 +394,7 @@ function ResetPasswordForm({ apiBase, membre, onDone }: { apiBase: string; membr
   }
 
   return (
-    <form onSubmit={handleSubmit} className="flex items-end gap-8 pl-32">
+    <form onSubmit={handleSubmit} className="flex flex-wrap items-end gap-8 sm:ml-[46px] p-12 rounded-card bg-background border border-border">
       <div className="flex-1 max-w-[320px]">
         <Input
           label="Nova contrasenya"

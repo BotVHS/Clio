@@ -6,12 +6,12 @@
  * les reutilitzen perquè el llenguatge visual sigui uniforme.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { forwardRef, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlertTriangle, ArrowDown, ArrowUp, Bug, CalendarClock, Check, ChevronsUp, FlaskConical,
-  Lightbulb, Minus, SquareCheckBig, X,
+  Lightbulb, Loader2, Minus, Search, SquareCheckBig, X,
 } from "lucide-react";
 import {
   PRIORITAT_META,
@@ -235,6 +235,8 @@ export function Modal({
   children: React.ReactNode;
   width?: number;
 }) {
+  const titleId = useId();
+  const subId = useId();
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -256,24 +258,25 @@ export function Modal({
           <motion.div
             role="dialog"
             aria-modal="true"
-            aria-label={title}
-            className="w-full bg-surface rounded-[16px] shadow-2xl border border-border max-h-[90vh] overflow-y-auto"
+            aria-labelledby={titleId}
+            aria-describedby={subtitle ? subId : undefined}
+            className="w-full bg-surface rounded-[16px] shadow-2xl border border-border max-h-[90vh] overflow-y-auto overscroll-contain"
             style={{ maxWidth: width }}
             initial={{ opacity: 0, y: 12, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 8, scale: 0.98 }}
-            transition={{ duration: 0.18 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
           >
-            <div className="flex items-start justify-between gap-12 px-20 pt-18 pb-12 border-b border-border">
-              <div>
-                <h2 className="text-[16px] font-bold text-text-primary">{title}</h2>
-                {subtitle && <p className="text-[12px] text-text-tertiary mt-2">{subtitle}</p>}
+            <div className="sticky top-0 z-10 flex items-start justify-between gap-12 px-20 pt-18 pb-14 bg-surface/95 backdrop-blur-sm border-b border-border rounded-t-[16px]">
+              <div className="min-w-0">
+                <h2 id={titleId} className="text-[16px] font-bold text-text-primary leading-snug">{title}</h2>
+                {subtitle && <p id={subId} className="text-[12px] text-text-secondary mt-3 leading-relaxed">{subtitle}</p>}
               </div>
-              <button onClick={onClose} className="p-4 rounded-small text-text-tertiary hover:text-text-primary hover:bg-background" aria-label="Tancar">
+              <IconButton label="Tancar" onClick={onClose} className="-mr-6 -mt-2">
                 <X size={16} />
-              </button>
+              </IconButton>
             </div>
-            <div className="px-20 py-16">{children}</div>
+            <div className="px-20 py-18">{children}</div>
           </motion.div>
         </motion.div>
       )}
@@ -288,11 +291,17 @@ export function Popover({
   trigger,
   children,
   align = "left",
+  side = "bottom",
+  block = false,
   width = 240,
 }: {
   trigger: (open: boolean, toggle: () => void) => React.ReactNode;
   children: (close: () => void) => React.ReactNode;
   align?: "left" | "right";
+  /** "top" per a disparadors a la part baixa de la pantalla (p. ex. barres fixades) */
+  side?: "top" | "bottom";
+  /** El contenidor ocupa tota l'amplada (disparadors que han de truncar el text) */
+  block?: boolean;
   width?: number;
 }) {
   const [open, setOpen] = useState(false);
@@ -311,17 +320,19 @@ export function Popover({
     };
   }, [open]);
   return (
-    <div ref={ref} className="relative inline-block">
+    <div ref={ref} className={block ? "relative block w-full min-w-0" : "relative inline-block"}>
       {trigger(open, () => setOpen((o) => !o))}
       <AnimatePresence>
         {open && (
           <motion.div
-            initial={{ opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.12 }}
-            style={{ width }}
-            className={`absolute z-[150] mt-6 ${align === "right" ? "right-0" : "left-0"} bg-surface border border-border rounded-card shadow-card-hover p-6`}
+            initial={{ opacity: 0, y: side === "top" ? 4 : -4, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: side === "top" ? 4 : -4, scale: 0.98 }}
+            transition={{ duration: 0.12, ease: "easeOut" }}
+            style={{ width, maxWidth: "calc(100vw - 24px)" }}
+            className={`absolute z-[150] ${side === "top" ? "bottom-full mb-6 origin-bottom" : "top-full mt-6 origin-top"} ${
+              align === "right" ? "right-0" : "left-0"
+            } bg-surface text-text-primary border border-border rounded-card shadow-[0_12px_32px_-8px_rgba(13,27,42,0.22),0_2px_6px_-2px_rgba(13,27,42,0.08)] p-6`}
           >
             {children(() => setOpen(false))}
           </motion.div>
@@ -351,7 +362,8 @@ export function MembresPicker({
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Cerca..."
-          className="w-full px-8 py-5 text-[12px] bg-background border border-border rounded-small outline-none focus:border-text-tertiary"
+          aria-label="Cerca membres"
+          className={`${fieldCls} h-[30px] text-[12px] mb-2`}
         />
       )}
       <div className="max-h-[240px] overflow-y-auto">
@@ -362,7 +374,8 @@ export function MembresPicker({
               key={m.id}
               type="button"
               onClick={() => onToggle(m.id)}
-              className={`w-full flex items-center gap-8 px-6 py-5 rounded-small text-left text-[13px] transition-colors ${on ? "bg-brand-light" : "hover:bg-background"}`}
+              aria-pressed={on}
+              className={`w-full flex items-center gap-8 px-8 py-6 rounded-small text-left text-[13px] transition-colors ${on ? "bg-brand-light" : "hover:bg-background"}`}
             >
               <Avatar membre={m} size={22} ring={false} />
               <span className="flex-1 truncate text-text-primary">{m.name}</span>
@@ -370,7 +383,7 @@ export function MembresPicker({
             </button>
           );
         })}
-        {filtered.length === 0 && <p className="text-[12px] text-text-tertiary px-6 py-6">Cap membre</p>}
+        {filtered.length === 0 && <p className="text-[12px] text-text-tertiary px-8 py-8 text-center">Cap membre</p>}
       </div>
     </div>
   );
@@ -387,11 +400,223 @@ export function ToolButton({
     <button
       type="button"
       {...props}
-      className={`inline-flex items-center gap-6 h-[32px] px-10 rounded-small border text-[12px] font-medium transition-colors ${
-        active ? "bg-text-primary text-white border-text-primary" : "bg-surface text-text-secondary border-border hover:border-text-tertiary hover:text-text-primary"
+      className={`inline-flex items-center gap-6 h-[32px] px-10 rounded-small border text-[12px] font-medium whitespace-nowrap shrink-0 transition-colors disabled:opacity-40 ${
+        active
+          ? "bg-brand-light text-brand border-brand/30 hover:border-brand/50"
+          : "bg-surface text-text-secondary border-border hover:border-slate-300 hover:text-text-primary hover:bg-slate-50"
       } ${className}`}
     >
       {children}
     </button>
+  );
+}
+
+// ─── Botons ──────────────────────────────────────────────────────────────────
+
+type BotoVariant = "primary" | "secondary" | "ghost" | "danger" | "success" | "dark";
+const BOTO_VARIANT: Record<BotoVariant, string> = {
+  primary: "bg-brand text-white shadow-sm hover:bg-brand-hover",
+  secondary: "bg-surface text-text-primary border border-border shadow-sm hover:border-slate-300 hover:bg-slate-50",
+  ghost: "text-text-secondary hover:text-text-primary hover:bg-background",
+  danger: "bg-rose-600 text-white shadow-sm hover:bg-rose-700",
+  success: "bg-emerald-600 text-white shadow-sm hover:bg-emerald-700",
+  dark: "bg-slate-800 text-white shadow-sm hover:bg-slate-900",
+};
+const BOTO_SIZE = {
+  sm: "h-[28px] px-10 text-[12px] gap-5",
+  /** Alçada de les barres d'eines (igual que ToolButton) */
+  bar: "h-[32px] px-12 text-[13px] gap-6",
+  md: "h-[34px] px-14 text-[13px] gap-6",
+} as const;
+
+/** Botó d'acció del mòdul (primari, secundari, perill...). Mostra un spinner amb `loading`. */
+export function ActionButton({
+  variant = "primary",
+  size = "md",
+  loading,
+  className = "",
+  children,
+  disabled,
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: BotoVariant; size?: keyof typeof BOTO_SIZE; loading?: boolean }) {
+  return (
+    <button
+      type="button"
+      {...props}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
+      className={`inline-flex items-center justify-center rounded-small font-semibold whitespace-nowrap transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${BOTO_SIZE[size]} ${BOTO_VARIANT[variant]} ${className}`}
+    >
+      {loading && <Loader2 size={size === "sm" ? 12 : 14} className="animate-spin" />}
+      {children}
+    </button>
+  );
+}
+
+/** Botó només d'icona: sempre amb etiqueta accessible (aria-label + title). */
+export function IconButton({
+  label,
+  tone = "default",
+  size = 30,
+  className = "",
+  children,
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { label: string; tone?: "default" | "danger" | "onDark"; size?: number }) {
+  const tones = {
+    default: "text-text-tertiary hover:text-text-primary hover:bg-background",
+    danger: "text-text-tertiary hover:text-rose-600 hover:bg-rose-50",
+    onDark: "text-white/70 hover:text-white hover:bg-white/15",
+  } as const;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      {...props}
+      style={{ width: size, height: size }}
+      className={`inline-flex items-center justify-center shrink-0 rounded-small transition-colors disabled:opacity-35 disabled:pointer-events-none ${tones[tone]} ${className}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+// ─── Formularis ──────────────────────────────────────────────────────────────
+
+/** Base comuna de tots els camps (inputs, selects, textareas) del mòdul. */
+export const fieldCls =
+  "w-full px-10 bg-surface border border-border rounded-small text-[13px] text-text-primary placeholder:text-text-tertiary outline-none focus-visible:outline-none transition-[border-color,box-shadow] hover:border-slate-300 focus:border-brand/60 focus:ring-[3px] focus:ring-brand/15 disabled:opacity-60 disabled:cursor-not-allowed";
+/** Camps d'una línia: alçada fixa perquè inputs, selects i dates quedin alineats. */
+export const controlCls = `${fieldCls} h-[38px]`;
+export const textareaCls = `${fieldCls} py-8 resize-none leading-relaxed`;
+export const labelCls = "block text-[11px] font-semibold uppercase tracking-[0.6px] text-text-secondary mb-5";
+
+/** Etiqueta + camp. L'etiqueta embolcalla el control, així queden associats. */
+export function Field({ label, hint, children, className = "" }: { label: string; hint?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  return (
+    <label className={`block min-w-0 ${className}`}>
+      <span className={labelCls}>{label}</span>
+      {children}
+      {hint && <span className="block mt-4 text-[11px] text-text-tertiary">{hint}</span>}
+    </label>
+  );
+}
+
+/** Camp de cerca amb lupa. */
+export const SearchInput = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement> & { wrapperClassName?: string }>(
+  function SearchInput({ wrapperClassName = "", className = "", ...props }, ref) {
+    return (
+      <span className={`relative flex items-center ${wrapperClassName}`}>
+        <Search size={14} className="absolute left-10 text-text-tertiary pointer-events-none" aria-hidden />
+        <input ref={ref} type="search" {...props} className={`${fieldCls} h-[32px] pl-32 pr-10 [&::-webkit-search-cancel-button]:hidden ${className}`} />
+      </span>
+    );
+  }
+);
+
+// ─── Menús (contingut dels popovers) ────────────────────────────────────────
+
+export function MenuLabel({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
+  return (
+    <div className="flex items-center gap-8 px-8 pt-4 pb-6">
+      <p className="flex-1 text-[10px] font-bold uppercase tracking-[0.8px] text-text-tertiary">{children}</p>
+      {right}
+    </div>
+  );
+}
+
+export function MenuItem({
+  selected,
+  tone = "default",
+  className = "",
+  children,
+  ...props
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { selected?: boolean; tone?: "default" | "danger" }) {
+  return (
+    <button
+      type="button"
+      {...props}
+      className={`w-full flex items-center gap-8 px-8 py-6 rounded-small text-left text-[13px] transition-colors disabled:opacity-40 ${
+        tone === "danger" ? "text-rose-600 hover:bg-rose-50" : selected ? "bg-brand-light text-text-primary" : "text-text-primary hover:bg-background"
+      } ${className}`}
+    >
+      {children}
+      {selected && <Check size={13} className="ml-auto text-brand shrink-0" />}
+    </button>
+  );
+}
+
+// ─── Estats buits ────────────────────────────────────────────────────────────
+
+export function EmptyState({
+  icon,
+  title,
+  text,
+  action,
+  compact,
+  className = "",
+}: {
+  icon?: React.ReactNode;
+  title: string;
+  text?: React.ReactNode;
+  action?: React.ReactNode;
+  compact?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={`flex flex-col items-center justify-center text-center ${compact ? "gap-6 py-20 px-16" : "gap-10 py-40 px-20"} ${className}`}>
+      {icon && (
+        <span className={`${compact ? "w-[36px] h-[36px]" : "w-[48px] h-[48px]"} rounded-full bg-background border border-border flex items-center justify-center text-text-tertiary`}>
+          {icon}
+        </span>
+      )}
+      <div className="max-w-[360px]">
+        <p className={`${compact ? "text-[13px]" : "text-[14px]"} font-semibold text-text-primary`}>{title}</p>
+        {text && <p className="text-[12px] text-text-secondary mt-3 leading-relaxed">{text}</p>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+// ─── Capçaleres de pàgina ────────────────────────────────────────────────────
+
+/**
+ * Banda de capçalera fosca comuna (selector de municipis, decrets, tauler sense
+ * sprint). Les icones es passen com a element perquè també la puguin fer servir
+ * components de servidor.
+ */
+export function HeroCard({
+  icon,
+  eyebrow,
+  title,
+  subtitle,
+  right,
+  titleAs: Titol = "h1",
+  className = "",
+}: {
+  icon: React.ReactNode;
+  /** Nivell del títol: h2 dins de l'espai (la capçalera del municipi ja és l'h1) */
+  titleAs?: "h1" | "h2";
+  eyebrow?: string;
+  title: React.ReactNode;
+  subtitle?: React.ReactNode;
+  right?: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={`relative overflow-hidden rounded-[16px] bg-gradient-to-br from-slate-600 via-slate-700 to-slate-900 px-20 sm:px-24 py-20 shadow-card-md ${className}`}>
+      <div className="absolute -top-16 -right-16 w-[180px] h-[180px] rounded-full bg-white/[0.06] pointer-events-none" />
+      <div className="absolute -bottom-20 left-[35%] w-[120px] h-[120px] rounded-full bg-white/[0.04] pointer-events-none" />
+      <div className="relative flex flex-wrap items-center gap-x-16 gap-y-12">
+        <span className="w-[44px] h-[44px] rounded-card bg-white/15 ring-1 ring-inset ring-white/10 flex items-center justify-center text-white shrink-0">{icon}</span>
+        <div className="flex-1 min-w-[180px]">
+          {eyebrow && <p className="text-[10px] font-bold uppercase tracking-[1.5px] text-white/60">{eyebrow}</p>}
+          <Titol className="text-[20px] font-bold text-white leading-tight">{title}</Titol>
+          {subtitle && <p className="text-[12px] text-white/75 mt-3 leading-relaxed">{subtitle}</p>}
+        </div>
+        {right}
+      </div>
+    </div>
   );
 }

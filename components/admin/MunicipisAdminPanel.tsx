@@ -9,13 +9,14 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { ChevronDown, ChevronUp, ExternalLink, Landmark, Plus, Power, Settings, ShieldCheck, Trash2, Users } from "lucide-react";
+import { ChevronDown, ExternalLink, Landmark, Plus, Power, Settings, ShieldCheck, Trash2, Users } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
 import { MunicipiMembresPanel } from "@/components/municipi/MunicipiMembresPanel";
 import { MunicipiRolsPanel } from "@/components/municipi/MunicipiRolsPanel";
 import { isValidMunicipiSlug, slugifyMunicipi } from "@/lib/municipi-permissions";
+import { EmptyState } from "@/components/municipi/tauler/ui";
 
 interface EspaiRow {
   id: string;
@@ -88,16 +89,24 @@ export function MunicipisAdminPanel() {
       )}
 
       {!espais ? (
-        <div className="space-y-8">
+        <div className="space-y-8" aria-busy="true">
           {[1, 2].map((i) => (
-            <div key={i} className="h-[60px] bg-surface border border-border rounded-card animate-pulse" />
+            <div key={i} className="flex items-center gap-12 h-[66px] px-16 bg-surface border border-border rounded-card">
+              <span className="w-[36px] h-[36px] rounded-card bg-slate-100 animate-pulse" />
+              <span className="flex-1 space-y-6">
+                <span className="block h-[10px] w-[140px] rounded bg-slate-100 animate-pulse" />
+                <span className="block h-[8px] w-[80px] rounded bg-slate-100 animate-pulse" />
+              </span>
+            </div>
           ))}
         </div>
       ) : espais.length === 0 ? (
-        <div className="flex flex-col items-center gap-8 py-32 text-center border border-dashed border-border rounded-card">
-          <Landmark size={24} className="text-text-tertiary" />
-          <p className="text-[13px] text-text-secondary">Encara no hi ha cap municipi.</p>
-        </div>
+        <EmptyState
+          className="border border-dashed border-border rounded-card bg-surface"
+          icon={<Landmark size={20} />}
+          title="Encara no hi ha cap municipi"
+          text="Crea'n un per començar: tindrà els seus propis usuaris, rols i decrets."
+        />
       ) : (
         <div className="space-y-8">
           {espais.map((e) => (
@@ -193,26 +202,31 @@ function EspaiCard({
   const apiBase = `/api/municipi/${espai.slug}`;
 
   return (
-    <div className={`border rounded-card overflow-hidden bg-surface ${espai.actiu ? "border-border" : "border-amber-200"}`}>
-      <button onClick={onToggle} className="w-full flex items-center gap-12 px-14 py-12 text-left hover:bg-background transition-colors">
-        <div className="w-[32px] h-[32px] rounded-card bg-slate-100 flex items-center justify-center shrink-0">
-          <Landmark size={15} className="text-slate-600" />
+    <div
+      className={`border rounded-card overflow-hidden bg-surface transition-shadow ${
+        !espai.actiu ? "border-amber-200" : open ? "border-slate-300 shadow-card-md" : "border-border shadow-card hover:border-slate-300"
+      }`}
+    >
+      <button onClick={onToggle} aria-expanded={open} className="w-full flex items-center gap-12 px-16 py-12 text-left hover:bg-slate-50/60 transition-colors">
+        <div className={`w-[36px] h-[36px] rounded-card flex items-center justify-center shrink-0 ${espai.actiu ? "bg-gradient-to-br from-slate-600 to-slate-900 text-white shadow-sm" : "bg-slate-100 text-slate-500"}`}>
+          <Landmark size={16} />
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-[14px] font-semibold text-text-primary flex items-center gap-6">
             {espai.nom}
-            {!espai.actiu && <span className="text-[10px] font-semibold text-amber-600">Desactivat</span>}
+            {!espai.actiu && <span className="text-[10px] font-semibold px-6 py-[1px] rounded-pill border border-amber-200 bg-amber-50 text-amber-800">Desactivat</span>}
           </p>
-          <p className="text-[11px] text-text-tertiary font-mono truncate">{espai.slug}</p>
+          <p className="text-[11px] text-text-secondary font-mono truncate">{espai.slug}</p>
         </div>
-        <span className="hidden sm:block text-[11px] text-text-tertiary whitespace-nowrap">
-          {espai._count.membres} usuaris · {espai._count.decrets} decrets
+        <span className="hidden sm:flex items-center gap-6 text-[11px] text-text-secondary whitespace-nowrap">
+          <span className="px-8 py-[2px] rounded-pill bg-background border border-border tabular-nums">{espai._count.membres} usuaris</span>
+          <span className="px-8 py-[2px] rounded-pill bg-background border border-border tabular-nums">{espai._count.decrets} decrets</span>
         </span>
-        {open ? <ChevronUp size={14} className="text-text-tertiary" /> : <ChevronDown size={14} className="text-text-tertiary" />}
+        <ChevronDown size={15} className={`text-text-tertiary shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
       {open && (
-        <div className="border-t border-border p-14 space-y-14">
+        <div className="border-t border-border p-16 space-y-14">
           <div className="flex flex-wrap items-center gap-x-16 gap-y-6 text-[12px]">
             <a href={subdomainUrl(espai.slug)} target="_blank" rel="noreferrer" className="flex items-center gap-4 text-brand hover:underline font-mono">
               {subdomainUrl(espai.slug)} <ExternalLink size={11} />
@@ -222,7 +236,7 @@ function EspaiCard({
             </a>
           </div>
 
-          <div className="flex items-end gap-0 border-b border-border">
+          <div className="flex items-end gap-0 border-b border-border overflow-x-auto hide-scrollbar" role="tablist">
             {([
               ["usuaris", "Usuaris", Users],
               ["rols", "Rols i permisos", ShieldCheck],
@@ -231,11 +245,13 @@ function EspaiCard({
               <button
                 key={id}
                 onClick={() => setTab(id)}
-                className={`flex items-center gap-6 px-12 py-8 text-[12px] font-medium border-b-2 -mb-px transition-colors ${
-                  tab === id ? "border-text-primary text-text-primary" : "border-transparent text-text-tertiary hover:text-text-secondary"
+                role="tab"
+                aria-selected={tab === id}
+                className={`flex items-center gap-6 px-12 py-8 text-[12px] whitespace-nowrap border-b-2 -mb-px transition-colors ${
+                  tab === id ? "border-brand text-text-primary font-semibold" : "border-transparent font-medium text-text-secondary hover:text-text-primary"
                 }`}
               >
-                <Icon size={13} /> {label}
+                <Icon size={13} className={tab === id ? "text-brand" : "text-text-tertiary"} /> {label}
               </button>
             ))}
           </div>

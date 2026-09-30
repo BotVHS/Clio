@@ -21,7 +21,7 @@ import {
 import type { AccioLot } from "./useTauler";
 import { DRAG_MIME } from "./TascaCard";
 import { QuickAdd } from "./KanbanBoard";
-import { Avatar, AvatarStack, EtiquetaChip, Popover, PrioritatIcon, ProgressBar, PuntsPill, TipusIcon, formatDia } from "./ui";
+import { ActionButton, Avatar, AvatarStack, EmptyState, EtiquetaChip, IconButton, MenuItem, MenuLabel, Popover, PrioritatIcon, ProgressBar, PuntsPill, TipusIcon, formatDia } from "./ui";
 
 interface Props {
   slug: string;
@@ -90,8 +90,9 @@ export function BacklogView(props: Props) {
               key={o.key ?? "_"}
               type="button"
               onClick={() => setNomesSeccio(o.key)}
-              className={`text-[12px] px-10 py-4 rounded-pill border transition-colors ${
-                nomesSeccio === o.key ? "bg-text-primary text-white border-text-primary" : "bg-surface text-text-secondary border-border hover:border-text-tertiary"
+              aria-pressed={nomesSeccio === o.key}
+              className={`text-[12px] font-medium px-10 py-4 rounded-pill border transition-colors ${
+                nomesSeccio === o.key ? "bg-brand-light text-brand border-brand/30" : "bg-surface text-text-secondary border-border hover:border-slate-300 hover:text-text-primary"
               }`}
             >
               {o.nom}
@@ -119,6 +120,7 @@ export function BacklogView(props: Props) {
           />
         );
       })}
+      <AnimatePresence>
       {canEdit && seleccionades.length > 0 && (
         <BarraLot
           n={seleccionades.length}
@@ -133,16 +135,17 @@ export function BacklogView(props: Props) {
           }}
         />
       )}
+      </AnimatePresence>
       {canSprints && (
         <button
           type="button"
           onClick={onNewSprint}
-          className="w-full flex items-center justify-center gap-8 py-12 rounded-[14px] border-2 border-dashed border-slate-200 text-[13px] font-semibold text-text-tertiary hover:text-brand hover:border-brand/40 hover:bg-brand-light/40 transition-colors"
+          className="w-full flex items-center justify-center gap-8 py-12 rounded-[14px] border-2 border-dashed border-slate-200 text-[13px] font-semibold text-text-secondary hover:text-brand hover:border-brand/40 hover:bg-brand-light/40 transition-colors"
         >
           <Rocket size={15} /> Planifica un sprint nou
         </button>
       )}
-      {!canEdit && <p className="text-[12px] text-text-tertiary">Tens accés de lectura al tauler.</p>}
+      {!canEdit && <p className="text-[12px] text-text-secondary">Tens accés de lectura al tauler.</p>}
     </div>
   );
 }
@@ -165,6 +168,8 @@ function SeccioBacklog({
   hiHaActiu: boolean;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
+  // Només es retalla el contingut mentre s'anima el plegat: així els menús de les files no queden tallats
+  const [animant, setAnimant] = useState(false);
   const s = seccio.sprint;
   const finals = new Set(columnes.filter((c) => c.finalitza).map((c) => c.id));
   const stats = sprintStats(items.map((t) => ({ punts: t.punts, completadaAt: t.completadaAt, finalitzada: finals.has(t.columnaId) })));
@@ -183,7 +188,7 @@ function SeccioBacklog({
 
   return (
     <section
-      className={`rounded-[14px] border bg-surface shadow-card overflow-hidden transition-shadow ${
+      className={`rounded-[14px] border bg-surface shadow-card transition-shadow ${
         over !== null ? "ring-2 ring-brand/30 border-transparent" : actiu ? "border-brand/30" : "border-border"
       }`}
       onDragOver={(e) => {
@@ -196,7 +201,8 @@ function SeccioBacklog({
       onDrop={(e) => canEdit && drop(e)}
     >
       {/* Capçalera */}
-      <header className={`flex flex-wrap items-center gap-x-12 gap-y-6 px-14 py-10 ${actiu ? "bg-gradient-to-r from-brand-light to-white" : "bg-slate-50/70"} border-b border-border`}>
+      <header className={`flex flex-wrap items-center gap-x-12 gap-y-6 px-14 py-10 ${collapsed ? "rounded-[13px]" : "rounded-t-[13px]"} ${actiu ? "bg-gradient-to-r from-brand-light to-white" : "bg-slate-50/70"} ${collapsed ? "" : "border-b border-border"}`}>
+        <div className="flex items-center gap-10 min-w-[240px] flex-1">
         {canEdit && items.length > 0 && (
           <input
             type="checkbox"
@@ -210,16 +216,16 @@ function SeccioBacklog({
         <button type="button" onClick={onToggle} className="flex items-center gap-8 min-w-0 text-left" aria-expanded={!collapsed}>
           {collapsed ? <ChevronRight size={15} className="text-text-tertiary" /> : <ChevronDown size={15} className="text-text-tertiary" />}
           {s ? (
-            <span className={`w-[26px] h-[26px] rounded-[8px] flex items-center justify-center shrink-0 ${actiu ? "bg-brand text-white" : "bg-slate-200 text-slate-600"}`}>
-              <Rocket size={13} />
+            <span className={`w-[28px] h-[28px] rounded-[8px] flex items-center justify-center shrink-0 ${actiu ? "bg-brand text-white shadow-sm" : "bg-slate-200 text-slate-600"}`}>
+              <Rocket size={14} />
             </span>
           ) : (
-            <span className="w-[26px] h-[26px] rounded-[8px] flex items-center justify-center bg-slate-200 text-slate-600 shrink-0">
-              <Inbox size={13} />
+            <span className="w-[28px] h-[28px] rounded-[8px] flex items-center justify-center bg-slate-200 text-slate-600 shrink-0">
+              <Inbox size={14} />
             </span>
           )}
           <span className="min-w-0">
-            <span className="flex items-center gap-6">
+            <span className="flex flex-wrap items-center gap-x-6 gap-y-2">
               <span className="text-[14px] font-bold text-text-primary truncate">{s ? s.nom : "Backlog"}</span>
               {actiu && <span className="text-[10px] font-bold uppercase tracking-wide text-white bg-brand px-6 py-[1px] rounded-pill">Actiu</span>}
               {s?.estat === "PLANIFICAT" && <span className="text-[10px] font-bold uppercase tracking-wide text-slate-600 bg-slate-200 px-6 py-[1px] rounded-pill">Planificat</span>}
@@ -227,8 +233,9 @@ function SeccioBacklog({
             {s?.objectiu && <span className="block text-[12px] text-text-secondary truncate max-w-[520px]">{s.objectiu}</span>}
           </span>
         </button>
+        </div>
 
-        <div className="flex items-center gap-12 ml-auto text-[12px] text-text-tertiary">
+        <div className="flex flex-wrap items-center gap-x-12 gap-y-6 ml-auto text-[12px] text-text-secondary">
           {s && (s.dataInici || s.dataFi) && (
             <span className="hidden sm:flex items-center gap-4 tabular-nums">
               <CalendarRange size={13} />
@@ -245,32 +252,22 @@ function SeccioBacklog({
           {s && canSprints && (
             <span className="flex items-center gap-4">
               {s.estat === "PLANIFICAT" && (
-                <button
-                  type="button"
-                  onClick={() => onStartSprint(s)}
-                  disabled={hiHaActiu}
-                  title={hiHaActiu ? "Ja hi ha un sprint actiu" : "Iniciar sprint"}
-                  className="inline-flex items-center gap-4 h-[28px] px-10 rounded-small bg-brand text-white text-[12px] font-semibold hover:bg-brand-hover disabled:opacity-40 disabled:cursor-not-allowed"
-                >
+                <ActionButton size="sm" onClick={() => onStartSprint(s)} disabled={hiHaActiu} title={hiHaActiu ? "Ja hi ha un sprint actiu" : "Iniciar sprint"}>
                   <Play size={12} /> Iniciar
-                </button>
+                </ActionButton>
               )}
               {actiu && (
-                <button
-                  type="button"
-                  onClick={() => onCloseSprint(s)}
-                  className="inline-flex items-center gap-4 h-[28px] px-10 rounded-small bg-emerald-600 text-white text-[12px] font-semibold hover:bg-emerald-700"
-                >
+                <ActionButton size="sm" variant="success" onClick={() => onCloseSprint(s)}>
                   <CircleCheck size={12} /> Tancar sprint
-                </button>
+                </ActionButton>
               )}
-              <button type="button" onClick={() => onEditSprint(s)} className="p-6 rounded-small hover:bg-white text-text-tertiary hover:text-text-primary" title="Editar sprint">
+              <IconButton label={`Editar ${s.nom}`} size={28} onClick={() => onEditSprint(s)} className="hover:!bg-white">
                 <Pencil size={13} />
-              </button>
+              </IconButton>
               {s.estat === "PLANIFICAT" && (
-                <button type="button" onClick={() => onDeleteSprint(s)} className="p-6 rounded-small hover:bg-white text-text-tertiary hover:text-rose-600" title="Eliminar sprint">
+                <IconButton label={`Eliminar ${s.nom}`} tone="danger" size={28} onClick={() => onDeleteSprint(s)}>
                   <Trash2 size={13} />
-                </button>
+                </IconButton>
               )}
             </span>
           )}
@@ -280,7 +277,15 @@ function SeccioBacklog({
       {/* Files */}
       <AnimatePresence initial={false}>
         {!collapsed && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.18 }}>
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            onAnimationStart={() => setAnimant(true)}
+            onAnimationComplete={() => setAnimant(false)}
+            className={animant ? "overflow-hidden" : ""}
+          >
             <div ref={listRef} className="divide-y divide-border">
               {items.map((t, i) => (
                 <div key={t.id} data-row-id={t.id}>
@@ -303,13 +308,16 @@ function SeccioBacklog({
               ))}
               {over !== null && over >= items.filter((t) => t.id !== dragId).length && <div className="h-[3px] bg-brand" />}
               {items.length === 0 && (
-                <p className="px-16 py-16 text-[12px] text-text-tertiary text-center">
-                  {s ? "Arrossega targetes del backlog per planificar aquest sprint." : "El backlog és buit."}
-                </p>
+                <EmptyState
+                  compact
+                  icon={s ? <Rocket size={15} /> : <Inbox size={15} />}
+                  title={s ? "Sprint sense targetes" : "El backlog és buit"}
+                  text={s ? "Arrossega-hi targetes del backlog o afegeix-ne de noves per planificar-lo." : "Les targetes noves que no assignis a cap sprint apareixeran aquí."}
+                />
               )}
             </div>
             {canEdit && (
-              <div className="border-t border-border bg-slate-50/40 pt-6">
+              <div className="border-t border-border bg-slate-50/40 pt-8 rounded-b-[13px]">
                 <QuickAdd onAdd={(titol) => onQuickAdd(seccio.id, titol)} label={s ? "Afegeix una targeta al sprint" : "Afegeix una targeta al backlog"} />
               </div>
             )}
@@ -353,7 +361,7 @@ function FilaTasca({
       onDragStart={(e) => { e.dataTransfer.setData(DRAG_MIME, tasca.id); e.dataTransfer.effectAllowed = "move"; onDragStart(); }}
       onDragEnd={onDragEnd}
       onClick={() => onOpen(tasca.id)}
-      className={`group flex items-center gap-10 px-10 py-8 hover:bg-slate-50 cursor-pointer transition-colors ${selected ? "bg-brand-light/60" : "bg-surface"} ${dragging ? "opacity-40" : ""}`}
+      className={`group flex items-center gap-10 px-10 py-8 cursor-pointer transition-colors ${selected ? "bg-brand-light/60 hover:bg-brand-light" : "bg-surface hover:bg-slate-50"} ${dragging ? "opacity-40" : ""}`}
     >
       {canEdit && <GripVertical size={14} className="text-slate-300 group-hover:text-slate-400 shrink-0 cursor-grab" />}
       {canEdit && (
@@ -389,23 +397,19 @@ function FilaTasca({
             align="right"
             width={220}
             trigger={(_o, toggle) => (
-              <button type="button" onClick={toggle} className="p-4 rounded-small text-text-tertiary opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-text-primary hover:bg-white" title="Moure a...">
+              <IconButton label={`Moure ${clauTasca(slug, tasca.numero)} a...`} size={26} onClick={toggle} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:!bg-white">
                 <ArrowRightLeft size={13} />
-              </button>
+              </IconButton>
             )}
           >
             {(close) => (
               <div>
-                <p className="px-6 py-4 text-[10px] font-bold uppercase tracking-wide text-text-tertiary">Moure a</p>
+                <MenuLabel>Moure a</MenuLabel>
                 {destins.map((d) => (
-                  <button
-                    key={d.id ?? "backlog"}
-                    type="button"
-                    onClick={() => { onMoveTo(d.id); close(); }}
-                    className="w-full text-left px-6 py-5 rounded-small text-[13px] hover:bg-background"
-                  >
-                    {d.nom}
-                  </button>
+                  <MenuItem key={d.id ?? "backlog"} onClick={() => { onMoveTo(d.id); close(); }}>
+                    {d.id ? <Rocket size={13} className="text-text-tertiary" /> : <Inbox size={13} className="text-text-tertiary" />}
+                    <span className="truncate">{d.nom}</span>
+                  </MenuItem>
                 ))}
               </div>
             )}
@@ -428,80 +432,91 @@ function BarraLot({
   onClear: () => void;
   onAccio: (a: AccioLot) => void;
 }) {
-  const item = "w-full flex items-center gap-8 text-left px-6 py-5 rounded-small text-[13px] hover:bg-background";
-  const boto = "inline-flex items-center gap-6 h-[30px] px-10 rounded-small text-[12px] font-semibold text-white/90 hover:bg-white/15 disabled:opacity-40";
+  const boto = "inline-flex items-center gap-6 h-[32px] px-10 rounded-small text-[12px] font-semibold text-white/90 hover:text-white hover:bg-white/15 transition-colors disabled:opacity-40 disabled:pointer-events-none";
+  // La barra és a baix de la pantalla: els menús s'obren cap amunt
+  const menu = (label: string, Icon: typeof Rocket, width: number, content: (close: () => void) => React.ReactNode) => (
+    <Popover
+      side="top"
+      width={width}
+      trigger={(open, toggle) => (
+        <button type="button" disabled={busy} onClick={toggle} aria-haspopup="true" aria-expanded={open} className={`${boto} ${open ? "bg-white/15 text-white" : ""}`}>
+          <Icon size={14} /> {label}
+        </button>
+      )}
+    >
+      {content}
+    </Popover>
+  );
   return (
-    <div className="sticky bottom-16 z-20 flex flex-wrap items-center gap-4 px-10 py-6 rounded-[12px] bg-slate-900 text-white shadow-2xl" role="toolbar" aria-label="Accions sobre la selecció">
-      <span className="px-6 text-[12px] font-bold tabular-nums">{n} {n === 1 ? "seleccionada" : "seleccionades"}</span>
-      <span className="w-[1px] h-[18px] bg-white/20 mx-4" />
-      <Popover
-        width={220}
-        trigger={(_o, toggle) => <button type="button" disabled={busy} onClick={toggle} className={boto}><ArrowRightLeft size={13} /> Moure a</button>}
-      >
-        {(close) => (
-          <div className="text-text-primary">
-            {sprints.map((s) => (
-              <button key={s.id} type="button" onClick={() => { onAccio({ accio: "sprint", sprintId: s.id }); close(); }} className={item}>
-                <Rocket size={13} className="text-text-tertiary" /> {s.nom}
-              </button>
-            ))}
-            <button type="button" onClick={() => { onAccio({ accio: "sprint", sprintId: null }); close(); }} className={item}>
-              <Inbox size={13} className="text-text-tertiary" /> Backlog
-            </button>
-          </div>
-        )}
-      </Popover>
-      <Popover
-        width={200}
-        trigger={(_o, toggle) => <button type="button" disabled={busy} onClick={toggle} className={boto}><Columns3 size={13} /> Estat</button>}
-      >
-        {(close) => (
-          <div className="text-text-primary">
-            {columnes.map((c) => (
-              <button key={c.id} type="button" onClick={() => { onAccio({ accio: "estat", columnaId: c.id }); close(); }} className={item}>
-                <span className={`w-[8px] h-[8px] rounded-full ${colorClasses(c.color).dot}`} /> {c.nom}
-              </button>
-            ))}
-          </div>
-        )}
-      </Popover>
-      <Popover
-        width={240}
-        trigger={(_o, toggle) => <button type="button" disabled={busy} onClick={toggle} className={boto}><UserPlus size={13} /> Assigna</button>}
-      >
-        {(close) => (
-          <div className="text-text-primary max-h-[260px] overflow-y-auto">
+    <motion.div
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: 16 }}
+      transition={{ duration: 0.18, ease: "easeOut" }}
+      // A mòbil la navegació inferior de Clio ocupa ~56 px
+      className="sticky bottom-[72px] lg:bottom-16 z-20 flex flex-wrap items-center gap-2 pl-8 pr-6 py-6 rounded-card bg-slate-900/95 backdrop-blur text-white shadow-[0_16px_40px_-12px_rgba(13,27,42,0.55)] ring-1 ring-white/10"
+      role="toolbar"
+      aria-label="Accions sobre la selecció"
+    >
+      <span className="inline-flex items-center gap-6 pl-2 pr-8 text-[12px] font-semibold" aria-live="polite">
+        <span className="min-w-[22px] h-[22px] px-6 inline-flex items-center justify-center rounded-pill bg-white text-slate-900 text-[11px] font-bold tabular-nums">{n}</span>
+        {n === 1 ? "seleccionada" : "seleccionades"}
+      </span>
+      <span className="hidden sm:block w-[1px] h-[20px] bg-white/15 mx-4" aria-hidden />
+      {menu("Moure a", ArrowRightLeft, 220, (close) => (
+        <div>
+          <MenuLabel>Moure a</MenuLabel>
+          {sprints.map((s) => (
+            <MenuItem key={s.id} onClick={() => { onAccio({ accio: "sprint", sprintId: s.id }); close(); }}>
+              <Rocket size={13} className="text-text-tertiary" /> <span className="truncate">{s.nom}</span>
+            </MenuItem>
+          ))}
+          <MenuItem onClick={() => { onAccio({ accio: "sprint", sprintId: null }); close(); }}>
+            <Inbox size={13} className="text-text-tertiary" /> Backlog
+          </MenuItem>
+        </div>
+      ))}
+      {menu("Estat", Columns3, 200, (close) => (
+        <div>
+          <MenuLabel>Canvia l&apos;estat</MenuLabel>
+          {columnes.map((c) => (
+            <MenuItem key={c.id} onClick={() => { onAccio({ accio: "estat", columnaId: c.id }); close(); }}>
+              <span className={`w-[8px] h-[8px] rounded-full ${colorClasses(c.color).dot}`} /> {c.nom}
+            </MenuItem>
+          ))}
+        </div>
+      ))}
+      {menu("Assigna", UserPlus, 240, (close) => (
+        <div>
+          <MenuLabel>Assigna a</MenuLabel>
+          <div className="max-h-[260px] overflow-y-auto">
             {membres.map((m) => (
-              <button key={m.id} type="button" onClick={() => { onAccio({ accio: "assignar", userId: m.id }); close(); }} className={item}>
+              <MenuItem key={m.id} onClick={() => { onAccio({ accio: "assignar", userId: m.id }); close(); }}>
                 <Avatar membre={m} size={20} ring={false} /> <span className="truncate">{m.name}</span>
-              </button>
+              </MenuItem>
             ))}
           </div>
-        )}
-      </Popover>
-      <Popover
-        width={180}
-        trigger={(_o, toggle) => <button type="button" disabled={busy} onClick={toggle} className={boto}><Flag size={13} /> Prioritat</button>}
-      >
-        {(close) => (
-          <div className="text-text-primary">
-            {[...PRIORITATS].reverse().map((p) => (
-              <button key={p} type="button" onClick={() => { onAccio({ accio: "prioritat", prioritat: p }); close(); }} className={item}>
-                <PrioritatIcon prioritat={p} size={13} /> {PRIORITAT_META[p].label}
-              </button>
-            ))}
-          </div>
-        )}
-      </Popover>
+        </div>
+      ))}
+      {menu("Prioritat", Flag, 180, (close) => (
+        <div>
+          <MenuLabel>Prioritat</MenuLabel>
+          {[...PRIORITATS].reverse().map((p) => (
+            <MenuItem key={p} onClick={() => { onAccio({ accio: "prioritat", prioritat: p }); close(); }}>
+              <PrioritatIcon prioritat={p} size={13} /> {PRIORITAT_META[p].label}
+            </MenuItem>
+          ))}
+        </div>
+      ))}
       <button type="button" disabled={busy} onClick={() => onAccio({ accio: "arxivar" })} className={boto} title="Les targetes de sprints oberts en surten">
-        <Archive size={13} /> Arxiva
+        <Archive size={14} /> Arxiva
       </button>
-      <button type="button" disabled={busy} onClick={() => onAccio({ accio: "eliminar" })} className={`${boto} hover:!bg-rose-600`}>
-        <Trash2 size={13} /> Elimina
+      <button type="button" disabled={busy} onClick={() => onAccio({ accio: "eliminar" })} className={`${boto} text-rose-200 hover:!bg-rose-600 hover:!text-white`}>
+        <Trash2 size={14} /> Elimina
       </button>
-      <button type="button" onClick={onClear} className="ml-auto p-6 rounded-small text-white/70 hover:text-white hover:bg-white/15" aria-label="Buidar la selecció" title="Buidar la selecció">
-        <X size={14} />
-      </button>
-    </div>
+      <IconButton label="Buidar la selecció" tone="onDark" size={30} onClick={onClear} className="ml-auto">
+        <X size={15} />
+      </IconButton>
+    </motion.div>
   );
 }

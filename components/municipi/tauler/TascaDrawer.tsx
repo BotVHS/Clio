@@ -7,7 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlignLeft, Archive, ArchiveRestore, ArrowDown, ArrowUp, CalendarClock, Check, Columns3, Copy, Flag, Hash, History,
-  Landmark, Link2, ListChecks, Loader2, Lock, MessageSquare, Plus, Rocket, SquareArrowOutUpRight, Tag, Trash2, UserPlus, Users, X,
+  Landmark, Link2, ListChecks, Lock, MessageSquare, Plus, Rocket, SquareArrowOutUpRight, Tag, Trash2, Unlink, UserPlus, Users, X,
 } from "lucide-react";
 import { descriuActivitat, ordreDesplacat } from "@/lib/municipi-activitat";
 import { useMunicipi } from "../MunicipiContext";
@@ -18,6 +18,7 @@ import {
   TIPUS_META,
   clauTasca,
   colorClasses,
+  estatDataLimit,
   type ColumnaDTO,
   type MembreTauler,
   type SprintDTO,
@@ -27,7 +28,10 @@ import {
   type DecretVinculatDTO,
 } from "@/lib/municipi-tauler";
 import { useTascaDetall, useTaulerMutations, type TascaPatch } from "./useTauler";
-import { Avatar, BodyPortal, EtiquetaChip, MembresPicker, Popover, PrioritatIcon, ProgressBar, TipusIcon, formatDia } from "./ui";
+import {
+  ActionButton, Avatar, BodyPortal, EmptyState, EtiquetaChip, IconButton, MembresPicker, MenuItem, MenuLabel, Popover, PrioritatIcon, ProgressBar,
+  SearchInput, TipusIcon, formatDia,
+} from "./ui";
 
 interface Props {
   apiBase: string;
@@ -93,11 +97,17 @@ function DrawerContent({ apiBase, slug, tascaId, columnes, sprints, membres, can
   const [confirmArxiu, setConfirmArxiu] = useState(false);
 
   if (isLoading || !t) {
-    return (
-      <div className="flex-1 flex items-center justify-center text-text-tertiary">
-        {isError ? <p className="text-[13px]">No s&apos;ha pogut carregar la targeta.</p> : <Loader2 size={20} className="animate-spin" />}
-      </div>
-    );
+    if (isError) {
+      return (
+        <div className="flex-1 flex flex-col">
+          <div className="flex justify-end px-12 py-10 bg-surface border-b border-border">
+            <IconButton label="Tancar" onClick={onClose}><X size={17} /></IconButton>
+          </div>
+          <EmptyState icon={<X size={18} />} title="No s'ha pogut carregar la targeta" text="Potser s'ha eliminat o ja no hi tens accés." />
+        </div>
+      );
+    }
+    return <DrawerSkeleton />;
   }
 
   const columna = columnes.find((c) => c.id === t.columnaId);
@@ -110,86 +120,64 @@ function DrawerContent({ apiBase, slug, tascaId, columnes, sprints, membres, can
   return (
     <>
       {/* Capçalera */}
-      <header className="flex items-center gap-10 px-20 py-12 bg-surface border-b border-border">
+      <header className="flex flex-wrap items-center gap-x-10 gap-y-6 px-16 sm:px-20 py-10 bg-surface border-b border-border">
         <TipusIcon tipus={t.tipus} size={13} />
-        <span className="text-[12px] font-bold text-text-tertiary tabular-nums">{clauTasca(slug, t.numero)}</span>
-        {finalitzada && (
-          <span className="inline-flex items-center gap-4 text-[10px] font-bold uppercase tracking-wide text-emerald-700 bg-emerald-50 px-6 py-[2px] rounded-pill">
-            <Check size={11} /> Completada
+        <span className="text-[12px] font-bold text-text-secondary tabular-nums">{clauTasca(slug, t.numero)}</span>
+        {columna && (
+          <span className={`hidden sm:inline-flex items-center gap-4 text-[10px] font-bold uppercase tracking-wide px-6 py-[2px] rounded-pill ${colorClasses(columna.color).soft} ${colorClasses(columna.color).text}`}>
+            {finalitzada ? <Check size={11} /> : <span className={`w-[6px] h-[6px] rounded-full ${colorClasses(columna.color).dot}`} />}
+            {finalitzada ? "Completada" : columna.nom}
           </span>
         )}
-        <span className="ml-auto flex items-center gap-4">
-          <button
-            type="button"
-            onClick={() => navigator.clipboard?.writeText(`${window.location.origin}${window.location.pathname}?tasca=${t.id}`)}
-            className="p-6 rounded-small text-text-tertiary hover:text-text-primary hover:bg-background"
-            title="Copiar l'enllaç"
-          >
+        <span className="ml-auto flex items-center gap-2">
+          <IconButton label="Copiar l'enllaç" onClick={() => navigator.clipboard?.writeText(`${window.location.origin}${window.location.pathname}?tasca=${t.id}`)}>
             <Link2 size={15} />
-          </button>
+          </IconButton>
           {canEdit && (
-            <button
-              type="button"
-              onClick={() => m.duplica.mutate(t.id, { onSuccess: (nova) => onOpen?.(nova.id) })}
-              disabled={m.duplica.isPending}
-              className="p-6 rounded-small text-text-tertiary hover:text-text-primary hover:bg-background disabled:opacity-40"
-              title="Duplicar la targeta"
-            >
+            <IconButton label="Duplicar la targeta" onClick={() => m.duplica.mutate(t.id, { onSuccess: (nova) => onOpen?.(nova.id) })} disabled={m.duplica.isPending}>
               <Copy size={15} />
-            </button>
+            </IconButton>
           )}
           {canEdit && !t.sprintTancat &&
             (t.arxivadaAt ? (
-              <button
-                type="button"
-                onClick={() => m.lot.mutate({ ids: [t.id], accio: { accio: "desarxivar" } })}
-                className="p-6 rounded-small text-text-tertiary hover:text-text-primary hover:bg-background"
-                title="Recuperar de l'arxiu"
-              >
+              <IconButton label="Recuperar de l'arxiu" onClick={() => m.lot.mutate({ ids: [t.id], accio: { accio: "desarxivar" } })}>
                 <ArchiveRestore size={15} />
-              </button>
+              </IconButton>
             ) : confirmArxiu ? (
-              <span className="flex items-center gap-6 text-[12px]">
-                <button
-                  type="button"
+              <span className="flex items-center gap-4">
+                <ActionButton
+                  size="sm"
+                  variant="dark"
                   onClick={() => m.lot.mutate({ ids: [t.id], accio: { accio: "arxivar" } }, { onSuccess: onClose })}
-                  className="px-8 py-4 rounded-small bg-slate-700 text-white font-semibold hover:bg-slate-800"
                   title={enSprintObert ? "La targeta sortirà del sprint" : undefined}
                 >
                   Arxivar{enSprintObert ? " i treure del sprint" : ""}
-                </button>
-                <button type="button" onClick={() => setConfirmArxiu(false)} className="text-text-tertiary hover:text-text-primary">No</button>
+                </ActionButton>
+                <ActionButton size="sm" variant="ghost" onClick={() => setConfirmArxiu(false)}>No</ActionButton>
               </span>
             ) : (
-              <button
-                type="button"
+              <IconButton
+                label="Arxivar la targeta"
                 onClick={() => (enSprintObert ? setConfirmArxiu(true) : m.lot.mutate({ ids: [t.id], accio: { accio: "arxivar" } }, { onSuccess: onClose }))}
-                className="p-6 rounded-small text-text-tertiary hover:text-text-primary hover:bg-background"
-                title="Arxivar la targeta"
               >
                 <Archive size={15} />
-              </button>
+              </IconButton>
             ))}
           {canEdit &&
             (confirmDelete ? (
-              <span className="flex items-center gap-6 text-[12px]">
-                <button
-                  type="button"
-                  onClick={() => m.elimina.mutate(t.id, { onSuccess: onClose })}
-                  className="px-8 py-4 rounded-small bg-rose-600 text-white font-semibold hover:bg-rose-700"
-                >
-                  Eliminar
-                </button>
-                <button type="button" onClick={() => setConfirmDelete(false)} className="text-text-tertiary hover:text-text-primary">No</button>
+              <span className="flex items-center gap-4">
+                <ActionButton size="sm" variant="danger" onClick={() => m.elimina.mutate(t.id, { onSuccess: onClose })}>Eliminar</ActionButton>
+                <ActionButton size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>No</ActionButton>
               </span>
             ) : (
-              <button type="button" onClick={() => setConfirmDelete(true)} className="p-6 rounded-small text-text-tertiary hover:text-rose-600 hover:bg-rose-50" title="Eliminar la targeta">
+              <IconButton label="Eliminar la targeta" tone="danger" onClick={() => setConfirmDelete(true)}>
                 <Trash2 size={15} />
-              </button>
+              </IconButton>
             ))}
-          <button type="button" onClick={onClose} className="p-6 rounded-small text-text-tertiary hover:text-text-primary hover:bg-background" aria-label="Tancar">
+          <span className="w-[1px] h-[18px] bg-border mx-4" aria-hidden />
+          <IconButton label="Tancar" onClick={onClose}>
             <X size={17} />
-          </button>
+          </IconButton>
         </span>
       </header>
 
@@ -207,9 +195,9 @@ function DrawerContent({ apiBase, slug, tascaId, columnes, sprints, membres, can
             )}
           </p>
         )}
-        <div className="grid grid-cols-1 md:grid-cols-[1fr_260px]">
+        <div className="grid grid-cols-1 md:grid-cols-[1fr_300px] md:min-h-full">
           {/* Contingut principal */}
-          <div className="p-20 space-y-24 min-w-0">
+          <div className="p-16 sm:p-20 space-y-24 min-w-0">
             <TitolEditable value={t.titol} disabled={!canEdit} onSave={(titol) => save({ titol })} />
             <Descripcio value={t.descripcio} disabled={!canEdit} onSave={(descripcio) => save({ descripcio })} />
             <Subtasques t={t} membres={membres} canEdit={canEdit} m={m} />
@@ -218,7 +206,7 @@ function DrawerContent({ apiBase, slug, tascaId, columnes, sprints, membres, can
           </div>
 
           {/* Propietats */}
-          <aside className="p-16 md:border-l border-border bg-surface/60 space-y-4">
+          <aside className="p-16 border-t md:border-t-0 md:border-l border-border bg-surface/70 space-y-2" aria-label="Propietats de la targeta">
             <Propietat icon={Columns3} label="Estat">
               <SelectInline
                 disabled={!canEdit || fixada}
@@ -263,13 +251,7 @@ function DrawerContent({ apiBase, slug, tascaId, columnes, sprints, membres, can
               <PuntsEditor value={t.punts} disabled={!canEdit} onChange={(punts) => save({ punts })} />
             </Propietat>
             <Propietat icon={CalendarClock} label="Data límit">
-              <input
-                type="date"
-                disabled={!canEdit}
-                value={t.dataLimit ? t.dataLimit.slice(0, 10) : ""}
-                onChange={(e) => save({ dataLimit: e.target.value || null })}
-                className="w-full bg-transparent text-[13px] text-text-primary outline-none px-6 py-4 rounded-small hover:bg-background focus:bg-background disabled:opacity-70"
-              />
+              <DataLimitEditor value={t.dataLimit} disabled={!canEdit} finalitzada={finalitzada} onSave={(dataLimit) => save({ dataLimit })} />
             </Propietat>
             <Propietat icon={Tag} label="Etiquetes">
               <EtiquetesEditor value={t.etiquetes} disabled={!canEdit} onChange={(etiquetes) => save({ etiquetes })} />
@@ -285,8 +267,8 @@ function DrawerContent({ apiBase, slug, tascaId, columnes, sprints, membres, can
               />
             </Propietat>
 
-            <div className="pt-12 mt-8 border-t border-border space-y-4 text-[11px] text-text-tertiary">
-              {t.creador && <p className="flex items-center gap-6">Creada per <Avatar membre={t.creador} size={16} ring={false} /> {t.creador.name}</p>}
+            <div className="pt-12 mt-10 border-t border-border space-y-4 text-[11px] text-text-secondary">
+              {t.creador && <p className="flex items-center gap-6">Creada per <Avatar membre={t.creador} size={16} ring={false} /> <span className="font-medium text-text-primary">{t.creador.name}</span></p>}
               <p>Creada el {formatDia(t.createdAt, { day: "numeric", month: "long", year: "numeric" })}</p>
               {t.completadaAt && <p>Completada el {formatDia(t.completadaAt, { day: "numeric", month: "long", year: "numeric" })}</p>}
             </div>
@@ -346,12 +328,8 @@ function Descripcio({ value, disabled, onSave }: { value: string | null; disable
             className="w-full text-[13px] leading-relaxed bg-surface border border-border rounded-card p-12 outline-none focus:border-brand/40 focus:ring-2 focus:ring-brand/10"
           />
           <div className="flex gap-6">
-            <button type="button" onClick={() => { onSave(v.trim() || null); setEditing(false); }} className="text-[12px] font-semibold px-12 py-6 rounded-small bg-brand text-white hover:bg-brand-hover">
-              Desar
-            </button>
-            <button type="button" onClick={() => { setV(value ?? ""); setEditing(false); }} className="text-[12px] px-10 py-6 text-text-tertiary hover:text-text-primary">
-              Cancel·la
-            </button>
+            <ActionButton size="sm" onClick={() => { onSave(v.trim() || null); setEditing(false); }}>Desar</ActionButton>
+            <ActionButton size="sm" variant="ghost" onClick={() => { setV(value ?? ""); setEditing(false); }}>Cancel·la</ActionButton>
           </div>
         </div>
       ) : (
@@ -359,7 +337,7 @@ function Descripcio({ value, disabled, onSave }: { value: string | null; disable
           type="button"
           disabled={disabled}
           onClick={() => setEditing(true)}
-          className="w-full text-left rounded-card p-12 bg-surface border border-border hover:border-slate-300 transition-colors disabled:cursor-default"
+          className="w-full text-left rounded-card p-12 bg-surface border border-border hover:border-slate-300 hover:shadow-card transition-[border-color,box-shadow] disabled:cursor-default disabled:hover:shadow-none disabled:hover:border-border"
         >
           {value ? (
             <p className="text-[13px] text-text-primary leading-relaxed whitespace-pre-wrap break-words">{value}</p>
@@ -421,13 +399,14 @@ function Subtasques({ t, membres, canEdit, m }: { t: TascaDetallDTO; membres: Me
             <input
               value={nova}
               onChange={(e) => setNova(e.target.value)}
+              aria-label="Nova subtasca"
               placeholder="Afegeix una subtasca i prem Enter"
               className="flex-1 bg-transparent text-[13px] outline-none placeholder:text-text-tertiary"
               maxLength={300}
             />
           </form>
         )}
-        {!canEdit && total === 0 && <p className="px-12 py-10 text-[12px] text-text-tertiary">Sense subtasques</p>}
+        {!canEdit && total === 0 && <p className="px-12 py-10 text-[12px] text-text-secondary">Sense subtasques</p>}
       </div>
     </Seccio>
   );
@@ -480,11 +459,18 @@ function SubtascaFila({
         align="right"
         width={220}
         trigger={(_o, toggle) => (
-          <button type="button" disabled={!canEdit} onClick={toggle} className="shrink-0" title={s.assignat ? s.assignat.name : "Assignar"}>
+          <button
+            type="button"
+            disabled={!canEdit}
+            onClick={toggle}
+            className="shrink-0 rounded-full"
+            title={s.assignat ? s.assignat.name : "Assignar"}
+            aria-label={s.assignat ? `Assignada a ${s.assignat.name}` : "Assignar la subtasca"}
+          >
             {s.assignat ? (
               <Avatar membre={s.assignat} size={22} ring={false} />
             ) : (
-              <span className="w-[22px] h-[22px] rounded-full border border-dashed border-slate-300 flex items-center justify-center text-slate-400 opacity-0 group-hover:opacity-100">
+              <span className="w-[22px] h-[22px] rounded-full border border-dashed border-slate-300 flex items-center justify-center text-slate-400 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
                 <UserPlus size={11} />
               </span>
             )}
@@ -546,7 +532,7 @@ function Comentaris({ t, canEdit, canModerar, m }: { t: TascaDetallDTO; canEdit:
                   <button
                     type="button"
                     onClick={() => m.detall.mutate({ url: `${t.id}/comentaris/${c.id}`, method: "DELETE" })}
-                    className="ml-8 text-text-tertiary hover:text-rose-600 opacity-0 group-hover:opacity-100 text-[11px]"
+                    className="ml-8 text-text-tertiary hover:text-rose-600 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-[11px]"
                   >
                     Esborrar
                   </button>
@@ -572,18 +558,19 @@ function Comentaris({ t, canEdit, canModerar, m }: { t: TascaDetallDTO; canEdit:
               value={text}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) (e.currentTarget.form as HTMLFormElement).requestSubmit(); }}
+              aria-label="Nou comentari"
               placeholder="Escriu un comentari... (Ctrl+Enter per enviar)"
               className="w-full resize-none bg-transparent text-[13px] outline-none px-12 pt-10"
               maxLength={5000}
             />
             <div className="flex justify-end px-8 pb-8">
-              <button type="submit" disabled={!text.trim() || m.detall.isPending} className="text-[12px] font-semibold px-12 py-5 rounded-small bg-brand text-white hover:bg-brand-hover disabled:opacity-40">
+              <ActionButton type="submit" size="sm" disabled={!text.trim()} loading={m.detall.isPending}>
                 Comentar
-              </button>
+              </ActionButton>
             </div>
           </form>
         )}
-        {!canEdit && t.llistaComentaris.length === 0 && <p className="text-[12px] text-text-tertiary">Sense comentaris</p>}
+        {!canEdit && t.llistaComentaris.length === 0 && <p className="text-[12px] text-text-secondary">Sense comentaris</p>}
       </div>
     </Seccio>
   );
@@ -593,9 +580,9 @@ function Comentaris({ t, canEdit, canModerar, m }: { t: TascaDetallDTO; canEdit:
 
 function Propietat({ icon: Icon, label, children }: { icon: typeof Flag; label: string; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[100px_1fr] items-center gap-6 min-h-[34px]">
-      <span className="flex items-center gap-6 text-[12px] text-text-tertiary">
-        <Icon size={13} /> {label}
+    <div className="grid grid-cols-[96px_1fr] items-center gap-6 min-h-[36px]">
+      <span className="flex items-center gap-6 text-[12px] text-text-secondary">
+        <Icon size={13} className="text-text-tertiary" /> {label}
       </span>
       <div className="min-w-0">{children}</div>
     </div>
@@ -614,13 +601,16 @@ function SelectInline({
   const current = options.find((o) => o.value === value);
   return (
     <Popover
+      block
       width={220}
-      trigger={(_o, toggle) => (
+      trigger={(open, toggle) => (
         <button
           type="button"
           disabled={disabled}
           onClick={toggle}
-          className="w-full flex items-center gap-6 px-6 py-4 rounded-small text-left text-[13px] text-text-primary hover:bg-background disabled:hover:bg-transparent disabled:cursor-default"
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          className={`w-full min-w-0 flex items-center gap-6 px-8 py-5 rounded-small text-left text-[13px] text-text-primary transition-colors hover:bg-background disabled:hover:bg-transparent disabled:cursor-default ${open ? "bg-background" : ""}`}
         >
           {render ? render(value) : (
             <>
@@ -632,18 +622,18 @@ function SelectInline({
       )}
     >
       {(close) => (
-        <div>
+        <div role="listbox">
           {options.map((o) => (
-            <button
+            <MenuItem
               key={o.value}
-              type="button"
+              role="option"
+              aria-selected={o.value === value}
+              selected={o.value === value}
               onClick={() => { if (o.value !== value) onChange(o.value); close(); }}
-              className={`w-full flex items-center gap-8 px-6 py-5 rounded-small text-left text-[13px] ${o.value === value ? "bg-brand-light" : "hover:bg-background"}`}
             >
-              {o.dot && <span className={`w-[8px] h-[8px] rounded-full ${o.dot}`} />}
+              {o.dot && <span className={`w-[8px] h-[8px] rounded-full shrink-0 ${o.dot}`} />}
               <span className="flex-1 truncate">{o.label}</span>
-              {o.value === value && <Check size={13} className="text-brand" />}
-            </button>
+            </MenuItem>
           ))}
         </div>
       )}
@@ -655,14 +645,23 @@ function AssignatsEditor({ membres, selected, disabled, onChange }: { membres: M
   const ids = selected.map((s) => s.id);
   return (
     <Popover
+      block
       width={240}
-      trigger={(_o, toggle) => (
-        <button type="button" disabled={disabled} onClick={toggle} className="w-full flex flex-wrap items-center gap-4 px-6 py-4 rounded-small text-left hover:bg-background disabled:hover:bg-transparent">
+      trigger={(open, toggle) => (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={toggle}
+          aria-haspopup="true"
+          aria-expanded={open}
+          aria-label={selected.length ? `Assignada a ${selected.map((s) => s.name).join(", ")}` : "Assigna la targeta"}
+          className={`w-full flex flex-wrap items-center gap-4 px-8 py-5 rounded-small text-left transition-colors hover:bg-background disabled:hover:bg-transparent ${open ? "bg-background" : ""}`}
+        >
           {selected.length === 0 ? (
             <span className="text-[13px] text-text-tertiary">Ningú</span>
           ) : (
             selected.map((s) => (
-              <span key={s.id} className="inline-flex items-center gap-4 text-[12px] text-text-primary bg-background rounded-pill pr-6">
+              <span key={s.id} className="inline-flex items-center gap-4 text-[12px] text-text-primary bg-background border border-border rounded-pill pr-8">
                 <Avatar membre={s} size={20} ring={false} />
                 {s.name.split(" ")[0]}
               </span>
@@ -686,15 +685,16 @@ const PUNTS_FIB = [1, 2, 3, 5, 8, 13, 21];
 
 function PuntsEditor({ value, disabled, onChange }: { value: number | null; disabled: boolean; onChange: (v: number | null) => void }) {
   return (
-    <div className="flex flex-wrap gap-3 px-4">
+    <div className="flex flex-wrap gap-3 px-6" role="group" aria-label="Punts">
       {PUNTS_FIB.map((p) => (
         <button
           key={p}
           type="button"
           disabled={disabled}
+          aria-pressed={value === p}
           onClick={() => onChange(value === p ? null : p)}
-          className={`min-w-[24px] h-[24px] px-4 rounded-[6px] text-[11px] font-bold tabular-nums transition-colors ${
-            value === p ? "bg-brand text-white" : "bg-background text-text-secondary hover:bg-slate-200"
+          className={`min-w-[26px] h-[26px] px-4 rounded-[6px] text-[11px] font-bold tabular-nums transition-colors disabled:cursor-default ${
+            value === p ? "bg-brand text-white shadow-sm" : "bg-background text-text-secondary hover:bg-slate-200 disabled:hover:bg-background"
           }`}
         >
           {p}
@@ -707,7 +707,7 @@ function PuntsEditor({ value, disabled, onChange }: { value: number | null; disa
 function EtiquetesEditor({ value, disabled, onChange }: { value: string[]; disabled: boolean; onChange: (v: string[]) => void }) {
   const [nova, setNova] = useState("");
   return (
-    <div className="flex flex-wrap items-center gap-4 px-6 py-4">
+    <div className="flex flex-wrap items-center gap-4 px-8 py-5">
       {value.map((e) => (
         <EtiquetaChip key={e} text={e} onRemove={disabled ? undefined : () => onChange(value.filter((x) => x !== e))} />
       ))}
@@ -723,8 +723,9 @@ function EtiquetesEditor({ value, disabled, onChange }: { value: string[]; disab
               setNova("");
             }
           }}
-          placeholder={value.length ? "+" : "Afegeix..."}
-          className="flex-1 min-w-[60px] bg-transparent text-[12px] outline-none placeholder:text-text-tertiary"
+          placeholder={value.length ? "+ etiqueta" : "Afegeix..."}
+          aria-label="Nova etiqueta (Enter per afegir)"
+          className="flex-1 min-w-[70px] bg-transparent text-[12px] outline-none placeholder:text-text-tertiary"
           maxLength={30}
         />
       )}
@@ -759,68 +760,154 @@ function DecretEditor({
 
   // Sense accés als decrets: només es diu si n'hi ha un de vinculat
   if (!potVeure) {
-    return <span className="px-6 text-[13px] text-text-tertiary">{teDecret ? "Vinculat (sense accés)" : "—"}</span>;
+    return (
+      <span className="inline-flex items-center gap-4 px-8 text-[13px] text-text-secondary">
+        {teDecret ? <><Lock size={12} className="text-text-tertiary" /> Vinculat (sense accés)</> : "—"}
+      </span>
+    );
   }
 
   return (
-    <div className="flex items-center gap-4 min-w-0">
+    <div className="flex items-center gap-2 min-w-0">
       {decret && (
-        <Link href={`${basePath}/decrets/${decret.id}`} className="flex-1 min-w-0 px-6 py-4 text-[13px] text-brand hover:underline truncate" title={decret.titol}>
-          {decret.numero ? `${decret.numero} · ` : ""}{decret.titol}
+        <Link
+          href={`${basePath}/decrets/${decret.id}`}
+          className="flex-1 min-w-0 flex items-center gap-6 px-8 py-5 rounded-small text-[13px] text-brand hover:bg-brand-light transition-colors"
+          title={decret.titol}
+        >
+          <span className="truncate">
+            {decret.numero && <span className="font-semibold tabular-nums">{decret.numero} · </span>}
+            {decret.titol}
+          </span>
         </Link>
       )}
       {!disabled && (
         <Popover
           align="right"
-          width={300}
-          trigger={(_o, toggle) => (
-            <button
-              type="button"
-              onClick={() => { setObert(true); toggle(); }}
-              className={`${decret ? "shrink-0 p-4" : "text-left px-6 py-4 whitespace-nowrap"} rounded-small text-[13px] text-text-tertiary hover:bg-background hover:text-text-primary`}
-              title={decret ? "Canviar el decret" : "Vincular un decret"}
-            >
-              {decret ? <Link2 size={13} /> : "Vincula un decret..."}
-            </button>
-          )}
+          block={!decret}
+          width={320}
+          trigger={(open, toggle) =>
+            decret ? (
+              <IconButton label="Canviar el decret" size={28} onClick={() => { setObert(true); toggle(); }} className={open ? "bg-background text-text-primary" : ""}>
+                <Link2 size={13} />
+              </IconButton>
+            ) : (
+              <button
+                type="button"
+                onClick={() => { setObert(true); toggle(); }}
+                aria-haspopup="true"
+                aria-expanded={open}
+                className={`w-full flex items-center gap-6 px-8 py-5 rounded-small text-left text-[13px] text-text-secondary transition-colors hover:bg-background hover:text-text-primary ${open ? "bg-background" : ""}`}
+              >
+                <Plus size={13} className="text-text-tertiary shrink-0" /> <span className="whitespace-nowrap">Vincula un decret</span>
+              </button>
+            )
+          }
         >
           {(close) => (
-            <div className="space-y-4">
-              <input
-                autoFocus
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Cerca per títol o número..."
-                className="w-full px-8 py-5 text-[12px] bg-background border border-border rounded-small outline-none focus:border-text-tertiary"
-              />
-              <div className="max-h-[260px] overflow-y-auto">
-                {cerca.isLoading && <p className="px-6 py-6 text-[12px] text-text-tertiary">Cercant...</p>}
-                {cerca.data?.map((d) => (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() => { onChange(d.id); close(); }}
-                    className={`w-full text-left px-6 py-5 rounded-small text-[12px] ${decret?.id === d.id ? "bg-brand-light" : "hover:bg-background"}`}
-                  >
-                    <span className="block text-text-primary line-clamp-2">{d.titol}</span>
-                    <span className="block text-[11px] text-text-tertiary">
-                      {d.numero ? `${d.numero} · ` : ""}{formatDia(d.data, { day: "numeric", month: "short", year: "numeric" })}
-                    </span>
-                  </button>
-                ))}
-                {cerca.data?.length === 0 && <p className="px-6 py-6 text-[12px] text-text-tertiary">Cap decret</p>}
-                {cerca.isError && <p className="px-6 py-6 text-[12px] text-rose-600">No s&apos;han pogut carregar els decrets</p>}
+            <div>
+              <MenuLabel>{decret ? "Canvia el decret" : "Vincula un decret"}</MenuLabel>
+              <div className="px-2 pb-6">
+                <SearchInput autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cerca per títol o número..." aria-label="Cerca decrets" />
+              </div>
+              <div className="max-h-[280px] overflow-y-auto space-y-2" role="listbox" aria-label="Decrets">
+                {cerca.isLoading &&
+                  [0, 1, 2].map((i) => (
+                    <div key={i} className="px-8 py-8 space-y-4">
+                      <span className="block h-[10px] w-4/5 rounded bg-slate-100 animate-pulse" />
+                      <span className="block h-[8px] w-2/5 rounded bg-slate-100 animate-pulse" />
+                    </div>
+                  ))}
+                {cerca.data?.map((d) => {
+                  const sel = decret?.id === d.id;
+                  return (
+                    <button
+                      key={d.id}
+                      type="button"
+                      role="option"
+                      aria-selected={sel}
+                      onClick={() => { onChange(d.id); close(); }}
+                      className={`w-full flex items-start gap-8 text-left px-8 py-7 rounded-small transition-colors ${sel ? "bg-brand-light" : "hover:bg-background"}`}
+                    >
+                      <span className="mt-2 w-[22px] h-[22px] rounded-[6px] bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+                        <Landmark size={12} />
+                      </span>
+                      <span className="flex-1 min-w-0">
+                        <span className="block text-[12px] font-medium text-text-primary line-clamp-2 leading-snug">{d.titol}</span>
+                        <span className="block text-[11px] text-text-secondary mt-2 tabular-nums">
+                          {d.numero ? `${d.numero} · ` : ""}{formatDia(d.data, { day: "numeric", month: "short", year: "numeric" })}
+                        </span>
+                      </span>
+                      {sel && <Check size={13} className="mt-4 text-brand shrink-0" />}
+                    </button>
+                  );
+                })}
+                {cerca.data?.length === 0 && (
+                  <EmptyState compact icon={<Landmark size={15} />} title={q.trim() ? "Cap coincidència" : "Encara no hi ha decrets"} text={q.trim() ? "Prova amb un altre títol o número." : undefined} />
+                )}
+                {cerca.isError && <p className="px-8 py-8 text-[12px] text-rose-600">No s&apos;han pogut carregar els decrets.</p>}
               </div>
               {decret && (
-                <button type="button" onClick={() => { onChange(null); close(); }} className="w-full text-left px-6 py-5 rounded-small text-[12px] text-rose-600 hover:bg-rose-50">
-                  Desvincula el decret
-                </button>
+                <div className="mt-4 pt-4 border-t border-border">
+                  <MenuItem tone="danger" onClick={() => { onChange(null); close(); }}>
+                    <Unlink size={13} /> Desvincula el decret
+                  </MenuItem>
+                </div>
               )}
             </div>
           )}
         </Popover>
       )}
-      {disabled && !decret && <span className="px-6 text-[13px] text-text-tertiary">—</span>}
+      {disabled && !decret && <span className="px-8 text-[13px] text-text-tertiary">—</span>}
+    </div>
+  );
+}
+
+/**
+ * Data límit: es desa en perdre el focus (o amb Enter), no a cada tecla. Amb el
+ * teclat, els camps de data emeten un canvi per cada dígit i desar-los
+ * generava peticions (i entrades a l'historial) amb dates parcials.
+ */
+function DataLimitEditor({
+  value, disabled, finalitzada, onSave,
+}: {
+  value: string | null;
+  disabled: boolean;
+  finalitzada: boolean;
+  onSave: (v: string | null) => void;
+}) {
+  const actual = value ? value.slice(0, 10) : "";
+  const [v, setV] = useState(actual);
+  useEffect(() => setV(actual), [actual]);
+  const confirma = () => {
+    // Una data incompleta o invàlida deixa el camp buit: es restaura el valor desat
+    if (v === actual) return;
+    if (v && !/^\d{4}-\d{2}-\d{2}$/.test(v)) { setV(actual); return; }
+    onSave(v || null);
+  };
+  const vencuda = estatDataLimit(value, finalitzada) === "vencuda";
+  return (
+    <div className="flex items-center gap-2 min-w-0">
+      <input
+        type="date"
+        disabled={disabled}
+        value={v}
+        aria-label="Data límit"
+        onChange={(e) => setV(e.target.value)}
+        onBlur={confirma}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+          if (e.key === "Escape") { e.stopPropagation(); setV(actual); }
+        }}
+        className={`flex-1 min-w-0 bg-transparent text-[13px] outline-none px-8 py-5 rounded-small transition-colors hover:bg-background focus:bg-background focus:ring-2 focus:ring-brand/15 disabled:hover:bg-transparent ${
+          vencuda ? "text-rose-700 font-medium" : actual ? "text-text-primary" : "text-text-tertiary"
+        }`}
+      />
+      {!disabled && actual && (
+        <IconButton label="Treure la data límit" size={26} onClick={() => { setV(""); onSave(null); }}>
+          <X size={13} />
+        </IconButton>
+      )}
     </div>
   );
 }
@@ -831,15 +918,19 @@ function Historial({ activitat }: { activitat: ActivitatDTO[] }) {
   return (
     <Seccio icon={History} title="Historial" right={<span className="text-[12px] text-text-tertiary tabular-nums">{activitat.length}</span>}>
       {activitat.length === 0 ? (
-        <p className="text-[12px] text-text-tertiary">Encara no hi ha activitat registrada.</p>
+        <p className="text-[12px] text-text-secondary px-12 py-10 rounded-card border border-dashed border-border">Encara no hi ha activitat registrada.</p>
       ) : (
-        <ol className="relative space-y-8 pl-16 before:absolute before:left-[5px] before:top-4 before:bottom-4 before:w-[1px] before:bg-border">
+        <ol className="relative space-y-10 before:absolute before:left-[10px] before:top-10 before:bottom-10 before:w-[2px] before:rounded-full before:bg-border">
           {visibles.map((a) => (
-            <li key={a.id} className="relative text-[12px] leading-snug">
-              <span className="absolute -left-16 top-[5px] w-[11px] h-[11px] rounded-full bg-surface border-2 border-slate-300" />
-              <span className="font-semibold text-text-primary">{a.actor?.name ?? "Algú"}</span>{" "}
-              <span className="text-text-secondary">{descriuActivitat(a.tipus, a.dades)}</span>
-              <span className="text-text-tertiary ml-6 whitespace-nowrap" title={new Date(a.createdAt).toLocaleString("ca-ES")}>{tempsRelatiu(a.createdAt)}</span>
+            <li key={a.id} className="relative flex items-start gap-10 text-[12px] leading-snug">
+              <span className="relative z-[1] shrink-0 rounded-full ring-4 ring-background">
+                {a.actor ? <Avatar membre={a.actor} size={22} ring={false} /> : <span className="block w-[22px] h-[22px] rounded-full bg-slate-200" />}
+              </span>
+              <p className="pt-[3px] min-w-0">
+                <span className="font-semibold text-text-primary">{a.actor?.name ?? "Algú"}</span>{" "}
+                <span className="text-text-secondary">{descriuActivitat(a.tipus, a.dades)}</span>
+                <time className="text-text-tertiary ml-6 whitespace-nowrap" dateTime={a.createdAt} title={new Date(a.createdAt).toLocaleString("ca-ES")}>{tempsRelatiu(a.createdAt)}</time>
+              </p>
             </li>
           ))}
         </ol>
@@ -850,5 +941,24 @@ function Historial({ activitat }: { activitat: ActivitatDTO[] }) {
         </button>
       )}
     </Seccio>
+  );
+}
+
+function DrawerSkeleton() {
+  return (
+    <div className="flex-1 flex flex-col" aria-busy="true" aria-label="Carregant la targeta">
+      <div className="h-[51px] bg-surface border-b border-border" />
+      <div className="grid grid-cols-1 md:grid-cols-[1fr_300px] flex-1">
+        <div className="p-20 space-y-16">
+          <div className="h-[26px] w-3/4 rounded bg-slate-200 animate-pulse" />
+          <div className="h-[64px] rounded-card bg-white border border-border animate-pulse" />
+          <div className="h-[44px] rounded-card bg-white border border-border animate-pulse" />
+          <div className="h-[88px] rounded-card bg-white border border-border animate-pulse" />
+        </div>
+        <div className="hidden md:block p-16 border-l border-border bg-surface/70 space-y-12">
+          {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="h-[20px] rounded bg-slate-100 animate-pulse" />)}
+        </div>
+      </div>
+    </div>
   );
 }

@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import {
-  Landmark, FileUp, Loader2, ChevronDown, Brain, BrainCircuit,
+  Landmark, FileUp, Loader2, ChevronDown, ChevronRight, Brain, BrainCircuit,
   Sparkles, Search, ScrollText,
 } from "lucide-react";
 import { useMunicipiDecrets } from "@/lib/hooks";
@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
+import { EmptyState, HeroCard } from "@/components/municipi/tauler/ui";
 
 function formatShortDate(d: string | Date): string {
   return new Date(d).toLocaleDateString("ca-ES", { day: "numeric", month: "short", year: "numeric" });
@@ -26,35 +27,30 @@ export default function MunicipiDecretsPage() {
   const decrets = data?.pages?.flatMap((p) => p.items) || [];
 
   return (
-    <div className="max-w-3xl space-y-20">
-      {/* ─── Hero header ───────────────────────────────────────────────────── */}
-      <div className="relative overflow-hidden rounded-card bg-gradient-to-br from-slate-600 via-slate-700 to-slate-900 px-24 py-20 shadow-card-md">
-        <div className="absolute -top-12 -right-12 w-[140px] h-[140px] rounded-full bg-white/5 pointer-events-none" />
-        <div className="absolute -bottom-8 -left-8 w-[80px] h-[80px] rounded-full bg-white/5 pointer-events-none" />
-        <div className="relative flex items-center gap-14">
-          <div className="w-[44px] h-[44px] rounded-card bg-white/15 backdrop-blur-sm flex items-center justify-center flex-shrink-0">
-            <Landmark size={20} className="text-white" />
-          </div>
-          <div className="flex-1 min-w-0">
-            <h1 className="text-[20px] font-bold text-white leading-tight">Decrets d&apos;Alcaldia</h1>
-            <p className="text-[12px] text-white/70 mt-3">{nom} · Fiscalització municipal amb l&apos;Analista del partit</p>
-          </div>
+    <div className="max-w-4xl space-y-20">
+      {/* ─── Capçalera ─────────────────────────────────────────────────────── */}
+      <HeroCard
+        icon={<ScrollText size={20} />}
+        titleAs="h2"
+        title="Decrets d'Alcaldia"
+        subtitle={<>{nom} · Fiscalització municipal amb l&apos;Analista del partit</>}
+        right={
           <div className="hidden sm:flex flex-col items-end">
             <span className="text-[26px] font-bold text-white leading-none tabular-nums">{decrets.length}</span>
-            <span className="text-[10px] text-white/60 uppercase tracking-wider mt-2">{decrets.length === 1 ? "Decret" : "Decrets"}</span>
+            <span className="text-[10px] text-white/70 uppercase tracking-wider mt-4">{decrets.length === 1 ? "Decret" : "Decrets"}</span>
           </div>
-        </div>
-      </div>
+        }
+      />
 
       {can("decrets", "EDIT") && <ImportSection />}
 
       {/* ─── Llista ─────────────────────────────────────────────────────────── */}
       <div className="space-y-10">
         {isLoading ? (
-          <div className="space-y-8"><CardSkeleton /><CardSkeleton /><CardSkeleton /></div>
+          <div className="space-y-10"><CardSkeleton /><CardSkeleton /><CardSkeleton /></div>
         ) : decrets.length > 0 ? (
           <>
-            <div className="space-y-8">
+            <div className="space-y-10">
               {decrets.map((d) => <DecretCard key={d.id} decret={d} />)}
             </div>
             {hasNextPage && (
@@ -68,17 +64,12 @@ export default function MunicipiDecretsPage() {
             )}
           </>
         ) : (
-          <div className="flex flex-col items-center justify-center gap-10 py-40 text-center border border-dashed border-border rounded-card">
-            <Landmark size={28} className="text-text-tertiary" />
-            <div>
-              <p className="text-[14px] font-medium text-text-primary">Cap decret importat</p>
-              <p className="text-[12px] text-text-tertiary mt-3">
-                {can("decrets", "EDIT")
-                  ? "Arrossega PDFs de decrets d'alcaldia més amunt per començar."
-                  : "Encara no s'ha importat cap decret en aquest municipi."}
-              </p>
-            </div>
-          </div>
+          <EmptyState
+            className="border border-dashed border-border rounded-card bg-surface"
+            icon={<ScrollText size={20} />}
+            title="Cap decret importat"
+            text={can("decrets", "EDIT") ? "Arrossega PDFs de decrets d'alcaldia més amunt per començar." : "Encara no s'ha importat cap decret en aquest municipi."}
+          />
         )}
       </div>
     </div>
@@ -90,43 +81,50 @@ export default function MunicipiDecretsPage() {
 function DecretCard({ decret }: { decret: MunicipiDecretListItem }) {
   const { basePath } = useMunicipi();
   return (
-    <Link href={`${basePath}/decrets/${decret.id}`}>
-      <Card hover className="mb-8 border-l-[3px] border-l-slate-400">
+    <Link
+      href={`${basePath}/decrets/${decret.id}`}
+      className="group flex items-start gap-14 p-16 rounded-card border border-border bg-surface shadow-card hover:shadow-card-hover hover:border-slate-300 hover:-translate-y-[1px] transition-all"
+    >
+      <span className="hidden sm:flex w-[40px] h-[40px] rounded-card bg-slate-100 text-slate-600 items-center justify-center shrink-0 group-hover:bg-brand-light group-hover:text-brand transition-colors">
+        <ScrollText size={17} />
+      </span>
+      <div className="flex-1 min-w-0">
         <div className="flex items-center gap-6 mb-6 flex-wrap">
+          {decret.numero && (
+            <span className="text-[11px] font-semibold text-text-secondary tabular-nums bg-background px-6 py-[2px] rounded-[6px] border border-border">
+              {decret.numero}
+            </span>
+          )}
           {decret.ajuntament && (
-            <span className="flex items-center gap-4 text-[10px] font-semibold px-8 py-[3px] rounded-pill border border-slate-200 text-slate-700 bg-slate-50">
+            <span className="flex items-center gap-4 text-[11px] font-medium px-8 py-[2px] rounded-pill border border-slate-200 text-slate-700 bg-slate-50">
               <Landmark size={10} />
               {decret.ajuntament}
             </span>
           )}
-          {decret.numero && (
-            <span className="text-[11px] text-text-tertiary font-mono bg-background px-6 py-[2px] rounded border border-border">
-              {decret.numero}
-            </span>
-          )}
           {decret.analisiAt && (
-            <span className="flex items-center gap-4 text-[10px] font-semibold px-8 py-[3px] rounded-pill border border-red-200 text-red-700 bg-red-50">
+            <span className="flex items-center gap-4 text-[11px] font-semibold px-8 py-[2px] rounded-pill border border-red-200 text-red-700 bg-red-50">
               <Search size={10} />
               Analitzat
             </span>
           )}
-          <span className="text-[12px] text-text-tertiary ml-auto">{formatShortDate(decret.data)}</span>
+          {!decret.processedAt && (
+            <span className="flex items-center gap-4 text-[11px] font-semibold px-8 py-[2px] rounded-pill border border-amber-200 text-amber-800 bg-amber-50">
+              <span className="w-[6px] h-[6px] rounded-full bg-amber-500" />
+              Sense processar amb IA
+            </span>
+          )}
+          <time className="text-[12px] text-text-secondary ml-auto tabular-nums whitespace-nowrap" dateTime={String(decret.data)}>{formatShortDate(decret.data)}</time>
         </div>
-        <p className="text-[14px] font-semibold leading-snug text-text-primary">{decret.titol}</p>
-        {decret.alcalde && <p className="text-[12px] text-text-tertiary mt-3">{decret.alcalde}</p>}
+        <p className="text-[14px] font-semibold leading-snug text-text-primary group-hover:text-brand transition-colors">{decret.titol}</p>
+        {decret.alcalde && <p className="text-[12px] text-text-secondary mt-3">{decret.alcalde}</p>}
         {decret.resum && <p className="text-[13px] text-text-secondary mt-6 leading-relaxed line-clamp-2">{decret.resum}</p>}
         {decret.temesPrincipals?.length > 0 && (
           <div className="flex gap-4 mt-8 flex-wrap">
             {decret.temesPrincipals.slice(0, 3).map((t) => <Badge key={t} label={t} size="sm" />)}
           </div>
         )}
-        {!decret.processedAt && (
-          <p className="text-[10px] text-amber-500 mt-6 flex items-center gap-4">
-            <span className="w-[5px] h-[5px] rounded-full bg-amber-400 inline-block" />
-            Sense processar amb IA
-          </p>
-        )}
-      </Card>
+      </div>
+      <ChevronRight size={16} className="self-center text-text-tertiary group-hover:text-brand group-hover:translate-x-[2px] transition-all shrink-0" />
     </Link>
   );
 }
@@ -247,8 +245,12 @@ function ImportSection() {
         onDragLeave={() => setDragging(false)}
         onDrop={(e) => { e.preventDefault(); setDragging(false); if (e.dataTransfer.files) handleFiles(e.dataTransfer.files); }}
         onClick={() => fileInputRef.current?.click()}
+        role="button"
+        tabIndex={0}
+        aria-label="Importa decrets: arrossega fitxers o prem per seleccionar-los"
+        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fileInputRef.current?.click(); } }}
         className={`relative cursor-pointer border-2 border-dashed rounded-card p-20 text-center transition-all ${
-          dragging ? "border-slate-500 bg-slate-50" : "border-border hover:border-text-tertiary hover:bg-background"
+          dragging ? "border-brand/50 bg-brand-light/50" : "border-border hover:border-brand/40 hover:bg-brand-light/30"
         }`}
       >
         <input
@@ -266,9 +268,11 @@ function ImportSection() {
           </div>
         ) : (
           <div className="space-y-6">
-            <FileUp size={22} className="mx-auto text-text-tertiary" />
-            <p className="text-[13px] font-medium text-text-secondary">Arrossega decrets o fes clic per seleccionar</p>
-            <p className="text-[11px] text-text-tertiary">PDF · DOCX · TXT — pots importar-ne múltiples alhora</p>
+            <span className="mx-auto w-[40px] h-[40px] rounded-full bg-brand-light text-brand flex items-center justify-center">
+              <FileUp size={18} />
+            </span>
+            <p className="text-[13px] font-semibold text-text-primary">Arrossega decrets o fes clic per seleccionar</p>
+            <p className="text-[11px] text-text-secondary">PDF · DOCX · TXT — pots importar-ne múltiples alhora</p>
           </div>
         )}
       </div>
@@ -280,9 +284,10 @@ function ImportSection() {
         </div>
       )}
 
+      <div className="mt-16 pt-14 border-t border-border grid grid-cols-1 md:grid-cols-2 gap-x-24 gap-y-16">
       {/* Processament IA estructural */}
-      <div className="mt-16 pt-14 border-t border-border space-y-10">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-text-tertiary flex items-center gap-6">
+      <div className="space-y-10 min-w-0">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-text-secondary flex items-center gap-6">
           <Brain size={11} /> Processament IA (estructura)
         </p>
         <p className="text-[12px] text-text-secondary">
@@ -319,9 +324,12 @@ function ImportSection() {
       </div>
 
       {/* Embeddings */}
-      <div className="mt-16 pt-14 border-t border-border space-y-10">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-text-tertiary flex items-center gap-6">
+      <div className="space-y-10 min-w-0 md:pl-24 md:border-l md:border-border">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-text-secondary flex items-center gap-6">
           <BrainCircuit size={11} /> Embeddings (cerca semàntica)
+        </p>
+        <p className="text-[12px] text-text-secondary">
+          Indexa el text dels decrets perquè l&apos;Analista hi pugui fer cerques semàntiques.
         </p>
         <Button size="sm" variant="secondary" onClick={handleGenerateEmb} loading={embRunning} disabled={embRunning}>
           <ScrollText size={13} />
@@ -348,6 +356,7 @@ function ImportSection() {
             {embDone.errors > 0 && <span className="text-red-500">{embDone.errors} errors</span>}
           </div>
         )}
+      </div>
       </div>
     </Card>
   );

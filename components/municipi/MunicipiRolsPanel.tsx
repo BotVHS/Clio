@@ -10,10 +10,11 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, ChevronDown, ChevronUp, Eye, EyeOff, Lock, Pencil, Plus, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, Eye, EyeOff, Lock, Pencil, Plus, ShieldCheck, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
+import { ActionButton, fieldCls } from "./tauler/ui";
 import {
   MUNICIPI_PERMISSION_CATALOG,
   MUNICIPI_FEATURE_MAP,
@@ -65,9 +66,12 @@ export function MunicipiRolsPanel({ apiBase }: { apiBase: string }) {
 
   if (!rols) {
     return (
-      <div className="space-y-8">
+      <div className="space-y-8" aria-busy="true">
         {[1, 2, 3].map((i) => (
-          <div key={i} className="h-[56px] bg-surface border border-border rounded-card animate-pulse" />
+          <div key={i} className="flex items-center gap-12 h-[62px] px-16 bg-surface border border-border rounded-card">
+            <span className="w-[32px] h-[32px] rounded-[8px] bg-slate-100 animate-pulse" />
+            <span className="h-[10px] w-[180px] rounded bg-slate-100 animate-pulse" />
+          </div>
         ))}
       </div>
     );
@@ -75,15 +79,21 @@ export function MunicipiRolsPanel({ apiBase }: { apiBase: string }) {
 
   return (
     <div className="space-y-12">
-      <div className="flex items-start justify-between gap-12">
-        <p className="text-[12px] text-text-secondary max-w-xl">
-          Cada usuari del municipi té un rol, i el rol decideix què pot veure i què pot editar dins d&apos;aquest espai.
-          Res no es permet si no s&apos;activa expressament.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-12">
+        <div className="max-w-xl">
+          <h2 className="text-[15px] font-bold text-text-primary flex items-center gap-8">
+            Rols
+            <span className="min-w-[22px] h-[20px] px-6 inline-flex items-center justify-center rounded-pill bg-slate-200/80 text-[11px] font-bold text-text-secondary tabular-nums">{rols.length}</span>
+          </h2>
+          <p className="text-[12px] text-text-secondary mt-2">
+            Cada usuari del municipi té un rol, i el rol decideix què pot veure i què pot editar dins d&apos;aquest espai.
+            Res no es permet si no s&apos;activa expressament.
+          </p>
+        </div>
         {!creating && (
-          <Button size="sm" variant="secondary" className="shrink-0 whitespace-nowrap" onClick={() => setCreating(true)}>
-            <Plus size={13} /> Nou rol
-          </Button>
+          <ActionButton size="bar" onClick={() => setCreating(true)}>
+            <Plus size={14} /> Nou rol
+          </ActionButton>
         )}
       </div>
 
@@ -162,22 +172,25 @@ function NouRolForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="border border-border rounded-card p-14 bg-surface space-y-12">
+    <form onSubmit={handleSubmit} className="border border-brand/20 rounded-card p-16 bg-surface shadow-card space-y-12">
+      <h3 className="text-[14px] font-bold text-text-primary flex items-center gap-8">
+        <ShieldCheck size={15} className="text-brand" /> Nou rol
+      </h3>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-12">
         <Input label="Nom del rol" value={nom} onChange={(e) => setNom(e.target.value)} required maxLength={60} placeholder="p. ex. Regidor" />
-        <div className="flex flex-col gap-4">
-          <label className="text-section-label uppercase text-text-tertiary">Permisos inicials</label>
+        <label className="flex flex-col gap-4">
+          <span className="text-section-label uppercase text-text-secondary">Permisos inicials</span>
           <select
             value={baseRolId}
             onChange={(e) => setBaseRolId(e.target.value)}
-            className="w-full px-12 py-8 bg-surface border border-border rounded-small text-[14px] outline-none"
+            className={`${fieldCls} h-[42px] text-[14px] cursor-pointer`}
           >
             <option value="">Cap permís</option>
             {rols.map((r) => (
               <option key={r.id} value={r.id}>Copiar de «{r.nom}»</option>
             ))}
           </select>
-        </div>
+        </label>
       </div>
       <Input label="Descripció (opcional)" value={descripcio} onChange={(e) => setDescripcio(e.target.value)} maxLength={300} />
       <div className="flex items-center gap-8 justify-end">
@@ -267,8 +280,11 @@ function RolCard({
   }
 
   return (
-    <div className="border border-border rounded-card overflow-hidden bg-surface">
-      <button onClick={onToggle} className="w-full flex items-center gap-12 px-14 py-10 text-left hover:bg-background transition-colors">
+    <div className={`border rounded-card overflow-hidden bg-surface transition-shadow ${open ? "border-slate-300 shadow-card-md" : "border-border shadow-card hover:border-slate-300"}`}>
+      <button onClick={onToggle} aria-expanded={open} className="w-full flex items-center gap-12 px-16 py-12 text-left hover:bg-slate-50/60 transition-colors">
+        <span className={`w-[32px] h-[32px] rounded-[8px] flex items-center justify-center shrink-0 ${rol.sistema ? "bg-gradient-to-br from-slate-600 to-slate-900 text-white" : "bg-slate-100 text-slate-600"}`}>
+          {rol.sistema ? <Lock size={14} /> : <ShieldCheck size={15} />}
+        </span>
         <div className="flex-1 min-w-0">
           <p className="text-[14px] font-semibold text-text-primary flex items-center gap-6">
             {rol.nom}
@@ -278,16 +294,17 @@ function RolCard({
               </span>
             )}
           </p>
-          {rol.descripcio && <p className="text-[12px] text-text-tertiary truncate">{rol.descripcio}</p>}
+          {rol.descripcio && <p className="text-[12px] text-text-secondary truncate">{rol.descripcio}</p>}
         </div>
-        <span className="text-[11px] text-text-tertiary whitespace-nowrap">
-          {rol.membres} {rol.membres === 1 ? "usuari" : "usuaris"} · {actius} permisos
+        <span className="hidden sm:flex items-center gap-6 text-[11px] text-text-secondary whitespace-nowrap">
+          <span className="px-8 py-[2px] rounded-pill bg-background border border-border tabular-nums">{rol.membres} {rol.membres === 1 ? "usuari" : "usuaris"}</span>
+          <span className="px-8 py-[2px] rounded-pill bg-background border border-border tabular-nums">{actius} permisos</span>
         </span>
-        {open ? <ChevronUp size={14} className="text-text-tertiary" /> : <ChevronDown size={14} className="text-text-tertiary" />}
+        <ChevronDown size={15} className={`text-text-tertiary shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
 
       {open && (
-        <div className="border-t border-border p-14 space-y-14">
+        <div className="border-t border-border p-16 space-y-14 bg-slate-50/40">
           {rol.sistema ? (
             <p className="text-[12px] text-text-secondary">
               El rol Administrador té sempre tots els permisos del municipi i no es pot modificar ni eliminar.
@@ -312,7 +329,7 @@ function RolCard({
                     <div key={feature.key} className={`flex items-center justify-between gap-12 px-12 py-8 ${parentOff ? "opacity-40" : ""}`}>
                       <div className="min-w-0">
                         <p className="text-[13px] font-medium text-text-primary">{feature.label}</p>
-                        <p className="text-[11px] text-text-tertiary">{feature.description}</p>
+                        <p className="text-[11px] text-text-secondary">{feature.description}</p>
                         {parentOff && feature.parent && (
                           <p className="text-[10px] text-text-tertiary italic">Requereix «{MUNICIPI_FEATURE_MAP[feature.parent]?.label}»</p>
                         )}
@@ -337,17 +354,15 @@ function RolCard({
                   onClick={() => setConfirmDelete(true)}
                   disabled={rol.membres > 0}
                   title={rol.membres > 0 ? "Canvia de rol els usuaris que el tenen abans d'eliminar-lo" : undefined}
-                  className="flex items-center gap-6 text-[12px] text-red-500 hover:text-red-600 disabled:opacity-40 disabled:cursor-not-allowed"
+                  className="flex items-center gap-6 h-[28px] px-8 -ml-8 rounded-small text-[12px] font-medium text-red-600 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent transition-colors"
                 >
                   <Trash2 size={12} /> Eliminar rol
                 </button>
               ) : (
                 <div className="flex items-center gap-8 text-[12px]">
                   <span className="text-text-secondary">Segur?</span>
-                  <button onClick={handleDelete} disabled={saving} className="px-10 py-5 rounded-small bg-red-500 text-white hover:bg-red-600">
-                    Sí, eliminar
-                  </button>
-                  <button onClick={() => setConfirmDelete(false)} className="text-text-tertiary hover:text-text-primary">Cancel·lar</button>
+                  <ActionButton size="sm" variant="danger" onClick={handleDelete} loading={saving}>Sí, eliminar</ActionButton>
+                  <ActionButton size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>Cancel·lar</ActionButton>
                 </div>
               )}
               {dirty && (
@@ -391,7 +406,7 @@ function LevelSelector({
   // Funcionalitats de dos nivells (NONE/EDIT): es mostren com a No/Sí
   const isAction = feature.levels.length === 2 && feature.levels[1] === "EDIT";
   return (
-    <div className="flex items-center rounded-small border border-border overflow-hidden shrink-0">
+    <div className="flex items-center p-2 gap-2 rounded-small border border-border bg-background shrink-0" role="radiogroup" aria-label={`Nivell d'accés: ${feature.label}`}>
       {feature.levels.map((lvl) => {
         const meta = LEVEL_META[lvl];
         const active = value === lvl;
@@ -403,14 +418,17 @@ function LevelSelector({
             type="button"
             onClick={() => !disabled && onChange(lvl)}
             disabled={disabled}
-            className={`flex items-center gap-4 px-8 py-5 text-[11px] font-medium transition-colors border-r border-border last:border-r-0 ${
+            role="radio"
+            aria-checked={active}
+            aria-label={label}
+            className={`flex items-center gap-4 h-[26px] px-8 rounded-[6px] text-[11px] font-semibold transition-colors ${
               active
                 ? lvl === "NONE"
-                  ? "bg-text-primary text-white"
+                  ? "bg-slate-700 text-white shadow-sm"
                   : lvl === "VIEW"
-                  ? "bg-blue-600 text-white"
-                  : "bg-green-600 text-white"
-                : "bg-background text-text-tertiary hover:text-text-primary"
+                  ? "bg-blue-600 text-white shadow-sm"
+                  : "bg-emerald-600 text-white shadow-sm"
+                : "text-text-secondary hover:text-text-primary hover:bg-surface"
             } ${disabled ? "cursor-not-allowed" : ""}`}
             title={label}
           >

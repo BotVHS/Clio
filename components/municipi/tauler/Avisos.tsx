@@ -9,10 +9,10 @@
 
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArchiveRestore, Bell, Search } from "lucide-react";
+import { Archive, ArchiveRestore, Bell, BellOff, SearchX } from "lucide-react";
 import { clauTasca, type AvisDTO } from "@/lib/municipi-tauler";
 import { useArxivades, useAvisos } from "./useTauler";
-import { Avatar, Modal, Popover, TipusIcon, ToolButton, formatDia } from "./ui";
+import { ActionButton, Avatar, EmptyState, MenuLabel, Modal, Popover, SearchInput, TipusIcon, ToolButton, formatDia } from "./ui";
 
 function tempsCurt(iso: string): string {
   const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
@@ -36,18 +36,20 @@ export function AvisosButton({ apiBase, slug, onOpen }: { apiBase: string; slug:
   return (
     <Popover
       align="right"
-      width={320}
+      width={340}
       trigger={(open, toggle) => (
         <ToolButton
           active={open}
           onClick={() => { if (!open) marcaVistos(); toggle(); }}
           title="Targetes que t'han assignat"
-          aria-label={n ? `Avisos: ${n} nous` : "Avisos"}
-          className="relative"
+          aria-label={n ? `Avisos: ${n} ${n === 1 ? "nou" : "nous"}` : "Avisos"}
+          aria-haspopup="true"
+          aria-expanded={open}
+          className="relative w-[32px] justify-center !px-0"
         >
-          <Bell size={14} />
+          <Bell size={15} className={n > 0 ? "text-brand" : ""} />
           {n > 0 && (
-            <span className="absolute -top-6 -right-6 min-w-[18px] h-[18px] px-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center tabular-nums">
+            <span className="absolute -top-5 -right-5 min-w-[18px] h-[18px] px-4 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center tabular-nums ring-2 ring-background">
               {n > 9 ? "9+" : n}
             </span>
           )}
@@ -56,29 +58,35 @@ export function AvisosButton({ apiBase, slug, onOpen }: { apiBase: string; slug:
     >
       {(close) => (
         <div>
-          <p className="px-6 py-4 text-[10px] font-bold uppercase tracking-wide text-text-tertiary">T&apos;han assignat</p>
-          {!data?.avisos.length && <p className="px-6 py-8 text-[12px] text-text-tertiary">Cap assignació nova els darrers 30 dies.</p>}
-          <div className="max-h-[320px] overflow-y-auto">
-            {data?.avisos.map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                onClick={() => { onOpen(a.tasca.id); close(); }}
-                className="w-full flex items-start gap-8 px-6 py-6 rounded-small text-left hover:bg-background"
-              >
-                {a.actor ? <Avatar membre={a.actor} size={24} ring={false} /> : <span className="w-[24px] h-[24px] rounded-full bg-slate-200 shrink-0" />}
-                <span className="flex-1 min-w-0">
-                  <span className="block text-[12px] text-text-secondary">
-                    <span className="font-semibold text-text-primary">{a.actor?.name ?? "Algú"}</span> t&apos;ha assignat{" "}
-                    <span className="font-semibold tabular-nums">{clauTasca(slug, a.tasca.numero)}</span>
-                  </span>
-                  <span className="block text-[12px] text-text-primary truncate">{a.tasca.titol}</span>
-                  <span className="block text-[10px] text-text-tertiary">{tempsCurt(a.createdAt)}</span>
-                </span>
-                {a.nou && <span className="mt-6 w-[7px] h-[7px] rounded-full bg-rose-500 shrink-0" aria-label="Nou" />}
-              </button>
-            ))}
-          </div>
+          <MenuLabel right={data?.avisos.length ? <span className="text-[10px] font-semibold text-text-tertiary tabular-nums">Darrers 30 dies</span> : undefined}>
+            T&apos;han assignat
+          </MenuLabel>
+          {!data?.avisos.length ? (
+            <EmptyState compact icon={<BellOff size={16} />} title="Tot al dia" text="Cap assignació nova els darrers 30 dies." />
+          ) : (
+            <ul className="max-h-[340px] overflow-y-auto space-y-2">
+              {data.avisos.map((a) => (
+                <li key={a.id}>
+                  <button
+                    type="button"
+                    onClick={() => { onOpen(a.tasca.id); close(); }}
+                    className={`w-full flex items-start gap-10 px-8 py-8 rounded-small text-left transition-colors ${a.nou ? "bg-brand-light/50 hover:bg-brand-light" : "hover:bg-background"}`}
+                  >
+                    {a.actor ? <Avatar membre={a.actor} size={28} ring={false} /> : <span className="w-[28px] h-[28px] rounded-full bg-slate-200 shrink-0" />}
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-[12px] text-text-secondary leading-snug">
+                        <span className="font-semibold text-text-primary">{a.actor?.name ?? "Algú"}</span> t&apos;ha assignat{" "}
+                        <span className="font-semibold text-text-primary tabular-nums">{clauTasca(slug, a.tasca.numero)}</span>
+                      </span>
+                      <span className="block text-[13px] font-medium text-text-primary truncate mt-2">{a.tasca.titol}</span>
+                      <span className="block text-[11px] text-text-tertiary mt-2">{tempsCurt(a.createdAt)}</span>
+                    </span>
+                    {a.nou && <span className="mt-6 w-[8px] h-[8px] rounded-full bg-brand shrink-0" role="img" aria-label="Nou" />}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
     </Popover>
@@ -101,36 +109,44 @@ export function ArxiuDialog({
   const { data, isLoading } = useArxivades(apiBase, q.trim(), open);
   return (
     <Modal open={open} onClose={onClose} title="Targetes arxivades" subtitle="No surten al tauler ni al backlog. En recuperar-les tornen al backlog." width={620}>
-      <label className="relative flex items-center mb-12">
-        <Search size={14} className="absolute left-10 text-text-tertiary pointer-events-none" />
-        <input
-          autoFocus
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Cerca per títol o clau..."
-          className="w-full h-[32px] pl-32 pr-10 rounded-small border border-border bg-surface text-[13px] outline-none focus:border-brand/40"
-        />
-      </label>
-      <div className="rounded-card border border-border divide-y divide-border max-h-[420px] overflow-y-auto">
-        {isLoading && <p className="px-12 py-12 text-[12px] text-text-tertiary">Carregant...</p>}
-        {data?.length === 0 && <p className="px-12 py-12 text-[12px] text-text-tertiary text-center">No hi ha targetes arxivades{q ? " que coincideixin" : ""}.</p>}
+      <SearchInput
+        autoFocus
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="Cerca per títol o clau..."
+        aria-label="Cerca targetes arxivades"
+        wrapperClassName="mb-12"
+        className="h-[36px]"
+      />
+      <div className="rounded-card border border-border bg-surface divide-y divide-border max-h-[420px] overflow-y-auto">
+        {isLoading &&
+          [0, 1, 2].map((i) => (
+            <div key={i} className="flex items-center gap-10 px-12 py-10">
+              <span className="w-[18px] h-[18px] rounded-[5px] bg-slate-100 animate-pulse" />
+              <span className="h-[10px] w-[48px] rounded bg-slate-100 animate-pulse" />
+              <span className="h-[10px] flex-1 rounded bg-slate-100 animate-pulse" />
+            </div>
+          ))}
+        {data?.length === 0 && (
+          <EmptyState
+            compact
+            icon={q ? <SearchX size={16} /> : <Archive size={16} />}
+            title={q ? "Cap coincidència" : "L'arxiu és buit"}
+            text={q ? "Prova amb un altre títol o clau." : "Les targetes que arxivis del tauler o del backlog apareixeran aquí."}
+          />
+        )}
         {data?.map((t) => (
-          <div key={t.id} className="flex items-center gap-10 px-10 py-8 hover:bg-slate-50">
+          <div key={t.id} className="group flex items-center gap-10 px-12 py-8 hover:bg-slate-50 transition-colors">
             <TipusIcon tipus={t.tipus} size={11} />
             <span className="text-[11px] font-semibold tabular-nums text-text-tertiary w-[60px] shrink-0">{clauTasca(slug, t.numero)}</span>
-            <button type="button" onClick={() => onOpen(t.id)} className="flex-1 min-w-0 truncate text-left text-[13px] text-text-primary hover:underline">
+            <button type="button" onClick={() => onOpen(t.id)} className="flex-1 min-w-0 truncate text-left text-[13px] text-text-primary hover:text-brand">
               {t.titol}
             </button>
-            {t.arxivadaAt && <span className="hidden sm:block text-[11px] text-text-tertiary tabular-nums">{formatDia(t.arxivadaAt)}</span>}
+            {t.arxivadaAt && <span className="hidden sm:block text-[11px] text-text-tertiary tabular-nums whitespace-nowrap">Arxivada el {formatDia(t.arxivadaAt)}</span>}
             {canEdit && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => onRestore([t.id])}
-                className="inline-flex items-center gap-4 text-[12px] font-semibold text-brand px-6 py-3 rounded-small hover:bg-brand-light disabled:opacity-40"
-              >
+              <ActionButton variant="ghost" size="sm" disabled={busy} onClick={() => onRestore([t.id])} className="!text-brand hover:!bg-brand-light">
                 <ArchiveRestore size={13} /> Recupera
-              </button>
+              </ActionButton>
             )}
           </div>
         ))}

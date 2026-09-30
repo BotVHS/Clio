@@ -8,11 +8,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KanbanSquare, Loader2, Plus } from "lucide-react";
+import { ChevronRight, KanbanSquare, Plus } from "lucide-react";
 import { clauTasca, colorClasses, type MembreTauler } from "@/lib/municipi-tauler";
 import { useToast } from "@/components/ui/Toast";
 import { useMunicipi } from "./MunicipiContext";
-import { AvatarStack } from "./tauler/ui";
+import { ActionButton, AvatarStack, EmptyState } from "./tauler/ui";
 
 interface TascaVinculada {
   id: string;
@@ -65,43 +65,55 @@ export function DecretTasques({ decretId, decretTitol }: { decretId: string; dec
   const tasques = data?.tasques ?? [];
 
   return (
-    <section className="rounded-card border border-border bg-surface p-16 space-y-10">
-      <div className="flex items-center gap-8">
-        <KanbanSquare size={14} className="text-text-tertiary" />
-        <h2 className="text-[13px] font-bold text-text-primary">Seguiment al tauler</h2>
-        <span className="text-[12px] text-text-tertiary tabular-nums">{tasques.length}</span>
+    <section className="rounded-card border border-border bg-surface shadow-card" aria-labelledby="decret-tauler-titol">
+      <div className="flex flex-wrap items-center gap-x-10 gap-y-8 px-16 py-12 border-b border-border">
+        <span className="w-[28px] h-[28px] rounded-[8px] bg-brand-light text-brand flex items-center justify-center shrink-0">
+          <KanbanSquare size={14} />
+        </span>
+        <div className="flex-1 min-w-[160px]">
+          <h2 id="decret-tauler-titol" className="text-[14px] font-bold text-text-primary flex items-center gap-6">
+            Seguiment al tauler
+            {tasques.length > 0 && (
+              <span className="min-w-[20px] h-[18px] px-6 inline-flex items-center justify-center rounded-pill bg-slate-100 text-[11px] font-bold text-text-secondary tabular-nums">{tasques.length}</span>
+            )}
+          </h2>
+          <p className="text-[12px] text-text-secondary">Targetes del tauler vinculades a aquest decret</p>
+        </div>
         {can("tauler", "EDIT") && (
-          <button
-            type="button"
-            onClick={() => crea.mutate()}
-            disabled={crea.isPending}
-            className="ml-auto inline-flex items-center gap-6 text-[12px] font-semibold px-10 py-5 rounded-small bg-brand text-white hover:bg-brand-hover disabled:opacity-50"
-          >
-            {crea.isPending ? <Loader2 size={13} className="animate-spin" /> : <Plus size={13} />} Crea una targeta
-          </button>
+          <ActionButton size="sm" onClick={() => crea.mutate()} loading={crea.isPending}>
+            {!crea.isPending && <Plus size={13} />} Crea una targeta
+          </ActionButton>
         )}
       </div>
       {isLoading ? (
-        <p className="text-[12px] text-text-tertiary">Carregant...</p>
+        <div className="divide-y divide-border">
+          {[0, 1].map((i) => (
+            <div key={i} className="flex items-center gap-10 px-16 py-12">
+              <span className="h-[10px] w-[48px] rounded bg-slate-100 animate-pulse" />
+              <span className="h-[10px] flex-1 rounded bg-slate-100 animate-pulse" />
+            </div>
+          ))}
+        </div>
       ) : tasques.length === 0 ? (
-        <p className="text-[12px] text-text-tertiary">Cap targeta del tauler no fa el seguiment d&apos;aquest decret.</p>
+        <EmptyState compact icon={<KanbanSquare size={15} />} title="Encara no se'n fa el seguiment" text="Cap targeta del tauler no fa el seguiment d'aquest decret." />
       ) : (
-        <ul className="divide-y divide-border rounded-small border border-border">
+        <ul className="divide-y divide-border rounded-b-card overflow-hidden">
           {tasques.map((t) => {
             const cc = colorClasses(t.columna.color);
             return (
               <li key={t.id}>
-                <Link href={`${basePath}/tauler?tasca=${t.id}`} className="flex items-center gap-10 px-10 py-8 hover:bg-slate-50">
-                  <span className="text-[11px] font-semibold tabular-nums text-text-tertiary w-[60px] shrink-0">{clauTasca(slug, t.numero)}</span>
-                  <span className={`flex-1 min-w-0 truncate text-[13px] ${t.columna.finalitza || t.arxivada ? "text-text-secondary" : "text-text-primary"}`}>{t.titol}</span>
+                <Link href={`${basePath}/tauler?tasca=${t.id}`} className="group flex items-center gap-10 px-16 py-10 hover:bg-slate-50 transition-colors">
+                  <span className="text-[11px] font-semibold tabular-nums text-text-secondary w-[56px] shrink-0">{clauTasca(slug, t.numero)}</span>
+                  <span className={`flex-1 min-w-0 truncate text-[13px] group-hover:text-brand ${t.columna.finalitza || t.arxivada ? "text-text-secondary" : "text-text-primary"}`}>{t.titol}</span>
                   {t.arxivada ? (
-                    <span className="text-[10px] font-bold uppercase tracking-wide text-slate-500 bg-slate-100 px-6 py-[2px] rounded-pill">Arxivada</span>
+                    <span className="text-[10px] font-bold uppercase tracking-wide text-slate-600 bg-slate-100 px-6 py-[2px] rounded-pill">Arxivada</span>
                   ) : (
-                    <span className={`inline-flex items-center gap-4 text-[10px] font-bold uppercase tracking-wide px-6 py-[2px] rounded-pill ${cc.soft} ${cc.text}`}>
+                    <span className={`hidden sm:inline-flex items-center gap-4 text-[10px] font-bold uppercase tracking-wide px-6 py-[2px] rounded-pill ${cc.soft} ${cc.text}`}>
                       <span className={`w-[6px] h-[6px] rounded-full ${cc.dot}`} /> {t.columna.nom}
                     </span>
                   )}
                   <AvatarStack membres={t.assignats} size={20} max={2} />
+                  <ChevronRight size={14} className="text-text-tertiary group-hover:text-text-secondary shrink-0" />
                 </Link>
               </li>
             );

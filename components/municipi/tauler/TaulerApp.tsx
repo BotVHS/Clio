@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import {
-  Archive, BarChart3, CalendarRange, CalendarX2, CircleCheck, Columns3, Filter, KanbanSquare, ListTodo, Plus, Rocket, Rows3, Search, Target, X,
+  AlertTriangle, Archive, BarChart3, CalendarRange, CalendarX2, CircleCheck, Columns3, Filter, KanbanSquare, ListTodo, Plus, Rocket, Rows3, Target, X,
 } from "lucide-react";
 import { coincideixCerca, esVencuda } from "@/lib/municipi-activitat";
 import {
@@ -31,7 +31,7 @@ import { BacklogView } from "./BacklogView";
 import { InformesView } from "./InformesView";
 import { TascaDrawer } from "./TascaDrawer";
 import { ColumnesDialog, NovaTascaDialog, SprintDialog, TancarSprintDialog } from "./Dialogs";
-import { Avatar, Popover, PrioritatIcon, ProgressRing, ToolButton, formatDia } from "./ui";
+import { ActionButton, Avatar, EmptyState, HeroCard, MenuItem, MenuLabel, Popover, PrioritatIcon, ProgressRing, SearchInput, ToolButton, formatDia } from "./ui";
 
 type Vista = "tauler" | "backlog" | "informes";
 type Agrupa = "cap" | "persona" | "prioritat";
@@ -133,7 +133,17 @@ export function TaulerApp() {
   const nFiltres = (f.q ? 1 : 0) + f.persones.length + f.prioritats.length + f.tipus.length + (f.etiqueta ? 1 : 0) + (f.meves ? 1 : 0) + (f.vencudes ? 1 : 0);
 
   if (isLoading) return <TaulerSkeleton />;
-  if (isError || !data) return <p className="text-[13px] text-text-secondary">No s&apos;ha pogut carregar el tauler.</p>;
+  if (isError || !data) {
+    return (
+      <EmptyState
+        className="rounded-card border border-dashed border-border bg-surface"
+        icon={<AlertTriangle size={20} />}
+        title="No s'ha pogut carregar el tauler"
+        text="Comprova la connexió i torna-ho a provar."
+        action={<ActionButton variant="secondary" size="sm" onClick={() => window.location.reload()}>Torna-ho a provar</ActionButton>}
+      />
+    );
+  }
 
   const finals = new Set(data.columnes.filter((c) => c.finalitza).map((c) => c.id));
   const statsActiu = sprintStats(abast.map((t) => ({ punts: t.punts, completadaAt: t.completadaAt, finalitzada: finals.has(t.columnaId) })));
@@ -176,27 +186,37 @@ export function TaulerApp() {
 
         {/* ─── Barra de vistes i accions ────────────────────────────────────── */}
         <div className="flex flex-wrap items-center gap-8">
-          <div className="inline-flex p-3 rounded-[10px] bg-slate-100 border border-border">
+          <div role="tablist" aria-label="Vistes del tauler" className="flex w-full sm:w-auto p-3 rounded-[10px] bg-slate-100 border border-border">
             {([
               ["tauler", "Tauler", KanbanSquare],
               ["backlog", "Backlog", ListTodo],
               ["informes", "Informes", BarChart3],
-            ] as const).map(([id, label, Icon]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => canviaVista(id)}
-                className={`inline-flex items-center gap-6 h-[30px] px-12 rounded-[8px] text-[13px] font-semibold transition-all ${
-                  vista === id ? "bg-surface text-text-primary shadow-card" : "text-text-tertiary hover:text-text-primary"
-                }`}
-              >
-                <Icon size={14} /> {label}
-                {id === "backlog" && <span className="text-[10px] font-bold tabular-nums text-text-tertiary">{data.tasques.filter((t) => !t.sprintId).length}</span>}
-              </button>
-            ))}
+            ] as const).map(([id, label, Icon]) => {
+              const on = vista === id;
+              const nBacklog = id === "backlog" ? data.tasques.filter((t) => !t.sprintId).length : 0;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => canviaVista(id)}
+                  className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-6 h-[30px] px-12 rounded-[8px] text-[13px] font-semibold transition-all ${
+                    on ? "bg-surface text-text-primary shadow-card" : "text-text-secondary hover:text-text-primary hover:bg-white/60"
+                  }`}
+                >
+                  <Icon size={14} className={on ? "text-brand" : ""} /> {label}
+                  {nBacklog > 0 && (
+                    <span className={`min-w-[18px] h-[18px] px-5 inline-flex items-center justify-center rounded-pill text-[10px] font-bold tabular-nums ${on ? "bg-brand-light text-brand" : "bg-slate-200 text-text-secondary"}`}>
+                      {nBacklog}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
 
-          <span className="flex-1" />
+          <span className="hidden sm:block flex-1" />
           <AvisosButton apiBase={apiBase} slug={slug} onOpen={obre} />
           {vista === "backlog" && (
             <ToolButton onClick={() => setDlgArxiu(true)} title="Targetes arxivades">
@@ -214,42 +234,37 @@ export function TaulerApp() {
             </ToolButton>
           )}
           {canEdit && (
-            <button
-              type="button"
-              onClick={() => setDlgNova(true)}
-              className="inline-flex items-center gap-6 h-[32px] px-12 rounded-small bg-brand text-white text-[13px] font-semibold shadow-sm hover:bg-brand-hover"
-              title="Nova targeta (N)"
-            >
+            <ActionButton onClick={() => setDlgNova(true)} title="Nova targeta (N)" aria-keyshortcuts="n" size="bar" className="ml-auto sm:ml-0">
               <Plus size={15} /> Nova targeta
-            </button>
+            </ActionButton>
           )}
         </div>
 
         {/* ─── Filtres ──────────────────────────────────────────────────────── */}
         {vista !== "informes" && (
           <div className="flex flex-wrap items-center gap-8">
-            <label className="relative flex items-center">
-              <Search size={14} className="absolute left-10 text-text-tertiary pointer-events-none" />
-              <input
-                ref={searchRef}
-                value={f.q}
-                onChange={(e) => setF({ ...f, q: e.target.value })}
-                onKeyDown={(e) => { if (e.key === "Enter") obreClau(); if (e.key === "Escape") setF({ ...f, q: "" }); }}
-                placeholder={`Cerca o ${prefix}-12...  /`}
-                className="h-[32px] w-[220px] pl-32 pr-10 rounded-small border border-border bg-surface text-[13px] outline-none focus:border-brand/40 focus:ring-2 focus:ring-brand/10"
-              />
-            </label>
+            <SearchInput
+              ref={searchRef}
+              value={f.q}
+              onChange={(e) => setF({ ...f, q: e.target.value })}
+              onKeyDown={(e) => { if (e.key === "Enter") obreClau(); if (e.key === "Escape") setF({ ...f, q: "" }); }}
+              placeholder={`Cerca o ${prefix}-12...`}
+              aria-label="Cerca targetes (drecera: /)"
+              wrapperClassName="w-full sm:w-[240px]"
+            />
 
             {/* Persones: avatars clicables */}
-            <div className="flex items-center -space-x-4">
+            <div className="flex items-center -space-x-4 pr-4" role="group" aria-label="Filtra per persona">
               {data.membres.slice(0, 8).map((mb) => {
                 const on = f.persones.includes(mb.id);
                 return (
                   <button
                     key={mb.id}
                     type="button"
+                    aria-pressed={on}
+                    aria-label={`Filtra per ${mb.name}`}
                     onClick={() => setF({ ...f, persones: on ? f.persones.filter((x) => x !== mb.id) : [...f.persones, mb.id] })}
-                    className={`rounded-full transition-transform hover:-translate-y-[2px] hover:z-10 ${on ? "ring-2 ring-brand ring-offset-1 z-10" : ""}`}
+                    className={`relative rounded-full transition-transform duration-150 hover:-translate-y-[2px] hover:z-10 focus-visible:z-10 ${on ? "ring-2 ring-brand ring-offset-2 ring-offset-background z-10" : ""}`}
                     title={mb.name}
                   >
                     <Avatar membre={mb} size={30} />
@@ -258,21 +273,26 @@ export function TaulerApp() {
               })}
             </div>
 
-            <ToolButton active={f.meves} onClick={() => setF({ ...f, meves: !f.meves })}>Només les meves</ToolButton>
-            <ToolButton active={f.vencudes} onClick={() => setF({ ...f, vencudes: !f.vencudes })} title="Data límit passada i no completades">
+            <ToolButton active={f.meves} aria-pressed={f.meves} onClick={() => setF({ ...f, meves: !f.meves })}>Només les meves</ToolButton>
+            <ToolButton active={f.vencudes} aria-pressed={f.vencudes} onClick={() => setF({ ...f, vencudes: !f.vencudes })} title="Data límit passada i no completades">
               <CalendarX2 size={13} /> Vençudes
             </ToolButton>
 
             <Popover
               width={260}
               trigger={(_o, toggle) => (
-                <ToolButton active={f.prioritats.length + f.tipus.length + (f.etiqueta ? 1 : 0) > 0} onClick={toggle}>
+                <ToolButton active={f.prioritats.length + f.tipus.length + (f.etiqueta ? 1 : 0) > 0} onClick={toggle} aria-haspopup="true">
                   <Filter size={13} /> Filtres
+                  {f.prioritats.length + f.tipus.length + (f.etiqueta ? 1 : 0) > 0 && (
+                    <span className="min-w-[16px] h-[16px] px-4 inline-flex items-center justify-center rounded-pill bg-brand text-white text-[10px] font-bold tabular-nums">
+                      {f.prioritats.length + f.tipus.length + (f.etiqueta ? 1 : 0)}
+                    </span>
+                  )}
                 </ToolButton>
               )}
             >
               {() => (
-                <div className="p-4 space-y-10">
+                <div className="p-6 space-y-12">
                   <FiltreGrup title="Prioritat">
                     {PRIORITATS.map((p) => (
                       <Chip key={p} on={f.prioritats.includes(p)} onClick={() => setF({ ...f, prioritats: toggle(f.prioritats, p) })}>
@@ -300,17 +320,18 @@ export function TaulerApp() {
               <Popover
                 width={200}
                 trigger={(_o, toggle) => (
-                  <ToolButton active={agrupa !== "cap"} onClick={toggle}>
+                  <ToolButton active={agrupa !== "cap"} onClick={toggle} aria-haspopup="true">
                     <Rows3 size={13} /> Carrils{agrupa !== "cap" && `: ${agrupa === "persona" ? "persona" : "prioritat"}`}
                   </ToolButton>
                 )}
               >
                 {(close) => (
                   <div>
+                    <MenuLabel>Agrupa en carrils</MenuLabel>
                     {([["cap", "Sense carrils"], ["persona", "Per persona"], ["prioritat", "Per prioritat"]] as const).map(([k, l]) => (
-                      <button key={k} type="button" onClick={() => { setAgrupa(k); close(); }} className={`w-full text-left px-8 py-6 rounded-small text-[13px] ${agrupa === k ? "bg-brand-light text-brand font-semibold" : "hover:bg-background"}`}>
+                      <MenuItem key={k} selected={agrupa === k} onClick={() => { setAgrupa(k); close(); }}>
                         {l}
-                      </button>
+                      </MenuItem>
                     ))}
                   </div>
                 )}
@@ -318,8 +339,12 @@ export function TaulerApp() {
             )}
 
             {nFiltres > 0 && (
-              <button type="button" onClick={() => setF(FILTRES_BUITS)} className="inline-flex items-center gap-4 text-[12px] text-text-tertiary hover:text-text-primary">
-                <X size={13} /> Neteja ({nFiltres})
+              <button
+                type="button"
+                onClick={() => setF(FILTRES_BUITS)}
+                className="inline-flex items-center gap-4 h-[32px] px-8 rounded-small text-[12px] font-medium text-text-secondary hover:text-text-primary hover:bg-slate-100 transition-colors"
+              >
+                <X size={13} /> Neteja els filtres ({nFiltres})
               </button>
             )}
           </div>
@@ -329,18 +354,19 @@ export function TaulerApp() {
         {vista === "tauler" && (
           <div className="space-y-20">
             {!actiu && (
-              <p className="flex items-center gap-8 text-[12px] text-text-secondary px-12 py-8 rounded-card bg-sky-50 border border-sky-100">
-                <Target size={14} className="text-sky-600" />
+              <p className="flex flex-wrap items-center gap-x-8 gap-y-4 text-[12px] text-sky-900 px-12 py-10 rounded-card bg-sky-50 border border-sky-100">
+                <Target size={14} className="text-sky-600 shrink-0" />
                 No hi ha cap sprint actiu: el tauler mostra les targetes del backlog.
-                {canSprints && <button type="button" onClick={() => canviaVista("backlog")} className="font-semibold text-sky-700 hover:underline">Planifica un sprint</button>}
+                {canSprints && <button type="button" onClick={() => canviaVista("backlog")} className="font-semibold text-sky-700 underline-offset-2 hover:underline">Planifica un sprint</button>}
               </p>
             )}
             {lanes.map((lane) => (
               <div key={lane.key}>
                 {lane.label && (
-                  <div className="flex items-center gap-8 mb-8 text-[13px] font-semibold text-text-primary">
+                  <div className="flex items-center gap-8 mb-10 text-[13px] font-semibold text-text-primary">
                     {lane.label}
-                    <span className="text-[11px] font-bold text-text-tertiary tabular-nums">{lane.tasques.length}</span>
+                    <span className="min-w-[20px] h-[18px] px-6 inline-flex items-center justify-center rounded-pill bg-slate-200/80 text-[11px] font-bold text-text-secondary tabular-nums">{lane.tasques.length}</span>
+                    <span className="flex-1 h-[1px] bg-border" aria-hidden />
                   </div>
                 )}
                 <KanbanBoard
@@ -485,7 +511,7 @@ function toggle(list: string[], v: string): string[] {
 function FiltreGrup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="text-[10px] font-bold uppercase tracking-[0.8px] text-text-tertiary mb-6">{title}</p>
+      <p className="text-[10px] font-bold uppercase tracking-[0.8px] text-text-tertiary mb-6 px-2">{title}</p>
       <div className="flex flex-wrap gap-4">{children}</div>
     </div>
   );
@@ -496,8 +522,9 @@ function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; chi
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center gap-4 text-[12px] px-8 py-4 rounded-pill border transition-colors ${
-        on ? "bg-text-primary text-white border-text-primary" : "bg-surface text-text-secondary border-border hover:border-text-tertiary"
+      aria-pressed={on}
+      className={`inline-flex items-center gap-4 text-[12px] font-medium px-8 py-4 rounded-pill border transition-colors ${
+        on ? "bg-brand-light text-brand border-brand/30" : "bg-surface text-text-secondary border-border hover:border-slate-300 hover:text-text-primary"
       }`}
     >
       {children}
@@ -516,39 +543,38 @@ function SprintHero({
 }) {
   if (!sprint) {
     return (
-      <div className="relative overflow-hidden rounded-[16px] bg-gradient-to-br from-slate-600 via-slate-700 to-slate-900 px-24 py-20 shadow-card-md">
-        <div className="absolute -top-16 -right-16 w-[180px] h-[180px] rounded-full bg-white/5" />
-        <div className="relative flex flex-wrap items-center gap-16">
-          <span className="w-[44px] h-[44px] rounded-card bg-white/15 flex items-center justify-center"><KanbanSquare size={20} className="text-white" /></span>
-          <div className="flex-1 min-w-[200px]">
-            <h2 className="text-[20px] font-bold text-white leading-tight">Tauler</h2>
-            <p className="text-[12px] text-white/70 mt-3">Organitza la feina en targetes, planifica-la en sprints i segueix-ne el progrés.</p>
-          </div>
-          {canSprints && (
-            <button type="button" onClick={onPlan} className="inline-flex items-center gap-6 h-[34px] px-14 rounded-small bg-white text-slate-800 text-[13px] font-semibold hover:bg-white/90">
+      <HeroCard
+        icon={<KanbanSquare size={20} />}
+        titleAs="h2"
+        eyebrow="Sense sprint actiu"
+        title="Tauler"
+        subtitle="Organitza la feina en targetes, planifica-la en sprints i segueix-ne el progrés."
+        right={
+          canSprints && (
+            <button type="button" onClick={onPlan} className="inline-flex items-center gap-6 h-[34px] px-14 rounded-small bg-white text-slate-800 text-[13px] font-semibold shadow-sm hover:bg-white/90 transition-colors">
               <Rocket size={14} /> Planifica un sprint
             </button>
-          )}
-        </div>
-      </div>
+          )
+        }
+      />
     );
   }
 
   const dies = diesRestants(sprint.dataFi);
   return (
-    <div className="relative overflow-hidden rounded-[16px] bg-gradient-to-br from-brand via-[#124f86] to-slate-900 px-24 py-20 shadow-card-md text-white">
-      <div className="absolute -top-20 -right-12 w-[220px] h-[220px] rounded-full bg-white/5" />
-      <div className="absolute -bottom-24 left-[30%] w-[160px] h-[160px] rounded-full bg-white/5" />
-      <div className="relative flex flex-wrap items-center gap-20">
+    <div className="relative overflow-hidden rounded-[16px] bg-gradient-to-br from-brand via-[#124f86] to-slate-900 px-20 sm:px-24 py-20 shadow-card-md text-white">
+      <div className="absolute -top-20 -right-12 w-[220px] h-[220px] rounded-full bg-white/5 pointer-events-none" />
+      <div className="absolute -bottom-24 left-[30%] w-[160px] h-[160px] rounded-full bg-white/5 pointer-events-none" />
+      <div className="relative flex flex-wrap items-center gap-x-20 gap-y-16">
         <ProgressRing value={stats.progres} size={64} stroke={6} />
         <div className="flex-1 min-w-[220px]">
           <p className="text-[10px] font-bold uppercase tracking-[1.5px] text-white/60 flex items-center gap-6">
             <span className="w-[6px] h-[6px] rounded-full bg-emerald-400 animate-pulse" /> Sprint actiu
           </p>
-          <h2 className="text-[22px] font-bold leading-tight mt-2">{sprint.nom}</h2>
+          <h2 className="text-[20px] sm:text-[22px] font-bold leading-tight mt-2">{sprint.nom}</h2>
           {sprint.objectiu && <p className="text-[13px] text-white/75 mt-4 max-w-[640px]">{sprint.objectiu}</p>}
         </div>
-        <div className="flex items-center gap-20 text-[12px]">
+        <div className="flex flex-wrap items-center gap-x-20 gap-y-10 text-[12px]">
           <HeroStat label="Targetes" value={`${stats.fetes}/${stats.total}`} />
           {stats.punts > 0 && <HeroStat label="Punts" value={`${stats.puntsFets}/${stats.punts}`} />}
           {dies !== null && <HeroStat label={dies < 0 ? "Dies de retard" : "Dies restants"} value={String(Math.abs(dies))} alert={dies < 0} />}
@@ -559,7 +585,7 @@ function SprintHero({
           )}
         </div>
         {canSprints && (
-          <button type="button" onClick={onClose} className="inline-flex items-center gap-6 h-[34px] px-14 rounded-small bg-white/15 hover:bg-white/25 border border-white/20 text-[13px] font-semibold">
+          <button type="button" onClick={onClose} className="inline-flex items-center gap-6 h-[34px] px-14 rounded-small bg-white/15 hover:bg-white/25 border border-white/20 text-[13px] font-semibold transition-colors">
             <CircleCheck size={14} /> Tancar sprint
           </button>
         )}
@@ -572,7 +598,7 @@ function HeroStat({ label, value, alert }: { label: string; value: string; alert
   return (
     <div>
       <p className={`text-[20px] font-bold leading-none tabular-nums ${alert ? "text-rose-300" : ""}`}>{value}</p>
-      <p className="text-[10px] uppercase tracking-[0.8px] text-white/60 mt-4">{label}</p>
+      <p className="text-[10px] uppercase tracking-[0.8px] text-white/70 mt-4">{label}</p>
     </div>
   );
 }

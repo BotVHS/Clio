@@ -21,18 +21,19 @@ export function MunicipiTabs() {
   if (tabs.length <= 1) return null;
 
   return (
-    <nav className="flex items-end gap-0 border-b border-border overflow-x-auto">
+    <nav className="flex items-end gap-0 border-b border-border overflow-x-auto hide-scrollbar -mx-16 px-16 sm:mx-0 sm:px-0" aria-label="Seccions del municipi">
       {tabs.map(({ href, label, icon: Icon }) => {
         const active = current === href || current.startsWith(`${href}/`);
         return (
           <Link
             key={href}
             href={`${basePath}${href}`}
-            className={`flex items-center gap-6 px-12 py-10 text-[13px] font-medium whitespace-nowrap transition-colors border-b-2 -mb-px ${
-              active ? "border-text-primary text-text-primary" : "border-transparent text-text-tertiary hover:text-text-secondary"
+            aria-current={active ? "page" : undefined}
+            className={`flex items-center gap-6 px-12 py-10 text-[13px] whitespace-nowrap transition-colors border-b-2 -mb-px ${
+              active ? "border-brand text-text-primary font-semibold" : "border-transparent font-medium text-text-secondary hover:text-text-primary hover:border-slate-300"
             }`}
           >
-            <Icon size={14} />
+            <Icon size={14} className={active ? "text-brand" : "text-text-tertiary"} />
             {label}
           </Link>
         );
