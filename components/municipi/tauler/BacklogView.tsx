@@ -361,9 +361,9 @@ function FilaTasca({
       onDragStart={(e) => { e.dataTransfer.setData(DRAG_MIME, tasca.id); e.dataTransfer.effectAllowed = "move"; onDragStart(); }}
       onDragEnd={onDragEnd}
       onClick={() => onOpen(tasca.id)}
-      className={`group flex items-center gap-10 px-10 py-8 cursor-pointer transition-colors ${selected ? "bg-brand-light/60 hover:bg-brand-light" : "bg-surface hover:bg-slate-50"} ${dragging ? "opacity-40" : ""}`}
+      className={`group flex items-center gap-8 sm:gap-10 px-10 py-8 cursor-pointer transition-colors ${selected ? "bg-brand-light/60 hover:bg-brand-light" : "bg-surface hover:bg-slate-50"} ${dragging ? "opacity-40" : ""}`}
     >
-      {canEdit && <GripVertical size={14} className="text-slate-300 group-hover:text-slate-400 shrink-0 cursor-grab" />}
+      {canEdit && <GripVertical size={14} className="hidden sm:block text-slate-300 group-hover:text-slate-400 shrink-0 cursor-grab" aria-hidden />}
       {canEdit && (
         <input
           type="checkbox"
@@ -375,7 +375,7 @@ function FilaTasca({
         />
       )}
       <TipusIcon tipus={tasca.tipus} size={11} />
-      <span className={`text-[11px] font-semibold tabular-nums w-[60px] shrink-0 ${columna?.finalitza ? "text-text-tertiary line-through" : "text-text-tertiary"}`}>
+      <span className={`text-[11px] font-semibold tabular-nums sm:w-[60px] shrink-0 ${columna?.finalitza ? "text-text-tertiary line-through" : "text-text-tertiary"}`}>
         {clauTasca(slug, tasca.numero)}
       </span>
       <span className={`flex-1 min-w-0 truncate text-[13px] ${columna?.finalitza ? "text-text-secondary" : "text-text-primary"}`}>{tasca.titol}</span>
@@ -389,8 +389,8 @@ function FilaTasca({
         </span>
       )}
       <PrioritatIcon prioritat={tasca.prioritat} size={13} />
-      <span className="w-[24px] flex justify-center"><PuntsPill punts={tasca.punts} /></span>
-      <span className="w-[56px] flex justify-end"><AvatarStack membres={tasca.assignats} size={20} max={2} /></span>
+      <span className="hidden sm:flex w-[24px] justify-center"><PuntsPill punts={tasca.punts} /></span>
+      <span className="sm:w-[56px] flex justify-end"><AvatarStack membres={tasca.assignats} size={20} max={2} /></span>
       {canEdit && destins.length > 0 && (
         <span onClick={(e) => e.stopPropagation()}>
           <Popover
@@ -439,8 +439,8 @@ function BarraLot({
       side="top"
       width={width}
       trigger={(open, toggle) => (
-        <button type="button" disabled={busy} onClick={toggle} aria-haspopup="true" aria-expanded={open} className={`${boto} ${open ? "bg-white/15 text-white" : ""}`}>
-          <Icon size={14} /> {label}
+        <button type="button" disabled={busy} onClick={toggle} aria-haspopup="true" aria-expanded={open} aria-label={label} title={label} className={`${boto} ${open ? "bg-white/15 text-white" : ""}`}>
+          <Icon size={14} /> <span className="hidden sm:inline">{label}</span>
         </button>
       )}
     >
@@ -460,7 +460,8 @@ function BarraLot({
     >
       <span className="inline-flex items-center gap-6 pl-2 pr-8 text-[12px] font-semibold" aria-live="polite">
         <span className="min-w-[22px] h-[22px] px-6 inline-flex items-center justify-center rounded-pill bg-white text-slate-900 text-[11px] font-bold tabular-nums">{n}</span>
-        {n === 1 ? "seleccionada" : "seleccionades"}
+        <span className="hidden sm:inline">{n === 1 ? "seleccionada" : "seleccionades"}</span>
+        <span className="sr-only sm:hidden">{n === 1 ? "seleccionada" : "seleccionades"}</span>
       </span>
       <span className="hidden sm:block w-[1px] h-[20px] bg-white/15 mx-4" aria-hidden />
       {menu("Moure a", ArrowRightLeft, 220, (close) => (
@@ -508,11 +509,11 @@ function BarraLot({
           ))}
         </div>
       ))}
-      <button type="button" disabled={busy} onClick={() => onAccio({ accio: "arxivar" })} className={boto} title="Les targetes de sprints oberts en surten">
-        <Archive size={14} /> Arxiva
+      <button type="button" disabled={busy} onClick={() => onAccio({ accio: "arxivar" })} className={boto} aria-label="Arxiva" title="Arxiva (les targetes de sprints oberts en surten)">
+        <Archive size={14} /> <span className="hidden sm:inline">Arxiva</span>
       </button>
-      <button type="button" disabled={busy} onClick={() => onAccio({ accio: "eliminar" })} className={`${boto} text-rose-200 hover:!bg-rose-600 hover:!text-white`}>
-        <Trash2 size={14} /> Elimina
+      <button type="button" disabled={busy} onClick={() => onAccio({ accio: "eliminar" })} className={`${boto} text-rose-200 hover:!bg-rose-600 hover:!text-white`} aria-label="Elimina" title="Elimina">
+        <Trash2 size={14} /> <span className="hidden sm:inline">Elimina</span>
       </button>
       <IconButton label="Buidar la selecció" tone="onDark" size={30} onClick={onClear} className="ml-auto">
         <X size={15} />

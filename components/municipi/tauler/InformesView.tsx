@@ -97,11 +97,11 @@ export function InformesView({ columnes, sprintActiu, sprintsTancats, tasques, m
 function Tile({ icon: Icon, label, value, hint, alert }: { icon: typeof Gauge; label: string; value: string; hint: string; alert?: boolean }) {
   return (
     <div className="rounded-[14px] bg-surface border border-border shadow-card p-14">
-      <p className="flex items-center gap-6 text-[11px] font-semibold uppercase tracking-[0.6px] text-text-tertiary">
+      <p className="flex items-center gap-6 text-[11px] font-semibold uppercase tracking-[0.6px] text-text-secondary">
         <Icon size={13} className={alert ? "text-rose-500" : ""} /> {label}
       </p>
       <p className="mt-6 text-[26px] font-bold leading-none tabular-nums text-text-primary">{value}</p>
-      <p className={`mt-6 text-[11px] truncate ${alert ? "text-rose-600" : "text-text-tertiary"}`}>{hint}</p>
+      <p className={`mt-6 text-[11px] truncate ${alert ? "text-rose-600" : "text-text-secondary"}`}>{hint}</p>
     </div>
   );
 }
@@ -122,20 +122,21 @@ function ChartCard({
         <span className="w-[28px] h-[28px] rounded-[8px] bg-brand-light text-brand flex items-center justify-center shrink-0"><Icon size={14} /></span>
         <div className="flex-1 min-w-0">
           <h3 className="text-[14px] font-bold text-text-primary">{title}</h3>
-          {subtitle && <p className="text-[12px] text-text-tertiary">{subtitle}</p>}
+          {subtitle && <p className="text-[12px] text-text-secondary">{subtitle}</p>}
         </div>
         {!empty && (
           <button
             type="button"
             onClick={() => setTaula((t) => !t)}
-            className={`flex items-center gap-4 text-[11px] font-semibold px-8 py-4 rounded-small border ${taula ? "bg-text-primary text-white border-text-primary" : "border-border text-text-tertiary hover:text-text-primary"}`}
+            aria-pressed={taula}
+            className={`flex items-center gap-4 text-[11px] font-semibold px-8 py-4 rounded-small border transition-colors ${taula ? "bg-brand-light text-brand border-brand/30" : "border-border text-text-secondary hover:border-slate-300 hover:text-text-primary"}`}
           >
             <Table2 size={12} /> Taula
           </button>
         )}
       </header>
       {empty ? (
-        <p className="py-40 text-center text-[13px] text-text-tertiary">{empty}</p>
+        <p className="py-40 text-center text-[13px] text-text-secondary">{empty}</p>
       ) : (
         <TaulaContext.Provider value={taula}>{children}</TaulaContext.Provider>
       )}
@@ -168,7 +169,7 @@ function Taula({ head, rows }: { head: string[]; rows: Array<Array<string | numb
     <div className="overflow-x-auto max-h-[260px] overflow-y-auto">
       <table className="w-full text-[12px]">
         <thead className="sticky top-0 bg-surface">
-          <tr>{head.map((h, i) => <th key={h} className={`py-6 px-8 font-semibold text-text-tertiary border-b border-border ${i ? "text-right" : "text-left"}`}>{h}</th>)}</tr>
+          <tr>{head.map((h, i) => <th key={h} className={`py-6 px-8 font-semibold text-text-secondary border-b border-border ${i ? "text-right" : "text-left"}`}>{h}</th>)}</tr>
         </thead>
         <tbody>
           {rows.map((r, k) => (
@@ -307,7 +308,7 @@ function Velocitat({ sprints }: { sprints: SprintTancatDTO[] }) {
     <div>
       <div className="flex items-center justify-between">
         <Llegenda items={[{ label: "Compromès", color: TARONJA, box: true }, { label: "Completat", color: BLAU, box: true }]} />
-        <p className="text-[11px] text-text-tertiary mb-8">Mitjana: <span className="font-bold text-text-primary tabular-nums">{mitjana}</span> {unitat}/sprint</p>
+        <p className="text-[11px] text-text-secondary mb-8">Mitjana: <span className="font-bold text-text-primary tabular-nums">{mitjana}</span> {unitat}/sprint</p>
       </div>
       <div className="relative">
         <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto" role="img" aria-label="Gràfic de velocitat" onPointerLeave={() => setHover(null)}>

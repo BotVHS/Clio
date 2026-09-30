@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ScrollText, Users, ShieldCheck, KanbanSquare } from "lucide-react";
@@ -11,6 +12,11 @@ export function MunicipiTabs() {
   const pathname = usePathname();
   // Amb el subdomini, usePathname retorna la ruta visible (/decrets...); a l'host principal, /municipi/{slug}/...
   const current = basePath && pathname.startsWith(basePath) ? pathname.slice(basePath.length) || "/" : pathname;
+  // A mòbil les pestanyes fan scroll horitzontal: la pestanya activa ha de quedar a la vista
+  const activeRef = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [current]);
 
   const tabs = [
     ...(can("tauler") ? [{ href: "/tauler", label: "Tauler", icon: KanbanSquare }] : []),
@@ -28,6 +34,7 @@ export function MunicipiTabs() {
           <Link
             key={href}
             href={`${basePath}${href}`}
+            ref={active ? activeRef : undefined}
             aria-current={active ? "page" : undefined}
             className={`flex items-center gap-6 px-12 py-10 text-[13px] whitespace-nowrap transition-colors border-b-2 -mb-px ${
               active ? "border-brand text-text-primary font-semibold" : "border-transparent font-medium text-text-secondary hover:text-text-primary hover:border-slate-300"
