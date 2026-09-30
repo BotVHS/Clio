@@ -70,11 +70,28 @@ function extractDate(text: string): Date | null {
   return lastDate;
 }
 
+/** Límits de la importació: cada fitxer es llegeix sencer a memòria i passa per parsers pesats. */
+const MAX_FITXER_BYTES = 15 * 1024 * 1024;
+const MAX_FITXERS = 20;
+/** Cos total màxim (es comprova abans de llegir-lo, per Content-Length). */
+const MAX_COS_BYTES = MAX_FITXERS * MAX_FITXER_BYTES;
+
+/** Errors d'extracció que es poden mostrar a l'usuari; la resta, missatge genèric. */
+function missatgeError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : "";
+  return msg.startsWith(".doc no suportat") || msg.startsWith("Format no suportat") ? msg : "No s'ha pogut llegir el fitxer";
+}
+
 export async function POST(req: NextRequest, { params }: { params: { slug: string } }) {
   const perm = await requireMunicipiApi(params.slug, "decrets", "EDIT");
   if (!perm.ok) return perm.response;
   const session = perm.session;
   const espaiId = perm.access.espai.id;
+
+  const contentLength = Number(req.headers.get("content-length") ?? "0");
+  if (contentLength > MAX_COS_BYTES) {
+    return errorResponse(`La pujada supera el màxim (${MAX_FITXERS} fitxers de 15 MB)`, "PAYLOAD_TOO_LARGE", 413);
+  }
 
   let formData: FormData;
   try {
@@ -85,6 +102,9 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
 
   const files = formData.getAll("files") as File[];
   if (!files.length) return errorResponse("Cap fitxer rebut", "VALIDATION_ERROR", 400);
+  if (files.length > MAX_FITXERS) {
+    return errorResponse(`Màxim ${MAX_FITXERS} fitxers per importació`, "VALIDATION_ERROR", 400);
+  }
 
   const results: { filename: string; ok: boolean; id?: string; error?: string }[] = [];
   const SUPPORTED = /\.(pdf|docx|doc|txt)$/i;
@@ -92,6 +112,10 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
   for (const file of files) {
     if (!SUPPORTED.test(file.name)) {
       results.push({ filename: file.name, ok: false, error: "Format no suportat (només PDF/DOCX/TXT)" });
+      continue;
+    }
+    if (file.size > MAX_FITXER_BYTES) {
+      results.push({ filename: file.name, ok: false, error: "Fitxer massa gran (màxim 15 MB)" });
       continue;
     }
 
@@ -119,7 +143,7 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
       results.push({ filename: file.name, ok: true, id: decret.id });
     } catch (err) {
       logger.error({ err, filename: file.name }, "Error important decret d'alcaldia");
-      results.push({ filename: file.name, ok: false, error: err instanceof Error ? err.message : String(err) });
+      results.push({ filename: file.name, ok: false, error: missatgeError(err) });
     }
   }
 

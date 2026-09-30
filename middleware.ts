@@ -3,6 +3,7 @@ import { authConfig } from "@/lib/auth.config";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { municipiSlugFromHost, parseMunicipiBaseHosts } from "@/lib/municipi-permissions";
+import { hostPublic, hostsDeConfianca } from "@/lib/host-allowlist";
 
 // ─── SEC-005: CSRF protection per a endpoints API de canvi d'estat ────────────
 function verifyCsrf(request: NextRequest): boolean {
@@ -69,19 +70,38 @@ function municipiSlugFromPath(pathname: string): string | null {
 /** Comptes exclusius de municipi: només l'espai municipal i la seva API. */
 const MUNICIPI_ONLY_ALLOWED_PREFIXES = ["/municipi", "/api/municipi/"];
 
+/** Dominis de confiança per a les URLs públiques (vegeu lib/host-allowlist.ts). */
+const HOSTS_CONFIANCA = hostsDeConfianca({
+  urls: [process.env.NEXTAUTH_URL, process.env.AUTH_URL, process.env.NEXT_PUBLIC_APP_URL],
+  baseHosts: MUNICIPI_BASE_HOSTS,
+});
+
+/** Host canònic si cap capçalera és de confiança (req.nextUrl també ve del Host del client). */
+const HOST_CANONIC = (() => {
+  try {
+    return new URL(process.env.NEXTAUTH_URL ?? process.env.AUTH_URL ?? "").host;
+  } catch {
+    return null;
+  }
+})();
+
+/** Host de la petició validat: mai un valor arbitrari enviat pel client. */
+function hostPeticio(req: NextRequest): string {
+  return hostPublic(req.headers.get("x-forwarded-host"), req.headers.get("host"), HOSTS_CONFIANCA, HOST_CANONIC ?? req.nextUrl.host);
+}
+
 /**
  * Construeix una URL pública correcta fins i tot darrere d'un reverse proxy
- * (Cloudflare, nginx). Utilitza x-forwarded-host/proto si estan disponibles,
+ * (Cloudflare, nginx). Utilitza x-forwarded-host/proto si són de confiança,
  * en cas contrari cau al nextUrl del middleware.
  */
 function publicUrl(req: NextRequest, path: string): URL {
-  const host =
-    req.headers.get("x-forwarded-host") ??
-    req.headers.get("host") ??
-    req.nextUrl.host;
+  const host = hostPeticio(req);
+  const fwdProto = req.headers.get("x-forwarded-proto")?.split(",")[0].trim().toLowerCase();
   const proto =
-    req.headers.get("x-forwarded-proto")?.split(",")[0].trim() ??
-    (req.nextUrl.protocol.endsWith(":") ? req.nextUrl.protocol.slice(0, -1) : req.nextUrl.protocol);
+    fwdProto === "http" || fwdProto === "https"
+      ? fwdProto
+      : req.nextUrl.protocol.endsWith(":") ? req.nextUrl.protocol.slice(0, -1) : req.nextUrl.protocol;
   return new URL(path, `${proto}://${host}`);
 }
 
@@ -110,10 +130,7 @@ export default auth(function middleware(req) {
   }
 
   const requestPath = nextUrl.pathname;
-  const hostSlug = municipiSlugFromHost(
-    req.headers.get("x-forwarded-host") ?? req.headers.get("host"),
-    MUNICIPI_BASE_HOSTS
-  );
+  const hostSlug = municipiSlugFromHost(hostPeticio(req), MUNICIPI_BASE_HOSTS);
   const hostRewrite =
     hostSlug &&
     !MUNICIPI_HOST_PASSTHROUGH.some((p) => requestPath.startsWith(p)) &&
