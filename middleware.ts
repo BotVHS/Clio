@@ -2,6 +2,7 @@ import NextAuth from "next-auth";
 import { authConfig } from "@/lib/auth.config";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { municipiSlugFromHost, parseMunicipiBaseHosts } from "@/lib/municipi-permissions";
 
 // ─── SEC-005: CSRF protection per a endpoints API de canvi d'estat ────────────
 function verifyCsrf(request: NextRequest): boolean {
@@ -41,6 +42,33 @@ function verifyCsrf(request: NextRequest): boolean {
 
 const { auth } = NextAuth(authConfig);
 
+// ─── Espais municipals ────────────────────────────────────────────────────────
+// {slug}.localhost:3000 (o {slug}.<domini de MUNICIPI_BASE_HOSTS>) mostra l'espai
+// del municipi: les rutes de pàgina es reescriuen a /municipi/{slug}/... i, sense
+// sessió, a la pantalla de login pròpia del municipi (/acces-municipi/{slug}).
+const MUNICIPI_BASE_HOSTS = parseMunicipiBaseHosts(process.env.MUNICIPI_BASE_HOSTS);
+
+/** Rutes que en un subdomini de municipi es serveixen tal qual (sense reescriure). */
+const MUNICIPI_HOST_PASSTHROUGH = ["/api/", "/acces-municipi", "/oblidat-contrasenya", "/reset-password", "/.well-known/"];
+
+/** Ruta interna equivalent per a una petició a un subdomini de municipi. */
+function municipiHostPath(slug: string, pathname: string): string {
+  const base = `/municipi/${slug}`;
+  if (pathname === base || pathname.startsWith(`${base}/`)) return pathname;
+  // Cap altre municipi (ni el selector) des del subdomini d'un municipi concret
+  if (pathname === "/municipi" || pathname.startsWith("/municipi/")) return base;
+  return pathname === "/" ? base : `${base}${pathname}`;
+}
+
+/** /municipi/{slug}/... → slug (o null per a /municipi) */
+function municipiSlugFromPath(pathname: string): string | null {
+  const m = pathname.match(/^\/municipi\/([^/]+)/);
+  return m ? m[1] : null;
+}
+
+/** Comptes exclusius de municipi: només l'espai municipal i la seva API. */
+const MUNICIPI_ONLY_ALLOWED_PREFIXES = ["/municipi", "/api/municipi/"];
+
 /**
  * Construeix una URL pública correcta fins i tot darrere d'un reverse proxy
  * (Cloudflare, nginx). Utilitza x-forwarded-host/proto si estan disponibles,
@@ -71,7 +99,7 @@ const FRAMEABLE_PATHS: RegExp[] = [
 export default auth(function middleware(req) {
   const { nextUrl } = req;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const session = (req as any).auth as { user?: { mcpOnly?: boolean } } | null;
+  const session = (req as any).auth as { user?: { mcpOnly?: boolean; municipiOnly?: boolean } } | null;
 
   // CSRF check
   if (!verifyCsrf(req)) {
@@ -81,17 +109,61 @@ export default auth(function middleware(req) {
     );
   }
 
-  const pathname = nextUrl.pathname;
+  const requestPath = nextUrl.pathname;
+  const hostSlug = municipiSlugFromHost(
+    req.headers.get("x-forwarded-host") ?? req.headers.get("host"),
+    MUNICIPI_BASE_HOSTS
+  );
+  const hostRewrite =
+    hostSlug &&
+    !MUNICIPI_HOST_PASSTHROUGH.some((p) => requestPath.startsWith(p)) &&
+    !/\.[a-z0-9]{1,8}$/i.test(requestPath) // fitxers de /public
+      ? municipiHostPath(hostSlug, requestPath)
+      : null;
+  // A partir d'aquí es decideix sobre la ruta interna (la que realment se servirà)
+  const pathname = hostRewrite ?? requestPath;
   const frameable = FRAMEABLE_PATHS.some((re) => re.test(pathname));
+
+  /** Continua (o reescriu a `to`, o a la ruta del subdomini) amb les capçaleres de seguretat. */
+  const pass = (to?: string): NextResponse => {
+    const target = to ?? (hostRewrite && hostRewrite !== requestPath ? hostRewrite : null);
+    let response: NextResponse;
+    if (target) {
+      const url = nextUrl.clone();
+      url.pathname = target;
+      response = NextResponse.rewrite(url);
+    } else {
+      response = NextResponse.next();
+    }
+    addSecurityHeaders(response, frameable);
+    return response;
+  };
+
+  const isMunicipiPath = pathname === "/municipi" || pathname.startsWith("/municipi/");
+  const isMunicipiLogin = pathname === "/acces-municipi" || pathname.startsWith("/acces-municipi/");
 
   // Rutes públiques — no cal sessió
   // /api/mcp i /.well-known/ s'autentiquen amb el seu propi mecanisme (clau API o
   // token OAuth), no amb la cookie de sessió NextAuth — vegeu lib/mcp-auth.ts.
   const PUBLIC_PATHS = ["/share/", "/api/share/", "/api/premsa/cron", "/api/mcp", "/.well-known/", "/oblidat-contrasenya", "/reset-password"];
   if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {
-    const response = NextResponse.next();
-    addSecurityHeaders(response, frameable);
-    return response;
+    return pass();
+  }
+
+  // Pantalla de login d'un municipi: pública; amb sessió, directe a l'espai
+  if (isMunicipiLogin) {
+    if (session?.user) {
+      const slug = pathname.split("/")[2];
+      return NextResponse.redirect(publicUrl(req, hostSlug ? "/" : slug ? `/municipi/${slug}` : "/municipi"));
+    }
+    return pass();
+  }
+
+  // Espai municipal sense sessió: login propi del municipi, mantenint l'URL
+  // (un cop autenticat, recarregar la mateixa adreça ja mostra l'espai)
+  if (!session?.user && isMunicipiPath) {
+    const slug = municipiSlugFromPath(pathname);
+    return pass(slug ? `/acces-municipi/${slug}` : "/acces-municipi");
   }
 
   const isLoginPage = pathname === "/login";
@@ -108,8 +180,27 @@ export default auth(function middleware(req) {
     return NextResponse.redirect(loginUrl);
   }
 
+  const municipiOnly = !!session?.user?.municipiOnly;
+
   if (session?.user && isLoginPage) {
-    return NextResponse.redirect(publicUrl(req, session.user.mcpOnly ? "/compte" : "/"));
+    return NextResponse.redirect(
+      publicUrl(req, session.user.mcpOnly ? "/compte" : municipiOnly ? (hostSlug ? "/" : "/municipi") : "/")
+    );
+  }
+
+  // Comptes exclusius de municipi: cap altra part de Clio
+  if (municipiOnly && !MUNICIPI_ONLY_ALLOWED_PREFIXES.some((p) => pathname === p || pathname.startsWith(p.endsWith("/") ? p : `${p}/`))) {
+    if (pathname.startsWith("/api/")) {
+      const response = new NextResponse(
+        JSON.stringify({ error: "Aquest compte només té accés als municipis assignats", code: "FORBIDDEN" }),
+        { status: 403, headers: { "Content-Type": "application/json" } }
+      );
+      addSecurityHeaders(response, frameable);
+      return response;
+    }
+    const response = NextResponse.redirect(publicUrl(req, hostSlug ? "/" : "/municipi"));
+    addSecurityHeaders(response, frameable);
+    return response;
   }
 
   // Comptes "només MCP": sense accés al panell normal, únicament a /compte/*
@@ -139,9 +230,7 @@ export default auth(function middleware(req) {
     }
   }
 
-  const response = NextResponse.next();
-  addSecurityHeaders(response, frameable);
-  return response;
+  return pass();
 });
 
 // SEC-015: Add security headers to all responses

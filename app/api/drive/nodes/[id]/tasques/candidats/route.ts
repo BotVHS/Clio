@@ -28,6 +28,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     where: {
       active: true,
       mcpOnly: false,
+      municipiOnly: false,
       ...(q ? { OR: [
         { name: { contains: q, mode: "insensitive" } },
         { email: { contains: q, mode: "insensitive" } },

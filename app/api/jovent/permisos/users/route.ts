@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   if (!isAdmin && !isAssessorGeneral) return errorResponse("No autoritzat", "FORBIDDEN", 403);
 
   const users = await prisma.user.findMany({
-    where: { active: true },
+    where: { active: true, municipiOnly: false },
     select: {
       id: true,
       name: true,

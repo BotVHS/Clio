@@ -19,6 +19,7 @@ declare module "next-auth" {
     /** id de la UserSession creada per aquest login — vegeu prisma/schema.prisma */
     sessionRecordId?: string;
     mcpOnly?: boolean;
+    municipiOnly?: boolean;
   }
 }
 
@@ -30,6 +31,7 @@ declare module "@auth/core/jwt" {
     sid?: string;
     twoFactorEnabled?: boolean;
     mcpOnly?: boolean;
+    municipiOnly?: boolean;
     /** Timestamp (ms) de l'última revalidació del token contra la BD */
     revalidatedAt?: number;
   }
@@ -96,6 +98,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         token.role = (user as any).role;
         token.sid = user.sessionRecordId;
         token.mcpOnly = (user as any).mcpOnly ?? false;
+        token.municipiOnly = user.municipiOnly ?? false;
         return token;
       }
 
@@ -119,7 +122,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           const [current, sessionRecord] = await Promise.all([
             prisma.user.findUnique({
               where: { id: token.id as string },
-              select: { active: true, role: true, passwordChangedAt: true, twoFactorEnabled: true, mcpOnly: true },
+              select: { active: true, role: true, passwordChangedAt: true, twoFactorEnabled: true, mcpOnly: true, municipiOnly: true },
             }),
             token.sid
               ? prisma.userSession.findUnique({ where: { id: token.sid }, select: { revokedAt: true } })
@@ -189,6 +192,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
           token.twoFactorEnabled = current.twoFactorEnabled;
           token.mcpOnly = current.mcpOnly;
+          token.municipiOnly = current.municipiOnly;
           token.revalidatedAt = now;
 
           // best-effort — no bloqueja la resposta si falla
@@ -331,7 +335,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             outcome: "SUCCESS", severity: "INFO",
           }).catch(() => null);
 
-          return { id: user.id, email: user.email, name: user.name, role: user.role, sessionRecordId, mcpOnly: user.mcpOnly };
+          return { id: user.id, email: user.email, name: user.name, role: user.role, sessionRecordId, mcpOnly: user.mcpOnly, municipiOnly: user.municipiOnly };
         }
 
         // ─── Pas 1 (o login sense 2FA): email + contrasenya ──────────────────────
@@ -393,7 +397,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           resourceId: user.id, outcome: "SUCCESS", severity: "INFO",
         }).catch(() => null);
 
-        return { id: user.id, email: user.email, name: user.name, role: user.role, sessionRecordId, mcpOnly: user.mcpOnly };
+        return { id: user.id, email: user.email, name: user.name, role: user.role, sessionRecordId, mcpOnly: user.mcpOnly, municipiOnly: user.municipiOnly };
       },
     }),
   ],

@@ -126,9 +126,9 @@ const ACTIONS = [
 // Recursos (`resource`) realment emesos al codi (camp lliure, sense tipus dedicat).
 const RESOURCES = [
   "Alert", "AuditLog", "Cerca", "CercaIAQuery", "Comarca", "Comissio", "CompteSocial",
-  "DocumentConeixement", "DriveComentari", "DriveNode", "DriveQuota", "Grup", "Intervencio",
+  "DocumentConeixement", "DriveComentari", "EspaiMunicipal", "DriveNode", "DriveQuota", "Grup", "Intervencio",
   "JoventInforme", "JoventObjectiu", "JoventResponsable", "McpApiKey", "McpOAuthClient",
-  "McpOAuthToken", "MilitantJove", "Module", "Municipi", "MunicipiDecret", "Noticia",
+  "McpOAuthToken", "MilitantJove", "Module", "Municipi", "MunicipiDecret", "MunicipiMembre", "MunicipiRol", "Noticia",
   "ParlamentPerson", "Periodic", "PostSocial", "PropostaResolucio", "Session",
   "TermeMonitoratge", "User", "UserPermission", "WhatsAppMessage", "WhatsAppSession",
 ];

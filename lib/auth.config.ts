@@ -18,6 +18,8 @@ declare module "next-auth" {
       twoFactorEnabled?: boolean;
       /** Compte restringit a l'accés MCP: sense panell normal, només /compte/* i l'API MCP */
       mcpOnly?: boolean;
+      /** Compte exclusiu de municipis: sense Clio, només /municipi/* i /api/municipi/* */
+      municipiOnly?: boolean;
     };
   }
 }
@@ -51,6 +53,8 @@ export const authConfig: NextAuthConfig = {
       (session.user as any).twoFactorEnabled = token.twoFactorEnabled;
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (session.user as any).mcpOnly = token.mcpOnly ?? false;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (session.user as any).municipiOnly = token.municipiOnly ?? false;
       return session;
     },
   },

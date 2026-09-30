@@ -30,9 +30,15 @@ describe("tipus d'entitat", () => {
     expect(values).toEqual([...ENLLAC_TIPUS]);
   });
 
+  it("els decrets municipals queden fora del catàleg global (compartimentats)", () => {
+    expect(ENLLAC_TIPUS_INFO.MUNICIPI_DECRET.permKey).toBeNull();
+  });
+
   it("cada tipus té una clau de permís existent al catàleg", () => {
     for (const t of ENLLAC_TIPUS) {
-      expect(FEATURE_MAP[ENLLAC_TIPUS_INFO[t].permKey], t).toBeDefined();
+      const key = ENLLAC_TIPUS_INFO[t].permKey;
+      if (key === null) continue; // compartimentat (decrets municipals)
+      expect(FEATURE_MAP[key], t).toBeDefined();
     }
   });
 

@@ -12,6 +12,7 @@ export async function GET(req: NextRequest) {
     where: {
       active: true,
       mcpOnly: false,
+      municipiOnly: false,
       ...(q ? { name: { contains: q, mode: "insensitive" } } : {}),
     },
     select: { id: true, name: true },
