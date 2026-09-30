@@ -22,6 +22,15 @@ function formatShortDate(d: string | Date): string {
 }
 
 export default function MunicipiDecretsPage() {
+  const { can } = useMunicipi();
+  // Sense aquest guard, un rol sense decrets veia l'esquelet i després «Cap decret importat» (l'API respon 403)
+  if (!can("decrets")) {
+    return <p className="text-[13px] text-text-secondary">El teu rol no permet veure els decrets d&apos;aquest municipi.</p>;
+  }
+  return <DecretsLlista />;
+}
+
+function DecretsLlista() {
   const { slug, nom, can } = useMunicipi();
   const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = useMunicipiDecrets(slug);
   const decrets = data?.pages?.flatMap((p) => p.items) || [];

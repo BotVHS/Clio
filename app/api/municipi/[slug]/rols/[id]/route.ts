@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { requireMunicipiApi, rolPermisos } from "@/lib/municipi-access";
+import { esConflicteUnic } from "@/lib/municipi-db";
 import { isValidMunicipiPermisosInput, normalizeMunicipiPermisos } from "@/lib/municipi-permissions";
 
 type Params = { params: { slug: string; id: string } };
@@ -51,7 +52,11 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       ...(body.permisos && { permisos: permisos as Prisma.InputJsonValue }),
     },
     select: { id: true, nom: true, descripcio: true, sistema: true, createdAt: true, _count: { select: { membres: true } } },
+  }).catch((e) => {
+    if (esConflicteUnic(e)) return null;
+    throw e;
   });
+  if (!updated) return errorResponse("Ja hi ha un rol amb aquest nom", "CONFLICT", 409);
 
   await audit({
     userId: session.user.id, userEmail: session.user.email,

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { requireClioAdminApi } from "@/lib/municipi-access";
+import { esConflicteUnic } from "@/lib/municipi-db";
 import { isValidMunicipiSlug } from "@/lib/municipi-permissions";
 
 type Params = { params: { id: string } };
@@ -42,7 +43,11 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       ...(body.descripcio !== undefined && { descripcio: body.descripcio || null }),
       ...(body.actiu !== undefined && { actiu: body.actiu }),
     },
+  }).catch((e) => {
+    if (esConflicteUnic(e)) return null;
+    throw e;
   });
+  if (!updated) return errorResponse("Ja existeix un municipi amb aquest identificador", "CONFLICT", 409);
 
   await audit({
     userId: perm.session.user.id, userEmail: perm.session.user.email,

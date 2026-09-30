@@ -15,6 +15,15 @@ import {
   type PermLevel,
 } from "./municipi-permissions";
 
+/**
+ * Cert si l'error és una violació de clau única (P2002): dues peticions
+ * simultànies (doble clic) han passat la comprovació prèvia i la BD ha
+ * rebutjat la segona. Les rutes ho tornen com a 409 en lloc d'un 500.
+ */
+export function esConflicteUnic(e: unknown): boolean {
+  return (e as { code?: string } | null)?.code === "P2002";
+}
+
 /** Permisos efectius d'un rol guardat. */
 export function rolPermisos(rol: { sistema: boolean; permisos: Prisma.JsonValue }): MunicipiPermisos {
   return rol.sistema ? fullMunicipiPermisos() : normalizeMunicipiPermisos(rol.permisos);

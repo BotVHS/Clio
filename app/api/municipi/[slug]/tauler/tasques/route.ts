@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { canMunicipi, requireMunicipiApi } from "@/lib/municipi-access";
-import { PRIORITATS, TIPUS, normalitzaEtiquetes } from "@/lib/municipi-tauler";
+import { PRIORITATS, TIPUS, isDataLimitValida, normalitzaEtiquetes } from "@/lib/municipi-tauler";
 import {
   creaTascaNumerada,
   ensureColumnes,
@@ -22,7 +22,7 @@ const createSchema = z.object({
   prioritat: z.enum(PRIORITATS as [string, ...string[]]).optional(),
   punts: z.number().int().min(0).max(100).optional().nullable(),
   etiquetes: z.array(z.string()).optional(),
-  dataLimit: z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).optional().nullable(),
+  dataLimit: z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).refine(isDataLimitValida).optional().nullable(),
   assignats: z.array(z.string().max(64)).max(20).optional(),
   /** Decret municipal que motiva la targeta (del mateix espai) */
   decretId: z.string().max(64).optional().nullable(),

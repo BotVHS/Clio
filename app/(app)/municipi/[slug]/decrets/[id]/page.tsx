@@ -34,6 +34,14 @@ const OPORTUNITAT_CFG: Record<string, { label: string; color: string; icon: Reac
 };
 
 export default function MunicipiDecretPage() {
+  const { can } = useMunicipi();
+  if (!can("decrets")) {
+    return <p className="text-[13px] text-text-secondary">El teu rol no permet veure els decrets d&apos;aquest municipi.</p>;
+  }
+  return <DecretDetall />;
+}
+
+function DecretDetall() {
   const params = useParams();
   const router = useRouter();
   const id = params.id as string;

@@ -5,7 +5,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { canMunicipi, requireMunicipiApi } from "@/lib/municipi-access";
 import type { Prisma } from "@prisma/client";
-import { PRIORITATS, TIPUS, normalitzaEtiquetes, type TascaPrioritat, type TascaTipus } from "@/lib/municipi-tauler";
+import { PRIORITATS, TIPUS, isDataLimitValida, normalitzaEtiquetes, type TascaPrioritat, type TascaTipus } from "@/lib/municipi-tauler";
 import { diffActivitat } from "@/lib/municipi-activitat";
 import { TASCA_SELECT, carregaTasca, filtraMembres, registraActivitat, snapshotTasca, tascaDTO } from "@/lib/municipi-tauler-db";
 
@@ -27,7 +27,7 @@ const patchSchema = z.object({
   prioritat: z.enum(PRIORITATS as [string, ...string[]]).optional(),
   punts: z.number().int().min(0).max(100).optional().nullable(),
   etiquetes: z.array(z.string()).optional(),
-  dataLimit: z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).optional().nullable(),
+  dataLimit: z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).refine(isDataLimitValida).optional().nullable(),
   assignats: z.array(z.string().max(64)).max(20).optional(),
   // Moviment: columna (estat), sprint (null = backlog) i posició
   columnaId: z.string().max(64).optional(),

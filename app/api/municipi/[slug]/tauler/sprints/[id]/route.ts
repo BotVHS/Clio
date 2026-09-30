@@ -4,11 +4,12 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { requireMunicipiApi } from "@/lib/municipi-access";
+import { isDiaValid } from "@/lib/municipi-tauler";
 import { ordreFinal } from "@/lib/municipi-tauler-db";
 
 type Params = { params: { slug: string; id: string } };
 
-const dia = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const dia = z.string().refine(isDiaValid);
 
 const schema = z.object({
   nom: z.string().trim().min(1).max(120).optional(),

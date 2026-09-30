@@ -9,7 +9,9 @@ export async function GET(req: NextRequest, { params }: { params: { slug: string
   if (!perm.ok) return perm.response;
 
   const q = (new URL(req.url).searchParams.get("q") ?? "").trim().slice(0, 100);
-  const numero = /^\d{1,7}$/.test(q.replace(/^[a-z]{2,6}-?/i, "")) ? Number(q.replace(/^[a-z]{2,6}-?/i, "")) : null;
+  // Clau com al tauler (coincideixCerca): "RIP-12", "rip 12", "#12" o "12"
+  const clau = q.match(/^(?:[a-z]{2,6}\s*-?\s*|#)?(\d{1,7})$/i);
+  const numero = clau ? Number(clau[1]) : null;
   const tasques = await prisma.municipiTasca.findMany({
     where: {
       espaiId: perm.access.espai.id,

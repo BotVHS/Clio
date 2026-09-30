@@ -59,6 +59,14 @@ export function TaulerApp() {
 
   const { data, isLoading, isError } = useTaulerData(apiBase);
   const m = useTaulerMutations(apiBase);
+  // Els diàlegs s'envien un sol cop: `isPending` de la mutació no arriba al botó
+  // fins al render següent i un doble clic creava dos sprints o dues targetes
+  const enviant = useRef(false);
+  const unCop = (envia: (allibera: () => void) => void) => {
+    if (enviant.current) return;
+    enviant.current = true;
+    envia(() => { enviant.current = false; });
+  };
 
   const [vista, setVista] = useState<Vista>(() => (["backlog", "informes"].includes(params.get("vista") ?? "") ? (params.get("vista") as Vista) : "tauler"));
   const [agrupa, setAgrupa] = useState<Agrupa>("cap");
@@ -461,9 +469,11 @@ export function TaulerApp() {
           const s = dlgSprint;
           if (!s) return;
           const body = s.mode === "iniciar" ? { ...d, nom: d.nom || undefined, accio: "iniciar" } : { ...d, nom: d.nom || undefined };
-          m.sprint.mutate(
-            { id: s.sprint?.id, method: s.mode === "crear" ? "POST" : "PATCH", body },
-            { onSuccess: () => { setDlgSprint(null); if (s.mode === "iniciar") canviaVista("tauler"); } }
+          unCop((allibera) =>
+            m.sprint.mutate(
+              { id: s.sprint?.id, method: s.mode === "crear" ? "POST" : "PATCH", body },
+              { onSuccess: () => { setDlgSprint(null); if (s.mode === "iniciar") canviaVista("tauler"); }, onSettled: allibera }
+            )
           );
         }}
       />
@@ -475,7 +485,7 @@ export function TaulerApp() {
         sprintsPlanificats={planificats}
         busy={m.sprint.isPending}
         onClose={() => setDlgTancar(null)}
-        onSubmit={(destinacio) => dlgTancar && m.sprint.mutate({ id: dlgTancar.id, method: "PATCH", body: { accio: "tancar", destinacio } }, { onSuccess: () => setDlgTancar(null) })}
+        onSubmit={(destinacio) => dlgTancar && unCop((allibera) => m.sprint.mutate({ id: dlgTancar.id, method: "PATCH", body: { accio: "tancar", destinacio } }, { onSuccess: () => setDlgTancar(null), onSettled: allibera }))}
       />
       <ColumnesDialog
         open={dlgColumnes}
@@ -484,9 +494,11 @@ export function TaulerApp() {
         busy={m.columnes.isPending}
         onClose={() => setDlgColumnes(false)}
         onSubmit={(cols) =>
-          m.columnes.mutate(
-            cols.map((c) => ({ id: c.id, nom: c.nom.trim(), color: c.color, limitWip: c.limitWip, finalitza: c.finalitza })),
-            { onSuccess: () => setDlgColumnes(false) }
+          unCop((allibera) =>
+            m.columnes.mutate(
+              cols.map((c) => ({ id: c.id, nom: c.nom.trim(), color: c.color, limitWip: c.limitWip, finalitza: c.finalitza })),
+              { onSuccess: () => setDlgColumnes(false), onSettled: allibera }
+            )
           )
         }
       />
@@ -498,7 +510,7 @@ export function TaulerApp() {
         defaultSprintId={vista === "backlog" ? null : actiu?.id ?? null}
         busy={m.crea.isPending}
         onClose={() => setDlgNova(false)}
-        onSubmit={(d) => m.crea.mutate(d, { onSuccess: () => setDlgNova(false) })}
+        onSubmit={(d) => unCop((allibera) => m.crea.mutate(d, { onSuccess: () => setDlgNova(false), onSettled: allibera }))}
       />
     </>
   );
@@ -607,7 +619,8 @@ function TaulerSkeleton() {
   return (
     <div className="space-y-16">
       <div className="h-[104px] rounded-[16px] bg-slate-200 animate-pulse" />
-      <div className="flex gap-12">
+      {/* overflow-hidden: en mòbil les 4 columnes no han de fer lliscar tota la pàgina */}
+      <div className="flex gap-12 overflow-hidden" aria-busy="true">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="w-[288px] shrink-0 rounded-[14px] bg-slate-100 p-8 space-y-8">
             <div className="h-[20px] w-[120px] bg-slate-200 rounded animate-pulse" />

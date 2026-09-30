@@ -6,6 +6,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { validatePassword } from "@/lib/password-policy";
 import { canAssignRol, requireMunicipiApi } from "@/lib/municipi-access";
+import { esConflicteUnic } from "@/lib/municipi-db";
 
 type Params = { params: { slug: string } };
 
@@ -110,7 +111,11 @@ export async function POST(req: NextRequest, { params }: Params) {
         municipiOnly: true,
       },
       select: { id: true },
+    }).catch((e) => {
+      if (esConflicteUnic(e)) return null;
+      throw e;
     });
+    if (!user) return errorResponse("Ja existeix un compte amb aquest email", "CONFLICT", 409);
     userId = user.id;
 
     await audit({
@@ -145,7 +150,11 @@ export async function POST(req: NextRequest, { params }: Params) {
   const membre = await prisma.municipiMembre.create({
     data: { espaiId, userId, rolId: rol.id },
     select: MEMBRE_SELECT,
+  }).catch((e) => {
+    if (esConflicteUnic(e)) return null;
+    throw e;
   });
+  if (!membre) return errorResponse("Aquest usuari ja és membre del municipi", "CONFLICT", 409);
 
   await audit({
     userId: session.user.id, userEmail: session.user.email,

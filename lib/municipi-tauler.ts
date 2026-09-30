@@ -127,6 +127,27 @@ export function avatarClasses(id: string): string {
   return AVATAR_CLASSES[h % AVATAR_CLASSES.length];
 }
 
+// ─── Dates rebudes de l'API ──────────────────────────────────────────────────
+
+/**
+ * Cert si `s` és un dia de calendari real "YYYY-MM-DD" (anys 1900-2999). La
+ * regex sola deixa passar 2026-13-45 (new Date → Invalid Date, error 500 a la
+ * BD) o 2026-02-30 (que JavaScript converteix en silenci en el 2 de març).
+ */
+export function isDiaValid(s: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (y < 1900 || y > 2999 || mo < 1 || mo > 12 || d < 1) return false;
+  return d <= new Date(Date.UTC(y, mo, 0)).getUTCDate();
+}
+
+/** Data límit d'una targeta: dia "YYYY-MM-DD" o instant ISO 8601 amb un dia de calendari vàlid. */
+export function isDataLimitValida(s: string): boolean {
+  if (s.length === 10) return isDiaValid(s);
+  return isDiaValid(s.slice(0, 10)) && !Number.isNaN(new Date(s).getTime());
+}
+
 // ─── Ordenació fraccionària ──────────────────────────────────────────────────
 
 /**

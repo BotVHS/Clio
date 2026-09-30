@@ -251,8 +251,8 @@ export async function registraActivitat(
 }
 
 /** Número correlatiu següent de targeta de l'espai. */
-export async function seguentNumero(espaiId: string): Promise<number> {
-  const max = await prisma.municipiTasca.aggregate({ where: { espaiId }, _max: { numero: true } });
+export async function seguentNumero(espaiId: string, db: Db = prisma): Promise<number> {
+  const max = await db.municipiTasca.aggregate({ where: { espaiId }, _max: { numero: true } });
   return (max._max.numero ?? 0) + 1;
 }
 
@@ -263,8 +263,11 @@ export async function ordreFinal(where: Prisma.MunicipiTascaWhereInput): Promise
 }
 
 /**
- * Crea una targeta amb el número correlatiu següent (reintenta si dues
- * creacions concurrents col·lideixen). null si no ho ha aconseguit.
+ * Crea una targeta amb el número correlatiu següent. La numeració es
+ * serialitza per espai amb un bloqueig consultiu de PostgreSQL (alliberat en
+ * acabar la transacció): sense ell, 5-6 creacions alhora esgotaven els
+ * reintents i alguna rebia un 409. Els reintents queden com a xarxa de
+ * seguretat. null si no ho ha aconseguit.
  */
 export async function creaTascaNumerada(
   espaiId: string,
@@ -272,9 +275,12 @@ export async function creaTascaNumerada(
 ): Promise<TascaRow | null> {
   for (let intent = 0; intent < 4; intent++) {
     try {
-      return await prisma.municipiTasca.create({
-        data: { ...data, espaiId, numero: await seguentNumero(espaiId) },
-        select: TASCA_SELECT,
+      return await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`municipi-tasca:${espaiId}`}))`;
+        return tx.municipiTasca.create({
+          data: { ...data, espaiId, numero: await seguentNumero(espaiId, tx) },
+          select: TASCA_SELECT,
+        });
       });
     } catch (e) {
       if ((e as { code?: string }).code !== "P2002") throw e;

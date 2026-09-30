@@ -359,8 +359,8 @@ function EspaiConfig({ espai, onChanged }: { espai: EspaiRow; onChanged: () => P
         ) : (
           <div className="space-y-8 p-12 rounded-card border border-red-200 bg-red-50">
             <p className="text-[12px] text-red-700">
-              S&apos;eliminaran definitivament els {espai._count.decrets} decrets, els rols i l&apos;accés de {espai._count.membres}{" "}
-              usuaris. Escriu <span className="font-mono font-semibold">{espai.slug}</span> per confirmar.
+              S&apos;eliminaran definitivament els {espai._count.decrets} decrets, tot el tauler (targetes i sprints), els rols i
+              l&apos;accés de {espai._count.membres} usuaris. Escriu <span className="font-mono font-semibold">{espai.slug}</span> per confirmar.
             </p>
             <div className="flex items-center gap-8">
               <input
