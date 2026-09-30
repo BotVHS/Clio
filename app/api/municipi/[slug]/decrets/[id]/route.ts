@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { requireMunicipiApi } from "@/lib/municipi-access";
+import { analisiSenseCorpus, currentMunicipiUser, potVeureCorpusClio, requireMunicipiApi } from "@/lib/municipi-access";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 type Params = { params: { slug: string; id: string } };
@@ -25,7 +25,9 @@ export async function GET(req: NextRequest, { params }: Params) {
     ipAddress: getClientIp(req), userAgent: getUserAgent(req),
   });
 
-  return NextResponse.json(decret);
+  // La síntesi i les cites de l'Analista provenen del corpus de Clio
+  const veuCorpus = await potVeureCorpusClio(await currentMunicipiUser(perm.session));
+  return NextResponse.json(veuCorpus ? decret : { ...decret, analisi: analisiSenseCorpus(decret.analisi) });
 }
 
 export async function DELETE(req: NextRequest, { params }: Params) {

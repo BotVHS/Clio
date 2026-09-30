@@ -5,7 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { validatePassword } from "@/lib/password-policy";
-import { canAssignRol, requireMunicipiApi } from "@/lib/municipi-access";
+import { canAssignRol, canMunicipi, requireMunicipiApi, rolPermisos } from "@/lib/municipi-access";
+import { municipiLevelAtLeast } from "@/lib/municipi-permissions";
 
 type Params = { params: { slug: string; id: string } };
 
@@ -81,6 +82,15 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     // Només comptes exclusius; si el compte és a més d'un municipi, només un admin de Clio
     if (!membre.user.municipiOnly) {
       return errorResponse("La contrasenya d'un usuari de Clio no es gestiona des del municipi", "FORBIDDEN", 403);
+    }
+    // Restablir la contrasenya d'algú amb els mateixos permisos equival a poder
+    // actuar en nom seu: només ho fan qui gestiona permisos o un admin de Clio
+    if (!access.clioAdmin && !canMunicipi(access, "permisos", "EDIT")) {
+      const objectiu = rolPermisos(membre.rol);
+      const inferior = Object.keys(objectiu).some((k) => municipiLevelAtLeast(access.permisos[k], objectiu[k]) && !municipiLevelAtLeast(objectiu[k], access.permisos[k]));
+      if (!inferior) {
+        return errorResponse("Només pots restablir la contrasenya d'usuaris amb menys permisos que tu", "FORBIDDEN", 403);
+      }
     }
     if (membre.user._count.municipiMembres > 1 && !access.clioAdmin) {
       return errorResponse("Aquest compte té accés a altres municipis: demana-ho a un administrador de Clio", "FORBIDDEN", 403);

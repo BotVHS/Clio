@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { validatePassword } from "@/lib/password-policy";
-import { canAssignRol, requireMunicipiApi } from "@/lib/municipi-access";
+import { canAssignRol, canMunicipi, requireMunicipiApi } from "@/lib/municipi-access";
 import { esConflicteUnic } from "@/lib/municipi-db";
 
 type Params = { params: { slug: string } };
@@ -27,7 +27,9 @@ export async function GET(_req: NextRequest, { params }: Params) {
     select: MEMBRE_SELECT,
     orderBy: { user: { name: "asc" } },
   });
-  return NextResponse.json(membres);
+  // Els correus (també els del personal de Clio) només per a qui gestiona usuaris
+  const veuCorreus = perm.access.clioAdmin || canMunicipi(perm.access, "membres", "EDIT");
+  return NextResponse.json(veuCorreus ? membres : membres.map((m) => ({ ...m, user: { ...m.user, email: null } })));
 }
 
 const nouSchema = z.object({
@@ -137,6 +139,11 @@ export async function POST(req: NextRequest, { params }: Params) {
     // Un compte exclusiu que s'havia desactivat en treure'l de tots els municipis es reactiva
     if (user.municipiOnly && !user.active) {
       await prisma.user.update({ where: { id: user.id }, data: { active: true } });
+      await audit({
+        userId: session.user.id, userEmail: session.user.email,
+        action: "MUNICIPI_USUARI_REACTIVAT", resource: "User", resourceId: user.id,
+        details: { espaiId }, outcome: "SUCCESS", severity: "WARN", ipAddress, userAgent,
+      });
     }
     userId = user.id;
   }

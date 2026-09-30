@@ -152,6 +152,13 @@ export async function carregaTauler(espaiId: string): Promise<TaulerDTO> {
   };
 }
 
+/** Substitueix els títols de decret de l'activitat per un text genèric. */
+function amagaDecret(dades: Prisma.JsonValue): Prisma.JsonValue {
+  if (!dades || typeof dades !== "object" || Array.isArray(dades)) return dades;
+  const d = dades as Record<string, Prisma.JsonValue>;
+  return { ...d, de: d.de ? "un decret" : null, a: d.a ? "un decret" : null };
+}
+
 /**
  * Detall d'una targeta. `veuDecrets`: si qui mira no té accés als decrets, del
  * decret vinculat només se'n diu que existeix (teDecret), sense títol ni id.
@@ -189,7 +196,12 @@ export async function carregaTasca(espaiId: string, id: string, veuDecrets: bool
     updatedAt: t.updatedAt.toISOString(),
     llistaSubtasques: t.subtasques,
     llistaComentaris: t.comentaris.map((c) => ({ ...c, createdAt: c.createdAt.toISOString() })),
-    activitat: t.activitats.map((a) => ({ ...a, createdAt: a.createdAt.toISOString() })),
+    activitat: t.activitats.map((a) => ({
+      ...a,
+      // Sense accés als decrets, l'historial no n'ha de revelar el títol
+      dades: !veuDecrets && a.tipus === "DECRET" ? amagaDecret(a.dades) : a.dades,
+      createdAt: a.createdAt.toISOString(),
+    })),
     decret:
       veuDecrets && t.decret && t.decret.espaiId === espaiId
         ? { id: t.decret.id, titol: t.decret.titol, numero: t.decret.numero, data: t.decret.data.toISOString() }

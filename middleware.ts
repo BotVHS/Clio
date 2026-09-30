@@ -3,7 +3,7 @@ import { authConfig } from "@/lib/auth.config";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { municipiSlugFromHost, parseMunicipiBaseHosts } from "@/lib/municipi-permissions";
-import { hostPublic, hostsDeConfianca } from "@/lib/host-allowlist";
+import { hostPublic, hostsDeConfianca, parseHostsExtra } from "@/lib/host-allowlist";
 
 // ─── SEC-005: CSRF protection per a endpoints API de canvi d'estat ────────────
 function verifyCsrf(request: NextRequest): boolean {
@@ -68,12 +68,12 @@ function municipiSlugFromPath(pathname: string): string | null {
 }
 
 /** Comptes exclusius de municipi: només l'espai municipal i la seva API. */
-const MUNICIPI_ONLY_ALLOWED_PREFIXES = ["/municipi", "/api/municipi/"];
+const MUNICIPI_ONLY_ALLOWED_PREFIXES = ["/municipi", "/api/municipi/", "/api/me/password"];
 
 /** Dominis de confiança per a les URLs públiques (vegeu lib/host-allowlist.ts). */
 const HOSTS_CONFIANCA = hostsDeConfianca({
   urls: [process.env.NEXTAUTH_URL, process.env.AUTH_URL, process.env.NEXT_PUBLIC_APP_URL],
-  baseHosts: MUNICIPI_BASE_HOSTS,
+  baseHosts: [...MUNICIPI_BASE_HOSTS, ...parseHostsExtra(process.env.CLIO_TRUSTED_HOSTS)],
 });
 
 /** Host canònic si cap capçalera és de confiança (req.nextUrl també ve del Host del client). */
@@ -85,9 +85,17 @@ const HOST_CANONIC = (() => {
   }
 })();
 
-/** Host de la petició validat: mai un valor arbitrari enviat pel client. */
+/**
+ * Host de la petició validat. Un X-Forwarded-Host que no sigui de confiança
+ * s'ignora sempre (nginx el deixa passar tal com l'envia el client). Com a
+ * últim recurs s'usa el Host, que el navegador d'una víctima no pot falsejar,
+ * perquè l'accés per un domini públic no declarat no quedi trencat; l'enllaç
+ * de restabliment de contrasenya (getTrustedOrigin) no té aquest recurs.
+ */
 function hostPeticio(req: NextRequest): string {
-  return hostPublic(req.headers.get("x-forwarded-host"), req.headers.get("host"), HOSTS_CONFIANCA, HOST_CANONIC ?? req.nextUrl.host);
+  const host = req.headers.get("host");
+  const fallback = host && /^[a-z0-9.-]+(:\d+)?$/i.test(host) ? host : HOST_CANONIC ?? req.nextUrl.host;
+  return hostPublic(req.headers.get("x-forwarded-host"), host, HOSTS_CONFIANCA, fallback);
 }
 
 /**

@@ -274,7 +274,7 @@ function AnalistaSection({
   isProcessed: boolean;
   initialAnalisi: AnalisiDecret | null;
 }) {
-  const { slug, apiBase, can } = useMunicipi();
+  const { slug, apiBase, can, clioUser } = useMunicipi();
   const { success: toastSuccess, error: toastError } = useToast();
   const queryClient = useQueryClient();
   const [running, setRunning] = useState(false);
@@ -339,7 +339,7 @@ function AnalistaSection({
         </div>
         <h2 className="text-[14px] font-bold text-text-primary">Analista del partit</h2>
         <div className="flex-1 h-[1px] bg-border" />
-        {!running && can("decrets.analisi", "EDIT") && (
+        {!running && can("decrets.analisi", "EDIT") && clioUser && (
           <Button size="sm" variant={analisi ? "secondary" : "primary"} onClick={handleAnalitzar} disabled={!isProcessed}>
             <Search size={12} />
             {analisi ? "Reanalitzar" : "Analitzar amb IA"}
@@ -444,7 +444,11 @@ function PreguntaCard({ pregunta }: { pregunta: PreguntaAnalitzada }) {
               <Quote size={10} className="text-slate-500" />
               El nostre corpus
             </p>
-            <p className="text-[12px] text-text-secondary leading-relaxed whitespace-pre-wrap">{pregunta.respostaPartit}</p>
+            {pregunta.respostaPartit ? (
+              <p className="text-[12px] text-text-secondary leading-relaxed whitespace-pre-wrap">{pregunta.respostaPartit}</p>
+            ) : (
+              <p className="text-[12px] text-text-tertiary italic">Només visible per als usuaris amb accés al corpus de Clio.</p>
+            )}
           </div>
 
           {pregunta.cites.length > 0 && (

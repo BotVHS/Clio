@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { ArrowLeft, Landmark, Lock, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Landmark, Lock, ShieldCheck, KeyRound } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { audit } from "@/lib/audit-logger";
 import { canEnterMunicipi, currentMunicipiUser, getMunicipiAccess, municipiBasePath } from "@/lib/municipi-access";
@@ -71,6 +71,16 @@ export default async function MunicipiEspaiLayout({
             <ShieldCheck size={12} className="text-text-tertiary" />
             {access.membre ? access.membre.rolNom : "Administrador de Clio"}
           </span>
+          {user.municipiOnly && (
+            <Link
+              href={`${basePath}/compte`}
+              className="inline-flex items-center justify-center w-[32px] h-[32px] rounded-small border border-border bg-surface text-text-tertiary hover:text-text-primary hover:border-text-tertiary shadow-card"
+              title="Canvia la contrasenya"
+              aria-label="Canvia la contrasenya"
+            >
+              <KeyRound size={14} />
+            </Link>
+          )}
         </div>
         {!access.espai.actiu && (
           <p className="flex items-center gap-8 text-[12px] px-12 py-10 rounded-card border border-amber-200 bg-amber-50 text-amber-800" role="status">

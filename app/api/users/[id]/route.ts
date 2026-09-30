@@ -101,6 +101,17 @@ export async function PUT(
     // (si no, el JWT existent conservaria l'accés al panell fins a revalidar-se).
     // Les claus/grants MCP no es toquen.
     let sessionsRevoked = 0;
+    // Contrasenya canviada per l'admin: fora sessions i dispositius de confiança
+    if (password) {
+      const [r] = await prisma.$transaction([
+        prisma.userSession.updateMany({
+          where: { userId: params.id, revokedAt: null },
+          data: { revokedAt: new Date(), revokedReason: "PASSWORD_CHANGED" },
+        }),
+        prisma.trustedDevice.deleteMany({ where: { userId: params.id } }),
+      ]);
+      sessionsRevoked = r.count;
+    }
     if (rest.mcpOnly === true) {
       const r = await prisma.userSession.updateMany({
         where: { userId: params.id, revokedAt: null },

@@ -80,15 +80,29 @@ export async function DELETE(req: NextRequest, { params }: Params) {
 
   // Els membres s'eliminen en cascada; els rols tenen onDelete: Restrict des dels membres,
   // així que primer es treuen els membres i després la resta cau amb l'espai.
+  // Comptes exclusius que només eren d'aquest espai: sense cap municipi on
+  // entrar, es desactiven i se'n tanquen les sessions (com en treure'ls a mà).
+  const orfes = await prisma.user.findMany({
+    where: { municipiOnly: true, municipiMembres: { some: { espaiId: espai.id }, every: { espaiId: espai.id } } },
+    select: { id: true },
+  });
+  const orfeIds = orfes.map((u) => u.id);
+  const ara = new Date();
+
   await prisma.$transaction([
     prisma.municipiMembre.deleteMany({ where: { espaiId: espai.id } }),
     prisma.espaiMunicipal.delete({ where: { id: espai.id } }),
+    prisma.user.updateMany({ where: { id: { in: orfeIds } }, data: { active: false } }),
+    prisma.userSession.updateMany({
+      where: { userId: { in: orfeIds }, revokedAt: null },
+      data: { revokedAt: ara, revokedReason: "ESPAI_ELIMINAT" },
+    }),
   ]);
 
   await audit({
     userId: perm.session.user.id, userEmail: perm.session.user.email,
     action: "ESPAI_MUNICIPAL_DELETE", resource: "EspaiMunicipal", resourceId: espai.id,
-    details: { slug: espai.slug, nom: espai.nom, decrets: espai._count.decrets, membres: espai._count.membres },
+    details: { slug: espai.slug, nom: espai.nom, decrets: espai._count.decrets, membres: espai._count.membres, comptesDesactivats: orfeIds.length },
     outcome: "SUCCESS", severity: "CRITICAL",
     ipAddress: getClientIp(req), userAgent: getUserAgent(req),
   });

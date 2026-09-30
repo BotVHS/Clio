@@ -56,3 +56,8 @@ export function hostPublic(
   if (host && hostPermes(host, confianca)) return host;
   return fallback;
 }
+
+/** Llegeix CLIO_TRUSTED_HOSTS ("clio.exemple.cat,intranet.exemple.cat"): dominis públics addicionals. */
+export function parseHostsExtra(env: string | undefined): string[] {
+  return (env ?? "").split(",").map((h) => h.trim()).filter(Boolean);
+}

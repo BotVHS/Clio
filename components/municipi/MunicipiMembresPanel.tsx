@@ -23,7 +23,8 @@ interface MembreRow {
   id: string;
   createdAt: string;
   rol: { id: string; nom: string; sistema: boolean };
-  user: { id: string; name: string; email: string; active: boolean; municipiOnly: boolean };
+  /** email: null si qui mira no pot gestionar usuaris */
+  user: { id: string; name: string; email: string | null; active: boolean; municipiOnly: boolean };
 }
 
 async function jsonOrThrow<T>(res: Response, fallback: string): Promise<T> {
@@ -189,7 +190,7 @@ export function MunicipiMembresPanel({
                       </span>
                       {!m.user.active && <span className="text-[10px] font-semibold px-6 py-[1px] rounded-pill border border-red-200 bg-red-50 text-red-700">Desactivat</span>}
                     </p>
-                    <p className="text-[12px] text-text-secondary truncate">{m.user.email}</p>
+                    {m.user.email && <p className="text-[12px] text-text-secondary truncate">{m.user.email}</p>}
                   </div>
 
                   {editable ? (
