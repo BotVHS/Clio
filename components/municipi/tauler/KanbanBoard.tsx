@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { CheckCircle2, Plus } from "lucide-react";
+import { Archive, CheckCircle2, Plus } from "lucide-react";
 import { colorClasses, ordrePerIndex, type ColumnaDTO, type TascaDTO } from "@/lib/municipi-tauler";
 import { DRAG_MIME, TascaCard } from "./TascaCard";
 
@@ -17,6 +17,8 @@ interface Props {
   onOpen: (id: string) => void;
   onMove: (id: string, columnaId: string, ordre: number) => void;
   onQuickAdd: (columnaId: string, titol: string) => Promise<void>;
+  /** Arxiva les targetes (visibles) d'una columna final; només sense sprint actiu */
+  onArchiveDone?: (ids: string[]) => void;
 }
 
 /** Posició d'inserció segons la Y del punter respecte al centre de cada targeta. */
@@ -29,7 +31,7 @@ function indexInsercio(list: HTMLElement, clientY: number, dragId: string | null
   return cards.length;
 }
 
-export function KanbanBoard({ slug, columnes, tasques, comptesWip, canEdit, onOpen, onMove, onQuickAdd }: Props) {
+export function KanbanBoard({ slug, columnes, tasques, comptesWip, canEdit, onOpen, onMove, onQuickAdd, onArchiveDone }: Props) {
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<{ columnaId: string; index: number } | null>(null);
   const lists = useRef<Record<string, HTMLDivElement | null>>({});
@@ -95,6 +97,16 @@ export function KanbanBoard({ slug, columnes, tasques, comptesWip, canEdit, onOp
                 </span>
               </div>
               {punts > 0 && <p className="text-[10px] text-text-tertiary mt-3 pl-16 tabular-nums">{punts} punts</p>}
+              {col.finalitza && onArchiveDone && items.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onArchiveDone(items.map((t) => t.id))}
+                  className="mt-4 ml-12 inline-flex items-center gap-4 text-[11px] font-medium text-text-tertiary hover:text-text-primary"
+                  title="Treu del tauler les targetes completades (es poden recuperar)"
+                >
+                  <Archive size={12} /> Arxiva les {items.length} completades
+                </button>
+              )}
             </header>
 
             {/* Targetes */}

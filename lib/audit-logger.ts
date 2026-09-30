@@ -136,6 +136,7 @@ export type AuditAction =
   | "MUNICIPI_SPRINT_TANCAR"
   | "MUNICIPI_SPRINT_DELETE"
   | "MUNICIPI_TASCA_DELETE"
+  | "MUNICIPI_TASCA_LOT"
   | "MUNICIPI_COLUMNES_UPDATE"
   // ── Institucions / Diputacions ──────────────────────────────────────────────
   | "INSTITUCIONS_SYNC_RUN"

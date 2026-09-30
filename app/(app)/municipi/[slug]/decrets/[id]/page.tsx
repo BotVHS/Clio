@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
+import { DecretTasques } from "@/components/municipi/DecretTasques";
 
 interface EstructuraDecret {
   ajuntament: string | null;
@@ -132,6 +133,8 @@ export default function MunicipiDecretPage() {
           </div>
         </div>
       )}
+
+      <DecretTasques decretId={decret.id} decretTitol={decret.titol} />
 
       {/* Resum */}
       {decret.resum && (

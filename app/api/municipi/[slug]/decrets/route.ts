@@ -9,9 +9,19 @@ export async function GET(req: NextRequest, { params }: { params: { slug: string
   const { searchParams } = new URL(req.url);
   const cursor = searchParams.get("cursor");
   const limit = Math.min(parseInt(searchParams.get("limit") || "20", 10) || 20, 50);
+  // Cerca per títol o número (p. ex. el selector de decrets de les targetes del tauler)
+  const q = (searchParams.get("q") ?? "").trim().slice(0, 100);
 
   const items = await prisma.municipiDecret.findMany({
-    where: { espaiId: perm.access.espai.id },
+    where: {
+      espaiId: perm.access.espai.id,
+      ...(q && {
+        OR: [
+          { titol: { contains: q, mode: "insensitive" as const } },
+          { numero: { contains: q, mode: "insensitive" as const } },
+        ],
+      }),
+    },
     take: limit + 1,
     ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
     orderBy: { data: "desc" },

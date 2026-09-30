@@ -49,13 +49,36 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     const fi = b.dataFi ? new Date(b.dataFi) : sprint.dataFi ?? new Date(inici.getTime() + DIES_SPRINT * 86_400_000);
     if (fi < inici) return errorResponse("La data de fi ha de ser posterior a la d'inici", "VALIDATION_ERROR", 400);
 
-    const updated = await prisma.municipiSprint.update({
-      where: { id: sprint.id },
-      data: {
-        estat: "ACTIU", iniciatAt: new Date(), dataInici: inici, dataFi: fi,
-        ...(b.nom && { nom: b.nom }), ...(b.objectiu !== undefined && { objectiu: b.objectiu || null }),
-      },
-    });
+    // Transacció serialitzable: dues persones iniciant sprints alhora no poden
+    // deixar-ne dos d'actius (una de les dues rep el conflicte)
+    const updated = await prisma
+      .$transaction(
+        async (tx) => {
+          const altre = await tx.municipiSprint.findFirst({ where: { espaiId, estat: "ACTIU" }, select: { nom: true } });
+          if (altre) return { conflicte: altre.nom } as const;
+          const n = await tx.municipiSprint.updateMany({
+            where: { id: sprint.id, espaiId, estat: "PLANIFICAT" },
+            data: {
+              estat: "ACTIU", iniciatAt: new Date(), dataInici: inici, dataFi: fi,
+              ...(b.nom && { nom: b.nom }), ...(b.objectiu !== undefined && { objectiu: b.objectiu || null }),
+            },
+          });
+          if (n.count === 0) return { conflicte: null } as const;
+          return tx.municipiSprint.findUniqueOrThrow({ where: { id: sprint.id } });
+        },
+        { isolationLevel: "Serializable" }
+      )
+      .catch((e: { code?: string }) => {
+        if (e.code === "P2034") return { conflicte: null } as const;
+        throw e;
+      });
+    if ("conflicte" in updated) {
+      return errorResponse(
+        updated.conflicte ? `Ja hi ha un sprint actiu (${updated.conflicte}): tanca'l primer` : "El sprint ha canviat mentrestant: torna-ho a provar",
+        "CONFLICT",
+        409
+      );
+    }
     await audit({
       userId: perm.session.user.id, userEmail: perm.session.user.email,
       action: "MUNICIPI_SPRINT_INICIAR", resource: "MunicipiSprint", resourceId: sprint.id,
@@ -67,34 +90,49 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (b.accio === "tancar") {
     if (sprint.estat !== "ACTIU") return errorResponse("Només es pot tancar el sprint actiu", "VALIDATION_ERROR", 400);
     let destinacioId: string | null = null;
+    let destinacioNom: string | null = null;
     if (b.destinacio && b.destinacio !== "backlog") {
-      const dest = await prisma.municipiSprint.findFirst({ where: { id: b.destinacio, espaiId, estat: "PLANIFICAT" }, select: { id: true } });
+      const dest = await prisma.municipiSprint.findFirst({ where: { id: b.destinacio, espaiId, estat: "PLANIFICAT" }, select: { id: true, nom: true } });
       if (!dest) return errorResponse("Sprint de destinació no vàlid", "VALIDATION_ERROR", 400);
       destinacioId = dest.id;
+      destinacioNom = dest.nom;
     }
 
     const totes = await prisma.municipiTasca.findMany({
       where: { espaiId, sprintId: sprint.id },
-      select: { id: true, punts: true, columna: { select: { finalitza: true } } },
+      select: { id: true, punts: true, arxivadaAt: true, columna: { select: { finalitza: true } } },
       orderBy: { ordre: "asc" },
     });
-    const pendents = totes.filter((t) => !t.columna.finalitza);
+    // Les arxivades no es mouen: ja no són al tauler (però compten per a l'abast)
+    const pendents = totes.filter((t) => !t.columna.finalitza && !t.arxivadaAt);
     let ordre = await ordreFinal({ espaiId, sprintId: destinacioId });
-    await prisma.$transaction([
-      ...pendents.map((t) => {
-        ordre += 1000;
-        return prisma.municipiTasca.update({ where: { id: t.id }, data: { sprintId: destinacioId, ordre } });
-      }),
-      prisma.municipiSprint.update({
-        where: { id: sprint.id },
+    const tancat = await prisma.$transaction(async (tx) => {
+      // Tancament condicional: si dues persones el tanquen alhora, només una mou les pendents
+      const n = await tx.municipiSprint.updateMany({
+        where: { id: sprint.id, espaiId, estat: "ACTIU" },
         data: {
           estat: "TANCAT",
           tancatAt: new Date(),
           targetesCompromeses: totes.length,
           puntsCompromesos: totes.reduce((a, t) => a + (t.punts ?? 0), 0),
         },
-      }),
-    ]);
+      });
+      if (n.count === 0) return false;
+      for (const t of pendents) {
+        ordre += 1000;
+        await tx.municipiTasca.update({ where: { id: t.id }, data: { sprintId: destinacioId, ordre } });
+      }
+      if (pendents.length) {
+        await tx.municipiTascaActivitat.createMany({
+          data: pendents.map((t) => ({
+            espaiId, tascaId: t.id, actorId: perm.session.user.id, tipus: "SPRINT",
+            dades: { de: sprint.nom, a: destinacioNom },
+          })),
+        });
+      }
+      return true;
+    });
+    if (!tancat) return errorResponse("El sprint ja s'ha tancat", "CONFLICT", 409);
 
     await audit({
       userId: perm.session.user.id, userEmail: perm.session.user.email,

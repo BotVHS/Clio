@@ -19,5 +19,5 @@ export async function DELETE(_req: NextRequest, { params }: { params: { slug: st
     return errorResponse("Només pots esborrar els teus comentaris", "FORBIDDEN", 403);
   }
   await prisma.municipiTascaComentari.delete({ where: { id: c.id } });
-  return NextResponse.json(await carregaTasca(espaiId, params.id));
+  return NextResponse.json(await carregaTasca(espaiId, params.id, canMunicipi(perm.access, "decrets", "VIEW")));
 }

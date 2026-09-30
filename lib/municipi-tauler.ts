@@ -285,6 +285,9 @@ export interface TascaDTO {
   subtasques: { total: number; fetes: number };
   comentaris: number;
   teDescripcio: boolean;
+  /** Té un decret municipal vinculat */
+  teDecret: boolean;
+  arxivadaAt: string | null;
 }
 
 export interface SprintTancatDTO extends SprintDTO {
@@ -314,10 +317,40 @@ export interface ComentariDTO {
   autor: MembreTauler | null;
 }
 
+export interface ActivitatDTO {
+  id: string;
+  tipus: string;
+  dades: unknown;
+  createdAt: string;
+  actor: MembreTauler | null;
+}
+
+export interface DecretVinculatDTO {
+  id: string;
+  titol: string;
+  numero: string | null;
+  data: string;
+}
+
 export interface TascaDetallDTO extends TascaDTO {
   descripcio: string | null;
   creador: MembreTauler | null;
   updatedAt: string;
   llistaSubtasques: SubtascaDTO[];
   llistaComentaris: ComentariDTO[];
+  /** Historial (més recent primer, fins a 100 entrades) */
+  activitat: ActivitatDTO[];
+  /** Decret vinculat; null si no n'hi ha o si qui mira no pot veure els decrets (vegeu teDecret) */
+  decret: DecretVinculatDTO | null;
+  /** Sprint tancat on va quedar la targeta (llavors l'estat i el sprint són només de lectura) */
+  sprintTancat: { id: string; nom: string } | null;
+}
+
+/** Avís d'assignació del tauler ("t'han assignat RIP-12"). */
+export interface AvisDTO {
+  id: string;
+  createdAt: string;
+  actor: MembreTauler | null;
+  tasca: { id: string; numero: number; titol: string };
+  nou: boolean;
 }

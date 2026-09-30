@@ -9,20 +9,23 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import {
-  BarChart3, CalendarRange, CircleCheck, Columns3, Filter, KanbanSquare, ListTodo, Plus, Rocket, Rows3, Search, Target, X,
+  Archive, BarChart3, CalendarRange, CalendarX2, CircleCheck, Columns3, Filter, KanbanSquare, ListTodo, Plus, Rocket, Rows3, Search, Target, X,
 } from "lucide-react";
+import { coincideixCerca, esVencuda } from "@/lib/municipi-activitat";
 import {
   PRIORITATS,
   PRIORITAT_META,
   TIPUS,
   TIPUS_META,
   diesRestants,
+  prefixClau,
   sprintStats,
   type SprintDTO,
   type TascaDTO,
 } from "@/lib/municipi-tauler";
 import { useMunicipi } from "../MunicipiContext";
-import { useTaulerData, useTaulerMutations, type TascaPatch } from "./useTauler";
+import { useTaulerData, useTaulerMutations, type AccioLot, type TascaPatch } from "./useTauler";
+import { ArxiuDialog, AvisosButton } from "./Avisos";
 import { KanbanBoard } from "./KanbanBoard";
 import { BacklogView } from "./BacklogView";
 import { InformesView } from "./InformesView";
@@ -40,8 +43,10 @@ interface Filtres {
   tipus: string[];
   etiqueta: string | null;
   meves: boolean;
+  /** Només targetes amb la data límit passada i no completades */
+  vencudes: boolean;
 }
-const FILTRES_BUITS: Filtres = { q: "", persones: [], prioritats: [], tipus: [], etiqueta: null, meves: false };
+const FILTRES_BUITS: Filtres = { q: "", persones: [], prioritats: [], tipus: [], etiqueta: null, meves: false, vencudes: false };
 
 export function TaulerApp() {
   const { slug, apiBase, can } = useMunicipi();
@@ -65,6 +70,7 @@ export function TaulerApp() {
   const [dlgTancar, setDlgTancar] = useState<SprintDTO | null>(null);
   const [dlgColumnes, setDlgColumnes] = useState(false);
   const [dlgNova, setDlgNova] = useState(false);
+  const [dlgArxiu, setDlgArxiu] = useState(false);
 
   const setParam = useCallback(
     (key: string, value: string | null) => {
@@ -95,13 +101,12 @@ export function TaulerApp() {
   const actiu = data?.sprints.find((s) => s.estat === "ACTIU") ?? null;
   const planificats = data?.sprints.filter((s) => s.estat === "PLANIFICAT") ?? [];
 
+  const finalsIds = useMemo(() => new Set((data?.columnes ?? []).filter((c) => c.finalitza).map((c) => c.id)), [data]);
+  const prefix = prefixClau(slug);
   const filtra = useCallback(
     (t: TascaDTO) => {
-      if (f.q) {
-        const q = f.q.toLowerCase();
-        const clau = `${t.numero}`;
-        if (!t.titol.toLowerCase().includes(q) && !t.etiquetes.some((e) => e.includes(q)) && !clau.includes(q.replace(/^[a-z]+-/, ""))) return false;
-      }
+      if (f.q && !coincideixCerca(t, f.q, prefix)) return false;
+      if (f.vencudes && !esVencuda(t.dataLimit, finalsIds.has(t.columnaId))) return false;
       if (f.meves && !t.assignats.some((a) => a.id === me)) return false;
       if (f.persones.length && !t.assignats.some((a) => f.persones.includes(a.id)) && !(f.persones.includes("_") && t.assignats.length === 0)) return false;
       if (f.prioritats.length && !f.prioritats.includes(t.prioritat)) return false;
@@ -109,7 +114,7 @@ export function TaulerApp() {
       if (f.etiqueta && !t.etiquetes.includes(f.etiqueta)) return false;
       return true;
     },
-    [f, me]
+    [f, me, prefix, finalsIds]
   );
 
   const abast = useMemo(() => (data ? data.tasques.filter((t) => t.sprintId === (actiu?.id ?? null)) : []), [data, actiu]);
@@ -125,7 +130,7 @@ export function TaulerApp() {
     return c;
   }, [data]);
   const etiquetes = useMemo(() => Array.from(new Set((data?.tasques ?? []).flatMap((t) => t.etiquetes))).sort(), [data]);
-  const nFiltres = (f.q ? 1 : 0) + f.persones.length + f.prioritats.length + f.tipus.length + (f.etiqueta ? 1 : 0) + (f.meves ? 1 : 0);
+  const nFiltres = (f.q ? 1 : 0) + f.persones.length + f.prioritats.length + f.tipus.length + (f.etiqueta ? 1 : 0) + (f.meves ? 1 : 0) + (f.vencudes ? 1 : 0);
 
   if (isLoading) return <TaulerSkeleton />;
   if (isError || !data) return <p className="text-[13px] text-text-secondary">No s&apos;ha pogut carregar el tauler.</p>;
@@ -137,6 +142,12 @@ export function TaulerApp() {
   const mouSprint = (id: string, sprintId: string | null, ordre: number) => m.actualitza.mutate({ id, patch: { sprintId, ordre } });
   const creaRapid = async (patch: TascaPatch & { titol: string }) => {
     await m.crea.mutateAsync({ sprintId: actiu?.id ?? null, ...patch });
+  };
+  const lot = (ids: string[], accio: AccioLot, onSuccess?: () => void) => m.lot.mutate({ ids, accio }, { onSuccess });
+  /** Enter a la cerca: si és la clau exacta d'una targeta (RIP-12), l'obre */
+  const obreClau = () => {
+    const exactes = data.tasques.filter((t) => /^[a-z]{2,6}-?\d+$|^#\d+$/i.test(f.q.trim()) && coincideixCerca(t, f.q, prefix));
+    if (exactes.length === 1) obre(exactes[0].id);
   };
 
   const lanes: Array<{ key: string; label: React.ReactNode; tasques: TascaDTO[] }> =
@@ -186,6 +197,12 @@ export function TaulerApp() {
           </div>
 
           <span className="flex-1" />
+          <AvisosButton apiBase={apiBase} slug={slug} onOpen={obre} />
+          {vista === "backlog" && (
+            <ToolButton onClick={() => setDlgArxiu(true)} title="Targetes arxivades">
+              <Archive size={14} /> <span className="hidden sm:inline">Arxiu</span>
+            </ToolButton>
+          )}
           {canSprints && vista === "tauler" && (
             <ToolButton onClick={() => setDlgColumnes(true)} title="Configurar columnes">
               <Columns3 size={14} /> <span className="hidden sm:inline">Columnes</span>
@@ -217,7 +234,8 @@ export function TaulerApp() {
                 ref={searchRef}
                 value={f.q}
                 onChange={(e) => setF({ ...f, q: e.target.value })}
-                placeholder="Cerca targetes...  /"
+                onKeyDown={(e) => { if (e.key === "Enter") obreClau(); if (e.key === "Escape") setF({ ...f, q: "" }); }}
+                placeholder={`Cerca o ${prefix}-12...  /`}
                 className="h-[32px] w-[220px] pl-32 pr-10 rounded-small border border-border bg-surface text-[13px] outline-none focus:border-brand/40 focus:ring-2 focus:ring-brand/10"
               />
             </label>
@@ -241,6 +259,9 @@ export function TaulerApp() {
             </div>
 
             <ToolButton active={f.meves} onClick={() => setF({ ...f, meves: !f.meves })}>Només les meves</ToolButton>
+            <ToolButton active={f.vencudes} onClick={() => setF({ ...f, vencudes: !f.vencudes })} title="Data límit passada i no completades">
+              <CalendarX2 size={13} /> Vençudes
+            </ToolButton>
 
             <Popover
               width={260}
@@ -330,6 +351,13 @@ export function TaulerApp() {
                   canEdit={canEdit}
                   onOpen={obre}
                   onMove={mou}
+                  onArchiveDone={
+                    canEdit && !actiu
+                      ? (ids) => {
+                          if (window.confirm(`Arxivar ${ids.length} ${ids.length === 1 ? "targeta completada" : "targetes completades"}? Les podràs recuperar des de l'Arxiu del backlog.`)) lot(ids, { accio: "arxivar" });
+                        }
+                      : undefined
+                  }
                   onQuickAdd={(columnaId, titol) =>
                     creaRapid({
                       columnaId,
@@ -352,6 +380,9 @@ export function TaulerApp() {
             tasques={data.tasques.filter(filtra)}
             canEdit={canEdit}
             canSprints={canSprints}
+            membres={data.membres}
+            onBulk={lot}
+            bulkBusy={m.lot.isPending}
             onOpen={obre}
             onMove={mouSprint}
             onQuickAdd={(sprintId, titol) => creaRapid({ sprintId, titol })}
@@ -382,6 +413,17 @@ export function TaulerApp() {
         canEdit={canEdit}
         canModerar={canSprints}
         onClose={tanca}
+        onOpen={obre}
+      />
+      <ArxiuDialog
+        open={dlgArxiu}
+        apiBase={apiBase}
+        slug={slug}
+        canEdit={canEdit}
+        busy={m.lot.isPending}
+        onClose={() => setDlgArxiu(false)}
+        onOpen={(id) => { setDlgArxiu(false); obre(id); }}
+        onRestore={(ids) => lot(ids, { accio: "desarxivar" })}
       />
       <SprintDialog
         open={!!dlgSprint}

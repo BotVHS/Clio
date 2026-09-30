@@ -130,7 +130,13 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     return errorResponse("No pots treure un usuari amb més permisos que els teus", "FORBIDDEN", 403);
   }
 
-  await prisma.municipiMembre.delete({ where: { id: membre.id } });
+  // Qui surt del municipi deixa de constar com a responsable de les seves
+  // targetes i subtasques (si no, el seu nom hi continuaria visible)
+  const [, assignacions] = await prisma.$transaction([
+    prisma.municipiMembre.delete({ where: { id: membre.id } }),
+    prisma.municipiTascaAssignat.deleteMany({ where: { userId: membre.userId, tasca: { espaiId } } }),
+    prisma.municipiSubtasca.updateMany({ where: { assignatId: membre.userId, tasca: { espaiId } }, data: { assignatId: null } }),
+  ]);
 
   let desactivat = false;
   if (membre.user.municipiOnly && membre.user._count.municipiMembres <= 1) {
@@ -145,7 +151,7 @@ export async function DELETE(req: NextRequest, { params }: Params) {
   await audit({
     userId: session.user.id, userEmail: session.user.email,
     action: "MUNICIPI_MEMBRE_REMOVE", resource: "MunicipiMembre", resourceId: membre.id,
-    details: { espaiId, userId: membre.userId, rol: membre.rol.nom, compteDesactivat: desactivat },
+    details: { espaiId, userId: membre.userId, rol: membre.rol.nom, compteDesactivat: desactivat, targetesDesassignades: assignacions.count },
     outcome: "SUCCESS", severity: "WARN",
     ipAddress: getClientIp(req), userAgent: getUserAgent(req),
   });

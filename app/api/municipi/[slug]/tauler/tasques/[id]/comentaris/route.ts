@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { requireMunicipiApi } from "@/lib/municipi-access";
+import { canMunicipi, requireMunicipiApi } from "@/lib/municipi-access";
 import { carregaTasca } from "@/lib/municipi-tauler-db";
 
 const schema = z.object({ text: z.string().trim().min(1).max(5000) });
@@ -20,5 +20,5 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
   if (!tasca) return errorResponse("Targeta no trobada", "NOT_FOUND", 404);
 
   await prisma.municipiTascaComentari.create({ data: { tascaId: tasca.id, autorId: perm.session.user.id, text: parsed.data.text } });
-  return NextResponse.json(await carregaTasca(espaiId, tasca.id), { status: 201 });
+  return NextResponse.json(await carregaTasca(espaiId, tasca.id, canMunicipi(perm.access, "decrets", "VIEW")), { status: 201 });
 }

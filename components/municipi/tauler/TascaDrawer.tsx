@@ -1,12 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useSession } from "next-auth/react";
+import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  AlignLeft, CalendarClock, Check, Columns3, Flag, Hash, Link2, ListChecks, Loader2, MessageSquare,
-  Plus, Rocket, Tag, Trash2, UserPlus, Users, X,
+  AlignLeft, Archive, ArchiveRestore, ArrowDown, ArrowUp, CalendarClock, Check, Columns3, Copy, Flag, Hash, History,
+  Landmark, Link2, ListChecks, Loader2, Lock, MessageSquare, Plus, Rocket, SquareArrowOutUpRight, Tag, Trash2, UserPlus, Users, X,
 } from "lucide-react";
+import { descriuActivitat, ordreDesplacat } from "@/lib/municipi-activitat";
+import { useMunicipi } from "../MunicipiContext";
 import {
   PRIORITATS,
   PRIORITAT_META,
@@ -19,6 +23,8 @@ import {
   type SprintDTO,
   type SubtascaDTO,
   type TascaDetallDTO,
+  type ActivitatDTO,
+  type DecretVinculatDTO,
 } from "@/lib/municipi-tauler";
 import { useTascaDetall, useTaulerMutations, type TascaPatch } from "./useTauler";
 import { Avatar, BodyPortal, EtiquetaChip, MembresPicker, Popover, PrioritatIcon, ProgressBar, TipusIcon, formatDia } from "./ui";
@@ -33,6 +39,8 @@ interface Props {
   canEdit: boolean;
   canModerar: boolean;
   onClose: () => void;
+  /** Obre una altra targeta (p. ex. la còpia acabada de crear) */
+  onOpen?: (id: string) => void;
 }
 
 export function TascaDrawer(props: Props) {
@@ -77,10 +85,12 @@ export function TascaDrawer(props: Props) {
   );
 }
 
-function DrawerContent({ apiBase, slug, tascaId, columnes, sprints, membres, canEdit, canModerar, onClose }: Props & { tascaId: string }) {
+function DrawerContent({ apiBase, slug, tascaId, columnes, sprints, membres, canEdit, canModerar, onClose, onOpen }: Props & { tascaId: string }) {
   const { data: t, isLoading, isError } = useTascaDetall(apiBase, tascaId);
   const m = useTaulerMutations(apiBase);
+  const { can } = useMunicipi();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmArxiu, setConfirmArxiu] = useState(false);
 
   if (isLoading || !t) {
     return (
@@ -93,6 +103,9 @@ function DrawerContent({ apiBase, slug, tascaId, columnes, sprints, membres, can
   const columna = columnes.find((c) => c.id === t.columnaId);
   const finalitzada = !!columna?.finalitza;
   const save = (patch: TascaPatch) => m.actualitza.mutate({ id: t.id, patch });
+  // Les targetes de sprints tancats i les arxivades no es poden moure
+  const fixada = !!t.sprintTancat || !!t.arxivadaAt;
+  const enSprintObert = !!t.sprintId && !t.sprintTancat;
 
   return (
     <>
@@ -114,6 +127,49 @@ function DrawerContent({ apiBase, slug, tascaId, columnes, sprints, membres, can
           >
             <Link2 size={15} />
           </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => m.duplica.mutate(t.id, { onSuccess: (nova) => onOpen?.(nova.id) })}
+              disabled={m.duplica.isPending}
+              className="p-6 rounded-small text-text-tertiary hover:text-text-primary hover:bg-background disabled:opacity-40"
+              title="Duplicar la targeta"
+            >
+              <Copy size={15} />
+            </button>
+          )}
+          {canEdit && !t.sprintTancat &&
+            (t.arxivadaAt ? (
+              <button
+                type="button"
+                onClick={() => m.lot.mutate({ ids: [t.id], accio: { accio: "desarxivar" } })}
+                className="p-6 rounded-small text-text-tertiary hover:text-text-primary hover:bg-background"
+                title="Recuperar de l'arxiu"
+              >
+                <ArchiveRestore size={15} />
+              </button>
+            ) : confirmArxiu ? (
+              <span className="flex items-center gap-6 text-[12px]">
+                <button
+                  type="button"
+                  onClick={() => m.lot.mutate({ ids: [t.id], accio: { accio: "arxivar" } }, { onSuccess: onClose })}
+                  className="px-8 py-4 rounded-small bg-slate-700 text-white font-semibold hover:bg-slate-800"
+                  title={enSprintObert ? "La targeta sortirà del sprint" : undefined}
+                >
+                  Arxivar{enSprintObert ? " i treure del sprint" : ""}
+                </button>
+                <button type="button" onClick={() => setConfirmArxiu(false)} className="text-text-tertiary hover:text-text-primary">No</button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => (enSprintObert ? setConfirmArxiu(true) : m.lot.mutate({ ids: [t.id], accio: { accio: "arxivar" } }, { onSuccess: onClose }))}
+                className="p-6 rounded-small text-text-tertiary hover:text-text-primary hover:bg-background"
+                title="Arxivar la targeta"
+              >
+                <Archive size={15} />
+              </button>
+            ))}
           {canEdit &&
             (confirmDelete ? (
               <span className="flex items-center gap-6 text-[12px]">
@@ -138,6 +194,19 @@ function DrawerContent({ apiBase, slug, tascaId, columnes, sprints, membres, can
       </header>
 
       <div className="flex-1 overflow-y-auto">
+        {(t.arxivadaAt || t.sprintTancat) && (
+          <p className="flex items-center gap-8 px-20 py-8 text-[12px] bg-amber-50 border-b border-amber-100 text-amber-800">
+            {t.arxivadaAt ? <Archive size={13} /> : <Lock size={13} />}
+            {t.arxivadaAt
+              ? `Targeta arxivada el ${formatDia(t.arxivadaAt, { day: "numeric", month: "long", year: "numeric" })}: no surt al tauler ni al backlog.`
+              : `Forma part del sprint tancat «${t.sprintTancat!.nom}»: l'estat i el sprint ja no es poden canviar.`}
+            {t.arxivadaAt && canEdit && (
+              <button type="button" onClick={() => m.lot.mutate({ ids: [t.id], accio: { accio: "desarxivar" } })} className="ml-auto font-semibold hover:underline">
+                Recupera-la
+              </button>
+            )}
+          </p>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-[1fr_260px]">
           {/* Contingut principal */}
           <div className="p-20 space-y-24 min-w-0">
@@ -145,13 +214,14 @@ function DrawerContent({ apiBase, slug, tascaId, columnes, sprints, membres, can
             <Descripcio value={t.descripcio} disabled={!canEdit} onSave={(descripcio) => save({ descripcio })} />
             <Subtasques t={t} membres={membres} canEdit={canEdit} m={m} />
             <Comentaris t={t} canEdit={canEdit} canModerar={canModerar} m={m} />
+            <Historial activitat={t.activitat} />
           </div>
 
           {/* Propietats */}
           <aside className="p-16 md:border-l border-border bg-surface/60 space-y-4">
             <Propietat icon={Columns3} label="Estat">
               <SelectInline
-                disabled={!canEdit}
+                disabled={!canEdit || fixada}
                 value={t.columnaId}
                 onChange={(columnaId) => save({ columnaId })}
                 options={columnes.map((c) => ({ value: c.id, label: c.nom, dot: colorClasses(c.color).dot }))}
@@ -159,10 +229,14 @@ function DrawerContent({ apiBase, slug, tascaId, columnes, sprints, membres, can
             </Propietat>
             <Propietat icon={Rocket} label="Sprint">
               <SelectInline
-                disabled={!canEdit}
+                disabled={!canEdit || fixada}
                 value={t.sprintId ?? ""}
                 onChange={(v) => save({ sprintId: v || null })}
-                options={[{ value: "", label: "Backlog" }, ...sprints.map((s) => ({ value: s.id, label: s.estat === "ACTIU" ? `${s.nom} (actiu)` : s.nom }))]}
+                options={[
+                  { value: "", label: "Backlog" },
+                  ...sprints.map((s) => ({ value: s.id, label: s.estat === "ACTIU" ? `${s.nom} (actiu)` : s.nom })),
+                  ...(t.sprintTancat ? [{ value: t.sprintTancat.id, label: `${t.sprintTancat.nom} (tancat)` }] : []),
+                ]}
               />
             </Propietat>
             <Propietat icon={Users} label="Assignada a">
@@ -199,6 +273,16 @@ function DrawerContent({ apiBase, slug, tascaId, columnes, sprints, membres, can
             </Propietat>
             <Propietat icon={Tag} label="Etiquetes">
               <EtiquetesEditor value={t.etiquetes} disabled={!canEdit} onChange={(etiquetes) => save({ etiquetes })} />
+            </Propietat>
+            <Propietat icon={Landmark} label="Decret">
+              <DecretEditor
+                apiBase={apiBase}
+                decret={t.decret}
+                teDecret={t.teDecret}
+                potVeure={can("decrets", "VIEW")}
+                disabled={!canEdit}
+                onChange={(decretId) => save({ decretId })}
+              />
             </Propietat>
 
             <div className="pt-12 mt-8 border-t border-border space-y-4 text-[11px] text-text-tertiary">
@@ -304,9 +388,25 @@ function Subtasques({ t, membres, canEdit, m }: { t: TascaDetallDTO; membres: Me
     >
       {total > 0 && <div className="mb-10"><ProgressBar value={fetes / total} className={fetes === total ? "bg-emerald-500" : "bg-sky-500"} /></div>}
       <div className="rounded-card border border-border bg-surface divide-y divide-border overflow-hidden">
-        {t.llistaSubtasques.map((s) => (
-          <SubtascaFila key={s.id} s={s} membres={membres} canEdit={canEdit} call={call} />
-        ))}
+        {t.llistaSubtasques.map((s, i) => {
+          const ordres = t.llistaSubtasques.map((x) => x.ordre);
+          const mou = (dir: -1 | 1) => {
+            const ordre = ordreDesplacat(ordres, i, dir);
+            if (ordre !== null) call(`/${s.id}`, "PATCH", { ordre });
+          };
+          return (
+            <SubtascaFila
+              key={s.id}
+              s={s}
+              membres={membres}
+              canEdit={canEdit}
+              call={call}
+              onUp={i > 0 ? () => mou(-1) : undefined}
+              onDown={i < total - 1 ? () => mou(1) : undefined}
+              onConvert={() => m.convertir.mutate({ tascaId: t.id, subId: s.id })}
+            />
+          );
+        })}
         {canEdit && (
           <form
             onSubmit={(e) => {
@@ -333,7 +433,17 @@ function Subtasques({ t, membres, canEdit, m }: { t: TascaDetallDTO; membres: Me
   );
 }
 
-function SubtascaFila({ s, membres, canEdit, call }: { s: SubtascaDTO; membres: MembreTauler[]; canEdit: boolean; call: (url: string, method: string, body?: unknown) => void }) {
+function SubtascaFila({
+  s, membres, canEdit, call, onUp, onDown, onConvert,
+}: {
+  s: SubtascaDTO;
+  membres: MembreTauler[];
+  canEdit: boolean;
+  call: (url: string, method: string, body?: unknown) => void;
+  onUp?: () => void;
+  onDown?: () => void;
+  onConvert: () => void;
+}) {
   const [edit, setEdit] = useState(false);
   const [v, setV] = useState(s.titol);
   return (
@@ -390,9 +500,20 @@ function SubtascaFila({ s, membres, canEdit, call }: { s: SubtascaDTO; membres: 
         )}
       </Popover>
       {canEdit && (
-        <button type="button" onClick={() => call(`/${s.id}`, "DELETE")} className="p-3 text-slate-300 hover:text-rose-500 opacity-0 group-hover:opacity-100" aria-label="Eliminar subtasca">
-          <Trash2 size={13} />
-        </button>
+        <span className="flex items-center opacity-0 group-hover:opacity-100 focus-within:opacity-100">
+          <button type="button" disabled={!onUp} onClick={onUp} className="p-3 text-slate-400 hover:text-text-primary disabled:opacity-30" aria-label="Moure amunt" title="Moure amunt">
+            <ArrowUp size={13} />
+          </button>
+          <button type="button" disabled={!onDown} onClick={onDown} className="p-3 text-slate-400 hover:text-text-primary disabled:opacity-30" aria-label="Moure avall" title="Moure avall">
+            <ArrowDown size={13} />
+          </button>
+          <button type="button" onClick={onConvert} className="p-3 text-slate-400 hover:text-brand" aria-label="Convertir en targeta" title="Convertir en targeta">
+            <SquareArrowOutUpRight size={13} />
+          </button>
+          <button type="button" onClick={() => call(`/${s.id}`, "DELETE")} className="p-3 text-slate-300 hover:text-rose-500" aria-label="Eliminar subtasca" title="Eliminar subtasca">
+            <Trash2 size={13} />
+          </button>
+        </span>
       )}
     </div>
   );
@@ -609,5 +730,125 @@ function EtiquetesEditor({ value, disabled, onChange }: { value: string[]; disab
       )}
       {disabled && value.length === 0 && <span className="text-[13px] text-text-tertiary">—</span>}
     </div>
+  );
+}
+
+function DecretEditor({
+  apiBase, decret, teDecret, potVeure, disabled, onChange,
+}: {
+  apiBase: string;
+  decret: DecretVinculatDTO | null;
+  teDecret: boolean;
+  potVeure: boolean;
+  disabled: boolean;
+  onChange: (decretId: string | null) => void;
+}) {
+  const { basePath } = useMunicipi();
+  const [q, setQ] = useState("");
+  const [obert, setObert] = useState(false);
+  const cerca = useQuery({
+    queryKey: ["municipi-decrets-cerca", apiBase, q],
+    queryFn: async () => {
+      const res = await fetch(`${apiBase}/decrets?limit=8${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ""}`);
+      if (!res.ok) throw new Error();
+      return ((await res.json()) as { items: Array<{ id: string; titol: string; numero: string | null; data: string }> }).items;
+    },
+    enabled: obert && potVeure,
+    staleTime: 30_000,
+  });
+
+  // Sense accés als decrets: només es diu si n'hi ha un de vinculat
+  if (!potVeure) {
+    return <span className="px-6 text-[13px] text-text-tertiary">{teDecret ? "Vinculat (sense accés)" : "—"}</span>;
+  }
+
+  return (
+    <div className="flex items-center gap-4 min-w-0">
+      {decret && (
+        <Link href={`${basePath}/decrets/${decret.id}`} className="flex-1 min-w-0 px-6 py-4 text-[13px] text-brand hover:underline truncate" title={decret.titol}>
+          {decret.numero ? `${decret.numero} · ` : ""}{decret.titol}
+        </Link>
+      )}
+      {!disabled && (
+        <Popover
+          align="right"
+          width={300}
+          trigger={(_o, toggle) => (
+            <button
+              type="button"
+              onClick={() => { setObert(true); toggle(); }}
+              className={`${decret ? "shrink-0 p-4" : "w-full text-left px-6 py-4"} rounded-small text-[13px] text-text-tertiary hover:bg-background hover:text-text-primary`}
+              title={decret ? "Canviar el decret" : "Vincular un decret"}
+            >
+              {decret ? <Link2 size={13} /> : "Vincula un decret..."}
+            </button>
+          )}
+        >
+          {(close) => (
+            <div className="space-y-4">
+              <input
+                autoFocus
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Cerca per títol o número..."
+                className="w-full px-8 py-5 text-[12px] bg-background border border-border rounded-small outline-none focus:border-text-tertiary"
+              />
+              <div className="max-h-[260px] overflow-y-auto">
+                {cerca.isLoading && <p className="px-6 py-6 text-[12px] text-text-tertiary">Cercant...</p>}
+                {cerca.data?.map((d) => (
+                  <button
+                    key={d.id}
+                    type="button"
+                    onClick={() => { onChange(d.id); close(); }}
+                    className={`w-full text-left px-6 py-5 rounded-small text-[12px] ${decret?.id === d.id ? "bg-brand-light" : "hover:bg-background"}`}
+                  >
+                    <span className="block text-text-primary line-clamp-2">{d.titol}</span>
+                    <span className="block text-[11px] text-text-tertiary">
+                      {d.numero ? `${d.numero} · ` : ""}{formatDia(d.data, { day: "numeric", month: "short", year: "numeric" })}
+                    </span>
+                  </button>
+                ))}
+                {cerca.data?.length === 0 && <p className="px-6 py-6 text-[12px] text-text-tertiary">Cap decret</p>}
+                {cerca.isError && <p className="px-6 py-6 text-[12px] text-rose-600">No s&apos;han pogut carregar els decrets</p>}
+              </div>
+              {decret && (
+                <button type="button" onClick={() => { onChange(null); close(); }} className="w-full text-left px-6 py-5 rounded-small text-[12px] text-rose-600 hover:bg-rose-50">
+                  Desvincula el decret
+                </button>
+              )}
+            </div>
+          )}
+        </Popover>
+      )}
+      {disabled && !decret && <span className="px-6 text-[13px] text-text-tertiary">—</span>}
+    </div>
+  );
+}
+
+function Historial({ activitat }: { activitat: ActivitatDTO[] }) {
+  const [tot, setTot] = useState(false);
+  const visibles = tot ? activitat : activitat.slice(0, 8);
+  return (
+    <Seccio icon={History} title="Historial" right={<span className="text-[12px] text-text-tertiary tabular-nums">{activitat.length}</span>}>
+      {activitat.length === 0 ? (
+        <p className="text-[12px] text-text-tertiary">Encara no hi ha activitat registrada.</p>
+      ) : (
+        <ol className="relative space-y-8 pl-16 before:absolute before:left-[5px] before:top-4 before:bottom-4 before:w-[1px] before:bg-border">
+          {visibles.map((a) => (
+            <li key={a.id} className="relative text-[12px] leading-snug">
+              <span className="absolute -left-16 top-[5px] w-[11px] h-[11px] rounded-full bg-surface border-2 border-slate-300" />
+              <span className="font-semibold text-text-primary">{a.actor?.name ?? "Algú"}</span>{" "}
+              <span className="text-text-secondary">{descriuActivitat(a.tipus, a.dades)}</span>
+              <span className="text-text-tertiary ml-6 whitespace-nowrap" title={new Date(a.createdAt).toLocaleString("ca-ES")}>{tempsRelatiu(a.createdAt)}</span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {activitat.length > 8 && (
+        <button type="button" onClick={() => setTot(!tot)} className="mt-8 text-[12px] font-semibold text-brand hover:underline">
+          {tot ? "Mostra'n menys" : `Mostra-ho tot (${activitat.length})`}
+        </button>
+      )}
+    </Seccio>
   );
 }

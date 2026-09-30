@@ -57,6 +57,8 @@ model User {
   municipiAssignacions   MunicipiTascaAssignat[]
   municipiSubtasques     MunicipiSubtasca[]
   municipiComentaris     MunicipiTascaComentari[]
+  municipiActivitats     MunicipiTascaActivitat[] @relation("MunicipiActivitatActor")
+  municipiAvisos         MunicipiTascaActivitat[] @relation("MunicipiActivitatUsuari")
   mcpApiKeys             McpApiKey[]
   documentsConeixement   DocumentConeixement[]
   mcpOAuthCodes          McpOAuthCode[]
@@ -542,6 +544,8 @@ model EspaiMunicipal {
   columnes MunicipiColumna[]
   sprints  MunicipiSprint[]
   tasques  MunicipiTasca[]
+
+  activitats MunicipiTascaActivitat[]
 }
 
 model MunicipiRol {
@@ -572,6 +576,9 @@ model MunicipiMembre {
   rolId     String
   rol       MunicipiRol    @relation(fields: [rolId], references: [id], onDelete: Restrict)
   createdAt DateTime       @default(now())
+
+  /// Darrer cop que ha obert els avisos del tauler (assignacions rebudes)
+  avisosVistsAt DateTime?
 
   @@unique([espaiId, userId])
   @@index([userId])
@@ -664,6 +671,11 @@ model MunicipiTasca {
   /// Posició dins la columna / llista (fraccionària per reordenar sense reescriure)
   ordre        Float
   completadaAt DateTime?
+  /// Arxivada: fora del tauler i del backlog (es pot recuperar)
+  arxivadaAt   DateTime?
+  /// Decret municipal vinculat (del mateix espai)
+  decretId     String?
+  decret       MunicipiDecret?        @relation(fields: [decretId], references: [id], onDelete: SetNull)
   creadorId    String?
   creador      User?                  @relation("MunicipiTascaCreador", fields: [creadorId], references: [id], onDelete: SetNull)
   createdAt    DateTime               @default(now())
@@ -672,10 +684,35 @@ model MunicipiTasca {
   assignats  MunicipiTascaAssignat[]
   subtasques MunicipiSubtasca[]
   comentaris MunicipiTascaComentari[]
+  activitats MunicipiTascaActivitat[]
 
   @@unique([espaiId, numero])
   @@index([espaiId, sprintId])
   @@index([columnaId])
+  @@index([decretId])
+}
+
+/// Historial d'una targeta: qui n'ha canviat l'estat, el sprint, les persones
+/// assignades... (tipus i dades: lib/municipi-activitat.ts). Les assignacions
+/// (ASSIGNAT) porten `usuariId` i alimenten els avisos del tauler.
+model MunicipiTascaActivitat {
+  id        String         @id @default(cuid())
+  espaiId   String
+  espai     EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  tascaId   String
+  tasca     MunicipiTasca  @relation(fields: [tascaId], references: [id], onDelete: Cascade)
+  actorId   String?
+  actor     User?          @relation("MunicipiActivitatActor", fields: [actorId], references: [id], onDelete: SetNull)
+  tipus     String
+  /// Valors abans/després (els noms es desen com a instantània)
+  dades     Json?
+  /// Persona afectada (assignacions)
+  usuariId  String?
+  usuari    User?          @relation("MunicipiActivitatUsuari", fields: [usuariId], references: [id], onDelete: SetNull)
+  createdAt DateTime       @default(now())
+
+  @@index([tascaId, createdAt])
+  @@index([espaiId, usuariId, createdAt])
 }
 
 model MunicipiTascaAssignat {
@@ -748,6 +785,9 @@ model MunicipiDecret {
   /// nostre corpus d'intervencions/propostes i oportunitat política detectada
   analisi   Json?
   analisiAt DateTime?
+
+  /// Targetes del tauler que en fan el seguiment
+  tasques MunicipiTasca[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

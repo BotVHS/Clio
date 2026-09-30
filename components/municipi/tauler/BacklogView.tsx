@@ -1,22 +1,27 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  ArrowRightLeft, CalendarRange, ChevronDown, ChevronRight, CircleCheck, GripVertical, Inbox, Pencil, Play, Rocket, Trash2,
+  Archive, ArrowRightLeft, CalendarRange, ChevronDown, ChevronRight, CircleCheck, Columns3, Flag, GripVertical, Inbox, Pencil, Play,
+  Rocket, Trash2, UserPlus, X,
 } from "lucide-react";
 import {
+  PRIORITATS,
+  PRIORITAT_META,
   clauTasca,
   colorClasses,
   ordrePerIndex,
   sprintStats,
   type ColumnaDTO,
+  type MembreTauler,
   type SprintDTO,
   type TascaDTO,
 } from "@/lib/municipi-tauler";
+import type { AccioLot } from "./useTauler";
 import { DRAG_MIME } from "./TascaCard";
 import { QuickAdd } from "./KanbanBoard";
-import { AvatarStack, EtiquetaChip, Popover, PrioritatIcon, ProgressBar, PuntsPill, TipusIcon, formatDia } from "./ui";
+import { Avatar, AvatarStack, EtiquetaChip, Popover, PrioritatIcon, ProgressBar, PuntsPill, TipusIcon, formatDia } from "./ui";
 
 interface Props {
   slug: string;
@@ -25,6 +30,9 @@ interface Props {
   tasques: TascaDTO[];
   canEdit: boolean;
   canSprints: boolean;
+  membres: MembreTauler[];
+  onBulk: (ids: string[], accio: AccioLot, onSuccess?: () => void) => void;
+  bulkBusy: boolean;
   onOpen: (id: string) => void;
   onMove: (id: string, sprintId: string | null, ordre: number) => void;
   onQuickAdd: (sprintId: string | null, titol: string) => Promise<void>;
@@ -47,16 +55,50 @@ function indexInsercio(list: HTMLElement, clientY: number, dragId: string | null
 }
 
 export function BacklogView(props: Props) {
-  const { sprints, tasques, canEdit, canSprints, onNewSprint } = props;
+  const { sprints, tasques, canEdit, canSprints, onNewSprint, columnes, membres, onBulk, bulkBusy } = props;
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<{ seccio: string; index: number } | null>(null);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  /** Filtre de secció: null = totes, "backlog" o l'id d'un sprint */
+  const [nomesSeccio, setNomesSeccio] = useState<string | null>(null);
+  const [sel, setSel] = useState<Set<string>>(new Set());
 
-  const seccions: Seccio[] = [...sprints.map((s) => ({ id: s.id, sprint: s })), { id: null, sprint: null }];
+  const totes: Seccio[] = [...sprints.map((s) => ({ id: s.id, sprint: s })), { id: null, sprint: null }];
+  const seccions = nomesSeccio ? totes.filter((s) => (s.id ?? "backlog") === nomesSeccio) : totes;
   const hiHaActiu = sprints.some((s) => s.estat === "ACTIU");
+
+  // La selecció només compta targetes que encara es veuen (filtres, eliminades...)
+  const visibles = useMemo(() => new Set(tasques.map((t) => t.id)), [tasques]);
+  const seleccionades = Array.from(sel).filter((id) => visibles.has(id));
+  const toggleSel = (ids: string[], on: boolean) =>
+    setSel((prev) => {
+      const next = new Set(prev);
+      for (const id of ids) {
+        if (on) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  const buida = () => setSel(new Set());
 
   return (
     <div className="space-y-12 max-w-5xl">
+      {sprints.length > 0 && (
+        <div className="flex flex-wrap items-center gap-4" role="group" aria-label="Filtra per sprint">
+          {[{ key: null, nom: "Totes les seccions" }, ...sprints.map((s) => ({ key: s.id, nom: s.nom })), { key: "backlog", nom: "Backlog" }].map((o) => (
+            <button
+              key={o.key ?? "_"}
+              type="button"
+              onClick={() => setNomesSeccio(o.key)}
+              className={`text-[12px] px-10 py-4 rounded-pill border transition-colors ${
+                nomesSeccio === o.key ? "bg-text-primary text-white border-text-primary" : "bg-surface text-text-secondary border-border hover:border-text-tertiary"
+              }`}
+            >
+              {o.nom}
+            </button>
+          ))}
+        </div>
+      )}
       {seccions.map((sec) => {
         const key = sec.id ?? "backlog";
         return (
@@ -72,9 +114,25 @@ export function BacklogView(props: Props) {
             over={over?.seccio === key ? over.index : null}
             setOver={(i) => setOver(i === null ? null : { seccio: key, index: i })}
             hiHaActiu={hiHaActiu}
+            sel={sel}
+            onSel={toggleSel}
           />
         );
       })}
+      {canEdit && seleccionades.length > 0 && (
+        <BarraLot
+          n={seleccionades.length}
+          sprints={sprints}
+          columnes={columnes}
+          membres={membres}
+          busy={bulkBusy}
+          onClear={buida}
+          onAccio={(accio) => {
+            if (accio.accio === "eliminar" && !window.confirm(`Eliminar definitivament ${seleccionades.length} ${seleccionades.length === 1 ? "targeta" : "targetes"}? No es pot desfer.`)) return;
+            onBulk(seleccionades, accio, accio.accio === "eliminar" || accio.accio === "arxivar" ? buida : undefined);
+          }}
+        />
+      )}
       {canSprints && (
         <button
           type="button"
@@ -92,8 +150,10 @@ export function BacklogView(props: Props) {
 function SeccioBacklog({
   slug, columnes, sprints, canEdit, canSprints, onOpen, onMove, onQuickAdd,
   onEditSprint, onStartSprint, onCloseSprint, onDeleteSprint,
-  seccio, items, collapsed, onToggle, dragId, setDragId, over, setOver, hiHaActiu,
+  seccio, items, collapsed, onToggle, dragId, setDragId, over, setOver, hiHaActiu, sel, onSel,
 }: Props & {
+  sel: Set<string>;
+  onSel: (ids: string[], on: boolean) => void;
   seccio: Seccio;
   items: TascaDTO[];
   collapsed: boolean;
@@ -137,6 +197,16 @@ function SeccioBacklog({
     >
       {/* Capçalera */}
       <header className={`flex flex-wrap items-center gap-x-12 gap-y-6 px-14 py-10 ${actiu ? "bg-gradient-to-r from-brand-light to-white" : "bg-slate-50/70"} border-b border-border`}>
+        {canEdit && items.length > 0 && (
+          <input
+            type="checkbox"
+            className="w-[15px] h-[15px] accent-brand cursor-pointer"
+            aria-label={`Selecciona totes les targetes de ${s ? s.nom : "el backlog"}`}
+            checked={items.every((t) => sel.has(t.id))}
+            ref={(el) => { if (el) el.indeterminate = items.some((t) => sel.has(t.id)) && !items.every((t) => sel.has(t.id)); }}
+            onChange={(e) => onSel(items.map((t) => t.id), e.target.checked)}
+          />
+        )}
         <button type="button" onClick={onToggle} className="flex items-center gap-8 min-w-0 text-left" aria-expanded={!collapsed}>
           {collapsed ? <ChevronRight size={15} className="text-text-tertiary" /> : <ChevronDown size={15} className="text-text-tertiary" />}
           {s ? (
@@ -222,6 +292,8 @@ function SeccioBacklog({
                     sprints={sprints}
                     canEdit={canEdit}
                     dragging={dragId === t.id}
+                    selected={sel.has(t.id)}
+                    onSelect={(on) => onSel([t.id], on)}
                     onOpen={onOpen}
                     onDragStart={() => setDragId(t.id)}
                     onDragEnd={() => { setDragId(null); setOver(null); }}
@@ -255,8 +327,10 @@ function visibleIndex(items: TascaDTO[], i: number, dragId: string | null): numb
 }
 
 function FilaTasca({
-  tasca, slug, columna, sprints, canEdit, dragging, onOpen, onDragStart, onDragEnd, onMoveTo,
+  tasca, slug, columna, sprints, canEdit, dragging, selected, onSelect, onOpen, onDragStart, onDragEnd, onMoveTo,
 }: {
+  selected: boolean;
+  onSelect: (on: boolean) => void;
   tasca: TascaDTO;
   slug: string;
   columna: ColumnaDTO | undefined;
@@ -279,9 +353,19 @@ function FilaTasca({
       onDragStart={(e) => { e.dataTransfer.setData(DRAG_MIME, tasca.id); e.dataTransfer.effectAllowed = "move"; onDragStart(); }}
       onDragEnd={onDragEnd}
       onClick={() => onOpen(tasca.id)}
-      className={`group flex items-center gap-10 px-10 py-8 bg-surface hover:bg-slate-50 cursor-pointer transition-colors ${dragging ? "opacity-40" : ""}`}
+      className={`group flex items-center gap-10 px-10 py-8 hover:bg-slate-50 cursor-pointer transition-colors ${selected ? "bg-brand-light/60" : "bg-surface"} ${dragging ? "opacity-40" : ""}`}
     >
       {canEdit && <GripVertical size={14} className="text-slate-300 group-hover:text-slate-400 shrink-0 cursor-grab" />}
+      {canEdit && (
+        <input
+          type="checkbox"
+          checked={selected}
+          onClick={(e) => e.stopPropagation()}
+          onChange={(e) => onSelect(e.target.checked)}
+          className="w-[15px] h-[15px] accent-brand cursor-pointer shrink-0"
+          aria-label={`Selecciona ${clauTasca(slug, tasca.numero)}`}
+        />
+      )}
       <TipusIcon tipus={tasca.tipus} size={11} />
       <span className={`text-[11px] font-semibold tabular-nums w-[60px] shrink-0 ${columna?.finalitza ? "text-text-tertiary line-through" : "text-text-tertiary"}`}>
         {clauTasca(slug, tasca.numero)}
@@ -328,6 +412,96 @@ function FilaTasca({
           </Popover>
         </span>
       )}
+    </div>
+  );
+}
+
+/** Barra d'accions en bloc (selecció múltiple del backlog). */
+function BarraLot({
+  n, sprints, columnes, membres, busy, onClear, onAccio,
+}: {
+  n: number;
+  sprints: SprintDTO[];
+  columnes: ColumnaDTO[];
+  membres: MembreTauler[];
+  busy: boolean;
+  onClear: () => void;
+  onAccio: (a: AccioLot) => void;
+}) {
+  const item = "w-full flex items-center gap-8 text-left px-6 py-5 rounded-small text-[13px] hover:bg-background";
+  const boto = "inline-flex items-center gap-6 h-[30px] px-10 rounded-small text-[12px] font-semibold text-white/90 hover:bg-white/15 disabled:opacity-40";
+  return (
+    <div className="sticky bottom-16 z-20 flex flex-wrap items-center gap-4 px-10 py-6 rounded-[12px] bg-slate-900 text-white shadow-2xl" role="toolbar" aria-label="Accions sobre la selecció">
+      <span className="px-6 text-[12px] font-bold tabular-nums">{n} {n === 1 ? "seleccionada" : "seleccionades"}</span>
+      <span className="w-[1px] h-[18px] bg-white/20 mx-4" />
+      <Popover
+        width={220}
+        trigger={(_o, toggle) => <button type="button" disabled={busy} onClick={toggle} className={boto}><ArrowRightLeft size={13} /> Moure a</button>}
+      >
+        {(close) => (
+          <div className="text-text-primary">
+            {sprints.map((s) => (
+              <button key={s.id} type="button" onClick={() => { onAccio({ accio: "sprint", sprintId: s.id }); close(); }} className={item}>
+                <Rocket size={13} className="text-text-tertiary" /> {s.nom}
+              </button>
+            ))}
+            <button type="button" onClick={() => { onAccio({ accio: "sprint", sprintId: null }); close(); }} className={item}>
+              <Inbox size={13} className="text-text-tertiary" /> Backlog
+            </button>
+          </div>
+        )}
+      </Popover>
+      <Popover
+        width={200}
+        trigger={(_o, toggle) => <button type="button" disabled={busy} onClick={toggle} className={boto}><Columns3 size={13} /> Estat</button>}
+      >
+        {(close) => (
+          <div className="text-text-primary">
+            {columnes.map((c) => (
+              <button key={c.id} type="button" onClick={() => { onAccio({ accio: "estat", columnaId: c.id }); close(); }} className={item}>
+                <span className={`w-[8px] h-[8px] rounded-full ${colorClasses(c.color).dot}`} /> {c.nom}
+              </button>
+            ))}
+          </div>
+        )}
+      </Popover>
+      <Popover
+        width={240}
+        trigger={(_o, toggle) => <button type="button" disabled={busy} onClick={toggle} className={boto}><UserPlus size={13} /> Assigna</button>}
+      >
+        {(close) => (
+          <div className="text-text-primary max-h-[260px] overflow-y-auto">
+            {membres.map((m) => (
+              <button key={m.id} type="button" onClick={() => { onAccio({ accio: "assignar", userId: m.id }); close(); }} className={item}>
+                <Avatar membre={m} size={20} ring={false} /> <span className="truncate">{m.name}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </Popover>
+      <Popover
+        width={180}
+        trigger={(_o, toggle) => <button type="button" disabled={busy} onClick={toggle} className={boto}><Flag size={13} /> Prioritat</button>}
+      >
+        {(close) => (
+          <div className="text-text-primary">
+            {[...PRIORITATS].reverse().map((p) => (
+              <button key={p} type="button" onClick={() => { onAccio({ accio: "prioritat", prioritat: p }); close(); }} className={item}>
+                <PrioritatIcon prioritat={p} size={13} /> {PRIORITAT_META[p].label}
+              </button>
+            ))}
+          </div>
+        )}
+      </Popover>
+      <button type="button" disabled={busy} onClick={() => onAccio({ accio: "arxivar" })} className={boto} title="Les targetes de sprints oberts en surten">
+        <Archive size={13} /> Arxiva
+      </button>
+      <button type="button" disabled={busy} onClick={() => onAccio({ accio: "eliminar" })} className={`${boto} hover:!bg-rose-600`}>
+        <Trash2 size={13} /> Elimina
+      </button>
+      <button type="button" onClick={onClear} className="ml-auto p-6 rounded-small text-white/70 hover:text-white hover:bg-white/15" aria-label="Buidar la selecció" title="Buidar la selecció">
+        <X size={14} />
+      </button>
     </div>
   );
 }

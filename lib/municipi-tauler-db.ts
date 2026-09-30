@@ -6,6 +6,7 @@
 
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
+import { diaISO, type ActivitatNova, type TascaSnapshot } from "./municipi-activitat";
 import {
   DEFAULT_COLUMNES,
   sprintStats,
@@ -32,6 +33,8 @@ export const TASCA_SELECT = {
   sprintId: true,
   ordre: true,
   completadaAt: true,
+  arxivadaAt: true,
+  decretId: true,
   createdAt: true,
   descripcio: true,
   assignats: { select: { user: { select: { id: true, name: true } } } },
@@ -60,6 +63,8 @@ export function tascaDTO(t: TascaRow): TascaDTO {
     subtasques: { total: t.subtasques.length, fetes: t.subtasques.filter((s) => s.feta).length },
     comentaris: t._count.comentaris,
     teDescripcio: !!t.descripcio?.trim(),
+    teDecret: !!t.decretId,
+    arxivadaAt: iso(t.arxivadaAt),
   };
 }
 
@@ -119,7 +124,7 @@ export async function carregaTauler(espaiId: string): Promise<TaulerDTO> {
       include: { tasques: { select: { punts: true, completadaAt: true, columna: { select: { finalitza: true } } } } },
     }),
     prisma.municipiTasca.findMany({
-      where: { espaiId, OR: [{ sprintId: null }, { sprint: { estat: { not: "TANCAT" } } }] },
+      where: { espaiId, arxivadaAt: null, OR: [{ sprintId: null }, { sprint: { estat: { not: "TANCAT" } } }] },
       select: TASCA_SELECT,
       orderBy: { ordre: "asc" },
     }),
@@ -147,12 +152,23 @@ export async function carregaTauler(espaiId: string): Promise<TaulerDTO> {
   };
 }
 
-export async function carregaTasca(espaiId: string, id: string): Promise<TascaDetallDTO | null> {
+/**
+ * Detall d'una targeta. `veuDecrets`: si qui mira no té accés als decrets, del
+ * decret vinculat només se'n diu que existeix (teDecret), sense títol ni id.
+ */
+export async function carregaTasca(espaiId: string, id: string, veuDecrets: boolean): Promise<TascaDetallDTO | null> {
   const t = await prisma.municipiTasca.findFirst({
     where: { id, espaiId },
     select: {
       ...TASCA_SELECT,
       updatedAt: true,
+      sprint: { select: { id: true, nom: true, estat: true } },
+      decret: { select: { id: true, titol: true, numero: true, data: true, espaiId: true } },
+      activitats: {
+        select: { id: true, tipus: true, dades: true, createdAt: true, actor: { select: { id: true, name: true } } },
+        orderBy: { createdAt: "desc" },
+        take: 100,
+      },
       creador: { select: { id: true, name: true } },
       subtasques: {
         select: { id: true, titol: true, feta: true, ordre: true, assignat: { select: { id: true, name: true } } },
@@ -173,7 +189,65 @@ export async function carregaTasca(espaiId: string, id: string): Promise<TascaDe
     updatedAt: t.updatedAt.toISOString(),
     llistaSubtasques: t.subtasques,
     llistaComentaris: t.comentaris.map((c) => ({ ...c, createdAt: c.createdAt.toISOString() })),
+    activitat: t.activitats.map((a) => ({ ...a, createdAt: a.createdAt.toISOString() })),
+    decret:
+      veuDecrets && t.decret && t.decret.espaiId === espaiId
+        ? { id: t.decret.id, titol: t.decret.titol, numero: t.decret.numero, data: t.decret.data.toISOString() }
+        : null,
+    sprintTancat: t.sprint?.estat === "TANCAT" ? { id: t.sprint.id, nom: t.sprint.nom } : null,
   };
+}
+
+// ─── Historial d'activitat ───────────────────────────────────────────────────
+
+type Db = Prisma.TransactionClient | typeof prisma;
+
+/** Instantània de la targeta per calcular l'historial (null si no és de l'espai). */
+export async function snapshotTasca(db: Db, espaiId: string, id: string): Promise<TascaSnapshot | null> {
+  const t = await db.municipiTasca.findFirst({
+    where: { id, espaiId },
+    select: {
+      titol: true, prioritat: true, tipus: true, punts: true, dataLimit: true,
+      columna: { select: { id: true, nom: true } },
+      sprint: { select: { id: true, nom: true } },
+      decret: { select: { id: true, titol: true } },
+      assignats: { select: { user: { select: { id: true, name: true } } } },
+    },
+  });
+  if (!t) return null;
+  return {
+    titol: t.titol,
+    columna: t.columna,
+    sprint: t.sprint,
+    prioritat: t.prioritat,
+    tipus: t.tipus,
+    punts: t.punts,
+    dataLimit: diaISO(t.dataLimit),
+    assignats: t.assignats.map((a) => a.user),
+    decret: t.decret,
+  };
+}
+
+/** Desa esdeveniments de l'historial d'una targeta. */
+export async function registraActivitat(
+  db: Db,
+  ctx: { espaiId: string; tascaId: string; actorId: string | null },
+  items: ActivitatNova[]
+): Promise<void> {
+  if (!items.length) return;
+  const base = Date.now();
+  await db.municipiTascaActivitat.createMany({
+    data: items.map((a, i) => ({
+      espaiId: ctx.espaiId,
+      tascaId: ctx.tascaId,
+      actorId: ctx.actorId,
+      tipus: a.tipus,
+      dades: (a.dades ?? undefined) as Prisma.InputJsonValue | undefined,
+      usuariId: a.usuariId ?? null,
+      // Mil·lisegons correlatius: conserva l'ordre dins d'un mateix canvi
+      createdAt: new Date(base + i),
+    })),
+  });
 }
 
 /** Número correlatiu següent de targeta de l'espai. */
@@ -186,4 +260,31 @@ export async function seguentNumero(espaiId: string): Promise<number> {
 export async function ordreFinal(where: Prisma.MunicipiTascaWhereInput): Promise<number> {
   const last = await prisma.municipiTasca.findFirst({ where, orderBy: { ordre: "desc" }, select: { ordre: true } });
   return (last?.ordre ?? 0) + 1000;
+}
+
+/**
+ * Crea una targeta amb el número correlatiu següent (reintenta si dues
+ * creacions concurrents col·lideixen). null si no ho ha aconseguit.
+ */
+export async function creaTascaNumerada(
+  espaiId: string,
+  data: Omit<Prisma.MunicipiTascaUncheckedCreateInput, "numero" | "espaiId">
+): Promise<TascaRow | null> {
+  for (let intent = 0; intent < 4; intent++) {
+    try {
+      return await prisma.municipiTasca.create({
+        data: { ...data, espaiId, numero: await seguentNumero(espaiId) },
+        select: TASCA_SELECT,
+      });
+    } catch (e) {
+      if ((e as { code?: string }).code !== "P2002") throw e;
+    }
+  }
+  return null;
+}
+
+/** Primera columna (estat inicial) del tauler de l'espai. */
+export async function columnaInicial(espaiId: string) {
+  await ensureColumnes(espaiId);
+  return prisma.municipiColumna.findFirst({ where: { espaiId }, orderBy: { ordre: "asc" }, select: { id: true, finalitza: true } });
 }
