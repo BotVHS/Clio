@@ -1,0 +1,158 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { errorResponse } from "@/lib/api-utils";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { requireMunicipiApi } from "@/lib/municipi-access";
+import { ordreFinal } from "@/lib/municipi-tauler-db";
+
+type Params = { params: { slug: string; id: string } };
+
+const dia = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+
+const schema = z.object({
+  nom: z.string().trim().min(1).max(120).optional(),
+  objectiu: z.string().trim().max(1000).optional().nullable(),
+  dataInici: dia.optional().nullable(),
+  dataFi: dia.optional().nullable(),
+  /**
+   * iniciar: passa a ACTIU (només n'hi pot haver un).
+   * tancar: passa a TANCAT; les targetes no fetes van a `destinacio`
+   * ("backlog" o l'id d'un sprint planificat).
+   */
+  accio: z.enum(["iniciar", "tancar"]).optional(),
+  destinacio: z.string().max(64).optional(),
+});
+
+const DIES_SPRINT = 14;
+
+export async function PATCH(req: NextRequest, { params }: Params) {
+  const perm = await requireMunicipiApi(params.slug, "tauler.sprints", "EDIT");
+  if (!perm.ok) return perm.response;
+  const espaiId = perm.access.espai.id;
+  const ip = getClientIp(req);
+  const ua = getUserAgent(req);
+
+  const parsed = schema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return errorResponse("Dades invàlides", "VALIDATION_ERROR", 400);
+  const b = parsed.data;
+
+  const sprint = await prisma.municipiSprint.findFirst({ where: { id: params.id, espaiId } });
+  if (!sprint) return errorResponse("Sprint no trobat", "NOT_FOUND", 404);
+
+  if (b.accio === "iniciar") {
+    if (sprint.estat !== "PLANIFICAT") return errorResponse("Només es pot iniciar un sprint planificat", "VALIDATION_ERROR", 400);
+    const actiu = await prisma.municipiSprint.findFirst({ where: { espaiId, estat: "ACTIU" }, select: { nom: true } });
+    if (actiu) return errorResponse(`Ja hi ha un sprint actiu (${actiu.nom}): tanca'l primer`, "CONFLICT", 409);
+
+    const inici = b.dataInici ? new Date(b.dataInici) : sprint.dataInici ?? new Date(new Date().toISOString().slice(0, 10));
+    const fi = b.dataFi ? new Date(b.dataFi) : sprint.dataFi ?? new Date(inici.getTime() + DIES_SPRINT * 86_400_000);
+    if (fi < inici) return errorResponse("La data de fi ha de ser posterior a la d'inici", "VALIDATION_ERROR", 400);
+
+    const updated = await prisma.municipiSprint.update({
+      where: { id: sprint.id },
+      data: {
+        estat: "ACTIU", iniciatAt: new Date(), dataInici: inici, dataFi: fi,
+        ...(b.nom && { nom: b.nom }), ...(b.objectiu !== undefined && { objectiu: b.objectiu || null }),
+      },
+    });
+    await audit({
+      userId: perm.session.user.id, userEmail: perm.session.user.email,
+      action: "MUNICIPI_SPRINT_INICIAR", resource: "MunicipiSprint", resourceId: sprint.id,
+      details: { espaiId, nom: updated.nom }, outcome: "SUCCESS", severity: "INFO", ipAddress: ip, userAgent: ua,
+    });
+    return NextResponse.json(updated);
+  }
+
+  if (b.accio === "tancar") {
+    if (sprint.estat !== "ACTIU") return errorResponse("Només es pot tancar el sprint actiu", "VALIDATION_ERROR", 400);
+    let destinacioId: string | null = null;
+    if (b.destinacio && b.destinacio !== "backlog") {
+      const dest = await prisma.municipiSprint.findFirst({ where: { id: b.destinacio, espaiId, estat: "PLANIFICAT" }, select: { id: true } });
+      if (!dest) return errorResponse("Sprint de destinació no vàlid", "VALIDATION_ERROR", 400);
+      destinacioId = dest.id;
+    }
+
+    const totes = await prisma.municipiTasca.findMany({
+      where: { espaiId, sprintId: sprint.id },
+      select: { id: true, punts: true, columna: { select: { finalitza: true } } },
+      orderBy: { ordre: "asc" },
+    });
+    const pendents = totes.filter((t) => !t.columna.finalitza);
+    let ordre = await ordreFinal({ espaiId, sprintId: destinacioId });
+    await prisma.$transaction([
+      ...pendents.map((t) => {
+        ordre += 1000;
+        return prisma.municipiTasca.update({ where: { id: t.id }, data: { sprintId: destinacioId, ordre } });
+      }),
+      prisma.municipiSprint.update({
+        where: { id: sprint.id },
+        data: {
+          estat: "TANCAT",
+          tancatAt: new Date(),
+          targetesCompromeses: totes.length,
+          puntsCompromesos: totes.reduce((a, t) => a + (t.punts ?? 0), 0),
+        },
+      }),
+    ]);
+
+    await audit({
+      userId: perm.session.user.id, userEmail: perm.session.user.email,
+      action: "MUNICIPI_SPRINT_TANCAR", resource: "MunicipiSprint", resourceId: sprint.id,
+      details: { espaiId, nom: sprint.nom, pendentsMogudes: pendents.length, destinacio: destinacioId ?? "backlog" },
+      outcome: "SUCCESS", severity: "INFO", ipAddress: ip, userAgent: ua,
+    });
+    return NextResponse.json({ ok: true, mogudes: pendents.length });
+  }
+
+  if (sprint.estat === "TANCAT") return errorResponse("Un sprint tancat no es pot editar", "VALIDATION_ERROR", 400);
+  const inici = b.dataInici !== undefined ? (b.dataInici ? new Date(b.dataInici) : null) : sprint.dataInici;
+  const fi = b.dataFi !== undefined ? (b.dataFi ? new Date(b.dataFi) : null) : sprint.dataFi;
+  if (inici && fi && fi < inici) return errorResponse("La data de fi ha de ser posterior a la d'inici", "VALIDATION_ERROR", 400);
+
+  const updated = await prisma.municipiSprint.update({
+    where: { id: sprint.id },
+    data: {
+      ...(b.nom !== undefined && { nom: b.nom }),
+      ...(b.objectiu !== undefined && { objectiu: b.objectiu || null }),
+      ...(b.dataInici !== undefined && { dataInici: inici }),
+      ...(b.dataFi !== undefined && { dataFi: fi }),
+    },
+  });
+  await audit({
+    userId: perm.session.user.id, userEmail: perm.session.user.email,
+    action: "MUNICIPI_SPRINT_UPDATE", resource: "MunicipiSprint", resourceId: sprint.id,
+    details: { espaiId, canvis: b }, outcome: "SUCCESS", severity: "INFO", ipAddress: ip, userAgent: ua,
+  });
+  return NextResponse.json(updated);
+}
+
+/** DELETE — només sprints planificats; les seves targetes tornen al backlog. */
+export async function DELETE(req: NextRequest, { params }: Params) {
+  const perm = await requireMunicipiApi(params.slug, "tauler.sprints", "EDIT");
+  if (!perm.ok) return perm.response;
+  const espaiId = perm.access.espai.id;
+
+  const sprint = await prisma.municipiSprint.findFirst({ where: { id: params.id, espaiId }, select: { id: true, nom: true, estat: true } });
+  if (!sprint) return errorResponse("Sprint no trobat", "NOT_FOUND", 404);
+  if (sprint.estat !== "PLANIFICAT") return errorResponse("Només es poden eliminar sprints planificats", "VALIDATION_ERROR", 400);
+
+  const tasques = await prisma.municipiTasca.findMany({ where: { sprintId: sprint.id }, select: { id: true }, orderBy: { ordre: "asc" } });
+  let ordre = await ordreFinal({ espaiId, sprintId: null });
+  await prisma.$transaction([
+    ...tasques.map((t) => {
+      ordre += 1000;
+      return prisma.municipiTasca.update({ where: { id: t.id }, data: { sprintId: null, ordre } });
+    }),
+    prisma.municipiSprint.delete({ where: { id: sprint.id } }),
+  ]);
+
+  await audit({
+    userId: perm.session.user.id, userEmail: perm.session.user.email,
+    action: "MUNICIPI_SPRINT_DELETE", resource: "MunicipiSprint", resourceId: sprint.id,
+    details: { espaiId, nom: sprint.nom, tasquesAlBacklog: tasques.length },
+    outcome: "SUCCESS", severity: "INFO",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+  });
+  return NextResponse.json({ ok: true });
+}

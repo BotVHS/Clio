@@ -1,0 +1,85 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { errorResponse } from "@/lib/api-utils";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { requireMunicipiApi } from "@/lib/municipi-access";
+import { COLUMNA_COLORS } from "@/lib/municipi-tauler";
+import { ensureColumnes } from "@/lib/municipi-tauler-db";
+
+const schema = z.object({
+  columnes: z
+    .array(
+      z.object({
+        id: z.string().max(64).optional(),
+        nom: z.string().trim().min(1).max(40),
+        color: z.enum(COLUMNA_COLORS),
+        limitWip: z.number().int().min(1).max(99).nullable().optional(),
+        finalitza: z.boolean(),
+      })
+    )
+    .min(1)
+    .max(12),
+});
+
+/**
+ * PUT /api/municipi/[slug]/tauler/columnes — desa la configuració completa de
+ * columnes (ordre = ordre de l'array). Les que falten s'eliminen si són buides.
+ */
+export async function PUT(req: NextRequest, { params }: { params: { slug: string } }) {
+  const perm = await requireMunicipiApi(params.slug, "tauler.sprints", "EDIT");
+  if (!perm.ok) return perm.response;
+  const espaiId = perm.access.espai.id;
+
+  const parsed = schema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return errorResponse("Dades invàlides", "VALIDATION_ERROR", 400);
+  const cols = parsed.data.columnes;
+  if (!cols.some((c) => !c.finalitza)) return errorResponse("Cal almenys una columna que no sigui final", "VALIDATION_ERROR", 400);
+
+  await ensureColumnes(espaiId);
+  const existents = await prisma.municipiColumna.findMany({
+    where: { espaiId },
+    select: { id: true, nom: true, finalitza: true, _count: { select: { tasques: true } } },
+  });
+  const byId = new Map(existents.map((c) => [c.id, c]));
+  for (const c of cols) if (c.id && !byId.has(c.id)) return errorResponse("Columna no trobada", "NOT_FOUND", 404);
+
+  const keep = new Set(cols.map((c) => c.id).filter(Boolean) as string[]);
+  const esborrar = existents.filter((c) => !keep.has(c.id));
+  const ambTargetes = esborrar.find((c) => c._count.tasques > 0);
+  if (ambTargetes) {
+    return errorResponse(`La columna «${ambTargetes.nom}» encara té targetes: mou-les abans d'eliminar-la`, "CONFLICT", 409);
+  }
+
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    for (let i = 0; i < cols.length; i++) {
+      const c = cols[i];
+      const data = { nom: c.nom, color: c.color, limitWip: c.limitWip ?? null, finalitza: c.finalitza, ordre: (i + 1) * 1000 };
+      if (c.id) {
+        const prev = byId.get(c.id)!;
+        await tx.municipiColumna.update({ where: { id: c.id }, data });
+        // Canvi de "columna final": les targetes que hi són es completen o es reobren
+        if (!prev.finalitza && c.finalitza) {
+          await tx.municipiTasca.updateMany({ where: { columnaId: c.id, completadaAt: null }, data: { completadaAt: now } });
+        } else if (prev.finalitza && !c.finalitza) {
+          await tx.municipiTasca.updateMany({ where: { columnaId: c.id }, data: { completadaAt: null } });
+        }
+      } else {
+        await tx.municipiColumna.create({ data: { espaiId, ...data } });
+      }
+    }
+    if (esborrar.length) await tx.municipiColumna.deleteMany({ where: { id: { in: esborrar.map((c) => c.id) } } });
+  });
+
+  await audit({
+    userId: perm.session.user.id, userEmail: perm.session.user.email,
+    action: "MUNICIPI_COLUMNES_UPDATE", resource: "MunicipiColumna",
+    details: { espaiId, columnes: cols.map((c) => c.nom), eliminades: esborrar.map((c) => c.nom) },
+    outcome: "SUCCESS", severity: "INFO",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+  });
+
+  const columnes = await prisma.municipiColumna.findMany({ where: { espaiId }, orderBy: { ordre: "asc" } });
+  return NextResponse.json(columnes);
+}

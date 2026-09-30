@@ -151,6 +151,11 @@ token) queda auditat amb les accions `MCP_OAUTH_*`.
   Clio. Cada municipi té els seus rols (Administrador, Assessor, Consulta i els que es creïn) amb
   una matriu de permisos pròpia. Accés per `{municipi}.localhost:3000` (o el domini de
   `MUNICIPI_BASE_HOSTS`) o per `/municipi`, amb pantalla de login pròpia.
+- **Tauler kanban dels municipis**: cada espai municipal té un tauler amb columnes configurables
+  (colors, límits WIP, columnes finals), targetes numerades (tipus, prioritat, punts, etiquetes,
+  data límit, persones assignades, subtasques i comentaris), backlog amb planificació de sprints
+  per arrossegar i deixar anar, carrils per persona o prioritat, filtres i informes (burndown,
+  velocitat i càrrega per persona). Permisos propis al rol: `tauler` i `tauler.sprints`.
 
 ## Estructura del projecte
 
