@@ -172,7 +172,7 @@ export function EstadistiquesApp() {
             }`}
           >
             {v.label}
-            {v.id === "ia" && <span className="ml-4 text-[9px] font-bold uppercase text-brand/70">Aviat</span>}
+            {v.id === "ia" && !data.plens.some((p) => p.analisi) && <span className="ml-4 text-[9px] font-bold uppercase text-brand/70">Aviat</span>}
             {v.id === "dades" && st.qualitat.pctNoIdentificat >= 20 && <span className="ml-4 inline-block w-[6px] h-[6px] rounded-full bg-amber-500 align-middle" aria-label="(dades parcials)" />}
             {vista === v.id && <span className="absolute left-8 right-8 -bottom-[1px] h-[2px] rounded-full bg-brand" aria-hidden />}
           </button>
