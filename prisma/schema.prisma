@@ -59,6 +59,7 @@ model User {
   municipiComentaris     MunicipiTascaComentari[]
   municipiActivitats     MunicipiTascaActivitat[] @relation("MunicipiActivitatActor")
   municipiAvisos         MunicipiTascaActivitat[] @relation("MunicipiActivitatUsuari")
+  municipiPlens          MunicipiPle[]
   mcpApiKeys             McpApiKey[]
   documentsConeixement   DocumentConeixement[]
   mcpOAuthCodes          McpOAuthCode[]
@@ -546,6 +547,7 @@ model EspaiMunicipal {
   tasques  MunicipiTasca[]
 
   activitats MunicipiTascaActivitat[]
+  plens      MunicipiPle[]
 }
 
 model MunicipiRol {
@@ -2599,4 +2601,60 @@ model OrganigramaComentari {
   createdAt     DateTime    @default(now())
 
   @@index([organigramaId, nodeId])
+}
+
+/// Ple municipal transcrit a partir d'un vídeo de YouTube (pestanya "Plens").
+/// Pipeline a lib/municipi-plens-pipeline.ts: yt-dlp → enllaç públic temporal
+/// de l'àudio → RunPod serverless (Whisper large-v3 + diarització).
+model MunicipiPle {
+  id      String         @id @default(cuid())
+  espaiId String
+  espai   EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  autorId String?
+  autor   User?          @relation(fields: [autorId], references: [id], onDelete: SetNull)
+
+  youtubeUrl   String
+  youtubeId    String
+  titol        String?
+  canal        String?
+  dataPle      DateTime?
+  duradaSegons Int?
+  miniatura    String?
+
+  /// PENDENT | DESCARREGANT | ENVIAT | TRANSCRIVINT | COMPLETAT | ERROR | CANCELLAT
+  estat   String  @default("PENDENT")
+  /// 0-100
+  progres Int     @default(0)
+  fase    String?
+  error   String?
+  /// Enviament en bloc del qual forma part
+  loteId  String?
+  /// Execucions del pipeline (cada reintent n'incrementa una)
+  intents Int     @default(0)
+
+  /// Fitxer d'àudio relatiu a DRIVE_ROOT_PATH
+  audioPath        String?
+  audioFormat      String?
+  audioMida        Int?
+  /// Token de l'enllaç públic de descàrrega (24 h, regenerable)
+  audioToken       String?   @unique
+  audioTokenExpira DateTime?
+
+  runpodJobId String?
+
+  /// PleTranscripcio (lib/municipi-plens.ts)
+  transcripcio Json?
+  /// Noms assignats als parlants: { "SPEAKER_00": "Alcaldessa" }
+  parlants     Json?
+  numParlants  Int?
+  numSegments  Int?
+
+  iniciatAt   DateTime?
+  completatAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([espaiId, youtubeId])
+  @@index([espaiId, createdAt])
+  @@index([estat])
 }

@@ -1,0 +1,3 @@
+runpod>=1.7,<2
+requests>=2.31
+whisperx>=3.4,<4

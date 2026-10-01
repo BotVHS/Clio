@@ -55,7 +55,27 @@ export async function registerNode() {
     console.warn("[startup] Cua de feines no disponible:", (e as Error).message);
   }
 
+  // Transcripció de plens municipals (RunPod): worker de la cua (o cua en
+  // memòria sense Redis) i represa dels plens que van quedar a mitges.
+  try {
+    const { startPlensWorker } = await import("@/lib/municipi-plens-pipeline");
+    startPlensWorker();
+  } catch (e) {
+    console.warn("[startup] Cua de plens no disponible:", (e as Error).message);
+  }
+
   const cron = await import("node-cron");
+
+  // Esborra l'àudio dels plens processats fa més de PLENS_AUDIO_RETENCIO_DIES (cada dia a les 03:45)
+  cron.schedule("45 3 * * *", async () => {
+    try {
+      const { netejarAudiosAntics } = await import("@/lib/municipi-plens-pipeline");
+      const n = await netejarAudiosAntics();
+      if (n) console.log(`[cron] Plens: ${n} àudios antics esborrats`);
+    } catch (err) {
+      console.error("[cron] Error netejant l'àudio dels plens:", err);
+    }
+  });
   const { runSyncJob } = await import("@/lib/sync-job");
 
   // "1 0,12 * * *" → minute 1 of hours 0 and 12 every day

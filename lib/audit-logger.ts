@@ -117,6 +117,11 @@ export type AuditAction =
   | "MUNICIPI_DECRET_DELETE"
   | "MUNICIPI_DECRET_PROCESS_AI"
   | "MUNICIPI_DECRET_ANALISI"
+  // ── Municipi / Plens (transcripcions de YouTube) ──────────────────────────
+  | "MUNICIPI_PLE_CREATE"
+  | "MUNICIPI_PLE_UPDATE"
+  | "MUNICIPI_PLE_DELETE"
+  | "MUNICIPI_PLE_ACCIO"
   // ── Espais municipals compartimentats ─────────────────────────────────────
   | "MUNICIPI_ACCESS_DENIED"
   | "ESPAI_MUNICIPAL_CREATE"

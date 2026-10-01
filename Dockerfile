@@ -65,6 +65,14 @@ COPY --from=builder /app/node_modules/pdfjs-dist ./node_modules/pdfjs-dist
 COPY --from=builder /app/node_modules/pdf-to-img ./node_modules/pdf-to-img
 COPY --from=builder /app/node_modules/@napi-rs ./node_modules/@napi-rs
 
+# Plens municipals: yt-dlp + ffmpeg per descarregar l'àudio dels vídeos de YouTube.
+# yt-dlp necessita un runtime JS per a YouTube: es fa servir el Node de la imatge.
+# Per actualitzar yt-dlp (YouTube canvia sovint) n'hi ha prou de refer la imatge.
+RUN apk add --no-cache ffmpeg python3
+ADD https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp /usr/local/bin/yt-dlp
+RUN chmod 755 /usr/local/bin/yt-dlp
+ENV PLENS_YTDLP_ARGS="--js-runtimes node --remote-components ejs:github"
+
 # PDF cache volume mount point
 RUN mkdir -p storage/pdfs
 

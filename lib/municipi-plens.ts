@@ -1,0 +1,335 @@
+/**
+ * Plens municipals (transcripció de vídeos de YouTube) — part pura.
+ *
+ * Tipus del contracte de l'API, estats del pipeline i utilitats sense
+ * dependències de servidor: s'importa des del client (llista, visor de la
+ * transcripció) i es testeja a __tests__/municipi-plens.test.ts.
+ *
+ * Pipeline (lib/municipi-plens-pipeline.ts):
+ *   PENDENT → DESCARREGANT (yt-dlp, àudio mp3) → ENVIAT (RunPod, a la cua)
+ *   → TRANSCRIVINT (Whisper large-v3 + diarització) → COMPLETAT
+ *   Qualsevol fase pot acabar en ERROR o CANCELLAT.
+ */
+
+export const PLE_ESTATS = ["PENDENT", "DESCARREGANT", "ENVIAT", "TRANSCRIVINT", "COMPLETAT", "ERROR", "CANCELLAT"] as const;
+export type PleEstat = (typeof PLE_ESTATS)[number];
+
+/** Estats en què el ple encara s'està processant (o espera torn a la cua). */
+export const PLE_ESTATS_ACTIUS: readonly PleEstat[] = ["PENDENT", "DESCARREGANT", "ENVIAT", "TRANSCRIVINT"];
+export const PLE_ESTATS_FINALS: readonly PleEstat[] = ["COMPLETAT", "ERROR", "CANCELLAT"];
+
+export function esEstatActiu(estat: string): boolean {
+  return (PLE_ESTATS_ACTIUS as readonly string[]).includes(estat);
+}
+
+export const PLE_ESTAT_LABEL: Record<PleEstat, string> = {
+  PENDENT: "A la cua",
+  DESCARREGANT: "Descarregant àudio",
+  ENVIAT: "Esperant GPU",
+  TRANSCRIVINT: "Transcrivint",
+  COMPLETAT: "Completat",
+  ERROR: "Error",
+  CANCELLAT: "Cancel·lat",
+};
+
+/** Màxim de vídeos per enviament en bloc. */
+export const PLENS_MAX_LOT = 50;
+
+/** Validesa de l'enllaç públic de descàrrega de l'àudio. */
+export const PLE_ENLLAC_HORES = 24;
+
+// ─── Contracte de l'API ───────────────────────────────────────────────────────
+
+/** Fila de la llista (GET /api/municipi/{slug}/plens). */
+export interface PleResum {
+  id: string;
+  youtubeUrl: string;
+  youtubeId: string;
+  titol: string | null;
+  canal: string | null;
+  dataPle: string | null;
+  duradaSegons: number | null;
+  miniatura: string | null;
+  estat: PleEstat;
+  /** 0-100 */
+  progres: number;
+  /** Text descriptiu de la fase actual ("Descarregant 42%", "A la cua de RunPod"...) */
+  fase: string | null;
+  error: string | null;
+  loteId: string | null;
+  numParlants: number | null;
+  numSegments: number | null;
+  iniciatAt: string | null;
+  completatAt: string | null;
+  createdAt: string;
+  autor: { id: string; name: string | null } | null;
+}
+
+export interface PlensResumEstat {
+  total: number;
+  actius: number;
+  enCua: number;
+  processant: number;
+  completats: number;
+  errors: number;
+}
+
+export interface PlensConfigEstat {
+  /** RUNPOD_API_KEY i RUNPOD_PLENS_ENDPOINT_ID configurats */
+  runpodConfigurat: boolean;
+  /** PLENS_PUBLIC_BASE_URL (o NEXT_PUBLIC_APP_URL) configurat */
+  urlPublicaConfigurada: boolean;
+  /** Plens que es processen alhora */
+  concurrencia: number;
+  maxLot: number;
+}
+
+export interface PlensLlistaResponse {
+  items: PleResum[];
+  resum: PlensResumEstat;
+  config: PlensConfigEstat;
+}
+
+/** POST /api/municipi/{slug}/plens  body: { urls: string[] } (1..50) */
+export interface PlensCrearResponse {
+  loteId: string | null;
+  creats: PleResum[];
+  /** Enllaços que ja existien al municipi (no es tornen a processar) */
+  duplicats: string[];
+  /** Línies que no són enllaços de YouTube vàlids */
+  invalids: string[];
+}
+
+export interface PleSegment {
+  /** segons */
+  start: number;
+  end: number;
+  /** "SPEAKER_00"... (o null si no s'ha pogut diaritzar) */
+  speaker: string | null;
+  text: string;
+}
+
+export interface PleTranscripcio {
+  idioma: string | null;
+  model: string | null;
+  diaritzat: boolean;
+  segments: PleSegment[];
+}
+
+/** Detall (GET /api/municipi/{slug}/plens/{id}). */
+export interface PleDetall extends PleResum {
+  transcripcio: PleTranscripcio | null;
+  /** Noms assignats als parlants: { "SPEAKER_00": "Alcaldessa" } */
+  parlants: Record<string, string>;
+  audio: {
+    disponible: boolean;
+    format: string | null;
+    midaBytes: number | null;
+    /** Enllaç públic temporal (null si ha caducat o no n'hi ha) — només amb permís d'edició */
+    enllac: string | null;
+    expira: string | null;
+  };
+}
+
+/**
+ * PATCH /api/municipi/{slug}/plens/{id}
+ *   { titol?: string, dataPle?: string | null, parlants?: Record<string, string> }
+ * POST /api/municipi/{slug}/plens/{id}/accions
+ *   { accio: "reintentar" | "cancellar" | "regenerar-enllac" } → PleDetall
+ */
+export type PleAccio = "reintentar" | "cancellar" | "regenerar-enllac";
+
+// ─── Utilitats ────────────────────────────────────────────────────────────────
+
+const YT_ID_RE = /^[A-Za-z0-9_-]{11}$/;
+
+/**
+ * Extreu l'identificador d'un vídeo de YouTube de qualsevol forma d'enllaç
+ * habitual (watch?v=, youtu.be/, /live/, /shorts/, /embed/). null si no ho és.
+ */
+export function youtubeIdFromUrl(raw: string): string | null {
+  const s = raw.trim();
+  if (!s) return null;
+  let url: URL;
+  try {
+    url = new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return null;
+  const host = url.hostname.toLowerCase().replace(/^(www\.|m\.|music\.)/, "");
+  let id: string | null = null;
+  if (host === "youtu.be") {
+    id = url.pathname.split("/")[1] ?? null;
+  } else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+    if (url.pathname === "/watch") id = url.searchParams.get("v");
+    else {
+      const m = url.pathname.match(/^\/(?:live|shorts|embed|v)\/([^/?#]+)/);
+      id = m ? m[1] : null;
+    }
+  }
+  return id && YT_ID_RE.test(id) ? id : null;
+}
+
+export function youtubeCanonicalUrl(id: string): string {
+  return `https://www.youtube.com/watch?v=${id}`;
+}
+
+/**
+ * Separa un text enganxat (un enllaç per línia, o separats per espais/comes)
+ * en vídeos vàlids (sense repetits) i línies invàlides.
+ */
+export function parseYoutubeUrls(text: string): { ids: string[]; invalids: string[] } {
+  const ids: string[] = [];
+  const invalids: string[] = [];
+  for (const token of text.split(/[\s,;]+/)) {
+    const t = token.trim();
+    if (!t) continue;
+    const id = youtubeIdFromUrl(t);
+    if (!id) invalids.push(t);
+    else if (!ids.includes(id)) ids.push(id);
+  }
+  return { ids, invalids };
+}
+
+/** 3725 → "1:02:05"; 65 → "1:05" */
+export function formatTemps(segons: number): string {
+  const s = Math.max(0, Math.floor(segons));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  const mm = h ? String(m).padStart(2, "0") : String(m);
+  return `${h ? `${h}:` : ""}${mm}:${String(sec).padStart(2, "0")}`;
+}
+
+/** Temps SRT: 3725.5 → "01:02:05,500" */
+export function formatTempsSrt(segons: number): string {
+  const ms = Math.max(0, Math.round(segons * 1000));
+  const h = Math.floor(ms / 3600000);
+  const m = Math.floor((ms % 3600000) / 60000);
+  const s = Math.floor((ms % 60000) / 1000);
+  const r = ms % 1000;
+  const p = (n: number, l = 2) => String(n).padStart(l, "0");
+  return `${p(h)}:${p(m)}:${p(s)},${p(r, 3)}`;
+}
+
+export interface PleTorn {
+  speaker: string | null;
+  start: number;
+  end: number;
+  text: string;
+  /** Índexs dels segments originals */
+  segments: number[];
+}
+
+/** Agrupa segments consecutius del mateix parlant en torns de paraula. */
+export function agruparTorns(segments: PleSegment[], maxPausa = 4): PleTorn[] {
+  const torns: PleTorn[] = [];
+  segments.forEach((seg, i) => {
+    const text = seg.text.trim();
+    if (!text) return;
+    const last = torns[torns.length - 1];
+    if (last && last.speaker === seg.speaker && seg.start - last.end <= maxPausa) {
+      last.text += ` ${text}`;
+      last.end = seg.end;
+      last.segments.push(i);
+    } else {
+      torns.push({ speaker: seg.speaker, start: seg.start, end: seg.end, text, segments: [i] });
+    }
+  });
+  return torns;
+}
+
+/** Nom visible d'un parlant: el nom assignat o "Parlant 1", "Parlant 2"... */
+export function nomParlant(speaker: string | null, parlants: Record<string, string>): string {
+  if (!speaker) return "Parlant desconegut";
+  const assignat = parlants[speaker]?.trim();
+  if (assignat) return assignat;
+  const m = speaker.match(/(\d+)$/);
+  return m ? `Parlant ${parseInt(m[1], 10) + 1}` : speaker;
+}
+
+/** Llista ordenada de parlants que apareixen a la transcripció. */
+export function parlantsDe(segments: PleSegment[]): string[] {
+  const set = new Set<string>();
+  for (const s of segments) if (s.speaker) set.add(s.speaker);
+  return Array.from(set).sort();
+}
+
+export function transcripcioATxt(t: PleTranscripcio, parlants: Record<string, string>): string {
+  return agruparTorns(t.segments)
+    .map((torn) => `[${formatTemps(torn.start)}] ${nomParlant(torn.speaker, parlants)}:\n${torn.text}`)
+    .join("\n\n");
+}
+
+export function transcripcioASrt(t: PleTranscripcio, parlants: Record<string, string>): string {
+  return t.segments
+    .filter((s) => s.text.trim())
+    .map((s, i) => {
+      const qui = t.diaritzat && s.speaker ? `${nomParlant(s.speaker, parlants)}: ` : "";
+      return `${i + 1}\n${formatTempsSrt(s.start)} --> ${formatTempsSrt(s.end)}\n${qui}${s.text.trim()}`;
+    })
+    .join("\n\n");
+}
+
+/**
+ * Normalitza la sortida del worker de RunPod (vegeu runpod/plens-worker) a
+ * PleTranscripcio. Accepta també la forma de WhisperX/faster-whisper
+ * ({ segments: [{ start, end, text, speaker }] }).
+ */
+export function normalitzarSortidaRunpod(output: unknown): PleTranscripcio | null {
+  if (!output || typeof output !== "object") return null;
+  const o = output as Record<string, unknown>;
+  const raw = Array.isArray(o.segments) ? o.segments : null;
+  if (!raw) return null;
+  const segments: PleSegment[] = [];
+  for (const r of raw) {
+    if (!r || typeof r !== "object") continue;
+    const s = r as Record<string, unknown>;
+    const start = Number(s.start);
+    const end = Number(s.end);
+    const text = typeof s.text === "string" ? s.text : "";
+    if (!Number.isFinite(start) || !Number.isFinite(end) || !text.trim()) continue;
+    segments.push({
+      start: Math.max(0, start),
+      end: Math.max(start, end),
+      speaker: typeof s.speaker === "string" && s.speaker ? s.speaker.slice(0, 40) : null,
+      text: text.trim(),
+    });
+  }
+  return {
+    idioma: typeof o.language === "string" ? o.language : null,
+    model: typeof o.model === "string" ? o.model : null,
+    diaritzat: segments.some((s) => s.speaker),
+    segments,
+  };
+}
+
+/**
+ * Cert si l'URL és accessible des d'Internet (RunPod n'ha de poder descarregar
+ * l'àudio): https/http amb un host que no sigui localhost ni una IP privada.
+ */
+export function esUrlPublica(raw: string | null | undefined): boolean {
+  if (!raw) return false;
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "https:" && url.protocol !== "http:") return false;
+  const h = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (!h.includes(".") && !h.includes(":")) return false; // "localhost", "nas"...
+  if (h.endsWith(".local") || h.endsWith(".localhost") || h.endsWith(".lan") || h.endsWith(".internal")) return false;
+  const ip4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ip4) {
+    const [a, b] = [Number(ip4[1]), Number(ip4[2])];
+    if (a === 10 || a === 127 || a === 0) return false;
+    if (a === 192 && b === 168) return false;
+    if (a === 172 && b >= 16 && b <= 31) return false;
+    if (a === 169 && b === 254) return false;
+    if (a === 100 && b >= 64 && b <= 127) return false; // CGNAT / Tailscale
+  }
+  if (h === "::1" || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80")) return false;
+  return true;
+}

@@ -49,7 +49,7 @@ const nextConfig = {
         connectSrc += ` ${new URL(process.env.NEXT_PUBLIC_GLITCHTIP_DSN).origin}`;
       } catch {}
     }
-    const csp = `default-src 'self'; ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src ${connectSrc}; worker-src 'self' blob:; media-src 'self' blob: https:;`;
+    const csp = `default-src 'self'; ${scriptSrc}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self'; connect-src ${connectSrc}; worker-src 'self' blob:; media-src 'self' blob: https:; frame-src 'self' https://www.youtube-nocookie.com;`;
 
     return [
     {

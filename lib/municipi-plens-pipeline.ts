@@ -1,0 +1,620 @@
+/**
+ * Pipeline de transcripció dels plens municipals. NOMÉS servidor.
+ *
+ *   1. Descàrrega de l'àudio del vídeo de YouTube amb yt-dlp (+ ffmpeg), en
+ *      mono 16 kHz (el que Whisper fa servir internament): mp3 per defecte
+ *      (~30 MB/hora a 64 kbps) o wav (PLENS_AUDIO_FORMAT=wav, ~115 MB/hora).
+ *   2. Enllaç públic temporal de descàrrega (24 h, regenerable) servit per
+ *      app/api/public/plens/audio/[token] — és el que llegeix RunPod.
+ *   3. Feina a l'endpoint serverless de RunPod (runpod/plens-worker: WhisperX
+ *      amb Whisper large-v3 + diarització pyannote) i seguiment de l'estat.
+ *   4. Desa la transcripció normalitzada (PleTranscripcio).
+ *
+ * Concurrència: cua BullMQ "municipi-plens" amb PLENS_CONCURRENCIA feines alhora
+ * (per defecte 3; convé que coincideixi amb els "Max workers" de l'endpoint).
+ * Sense Redis, una cua en memòria amb el mateix límit.
+ *
+ * Variables d'entorn:
+ *   RUNPOD_API_KEY, RUNPOD_PLENS_ENDPOINT_ID     (obligatòries per transcriure)
+ *   PLENS_PUBLIC_BASE_URL     URL pública de Clio accessible des d'Internet
+ *   PLENS_CONCURRENCIA        1-5 (3)
+ *   PLENS_AUDIO_FORMAT        mp3 | wav (mp3)
+ *   PLENS_IDIOMA              codi ISO ("ca"); buit = detecció automàtica
+ *   PLENS_WHISPER_MODEL       large-v3 | large-v3-turbo... (large-v3)
+ *   PLENS_MAX_PARLANTS        límit superior de parlants per a la diarització (opcional)
+ *   PLENS_RUNPOD_TIMEOUT_MIN  temps màxim d'execució a la GPU per ple (180)
+ *   PLENS_MAX_DURADA_HORES    vídeos més llargs es rebutgen (8)
+ *   PLENS_AUDIO_RETENCIO_DIES dies que es guarda l'àudio d'un ple completat (7)
+ *   YTDLP_PATH, FFMPEG_PATH, PLENS_YTDLP_COOKIES (fitxer cookies.txt opcional),
+ *   PLENS_YTDLP_ARGS          arguments extra per a yt-dlp
+ */
+
+import { spawn } from "child_process";
+import crypto from "crypto";
+import fs from "fs/promises";
+import path from "path";
+import { Queue, Worker } from "bullmq";
+import type { Prisma } from "@prisma/client";
+import { prisma } from "./prisma";
+import { logger } from "./logger";
+import { createQueueConnection } from "./redis";
+import { resolvePhysicalPath, ensureDir } from "./drive-storage";
+import { cancelJob, getJobStatus, runpodPlensConfig, submitJob, RunpodError } from "./runpod";
+import {
+  esEstatActiu,
+  esUrlPublica,
+  normalitzarSortidaRunpod,
+  parlantsDe,
+  PLE_ENLLAC_HORES,
+  type PleEstat,
+} from "./municipi-plens";
+
+// ─── Configuració ─────────────────────────────────────────────────────────────
+
+function intEnv(name: string, def: number, min: number, max: number): number {
+  const v = parseInt(process.env[name] ?? "", 10);
+  return Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : def;
+}
+
+export function plensConcurrencia(): number {
+  return intEnv("PLENS_CONCURRENCIA", 3, 1, 5);
+}
+
+function audioFormat(): "mp3" | "wav" {
+  return process.env.PLENS_AUDIO_FORMAT?.toLowerCase() === "wav" ? "wav" : "mp3";
+}
+
+/** URL base pública de Clio (sense barra final), o null si no n'hi ha cap d'accessible des d'Internet. */
+export function plensPublicBaseUrl(): string | null {
+  const candidates = [process.env.PLENS_PUBLIC_BASE_URL, process.env.NEXT_PUBLIC_APP_URL, process.env.NEXTAUTH_URL];
+  for (const c of candidates) {
+    const v = c?.trim().replace(/\/+$/, "");
+    if (v && esUrlPublica(v)) return v;
+  }
+  return null;
+}
+
+export function enllacAudio(token: string): string | null {
+  const base = plensPublicBaseUrl();
+  return base ? `${base}/api/public/plens/audio/${token}` : null;
+}
+
+const POLL_MS = 10_000;
+/** Errors de xarxa consecutius tolerats en consultar l'estat a RunPod */
+const MAX_ERRORS_POLL = 12;
+
+// ─── Estat a la BD ────────────────────────────────────────────────────────────
+
+/** Actualitza el ple només si continua en un estat actiu (no trepitja una cancel·lació). */
+async function actualitzar(id: string, data: Prisma.MunicipiPleUpdateInput): Promise<boolean> {
+  const r = await prisma.municipiPle.updateMany({
+    where: { id, estat: { in: ["PENDENT", "DESCARREGANT", "ENVIAT", "TRANSCRIVINT"] } },
+    data: data as Prisma.MunicipiPleUpdateManyMutationInput,
+  });
+  return r.count > 0;
+}
+
+async function estatActual(id: string): Promise<PleEstat | null> {
+  const p = await prisma.municipiPle.findUnique({ where: { id }, select: { estat: true } });
+  return (p?.estat as PleEstat) ?? null;
+}
+
+class Cancellat extends Error {
+  constructor() {
+    super("Cancel·lat");
+  }
+}
+
+/** Processos/controls en curs per poder-los aturar en cancel·lar (aquest procés). */
+const controls = new Map<string, AbortController>();
+
+export function abortarLocal(id: string): void {
+  controls.get(id)?.abort();
+}
+
+// ─── Fitxers i enllaç públic ──────────────────────────────────────────────────
+
+function dirAudio(espaiId: string): string {
+  return path.join("plens", espaiId);
+}
+
+export function nouToken(): { token: string; expira: Date } {
+  return {
+    token: crypto.randomBytes(32).toString("base64url"),
+    expira: new Date(Date.now() + PLE_ENLLAC_HORES * 3600 * 1000),
+  };
+}
+
+export async function esborrarAudio(audioPath: string | null | undefined): Promise<void> {
+  if (!audioPath) return;
+  try {
+    await fs.unlink(resolvePhysicalPath(audioPath));
+  } catch {
+    /* ja no hi és */
+  }
+}
+
+async function existeix(rel: string | null): Promise<boolean> {
+  if (!rel) return false;
+  try {
+    await fs.access(resolvePhysicalPath(rel));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// ─── yt-dlp ───────────────────────────────────────────────────────────────────
+
+interface YtMeta {
+  title?: string;
+  channel?: string;
+  uploader?: string;
+  duration?: number;
+  upload_date?: string;
+  release_date?: string;
+  thumbnail?: string;
+  live_status?: string;
+  is_live?: boolean;
+}
+
+function ytdlpBaseArgs(): string[] {
+  const args = ["--no-playlist", "--no-warnings", "--no-colors", "--no-progress"];
+  if (process.env.PLENS_YTDLP_COOKIES) args.push("--cookies", process.env.PLENS_YTDLP_COOKIES);
+  if (process.env.FFMPEG_PATH) args.push("--ffmpeg-location", process.env.FFMPEG_PATH);
+  // Arguments extra (p. ex. "--js-runtimes node --remote-components ejs:github", vegeu el Dockerfile)
+  const extra = process.env.PLENS_YTDLP_ARGS?.trim();
+  if (extra) args.push(...extra.split(/\s+/));
+  return args;
+}
+
+function runYtdlp(
+  args: string[],
+  signal: AbortSignal,
+  onLine?: (line: string) => void,
+  timeoutMs = 3 * 3600 * 1000
+): Promise<{ stdout: string; stderr: string }> {
+  return new Promise((resolve, reject) => {
+    const bin = process.env.YTDLP_PATH || "yt-dlp";
+    const child = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    let buf = "";
+    const kill = () => child.kill("SIGKILL");
+    const timer = setTimeout(kill, timeoutMs);
+    signal.addEventListener("abort", kill, { once: true });
+    child.stdout.on("data", (d: Buffer) => {
+      const s = d.toString();
+      if (stdout.length < 20_000_000) stdout += s;
+      if (onLine) {
+        buf += s;
+        const lines = buf.split(/\r?\n|\r/);
+        buf = lines.pop() ?? "";
+        lines.forEach(onLine);
+      }
+    });
+    child.stderr.on("data", (d: Buffer) => {
+      stderr = (stderr + d.toString()).slice(-4000);
+    });
+    child.on("error", (err) => {
+      clearTimeout(timer);
+      reject(
+        (err as NodeJS.ErrnoException).code === "ENOENT"
+          ? new Error("No s'ha trobat yt-dlp al servidor (instal·la'l o configura YTDLP_PATH)")
+          : err
+      );
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", kill);
+      if (signal.aborted) return reject(new Cancellat());
+      if (code === 0) return resolve({ stdout, stderr });
+      const msg = stderr.split("\n").filter((l) => l.includes("ERROR")).pop() ?? stderr.trim().split("\n").pop() ?? "";
+      reject(new Error(`yt-dlp ha fallat (codi ${code}): ${msg.replace(/^ERROR:\s*/, "").slice(0, 300)}`));
+    });
+  });
+}
+
+function parseDataYt(s: string | undefined): Date | null {
+  if (!s || !/^\d{8}$/.test(s)) return null;
+  const d = new Date(`${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}T12:00:00Z`);
+  return isNaN(d.getTime()) ? null : d;
+}
+
+// ─── Pipeline ─────────────────────────────────────────────────────────────────
+
+/**
+ * Processa un ple de cap a peus. Reprèn on s'havia quedat: si ja té l'àudio,
+ * no el torna a descarregar; si ja té una feina a RunPod, en continua el
+ * seguiment (p. ex. després d'un reinici del servidor).
+ */
+export async function processarPle(id: string): Promise<void> {
+  const ple = await prisma.municipiPle.findUnique({ where: { id } });
+  if (!ple || !esEstatActiu(ple.estat)) return;
+
+  const ctrl = new AbortController();
+  controls.set(id, ctrl);
+  try {
+    const cfg = runpodPlensConfig();
+    if (!cfg) throw new Error("RunPod no està configurat (RUNPOD_API_KEY i RUNPOD_PLENS_ENDPOINT_ID)");
+    if (!plensPublicBaseUrl()) {
+      throw new Error("Cal una URL pública perquè RunPod descarregui l'àudio (configura PLENS_PUBLIC_BASE_URL)");
+    }
+
+    let jobId = ple.runpodJobId;
+    if (!jobId) {
+      let audioPath = ple.audioPath;
+      if (!(await existeix(audioPath))) audioPath = await descarregar(id, ple.espaiId, ple.youtubeUrl, ple.youtubeId, ctrl.signal);
+      jobId = await enviar(id, audioPath!);
+    }
+    await seguir(id, jobId, ctrl.signal);
+  } catch (err) {
+    if (err instanceof Cancellat || (await estatActual(id)) === "CANCELLAT") return;
+    const missatge = err instanceof Error ? err.message : String(err);
+    logger.warn({ err, pleId: id }, "[plens] Error processant el ple");
+    await actualitzar(id, { estat: "ERROR", error: missatge.slice(0, 1000), fase: null });
+  } finally {
+    if (controls.get(id) === ctrl) controls.delete(id);
+  }
+}
+
+async function descarregar(id: string, espaiId: string, url: string, youtubeId: string, signal: AbortSignal): Promise<string> {
+  if (!(await actualitzar(id, { estat: "DESCARREGANT", progres: 1, fase: "Llegint la informació del vídeo", error: null, iniciatAt: new Date() }))) {
+    throw new Cancellat();
+  }
+
+  // 1. Metadades
+  const { stdout } = await runYtdlp([...ytdlpBaseArgs(), "-J", url], signal, undefined, 120_000);
+  let meta: YtMeta = {};
+  try {
+    meta = JSON.parse(stdout) as YtMeta;
+  } catch {
+    /* sense metadades: es continua igualment */
+  }
+  if (meta.is_live || meta.live_status === "is_live" || meta.live_status === "is_upcoming") {
+    throw new Error("El vídeo és una emissió en directe o programada: torna-ho a provar quan hagi acabat");
+  }
+  const maxHores = intEnv("PLENS_MAX_DURADA_HORES", 8, 1, 24);
+  if (meta.duration && meta.duration > maxHores * 3600) {
+    throw new Error(`El vídeo dura més de ${maxHores} hores (límit PLENS_MAX_DURADA_HORES)`);
+  }
+  const actual = await prisma.municipiPle.findUnique({ where: { id }, select: { titol: true, dataPle: true } });
+  await actualitzar(id, {
+    titol: actual?.titol || meta.title?.slice(0, 300) || null,
+    canal: (meta.channel || meta.uploader)?.slice(0, 200) || null,
+    duradaSegons: meta.duration ? Math.round(meta.duration) : null,
+    dataPle: actual?.dataPle ?? parseDataYt(meta.release_date || meta.upload_date),
+    miniatura: `https://i.ytimg.com/vi/${youtubeId}/mqdefault.jpg`,
+    progres: 3,
+    fase: "Descarregant l'àudio",
+  });
+
+  // 2. Àudio
+  const format = audioFormat();
+  const relDir = dirAudio(espaiId);
+  const absDir = resolvePhysicalPath(relDir);
+  await ensureDir(path.join(absDir, "x"));
+  const base = `${id}-${Date.now()}`;
+
+  let ultimPct = -1;
+  let ultimaEscriptura = 0;
+  await runYtdlp(
+    [
+      ...ytdlpBaseArgs().filter((a) => a !== "--no-progress"),
+      "--newline",
+      "--progress-template",
+      "download:[plens] %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s",
+      "-f", "bestaudio/best",
+      "-x",
+      "--audio-format", format,
+      ...(format === "mp3" ? ["--audio-quality", "64K"] : []),
+      "--postprocessor-args", "ExtractAudio:-ac 1 -ar 16000",
+      "-o", path.join(absDir, `${base}.%(ext)s`),
+      url,
+    ],
+    signal,
+    (line) => {
+      const m = line.match(/^\[plens\] (\S+) (\S+) (\S+)/);
+      if (!m) return;
+      const done = Number(m[1]);
+      const total = Number(m[2]) || Number(m[3]);
+      if (!Number.isFinite(done) || !total) return;
+      const pct = Math.min(100, Math.floor((done / total) * 100));
+      const now = Date.now();
+      if (pct === ultimPct || (now - ultimaEscriptura < 1500 && pct < 100)) return;
+      ultimPct = pct;
+      ultimaEscriptura = now;
+      // Descàrrega: 3% → 28% del progrés total
+      void actualitzar(id, { progres: 3 + Math.round(pct * 0.25), fase: `Descarregant l'àudio · ${pct}%` }).catch(() => null);
+    }
+  );
+
+  const rel = path.join(relDir, `${base}.${format}`);
+  let mida: number;
+  try {
+    mida = (await fs.stat(resolvePhysicalPath(rel))).size;
+  } catch {
+    throw new Error("yt-dlp ha acabat però no s'ha trobat el fitxer d'àudio");
+  }
+
+  const anterior = await prisma.municipiPle.findUnique({ where: { id }, select: { audioPath: true } });
+  const { token, expira } = nouToken();
+  const ok = await actualitzar(id, {
+    audioPath: rel,
+    audioFormat: format,
+    audioMida: mida,
+    audioToken: token,
+    audioTokenExpira: expira,
+    progres: 30,
+    fase: "Àudio preparat",
+  });
+  if (anterior?.audioPath && anterior.audioPath !== rel) await esborrarAudio(anterior.audioPath);
+  if (!ok) {
+    throw new Cancellat();
+  }
+  return rel;
+}
+
+async function enviar(id: string, audioPath: string): Promise<string> {
+  const cfg = runpodPlensConfig()!;
+  let ple = await prisma.municipiPle.findUniqueOrThrow({ where: { id }, select: { audioToken: true, audioTokenExpira: true } });
+
+  // L'enllaç ha de ser vàlid mentre la feina pot estar a la cua i executant-se
+  const timeoutMin = intEnv("PLENS_RUNPOD_TIMEOUT_MIN", 180, 10, 24 * 60);
+  const margeMs = (timeoutMin + 120) * 60_000;
+  if (!ple.audioToken || !ple.audioTokenExpira || ple.audioTokenExpira.getTime() - Date.now() < margeMs) {
+    const { token, expira } = nouToken();
+    await actualitzar(id, { audioToken: token, audioTokenExpira: expira });
+    ple = { audioToken: token, audioTokenExpira: expira };
+  }
+  const audioUrl = enllacAudio(ple.audioToken!)!;
+
+  await actualitzar(id, { estat: "ENVIAT", progres: 32, fase: "Enviant a RunPod" });
+
+  const idioma = (process.env.PLENS_IDIOMA ?? "ca").trim();
+  const maxParlants = parseInt(process.env.PLENS_MAX_PARLANTS ?? "", 10);
+  const job = await submitJob(
+    cfg,
+    {
+      audio_url: audioUrl,
+      audio_format: path.extname(audioPath).slice(1),
+      model: process.env.PLENS_WHISPER_MODEL?.trim() || "large-v3",
+      language: idioma || null,
+      diarize: true,
+      ...(Number.isFinite(maxParlants) && maxParlants > 0 ? { max_speakers: maxParlants } : {}),
+    },
+    { executionTimeout: timeoutMin * 60_000, ttl: Math.min(7 * 24 * 3600_000, margeMs + 24 * 3600_000) }
+  );
+
+  const ok = await actualitzar(id, { runpodJobId: job.id, progres: 35, fase: "A la cua de RunPod (arrencant la GPU)" });
+  if (!ok) {
+    // Cancel·lat mentre s'enviava: que la GPU no treballi de franc
+    await cancelJob(cfg, job.id).catch(() => null);
+    throw new Cancellat();
+  }
+  return job.id;
+}
+
+async function seguir(id: string, jobId: string, signal: AbortSignal): Promise<void> {
+  const cfg = runpodPlensConfig()!;
+  const timeoutMin = intEnv("PLENS_RUNPOD_TIMEOUT_MIN", 180, 10, 24 * 60);
+  // Temps màxim de seguiment: execució + marge generós per a la cua i l'arrencada
+  const limit = Date.now() + (timeoutMin + 120) * 60_000;
+  let errors = 0;
+
+  while (true) {
+    const estat = signal.aborted ? null : await estatActual(id);
+    if (estat !== "ENVIAT" && estat !== "TRANSCRIVINT") {
+      await cancelJob(cfg, jobId).catch(() => null);
+      throw new Cancellat();
+    }
+    if (Date.now() > limit) {
+      await cancelJob(cfg, jobId).catch(() => null);
+      throw new Error("La transcripció ha superat el temps màxim i s'ha cancel·lat a RunPod");
+    }
+
+    let st;
+    try {
+      st = await getJobStatus(cfg, jobId);
+      errors = 0;
+    } catch (err) {
+      if (err instanceof RunpodError && err.status === 404) {
+        throw new Error("RunPod ja no troba la feina (ha caducat o s'ha esborrat): torna-ho a provar");
+      }
+      if (err instanceof RunpodError && (err.status === 401 || err.status === 403)) {
+        throw new Error("RunPod rebutja la clau d'API (RUNPOD_API_KEY)");
+      }
+      if (++errors >= MAX_ERRORS_POLL) throw err;
+      await espera(POLL_MS, signal);
+      continue;
+    }
+
+    switch (st.status) {
+      case "IN_QUEUE":
+        await actualitzar(id, { estat: "ENVIAT", progres: 35, fase: "A la cua de RunPod (arrencant la GPU)" });
+        break;
+      case "IN_PROGRESS": {
+        const p = progresWorker(st.output);
+        // Transcripció: 40% → 97%
+        await actualitzar(id, {
+          estat: "TRANSCRIVINT",
+          progres: 40 + Math.round((p.progres ?? 0) * 0.57),
+          fase: p.fase ?? "Transcrivint amb Whisper",
+        });
+        break;
+      }
+      case "COMPLETED": {
+        await desarResultat(id, st.output);
+        return;
+      }
+      case "FAILED":
+        throw new Error(`La transcripció ha fallat a RunPod: ${errorText(st.error ?? st.output)}`);
+      case "CANCELLED":
+        throw new Error("La feina s'ha cancel·lat a RunPod");
+      case "TIMED_OUT":
+        throw new Error("La feina ha superat el temps màxim d'execució a RunPod (PLENS_RUNPOD_TIMEOUT_MIN)");
+    }
+    await espera(POLL_MS, signal);
+  }
+}
+
+function espera(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const t = setTimeout(resolve, ms);
+    signal.addEventListener("abort", () => { clearTimeout(t); resolve(); }, { once: true });
+  });
+}
+
+/** Progrés que el worker envia amb runpod.serverless.progress_update: { fase, progres } */
+function progresWorker(output: unknown): { fase?: string; progres?: number } {
+  let o = output;
+  if (typeof output === "string") {
+    try {
+      o = JSON.parse(output);
+    } catch {
+      return { fase: output.slice(0, 120) };
+    }
+  }
+  if (!o || typeof o !== "object") return {};
+  const r = o as Record<string, unknown>;
+  const progres = Number(r.progres ?? r.progress);
+  return {
+    fase: typeof r.fase === "string" ? r.fase.slice(0, 120) : undefined,
+    progres: Number.isFinite(progres) ? Math.min(100, Math.max(0, progres)) : undefined,
+  };
+}
+
+function errorText(e: unknown): string {
+  if (!e) return "error desconegut";
+  if (typeof e === "string") return e.slice(0, 500);
+  if (typeof e === "object" && "error" in (e as object)) return errorText((e as { error: unknown }).error);
+  try {
+    return JSON.stringify(e).slice(0, 500);
+  } catch {
+    return "error desconegut";
+  }
+}
+
+async function desarResultat(id: string, output: unknown): Promise<void> {
+  const out = output && typeof output === "object" && "error" in (output as object) && !("segments" in (output as object))
+    ? null
+    : normalitzarSortidaRunpod(output);
+  if (!out) throw new Error(`Resposta del worker sense transcripció: ${errorText(output)}`);
+  if (!out.segments.length) throw new Error("La transcripció és buida (el vídeo no té veu reconeixible?)");
+
+  await actualitzar(id, {
+    estat: "COMPLETAT",
+    progres: 100,
+    fase: null,
+    error: null,
+    transcripcio: out as unknown as Prisma.InputJsonValue,
+    numSegments: out.segments.length,
+    numParlants: parlantsDe(out.segments).length || null,
+    completatAt: new Date(),
+  });
+}
+
+// ─── Cua ──────────────────────────────────────────────────────────────────────
+
+const QUEUE_NAME = "municipi-plens";
+
+let queue: Queue<{ pleId: string }> | null | undefined;
+function getQueue(): Queue<{ pleId: string }> | null {
+  if (queue !== undefined) return queue;
+  const connection = createQueueConnection();
+  queue = connection
+    ? new Queue<{ pleId: string }>(QUEUE_NAME, {
+        connection,
+        // Un sol intent: el pipeline desa ERROR ell mateix i l'usuari el pot reintentar
+        defaultJobOptions: { attempts: 1, removeOnComplete: { age: 3600, count: 500 }, removeOnFail: { age: 86400 } },
+      })
+    : null;
+  return queue;
+}
+
+// Cua en memòria (sense Redis)
+const pendents: string[] = [];
+const enCurs = new Set<string>();
+function bombejar(): void {
+  while (enCurs.size < plensConcurrencia() && pendents.length) {
+    const id = pendents.shift()!;
+    if (enCurs.has(id)) continue;
+    enCurs.add(id);
+    processarPle(id)
+      .catch((err) => logger.error({ err, pleId: id }, "[plens] Error inesperat"))
+      .finally(() => {
+        enCurs.delete(id);
+        bombejar();
+      });
+  }
+}
+
+/** Encua un ple (idempotent per intent). */
+export async function encuarPle(pleId: string, intent: number): Promise<void> {
+  const q = getQueue();
+  if (q) {
+    startPlensWorker();
+    await q.add("ple", { pleId }, { jobId: `ple-${pleId}-${intent}` });
+    return;
+  }
+  if (!pendents.includes(pleId) && !enCurs.has(pleId)) pendents.push(pleId);
+  bombejar();
+}
+
+let workerStarted = false;
+
+/** Arrenca el worker BullMQ (idempotent) i reprèn els plens que van quedar a mitges. */
+export function startPlensWorker(): void {
+  if (workerStarted) return;
+  workerStarted = true;
+  const conn = createQueueConnection();
+  if (conn) {
+    const worker = new Worker<{ pleId: string }>(QUEUE_NAME, (job) => processarPle(job.data.pleId), {
+      connection: conn,
+      concurrency: plensConcurrencia(),
+      // Una transcripció pot durar hores: el lock es renova sol, però que un
+      // worker penjat no bloquegi la cua indefinidament
+      lockDuration: 120_000,
+    });
+    worker.on("failed", (job, err) => logger.error({ err, jobId: job?.id }, "[workers:municipi-plens] job failed"));
+  }
+  void recuperarPlens().catch((err) => logger.warn({ err }, "[plens] No s'han pogut reprendre els plens pendents"));
+}
+
+/** Després d'un reinici: torna a encuar els plens que estaven en curs. */
+async function recuperarPlens(): Promise<void> {
+  const actius = await prisma.municipiPle.findMany({
+    where: { estat: { in: ["PENDENT", "DESCARREGANT", "ENVIAT", "TRANSCRIVINT"] } },
+    select: { id: true, intents: true },
+    orderBy: { createdAt: "asc" },
+  });
+  const q = getQueue();
+  for (const p of actius) {
+    if (q) {
+      const job = await q.getJob(`ple-${p.id}-${p.intents}`);
+      const st = job ? await job.getState() : null;
+      if (st === "waiting" || st === "active" || st === "delayed" || st === "prioritized") continue;
+      if (job) await job.remove().catch(() => null);
+    }
+    await encuarPle(p.id, p.intents);
+  }
+  if (actius.length) logger.info({ n: actius.length }, "[plens] Plens pendents represos");
+}
+
+/** Esborra l'àudio dels plens completats fa més de PLENS_AUDIO_RETENCIO_DIES (cron diari). */
+export async function netejarAudiosAntics(): Promise<number> {
+  const dies = intEnv("PLENS_AUDIO_RETENCIO_DIES", 7, 1, 3650);
+  const limit = new Date(Date.now() - dies * 86400_000);
+  const vells = await prisma.municipiPle.findMany({
+    where: { estat: { in: ["COMPLETAT", "ERROR", "CANCELLAT"] }, audioPath: { not: null }, updatedAt: { lt: limit } },
+    select: { id: true, audioPath: true },
+  });
+  for (const p of vells) {
+    await esborrarAudio(p.audioPath);
+    await prisma.municipiPle.update({
+      where: { id: p.id },
+      data: { audioPath: null, audioMida: null, audioToken: null, audioTokenExpira: null },
+    });
+  }
+  return vells.length;
+}
