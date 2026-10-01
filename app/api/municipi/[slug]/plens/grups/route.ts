@@ -14,7 +14,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
   const espaiId = perm.access.espai.id;
   const [grups, regidors] = await Promise.all([
     prisma.municipiGrup.findMany({ where: { espaiId }, orderBy: [{ ordre: "asc" }, { nom: "asc" }] }),
-    prisma.municipiRegidor.findMany({ where: { espaiId }, orderBy: [{ ordre: "asc" }, { nom: "asc" }] }),
+    prisma.municipiRegidor.findMany({ where: { espaiId }, include: { adscripcions: true }, orderBy: [{ ordre: "asc" }, { nom: "asc" }] }),
   ]);
   const body: GrupsResponse = { grups: grups.map(serialitzarGrup), regidors: regidors.map(serialitzarRegidor) };
   return NextResponse.json(body);

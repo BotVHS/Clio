@@ -2,11 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { requireMunicipiApi } from "@/lib/municipi-access";
+import { canMunicipi, requireMunicipiApi } from "@/lib/municipi-access";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { cancelJob, runpodPlensConfig } from "@/lib/runpod";
 import { abortarLocal, encuarPle, nouToken } from "@/lib/municipi-plens-pipeline";
-import { serialitzarDetall } from "@/lib/municipi-plens-db";
+import { PLE_DETALL_INCLUDE, serialitzarDetall } from "@/lib/municipi-plens-db";
 import { esEstatActiu } from "@/lib/municipi-plens";
 
 type Params = { params: { slug: string; id: string } };
@@ -26,6 +26,11 @@ export async function POST(req: NextRequest, { params }: Params) {
 
   if (accio === "reintentar") {
     if (esEstatActiu(ple.estat)) return errorResponse("Aquest ple ja s'està processant", "CONFLICT", 409);
+    // Tornar a transcriure un ple completat substitueix la transcripció (l'anterior
+    // s'arxiva, vegeu desarResultat): només qui pot esborrar plens.
+    if (ple.estat === "COMPLETAT" && !canMunicipi(perm.access, "plens.eliminar", "EDIT")) {
+      return errorResponse("Només qui té permís per eliminar plens pot tornar a transcriure un ple completat", "FORBIDDEN", 403);
+    }
     const intents = ple.intents + 1;
     const r = await prisma.municipiPle.updateMany({
       where: { id: ple.id, estat: ple.estat },
@@ -57,6 +62,6 @@ export async function POST(req: NextRequest, { params }: Params) {
     ipAddress: getClientIp(req), userAgent: getUserAgent(req),
   });
 
-  const updated = await prisma.municipiPle.findUniqueOrThrow({ where: { id: ple.id }, include: { autor: { select: { id: true, name: true } } } });
+  const updated = await prisma.municipiPle.findUniqueOrThrow({ where: { id: ple.id }, include: PLE_DETALL_INCLUDE });
   return NextResponse.json(serialitzarDetall(updated, true));
 }

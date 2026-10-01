@@ -272,6 +272,10 @@ export interface Columna {
   sublabel?: string;
   segments: Segment[];
   href?: string;
+  /** Sense dades (cap ple, fora del mandat...): es dibuixa un marcador buit, no un zero */
+  buit?: boolean;
+  /** Motiu del buit per a aria/tooltip */
+  motiuBuit?: string;
 }
 
 export function ColumnesApilades({
@@ -310,12 +314,16 @@ export function ColumnesApilades({
                 {etiquetaTotal && !normalitzar && (
                   <span className="block text-[9px] tabular-nums text-text-secondary text-center mb-2 whitespace-nowrap overflow-hidden">{tot > 0 ? format(tot) : ""}</span>
                 )}
-                <div className="flex flex-col-reverse gap-[2px] w-full rounded-t-[4px] overflow-hidden" style={{ height: Math.max(hCol, tot > 0 ? 2 : 0) }}>
-                  {c.segments.filter((s) => s.value > 0).map((s) => (
-                    <div key={s.key} style={{ height: `${(s.value / (tot || 1)) * 100}%`, ...fonsSerie(s.color, s.ratllat) }} className="w-full shrink-0" />
-                  ))}
-                </div>
-                <span className="block text-[9px] text-text-tertiary text-center mt-4 truncate">{c.label}</span>
+                {c.buit ? (
+                  <div className="w-full h-[6px] rounded-[2px] border border-dashed border-slate-300" title={c.motiuBuit ?? "Sense dades"} />
+                ) : (
+                  <div className="flex flex-col-reverse gap-[2px] w-full rounded-t-[4px] overflow-hidden" style={{ height: Math.max(hCol, tot > 0 ? 2 : 0) }}>
+                    {c.segments.filter((s) => s.value > 0).map((s) => (
+                      <div key={s.key} style={{ height: `${(s.value / (tot || 1)) * 100}%`, ...fonsSerie(s.color, s.ratllat) }} className="w-full shrink-0" />
+                    ))}
+                  </div>
+                )}
+                <span className={`block text-[9px] text-center mt-4 truncate ${c.buit ? "text-text-tertiary/60" : "text-text-tertiary"}`}>{c.label}</span>
               </>
             );
             const cls = `flex-1 flex flex-col justify-end min-w-0 rounded-[4px] transition-opacity ${hover !== null && hover !== ci ? "opacity-60" : ""}`;
@@ -325,7 +333,7 @@ export function ColumnesApilades({
               onMouseEnter: () => setHover(ci),
               onFocus: () => setHover(ci),
               onBlur: () => setHover(null),
-              "aria-label": `${c.label}${c.sublabel ? ` (${c.sublabel})` : ""}: ${format(tot)}`,
+              "aria-label": `${c.label}${c.sublabel ? ` (${c.sublabel})` : ""}: ${c.buit ? c.motiuBuit ?? "sense dades" : format(tot)}`,
             };
             return c.href ? (
               <Link key={c.key} {...props} href={c.href}>{contingut}</Link>
@@ -338,6 +346,7 @@ export function ColumnesApilades({
       {h && (
         <div className="pointer-events-none absolute top-0 right-0 z-10 max-w-[260px] rounded-small border border-border bg-surface shadow-card-md px-10 py-8 text-[11px]">
           <p className="font-semibold text-text-primary">{h.label}{h.sublabel ? <span className="font-normal text-text-tertiary"> · {h.sublabel}</span> : null}</p>
+          {h.buit && <p className="mt-2 text-text-tertiary">{h.motiuBuit ?? "Sense dades"}</p>}
           <ul className="mt-4 space-y-2">
             {h.segments.filter((s) => s.value > 0).map((s) => {
               const tot = h.segments.reduce((a, x) => a + x.value, 0);
@@ -352,6 +361,79 @@ export function ColumnesApilades({
           </ul>
         </div>
       )}
+    </div>
+  );
+}
+
+// ─── Barres comparades (any actual vs anterior, abans vs després) ───────────
+
+export interface FilaComparada {
+  key: string;
+  label: React.ReactNode;
+  labelText: string;
+  sublabel?: React.ReactNode;
+  color: string;
+  a: number;
+  b: number;
+  aText: string;
+  bText: string;
+  /** Diferència a mostrar a la dreta ("+3 pp") */
+  dif?: string;
+  difSigne?: number;
+}
+
+/** Dues barres per fila: `a` massissa (actual) i `b` clara (referència). Mateixa unitat i eix des de zero. */
+export function BarresComparades({
+  files,
+  etiquetaA,
+  etiquetaB,
+  ariaLabel,
+  max,
+  amplada = 120,
+}: {
+  files: FilaComparada[];
+  etiquetaA: string;
+  etiquetaB: string;
+  ariaLabel: string;
+  max?: number;
+  amplada?: number;
+}) {
+  const m = max ?? Math.max(0, ...files.map((f) => Math.max(f.a, f.b)));
+  if (files.length === 0) return <p className="text-[12px] text-text-tertiary py-12">Sense dades</p>;
+  return (
+    <div>
+      <ul className="space-y-10" aria-label={ariaLabel}>
+        {files.map((f) => (
+          <li key={f.key} className="grid grid-cols-1 sm:grid-cols-[var(--w)_1fr_56px] gap-x-10 gap-y-2 items-center" style={{ ["--w" as string]: `${amplada}px` }}>
+            <span className="block min-w-0">
+              <span className="block truncate text-[12px] font-medium text-text-primary">{f.label}</span>
+              {f.sublabel && <span className="block truncate text-[10px] text-text-tertiary">{f.sublabel}</span>}
+            </span>
+            <div className="space-y-2 min-w-0" role="img" aria-label={`${f.labelText}: ${etiquetaA} ${f.aText}, ${etiquetaB} ${f.bText}${f.dif ? ` (${f.dif})` : ""}`}>
+              {([
+                [f.a, f.aText, 1],
+                [f.b, f.bText, 0.35],
+              ] as const).map(([v, txt, op], i) => (
+                <div key={i} className="flex items-center gap-8">
+                  <div className="relative flex-1 h-[10px] rounded-r-[3px] bg-slate-100/70">
+                    <div className="absolute inset-y-0 left-0 rounded-r-[3px]" style={{ width: `${m > 0 ? Math.max((v / m) * 100, v > 0 ? 0.8 : 0) : 0}%`, backgroundColor: f.color, opacity: op }} />
+                  </div>
+                  <span className={`text-[10px] tabular-nums w-[64px] text-right shrink-0 ${i ? "text-text-tertiary" : "text-text-secondary"}`}>{txt}</span>
+                </div>
+              ))}
+            </div>
+            <span
+              className={`text-[11px] tabular-nums sm:text-right ${f.difSigne && f.difSigne > 0 ? "text-emerald-700" : f.difSigne && f.difSigne < 0 ? "text-rose-700" : "text-text-secondary"}`}
+            >
+              {f.dif ?? ""}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <ul className="flex flex-wrap gap-x-12 gap-y-4 mt-10 text-[11px] text-text-secondary" aria-label="Llegenda">
+        <li className="inline-flex items-center gap-5"><span aria-hidden className="w-[14px] h-[8px] rounded-[2px] bg-slate-600" />{etiquetaA}</li>
+        <li className="inline-flex items-center gap-5"><span aria-hidden className="w-[14px] h-[8px] rounded-[2px] bg-slate-600 opacity-35" />{etiquetaB}</li>
+      </ul>
     </div>
   );
 }

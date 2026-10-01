@@ -7,13 +7,13 @@ import { canMunicipi, requireMunicipiApi } from "@/lib/municipi-access";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { runpodPlensConfig, cancelJob } from "@/lib/runpod";
 import { abortarLocal, esborrarAudio } from "@/lib/municipi-plens-pipeline";
-import { serialitzarDetall } from "@/lib/municipi-plens-db";
+import { PLE_DETALL_INCLUDE, serialitzarDetall } from "@/lib/municipi-plens-db";
 import { esEstatActiu } from "@/lib/municipi-plens";
 import { mapaDe } from "@/lib/municipi-grups";
 
 type Params = { params: { slug: string; id: string } };
 
-const autor = { select: { id: true, name: true } } as const;
+const autor = PLE_DETALL_INCLUDE;
 
 export async function GET(_req: NextRequest, { params }: Params) {
   const perm = await requireMunicipiApi(params.slug, "plens", "VIEW");
@@ -21,7 +21,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
 
   const ple = await prisma.municipiPle.findFirst({
     where: { id: params.id, espaiId: perm.access.espai.id },
-    include: { autor },
+    include: autor,
   });
   if (!ple) return errorResponse("No trobat", "NOT_FOUND", 404);
   return NextResponse.json(serialitzarDetall(ple, canMunicipi(perm.access, "plens", "EDIT")));
@@ -30,6 +30,9 @@ export async function GET(_req: NextRequest, { params }: Params) {
 const patchSchema = z.object({
   titol: z.string().trim().min(1).max(300).optional(),
   dataPle: z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).nullable().optional(),
+  descripcio: z.string().trim().max(10_000).nullable().optional(),
+  /** Mes/any al qual correspon el ple; null = el de la data de celebració */
+  periode: z.object({ any: z.number().int().min(1980).max(2100), mes: z.number().int().min(1).max(12) }).nullable().optional(),
   parlants: z
     .record(z.string().regex(/^[A-Za-z0-9_ -]{1,40}$/), z.string().trim().max(80))
     .refine((r) => Object.keys(r).length <= 100, "Massa parlants")
@@ -62,6 +65,11 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const data: Prisma.MunicipiPleUpdateInput = {};
   if (d.titol !== undefined) data.titol = d.titol;
   if (d.dataPle !== undefined) data.dataPle = d.dataPle ? new Date(d.dataPle.length === 10 ? `${d.dataPle}T12:00:00Z` : d.dataPle) : null;
+  if (d.descripcio !== undefined) data.descripcio = d.descripcio || null;
+  if (d.periode !== undefined) {
+    data.periodeAny = d.periode?.any ?? null;
+    data.periodeMes = d.periode?.mes ?? null;
+  }
   if (d.parlants !== undefined) {
     // Noms buits = torna al nom per defecte
     data.parlants = Object.fromEntries(Object.entries(d.parlants).filter(([, v]) => v)) as Prisma.InputJsonValue;
@@ -93,7 +101,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     data.segmentsRegidors = mapa as Prisma.InputJsonValue;
   }
 
-  const updated = await prisma.municipiPle.update({ where: { id: ple.id }, data, include: { autor } });
+  const updated = await prisma.municipiPle.update({ where: { id: ple.id }, data, include: autor });
   await audit({
     userId: perm.session.user.id, userEmail: perm.session.user.email,
     action: "MUNICIPI_PLE_UPDATE", resource: "MunicipiPle", resourceId: ple.id,

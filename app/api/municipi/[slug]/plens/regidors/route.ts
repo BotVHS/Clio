@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { requireMunicipiApi } from "@/lib/municipi-access";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
-import { regidorSchema, serialitzarRegidor } from "@/lib/municipi-grups-db";
+import { dadesRegidor, REGIDOR_INCLUDE, regidorSchema, serialitzarRegidor } from "@/lib/municipi-grups-db";
 
 type Params = { params: { slug: string } };
 
@@ -19,7 +19,10 @@ export async function POST(req: NextRequest, { params }: Params) {
   }
   if ((await prisma.municipiRegidor.count({ where: { espaiId } })) >= 300) return errorResponse("Massa regidors", "LIMIT", 400);
 
-  const regidor = await prisma.municipiRegidor.create({ data: { ...parsed.data, espaiId } });
+  if (parsed.data.substitueixId && !(await prisma.municipiRegidor.count({ where: { id: parsed.data.substitueixId, espaiId } }))) {
+    return errorResponse("Regidor substituït no vàlid", "VALIDATION_ERROR", 400);
+  }
+  const regidor = await prisma.municipiRegidor.create({ data: { ...dadesRegidor(parsed.data), espaiId }, include: REGIDOR_INCLUDE });
   await audit({
     userId: perm.session.user.id, userEmail: perm.session.user.email,
     action: "MUNICIPI_REGIDOR_CREATE", resource: "MunicipiRegidor", resourceId: regidor.id,

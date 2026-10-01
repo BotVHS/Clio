@@ -4,10 +4,13 @@
  * Formularis dels grups municipals i dels regidors. El de regidors està pensat
  * per entrar un consistori sencer de pressa: «Afegeix i continua» desa, buida
  * el formulari i manté el grup i el rol triats.
+ *
+ * Eliminar grups i regidors requereix el permís `plens.eliminar`; sense, es
+ * proposa desactivar el grup o fer el relleu del regidor (es conserva l'historial).
  */
 
 import { useEffect, useRef, useState } from "react";
-import { Check, Plus, Trash2 } from "lucide-react";
+import { Check, LogOut, Plus, Trash2 } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 import { ActionButton, Field, Modal, controlCls, labelCls, textareaCls } from "@/components/municipi/tauler/ui";
 import {
@@ -20,6 +23,7 @@ import {
   type RegidorRol,
 } from "@/lib/municipi-grups";
 import { useGrupsMutacions, type GrupsIndex } from "./useGrups";
+import { MOTIUS_BAIXA, avuiDia, diaDe, esDiaValid } from "./consistori/model";
 import { AvatarRegidor, textSobre } from "./regidors-ui";
 
 const checkCls = "w-[16px] h-[16px] accent-[#0f4c81] shrink-0";
@@ -40,12 +44,15 @@ export function GrupDialog({
   onClose,
   grup,
   index,
+  potEliminar = false,
 }: {
   open: boolean;
   onClose: () => void;
   /** null = grup nou */
   grup: GrupMunicipal | null;
   index: GrupsIndex;
+  /** Permís plens.eliminar */
+  potEliminar?: boolean;
 }) {
   const { success: toastOk, error: toastError } = useToast();
   const { crearGrup, editarGrup, eliminarGrup } = useGrupsMutacions();
@@ -107,8 +114,8 @@ export function GrupDialog({
 
   async function elimina() {
     if (!grup) return;
-    const avis = membres ? ` Els seus ${membres} membres quedaran sense grup.` : "";
-    if (!window.confirm(`Eliminar el grup «${grup.nom}»?${avis}`)) return;
+    const avis = membres ? ` Els seus ${membres} membres quedaran sense grup i es perdrà a quin grup pertanyien als plens antics.` : "";
+    if (!window.confirm(`Eliminar el grup «${grup.nom}»?${avis} Si només ha deixat el consistori, millor desmarca «Grup actiu».`)) return;
     try {
       await eliminarGrup.mutateAsync(grup.id);
       toastOk("Grup eliminat");
@@ -233,7 +240,7 @@ export function GrupDialog({
         )}
 
         <div className="flex flex-wrap items-center gap-8 pt-12 border-t border-border">
-          {grup && (
+          {grup && potEliminar && (
             <ActionButton variant="ghost" size="bar" onClick={elimina} loading={eliminarGrup.isPending} className="text-rose-700 hover:text-rose-800 hover:bg-rose-50">
               <Trash2 size={13} aria-hidden /> Elimina
             </ActionButton>
@@ -263,6 +270,8 @@ export function RegidorDialog({
   regidor,
   inicial,
   index,
+  potEliminar = false,
+  onRelleu,
 }: {
   open: boolean;
   onClose: () => void;
@@ -270,6 +279,10 @@ export function RegidorDialog({
   regidor: Regidor | null;
   inicial?: RegidorDialogInicial;
   index: GrupsIndex;
+  /** Permís plens.eliminar */
+  potEliminar?: boolean;
+  /** Obre el diàleg «Deixa l'acta / relleu» (alternativa a eliminar) */
+  onRelleu?: (r: Regidor) => void;
 }) {
   const { success: toastOk, error: toastError } = useToast();
   const { crearRegidor, editarRegidor, eliminarRegidor } = useGrupsMutacions();
@@ -284,6 +297,10 @@ export function RegidorDialog({
   const [email, setEmail] = useState("");
   const [actiu, setActiu] = useState(true);
   const [ordre, setOrdre] = useState("0");
+  const [dataAlta, setDataAlta] = useState("");
+  const [dataBaixa, setDataBaixa] = useState("");
+  const [motiuBaixa, setMotiuBaixa] = useState("");
+  const [substitueixId, setSubstitueixId] = useState("");
   const [afegits, setAfegits] = useState<string[]>([]);
   const formRef = useRef<HTMLFormElement>(null);
   /** «Afegeix i tanca»: Retorn (enviament implícit) sempre fa «Afegeix i continua» */
@@ -301,19 +318,31 @@ export function RegidorDialog({
     setEmail(regidor?.email ?? "");
     setActiu(regidor?.actiu ?? true);
     setOrdre(String(regidor?.ordre ?? 0));
+    setDataAlta(diaDe(regidor?.dataAlta));
+    setDataBaixa(diaDe(regidor?.dataBaixa));
+    setMotiuBaixa(regidor?.motiuBaixa ?? "");
+    setSubstitueixId(regidor?.substitueixId ?? "");
     setAfegits([]);
   }, [open, regidor, inicial]);
 
   const fotoInvalida = !!foto.trim() && !/^https:\/\//i.test(foto.trim());
   const pending = crearRegidor.isPending || editarRegidor.isPending;
   const grupTriat = grupId ? index.grupPerId.get(grupId) : null;
-  const jaHiHaAlcalde = index.regidors.some((r) => r.actiu && r.rol === "ALCALDE" && r.id !== regidor?.id);
+  const jaHiHaAlcalde = index.regidors.some((r) => r.actiu && !r.dataBaixa && r.rol === "ALCALDE" && r.id !== regidor?.id);
+  const errDates =
+    (dataAlta && !esDiaValid(dataAlta)) || (dataBaixa && !esDiaValid(dataBaixa))
+      ? "Data no vàlida."
+      : dataAlta && dataBaixa && dataBaixa <= dataAlta
+        ? "La baixa ha de ser posterior a la presa de possessió."
+        : null;
+  const candidatsSubstituit = index.regidors.filter((r) => r.id !== regidor?.id);
+  const teDadesActa = !!(regidor && (regidor.dataAlta || regidor.dataBaixa || regidor.motiuBaixa || regidor.substitueixId));
 
   async function desa(e: React.FormEvent) {
     e.preventDefault();
     const continua = !regidor && !tancaRef.current;
     tancaRef.current = false;
-    if (!nom.trim() || fotoInvalida) return;
+    if (!nom.trim() || fotoInvalida || errDates) return;
     const body = {
       nom: nom.trim(),
       grupId: grupId || null,
@@ -325,6 +354,10 @@ export function RegidorDialog({
       email: textONull(email),
       actiu,
       ordre: Math.max(0, Math.min(10_000, parseInt(ordre, 10) || 0)),
+      dataAlta: dataAlta || null,
+      dataBaixa: dataBaixa || null,
+      motiuBaixa: dataBaixa ? textONull(motiuBaixa) : null,
+      substitueixId: substitueixId || null,
     };
     try {
       if (regidor) await editarRegidor.mutateAsync({ id: regidor.id, ...body });
@@ -338,6 +371,10 @@ export function RegidorDialog({
         setDelegacions("");
         setFoto("");
         setEmail("");
+        // La presa de possessió sol ser la mateixa per a tot el consistori; la resta, no
+        setDataBaixa("");
+        setMotiuBaixa("");
+        setSubstitueixId("");
         if (rol === "ALCALDE") setRol("REGIDOR");
         nomRef.current?.focus();
       } else {
@@ -351,7 +388,7 @@ export function RegidorDialog({
 
   async function elimina() {
     if (!regidor) return;
-    if (!window.confirm(`Eliminar ${regidor.nom}? Els torns dels plens que tingui atribuïts quedaran sense identificar. Si només ha deixat el càrrec, millor desmarca «En actiu».`)) return;
+    if (!window.confirm(`Eliminar ${regidor.nom}? Els torns dels plens que tingui atribuïts quedaran sense identificar. Si només ha deixat l'acta, millor fes servir «Deixa l'acta»: es conserva als plens antics.`)) return;
     try {
       await eliminarRegidor.mutateAsync(regidor.id);
       toastOk("Eliminat");
@@ -386,7 +423,7 @@ export function RegidorDialog({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-12">
-          <Field label="Grup municipal">
+          <Field label="Grup municipal" hint={regidor ? "Corregeix el grup actual. Per a un canvi amb data, fes servir «Canvia de grup»." : undefined}>
             <select value={grupId} onChange={(e) => setGrupId(e.target.value)} className={controlCls}>
               <option value="">Sense grup</option>
               {index.grups.map((g) => (
@@ -421,9 +458,9 @@ export function RegidorDialog({
           <textarea rows={2} maxLength={2000} value={delegacions} onChange={(e) => setDelegacions(e.target.value)} className={textareaCls} placeholder="Urbanisme, Hisenda..." />
         </Field>
 
-        <details className="group rounded-small border border-border" open={!!regidor && !!(regidor.foto || regidor.email || !regidor.actiu || regidor.ordre)}>
+        <details className="group rounded-small border border-border" open={!!regidor && !!(regidor.foto || regidor.email || !regidor.actiu || regidor.ordre || teDadesActa)}>
           <summary className="flex items-center gap-6 min-h-[36px] px-10 cursor-pointer text-[12px] font-semibold text-text-secondary hover:text-text-primary select-none">
-            Més dades <span className="font-normal text-text-tertiary">(foto, correu, ordre{regidor ? ", estat" : ""})</span>
+            Més dades <span className="font-normal text-text-tertiary">(foto, correu, ordre, dates de l&apos;acta{regidor ? ", estat" : ""})</span>
           </summary>
           <div className="px-10 pb-12 pt-4 space-y-12">
             <Field label="Foto (URL)" hint={fotoInvalida ? <span className="text-red-700">Ha de començar per https://</span> : undefined}>
@@ -437,12 +474,56 @@ export function RegidorDialog({
                 <input type="number" min={0} max={10000} value={ordre} onChange={(e) => setOrdre(e.target.value)} className={controlCls} />
               </Field>
             </div>
+            <fieldset className="space-y-12 pt-4">
+              <legend className="text-[10px] font-bold uppercase tracking-[1.5px] text-text-tertiary mb-8">Acta de regidor/a</legend>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-12">
+                <Field label="Presa de possessió" hint="Buit = des de l'inici del mandat.">
+                  <input type="date" value={dataAlta} onChange={(e) => setDataAlta(e.target.value)} className={controlCls} aria-invalid={!!errDates} />
+                </Field>
+                <Field label="Baixa de l'acta" hint={errDates ? <span className="text-red-700">{errDates}</span> : "Primer dia que ja no és regidor/a."}>
+                  <input
+                    type="date"
+                    value={dataBaixa}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setDataBaixa(v);
+                      // Una baixa ja efectiva treu la persona del consistori actual
+                      if (v && esDiaValid(v) && v <= avuiDia()) setActiu(false);
+                      if (!v) setActiu(true);
+                    }}
+                    className={controlCls}
+                    aria-invalid={!!errDates}
+                  />
+                </Field>
+              </div>
+              {dataBaixa && (
+                <Field label="Motiu de la baixa">
+                  <input list="motius-baixa" maxLength={500} value={motiuBaixa} onChange={(e) => setMotiuBaixa(e.target.value)} className={controlCls} placeholder="Renúncia, defunció, incompatibilitat..." />
+                  <datalist id="motius-baixa">
+                    {MOTIUS_BAIXA.map((m) => (
+                      <option key={m} value={m} />
+                    ))}
+                  </datalist>
+                </Field>
+              )}
+              <Field label="Substitueix a" hint="Regidor/a que li va deixar l'acta. Per registrar un relleu nou, fes servir «Deixa l'acta» des de la persona que surt.">
+                <select value={substitueixId} onChange={(e) => setSubstitueixId(e.target.value)} className={controlCls}>
+                  <option value="">Ningú (acta des de les eleccions)</option>
+                  {candidatsSubstituit.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.nom}
+                      {r.dataBaixa ? "" : r.actiu ? " (actual)" : " (inactiu)"}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </fieldset>
             {regidor && (
               <label className="flex items-start gap-8 text-[13px] text-text-primary cursor-pointer">
                 <input type="checkbox" checked={actiu} onChange={(e) => setActiu(e.target.checked)} className={`${checkCls} mt-[2px]`} />
                 <span>
                   En actiu
-                  <span className="block text-[11px] text-text-tertiary">Desmarca-ho quan deixi el càrrec: es conserva als plens antics.</span>
+                  <span className="block text-[11px] text-text-tertiary">Es desmarca sol en indicar una baixa ja efectiva. Per a un relleu, fes servir «Deixa l&apos;acta».</span>
                 </span>
               </label>
             )}
@@ -450,16 +531,28 @@ export function RegidorDialog({
         </details>
 
         <div className="flex flex-wrap items-center gap-8 pt-12 border-t border-border">
-          {regidor && (
+          {regidor && potEliminar && (
             <ActionButton variant="ghost" size="bar" onClick={elimina} loading={eliminarRegidor.isPending} className="text-rose-700 hover:text-rose-800 hover:bg-rose-50">
               <Trash2 size={13} aria-hidden /> Elimina
+            </ActionButton>
+          )}
+          {regidor && onRelleu && !regidor.dataBaixa && (
+            <ActionButton
+              variant="ghost"
+              size="bar"
+              onClick={() => {
+                onClose();
+                onRelleu(regidor);
+              }}
+            >
+              <LogOut size={13} aria-hidden /> Deixa l&apos;acta
             </ActionButton>
           )}
           <div className="flex flex-wrap justify-end gap-8 ml-auto">
             {regidor ? (
               <>
                 <ActionButton variant="ghost" size="bar" onClick={onClose}>Cancel·la</ActionButton>
-                <ActionButton type="submit" size="bar" loading={pending} disabled={!nom.trim() || fotoInvalida}>
+                <ActionButton type="submit" size="bar" loading={pending} disabled={!nom.trim() || fotoInvalida || !!errDates}>
                   <Check size={14} aria-hidden /> Desa
                 </ActionButton>
               </>

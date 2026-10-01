@@ -35,12 +35,13 @@ export async function GET(req: NextRequest, { params }: Params) {
           OR: [
             { titol: { contains: q, mode: "insensitive" as const } },
             { canal: { contains: q, mode: "insensitive" as const } },
+            { descripcio: { contains: q, mode: "insensitive" as const } },
             { youtubeId: q },
           ],
         }),
       },
-      orderBy: { createdAt: "desc" },
-      take: 500,
+      orderBy: [{ dataPle: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
+      take: 1000,
       select: PLE_RESUM_SELECT,
     }),
     prisma.municipiPle.groupBy({ by: ["estat"], where: { espaiId }, _count: { _all: true } }),
@@ -71,6 +72,15 @@ export async function GET(req: NextRequest, { params }: Params) {
 
 const crearSchema = z.object({
   urls: z.array(z.string().max(500)).min(1, "Afegeix almenys un enllaç").max(PLENS_MAX_LOT, `Màxim ${PLENS_MAX_LOT} vídeos per enviament`),
+  /** S'apliquen a tots els vídeos creats (pensat per a l'alta d'un sol ple) */
+  metadades: z
+    .object({
+      titol: z.string().trim().max(300).optional(),
+      dataPle: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+      periode: z.object({ any: z.number().int().min(1980).max(2100), mes: z.number().int().min(1).max(12) }).nullable().optional(),
+      descripcio: z.string().trim().max(10_000).nullable().optional(),
+    })
+    .optional(),
 });
 
 export async function POST(req: NextRequest, { params }: Params) {
@@ -115,6 +125,11 @@ export async function POST(req: NextRequest, { params }: Params) {
             miniatura: `https://i.ytimg.com/vi/${youtubeId}/mqdefault.jpg`,
             loteId,
             fase: "Esperant torn",
+            titol: parsed.data.metadades?.titol || null,
+            dataPle: parsed.data.metadades?.dataPle ? new Date(`${parsed.data.metadades.dataPle}T12:00:00Z`) : null,
+            periodeAny: parsed.data.metadades?.periode?.any ?? null,
+            periodeMes: parsed.data.metadades?.periode?.mes ?? null,
+            descripcio: parsed.data.metadades?.descripcio || null,
           },
           select: PLE_RESUM_SELECT,
         })

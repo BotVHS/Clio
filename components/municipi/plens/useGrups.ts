@@ -10,13 +10,28 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import {
   REGIDOR_ROL_ORDRE,
+  type AdscripcioInput,
+  type CanviGrupInput,
   type GrupInput,
   type GrupMunicipal,
   type GrupsResponse,
+  type ReatribuirInput,
   type Regidor,
   type RegidorInput,
+  type RelleuInput,
+  type RelleuResponse,
 } from "@/lib/municipi-grups";
 import { plensFetch } from "./usePlens";
+
+/** Cos de POST/PATCH de regidors amb els camps de l'historial de l'acta. */
+export type RegidorInputComplet = RegidorInput & {
+  /** "YYYY-MM-DD" | null */
+  dataAlta?: string | null;
+  /** "YYYY-MM-DD" | null */
+  dataBaixa?: string | null;
+  motiuBaixa?: string | null;
+  substitueixId?: string | null;
+};
 
 export function grupsKey(slug: string) {
   return ["municipi-plens-grups", slug] as const;
@@ -123,7 +138,7 @@ export function useGrupsMutacions() {
   });
 
   const crearRegidor = useMutation({
-    mutationFn: (body: RegidorInput) => plensFetch<Regidor>(`${apiBase}/plens/regidors`, { method: "POST", body: JSON.stringify(body) }),
+    mutationFn: (body: RegidorInputComplet) => plensFetch<Regidor>(`${apiBase}/plens/regidors`, { method: "POST", body: JSON.stringify(body) }),
     onSuccess: (r) => {
       actualitza((d) => ({ ...d, regidors: [...d.regidors, r] }));
       reconcilia();
@@ -131,7 +146,7 @@ export function useGrupsMutacions() {
   });
 
   const editarRegidor = useMutation({
-    mutationFn: ({ id, ...body }: Partial<RegidorInput> & { id: string }) =>
+    mutationFn: ({ id, ...body }: Partial<RegidorInputComplet> & { id: string }) =>
       plensFetch<Regidor>(`${apiBase}/plens/regidors/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) }),
     onSuccess: (r) => {
       actualitza((d) => ({ ...d, regidors: d.regidors.map((x) => (x.id === r.id ? r : x)) }));
@@ -149,5 +164,45 @@ export function useGrupsMutacions() {
     },
   });
 
-  return { crearGrup, editarGrup, eliminarGrup, crearRegidor, editarRegidor, eliminarRegidor };
+  const urlRegidor = (id: string, accio: string) => `${apiBase}/plens/regidors/${encodeURIComponent(id)}/${accio}`;
+  /** Substitueix (o afegeix) regidors a la memòria cau i refresca-ho tot: l'atribució dels plens pot haver canviat. */
+  const desaRegidors = (rs: Regidor[]) => {
+    actualitza((d) => {
+      const ids = new Set(rs.map((r) => r.id));
+      const nous = rs.filter((r) => !d.regidors.some((x) => x.id === r.id));
+      return { ...d, regidors: [...d.regidors.map((x) => (ids.has(x.id) ? rs.find((r) => r.id === x.id)! : x)), ...nous] };
+    });
+    reconcilia();
+    refrescaPlens(qc, slug);
+  };
+
+  /** El regidor deixa l'acta i l'agafa un altre (nou o existent). */
+  const relleu = useMutation({
+    mutationFn: ({ id, ...body }: RelleuInput & { id: string }) =>
+      plensFetch<RelleuResponse>(urlRegidor(id, "relleu"), { method: "POST", body: JSON.stringify(body) }),
+    onSuccess: (r) => desaRegidors(r.entrant ? [r.sortint, r.entrant] : [r.sortint]),
+  });
+
+  /** Canvi de grup / pas a no adscrit a partir d'una data. */
+  const canviGrup = useMutation({
+    mutationFn: ({ id, ...body }: CanviGrupInput & { id: string }) =>
+      plensFetch<Regidor>(urlRegidor(id, "canvi-grup"), { method: "POST", body: JSON.stringify(body) }),
+    onSuccess: (r) => desaRegidors([r]),
+  });
+
+  /** Passa al regidor `id` els torns de `desDe` en plens anteriors a `finsData`. */
+  const reatribuir = useMutation({
+    mutationFn: ({ id, ...body }: ReatribuirInput & { id: string }) =>
+      plensFetch<{ plens: number; segments: number }>(urlRegidor(id, "reatribuir"), { method: "POST", body: JSON.stringify(body) }),
+    onSuccess: () => refrescaPlens(qc, slug),
+  });
+
+  /** Correcció manual de tot l'historial de grups. */
+  const desaAdscripcions = useMutation({
+    mutationFn: ({ id, adscripcions }: { id: string; adscripcions: AdscripcioInput[] }) =>
+      plensFetch<Regidor>(urlRegidor(id, "adscripcions"), { method: "PUT", body: JSON.stringify({ adscripcions }) }),
+    onSuccess: (r) => desaRegidors([r]),
+  });
+
+  return { crearGrup, editarGrup, eliminarGrup, crearRegidor, editarRegidor, eliminarRegidor, relleu, canviGrup, reatribuir, desaAdscripcions };
 }

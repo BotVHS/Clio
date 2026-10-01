@@ -155,7 +155,7 @@ export function EstadistiquesApp() {
         </div>
       )}
 
-      <FiltresBar dataset={data} ctx={ctx} filtre={filtre} setFiltre={setFiltre} nPlensSeleccionats={st.kpis.plens} />
+      <FiltresBar dataset={data} ctx={ctx} filtre={filtre} setFiltre={setFiltre} nPlensSeleccionats={st.kpis.plens} sensePeriodeExclosos={st.qualitat.sensePeriodeExclosos} />
 
       <div role="tablist" aria-label="Seccions de les estadístiques" className="flex gap-2 overflow-x-auto hide-scrollbar border-b border-border -mx-16 px-16 sm:mx-0 sm:px-0">
         {VISTES.map((v) => (
@@ -186,7 +186,11 @@ export function EstadistiquesApp() {
             className="border border-dashed border-border rounded-card bg-surface"
             icon={<BarChart3 size={18} />}
             title="Cap ple coincideix amb els filtres"
-            text={filtre.desde || filtre.fins ? "Recorda que els plens sense data no surten quan filtres per dates." : undefined}
+            text={
+              filtre.desde || filtre.fins
+                ? `Els plens es filtren pel mes/any al qual corresponen, no per la data de celebració.${st.qualitat.sensePeriodeExclosos ? ` ${st.qualitat.sensePeriodeExclosos} plens sense període no poden entrar en cap rang.` : ""}`
+                : undefined
+            }
             action={
               filtreActiu(filtre) ? (
                 <ActionButton variant="ghost" size="sm" onClick={() => setFiltre(FILTRE_PER_DEFECTE)}>

@@ -2619,7 +2619,14 @@ model MunicipiPle {
   youtubeId    String
   titol        String?
   canal        String?
+  /// Data en què es va celebrar el ple
   dataPle      DateTime?
+  /// Mes i any als quals correspon el ple (el ple d'agost es pot celebrar al juliol).
+  /// Si són nuls, s'usa el mes de dataPle.
+  periodeAny   Int?
+  periodeMes   Int?
+  /// Descripció lliure del ple / vídeo / transcripció
+  descripcio   String?
   duradaSegons Int?
   miniatura    String?
 
@@ -2655,6 +2662,8 @@ model MunicipiPle {
   /// Anàlisi amb IA del ple (futur: votacions, acords, temes...) — PleAnalisiIA a lib/municipi-grups.ts
   analisi      Json?
   analisiAt    DateTime?
+  /// Transcripcions anteriors (mai no es perden en tornar a transcriure)
+  arxiu        MunicipiPleArxiu[]
   numParlants  Int?
   numSegments  Int?
 
@@ -2666,6 +2675,23 @@ model MunicipiPle {
   @@unique([espaiId, youtubeId])
   @@index([espaiId, createdAt])
   @@index([estat])
+}
+
+/// Còpia d'una transcripció (i les seves assignacions) abans de ser substituïda
+/// per una de nova. Només desapareix si s'esborra el ple.
+model MunicipiPleArxiu {
+  id               String      @id @default(cuid())
+  pleId            String
+  ple              MunicipiPle @relation(fields: [pleId], references: [id], onDelete: Cascade)
+  transcripcio     Json
+  parlants         Json?
+  parlantsRegidors Json?
+  segmentsRegidors Json?
+  /// Qui va demanar tornar a transcriure
+  motiu            String?
+  createdAt        DateTime    @default(now())
+
+  @@index([pleId, createdAt])
 }
 
 /// Grup municipal d'un espai (pestanya Plens → Grups municipals).
@@ -2686,7 +2712,8 @@ model MunicipiGrup {
   createdAt  DateTime       @default(now())
   updatedAt  DateTime       @updatedAt
 
-  regidors MunicipiRegidor[]
+  regidors     MunicipiRegidor[]
+  adscripcions MunicipiRegidorAdscripcio[]
 
   @@index([espaiId])
 }
@@ -2710,9 +2737,45 @@ model MunicipiRegidor {
   email       String?
   actiu       Boolean        @default(true)
   ordre       Int            @default(0)
+  /// Situació actual de no adscrit (ha deixat el grup però conserva l'acta)
+  noAdscrit   Boolean        @default(false)
+  /// Presa de possessió de l'acta (null = des de l'inici del mandat)
+  dataAlta    DateTime?
+  /// Renúncia / baixa de l'acta (null = encara és regidor/a)
+  dataBaixa   DateTime?
+  motiuBaixa  String?
+  /// Regidor/a a qui substitueix (qui li va deixar l'acta)
+  substitueixId String?
+  substitueix   MunicipiRegidor?  @relation("MunicipiRegidorRelleu", fields: [substitueixId], references: [id], onDelete: SetNull)
+  substituts    MunicipiRegidor[] @relation("MunicipiRegidorRelleu")
+  /// Historial de pertinença a grups (canvis de grup, pas a no adscrit)
+  adscripcions MunicipiRegidorAdscripcio[]
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
   @@index([espaiId])
   @@index([grupId])
+  @@index([substitueixId])
+}
+
+/// Tram de l'historial d'un regidor: a quin grup pertanyia (o si era no adscrit)
+/// entre dues dates. Serveix per atribuir cada torn d'un ple al grup que tenia
+/// el regidor el dia d'aquell ple.
+model MunicipiRegidorAdscripcio {
+  id        String          @id @default(cuid())
+  regidorId String
+  regidor   MunicipiRegidor @relation(fields: [regidorId], references: [id], onDelete: Cascade)
+  /// null amb tipus NO_ADSCRIT o SENSE_GRUP
+  grupId    String?
+  grup      MunicipiGrup?   @relation(fields: [grupId], references: [id], onDelete: SetNull)
+  /// GRUP | NO_ADSCRIT | SENSE_GRUP
+  tipus     String          @default("GRUP")
+  /// Inici del tram (inclòs); null = des de sempre
+  desde     DateTime?
+  /// Fi del tram (exclòs); null = fins ara
+  fins      DateTime?
+  notes     String?
+  createdAt DateTime        @default(now())
+
+  @@index([regidorId])
 }
