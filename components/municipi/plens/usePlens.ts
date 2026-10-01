@@ -18,6 +18,7 @@ import {
   type PlensCrearResponse,
   type PlensLlistaResponse,
 } from "@/lib/municipi-plens";
+import type { AssignarSegmentsInput } from "@/lib/municipi-grups";
 
 export class PlensApiError extends Error {
   constructor(message: string, public status: number, public code?: string) {
@@ -110,6 +111,26 @@ export function usePlensMutacions() {
     onSuccess: desaDetall,
   });
 
+  /**
+   * Atribució de parlants i torns a regidors, amb actualització optimista: el
+   * visor reagrupa els torns a l'instant i es reverteix si l'API falla.
+   */
+  const assignar = useMutation({
+    mutationFn: ({ id, ...body }: { id: string } & AssignacioInput) =>
+      plensFetch<PleDetall>(`${apiBase}/plens/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) }),
+    onMutate: async ({ id, ...body }) => {
+      const key = pleKey(slug, id);
+      await qc.cancelQueries({ queryKey: key });
+      const abans = qc.getQueryData<PleDetall>(key);
+      if (abans) qc.setQueryData<PleDetall>(key, aplicaAssignacio(abans, body));
+      return { abans };
+    },
+    onError: (_e, { id }, ctx) => {
+      if (ctx?.abans) qc.setQueryData(pleKey(slug, id), ctx.abans);
+    },
+    onSuccess: desaDetall,
+  });
+
   const eliminar = useMutation({
     mutationFn: (id: string) => plensFetch<{ ok: true }>(`${apiBase}/plens/${encodeURIComponent(id)}`, { method: "DELETE" }),
     onSuccess: (_d, id) => {
@@ -118,5 +139,33 @@ export function usePlensMutacions() {
     },
   });
 
-  return { crear, accio, editar, eliminar };
+  return { crear, accio, editar, assignar, eliminar };
+}
+
+export interface AssignacioInput {
+  /** speaker → regidorId (null treu l'assignació); es fusiona amb l'existent */
+  parlantsRegidors?: Record<string, string | null>;
+  /** regidorId: id = força, "" = no identificat, null = treu la correcció */
+  assignarSegments?: AssignarSegmentsInput;
+}
+
+/** Mateixa fusió que fa l'API (PATCH /plens/{id}), per a l'actualització optimista. */
+export function aplicaAssignacio(ple: PleDetall, body: AssignacioInput): PleDetall {
+  let { parlantsRegidors, segmentsRegidors } = ple;
+  if (body.parlantsRegidors) {
+    parlantsRegidors = { ...parlantsRegidors };
+    for (const [k, v] of Object.entries(body.parlantsRegidors)) {
+      if (v) parlantsRegidors[k] = v;
+      else delete parlantsRegidors[k];
+    }
+  }
+  if (body.assignarSegments) {
+    segmentsRegidors = { ...segmentsRegidors };
+    const { indexs, regidorId } = body.assignarSegments;
+    for (const i of indexs) {
+      if (regidorId === null) delete segmentsRegidors[String(i)];
+      else segmentsRegidors[String(i)] = regidorId;
+    }
+  }
+  return { ...ple, parlantsRegidors, segmentsRegidors };
 }

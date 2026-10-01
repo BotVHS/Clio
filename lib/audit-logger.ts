@@ -122,6 +122,12 @@ export type AuditAction =
   | "MUNICIPI_PLE_UPDATE"
   | "MUNICIPI_PLE_DELETE"
   | "MUNICIPI_PLE_ACCIO"
+  | "MUNICIPI_GRUP_CREATE"
+  | "MUNICIPI_GRUP_UPDATE"
+  | "MUNICIPI_GRUP_DELETE"
+  | "MUNICIPI_REGIDOR_CREATE"
+  | "MUNICIPI_REGIDOR_UPDATE"
+  | "MUNICIPI_REGIDOR_DELETE"
   // ── Espais municipals compartimentats ─────────────────────────────────────
   | "MUNICIPI_ACCESS_DENIED"
   | "ESPAI_MUNICIPAL_CREATE"

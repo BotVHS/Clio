@@ -121,6 +121,12 @@ export interface PleDetall extends PleResum {
   transcripcio: PleTranscripcio | null;
   /** Noms assignats als parlants: { "SPEAKER_00": "Alcaldessa" } */
   parlants: Record<string, string>;
+  /** Parlant de la diarització → regidorId (vegeu lib/municipi-grups.ts) */
+  parlantsRegidors: Record<string, string>;
+  /** Correccions per segment: índex → regidorId ("" = forçat a no identificat) */
+  segmentsRegidors: Record<string, string>;
+  /** Anàlisi amb IA (futur) — PleAnalisiIA a lib/municipi-grups.ts */
+  analisi: unknown | null;
   audio: {
     disponible: boolean;
     format: string | null;
@@ -133,7 +139,8 @@ export interface PleDetall extends PleResum {
 
 /**
  * PATCH /api/municipi/{slug}/plens/{id}
- *   { titol?: string, dataPle?: string | null, parlants?: Record<string, string> }
+ *   { titol?: string, dataPle?: string | null, parlants?: Record<string, string>,
+ *     parlantsRegidors?: Record<string, string | null>, assignarSegments?: AssignarSegmentsInput }
  * POST /api/municipi/{slug}/plens/{id}/accions
  *   { accio: "reintentar" | "cancellar" | "regenerar-enllac" } → PleDetall
  */

@@ -5,6 +5,7 @@
 import type { MunicipiPle, Prisma } from "@prisma/client";
 import { enllacAudio } from "./municipi-plens-pipeline";
 import type { PleDetall, PleEstat, PleResum, PleTranscripcio } from "./municipi-plens";
+import { mapaDe } from "./municipi-grups";
 
 export const PLE_RESUM_SELECT = {
   id: true,
@@ -67,6 +68,9 @@ export function serialitzarDetall(
     ...serialitzarResum(p),
     transcripcio: (p.transcripcio as unknown as PleTranscripcio | null) ?? null,
     parlants,
+    parlantsRegidors: mapaDe(p.parlantsRegidors),
+    segmentsRegidors: mapaDe(p.segmentsRegidors),
+    analisi: p.analisi ?? null,
     audio: {
       disponible: !!p.audioPath,
       format: p.audioFormat,

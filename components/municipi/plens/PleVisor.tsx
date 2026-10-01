@@ -2,34 +2,42 @@
 
 /**
  * Visor de la transcripció d'un ple: reproductor de YouTube sincronitzat,
- * torns de paraula per parlant, cerca amb ressaltat, panell de parlants
- * (reanomenar, filtrar, temps de paraula), exportació i enllaç de l'àudio.
+ * torns de paraula atribuïts als regidors (tornsEfectius), cerca amb
+ * ressaltat, identificació de parlants, selecció múltiple de torns per
+ * corregir-ne l'atribució, temps de paraula per persona i grup, exportació i
+ * enllaç de l'àudio. Admet ?t=segons per obrir el ple en un moment concret.
  */
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle, ArrowLeft, Ban, Check, ChevronDown, ChevronUp, Clock, Copy, Cpu, Download, FileText,
-  Languages, Link2, Loader2, Pencil, RefreshCw, RotateCcw, Subtitles, Users, Video, VideoOff, X, Youtube,
+  Languages, Link2, ListChecks, Loader2, PenLine, Pencil, Play, RefreshCw, RotateCcw, Sparkles, Subtitles,
+  UserCheck, UserPlus, Users, Video, VideoOff, X, Youtube,
 } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { useToast } from "@/components/ui/Toast";
-import { ActionButton, EmptyState, IconButton, SearchInput, controlCls } from "@/components/municipi/tauler/ui";
+import {
+  ActionButton, EmptyState, IconButton, MenuItem, MenuLabel, Popover, SearchInput, ToolButton, controlCls,
+} from "@/components/municipi/tauler/ui";
 import {
   PLE_ENLLAC_HORES,
   PLE_ESTAT_LABEL,
   agruparTorns,
   esEstatActiu,
   formatTemps,
+  formatTempsSrt,
   nomParlant,
   parlantsDe,
-  transcripcioASrt,
-  transcripcioATxt,
   youtubeCanonicalUrl,
   type PleDetall,
   type PleTorn,
 } from "@/lib/municipi-plens";
+import { regidorDelSegment, tornsEfectius, type GrupMunicipal, type Regidor, type TornEfectiu } from "@/lib/municipi-grups";
 import { PlensApiError, usePleDetall, usePlensMutacions } from "./usePlens";
+import { useGrups, useGrupsIndex, type GrupsIndex } from "./useGrups";
+import { AvatarRegidor, RegidorPicker, RegidorPickerButton, colorDeGrup, type ValorRegidor } from "./regidors-ui";
 import {
   AvatarParlant, BarraProgres, EstatBadge, Miniatura, colorParlant, copiaText, descarregaText, estatBarCls,
   formatData, formatMida, nomFitxer, tempsRelatiu,
@@ -39,6 +47,8 @@ import { YoutubePlayer, type YoutubePlayerHandle } from "./YoutubePlayer";
 export function PleVisor({ id }: { id: string }) {
   const { basePath } = useMunicipi();
   const { data: ple, isLoading, isError, error, refetch, isFetching } = usePleDetall(id);
+  const grupsQ = useGrups();
+  const index = useGrupsIndex(grupsQ.data);
 
   if (isLoading) return <VisorSkeleton />;
 
@@ -67,13 +77,13 @@ export function PleVisor({ id }: { id: string }) {
   return (
     <div className="max-w-6xl space-y-16">
       <TornaEnllac href={`${basePath}/plens`} />
-      <Capcalera ple={ple} />
+      <Capcalera ple={ple} index={index} />
       {esEstatActiu(ple.estat) ? (
         <ProcessantPanel ple={ple} />
       ) : ple.estat === "ERROR" || ple.estat === "CANCELLAT" ? (
         <ErrorPanel ple={ple} />
       ) : ple.transcripcio && ple.transcripcio.segments.length > 0 ? (
-        <Transcripcio ple={ple} />
+        <Transcripcio ple={ple} index={index} grupsCarregats={!!grupsQ.data} />
       ) : (
         <EmptyState
           className="border border-dashed border-border rounded-card bg-surface"
@@ -109,7 +119,38 @@ function VisorSkeleton() {
 
 // ─── Capçalera ───────────────────────────────────────────────────────────────
 
-function Capcalera({ ple }: { ple: PleDetall }) {
+// ─── Exportació (amb els noms dels regidors quan n'hi ha) ───────────────────
+
+function nomExportat(regidorId: string | null, speaker: string | null, ple: PleDetall, index: GrupsIndex): string {
+  const r = regidorId ? index.regidorPerId.get(regidorId) : undefined;
+  if (!r) return nomParlant(speaker, ple.parlants);
+  const g = r.grupId ? index.grupPerId.get(r.grupId) : null;
+  return g ? `${r.nom} (${g.sigles || g.nom})` : r.nom;
+}
+
+function exportaTxt(ple: PleDetall, index: GrupsIndex): string {
+  const t = ple.transcripcio;
+  if (!t) return "";
+  return tornsEfectius(t.segments, ple.parlantsRegidors, ple.segmentsRegidors)
+    .map((torn) => `[${formatTemps(torn.start)}] ${nomExportat(torn.regidorId, torn.speaker, ple, index)}:\n${torn.text}`)
+    .join("\n\n");
+}
+
+function exportaSrt(ple: PleDetall, index: GrupsIndex): string {
+  const t = ple.transcripcio;
+  if (!t) return "";
+  const conegut = (id: string | null) => !!id && index.regidorPerId.has(id);
+  return t.segments
+    .map((s, i) => ({ s, regidorId: regidorDelSegment(i, s, ple.parlantsRegidors, ple.segmentsRegidors) }))
+    .filter(({ s }) => s.text.trim())
+    .map(({ s, regidorId }, n) => {
+      const qui = conegut(regidorId) || (t.diaritzat && s.speaker) ? `${nomExportat(regidorId, s.speaker, ple, index)}: ` : "";
+      return `${n + 1}\n${formatTempsSrt(s.start)} --> ${formatTempsSrt(s.end)}\n${qui}${s.text.trim()}`;
+    })
+    .join("\n\n");
+}
+
+function Capcalera({ ple, index }: { ple: PleDetall; index: GrupsIndex }) {
   const { can } = useMunicipi();
   const { success: toastOk, error: toastError } = useToast();
   const { editar } = usePlensMutacions();
@@ -140,7 +181,7 @@ function Capcalera({ ple }: { ple: PleDetall }) {
 
   async function copiaTot() {
     if (!t) return;
-    if (await copiaText(transcripcioATxt(t, ple.parlants))) toastOk("Transcripció copiada");
+    if (await copiaText(exportaTxt(ple, index))) toastOk("Transcripció copiada");
     else toastError("No s'ha pogut copiar");
   }
 
@@ -211,10 +252,10 @@ function Capcalera({ ple }: { ple: PleDetall }) {
           <div className="flex flex-wrap items-center gap-6 pt-2">
             {t && t.segments.length > 0 && (
               <>
-                <ActionButton size="sm" variant="secondary" onClick={() => descarregaText(nomFitxer(titolVisible, "txt"), transcripcioATxt(t, ple.parlants))}>
+                <ActionButton size="sm" variant="secondary" onClick={() => descarregaText(nomFitxer(titolVisible, "txt"), exportaTxt(ple, index))}>
                   <FileText size={13} aria-hidden /> TXT
                 </ActionButton>
-                <ActionButton size="sm" variant="secondary" onClick={() => descarregaText(nomFitxer(titolVisible, "srt"), transcripcioASrt(t, ple.parlants), "application/x-subrip")}>
+                <ActionButton size="sm" variant="secondary" onClick={() => descarregaText(nomFitxer(titolVisible, "srt"), exportaSrt(ple, index), "application/x-subrip")}>
                   <Subtitles size={13} aria-hidden /> SRT
                 </ActionButton>
                 <ActionButton size="sm" variant="secondary" onClick={copiaTot}>
@@ -388,7 +429,7 @@ function trobaCoincidencies(text: string, q: string): number[] {
 }
 
 /** Últim torn que ha començat abans de `t` (cerca binària). */
-function tornActual(torns: PleTorn[], t: number): number {
+function tornActual(torns: { start: number; end: number }[], t: number, marge = 3): number {
   let lo = 0;
   let hi = torns.length - 1;
   let res = -1;
@@ -399,7 +440,7 @@ function tornActual(torns: PleTorn[], t: number): number {
       lo = mid + 1;
     } else hi = mid - 1;
   }
-  if (res >= 0 && t > torns[res].end + 3) return -1; // silenci entre torns
+  if (res >= 0 && t > torns[res].end + marge) return -1; // silenci entre torns
   return res;
 }
 
@@ -407,10 +448,46 @@ function prefereixMenysMoviment(): boolean {
   return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
-function Transcripcio({ ple }: { ple: PleDetall }) {
+/**
+ * Clau d'un torn per filtrar i agrupar: el regidor atribuït (si encara existeix)
+ * o, si no, el parlant de la diarització.
+ *   r:{regidorId} · s:{speaker} · g:{grupId|""} (filtre per grup) · n (no identificats)
+ */
+function clauTorn(torn: TornEfectiu, index: GrupsIndex): string {
+  return torn.regidorId && index.regidorPerId.has(torn.regidorId) ? `r:${torn.regidorId}` : `s:${torn.speaker ?? "?"}`;
+}
+
+function grupDelRegidor(r: Regidor | undefined, index: GrupsIndex): GrupMunicipal | null {
+  return r?.grupId ? index.grupPerId.get(r.grupId) ?? null : null;
+}
+
+function coincideixFiltre(torn: TornEfectiu, filtre: Set<string>, index: GrupsIndex): boolean {
+  if (filtre.size === 0) return true;
+  const regidor = torn.regidorId ? index.regidorPerId.get(torn.regidorId) : undefined;
+  const clau = regidor ? `r:${regidor.id}` : `s:${torn.speaker ?? "?"}`;
+  if (filtre.has(clau)) return true;
+  if (!regidor) return filtre.has("n");
+  return filtre.has(`g:${grupDelRegidor(regidor, index)?.id ?? ""}`);
+}
+
+function etiquetaFiltre(clau: string, index: GrupsIndex, parlants: Record<string, string>): string {
+  if (clau === "n") return "No identificats";
+  const v = clau.slice(2);
+  if (clau.startsWith("r:")) return index.regidorPerId.get(v)?.nom ?? "Regidor";
+  if (clau.startsWith("g:")) {
+    const g = v ? index.grupPerId.get(v) : null;
+    return g ? g.sigles || g.nom : "Sense grup";
+  }
+  return nomParlant(v === "?" ? null : v, parlants);
+}
+
+function Transcripcio({ ple, index, grupsCarregats }: { ple: PleDetall; index: GrupsIndex; grupsCarregats: boolean }) {
   const t = ple.transcripcio!;
-  const { can } = useMunicipi();
+  const { can, clioUser } = useMunicipi();
   const potEditar = can("plens", "EDIT");
+  const { success: toastOk, error: toastError } = useToast();
+  const { assignar } = usePlensMutacions();
+  const searchParams = useSearchParams();
   const playerRef = useRef<YoutubePlayerHandle>(null);
   const [temps, setTemps] = useState(0);
   const [reproduint, setReproduint] = useState(false);
@@ -419,17 +496,33 @@ function Transcripcio({ ple }: { ple: PleDetall }) {
   const [filtre, setFiltre] = useState<Set<string>>(new Set());
   const [cerca, setCerca] = useState("");
   const [matchActual, setMatchActual] = useState(0);
+  const [destacat, setDestacat] = useState(-1);
+  // Selecció múltiple de torns
+  const [modeSeleccio, setModeSeleccio] = useState(false);
+  const [seleccio, setSeleccio] = useState<Set<number>>(new Set());
+  const ancora = useRef<number | null>(null);
 
-  const torns = useMemo(() => agruparTorns(t.segments), [t.segments]);
+  const torns = useMemo(
+    () => tornsEfectius(t.segments, ple.parlantsRegidors, ple.segmentsRegidors),
+    [t.segments, ple.parlantsRegidors, ple.segmentsRegidors],
+  );
   const parlants = useMemo(() => parlantsDe(t.segments), [t.segments]);
+  const ambCorreccions = Object.keys(ple.segmentsRegidors).length > 0;
+  const mostraParlant = t.diaritzat || ambCorreccions || Object.keys(ple.parlantsRegidors).length > 0;
   const q = plega(cerca.trim());
 
   const actiu = useMemo(() => tornActual(torns, temps), [torns, temps]);
 
   const visibles = useMemo(
-    () => torns.map((torn, idx) => ({ torn, idx })).filter(({ torn }) => filtre.size === 0 || (torn.speaker != null && filtre.has(torn.speaker))),
-    [torns, filtre],
+    () => torns.map((torn, idx) => ({ torn, idx })).filter(({ torn }) => coincideixFiltre(torn, filtre, index)),
+    [torns, filtre, index],
   );
+
+  // Els torns es reagrupen després de cada assignació: la selecció per índex deixa de valer
+  useEffect(() => {
+    setSeleccio(new Set());
+    ancora.current = null;
+  }, [torns]);
 
   // Coincidències de la cerca: per cada torn visible, l'índex global de la primera
   const { inicis, total } = useMemo(() => {
@@ -468,11 +561,123 @@ function Transcripcio({ ple }: { ple: PleDetall }) {
     setTemps(s);
   }, []);
 
+  // Enllaç directe a un moment del ple (?t=segons): ressalta el torn i deixa el salt a la cua del reproductor
+  const tParam = searchParams?.get("t") ?? null;
+  const tGestionat = useRef<string | null>(null);
+  useEffect(() => {
+    if (!tParam || tGestionat.current === tParam || torns.length === 0) return;
+    tGestionat.current = tParam;
+    const segons = Number(tParam);
+    if (!Number.isFinite(segons) || segons < 0) return;
+    const idx = Math.max(0, tornActual(torns, segons, Number.POSITIVE_INFINITY));
+    setFiltre(new Set());
+    setDestacat(idx);
+    salta(segons);
+    requestAnimationFrame(() => {
+      document.getElementById(`ple-torn-${idx}`)?.scrollIntoView({ block: "center", behavior: "auto" });
+    });
+  }, [tParam, torns, salta]);
+
+  useEffect(() => {
+    if (destacat < 0) return;
+    const timer = window.setTimeout(() => setDestacat(-1), 6000);
+    return () => window.clearTimeout(timer);
+  }, [destacat]);
+
   const mouMatch = (d: number) => {
     if (total) setMatchActual((m) => (m + d + total) % total);
   };
 
+  // ── Selecció ──
+  const commutaSeleccio = (idx: number, rang: boolean) => {
+    setSeleccio((prev) => {
+      const n = new Set(prev);
+      if (rang && ancora.current != null) {
+        const a = visibles.findIndex((v) => v.idx === ancora.current);
+        const b = visibles.findIndex((v) => v.idx === idx);
+        if (a >= 0 && b >= 0) {
+          const [i0, i1] = a < b ? [a, b] : [b, a];
+          for (let i = i0; i <= i1; i++) n.add(visibles[i].idx);
+          return n;
+        }
+      }
+      if (n.has(idx)) n.delete(idx);
+      else n.add(idx);
+      ancora.current = idx;
+      return n;
+    });
+  };
+
+  // Callbacks estables per als torns (memo): llegeixen l'estat actual per ref
+  const activaRef = useRef<(idx: number, shift: boolean) => void>(() => {});
+  activaRef.current = (idx, shift) => {
+    if (modeSeleccio) commutaSeleccio(idx, shift);
+    else salta(torns[idx].start);
+  };
+  const commutaRef = useRef(commutaSeleccio);
+  commutaRef.current = commutaSeleccio;
+  const onActiva = useCallback((idx: number, shift: boolean) => activaRef.current(idx, shift), []);
+  const onCommuta = useCallback((idx: number, shift: boolean) => commutaRef.current(idx, shift), []);
+
+  const surtSeleccio = useCallback(() => {
+    setModeSeleccio(false);
+    setSeleccio(new Set());
+    ancora.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (!modeSeleccio) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !(e.target instanceof HTMLInputElement)) surtSeleccio();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [modeSeleccio, surtSeleccio]);
+
+  /** Persones presents als torns visibles, per a «Selecciona tots els de…». */
+  const persones = useMemo(() => {
+    const m = new Map<string, { clau: string; nom: string; n: number; color: string }>();
+    for (const { torn } of visibles) {
+      const clau = clauTorn(torn, index);
+      const e = m.get(clau);
+      if (e) e.n++;
+      else {
+        const r = torn.regidorId ? index.regidorPerId.get(torn.regidorId) : undefined;
+        m.set(clau, {
+          clau,
+          nom: r ? r.nom : nomParlant(torn.speaker, ple.parlants),
+          n: 1,
+          color: r ? colorDeGrup(grupDelRegidor(r, index)) : "",
+        });
+      }
+    }
+    return Array.from(m.values()).sort((a, b) => b.n - a.n);
+  }, [visibles, index, ple.parlants]);
+
+  const seleccionaDe = (clau: string) => {
+    setModeSeleccio(true);
+    setSeleccio(new Set(visibles.filter(({ torn }) => clauTorn(torn, index) === clau).map((v) => v.idx)));
+    ancora.current = null;
+  };
+
+  async function assignaSeleccio(valor: ValorRegidor) {
+    const triats = Array.from(seleccio).filter((i) => torns[i]);
+    if (!triats.length) return;
+    const indexs = triats.flatMap((i) => torns[i].segments);
+    const n = triats.length;
+    const desti =
+      valor === null ? "Correcció treta" : valor === "" ? "Marcats com a no identificats" : `Assignats a ${index.regidorPerId.get(valor)?.nom ?? "regidor"}`;
+    try {
+      await assignar.mutateAsync({ id: ple.id, assignarSegments: { indexs, regidorId: valor } });
+      toastOk(`${desti}: ${n} ${n === 1 ? "torn" : "torns"}`);
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "No s'ha pogut desar l'assignació");
+    }
+  }
+
   const tornActiu = actiu >= 0 ? torns[actiu] : null;
+  const regidorActiu = tornActiu?.regidorId ? index.regidorPerId.get(tornActiu.regidorId) : undefined;
+  const barraBottom = clioUser ? "bottom-[68px] lg:bottom-16" : "bottom-12";
 
   return (
     <div className="flex flex-col gap-12 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_1fr] lg:gap-x-20 lg:gap-y-12 lg:items-start">
@@ -492,11 +697,15 @@ function Transcripcio({ ple }: { ple: PleDetall }) {
             <span className="tabular-nums text-[12px] font-semibold text-text-primary">{formatTemps(temps)}</span>
             {tornActiu ? (
               <span className="flex items-center gap-5 min-w-0 text-[12px] text-text-secondary">
-                <span className={`w-[8px] h-[8px] rounded-full shrink-0 ${colorParlant(tornActiu.speaker).dot}`} aria-hidden />
-                <span className="truncate">{nomParlant(tornActiu.speaker, ple.parlants)}</span>
+                {regidorActiu ? (
+                  <span className="w-[8px] h-[8px] rounded-[2px] shrink-0" style={{ backgroundColor: colorDeGrup(grupDelRegidor(regidorActiu, index)) }} aria-hidden />
+                ) : (
+                  <span className={`w-[8px] h-[8px] rounded-full shrink-0 ${colorParlant(tornActiu.speaker).dot}`} aria-hidden />
+                )}
+                <span className="truncate">{regidorActiu?.nom ?? nomParlant(tornActiu.speaker, ple.parlants)}</span>
               </span>
             ) : (
-              <span className="text-[12px] text-text-tertiary truncate">{reproduint ? "" : "Prem una marca de temps per anar-hi"}</span>
+              <span className="text-[12px] text-text-tertiary truncate">{reproduint ? "" : "Prem un torn per anar-hi"}</span>
             )}
             <label className="ml-auto flex items-center gap-6 text-[12px] text-text-secondary cursor-pointer select-none whitespace-nowrap">
               <input type="checkbox" checked={segueix} onChange={(e) => setSegueix(e.target.checked)} className="w-[14px] h-[14px] accent-[#0f4c81]" />
@@ -511,9 +720,11 @@ function Transcripcio({ ple }: { ple: PleDetall }) {
 
       {/* Panells laterals */}
       <div className="space-y-12 lg:col-start-2 lg:row-start-2 lg:self-start">
-        {t.diaritzat && parlants.length > 0 && (
-          <ParlantsPanel ple={ple} torns={torns} parlants={parlants} filtre={filtre} setFiltre={setFiltre} potEditar={potEditar} />
+        {potEditar && t.diaritzat && parlants.length > 0 && (
+          <IdentificacioPanel ple={ple} parlants={parlants} index={index} grupsCarregats={grupsCarregats} onEscolta={salta} />
         )}
+        {mostraParlant && <TempsPanel ple={ple} torns={torns} index={index} filtre={filtre} setFiltre={setFiltre} />}
+        {ple.analisi == null && <AnalisiProperament />}
         {potEditar && <AudioPanel ple={ple} />}
       </div>
 
@@ -523,9 +734,14 @@ function Transcripcio({ ple }: { ple: PleDetall }) {
           <h3 id="ple-transcripcio-titol" className="text-[11px] font-bold uppercase tracking-[1.5px] text-text-secondary mr-auto">
             Transcripció <span className="tabular-nums font-semibold normal-case tracking-normal text-text-tertiary">· {torns.length} torns</span>
           </h3>
+          {potEditar && !modeSeleccio && (mostraParlant || index.regidors.length > 0) && (
+            <ToolButton onClick={() => setModeSeleccio(true)} title="Selecciona torns per assignar-los a un regidor">
+              <ListChecks size={14} aria-hidden /> Selecciona
+            </ToolButton>
+          )}
           <div className="flex items-center gap-4 w-full sm:w-auto">
             <SearchInput
-              wrapperClassName="flex-1 sm:w-[240px]"
+              wrapperClassName="flex-1 sm:w-[220px]"
               value={cerca}
               onChange={(e) => setCerca(e.target.value)}
               onKeyDown={(e) => {
@@ -554,22 +770,75 @@ function Transcripcio({ ple }: { ple: PleDetall }) {
           </div>
         </div>
 
+        {modeSeleccio && (
+          <div className="flex flex-wrap items-center gap-6 px-12 sm:px-16 py-8 bg-brand-light/50 border-b border-border text-[12px] text-text-secondary">
+            <span className="font-semibold text-text-primary mr-2">Selecció:</span>
+            <button type="button" className="h-[28px] px-8 rounded-small font-medium hover:bg-white/70 hover:text-text-primary" onClick={() => setSeleccio(new Set(visibles.map((v) => v.idx)))}>
+              Tots els visibles
+            </button>
+            <Popover
+              width={260}
+              trigger={(open, toggle) => (
+                <button type="button" onClick={toggle} aria-expanded={open} aria-haspopup="menu" className="inline-flex items-center gap-4 h-[28px] px-8 rounded-small font-medium hover:bg-white/70 hover:text-text-primary">
+                  Tots els de… <ChevronDown size={12} aria-hidden />
+                </button>
+              )}
+            >
+              {(close) => (
+                <div className="max-h-[300px] overflow-y-auto" role="menu">
+                  <MenuLabel>Selecciona tots els torns de</MenuLabel>
+                  {persones.map((p) => (
+                    <MenuItem
+                      key={p.clau}
+                      role="menuitem"
+                      onClick={() => {
+                        seleccionaDe(p.clau);
+                        close();
+                      }}
+                    >
+                      {p.color ? (
+                        <span className="w-[8px] h-[8px] rounded-[2px] shrink-0" style={{ backgroundColor: p.color }} aria-hidden />
+                      ) : (
+                        <span className={`w-[8px] h-[8px] rounded-full shrink-0 ${colorParlant(p.clau.slice(2) === "?" ? null : p.clau.slice(2)).dot}`} aria-hidden />
+                      )}
+                      <span className="flex-1 truncate">{p.nom}</span>
+                      <span className="text-[11px] tabular-nums text-text-tertiary">{p.n}</span>
+                    </MenuItem>
+                  ))}
+                </div>
+              )}
+            </Popover>
+            {seleccio.size > 0 && (
+              <button type="button" className="h-[28px] px-8 rounded-small font-medium hover:bg-white/70 hover:text-text-primary" onClick={() => setSeleccio(new Set())}>
+                Cap
+              </button>
+            )}
+            <span className="hidden md:inline text-[11px] text-text-tertiary">Maj+clic per seleccionar un interval</span>
+            <ActionButton variant="ghost" size="sm" onClick={surtSeleccio} className="ml-auto h-[28px]">
+              <X size={13} aria-hidden /> Surt
+            </ActionButton>
+          </div>
+        )}
+
         {filtre.size > 0 && (
           <div className="flex flex-wrap items-center gap-6 px-12 sm:px-16 py-8 bg-background border-b border-border text-[12px] text-text-secondary">
             Només:
-            {Array.from(filtre).map((sp) => (
-              <span key={sp} className={`inline-flex items-center gap-4 pl-8 pr-2 py-[1px] rounded-pill border text-[11px] font-semibold ${colorParlant(sp).chip}`}>
-                {nomParlant(sp, ple.parlants)}
-                <button
-                  type="button"
-                  aria-label={`Treu el filtre de ${nomParlant(sp, ple.parlants)}`}
-                  className="w-[18px] h-[18px] inline-flex items-center justify-center rounded-full hover:bg-black/5"
-                  onClick={() => setFiltre((f) => { const n = new Set(f); n.delete(sp); return n; })}
-                >
-                  <X size={11} />
-                </button>
-              </span>
-            ))}
+            {Array.from(filtre).map((k) => {
+              const nom = etiquetaFiltre(k, index, ple.parlants);
+              return (
+                <span key={k} className="inline-flex items-center gap-4 pl-8 pr-2 py-[1px] rounded-pill border border-border bg-surface text-[11px] font-semibold text-text-primary">
+                  {nom}
+                  <button
+                    type="button"
+                    aria-label={`Treu el filtre de ${nom}`}
+                    className="w-[18px] h-[18px] inline-flex items-center justify-center rounded-full hover:bg-black/5"
+                    onClick={() => setFiltre((f) => { const n = new Set(f); n.delete(k); return n; })}
+                  >
+                    <X size={11} />
+                  </button>
+                </span>
+              );
+            })}
             <button type="button" className="ml-auto font-medium underline underline-offset-2 hover:text-text-primary" onClick={() => setFiltre(new Set())}>
               Mostra tothom
             </button>
@@ -579,26 +848,87 @@ function Transcripcio({ ple }: { ple: PleDetall }) {
         {visibles.length === 0 ? (
           <EmptyState compact icon={<Users size={16} />} title="Cap torn per a aquest filtre" />
         ) : (
-          <ol className="divide-y divide-border/70">
+          <ol className="divide-y divide-border/70" aria-label="Torns de paraula">
             {visibles.map(({ torn, idx }) => {
               const m = inicis.get(idx);
+              const regidor = torn.regidorId ? index.regidorPerId.get(torn.regidorId) : undefined;
               return (
                 <TornItem
-                  key={idx}
+                  key={`${idx}-${torn.segments[0]}`}
                   idx={idx}
                   torn={torn}
-                  nom={nomParlant(torn.speaker, ple.parlants)}
-                  diaritzat={t.diaritzat}
+                  nom={regidor?.nom ?? nomParlant(torn.speaker, ple.parlants)}
+                  regidor={regidor}
+                  grup={grupDelRegidor(regidor, index)}
+                  corregit={ambCorreccions && torn.segments.some((i) => ple.segmentsRegidors[String(i)] !== undefined)}
+                  mostraParlant={mostraParlant}
                   actiu={idx === actiu}
+                  destacat={idx === destacat}
+                  modeSeleccio={modeSeleccio}
+                  seleccionat={seleccio.has(idx)}
                   q={q.length >= 2 ? q : ""}
                   matchBase={m?.base ?? -1}
                   matchPos={m?.pos}
                   matchActual={m && matchActual >= m.base && matchActual < m.base + m.pos.length ? matchActual : -1}
                   onSeek={salta}
+                  onActiva={onActiva}
+                  onCommuta={onCommuta}
                 />
               );
             })}
           </ol>
+        )}
+
+        {/* Barra d'accions de la selecció */}
+        {modeSeleccio && seleccio.size > 0 && (
+          <div className={`sticky ${barraBottom} z-30 px-8 sm:px-12 pb-8`}>
+            <div
+              role="region"
+              aria-label="Accions sobre els torns seleccionats"
+              className="flex flex-wrap items-center gap-8 rounded-card bg-slate-900 text-white shadow-card-hover px-12 py-8"
+            >
+              <span className="text-[13px] font-semibold tabular-nums" aria-live="polite">
+                {seleccio.size} {seleccio.size === 1 ? "torn seleccionat" : "torns seleccionats"}
+              </span>
+              <div className="flex items-center gap-6 ml-auto">
+                <Popover
+                  side="top"
+                  align="right"
+                  width={300}
+                  trigger={(open, toggle) => (
+                    <button
+                      type="button"
+                      onClick={toggle}
+                      aria-expanded={open}
+                      aria-haspopup="listbox"
+                      disabled={assignar.isPending}
+                      className="inline-flex items-center gap-6 h-[32px] px-12 rounded-small bg-white text-text-primary text-[13px] font-semibold hover:bg-slate-100 disabled:opacity-60"
+                    >
+                      {assignar.isPending ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden /> : <UserCheck size={14} aria-hidden />}
+                      Assigna a…
+                    </button>
+                  )}
+                >
+                  {(close) => (
+                    <RegidorPicker
+                      index={index}
+                      especials={[
+                        { valor: "", label: "No identificat", hint: "Públic, veu de fons o algú que no és al consistori" },
+                        { valor: null, label: "Treu la correcció", hint: "Torna a l'assignació del parlant" },
+                      ]}
+                      onTria={(v) => {
+                        close();
+                        assignaSeleccio(v);
+                      }}
+                    />
+                  )}
+                </Popover>
+                <IconButton label="Buida la selecció" tone="onDark" onClick={() => setSeleccio(new Set())} size={32}>
+                  <X size={15} />
+                </IconButton>
+              </div>
+            </div>
+          </div>
         )}
       </section>
     </div>
@@ -609,36 +939,95 @@ const TornItem = memo(function TornItem({
   idx,
   torn,
   nom,
-  diaritzat,
+  regidor,
+  grup,
+  corregit,
+  mostraParlant,
   actiu,
+  destacat,
+  modeSeleccio,
+  seleccionat,
   q,
   matchBase,
   matchPos,
   matchActual,
   onSeek,
+  onActiva,
+  onCommuta,
 }: {
   idx: number;
-  torn: PleTorn;
+  torn: TornEfectiu;
   nom: string;
-  diaritzat: boolean;
+  regidor: Regidor | undefined;
+  grup: GrupMunicipal | null;
+  corregit: boolean;
+  mostraParlant: boolean;
   actiu: boolean;
+  destacat: boolean;
+  modeSeleccio: boolean;
+  seleccionat: boolean;
   q: string;
   matchBase: number;
   matchPos?: number[];
   matchActual: number;
   onSeek: (s: number) => void;
+  onActiva: (idx: number, shift: boolean) => void;
+  onCommuta: (idx: number, shift: boolean) => void;
 }) {
+  function onClick(e: React.MouseEvent<HTMLLIElement>) {
+    if ((e.target as HTMLElement).closest("button, a, input, label, select, textarea")) return;
+    const sel = window.getSelection();
+    const triantText = !!sel && !sel.isCollapsed && sel.toString().trim().length > 0 && e.currentTarget.contains(sel.anchorNode);
+    if (modeSeleccio && e.shiftKey) {
+      sel?.removeAllRanges();
+    } else if (triantText) return; // l'usuari està seleccionant text per copiar-lo
+    onActiva(idx, e.shiftKey);
+  }
+
+  const subtitol = regidor ? [grup ? grup.sigles || grup.nom : null, regidor.carrec].filter(Boolean).join(" · ") : "";
+
   return (
     <li
       id={`ple-torn-${idx}`}
-      className={`relative flex gap-10 sm:gap-12 px-12 sm:px-16 py-12 scroll-mt-[300px] lg:scroll-mt-[90px] transition-colors ${actiu ? "bg-brand-light/60" : ""}`}
+      onClick={onClick}
+      onMouseDown={(e) => {
+        // Maj+clic en mode selecció: evita que el navegador seleccioni text
+        if (modeSeleccio && e.shiftKey) e.preventDefault();
+      }}
+      className={`relative flex gap-10 sm:gap-12 px-12 sm:px-16 py-12 scroll-mt-[300px] lg:scroll-mt-[90px] cursor-pointer transition-colors motion-reduce:transition-none ${
+        seleccionat ? "bg-brand-light" : actiu ? "bg-brand-light/60" : destacat ? "bg-amber-50" : "hover:bg-background/70"
+      } ${destacat ? "ring-2 ring-inset ring-amber-300" : ""}`}
       aria-current={actiu ? "true" : undefined}
     >
       {actiu && <span className="absolute left-0 top-0 bottom-0 w-[3px] bg-brand" aria-hidden />}
-      {diaritzat && <AvatarParlant speaker={torn.speaker} nom={nom} size={30} />}
+      {modeSeleccio && (
+        <label className="-ml-6 -my-4 w-[32px] h-[32px] shrink-0 flex items-center justify-center rounded-small cursor-pointer hover:bg-white/70">
+          <span className="sr-only">Selecciona el torn de {formatTemps(torn.start)} ({nom})</span>
+          <input
+            type="checkbox"
+            checked={seleccionat}
+            onChange={() => {}}
+            onClick={(e) => onCommuta(idx, e.shiftKey)}
+            className="w-[16px] h-[16px] accent-[#0f4c81] cursor-pointer"
+          />
+        </label>
+      )}
+      {mostraParlant &&
+        (regidor ? <AvatarRegidor regidor={regidor} grup={grup} size={30} /> : <AvatarParlant speaker={torn.speaker} nom={nom} size={30} />)}
       <div className="flex-1 min-w-0">
         <div className="flex flex-wrap items-center gap-x-8 gap-y-2 mb-3">
-          {diaritzat && <span className={`text-[12px] font-semibold ${actiu ? "text-text-primary" : "text-text-primary/90"}`}>{nom}</span>}
+          {mostraParlant && (
+            <span className="inline-flex items-baseline gap-6 min-w-0 max-w-full">
+              <span className="text-[12px] font-semibold text-text-primary">{nom}</span>
+              {subtitol && <span className="text-[11px] text-text-tertiary truncate">{subtitol}</span>}
+              {corregit && (
+                <span title="Atribució corregida manualment" className="self-center text-text-tertiary">
+                  <PenLine size={11} aria-hidden />
+                  <span className="sr-only">(atribució corregida manualment)</span>
+                </span>
+              )}
+            </span>
+          )}
           <button
             type="button"
             onClick={() => onSeek(torn.start)}
@@ -680,90 +1069,119 @@ function TextRessaltat({ text, q, pos, base, actual }: { text: string; q: string
   return <>{parts}</>;
 }
 
-// ─── Parlants ────────────────────────────────────────────────────────────────
+// ─── Identificació de parlants ───────────────────────────────────────────────
 
-function ParlantsPanel({
+const MAX_PARLANTS_PLEGAT = 6;
+
+function IdentificacioPanel({
   ple,
-  torns,
   parlants,
-  filtre,
-  setFiltre,
-  potEditar,
+  index,
+  grupsCarregats,
+  onEscolta,
 }: {
   ple: PleDetall;
-  torns: PleTorn[];
   parlants: string[];
-  filtre: Set<string>;
-  setFiltre: React.Dispatch<React.SetStateAction<Set<string>>>;
-  potEditar: boolean;
+  index: GrupsIndex;
+  grupsCarregats: boolean;
+  onEscolta: (s: number) => void;
 }) {
-  const [obert, setObert] = useState(true);
-  const stats = useMemo(() => {
+  const { basePath } = useMunicipi();
+  const identificats = parlants.filter((sp) => {
+    const r = ple.parlantsRegidors[sp];
+    return !!r && index.regidorPerId.has(r);
+  }).length;
+  const [obert, setObert] = useState(() => identificats < parlants.length);
+  const [tots, setTots] = useState(false);
+
+  // Per parlant: temps total i una mostra (primer torn llarg) per reconèixer-ne la veu
+  const info = useMemo(() => {
     const segs = ple.transcripcio?.segments ?? [];
     const temps = new Map<string, number>();
-    let totalTemps = 0;
+    let total = 0;
     for (const s of segs) {
       if (!s.speaker) continue;
       const d = Math.max(0, s.end - s.start);
       temps.set(s.speaker, (temps.get(s.speaker) ?? 0) + d);
-      totalTemps += d;
+      total += d;
     }
-    const nTorns = new Map<string, number>();
-    for (const t of torns) if (t.speaker) nTorns.set(t.speaker, (nTorns.get(t.speaker) ?? 0) + 1);
+    const mostra = new Map<string, PleTorn>();
+    const millor = new Map<string, PleTorn>();
+    for (const torn of agruparTorns(segs)) {
+      if (!torn.speaker) continue;
+      if (!mostra.has(torn.speaker) && torn.end - torn.start >= 10) mostra.set(torn.speaker, torn);
+      const m = millor.get(torn.speaker);
+      if (!m || torn.end - torn.start > m.end - m.start) millor.set(torn.speaker, torn);
+    }
     return parlants
       .map((sp) => ({
         sp,
         segons: temps.get(sp) ?? 0,
-        pct: totalTemps ? ((temps.get(sp) ?? 0) / totalTemps) * 100 : 0,
-        torns: nTorns.get(sp) ?? 0,
+        pct: total ? ((temps.get(sp) ?? 0) / total) * 100 : 0,
+        mostra: mostra.get(sp) ?? millor.get(sp) ?? null,
       }))
       .sort((a, b) => b.segons - a.segons);
-  }, [ple.transcripcio, torns, parlants]);
+  }, [ple.transcripcio, parlants]);
+
+  const senseRegidors = grupsCarregats && !index.regidors.some((r) => r.actiu);
+  const pct = parlants.length ? (identificats / parlants.length) * 100 : 0;
+  const llista = tots ? info : info.slice(0, MAX_PARLANTS_PLEGAT);
 
   return (
-    <section aria-labelledby="ple-parlants-titol" className="bg-surface border border-border rounded-card shadow-card">
+    <section aria-labelledby="ple-identificacio-titol" className="bg-surface border border-border rounded-card shadow-card">
       <button
         type="button"
         onClick={() => setObert((o) => !o)}
         aria-expanded={obert}
-        aria-controls="ple-parlants-llista"
-        className="w-full flex items-center gap-8 px-14 py-10 text-left"
+        aria-controls="ple-identificacio-cos"
+        className="w-full flex items-center gap-8 px-14 py-10 text-left min-h-[44px]"
       >
-        <Users size={14} className="text-text-tertiary" aria-hidden />
-        <h3 id="ple-parlants-titol" className="text-[11px] font-bold uppercase tracking-[1.5px] text-text-secondary flex-1">
-          Parlants <span className="tabular-nums text-text-tertiary">· {parlants.length}</span>
+        <UserCheck size={14} className="text-text-tertiary" aria-hidden />
+        <h3 id="ple-identificacio-titol" className="text-[11px] font-bold uppercase tracking-[1.5px] text-text-secondary flex-1">
+          Qui parla
         </h3>
-        <ChevronDown size={14} className={`text-text-tertiary transition-transform ${obert ? "rotate-180" : ""}`} aria-hidden />
+        <span className={`text-[11px] font-semibold tabular-nums ${identificats === parlants.length ? "text-emerald-700" : "text-text-secondary"}`}>
+          {identificats}/{parlants.length}
+        </span>
+        <ChevronDown size={14} className={`text-text-tertiary transition-transform motion-reduce:transition-none ${obert ? "rotate-180" : ""}`} aria-hidden />
       </button>
       {obert && (
-        <div id="ple-parlants-llista" className="px-8 pb-10">
-          {potEditar && (
-            <p className="px-6 pb-8 text-[11px] text-text-tertiary leading-relaxed">
-              Prem un parlant per filtrar-ne els torns. Fes servir el llapis per posar-li nom (p. ex. «Alcaldessa»).
+        <div id="ple-identificacio-cos" className="px-14 pb-12 space-y-12">
+          <div className="space-y-5">
+            <p className="text-[12px] text-text-secondary" aria-live="polite">
+              <strong className="font-semibold text-text-primary tabular-nums">{identificats} de {parlants.length}</strong> parlants identificats
+            </p>
+            <BarraProgres value={pct} label="Parlants identificats" barCls="bg-emerald-500" height={6} />
+          </div>
+
+          {senseRegidors ? (
+            <div className="rounded-small border border-dashed border-slate-300 bg-background px-12 py-10 space-y-8">
+              <p className="text-[12px] text-text-secondary leading-relaxed">
+                Per assignar cada veu a una persona, primer dona d&apos;alta els grups i els regidors del consistori.
+              </p>
+              <Link
+                href={`${basePath}/plens/grups`}
+                className="inline-flex items-center gap-6 h-[32px] px-12 rounded-small bg-brand text-white text-[12px] font-semibold hover:bg-brand-hover transition-colors"
+              >
+                <UserPlus size={13} aria-hidden /> Grups municipals
+              </Link>
+            </div>
+          ) : (
+            <p className="text-[11px] text-text-tertiary leading-relaxed">
+              Escolta una mostra de cada veu i tria qui és. Si algun torn està mal atribuït, corregeix-lo amb «Selecciona».
             </p>
           )}
-          <ul className="space-y-2">
-            {stats.map((s) => (
-              <ParlantFila
-                key={s.sp}
-                ple={ple}
-                speaker={s.sp}
-                segons={s.segons}
-                pct={s.pct}
-                torns={s.torns}
-                seleccionat={filtre.has(s.sp)}
-                onToggle={() =>
-                  setFiltre((f) => {
-                    const n = new Set(f);
-                    if (n.has(s.sp)) n.delete(s.sp);
-                    else n.add(s.sp);
-                    return n;
-                  })
-                }
-                potEditar={potEditar}
-              />
+
+          <ul className="space-y-8">
+            {llista.map((s) => (
+              <ParlantFila key={s.sp} ple={ple} speaker={s.sp} pct={s.pct} mostra={s.mostra} index={index} senseRegidors={senseRegidors} onEscolta={onEscolta} />
             ))}
           </ul>
+          {info.length > MAX_PARLANTS_PLEGAT && (
+            <button type="button" onClick={() => setTots((v) => !v)} className="w-full h-[32px] rounded-small text-[12px] font-semibold text-text-secondary hover:text-text-primary hover:bg-background">
+              {tots ? "Mostra'n menys" : `Mostra'ls tots (${info.length})`}
+            </button>
+          )}
         </div>
       )}
     </section>
@@ -773,30 +1191,30 @@ function ParlantsPanel({
 function ParlantFila({
   ple,
   speaker,
-  segons,
   pct,
-  torns,
-  seleccionat,
-  onToggle,
-  potEditar,
+  mostra,
+  index,
+  senseRegidors,
+  onEscolta,
 }: {
   ple: PleDetall;
   speaker: string;
-  segons: number;
   pct: number;
-  torns: number;
-  seleccionat: boolean;
-  onToggle: () => void;
-  potEditar: boolean;
+  mostra: PleTorn | null;
+  index: GrupsIndex;
+  senseRegidors: boolean;
+  onEscolta: (s: number) => void;
 }) {
   const { success: toastOk, error: toastError } = useToast();
-  const { editar } = usePlensMutacions();
+  const { editar, assignar } = usePlensMutacions();
   const [editant, setEditant] = useState(false);
   const [valor, setValor] = useState("");
-  const nom = nomParlant(speaker, ple.parlants);
-  const color = colorParlant(speaker);
+  const regidorId = ple.parlantsRegidors[speaker];
+  const regidor = regidorId ? index.regidorPerId.get(regidorId) : undefined;
+  const etiqueta = nomParlant(speaker, {});
+  const nomLliure = nomParlant(speaker, ple.parlants);
 
-  async function desa() {
+  async function desaNom() {
     const nou = valor.trim();
     if (nou === (ple.parlants[speaker] ?? "").trim()) {
       setEditant(false);
@@ -812,78 +1230,309 @@ function ParlantFila({
     }
   }
 
-  if (editant) {
-    return (
-      <li>
+  async function assigna(v: ValorRegidor) {
+    try {
+      await assignar.mutateAsync({ id: ple.id, parlantsRegidors: { [speaker]: v || null } });
+      const r = v ? index.regidorPerId.get(v) : undefined;
+      toastOk(r ? `${etiqueta} és ${r.nom}` : `${etiqueta} ja no té regidor assignat`);
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "No s'ha pogut desar l'assignació");
+    }
+  }
+
+  return (
+    <li className={`rounded-small border px-10 py-8 space-y-6 ${regidor ? "border-border bg-surface" : "border-border bg-background/60"}`}>
+      <div className="flex items-center gap-8">
+        <AvatarParlant speaker={speaker} nom={etiqueta} size={24} />
+        <span className="flex-1 min-w-0">
+          <span className="block text-[12px] font-semibold text-text-primary truncate">
+            {etiqueta}
+            {!regidor && nomLliure !== etiqueta && <span className="font-normal text-text-secondary"> · {nomLliure}</span>}
+          </span>
+          <span className="block text-[11px] text-text-tertiary tabular-nums">{Math.round(pct)}% del temps</span>
+        </span>
+        {mostra && (
+          <button
+            type="button"
+            onClick={() => onEscolta(mostra.start)}
+            className="inline-flex items-center gap-4 h-[32px] px-8 rounded-small text-[12px] font-semibold text-brand hover:bg-brand-light transition-colors shrink-0"
+            aria-label={`Escolta ${etiqueta} (${formatTemps(mostra.start)})`}
+          >
+            <Play size={12} className="fill-current" aria-hidden /> Escolta
+          </button>
+        )}
+      </div>
+      {mostra && (
+        <p className="text-[12px] italic text-text-secondary leading-snug line-clamp-2 break-words">
+          «{mostra.text.length > 160 ? `${mostra.text.slice(0, 160).trimEnd()}…` : mostra.text}»
+        </p>
+      )}
+      {editant ? (
         <form
-          className="flex items-center gap-6 px-6 py-4"
+          className="flex items-center gap-6"
           onSubmit={(e) => {
             e.preventDefault();
-            desa();
+            desaNom();
           }}
         >
-          <AvatarParlant speaker={speaker} nom={valor || nom} size={26} />
           <label className="flex-1 min-w-0">
-            <span className="sr-only">Nom de {nomParlant(speaker, {})}</span>
+            <span className="sr-only">Nom de {etiqueta}</span>
             <input
               autoFocus
               value={valor}
               onChange={(e) => setValor(e.target.value)}
               onKeyDown={(e) => e.key === "Escape" && setEditant(false)}
-              placeholder={nomParlant(speaker, {})}
+              placeholder={etiqueta}
               maxLength={80}
               className={`${controlCls} h-[32px]`}
             />
           </label>
-          <IconButton label="Desa el nom" type="submit" disabled={editar.isPending} size={30} className="text-brand">
+          <IconButton label="Desa el nom" type="submit" disabled={editar.isPending} size={32} className="text-brand">
             {editar.isPending ? <Loader2 size={14} className="animate-spin" /> : <Check size={15} />}
           </IconButton>
-          <IconButton label="Cancel·la" onClick={() => setEditant(false)} size={30}>
+          <IconButton label="Cancel·la" onClick={() => setEditant(false)} size={32}>
             <X size={14} />
           </IconButton>
         </form>
-      </li>
-    );
-  }
-
-  return (
-    <li className="group flex items-center gap-4">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-pressed={seleccionat}
-        className={`flex-1 min-w-0 flex items-center gap-8 px-6 py-6 rounded-small text-left transition-colors ${
-          seleccionat ? `bg-brand-light ring-1 ring-inset ${color.ring}` : "hover:bg-background"
-        }`}
-      >
-        <AvatarParlant speaker={speaker} nom={nom} size={28} />
-        <span className="flex-1 min-w-0">
-          <span className="flex items-baseline gap-6">
-            <span className="text-[13px] font-semibold text-text-primary truncate">{nom}</span>
-            <span className="ml-auto text-[11px] font-semibold tabular-nums text-text-secondary">{Math.round(pct)}%</span>
-          </span>
-          <span className="block mt-3 h-[4px] rounded-full bg-slate-100 overflow-hidden" aria-hidden>
-            <span className={`block h-full rounded-full ${color.dot}`} style={{ width: `${Math.max(2, pct)}%` }} />
-          </span>
-          <span className="block mt-3 text-[11px] text-text-tertiary tabular-nums">
-            {formatTemps(segons)} · {torns} {torns === 1 ? "torn" : "torns"}
-          </span>
-        </span>
-      </button>
-      {potEditar && (
-        <IconButton
-          label={`Canvia el nom de ${nom}`}
-          onClick={() => {
-            setValor(ple.parlants[speaker] ?? "");
-            setEditant(true);
-          }}
-          size={32}
-          className="sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100"
-        >
-          <Pencil size={13} />
-        </IconButton>
+      ) : (
+        <div className="flex items-center gap-4">
+          {!senseRegidors && (
+            <div className="flex-1 min-w-0">
+              <RegidorPickerButton
+                index={index}
+                valor={regidor ? regidor.id : undefined}
+                block
+                align="left"
+                label={`Regidor de ${etiqueta}`}
+                placeholder="Qui és?"
+                disabled={assignar.isPending}
+                especials={regidor ? [{ valor: null, label: "Treu l'assignació", hint: "Tornarà a ser un parlant sense identificar" }] : []}
+                onTria={assigna}
+              />
+            </div>
+          )}
+          {!regidor && (
+            <IconButton
+              label={`Posa un nom lliure a ${etiqueta}`}
+              title="Nom lliure (per a qui no és al consistori)"
+              onClick={() => {
+                setValor(ple.parlants[speaker] ?? "");
+                setEditant(true);
+              }}
+              size={32}
+              className={senseRegidors ? "ml-auto" : ""}
+            >
+              <Pencil size={13} />
+            </IconButton>
+          )}
+        </div>
       )}
     </li>
+  );
+}
+
+// ─── Temps de paraula ────────────────────────────────────────────────────────
+
+interface FilaTemps {
+  clau: string;
+  nom: string;
+  detall: string;
+  segons: number;
+  pct: number;
+  torns: number;
+  color: string | null;
+  speaker: string | null;
+  regidor?: Regidor;
+  grup?: GrupMunicipal | null;
+}
+
+function TempsPanel({
+  ple,
+  torns,
+  index,
+  filtre,
+  setFiltre,
+}: {
+  ple: PleDetall;
+  torns: TornEfectiu[];
+  index: GrupsIndex;
+  filtre: Set<string>;
+  setFiltre: React.Dispatch<React.SetStateAction<Set<string>>>;
+}) {
+  const [obert, setObert] = useState(true);
+  const [vista, setVista] = useState<"persones" | "grups">("persones");
+  const [tots, setTots] = useState(false);
+
+  const { persones, grups } = useMemo(() => {
+    let total = 0;
+    const per = new Map<string, FilaTemps>();
+    const perGrup = new Map<string, FilaTemps & { membres: Set<string> }>();
+    for (const torn of torns) {
+      const d = Math.max(0, torn.end - torn.start);
+      total += d;
+      const regidor = torn.regidorId ? index.regidorPerId.get(torn.regidorId) : undefined;
+      const grup = grupDelRegidor(regidor, index);
+      const clau = regidor ? `r:${regidor.id}` : `s:${torn.speaker ?? "?"}`;
+      let f = per.get(clau);
+      if (!f) {
+        f = {
+          clau,
+          nom: regidor ? regidor.nom : nomParlant(torn.speaker, ple.parlants),
+          detall: regidor ? (grup ? grup.sigles || grup.nom : "Sense grup") : "No identificat",
+          segons: 0,
+          pct: 0,
+          torns: 0,
+          color: regidor ? colorDeGrup(grup) : null,
+          speaker: torn.speaker,
+          regidor,
+          grup,
+        };
+        per.set(clau, f);
+      }
+      f.segons += d;
+      f.torns++;
+      const gClau = regidor ? `g:${grup?.id ?? ""}` : "n";
+      let g = perGrup.get(gClau);
+      if (!g) {
+        g = {
+          clau: gClau,
+          nom: regidor ? (grup ? grup.nom : "Sense grup") : "No identificats",
+          detall: "",
+          segons: 0,
+          pct: 0,
+          torns: 0,
+          color: regidor ? colorDeGrup(grup) : "#cbd5e1",
+          speaker: null,
+          grup,
+          membres: new Set(),
+        };
+        perGrup.set(gClau, g);
+      }
+      g.segons += d;
+      g.torns++;
+      g.membres.add(clau);
+    }
+    const fin = <T extends FilaTemps>(arr: T[]) =>
+      arr.map((f) => ({ ...f, pct: total ? (f.segons / total) * 100 : 0 })).sort((a, b) => b.segons - a.segons);
+    return {
+      persones: fin(Array.from(per.values())),
+      grups: fin(
+        Array.from(perGrup.values()).map((g) => ({
+          ...g,
+          detall: g.clau === "n" ? `${g.membres.size} ${g.membres.size === 1 ? "veu" : "veus"}` : `${g.membres.size} ${g.membres.size === 1 ? "persona" : "persones"}`,
+        })),
+      ),
+    };
+  }, [torns, index, ple.parlants]);
+
+  const files = vista === "persones" ? persones : grups;
+  const visibles = tots ? files : files.slice(0, 8);
+  const commuta = (clau: string) =>
+    setFiltre((f) => {
+      const n = new Set(f);
+      if (n.has(clau)) n.delete(clau);
+      else n.add(clau);
+      return n;
+    });
+
+  return (
+    <section aria-labelledby="ple-temps-titol" className="bg-surface border border-border rounded-card shadow-card">
+      <button
+        type="button"
+        onClick={() => setObert((o) => !o)}
+        aria-expanded={obert}
+        aria-controls="ple-temps-cos"
+        className="w-full flex items-center gap-8 px-14 py-10 text-left min-h-[44px]"
+      >
+        <Users size={14} className="text-text-tertiary" aria-hidden />
+        <h3 id="ple-temps-titol" className="text-[11px] font-bold uppercase tracking-[1.5px] text-text-secondary flex-1">
+          Temps de paraula
+        </h3>
+        <ChevronDown size={14} className={`text-text-tertiary transition-transform motion-reduce:transition-none ${obert ? "rotate-180" : ""}`} aria-hidden />
+      </button>
+      {obert && (
+        <div id="ple-temps-cos" className="px-8 pb-10">
+          <div className="flex items-center gap-8 px-6 pb-8">
+            <div className="inline-flex p-2 rounded-small bg-slate-100 border border-border" role="group" aria-label="Agrupa per">
+              {(["persones", "grups"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={vista === v}
+                  onClick={() => {
+                    setVista(v);
+                    setTots(false);
+                  }}
+                  className={`h-[28px] px-10 rounded-[6px] text-[12px] transition-colors ${vista === v ? "bg-surface text-text-primary font-semibold shadow-card" : "text-text-secondary hover:text-text-primary"}`}
+                >
+                  {v === "persones" ? "Persones" : "Grups"}
+                </button>
+              ))}
+            </div>
+            <span className="text-[11px] text-text-tertiary leading-snug">Prem per filtrar</span>
+          </div>
+          <ul className="space-y-2">
+            {visibles.map((f) => {
+              const on = filtre.has(f.clau);
+              return (
+                <li key={f.clau}>
+                  <button
+                    type="button"
+                    onClick={() => commuta(f.clau)}
+                    aria-pressed={on}
+                    className={`w-full flex items-center gap-8 px-6 py-6 rounded-small text-left transition-colors ${on ? "bg-brand-light ring-1 ring-inset ring-brand/30" : "hover:bg-background"}`}
+                  >
+                    {vista === "grups" ? (
+                      <span className="w-[24px] h-[24px] rounded-small shrink-0" style={{ backgroundColor: f.color ?? "#cbd5e1" }} aria-hidden />
+                    ) : f.regidor ? (
+                      <AvatarRegidor regidor={f.regidor} grup={f.grup} size={26} />
+                    ) : (
+                      <AvatarParlant speaker={f.speaker} nom={f.nom} size={26} />
+                    )}
+                    <span className="flex-1 min-w-0">
+                      <span className="flex items-baseline gap-6">
+                        <span className="text-[13px] font-semibold text-text-primary truncate">{f.nom}</span>
+                        <span className="ml-auto text-[11px] font-semibold tabular-nums text-text-secondary">{Math.round(f.pct)}%</span>
+                      </span>
+                      <span className="block mt-3 h-[4px] rounded-full bg-slate-100 overflow-hidden" aria-hidden>
+                        {f.color ? (
+                          <span className="block h-full rounded-full" style={{ width: `${Math.max(2, f.pct)}%`, backgroundColor: f.color }} />
+                        ) : (
+                          <span className={`block h-full rounded-full ${colorParlant(f.speaker).dot}`} style={{ width: `${Math.max(2, f.pct)}%` }} />
+                        )}
+                      </span>
+                      <span className="block mt-3 text-[11px] text-text-tertiary tabular-nums truncate">
+                        {f.detall} · {formatTemps(f.segons)} · {f.torns} {f.torns === 1 ? "torn" : "torns"}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {files.length > 8 && (
+            <button type="button" onClick={() => setTots((v) => !v)} className="w-full mt-4 h-[32px] rounded-small text-[12px] font-semibold text-text-secondary hover:text-text-primary hover:bg-background">
+              {tots ? "Mostra'n menys" : `Mostra'ls tots (${files.length})`}
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ─── Anàlisi amb IA (futur) ──────────────────────────────────────────────────
+
+function AnalisiProperament() {
+  return (
+    <section aria-labelledby="ple-analisi-titol" className="rounded-card border border-dashed border-border bg-surface/60 px-14 py-12">
+      <div className="flex items-center gap-8">
+        <Sparkles size={14} className="text-text-tertiary" aria-hidden />
+        <h3 id="ple-analisi-titol" className="text-[11px] font-bold uppercase tracking-[1.5px] text-text-secondary flex-1">Anàlisi amb IA</h3>
+        <span className="text-[10px] font-semibold px-6 py-[1px] rounded-pill bg-slate-100 text-slate-600 border border-slate-200">Properament</span>
+      </div>
+      <p className="mt-6 text-[12px] text-text-secondary leading-relaxed">Votacions, acords i temes tractats, detectats automàticament a partir de la transcripció.</p>
+    </section>
   );
 }
 

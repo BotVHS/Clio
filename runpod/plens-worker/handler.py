@@ -37,7 +37,7 @@ DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 COMPUTE_TYPE = os.environ.get("COMPUTE_TYPE", "float16" if DEVICE == "cuda" else "int8")
 DEFAULT_BATCH = int(os.environ.get("BATCH_SIZE", "16"))
 HF_TOKEN = os.environ.get("HF_TOKEN") or os.environ.get("HUGGINGFACE_TOKEN")
-DIARIZATION_MODEL = os.environ.get("DIARIZATION_MODEL", "pyannote/speaker-diarization-3.1")
+DIARIZATION_MODEL = os.environ.get("DIARIZATION_MODEL", "pyannote/speaker-diarization-community-1")
 MAX_AUDIO_BYTES = int(os.environ.get("MAX_AUDIO_MB", "2048")) * 1024 * 1024
 
 # Models carregats un sol cop per worker (els workers "calents" els reutilitzen)

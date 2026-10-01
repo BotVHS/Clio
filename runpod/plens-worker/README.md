@@ -17,8 +17,10 @@ desa la transcripció          ◀── segments ──  (worker: WhisperX + py
 
 1. Crea un token a <https://huggingface.co/settings/tokens> (lectura).
 2. Accepta les condicions d'ús de
-   [`pyannote/speaker-diarization-3.1`](https://huggingface.co/pyannote/speaker-diarization-3.1) i
-   [`pyannote/segmentation-3.0`](https://huggingface.co/pyannote/segmentation-3.0) amb el mateix compte.
+   [`pyannote/speaker-diarization-community-1`](https://huggingface.co/pyannote/speaker-diarization-community-1)
+   amb el mateix compte (és el model que fan servir les versions actuals de WhisperX;
+   si fixes `DIARIZATION_MODEL=pyannote/speaker-diarization-3.1`, accepta també aquest i
+   [`pyannote/segmentation-3.0`](https://huggingface.co/pyannote/segmentation-3.0)).
 
 ## 2. Crear l'endpoint serverless
 
@@ -46,7 +48,7 @@ docker push <usuari>/clio-plens-worker:1
 | Variables d'entorn | `HF_TOKEN=hf_...` | Diarització |
 
 Variables opcionals del worker: `DIARIZATION_MODEL` (per defecte
-`pyannote/speaker-diarization-3.1`), `BATCH_SIZE` (16), `COMPUTE_TYPE` (`float16`).
+`pyannote/speaker-diarization-community-1`), `BATCH_SIZE` (16), `COMPUTE_TYPE` (`float16`).
 
 ## 3. Cal "aturar" el servidor perquè no cobri?
 

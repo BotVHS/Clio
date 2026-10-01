@@ -9,6 +9,7 @@ import { runpodPlensConfig, cancelJob } from "@/lib/runpod";
 import { abortarLocal, esborrarAudio } from "@/lib/municipi-plens-pipeline";
 import { serialitzarDetall } from "@/lib/municipi-plens-db";
 import { esEstatActiu } from "@/lib/municipi-plens";
+import { mapaDe } from "@/lib/municipi-grups";
 
 type Params = { params: { slug: string; id: string } };
 
@@ -33,13 +34,25 @@ const patchSchema = z.object({
     .record(z.string().regex(/^[A-Za-z0-9_ -]{1,40}$/), z.string().trim().max(80))
     .refine((r) => Object.keys(r).length <= 100, "Massa parlants")
     .optional(),
+  /** Parlant de la diarització → regidor (null treu l'assignació); es fusiona amb l'existent */
+  parlantsRegidors: z
+    .record(z.string().regex(/^[A-Za-z0-9_ -]{1,40}$/), z.string().max(40).nullable())
+    .refine((r) => Object.keys(r).length <= 100, "Massa parlants")
+    .optional(),
+  /** Correcció d'uns segments concrets: id = regidor, "" = no identificat, null = treu la correcció */
+  assignarSegments: z
+    .object({ indexs: z.array(z.number().int().min(0).max(200_000)).min(1).max(20_000), regidorId: z.string().max(40).nullable() })
+    .optional(),
 });
 
 export async function PATCH(req: NextRequest, { params }: Params) {
   const perm = await requireMunicipiApi(params.slug, "plens", "EDIT");
   if (!perm.ok) return perm.response;
 
-  const ple = await prisma.municipiPle.findFirst({ where: { id: params.id, espaiId: perm.access.espai.id }, select: { id: true } });
+  const ple = await prisma.municipiPle.findFirst({
+    where: { id: params.id, espaiId: perm.access.espai.id },
+    select: { id: true, parlantsRegidors: true, segmentsRegidors: true },
+  });
   if (!ple) return errorResponse("No trobat", "NOT_FOUND", 404);
 
   const parsed = patchSchema.safeParse(await req.json().catch(() => null));
@@ -52,6 +65,32 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (d.parlants !== undefined) {
     // Noms buits = torna al nom per defecte
     data.parlants = Object.fromEntries(Object.entries(d.parlants).filter(([, v]) => v)) as Prisma.InputJsonValue;
+  }
+
+  // Assignacions a regidors: els ids han de ser regidors d'aquest mateix espai
+  const idsRegidors = new Set<string>([
+    ...Object.values(d.parlantsRegidors ?? {}).filter((v): v is string => !!v),
+    ...(d.assignarSegments?.regidorId ? [d.assignarSegments.regidorId] : []),
+  ]);
+  if (idsRegidors.size) {
+    const n = await prisma.municipiRegidor.count({ where: { espaiId: perm.access.espai.id, id: { in: Array.from(idsRegidors) } } });
+    if (n !== idsRegidors.size) return errorResponse("Regidor no vàlid", "VALIDATION_ERROR", 400);
+  }
+  if (d.parlantsRegidors) {
+    const mapa = mapaDe(ple.parlantsRegidors);
+    for (const [k, v] of Object.entries(d.parlantsRegidors)) {
+      if (v) mapa[k] = v;
+      else delete mapa[k];
+    }
+    data.parlantsRegidors = mapa as Prisma.InputJsonValue;
+  }
+  if (d.assignarSegments) {
+    const mapa = mapaDe(ple.segmentsRegidors);
+    for (const i of d.assignarSegments.indexs) {
+      if (d.assignarSegments.regidorId === null) delete mapa[String(i)];
+      else mapa[String(i)] = d.assignarSegments.regidorId;
+    }
+    data.segmentsRegidors = mapa as Prisma.InputJsonValue;
   }
 
   const updated = await prisma.municipiPle.update({ where: { id: ple.id }, data, include: { autor } });
