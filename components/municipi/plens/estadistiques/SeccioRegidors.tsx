@@ -8,7 +8,20 @@ import { formatDurada, formatNum, formatPct, hrefMoment, type RegidorStats } fro
 import { formatTemps } from "@/lib/municipi-plens";
 import { formatData } from "../ui";
 import { BarresH, Panell, PuntColor, Segmentat, TaulaOrdenable, type ColumnaTaula, type ItemBarra } from "./charts";
-import { infoGrup, nomCurtGrup, nomRegidor, type SeccioProps } from "./comu";
+import { etiquetaTrajectoria, infoGrup, nomCurtGrup, nomRegidor, type SeccioProps } from "./comu";
+import { PanellCanvisConsistori } from "./SeccioConsistori";
+import { formatPeriode } from "@/lib/municipi-plens";
+
+const traj = (st: SeccioProps["st"], r: RegidorStats) => etiquetaTrajectoria(st.ctx, r.trajectoria.length ? r.trajectoria : [r.clauGrup]);
+
+/** "des del 3 de febr. 2024", "fins al 31 de març 2026", "" */
+function textMandat(r: RegidorStats): string {
+  const { dataAlta, dataBaixa } = r.regidor;
+  if (dataAlta && dataBaixa) return `${formatData(dataAlta)} – ${formatData(dataBaixa)}`;
+  if (dataBaixa) return `fins al ${formatData(dataBaixa)}`;
+  if (dataAlta) return `des del ${formatData(dataAlta)}`;
+  return "";
+}
 
 type Metrica = "temps" | "torns" | "intervencions" | "paraules" | "ritme" | "assistencia" | "mitjana";
 
@@ -18,7 +31,7 @@ const METRIQUES: { id: Metrica; label: string; sub: string; valor: (r: RegidorSt
   { id: "intervencions", label: "Intervencions", sub: "Torns llargs (≥ llindar d'intervenció)", valor: (r) => r.intervencions, fmt: (v) => formatNum(v) },
   { id: "paraules", label: "Paraules", sub: "Paraules transcrites", valor: (r) => r.paraules, fmt: (v) => formatNum(v) },
   { id: "ritme", label: "Ritme", sub: "Paraules per minut (només amb ≥ 1 min de mostra)", valor: (r) => r.ritme, fmt: (v) => `${formatNum(v)} p/min` },
-  { id: "assistencia", label: "Assistència activa", sub: "% de plens seleccionats en què ha parlat almenys un cop", valor: (r) => r.assistenciaActiva, fmt: (v) => formatPct(v) },
+  { id: "assistencia", label: "Assistència activa", sub: "% dels plens seleccionats del seu mandat en què ha parlat almenys un cop", valor: (r) => (r.plensMandat ? r.assistenciaActiva : null), fmt: (v) => formatPct(v) },
   { id: "mitjana", label: "Torn mitjà", sub: "Durada mitjana del torn (≥ 5 torns)", valor: (r) => (r.mostraPetita ? null : r.mitjanaTorn), fmt: formatDurada },
 ];
 
@@ -38,12 +51,12 @@ export function SeccioRegidors({ st, basePath }: SeccioProps) {
           key: r.regidor.id,
           label: r.regidor.nom,
           labelText: r.regidor.nom,
-          sublabel: `${nomCurtGrup(ctx, r.clauGrup)} · ${REGIDOR_ROL_LABEL[r.regidor.rol]}`,
+          sublabel: `${traj(st, r)} · ${REGIDOR_ROL_LABEL[r.regidor.rol]}${metrica === "assistencia" ? ` · ${r.plensAmbParaulaMandat}/${r.plensMandat} plens` : ""}`,
           value: v,
           valorText: m.fmt(v),
           color: infoGrup(ctx, r.clauGrup).color,
         })),
-    [st.regidors, m, ctx]
+    [st, m, ctx, metrica]
   );
   const exclosos = st.regidors.length - ranking.length;
   const maiParlen = st.regidors.filter((r) => r.torns === 0);
@@ -56,12 +69,31 @@ export function SeccioRegidors({ st, basePath }: SeccioProps) {
         <span className="inline-flex items-center gap-6 min-w-0">
           <PuntColor color={infoGrup(ctx, r.clauGrup).color} />
           <span className="truncate max-w-[180px] text-text-primary font-medium">{r.regidor.nom}</span>
-          {!r.regidor.actiu && <span className="text-[9px] text-text-tertiary">(inactiu)</span>}
+          {r.regidor.dataBaixa ? (
+            <span className="text-[9px] text-text-tertiary" title={r.regidor.motiuBaixa ?? undefined}>(baixa)</span>
+          ) : !r.regidor.actiu ? (
+            <span className="text-[9px] text-text-tertiary">(inactiu)</span>
+          ) : null}
         </span>
       ),
       sortValue: (r) => r.regidor.nom,
     },
-    { key: "grup", label: "Grup", render: (r) => <span className="text-text-secondary">{nomCurtGrup(ctx, r.clauGrup)}</span>, sortValue: (r) => nomCurtGrup(ctx, r.clauGrup) },
+    {
+      key: "grup",
+      label: "Grup",
+      title: "Grups pels quals ha parlat o ha estat als plens triats, en ordre cronològic",
+      render: (r) => (
+        <span className="block min-w-0">
+          <span className="block text-text-secondary whitespace-nowrap">{traj(st, r)}</span>
+          {r.perGrup.length > 1 && (
+            <span className="block text-[10px] text-text-tertiary whitespace-nowrap">
+              {r.perGrup.map((g) => `${nomCurtGrup(ctx, g.clau)} ${formatDurada(g.segons)}`).join(" · ")}
+            </span>
+          )}
+        </span>
+      ),
+      sortValue: (r) => traj(st, r),
+    },
     { key: "temps", label: "Temps", align: "right", render: (r) => formatDurada(r.segons), sortValue: (r) => r.segons },
     { key: "pct", label: "% temps", align: "right", render: (r) => formatPct(r.pctTemps, 1), sortValue: (r) => r.pctTemps },
     { key: "torns", label: "Torns", align: "right", render: (r) => formatNum(r.torns), sortValue: (r) => r.torns },
@@ -89,15 +121,31 @@ export function SeccioRegidors({ st, basePath }: SeccioProps) {
         ),
       sortValue: (r) => r.maxTorn,
     },
-    { key: "plens", label: "Plens", title: "Plens amb algun torn", align: "right", render: (r) => `${r.plensAmbParaula} (${formatPct(r.assistenciaActiva)})`, sortValue: (r) => r.assistenciaActiva },
-    { key: "perple", label: "Temps/ple", align: "right", render: (r) => formatDurada(r.segonsPerPle), sortValue: (r) => r.segonsPerPle },
+    {
+      key: "plens",
+      label: "Plens",
+      title: "Plens del seu mandat en què ha parlat / plens seleccionats del seu mandat",
+      align: "right",
+      render: (r) => (
+        <span title={[textMandat(r), r.mandatDesconegut ? "Inactiu sense data de baixa: es compten tots els plens del filtre" : ""].filter(Boolean).join(" · ") || undefined}>
+          {r.plensAmbParaulaMandat}/{r.plensMandat}
+          {r.mandatDesconegut ? "†" : ""} <span className="text-text-tertiary">({r.plensMandat ? formatPct(r.assistenciaActiva) : "—"})</span>
+        </span>
+      ),
+      sortValue: (r) => (r.plensMandat ? r.assistenciaActiva : null),
+    },
+    { key: "perple", label: "Temps/ple", title: "Temps / plens del seu mandat", align: "right", render: (r) => (r.plensMandat ? formatDurada(r.segonsPerPle) : "—"), sortValue: (r) => r.segonsPerPle },
   ];
 
   const csv = {
     nom: "estadistiques-regidors.csv",
-    capcalera: ["Regidor", "Grup", "Rol", "Temps (s)", "% temps", "Torns", `Intervencions (>=${llindar}s)`, "Interjeccions", "Paraules", "Paraules/min", "Torn mitjà (s)", "Torn mediana (s)", "Torn màxim (s)", "Plens amb paraula", "% assistència activa", "Primer a parlar", "Últim a parlar"],
+    capcalera: ["Regidor", "Grup (darrer)", "Trajectòria", "Temps per grup", "Rol", "Alta", "Baixa", "Temps (s)", "% temps", "Torns", `Intervencions (>=${llindar}s)`, "Interjeccions", "Paraules", "Paraules/min", "Torn mitjà (s)", "Torn mediana (s)", "Torn màxim (s)", "Plens del mandat", "Plens del mandat amb paraula", "% assistència activa", "Temps per ple del mandat (s)", "Primer a parlar", "Últim a parlar"],
     files: st.regidors.map((r) => [
-      r.regidor.nom, infoGrup(ctx, r.clauGrup).nom, REGIDOR_ROL_LABEL[r.regidor.rol], r.segons, r.pctTemps, r.torns, r.intervencions, r.interjeccions, r.paraules, r.ritme, r.mitjanaTorn, r.medianaTorn, r.maxTorn, r.plensAmbParaula, r.assistenciaActiva, r.vegadesPrimer, r.vegadesUltim,
+      r.regidor.nom, infoGrup(ctx, r.clauGrup).nom, r.trajectoria.map((c) => infoGrup(ctx, c).nom).join(" > "),
+      r.perGrup.map((g) => `${infoGrup(ctx, g.clau).nom}: ${Math.round(g.segons)} s`).join(" | "),
+      REGIDOR_ROL_LABEL[r.regidor.rol], r.regidor.dataAlta?.slice(0, 10) ?? "", r.regidor.dataBaixa?.slice(0, 10) ?? "",
+      r.segons, r.pctTemps, r.torns, r.intervencions, r.interjeccions, r.paraules, r.ritme, r.mitjanaTorn, r.medianaTorn, r.maxTorn,
+      r.plensMandat, r.plensAmbParaulaMandat, r.plensMandat ? r.assistenciaActiva : null, r.plensMandat ? r.segonsPerPle : null, r.vegadesPrimer, r.vegadesUltim,
     ]),
   };
 
@@ -118,14 +166,21 @@ export function SeccioRegidors({ st, basePath }: SeccioProps) {
         </div>
       </Panell>
 
+      <PanellCanvisConsistori st={st} />
+
       {maiParlen.length > 0 && (
-        <Panell titol={`${maiParlen.length} regidors no han parlat en cap ple seleccionat`} subtitol="Regidors actius del conjunt filtrat sense cap torn atribuït (pot ser que tinguin torns sense identificar)">
+        <Panell
+          titol={`${maiParlen.length} regidors no han parlat en cap ple seleccionat`}
+          subtitol="Regidors amb l'acta en algun ple filtrat i sense cap torn atribuït (pot ser que tinguin torns sense identificar)"
+        >
           <ul className="flex flex-wrap gap-6">
             {maiParlen.map((r) => (
               <li key={r.regidor.id} className="inline-flex items-center gap-5 h-[26px] px-8 rounded-pill border border-border bg-background text-[11px] text-text-primary">
                 <PuntColor color={infoGrup(ctx, r.clauGrup).color} />
                 {r.regidor.nom}
-                <span className="text-text-tertiary">{nomCurtGrup(ctx, r.clauGrup)}</span>
+                <span className="text-text-tertiary">
+                  {traj(st, r)} · {r.plensMandat} {r.plensMandat === 1 ? "ple" : "plens"}
+                </span>
               </li>
             ))}
           </ul>
@@ -134,7 +189,7 @@ export function SeccioRegidors({ st, basePath }: SeccioProps) {
 
       <Panell
         titol="Totes les mètriques per regidor"
-        subtitol={`Fes clic als encapçalaments per ordenar · intervenció = torn ≥ ${llindar} s · * mostra petita (< 5 torns)`}
+        subtitol={`Fes clic als encapçalaments per ordenar · intervenció = torn ≥ ${llindar} s · * mostra petita (< 5 torns) · Plens = plens del seu mandat en què parla / plens del seu mandat · † mandat sense data de baixa`}
         csv={csv}
       >
         <TaulaOrdenable columnes={columnes} files={st.regidors} rowKey={(r) => r.regidor.id} ordreInicial={{ key: "temps", dir: "desc" }} ariaLabel="Mètriques per regidor" />
@@ -145,8 +200,8 @@ export function SeccioRegidors({ st, basePath }: SeccioProps) {
         subtitol={`Els ${top.length} torns identificats més llargs del període · clica per anar al moment exacte del vídeo`}
         csv={{
           nom: "intervencions-mes-llargues.csv",
-          capcalera: ["Regidor", "Grup", "Ple", "Data", "Inici (s)", "Durada (s)", "Paraules"],
-          files: top.map((t) => [nomRegidor(ctx, t.regidorId), infoGrup(ctx, t.clauGrup).nom, t.pleTitol ?? "", t.data ?? "", t.inici, t.durada, t.paraules]),
+          capcalera: ["Regidor", "Grup (aquell dia)", "Ple", "Període", "Data de celebració", "Inici (s)", "Durada (s)", "Paraules"],
+          files: top.map((t) => [nomRegidor(ctx, t.regidorId), infoGrup(ctx, t.clauGrup).nom, t.pleTitol ?? "", formatPeriode(t.periode), t.data ?? "", t.inici, t.durada, t.paraules]),
         }}
       >
         <ol className="divide-y divide-border">
@@ -158,7 +213,7 @@ export function SeccioRegidors({ st, basePath }: SeccioProps) {
                 <span className="min-w-0 flex-1">
                   <span className="block text-[12px] font-medium text-text-primary truncate">{nomRegidor(ctx, t.regidorId)} <span className="font-normal text-text-tertiary">· {nomCurtGrup(ctx, t.clauGrup)}</span></span>
                   <span className="block text-[10px] text-text-tertiary truncate">
-                    {t.data ? formatData(t.data) : "Sense data"} · {t.pleTitol ?? "Ple"} · a {formatTemps(t.inici)} · {formatNum(t.paraules)} paraules
+                    {formatPeriode(t.periode)} · {t.pleTitol ?? "Ple"} · a {formatTemps(t.inici)} · {formatNum(t.paraules)} paraules
                   </span>
                 </span>
                 <span className="text-[12px] font-semibold tabular-nums text-text-primary">{formatDurada(t.durada)}</span>

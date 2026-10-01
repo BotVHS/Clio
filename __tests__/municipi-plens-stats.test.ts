@@ -468,7 +468,7 @@ describe("historial: grups per data, mandat i període", () => {
     expect(mes.blocs.map((b) => b.key)).toEqual(["2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08"]);
     expect(mes.blocs.map((b) => b.plens.length)).toEqual([1, 1, 0, 1, 0, 0, 1]);
     expect(mes.blocs[2].buit).toBe(true);
-    expect(mes.blocs[6].label).toBe("ago. 2026");
+    expect(mes.blocs[6].label).toBe("ag. 2026");
     expect(mes.blocs[6].perGrup[CLAU_NO_ADSCRIT]).toBe(40);
     const tri = agregarPerTemps(st.plens, "trimestre");
     expect(tri.blocs.map((b) => [b.label, b.plens.length])).toEqual([["T1 2026", 2], ["T2 2026", 1], ["T3 2026", 1]]);
@@ -486,7 +486,7 @@ describe("historial: grups per data, mandat i període", () => {
     const d2 = { ...hist, plens: [...hist.plens, ple("h5", "2026-08-05T18:00:00Z", []), ple("h6", null, [])] };
     const s2 = calcularEstadistiques(d2, F);
     const r = agregarPerTemps(s2.plens, "ple");
-    expect(r.blocs.map((b) => b.label).slice(3)).toEqual(["ago. 2026 (1)", "ago. 2026 (2)", "Ple h6"]);
+    expect(r.blocs.map((b) => b.label).slice(3)).toEqual(["ag. 2026 (1)", "ag. 2026 (2)", "Ple h6"]);
     expect(r.sensePeriode).toBe(1);
     expect(agregarPerTemps(s2.plens, "mes").sensePeriode).toBe(1);
     expect(s2.qualitat.plensSensePeriode).toBe(1);

@@ -8,7 +8,7 @@
 
 import { useMemo, useState } from "react";
 import { ArrowRight, Repeat, UserMinus } from "lucide-react";
-import { abansDespres, canvisConsistori, formatDurada, formatPct, type RegidorStats, type TramAbansDespres } from "@/lib/municipi-plens-stats";
+import { MIN_PLENS_COMPARACIO, abansDespres, canvisConsistori, formatDurada, formatPct, type RegidorStats, type TramAbansDespres } from "@/lib/municipi-plens-stats";
 import { formatData } from "../ui";
 import { Panell, PuntColor } from "./charts";
 import { infoGrup, nomCurtGrup, type SeccioProps } from "./comu";
@@ -113,7 +113,7 @@ export function PanellCanvisConsistori({ st }: Pick<SeccioProps, "st">) {
             </p>
             <TaulaAbansDespres abans={ad.abans} despres={ad.despres} etiquetaAbans={nomCurtGrup(ctx, canvi.de)} etiquetaDespres={nomCurtGrup(ctx, canvi.a)} />
             {(ad.abans.mostraPetita || ad.despres.mostraPetita) && (
-              <p className="mt-6 text-[10px] text-amber-700">Mostra petita (menys de 3 plens en algun dels dos trams): interpreta-ho amb prudència.</p>
+              <p className="mt-6 text-[10px] text-amber-700">Mostra petita (menys de {MIN_PLENS_COMPARACIO} plens en algun dels dos trams): interpreta-ho amb prudència.</p>
             )}
           </section>
         )}

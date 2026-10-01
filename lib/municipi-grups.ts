@@ -223,6 +223,9 @@ export function regidorActiuEnData(r: Pick<Regidor, "dataAlta" | "dataBaixa" | "
   const t = data.getTime();
   const alta = dataDe(r.dataAlta);
   const baixa = dataDe(r.dataBaixa);
+  // Inactiu sense data de baixa (dades antigues): no se sap quan va plegar; no compta
+  // com a escó en cap data (cal posar-li la data de baixa)
+  if (!r.actiu && baixa === null) return false;
   if (alta !== null && t < alta) return false;
   if (baixa !== null && t >= baixa) return false;
   return true;

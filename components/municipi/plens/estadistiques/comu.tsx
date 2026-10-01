@@ -60,7 +60,7 @@ export function segmentsGrups(ctx: ContextEstadistiques, perGrup: Record<string,
   return out;
 }
 
-/** Etiqueta curta d'un ple pel seu període ("ago. 2026"). */
+/** Etiqueta curta d'un ple pel seu període ("ag. 2026"). */
 export function etiquetaPleCurta(p: Pick<PleStats, "periode" | "ple">): string {
   return p.periode ? formatPeriode(p.periode, true) : (p.ple.titol ?? "Sense període").slice(0, 14);
 }

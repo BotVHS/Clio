@@ -160,6 +160,9 @@ export type PleAccio = "reintentar" | "cancellar" | "regenerar-enllac";
 
 // ─── Període (mes/any al qual correspon el ple) ────────────────────────────────
 
+/** Abreviatures catalanes dels mesos */
+export const MESOS_CURTS = ["gen.", "febr.", "març", "abr.", "maig", "juny", "jul.", "ag.", "set.", "oct.", "nov.", "des."] as const;
+
 export const MESOS = ["gener", "febrer", "març", "abril", "maig", "juny", "juliol", "agost", "setembre", "octubre", "novembre", "desembre"] as const;
 
 export interface Periode {
@@ -184,7 +187,7 @@ export function periodeEfectiu(p: { periodeAny: number | null; periodeMes: numbe
 export function formatPeriode(p: Periode | null, curt = false): string {
   if (!p) return "Sense període";
   const nom = MESOS[p.mes - 1] ?? "?";
-  return `${curt ? `${nom.slice(0, 3)}.` : nom} ${p.any}`;
+  return `${curt ? MESOS_CURTS[p.mes - 1] ?? "?" : nom} ${p.any}`;
 }
 
 /** Clau ordenable "2026-08" */
