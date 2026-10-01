@@ -9,28 +9,36 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  AlertTriangle, Ban, CheckCircle2, ChevronRight, Clock, Copy, Cpu, Gavel, Link2, ListPlus,
-  Loader2, Plus, RotateCcw, Trash2, Users, X, Youtube,
+  AlertTriangle, Ban, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Clock, Copy, Cpu, Gavel, Info, Link2,
+  ListPlus, Loader2, Plus, RotateCcw, Trash2, Users, X, Youtube,
 } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { useToast } from "@/components/ui/Toast";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import {
-  ActionButton, EmptyState, HeroCard, IconButton, SearchInput, ToolButton, textareaCls, controlCls,
+  ActionButton, EmptyState, Field, HeroCard, IconButton, Popover, SearchInput, ToolButton, textareaCls, controlCls,
 } from "@/components/municipi/tauler/ui";
 import {
   PLENS_MAX_LOT,
+  clauPeriode,
   esEstatActiu,
+  formatPeriode,
   formatTemps,
+  periodeDiferentDeData,
+  periodeEfectiu,
   parseYoutubeUrls,
   youtubeCanonicalUrl,
   youtubeIdFromUrl,
+  type Periode,
   type PleResum,
   type PlensCrearResponse,
   type PlensLlistaResponse,
 } from "@/lib/municipi-plens";
-import { usePlensLlista, usePlensMutacions } from "./usePlens";
-import { BarraProgres, ConfigAvis, EstatBadge, Miniatura, copiaText, estatBarCls, formatData, miniaturaUrl, tempsRelatiu } from "./ui";
+import { usePlensLlista, usePlensMutacions, type PleMetadadesInput } from "./usePlens";
+import {
+  BarraProgres, ConfigAvis, EstatBadge, Miniatura, SelectorPeriode, copiaText, dataInput, estatBarCls, formatData,
+  formatDataPle, mateixPeriode, miniaturaUrl, periodeDeData, tempsRelatiu, titolPeriode,
+} from "./ui";
 
 type Filtre = "tots" | "curs" | "completats" | "errors";
 
@@ -40,6 +48,43 @@ const FILTRES: { id: Filtre; label: string; match: (p: PleResum) => boolean }[] 
   { id: "completats", label: "Completats", match: (p) => p.estat === "COMPLETAT" },
   { id: "errors", label: "Errors", match: (p) => p.estat === "ERROR" || p.estat === "CANCELLAT" },
 ];
+
+type FiltreAny = number | "sense" | null;
+
+/** Clau ordenable d'un ple: període (desc), data de celebració i alta. */
+function ordenaPlens(a: PleResum, b: PleResum): number {
+  const pa = periodeEfectiu(a);
+  const pb = periodeEfectiu(b);
+  if (!pa !== !pb) return pa ? 1 : -1; // els que no tenen data, primer (cal datar-los)
+  if (pa && pb) {
+    const c = clauPeriode(pb).localeCompare(clauPeriode(pa));
+    if (c) return c;
+  }
+  return (b.dataPle ?? "").localeCompare(a.dataPle ?? "") || b.createdAt.localeCompare(a.createdAt);
+}
+
+interface GrupAny {
+  key: string;
+  any: number | null;
+  plens: PleResum[];
+}
+
+function agrupaPerAny(items: PleResum[]): GrupAny[] {
+  const out: GrupAny[] = [];
+  for (const p of [...items].sort(ordenaPlens)) {
+    const any = periodeEfectiu(p)?.any ?? null;
+    const last = out[out.length - 1];
+    if (last && last.any === any) last.plens.push(p);
+    else out.push({ key: String(any ?? "sense"), any, plens: [p] });
+  }
+  return out;
+}
+
+function coincideixAny(p: PleResum, f: FiltreAny): boolean {
+  if (f === null) return true;
+  const per = periodeEfectiu(p);
+  return f === "sense" ? !per : per?.any === f;
+}
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
@@ -56,12 +101,30 @@ export function PlensApp() {
   const [cerca, setCerca] = useState("");
   const q = useDebounced(cerca, 300);
   const [filtre, setFiltre] = useState<Filtre>("tots");
+  const [filtreAny, setFiltreAny] = useState<FiltreAny>(null);
   const [loteRecent, setLoteRecent] = useState<string | null>(null);
   const { data, isLoading, isError, error, refetch, isFetching } = usePlensLlista(q);
 
   const items = useMemo(() => data?.items ?? [], [data]);
-  const visibles = useMemo(() => items.filter(FILTRES.find((f) => f.id === filtre)!.match), [items, filtre]);
+  const matchEstat = FILTRES.find((f) => f.id === filtre)!.match;
+  const delAny = useMemo(() => items.filter((p) => coincideixAny(p, filtreAny)), [items, filtreAny]);
+  const visibles = useMemo(() => delAny.filter(matchEstat), [delAny, matchEstat]);
+  const grups = useMemo(() => agrupaPerAny(visibles), [visibles]);
   const anuncis = useAnuncisEstat(items);
+
+  // Anys disponibles (dels períodes), amb recompte segons el filtre d'estat
+  const anys = useMemo(() => {
+    const m = new Map<number | "sense", number>();
+    for (const p of items) {
+      if (!matchEstat(p)) continue;
+      const k = periodeEfectiu(p)?.any ?? "sense";
+      m.set(k, (m.get(k) ?? 0) + 1);
+    }
+    // També l'any triat encara que ara no tingui resultats (perquè es pugui desmarcar)
+    if (filtreAny !== null && !m.has(filtreAny)) m.set(filtreAny, 0);
+    return Array.from(m.entries()).sort(([a], [b]) => (a === "sense" ? -1 : b === "sense" ? 1 : b - a));
+  }, [items, matchEstat, filtreAny]);
+  const mostraAnys = anys.length > 1 || filtreAny !== null;
 
   return (
     <div className="max-w-5xl space-y-16">
@@ -92,23 +155,41 @@ export function PlensApp() {
       <section aria-labelledby="plens-llista-titol" className="space-y-10">
         <div className="flex flex-col sm:flex-row sm:items-center gap-8">
           <h3 id="plens-llista-titol" className="sr-only">Llista de plens</h3>
-          <div className="flex gap-6 overflow-x-auto hide-scrollbar -mx-16 px-16 sm:mx-0 sm:px-0" role="group" aria-label="Filtra per estat">
-            {FILTRES.map((f) => {
-              const n = items.filter(f.match).length;
-              return (
-                <ToolButton key={f.id} active={filtre === f.id} aria-pressed={filtre === f.id} onClick={() => setFiltre(f.id)}>
-                  {f.label}
-                  <span className={`tabular-nums text-[11px] ${filtre === f.id ? "text-brand/80" : "text-text-tertiary"}`}>{n}</span>
-                </ToolButton>
-              );
-            })}
+          <div className="flex items-center gap-6 overflow-x-auto hide-scrollbar -mx-16 px-16 sm:mx-0 sm:px-0 min-w-0">
+            <div className="flex gap-6" role="group" aria-label="Filtra per estat">
+              {FILTRES.map((f) => {
+                const n = delAny.filter(f.match).length;
+                return (
+                  <ToolButton key={f.id} active={filtre === f.id} aria-pressed={filtre === f.id} onClick={() => setFiltre(f.id)}>
+                    {f.label}
+                    <span className={`tabular-nums text-[11px] ${filtre === f.id ? "text-brand/80" : "text-text-tertiary"}`}>{n}</span>
+                  </ToolButton>
+                );
+              })}
+            </div>
+            {mostraAnys && (
+              <>
+                <span className="w-[1px] h-[20px] bg-border shrink-0 mx-2" aria-hidden />
+                <div className="flex gap-6" role="group" aria-label="Filtra per any">
+                  {anys.map(([a, n]) => {
+                    const on = filtreAny === a;
+                    return (
+                      <ToolButton key={String(a)} active={on} aria-pressed={on} onClick={() => setFiltreAny(on ? null : a)}>
+                        {a === "sense" ? "Sense data" : a}
+                        <span className={`tabular-nums text-[11px] ${on ? "text-brand/80" : "text-text-tertiary"}`}>{n}</span>
+                      </ToolButton>
+                    );
+                  })}
+                </div>
+              </>
+            )}
           </div>
           <SearchInput
-            wrapperClassName="sm:ml-auto sm:w-[260px]"
+            wrapperClassName="sm:ml-auto sm:w-[240px] shrink-0"
             value={cerca}
             onChange={(e) => setCerca(e.target.value)}
-            placeholder="Cerca per títol o canal..."
-            aria-label="Cerca plens per títol o canal"
+            placeholder="Cerca per títol o descripció..."
+            aria-label="Cerca plens per títol, canal o descripció"
           />
         </div>
 
@@ -131,11 +212,27 @@ export function PlensApp() {
             }
           />
         ) : visibles.length > 0 ? (
-          <ul className="space-y-8">
-            {visibles.map((p) => (
-              <PleFila key={p.id} ple={p} posicioCua={q ? null : posicioACua(items, p)} />
+          <div className="space-y-20">
+            {grups.map((g) => (
+              <section key={g.key} aria-labelledby={`plens-any-${g.key}`} className="space-y-8">
+                <h4
+                  id={`plens-any-${g.key}`}
+                  className="flex items-baseline gap-8 px-2 text-[11px] font-bold uppercase tracking-[1.5px] text-text-secondary"
+                >
+                  {g.any ?? "Sense data"}
+                  <span className="text-[11px] font-medium normal-case tracking-normal text-text-tertiary tabular-nums">
+                    {g.plens.length} {g.plens.length === 1 ? "ple" : "plens"}
+                    {g.any === null && " · indica'n la data per ordenar-los"}
+                  </span>
+                </h4>
+                <ul className="space-y-8">
+                  {g.plens.map((p) => (
+                    <PleFila key={p.id} ple={p} posicioCua={q ? null : posicioACua(items, p)} />
+                  ))}
+                </ul>
+              </section>
             ))}
-          </ul>
+          </div>
         ) : items.length > 0 || q ? (
           <EmptyState
             compact
@@ -143,7 +240,7 @@ export function PlensApp() {
             icon={<Gavel size={18} />}
             title={q ? `Cap ple coincideix amb «${q}»` : "Cap ple en aquest filtre"}
             action={
-              <ActionButton variant="ghost" size="sm" onClick={() => { setCerca(""); setFiltre("tots"); }}>
+              <ActionButton variant="ghost" size="sm" onClick={() => { setCerca(""); setFiltre("tots"); setFiltreAny(null); }}>
                 Neteja els filtres
               </ActionButton>
             }
@@ -206,6 +303,33 @@ function AfegirPanel({ maxLot, onCreat }: { maxLot: number; onCreat: (r: PlensCr
   const [resultat, setResultat] = useState<PlensCrearResponse | null>(null);
   const [errorEnviament, setErrorEnviament] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // Dades opcionals del ple (només en mode «Un enllaç»)
+  const [dadesObertes, setDadesObertes] = useState(false);
+  const [dataPle, setDataPle] = useState("");
+  const [periode, setPeriode] = useState<Periode | null>(null);
+  const [titol, setTitol] = useState("");
+  const [descripcio, setDescripcio] = useState("");
+  const periodeBase = periodeDeData(dataPle);
+  const periodeFinal = periode ?? periodeBase;
+  const ambDades = !!(dataPle || periode || titol.trim() || descripcio.trim());
+
+  function metadades(): PleMetadadesInput | undefined {
+    if (mode !== "un" || !ambDades) return undefined;
+    const m: PleMetadadesInput = {};
+    if (titol.trim()) m.titol = titol.trim();
+    if (dataPle) m.dataPle = dataPle;
+    // Només s'envia el període si no és el mateix mes que la data de celebració
+    if (periode && !mateixPeriode(periode, periodeBase)) m.periode = periode;
+    if (descripcio.trim()) m.descripcio = descripcio.trim();
+    return m;
+  }
+
+  function buidaDades() {
+    setDataPle("");
+    setPeriode(null);
+    setTitol("");
+    setDescripcio("");
+  }
 
   const parsed = useMemo(() => {
     if (mode === "un") {
@@ -224,13 +348,17 @@ function AfegirPanel({ maxLot, onCreat }: { maxLot: number; onCreat: (r: PlensCr
     if (!potEnviar) return;
     setErrorEnviament(null);
     try {
-      const r = await crear.mutateAsync(parsed.ids.map(youtubeCanonicalUrl));
+      const r = await crear.mutateAsync({ urls: parsed.ids.map(youtubeCanonicalUrl), metadades: metadades() });
       setResultat(r);
       onCreat(r);
       if (r.creats.length > 0) {
         toastOk(r.creats.length === 1 ? "Ple afegit a la cua" : `${r.creats.length} plens afegits a la cua`);
         setUn("");
         setBloc("");
+        if (mode === "un") {
+          buidaDades();
+          setDadesObertes(false);
+        }
       } else if (r.duplicats.length > 0) {
         toastError(r.duplicats.length === 1 ? "Aquest vídeo ja s'havia afegit" : "Tots els vídeos ja s'havien afegit");
       }
@@ -312,7 +440,76 @@ function AfegirPanel({ maxLot, onCreat }: { maxLot: number; onCreat: (r: PlensCr
               {!crear.isPending && <Plus size={14} aria-hidden />} Transcriu
             </ActionButton>
           </div>
-        ) : (
+        ) : null}
+
+        {mode === "un" && (
+          <div className="rounded-small border border-border bg-background/60">
+            <button
+              type="button"
+              onClick={() => setDadesObertes((o) => !o)}
+              aria-expanded={dadesObertes}
+              aria-controls="plens-afegir-dades"
+              className="w-full flex items-center gap-8 min-h-[36px] px-10 py-6 text-left rounded-small focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand/40"
+            >
+              <CalendarDays size={14} className="text-text-tertiary shrink-0" aria-hidden />
+              <span className="flex-1 min-w-0 text-[12px]">
+                <span className="font-semibold text-text-primary">Dades del ple</span>{" "}
+                <span className="text-text-tertiary">
+                  {ambDades && !dadesObertes
+                    ? `· ${[periodeFinal ? formatPeriode(periodeFinal) : null, titol.trim() || null].filter(Boolean).join(" · ") || "amb descripció"}`
+                    : "(opcional)"}
+                </span>
+              </span>
+              <ChevronDown size={14} className={`text-text-tertiary shrink-0 transition-transform motion-reduce:transition-none ${dadesObertes ? "rotate-180" : ""}`} aria-hidden />
+            </button>
+            {dadesObertes && (
+              <div id="plens-afegir-dades" className="px-10 pb-12 pt-2 space-y-10">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-10">
+                  <Field label="Data de celebració">
+                    <input type="date" value={dataPle} onChange={(e) => setDataPle(e.target.value)} className={controlCls} />
+                  </Field>
+                  <SelectorPeriode
+                    value={periode}
+                    onChange={setPeriode}
+                    base={periodeBase}
+                    hint={
+                      <>
+                        P. ex. el ple d&apos;agost celebrat al juliol.
+                        {periodeFinal && <> Es desarà com a <strong className="font-semibold text-text-secondary">{titolPeriode(periodeFinal).toLowerCase()}</strong>.</>}
+                      </>
+                    }
+                  />
+                </div>
+                <Field label="Títol">
+                  <input
+                    value={titol}
+                    onChange={(e) => setTitol(e.target.value)}
+                    maxLength={300}
+                    placeholder="Si el deixes buit, es farà servir el títol del vídeo"
+                    className={controlCls}
+                  />
+                </Field>
+                <Field label="Descripció">
+                  <textarea
+                    value={descripcio}
+                    onChange={(e) => setDescripcio(e.target.value)}
+                    rows={3}
+                    maxLength={10000}
+                    placeholder="Ordre del dia, observacions, si és extraordinari..."
+                    className={`${textareaCls} min-h-[76px] resize-y`}
+                  />
+                </Field>
+                {ambDades && (
+                  <button type="button" onClick={buidaDades} className="text-[11px] font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary">
+                    Esborra aquestes dades
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {mode === "bloc" ? (
           <>
             <label className="block">
               <span className="sr-only">Enllaços de YouTube, un per línia</span>
@@ -328,8 +525,13 @@ function AfegirPanel({ maxLot, onCreat }: { maxLot: number; onCreat: (r: PlensCr
                 className={`${textareaCls} font-mono text-[12px] min-h-[132px] resize-y`}
               />
             </label>
+            <p className="flex items-start gap-6 text-[11px] text-text-tertiary leading-relaxed">
+              <Info size={12} className="mt-[2px] shrink-0" aria-hidden />
+              En bloc no es poden indicar les dades de cada ple. Un cop afegits, pots posar-los la data, el mes al qual corresponen i
+              la descripció des de la llista (icona del calendari) o des del detall de cada ple.
+            </p>
           </>
-        )}
+        ) : null}
 
         <div className="flex flex-wrap items-center gap-x-10 gap-y-6">
           <p id="plens-validacio" className="text-[12px] tabular-nums flex flex-wrap items-center gap-x-6" aria-live="polite">
@@ -564,10 +766,13 @@ function PleFila({ ple, posicioCua }: { ple: PleResum; posicioCua: number | null
     }
   }
 
+  const periode = periodeEfectiu(ple);
+  const diferent = periodeDiferentDeData(ple);
+  const dataCelebracio = formatDataPle(ple.dataPle);
   const meta = [
+    !diferent && dataCelebracio ? `Celebrat el ${dataCelebracio}` : null,
     ple.canal,
-    ple.duradaSegons ? formatTemps(ple.duradaSegons) : null,
-    formatData(ple.dataPle) || formatData(ple.createdAt),
+    !ple.dataPle ? `Afegit ${formatData(ple.createdAt)}` : null,
   ].filter(Boolean) as string[];
 
   return (
@@ -576,7 +781,7 @@ function PleFila({ ple, posicioCua }: { ple: PleResum; posicioCua: number | null
         ple.estat === "ERROR" ? "border-red-200" : "border-border hover:border-slate-300 hover:shadow-card-hover"
       } ${ocupat === "eliminar" ? "opacity-50" : ""}`}
     >
-      <Link href={href} tabIndex={-1} aria-hidden className="shrink-0 w-[104px] sm:w-[144px] self-start">
+      <Link href={href} tabIndex={-1} aria-hidden className="shrink-0 w-[96px] sm:w-[144px] self-start">
         <Miniatura youtubeId={ple.youtubeId} src={ple.miniatura} className="rounded-small">
           {ple.duradaSegons ? (
             <span className="absolute bottom-4 right-4 px-4 py-[1px] rounded-[4px] bg-slate-900/80 text-white text-[10px] font-semibold tabular-nums">
@@ -590,16 +795,38 @@ function PleFila({ ple, posicioCua }: { ple: PleResum; posicioCua: number | null
       <div className="flex-1 min-w-0 flex flex-col gap-6">
         <div className="flex items-start gap-8">
           <div className="flex-1 min-w-0">
-            <Link
-              href={href}
-              className="block text-[14px] font-semibold leading-snug text-text-primary hover:text-brand line-clamp-2 rounded-[4px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand/40"
-            >
-              {titol}
-            </Link>
-            {meta.length > 0 && <p className="text-[12px] text-text-secondary mt-2 truncate">{meta.join(" · ")}</p>}
+            <div className="flex flex-wrap items-center gap-x-8 gap-y-2">
+              <Link
+                href={href}
+                aria-label={periode ? `${titolPeriode(periode)}: ${titol}` : undefined}
+                className="text-[15px] font-semibold leading-snug text-text-primary hover:text-brand rounded-[4px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand/40"
+              >
+                {periode ? titolPeriode(periode) : titol}
+              </Link>
+              {diferent && dataCelebracio && (
+                <span
+                  className="inline-flex items-center gap-4 text-[11px] font-medium px-6 py-[1px] rounded-pill border border-sky-200 bg-sky-50 text-sky-800 whitespace-nowrap"
+                  title={`Correspon a ${formatPeriode(periode)}, però es va celebrar el ${dataCelebracio}`}
+                >
+                  <CalendarDays size={11} aria-hidden />
+                  celebrat el {formatDataPle(ple.dataPle, { day: "numeric", month: "long" })}
+                </span>
+              )}
+              {!periode && (
+                <span className="text-[11px] font-medium px-6 py-[1px] rounded-pill border border-border bg-background text-text-secondary whitespace-nowrap">
+                  Sense data
+                </span>
+              )}
+            </div>
+            {periode && <p className="text-[13px] text-text-secondary mt-2 line-clamp-1 break-words">{titol}</p>}
+            {meta.length > 0 && <p className="text-[12px] text-text-tertiary mt-2 truncate">{meta.join(" · ")}</p>}
           </div>
           <EstatBadge estat={ple.estat} className="hidden sm:inline-flex shrink-0" />
         </div>
+
+        {ple.descripcio && (
+          <p className="text-[12px] text-text-secondary leading-relaxed line-clamp-2 whitespace-pre-line break-words">{ple.descripcio}</p>
+        )}
 
         <EstatBadge estat={ple.estat} className="sm:hidden self-start" />
 
@@ -666,13 +893,96 @@ function PleFila({ ple, posicioCua }: { ple: PleResum; posicioCua: number | null
           >
             <Youtube size={13} aria-hidden /> <span className="hidden sm:inline">YouTube</span><span className="sr-only sm:hidden">Obre a YouTube</span>
           </a>
+          <span className="flex-1" aria-hidden />
+          {potEditar && <EditaDataPopover ple={ple} />}
           {potEliminar && (
-            <IconButton label={`Elimina «${titol}»`} tone="danger" onClick={esborra} disabled={!!ocupat} className="ml-auto" size={32}>
+            <IconButton label={`Elimina «${titol}»`} tone="danger" onClick={esborra} disabled={!!ocupat} size={32}>
               {ocupat === "eliminar" ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
             </IconButton>
           )}
         </div>
       </div>
     </li>
+  );
+}
+
+// ─── Edició ràpida de la data i el període ───────────────────────────────────
+
+function EditaDataPopover({ ple }: { ple: PleResum }) {
+  const { success: toastOk, error: toastError } = useToast();
+  const { editar } = usePlensMutacions();
+  const [dataPle, setDataPle] = useState("");
+  const [periode, setPeriode] = useState<Periode | null>(null);
+  const nom = ple.titol || `Vídeo ${ple.youtubeId}`;
+
+  function obre() {
+    setDataPle(dataInput(ple.dataPle));
+    setPeriode(ple.periodeAny && ple.periodeMes ? { any: ple.periodeAny, mes: ple.periodeMes } : null);
+  }
+
+  const base = periodeDeData(dataPle);
+  const efectiu = periode ?? base;
+
+  async function desa(close: () => void) {
+    try {
+      await editar.mutateAsync({
+        id: ple.id,
+        dataPle: dataPle || null,
+        // Si coincideix amb el mes de la data, es desa com a «igual que la data»
+        periode: periode && !mateixPeriode(periode, base) ? periode : null,
+      });
+      close();
+      toastOk(efectiu ? `Desat: ${titolPeriode(efectiu).toLowerCase()}` : "Desat");
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "No s'han pogut desar els canvis");
+    }
+  }
+
+  return (
+    <Popover
+      align="right"
+      width={320}
+      trigger={(open, toggle) => (
+        <IconButton
+          label={`Data i període de «${nom}»`}
+          onClick={() => {
+            if (!open) obre();
+            toggle();
+          }}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          size={32}
+          className={open ? "bg-background text-text-primary" : ""}
+        >
+          <CalendarDays size={14} />
+        </IconButton>
+      )}
+    >
+      {(close) => (
+        <form
+          role="dialog"
+          aria-label="Data i període del ple"
+          className="p-6 space-y-10"
+          onSubmit={(e) => {
+            e.preventDefault();
+            desa(close);
+          }}
+        >
+          <Field label="Data de celebració">
+            <input type="date" autoFocus value={dataPle} onChange={(e) => setDataPle(e.target.value)} className={controlCls} />
+          </Field>
+          <SelectorPeriode value={periode} onChange={setPeriode} base={base} hint="P. ex. el ple d'agost celebrat al juliol." />
+          <div className="flex items-center gap-6 pt-2">
+            <span className="flex-1 min-w-0 text-[11px] text-text-tertiary truncate">{efectiu ? titolPeriode(efectiu) : "Sense data"}</span>
+            <ActionButton variant="ghost" size="sm" onClick={close}>
+              Cancel·la
+            </ActionButton>
+            <ActionButton type="submit" size="sm" loading={editar.isPending}>
+              {!editar.isPending && <Check size={13} aria-hidden />} Desa
+            </ActionButton>
+          </div>
+        </form>
+      )}
+    </Popover>
   );
 }

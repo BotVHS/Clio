@@ -12,14 +12,14 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
-  AlertTriangle, ArrowLeft, Ban, Check, ChevronDown, ChevronUp, Clock, Copy, Cpu, Download, FileText,
+  AlertTriangle, Archive, ArrowLeft, Ban, CalendarDays, Check, ChevronDown, ChevronUp, Clock, Copy, Cpu, Download, FileText,
   Languages, Link2, ListChecks, Loader2, PenLine, Pencil, Play, RefreshCw, RotateCcw, Sparkles, Subtitles,
   UserCheck, UserPlus, Users, Video, VideoOff, X, Youtube,
 } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { useToast } from "@/components/ui/Toast";
 import {
-  ActionButton, EmptyState, IconButton, MenuItem, MenuLabel, Popover, SearchInput, ToolButton, controlCls,
+  ActionButton, EmptyState, Field, IconButton, MenuItem, MenuLabel, Modal, Popover, SearchInput, ToolButton, controlCls, textareaCls,
 } from "@/components/municipi/tauler/ui";
 import {
   PLE_ENLLAC_HORES,
@@ -30,17 +30,22 @@ import {
   formatTempsSrt,
   nomParlant,
   parlantsDe,
+  periodeDiferentDeData,
+  periodeEfectiu,
   youtubeCanonicalUrl,
+  type Periode,
   type PleDetall,
   type PleTorn,
 } from "@/lib/municipi-plens";
-import { regidorDelSegment, tornsEfectius, type GrupMunicipal, type Regidor, type TornEfectiu } from "@/lib/municipi-grups";
-import { PlensApiError, usePleDetall, usePlensMutacions } from "./usePlens";
+import { dataReferenciaPle, regidorDelSegment, tornsEfectius, type GrupMunicipal, type Regidor, type TornEfectiu } from "@/lib/municipi-grups";
+import { PlensApiError, usePleDetall, usePlensMutacions, type PleEdicioInput } from "./usePlens";
 import { useGrups, useGrupsIndex, type GrupsIndex } from "./useGrups";
-import { AvatarRegidor, RegidorPicker, RegidorPickerButton, colorDeGrup, type ValorRegidor } from "./regidors-ui";
 import {
-  AvatarParlant, BarraProgres, EstatBadge, Miniatura, colorParlant, copiaText, descarregaText, estatBarCls,
-  formatData, formatMida, nomFitxer, tempsRelatiu,
+  AvatarRegidor, RegidorPicker, RegidorPickerButton, colorDeGrup, grupDeRegidorEnData, grupPerClau, type ValorRegidor,
+} from "./regidors-ui";
+import {
+  AvatarParlant, BarraProgres, EstatBadge, Miniatura, SelectorPeriode, colorParlant, copiaText, dataInput, descarregaText,
+  estatBarCls, formatDataPle, formatMida, mateixPeriode, nomFitxer, periodeDeData, tempsRelatiu, titolPeriode,
 } from "./ui";
 import { YoutubePlayer, type YoutubePlayerHandle } from "./YoutubePlayer";
 
@@ -49,6 +54,11 @@ export function PleVisor({ id }: { id: string }) {
   const { data: ple, isLoading, isError, error, refetch, isFetching } = usePleDetall(id);
   const grupsQ = useGrups();
   const index = useGrupsIndex(grupsQ.data);
+  // Data de referència per a l'historial del consistori (grups i regidors d'aquell dia)
+  const dataPle = ple?.dataPle ?? null;
+  const periodeAny = ple?.periodeAny ?? null;
+  const periodeMes = ple?.periodeMes ?? null;
+  const dataRef = useMemo(() => dataReferenciaPle({ dataPle, periodeAny, periodeMes }), [dataPle, periodeAny, periodeMes]);
 
   if (isLoading) return <VisorSkeleton />;
 
@@ -77,13 +87,13 @@ export function PleVisor({ id }: { id: string }) {
   return (
     <div className="max-w-6xl space-y-16">
       <TornaEnllac href={`${basePath}/plens`} />
-      <Capcalera ple={ple} index={index} />
+      <Capcalera ple={ple} index={index} dataRef={dataRef} />
       {esEstatActiu(ple.estat) ? (
         <ProcessantPanel ple={ple} />
       ) : ple.estat === "ERROR" || ple.estat === "CANCELLAT" ? (
         <ErrorPanel ple={ple} />
       ) : ple.transcripcio && ple.transcripcio.segments.length > 0 ? (
-        <Transcripcio ple={ple} index={index} grupsCarregats={!!grupsQ.data} />
+        <Transcripcio ple={ple} index={index} dataRef={dataRef} grupsCarregats={!!grupsQ.data} />
       ) : (
         <EmptyState
           className="border border-dashed border-border rounded-card bg-surface"
@@ -121,22 +131,22 @@ function VisorSkeleton() {
 
 // ─── Exportació (amb els noms dels regidors quan n'hi ha) ───────────────────
 
-function nomExportat(regidorId: string | null, speaker: string | null, ple: PleDetall, index: GrupsIndex): string {
+function nomExportat(regidorId: string | null, speaker: string | null, ple: PleDetall, index: GrupsIndex, dataRef: Date | null): string {
   const r = regidorId ? index.regidorPerId.get(regidorId) : undefined;
   if (!r) return nomParlant(speaker, ple.parlants);
-  const g = r.grupId ? index.grupPerId.get(r.grupId) : null;
+  const g = grupDeRegidorEnData(r, index, dataRef);
   return g ? `${r.nom} (${g.sigles || g.nom})` : r.nom;
 }
 
-function exportaTxt(ple: PleDetall, index: GrupsIndex): string {
+function exportaTxt(ple: PleDetall, index: GrupsIndex, dataRef: Date | null): string {
   const t = ple.transcripcio;
   if (!t) return "";
   return tornsEfectius(t.segments, ple.parlantsRegidors, ple.segmentsRegidors)
-    .map((torn) => `[${formatTemps(torn.start)}] ${nomExportat(torn.regidorId, torn.speaker, ple, index)}:\n${torn.text}`)
+    .map((torn) => `[${formatTemps(torn.start)}] ${nomExportat(torn.regidorId, torn.speaker, ple, index, dataRef)}:\n${torn.text}`)
     .join("\n\n");
 }
 
-function exportaSrt(ple: PleDetall, index: GrupsIndex): string {
+function exportaSrt(ple: PleDetall, index: GrupsIndex, dataRef: Date | null): string {
   const t = ple.transcripcio;
   if (!t) return "";
   const conegut = (id: string | null) => !!id && index.regidorPerId.has(id);
@@ -144,50 +154,41 @@ function exportaSrt(ple: PleDetall, index: GrupsIndex): string {
     .map((s, i) => ({ s, regidorId: regidorDelSegment(i, s, ple.parlantsRegidors, ple.segmentsRegidors) }))
     .filter(({ s }) => s.text.trim())
     .map(({ s, regidorId }, n) => {
-      const qui = conegut(regidorId) || (t.diaritzat && s.speaker) ? `${nomExportat(regidorId, s.speaker, ple, index)}: ` : "";
+      const qui = conegut(regidorId) || (t.diaritzat && s.speaker) ? `${nomExportat(regidorId, s.speaker, ple, index, dataRef)}: ` : "";
       return `${n + 1}\n${formatTempsSrt(s.start)} --> ${formatTempsSrt(s.end)}\n${qui}${s.text.trim()}`;
     })
     .join("\n\n");
 }
 
-function Capcalera({ ple, index }: { ple: PleDetall; index: GrupsIndex }) {
+function Capcalera({ ple, index, dataRef }: { ple: PleDetall; index: GrupsIndex; dataRef: Date | null }) {
   const { can } = useMunicipi();
   const { success: toastOk, error: toastError } = useToast();
-  const { editar } = usePlensMutacions();
   const potEditar = can("plens", "EDIT");
+  const potRetranscriure = can("plens.eliminar", "EDIT") && ple.estat === "COMPLETAT";
   const [editant, setEditant] = useState(false);
-  const [titol, setTitol] = useState("");
-  const [data, setData] = useState("");
+  const [desat, setDesat] = useState(false);
+  const [confirmaRetranscriure, setConfirmaRetranscriure] = useState(false);
   const titolVisible = ple.titol || `Vídeo ${ple.youtubeId}`;
   const t = ple.transcripcio;
+  const periode = periodeEfectiu(ple);
+  const diferent = periodeDiferentDeData(ple);
+  const dataCelebracio = formatDataPle(ple.dataPle);
 
-  function obreEdicio() {
-    setTitol(ple.titol ?? "");
-    setData(ple.dataPle ? ple.dataPle.slice(0, 10) : "");
-    setEditant(true);
-  }
-
-  async function desa() {
-    const nouTitol = titol.trim();
-    if (!nouTitol) return;
-    try {
-      await editar.mutateAsync({ id: ple.id, titol: nouTitol, dataPle: data || null });
-      setEditant(false);
-      toastOk("Canvis desats");
-    } catch (e) {
-      toastError(e instanceof Error ? e.message : "No s'han pogut desar els canvis");
-    }
-  }
+  useEffect(() => {
+    if (!desat) return;
+    const timer = window.setTimeout(() => setDesat(false), 3000);
+    return () => window.clearTimeout(timer);
+  }, [desat]);
 
   async function copiaTot() {
     if (!t) return;
-    if (await copiaText(exportaTxt(ple, index))) toastOk("Transcripció copiada");
+    if (await copiaText(exportaTxt(ple, index, dataRef))) toastOk("Transcripció copiada");
     else toastError("No s'ha pogut copiar");
   }
 
   const meta = [
+    dataCelebracio ? `Celebrat el ${dataCelebracio}` : null,
     ple.canal,
-    ple.dataPle ? formatData(ple.dataPle, { day: "numeric", month: "long", year: "numeric" }) : null,
     ple.duradaSegons ? formatTemps(ple.duradaSegons) : null,
   ].filter(Boolean) as string[];
 
@@ -208,54 +209,75 @@ function Capcalera({ ple, index }: { ple: PleDetall; index: GrupsIndex }) {
                 <Languages size={11} aria-hidden /> {t.idioma}
               </span>
             )}
+            <span role="status" aria-live="polite" className="ml-auto">
+              {desat && (
+                <span className="inline-flex items-center gap-4 text-[11px] font-semibold px-8 py-[2px] rounded-pill border border-emerald-200 bg-emerald-50 text-emerald-700">
+                  <Check size={11} aria-hidden /> Desat
+                </span>
+              )}
+            </span>
           </div>
 
           {editant ? (
-            <form
-              className="space-y-8"
-              onSubmit={(e) => {
-                e.preventDefault();
-                desa();
+            <DadesPleForm
+              ple={ple}
+              onCancel={() => setEditant(false)}
+              onDesat={() => {
+                setEditant(false);
+                setDesat(true);
               }}
-              onKeyDown={(e) => e.key === "Escape" && setEditant(false)}
-            >
-              <label className="block">
-                <span className="sr-only">Títol del ple</span>
-                <input autoFocus value={titol} onChange={(e) => setTitol(e.target.value)} maxLength={300} className={`${controlCls} text-[15px] font-semibold`} placeholder="Títol del ple" />
-              </label>
-              <div className="flex flex-wrap items-center gap-8">
-                <label className="flex items-center gap-6 text-[12px] text-text-secondary">
-                  Data del ple
-                  <input type="date" value={data} onChange={(e) => setData(e.target.value)} className={`${controlCls} w-auto h-[32px]`} />
-                </label>
-                <div className="flex gap-6 ml-auto">
-                  <ActionButton variant="ghost" size="sm" onClick={() => setEditant(false)}>Cancel·la</ActionButton>
-                  <ActionButton type="submit" size="sm" loading={editar.isPending} disabled={!titol.trim()}>
-                    <Check size={13} aria-hidden /> Desa
-                  </ActionButton>
-                </div>
-              </div>
-            </form>
+            />
           ) : (
-            <div className="flex items-start gap-6">
-              <h2 className="text-[18px] sm:text-[20px] font-bold text-text-primary leading-tight break-words min-w-0">{titolVisible}</h2>
-              {potEditar && (
-                <IconButton label="Edita el títol i la data" onClick={obreEdicio} size={30} className="shrink-0 -mt-2">
-                  <Pencil size={14} />
-                </IconButton>
+            <>
+              <div className="flex items-start gap-6">
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
+                    <h2 className="text-[18px] sm:text-[20px] font-bold text-text-primary leading-tight break-words min-w-0">
+                      {periode ? titolPeriode(periode) : titolVisible}
+                    </h2>
+                    {diferent && dataCelebracio && (
+                      <span className="inline-flex items-center gap-4 text-[11px] font-medium px-6 py-[1px] rounded-pill border border-sky-200 bg-sky-50 text-sky-800 whitespace-nowrap">
+                        <CalendarDays size={11} aria-hidden /> celebrat el {formatDataPle(ple.dataPle, { day: "numeric", month: "long" })}
+                      </span>
+                    )}
+                  </div>
+                  {periode && <p className="mt-4 text-[14px] font-medium text-text-secondary break-words">{titolVisible}</p>}
+                </div>
+                {potEditar && (
+                  <IconButton label="Edita les dades del ple" onClick={() => setEditant(true)} size={32} className="shrink-0 -mt-2">
+                    <Pencil size={14} />
+                  </IconButton>
+                )}
+              </div>
+
+              {meta.length > 0 && <p className="text-[12px] text-text-secondary">{meta.join(" · ")}</p>}
+              {!periode && potEditar && (
+                <p className="text-[12px] text-text-tertiary">
+                  Sense data.{" "}
+                  <button type="button" onClick={() => setEditant(true)} className="font-medium text-brand underline underline-offset-2 hover:text-brand-hover">
+                    Indica quan es va celebrar
+                  </button>{" "}
+                  per ordenar-lo i atribuir els torns a qui era regidor/a aquell dia.
+                </p>
               )}
-            </div>
+              {ple.descripcio && <Descripcio text={ple.descripcio} />}
+            </>
           )}
 
-          {!editant && meta.length > 0 && <p className="text-[12px] text-text-secondary">{meta.join(" · ")}</p>}
+          {ple.versionsArxivades > 0 && (
+            <p className="flex items-center gap-6 text-[12px] text-text-secondary">
+              <Archive size={13} className="text-text-tertiary shrink-0" aria-hidden />
+              {ple.versionsArxivades === 1 ? "1 transcripció anterior arxivada" : `${ple.versionsArxivades} transcripcions anteriors arxivades`}
+            </p>
+          )}
 
           <div className="flex flex-wrap items-center gap-6 pt-2">
             {t && t.segments.length > 0 && (
               <>
-                <ActionButton size="sm" variant="secondary" onClick={() => descarregaText(nomFitxer(titolVisible, "txt"), exportaTxt(ple, index))}>
+                <ActionButton size="sm" variant="secondary" onClick={() => descarregaText(nomFitxer(titolVisible, "txt"), exportaTxt(ple, index, dataRef))}>
                   <FileText size={13} aria-hidden /> TXT
                 </ActionButton>
-                <ActionButton size="sm" variant="secondary" onClick={() => descarregaText(nomFitxer(titolVisible, "srt"), exportaSrt(ple, index), "application/x-subrip")}>
+                <ActionButton size="sm" variant="secondary" onClick={() => descarregaText(nomFitxer(titolVisible, "srt"), exportaSrt(ple, index, dataRef), "application/x-subrip")}>
                   <Subtitles size={13} aria-hidden /> SRT
                 </ActionButton>
                 <ActionButton size="sm" variant="secondary" onClick={copiaTot}>
@@ -271,10 +293,186 @@ function Capcalera({ ple, index }: { ple: PleDetall; index: GrupsIndex }) {
             >
               <Youtube size={13} aria-hidden /> Obre a YouTube
             </a>
+            {potRetranscriure && (
+              <ActionButton size="sm" variant="ghost" onClick={() => setConfirmaRetranscriure(true)} className="sm:ml-auto">
+                <RotateCcw size={13} aria-hidden /> Torna a transcriure
+              </ActionButton>
+            )}
           </div>
         </div>
       </div>
+      {potRetranscriure && <RetranscriureDialog ple={ple} open={confirmaRetranscriure} onClose={() => setConfirmaRetranscriure(false)} />}
     </header>
+  );
+}
+
+/** Descripció amb salts de línia; les llargues es pleguen. */
+function Descripcio({ text }: { text: string }) {
+  const [obert, setObert] = useState(false);
+  const llarga = text.length > 280 || text.split("\n").length > 4;
+  return (
+    <div className="max-w-[72ch]">
+      <p className={`text-[13px] text-text-primary leading-relaxed whitespace-pre-line break-words ${llarga && !obert ? "line-clamp-4" : ""}`}>{text}</p>
+      {llarga && (
+        <button
+          type="button"
+          onClick={() => setObert((o) => !o)}
+          aria-expanded={obert}
+          className="mt-2 min-h-[28px] text-[12px] font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary"
+        >
+          {obert ? "Mostra'n menys" : "Mostra'n més"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Bloc editable «Dades del ple»: títol, data, període i descripció. */
+function DadesPleForm({ ple, onCancel, onDesat }: { ple: PleDetall; onCancel: () => void; onDesat: () => void }) {
+  const { error: toastError } = useToast();
+  const { editar } = usePlensMutacions();
+  const [titol, setTitol] = useState(ple.titol ?? "");
+  const [data, setData] = useState(dataInput(ple.dataPle));
+  const [periode, setPeriode] = useState<Periode | null>(ple.periodeAny && ple.periodeMes ? { any: ple.periodeAny, mes: ple.periodeMes } : null);
+  const [descripcio, setDescripcio] = useState(ple.descripcio ?? "");
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const base = periodeDeData(data);
+  const efectiu = periode ?? base;
+
+  async function desa() {
+    setErrorMsg(null);
+    const body: PleEdicioInput = {};
+    const nouTitol = titol.trim();
+    if (nouTitol && nouTitol !== (ple.titol ?? "")) body.titol = nouTitol;
+    if (data !== dataInput(ple.dataPle)) body.dataPle = data || null;
+    // Un període igual al mes de la data es desa com a «igual que la data» (null)
+    const nouPeriode = periode && !mateixPeriode(periode, base) ? periode : null;
+    const abans = ple.periodeAny && ple.periodeMes ? { any: ple.periodeAny, mes: ple.periodeMes } : null;
+    if (!(nouPeriode === null && abans === null) && !mateixPeriode(nouPeriode, abans)) body.periode = nouPeriode;
+    const novaDesc = descripcio.trim();
+    if (novaDesc !== (ple.descripcio ?? "").trim()) body.descripcio = novaDesc || null;
+    if (Object.keys(body).length === 0) {
+      onCancel();
+      return;
+    }
+    try {
+      await editar.mutateAsync({ id: ple.id, ...body });
+      onDesat();
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "No s'han pogut desar els canvis";
+      setErrorMsg(msg);
+      toastError(msg);
+    }
+  }
+
+  return (
+    <form
+      aria-labelledby="ple-dades-titol"
+      className="rounded-small border border-border bg-background/60 p-12 space-y-12"
+      onSubmit={(e) => {
+        e.preventDefault();
+        desa();
+      }}
+      onKeyDown={(e) => e.key === "Escape" && onCancel()}
+    >
+      <h3 id="ple-dades-titol" className="text-[11px] font-bold uppercase tracking-[1.5px] text-text-secondary">
+        Dades del ple
+      </h3>
+      <Field label="Títol" hint={!titol.trim() && ple.titol ? "El títol no pot quedar buit: es mantindrà l'actual." : undefined}>
+        <input autoFocus value={titol} onChange={(e) => setTitol(e.target.value)} maxLength={300} className={`${controlCls} font-semibold`} placeholder={`Vídeo ${ple.youtubeId}`} />
+      </Field>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-10">
+        <Field label="Data de celebració">
+          <input type="date" value={data} onChange={(e) => setData(e.target.value)} className={controlCls} />
+        </Field>
+        <SelectorPeriode
+          value={periode}
+          onChange={setPeriode}
+          base={base}
+          label="Període"
+          hint={
+            <>
+              Mes al qual correspon (p. ex. el ple d&apos;agost celebrat al juliol).
+              {efectiu && <> Es mostrarà com a <strong className="font-semibold text-text-secondary">{titolPeriode(efectiu).toLowerCase()}</strong>.</>}
+            </>
+          }
+        />
+      </div>
+      <Field label="Descripció">
+        <textarea
+          value={descripcio}
+          onChange={(e) => setDescripcio(e.target.value)}
+          rows={4}
+          maxLength={10000}
+          placeholder="Ordre del dia, observacions, si és extraordinari..."
+          className={`${textareaCls} min-h-[96px] resize-y`}
+        />
+      </Field>
+      {errorMsg && (
+        <p role="alert" className="flex items-start gap-6 text-[12px] text-red-700 bg-red-50 border border-red-200 rounded-small px-10 py-8">
+          <AlertTriangle size={13} className="mt-[1px] shrink-0" aria-hidden /> {errorMsg}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center justify-end gap-6">
+        <ActionButton variant="ghost" size="sm" onClick={onCancel}>Cancel·la</ActionButton>
+        <ActionButton type="submit" size="sm" loading={editar.isPending}>
+          {!editar.isPending && <Check size={13} aria-hidden />} Desa
+        </ActionButton>
+      </div>
+    </form>
+  );
+}
+
+function RetranscriureDialog({ ple, open, onClose }: { ple: PleDetall; open: boolean; onClose: () => void }) {
+  const { success: toastOk, error: toastError } = useToast();
+  const { accio } = usePlensMutacions();
+  const identificats = Object.keys(ple.parlantsRegidors).length + Object.keys(ple.segmentsRegidors).length > 0;
+
+  async function confirma() {
+    try {
+      await accio.mutateAsync({ id: ple.id, accio: "reintentar" });
+      onClose();
+      toastOk("Tornat a posar a la cua. La transcripció anterior s'ha arxivat.");
+    } catch (e) {
+      toastError(
+        e instanceof PlensApiError && e.status === 403
+          ? "No tens permís per tornar a transcriure plens"
+          : e instanceof Error ? e.message : "No s'ha pogut tornar a transcriure",
+      );
+    }
+  }
+
+  return (
+    <Modal open={open} onClose={onClose} title="Tornar a transcriure el ple?" width={480}>
+      <div className="space-y-12 text-[13px] text-text-secondary leading-relaxed">
+        <p>Clio tornarà a descarregar l&apos;àudio i a fer la transcripció i la separació de veus des de zero.</p>
+        <ul className="space-y-8">
+          <li className="flex items-start gap-8">
+            <Archive size={14} className="mt-[3px] text-text-tertiary shrink-0" aria-hidden />
+            <span>
+              <strong className="font-semibold text-text-primary">La transcripció actual s&apos;arxiva, no es perd.</strong> Quedarà desada com a versió anterior.
+            </span>
+          </li>
+          <li className="flex items-start gap-8">
+            <UserCheck size={14} className="mt-[3px] text-amber-600 shrink-0" aria-hidden />
+            <span>
+              <strong className="font-semibold text-text-primary">Caldrà tornar a identificar qui parla.</strong> La nova separació de veus numera els parlants
+              de nou, de manera que les assignacions a regidors{identificats ? " i les correccions de torns que hi ha ara" : ""} no es poden traslladar.
+            </span>
+          </li>
+          <li className="flex items-start gap-8">
+            <Clock size={14} className="mt-[3px] text-text-tertiary shrink-0" aria-hidden />
+            <span>Mentre es processa, el ple no tindrà transcripció visible.</span>
+          </li>
+        </ul>
+        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-8 pt-4">
+          <ActionButton variant="secondary" onClick={onClose}>Cancel·la</ActionButton>
+          <ActionButton variant="danger" onClick={confirma} loading={accio.isPending}>
+            {!accio.isPending && <RotateCcw size={14} aria-hidden />} Torna a transcriure
+          </ActionButton>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
@@ -457,17 +655,18 @@ function clauTorn(torn: TornEfectiu, index: GrupsIndex): string {
   return torn.regidorId && index.regidorPerId.has(torn.regidorId) ? `r:${torn.regidorId}` : `s:${torn.speaker ?? "?"}`;
 }
 
-function grupDelRegidor(r: Regidor | undefined, index: GrupsIndex): GrupMunicipal | null {
-  return r?.grupId ? index.grupPerId.get(r.grupId) ?? null : null;
+/** Grup del regidor EL DIA DEL PLE (historial), no el grup actual. */
+function grupDelRegidor(r: Regidor | undefined, index: GrupsIndex, dataRef: Date | null): GrupMunicipal | null {
+  return grupDeRegidorEnData(r, index, dataRef);
 }
 
-function coincideixFiltre(torn: TornEfectiu, filtre: Set<string>, index: GrupsIndex): boolean {
+function coincideixFiltre(torn: TornEfectiu, filtre: Set<string>, index: GrupsIndex, dataRef: Date | null): boolean {
   if (filtre.size === 0) return true;
   const regidor = torn.regidorId ? index.regidorPerId.get(torn.regidorId) : undefined;
   const clau = regidor ? `r:${regidor.id}` : `s:${torn.speaker ?? "?"}`;
   if (filtre.has(clau)) return true;
   if (!regidor) return filtre.has("n");
-  return filtre.has(`g:${grupDelRegidor(regidor, index)?.id ?? ""}`);
+  return filtre.has(`g:${grupDelRegidor(regidor, index, dataRef)?.id ?? ""}`);
 }
 
 function etiquetaFiltre(clau: string, index: GrupsIndex, parlants: Record<string, string>): string {
@@ -475,13 +674,13 @@ function etiquetaFiltre(clau: string, index: GrupsIndex, parlants: Record<string
   const v = clau.slice(2);
   if (clau.startsWith("r:")) return index.regidorPerId.get(v)?.nom ?? "Regidor";
   if (clau.startsWith("g:")) {
-    const g = v ? index.grupPerId.get(v) : null;
+    const g = grupPerClau(v, index);
     return g ? g.sigles || g.nom : "Sense grup";
   }
   return nomParlant(v === "?" ? null : v, parlants);
 }
 
-function Transcripcio({ ple, index, grupsCarregats }: { ple: PleDetall; index: GrupsIndex; grupsCarregats: boolean }) {
+function Transcripcio({ ple, index, dataRef, grupsCarregats }: { ple: PleDetall; index: GrupsIndex; dataRef: Date | null; grupsCarregats: boolean }) {
   const t = ple.transcripcio!;
   const { can, clioUser } = useMunicipi();
   const potEditar = can("plens", "EDIT");
@@ -514,8 +713,8 @@ function Transcripcio({ ple, index, grupsCarregats }: { ple: PleDetall; index: G
   const actiu = useMemo(() => tornActual(torns, temps), [torns, temps]);
 
   const visibles = useMemo(
-    () => torns.map((torn, idx) => ({ torn, idx })).filter(({ torn }) => coincideixFiltre(torn, filtre, index)),
-    [torns, filtre, index],
+    () => torns.map((torn, idx) => ({ torn, idx })).filter(({ torn }) => coincideixFiltre(torn, filtre, index, dataRef)),
+    [torns, filtre, index, dataRef],
   );
 
   // Els torns es reagrupen després de cada assignació: la selecció per índex deixa de valer
@@ -647,12 +846,12 @@ function Transcripcio({ ple, index, grupsCarregats }: { ple: PleDetall; index: G
           clau,
           nom: r ? r.nom : nomParlant(torn.speaker, ple.parlants),
           n: 1,
-          color: r ? colorDeGrup(grupDelRegidor(r, index)) : "",
+          color: r ? colorDeGrup(grupDelRegidor(r, index, dataRef)) : "",
         });
       }
     }
     return Array.from(m.values()).sort((a, b) => b.n - a.n);
-  }, [visibles, index, ple.parlants]);
+  }, [visibles, index, ple.parlants, dataRef]);
 
   const seleccionaDe = (clau: string) => {
     setModeSeleccio(true);
@@ -698,7 +897,7 @@ function Transcripcio({ ple, index, grupsCarregats }: { ple: PleDetall; index: G
             {tornActiu ? (
               <span className="flex items-center gap-5 min-w-0 text-[12px] text-text-secondary">
                 {regidorActiu ? (
-                  <span className="w-[8px] h-[8px] rounded-[2px] shrink-0" style={{ backgroundColor: colorDeGrup(grupDelRegidor(regidorActiu, index)) }} aria-hidden />
+                  <span className="w-[8px] h-[8px] rounded-[2px] shrink-0" style={{ backgroundColor: colorDeGrup(grupDelRegidor(regidorActiu, index, dataRef)) }} aria-hidden />
                 ) : (
                   <span className={`w-[8px] h-[8px] rounded-full shrink-0 ${colorParlant(tornActiu.speaker).dot}`} aria-hidden />
                 )}
@@ -721,9 +920,9 @@ function Transcripcio({ ple, index, grupsCarregats }: { ple: PleDetall; index: G
       {/* Panells laterals */}
       <div className="space-y-12 lg:col-start-2 lg:row-start-2 lg:self-start">
         {potEditar && t.diaritzat && parlants.length > 0 && (
-          <IdentificacioPanel ple={ple} parlants={parlants} index={index} grupsCarregats={grupsCarregats} onEscolta={salta} />
+          <IdentificacioPanel ple={ple} parlants={parlants} index={index} dataRef={dataRef} grupsCarregats={grupsCarregats} onEscolta={salta} />
         )}
-        {mostraParlant && <TempsPanel ple={ple} torns={torns} index={index} filtre={filtre} setFiltre={setFiltre} />}
+        {mostraParlant && <TempsPanel ple={ple} torns={torns} index={index} dataRef={dataRef} filtre={filtre} setFiltre={setFiltre} />}
         {ple.analisi == null && <AnalisiProperament />}
         {potEditar && <AudioPanel ple={ple} />}
       </div>
@@ -859,7 +1058,7 @@ function Transcripcio({ ple, index, grupsCarregats }: { ple: PleDetall; index: G
                   torn={torn}
                   nom={regidor?.nom ?? nomParlant(torn.speaker, ple.parlants)}
                   regidor={regidor}
-                  grup={grupDelRegidor(regidor, index)}
+                  grup={grupDelRegidor(regidor, index, dataRef)}
                   corregit={ambCorreccions && torn.segments.some((i) => ple.segmentsRegidors[String(i)] !== undefined)}
                   mostraParlant={mostraParlant}
                   actiu={idx === actiu}
@@ -912,6 +1111,7 @@ function Transcripcio({ ple, index, grupsCarregats }: { ple: PleDetall; index: G
                   {(close) => (
                     <RegidorPicker
                       index={index}
+                      data={dataRef}
                       especials={[
                         { valor: "", label: "No identificat", hint: "Públic, veu de fons o algú que no és al consistori" },
                         { valor: null, label: "Treu la correcció", hint: "Torna a l'assignació del parlant" },
@@ -1077,12 +1277,14 @@ function IdentificacioPanel({
   ple,
   parlants,
   index,
+  dataRef,
   grupsCarregats,
   onEscolta,
 }: {
   ple: PleDetall;
   parlants: string[];
   index: GrupsIndex;
+  dataRef: Date | null;
   grupsCarregats: boolean;
   onEscolta: (s: number) => void;
 }) {
@@ -1123,7 +1325,8 @@ function IdentificacioPanel({
       .sort((a, b) => b.segons - a.segons);
   }, [ple.transcripcio, parlants]);
 
-  const senseRegidors = grupsCarregats && !index.regidors.some((r) => r.actiu);
+  // Amb regidors antics també es poden atribuir plens antics (el selector té en compte la data)
+  const senseRegidors = grupsCarregats && index.regidors.length === 0;
   const pct = parlants.length ? (identificats / parlants.length) * 100 : 0;
   const llista = tots ? info : info.slice(0, MAX_PARLANTS_PLEGAT);
 
@@ -1174,7 +1377,7 @@ function IdentificacioPanel({
 
           <ul className="space-y-8">
             {llista.map((s) => (
-              <ParlantFila key={s.sp} ple={ple} speaker={s.sp} pct={s.pct} mostra={s.mostra} index={index} senseRegidors={senseRegidors} onEscolta={onEscolta} />
+              <ParlantFila key={s.sp} ple={ple} speaker={s.sp} pct={s.pct} mostra={s.mostra} index={index} dataRef={dataRef} senseRegidors={senseRegidors} onEscolta={onEscolta} />
             ))}
           </ul>
           {info.length > MAX_PARLANTS_PLEGAT && (
@@ -1194,6 +1397,7 @@ function ParlantFila({
   pct,
   mostra,
   index,
+  dataRef,
   senseRegidors,
   onEscolta,
 }: {
@@ -1202,6 +1406,7 @@ function ParlantFila({
   pct: number;
   mostra: PleTorn | null;
   index: GrupsIndex;
+  dataRef: Date | null;
   senseRegidors: boolean;
   onEscolta: (s: number) => void;
 }) {
@@ -1300,6 +1505,7 @@ function ParlantFila({
             <div className="flex-1 min-w-0">
               <RegidorPickerButton
                 index={index}
+                data={dataRef}
                 valor={regidor ? regidor.id : undefined}
                 block
                 align="left"
@@ -1350,12 +1556,14 @@ function TempsPanel({
   ple,
   torns,
   index,
+  dataRef,
   filtre,
   setFiltre,
 }: {
   ple: PleDetall;
   torns: TornEfectiu[];
   index: GrupsIndex;
+  dataRef: Date | null;
   filtre: Set<string>;
   setFiltre: React.Dispatch<React.SetStateAction<Set<string>>>;
 }) {
@@ -1371,7 +1579,7 @@ function TempsPanel({
       const d = Math.max(0, torn.end - torn.start);
       total += d;
       const regidor = torn.regidorId ? index.regidorPerId.get(torn.regidorId) : undefined;
-      const grup = grupDelRegidor(regidor, index);
+      const grup = grupDelRegidor(regidor, index, dataRef);
       const clau = regidor ? `r:${regidor.id}` : `s:${torn.speaker ?? "?"}`;
       let f = per.get(clau);
       if (!f) {
@@ -1423,7 +1631,7 @@ function TempsPanel({
         })),
       ),
     };
-  }, [torns, index, ple.parlants]);
+  }, [torns, index, ple.parlants, dataRef]);
 
   const files = vista === "persones" ? persones : grups;
   const visibles = tots ? files : files.slice(0, 8);

@@ -17,6 +17,7 @@ import {
   type PleDetall,
   type PlensCrearResponse,
   type PlensLlistaResponse,
+  type Periode,
 } from "@/lib/municipi-plens";
 import type { AssignarSegmentsInput } from "@/lib/municipi-grups";
 
@@ -91,8 +92,11 @@ export function usePlensMutacions() {
   };
 
   const crear = useMutation({
-    mutationFn: (urls: string[]) =>
-      plensFetch<PlensCrearResponse>(`${apiBase}/plens`, { method: "POST", body: JSON.stringify({ urls }) }),
+    mutationFn: ({ urls, metadades }: { urls: string[]; metadades?: PleMetadadesInput }) =>
+      plensFetch<PlensCrearResponse>(`${apiBase}/plens`, {
+        method: "POST",
+        body: JSON.stringify(metadades && Object.keys(metadades).length ? { urls, metadades } : { urls }),
+      }),
     onSuccess: refrescaLlista,
   });
 
@@ -106,7 +110,7 @@ export function usePlensMutacions() {
   });
 
   const editar = useMutation({
-    mutationFn: ({ id, ...body }: { id: string; titol?: string; dataPle?: string | null; parlants?: Record<string, string> }) =>
+    mutationFn: ({ id, ...body }: { id: string } & PleEdicioInput) =>
       plensFetch<PleDetall>(`${apiBase}/plens/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) }),
     onSuccess: desaDetall,
   });
@@ -140,6 +144,27 @@ export function usePlensMutacions() {
   });
 
   return { crear, accio, editar, assignar, eliminar };
+}
+
+/** Metadades de l'alta (POST /plens): s'apliquen a tots els vídeos creats. */
+export interface PleMetadadesInput {
+  titol?: string;
+  /** "YYYY-MM-DD" */
+  dataPle?: string | null;
+  /** Mes/any al qual correspon (null o absent = el de dataPle) */
+  periode?: Periode | null;
+  descripcio?: string | null;
+}
+
+/** Camps editables d'un ple (PATCH /plens/{id}). */
+export interface PleEdicioInput {
+  titol?: string;
+  /** "YYYY-MM-DD" o null */
+  dataPle?: string | null;
+  descripcio?: string | null;
+  /** null = el mes de la data de celebració */
+  periode?: Periode | null;
+  parlants?: Record<string, string>;
 }
 
 export interface AssignacioInput {

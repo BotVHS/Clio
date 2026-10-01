@@ -6,9 +6,10 @@
  * parlants i petites utilitats de client).
  */
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { AlertTriangle, Ban, CheckCircle2, Clock, Cpu, Download, Loader2, Mic, Video } from "lucide-react";
-import { PLE_ESTAT_LABEL, type PleEstat, type PlensConfigEstat } from "@/lib/municipi-plens";
+import { MESOS, PLE_ESTAT_LABEL, type Periode, type PleEstat, type PlensConfigEstat } from "@/lib/municipi-plens";
+import { controlCls } from "@/components/municipi/tauler/ui";
 
 // ─── Estat ───────────────────────────────────────────────────────────────────
 
@@ -197,6 +198,132 @@ export function ConfigAvis({ config }: { config: PlensConfigEstat }) {
         )}
       </div>
     </div>
+  );
+}
+
+// ─── Període i data del ple ──────────────────────────────────────────────────
+
+/** "agost" → "d'agost"; "juliol" → "de juliol" */
+export function deMes(mes: number): string {
+  const nom = MESOS[mes - 1] ?? "?";
+  return /^[aeiouàèéíòóú]/i.test(nom) ? `d'${nom}` : `de ${nom}`;
+}
+
+/** { any: 2026, mes: 8 } → "Ple d'agost de 2026" */
+export function titolPeriode(p: Periode): string {
+  return `Ple ${deMes(p.mes)} de ${p.any}`;
+}
+
+/**
+ * Data de celebració (ISO; l'API la desa a les 12:00 UTC) en català, sense
+ * desplaçaments de zona horària: "30 de juliol de 2026" (o amb `opts`).
+ */
+export function formatDataPle(d: string | null | undefined, opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "long", year: "numeric" }): string {
+  if (!d) return "";
+  const date = new Date(d);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("ca-ES", { ...opts, timeZone: "UTC" });
+}
+
+/** ISO → "YYYY-MM-DD" per a <input type="date"> */
+export function dataInput(d: string | null | undefined): string {
+  if (!d) return "";
+  const date = new Date(d);
+  return Number.isNaN(date.getTime()) ? "" : date.toISOString().slice(0, 10);
+}
+
+/** Període del mes d'una data "YYYY-MM-DD" (o ISO). */
+export function periodeDeData(d: string | null | undefined): Periode | null {
+  if (!d) return null;
+  const date = new Date(d.length === 10 ? `${d}T12:00:00Z` : d);
+  if (Number.isNaN(date.getTime())) return null;
+  return { any: date.getUTCFullYear(), mes: date.getUTCMonth() + 1 };
+}
+
+export function mateixPeriode(a: Periode | null, b: Periode | null): boolean {
+  return !!a && !!b && a.any === b.any && a.mes === b.mes;
+}
+
+const ANY_MIN = 1980;
+
+/**
+ * Selectors de mes i any. `value` null = segueix `base` (el mes de la data de
+ * celebració): l'opció «Igual que la data» del mes ho torna a deixar així.
+ */
+export function SelectorPeriode({
+  value,
+  onChange,
+  base,
+  label = "Correspon al mes de",
+  hint,
+  disabled,
+}: {
+  value: Periode | null;
+  onChange: (p: Periode | null) => void;
+  /** Període que s'aplica si `value` és null (el de la data de celebració) */
+  base: Periode | null;
+  label?: string;
+  hint?: React.ReactNode;
+  disabled?: boolean;
+}) {
+  const id = useId();
+  const efectiu = value ?? base;
+  const anyActual = new Date().getFullYear();
+  const anys: number[] = [];
+  for (let a = anyActual + 1; a >= ANY_MIN; a--) anys.push(a);
+  if (efectiu && !anys.includes(efectiu.any)) anys.unshift(efectiu.any);
+  const etiquetaNull = base ? "Igual que la data" : "Sense especificar";
+
+  return (
+    <fieldset className="min-w-0" disabled={disabled}>
+      <legend className="block text-[11px] font-semibold uppercase tracking-[0.6px] text-text-secondary mb-5">{label}</legend>
+      <div className="flex gap-6">
+        <label className="flex-1 min-w-0">
+          <span className="sr-only">Mes</span>
+          <select
+            value={value ? String(value.mes) : ""}
+            onChange={(e) => {
+              const mes = Number(e.target.value);
+              if (!mes) onChange(null);
+              else onChange({ mes, any: value?.any ?? base?.any ?? anyActual });
+            }}
+            aria-describedby={hint ? `${id}-hint` : undefined}
+            className={`${controlCls} pr-28`}
+          >
+            <option value="">
+              {etiquetaNull}
+              {!value && base ? ` (${MESOS[base.mes - 1]})` : ""}
+            </option>
+            {MESOS.map((m, i) => (
+              <option key={m} value={i + 1}>
+                {m.charAt(0).toUpperCase() + m.slice(1)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="w-[96px] shrink-0">
+          <span className="sr-only">Any</span>
+          <select
+            value={efectiu ? String(efectiu.any) : ""}
+            disabled={disabled || !value}
+            onChange={(e) => value && onChange({ ...value, any: Number(e.target.value) })}
+            className={`${controlCls} pr-24 tabular-nums`}
+          >
+            {!efectiu && <option value="">—</option>}
+            {anys.map((a) => (
+              <option key={a} value={a}>
+                {a}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {hint && (
+        <span id={`${id}-hint`} className="block mt-4 text-[11px] text-text-tertiary leading-snug">
+          {hint}
+        </span>
+      )}
+    </fieldset>
   );
 }
 

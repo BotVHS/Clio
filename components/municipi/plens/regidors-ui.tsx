@@ -7,8 +7,8 @@
  */
 
 import { useMemo, useState } from "react";
-import { Ban, Check, ChevronDown, RotateCcw, Search, UserRound } from "lucide-react";
-import type { GrupMunicipal, Regidor } from "@/lib/municipi-grups";
+import { Ban, Check, ChevronDown, History, RotateCcw, Search, UserRound } from "lucide-react";
+import { GRUP_NO_ADSCRIT, grupEnData, regidorActiuEnData, regidorsPerData, type GrupMunicipal, type Regidor } from "@/lib/municipi-grups";
 import { fieldCls, Popover } from "@/components/municipi/tauler/ui";
 import type { GrupsIndex } from "./useGrups";
 
@@ -87,6 +87,65 @@ export function GrupChip({ grup, className = "" }: { grup: GrupMunicipal | null 
   );
 }
 
+// ─── Grup en una data (historial) ────────────────────────────────────────────
+
+export const COLOR_NO_ADSCRIT = "#94a3b8";
+
+/** Pseudo-grup per als regidors no adscrits (gris, sense id real). */
+export const GRUP_NO_ADSCRIT_INFO: GrupMunicipal = {
+  id: GRUP_NO_ADSCRIT,
+  nom: "No adscrit/a",
+  sigles: "No adscrit/a",
+  color: COLOR_NO_ADSCRIT,
+  govern: false,
+  descripcio: null,
+  web: null,
+  ordre: 9999,
+  actiu: true,
+};
+
+/** Grup a partir de la clau de grupEnData (id, GRUP_NO_ADSCRIT o null). */
+export function grupPerClau(clau: string | null | undefined, index: Pick<GrupsIndex, "grupPerId">): GrupMunicipal | null {
+  if (!clau) return null;
+  if (clau === GRUP_NO_ADSCRIT) return GRUP_NO_ADSCRIT_INFO;
+  return index.grupPerId.get(clau) ?? null;
+}
+
+/** Grup al qual pertanyia el regidor en una data (sense data, el grup actual). */
+export function grupDeRegidorEnData(
+  r: Regidor | null | undefined,
+  index: Pick<GrupsIndex, "grupPerId">,
+  data: Date | null | undefined,
+): GrupMunicipal | null {
+  if (!r) return null;
+  return grupPerClau(grupEnData(r, data ?? null), index);
+}
+
+function dataCurta(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("ca-ES", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+}
+
+/**
+ * Pistes de l'historial d'un regidor: a qui va substituir, qui el va rellevar i,
+ * si no era al càrrec en la data de referència, quan hi va entrar o en va sortir.
+ */
+export function pistesRegidor(r: Regidor, index: Pick<GrupsIndex, "regidors" | "regidorPerId">, data: Date | null | undefined): string[] {
+  const out: string[] = [];
+  const substituit = r.substitueixId ? index.regidorPerId.get(r.substitueixId) : undefined;
+  if (substituit) out.push(`substitueix a ${substituit.nom}`);
+  const relleu = index.regidors.find((x) => x.substitueixId === r.id);
+  if (relleu) {
+    const quan = dataCurta(r.dataBaixa ?? relleu.dataAlta);
+    out.push(`rellevat/da per ${relleu.nom}${quan ? ` el ${quan}` : ""}`);
+  } else if (r.dataBaixa && (!data || !regidorActiuEnData(r, data))) {
+    out.push(`baixa el ${dataCurta(r.dataBaixa)}`);
+  }
+  if (data && r.dataAlta && data.getTime() < new Date(r.dataAlta).getTime()) out.push(`alta el ${dataCurta(r.dataAlta)}`);
+  return out;
+}
+
 // ─── Selector de regidor ─────────────────────────────────────────────────────
 
 /** Valor triat: id de regidor, "" = no identificat, null = treu l'assignació/correcció. */
@@ -99,7 +158,7 @@ export interface OpcioEspecial {
 }
 
 function plega(s: string): string {
-  return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
 interface SeccioPicker {
@@ -107,48 +166,79 @@ interface SeccioPicker {
   titol: string;
   color: string;
   regidors: Regidor[];
-  antics?: boolean;
 }
 
-/** Contingut del selector (llista amb cerca), per posar dins d'un Popover. */
+interface BlocPicker {
+  key: string;
+  titol: string;
+  seccions: SeccioPicker[];
+  /** Regidors fora del càrrec en la data: atenuats i amb el grup a cada fila */
+  fora?: boolean;
+}
+
+/**
+ * Contingut del selector (llista amb cerca), per posar dins d'un Popover.
+ *
+ * Amb `data` (la data de referència del ple, vegeu dataReferenciaPle) mostra
+ * primer qui tenia l'acta aquell dia i després la resta (antics o posteriors),
+ * cadascú amb el grup al qual pertanyia en aquella data.
+ */
 export function RegidorPicker({
   index,
   valor,
   especials = [],
   onTria,
+  data,
 }: {
   index: GrupsIndex;
   /** Valor actual (per marcar-lo); undefined = cap */
   valor?: ValorRegidor;
   especials?: OpcioEspecial[];
   onTria: (v: ValorRegidor) => void;
+  /** Data de referència del ple; sense data, el consistori actual */
+  data?: Date | null;
 }) {
   const [q, setQ] = useState("");
   const qq = plega(q.trim());
+  const ref = data ?? null;
 
-  const seccions = useMemo<SeccioPicker[]>(() => {
+  const blocs = useMemo<BlocPicker[]>(() => {
+    const grupDe = (r: Regidor) => grupDeRegidorEnData(r, index, ref);
     const coincideix = (r: Regidor) => {
       if (!qq) return true;
-      const g = r.grupId ? index.grupPerId.get(r.grupId) : null;
+      const g = grupDe(r);
       return plega(`${r.nom} ${r.carrec ?? ""} ${g?.nom ?? ""} ${g?.sigles ?? ""}`).includes(qq);
     };
-    const actius = index.regidors.filter((r) => r.actiu && coincideix(r));
-    const out: SeccioPicker[] = [];
-    for (const g of index.grups) {
-      const rs = actius.filter((r) => r.grupId === g.id && r.rol !== "ALTRES");
-      if (rs.length) out.push({ key: g.id, titol: g.sigles ? `${g.sigles} · ${g.nom}` : g.nom, color: g.color, regidors: rs });
+    const { enCarrec, altres } = regidorsPerData(index.regidors, ref);
+    const actius = enCarrec.filter(coincideix);
+    const seccions: SeccioPicker[] = [];
+    const grups = [...index.grups, GRUP_NO_ADSCRIT_INFO];
+    for (const g of grups) {
+      const rs = actius.filter((r) => r.rol !== "ALTRES" && grupDe(r)?.id === g.id);
+      if (rs.length) seccions.push({ key: g.id, titol: g.sigles && g.sigles !== g.nom ? `${g.sigles} · ${g.nom}` : g.nom, color: g.color, regidors: rs });
     }
-    const senseGrup = actius.filter((r) => r.rol !== "ALTRES" && (!r.grupId || !index.grupPerId.has(r.grupId)));
-    if (senseGrup.length) out.push({ key: "_sense", titol: "Sense grup", color: COLOR_SENSE_GRUP, regidors: senseGrup });
-    const altres = actius.filter((r) => r.rol === "ALTRES");
-    if (altres.length) out.push({ key: "_altres", titol: "Secretaria i altres", color: COLOR_SENSE_GRUP, regidors: altres });
-    const antics = index.regidors.filter((r) => !r.actiu && coincideix(r));
-    if (antics.length) out.push({ key: "_antics", titol: "Antics regidors", color: "#cbd5e1", regidors: antics, antics: true });
-    return out;
-  }, [index, qq]);
+    const senseGrup = actius.filter((r) => r.rol !== "ALTRES" && !grupDe(r));
+    if (senseGrup.length) seccions.push({ key: "_sense", titol: "Sense grup", color: COLOR_SENSE_GRUP, regidors: senseGrup });
+    const altresRol = actius.filter((r) => r.rol === "ALTRES");
+    if (altresRol.length) seccions.push({ key: "_altres", titol: "Secretaria i altres", color: COLOR_SENSE_GRUP, regidors: altresRol });
 
-  const primer = seccions[0]?.regidors[0];
+    const out: BlocPicker[] = [];
+    if (seccions.length) out.push({ key: "en", titol: ref ? "En el càrrec el dia del ple" : "Consistori actual", seccions });
+    const fora = altres.filter(coincideix);
+    if (fora.length) {
+      out.push({
+        key: "fora",
+        titol: ref ? "Altres (antics o posteriors)" : "Antics regidors",
+        seccions: [{ key: "_fora", titol: "", color: "#cbd5e1", regidors: fora }],
+        fora: true,
+      });
+    }
+    return out;
+  }, [index, qq, ref]);
+
+  const primer = blocs[0]?.seccions[0]?.regidors[0];
   const esp = especials.filter((e) => !qq || plega(e.label).includes(qq));
+  const capRegidor = blocs.length === 0;
 
   return (
     <div className="space-y-4">
@@ -170,7 +260,7 @@ export function RegidorPicker({
           className={`${fieldCls} h-[32px] pl-28 text-[12px] [&::-webkit-search-cancel-button]:hidden`}
         />
       </span>
-      <div className="max-h-[min(320px,50vh)] overflow-y-auto overscroll-contain -mx-2 px-2" role="listbox" aria-label="Regidors">
+      <div className="max-h-[min(340px,50vh)] overflow-y-auto overscroll-contain -mx-2 px-2" role="listbox" aria-label="Regidors">
         {esp.length > 0 && (
           <div className="pb-4 mb-4 border-b border-border">
             {esp.map((e) => {
@@ -197,40 +287,82 @@ export function RegidorPicker({
             })}
           </div>
         )}
-        {seccions.map((s) => (
-          <div key={s.key} role="group" aria-label={s.titol} className={s.antics ? "opacity-75" : ""}>
-            <p className="flex items-center gap-6 px-8 pt-6 pb-3 text-[10px] font-bold uppercase tracking-[0.8px] text-text-tertiary">
-              <span className="w-[8px] h-[8px] rounded-[2px] shrink-0" style={{ backgroundColor: s.color }} aria-hidden />
-              <span className="truncate">{s.titol}</span>
+        {blocs.map((b, bi) => (
+          <div key={b.key} role="group" aria-label={b.titol} className={bi > 0 ? "mt-6 pt-4 border-t border-border" : ""}>
+            <p className="flex items-center gap-6 px-8 pt-4 pb-2 text-[11px] font-semibold text-text-secondary">
+              {b.fora && <History size={12} className="text-text-tertiary shrink-0" aria-hidden />}
+              {b.titol}
             </p>
-            {s.regidors.map((r) => {
-              const on = valor === r.id;
-              const g = r.grupId ? index.grupPerId.get(r.grupId) : null;
-              return (
-                <button
-                  key={r.id}
-                  type="button"
-                  role="option"
-                  aria-selected={on}
-                  onClick={() => onTria(r.id)}
-                  className={`w-full flex items-center gap-8 min-h-[34px] px-8 py-4 rounded-small text-left transition-colors ${on ? "bg-brand-light" : "hover:bg-background"}`}
-                >
-                  <AvatarRegidor regidor={r} grup={g} size={22} />
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-[13px] text-text-primary truncate">{r.nom}</span>
-                    {r.carrec && <span className="block text-[11px] text-text-tertiary truncate leading-snug">{r.carrec}</span>}
-                  </span>
-                  {on && <Check size={13} className="text-brand shrink-0" aria-hidden />}
-                </button>
-              );
-            })}
+            {b.seccions.map((s) => (
+              <div key={s.key} role={s.titol ? "group" : undefined} aria-label={s.titol || undefined}>
+                {s.titol && (
+                  <p className="flex items-center gap-6 px-8 pt-6 pb-3 text-[10px] font-bold uppercase tracking-[0.8px] text-text-tertiary">
+                    <span className="w-[8px] h-[8px] rounded-[2px] shrink-0" style={{ backgroundColor: s.color }} aria-hidden />
+                    <span className="truncate">{s.titol}</span>
+                  </p>
+                )}
+                {s.regidors.map((r) => (
+                  <OpcioRegidor key={r.id} r={r} on={valor === r.id} fora={!!b.fora} index={index} data={ref} onTria={onTria} />
+                ))}
+              </div>
+            ))}
           </div>
         ))}
-        {seccions.length === 0 && esp.length === 0 && (
+        {capRegidor && esp.length === 0 && (
           <p className="px-8 py-12 text-center text-[12px] text-text-tertiary">{index.regidors.length ? "Cap regidor coincideix" : "Encara no hi ha regidors"}</p>
         )}
       </div>
     </div>
+  );
+}
+
+function OpcioRegidor({
+  r,
+  on,
+  fora,
+  index,
+  data,
+  onTria,
+}: {
+  r: Regidor;
+  on: boolean;
+  fora: boolean;
+  index: GrupsIndex;
+  data: Date | null;
+  onTria: (v: ValorRegidor) => void;
+}) {
+  const g = grupDeRegidorEnData(r, index, data);
+  const pistes = pistesRegidor(r, index, data);
+  const noAdscrit = g?.id === GRUP_NO_ADSCRIT;
+  return (
+    <button
+      type="button"
+      role="option"
+      aria-selected={on}
+      onClick={() => onTria(r.id)}
+      className={`w-full flex items-center gap-8 min-h-[36px] px-8 py-4 rounded-small text-left transition-colors ${on ? "bg-brand-light" : "hover:bg-background"}`}
+    >
+      <AvatarRegidor regidor={r} grup={g} size={22} className={fora ? "opacity-70" : ""} />
+      <span className="flex-1 min-w-0">
+        <span className="flex items-center gap-6 min-w-0">
+          <span className={`text-[13px] truncate ${fora ? "text-text-secondary" : "text-text-primary"}`}>{r.nom}</span>
+          {(fora || noAdscrit) && (
+            <span
+              className={`shrink-0 max-w-[45%] truncate text-[10px] font-semibold px-5 rounded-[4px] ${noAdscrit || !g ? "bg-slate-100 text-slate-600" : "text-text-secondary bg-background"}`}
+              title={data ? "Grup en la data del ple" : undefined}
+            >
+              {g ? g.sigles || g.nom : "Sense grup"}
+            </span>
+          )}
+        </span>
+        {(r.carrec || pistes.length > 0) && (
+          <span className="block text-[11px] text-text-tertiary truncate leading-snug">
+            {[r.carrec, ...pistes].filter(Boolean).join(" · ")}
+          </span>
+        )}
+      </span>
+      {on && <Check size={13} className="text-brand shrink-0" aria-hidden />}
+    </button>
   );
 }
 
@@ -250,6 +382,7 @@ export function RegidorPickerButton({
   disabled,
   block,
   width = 300,
+  data,
 }: {
   index: GrupsIndex;
   valor: ValorRegidor | undefined;
@@ -263,9 +396,11 @@ export function RegidorPickerButton({
   disabled?: boolean;
   block?: boolean;
   width?: number;
+  /** Data de referència del ple (grup i ordre del selector segons l'historial) */
+  data?: Date | null;
 }) {
   const regidor = valor ? index.regidorPerId.get(valor) : undefined;
-  const grup = regidor?.grupId ? index.grupPerId.get(regidor.grupId) : null;
+  const grup = grupDeRegidorEnData(regidor, index, data);
   return (
     <Popover
       align={align}
@@ -305,6 +440,7 @@ export function RegidorPickerButton({
           index={index}
           valor={valor}
           especials={especials}
+          data={data}
           onTria={(v) => {
             close();
             onTria(v);
