@@ -3,6 +3,8 @@
 /**
  * Hemicicle del ple: un seient per regidor, acolorit pel seu grup, de
  * l'esquerra (govern) a la dreta (oposició). L'alcalde/essa queda ressaltat.
+ * Els seients `contorn` (regidors pendents d'assignar a un grup) es dibuixen
+ * buits perquè no es confonguin amb cap grup.
  */
 
 import { useMemo } from "react";
@@ -13,6 +15,8 @@ export interface Seient {
   color: string;
   grup: string;
   alcalde: boolean;
+  /** Seient buit amb contorn (p. ex. «sense grup») */
+  contorn?: boolean;
 }
 
 const W = 320;
@@ -72,7 +76,18 @@ function posicions(n: number): { punts: Punt[]; r: number } {
   return { punts, r };
 }
 
-export function Hemicicle({ seients, majoria, className = "" }: { seients: Seient[]; majoria: number; className?: string }) {
+export function Hemicicle({
+  seients,
+  majoria,
+  className = "",
+  etiqueta,
+}: {
+  seients: Seient[];
+  majoria: number;
+  className?: string;
+  /** Context per a l'etiqueta accessible (p. ex. "a data 15 de març del 2024") */
+  etiqueta?: string;
+}) {
   const { punts, r } = useMemo(() => posicions(seients.length), [seients.length]);
   const resum = useMemo(() => {
     const m = new Map<string, number>();
@@ -87,7 +102,7 @@ export function Hemicicle({ seients, majoria, className = "" }: { seients: Seien
       <svg
         viewBox={`0 0 ${W} ${H}`}
         role="img"
-        aria-label={`Hemicicle de ${seients.length} regidors. ${resum}. Majoria absoluta: ${majoria}.`}
+        aria-label={`Hemicicle de ${seients.length} regidors${etiqueta ? ` ${etiqueta}` : ""}. ${resum}. Majoria absoluta: ${majoria}.`}
         className="w-full h-auto max-w-[420px] mx-auto block overflow-visible"
       >
         {/* Línia de majoria (centre de l'hemicicle) */}
@@ -99,7 +114,11 @@ export function Hemicicle({ seients, majoria, className = "" }: { seients: Seien
             <g key={s.id}>
               <title>{`${s.nom} · ${s.grup}${s.alcalde ? " · Alcaldia" : ""}`}</title>
               {s.alcalde && <circle cx={p.x} cy={p.y} r={r + 3.5} fill="none" stroke="#0D1B2A" strokeWidth={1.75} />}
-              <circle cx={p.x} cy={p.y} r={r} fill={s.color} stroke="#ffffff" strokeWidth={1} />
+              {s.contorn ? (
+                <circle cx={p.x} cy={p.y} r={r - 0.75} fill="#ffffff" stroke={s.color} strokeWidth={1.5} strokeDasharray="2.5 2" />
+              ) : (
+                <circle cx={p.x} cy={p.y} r={r} fill={s.color} stroke="#ffffff" strokeWidth={1} />
+              )}
             </g>
           );
         })}
