@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ScrollText, Users, ShieldCheck, KanbanSquare } from "lucide-react";
+import { ScrollText, Users, ShieldCheck, KanbanSquare, Mic } from "lucide-react";
 import { useMunicipi } from "./MunicipiContext";
 
 /** Pestanyes de l'espai municipal, segons els permisos del rol de l'usuari. */
@@ -21,6 +21,7 @@ export function MunicipiTabs() {
   const tabs = [
     ...(can("tauler") ? [{ href: "/tauler", label: "Tauler", icon: KanbanSquare }] : []),
     ...(can("decrets") ? [{ href: "/decrets", label: "Decrets", icon: ScrollText }] : []),
+    ...(can("plens") ? [{ href: "/plens", label: "Plens", icon: Mic }] : []),
     ...(can("membres") ? [{ href: "/usuaris", label: "Usuaris", icon: Users }] : []),
     ...(can("permisos", "EDIT") ? [{ href: "/permisos", label: "Rols i permisos", icon: ShieldCheck }] : []),
   ];

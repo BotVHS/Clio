@@ -1,0 +1,93 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import type { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { errorResponse } from "@/lib/api-utils";
+import { canMunicipi, requireMunicipiApi } from "@/lib/municipi-access";
+import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { runpodPlensConfig, cancelJob } from "@/lib/runpod";
+import { abortarLocal, esborrarAudio } from "@/lib/municipi-plens-pipeline";
+import { serialitzarDetall } from "@/lib/municipi-plens-db";
+import { esEstatActiu } from "@/lib/municipi-plens";
+
+type Params = { params: { slug: string; id: string } };
+
+const autor = { select: { id: true, name: true } } as const;
+
+export async function GET(_req: NextRequest, { params }: Params) {
+  const perm = await requireMunicipiApi(params.slug, "plens", "VIEW");
+  if (!perm.ok) return perm.response;
+
+  const ple = await prisma.municipiPle.findFirst({
+    where: { id: params.id, espaiId: perm.access.espai.id },
+    include: { autor },
+  });
+  if (!ple) return errorResponse("No trobat", "NOT_FOUND", 404);
+  return NextResponse.json(serialitzarDetall(ple, canMunicipi(perm.access, "plens", "EDIT")));
+}
+
+const patchSchema = z.object({
+  titol: z.string().trim().min(1).max(300).optional(),
+  dataPle: z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).nullable().optional(),
+  parlants: z
+    .record(z.string().regex(/^[A-Za-z0-9_ -]{1,40}$/), z.string().trim().max(80))
+    .refine((r) => Object.keys(r).length <= 100, "Massa parlants")
+    .optional(),
+});
+
+export async function PATCH(req: NextRequest, { params }: Params) {
+  const perm = await requireMunicipiApi(params.slug, "plens", "EDIT");
+  if (!perm.ok) return perm.response;
+
+  const ple = await prisma.municipiPle.findFirst({ where: { id: params.id, espaiId: perm.access.espai.id }, select: { id: true } });
+  if (!ple) return errorResponse("No trobat", "NOT_FOUND", 404);
+
+  const parsed = patchSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return errorResponse(parsed.error.issues[0]?.message ?? "Dades no vàlides", "VALIDATION_ERROR", 400);
+  const d = parsed.data;
+
+  const data: Prisma.MunicipiPleUpdateInput = {};
+  if (d.titol !== undefined) data.titol = d.titol;
+  if (d.dataPle !== undefined) data.dataPle = d.dataPle ? new Date(d.dataPle.length === 10 ? `${d.dataPle}T12:00:00Z` : d.dataPle) : null;
+  if (d.parlants !== undefined) {
+    // Noms buits = torna al nom per defecte
+    data.parlants = Object.fromEntries(Object.entries(d.parlants).filter(([, v]) => v)) as Prisma.InputJsonValue;
+  }
+
+  const updated = await prisma.municipiPle.update({ where: { id: ple.id }, data, include: { autor } });
+  await audit({
+    userId: perm.session.user.id, userEmail: perm.session.user.email,
+    action: "MUNICIPI_PLE_UPDATE", resource: "MunicipiPle", resourceId: ple.id,
+    details: { espaiId: perm.access.espai.id, camps: Object.keys(data) },
+    outcome: "SUCCESS", severity: "INFO",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+  });
+  return NextResponse.json(serialitzarDetall(updated, true));
+}
+
+export async function DELETE(req: NextRequest, { params }: Params) {
+  const perm = await requireMunicipiApi(params.slug, "plens.eliminar", "EDIT");
+  if (!perm.ok) return perm.response;
+
+  const ple = await prisma.municipiPle.findFirst({ where: { id: params.id, espaiId: perm.access.espai.id } });
+  if (!ple) return errorResponse("No trobat", "NOT_FOUND", 404);
+
+  // Atura primer el processament perquè la GPU no continuï facturant
+  if (esEstatActiu(ple.estat)) {
+    await prisma.municipiPle.update({ where: { id: ple.id }, data: { estat: "CANCELLAT" } });
+    abortarLocal(ple.id);
+    const cfg = runpodPlensConfig();
+    if (cfg && ple.runpodJobId) await cancelJob(cfg, ple.runpodJobId).catch(() => null);
+  }
+  await prisma.municipiPle.delete({ where: { id: ple.id } });
+  await esborrarAudio(ple.audioPath);
+
+  await audit({
+    userId: perm.session.user.id, userEmail: perm.session.user.email,
+    action: "MUNICIPI_PLE_DELETE", resource: "MunicipiPle", resourceId: ple.id,
+    details: { espaiId: perm.access.espai.id, youtubeId: ple.youtubeId },
+    outcome: "SUCCESS", severity: "WARN",
+    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+  });
+  return NextResponse.json({ ok: true });
+}

@@ -1,0 +1,78 @@
+/**
+ * Plens municipals — serialització per a l'API. NOMÉS servidor.
+ */
+
+import type { MunicipiPle, Prisma } from "@prisma/client";
+import { enllacAudio } from "./municipi-plens-pipeline";
+import type { PleDetall, PleEstat, PleResum, PleTranscripcio } from "./municipi-plens";
+
+export const PLE_RESUM_SELECT = {
+  id: true,
+  youtubeUrl: true,
+  youtubeId: true,
+  titol: true,
+  canal: true,
+  dataPle: true,
+  duradaSegons: true,
+  miniatura: true,
+  estat: true,
+  progres: true,
+  fase: true,
+  error: true,
+  loteId: true,
+  numParlants: true,
+  numSegments: true,
+  iniciatAt: true,
+  completatAt: true,
+  createdAt: true,
+  autor: { select: { id: true, name: true } },
+} satisfies Prisma.MunicipiPleSelect;
+
+type PleResumRow = Prisma.MunicipiPleGetPayload<{ select: typeof PLE_RESUM_SELECT }>;
+
+export function serialitzarResum(p: PleResumRow): PleResum {
+  return {
+    id: p.id,
+    youtubeUrl: p.youtubeUrl,
+    youtubeId: p.youtubeId,
+    titol: p.titol,
+    canal: p.canal,
+    dataPle: p.dataPle?.toISOString() ?? null,
+    duradaSegons: p.duradaSegons,
+    miniatura: p.miniatura ?? `https://i.ytimg.com/vi/${p.youtubeId}/mqdefault.jpg`,
+    estat: p.estat as PleEstat,
+    progres: p.progres,
+    fase: p.fase,
+    error: p.error,
+    loteId: p.loteId,
+    numParlants: p.numParlants,
+    numSegments: p.numSegments,
+    iniciatAt: p.iniciatAt?.toISOString() ?? null,
+    completatAt: p.completatAt?.toISOString() ?? null,
+    createdAt: p.createdAt.toISOString(),
+    autor: p.autor,
+  };
+}
+
+export function serialitzarDetall(
+  p: MunicipiPle & { autor: { id: string; name: string } | null },
+  potEditar: boolean
+): PleDetall {
+  const vigent = !!(p.audioToken && p.audioTokenExpira && p.audioTokenExpira > new Date() && p.audioPath);
+  const parlants =
+    p.parlants && typeof p.parlants === "object" && !Array.isArray(p.parlants)
+      ? Object.fromEntries(Object.entries(p.parlants as Record<string, unknown>).filter(([, v]) => typeof v === "string")) as Record<string, string>
+      : {};
+  return {
+    ...serialitzarResum(p),
+    transcripcio: (p.transcripcio as unknown as PleTranscripcio | null) ?? null,
+    parlants,
+    audio: {
+      disponible: !!p.audioPath,
+      format: p.audioFormat,
+      midaBytes: p.audioMida,
+      enllac: potEditar && vigent ? enllacAudio(p.audioToken!) : null,
+      expira: potEditar && vigent ? p.audioTokenExpira!.toISOString() : null,
+    },
+  };
+}

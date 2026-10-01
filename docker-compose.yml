@@ -100,6 +100,13 @@ services:
       ANTHROPIC_MODEL: "claude-sonnet-4-6"
       CRON_SECRET: "6a3a1fe117142b4234e4f2b7a8ad0a3f0458062c66423d7c40b580091307a78f"
       DRIVE_ROOT_PATH: /app/storage
+      # Plens (transcripció de YouTube amb RunPod) — vegeu runpod/plens-worker/README.md
+      RUNPOD_API_KEY: ""
+      RUNPOD_PLENS_ENDPOINT_ID: ""
+      # URL pública (accessible des d'Internet) per on RunPod descarrega l'àudio
+      PLENS_PUBLIC_BASE_URL: ""
+      PLENS_CONCURRENCIA: "3"
+      PLENS_IDIOMA: "ca"
       # Un cop GlitchTip tingui un projecte creat (http://192.168.1.50:3639),
       # enganxa aquí el seu DSN per activar la captura d'errors de producció.
       GLITCHTIP_DSN: ""

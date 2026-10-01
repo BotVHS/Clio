@@ -1,0 +1,8 @@
+{
+  "input": {
+    "audio_url": "https://example.com/audio.mp3",
+    "model": "large-v3",
+    "language": "ca",
+    "diarize": true
+  }
+}

@@ -80,6 +80,25 @@ export const MUNICIPI_PERMISSION_CATALOG: MunicipiPermGroup[] = [
     ],
   },
   {
+    key: "plens",
+    label: "Plens",
+    features: [
+      {
+        key: "plens",
+        label: "Plens i transcripcions",
+        description: "Veure els plens transcrits (Editar: afegir vídeos de YouTube, reintentar o cancel·lar-ne el processament, anomenar els parlants i obtenir l'enllaç de l'àudio)",
+        levels: ["NONE", "VIEW", "EDIT"],
+      },
+      {
+        key: "plens.eliminar",
+        label: "Eliminar plens",
+        description: "Esborrar plens i les seves transcripcions",
+        levels: ["NONE", "EDIT"],
+        parent: "plens",
+      },
+    ],
+  },
+  {
     key: "gestio",
     label: "Gestió del municipi",
     features: [
@@ -180,6 +199,8 @@ export const DEFAULT_MUNICIPI_ROLS: Array<{ nom: string; descripcio: string; sis
       "decrets.eliminar": "NONE",
       tauler: "EDIT",
       "tauler.sprints": "NONE",
+      plens: "EDIT",
+      "plens.eliminar": "NONE",
       membres: "VIEW",
       permisos: "NONE",
     },
@@ -194,6 +215,8 @@ export const DEFAULT_MUNICIPI_ROLS: Array<{ nom: string; descripcio: string; sis
       "decrets.eliminar": "NONE",
       tauler: "VIEW",
       "tauler.sprints": "NONE",
+      plens: "VIEW",
+      "plens.eliminar": "NONE",
       membres: "NONE",
       permisos: "NONE",
     },
