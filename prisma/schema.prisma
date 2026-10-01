@@ -548,6 +548,8 @@ model EspaiMunicipal {
 
   activitats MunicipiTascaActivitat[]
   plens      MunicipiPle[]
+  grups      MunicipiGrup[]
+  regidors   MunicipiRegidor[]
 }
 
 model MunicipiRol {
@@ -2646,6 +2648,13 @@ model MunicipiPle {
   transcripcio Json?
   /// Noms assignats als parlants: { "SPEAKER_00": "Alcaldessa" }
   parlants     Json?
+  /// Parlant de la diarització → regidor: { "SPEAKER_00": "<regidorId>" }
+  parlantsRegidors Json?
+  /// Correccions per segment (índex → regidorId): tenen prioritat sobre parlantsRegidors
+  segmentsRegidors Json?
+  /// Anàlisi amb IA del ple (futur: votacions, acords, temes...) — PleAnalisiIA a lib/municipi-grups.ts
+  analisi      Json?
+  analisiAt    DateTime?
   numParlants  Int?
   numSegments  Int?
 
@@ -2657,4 +2666,53 @@ model MunicipiPle {
   @@unique([espaiId, youtubeId])
   @@index([espaiId, createdAt])
   @@index([estat])
+}
+
+/// Grup municipal d'un espai (pestanya Plens → Grups municipals).
+model MunicipiGrup {
+  id         String         @id @default(cuid())
+  espaiId    String
+  espai      EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  nom        String
+  sigles     String?
+  /// Color del grup (#rrggbb) per a gràfics i etiquetes
+  color      String         @default("#64748b")
+  /// Forma part de l'equip de govern
+  govern     Boolean        @default(false)
+  descripcio String?
+  web        String?
+  ordre      Int            @default(0)
+  actiu      Boolean        @default(true)
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  regidors MunicipiRegidor[]
+
+  @@index([espaiId])
+}
+
+/// Membre del consistori (alcalde/ssa, tinents, regidors) o altres parlants habituals
+/// dels plens (secretari/ària, interventor/a...).
+model MunicipiRegidor {
+  id          String         @id @default(cuid())
+  espaiId     String
+  espai       EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  grupId      String?
+  grup        MunicipiGrup?  @relation(fields: [grupId], references: [id], onDelete: SetNull)
+  nom         String
+  /// ALCALDE | TINENT | REGIDOR | ALTRES
+  rol         String         @default("REGIDOR")
+  /// Text lliure: "Primera tinenta d'alcalde", "Regidor d'Hisenda"...
+  carrec      String?
+  portaveu    Boolean        @default(false)
+  delegacions String?
+  foto        String?
+  email       String?
+  actiu       Boolean        @default(true)
+  ordre       Int            @default(0)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([espaiId])
+  @@index([grupId])
 }

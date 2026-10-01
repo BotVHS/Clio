@@ -63,3 +63,7 @@ meili_data/
 
 # Meilisearch data local
 data.ms/
+
+# Python
+__pycache__/
+*.pyc
