@@ -15,6 +15,7 @@ import {
   type GrupInfo,
   type PleStats,
 } from "@/lib/municipi-plens-stats";
+import { formatPeriode } from "@/lib/municipi-plens";
 import type { ItemLlegenda, Segment } from "./charts";
 import { plensFetch } from "../usePlens";
 import { formatData } from "../ui";
@@ -59,13 +60,21 @@ export function segmentsGrups(ctx: ContextEstadistiques, perGrup: Record<string,
   return out;
 }
 
-export function etiquetaPleCurta(p: Pick<PleStats, "data" | "ple">): string {
-  return p.data ? formatData(p.data, { day: "numeric", month: "short", year: "2-digit" }) : (p.ple.titol ?? "Sense data").slice(0, 14);
+/** Etiqueta curta d'un ple pel seu període ("ago. 2026"). */
+export function etiquetaPleCurta(p: Pick<PleStats, "periode" | "ple">): string {
+  return p.periode ? formatPeriode(p.periode, true) : (p.ple.titol ?? "Sense període").slice(0, 14);
 }
 
-export function etiquetaPle(p: Pick<PleStats, "data" | "ple">): string {
-  const data = p.data ? formatData(p.data) : "Sense data";
-  return p.ple.titol ? `${data} · ${p.ple.titol}` : data;
+/** "Ple d'agost 2026 · títol (celebrat el 30 de jul. 2026)" */
+export function etiquetaPle(p: Pick<PleStats, "data" | "periode" | "ple">): string {
+  const per = formatPeriode(p.periode);
+  const celebrat = p.data ? ` (celebrat el ${formatData(p.data)})` : "";
+  return `${per}${p.ple.titol ? ` · ${p.ple.titol}` : ""}${celebrat}`;
+}
+
+/** Trajectòria de grups d'un regidor: "JxP → No adscr." */
+export function etiquetaTrajectoria(ctx: ContextEstadistiques, claus: string[]): string {
+  return claus.map((c) => nomCurtGrup(ctx, c)).join(" → ");
 }
 
 /** Minuts arrodonits: "12 min", per a etiquetes curtes de gràfics. */

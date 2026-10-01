@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * Barra de filtres globals: rang de dates (amb dreceres), selecció de plens,
- * grups i opcions de càlcul. Afecta tota la pàgina.
+ * Barra de filtres globals: rang de PERÍODES (mes/any al qual correspon cada
+ * ple, amb dreceres per any i "Últims 12 mesos"), selecció de plens, grups i
+ * opcions de càlcul. Afecta tota la pàgina.
  */
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -11,31 +12,29 @@ import type { PlensEstadistiquesDataset } from "@/lib/municipi-grups";
 import {
   CLAU_ALTRES,
   FILTRE_PER_DEFECTE,
+  anysDisponibles,
   dataDia,
   filtreActiu,
   ordenarPlens,
+  periodeDeClau,
+  periodePle,
+  rangAny,
+  rangUltims12Mesos,
   type ContextEstadistiques,
   type FiltreEstadistiques,
 } from "@/lib/municipi-plens-stats";
+import { MESOS, clauPeriode, formatPeriode } from "@/lib/municipi-plens";
 import { formatData } from "../ui";
 import { PuntColor } from "./charts";
 
 const LLINDARS = [10, 20, 30, 60];
 
-function ymd(d: Date): string {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function dreceres(): { id: string; label: string; desde: string | null; fins: string | null }[] {
-  const ara = new Date();
-  const any = ara.getFullYear();
-  const fa12 = new Date(ara);
-  fa12.setFullYear(any - 1);
+function dreceres(anys: number[]): { id: string; label: string; desde: string | null; fins: string | null }[] {
+  const u12 = rangUltims12Mesos(new Date());
   return [
     { id: "tot", label: "Tot", desde: null, fins: null },
-    { id: "12m", label: "Últims 12 mesos", desde: ymd(fa12), fins: null },
-    { id: "any", label: String(any), desde: `${any}-01-01`, fins: `${any}-12-31` },
-    { id: "anterior", label: String(any - 1), desde: `${any - 1}-01-01`, fins: `${any - 1}-12-31` },
+    { id: "12m", label: "Últims 12 mesos", desde: u12.desde, fins: u12.fins },
+    ...anys.map((a) => ({ id: `a${a}`, label: String(a), ...rangAny(a) })),
   ];
 }
 
@@ -48,16 +47,20 @@ export function FiltresBar({
   filtre,
   setFiltre,
   nPlensSeleccionats,
+  sensePeriodeExclosos,
 }: {
   dataset: PlensEstadistiquesDataset;
   ctx: ContextEstadistiques;
   filtre: FiltreEstadistiques;
   setFiltre: (f: FiltreEstadistiques) => void;
   nPlensSeleccionats: number;
+  /** Plens sense període que el rang deixa fora */
+  sensePeriodeExclosos: number;
 }) {
   const [obert, setObert] = useState(false);
   const set = (p: Partial<FiltreEstadistiques>) => setFiltre({ ...filtre, ...p });
-  const drec = useMemo(dreceres, []);
+  const anys = useMemo(() => anysDisponibles(dataset.plens), [dataset.plens]);
+  const drec = useMemo(() => dreceres(anys), [anys]);
   const drecActiva = drec.find((d) => d.desde === filtre.desde && d.fins === filtre.fins)?.id;
   const grupsSel = filtre.grups ? new Set(filtre.grups) : null;
   const grups = ctx.grups.filter((g) => g.clau !== CLAU_ALTRES || filtre.incloureAltres);
@@ -92,12 +95,9 @@ export function FiltresBar({
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-4">
-          <label className="sr-only" htmlFor="est-desde">Des de</label>
-          <input id="est-desde" type="date" className={inputCls} value={filtre.desde ?? ""} max={filtre.fins ?? undefined} onChange={(e) => set({ desde: e.target.value || null })} />
-          <span className="text-text-tertiary text-[11px]" aria-hidden>–</span>
-          <label className="sr-only" htmlFor="est-fins">Fins a</label>
-          <input id="est-fins" type="date" className={inputCls} value={filtre.fins ?? ""} min={filtre.desde ?? undefined} onChange={(e) => set({ fins: e.target.value || null })} />
+        <div className="flex flex-wrap items-center gap-4 text-[11px] text-text-secondary">
+          <SelectorPeriode id="est-desde" label="De" valor={filtre.desde} anys={anys} mesNou={1} onChange={(v) => set({ desde: v && filtre.fins && v > filtre.fins ? filtre.fins : v })} />
+          <SelectorPeriode id="est-fins" label="a" valor={filtre.fins} anys={anys} mesNou={12} onChange={(v) => set({ fins: v && filtre.desde && v < filtre.desde ? filtre.desde : v })} />
         </div>
         <SelectorPlens dataset={dataset} filtre={filtre} setFiltre={setFiltre} />
         <button
@@ -111,6 +111,11 @@ export function FiltresBar({
         <span className="ml-auto flex items-center gap-8 text-[11px] text-text-secondary">
           <span className="tabular-nums" aria-live="polite">
             {nPlensSeleccionats} de {dataset.plens.length} plens
+            {sensePeriodeExclosos > 0 && (
+              <span className="text-amber-700" title="Els plens sense mes/any de període no poden entrar en un rang de períodes. Indica'n el període des de la llista de plens.">
+                {" "}· {sensePeriodeExclosos} sense període (fora del rang)
+              </span>
+            )}
           </span>
           {filtreActiu(filtre) && (
             <button type="button" onClick={() => setFiltre(FILTRE_PER_DEFECTE)} className="inline-flex items-center gap-4 font-medium text-brand hover:underline">
@@ -169,6 +174,7 @@ export function FiltresBar({
             </select>
           </label>
           <p className="basis-full text-[11px] text-text-tertiary">
+            El <strong className="font-semibold text-text-secondary">període</strong> és el mes/any al qual correspon cada ple (p. ex. el ple d&apos;agost celebrat a finals de juliol compta per a l&apos;agost).{" "}
             Un <strong className="font-semibold text-text-secondary">torn</strong> és cada bloc continu d&apos;un parlant; una{" "}
             <strong className="font-semibold text-text-secondary">intervenció</strong> és un torn de {filtre.llindarIntervencio} s o més (la resta són interjeccions: moderació, rèpliques curtes...).
           </p>
@@ -227,6 +233,7 @@ function SelectorPlens({ dataset, filtre, setFiltre }: { dataset: PlensEstadisti
             {plens.map((p) => {
               const on = !sel || sel.has(p.id);
               const d = dataDia(p);
+              const per = periodePle(p);
               return (
                 <li key={p.id} role="option" aria-selected={on}>
                   <button type="button" onClick={() => toggle(p.id)} className="w-full flex items-start gap-8 px-12 py-6 text-left hover:bg-slate-50">
@@ -235,7 +242,10 @@ function SelectorPlens({ dataset, filtre, setFiltre }: { dataset: PlensEstadisti
                     </span>
                     <span className="min-w-0">
                       <span className="block text-[12px] text-text-primary truncate">{p.titol || "Ple sense títol"}</span>
-                      <span className="block text-[10px] text-text-tertiary">{d ? formatData(d) : "Sense data"}</span>
+                      <span className="block text-[10px] text-text-tertiary">
+                        {formatPeriode(per)}
+                        {d ? ` · celebrat el ${formatData(d)}` : ""}
+                      </span>
                     </span>
                   </button>
                 </li>
@@ -245,5 +255,61 @@ function SelectorPlens({ dataset, filtre, setFiltre }: { dataset: PlensEstadisti
         </div>
       )}
     </div>
+  );
+}
+
+/** Mes + any d'un extrem del rang de períodes ("YYYY-MM" o null). */
+function SelectorPeriode({
+  id,
+  label,
+  valor,
+  anys,
+  mesNou,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  valor: string | null;
+  anys: number[];
+  /** Mes que es fa servir en triar un any sense mes */
+  mesNou: number;
+  onChange: (v: string | null) => void;
+}) {
+  const p = periodeDeClau(valor);
+  const anyValor = p?.any ?? null;
+  const opcionsAnys = useMemo(() => {
+    const s = new Set(anys);
+    if (anyValor !== null) s.add(anyValor);
+    return Array.from(s).sort((x, y) => x - y);
+  }, [anys, anyValor]);
+  return (
+    <span className="inline-flex items-center gap-4" role="group" aria-label={label === "De" ? "Període inicial" : "Període final"}>
+      <span aria-hidden>{label}</span>
+      <label className="sr-only" htmlFor={`${id}-mes`}>Mes</label>
+      <select
+        id={`${id}-mes`}
+        className={inputCls}
+        value={p?.mes ?? ""}
+        disabled={!p}
+        onChange={(e) => p && onChange(clauPeriode({ any: p.any, mes: Number(e.target.value) }))}
+      >
+        {!p && <option value="">mes</option>}
+        {MESOS.map((m, i) => (
+          <option key={m} value={i + 1}>{m}</option>
+        ))}
+      </select>
+      <label className="sr-only" htmlFor={`${id}-any`}>Any</label>
+      <select
+        id={`${id}-any`}
+        className={inputCls}
+        value={p?.any ?? ""}
+        onChange={(e) => onChange(e.target.value ? clauPeriode({ any: Number(e.target.value), mes: p?.mes ?? mesNou }) : null)}
+      >
+        <option value="">{label === "De" ? "des de l'inici" : "fins ara"}</option>
+        {opcionsAnys.map((a) => (
+          <option key={a} value={a}>{a}</option>
+        ))}
+      </select>
+    </span>
   );
 }

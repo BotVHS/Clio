@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { CLAU_NO_ID, formatDurada, formatNum, formatPct, hrefMoment, pct, type GrupStats } from "@/lib/municipi-plens-stats";
+import { CLAU_NO_ID, COLOR_NO_ADSCRIT, formatDurada, formatEscons, formatNum, formatPct, hrefMoment, pct, type GrupStats } from "@/lib/municipi-plens-stats";
 import { BarresH, Barra100, ColumnesApilades, Llegenda, Panell, PuntColor, Segmentat, TaulaOrdenable, type ColumnaTaula } from "./charts";
 import { etiquetaPle, etiquetaPleCurta, llegendaGrups, segmentsGrups, type SeccioProps } from "./comu";
 import { Mini } from "./SeccioResum";
@@ -9,7 +9,10 @@ import { Mini } from "./SeccioResum";
 export function SeccioGrups({ st, basePath }: SeccioProps) {
   const ctx = st.ctx;
   const llindar = st.filtre.llindarIntervencio;
-  const reals = st.grups.filter((g) => g.info.real);
+  /** Grups reals + no adscrits: les categories que ocupen escons */
+  const reals = st.grups.filter((g) => g.info.ambEscons);
+  const totalReals = reals.reduce((a, x) => a + x.segons, 0);
+  const sensComposicio = st.qualitat.plensSenseComposicio;
   const [vistaPle, setVistaPle] = useState<"pct" | "abs">("pct");
 
   const etiqueta = (g: GrupStats) => g.info.sigles || g.info.nom;
@@ -29,7 +32,14 @@ export function SeccioGrups({ st, basePath }: SeccioProps) {
     },
     { key: "temps", label: "Temps", align: "right", render: (g) => formatDurada(g.segons), sortValue: (g) => g.segons },
     { key: "pct", label: "% temps", align: "right", render: (g) => formatPct(g.pctTemps, 1), sortValue: (g) => g.pctTemps },
-    { key: "escons", label: "Escons", align: "right", render: (g) => (g.info.real ? `${g.escons} (${formatPct(g.pctEscons ?? 0)})` : "—"), sortValue: (g) => g.escons },
+    {
+      key: "escons",
+      label: "Escons",
+      title: "Escons mitjans als plens triats (composició del dia de cada ple) i % ponderat per durada",
+      align: "right",
+      render: (g) => (g.info.ambEscons ? `${formatEscons(g.escons)} (${formatPct(g.pctEscons ?? 0)})` : "—"),
+      sortValue: (g) => g.escons,
+    },
     {
       key: "repr",
       label: "Dif. pp",
@@ -48,8 +58,15 @@ export function SeccioGrups({ st, basePath }: SeccioProps) {
     { key: "interv", label: "Interv.", title: `Torns ≥ ${llindar} s`, align: "right", render: (g) => formatNum(g.intervencions), sortValue: (g) => g.intervencions },
     { key: "paraules", label: "Paraules", align: "right", render: (g) => formatNum(g.paraules), sortValue: (g) => g.paraules },
     { key: "mitja", label: "Torn mitjà", align: "right", render: (g) => (g.torns ? formatDurada(g.mitjanaTorn) : "—"), sortValue: (g) => g.mitjanaTorn },
-    { key: "membre", label: "Temps/membre", align: "right", render: (g) => (g.segonsPerMembre !== null ? formatDurada(g.segonsPerMembre) : "—"), sortValue: (g) => g.segonsPerMembre },
-    { key: "amb", label: "Han parlat", align: "right", render: (g) => `${g.regidorsAmbParaula}/${g.membres}`, sortValue: (g) => (g.membres ? g.regidorsAmbParaula / g.membres : null) },
+    { key: "esco", label: "Temps/escó", title: "Temps del grup / escons mitjans", align: "right", render: (g) => (g.segonsPerEsco !== null ? formatDurada(g.segonsPerEsco) : "—"), sortValue: (g) => g.segonsPerEsco },
+    {
+      key: "amb",
+      label: "Han parlat",
+      title: "Regidors que hi han parlat / regidors que n'han format part en algun ple triat",
+      align: "right",
+      render: (g) => `${g.regidorsAmbParaula}/${g.membres}`,
+      sortValue: (g) => (g.membres ? g.regidorsAmbParaula / g.membres : null),
+    },
   ];
 
   const maxRep = Math.max(1, ...reals.map((g) => Math.abs(g.representacio ?? 0)));
@@ -60,11 +77,12 @@ export function SeccioGrups({ st, basePath }: SeccioProps) {
     <div className="space-y-16">
       <Panell
         titol="Quin grup ocupa més temps de paraula?"
-        subtitol={`Temps total per grup · la marca vertical indica el que li tocaria pel seu % d'escons · ${formatDurada(st.kpis.segonsConsiderats)} considerats`}
+        subtitol={`Temps total per grup (el del regidor el dia de cada ple) · la marca vertical indica el que li tocaria pel seu % d'escons · ${formatDurada(st.kpis.segonsConsiderats)} considerats`}
+        nota="Els regidors que canvien de grup compten per al grup de cada moment; «No adscrits» agrupa qui ha deixat el seu grup però conserva l'acta."
         csv={{
           nom: "estadistiques-grups.csv",
-          capcalera: ["Grup", "Govern", "Temps (s)", "% temps", "% temps entre grups", "Escons", "% escons", "Diferència (pp)", "Torns", "Intervencions", "Interjeccions", "Paraules", "Torn mitjà (s)", "Membres", "Temps per membre (s)", "Regidors que han parlat"],
-          files: st.grups.map((g) => [g.info.nom, g.info.govern === null ? "" : g.info.govern ? "Sí" : "No", g.segons, g.pctTemps, g.pctTempsGrups, g.escons, g.pctEscons, g.representacio, g.torns, g.intervencions, g.interjeccions, g.paraules, g.mitjanaTorn, g.membres, g.segonsPerMembre, g.regidorsAmbParaula]),
+          capcalera: ["Grup", "Govern", "Temps (s)", "% temps", "% temps entre grups", "Escons mitjans", "% escons (ponderat per durada)", "Diferència (pp)", "Torns", "Intervencions", "Interjeccions", "Paraules", "Torn mitjà (s)", "Membres al període", "Temps per escó (s)", "Regidors que han parlat"],
+          files: st.grups.map((g) => [g.info.nom, g.info.govern === null ? "" : g.info.govern ? "Sí" : "No", g.segons, g.pctTemps, g.pctTempsGrups, g.escons, g.pctEscons, g.representacio, g.torns, g.intervencions, g.interjeccions, g.paraules, g.mitjanaTorn, g.membres, g.segonsPerEsco, g.regidorsAmbParaula]),
         }}
         taula={<TaulaOrdenable columnes={columnes} files={st.grups} rowKey={(g) => g.info.clau} ordreInicial={{ key: "temps", dir: "desc" }} ariaLabel="Mètriques per grup" />}
       >
@@ -72,27 +90,24 @@ export function SeccioGrups({ st, basePath }: SeccioProps) {
           ariaLabel="Temps de paraula per grup"
           items={[...st.grups]
             .sort((a, b) => b.segons - a.segons)
-            .map((g) => {
-              const totalReals = reals.reduce((a, x) => a + x.segons, 0);
-              return {
-                key: g.info.clau,
-                label: g.info.nom,
-                labelText: g.info.nom,
-                sublabel: `${formatPct(g.pctTemps, 1)} · ${formatNum(g.torns)} torns${g.info.real ? ` · ${g.escons} escons` : ""}`,
-                value: g.segons,
-                valorText: formatDurada(g.segons),
-                color: g.info.color,
-                referencia: g.info.real && g.pctEscons !== null ? (g.pctEscons / 100) * totalReals : undefined,
-              };
-            })}
+            .map((g) => ({
+              key: g.info.clau,
+              label: g.info.nom,
+              labelText: g.info.nom,
+              sublabel: `${formatPct(g.pctTemps, 1)} · ${formatNum(g.torns)} torns${g.info.ambEscons ? ` · ${formatEscons(g.escons)} escons` : ""}`,
+              value: g.segons,
+              valorText: formatDurada(g.segons),
+              color: g.info.color,
+              referencia: g.info.ambEscons && g.pctEscons !== null ? (g.pctEscons / 100) * totalReals : undefined,
+            }))}
         />
       </Panell>
 
       <div className="grid md:grid-cols-2 gap-16">
         <Panell
           titol="Sobre o infrarepresentats respecte als escons?"
-          subtitol="Punts percentuals: % de temps entre grups − % d'escons. Només grups reals i regidors actius."
-          nota="Una diferència positiva vol dir que el grup parla més del que li correspondria pel seu pes al ple."
+          subtitol="Punts percentuals: % de temps entre grups (i no adscrits) − % d'escons. Escons = composició del consistori el dia de cada ple, ponderada per la durada del ple."
+          nota={`Una diferència positiva vol dir que el grup parla més del que li correspondria pel seu pes al ple.${sensComposicio ? ` ${sensComposicio} plens sense cap escó conegut no compten per als escons.` : ""}`}
         >
           {reals.length === 0 || reals.every((g) => g.representacio === null) ? (
             <p className="text-[12px] text-text-tertiary py-12">Cal definir regidors amb grup per poder comparar.</p>
@@ -127,19 +142,19 @@ export function SeccioGrups({ st, basePath }: SeccioProps) {
           )}
         </Panell>
 
-        <Panell titol="Qui parla més per cada membre del grup?" subtitol="Temps del grup dividit pel nombre de regidors del grup (normalitza la mida dels grups)">
+        <Panell titol="Qui parla més per cada escó?" subtitol="Temps del grup dividit pels seus escons mitjans al període (normalitza la mida dels grups, també si ha canviat)">
           <BarresH
-            ariaLabel="Temps per membre de cada grup"
+            ariaLabel="Temps per escó de cada grup"
             items={st.grups
-              .filter((g) => g.segonsPerMembre !== null)
-              .sort((a, b) => (b.segonsPerMembre ?? 0) - (a.segonsPerMembre ?? 0))
+              .filter((g) => g.segonsPerEsco !== null)
+              .sort((a, b) => (b.segonsPerEsco ?? 0) - (a.segonsPerEsco ?? 0))
               .map((g) => ({
                 key: g.info.clau,
                 label: etiqueta(g),
                 labelText: g.info.nom,
-                sublabel: `${g.membres} membres`,
-                value: g.segonsPerMembre ?? 0,
-                valorText: formatDurada(g.segonsPerMembre ?? 0),
+                sublabel: `${formatEscons(g.escons)} escons · ${g.membres} regidors al període`,
+                value: g.segonsPerEsco ?? 0,
+                valorText: formatDurada(g.segonsPerEsco ?? 0),
                 color: g.info.color,
               }))}
             amplada={100}
@@ -174,35 +189,48 @@ export function SeccioGrups({ st, basePath }: SeccioProps) {
       </Panell>
 
       <div className="grid md:grid-cols-2 gap-16">
-        <Panell titol="Govern vs oposició" subtitol="Temps, torns i escons de cada bloc (sense no identificats ni altres)">
+        <Panell
+          titol="Govern vs oposició"
+          subtitol={`Temps, torns i escons mitjans de cada bloc (sense no identificats ni altres)${go.noAdscrits.segons + go.noAdscrits.escons > 0 ? " · els no adscrits van a part" : ""}`}
+        >
           {go.govern.escons + go.oposicio.escons + go.govern.segons + go.oposicio.segons === 0 ? (
             <p className="text-[12px] text-text-tertiary py-12">Marca quins grups són de govern a la pestanya de grups municipals.</p>
           ) : (
             <div className="space-y-10">
               {(
                 [
-                  ["Temps", go.govern.segons, go.oposicio.segons, formatDurada],
-                  ["Torns", go.govern.torns, go.oposicio.torns, (v: number) => formatNum(v)],
-                  ["Intervencions", go.govern.intervencions, go.oposicio.intervencions, (v: number) => formatNum(v)],
-                  ["Escons", go.govern.escons, go.oposicio.escons, (v: number) => formatNum(v)],
+                  ["Temps", go.govern.segons, go.oposicio.segons, go.noAdscrits.segons, formatDurada],
+                  ["Torns", go.govern.torns, go.oposicio.torns, go.noAdscrits.torns, (v: number) => formatNum(v)],
+                  ["Intervencions", go.govern.intervencions, go.oposicio.intervencions, go.noAdscrits.intervencions, (v: number) => formatNum(v)],
+                  ["Escons", go.govern.escons, go.oposicio.escons, go.noAdscrits.escons, formatEscons],
                 ] as const
-              ).map(([label, a, b, fmt]) => (
+              ).map(([label, a, b, c, fmt]) => (
                 <div key={label}>
-                  <div className="flex justify-between text-[11px] mb-3">
+                  <div className="flex flex-wrap justify-between gap-x-8 text-[11px] mb-3">
                     <span className="text-text-secondary">{label}</span>
-                    <span className="tabular-nums text-text-secondary">Govern {fmt(a)} ({formatPct(pct(a, a + b))}) · Oposició {fmt(b)}</span>
+                    <span className="tabular-nums text-text-secondary">
+                      Govern {fmt(a)} ({formatPct(pct(a, a + b + c))}) · Oposició {fmt(b)}
+                      {c > 0 ? ` · No adscrits ${fmt(c)}` : ""}
+                    </span>
                   </div>
                   <Barra100
                     height={14}
-                    ariaLabel={`${label}: govern i oposició`}
+                    ariaLabel={`${label}: govern, oposició i no adscrits`}
                     segments={[
                       { key: "g", label: "Govern", value: a, color: "#15803d" },
                       { key: "o", label: "Oposició", value: b, color: "#c2410c" },
+                      { key: "n", label: "No adscrits", value: c, color: COLOR_NO_ADSCRIT },
                     ]}
                   />
                 </div>
               ))}
-              <Llegenda items={[{ key: "g", label: "Govern", color: "#15803d" }, { key: "o", label: "Oposició", color: "#c2410c" }]} />
+              <Llegenda
+                items={[
+                  { key: "g", label: "Govern", color: "#15803d" },
+                  { key: "o", label: "Oposició", color: "#c2410c" },
+                  ...(go.noAdscrits.segons + go.noAdscrits.escons > 0 ? [{ key: "n", label: "No adscrits", color: COLOR_NO_ADSCRIT }] : []),
+                ]}
+              />
             </div>
           )}
         </Panell>
@@ -223,7 +251,7 @@ export function SeccioGrups({ st, basePath }: SeccioProps) {
 
       <Panell
         titol="Com es reparteix el temps a cada ple?"
-        subtitol={`Temps de paraula per grup a cada ple (ordre cronològic) · ${st.plens.length} plens`}
+        subtitol={`Temps de paraula per grup a cada ple (ordre per període) · ${st.plens.length} plens · per mes, trimestre o any, vegeu Evolució`}
         accions={<Segmentat opcions={[{ id: "pct", label: "%" }, { id: "abs", label: "Minuts" }]} valor={vistaPle} onChange={setVistaPle} ariaLabel="Escala" />}
         taula={<TaulaPerPleGrup st={st} />}
       >
@@ -252,7 +280,7 @@ function TaulaPerPleGrup({ st }: Pick<SeccioProps, "st">) {
       <table className="w-full text-[11px]">
         <thead>
           <tr className="border-b border-border">
-            <th scope="col" className="text-left py-4 pr-8 font-semibold text-text-secondary">Ple</th>
+            <th scope="col" className="text-left py-4 pr-8 font-semibold text-text-secondary">Període</th>
             {grups.map((g) => (
               <th key={g.info.clau} scope="col" className="text-right py-4 px-4 font-semibold text-text-secondary whitespace-nowrap">{g.info.sigles || g.info.nom}</th>
             ))}

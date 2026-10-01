@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { AlertTriangle, Clock, Gavel, Hash, MessageSquare, Mic, Timer, Type, Users } from "lucide-react";
-import { CLAU_NO_ID, COLOR_NO_ID, formatDurada, formatHores, formatNum, formatPct, pct } from "@/lib/municipi-plens-stats";
+import { CLAU_NO_ID, COLOR_NO_ADSCRIT, COLOR_NO_ID, MIN_PLENS_COMPARACIO, formatDurada, formatEscons, formatHores, formatNum, formatPct, pct } from "@/lib/municipi-plens-stats";
 import { REGIDOR_ROL_LABEL } from "@/lib/municipi-grups";
 import { BarresH, Barra100, Kpi, Llegenda, Panell, type ItemBarra } from "./charts";
-import { infoGrup, nomCurtGrup, segmentsGrups, type SeccioProps } from "./comu";
+import { etiquetaTrajectoria, infoGrup, segmentsGrups, type SeccioProps } from "./comu";
 
 export function AvisDadesParcials({ st, onVeureDades }: Pick<SeccioProps, "st"> & { onVeureDades: () => void }) {
   const q = st.qualitat;
@@ -45,13 +45,17 @@ export function SeccioResum({ st, basePath, onVeureDades }: SeccioProps & { onVe
       key: r.regidor.id,
       label: r.regidor.nom,
       labelText: r.regidor.nom,
-      sublabel: `${nomCurtGrup(ctx, r.clauGrup)} · ${r.torns} torns`,
+      sublabel: `${etiquetaTrajectoria(ctx, r.trajectoria.length ? r.trajectoria : [r.clauGrup])} · ${r.torns} torns`,
       value: r.segons,
       valorText: formatDurada(r.segons),
       color: g.color,
     };
   });
-  const menys = [...st.regidors].filter((r) => r.regidor.rol !== "ALTRES").sort((a, b) => a.segons - b.segons).slice(0, 6);
+  // Per temps per ple del seu mandat: un substitut amb pocs plens no surt "callat" només per haver-hi estat menys temps
+  const menys = [...st.regidors]
+    .filter((r) => r.regidor.rol !== "ALTRES" && r.plensMandat > 0)
+    .sort((a, b) => a.segonsPerPle - b.segonsPerPle || a.segons - b.segons)
+    .slice(0, 6);
   const p = st.presidencia;
 
   return (
@@ -97,12 +101,15 @@ export function SeccioResum({ st, basePath, onVeureDades }: SeccioProps & { onVe
               segments={[
                 { key: "gov", label: "Govern", value: go.govern.segons, color: "#15803d" },
                 { key: "opo", label: "Oposició", value: go.oposicio.segons, color: "#c2410c" },
+                { key: "na", label: "No adscrits", value: go.noAdscrits.segons, color: COLOR_NO_ADSCRIT },
                 { key: "alt", label: "Altres/sense grup", value: go.altres.segons, color: "#a8a29e" },
                 { key: "noid", label: "No identificat", value: go.noIdentificat.segons, color: COLOR_NO_ID, ratllat: true },
               ]}
             />
             <p className="mt-6 text-[11px] text-text-secondary">
-              Govern {formatDurada(go.govern.segons)} ({go.govern.escons} escons) · Oposició {formatDurada(go.oposicio.segons)} ({go.oposicio.escons} escons)
+              Govern {formatDurada(go.govern.segons)} ({formatEscons(go.govern.escons)} escons) · Oposició {formatDurada(go.oposicio.segons)} ({formatEscons(go.oposicio.escons)} escons)
+              {go.noAdscrits.segons + go.noAdscrits.escons > 0 ? ` · No adscrits ${formatDurada(go.noAdscrits.segons)} (${formatEscons(go.noAdscrits.escons)} escons)` : ""}
+              {" "}· escons mitjans segons la composició del dia de cada ple
             </p>
           </div>
         )}
@@ -112,15 +119,22 @@ export function SeccioResum({ st, basePath, onVeureDades }: SeccioProps & { onVe
         <Panell titol="Qui parla més?" subtitol={`Temps de paraula total · ${parlen.length} regidors amb algun torn`}>
           <BarresH items={top} ariaLabel="Regidors amb més temps de paraula" amplada={140} />
         </Panell>
-        <Panell titol="Qui parla menys?" subtitol="Regidors (sense rol Altres) amb menys temps de paraula, inclosos els que no han parlat mai">
+        <Panell titol="Qui parla menys?" subtitol="Menys temps de paraula per ple del seu mandat (sense rol Altres), inclosos els que no han parlat mai">
           <ul className="divide-y divide-border">
             {menys.map((r) => (
               <li key={r.regidor.id} className="flex items-center gap-8 py-6 text-[12px]">
                 <span aria-hidden className="w-[8px] h-[8px] rounded-full shrink-0" style={{ backgroundColor: infoGrup(ctx, r.clauGrup).color }} />
                 <span className="min-w-0 flex-1 truncate text-text-primary">{r.regidor.nom}</span>
-                <span className="text-[10px] text-text-tertiary">{nomCurtGrup(ctx, r.clauGrup)}</span>
-                <span className={`tabular-nums w-[84px] text-right ${r.segons === 0 ? "text-rose-700 font-semibold" : "text-text-secondary"}`}>
-                  {r.segons === 0 ? "Mai" : formatDurada(r.segons)}
+                <span className="text-[10px] text-text-tertiary truncate max-w-[110px]">{etiquetaTrajectoria(ctx, r.trajectoria.length ? r.trajectoria : [r.clauGrup])}</span>
+                <span
+                  className={`tabular-nums w-[110px] text-right ${r.segons === 0 ? "text-rose-700 font-semibold" : "text-text-secondary"}`}
+                  title={`${r.plensMandat} plens del seu mandat${r.plensMandat < MIN_PLENS_COMPARACIO ? " (mostra petita)" : ""}`}
+                >
+                  {r.segons === 0 ? "Mai" : `${formatDurada(r.segonsPerPle)}/ple`}
+                  <span className="block text-[9px] font-normal text-text-tertiary">
+                    {r.plensMandat} {r.plensMandat === 1 ? "ple" : "plens"}
+                    {r.plensMandat < MIN_PLENS_COMPARACIO ? "*" : ""}
+                  </span>
                 </span>
               </li>
             ))}
