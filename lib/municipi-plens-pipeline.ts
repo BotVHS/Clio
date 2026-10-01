@@ -34,7 +34,7 @@ import crypto from "crypto";
 import fs from "fs/promises";
 import path from "path";
 import { Queue, Worker } from "bullmq";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { createQueueConnection } from "./redis";
@@ -502,7 +502,28 @@ async function desarResultat(id: string, output: unknown): Promise<void> {
   if (!out) throw new Error(`Resposta del worker sense transcripció: ${errorText(output)}`);
   if (!out.segments.length) throw new Error("La transcripció és buida (el vídeo no té veu reconeixible?)");
 
+  // Mai no es perd una transcripció: l'anterior (amb les seves assignacions) s'arxiva.
+  // Les assignacions es buiden perquè la nova diarització numera els parlants i els
+  // segments de nou (SPEAKER_00 pot ser una altra persona).
+  const anterior = await prisma.municipiPle.findUnique({
+    where: { id },
+    select: { transcripcio: true, parlants: true, parlantsRegidors: true, segmentsRegidors: true },
+  });
+  if (anterior?.transcripcio) {
+    await prisma.municipiPleArxiu.create({
+      data: {
+        pleId: id,
+        transcripcio: anterior.transcripcio as Prisma.InputJsonValue,
+        parlants: (anterior.parlants ?? undefined) as Prisma.InputJsonValue | undefined,
+        parlantsRegidors: (anterior.parlantsRegidors ?? undefined) as Prisma.InputJsonValue | undefined,
+        segmentsRegidors: (anterior.segmentsRegidors ?? undefined) as Prisma.InputJsonValue | undefined,
+        motiu: "Nova transcripció",
+      },
+    });
+  }
+
   await actualitzar(id, {
+    ...(anterior?.transcripcio ? { parlants: Prisma.DbNull, parlantsRegidors: Prisma.DbNull, segmentsRegidors: Prisma.DbNull } : {}),
     estat: "COMPLETAT",
     progres: 100,
     fase: null,

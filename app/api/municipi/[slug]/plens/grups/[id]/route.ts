@@ -27,7 +27,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 }
 
 export async function DELETE(req: NextRequest, { params }: Params) {
-  const perm = await requireMunicipiApi(params.slug, "plens", "EDIT");
+  const perm = await requireMunicipiApi(params.slug, "plens.eliminar", "EDIT");
   if (!perm.ok) return perm.response;
   const grup = await prisma.municipiGrup.findFirst({ where: { id: params.id, espaiId: perm.access.espai.id }, select: { id: true, nom: true } });
   if (!grup) return errorResponse("No trobat", "NOT_FOUND", 404);

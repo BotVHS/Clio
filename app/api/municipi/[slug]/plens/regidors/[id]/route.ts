@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { requireMunicipiApi } from "@/lib/municipi-access";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
-import { regidorSchema, serialitzarRegidor } from "@/lib/municipi-grups-db";
+import { dadesRegidor, REGIDOR_INCLUDE, regidorSchema, serialitzarRegidor } from "@/lib/municipi-grups-db";
 
 type Params = { params: { slug: string; id: string } };
 
@@ -20,7 +20,12 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     return errorResponse("Grup no vàlid", "VALIDATION_ERROR", 400);
   }
 
-  const updated = await prisma.municipiRegidor.update({ where: { id: regidor.id }, data: parsed.data });
+  if (parsed.data.substitueixId) {
+    if (parsed.data.substitueixId === regidor.id || !(await prisma.municipiRegidor.count({ where: { id: parsed.data.substitueixId, espaiId } }))) {
+      return errorResponse("Regidor substituït no vàlid", "VALIDATION_ERROR", 400);
+    }
+  }
+  const updated = await prisma.municipiRegidor.update({ where: { id: regidor.id }, data: dadesRegidor(parsed.data), include: REGIDOR_INCLUDE });
   await audit({
     userId: perm.session.user.id, userEmail: perm.session.user.email,
     action: "MUNICIPI_REGIDOR_UPDATE", resource: "MunicipiRegidor", resourceId: regidor.id,
@@ -31,7 +36,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 }
 
 export async function DELETE(req: NextRequest, { params }: Params) {
-  const perm = await requireMunicipiApi(params.slug, "plens", "EDIT");
+  const perm = await requireMunicipiApi(params.slug, "plens.eliminar", "EDIT");
   if (!perm.ok) return perm.response;
   const regidor = await prisma.municipiRegidor.findFirst({ where: { id: params.id, espaiId: perm.access.espai.id }, select: { id: true, nom: true } });
   if (!regidor) return errorResponse("No trobat", "NOT_FOUND", 404);

@@ -47,7 +47,12 @@ export interface PleResum {
   youtubeId: string;
   titol: string | null;
   canal: string | null;
+  /** Data de celebració (ISO) */
   dataPle: string | null;
+  /** Mes i any als quals correspon el ple (null = els de dataPle) */
+  periodeAny: number | null;
+  periodeMes: number | null;
+  descripcio: string | null;
   duradaSegons: number | null;
   miniatura: string | null;
   estat: PleEstat;
@@ -90,7 +95,11 @@ export interface PlensLlistaResponse {
   config: PlensConfigEstat;
 }
 
-/** POST /api/municipi/{slug}/plens  body: { urls: string[] } (1..50) */
+/**
+ * POST /api/municipi/{slug}/plens
+ *   body: { urls: string[] (1..50), metadades?: { titol?, dataPle? ("YYYY-MM-DD"), periode?: Periode, descripcio? } }
+ *   Les metadades s'apliquen a tots els vídeos creats (pensat per a l'alta d'un sol ple).
+ */
 export interface PlensCrearResponse {
   loteId: string | null;
   creats: PleResum[];
@@ -118,6 +127,8 @@ export interface PleTranscripcio {
 
 /** Detall (GET /api/municipi/{slug}/plens/{id}). */
 export interface PleDetall extends PleResum {
+  /** Transcripcions anteriors arxivades (en tornar a transcriure no es perd res) */
+  versionsArxivades: number;
   transcripcio: PleTranscripcio | null;
   /** Noms assignats als parlants: { "SPEAKER_00": "Alcaldessa" } */
   parlants: Record<string, string>;
@@ -139,12 +150,54 @@ export interface PleDetall extends PleResum {
 
 /**
  * PATCH /api/municipi/{slug}/plens/{id}
- *   { titol?: string, dataPle?: string | null, parlants?: Record<string, string>,
+ *   { titol?: string, dataPle?: string | null ("YYYY-MM-DD"), descripcio?: string | null,
+ *     periode?: { any: number, mes: number } | null, parlants?: Record<string, string>,
  *     parlantsRegidors?: Record<string, string | null>, assignarSegments?: AssignarSegmentsInput }
  * POST /api/municipi/{slug}/plens/{id}/accions
  *   { accio: "reintentar" | "cancellar" | "regenerar-enllac" } → PleDetall
  */
 export type PleAccio = "reintentar" | "cancellar" | "regenerar-enllac";
+
+// ─── Període (mes/any al qual correspon el ple) ────────────────────────────────
+
+export const MESOS = ["gener", "febrer", "març", "abril", "maig", "juny", "juliol", "agost", "setembre", "octubre", "novembre", "desembre"] as const;
+
+export interface Periode {
+  any: number;
+  /** 1-12 */
+  mes: number;
+}
+
+/**
+ * Període efectiu d'un ple: el mes/any indicat expressament o, si no n'hi ha,
+ * el de la data de celebració. null si no té cap de les dues coses.
+ */
+export function periodeEfectiu(p: { periodeAny: number | null; periodeMes: number | null; dataPle: string | Date | null }): Periode | null {
+  if (p.periodeAny && p.periodeMes) return { any: p.periodeAny, mes: p.periodeMes };
+  if (!p.dataPle) return null;
+  const d = typeof p.dataPle === "string" ? new Date(p.dataPle) : p.dataPle;
+  if (isNaN(d.getTime())) return null;
+  return { any: d.getUTCFullYear(), mes: d.getUTCMonth() + 1 };
+}
+
+/** { any: 2026, mes: 8 } → "agost 2026" (amb `curt`: "ag. 2026") */
+export function formatPeriode(p: Periode | null, curt = false): string {
+  if (!p) return "Sense període";
+  const nom = MESOS[p.mes - 1] ?? "?";
+  return `${curt ? `${nom.slice(0, 3)}.` : nom} ${p.any}`;
+}
+
+/** Clau ordenable "2026-08" */
+export function clauPeriode(p: Periode): string {
+  return `${p.any}-${String(p.mes).padStart(2, "0")}`;
+}
+
+/** Cert si el període explícit no coincideix amb el mes de celebració (p. ex. ple d'agost celebrat al juliol). */
+export function periodeDiferentDeData(p: { periodeAny: number | null; periodeMes: number | null; dataPle: string | null }): boolean {
+  if (!p.periodeAny || !p.periodeMes || !p.dataPle) return false;
+  const d = new Date(p.dataPle);
+  return d.getUTCFullYear() !== p.periodeAny || d.getUTCMonth() + 1 !== p.periodeMes;
+}
 
 // ─── Utilitats ────────────────────────────────────────────────────────────────
 

@@ -128,6 +128,9 @@ export type AuditAction =
   | "MUNICIPI_REGIDOR_CREATE"
   | "MUNICIPI_REGIDOR_UPDATE"
   | "MUNICIPI_REGIDOR_DELETE"
+  | "MUNICIPI_REGIDOR_RELLEU"
+  | "MUNICIPI_REGIDOR_CANVI_GRUP"
+  | "MUNICIPI_REGIDOR_REATRIBUIR"
   // ── Espais municipals compartimentats ─────────────────────────────────────
   | "MUNICIPI_ACCESS_DENIED"
   | "ESPAI_MUNICIPAL_CREATE"

@@ -43,9 +43,31 @@ export interface GrupMunicipal {
   actiu: boolean;
 }
 
-export interface Regidor {
+/** Tram de l'historial de grups d'un regidor (dates ISO; desde inclòs, fins exclòs, null = obert). */
+export interface Adscripcio {
   id: string;
   grupId: string | null;
+  tipus: "GRUP" | "NO_ADSCRIT" | "SENSE_GRUP";
+  desde: string | null;
+  fins: string | null;
+  notes: string | null;
+}
+
+export interface Regidor {
+  id: string;
+  /** Grup ACTUAL (l'historial és a `adscripcions`) */
+  grupId: string | null;
+  /** Actualment no adscrit/a (ha deixat el grup però conserva l'acta) */
+  noAdscrit: boolean;
+  /** Presa de possessió (ISO) — null = des de l'inici */
+  dataAlta: string | null;
+  /** Baixa de l'acta (ISO) — null = encara és regidor/a */
+  dataBaixa: string | null;
+  motiuBaixa: string | null;
+  /** Regidor/a a qui va substituir (qui li va deixar l'acta) */
+  substitueixId: string | null;
+  /** Historial de grups, ordenat per data */
+  adscripcions: Adscripcio[];
   nom: string;
   rol: RegidorRol;
   carrec: string | null;
@@ -64,8 +86,55 @@ export interface Regidor {
  * DELETE /api/municipi/{slug}/plens/grups/{id}       (els regidors queden sense grup) → { ok }
  * POST   /api/municipi/{slug}/plens/regidors         body RegidorInput        → Regidor
  * PATCH  /api/municipi/{slug}/plens/regidors/{id}    body Partial<RegidorInput> → Regidor
- * DELETE /api/municipi/{slug}/plens/regidors/{id}    → { ok }
+ * DELETE /api/municipi/{slug}/plens/regidors/{id}    → { ok }                    (plens.eliminar)
+ * DELETE /api/municipi/{slug}/plens/grups/{id}        → { ok }                    (plens.eliminar)
+ *
+ * Canvis al consistori (plens EDIT):
+ * POST /api/municipi/{slug}/plens/regidors/{id}/relleu      body RelleuInput      → RelleuResponse
+ *      El regidor deixa l'acta en `data`; es crea (o s'enllaça) qui l'agafa.
+ * POST /api/municipi/{slug}/plens/regidors/{id}/canvi-grup  body CanviGrupInput   → Regidor
+ *      Canvi de grup o pas a no adscrit a partir de `data` (l'historial es conserva).
+ * POST /api/municipi/{slug}/plens/regidors/{id}/reatribuir  body ReatribuirInput  → { plens, segments }
+ *      Passa a aquest regidor els torns assignats a `desDe` en els plens anteriors a `finsData`
+ *      (p. ex. torns del regidor antic que s'havien atribuït per error al seu substitut).
+ * PUT  /api/municipi/{slug}/plens/regidors/{id}/adscripcions body { adscripcions: AdscripcioInput[] } → Regidor
+ *      Correcció manual de tot l'historial de grups.
  */
+export interface RelleuInput {
+  /** "YYYY-MM-DD": darrer dia és el dia anterior; el substitut hi és des d'aquest dia */
+  data: string;
+  motiu?: string | null;
+  /** Regidor ja existent que agafa l'acta, o dades per crear-lo */
+  substitutId?: string | null;
+  substitut?: RegidorInput | null;
+  /** Passa al regidor antic els torns del substitut en plens anteriors a `data` (per defecte true) */
+  reatribuirAnteriors?: boolean;
+}
+export interface RelleuResponse {
+  sortint: Regidor;
+  entrant: Regidor | null;
+  reatribuits: { plens: number; segments: number };
+}
+export interface CanviGrupInput {
+  data: string;
+  /** null amb noAdscrit=true → no adscrit; null amb noAdscrit=false → sense grup */
+  grupId: string | null;
+  noAdscrit?: boolean;
+  notes?: string | null;
+}
+export interface ReatribuirInput {
+  /** Regidor a qui ara estan assignats els torns */
+  desDe: string;
+  /** "YYYY-MM-DD": només plens anteriors a aquesta data (exclosa) */
+  finsData: string;
+}
+export interface AdscripcioInput {
+  grupId: string | null;
+  tipus: Adscripcio["tipus"];
+  desde: string | null;
+  fins: string | null;
+  notes?: string | null;
+}
 export interface GrupsResponse {
   grups: GrupMunicipal[];
   regidors: Regidor[];
@@ -122,6 +191,83 @@ export interface PleAnalisiIA {
     inici?: number;
   }>;
   acords: Array<{ text: string; inici?: number }>;
+}
+
+// ─── Historial del consistori ─────────────────────────────────────────────────
+
+/** Clau de grup per als regidors no adscrits (no és cap id real). */
+export const GRUP_NO_ADSCRIT = "__no_adscrit";
+
+function dataDe(v: string | Date | null | undefined): number | null {
+  if (!v) return null;
+  const t = (typeof v === "string" ? new Date(v) : v).getTime();
+  return isNaN(t) ? null : t;
+}
+
+/**
+ * Data de referència d'un ple per a l'historial: la data de celebració o, si no
+ * en té, el dia 15 del mes al qual correspon.
+ */
+export function dataReferenciaPle(p: { dataPle: string | null; periodeAny?: number | null; periodeMes?: number | null }): Date | null {
+  if (p.dataPle) {
+    const d = new Date(p.dataPle);
+    if (!isNaN(d.getTime())) return d;
+  }
+  if (p.periodeAny && p.periodeMes) return new Date(Date.UTC(p.periodeAny, p.periodeMes - 1, 15, 12));
+  return null;
+}
+
+/** Era regidor/a (tenia l'acta) en aquesta data? Sense data → segons `actiu`. */
+export function regidorActiuEnData(r: Pick<Regidor, "dataAlta" | "dataBaixa" | "actiu">, data: Date | null): boolean {
+  if (!data) return r.actiu;
+  const t = data.getTime();
+  const alta = dataDe(r.dataAlta);
+  const baixa = dataDe(r.dataBaixa);
+  if (alta !== null && t < alta) return false;
+  if (baixa !== null && t >= baixa) return false;
+  return true;
+}
+
+/**
+ * Grup al qual pertanyia el regidor en una data: id del grup, GRUP_NO_ADSCRIT,
+ * o null (sense grup). Sense historial (o sense data), el grup actual.
+ */
+export function grupEnData(r: Pick<Regidor, "grupId" | "noAdscrit" | "adscripcions">, data: Date | null): string | null {
+  const actual = r.noAdscrit ? GRUP_NO_ADSCRIT : r.grupId;
+  if (!data || !r.adscripcions?.length) return actual;
+  const t = data.getTime();
+  const tram = r.adscripcions.find((a) => {
+    const d = dataDe(a.desde);
+    const f = dataDe(a.fins);
+    return (d === null || t >= d) && (f === null || t < f);
+  });
+  if (!tram) return actual;
+  return tram.tipus === "NO_ADSCRIT" ? GRUP_NO_ADSCRIT : tram.tipus === "SENSE_GRUP" ? null : tram.grupId;
+}
+
+/**
+ * Escons per grup en una data (regidors amb acta aquell dia, rol ≠ ALTRES).
+ * Claus: grupId, GRUP_NO_ADSCRIT o "" (sense grup).
+ */
+export function composicioEnData(regidors: Regidor[], data: Date | null): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of regidors) {
+    if (r.rol === "ALTRES" || !regidorActiuEnData(r, data)) continue;
+    const g = grupEnData(r, data) ?? "";
+    out[g] = (out[g] ?? 0) + 1;
+  }
+  return out;
+}
+
+/**
+ * Regidors ordenats per triar-los en un ple d'una data: primer els que tenien
+ * l'acta aquell dia, després la resta (antics o posteriors).
+ */
+export function regidorsPerData(regidors: Regidor[], data: Date | null): { enCarrec: Regidor[]; altres: Regidor[] } {
+  const enCarrec: Regidor[] = [];
+  const altres: Regidor[] = [];
+  for (const r of regidors) (regidorActiuEnData(r, data) ? enCarrec : altres).push(r);
+  return { enCarrec, altres };
 }
 
 // ─── Atribució dels segments ──────────────────────────────────────────────────
@@ -212,14 +358,26 @@ export interface TornEstadistic {
   k: string | null;
   /** paraules */
   p: number;
+  /**
+   * Grup del regidor EL DIA DEL PLE (historial): grupId, GRUP_NO_ADSCRIT, o
+   * null (sense grup / no identificat). Les estadístiques per grup fan servir
+   * aquest camp, no el grup actual del regidor.
+   */
+  g: string | null;
 }
 
 export interface PleEstadistic {
   id: string;
   titol: string | null;
   youtubeId: string;
-  /** ISO */
+  /** Data de celebració (ISO) */
   dataPle: string | null;
+  /** Mes/any al qual correspon (ja resolt: explícit o el de dataPle; null si no se sap) */
+  periodeAny: number | null;
+  periodeMes: number | null;
+  descripcio: string | null;
+  /** Escons per grup el dia del ple (claus: grupId, GRUP_NO_ADSCRIT, "" = sense grup) */
+  composicio: Record<string, number>;
   duradaSegons: number | null;
   idioma: string | null;
   diaritzat: boolean;
@@ -241,7 +399,9 @@ export interface PlensEstadistiquesDataset {
 export function pleATornsEstadistics(
   t: PleTranscripcio,
   parlantsRegidors: MapaParlants,
-  segmentsRegidors: MapaSegments
+  segmentsRegidors: MapaSegments,
+  /** Grup de cada regidor el dia del ple (vegeu grupEnData); sense mapa, null */
+  grupDe: (regidorId: string) => string | null = () => null
 ): { torns: TornEstadistic[]; parlantsSenseAssignar: number } {
   const torns = tornsEfectius(t.segments, parlantsRegidors, segmentsRegidors).map((x) => ({
     s: Math.round(x.start * 10) / 10,
@@ -249,6 +409,7 @@ export function pleATornsEstadistics(
     r: x.regidorId,
     k: x.speaker,
     p: x.paraules,
+    g: x.regidorId ? grupDe(x.regidorId) : null,
   }));
   const speakers = new Set(t.segments.map((s) => s.speaker).filter((s): s is string => !!s));
   let senseAssignar = 0;
