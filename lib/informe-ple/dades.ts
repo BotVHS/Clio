@@ -30,6 +30,8 @@ export interface InformeRegidor {
   rol: string;
   carrec: string | null;
   portaveu: boolean;
+  /** Foto retallada en cercle (data URI PNG, ~120 px) o null si no en té */
+  foto: string | null;
 }
 
 export interface InformeCompromis {

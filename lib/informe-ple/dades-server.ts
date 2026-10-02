@@ -11,6 +11,7 @@ import {
 import { formatPeriode, periodeEfectiu, titolPeriodeText, type PleTranscripcio } from "../municipi-plens";
 import { ESTAT_COMPROMIS_LABEL, normalitzaAnalisi, type EstatCompromis } from "../municipi-plens-ia";
 import type { InformeDades, InformeGrup, InformeRegidor } from "./dades";
+import { fotosRegidors } from "./fotos";
 
 /** Recull tot el que necessita l'informe. null si el ple no existeix o no té anàlisi. */
 export async function dadesInforme(espaiId: string, pleId: string, generatPer: string): Promise<InformeDades | null> {
@@ -54,9 +55,11 @@ export async function dadesInforme(espaiId: string, pleId: string, generatPer: s
 
   // Regidors en càrrec el dia del ple + els citats a l'anàlisi o als compromisos
   const citats = new Set(compromisos.map((c) => c.autorRegidorId).filter(Boolean) as string[]);
-  const regidorsInforme: InformeRegidor[] = regidors
-    .filter((r) => regidorActiuEnData(r, ref) || citats.has(r.id) || text.includes(r.id))
-    .map((r) => ({ id: r.id, nom: r.nom, grupId: grupEnData(r, ref), rol: REGIDOR_ROL_LABEL[r.rol], carrec: r.carrec, portaveu: r.portaveu }));
+  const presents = regidors.filter((r) => regidorActiuEnData(r, ref) || citats.has(r.id) || text.includes(r.id));
+  const fotos = await fotosRegidors(presents);
+  const regidorsInforme: InformeRegidor[] = presents.map((r) => ({
+    id: r.id, nom: r.nom, grupId: grupEnData(r, ref), rol: REGIDOR_ROL_LABEL[r.rol], carrec: r.carrec, portaveu: r.portaveu, foto: fotos.get(r.id) ?? null,
+  }));
 
   // Temps de paraula exacte
   let tempsParaula: InformeDades["tempsParaula"] = null;
