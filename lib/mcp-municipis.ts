@@ -13,6 +13,7 @@
  */
 
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { audit } from "./audit-logger";
 import { canEnterMunicipi, canMunicipi, getMunicipiAccess, isClioAdmin, listUserEspais, type MunicipiAccess } from "./municipi-access";
@@ -62,7 +63,7 @@ export function guiaAnalisi(potEnviar: boolean) {
       "1. `llistar_municipis` → tria el municipi (slug).",
       "2. `obtenir_municipi` → grups, regidors amb historial, llista de plens, compromisos pendents i aquesta guia.",
       "3. Fase 1 (cada ple per separat): `obtenir_ple` (pàgina 1, 2... fins a `paginesTranscripcio`) → analitza → `enviar_analisi` amb fase \"PLE\", pleId i el JSON de l'esquema `esquemes.PLE`.",
-      "4. Fase 2 (quan hi hagi diversos plens amb fase 1 acceptada): llegeix les anàlisis vigents (`obtenir_ple` amb `nomesAnalisi: true`) → `enviar_analisi` amb fase \"MULTI\" i l'esquema `esquemes.MULTI`.",
+      "4. Fase 2 (quan hi hagi diversos plens amb fase 1 acceptada): `obtenir_analisis` (totes les anàlisis acceptades del municipi, amb la composició i les estadístiques de temps de paraula de cada ple calculades per Clio) → `enviar_analisi` amb fase \"MULTI\" i l'esquema `esquemes.MULTI`.",
       "5. Fase 4 (seguiment): `llistar_compromisos` (estat PENDENT_VERIFICACIO / EN_CURS) → cerca evidències en plens posteriors (`cerca_plens`, `obtenir_ple`) → `enviar_analisi` amb fase \"SEGUIMENT\" i l'esquema `esquemes.SEGUIMENT`. No concloguis sense evidència: si no està clar, deixa'l EN_CURS o PENDENT_VERIFICACIO amb una nota.",
     ],
     regles: [
@@ -240,6 +241,83 @@ export async function obtenirPle(
       pagina, paginesTranscripcio: pagines,
       text: text.slice(ini, fi),
     },
+  };
+}
+
+/**
+ * Fase 2: totes les anàlisis de fase 1 acceptades d'un municipi en una sola
+ * crida, amb les dades de cada ple i el temps de paraula per grup i per regidor
+ * que calcula Clio (no l'ha d'estimar la IA). Paginat per mida.
+ */
+export async function obtenirAnalisis(user: McpAuthUser, apiKeyId: string, input: { slug: string; pagina?: number; desde?: string; fins?: string }) {
+  const access = await accesEspai(user, input.slug);
+  const espaiId = access.espai.id;
+  const [plens, grups, regidorsRaw] = await Promise.all([
+    prisma.municipiPle.findMany({
+      where: { espaiId, estat: "COMPLETAT", analisi: { not: Prisma.DbNull } },
+      orderBy: [{ periodeAny: "asc" }, { periodeMes: "asc" }, { dataPle: "asc" }],
+      select: { id: true, titol: true, dataPle: true, periodeAny: true, periodeMes: true, ordreDia: true, duradaSegons: true, analisi: true, analisiAt: true, transcripcio: true, parlantsRegidors: true, segmentsRegidors: true },
+    }),
+    prisma.municipiGrup.findMany({ where: { espaiId } }),
+    prisma.municipiRegidor.findMany({ where: { espaiId }, include: { adscripcions: true } }),
+  ]);
+  const grupPerId = new Map(grups.map((g) => [g.id, serialitzarGrup(g)]));
+  const regidors = regidorsRaw.map(serialitzarRegidor);
+  const regPerId = new Map(regidors.map((r) => [r.id, r]));
+
+  const items = plens
+    .map((p) => {
+      const dataPle = p.dataPle?.toISOString() ?? null;
+      const periode = periodeEfectiu({ periodeAny: p.periodeAny, periodeMes: p.periodeMes, dataPle });
+      const ref = dataReferenciaPle({ dataPle, periodeAny: periode?.any, periodeMes: periode?.mes });
+      // Temps de paraula exacte (Clio), per grup del dia del ple i per regidor
+      const perGrup: Record<string, number> = {};
+      const perRegidor: Record<string, number> = {};
+      const t = p.transcripcio as unknown as PleTranscripcio | null;
+      if (t?.segments?.length) {
+        for (const x of tornsEfectius(t.segments, mapaDe(p.parlantsRegidors), mapaDe(p.segmentsRegidors))) {
+          const durada = Math.max(0, x.end - x.start);
+          const r = x.regidorId ? regPerId.get(x.regidorId) : undefined;
+          const g = r ? grupEnData(r, ref) ?? "sense_grup" : "no_identificat";
+          perGrup[g] = Math.round((perGrup[g] ?? 0) + durada);
+          if (r) perRegidor[r.id] = Math.round((perRegidor[r.id] ?? 0) + durada);
+        }
+      }
+      return {
+        pleId: p.id, titol: p.titol, periode: periode ? formatPeriode(periode) : null, clauPeriode: periode ? `${periode.any}-${String(periode.mes).padStart(2, "0")}` : null,
+        dataCelebracio: dataPle?.slice(0, 10) ?? null, duradaSegons: p.duradaSegons,
+        ordreDia: p.ordreDia ? p.ordreDia.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : [],
+        composicio: composicioEnData(regidors, ref),
+        tempsParlaSegons: { perGrup, perRegidor },
+        analisi: p.analisi, analisiAcceptadaAt: p.analisiAt?.toISOString() ?? null,
+      };
+    })
+    .filter((x) => (!input.desde || (x.clauPeriode ?? "") >= input.desde) && (!input.fins || (x.clauPeriode ?? "9999") <= input.fins));
+
+  // Paginació per mida (les anàlisis poden ser llargues)
+  const pagines: typeof items[] = [];
+  let actual: typeof items = [];
+  let mida = 0;
+  for (const it of items) {
+    const m = JSON.stringify(it).length;
+    if (actual.length && mida + m > TRANSCRIPCIO_PAGINA) {
+      pagines.push(actual);
+      actual = [];
+      mida = 0;
+    }
+    actual.push(it);
+    mida += m;
+  }
+  if (actual.length) pagines.push(actual);
+  const pagina = Math.min(Math.max(input.pagina ?? 1, 1), Math.max(1, pagines.length));
+  await auditMcp(user, apiKeyId, "obtenir_analisis", { espaiId, n: items.length, pagina });
+  return {
+    municipi: access.espai.nom,
+    grups: Array.from(grupPerId.values()).map((g) => ({ id: g.id, nom: g.nom, sigles: g.sigles, govern: g.govern })),
+    regidors: regidors.map((r) => ({ id: r.id, nom: r.nom, rol: REGIDOR_ROL_LABEL[r.rol], substitueixId: r.substitueixId, dataAlta: r.dataAlta, dataBaixa: r.dataBaixa })),
+    plensAmbAnalisi: items.length,
+    pagina, pagines: Math.max(1, pagines.length),
+    analisis: pagines[pagina - 1] ?? [],
   };
 }
 

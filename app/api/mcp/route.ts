@@ -25,7 +25,7 @@ import {
 } from "@/lib/mcp-tools";
 import { getPublicOrigin } from "@/lib/api-utils";
 import {
-  llistarMunicipis, obtenirMunicipi, obtenirPle, cercaPlensMcp, llistarCompromisos, llistarDecrets, obtenirDecret, enviarAnalisi,
+  llistarMunicipis, obtenirMunicipi, obtenirPle, obtenirAnalisis, cercaPlensMcp, llistarCompromisos, llistarDecrets, obtenirDecret, enviarAnalisi,
 } from "@/lib/mcp-municipis";
 
 function jsonRpcError(status: number, message: string, headers?: Record<string, string>) {
@@ -265,6 +265,21 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string) 
       },
     },
     async (input) => eina(apiKeyId, () => obtenirPle(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "obtenir_analisis",
+    {
+      title: "Totes les anàlisis acceptades d'un municipi (fase 2)",
+      description: "Per a l'anàlisi de diversos plens: retorna en una sola crida totes les anàlisis de fase 1 acceptades del municipi, en ordre cronològic, amb l'ordre del dia, la composició del consistori de cada ple i el temps de paraula exacte per grup i per regidor calculat per Clio. Paginat: demana les pàgines següents fins a `pagines`. Filtre opcional per període (YYYY-MM).",
+      inputSchema: {
+        slug: z.string().min(1),
+        pagina: z.number().int().min(1).optional(),
+        desde: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+        fins: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+      },
+    },
+    async (input) => eina(apiKeyId, () => obtenirAnalisis(user, apiKeyId, input))
   );
 
   server.registerTool(

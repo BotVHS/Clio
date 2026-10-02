@@ -351,6 +351,7 @@ export const ELEMENT_NOM: Record<string, [string, string]> = {
   temesRecurrents: ["tema recurrent", "temes recurrents"],
   evolucioConfrontacio: ["evolució de la confrontació", "evolucions de la confrontació"],
   canvisPrioritats: ["canvi de prioritats", "canvis de prioritats"],
+  seguimentCompromisos: ["balanç de compromisos", "balanços de compromisos"],
   propostesRecuperades: ["proposta recuperada", "propostes recuperades"],
   canvisVot: ["canvi de vot", "canvis de vot"],
   canvisDiscurs: ["canvi de discurs", "canvis de discurs"],

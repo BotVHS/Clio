@@ -9,7 +9,7 @@
 
 import { useMemo, useState } from "react";
 import {
-  AlertTriangle, ArrowLeftRight, CalendarDays, Flame, GitCompareArrows, Handshake, History, Layers, ListOrdered, MessageSquareQuote,
+  AlertTriangle, ListChecks, ArrowLeftRight, CalendarDays, Flame, GitCompareArrows, Handshake, History, Layers, ListOrdered, MessageSquareQuote,
   RefreshCcw, Repeat, Target, TrendingUp, UserRound, Vote,
 } from "lucide-react";
 import type { AnalisiMulti } from "@/lib/municipi-plens-ia";
@@ -28,6 +28,7 @@ type ClauItems =
   | "evolucioConfrontacio"
   | "temesRecurrents"
   | "canvisPrioritats"
+  | "seguimentCompromisos"
   | "regidorsActius";
 
 const LLISTES: Array<{ k: ClauItems; titol: string; icon: React.ReactNode }> = [
@@ -41,6 +42,7 @@ const LLISTES: Array<{ k: ClauItems; titol: string; icon: React.ReactNode }> = [
   { k: "evolucioConfrontacio", titol: "Evolució de la confrontació", icon: <Flame size={14} /> },
   { k: "temesRecurrents", titol: "Temes recurrents", icon: <History size={14} /> },
   { k: "canvisPrioritats", titol: "Canvis de prioritats", icon: <Target size={14} /> },
+  { k: "seguimentCompromisos", titol: "Seguiment dels compromisos", icon: <ListChecks size={14} /> },
   { k: "regidorsActius", titol: "Regidors més actius", icon: <UserRound size={14} /> },
 ];
 

@@ -267,6 +267,8 @@ export const analisiMultiSchema = z.object({
   temesRecurrents: z.array(itemMulti).max(200).default([]),
   evolucioConfrontacio: z.array(itemMulti).max(200).default([]),
   canvisPrioritats: z.array(itemMulti).max(200).default([]),
+  /** Balanç del seguiment dels compromisos anunciats (el detall per compromís va a la fase SEGUIMENT) */
+  seguimentCompromisos: z.array(itemMulti).max(200).default([]),
   /** Propostes rebutjades que després s'han aprovat */
   propostesRecuperades: z.array(itemMulti).max(200).default([]),
   canvisVot: z.array(itemMulti).max(200).default([]),
