@@ -37,6 +37,14 @@ export async function POST(req: NextRequest, { params }: Params) {
     if (e instanceof AnalisiError) return errorResponse(e.message, "CONFLICT", e.status);
     throw e;
   }
+  if (parsed.data.accio === "acceptar") {
+    // Correccions de transcripció: refà l'índex de cerca del ple
+    const d = await detallProposta(espaiId, params.id);
+    if (d?.fase === "TRANSCRIPCIO" && d.pleId) {
+      const pleId = d.pleId;
+      void import("@/lib/municipi-plens-index").then((m) => m.encuarIndexacio(pleId)).catch(() => null);
+    }
+  }
   await audit({
     userId: perm.session.user.id, userEmail: perm.session.user.email,
     action: "MUNICIPI_PLE_ACCIO", resource: "MunicipiAnalisiProposta", resourceId: params.id,

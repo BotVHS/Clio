@@ -262,6 +262,7 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string) 
         pleId: z.string().min(1),
         pagina: z.number().int().min(1).optional().describe("Pàgina de la transcripció (per defecte 1)"),
         nomesAnalisi: z.boolean().optional().describe("true = sense transcripció (només dades, composició i anàlisi vigent), per a l'anàlisi de diversos plens"),
+        perSegments: z.boolean().optional().describe("true = una línia per segment amb el número #N (per proposar correccions de la transcripció amb la fase TRANSCRIPCIO)"),
       },
     },
     async (input) => eina(apiKeyId, () => obtenirPle(user, apiKeyId, input))
@@ -331,11 +332,11 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string) 
     "enviar_analisi",
     {
       title: "Enviar una anàlisi IA a Clio (quarantena)",
-      description: "NOMÉS administradors de Clio. Envia el resultat d'una anàlisi IA perquè quedi en QUARANTENA fins que un administrador l'accepti. Fases: PLE (un ple, requereix pleId), MULTI (diversos plens), SEGUIMENT (verificació de compromisos). El `contingut` ha de complir exactament l'esquema JSON de la fase que retorna `obtenir_municipi` (guiaAnalisi.esquemes). Si no el compleix, rebràs la llista d'errors per corregir-lo.",
+      description: "NOMÉS administradors de Clio. Envia el resultat d'una anàlisi IA perquè quedi en QUARANTENA fins que un administrador l'accepti. Fases: PLE (anàlisi d'un ple, requereix pleId), MULTI (diversos plens), SEGUIMENT (verificació de compromisos), TRANSCRIPCIO (correccions de la transcripció d'un ple: noms mal reconeguts, torns mal atribuïts o que barregen dues persones; requereix pleId i els números de segment de obtenir_ple amb perSegments: true). El `contingut` ha de complir exactament l'esquema JSON de la fase que retorna `obtenir_municipi` (guiaAnalisi.esquemes). Si no el compleix, rebràs la llista d'errors per corregir-lo.",
       inputSchema: {
         slug: z.string().min(1),
-        fase: z.enum(["PLE", "MULTI", "SEGUIMENT"]),
-        pleId: z.string().optional().describe("Obligatori per a la fase PLE"),
+        fase: z.enum(["PLE", "MULTI", "SEGUIMENT", "TRANSCRIPCIO"]),
+        pleId: z.string().optional().describe("Obligatori per a les fases PLE i TRANSCRIPCIO"),
         contingut: z.union([z.record(z.string(), z.unknown()), z.string()]).describe("Objecte JSON segons l'esquema de la fase"),
         model: z.string().max(100).optional().describe("Model d'IA que ha fet l'anàlisi (informatiu)"),
         notes: z.string().max(4000).optional().describe("Notes per a l'administrador que la revisarà"),

@@ -23,7 +23,7 @@ import {
   type GrupMunicipal, type Regidor,
 } from "./municipi-grups";
 import { formatPeriode, formatTemps, nomParlant, periodeEfectiu, type PleTranscripcio } from "./municipi-plens";
-import { analisiMultiSchema, analisiPleSchema, seguimentSchema, FASES_ANALISI, type FaseAnalisi } from "./municipi-plens-ia";
+import { analisiMultiSchema, analisiPleSchema, correccioTranscripcioSchema, seguimentSchema, FASES_ANALISI, type FaseAnalisi } from "./municipi-plens-ia";
 import { crearProposta, AnalisiError } from "./municipi-plens-ia-server";
 import { cercaPlens } from "./municipi-plens-cerca-server";
 import { McpToolError } from "./mcp-tools";
@@ -64,11 +64,14 @@ export function guiaAnalisi(potEnviar: boolean) {
       "2. `obtenir_municipi` → grups, regidors amb historial, llista de plens, compromisos pendents i aquesta guia.",
       "3. Fase 1 (cada ple per separat): `obtenir_ple` (pàgina 1, 2... fins a `paginesTranscripcio`) → analitza → `enviar_analisi` amb fase \"PLE\", pleId i el JSON de l'esquema `esquemes.PLE`.",
       "4. Fase 2 (quan hi hagi diversos plens amb fase 1 acceptada): `obtenir_analisis` (totes les anàlisis acceptades del municipi, amb la composició i les estadístiques de temps de paraula de cada ple calculades per Clio) → `enviar_analisi` amb fase \"MULTI\" i l'esquema `esquemes.MULTI`.",
+      "Correcció de transcripcions (quan detectis errors d'atribució o de reconeixement, p. ex. noms propis): `obtenir_ple` amb `perSegments: true` (cada línia porta el número de segment #N) → `enviar_analisi` amb fase \"TRANSCRIPCIO\", pleId i l'esquema `esquemes.TRANSCRIPCIO`. Tipus: SUBSTITUIR (noms/topònims a tota la transcripció), TEXT (reescriure un segment), ATRIBUCIO (segment sencer a un altre regidor), DIVIDIR (un segment amb paraules de dues persones: textPrimer + textSegon han de reproduir el text original, i el segon tros s'atribueix a regidorIdSegon), PARLANT (veu SPEAKER_xx = regidor). Fes primer les correccions i, un cop acceptades, l'anàlisi del ple.",
       "5. Fase 4 (seguiment): `llistar_compromisos` (estat PENDENT_VERIFICACIO / EN_CURS) → cerca evidències en plens posteriors (`cerca_plens`, `obtenir_ple`) → `enviar_analisi` amb fase \"SEGUIMENT\" i l'esquema `esquemes.SEGUIMENT`. No concloguis sense evidència: si no està clar, deixa'l EN_CURS o PENDENT_VERIFICACIO amb una nota.",
     ],
     regles: [
       "Fes servir SEMPRE els ids de Clio per a grups (grupId), regidors (regidorId), plens (pleId) i compromisos (compromisId). No inventis ids: si no pots identificar algú, omet el camp.",
       "El grup d'un regidor és el que tenia EL DIA DEL PLE (obtenir_ple ja el dona resolt a `composicio` i a cada torn).",
+      "Els regidors no adscrits tenen el grupId especial \"__no_adscrit\": fes-lo servir (és vàlid) quan el vot o la posició sigui d'un no adscrit.",
+      "Si la transcripció té errors d'atribució o de noms, no els corregeixis només dins de l'anàlisi: proposa'ls com a correcció (fase TRANSCRIPCIO) perquè quedin arreglats a Clio.",
       "Tots els temps (`inici`, `fi`, `respostaInici`, `inici1`...) són SEGONS des de l'inici del vídeo; agafa'ls de les marques [hh:mm:ss] de la transcripció.",
       "Acompanya cada afirmació rellevant (vots, compromisos, contradiccions) amb `cita` literal i `inici` perquè l'administrador ho pugui verificar al vídeo.",
       "No inventis vots: si el sentit d'un grup no s'escolta o no és clar, no el posis i explica-ho a `limitacions`.",
@@ -79,6 +82,7 @@ export function guiaAnalisi(potEnviar: boolean) {
       PLE: z.toJSONSchema(analisiPleSchema),
       MULTI: z.toJSONSchema(analisiMultiSchema),
       SEGUIMENT: z.toJSONSchema(seguimentSchema),
+      TRANSCRIPCIO: z.toJSONSchema(correccioTranscripcioSchema),
     },
   };
 }
@@ -162,7 +166,7 @@ export async function obtenirMunicipi(user: McpAuthUser, apiKeyId: string, slug:
 export async function obtenirPle(
   user: McpAuthUser,
   apiKeyId: string,
-  input: { slug: string; pleId: string; pagina?: number; nomesAnalisi?: boolean }
+  input: { slug: string; pleId: string; pagina?: number; nomesAnalisi?: boolean; perSegments?: boolean }
 ) {
   const access = await accesEspai(user, input.slug);
   const espaiId = access.espai.id;
@@ -207,7 +211,25 @@ export async function obtenirPle(
   let linies: string[] = [];
   const parlants = mapaDe(ple.parlants);
   const veusSenseIdentificar = new Set<string>();
-  if (t?.segments?.length) {
+  const quiEs = (regidorId: string | null, speaker: string | null) => {
+    const r = regidorId ? regPerId.get(regidorId) : undefined;
+    if (r) {
+      const g = nomGrup(grupPerId, grupEnData(r, ref));
+      return `${r.nom}${g ? ` (${g})` : ""} {regidorId:${r.id}}`;
+    }
+    if (speaker) veusSenseIdentificar.add(speaker);
+    return `${nomParlant(speaker, parlants)} [no identificat${speaker ? `, veu ${speaker}` : ""}]`;
+  };
+  if (t?.segments?.length && input.perSegments) {
+    // Una línia per segment amb el seu número (per a les correccions de la fase TRANSCRIPCIO)
+    const pr = mapaDe(ple.parlantsRegidors);
+    const sr = mapaDe(ple.segmentsRegidors);
+    linies = t.segments.map((seg, i) => {
+      const forcat = sr[String(i)];
+      const rid = forcat !== undefined ? forcat || null : seg.speaker ? pr[seg.speaker] || null : null;
+      return `#${i} [${formatTemps(seg.start)}–${formatTemps(seg.end)}] ${quiEs(rid, seg.speaker)}${seg.speaker ? ` <${seg.speaker}>` : ""}: ${seg.text.trim()}`;
+    });
+  } else if (t?.segments?.length) {
     const torns = tornsEfectius(t.segments, mapaDe(ple.parlantsRegidors), mapaDe(ple.segmentsRegidors));
     linies = torns.map((x) => {
       const r = x.regidorId ? regPerId.get(x.regidorId) : undefined;
@@ -236,7 +258,9 @@ export async function obtenirPle(
     ...base,
     transcripcio: {
       idioma: t?.idioma ?? null,
-      format: "[hh:mm:ss] Nom (Grup el dia del ple) {regidorId:...}: text — una línia per torn de paraula",
+      format: input.perSegments
+        ? "#N [inici–fi] Nom (Grup el dia del ple) {regidorId:...} <veu>: text — una línia per segment; N és el número que cal fer servir a les correccions"
+        : "[hh:mm:ss] Nom (Grup el dia del ple) {regidorId:...}: text — una línia per torn de paraula (perSegments: true per veure els segments numerats)",
       veusSenseIdentificar: Array.from(veusSenseIdentificar),
       pagina, paginesTranscripcio: pagines,
       text: text.slice(ini, fi),
@@ -386,7 +410,7 @@ export async function enviarAnalisi(
 ) {
   const u = await usuariMunicipi(user);
   if (!isClioAdmin(u)) throw new McpToolError("Només els administradors de Clio poden enviar anàlisis.", "FORBIDDEN");
-  if (!(FASES_ANALISI as readonly string[]).includes(input.fase)) throw new McpToolError("Fase no vàlida (PLE, MULTI o SEGUIMENT)", "BAD_INPUT");
+  if (!(FASES_ANALISI as readonly string[]).includes(input.fase)) throw new McpToolError("Fase no vàlida (PLE, MULTI, SEGUIMENT o TRANSCRIPCIO)", "BAD_INPUT");
   const access = await accesEspai(user, input.slug);
   let contingut = input.contingut;
   if (typeof contingut === "string") {
