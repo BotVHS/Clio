@@ -13,11 +13,14 @@ import { Check, Copy, Sparkles } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { copiaText } from "../ui";
 
-export type FaseGuia = "PLE" | "MULTI" | "SEGUIMENT";
+export type FaseGuia = "PLE" | "MULTI" | "SEGUIMENT" | "TRANSCRIPCIO";
 
 function instruccio(fase: FaseGuia, slug: string, pleId?: string | null): string {
   if (fase === "MULTI") {
     return `Amb les eines MCP de Clio, obté els plens transcrits del municipi «${slug}» (obtenir_ple per a cadascun), fes-ne una anàlisi transversal (fase MULTI: evolució de posicions, coincidències de vot entre grups, aliances, cronologia...) i envia-la amb enviar_analisi.`;
+  }
+  if (fase === "TRANSCRIPCIO") {
+    return `Amb les eines MCP de Clio, obté ${pleId ? `el ple ${pleId}` : "l'últim ple transcrit"} del municipi «${slug}» amb obtenir_ple i perSegments: true. Revisa la transcripció segment a segment (#N): noms propis mal escrits, frases mal reconegudes, torns atribuïts a qui no toca, segments on parlen dues persones i veus (SPEAKER_xx) sense identificar. Envia les correccions amb enviar_analisi (fase TRANSCRIPCIO), cadascuna amb un motiu breu.`;
   }
   if (fase === "SEGUIMENT") {
     return `Amb les eines MCP de Clio, revisa els compromisos pendents del municipi «${slug}» contra els plens posteriors (obtenir_ple) i envia les verificacions amb enviar_analisi (fase SEGUIMENT).`;
@@ -49,7 +52,18 @@ export function McpGuia({
     }
   }
 
-  const passos = [
+  const codi = (t: string) => <code className="font-mono text-[11px] px-4 py-[1px] rounded bg-slate-100 text-text-primary">{t}</code>;
+  const passos = fase === "TRANSCRIPCIO" ? [
+    <>Connecta Claude (o un altre assistent compatible) al servidor MCP de Clio.</>,
+    <>
+      Demana-li que llegeixi el ple amb {codi("obtenir_ple")} i {codi("perSegments: true")}: així veu cada segment numerat (#N), el moment del vídeo i qui parla.
+    </>,
+    <>
+      L&apos;assistent proposa correccions (noms, text, atribucions, torns dividits, veus identificades) i les envia amb {codi("enviar_analisi")} a la fase {codi("TRANSCRIPCIO")}.
+      Arriben aquí en quarantena: en acceptar-les, la transcripció original s&apos;arxiva.
+    </>,
+    <>Amb la transcripció corregida, demana l&apos;anàlisi del ple (fase PLE) perquè surti d&apos;un text net.</>,
+  ] : [
     <>Connecta Claude (o un altre assistent compatible) al servidor MCP de Clio.</>,
     <>
       Demana-li que llegeixi {fase === "MULTI" ? "els plens" : "el ple"} amb l&apos;eina <code className="font-mono text-[11px] px-4 py-[1px] rounded bg-slate-100 text-text-primary">obtenir_ple</code>: composició del consistori,

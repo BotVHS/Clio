@@ -12,7 +12,7 @@
 import { createContext, useContext, useId, useMemo, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, ChevronDown, FileText, Layers, ListChecks, Play, RotateCcw } from "lucide-react";
+import { AlertTriangle, ChevronDown, FileText, Layers, ListChecks, Play, RotateCcw, SpellCheck } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { ActionButton, EmptyState } from "@/components/municipi/tauler/ui";
 import {
@@ -317,12 +317,14 @@ export const FASE_CURT: Record<FaseAnalisi, string> = {
   PLE: "Ple",
   MULTI: "Transversal",
   SEGUIMENT: "Seguiment",
+  TRANSCRIPCIO: "Transcripció",
 };
 
 const FASE_META: Record<FaseAnalisi, { cls: string; icon: typeof FileText }> = {
   PLE: { cls: "bg-brand-light text-brand border-brand/20", icon: FileText },
   MULTI: { cls: "bg-violet-50 text-violet-700 border-violet-200", icon: Layers },
   SEGUIMENT: { cls: "bg-sky-50 text-sky-800 border-sky-200", icon: ListChecks },
+  TRANSCRIPCIO: { cls: "bg-teal-50 text-teal-800 border-teal-200", icon: SpellCheck },
 };
 
 /** Noms (singular, plural) dels elements dels recomptes i de les seccions. */
