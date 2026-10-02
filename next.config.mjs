@@ -13,6 +13,10 @@ const nextConfig = {
   experimental: {
     serverComponentsExternalPackages: ["pdf-parse", "pdf-to-img", "pdfjs-dist", "@napi-rs/canvas", "node-cron", "sharp", "jszip", "mammoth", "xlsx", "docx", "tesseract.js", "@react-pdf/renderer"],
     instrumentationHook: true,
+    // pdfkit (informe PDF dels plens) carrega les fonts estàndard en temps d'execució: el traçat no les detecta
+    outputFileTracingIncludes: {
+      "/api/municipi/[slug]/plens/[id]/informe": ["./node_modules/pdfkit/js/**/*"],
+    },
     serverActions: {
       // Aumenta el límit del cos de la petició per permetre pujades grans (fins a 3 GB)
       bodySizeLimit: "3gb",
