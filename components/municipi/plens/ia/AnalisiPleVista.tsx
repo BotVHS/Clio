@@ -14,7 +14,7 @@
 
 import { useMemo, useState } from "react";
 import {
-  AlertTriangle, CalendarClock, ChevronDown, CircleHelp, FileCheck2, Flag, Gauge, Hash, ListOrdered, Megaphone, MessagesSquare,
+  AlertTriangle, CalendarClock, ChevronDown, CircleHelp, FileCheck2, FileText, Flag, Gauge, Hash, ListOrdered, Megaphone, MessagesSquare,
   Repeat2, Sparkles, Swords, Tags, Timer, Vote,
 } from "lucide-react";
 import type { AnalisiPle, SentitVot } from "@/lib/municipi-plens-ia";
@@ -233,6 +233,7 @@ function VotacioDetall({ v }: { v: NonNullable<Punt["votacio"]> }) {
       <div className="flex flex-wrap items-center gap-6">
         <p className={etiquetaCls}>Votació</p>
         <ResultatBadge resultat={v.resultat} unanimitat={v.unanimitat} />
+        <FontVot font={v.font} />
         <TempsLink s={v.inici} className="ml-auto" />
       </div>
       <VotsGrups vots={v.vots} />
@@ -252,6 +253,18 @@ function VotacioDetall({ v }: { v: NonNullable<Punt["votacio"]> }) {
       {v.detall && <p className="text-[12px] text-text-secondary leading-relaxed">{v.detall}</p>}
       {v.cita && <Cita text={v.cita} />}
     </div>
+  );
+}
+
+const FONT_VOT_LABEL: Record<string, string> = { ACTA: "Segons l'acta", TRANSCRIPCIO: "Segons el vídeo", AMBDUES: "Acta i vídeo coincideixen" };
+
+/** D'on surt la votació (acta oficial adjunta o transcripció) */
+function FontVot({ font }: { font?: string }) {
+  if (!font || !FONT_VOT_LABEL[font]) return null;
+  return (
+    <span className="inline-flex items-center gap-4 h-[22px] px-8 rounded-pill border border-border bg-background text-[11px] font-medium text-text-secondary">
+      <FileText size={12} aria-hidden /> {FONT_VOT_LABEL[font]}
+    </span>
   );
 }
 
@@ -302,6 +315,7 @@ function Votacions({ votacions }: { votacions: AnalisiPle["votacions"] }) {
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <ResultatBadge resultat={v.resultat} unanimitat={v.unanimitat} />
+            <FontVot font={v.font} />
           </div>
           <VotsGrups vots={v.vots} />
         </li>

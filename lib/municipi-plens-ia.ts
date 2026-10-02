@@ -40,6 +40,8 @@ const evidencia = {
 
 export const SENTIT_VOT = ["FAVOR", "CONTRA", "ABSTENCIO", "ABSENT", "DIVIDIT"] as const;
 export const RESULTAT_VOT = ["APROVAT", "REBUTJAT", "RETIRAT", "AJORNAT", "ALTRE"] as const;
+/** D'on surt una votació: l'acta oficial adjunta, la transcripció o totes dues coincideixen */
+export const FONT_VOT = ["ACTA", "TRANSCRIPCIO", "AMBDUES"] as const;
 export const POSTURA = ["DEFENSA", "CRITICA", "QUESTIONA", "NEUTRAL"] as const;
 export const TIPUS_PUNT = ["MOCIO", "PROPOSTA", "DICTAMEN", "PREGUNTA", "INFORMACIO", "PRESSUPOST", "ORDENANCA", "ALTRE"] as const;
 export const TIPUS_INTERACCIO = ["REPLICA", "PREGUNTA", "AL·LUSIO", "INTERRUPCIO", "ACORD", "RETRET"] as const;
@@ -111,6 +113,7 @@ export const analisiPleSchema = z.object({
             /** Vots individuals que trenquen la disciplina de grup: regidorId → sentit */
             votsIndividuals: z.record(z.string(), z.enum(SENTIT_VOT)).optional(),
             detall: z.string().trim().max(1000).optional(),
+            font: z.enum(FONT_VOT).optional(),
             ...evidencia,
           })
           .optional(),
@@ -127,6 +130,7 @@ export const analisiPleSchema = z.object({
         resultat: z.enum(RESULTAT_VOT),
         vots: z.record(z.string(), z.enum(SENTIT_VOT)).default({}),
         unanimitat: z.boolean().optional(),
+        font: z.enum(FONT_VOT).optional(),
         ...evidencia,
       })
     )

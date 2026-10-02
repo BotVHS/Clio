@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle, Ban, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Clock, Copy, Cpu, Gavel, Info, Link2,
-  ListOrdered, ListPlus, Loader2, Plus, RotateCcw, Trash2, Users, X, Youtube,
+  ListOrdered, ListPlus, Loader2, Plus, RotateCcw, ScrollText, Trash2, Users, X, Youtube,
 } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { useToast } from "@/components/ui/Toast";
@@ -859,11 +859,20 @@ function PleFila({ ple, posicioCua }: { ple: PleResum; posicioCua: number | null
           <EstatBadge estat={ple.estat} className="hidden sm:inline-flex shrink-0" />
         </div>
 
-        {ple.ordreDia && nPuntsOrdre(ple.ordreDia) > 0 && (
-          <p className="self-start inline-flex items-center gap-4 text-[11px] font-medium text-text-secondary" title={ple.ordreDia}>
-            <ListOrdered size={12} className="text-text-tertiary" aria-hidden />
-            Ordre del dia · {nPuntsOrdre(ple.ordreDia)} {nPuntsOrdre(ple.ordreDia) === 1 ? "punt" : "punts"}
-          </p>
+        {((ple.ordreDia && nPuntsOrdre(ple.ordreDia) > 0) || ple.teActa) && (
+          <div className="flex flex-wrap items-center gap-x-12 gap-y-4">
+            {ple.ordreDia && nPuntsOrdre(ple.ordreDia) > 0 && (
+              <p className="inline-flex items-center gap-4 text-[11px] font-medium text-text-secondary" title={ple.ordreDia}>
+                <ListOrdered size={12} className="text-text-tertiary" aria-hidden />
+                Ordre del dia · {nPuntsOrdre(ple.ordreDia)} {nPuntsOrdre(ple.ordreDia) === 1 ? "punt" : "punts"}
+              </p>
+            )}
+            {ple.teActa && (
+              <p className="inline-flex items-center gap-4 text-[11px] font-medium text-text-secondary">
+                <ScrollText size={12} className="text-brand" aria-hidden /> Acta adjunta
+              </p>
+            )}
+          </div>
         )}
 
         {ple.descripcio && (

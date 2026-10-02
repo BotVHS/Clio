@@ -4,7 +4,7 @@
 
 import type { MunicipiPle, Prisma } from "@prisma/client";
 import { enllacAudio } from "./municipi-plens-pipeline";
-import type { PleDetall, PleEstat, PleResum, PleTranscripcio } from "./municipi-plens";
+import type { PleDetall, PleDocument, PleEstat, PleResum, PleTranscripcio, TipusDocument } from "./municipi-plens";
 import { mapaDe } from "./municipi-grups";
 
 export const PLE_RESUM_SELECT = {
@@ -31,6 +31,7 @@ export const PLE_RESUM_SELECT = {
   completatAt: true,
   createdAt: true,
   autor: { select: { id: true, name: true } },
+  documents: { select: { tipus: true } },
 } satisfies Prisma.MunicipiPleSelect;
 
 type PleResumRow = Prisma.MunicipiPleGetPayload<{ select: typeof PLE_RESUM_SELECT }>;
@@ -60,11 +61,17 @@ export function serialitzarResum(p: PleResumRow): PleResum {
     completatAt: p.completatAt?.toISOString() ?? null,
     createdAt: p.createdAt.toISOString(),
     autor: p.autor,
+    numDocuments: p.documents.length,
+    teActa: p.documents.some((d) => d.tipus === "ACTA"),
   };
 }
 
 export function serialitzarDetall(
-  p: MunicipiPle & { autor: { id: string; name: string } | null; _count?: { arxiu: number; propostesIA?: number } },
+  p: MunicipiPle & {
+    autor: { id: string; name: string } | null;
+    documents: DocumentRow[];
+    _count?: { arxiu: number; propostesIA?: number };
+  },
   potEditar: boolean
 ): PleDetall {
   const vigent = !!(p.audioToken && p.audioTokenExpira && p.audioTokenExpira > new Date() && p.audioPath);
@@ -82,6 +89,7 @@ export function serialitzarDetall(
     analisi: p.analisi ?? null,
     analisiAt: p.analisiAt?.toISOString() ?? null,
     propostesPendents: p._count?.propostesIA ?? 0,
+    documents: p.documents.map((d) => serialitzarDocument(d)),
     audio: {
       disponible: !!p.audioPath,
       format: p.audioFormat,
@@ -92,8 +100,36 @@ export function serialitzarDetall(
   };
 }
 
+export const DOCUMENT_SELECT = {
+  id: true,
+  pleId: true,
+  tipus: true,
+  nom: true,
+  mimeType: true,
+  mida: true,
+  caracters: true,
+  pagines: true,
+  createdAt: true,
+} satisfies Prisma.MunicipiPleDocumentSelect;
+
+type DocumentRow = Prisma.MunicipiPleDocumentGetPayload<{ select: typeof DOCUMENT_SELECT }>;
+
+export function serialitzarDocument(d: DocumentRow): PleDocument {
+  return {
+    id: d.id,
+    tipus: d.tipus as TipusDocument,
+    nom: d.nom,
+    mimeType: d.mimeType,
+    mida: d.mida,
+    caracters: d.caracters,
+    pagines: d.pagines,
+    createdAt: d.createdAt.toISOString(),
+  };
+}
+
 /** Include per al detall d'un ple (autor + nombre de versions arxivades). */
 export const PLE_DETALL_INCLUDE = {
   autor: { select: { id: true, name: true } },
   _count: { select: { arxiu: true, propostesIA: { where: { estat: "PENDENT" } } } },
+  documents: { select: DOCUMENT_SELECT, orderBy: { createdAt: "asc" } },
 } satisfies Prisma.MunicipiPleInclude;
