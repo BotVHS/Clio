@@ -9,18 +9,24 @@
  * seus permisos granulars i deixant traça a l'auditoria (vegeu lib/mcp-auth.ts
  * i lib/mcp-tools.ts).
  *
- * Cap eina d'aquest servidor escriu a la base de dades.
+ * Totes les eines són de lectura excepte `enviar_analisi` (només administradors
+ * de Clio), que deixa una anàlisi IA d'un ple en QUARANTENA pendent de revisió
+ * humana (lib/mcp-municipis.ts). Els espais municipals de l'usuari s'exposen
+ * també com a recursos `clio://municipi/{slug}`.
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { authenticateMcpRequest, checkMcpToolRateLimit } from "@/lib/mcp-auth";
 import {
   cercaIntervencions, cercaBaseConeixement, obtenirDocument, llistarTemes, cercaArxius, llistarCarpeta, McpToolError,
 } from "@/lib/mcp-tools";
 import { getPublicOrigin } from "@/lib/api-utils";
+import {
+  llistarMunicipis, obtenirMunicipi, obtenirPle, obtenirAnalisis, cercaPlensMcp, llistarCompromisos, llistarDecrets, obtenirDecret, enviarAnalisi,
+} from "@/lib/mcp-municipis";
 
 function jsonRpcError(status: number, message: string, headers?: Record<string, string>) {
   return NextResponse.json(
@@ -178,7 +184,165 @@ function buildServer(user: { id: string; email: string; name: string; role: "ADM
     }
   );
 
+  registrarMunicipis(server, user, apiKeyId);
+
   return server;
+}
+
+type McpUser = { id: string; email: string; name: string; role: "ADMIN" | "ASSESSOR" | "COLLABORADOR" };
+
+/** Resposta JSON d'una eina (o error llegible per a la IA). */
+async function eina(apiKeyId: string, fn: () => Promise<unknown>) {
+  if (!checkMcpToolRateLimit(apiKeyId)) {
+    return { content: [{ type: "text" as const, text: "Límit de peticions superat. Torna-ho a provar d'aquí una estona." }], isError: true };
+  }
+  try {
+    return { content: [{ type: "text" as const, text: JSON.stringify(await fn(), null, 2) }] };
+  } catch (e) {
+    return { content: [{ type: "text" as const, text: e instanceof McpToolError ? e.message : "Error inesperat." }], isError: true };
+  }
+}
+
+/** Espais municipals: recursos + eines de lectura i l'enviament d'anàlisis a quarantena. */
+function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string) {
+  server.registerResource(
+    "municipi",
+    new ResourceTemplate("clio://municipi/{slug}", {
+      list: async () => {
+        const municipis = await llistarMunicipis(user, apiKeyId).catch(() => []);
+        return {
+          resources: municipis.map((m) => ({
+            uri: m.uri,
+            name: m.nom,
+            description: `Espai municipal ${m.nom}: ${m.plensTranscrits} plens transcrits, grups i regidors${m.permisos.decrets ? ", decrets" : ""} i la guia per retornar anàlisis IA.`,
+            mimeType: "application/json",
+          })),
+        };
+      },
+    }),
+    {
+      title: "Espai municipal",
+      description: "Grups municipals, regidors (amb historial), llista de plens, compromisos pendents i la guia (amb esquemes JSON) per retornar anàlisis IA dels plens.",
+      mimeType: "application/json",
+    },
+    async (uri, variables) => {
+      const slug = String(Array.isArray(variables.slug) ? variables.slug[0] : variables.slug);
+      const data = await obtenirMunicipi(user, apiKeyId, slug);
+      return { contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(data, null, 2) }] };
+    }
+  );
+
+  server.registerTool(
+    "llistar_municipis",
+    {
+      title: "Llistar els meus municipis",
+      description: "Llista els espais municipals on l'usuari és membre, amb els seus permisos (plens, decrets) i el nombre de plens transcrits. Fes-la servir primer per obtenir el `slug` del municipi.",
+      inputSchema: {},
+    },
+    async () => eina(apiKeyId, () => llistarMunicipis(user, apiKeyId))
+  );
+
+  server.registerTool(
+    "obtenir_municipi",
+    {
+      title: "Informació completa d'un municipi",
+      description: "Retorna els grups municipals, els regidors (amb historial de grups i relleus), la llista de plens (amb període, ordre del dia i estat de l'anàlisi), els compromisos pendents de verificació i la GUIA D'ANÀLISI amb els esquemes JSON que cal seguir per retornar anàlisis a Clio amb `enviar_analisi`.",
+      inputSchema: { slug: z.string().min(1).describe("Slug del municipi (de llistar_municipis)") },
+    },
+    async ({ slug }) => eina(apiKeyId, () => obtenirMunicipi(user, apiKeyId, slug))
+  );
+
+  server.registerTool(
+    "obtenir_ple",
+    {
+      title: "Ple complet",
+      description: "Retorna un ple complet: dates i període, descripció, ordre del dia, composició del consistori el dia del ple (escons i regidors amb el grup d'aquella data), anàlisi vigent, compromisos i la TRANSCRIPCIÓ amb cada torn atribuït ([hh:mm:ss] Nom (Grup) {regidorId}). La transcripció va paginada: demana les pàgines següents fins a `paginesTranscripcio`.",
+      inputSchema: {
+        slug: z.string().min(1),
+        pleId: z.string().min(1),
+        pagina: z.number().int().min(1).optional().describe("Pàgina de la transcripció (per defecte 1)"),
+        nomesAnalisi: z.boolean().optional().describe("true = sense transcripció (només dades, composició i anàlisi vigent), per a l'anàlisi de diversos plens"),
+      },
+    },
+    async (input) => eina(apiKeyId, () => obtenirPle(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "obtenir_analisis",
+    {
+      title: "Totes les anàlisis acceptades d'un municipi (fase 2)",
+      description: "Per a l'anàlisi de diversos plens: retorna en una sola crida totes les anàlisis de fase 1 acceptades del municipi, en ordre cronològic, amb l'ordre del dia, la composició del consistori de cada ple i el temps de paraula exacte per grup i per regidor calculat per Clio. Paginat: demana les pàgines següents fins a `pagines`. Filtre opcional per període (YYYY-MM).",
+      inputSchema: {
+        slug: z.string().min(1),
+        pagina: z.number().int().min(1).optional(),
+        desde: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+        fins: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+      },
+    },
+    async (input) => eina(apiKeyId, () => obtenirAnalisis(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "cerca_plens",
+    {
+      title: "Cerca dins dels plens d'un municipi",
+      description: "Cerca semàntica i literal sobre les transcripcions, els ordres del dia i (amb permís) els decrets d'un municipi. Retorna fragments amb qui parla, el ple i el segon del vídeo. Útil per verificar compromisos en plens posteriors.",
+      inputSchema: {
+        slug: z.string().min(1),
+        query: z.string().min(1),
+        pleId: z.string().optional().describe("Limita la cerca a un ple"),
+        limit: z.number().int().min(1).max(50).optional(),
+      },
+    },
+    async (input) => eina(apiKeyId, () => cercaPlensMcp(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "llistar_compromisos",
+    {
+      title: "Compromisos detectats en els plens",
+      description: "Llista els compromisos i anuncis registrats al municipi (COMPROMÍS #NNN) amb autor, grup, data prevista, evidència i historial de verificacions. Filtra per estat (PENDENT_VERIFICACIO, EN_CURS, COMPLERT, PARCIAL, INCOMPLERT, DESCARTAT).",
+      inputSchema: { slug: z.string().min(1), estat: z.string().optional() },
+    },
+    async (input) => eina(apiKeyId, () => llistarCompromisos(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "llistar_decrets",
+    {
+      title: "Decrets d'alcaldia d'un municipi",
+      description: "Llista els decrets d'alcaldia del municipi (requereix permís de decrets), opcionalment filtrats per text.",
+      inputSchema: { slug: z.string().min(1), query: z.string().optional(), limit: z.number().int().min(1).max(200).optional() },
+    },
+    async (input) => eina(apiKeyId, () => llistarDecrets(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "obtenir_decret",
+    {
+      title: "Decret complet",
+      description: "Retorna el text complet i les dades d'un decret d'alcaldia (requereix permís de decrets).",
+      inputSchema: { slug: z.string().min(1), decretId: z.string().min(1) },
+    },
+    async (input) => eina(apiKeyId, () => obtenirDecret(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "enviar_analisi",
+    {
+      title: "Enviar una anàlisi IA a Clio (quarantena)",
+      description: "NOMÉS administradors de Clio. Envia el resultat d'una anàlisi IA perquè quedi en QUARANTENA fins que un administrador l'accepti. Fases: PLE (un ple, requereix pleId), MULTI (diversos plens), SEGUIMENT (verificació de compromisos). El `contingut` ha de complir exactament l'esquema JSON de la fase que retorna `obtenir_municipi` (guiaAnalisi.esquemes). Si no el compleix, rebràs la llista d'errors per corregir-lo.",
+      inputSchema: {
+        slug: z.string().min(1),
+        fase: z.enum(["PLE", "MULTI", "SEGUIMENT"]),
+        pleId: z.string().optional().describe("Obligatori per a la fase PLE"),
+        contingut: z.union([z.record(z.string(), z.unknown()), z.string()]).describe("Objecte JSON segons l'esquema de la fase"),
+        model: z.string().max(100).optional().describe("Model d'IA que ha fet l'anàlisi (informatiu)"),
+        notes: z.string().max(4000).optional().describe("Notes per a l'administrador que la revisarà"),
+      },
+    },
+    async (input) => eina(apiKeyId, () => enviarAnalisi(user, apiKeyId, input))
+  );
 }
 
 async function handle(req: NextRequest): Promise<Response> {

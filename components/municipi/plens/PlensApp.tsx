@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle, Ban, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Clock, Copy, Cpu, Gavel, Info, Link2,
-  ListPlus, Loader2, Plus, RotateCcw, Trash2, Users, X, Youtube,
+  ListOrdered, ListPlus, Loader2, Plus, RotateCcw, Trash2, Users, X, Youtube,
 } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { useToast } from "@/components/ui/Toast";
@@ -84,6 +84,19 @@ function coincideixAny(p: PleResum, f: FiltreAny): boolean {
   if (f === null) return true;
   const per = periodeEfectiu(p);
   return f === "sense" ? !per : per?.any === f;
+}
+
+/** Treu línies buides i espais sobrers de l'ordre del dia (un punt per línia). */
+function netejaOrdreDia(text: string): string {
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .join("\n");
+}
+
+function nPuntsOrdre(text: string | null | undefined): number {
+  return text ? netejaOrdreDia(text).split("\n").filter(Boolean).length : 0;
 }
 
 function useDebounced<T>(value: T, ms: number): T {
@@ -309,9 +322,10 @@ function AfegirPanel({ maxLot, onCreat }: { maxLot: number; onCreat: (r: PlensCr
   const [periode, setPeriode] = useState<Periode | null>(null);
   const [titol, setTitol] = useState("");
   const [descripcio, setDescripcio] = useState("");
+  const [ordreDia, setOrdreDia] = useState("");
   const periodeBase = periodeDeData(dataPle);
   const periodeFinal = periode ?? periodeBase;
-  const ambDades = !!(dataPle || periode || titol.trim() || descripcio.trim());
+  const ambDades = !!(dataPle || periode || titol.trim() || descripcio.trim() || ordreDia.trim());
 
   function metadades(): PleMetadadesInput | undefined {
     if (mode !== "un" || !ambDades) return undefined;
@@ -321,6 +335,8 @@ function AfegirPanel({ maxLot, onCreat }: { maxLot: number; onCreat: (r: PlensCr
     // Només s'envia el període si no és el mateix mes que la data de celebració
     if (periode && !mateixPeriode(periode, periodeBase)) m.periode = periode;
     if (descripcio.trim()) m.descripcio = descripcio.trim();
+    const punts = netejaOrdreDia(ordreDia);
+    if (punts) m.ordreDia = punts;
     return m;
   }
 
@@ -329,6 +345,7 @@ function AfegirPanel({ maxLot, onCreat }: { maxLot: number; onCreat: (r: PlensCr
     setPeriode(null);
     setTitol("");
     setDescripcio("");
+    setOrdreDia("");
   }
 
   const parsed = useMemo(() => {
@@ -456,7 +473,7 @@ function AfegirPanel({ maxLot, onCreat }: { maxLot: number; onCreat: (r: PlensCr
                 <span className="font-semibold text-text-primary">Dades del ple</span>{" "}
                 <span className="text-text-tertiary">
                   {ambDades && !dadesObertes
-                    ? `· ${[periodeFinal ? formatPeriode(periodeFinal) : null, titol.trim() || null].filter(Boolean).join(" · ") || "amb descripció"}`
+                    ? `· ${[periodeFinal ? formatPeriode(periodeFinal) : null, titol.trim() || null].filter(Boolean).join(" · ") || (ordreDia.trim() ? "amb ordre del dia" : "amb descripció")}`
                     : "(opcional)"}
                 </span>
               </span>
@@ -495,8 +512,26 @@ function AfegirPanel({ maxLot, onCreat }: { maxLot: number; onCreat: (r: PlensCr
                     onChange={(e) => setDescripcio(e.target.value)}
                     rows={3}
                     maxLength={10000}
-                    placeholder="Ordre del dia, observacions, si és extraordinari..."
+                    placeholder="Observacions, si és extraordinari o urgent..."
                     className={`${textareaCls} min-h-[76px] resize-y`}
+                  />
+                </Field>
+                <Field
+                  label="Ordre del dia"
+                  hint={
+                    nPuntsOrdre(ordreDia) > 0
+                      ? `${nPuntsOrdre(ordreDia)} ${nPuntsOrdre(ordreDia) === 1 ? "punt" : "punts"} · un per línia. Ajuda la cerca i l'anàlisi a situar cada debat.`
+                      : "Un punt per línia. Ajuda la cerca i l'anàlisi a situar cada debat."
+                  }
+                >
+                  <textarea
+                    value={ordreDia}
+                    onChange={(e) => setOrdreDia(e.target.value)}
+                    rows={5}
+                    maxLength={20000}
+                    spellCheck
+                    placeholder={"1. Aprovació de l'acta de la sessió anterior\n2. Modificació de l'ordenança fiscal núm. 5\n3. Mocions dels grups municipals\n4. Precs i preguntes"}
+                    className={`${textareaCls} min-h-[112px] resize-y`}
                   />
                 </Field>
                 {ambDades && (
@@ -823,6 +858,13 @@ function PleFila({ ple, posicioCua }: { ple: PleResum; posicioCua: number | null
           </div>
           <EstatBadge estat={ple.estat} className="hidden sm:inline-flex shrink-0" />
         </div>
+
+        {ple.ordreDia && nPuntsOrdre(ple.ordreDia) > 0 && (
+          <p className="self-start inline-flex items-center gap-4 text-[11px] font-medium text-text-secondary" title={ple.ordreDia}>
+            <ListOrdered size={12} className="text-text-tertiary" aria-hidden />
+            Ordre del dia · {nPuntsOrdre(ple.ordreDia)} {nPuntsOrdre(ple.ordreDia) === 1 ? "punt" : "punts"}
+          </p>
+        )}
 
         {ple.descripcio && (
           <p className="text-[12px] text-text-secondary leading-relaxed line-clamp-2 whitespace-pre-line break-words">{ple.descripcio}</p>

@@ -124,7 +124,7 @@ export function EstadistiquesApp() {
           title="Encara no hi ha cap ple transcrit"
           text="Les estadístiques es calculen a partir dels plens amb la transcripció completada. Afegeix vídeos de plens i, quan acabin, apareixeran aquí."
           action={
-            <Link href={`${basePath}/plens`} className="text-[12px] font-semibold text-brand hover:underline">
+            <Link href={`${basePath}/plens/llista`} className="text-[12px] font-semibold text-brand hover:underline">
               Ves a la llista de plens
             </Link>
           }

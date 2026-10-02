@@ -1,0 +1,415 @@
+/**
+ * Eines i recursos MCP dels espais municipals. NOMÉS servidor.
+ *
+ * - Lectura: municipis de l'usuari, plens complets (composició del consistori el
+ *   dia del ple, ordre del dia, transcripció amb torns atribuïts, anàlisi
+ *   vigent...), cerca dins dels plens i, amb permís, decrets.
+ * - Escriptura (només administradors de Clio): `enviar_analisi` deixa una
+ *   anàlisi IA en QUARANTENA (lib/municipi-plens-ia-server.ts) fins que un
+ *   administrador del municipi l'accepta.
+ *
+ * Els permisos són els mateixos que a l'app: cal ser membre de l'espai i tenir
+ * el permís de la funcionalitat (plens / decrets).
+ */
+
+import { z } from "zod";
+import { Prisma } from "@prisma/client";
+import { prisma } from "./prisma";
+import { audit } from "./audit-logger";
+import { canEnterMunicipi, canMunicipi, getMunicipiAccess, isClioAdmin, listUserEspais, type MunicipiAccess } from "./municipi-access";
+import { serialitzarGrup, serialitzarRegidor } from "./municipi-grups-db";
+import {
+  composicioEnData, dataReferenciaPle, GRUP_NO_ADSCRIT, grupEnData, mapaDe, regidorActiuEnData, REGIDOR_ROL_LABEL, tornsEfectius,
+  type GrupMunicipal, type Regidor,
+} from "./municipi-grups";
+import { formatPeriode, formatTemps, nomParlant, periodeEfectiu, type PleTranscripcio } from "./municipi-plens";
+import { analisiMultiSchema, analisiPleSchema, seguimentSchema, FASES_ANALISI, type FaseAnalisi } from "./municipi-plens-ia";
+import { crearProposta, AnalisiError } from "./municipi-plens-ia-server";
+import { cercaPlens } from "./municipi-plens-cerca-server";
+import { McpToolError } from "./mcp-tools";
+import type { McpAuthUser } from "./mcp-auth";
+
+/** Caràcters de transcripció per pàgina (la IA demana les pàgines següents). */
+export const TRANSCRIPCIO_PAGINA = 120_000;
+
+async function usuariMunicipi(user: McpAuthUser) {
+  const u = await prisma.user.findUnique({ where: { id: user.id }, select: { role: true, municipiOnly: true } });
+  return { id: user.id, role: u?.role ?? user.role, municipiOnly: u?.municipiOnly ?? false };
+}
+
+async function accesEspai(user: McpAuthUser, slug: string, clau: "plens" | "decrets" = "plens"): Promise<MunicipiAccess> {
+  const access = await getMunicipiAccess(await usuariMunicipi(user), slug);
+  if (!access || !canEnterMunicipi(access) || !access.membre) throw new McpToolError("Municipi no trobat o sense accés", "NOT_FOUND");
+  if (!canMunicipi(access, clau, "VIEW")) throw new McpToolError(`No tens accés a ${clau === "plens" ? "els plens" : "els decrets"} d'aquest municipi`, "FORBIDDEN");
+  return access;
+}
+
+async function auditMcp(user: McpAuthUser, apiKeyId: string, tool: string, details: Record<string, unknown>) {
+  await audit({
+    userId: user.id, userEmail: user.email, action: "MCP_TOOL_CALL", resource: "McpApiKey", resourceId: apiKeyId,
+    details: { tool, ...details }, outcome: "SUCCESS", severity: "INFO",
+  }).catch(() => null);
+}
+
+// ─── Guia d'anàlisi (s'envia amb la informació del municipi) ──────────────────
+
+export function guiaAnalisi(potEnviar: boolean) {
+  return {
+    proposit:
+      "Clio guarda una anàlisi estructurada de cada ple. Una IA (tu) pot llegir el ple complet, analitzar-lo i retornar el resultat a Clio amb l'eina `enviar_analisi`. Tot el que s'envia queda en QUARANTENA fins que un administrador del municipi ho accepta.",
+    potsEnviar: potEnviar,
+    ...(potEnviar ? {} : { avis: "El teu usuari no és administrador de Clio: pots llegir i analitzar, però no enviar resultats." }),
+    flux: [
+      "1. `llistar_municipis` → tria el municipi (slug).",
+      "2. `obtenir_municipi` → grups, regidors amb historial, llista de plens, compromisos pendents i aquesta guia.",
+      "3. Fase 1 (cada ple per separat): `obtenir_ple` (pàgina 1, 2... fins a `paginesTranscripcio`) → analitza → `enviar_analisi` amb fase \"PLE\", pleId i el JSON de l'esquema `esquemes.PLE`.",
+      "4. Fase 2 (quan hi hagi diversos plens amb fase 1 acceptada): `obtenir_analisis` (totes les anàlisis acceptades del municipi, amb la composició i les estadístiques de temps de paraula de cada ple calculades per Clio) → `enviar_analisi` amb fase \"MULTI\" i l'esquema `esquemes.MULTI`.",
+      "5. Fase 4 (seguiment): `llistar_compromisos` (estat PENDENT_VERIFICACIO / EN_CURS) → cerca evidències en plens posteriors (`cerca_plens`, `obtenir_ple`) → `enviar_analisi` amb fase \"SEGUIMENT\" i l'esquema `esquemes.SEGUIMENT`. No concloguis sense evidència: si no està clar, deixa'l EN_CURS o PENDENT_VERIFICACIO amb una nota.",
+    ],
+    regles: [
+      "Fes servir SEMPRE els ids de Clio per a grups (grupId), regidors (regidorId), plens (pleId) i compromisos (compromisId). No inventis ids: si no pots identificar algú, omet el camp.",
+      "El grup d'un regidor és el que tenia EL DIA DEL PLE (obtenir_ple ja el dona resolt a `composicio` i a cada torn).",
+      "Tots els temps (`inici`, `fi`, `respostaInici`, `inici1`...) són SEGONS des de l'inici del vídeo; agafa'ls de les marques [hh:mm:ss] de la transcripció.",
+      "Acompanya cada afirmació rellevant (vots, compromisos, contradiccions) amb `cita` literal i `inici` perquè l'administrador ho pugui verificar al vídeo.",
+      "No inventis vots: si el sentit d'un grup no s'escolta o no és clar, no el posis i explica-ho a `limitacions`.",
+      "Omple també `votacions` i `acords` (a més de `punts`): les estadístiques de Clio les llegeixen directament.",
+      "Escriu en català, amb to neutral i descriptiu.",
+    ],
+    esquemes: {
+      PLE: z.toJSONSchema(analisiPleSchema),
+      MULTI: z.toJSONSchema(analisiMultiSchema),
+      SEGUIMENT: z.toJSONSchema(seguimentSchema),
+    },
+  };
+}
+
+// ─── Lectura ──────────────────────────────────────────────────────────────────
+
+export async function llistarMunicipis(user: McpAuthUser, apiKeyId: string) {
+  const espais = await listUserEspais(user.id);
+  const out = [];
+  for (const e of espais) {
+    const access = await getMunicipiAccess(await usuariMunicipi(user), e.slug);
+    if (!access || !canEnterMunicipi(access)) continue;
+    const [plens, completats] = await Promise.all([
+      prisma.municipiPle.count({ where: { espaiId: e.id } }),
+      prisma.municipiPle.count({ where: { espaiId: e.id, estat: "COMPLETAT" } }),
+    ]);
+    out.push({
+      slug: e.slug, nom: e.nom, descripcio: e.descripcio, rol: e.rolNom,
+      permisos: { plens: canMunicipi(access, "plens", "VIEW"), decrets: canMunicipi(access, "decrets", "VIEW") },
+      plens, plensTranscrits: completats, uri: `clio://municipi/${e.slug}`,
+    });
+  }
+  await auditMcp(user, apiKeyId, "llistar_municipis", { n: out.length });
+  return out;
+}
+
+function nomGrup(grups: Map<string, GrupMunicipal>, clau: string | null): string | null {
+  if (!clau) return null;
+  if (clau === GRUP_NO_ADSCRIT) return "No adscrit/a";
+  const g = grups.get(clau);
+  return g ? (g.sigles ? `${g.sigles} — ${g.nom}` : g.nom) : null;
+}
+
+export async function obtenirMunicipi(user: McpAuthUser, apiKeyId: string, slug: string) {
+  const access = await accesEspai(user, slug);
+  const espaiId = access.espai.id;
+  const [grups, regidors, plens, compromisos] = await Promise.all([
+    prisma.municipiGrup.findMany({ where: { espaiId }, orderBy: [{ ordre: "asc" }, { nom: "asc" }] }),
+    prisma.municipiRegidor.findMany({ where: { espaiId }, include: { adscripcions: true }, orderBy: [{ ordre: "asc" }, { nom: "asc" }] }),
+    prisma.municipiPle.findMany({
+      where: { espaiId },
+      orderBy: [{ dataPle: "desc" }, { createdAt: "desc" }],
+      select: {
+        id: true, titol: true, dataPle: true, periodeAny: true, periodeMes: true, descripcio: true, ordreDia: true, estat: true,
+        duradaSegons: true, youtubeUrl: true, analisiAt: true, numParlants: true,
+        _count: { select: { propostesIA: { where: { estat: "PENDENT" } } } },
+      },
+    }),
+    prisma.municipiCompromis.findMany({ where: { espaiId, estat: { in: ["PENDENT_VERIFICACIO", "EN_CURS"] } }, orderBy: { numero: "asc" }, take: 300 }),
+  ]);
+  const regidorsDto = regidors.map(serialitzarRegidor);
+  const grupsDto = grups.map(serialitzarGrup);
+  const grupPerId = new Map(grupsDto.map((g) => [g.id, g]));
+  await auditMcp(user, apiKeyId, "obtenir_municipi", { espaiId });
+  return {
+    municipi: { slug: access.espai.slug, nom: access.espai.nom, descripcio: access.espai.descripcio },
+    grups: grupsDto.map((g) => ({ id: g.id, nom: g.nom, sigles: g.sigles, govern: g.govern, actiu: g.actiu, descripcio: g.descripcio })),
+    regidors: regidorsDto.map((r) => ({
+      id: r.id, nom: r.nom, rol: REGIDOR_ROL_LABEL[r.rol], carrec: r.carrec, grupActual: nomGrup(grupPerId, r.noAdscrit ? GRUP_NO_ADSCRIT : r.grupId),
+      grupActualId: r.noAdscrit ? GRUP_NO_ADSCRIT : r.grupId, portaveu: r.portaveu, dataAlta: r.dataAlta, dataBaixa: r.dataBaixa, motiuBaixa: r.motiuBaixa,
+      substitueixId: r.substitueixId,
+      historialGrups: r.adscripcions.map((a) => ({ grupId: a.tipus === "NO_ADSCRIT" ? GRUP_NO_ADSCRIT : a.grupId, tipus: a.tipus, desde: a.desde, fins: a.fins, notes: a.notes })),
+    })),
+    plens: plens.map((p) => {
+      const periode = periodeEfectiu({ periodeAny: p.periodeAny, periodeMes: p.periodeMes, dataPle: p.dataPle });
+      return {
+        id: p.id, titol: p.titol, periode: periode ? formatPeriode(periode) : null, dataCelebracio: p.dataPle?.toISOString().slice(0, 10) ?? null,
+        estat: p.estat, duradaMinuts: p.duradaSegons ? Math.round(p.duradaSegons / 60) : null, teOrdreDia: !!p.ordreDia,
+        descripcio: p.descripcio, youtube: p.youtubeUrl, analisiAcceptadaAt: p.analisiAt?.toISOString() ?? null,
+        analisisPendents: p._count.propostesIA,
+      };
+    }),
+    compromisosPendents: compromisos.map((c) => ({
+      id: c.id, numero: c.numero, pleId: c.pleId, text: c.text, autorRegidorId: c.autorRegidorId, grupId: c.grupId, tema: c.tema,
+      tipus: c.tipus, dataPrevista: c.dataPrevista?.toISOString().slice(0, 10) ?? null, estat: c.estat,
+    })),
+    guiaAnalisi: guiaAnalisi(isClioAdmin(await usuariMunicipi(user))),
+  };
+}
+
+export async function obtenirPle(
+  user: McpAuthUser,
+  apiKeyId: string,
+  input: { slug: string; pleId: string; pagina?: number; nomesAnalisi?: boolean }
+) {
+  const access = await accesEspai(user, input.slug);
+  const espaiId = access.espai.id;
+  const ple = await prisma.municipiPle.findFirst({ where: { id: input.pleId, espaiId } });
+  if (!ple) throw new McpToolError("Ple no trobat", "NOT_FOUND");
+  const [grups, regidorsRaw, compromisos] = await Promise.all([
+    prisma.municipiGrup.findMany({ where: { espaiId } }),
+    prisma.municipiRegidor.findMany({ where: { espaiId }, include: { adscripcions: true } }),
+    prisma.municipiCompromis.findMany({ where: { espaiId, pleId: ple.id }, orderBy: { numero: "asc" } }),
+  ]);
+  const grupsDto = grups.map(serialitzarGrup);
+  const grupPerId = new Map(grupsDto.map((g) => [g.id, g]));
+  const regidors: Regidor[] = regidorsRaw.map(serialitzarRegidor);
+  const regPerId = new Map(regidors.map((r) => [r.id, r]));
+  const dataPle = ple.dataPle?.toISOString() ?? null;
+  const periode = periodeEfectiu({ periodeAny: ple.periodeAny, periodeMes: ple.periodeMes, dataPle });
+  const ref = dataReferenciaPle({ dataPle, periodeAny: periode?.any, periodeMes: periode?.mes });
+
+  const comp = composicioEnData(regidors, ref);
+  const composicio = {
+    data: ref?.toISOString().slice(0, 10) ?? null,
+    escons: Object.entries(comp).map(([clau, n]) => ({ grupId: clau || null, grup: clau ? nomGrup(grupPerId, clau) : "Sense grup", govern: grupPerId.get(clau)?.govern ?? false, escons: n })),
+    regidorsEnCarrec: regidors
+      .filter((r) => regidorActiuEnData(r, ref))
+      .map((r) => ({ id: r.id, nom: r.nom, rol: REGIDOR_ROL_LABEL[r.rol], carrec: r.carrec, grupId: grupEnData(r, ref), grup: nomGrup(grupPerId, grupEnData(r, ref)) })),
+  };
+
+  const base = {
+    id: ple.id, titol: ple.titol, periode: periode ? formatPeriode(periode) : null, dataCelebracio: dataPle?.slice(0, 10) ?? null,
+    descripcio: ple.descripcio, ordreDia: ple.ordreDia ? ple.ordreDia.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : [],
+    youtube: ple.youtubeUrl, duradaSegons: ple.duradaSegons, estat: ple.estat,
+    analisiVigent: ple.analisi ?? null, analisiAcceptadaAt: ple.analisiAt?.toISOString() ?? null,
+    compromisos: compromisos.map((c) => ({ id: c.id, numero: c.numero, text: c.text, estat: c.estat, dataPrevista: c.dataPrevista?.toISOString().slice(0, 10) ?? null })),
+    composicio,
+  };
+  if (input.nomesAnalisi) {
+    await auditMcp(user, apiKeyId, "obtenir_ple", { espaiId, pleId: ple.id, nomesAnalisi: true });
+    return base;
+  }
+
+  const t = ple.transcripcio as unknown as PleTranscripcio | null;
+  let linies: string[] = [];
+  const parlants = mapaDe(ple.parlants);
+  const veusSenseIdentificar = new Set<string>();
+  if (t?.segments?.length) {
+    const torns = tornsEfectius(t.segments, mapaDe(ple.parlantsRegidors), mapaDe(ple.segmentsRegidors));
+    linies = torns.map((x) => {
+      const r = x.regidorId ? regPerId.get(x.regidorId) : undefined;
+      let qui: string;
+      if (r) {
+        const g = nomGrup(grupPerId, grupEnData(r, ref));
+        qui = `${r.nom}${g ? ` (${g})` : ""} {regidorId:${r.id}}`;
+      } else {
+        qui = `${nomParlant(x.speaker, parlants)} [no identificat${x.speaker ? `, veu ${x.speaker}` : ""}]`;
+        if (x.speaker) veusSenseIdentificar.add(x.speaker);
+      }
+      return `[${formatTemps(x.start)}] ${qui}: ${x.text}`;
+    });
+  }
+  const text = linies.join("\n");
+  const pagines = Math.max(1, Math.ceil(text.length / TRANSCRIPCIO_PAGINA));
+  const pagina = Math.min(Math.max(input.pagina ?? 1, 1), pagines);
+  // Talla per línies senceres
+  let ini = (pagina - 1) * TRANSCRIPCIO_PAGINA;
+  if (ini > 0) ini = text.lastIndexOf("\n", ini) + 1;
+  let fi = Math.min(text.length, pagina * TRANSCRIPCIO_PAGINA);
+  if (fi < text.length) fi = text.lastIndexOf("\n", fi);
+
+  await auditMcp(user, apiKeyId, "obtenir_ple", { espaiId, pleId: ple.id, pagina });
+  return {
+    ...base,
+    transcripcio: {
+      idioma: t?.idioma ?? null,
+      format: "[hh:mm:ss] Nom (Grup el dia del ple) {regidorId:...}: text — una línia per torn de paraula",
+      veusSenseIdentificar: Array.from(veusSenseIdentificar),
+      pagina, paginesTranscripcio: pagines,
+      text: text.slice(ini, fi),
+    },
+  };
+}
+
+/**
+ * Fase 2: totes les anàlisis de fase 1 acceptades d'un municipi en una sola
+ * crida, amb les dades de cada ple i el temps de paraula per grup i per regidor
+ * que calcula Clio (no l'ha d'estimar la IA). Paginat per mida.
+ */
+export async function obtenirAnalisis(user: McpAuthUser, apiKeyId: string, input: { slug: string; pagina?: number; desde?: string; fins?: string }) {
+  const access = await accesEspai(user, input.slug);
+  const espaiId = access.espai.id;
+  const [plens, grups, regidorsRaw] = await Promise.all([
+    prisma.municipiPle.findMany({
+      where: { espaiId, estat: "COMPLETAT", analisi: { not: Prisma.DbNull } },
+      orderBy: [{ periodeAny: "asc" }, { periodeMes: "asc" }, { dataPle: "asc" }],
+      select: { id: true, titol: true, dataPle: true, periodeAny: true, periodeMes: true, ordreDia: true, duradaSegons: true, analisi: true, analisiAt: true, transcripcio: true, parlantsRegidors: true, segmentsRegidors: true },
+    }),
+    prisma.municipiGrup.findMany({ where: { espaiId } }),
+    prisma.municipiRegidor.findMany({ where: { espaiId }, include: { adscripcions: true } }),
+  ]);
+  const grupPerId = new Map(grups.map((g) => [g.id, serialitzarGrup(g)]));
+  const regidors = regidorsRaw.map(serialitzarRegidor);
+  const regPerId = new Map(regidors.map((r) => [r.id, r]));
+
+  const items = plens
+    .map((p) => {
+      const dataPle = p.dataPle?.toISOString() ?? null;
+      const periode = periodeEfectiu({ periodeAny: p.periodeAny, periodeMes: p.periodeMes, dataPle });
+      const ref = dataReferenciaPle({ dataPle, periodeAny: periode?.any, periodeMes: periode?.mes });
+      // Temps de paraula exacte (Clio), per grup del dia del ple i per regidor
+      const perGrup: Record<string, number> = {};
+      const perRegidor: Record<string, number> = {};
+      const t = p.transcripcio as unknown as PleTranscripcio | null;
+      if (t?.segments?.length) {
+        for (const x of tornsEfectius(t.segments, mapaDe(p.parlantsRegidors), mapaDe(p.segmentsRegidors))) {
+          const durada = Math.max(0, x.end - x.start);
+          const r = x.regidorId ? regPerId.get(x.regidorId) : undefined;
+          const g = r ? grupEnData(r, ref) ?? "sense_grup" : "no_identificat";
+          perGrup[g] = Math.round((perGrup[g] ?? 0) + durada);
+          if (r) perRegidor[r.id] = Math.round((perRegidor[r.id] ?? 0) + durada);
+        }
+      }
+      return {
+        pleId: p.id, titol: p.titol, periode: periode ? formatPeriode(periode) : null, clauPeriode: periode ? `${periode.any}-${String(periode.mes).padStart(2, "0")}` : null,
+        dataCelebracio: dataPle?.slice(0, 10) ?? null, duradaSegons: p.duradaSegons,
+        ordreDia: p.ordreDia ? p.ordreDia.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : [],
+        composicio: composicioEnData(regidors, ref),
+        tempsParlaSegons: { perGrup, perRegidor },
+        analisi: p.analisi, analisiAcceptadaAt: p.analisiAt?.toISOString() ?? null,
+      };
+    })
+    .filter((x) => (!input.desde || (x.clauPeriode ?? "") >= input.desde) && (!input.fins || (x.clauPeriode ?? "9999") <= input.fins));
+
+  // Paginació per mida (les anàlisis poden ser llargues)
+  const pagines: typeof items[] = [];
+  let actual: typeof items = [];
+  let mida = 0;
+  for (const it of items) {
+    const m = JSON.stringify(it).length;
+    if (actual.length && mida + m > TRANSCRIPCIO_PAGINA) {
+      pagines.push(actual);
+      actual = [];
+      mida = 0;
+    }
+    actual.push(it);
+    mida += m;
+  }
+  if (actual.length) pagines.push(actual);
+  const pagina = Math.min(Math.max(input.pagina ?? 1, 1), Math.max(1, pagines.length));
+  await auditMcp(user, apiKeyId, "obtenir_analisis", { espaiId, n: items.length, pagina });
+  return {
+    municipi: access.espai.nom,
+    grups: Array.from(grupPerId.values()).map((g) => ({ id: g.id, nom: g.nom, sigles: g.sigles, govern: g.govern })),
+    regidors: regidors.map((r) => ({ id: r.id, nom: r.nom, rol: REGIDOR_ROL_LABEL[r.rol], substitueixId: r.substitueixId, dataAlta: r.dataAlta, dataBaixa: r.dataBaixa })),
+    plensAmbAnalisi: items.length,
+    pagina, pagines: Math.max(1, pagines.length),
+    analisis: pagines[pagina - 1] ?? [],
+  };
+}
+
+export async function cercaPlensMcp(user: McpAuthUser, apiKeyId: string, input: { slug: string; query: string; pleId?: string; limit?: number }) {
+  const access = await accesEspai(user, input.slug);
+  const r = await cercaPlens(access.espai.id, input.query, { pleId: input.pleId ?? null, limit: input.limit ?? 20 }, { potDecrets: canMunicipi(access, "decrets", "VIEW") });
+  await auditMcp(user, apiKeyId, "cerca_plens", { espaiId: access.espai.id, hits: r.hits.length });
+  return r.hits.map((h) => ({
+    tipus: h.tipus, pleId: h.pleId, decretId: h.tipus === "decret" ? h.id : undefined, titol: h.titol,
+    periode: h.periodeAny && h.periodeMes ? formatPeriode({ any: h.periodeAny, mes: h.periodeMes }) : null,
+    moment: h.inici != null ? formatTemps(h.inici) : null, segons: h.inici,
+    qui: h.regidor ? `${h.regidor.nom}${h.regidor.grupNom ? ` (${h.regidor.grupNom})` : ""}` : h.parlant,
+    regidorId: h.regidor?.id ?? null, text: h.text, score: Math.round(h.score * 100) / 100,
+  }));
+}
+
+export async function llistarCompromisos(user: McpAuthUser, apiKeyId: string, input: { slug: string; estat?: string }) {
+  const access = await accesEspai(user, input.slug);
+  const items = await prisma.municipiCompromis.findMany({
+    where: { espaiId: access.espai.id, ...(input.estat ? { estat: input.estat } : {}) },
+    include: { ple: { select: { titol: true, dataPle: true } } },
+    orderBy: { numero: "asc" },
+  });
+  await auditMcp(user, apiKeyId, "llistar_compromisos", { espaiId: access.espai.id, n: items.length });
+  return items.map((c) => ({
+    id: c.id, numero: c.numero, pleId: c.pleId, ple: c.ple.titol, dataCompromis: c.ple.dataPle?.toISOString().slice(0, 10) ?? null,
+    text: c.text, autorRegidorId: c.autorRegidorId, grupId: c.grupId, tema: c.tema, tipus: c.tipus,
+    dataPrevista: c.dataPrevista?.toISOString().slice(0, 10) ?? null, segonsVideo: c.inici, cita: c.cita, estat: c.estat,
+    seguiment: c.seguiment ?? [],
+  }));
+}
+
+export async function llistarDecrets(user: McpAuthUser, apiKeyId: string, input: { slug: string; query?: string; limit?: number }) {
+  const access = await accesEspai(user, input.slug, "decrets");
+  const q = input.query?.trim();
+  const items = await prisma.municipiDecret.findMany({
+    where: {
+      espaiId: access.espai.id,
+      ...(q ? { OR: [{ titol: { contains: q, mode: "insensitive" as const } }, { numero: { contains: q, mode: "insensitive" as const } }, { resum: { contains: q, mode: "insensitive" as const } }] } : {}),
+    },
+    orderBy: { data: "desc" },
+    take: Math.min(input.limit ?? 50, 200),
+    select: { id: true, numero: true, titol: true, data: true, resum: true, temesPrincipals: true },
+  });
+  await auditMcp(user, apiKeyId, "llistar_decrets", { espaiId: access.espai.id, n: items.length });
+  return items.map((d) => ({ id: d.id, numero: d.numero, titol: d.titol, data: d.data.toISOString().slice(0, 10), resum: d.resum, temes: d.temesPrincipals }));
+}
+
+export async function obtenirDecret(user: McpAuthUser, apiKeyId: string, input: { slug: string; decretId: string }) {
+  const access = await accesEspai(user, input.slug, "decrets");
+  const d = await prisma.municipiDecret.findFirst({
+    where: { id: input.decretId, espaiId: access.espai.id },
+    select: { id: true, numero: true, titol: true, data: true, ajuntament: true, alcalde: true, resum: true, contingut: true, temesPrincipals: true, tags: true },
+  });
+  if (!d) throw new McpToolError("Decret no trobat", "NOT_FOUND");
+  await auditMcp(user, apiKeyId, "obtenir_decret", { espaiId: access.espai.id, decretId: d.id });
+  return { ...d, data: d.data.toISOString().slice(0, 10) };
+}
+
+// ─── Escriptura (quarantena) ──────────────────────────────────────────────────
+
+export async function enviarAnalisi(
+  user: McpAuthUser,
+  apiKeyId: string,
+  input: { slug: string; fase: FaseAnalisi; pleId?: string; contingut: unknown; model?: string; notes?: string }
+) {
+  const u = await usuariMunicipi(user);
+  if (!isClioAdmin(u)) throw new McpToolError("Només els administradors de Clio poden enviar anàlisis.", "FORBIDDEN");
+  if (!(FASES_ANALISI as readonly string[]).includes(input.fase)) throw new McpToolError("Fase no vàlida (PLE, MULTI o SEGUIMENT)", "BAD_INPUT");
+  const access = await accesEspai(user, input.slug);
+  let contingut = input.contingut;
+  if (typeof contingut === "string") {
+    try {
+      contingut = JSON.parse(contingut);
+    } catch {
+      throw new McpToolError("`contingut` ha de ser un objecte JSON (o un text JSON vàlid)", "BAD_INPUT");
+    }
+  }
+  try {
+    const r = await crearProposta({
+      espaiId: access.espai.id, autorId: user.id, fase: input.fase, pleId: input.pleId ?? null,
+      contingut, model: input.model ?? null, notes: input.notes ?? null, origen: "MCP",
+    });
+    await auditMcp(user, apiKeyId, "enviar_analisi", { espaiId: access.espai.id, fase: input.fase, pleId: input.pleId ?? null, propostaId: r.id, avisos: r.avisos.length });
+    return {
+      propostaId: r.id,
+      estat: "PENDENT",
+      missatge: "Anàlisi rebuda i desada en QUARANTENA. Un administrador del municipi l'ha de revisar i acceptar a Plens → Anàlisi IA abans que s'apliqui.",
+      avisos: r.avisos,
+    };
+  } catch (e) {
+    if (e instanceof AnalisiError) throw new McpToolError(e.message, e.status === 404 ? "NOT_FOUND" : "BAD_INPUT");
+    throw e;
+  }
+}

@@ -31,6 +31,8 @@ const patchSchema = z.object({
   titol: z.string().trim().min(1).max(300).optional(),
   dataPle: z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).nullable().optional(),
   descripcio: z.string().trim().max(10_000).nullable().optional(),
+  /** Ordre del dia: un punt per línia */
+  ordreDia: z.string().trim().max(20_000).nullable().optional(),
   /** Mes/any al qual correspon el ple; null = el de la data de celebració */
   periode: z.object({ any: z.number().int().min(1980).max(2100), mes: z.number().int().min(1).max(12) }).nullable().optional(),
   parlants: z
@@ -66,6 +68,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (d.titol !== undefined) data.titol = d.titol;
   if (d.dataPle !== undefined) data.dataPle = d.dataPle ? new Date(d.dataPle.length === 10 ? `${d.dataPle}T12:00:00Z` : d.dataPle) : null;
   if (d.descripcio !== undefined) data.descripcio = d.descripcio || null;
+  if (d.ordreDia !== undefined) data.ordreDia = d.ordreDia || null;
   if (d.periode !== undefined) {
     data.periodeAny = d.periode?.any ?? null;
     data.periodeMes = d.periode?.mes ?? null;
@@ -102,6 +105,10 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   }
 
   const updated = await prisma.municipiPle.update({ where: { id: ple.id }, data, include: autor });
+  if (d.titol !== undefined || d.descripcio !== undefined || d.ordreDia !== undefined || d.periode !== undefined || d.dataPle !== undefined) {
+    // Fragment META de la Cerca Global (títol, descripció, ordre del dia)
+    void import("@/lib/municipi-plens-index").then((m) => m.actualitzarMeta(ple.id)).catch(() => null);
+  }
   await audit({
     userId: perm.session.user.id, userEmail: perm.session.user.email,
     action: "MUNICIPI_PLE_UPDATE", resource: "MunicipiPle", resourceId: ple.id,

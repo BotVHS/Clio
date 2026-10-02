@@ -12,8 +12,8 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
-  AlertTriangle, Archive, ArrowLeft, Ban, CalendarDays, Check, ChevronDown, ChevronUp, Clock, Copy, Cpu, Download, FileText,
-  Languages, Link2, ListChecks, Loader2, PenLine, Pencil, Play, RefreshCw, RotateCcw, Sparkles, Subtitles,
+  AlertTriangle, Archive, ArrowLeft, ArrowRight, Ban, CalendarDays, Check, ChevronDown, ChevronUp, Clock, Copy, Cpu, Download, FileText,
+  Hourglass, Languages, Link2, ListChecks, ListOrdered, Loader2, PenLine, Pencil, Play, RefreshCw, RotateCcw, Sparkles, Subtitles,
   UserCheck, UserPlus, Users, Video, VideoOff, X, Youtube,
 } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
@@ -48,6 +48,10 @@ import {
   estatBarCls, formatDataPle, formatMida, mateixPeriode, nomFitxer, periodeDeData, tempsRelatiu, titolPeriode,
 } from "./ui";
 import { YoutubePlayer, type YoutubePlayerHandle } from "./YoutubePlayer";
+import { AnalisiRefsProvider, normalitzaAnalisi, plural, type AnalisiRefs } from "./ia/comu";
+import { AnalisiPleVista } from "./ia/AnalisiPleVista";
+import type { AnalisiPle } from "@/lib/municipi-plens-ia";
+import { McpGuia } from "./ia/McpGuia";
 
 export function PleVisor({ id }: { id: string }) {
   const { basePath } = useMunicipi();
@@ -66,7 +70,7 @@ export function PleVisor({ id }: { id: string }) {
     const noTrobat = error instanceof PlensApiError && error.status === 404;
     return (
       <div className="max-w-6xl space-y-16">
-        <TornaEnllac href={`${basePath}/plens`} />
+        <TornaEnllac href={`${basePath}/plens/llista`} />
         <EmptyState
           className="border border-border rounded-card bg-surface"
           icon={<AlertTriangle size={20} className={noTrobat ? "" : "text-red-500"} />}
@@ -86,8 +90,9 @@ export function PleVisor({ id }: { id: string }) {
 
   return (
     <div className="max-w-6xl space-y-16">
-      <TornaEnllac href={`${basePath}/plens`} />
+      <TornaEnllac href={`${basePath}/plens/llista`} />
       <Capcalera ple={ple} index={index} dataRef={dataRef} />
+      {ple.propostesPendents > 0 && <AvisPropostesPendents n={ple.propostesPendents} />}
       {esEstatActiu(ple.estat) ? (
         <ProcessantPanel ple={ple} />
       ) : ple.estat === "ERROR" || ple.estat === "CANCELLAT" ? (
@@ -101,6 +106,10 @@ export function PleVisor({ id }: { id: string }) {
           title="La transcripció és buida"
           text="El vídeo s'ha processat però no s'hi ha detectat veu. Comprova que el vídeo tingui so."
         />
+      )}
+      {/* Sense transcripció visible (en procés, error...): l'anàlisi acceptada es continua mostrant; els temps obren YouTube */}
+      {!(ple.estat === "COMPLETAT" && ple.transcripcio && ple.transcripcio.segments.length > 0) && ple.analisi != null && (
+        <AnalisiSenseVisor ple={ple} index={index} dataRef={dataRef} />
       )}
     </div>
   );
@@ -261,6 +270,16 @@ function Capcalera({ ple, index, dataRef }: { ple: PleDetall; index: GrupsIndex;
                 </p>
               )}
               {ple.descripcio && <Descripcio text={ple.descripcio} />}
+              {ple.ordreDia?.trim() && <OrdreDia text={ple.ordreDia} />}
+              {!ple.ordreDia?.trim() && potEditar && (
+                <button
+                  type="button"
+                  onClick={() => setEditant(true)}
+                  className="inline-flex items-center gap-5 min-h-[32px] text-[12px] font-medium text-text-secondary hover:text-text-primary"
+                >
+                  <ListOrdered size={13} className="text-text-tertiary" aria-hidden /> Afegeix l&apos;ordre del dia
+                </button>
+              )}
             </>
           )}
 
@@ -327,7 +346,49 @@ function Descripcio({ text }: { text: string }) {
   );
 }
 
-/** Bloc editable «Dades del ple»: títol, data, període i descripció. */
+/** Treu la numeració o les vinyetes que ja porti cada línia («1.», «2)», «-», «•»). */
+function puntsOrdreDia(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\s*(?:\d{1,3}\s*[.)\-–:]|[-–•*·])\s*/, "").trim())
+    .filter(Boolean);
+}
+
+/** Ordre del dia com a llista numerada (un punt per línia); les llargues es pleguen. */
+function OrdreDia({ text }: { text: string }) {
+  const [obert, setObert] = useState(false);
+  const punts = puntsOrdreDia(text);
+  if (!punts.length) return null;
+  const MAX = 5;
+  const visibles = obert ? punts : punts.slice(0, MAX);
+  return (
+    <section aria-labelledby="ple-ordre-titol" className="max-w-[72ch] rounded-small border border-border bg-background/60 px-12 py-10">
+      <h3 id="ple-ordre-titol" className="flex items-center gap-6 text-[10px] font-bold uppercase tracking-[1.5px] text-text-tertiary">
+        <ListOrdered size={12} aria-hidden /> Ordre del dia <span className="tabular-nums font-semibold normal-case tracking-normal">· {punts.length} {punts.length === 1 ? "punt" : "punts"}</span>
+      </h3>
+      <ol className="mt-6 space-y-4">
+        {visibles.map((p, i) => (
+          <li key={i} className="flex items-baseline gap-8 text-[13px] text-text-primary leading-relaxed">
+            <span className="w-[18px] shrink-0 text-right text-[11px] font-bold tabular-nums text-text-tertiary">{i + 1}.</span>
+            <span className="min-w-0 break-words">{p}</span>
+          </li>
+        ))}
+      </ol>
+      {punts.length > MAX && (
+        <button
+          type="button"
+          onClick={() => setObert((o) => !o)}
+          aria-expanded={obert}
+          className="mt-4 min-h-[28px] text-[12px] font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary"
+        >
+          {obert ? "Mostra'n menys" : `Mostra tot l'ordre del dia (${punts.length} punts)`}
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** Bloc editable «Dades del ple»: títol, data, període, descripció i ordre del dia. */
 function DadesPleForm({ ple, onCancel, onDesat }: { ple: PleDetall; onCancel: () => void; onDesat: () => void }) {
   const { error: toastError } = useToast();
   const { editar } = usePlensMutacions();
@@ -335,6 +396,7 @@ function DadesPleForm({ ple, onCancel, onDesat }: { ple: PleDetall; onCancel: ()
   const [data, setData] = useState(dataInput(ple.dataPle));
   const [periode, setPeriode] = useState<Periode | null>(ple.periodeAny && ple.periodeMes ? { any: ple.periodeAny, mes: ple.periodeMes } : null);
   const [descripcio, setDescripcio] = useState(ple.descripcio ?? "");
+  const [ordreDia, setOrdreDia] = useState(ple.ordreDia ?? "");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const base = periodeDeData(data);
   const efectiu = periode ?? base;
@@ -351,6 +413,8 @@ function DadesPleForm({ ple, onCancel, onDesat }: { ple: PleDetall; onCancel: ()
     if (!(nouPeriode === null && abans === null) && !mateixPeriode(nouPeriode, abans)) body.periode = nouPeriode;
     const novaDesc = descripcio.trim();
     if (novaDesc !== (ple.descripcio ?? "").trim()) body.descripcio = novaDesc || null;
+    const nouOrdre = ordreDia.trim();
+    if (nouOrdre !== (ple.ordreDia ?? "").trim()) body.ordreDia = nouOrdre || null;
     if (Object.keys(body).length === 0) {
       onCancel();
       return;
@@ -404,8 +468,18 @@ function DadesPleForm({ ple, onCancel, onDesat }: { ple: PleDetall; onCancel: ()
           onChange={(e) => setDescripcio(e.target.value)}
           rows={4}
           maxLength={10000}
-          placeholder="Ordre del dia, observacions, si és extraordinari..."
+          placeholder="Observacions, si és extraordinari, incidències..."
           className={`${textareaCls} min-h-[96px] resize-y`}
+        />
+      </Field>
+      <Field label="Ordre del dia" hint="Un punt per línia. Es mostrarà numerat i la IA el farà servir per estructurar l'anàlisi.">
+        <textarea
+          value={ordreDia}
+          onChange={(e) => setOrdreDia(e.target.value)}
+          rows={6}
+          maxLength={20000}
+          placeholder={"Aprovació de l'acta de la sessió anterior\nDictamen sobre les ordenances fiscals\nMoció sobre l'habitatge\nPrecs i preguntes"}
+          className={`${textareaCls} min-h-[120px] resize-y`}
         />
       </Field>
       {errorMsg && (
@@ -700,6 +774,16 @@ function Transcripcio({ ple, index, dataRef, grupsCarregats }: { ple: PleDetall;
   const [modeSeleccio, setModeSeleccio] = useState(false);
   const [seleccio, setSeleccio] = useState<Set<number>>(new Set());
   const ancora = useRef<number | null>(null);
+  // Vista principal: transcripció o anàlisi IA acceptada (?vista=analisi)
+  const analisiNorm = useMemo(() => normalitzaAnalisi(ple.analisi), [ple.analisi]);
+  const [vista, setVista] = useState<"transcripcio" | "analisi">(() =>
+    analisiNorm && searchParams?.get("vista") === "analisi" && !searchParams?.get("t") ? "analisi" : "transcripcio",
+  );
+  const vistaRef = useRef<HTMLDivElement>(null);
+  const obreAnalisi = useCallback(() => {
+    setVista("analisi");
+    requestAnimationFrame(() => vistaRef.current?.scrollIntoView({ block: "start", behavior: prefereixMenysMoviment() ? "auto" : "smooth" }));
+  }, []);
 
   const torns = useMemo(
     () => tornsEfectius(t.segments, ple.parlantsRegidors, ple.segmentsRegidors),
@@ -769,6 +853,7 @@ function Transcripcio({ ple, index, dataRef, grupsCarregats }: { ple: PleDetall;
     const segons = Number(tParam);
     if (!Number.isFinite(segons) || segons < 0) return;
     const idx = Math.max(0, tornActual(torns, segons, Number.POSITIVE_INFINITY));
+    setVista("transcripcio");
     setFiltre(new Set());
     setDestacat(idx);
     salta(segons);
@@ -923,12 +1008,49 @@ function Transcripcio({ ple, index, dataRef, grupsCarregats }: { ple: PleDetall;
           <IdentificacioPanel ple={ple} parlants={parlants} index={index} dataRef={dataRef} grupsCarregats={grupsCarregats} onEscolta={salta} />
         )}
         {mostraParlant && <TempsPanel ple={ple} torns={torns} index={index} dataRef={dataRef} filtre={filtre} setFiltre={setFiltre} />}
-        {ple.analisi == null && <AnalisiProperament />}
+        <AnalisiLateral ple={ple} analisi={analisiNorm?.analisi ?? null} vistaActiva={vista === "analisi"} onObre={obreAnalisi} />
         {potEditar && <AudioPanel ple={ple} />}
       </div>
 
-      {/* Torns */}
-      <section aria-labelledby="ple-transcripcio-titol" className="lg:col-start-1 lg:row-start-1 lg:row-span-2 min-w-0 bg-surface border border-border rounded-card shadow-card">
+      {/* Columna principal: transcripció o anàlisi IA */}
+      <div ref={vistaRef} className="lg:col-start-1 lg:row-start-1 lg:row-span-2 min-w-0 space-y-12 scroll-mt-[300px] lg:scroll-mt-[90px]">
+      {analisiNorm && (
+        <div className="flex flex-wrap items-center gap-8">
+          <div className="inline-flex p-2 rounded-small bg-slate-100 border border-border" role="tablist" aria-label="Contingut del ple">
+            {(["transcripcio", "analisi"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                role="tab"
+                id={`ple-vista-${v}`}
+                aria-selected={vista === v}
+                aria-controls={`ple-panell-${v}`}
+                onClick={() => setVista(v)}
+                className={`inline-flex items-center gap-6 h-[32px] px-12 rounded-[6px] text-[12px] whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${
+                  vista === v ? "bg-surface text-text-primary font-semibold shadow-card" : "text-text-secondary hover:text-text-primary"
+                }`}
+              >
+                {v === "transcripcio" ? <FileText size={13} aria-hidden /> : <Sparkles size={13} className={vista === v ? "text-brand" : ""} aria-hidden />}
+                {v === "transcripcio" ? "Transcripció" : "Anàlisi IA"}
+              </button>
+            ))}
+          </div>
+          {vista === "analisi" && <span className="text-[11px] text-text-tertiary">Prem un temps per anar a aquell moment del vídeo</span>}
+        </div>
+      )}
+      {analisiNorm && vista === "analisi" && (
+        <div id="ple-panell-analisi" role="tabpanel" aria-labelledby="ple-vista-analisi">
+          <AnalisiPanell ple={ple} norm={analisiNorm} index={index} dataRef={dataRef} onSeek={salta} />
+        </div>
+      )}
+      {/* Torns (es manté muntada quan es mira l'anàlisi: conserva la cerca i la selecció) */}
+      <section
+        id="ple-panell-transcripcio"
+        role={analisiNorm ? "tabpanel" : undefined}
+        hidden={!!analisiNorm && vista !== "transcripcio"}
+        aria-labelledby="ple-transcripcio-titol"
+        className="min-w-0 bg-surface border border-border rounded-card shadow-card"
+      >
         <div className="flex flex-wrap items-center gap-8 px-12 sm:px-16 py-10 border-b border-border">
           <h3 id="ple-transcripcio-titol" className="text-[11px] font-bold uppercase tracking-[1.5px] text-text-secondary mr-auto">
             Transcripció <span className="tabular-nums font-semibold normal-case tracking-normal text-text-tertiary">· {torns.length} torns</span>
@@ -1131,6 +1253,7 @@ function Transcripcio({ ple, index, dataRef, grupsCarregats }: { ple: PleDetall;
           </div>
         )}
       </section>
+      </div>
     </div>
   );
 }
@@ -1729,17 +1852,138 @@ function TempsPanel({
   );
 }
 
-// ─── Anàlisi amb IA (futur) ──────────────────────────────────────────────────
+// ─── Anàlisi amb IA ──────────────────────────────────────────────────────────
 
-function AnalisiProperament() {
+/** Avís: hi ha propostes d'anàlisi d'aquest ple a la quarantena. */
+function AvisPropostesPendents({ n }: { n: number }) {
+  const { basePath } = useMunicipi();
   return (
-    <section aria-labelledby="ple-analisi-titol" className="rounded-card border border-dashed border-border bg-surface/60 px-14 py-12">
+    <div role="status" className="flex flex-wrap items-center gap-x-10 gap-y-6 rounded-card border border-amber-200 bg-amber-50 px-14 py-10">
+      <Hourglass size={15} className="text-amber-700 shrink-0" aria-hidden />
+      <p className="flex-1 min-w-[180px] text-[13px] text-amber-900">
+        <strong className="font-semibold">{n === 1 ? "1 anàlisi pendent de revisió" : `${n} anàlisis pendents de revisió`}</strong>{" "}
+        <span className="text-amber-800">per a aquest ple. No es mostraran fins que algú les accepti.</span>
+      </p>
+      <Link
+        href={`${basePath}/plens/ia`}
+        className="inline-flex items-center gap-5 h-[32px] px-10 rounded-small bg-surface border border-amber-200 text-[12px] font-semibold text-amber-900 hover:border-amber-300 hover:bg-white"
+      >
+        Revisa-les <ArrowRight size={13} aria-hidden />
+      </Link>
+    </div>
+  );
+}
+
+/** Panell lateral: accés a l'anàlisi acceptada o com obtenir-ne una. */
+function AnalisiLateral({
+  ple,
+  analisi,
+  vistaActiva,
+  onObre,
+}: {
+  ple: PleDetall;
+  analisi: AnalisiPle | null;
+  vistaActiva: boolean;
+  onObre: () => void;
+}) {
+  if (!analisi) {
+    return (
+      <section aria-labelledby="ple-analisi-titol" className="rounded-card border border-dashed border-border bg-surface px-14 py-12 space-y-8">
+        <div className="flex items-center gap-8">
+          <Sparkles size={14} className="text-text-tertiary" aria-hidden />
+          <h3 id="ple-analisi-titol" className="text-[11px] font-bold uppercase tracking-[1.5px] text-text-secondary flex-1">
+            Anàlisi amb IA
+          </h3>
+        </div>
+        <p className="text-[12px] text-text-secondary leading-relaxed">
+          Votacions per grup, posicions i arguments, acords, compromisos, to del debat i moments clau, enllaçats al vídeo.
+        </p>
+        <McpGuia fase="PLE" pleId={ple.id} compacte enllacQuarantena />
+      </section>
+    );
+  }
+  const xifres = [
+    analisi.punts.length ? plural(analisi.punts.length, "punts") : null,
+    analisi.punts.some((p) => p.votacio) || analisi.votacions.length
+      ? plural(analisi.punts.filter((p) => p.votacio).length || analisi.votacions.length, "votacions")
+      : null,
+    analisi.acords.length ? plural(analisi.acords.length, "acords") : null,
+    analisi.compromisos.length ? plural(analisi.compromisos.length, "compromisos") : null,
+  ].filter(Boolean) as string[];
+  return (
+    <section aria-labelledby="ple-analisi-titol" className="rounded-card border border-brand/20 bg-brand-light/40 px-14 py-12 space-y-8">
       <div className="flex items-center gap-8">
-        <Sparkles size={14} className="text-text-tertiary" aria-hidden />
-        <h3 id="ple-analisi-titol" className="text-[11px] font-bold uppercase tracking-[1.5px] text-text-secondary flex-1">Anàlisi amb IA</h3>
-        <span className="text-[10px] font-semibold px-6 py-[1px] rounded-pill bg-slate-100 text-slate-600 border border-slate-200">Properament</span>
+        <Sparkles size={14} className="text-brand" aria-hidden />
+        <h3 id="ple-analisi-titol" className="text-[11px] font-bold uppercase tracking-[1.5px] text-text-secondary flex-1">
+          Anàlisi amb IA
+        </h3>
+        {ple.analisiAt && <span className="text-[11px] text-text-tertiary">{tempsRelatiu(ple.analisiAt)}</span>}
       </div>
-      <p className="mt-6 text-[12px] text-text-secondary leading-relaxed">Votacions, acords i temes tractats, detectats automàticament a partir de la transcripció.</p>
+      {xifres.length > 0 && <p className="text-[12px] text-text-secondary">{xifres.join(" · ")}</p>}
+      {analisi.resum && <p className="text-[12px] text-text-primary leading-relaxed line-clamp-4">{analisi.resum}</p>}
+      {!vistaActiva && (
+        <ActionButton size="sm" onClick={onObre} className="w-full sm:w-auto">
+          <Sparkles size={13} aria-hidden /> Obre l&apos;anàlisi
+        </ActionButton>
+      )}
+    </section>
+  );
+}
+
+/** Capçalera i cos de l'anàlisi acceptada (columna principal del visor). */
+function AnalisiPanell({
+  ple,
+  norm,
+  index,
+  dataRef,
+  onSeek,
+}: {
+  ple: PleDetall;
+  norm: NonNullable<ReturnType<typeof normalitzaAnalisi>>;
+  index: GrupsIndex;
+  dataRef: Date | null;
+  onSeek: (s: number) => void;
+}) {
+  const { basePath } = useMunicipi();
+  const refs: AnalisiRefs = useMemo(() => ({ index, dataRef, basePath, pleId: ple.id, onSeek }), [index, dataRef, basePath, ple.id, onSeek]);
+  return (
+    <AnalisiRefsProvider value={refs}>
+      <div className="space-y-12">
+        <p className="flex flex-wrap items-center gap-x-8 gap-y-2 text-[12px] text-text-secondary">
+          <span className="inline-flex items-center gap-4 font-semibold text-emerald-800">
+            <Check size={13} aria-hidden /> Anàlisi revisada i acceptada
+          </span>
+          {ple.analisiAt && <span>{formatDataPle(ple.analisiAt, { day: "numeric", month: "short", year: "numeric" })}</span>}
+          <span className="text-text-tertiary">· Generada amb IA: comprova-la al vídeo abans de citar-la.</span>
+          <Link href={`${basePath}/plens/ia`} className="sm:ml-auto inline-flex items-center min-h-[32px] font-medium text-brand hover:underline">
+            Anàlisi IA i compromisos
+          </Link>
+        </p>
+        <AnalisiPleVista analisi={norm.analisi} v1={norm.v1} idPrefix="ple-ia" scrollCls="scroll-mt-[300px] lg:scroll-mt-[90px]" />
+      </div>
+    </AnalisiRefsProvider>
+  );
+}
+
+/** Anàlisi quan no hi ha transcripció visible (es torna a processar, error...): els temps obren YouTube. */
+function AnalisiSenseVisor({ ple, index, dataRef }: { ple: PleDetall; index: GrupsIndex; dataRef: Date | null }) {
+  const norm = useMemo(() => normalitzaAnalisi(ple.analisi), [ple.analisi]);
+  const youtube = ple.youtubeUrl || youtubeCanonicalUrl(ple.youtubeId);
+  const onSeek = useCallback(
+    (s: number) => {
+      const url = new URL(youtube);
+      url.searchParams.set("t", `${Math.floor(s)}s`);
+      window.open(url.toString(), "_blank", "noopener,noreferrer");
+    },
+    [youtube],
+  );
+  if (!norm) return null;
+  return (
+    <section aria-labelledby="ple-analisi-sola-titol" className="space-y-10">
+      <h3 id="ple-analisi-sola-titol" className="flex items-center gap-6 text-[11px] font-bold uppercase tracking-[1.5px] text-text-secondary">
+        <Sparkles size={13} className="text-brand" aria-hidden /> Anàlisi amb IA
+      </h3>
+      <AnalisiPanell ple={ple} norm={norm} index={index} dataRef={dataRef} onSeek={onSeek} />
     </section>
   );
 }
