@@ -160,7 +160,7 @@ export function SeccioResum({ st, basePath, onVeureDades }: SeccioProps & { onVe
 
       <p className="text-[11px] text-text-tertiary">
         Vols detall? Mira les pestanyes Regidors, Grups o Evolució. Per corregir atribucions, obre un ple des de{" "}
-        <Link href={`${basePath}/plens`} className="text-brand hover:underline">la llista de plens</Link>.
+        <Link href={`${basePath}/plens/llista`} className="text-brand hover:underline">la llista de plens</Link>.
       </p>
     </div>
   );

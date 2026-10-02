@@ -154,6 +154,8 @@ export interface PleMetadadesInput {
   /** Mes/any al qual correspon (null o absent = el de dataPle) */
   periode?: Periode | null;
   descripcio?: string | null;
+  /** Ordre del dia (un punt per línia) */
+  ordreDia?: string | null;
 }
 
 /** Camps editables d'un ple (PATCH /plens/{id}). */
@@ -164,6 +166,8 @@ export interface PleEdicioInput {
   descripcio?: string | null;
   /** null = el mes de la data de celebració */
   periode?: Periode | null;
+  /** Ordre del dia (un punt per línia) o null */
+  ordreDia?: string | null;
   parlants?: Record<string, string>;
 }
 

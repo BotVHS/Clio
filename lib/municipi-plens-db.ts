@@ -17,6 +17,7 @@ export const PLE_RESUM_SELECT = {
   periodeAny: true,
   periodeMes: true,
   descripcio: true,
+  ordreDia: true,
   duradaSegons: true,
   miniatura: true,
   estat: true,
@@ -45,6 +46,7 @@ export function serialitzarResum(p: PleResumRow): PleResum {
     periodeAny: p.periodeAny,
     periodeMes: p.periodeMes,
     descripcio: p.descripcio,
+    ordreDia: p.ordreDia,
     duradaSegons: p.duradaSegons,
     miniatura: p.miniatura ?? `https://i.ytimg.com/vi/${p.youtubeId}/mqdefault.jpg`,
     estat: p.estat as PleEstat,
@@ -62,7 +64,7 @@ export function serialitzarResum(p: PleResumRow): PleResum {
 }
 
 export function serialitzarDetall(
-  p: MunicipiPle & { autor: { id: string; name: string } | null; _count?: { arxiu: number } },
+  p: MunicipiPle & { autor: { id: string; name: string } | null; _count?: { arxiu: number; propostesIA?: number } },
   potEditar: boolean
 ): PleDetall {
   const vigent = !!(p.audioToken && p.audioTokenExpira && p.audioTokenExpira > new Date() && p.audioPath);
@@ -78,6 +80,8 @@ export function serialitzarDetall(
     parlantsRegidors: mapaDe(p.parlantsRegidors),
     segmentsRegidors: mapaDe(p.segmentsRegidors),
     analisi: p.analisi ?? null,
+    analisiAt: p.analisiAt?.toISOString() ?? null,
+    propostesPendents: p._count?.propostesIA ?? 0,
     audio: {
       disponible: !!p.audioPath,
       format: p.audioFormat,
@@ -91,5 +95,5 @@ export function serialitzarDetall(
 /** Include per al detall d'un ple (autor + nombre de versions arxivades). */
 export const PLE_DETALL_INCLUDE = {
   autor: { select: { id: true, name: true } },
-  _count: { select: { arxiu: true } },
+  _count: { select: { arxiu: true, propostesIA: { where: { estat: "PENDENT" } } } },
 } satisfies Prisma.MunicipiPleInclude;

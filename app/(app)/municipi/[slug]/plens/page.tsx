@@ -1,13 +1,14 @@
 "use client";
 
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
-import { PlensApp } from "@/components/municipi/plens/PlensApp";
+import { CercaGlobal } from "@/components/municipi/plens/cerca/CercaGlobal";
 
-export default function MunicipiPlensPage() {
+/** Porta d'entrada de la pestanya «Plens»: la cerca global dins de tots els plens. */
+export default function MunicipiPlensCercaPage() {
   const { can } = useMunicipi();
   // Sense aquest guard, un rol sense accés veuria l'esquelet i després l'error 403 de l'API
   if (!can("plens")) {
     return <p className="text-[13px] text-text-secondary">El teu rol no permet veure els plens d&apos;aquest municipi.</p>;
   }
-  return <PlensApp />;
+  return <CercaGlobal />;
 }

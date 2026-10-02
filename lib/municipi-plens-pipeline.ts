@@ -533,6 +533,8 @@ async function desarResultat(id: string, output: unknown): Promise<void> {
     numParlants: parlantsDe(out.segments).length || null,
     completatAt: new Date(),
   });
+  // Índex de la Cerca Global (fragments + embeddings), en segon pla
+  void import("./municipi-plens-index").then((m) => m.encuarIndexacio(id)).catch(() => null);
 }
 
 // ─── Cua ──────────────────────────────────────────────────────────────────────
@@ -600,6 +602,10 @@ export function startPlensWorker(): void {
     worker.on("failed", (job, err) => logger.error({ err, jobId: job?.id }, "[workers:municipi-plens] job failed"));
   }
   void recuperarPlens().catch((err) => logger.warn({ err }, "[plens] No s'han pogut reprendre els plens pendents"));
+  // Plens completats sense índex de cerca (p. ex. anteriors a la Cerca Global)
+  void import("./municipi-plens-index")
+    .then(async (m) => (await m.plensPerIndexar()).forEach((id) => m.encuarIndexacio(id)))
+    .catch((err) => logger.warn({ err }, "[plens] No s'ha pogut encuar la indexació"));
 }
 
 /** Després d'un reinici: torna a encuar els plens que estaven en curs. */

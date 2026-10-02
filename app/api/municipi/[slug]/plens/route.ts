@@ -79,6 +79,7 @@ const crearSchema = z.object({
       dataPle: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
       periode: z.object({ any: z.number().int().min(1980).max(2100), mes: z.number().int().min(1).max(12) }).nullable().optional(),
       descripcio: z.string().trim().max(10_000).nullable().optional(),
+      ordreDia: z.string().trim().max(20_000).nullable().optional(),
     })
     .optional(),
 });
@@ -130,6 +131,7 @@ export async function POST(req: NextRequest, { params }: Params) {
             periodeAny: parsed.data.metadades?.periode?.any ?? null,
             periodeMes: parsed.data.metadades?.periode?.mes ?? null,
             descripcio: parsed.data.metadades?.descripcio || null,
+            ordreDia: parsed.data.metadades?.ordreDia || null,
           },
           select: PLE_RESUM_SELECT,
         })

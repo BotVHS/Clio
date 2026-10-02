@@ -18,12 +18,13 @@ export function MunicipiTabs() {
     activeRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [current]);
 
+  // Plens primer; el tauler kanban, al final
   const tabs = [
-    ...(can("tauler") ? [{ href: "/tauler", label: "Tauler", icon: KanbanSquare }] : []),
-    ...(can("decrets") ? [{ href: "/decrets", label: "Decrets", icon: ScrollText }] : []),
     ...(can("plens") ? [{ href: "/plens", label: "Plens", icon: Mic }] : []),
+    ...(can("decrets") ? [{ href: "/decrets", label: "Decrets", icon: ScrollText }] : []),
     ...(can("membres") ? [{ href: "/usuaris", label: "Usuaris", icon: Users }] : []),
     ...(can("permisos", "EDIT") ? [{ href: "/permisos", label: "Rols i permisos", icon: ShieldCheck }] : []),
+    ...(can("tauler") ? [{ href: "/tauler", label: "Tauler", icon: KanbanSquare }] : []),
   ];
   if (tabs.length <= 1) return null;
 

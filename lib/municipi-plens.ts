@@ -53,6 +53,8 @@ export interface PleResum {
   periodeAny: number | null;
   periodeMes: number | null;
   descripcio: string | null;
+  /** Ordre del dia (text lliure, un punt per línia) */
+  ordreDia: string | null;
   duradaSegons: number | null;
   miniatura: string | null;
   estat: PleEstat;
@@ -97,7 +99,7 @@ export interface PlensLlistaResponse {
 
 /**
  * POST /api/municipi/{slug}/plens
- *   body: { urls: string[] (1..50), metadades?: { titol?, dataPle? ("YYYY-MM-DD"), periode?: Periode, descripcio? } }
+ *   body: { urls: string[] (1..50), metadades?: { titol?, dataPle? ("YYYY-MM-DD"), periode?: Periode, descripcio?, ordreDia? } }
  *   Les metadades s'apliquen a tots els vídeos creats (pensat per a l'alta d'un sol ple).
  */
 export interface PlensCrearResponse {
@@ -136,8 +138,11 @@ export interface PleDetall extends PleResum {
   parlantsRegidors: Record<string, string>;
   /** Correccions per segment: índex → regidorId ("" = forçat a no identificat) */
   segmentsRegidors: Record<string, string>;
-  /** Anàlisi amb IA (futur) — PleAnalisiIA a lib/municipi-grups.ts */
+  /** Anàlisi IA acceptada (AnalisiPle v2 de lib/municipi-plens-ia.ts, o v1 antiga) */
   analisi: unknown | null;
+  analisiAt: string | null;
+  /** Propostes d'anàlisi IA d'aquest ple pendents de revisió (quarantena) */
+  propostesPendents: number;
   audio: {
     disponible: boolean;
     format: string | null;
@@ -150,7 +155,7 @@ export interface PleDetall extends PleResum {
 
 /**
  * PATCH /api/municipi/{slug}/plens/{id}
- *   { titol?: string, dataPle?: string | null ("YYYY-MM-DD"), descripcio?: string | null,
+ *   { titol?: string, dataPle?: string | null ("YYYY-MM-DD"), descripcio?: string | null, ordreDia?: string | null,
  *     periode?: { any: number, mes: number } | null, parlants?: Record<string, string>,
  *     parlantsRegidors?: Record<string, string | null>, assignarSegments?: AssignarSegmentsInput }
  * POST /api/municipi/{slug}/plens/{id}/accions

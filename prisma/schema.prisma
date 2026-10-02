@@ -60,6 +60,8 @@ model User {
   municipiActivitats     MunicipiTascaActivitat[] @relation("MunicipiActivitatActor")
   municipiAvisos         MunicipiTascaActivitat[] @relation("MunicipiActivitatUsuari")
   municipiPlens          MunicipiPle[]
+  municipiPropostesIA    MunicipiAnalisiProposta[] @relation("MunicipiPropostaAutor")
+  municipiPropostesRev   MunicipiAnalisiProposta[] @relation("MunicipiPropostaRevisor")
   mcpApiKeys             McpApiKey[]
   documentsConeixement   DocumentConeixement[]
   mcpOAuthCodes          McpOAuthCode[]
@@ -550,6 +552,9 @@ model EspaiMunicipal {
   plens      MunicipiPle[]
   grups      MunicipiGrup[]
   regidors   MunicipiRegidor[]
+  fragmentsPlens MunicipiPleFragment[]
+  propostesIA    MunicipiAnalisiProposta[]
+  compromisos    MunicipiCompromis[]
 }
 
 model MunicipiRol {
@@ -2627,6 +2632,10 @@ model MunicipiPle {
   periodeMes   Int?
   /// Descripció lliure del ple / vídeo / transcripció
   descripcio   String?
+  /// Ordre del dia: un punt per línia
+  ordreDia     String?
+  /// Índex de cerca (fragments + embeddings) generat per a aquesta transcripció
+  indexAt      DateTime?
   duradaSegons Int?
   miniatura    String?
 
@@ -2664,6 +2673,9 @@ model MunicipiPle {
   analisiAt    DateTime?
   /// Transcripcions anteriors (mai no es perden en tornar a transcriure)
   arxiu        MunicipiPleArxiu[]
+  fragments    MunicipiPleFragment[]
+  propostesIA  MunicipiAnalisiProposta[]
+  compromisos  MunicipiCompromis[]
   numParlants  Int?
   numSegments  Int?
 
@@ -2778,4 +2790,95 @@ model MunicipiRegidorAdscripcio {
   createdAt DateTime        @default(now())
 
   @@index([regidorId])
+}
+
+/// Fragment de transcripció d'un ple per a la Cerca Global (cerca semàntica).
+/// L'atribució a regidors NO es desa aquí: es calcula en cercar a partir dels
+/// índexs de segment, perquè canviar una assignació no obligui a reindexar.
+model MunicipiPleFragment {
+  id             String         @id @default(cuid())
+  pleId          String
+  ple            MunicipiPle    @relation(fields: [pleId], references: [id], onDelete: Cascade)
+  espaiId        String
+  espai          EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  /// TRANSCRIPCIO | META (títol, descripció i ordre del dia)
+  tipus          String         @default("TRANSCRIPCIO")
+  ordre          Int
+  /// Índexs (inclosos) dels segments de la transcripció
+  segInici       Int
+  segFi          Int
+  /// Parlant de la diarització del primer segment (els fragments no barregen parlants)
+  speaker        String?
+  inici          Float
+  fi             Float
+  text           String
+  embedding      Json?
+  embeddingModel String?
+  createdAt      DateTime       @default(now())
+
+  @@index([espaiId])
+  @@index([pleId, ordre])
+}
+
+/// Anàlisi IA enviada per una eina externa (MCP), en QUARANTENA fins que un
+/// administrador l'accepta o la rebutja (lib/municipi-plens-ia.ts).
+model MunicipiAnalisiProposta {
+  id          String         @id @default(cuid())
+  espaiId     String
+  espai       EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  /// PLE | MULTI | SEGUIMENT
+  fase        String
+  pleId       String?
+  ple         MunicipiPle?   @relation(fields: [pleId], references: [id], onDelete: Cascade)
+  contingut   Json
+  /// PENDENT | ACCEPTADA | REBUTJADA | SUBSTITUIDA
+  estat       String         @default("PENDENT")
+  /// Model d'IA declarat per l'eina (informatiu)
+  model       String?
+  notes       String?
+  /// Avisos de validació (ids desconeguts...)
+  avisos      Json?
+  /// MCP | MANUAL
+  origen      String         @default("MCP")
+  autorId     String?
+  autor       User?          @relation("MunicipiPropostaAutor", fields: [autorId], references: [id], onDelete: SetNull)
+  revisatPerId String?
+  revisatPer  User?          @relation("MunicipiPropostaRevisor", fields: [revisatPerId], references: [id], onDelete: SetNull)
+  revisatAt   DateTime?
+  motiuRebuig String?
+  createdAt   DateTime       @default(now())
+
+  @@index([espaiId, estat, createdAt])
+  @@index([pleId])
+}
+
+/// Compromís o anunci detectat en un ple (fase 4): queda pendent de verificació
+/// i s'hi van afegint verificacions (IA acceptades o manuals).
+model MunicipiCompromis {
+  id             String         @id @default(cuid())
+  espaiId        String
+  espai          EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  /// Número correlatiu dins del municipi (COMPROMÍS #047)
+  numero         Int
+  pleId          String
+  ple            MunicipiPle    @relation(fields: [pleId], references: [id], onDelete: Cascade)
+  /// Proposta d'anàlisi de la qual prové
+  propostaId     String?
+  text           String
+  autorRegidorId String?
+  grupId         String?
+  tema           String?
+  tipus          String         @default("ALTRE")
+  dataPrevista   DateTime?
+  inici          Float?
+  cita           String?
+  estat          String         @default("PENDENT_VERIFICACIO")
+  /// Historial de verificacions
+  seguiment      Json?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@unique([espaiId, numero])
+  @@index([espaiId, estat])
+  @@index([pleId])
 }
