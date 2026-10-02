@@ -7,7 +7,7 @@ import { POSTURA_LABEL, RESULTAT_LABEL, SENTIT_LABEL, TIPUS_PUNT_LABEL, type Ana
 import { enllacVideo } from "./dades";
 import { AMPLE, C, COL_MARGE, COL_TEXT, ESCALA_BLAU, MITGER, s } from "./estils";
 import { LlegendaVots, MarcaGrup, SimbolVot } from "./grafics";
-import { Cita, Fila, Llista, Meta, nomAmbGrup, Seccio, SubTitol, Temps } from "./peces";
+import { Cita, Fila, Llista, Meta, nomAmbGrup, RetratRegidor, Seccio, SubTitol, Temps } from "./peces";
 import type { PropsSeccio } from "./seccions-sessio";
 import { coincidencia, durada, FONT_VOT_LABEL, filesVot, marca, ORDRE_POSTURA, retalla, SENTIT_CURT, t, type FilaVot, type Resolutor } from "./util";
 
@@ -128,7 +128,7 @@ function PuntDebat({ p, primer, index, d, r }: { p: Punt; primer: boolean; index
                   </View>
                   <View style={s.text}>
                     <View style={{ flexDirection: "row", alignItems: "center", marginBottom: 2 }}>
-                      <MarcaGrup color={g?.color ?? C.filet} mida={5.5} />
+                      {reg ? <RetratRegidor id={reg.id} r={r} mida={16} style={{ marginRight: 6 }} /> : <MarcaGrup color={g?.color ?? C.filet} mida={5.5} />}
                       <Text style={{ fontFamily: "Sans", fontWeight: 600, fontSize: 7.8, color: C.tinta }}>{reg?.nom ?? (g ? g.nom : "Regidor/a no identificat/da")}</Text>
                       {reg && g ? <Text style={[s.meta, { marginLeft: 5 }]}>{r.sigles(g.id)}</Text> : null}
                       {reg?.carrec ? <Text style={[s.meta, { marginLeft: 5, color: C.gris2 }]}>{`· ${t(reg.carrec)}`}</Text> : null}
@@ -209,10 +209,17 @@ function BlocVotacio({ v, d, r, url, senseTemps = false }: { v: Votacio; d: Info
         ) : null}
         {individuals.length ? (
           <View style={{ marginTop: 4 }}>
-            <Text style={[s.meta, { color: C.tinta2 }]}>
-              <Text style={{ fontWeight: 600 }}>Trenquen la disciplina de grup: </Text>
-              {individuals.map(([rid, sv]) => `${nomAmbGrup(r, rid) || "Regidor/a no identificat/da"}, ${SENTIT_LABEL[sv].toLowerCase()}`).join("; ")}.
-            </Text>
+            <Text style={[s.meta, { color: C.tinta2, fontWeight: 600, marginBottom: 2 }]}>Trenquen la disciplina de grup</Text>
+            {individuals.map(([rid, sv]) => (
+              <View key={rid} style={{ flexDirection: "row", alignItems: "center", marginTop: 2 }}>
+                <RetratRegidor id={rid} r={r} mida={13} />
+                <Text style={[s.meta, { color: C.tinta2 }]}>{nomAmbGrup(r, rid) || "Regidor/a no identificat/da"}</Text>
+                <View style={{ marginLeft: 8, marginRight: 3 }}>
+                  <SimbolVot sentit={sv} mida={6} />
+                </View>
+                <Text style={[s.meta, { color: sv === "FAVOR" ? C.blau : C.tinta }]}>{SENTIT_LABEL[sv]}</Text>
+              </View>
+            ))}
           </View>
         ) : null}
         <Meta style={{ marginTop: 3 }} parts={[v.font ? `Font: ${FONT_VOT_LABEL[v.font] ?? v.font}` : null]} />
