@@ -3,7 +3,7 @@
  */
 
 import type { ReactNode } from "react";
-import { Link, Text, View } from "@react-pdf/renderer";
+import { Image, Link, Text, View } from "@react-pdf/renderer";
 import { enllacVideo } from "./dades";
 import { C, COL_MARGE, s, type Estil } from "./estils";
 import { MarcaGrup } from "./grafics";
@@ -157,6 +157,71 @@ export function Llista({ items, estil }: { items: string[]; estil?: Estil }) {
           <Text style={[s.cos, { flex: 1 }, estil ?? {}]}>{t(x)}</Text>
         </View>
       ))}
+    </View>
+  );
+}
+
+// ─── Retrat del regidor ──────────────────────────────────────────────────────
+
+const FONS_INICIALS = "#ece8e1";
+
+function inicials(nom: string): string {
+  const p = nom
+    .replace(/[0-9().,;:«»"]/g, "")
+    .split(/\s+/)
+    .filter((w) => w && !/^(de|del|dels|i|la|el|les|d’|d')$/i.test(w));
+  if (!p.length) return "";
+  return ((p[0][0] ?? "") + (p.length > 1 ? (p[p.length - 1][0] ?? "") : "")).toUpperCase();
+}
+
+/**
+ * Retrat circular petit del regidor amb un anell finíssim del color del grup.
+ * Sense foto: cercle gris càlid amb les inicials en Plex (mateixa mida i
+ * anell, perquè l'alineació no canviï). Res si no es coneix el regidor.
+ */
+export function RetratRegidor({ id, r, mida = 14, style }: { id: string | null | undefined; r: Resolutor; mida?: number; style?: Estil }) {
+  const reg = r.regidor(id);
+  if (!reg) return null;
+  const g = r.grup(reg.grupId);
+  const anell = mida >= 13 ? 0.6 : 0.5;
+  return (
+    <View style={[{ width: mida, height: mida, position: "relative", marginRight: 5 }, style ?? {}]}>
+      {reg.foto ? (
+        // eslint-disable-next-line jsx-a11y/alt-text -- l'Image de react-pdf no admet alt (el nom ja és al costat)
+        <Image src={reg.foto} style={{ width: mida, height: mida }} />
+      ) : (
+        <View style={{ width: mida, height: mida, borderRadius: mida / 2, backgroundColor: FONS_INICIALS, alignItems: "center", justifyContent: "center" }}>
+          <Text style={{ fontFamily: "Sans", fontWeight: 500, fontSize: mida * 0.36, letterSpacing: 0.2, color: C.gris, lineHeight: 1 }}>{inicials(reg.nom)}</Text>
+        </View>
+      )}
+      <View style={{ position: "absolute", top: 0, left: 0, width: mida, height: mida, borderRadius: mida / 2, borderWidth: anell, borderColor: g?.color ?? C.filet }} />
+    </View>
+  );
+}
+
+/** Retrat + «Nom (SIGLES)» en una línia, per a metadades */
+export function Persona({
+  id,
+  r,
+  grupId,
+  mida = 13,
+  estil,
+  prefix,
+}: {
+  id: string | null | undefined;
+  r: Resolutor;
+  grupId?: string | null;
+  mida?: number;
+  estil?: Estil;
+  prefix?: string;
+}) {
+  const nom = nomAmbGrup(r, id, grupId);
+  if (!nom) return null;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center" }}>
+      {prefix ? <Text style={[s.meta, { marginRight: 5 }]}>{prefix}</Text> : null}
+      <RetratRegidor id={id} r={r} mida={mida} style={{ marginRight: 4 }} />
+      <Text style={[s.meta, { color: C.tinta2 }, estil ?? {}]}>{nom}</Text>
     </View>
   );
 }

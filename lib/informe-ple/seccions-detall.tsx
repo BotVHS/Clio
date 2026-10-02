@@ -8,9 +8,9 @@ import { TIPUS_COMPROMIS_LABEL, TIPUS_INTERACCIO_LABEL, TIPUS_PUNT_LABEL, type S
 import { enllacVideo } from "./dades";
 import { AMPLE, C, COL_MARGE, COL_TEXT, MITGER, s } from "./estils";
 import { Barra, BarraApilada, Graons, MarcaGrup, SimbolVot } from "./grafics";
-import { Cita, Fila, Grup, Llista, Meta, nomAmbGrup, Seccio, SubTitol, Temps } from "./peces";
+import { Cita, Fila, Grup, Llista, Meta, nomAmbGrup, Persona, RetratRegidor, Seccio, SubTitol, Temps } from "./peces";
 import type { PropsSeccio } from "./seccions-sessio";
-import { clauText, dataCurta, dataHora, de, durada, intensitatLabel, marca, minSeg, pct, respostaLabel, sentimentLabel, t } from "./util";
+import { clauText, dataCurta, dataHora, durada, intensitatLabel, marca, minSeg, pct, respostaLabel, sentimentLabel, t } from "./util";
 
 // ─── Preguntes i respostes ───────────────────────────────────────────────────
 
@@ -36,10 +36,11 @@ export function Preguntes({ d, r, num: n, trenca, primera }: PropsSeccio) {
         return (
           <View key={i} style={{ paddingTop: i ? 10 : 0, marginTop: i ? 10 : 0, borderTopWidth: i ? 0.4 : 0, borderTopColor: C.filet2 }} wrap={false}>
             <Fila marge={<Temps s={p.inici} url={url} />}>
-              <Text style={s.meta}>
-                {autor ? `Pregunta ${de(autor)}` : "Pregunta"}
-                {dest ? ` a ${dest}` : ""}
-              </Text>
+              <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap" }}>
+                {autor ? <Persona id={p.autorRegidorId} r={r} prefix="Pregunta" estil={{ fontWeight: 500 }} /> : <Text style={s.meta}>Pregunta</Text>}
+                {dest ? <Text style={[s.meta, { marginHorizontal: 6 }]}>a</Text> : null}
+                {dest ? <Persona id={p.destinatariRegidorId} r={r} /> : null}
+              </View>
             </Fila>
             <View style={[s.fila, { marginTop: 3 }]}>
               <View style={s.marge} />
@@ -60,7 +61,11 @@ export function Preguntes({ d, r, num: n, trenca, primera }: PropsSeccio) {
                     <Text style={[s.cos, { fontStyle: "italic", color: C.gris }]}>No es va respondre durant la sessió.</Text>
                   )}
                   <View style={{ flexDirection: "row", marginTop: 3, alignItems: "center" }}>
-                    {qui ? <Text style={[s.meta, { marginRight: 10 }]}>{`Respon: ${qui}`}</Text> : null}
+                    {qui ? (
+                      <View style={{ marginRight: 10 }}>
+                        <Persona id={p.respostaRegidorId} r={r} prefix="Respon" />
+                      </View>
+                    ) : null}
                     {p.resposta ? (
                       <Text style={[s.etiqueta, { color: p.respostaSatisfactoria === true ? C.blau : p.respostaSatisfactoria === false ? C.tinta : C.gris }]}>
                         {p.respostaSatisfactoria === false ? "— " : ""}
@@ -102,11 +107,16 @@ export function Propostes({ d, r, num: n, trenca, primera }: PropsSeccio) {
             </View>
             <View style={s.text}>
               <Text style={s.etiquetaBlau}>
-                {[p.tipus && p.tipus !== "ALTRE" ? TIPUS_PUNT_LABEL[p.tipus] : null, qui ? `Presenta: ${qui}` : null].filter(Boolean).join("   ·   ")}
+                {[p.tipus && p.tipus !== "ALTRE" ? TIPUS_PUNT_LABEL[p.tipus] : null, qui && !r.regidor(p.regidorId) ? `Presenta: ${qui}` : null].filter(Boolean).join("   ·   ")}
               </Text>
               <Text style={[s.titolItem, { marginTop: 3 }]}>{t(p.titol)}</Text>
               {p.resum ? <Text style={[s.cos, { marginTop: 2 }]}>{t(p.resum)}</Text> : null}
               <Cita text={p.cita} url={url} />
+              {r.regidor(p.regidorId) ? (
+                <View style={{ marginTop: 4 }}>
+                  <Persona id={p.regidorId} r={r} grupId={p.grupId} prefix="Presenta" />
+                </View>
+              ) : null}
             </View>
           </View>
         );
@@ -173,7 +183,14 @@ export function Compromisos({ d, r, num: n, trenca, primera }: PropsSeccio) {
               <Text style={[s.cos, { fontSize: 10.2, marginTop: 2 }]}>{t(c.text)}</Text>
               <Cita text={ia?.cita} url={url} />
               <View style={{ flexDirection: "row", marginTop: 6, alignItems: "center", justifyContent: "space-between" }}>
-                <Meta parts={[autor ? `Ho assumeix ${autor}` : null, c.dataPrevista ? `Termini: ${dataCurta(c.dataPrevista)}` : null]} />
+                <View style={{ flexDirection: "row", alignItems: "center" }}>
+                  {r.regidor(c.autorRegidorId) ? (
+                    <Persona id={c.autorRegidorId} r={r} grupId={c.grupId} prefix="Ho assumeix" />
+                  ) : (
+                    <Meta parts={[autor ? `Ho assumeix ${autor}` : null]} />
+                  )}
+                  {c.dataPrevista ? <Text style={[s.meta, { marginLeft: 8 }]}>{`·   Termini: ${dataCurta(c.dataPrevista)}`}</Text> : null}
+                </View>
                 <Estat estat={c.estat} label={c.estatLabel} />
               </View>
             </View>
@@ -194,7 +211,14 @@ export function Compromisos({ d, r, num: n, trenca, primera }: PropsSeccio) {
                   <Meta parts={[TIPUS_COMPROMIS_LABEL[c.tipus], c.tema ? t(c.tema) : null]} style={{ color: C.blau, fontWeight: 500 }} />
                   <Text style={[s.cos, { marginTop: 2 }]}>{t(c.text)}</Text>
                   <Cita text={c.cita} url={url} />
-                  <Meta style={{ marginTop: 3 }} parts={[autor ? `Ho assumeix ${autor}` : null, c.dataPrevista ? `Termini: ${dataCurta(c.dataPrevista)}` : null]} />
+                  <View style={{ flexDirection: "row", alignItems: "center", marginTop: 3 }}>
+                    {r.regidor(c.autorRegidorId) ? (
+                      <Persona id={c.autorRegidorId} r={r} grupId={c.grupId} prefix="Ho assumeix" />
+                    ) : (
+                      <Meta parts={[autor ? `Ho assumeix ${autor}` : null]} />
+                    )}
+                    {c.dataPrevista ? <Text style={[s.meta, { marginLeft: 8 }]}>{`·   Termini: ${dataCurta(c.dataPrevista)}`}</Text> : null}
+                  </View>
                 </View>
               </View>
             );
@@ -214,7 +238,11 @@ export function Compromisos({ d, r, num: n, trenca, primera }: PropsSeccio) {
                 <View style={s.text}>
                   <Text style={s.cos}>{t(x.text)}</Text>
                   <Cita text={x.cita} url={url} />
-                  {autor ? <Text style={[s.meta, { marginTop: 2 }]}>{`Anuncia: ${autor}`}</Text> : null}
+                  {autor ? (
+                    <View style={{ marginTop: 3 }}>
+                      {r.regidor(x.autorRegidorId) ? <Persona id={x.autorRegidorId} r={r} grupId={x.grupId} prefix="Anuncia" /> : <Text style={s.meta}>{`Anuncia: ${autor}`}</Text>}
+                    </View>
+                  ) : null}
                 </View>
               </View>
             );
@@ -372,11 +400,13 @@ export function Confrontacions({ d, r, num: n, trenca, primera }: PropsSeccio) {
                   <View style={s.text}>
                     <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap" }}>
                       <Text style={[s.etiquetaBlau, { width: 74 }]}>{TIPUS_INTERACCIO_LABEL[x.tipus] ?? x.tipus}</Text>
+                      <RetratRegidor id={x.deRegidorId} r={r} mida={14} />
                       <Text style={{ fontFamily: "Sans", fontWeight: 600, fontSize: 7.8, color: C.tinta }}>{de_}</Text>
-                      {a_ ? <Text style={[s.meta, { marginHorizontal: 5 }]}>a</Text> : null}
+                      {a_ ? <Text style={[s.meta, { marginHorizontal: 6 }]}>a</Text> : null}
+                      {a_ ? <RetratRegidor id={x.aRegidorId} r={r} mida={14} /> : null}
                       {a_ ? <Text style={{ fontFamily: "Sans", fontSize: 7.8, color: C.tinta }}>{a_}</Text> : null}
                     </View>
-                    <View style={{ marginLeft: 74 }}>
+                    <View style={{ marginLeft: 74 + (r.regidor(x.deRegidorId) ? 19 : 0) }}>
                       <Meta parts={toText} style={{ fontSize: 6.9, marginTop: 1 }} />
                       {to?.nota ? <Text style={[s.cosPetit, { fontStyle: "italic", marginTop: 1 }]}>{t(to.nota)}</Text> : null}
                       <Cita text={x.cita} url={url} />
@@ -466,7 +496,16 @@ export function Contradiccions({ d, r, num: n, trenca, primera }: PropsSeccio) {
         ].filter((c) => c.cita);
         return (
           <View key={i} style={{ marginTop: i ? 14 : 0, paddingTop: i ? 12 : 0, borderTopWidth: i ? 0.4 : 0, borderTopColor: C.filet }} wrap={false}>
-            <Fila marge={qui ? <Text style={[s.metaFort, { lineHeight: 1.35 }]}>{qui}</Text> : null}>
+            <Fila
+              marge={
+                qui ? (
+                  <View>
+                    <RetratRegidor id={x.regidorId} r={r} mida={18} style={{ marginBottom: 4 }} />
+                    <Text style={[s.metaFort, { lineHeight: 1.35 }]}>{qui}</Text>
+                  </View>
+                ) : null
+              }
+            >
               <Text style={s.cos}>{t(x.descripcio)}</Text>
             </Fila>
             {cites.length ? (

@@ -7,7 +7,7 @@ import type { AnalisiPle } from "../municipi-plens-ia";
 import type { InformeDades, InformeRegidor } from "./dades";
 import { AMPLE, C, COL_MARGE, MITGER, s } from "./estils";
 import { Barra, BarraApilada, Escala, Hemicicle, MarcaGrup } from "./grafics";
-import { Fila, Seccio, SubTitol } from "./peces";
+import { Fila, RetratRegidor, Seccio, SubTitol } from "./peces";
 import { dataLlarga, durada, filesVot, minSeg, nivellLabel, num, pct, sentimentLabel, t, type Resolutor } from "./util";
 
 export interface PropsSeccio {
@@ -204,13 +204,24 @@ function ToDebat({ d, r }: { d: InformeDades; r: Resolutor }) {
             to: v,
           }))}
           regidors
+          r={r}
         />
       ) : null}
     </View>
   );
 }
 
-function TaulaTo({ titol, files, regidors = false }: { titol: string; files: { id: string; nom: string; nomLlarg: string; color: string; to: ToDiscurs }[]; regidors?: boolean }) {
+function TaulaTo({
+  titol,
+  files,
+  regidors = false,
+  r,
+}: {
+  titol: string;
+  files: { id: string; nom: string; nomLlarg: string; color: string; to: ToDiscurs }[];
+  regidors?: boolean;
+  r?: Resolutor;
+}) {
   const colNom = regidors ? 150 : 150;
   const colInd = (AMPLE - colNom) / 4;
   return (
@@ -227,7 +238,7 @@ function TaulaTo({ titol, files, regidors = false }: { titol: string; files: { i
         <View key={f.id} wrap={false} style={{ borderBottomWidth: 0.4, borderBottomColor: C.filet2, paddingVertical: 4 }}>
           <View style={{ flexDirection: "row", alignItems: "center" }}>
             <View style={{ width: colNom, flexDirection: "row", alignItems: "center", paddingRight: 6 }}>
-              <MarcaGrup color={f.color} mida={5.5} />
+              {regidors && r ? <RetratRegidor id={f.id} r={r} mida={13} /> : <MarcaGrup color={f.color} mida={5.5} />}
               <Text style={[s.metaFort, { color: C.tinta }]}>{f.nom}</Text>
               {regidors && f.nomLlarg ? <Text style={[s.meta, { marginLeft: 4 }]}>{f.nomLlarg}</Text> : null}
               {!regidors ? <Text style={[s.meta, { marginLeft: 5, fontSize: 6.6, maxWidth: colNom - 50 }]}>{f.nomLlarg}</Text> : null}
@@ -339,7 +350,7 @@ export function Composicio({ d, r, num: n, trenca, primera }: PropsSeccio) {
 
       {perGrup.length ? (
         <>
-          <View wrap={d.regidors.length > 28}>
+          <View>
             <SubTitol text="Regidors per grup" nota="Composició el dia de la sessió" />
             <View style={{ flexDirection: "row", flexWrap: "wrap", marginLeft: COL_MARGE + MITGER }}>
               {perGrup.map(({ g, membres }) => (
@@ -350,12 +361,15 @@ export function Composicio({ d, r, num: n, trenca, primera }: PropsSeccio) {
                     <Text style={s.meta}>{g.govern ? "Govern" : "Oposició"}</Text>
                   </View>
                   {membres.map((m) => (
-                    <View key={m.id} style={{ paddingVertical: 1.6 }}>
-                      <Text style={{ fontFamily: "Serif", fontSize: 9, color: C.tinta }}>
-                        {m.nom}
-                        {m.portaveu ? <Text style={{ fontFamily: "Sans", fontSize: 6.2, color: C.blau, letterSpacing: 0.8 }}>{"   PORTAVEU"}</Text> : null}
-                      </Text>
-                      {m.carrec || !/^regidor/i.test(m.rol) ? <Text style={[s.meta, { fontSize: 6.9, marginTop: -1 }]}>{t(m.carrec || m.rol)}</Text> : null}
+                    <View key={m.id} style={{ paddingVertical: 1.5, flexDirection: "row", alignItems: "center" }}>
+                      <RetratRegidor id={m.id} r={r} mida={16} style={{ marginRight: 7 }} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontFamily: "Serif", fontSize: 9, color: C.tinta, lineHeight: 1.25 }}>
+                          {m.nom}
+                          {m.portaveu ? <Text style={{ fontFamily: "Sans", fontSize: 6.2, color: C.blau, letterSpacing: 0.8 }}>{"   PORTAVEU"}</Text> : null}
+                        </Text>
+                        {m.carrec || !/^regidor/i.test(m.rol) ? <Text style={[s.meta, { fontSize: 6.9, lineHeight: 1.25 }]}>{t(m.carrec || m.rol)}</Text> : null}
+                      </View>
                     </View>
                   ))}
                 </View>
@@ -367,9 +381,12 @@ export function Composicio({ d, r, num: n, trenca, primera }: PropsSeccio) {
                     <Text style={[s.metaFort, { color: C.tinta }]}>Altres intervinents</Text>
                   </View>
                   {sensGrup.map((m) => (
-                    <View key={m.id} style={{ paddingVertical: 1.6 }}>
-                      <Text style={{ fontFamily: "Serif", fontSize: 9, color: C.tinta }}>{m.nom}</Text>
-                      <Text style={[s.meta, { fontSize: 6.9, marginTop: -1 }]}>{t(m.carrec || m.rol)}</Text>
+                    <View key={m.id} style={{ paddingVertical: 1.5, flexDirection: "row", alignItems: "center" }}>
+                      <RetratRegidor id={m.id} r={r} mida={16} style={{ marginRight: 7 }} />
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontFamily: "Serif", fontSize: 9, color: C.tinta, lineHeight: 1.25 }}>{m.nom}</Text>
+                        <Text style={[s.meta, { fontSize: 6.9, lineHeight: 1.25 }]}>{t(m.carrec || m.rol)}</Text>
+                      </View>
                     </View>
                   ))}
                 </View>
@@ -489,9 +506,12 @@ export function TempsParaula({ d, r, num: n, trenca, primera }: PropsSeccio) {
             return (
               <View key={x.regidorId} style={[s.taulaFila, { paddingVertical: 3.6 }]} wrap={false}>
                 <Text style={[s.meta, { width: 22 }]}>{i + 1}</Text>
-                <View style={{ width: 170, paddingRight: 6 }}>
-                  <Text style={{ fontFamily: "Serif", fontSize: 9, color: C.tinta }}>{reg?.nom ?? "Regidor/a no identificat/da"}</Text>
-                  {reg && (reg.carrec || !/^regidor/i.test(reg.rol)) ? <Text style={[s.meta, { fontSize: 6.6, marginTop: -1 }]}>{t(reg.carrec || reg.rol)}</Text> : null}
+                <View style={{ width: 170, paddingRight: 6, flexDirection: "row", alignItems: "center" }}>
+                  <RetratRegidor id={x.regidorId} r={r} mida={15} style={{ marginRight: 7 }} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontFamily: "Serif", fontSize: 9, color: C.tinta, lineHeight: 1.25 }}>{reg?.nom ?? "Regidor/a no identificat/da"}</Text>
+                    {reg && (reg.carrec || !/^regidor/i.test(reg.rol)) ? <Text style={[s.meta, { fontSize: 6.6, lineHeight: 1.25 }]}>{t(reg.carrec || reg.rol)}</Text> : null}
+                  </View>
                 </View>
                 <View style={{ width: 60 }}>{g ? <Text style={[s.meta]}>{r.sigles(g.id)}</Text> : <Text style={s.tempsGris}>—</Text>}</View>
                 <Text style={[s.dada, { width: 50, textAlign: "right" }]}>{minSeg(x.segons)}</Text>
