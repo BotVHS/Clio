@@ -235,6 +235,12 @@ export function formatPeriode(p: Periode | null, curt = false): string {
   return `${curt ? MESOS_CURTS[p.mes - 1] ?? "?" : nom} ${p.any}`;
 }
 
+/** { any: 2026, mes: 8 } → "Ple d'agost de 2026" */
+export function titolPeriodeText(p: Periode): string {
+  const nom = MESOS[p.mes - 1] ?? "?";
+  return `Ple ${/^[aeiouàèéíòóú]/i.test(nom) ? `d'${nom}` : `de ${nom}`} de ${p.any}`;
+}
+
 /** Clau ordenable "2026-08" */
 export function clauPeriode(p: Periode): string {
   return `${p.any}-${String(p.mes).padStart(2, "0")}`;

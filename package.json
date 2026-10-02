@@ -25,6 +25,7 @@
     "@hapi/boom": "^10.0.1",
     "@modelcontextprotocol/sdk": "^1.30.0",
     "@prisma/client": "^5.22.0",
+    "@react-pdf/renderer": "^4.9.0",
     "@sentry/nextjs": "^10.69.0",
     "@simplewebauthn/browser": "^9.0.1",
     "@simplewebauthn/server": "^9.0.3",
