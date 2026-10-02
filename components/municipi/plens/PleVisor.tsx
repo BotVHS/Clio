@@ -1959,7 +1959,7 @@ function AnalisiPanell({
             Anàlisi IA i compromisos
           </Link>
         </p>
-        <AnalisiPleVista analisi={norm.analisi} v1={norm.v1} idPrefix="ple-ia" />
+        <AnalisiPleVista analisi={norm.analisi} v1={norm.v1} idPrefix="ple-ia" scrollCls="scroll-mt-[300px] lg:scroll-mt-[90px]" />
       </div>
     </AnalisiRefsProvider>
   );

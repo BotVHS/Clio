@@ -29,7 +29,19 @@ type Punt = AnalisiPle["punts"][number];
 
 const SECCIONS_OBERTES = ["ia-punts", "ia-votacions"];
 
-export function AnalisiPleVista({ analisi, v1 = false, idPrefix = "ia" }: { analisi: AnalisiPle; v1?: boolean; idPrefix?: string }) {
+export function AnalisiPleVista({
+  analisi,
+  v1 = false,
+  idPrefix = "ia",
+  scrollCls,
+}: {
+  analisi: AnalisiPle;
+  v1?: boolean;
+  /** Prefix dels ids de les seccions (n'hi pot haver més d'una a la pàgina) */
+  idPrefix?: string;
+  /** Marge de desplaçament de les seccions (p. ex. sota el reproductor enganxat del visor) */
+  scrollCls?: string;
+}) {
   const [obertes, setObertes] = useState<Set<string>>(() => new Set(SECCIONS_OBERTES.map((s) => s.replace(/^ia/, idPrefix))));
   const a = analisi;
   const sid = (k: string) => `${idPrefix}-${k}`;
@@ -42,7 +54,8 @@ export function AnalisiPleVista({ analisi, v1 = false, idPrefix = "ia" }: { anal
     });
   const obre = (id: string) => {
     setObertes((s) => new Set(s).add(id));
-    requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start", behavior: "smooth" }));
+    const suau = !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "start", behavior: suau ? "smooth" : "auto" }));
   };
 
   // Les votacions «soltes» (v1 o sense punts) només es mostren si els punts no en porten
@@ -109,7 +122,7 @@ export function AnalisiPleVista({ analisi, v1 = false, idPrefix = "ia" }: { anal
       )}
 
       {seccions.map((s) => (
-        <Seccio key={s.id} id={s.id} titol={s.titol} n={s.id.endsWith("-to") ? undefined : s.n} icon={s.icon} obert={obertes.has(s.id)} onToggle={() => commuta(s.id)}>
+        <Seccio key={s.id} id={s.id} className={scrollCls} titol={s.titol} n={s.id.endsWith("-to") ? undefined : s.n} icon={s.icon} obert={obertes.has(s.id)} onToggle={() => commuta(s.id)}>
           {s.cos()}
         </Seccio>
       ))}

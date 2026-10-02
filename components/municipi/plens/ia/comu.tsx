@@ -693,9 +693,12 @@ export function Seccio({
   obert,
   onToggle,
   accions,
+  className = "scroll-mt-[16px]",
   children,
 }: {
   id: string;
+  /** Classes addicionals (p. ex. el marge de desplaçament sota un reproductor enganxat) */
+  className?: string;
   titol: string;
   icon?: React.ReactNode;
   n?: number;
@@ -706,7 +709,7 @@ export function Seccio({
 }) {
   const cosId = useId();
   return (
-    <section id={id} aria-labelledby={`${id}-t`} className="bg-surface border border-border rounded-card shadow-card scroll-mt-[120px]">
+    <section id={id} aria-labelledby={`${id}-t`} className={`bg-surface border border-border rounded-card shadow-card ${className}`}>
       <div className="flex items-center gap-8 pr-8">
         <button
           type="button"
