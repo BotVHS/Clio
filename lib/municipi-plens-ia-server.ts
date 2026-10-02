@@ -5,6 +5,9 @@
 
 import { Prisma, type MunicipiAnalisiProposta, type MunicipiCompromis } from "@prisma/client";
 import { prisma } from "./prisma";
+import { GRUP_NO_ADSCRIT, mapaDe } from "./municipi-grups";
+import { aplicarCorreccions, previsualitzarCorreccions, type EstatTranscripcio } from "./municipi-plens-correccions";
+import type { PleTranscripcio } from "./municipi-plens";
 import {
   errorsValidacio,
   idsDesconeguts,
@@ -12,6 +15,7 @@ import {
   validarContingut,
   type AnalisiPle,
   type AnalisiMulti,
+  type CorreccioTranscripcio,
   type Compromis,
   type EstatCompromis,
   type FaseAnalisi,
@@ -41,8 +45,8 @@ export async function crearProposta(input: {
   const v = validarContingut(input.fase, input.contingut);
   if (!v.success) throw new AnalisiError(`El contingut no compleix l'esquema de la fase ${input.fase}:\n${errorsValidacio(v.error)}`);
 
-  if (input.fase === "PLE") {
-    if (!input.pleId) throw new AnalisiError("La fase PLE requereix pleId");
+  if (input.fase === "PLE" || input.fase === "TRANSCRIPCIO") {
+    if (!input.pleId) throw new AnalisiError(`La fase ${input.fase} requereix pleId`);
     const ple = await prisma.municipiPle.findFirst({ where: { id: input.pleId, espaiId: input.espaiId }, select: { estat: true } });
     if (!ple) throw new AnalisiError("Ple no trobat en aquest municipi", 404);
     if (ple.estat !== "COMPLETAT") throw new AnalisiError("El ple encara no té la transcripció completada");
@@ -55,26 +59,48 @@ export async function crearProposta(input: {
     prisma.municipiCompromis.findMany({ where: { espaiId: input.espaiId }, select: { id: true } }),
   ]);
   const avisos = idsDesconeguts(v.data, {
-    grups: new Set(grups.map((g) => g.id)),
+    // El pseudogrup dels no adscrits és vàlid (és el que dona la composició del ple)
+    grups: new Set([...grups.map((g) => g.id), GRUP_NO_ADSCRIT]),
     regidors: new Set(regidors.map((r) => r.id)),
     plens: new Set(plens.map((p) => p.id)),
     compromisos: new Set(compromisos.map((c) => c.id)),
   });
 
+  if (input.fase === "TRANSCRIPCIO") {
+    // Regidors citats a les correccions + problemes detectats (segments inexistents...)
+    const c = v.data as CorreccioTranscripcio;
+    const regIds = new Set(regidors.map((r) => r.id));
+    for (const k of c.correccions) {
+      const r = "regidorIdSegon" in k ? k.regidorIdSegon : "regidorId" in k ? k.regidorId : undefined;
+      if (r && !regIds.has(r)) avisos.push(`Regidor desconegut: ${r}`);
+      if (k.tipus === "DIVIDIR" && k.regidorIdPrimer && !regIds.has(k.regidorIdPrimer)) avisos.push(`Regidor desconegut: ${k.regidorIdPrimer}`);
+    }
+    const estat = await estatTranscripcio(input.pleId!);
+    if (!estat) throw new AnalisiError("El ple no té transcripció");
+    for (const canvi of previsualitzarCorreccions(estat, c.correccions)) if (canvi.avis) avisos.push(canvi.avis);
+  }
+
   const p = await prisma.municipiAnalisiProposta.create({
     data: {
       espaiId: input.espaiId,
       fase: input.fase,
-      pleId: input.fase === "PLE" ? input.pleId! : null,
+      pleId: input.fase === "PLE" || input.fase === "TRANSCRIPCIO" ? input.pleId! : null,
       contingut: v.data as Prisma.InputJsonValue,
       model: input.model?.slice(0, 100) || null,
       notes: input.notes?.slice(0, 4000) || null,
-      avisos: avisos.length ? (avisos as Prisma.InputJsonValue) : Prisma.DbNull,
+      avisos: avisos.length ? (Array.from(new Set(avisos)).slice(0, 100) as Prisma.InputJsonValue) : Prisma.DbNull,
       origen: input.origen ?? "MCP",
       autorId: input.autorId,
     },
   });
   return { id: p.id, avisos };
+}
+
+async function estatTranscripcio(pleId: string, tx: Prisma.TransactionClient | typeof prisma = prisma): Promise<EstatTranscripcio | null> {
+  const ple = await tx.municipiPle.findUnique({ where: { id: pleId }, select: { transcripcio: true, parlantsRegidors: true, segmentsRegidors: true } });
+  const t = ple?.transcripcio as unknown as PleTranscripcio | null;
+  if (!t?.segments?.length) return null;
+  return { transcripcio: t, parlantsRegidors: mapaDe(ple!.parlantsRegidors), segmentsRegidors: mapaDe(ple!.segmentsRegidors) };
 }
 
 // ─── Serialització ────────────────────────────────────────────────────────────
@@ -118,7 +144,13 @@ export async function detallProposta(espaiId: string, id: string): Promise<Propo
     const ple = await prisma.municipiPle.findUnique({ where: { id: p.pleId }, select: { analisi: true } });
     analisiVigent = (ple?.analisi as unknown as AnalisiPle | null) ?? null;
   }
-  return { ...serialitzarProposta(p), contingut: p.contingut as unknown as PropostaDetall["contingut"], analisiVigent };
+  let previsualitzacio: PropostaDetall["previsualitzacio"] = null;
+  if (p.fase === "TRANSCRIPCIO" && p.pleId) {
+    const v = validarContingut("TRANSCRIPCIO", p.contingut);
+    const estat = await estatTranscripcio(p.pleId);
+    if (v.success && estat) previsualitzacio = previsualitzarCorreccions(estat, (v.data as CorreccioTranscripcio).correccions);
+  }
+  return { ...serialitzarProposta(p), contingut: p.contingut as unknown as PropostaDetall["contingut"], analisiVigent, previsualitzacio };
 }
 
 export function serialitzarCompromis(c: MunicipiCompromis & { ple: { titol: string | null; dataPle: Date | null } }): Compromis {
@@ -186,6 +218,39 @@ export async function acceptarProposta(espaiId: string, id: string, revisorId: s
           },
         });
       }
+    } else if (fase === "TRANSCRIPCIO" && p.pleId) {
+      const c = v.data as CorreccioTranscripcio;
+      const estat = await estatTranscripcio(p.pleId, tx);
+      if (!estat) throw new AnalisiError("El ple ja no té transcripció");
+      let nou: EstatTranscripcio;
+      try {
+        nou = aplicarCorreccions(estat, c.correccions);
+      } catch (e) {
+        throw new AnalisiError(`No es poden aplicar les correccions: ${e instanceof Error ? e.message : String(e)}`, 409);
+      }
+      // L'original no es perd: s'arxiva amb les seves assignacions
+      const actual = await tx.municipiPle.findUniqueOrThrow({ where: { id: p.pleId }, select: { transcripcio: true, parlants: true, parlantsRegidors: true, segmentsRegidors: true } });
+      await tx.municipiPleArxiu.create({
+        data: {
+          pleId: p.pleId,
+          transcripcio: actual.transcripcio as Prisma.InputJsonValue,
+          parlants: (actual.parlants ?? undefined) as Prisma.InputJsonValue | undefined,
+          parlantsRegidors: (actual.parlantsRegidors ?? undefined) as Prisma.InputJsonValue | undefined,
+          segmentsRegidors: (actual.segmentsRegidors ?? undefined) as Prisma.InputJsonValue | undefined,
+          motiu: "Correcció IA (abans d'aplicar-la)",
+        },
+      });
+      await tx.municipiPle.update({
+        where: { id: p.pleId },
+        data: {
+          transcripcio: nou.transcripcio as unknown as Prisma.InputJsonValue,
+          parlantsRegidors: nou.parlantsRegidors as Prisma.InputJsonValue,
+          segmentsRegidors: nou.segmentsRegidors as Prisma.InputJsonValue,
+          numSegments: nou.transcripcio.segments.length,
+          // Força refer l'índex de la Cerca Global
+          indexAt: null,
+        },
+      });
     } else if (fase === "MULTI") {
       await tx.municipiAnalisiProposta.updateMany({ where: { espaiId, fase: "MULTI", estat: "ACCEPTADA" }, data: { estat: "SUBSTITUIDA" } });
     } else if (fase === "SEGUIMENT") {

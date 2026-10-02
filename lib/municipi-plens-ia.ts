@@ -301,9 +301,76 @@ export const seguimentSchema = z.object({
 
 export type Seguiment = z.infer<typeof seguimentSchema>;
 
+// ─── Correcció de transcripcions ──────────────────────────────────────────────
+
+/**
+ * Correccions d'una transcripció (fase TRANSCRIPCIO). Els segments s'identifiquen
+ * pel número `#N` que mostra `obtenir_ple` amb `perSegments: true`. En acceptar-la,
+ * la transcripció anterior s'arxiva i s'apliquen en aquest ordre: PARLANT,
+ * SUBSTITUIR, TEXT, ATRIBUCIO i DIVIDIR (de l'últim segment al primer).
+ */
+export const TIPUS_CORRECCIO = ["TEXT", "SUBSTITUIR", "ATRIBUCIO", "DIVIDIR", "PARLANT"] as const;
+export type TipusCorreccio = (typeof TIPUS_CORRECCIO)[number];
+
+const segIdx = z.number().int().min(0).max(200_000);
+const motiu = z.string().trim().max(500).optional();
+/** Id de regidor o "" (= forçar «no identificat») */
+const regidorOBuit = z.union([id, z.literal("")]);
+
+export const correccioSchema = z.discriminatedUnion("tipus", [
+  /** Reescriu el text d'un segment (errors de reconeixement) */
+  z.object({ tipus: z.literal("TEXT"), segment: segIdx, textOriginal: z.string().max(4000).optional(), textNou: txt(4000), motiu }),
+  /** Substitució en tota la transcripció (o en uns segments): noms propis, topònims... */
+  z.object({
+    tipus: z.literal("SUBSTITUIR"),
+    cerca: txt(120),
+    substitut: z.string().trim().max(120),
+    /** Per defecte, paraula sencera i distingint majúscules */
+    paraulaSencera: z.boolean().default(true),
+    segments: z.array(segIdx).max(5000).optional(),
+    motiu,
+  }),
+  /** Atribueix un segment sencer a un regidor ("" = no identificat) */
+  z.object({ tipus: z.literal("ATRIBUCIO"), segment: segIdx, regidorId: regidorOBuit, motiu }),
+  /**
+   * Un segment conté paraules de dues persones: es divideix en dos. El temps de
+   * tall s'estima en proporció als caràcters si no s'indica `tallSegons`.
+   */
+  z.object({
+    tipus: z.literal("DIVIDIR"),
+    segment: segIdx,
+    textPrimer: txt(4000),
+    textSegon: txt(4000),
+    regidorIdPrimer: regidorOBuit.optional(),
+    regidorIdSegon: regidorOBuit,
+    tallSegons: z.number().min(0).max(24 * 3600).optional(),
+    motiu,
+  }),
+  /** Identifica una veu de la diarització (SPEAKER_05) amb un regidor */
+  z.object({ tipus: z.literal("PARLANT"), speaker: z.string().regex(/^[A-Za-z0-9_ -]{1,40}$/), regidorId: regidorOBuit, motiu }),
+]);
+
+export const correccioTranscripcioSchema = z.object({
+  versio: z.literal(1),
+  correccions: z.array(correccioSchema).min(1).max(2000),
+  /** Resum per a l'administrador */
+  resum: z.string().trim().max(4000).optional(),
+});
+
+export type Correccio = z.infer<typeof correccioSchema>;
+export type CorreccioTranscripcio = z.infer<typeof correccioTranscripcioSchema>;
+
+export const TIPUS_CORRECCIO_LABEL: Record<TipusCorreccio, string> = {
+  TEXT: "Text corregit",
+  SUBSTITUIR: "Substitució de nom/terme",
+  ATRIBUCIO: "Torn atribuït a una altra persona",
+  DIVIDIR: "Torn dividit entre dues persones",
+  PARLANT: "Veu identificada",
+};
+
 // ─── Propostes en quarantena ──────────────────────────────────────────────────
 
-export const FASES_ANALISI = ["PLE", "MULTI", "SEGUIMENT"] as const;
+export const FASES_ANALISI = ["PLE", "MULTI", "SEGUIMENT", "TRANSCRIPCIO"] as const;
 export type FaseAnalisi = (typeof FASES_ANALISI)[number];
 export const ESTATS_PROPOSTA = ["PENDENT", "ACCEPTADA", "REBUTJADA", "SUBSTITUIDA"] as const;
 export type EstatProposta = (typeof ESTATS_PROPOSTA)[number];
@@ -312,12 +379,14 @@ export const FASE_LABEL: Record<FaseAnalisi, string> = {
   PLE: "Anàlisi d'un ple",
   MULTI: "Anàlisi de diversos plens",
   SEGUIMENT: "Seguiment de compromisos",
+  TRANSCRIPCIO: "Correcció de la transcripció",
 };
 
 /** Valida el contingut segons la fase. */
 export function validarContingut(fase: FaseAnalisi, contingut: unknown) {
   if (fase === "PLE") return analisiPleSchema.safeParse(contingut);
   if (fase === "MULTI") return analisiMultiSchema.safeParse(contingut);
+  if (fase === "TRANSCRIPCIO") return correccioTranscripcioSchema.safeParse(contingut);
   return seguimentSchema.safeParse(contingut);
 }
 
@@ -354,7 +423,8 @@ export function idsDesconeguts(
       }
       return;
     }
-    if (typeof v !== "string") return;
+    // "" = «no identificat» (vàlid a les correccions de transcripció)
+    if (typeof v !== "string" || !v) return;
     if (/grup(Id|A|B|Dominant)$|^proposantGrupId$|^aGrupId$/i.test(clau) && !conegut.grups.has(v)) avisos.add(`Grup desconegut: ${v}`);
     if (/RegidorId$|^regidorId$/i.test(clau) && !conegut.regidors.has(v)) avisos.add(`Regidor desconegut: ${v}`);
     if (/^pleId$/.test(clau) && !conegut.plens.has(v)) avisos.add(`Ple desconegut: ${v}`);
@@ -385,6 +455,7 @@ export function idsDesconeguts(
  * POST /api/municipi/{slug}/plens/ia/propostes/{id}  { accio: "acceptar" | "rebutjar", motiu? }  (plens.ia EDIT o admin de Clio) → PropostaDetall
  * GET  /api/municipi/{slug}/plens/ia/compromisos?estat=&pleId=          (plens VIEW) → { items: Compromis[] }
  * PATCH /api/municipi/{slug}/plens/ia/compromisos/{id}  { estat?, nota?, dataPrevista? } (plens.ia EDIT) → Compromis
+ * (fase TRANSCRIPCIO: el detall inclou `previsualitzacio` amb cada canvi abans/després)
  * GET  /api/municipi/{slug}/plens/ia/multi                              (plens VIEW) → { vigent: AnalisiMulti | null, acceptadaAt, propostaId }
  */
 export interface PropostaResum {
@@ -407,9 +478,14 @@ export interface PropostaResum {
 }
 
 export interface PropostaDetall extends PropostaResum {
-  contingut: AnalisiPle | AnalisiMulti | Seguiment;
+  contingut: AnalisiPle | AnalisiMulti | Seguiment | CorreccioTranscripcio;
   /** Per a fase PLE: anàlisi vigent del ple (per comparar) */
   analisiVigent: AnalisiPle | null;
+  /**
+   * Per a fase TRANSCRIPCIO: cada correcció amb el text abans/després, el segon
+   * del vídeo i l'atribució (CanviTranscripcio de lib/municipi-plens-correccions.ts)
+   */
+  previsualitzacio: import("./municipi-plens-correccions").CanviTranscripcio[] | null;
 }
 
 export interface Compromis {
@@ -448,6 +524,14 @@ export function recompteContingut(fase: FaseAnalisi, c: unknown): Record<string,
     return Object.fromEntries(
       Object.keys(o).filter((k) => Array.isArray(o[k]) && k !== "pleIds").map((k) => [k, n(k)]).filter(([, v]) => (v as number) > 0)
     );
+  }
+  if (fase === "TRANSCRIPCIO") {
+    const out: Record<string, number> = {};
+    for (const k of Array.isArray(o.correccions) ? (o.correccions as Array<{ tipus?: string }>) : []) {
+      const t = String(k?.tipus ?? "ALTRE").toLowerCase();
+      out[t] = (out[t] ?? 0) + 1;
+    }
+    return out;
   }
   return { verificacions: n("verificacions") };
 }

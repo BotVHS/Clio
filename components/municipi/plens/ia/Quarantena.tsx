@@ -16,9 +16,12 @@ import { useToast } from "@/components/ui/Toast";
 import { ActionButton, EmptyState, Modal, textareaCls } from "@/components/municipi/tauler/ui";
 import {
   FASE_LABEL,
+  TIPUS_CORRECCIO_LABEL,
+  type TipusCorreccio,
   type AnalisiMulti,
   type AnalisiPle,
   type Compromis,
+  type CorreccioTranscripcio,
   type EstatProposta,
   type FaseAnalisi,
   type PropostaDetall,
@@ -36,6 +39,7 @@ import { AnalisiPleVista, NovetatsAnalisi } from "./AnalisiPleVista";
 import { AnalisiMultiVista } from "./AnalisiMultiVista";
 import { Calaix } from "./Calaix";
 import { McpGuia } from "./McpGuia";
+import { TranscripcioVista, esTipusCorreccio, pluralCorreccio } from "./TranscripcioVista";
 
 type FiltreEstat = EstatProposta | "";
 
@@ -51,6 +55,7 @@ const FASES: Array<{ id: FaseAnalisi | ""; label: string }> = [
   { id: "PLE", label: "Ple" },
   { id: "MULTI", label: "Transversal" },
   { id: "SEGUIMENT", label: "Seguiment" },
+  { id: "TRANSCRIPCIO", label: "Correcció de transcripció" },
 ];
 
 export function Quarantena({
@@ -161,19 +166,22 @@ function TitolCalaix({ id }: { id: string | null }) {
 
 function titolProposta(p: PropostaResum): string {
   if (p.fase === "PLE") return p.pleTitol ? `Anàlisi: ${p.pleTitol}` : FASE_LABEL.PLE;
+  if (p.fase === "TRANSCRIPCIO") return p.pleTitol ? `Correcció de la transcripció: ${p.pleTitol}` : FASE_LABEL.TRANSCRIPCIO;
   return FASE_LABEL[p.fase] ?? p.fase;
 }
 
 // ─── Targeta ─────────────────────────────────────────────────────────────────
 
-function Recompte({ recompte }: { recompte: Record<string, number> }) {
+function Recompte({ recompte, fase }: { recompte: Record<string, number>; fase: FaseAnalisi }) {
   const e = Object.entries(recompte).filter(([, n]) => n > 0);
+  const etiqueta = (k: string, n: number) => (fase === "TRANSCRIPCIO" && esTipusCorreccio(k.toUpperCase()) ? pluralCorreccio(n, k) : plural(n, k));
+  const titol = (k: string) => (fase === "TRANSCRIPCIO" && esTipusCorreccio(k.toUpperCase()) ? TIPUS_CORRECCIO_LABEL[k.toUpperCase() as TipusCorreccio] : undefined);
   if (!e.length) return null;
   return (
     <ul className="flex flex-wrap gap-4" aria-label="Contingut">
       {e.slice(0, 8).map(([k, n]) => (
-        <li key={k} className="inline-flex items-center h-[22px] px-8 rounded-pill bg-background border border-border text-[11px] font-medium text-text-secondary tabular-nums">
-          {plural(n, k)}
+        <li key={k} title={titol(k)} className="inline-flex items-center h-[22px] px-8 rounded-pill bg-background border border-border text-[11px] font-medium text-text-secondary tabular-nums">
+          {etiqueta(k, n)}
         </li>
       ))}
       {e.length > 8 && <li className="inline-flex items-center h-[22px] px-4 text-[11px] text-text-tertiary">+{e.length - 8}</li>}
@@ -181,14 +189,14 @@ function Recompte({ recompte }: { recompte: Record<string, number> }) {
   );
 }
 
-function Avisos({ avisos, max = 3 }: { avisos: string[]; max?: number }) {
+function Avisos({ avisos, max = 3, fase }: { avisos: string[]; max?: number; fase?: FaseAnalisi }) {
   const [tots, setTots] = useState(false);
   if (!avisos.length) return null;
   const visibles = tots ? avisos : avisos.slice(0, max);
   return (
     <div className="rounded-small border border-amber-200 bg-amber-50 px-10 py-8">
       <p className="flex items-center gap-6 text-[12px] font-semibold text-amber-800">
-        <AlertTriangle size={13} aria-hidden /> {avisos.length === 1 ? "1 avís" : `${avisos.length} avisos`}: referències que Clio no reconeix
+        <AlertTriangle size={13} aria-hidden /> {avisos.length === 1 ? "1 avís" : `${avisos.length} avisos`}: {fase === "TRANSCRIPCIO" ? "revisa'ls abans d'acceptar-la" : "referències que Clio no reconeix"}
       </p>
       <ul className="mt-4 space-y-2 text-[11px] text-amber-900 font-mono break-all">
         {visibles.map((a, i) => (
@@ -232,8 +240,8 @@ function PropostaCard({ p, onObre }: { p: PropostaResum; onObre: () => void }) {
         )}
       </p>
       {p.notes && <p className="text-[12px] text-text-secondary leading-relaxed line-clamp-2 break-words">{p.notes}</p>}
-      <Recompte recompte={p.recompte} />
-      <Avisos avisos={p.avisos} />
+      <Recompte recompte={p.recompte} fase={p.fase} />
+      <Avisos avisos={p.avisos} fase={p.fase} />
       <Revisio p={p} />
     </article>
   );
@@ -326,7 +334,7 @@ function PropostaDetallVista({
           </div>
         )}
 
-        <Avisos avisos={p.avisos} max={6} />
+        <Avisos avisos={p.avisos} max={6} fase={p.fase} />
 
         {p.estat === "PENDENT" ? (
           <AccionsRevisio p={p} potRevisar={potRevisar} onTanca={onTanca} />
@@ -362,6 +370,8 @@ function PropostaDetallVista({
             <NovetatsAnalisi nova={pleNorm!.analisi} vigent={normalitzaAnalisi(p.analisiVigent)?.analisi ?? (p.analisiVigent as AnalisiPle)} />
           ) : p.fase === "PLE" ? (
             pleNorm ? <AnalisiPleVista analisi={pleNorm.analisi} v1={pleNorm.v1} idPrefix="qp" /> : <ContingutIllegible />
+          ) : p.fase === "TRANSCRIPCIO" ? (
+            <TranscripcioVista contingut={p.contingut as CorreccioTranscripcio} previsualitzacio={p.previsualitzacio ?? null} />
           ) : p.fase === "MULTI" ? (
             <AnalisiMultiVista analisi={p.contingut as AnalisiMulti} />
           ) : (
@@ -417,6 +427,22 @@ function queFaAcceptar(p: PropostaDetall): string[] {
     if (n("compromisos")) out.push(`Es registraran ${plural(n("compromisos"), "compromisos")} a la pestanya Compromisos per fer-ne el seguiment.`);
     return out;
   }
+  if (p.fase === "TRANSCRIPCIO") {
+    const total = Object.values(p.recompte).reduce((a, b) => a + b, 0);
+    const detall = Object.entries(p.recompte)
+      .filter(([, v]) => v > 0)
+      .map(([k, v]) => pluralCorreccio(v, k))
+      .join(", ");
+    const ambAvis = (p.previsualitzacio ?? []).filter((c) => c.avis).length;
+    const out = [
+      `La transcripció actual${p.pleTitol ? ` del ple «${p.pleTitol}»` : ""} s'arxivarà amb les seves assignacions de parlants: no es perd res.`,
+      `S'aplicaran ${total === 1 ? "1 correcció" : `${total} correccions`}${detall ? ` (${detall})` : ""}.`,
+      "Les atribucions de torns, les estadístiques de temps de paraula i l'índex de cerca s'actualitzaran amb el text corregit.",
+    ];
+    if (ambAvis) out.push(`${ambAvis === 1 ? "1 correcció té" : `${ambAvis} correccions tenen`} un avís: si alguna no es pot aplicar, no es canviarà res i se t'indicarà quina és.`);
+    out.push("Després, et recomanem demanar l'anàlisi del ple (fase PLE) sobre la transcripció corregida.");
+    return out;
+  }
   if (p.fase === "MULTI") return ["Passarà a ser l'anàlisi transversal vigent del municipi (pestanya «Anàlisi transversal»).", "Si n'hi havia una altra, quedarà substituïda."];
   return [`S'actualitzarà l'estat de ${plural(n("verificacions"), "compromisos")} i cada verificació s'afegirà al seu historial de seguiment.`];
 }
@@ -435,14 +461,16 @@ function AccionsRevisio({ p, potRevisar, onTanca }: { p: PropostaDetall; potRevi
       await revisa.mutateAsync({ id: p.id, accio, motiu: accio === "rebutjar" ? motiu.trim() : undefined });
       setConfirma(null);
       setMotiu("");
-      success(accio === "acceptar" ? "Anàlisi acceptada i aplicada" : "Proposta rebutjada");
+      success(accio === "rebutjar" ? "Proposta rebutjada" : p.fase === "TRANSCRIPCIO" ? "Correccions aplicades a la transcripció" : "Anàlisi acceptada i aplicada");
       onTanca();
     } catch (e) {
       const msg =
         e instanceof PlensApiError && e.status === 403
           ? "No tens permís per revisar anàlisis IA"
           : e instanceof PlensApiError && e.status === 409
-            ? "Aquesta proposta ja s'ha revisat. Actualitza la llista."
+            ? /revisa/i.test(e.message)
+              ? "Aquesta proposta ja s'ha revisat. Actualitza la llista."
+              : e.message
             : e instanceof Error
               ? e.message
               : "No s'ha pogut completar l'acció";
@@ -476,7 +504,7 @@ function AccionsRevisio({ p, potRevisar, onTanca }: { p: PropostaDetall; potRevi
         <p className="text-[12px] text-text-tertiary">Cal el permís «Validar anàlisis IA» per acceptar-la o rebutjar-la.</p>
       )}
 
-      <Modal open={confirma === "acceptar"} onClose={() => setConfirma(null)} title="Acceptar aquesta anàlisi?" width={480}>
+      <Modal open={confirma === "acceptar"} onClose={() => setConfirma(null)} title={p.fase === "TRANSCRIPCIO" ? "Aplicar aquestes correccions?" : "Acceptar aquesta anàlisi?"} width={480}>
         <div className="space-y-12 text-[13px] text-text-secondary leading-relaxed">
           <ul className="space-y-6">
             {passos.map((t, i) => (
@@ -488,7 +516,9 @@ function AccionsRevisio({ p, potRevisar, onTanca }: { p: PropostaDetall; potRevi
           {p.avisos.length > 0 && (
             <p className="flex items-start gap-6 text-[12px] text-amber-800 bg-amber-50 border border-amber-200 rounded-small px-10 py-8">
               <AlertTriangle size={13} className="mt-[2px] shrink-0" aria-hidden />
-              Té {p.avisos.length === 1 ? "1 referència" : `${p.avisos.length} referències`} que Clio no reconeix: es mostraran com a «desconegut».
+              {p.fase === "TRANSCRIPCIO"
+                ? `Té ${p.avisos.length === 1 ? "1 avís" : `${p.avisos.length} avisos`}. Si alguna correcció no es pot aplicar, no es canviarà res.`
+                : `Té ${p.avisos.length === 1 ? "1 referència" : `${p.avisos.length} referències`} que Clio no reconeix: es mostraran com a «desconegut».`}
             </p>
           )}
           {errorMsg && <p role="alert" className="text-[12px] text-red-700 bg-red-50 border border-red-200 rounded-small px-10 py-8">{errorMsg}</p>}
