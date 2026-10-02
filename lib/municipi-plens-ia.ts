@@ -423,7 +423,8 @@ export function idsDesconeguts(
       }
       return;
     }
-    if (typeof v !== "string") return;
+    // "" = «no identificat» (vàlid a les correccions de transcripció)
+    if (typeof v !== "string" || !v) return;
     if (/grup(Id|A|B|Dominant)$|^proposantGrupId$|^aGrupId$/i.test(clau) && !conegut.grups.has(v)) avisos.add(`Grup desconegut: ${v}`);
     if (/RegidorId$|^regidorId$/i.test(clau) && !conegut.regidors.has(v)) avisos.add(`Regidor desconegut: ${v}`);
     if (/^pleId$/.test(clau) && !conegut.plens.has(v)) avisos.add(`Ple desconegut: ${v}`);

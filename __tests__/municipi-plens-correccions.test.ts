@@ -79,3 +79,12 @@ describe("previsualitzarCorreccions", () => {
     expect(validarContingut("TRANSCRIPCIO", { versio: 1, correccions: [{ tipus: "ESBORRAR", segment: 1 }] }).success).toBe(false);
   });
 });
+
+import { idsDesconeguts } from "@/lib/municipi-plens-ia";
+describe("ids desconeguts a les correccions", () => {
+  it("\"\" (no identificat) i __no_adscrit no generen avisos", () => {
+    const c = { versio: 1, correccions: [{ tipus: "ATRIBUCIO", segment: 1, regidorId: "" }] };
+    expect(idsDesconeguts(c, { grups: new Set(["__no_adscrit"]), regidors: new Set(), plens: new Set() })).toEqual([]);
+    expect(idsDesconeguts({ vots: { __no_adscrit: "FAVOR" } }, { grups: new Set(["__no_adscrit"]), regidors: new Set(), plens: new Set() })).toEqual([]);
+  });
+});
