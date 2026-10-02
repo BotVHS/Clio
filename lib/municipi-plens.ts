@@ -70,6 +70,10 @@ export interface PleResum {
   completatAt: string | null;
   createdAt: string;
   autor: { id: string; name: string | null } | null;
+  /** Documents adjunts (actes, ordre del dia...) */
+  numDocuments: number;
+  /** Té l'acta oficial adjunta */
+  teActa: boolean;
 }
 
 export interface PlensResumEstat {
@@ -143,6 +147,8 @@ export interface PleDetall extends PleResum {
   analisiAt: string | null;
   /** Propostes d'anàlisi IA d'aquest ple pendents de revisió (quarantena) */
   propostesPendents: number;
+  /** Actes i altres documents adjunts */
+  documents: PleDocument[];
   audio: {
     disponible: boolean;
     format: string | null;
@@ -162,6 +168,40 @@ export interface PleDetall extends PleResum {
  *   { accio: "reintentar" | "cancellar" | "regenerar-enllac" } → PleDetall
  */
 export type PleAccio = "reintentar" | "cancellar" | "regenerar-enllac";
+
+// ─── Documents adjunts (actes) ─────────────────────────────────────────────────
+
+export const TIPUS_DOCUMENT = ["ACTA", "ORDRE_DIA", "ALTRE"] as const;
+export type TipusDocument = (typeof TIPUS_DOCUMENT)[number];
+export const TIPUS_DOCUMENT_LABEL: Record<TipusDocument, string> = {
+  ACTA: "Acta del ple",
+  ORDRE_DIA: "Ordre del dia",
+  ALTRE: "Altre document",
+};
+/** Formats acceptats (el text se n'extreu per a la IA) */
+export const DOCUMENT_EXTENSIONS = [".pdf", ".docx", ".txt", ".md"] as const;
+export const DOCUMENT_MAX_BYTES = 25 * 1024 * 1024;
+
+export interface PleDocument {
+  id: string;
+  tipus: TipusDocument;
+  nom: string;
+  mimeType: string;
+  mida: number;
+  /** Caràcters de text extret (0 = no s'ha pogut extreure, p. ex. PDF escanejat) */
+  caracters: number;
+  pagines: number | null;
+  createdAt: string;
+}
+
+/** URL de descàrrega d'un document (requereix sessió amb permís de plens) */
+export function urlDocument(slug: string, pleId: string, docId: string, inline = false): string {
+  return `/api/municipi/${encodeURIComponent(slug)}/plens/${pleId}/documents/${docId}${inline ? "?inline=1" : ""}`;
+}
+
+export function esTipusDocument(v: unknown): v is TipusDocument {
+  return typeof v === "string" && (TIPUS_DOCUMENT as readonly string[]).includes(v);
+}
 
 // ─── Període (mes/any al qual correspon el ple) ────────────────────────────────
 

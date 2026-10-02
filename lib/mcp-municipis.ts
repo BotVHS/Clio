@@ -27,6 +27,8 @@ import { analisiMultiSchema, analisiPleSchema, correccioTranscripcioSchema, segu
 import { crearProposta, AnalisiError } from "./municipi-plens-ia-server";
 import { cercaPlens } from "./municipi-plens-cerca-server";
 import { McpToolError } from "./mcp-tools";
+import { llegirFitxerDocument } from "./municipi-plens-documents";
+import { TIPUS_DOCUMENT_LABEL, type TipusDocument } from "./municipi-plens";
 import type { McpAuthUser } from "./mcp-auth";
 
 /** Caràcters de transcripció per pàgina (la IA demana les pàgines següents). */
@@ -62,7 +64,7 @@ export function guiaAnalisi(potEnviar: boolean) {
     flux: [
       "1. `llistar_municipis` → tria el municipi (slug).",
       "2. `obtenir_municipi` → grups, regidors amb historial, llista de plens, compromisos pendents i aquesta guia.",
-      "3. Fase 1 (cada ple per separat): `obtenir_ple` (pàgina 1, 2... fins a `paginesTranscripcio`) → analitza → `enviar_analisi` amb fase \"PLE\", pleId i el JSON de l'esquema `esquemes.PLE`.",
+      "3. Fase 1 (cada ple per separat): `obtenir_ple` (pàgina 1, 2... fins a `paginesTranscripcio`) → si el ple té l'ACTA adjunta (`documents` / `avisActa`), llegeix-la amb `obtenir_document_ple` → analitza → `enviar_analisi` amb fase \"PLE\", pleId i el JSON de l'esquema `esquemes.PLE`.",
       "4. Fase 2 (quan hi hagi diversos plens amb fase 1 acceptada): `obtenir_analisis` (totes les anàlisis acceptades del municipi, amb la composició i les estadístiques de temps de paraula de cada ple calculades per Clio) → `enviar_analisi` amb fase \"MULTI\" i l'esquema `esquemes.MULTI`.",
       "Correcció de transcripcions (quan detectis errors d'atribució o de reconeixement, p. ex. noms propis): `obtenir_ple` amb `perSegments: true` (cada línia porta el número de segment #N) → `enviar_analisi` amb fase \"TRANSCRIPCIO\", pleId i l'esquema `esquemes.TRANSCRIPCIO`. Tipus: SUBSTITUIR (noms/topònims a tota la transcripció), TEXT (reescriure un segment), ATRIBUCIO (segment sencer a un altre regidor), DIVIDIR (un segment amb paraules de dues persones: textPrimer + textSegon han de reproduir el text original, i el segon tros s'atribueix a regidorIdSegon), PARLANT (veu SPEAKER_xx = regidor). Fes primer les correccions i, un cop acceptades, l'anàlisi del ple.",
       "5. Fase 4 (seguiment): `llistar_compromisos` (estat PENDENT_VERIFICACIO / EN_CURS) → cerca evidències en plens posteriors (`cerca_plens`, `obtenir_ple`) → `enviar_analisi` amb fase \"SEGUIMENT\" i l'esquema `esquemes.SEGUIMENT`. No concloguis sense evidència: si no està clar, deixa'l EN_CURS o PENDENT_VERIFICACIO amb una nota.",
@@ -74,7 +76,8 @@ export function guiaAnalisi(potEnviar: boolean) {
       "Si la transcripció té errors d'atribució o de noms, no els corregeixis només dins de l'anàlisi: proposa'ls com a correcció (fase TRANSCRIPCIO) perquè quedin arreglats a Clio.",
       "Tots els temps (`inici`, `fi`, `respostaInici`, `inici1`...) són SEGONS des de l'inici del vídeo; agafa'ls de les marques [hh:mm:ss] de la transcripció.",
       "Acompanya cada afirmació rellevant (vots, compromisos, contradiccions) amb `cita` literal i `inici` perquè l'administrador ho pugui verificar al vídeo.",
-      "No inventis vots: si el sentit d'un grup no s'escolta o no és clar, no el posis i explica-ho a `limitacions`.",
+      "Si el ple té l'acta oficial adjunta, és la FONT PRIORITÀRIA per a votacions (resultat i vot de cada grup), acords, assistència i absències: llegeix-la amb `obtenir_document_ple`. Indica a cada votació `font`: \"ACTA\", \"TRANSCRIPCIO\" o \"AMBDUES\" (si coincideixen). Si l'acta i el vídeo es contradiuen, segueix l'acta i explica la diferència a `limitacions`. La `cita` i l'`inici` continuen sortint de la transcripció (l'acta no té temps de vídeo).",
+      "No inventis vots: si el sentit d'un grup no s'escolta o no és clar (i no hi ha acta), no el posis i explica-ho a `limitacions`.",
       "Omple també `votacions` i `acords` (a més de `punts`): les estadístiques de Clio les llegeixen directament.",
       "Escriu en català, amb to neutral i descriptiu.",
     ],
@@ -84,6 +87,91 @@ export function guiaAnalisi(potEnviar: boolean) {
       SEGUIMENT: z.toJSONSchema(seguimentSchema),
       TRANSCRIPCIO: z.toJSONSchema(correccioTranscripcioSchema),
     },
+  };
+}
+
+// ─── Documents adjunts (actes) ────────────────────────────────────────────────
+
+/** Caràcters de text d'un document per pàgina */
+export const DOCUMENT_PAGINA = 100_000;
+/** Mida màxima del fitxer original que s'envia per MCP (base64) */
+export const DOCUMENT_MAX_MCP_BYTES = 15 * 1024 * 1024;
+
+type DocumentMeta = { id: string; tipus: string; nom: string; mimeType: string; mida: number; caracters: number; pagines: number | null };
+
+/** Llista de documents d'un ple i l'avís perquè la IA sàpiga que hi ha l'acta. */
+function documentsPle(docs: DocumentMeta[]) {
+  const acta = docs.find((d) => d.tipus === "ACTA");
+  return {
+    documents: docs.map((d) => ({
+      docId: d.id, tipus: d.tipus, descripcio: TIPUS_DOCUMENT_LABEL[d.tipus as TipusDocument] ?? d.tipus, nom: d.nom, mimeType: d.mimeType,
+      midaKB: Math.round(d.mida / 1024), pagines: d.pagines, teText: d.caracters > 0,
+    })),
+    avisActa: acta
+      ? `ACTA OFICIAL DISPONIBLE (docId ${acta.id}). L'acta és la font oficial de les votacions (resultat i vot de cada grup), els acords, l'assistència i les absències. Llegeix-la amb \`obtenir_document_ple\` (slug, pleId, docId) abans d'analitzar i prioritza-la sobre la transcripció per als vots.${acta.caracters > 0 ? "" : " No té text extret (PDF escanejat): demana-la amb `fitxer: true` per rebre el PDF original."}`
+      : "Aquest ple no té l'acta adjunta: els vots s'han de deduir de la transcripció (indica-ho a `limitacions`).",
+  };
+}
+
+export async function obtenirDocumentPle(
+  user: McpAuthUser,
+  apiKeyId: string,
+  input: { slug: string; pleId: string; docId?: string; pagina?: number; fitxer?: boolean }
+) {
+  const access = await accesEspai(user, input.slug);
+  const espaiId = access.espai.id;
+  const docs = await prisma.municipiPleDocument.findMany({
+    where: { espaiId, pleId: input.pleId },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, tipus: true, nom: true, mimeType: true, mida: true, caracters: true, pagines: true, path: true, text: true },
+  });
+  if (!docs.length) throw new McpToolError("Aquest ple no té cap document adjunt", "NOT_FOUND");
+  // Sense docId: l'acta més recent (o el primer document)
+  const doc = input.docId ? docs.find((d) => d.id === input.docId) : [...docs].reverse().find((d) => d.tipus === "ACTA") ?? docs[0];
+  if (!doc) throw new McpToolError("Document no trobat en aquest ple", "NOT_FOUND");
+
+  const text = doc.text ?? "";
+  const pagines = Math.max(1, Math.ceil(text.length / DOCUMENT_PAGINA));
+  const pagina = Math.min(Math.max(input.pagina ?? 1, 1), pagines);
+  let ini = (pagina - 1) * DOCUMENT_PAGINA;
+  if (ini > 0) ini = text.lastIndexOf("\n", ini) + 1;
+  let fi = Math.min(text.length, pagina * DOCUMENT_PAGINA);
+  if (fi < text.length) fi = Math.max(ini, text.lastIndexOf("\n", fi));
+
+  // El fitxer original s'adjunta si es demana o si no hi ha text (PDF escanejat)
+  const volFitxer = input.fitxer === true || !text;
+  let fitxer: { base64: string; mimeType: string } | null = null;
+  let avisFitxer: string | null = null;
+  if (volFitxer) {
+    if (doc.mida > DOCUMENT_MAX_MCP_BYTES) avisFitxer = `El fitxer original (${Math.round(doc.mida / 1024 / 1024)} MB) supera el màxim de ${DOCUMENT_MAX_MCP_BYTES / 1024 / 1024} MB per MCP.`;
+    else {
+      try {
+        fitxer = { base64: (await llegirFitxerDocument(doc.path)).toString("base64"), mimeType: doc.mimeType.split(";")[0] };
+      } catch {
+        avisFitxer = "El fitxer original ja no és disponible al servidor.";
+      }
+    }
+  }
+
+  await auditMcp(user, apiKeyId, "obtenir_document_ple", { espaiId, pleId: input.pleId, docId: doc.id, pagina, fitxer: !!fitxer });
+  return {
+    dades: {
+      docId: doc.id, pleId: input.pleId, tipus: doc.tipus, descripcio: TIPUS_DOCUMENT_LABEL[doc.tipus as TipusDocument] ?? doc.tipus,
+      nom: doc.nom, mimeType: doc.mimeType, midaKB: Math.round(doc.mida / 1024), paginesPdf: doc.pagines,
+      altresDocuments: docs.filter((d) => d.id !== doc.id).map((d) => ({ docId: d.id, tipus: d.tipus, nom: d.nom })),
+      ...(doc.tipus === "ACTA"
+        ? { us: "Acta oficial: font prioritària per a votacions, acords i assistència. Marca `font: \"ACTA\"` (o \"AMBDUES\") a les votacions que en surtin." }
+        : {}),
+      text: text
+        ? { pagina, pagines, format: "Text extret del document (les pàgines del PDF van separades per «---»)", contingut: text.slice(ini, fi) }
+        : null,
+      ...(text ? {} : { avisText: "No s'ha pogut extreure text del document (probablement és un PDF escanejat). S'adjunta el fitxer original perquè el llegeixis directament." }),
+      fitxerAdjunt: !!fitxer,
+      ...(avisFitxer ? { avisFitxer } : {}),
+    },
+    fitxer,
+    uri: `clio://municipi/${input.slug}/ple/${input.pleId}/document/${doc.id}`,
+    nom: doc.nom,
   };
 }
 
@@ -128,6 +216,7 @@ export async function obtenirMunicipi(user: McpAuthUser, apiKeyId: string, slug:
       select: {
         id: true, titol: true, dataPle: true, periodeAny: true, periodeMes: true, descripcio: true, ordreDia: true, estat: true,
         duradaSegons: true, youtubeUrl: true, analisiAt: true, numParlants: true,
+        documents: { select: { tipus: true } },
         _count: { select: { propostesIA: { where: { estat: "PENDENT" } } } },
       },
     }),
@@ -153,6 +242,8 @@ export async function obtenirMunicipi(user: McpAuthUser, apiKeyId: string, slug:
         estat: p.estat, duradaMinuts: p.duradaSegons ? Math.round(p.duradaSegons / 60) : null, teOrdreDia: !!p.ordreDia,
         descripcio: p.descripcio, youtube: p.youtubeUrl, analisiAcceptadaAt: p.analisiAt?.toISOString() ?? null,
         analisisPendents: p._count.propostesIA,
+        teActa: p.documents.some((d) => d.tipus === "ACTA"),
+        documents: p.documents.length,
       };
     }),
     compromisosPendents: compromisos.map((c) => ({
@@ -170,7 +261,10 @@ export async function obtenirPle(
 ) {
   const access = await accesEspai(user, input.slug);
   const espaiId = access.espai.id;
-  const ple = await prisma.municipiPle.findFirst({ where: { id: input.pleId, espaiId } });
+  const ple = await prisma.municipiPle.findFirst({
+    where: { id: input.pleId, espaiId },
+    include: { documents: { select: { id: true, tipus: true, nom: true, mimeType: true, mida: true, caracters: true, pagines: true }, orderBy: { createdAt: "asc" } } },
+  });
   if (!ple) throw new McpToolError("Ple no trobat", "NOT_FOUND");
   const [grups, regidorsRaw, compromisos] = await Promise.all([
     prisma.municipiGrup.findMany({ where: { espaiId } }),
@@ -201,6 +295,7 @@ export async function obtenirPle(
     analisiVigent: ple.analisi ?? null, analisiAcceptadaAt: ple.analisiAt?.toISOString() ?? null,
     compromisos: compromisos.map((c) => ({ id: c.id, numero: c.numero, text: c.text, estat: c.estat, dataPrevista: c.dataPrevista?.toISOString().slice(0, 10) ?? null })),
     composicio,
+    ...documentsPle(ple.documents),
   };
   if (input.nomesAnalisi) {
     await auditMcp(user, apiKeyId, "obtenir_ple", { espaiId, pleId: ple.id, nomesAnalisi: true });
@@ -280,7 +375,7 @@ export async function obtenirAnalisis(user: McpAuthUser, apiKeyId: string, input
     prisma.municipiPle.findMany({
       where: { espaiId, estat: "COMPLETAT", analisi: { not: Prisma.DbNull } },
       orderBy: [{ periodeAny: "asc" }, { periodeMes: "asc" }, { dataPle: "asc" }],
-      select: { id: true, titol: true, dataPle: true, periodeAny: true, periodeMes: true, ordreDia: true, duradaSegons: true, analisi: true, analisiAt: true, transcripcio: true, parlantsRegidors: true, segmentsRegidors: true },
+      select: { id: true, titol: true, dataPle: true, periodeAny: true, periodeMes: true, ordreDia: true, duradaSegons: true, analisi: true, analisiAt: true, transcripcio: true, parlantsRegidors: true, segmentsRegidors: true, documents: { where: { tipus: "ACTA" }, select: { id: true } } },
     }),
     prisma.municipiGrup.findMany({ where: { espaiId } }),
     prisma.municipiRegidor.findMany({ where: { espaiId }, include: { adscripcions: true } }),
@@ -311,6 +406,7 @@ export async function obtenirAnalisis(user: McpAuthUser, apiKeyId: string, input
         pleId: p.id, titol: p.titol, periode: periode ? formatPeriode(periode) : null, clauPeriode: periode ? `${periode.any}-${String(periode.mes).padStart(2, "0")}` : null,
         dataCelebracio: dataPle?.slice(0, 10) ?? null, duradaSegons: p.duradaSegons,
         ordreDia: p.ordreDia ? p.ordreDia.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : [],
+        actaDocId: p.documents[0]?.id ?? null,
         composicio: composicioEnData(regidors, ref),
         tempsParlaSegons: { perGrup, perRegidor },
         analisi: p.analisi, analisiAcceptadaAt: p.analisiAt?.toISOString() ?? null,

@@ -7,6 +7,7 @@ import { canMunicipi, requireMunicipiApi } from "@/lib/municipi-access";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { runpodPlensConfig, cancelJob } from "@/lib/runpod";
 import { abortarLocal, esborrarAudio } from "@/lib/municipi-plens-pipeline";
+import { esborrarFitxerDocument } from "@/lib/municipi-plens-documents";
 import { PLE_DETALL_INCLUDE, serialitzarDetall } from "@/lib/municipi-plens-db";
 import { esEstatActiu } from "@/lib/municipi-plens";
 import { mapaDe } from "@/lib/municipi-grups";
@@ -123,7 +124,10 @@ export async function DELETE(req: NextRequest, { params }: Params) {
   const perm = await requireMunicipiApi(params.slug, "plens.eliminar", "EDIT");
   if (!perm.ok) return perm.response;
 
-  const ple = await prisma.municipiPle.findFirst({ where: { id: params.id, espaiId: perm.access.espai.id } });
+  const ple = await prisma.municipiPle.findFirst({
+    where: { id: params.id, espaiId: perm.access.espai.id },
+    include: { documents: { select: { path: true } } },
+  });
   if (!ple) return errorResponse("No trobat", "NOT_FOUND", 404);
 
   // Atura primer el processament perquè la GPU no continuï facturant
@@ -135,6 +139,7 @@ export async function DELETE(req: NextRequest, { params }: Params) {
   }
   await prisma.municipiPle.delete({ where: { id: ple.id } });
   await esborrarAudio(ple.audioPath);
+  for (const d of ple.documents) await esborrarFitxerDocument(d.path);
 
   await audit({
     userId: perm.session.user.id, userEmail: perm.session.user.email,

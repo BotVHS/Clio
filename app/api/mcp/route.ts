@@ -26,6 +26,7 @@ import {
 import { getPublicOrigin } from "@/lib/api-utils";
 import {
   llistarMunicipis, obtenirMunicipi, obtenirPle, obtenirAnalisis, cercaPlensMcp, llistarCompromisos, llistarDecrets, obtenirDecret, enviarAnalisi,
+  obtenirDocumentPle,
 } from "@/lib/mcp-municipis";
 
 function jsonRpcError(status: number, message: string, headers?: Record<string, string>) {
@@ -232,6 +233,23 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string) 
     }
   );
 
+  server.registerResource(
+    "document-ple",
+    new ResourceTemplate("clio://municipi/{slug}/ple/{pleId}/document/{docId}", { list: undefined }),
+    {
+      title: "Acta o document d'un ple",
+      description: "Fitxer original (PDF/DOCX) d'una acta o document adjunt a un ple. Els URI surten a `obtenir_ple` → documents.",
+    },
+    async (uri, variables) => {
+      const v = (k: string) => String(Array.isArray(variables[k]) ? variables[k][0] : variables[k]);
+      const r = await obtenirDocumentPle(user, apiKeyId, { slug: v("slug"), pleId: v("pleId"), docId: v("docId"), fitxer: true });
+      if (!r.fitxer) {
+        return { contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(r.dades, null, 2) }] };
+      }
+      return { contents: [{ uri: uri.href, mimeType: r.fitxer.mimeType, blob: r.fitxer.base64 }] };
+    }
+  );
+
   server.registerTool(
     "llistar_municipis",
     {
@@ -256,7 +274,7 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string) 
     "obtenir_ple",
     {
       title: "Ple complet",
-      description: "Retorna un ple complet: dates i període, descripció, ordre del dia, composició del consistori el dia del ple (escons i regidors amb el grup d'aquella data), anàlisi vigent, compromisos i la TRANSCRIPCIÓ amb cada torn atribuït ([hh:mm:ss] Nom (Grup) {regidorId}). La transcripció va paginada: demana les pàgines següents fins a `paginesTranscripcio`.",
+      description: "Retorna un ple complet: dates i període, descripció, ordre del dia, documents adjunts (ACTA oficial: mira `avisActa`), composició del consistori el dia del ple (escons i regidors amb el grup d'aquella data), anàlisi vigent, compromisos i la TRANSCRIPCIÓ amb cada torn atribuït ([hh:mm:ss] Nom (Grup) {regidorId}). La transcripció va paginada: demana les pàgines següents fins a `paginesTranscripcio`.",
       inputSchema: {
         slug: z.string().min(1),
         pleId: z.string().min(1),
@@ -266,6 +284,37 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string) 
       },
     },
     async (input) => eina(apiKeyId, () => obtenirPle(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "obtenir_document_ple",
+    {
+      title: "Acta o document adjunt d'un ple",
+      description: "Retorna l'acta oficial (o un altre document adjunt) d'un ple: el text extret, paginat, i opcionalment el FITXER ORIGINAL (PDF/DOCX) com a recurs adjunt. L'acta és la font oficial de les votacions (resultat i vot de cada grup), els acords i l'assistència. Sense `docId` retorna l'acta. Si el document no té text (PDF escanejat), el fitxer s'adjunta automàticament.",
+      inputSchema: {
+        slug: z.string().min(1),
+        pleId: z.string().min(1),
+        docId: z.string().optional().describe("Document concret (de `documents` a obtenir_ple); per defecte, l'acta"),
+        pagina: z.number().int().min(1).optional().describe("Pàgina del text (per defecte 1)"),
+        fitxer: z.boolean().optional().describe("true = adjunta també el fitxer original (PDF/DOCX, màx. 15 MB)"),
+      },
+    },
+    async (input) => {
+      if (!checkMcpToolRateLimit(apiKeyId)) {
+        return { content: [{ type: "text" as const, text: "Límit de peticions superat. Torna-ho a provar d'aquí una estona." }], isError: true };
+      }
+      try {
+        const r = await obtenirDocumentPle(user, apiKeyId, input);
+        return {
+          content: [
+            { type: "text" as const, text: JSON.stringify(r.dades, null, 2) },
+            ...(r.fitxer ? [{ type: "resource" as const, resource: { uri: r.uri, mimeType: r.fitxer.mimeType, blob: r.fitxer.base64 } }] : []),
+          ],
+        };
+      } catch (e) {
+        return { content: [{ type: "text" as const, text: e instanceof McpToolError ? e.message : "Error inesperat." }], isError: true };
+      }
+    }
   );
 
   server.registerTool(

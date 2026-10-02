@@ -2676,6 +2676,8 @@ model MunicipiPle {
   fragments    MunicipiPleFragment[]
   propostesIA  MunicipiAnalisiProposta[]
   compromisos  MunicipiCompromis[]
+  /// Actes i altres documents adjunts al ple
+  documents    MunicipiPleDocument[]
   numParlants  Int?
   numSegments  Int?
 
@@ -2704,6 +2706,32 @@ model MunicipiPleArxiu {
   createdAt        DateTime    @default(now())
 
   @@index([pleId, createdAt])
+}
+
+/// Document adjunt a un ple (acta oficial, ordre del dia...). El fitxer viu a
+/// DRIVE_ROOT_PATH/plens/<espaiId>/documents i el text extret serveix per a la IA (MCP).
+model MunicipiPleDocument {
+  id       String      @id @default(cuid())
+  pleId    String
+  ple      MunicipiPle @relation(fields: [pleId], references: [id], onDelete: Cascade)
+  espaiId  String
+  /// ACTA | ORDRE_DIA | ALTRE
+  tipus    String      @default("ACTA")
+  nom      String
+  mimeType String
+  mida     Int
+  /// Ruta relativa a DRIVE_ROOT_PATH
+  path     String
+  /// Text extret (null si no se n'ha pogut extreure, p. ex. PDF escanejat)
+  text     String?
+  /// Caràcters del text extret (0 = sense text)
+  caracters Int        @default(0)
+  pagines  Int?
+  autorId  String?
+  createdAt DateTime   @default(now())
+
+  @@index([pleId, createdAt])
+  @@index([espaiId])
 }
 
 /// Grup municipal d'un espai (pestanya Plens → Grups municipals).

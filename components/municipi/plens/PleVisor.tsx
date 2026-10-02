@@ -52,6 +52,7 @@ import { AnalisiRefsProvider, normalitzaAnalisi, plural, type AnalisiRefs } from
 import { AnalisiPleVista } from "./ia/AnalisiPleVista";
 import type { AnalisiPle } from "@/lib/municipi-plens-ia";
 import { McpGuia } from "./ia/McpGuia";
+import { PleDocuments } from "./PleDocuments";
 
 export function PleVisor({ id }: { id: string }) {
   const { basePath } = useMunicipi();
@@ -282,6 +283,8 @@ function Capcalera({ ple, index, dataRef }: { ple: PleDetall; index: GrupsIndex;
               )}
             </>
           )}
+
+          {!editant && <PleDocuments ple={ple} />}
 
           {ple.versionsArxivades > 0 && (
             <p className="flex items-center gap-6 text-[12px] text-text-secondary">
