@@ -11,7 +11,7 @@ const nextConfig = {
   // pdf-parse and its dependencies use ESM that breaks webpack; mark all as external
   // (Next.js 14 uses experimental.serverComponentsExternalPackages)
   experimental: {
-    serverComponentsExternalPackages: ["pdf-parse", "pdf-to-img", "pdfjs-dist", "@napi-rs/canvas", "node-cron", "sharp", "jszip", "mammoth", "xlsx", "docx", "tesseract.js"],
+    serverComponentsExternalPackages: ["pdf-parse", "pdf-to-img", "pdfjs-dist", "@napi-rs/canvas", "node-cron", "sharp", "jszip", "mammoth", "xlsx", "docx", "tesseract.js", "@react-pdf/renderer"],
     instrumentationHook: true,
     serverActions: {
       // Aumenta el límit del cos de la petició per permetre pujades grans (fins a 3 GB)

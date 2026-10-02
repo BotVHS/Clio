@@ -18,9 +18,7 @@ import { ActionButton, EmptyState } from "@/components/municipi/tauler/ui";
 import {
   ESTAT_COMPROMIS_LABEL,
   FASE_LABEL,
-  analisiPleSchema,
   type AnalisiMulti,
-  type AnalisiPle,
   type Compromis,
   type EstatCompromis,
   type EstatProposta,
@@ -29,6 +27,10 @@ import {
   type PropostaResum,
   type SentitVot,
 } from "@/lib/municipi-plens-ia";
+export {
+  normalitzaAnalisi, SENTIT_LABEL, RESULTAT_LABEL, POSTURA_LABEL, TIPUS_PUNT_LABEL, TIPUS_INTERACCIO_LABEL, TIPUS_COMPROMIS_LABEL,
+} from "@/lib/municipi-plens-ia";
+import { RESULTAT_LABEL, SENTIT_LABEL } from "@/lib/municipi-plens-ia";
 import type { PleResum } from "@/lib/municipi-plens";
 import { dataReferenciaPle, grupEnData, type GrupMunicipal, type Regidor } from "@/lib/municipi-grups";
 import { plensFetch } from "../usePlens";
@@ -141,78 +143,7 @@ export function useMulti() {
   });
 }
 
-// ─── Normalització (v2 o v1 antiga) ──────────────────────────────────────────
-
-/**
- * Converteix l'anàlisi guardada en una AnalisiPle v2 completa (amb els valors
- * per defecte). La v1 antiga ({ resum, temes, votacions, acords }) s'adapta.
- * null si no es pot llegir.
- */
-export function normalitzaAnalisi(raw: unknown): { analisi: AnalisiPle; v1: boolean } | null {
-  if (!raw || typeof raw !== "object") return null;
-  const o = raw as Record<string, unknown>;
-  if (o.versio === 2) {
-    const r = analisiPleSchema.safeParse(raw);
-    if (r.success) return { analisi: r.data, v1: false };
-    // Validada en enviar-la: si ara falla (p. ex. un límit nou), la mostrem igualment
-    return { analisi: { ...buida(), ...(o as Partial<AnalisiPle>) } as AnalisiPle, v1: false };
-  }
-  const arr = <T,>(k: string): T[] => (Array.isArray(o[k]) ? (o[k] as T[]) : []);
-  type V1Vot = { punt?: string; resultat?: string; vots?: Record<string, string>; inici?: number };
-  const resultats = ["APROVAT", "REBUTJAT", "RETIRAT", "AJORNAT", "ALTRE"];
-  return {
-    v1: true,
-    analisi: {
-      ...buida(),
-      resum: typeof o.resum === "string" ? o.resum : "",
-      temes: arr<{ titol?: string; inici?: number; fi?: number }>("temes")
-        .filter((t) => typeof t?.titol === "string")
-        .map((t) => ({ titol: t.titol!, inici: t.inici, fi: t.fi })),
-      votacions: arr<V1Vot>("votacions")
-        .filter((v) => typeof v?.punt === "string")
-        .map((v) => ({
-          punt: v.punt!,
-          resultat: (resultats.includes(v.resultat ?? "") ? v.resultat : "ALTRE") as AnalisiPle["votacions"][number]["resultat"],
-          vots: (v.vots ?? {}) as Record<string, SentitVot>,
-          inici: v.inici,
-        })),
-      acords: arr<{ text?: string; inici?: number }>("acords")
-        .filter((a) => typeof a?.text === "string")
-        .map((a) => ({ text: a.text!, inici: a.inici })),
-    },
-  };
-}
-
-function buida(): AnalisiPle {
-  return {
-    versio: 2,
-    resum: "",
-    punts: [],
-    votacions: [],
-    acords: [],
-    temes: [],
-    interaccions: [],
-    preguntes: [],
-    propostes: [],
-    compromisos: [],
-    anuncis: [],
-    confrontacions: [],
-    paraulesClau: [],
-    momentsClau: [],
-    contradiccions: [],
-    limitacions: [],
-  };
-}
-
 // ─── Etiquetes ───────────────────────────────────────────────────────────────
-
-export const SENTIT_LABEL: Record<SentitVot, string> = {
-  FAVOR: "A favor",
-  CONTRA: "En contra",
-  ABSTENCIO: "Abstenció",
-  ABSENT: "Absent",
-  DIVIDIT: "Vot dividit",
-};
 
 export const SENTIT_CLS: Record<SentitVot, string> = {
   FAVOR: "bg-emerald-50 text-emerald-800 border-emerald-200",
@@ -220,14 +151,6 @@ export const SENTIT_CLS: Record<SentitVot, string> = {
   ABSTENCIO: "bg-amber-50 text-amber-800 border-amber-200",
   ABSENT: "bg-slate-100 text-slate-600 border-slate-200",
   DIVIDIT: "bg-indigo-50 text-indigo-700 border-indigo-200",
-};
-
-export const RESULTAT_LABEL: Record<string, string> = {
-  APROVAT: "Aprovat",
-  REBUTJAT: "Rebutjat",
-  RETIRAT: "Retirat",
-  AJORNAT: "Ajornat",
-  ALTRE: "Altre resultat",
 };
 
 const RESULTAT_CLS: Record<string, string> = {
@@ -238,47 +161,11 @@ const RESULTAT_CLS: Record<string, string> = {
   ALTRE: "bg-slate-100 text-slate-600 border-slate-200",
 };
 
-export const POSTURA_LABEL: Record<string, string> = {
-  DEFENSA: "Defensen",
-  CRITICA: "Critiquen",
-  QUESTIONA: "Qüestionen",
-  NEUTRAL: "Posició neutral",
-};
-
 export const POSTURA_CLS: Record<string, { dot: string; text: string }> = {
   DEFENSA: { dot: "bg-emerald-500", text: "text-emerald-800" },
   CRITICA: { dot: "bg-red-500", text: "text-red-700" },
   QUESTIONA: { dot: "bg-amber-500", text: "text-amber-800" },
   NEUTRAL: { dot: "bg-slate-400", text: "text-slate-600" },
-};
-
-export const TIPUS_PUNT_LABEL: Record<string, string> = {
-  MOCIO: "Moció",
-  PROPOSTA: "Proposta",
-  DICTAMEN: "Dictamen",
-  PREGUNTA: "Pregunta",
-  INFORMACIO: "Informació",
-  PRESSUPOST: "Pressupost",
-  ORDENANCA: "Ordenança",
-  ALTRE: "Altre",
-};
-
-export const TIPUS_INTERACCIO_LABEL: Record<string, string> = {
-  REPLICA: "Rèplica",
-  PREGUNTA: "Pregunta",
-  "AL·LUSIO": "Al·lusió",
-  INTERRUPCIO: "Interrupció",
-  ACORD: "Acord",
-  RETRET: "Retret",
-};
-
-export const TIPUS_COMPROMIS_LABEL: Record<string, string> = {
-  TEMPORAL: "Amb termini",
-  PRESSUPOSTARI: "Pressupostari",
-  NORMATIU: "Normatiu",
-  OBRA: "Obra",
-  SERVEI: "Servei",
-  ALTRE: "Altre",
 };
 
 export const ESTAT_COMPROMIS_CLS: Record<EstatCompromis, string> = {

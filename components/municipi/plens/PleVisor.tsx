@@ -12,7 +12,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
-  AlertTriangle, Archive, ArrowLeft, ArrowRight, Ban, CalendarDays, Check, ChevronDown, ChevronUp, Clock, Copy, Cpu, Download, FileText,
+  AlertTriangle, Archive, ArrowLeft, ArrowRight, Ban, CalendarDays, Check, ChevronDown, ChevronUp, Clock, Copy, Cpu, Download, FileDown, FileText,
   Hourglass, Languages, Link2, ListChecks, ListOrdered, Loader2, PenLine, Pencil, Play, RefreshCw, RotateCcw, Sparkles, Subtitles,
   UserCheck, UserPlus, Users, Video, VideoOff, X, Youtube,
 } from "lucide-react";
@@ -1924,12 +1924,50 @@ function AnalisiLateral({
       </div>
       {xifres.length > 0 && <p className="text-[12px] text-text-secondary">{xifres.join(" · ")}</p>}
       {analisi.resum && <p className="text-[12px] text-text-primary leading-relaxed line-clamp-4">{analisi.resum}</p>}
-      {!vistaActiva && (
-        <ActionButton size="sm" onClick={onObre} className="w-full sm:w-auto">
-          <Sparkles size={13} aria-hidden /> Obre l&apos;anàlisi
-        </ActionButton>
-      )}
+      <div className="flex flex-wrap gap-6">
+        {!vistaActiva && (
+          <ActionButton size="sm" onClick={onObre} className="flex-1 sm:flex-none">
+            <Sparkles size={13} aria-hidden /> Obre l&apos;anàlisi
+          </ActionButton>
+        )}
+        <BotoInformePdf ple={ple} className={vistaActiva ? "w-full sm:w-auto" : "flex-1 sm:flex-none"} />
+      </div>
     </section>
+  );
+}
+
+/** Descarrega l'informe PDF complet de l'anàlisi (es genera al servidor). */
+function BotoInformePdf({ ple, className = "" }: { ple: PleDetall; className?: string }) {
+  const { apiBase } = useMunicipi();
+  const { error: toastError } = useToast();
+  const [generant, setGenerant] = useState(false);
+
+  async function descarrega() {
+    setGenerant(true);
+    try {
+      const res = await fetch(`${apiBase}/plens/${encodeURIComponent(ple.id)}/informe`);
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error || `Error ${res.status}`);
+      const blob = await res.blob();
+      const nom = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get("content-disposition") ?? "")?.[1];
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = nom ? decodeURIComponent(nom) : "Informe del ple.pdf";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "No s'ha pogut generar l'informe");
+    } finally {
+      setGenerant(false);
+    }
+  }
+
+  return (
+    <ActionButton size="sm" variant="secondary" onClick={descarrega} loading={generant} className={className}>
+      {!generant && <FileDown size={13} aria-hidden />} {generant ? "Generant l'informe..." : "Informe PDF"}
+    </ActionButton>
   );
 }
 
@@ -1962,6 +2000,9 @@ function AnalisiPanell({
             Anàlisi IA i compromisos
           </Link>
         </p>
+        <div className="flex justify-end">
+          <BotoInformePdf ple={ple} />
+        </div>
         <AnalisiPleVista analisi={norm.analisi} v1={norm.v1} idPrefix="ple-ia" scrollCls="scroll-mt-[300px] lg:scroll-mt-[90px]" />
       </div>
     </AnalisiRefsProvider>
