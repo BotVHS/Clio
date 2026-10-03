@@ -16,8 +16,8 @@ export default async function MunicipiEspaiIndex({ params }: { params: { slug: s
   if (canMunicipi(access, "plens")) redirect(`${base}/plens`);
   if (canMunicipi(access, "decrets")) redirect(`${base}/decrets`);
   if (canMunicipi(access, "membres")) redirect(`${base}/usuaris`);
-  if (canMunicipi(access, "permisos", "EDIT")) redirect(`${base}/permisos`);
   if (canMunicipi(access, "tauler")) redirect(`${base}/tauler`);
+  if (canMunicipi(access, "permisos", "EDIT")) redirect(`${base}/configuracio`);
 
   return (
     <p className="text-[13px] text-text-secondary">

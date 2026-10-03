@@ -1,16 +1,15 @@
 "use client";
 
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
-import { MunicipiRolsPanel } from "@/components/municipi/MunicipiRolsPanel";
 
+/** Antiga pestanya «Rols i permisos»: ara és dins de Configuració. */
 export default function MunicipiPermisosPage() {
-  const { apiBase, can } = useMunicipi();
-  if (!can("permisos", "EDIT")) {
-    return <p className="text-[13px] text-text-secondary">El teu rol no permet gestionar els rols i permisos d&apos;aquest municipi.</p>;
-  }
-  return (
-    <div className="max-w-4xl">
-      <MunicipiRolsPanel apiBase={apiBase} />
-    </div>
-  );
+  const { basePath } = useMunicipi();
+  const router = useRouter();
+  useEffect(() => {
+    router.replace(`${basePath}/configuracio?seccio=rols`);
+  }, [basePath, router]);
+  return null;
 }

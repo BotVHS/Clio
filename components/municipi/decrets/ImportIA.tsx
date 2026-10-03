@@ -257,7 +257,7 @@ function PanellIA({ onRefresca }: { onRefresca: () => void }) {
             <AlertTriangle size={15} className="text-amber-600 shrink-0 mt-[1px]" aria-hidden />
             <div>
               <p className="font-semibold">No s&apos;està fent servir RunPod: s&apos;usa el proveïdor general</p>
-              <p className="mt-2">{p.motiuSenseRunpod}. Després de corregir-ho, reinicia el contenidor de Clio.</p>
+              <p className="mt-2">{p.motiuSenseRunpod}. Després de corregir-ho, reinicia el contenidor de Clio (o tria un altre model a Configuració → Model d&apos;IA).</p>
             </div>
           </div>
         )}

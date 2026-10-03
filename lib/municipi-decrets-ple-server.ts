@@ -17,6 +17,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { decretsLLM, decretsLLMXat } from "./runpod-llm";
+import { preferenciaIaEspai } from "./municipi-ia-config";
 import { llegirAnalisi, repararJson, type AnalisiDecretIA } from "./municipi-decrets-ia";
 import {
   SYSTEM_CREUAMENT,
@@ -280,7 +281,7 @@ export async function creuarDecret(id: string): Promise<void> {
       },
       sel
     );
-    const opts = { json: true, temperature: 0.2, maxTokens: 1500, thinking: false, timeoutMs: TIMEOUT_CREUAMENT_MS };
+    const opts = { json: true, temperature: 0.2, maxTokens: 1500, thinking: false, timeoutMs: TIMEOUT_CREUAMENT_MS, preferit: await preferenciaIaEspai(d.espaiId) };
     const r = await decretsLLM(SYSTEM_CREUAMENT, prompt, opts);
     let json = repararJson(r.text);
     const problemes = problemesSortida(json, sel, { nomesRelacions: true });

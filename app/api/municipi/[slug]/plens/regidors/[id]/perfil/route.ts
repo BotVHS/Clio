@@ -6,6 +6,7 @@ import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { checkRateLimit } from "@/lib/rate-limit";
 import type { PerfilsResponse } from "@/lib/municipi-regidor-perfil";
 import { potAnalitzarPerfil, potVeurePerfil } from "@/lib/municipi-regidor-fitxa-server";
+import { preferenciaIaEspai } from "@/lib/municipi-ia-config";
 import { llancarPerfil, llistarPerfils, perfilDisponible, perfilEnCurs, serialitzarPerfil } from "@/lib/municipi-regidor-perfil-server";
 
 export const runtime = "nodejs";
@@ -25,7 +26,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
   if (!potVeurePerfil(perm.access)) return errorResponse("El teu rol no permet veure l'anàlisi de personalitat", "FORBIDDEN", 403);
   const espaiId = perm.access.espai.id;
   if (!(await prisma.municipiRegidor.count({ where: { id: params.id, espaiId } }))) return errorResponse("No trobat", "NOT_FOUND", 404);
-  const { disponible, model } = perfilDisponible();
+  const { disponible, model } = perfilDisponible(await preferenciaIaEspai(espaiId));
   const body: PerfilsResponse = { perfils: await llistarPerfils(espaiId, params.id), potAnalitzar: potAnalitzarPerfil(perm.access), disponible, model };
   return NextResponse.json(body, { headers: { "Cache-Control": "private, no-store" } });
 }
@@ -38,7 +39,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   const espaiId = perm.access.espai.id;
   const regidor = await prisma.municipiRegidor.findFirst({ where: { id: params.id, espaiId }, select: { id: true, nom: true } });
   if (!regidor) return errorResponse("No trobat", "NOT_FOUND", 404);
-  if (!perfilDisponible().disponible) return errorResponse("No hi ha cap model d'IA configurat", "SERVICE_UNAVAILABLE", 503);
+  if (!perfilDisponible(await preferenciaIaEspai(espaiId)).disponible) return errorResponse("No hi ha cap model d'IA configurat", "SERVICE_UNAVAILABLE", 503);
   if (await perfilEnCurs(regidor.id)) return errorResponse("Ja hi ha una anàlisi en curs per a aquest regidor", "CONFLICT", 409);
   const rl = checkRateLimit(`regidor-perfil:${perm.session.user.id}`, MAX_PER_HORA, 60 * 60_000);
   if (!rl.allowed) {

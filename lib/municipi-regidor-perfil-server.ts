@@ -15,7 +15,8 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { logger } from "./logger";
-import { decretsLLM, proveidorDecrets } from "./runpod-llm";
+import { decretsLLM, proveidorDecrets, type PreferenciaIA } from "./runpod-llm";
+import { preferenciaIaEspai } from "./municipi-ia-config";
 import { GRUP_NO_ADSCRIT, REGIDOR_ROL_LABEL, type GrupMunicipal, type Regidor } from "./municipi-grups";
 import { ESTAT_COMPROMIS_LABEL, POSTURA_LABEL, SENTIT_LABEL, TIPUS_INTERACCIO_LABEL, type AnalisiMultiV2 } from "./municipi-plens-ia";
 import type { FitxaRegidor } from "./municipi-regidor-fitxa";
@@ -43,8 +44,8 @@ const MAX_TOKENS_SORTIDA = 12_000;
 /** Una feina «en curs» més antiga que això sense estar a la cua és òrfena */
 const MAX_EDAT_RECUPERABLE_MS = 2 * 60 * 60_000;
 
-export function perfilDisponible(): { disponible: boolean; model: string | null } {
-  const p = proveidorDecrets();
+export function perfilDisponible(preferit: PreferenciaIA = "AUTO"): { disponible: boolean; model: string | null } {
+  const p = proveidorDecrets(preferit);
   return { disponible: !!p, model: p?.model ?? null };
 }
 
@@ -116,7 +117,7 @@ export async function perfilEnCurs(regidorId: string): Promise<boolean> {
 /** Crea l'anàlisi (PENDENT) i l'encua. */
 export async function llancarPerfil(opts: { espaiId: string; regidorId: string; autorId: string }): Promise<PerfilRow> {
   const row = await prisma.municipiRegidorPerfil.create({
-    data: { espaiId: opts.espaiId, regidorId: opts.regidorId, autorId: opts.autorId, estat: "PENDENT", model: proveidorDecrets()?.model ?? null },
+    data: { espaiId: opts.espaiId, regidorId: opts.regidorId, autorId: opts.autorId, estat: "PENDENT", model: proveidorDecrets(await preferenciaIaEspai(opts.espaiId))?.model ?? null },
   });
   encua(row.id);
   return row;
@@ -156,7 +157,8 @@ async function processarPerfil(id: string): Promise<void> {
   if (!perfil) return;
   const inici = Date.now();
   try {
-    const prov = proveidorDecrets();
+    const preferit = await preferenciaIaEspai(perfil.espaiId);
+    const prov = proveidorDecrets(preferit);
     if (!prov) throw new Error("No hi ha cap model d'IA configurat (RunPod o proveïdor general)");
     const dades = await carregarFitxa(perfil.espaiId, perfil.regidorId, { ambTorns: true });
     if (!dades) throw new Error("El regidor ja no existeix");
@@ -169,14 +171,14 @@ async function processarPerfil(id: string): Promise<void> {
     const { ctx, codis, elementsIA, elementsTransversal } = contextDe(dades, docs);
     const pressupost = prov.proveidor === "runpod" ? PRESSUPOST_RUNPOD : PRESSUPOST_RESERVA;
     const prompt = construirPromptPerfil(ctx, pressupost);
-    const r = await decretsLLM(prompt.system, prompt.user, { json: true, maxTokens: MAX_TOKENS_SORTIDA, temperature: 0.3, timeoutMs: 25 * 60_000 });
+    const r = await decretsLLM(prompt.system, prompt.user, { json: true, maxTokens: MAX_TOKENS_SORTIDA, temperature: 0.3, timeoutMs: 25 * 60_000, preferit });
     let brut = extreureObjecteJson(r.text);
     if (!brut) {
       // Segon intent barat: només reparar el format
       const rep = await decretsLLM(
         `${SYSTEM_PERFIL}\n\nEt passo una resposta que no és JSON vàlid. Retorna-la com un únic objecte JSON vàlid, sense canviar-ne el contingut.`,
         r.text.slice(0, 60_000),
-        { json: true, maxTokens: MAX_TOKENS_SORTIDA, temperature: 0, timeoutMs: 10 * 60_000 }
+        { json: true, maxTokens: MAX_TOKENS_SORTIDA, temperature: 0, timeoutMs: 10 * 60_000, preferit }
       );
       brut = extreureObjecteJson(rep.text);
     }
