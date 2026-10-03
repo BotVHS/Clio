@@ -19,14 +19,16 @@ Entrada (job["input"]):
 
 Sortida:
     { "content": str, "reasoning": str | null,
-      "usage": { "prompt_tokens": int, "completion_tokens": int }, "model": str }
+      "usage": { "prompt_tokens": int, "completion_tokens": int }, "model": str,
+      "max_model_len": int }
 
-Model per defecte: Qwen/Qwen3.5-9B (dens, 9B, Apache-2.0, 262K de context natiu)
-servit en FP8 sobre la marxa (`--quantization fp8`) en una GPU de 24 GB.
+Model per defecte: Qwen/Qwen3.5-9B (dens, 9B, Apache-2.0) en FP8 sobre la marxa, amb
+el context natiu sencer (262.144 tokens ≈ 800.000 caràcters) en una GPU de 48 GB
+(A40 / A6000): el cost per decret més baix per analitzar-ne milers.
 
 Variables d'entorn: MODEL_NAME, SERVED_MODEL_NAME, QUANTIZATION (defecte "fp8";
-buit = BF16, per a GPU de 48 GB), MAX_MODEL_LEN (defecte 65536; fins a 262144 en
-GPU més grans), MAX_CONCURRENCY, GPU_MEMORY_UTILIZATION, TENSOR_PARALLEL_SIZE,
+buit = BF16; no s'aplica als checkpoints ja quantitzats), MAX_MODEL_LEN (defecte
+262144, el context natiu), MAX_CONCURRENCY, GPU_MEMORY_UTILIZATION, TENSOR_PARALLEL_SIZE,
 REASONING_PARSER, VLLM_EXTRA_ARGS, STARTUP_TIMEOUT, REQUEST_TIMEOUT, HF_TOKEN
 (opcional; models públics no en calen).
 """
@@ -44,11 +46,11 @@ import runpod
 
 MODEL_NAME = os.environ.get("MODEL_NAME", "Qwen/Qwen3.5-9B").strip()
 SERVED_NAME = os.environ.get("SERVED_MODEL_NAME", MODEL_NAME).strip() or MODEL_NAME
-# Quantització sobre la marxa: "fp8" (defecte, GPU de 24 GB) o buit (BF16, 48 GB).
+# Quantització sobre la marxa per a models en BF16 (p. ex. Qwen3.5-9B): "fp8" o buit (BF16).
 # Els checkpoints ja quantitzats (…-FP8, AWQ, GPTQ) la porten a la configuració.
 QUANTIZATION = os.environ.get("QUANTIZATION", "fp8").strip().lower()
-MAX_MODEL_LEN = int(os.environ.get("MAX_MODEL_LEN", "65536"))
-MAX_CONCURRENCY = max(1, int(os.environ.get("MAX_CONCURRENCY", "16")))
+MAX_MODEL_LEN = int(os.environ.get("MAX_MODEL_LEN", "262144"))
+MAX_CONCURRENCY = max(1, int(os.environ.get("MAX_CONCURRENCY", "32")))
 GPU_UTIL = os.environ.get("GPU_MEMORY_UTILIZATION", "0.92")
 TP_SIZE = os.environ.get("TENSOR_PARALLEL_SIZE", "1")
 REASONING_PARSER = os.environ.get("REASONING_PARSER", "qwen3").strip()
@@ -221,6 +223,7 @@ async def handler(job):
             "completion_tokens": int(usage.get("completion_tokens") or 0),
         },
         "model": data.get("model") or SERVED_NAME,
+        "max_model_len": MAX_MODEL_LEN,
     }
 
 

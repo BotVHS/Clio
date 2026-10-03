@@ -42,7 +42,9 @@ describe("netejaRaonament / parseSortidaLlm", () => {
       reasoning: null,
       usage: { promptTokens: 10, completionTokens: 2 },
       model: "m",
+      maxModelLen: null,
     });
+    expect(parseSortidaLlm({ content: "x", max_model_len: 262144 }, "def").maxModelLen).toBe(262144);
     expect(parseSortidaLlm(["ho", "la"], "def").content).toBe("hola");
     expect(parseSortidaLlm("text", "def").model).toBe("def");
     expect(() => parseSortidaLlm({ error: "CUDA OOM" }, "def")).toThrow(/CUDA OOM/);
