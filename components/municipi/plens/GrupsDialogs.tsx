@@ -309,6 +309,7 @@ export function RegidorDialog({
   const [rol, setRol] = useState<RegidorRol>("REGIDOR");
   const [carrec, setCarrec] = useState("");
   const [portaveu, setPortaveu] = useState(false);
+  const [propi, setPropi] = useState(false);
   const [delegacions, setDelegacions] = useState("");
   const [foto, setFoto] = useState("");
   const [email, setEmail] = useState("");
@@ -330,6 +331,7 @@ export function RegidorDialog({
     setRol(regidor?.rol ?? inicial?.rol ?? "REGIDOR");
     setCarrec(regidor?.carrec ?? "");
     setPortaveu(regidor?.portaveu ?? false);
+    setPropi(regidor?.propi ?? false);
     setDelegacions(regidor?.delegacions ?? "");
     setFoto(regidor?.foto ?? "");
     setEmail(regidor?.email ?? "");
@@ -366,6 +368,7 @@ export function RegidorDialog({
       rol,
       carrec: textONull(carrec),
       portaveu,
+      propi,
       delegacions: textONull(delegacions),
       foto: textONull(foto),
       email: textONull(email),
@@ -469,6 +472,16 @@ export function RegidorDialog({
         <label className="flex items-center gap-8 text-[13px] text-text-primary cursor-pointer min-h-[32px]">
           <input type="checkbox" checked={portaveu} onChange={(e) => setPortaveu(e.target.checked)} className={checkCls} />
           Portaveu del grup
+        </label>
+
+        <label className="flex items-start gap-8 text-[13px] text-text-primary cursor-pointer min-h-[32px]">
+          <input type="checkbox" checked={propi} onChange={(e) => setPropi(e.target.checked)} className={`${checkCls} mt-[3px]`} />
+          <span>
+            És dels nostres
+            <span className="block text-[11px] text-text-tertiary">
+              Per a regidors no adscrits o independents del nostre espai: l&apos;anàlisi IA hi orienta les oportunitats i l&apos;argumentari. Si tot el grup és nostre, marca el grup.
+            </span>
+          </span>
         </label>
 
         <Field label="Delegacions">

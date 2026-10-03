@@ -261,3 +261,29 @@ describe("decidirVerificacio", () => {
     expect(decidirVerificacio({ estat: "INCOMPLERT", seguiment: antiga }, ver, creada).accio).toBe("APLICA");
   });
 });
+
+describe("calcularMulti — «nosaltres» sense grup propi (regidor no adscrit)", () => {
+  // c1 ha deixat g3 i és no adscrit; és dels nostres. Cap grup marcat com a propi.
+  const regs: Regidor[] = [...regidors.filter((r) => r.id !== "c1"), regidor("c1", null, { noAdscrit: true, propi: true })];
+  const plens = [
+    {
+      id: "q1", titol: "Maig", dataPle: "2026-05-20T18:00:00Z", periodeAny: null, periodeMes: null, teActa: false,
+      analisi: {
+        versio: 2, resum: "Ple de maig",
+        punts: [
+          { titol: "A", votacio: { resultat: "APROVAT", vots: { g1: "FAVOR", g2: "CONTRA", __no_adscrit: "FAVOR" } } },
+          { titol: "B", votacio: { resultat: "REBUTJAT", vots: { g1: "CONTRA", g2: "FAVOR", __no_adscrit: "CONTRA" }, votsIndividuals: { c1: "FAVOR" } } },
+        ],
+      },
+    },
+  ];
+  const c = calcularMulti({ ...input, grups: input.grups.map((g) => ({ ...g, propi: false })), regidors: regs, plens });
+
+  it("exposa els regidors propis i hi orienta la coincidència de vot", () => {
+    expect(c.grupPropiId).toBeNull();
+    expect(c.regidorsPropisIds).toEqual(["c1"]);
+    // Vot nostre: A → FAVOR (vot dels no adscrits), B → FAVOR (vot individual)
+    expect(c.scorecardGrups.find((x) => x.grupId === "g1")!.coincidenciaPropi).toBe(50);
+    expect(c.scorecardGrups.find((x) => x.grupId === "g2")!.coincidenciaPropi).toBe(50);
+  });
+});

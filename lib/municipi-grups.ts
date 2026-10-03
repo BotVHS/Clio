@@ -61,6 +61,8 @@ export interface Regidor {
   grupId: string | null;
   /** Actualment no adscrit/a (ha deixat el grup però conserva l'acta) */
   noAdscrit: boolean;
+  /** És dels nostres (independentment del grup: útil per als no adscrits) */
+  propi?: boolean;
   /** Presa de possessió (ISO) — null = des de l'inici */
   dataAlta: string | null;
   /** Baixa de l'acta (ISO) — null = encara és regidor/a */
@@ -160,6 +162,7 @@ export interface RegidorInput {
   rol?: RegidorRol;
   carrec?: string | null;
   portaveu?: boolean;
+  propi?: boolean;
   delegacions?: string | null;
   foto?: string | null;
   email?: string | null;

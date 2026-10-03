@@ -1047,6 +1047,8 @@ export interface MultiResponse {
   evolucioKpis: Record<string, Array<{ propostaId: string; acceptadaAt: string | null; valor: number }>>;
   /** Grup marcat com a propi («el nostre grup») */
   grupPropiId: string | null;
+  /** Regidors «nostres» (grup propi + marcats individualment, p. ex. no adscrits) */
+  regidorsPropisIds: string[];
 }
 
 export interface Compromis {

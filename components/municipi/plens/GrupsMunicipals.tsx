@@ -706,6 +706,9 @@ function MembreFila({
           {regidor.portaveu && vista.esAvui && !antic && (
             <span className="text-[10px] font-semibold px-6 py-[1px] rounded-pill bg-brand-light text-brand border border-brand/20">Portaveu</span>
           )}
+          {regidor.propi && (
+            <span className="text-[10px] font-semibold px-6 py-[1px] rounded-pill bg-violet-50 text-violet-700 border border-violet-200">Dels nostres</span>
+          )}
         </div>
         {(carrec || mostraGrup) && (
           <p className="flex flex-wrap items-center gap-x-8 gap-y-2 text-[12px] text-text-secondary mt-1">

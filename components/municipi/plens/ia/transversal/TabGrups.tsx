@@ -42,7 +42,7 @@ export function TabGrups({ d }: { d: MultiResponse }) {
       ),
     },
     { id: "sintonia", label: "Sintonia govern", valor: (g) => g.sintoniaGovern, render: (g) => pctText(g.sintoniaGovern), alinea: "right", ajuda: "% de votacions en què vota com la majoria del govern" },
-    ...(c.grupPropiId
+    ...(c.grupPropiId || c.regidorsPropisIds?.length
       ? [{ id: "propi", label: "Coincideix amb nosaltres", valor: (g: ScoreGrup) => g.coincidenciaPropi, render: (g: ScoreGrup) => (g.propi ? "—" : pctText(g.coincidenciaPropi)), alinea: "right" as const }]
       : []),
     { id: "cohesio", label: "Cohesió", valor: (g) => g.cohesio, render: (g) => (g.cohesio == null ? "—" : pctText(g.cohesio * 100)), alinea: "right", ajuda: "Índex de Rice: 100 % = vota sempre en bloc" },
@@ -138,7 +138,7 @@ export function TabGrups({ d }: { d: MultiResponse }) {
       <Bloc titol="Regidors" subtitol="Temps de paraula (transcripció) i activitat (anàlisis de ple).">
         {c.scorecardRegidors.length ? (
           <>
-            <TaulaOrdenable files={regidors} columnes={colsRegidors} clau={(r) => r.regidorId} caption="Indicadors per regidor" ordreInicial={{ col: "paraula", desc: true }} />
+            <TaulaOrdenable files={regidors} columnes={colsRegidors} clau={(r) => r.regidorId} caption="Indicadors per regidor" ordreInicial={{ col: "paraula", desc: true }} destaca={(r) => !!r.propi} />
             {c.scorecardRegidors.length > 15 && (
               <button type="button" onClick={() => setTotsRegidors((v) => !v)} aria-expanded={totsRegidors} className="w-full mt-8 h-[32px] rounded-small text-[12px] font-semibold text-text-secondary hover:bg-background">
                 {totsRegidors ? "Mostra'n menys" : `Mostra'ls tots (${c.scorecardRegidors.length})`}

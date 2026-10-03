@@ -17,7 +17,7 @@
  * Tests a __tests__/municipi-plens-multi-calc.test.ts.
  */
 
-import { composicioEnData, dataReferenciaPle, grupEnData, GRUP_NO_ADSCRIT, type Regidor } from "./municipi-grups";
+import { composicioEnData, dataReferenciaPle, grupEnData, GRUP_NO_ADSCRIT, regidorActiuEnData, type Regidor } from "./municipi-grups";
 import { periodeEfectiu } from "./municipi-plens";
 import { ESTAT_COMPROMIS, normalitzaAnalisi, type AnalisiPle, type EstatCompromis, type SentitVot } from "./municipi-plens-ia";
 
@@ -118,6 +118,8 @@ export interface ScoreGrup {
 
 export interface ScoreRegidor {
   regidorId: string;
+  /** És dels nostres (del grup propi o marcat individualment, p. ex. no adscrit) */
+  propi?: boolean;
   /** Grup al darrer ple en què apareix */
   grupId: string | null;
   segons: number;
@@ -204,6 +206,11 @@ export interface CalculMulti {
   /** Plens amb anàlisi acceptada, en ordre cronològic */
   plens: Array<{ id: string; titol: string | null; data: string | null; periode: string | null; teActa: boolean; votacions: number }>;
   grupPropiId: string | null;
+  /**
+   * Regidors «nostres»: els del grup propi i els marcats individualment (p. ex. un
+   * no adscrit). Si no hi ha grup propi, el vot «nostre» és el d'aquests regidors.
+   */
+  regidorsPropisIds: string[];
   scorecardGrups: ScoreGrup[];
   scorecardRegidors: ScoreRegidor[];
   balancCompromisos: BalancCompromisos;
@@ -404,6 +411,9 @@ export function calcularMulti(input: CalculInput): CalculMulti {
   const governIds = new Set(input.grups.filter((g) => g.govern).map((g) => g.id));
   const propiId = input.grups.find((g) => g.propi)?.id ?? null;
   const regPerId = new Map(input.regidors.map((r) => [r.id, r]));
+  // «Nosaltres»: el grup propi i/o regidors marcats (p. ex. no adscrits del nostre espai)
+  const regidorsPropis = input.regidors.filter((r) => r.propi || (propiId && r.grupId === propiId));
+  const regidorsPropisSols = input.regidors.filter((r) => r.propi);
 
   // Plens amb anàlisi, en ordre cronològic (període, data, títol)
   const ambData = input.plens.map((p) => {
@@ -468,6 +478,22 @@ export function calcularMulti(input: CalculInput): CalculMulti {
     if (!rid) return null;
     const r = regPerId.get(rid);
     return r ? grupEnData(r, ref) : null;
+  };
+  /**
+   * Vot «nostre» quan no hi ha grup propi: el dels regidors marcats com a propis
+   * (vot individual si consta; si no, el del seu grup —o dels no adscrits— aquell dia).
+   * Si voten diferent entre ells, DIVIDIT.
+   */
+  const votNostres = (v: VotNorm, ref: Date | null): SentitVot | undefined => {
+    const sentits = new Set<SentitVot>();
+    for (const r of regidorsPropisSols) {
+      if (!regidorActiuEnData(r, ref)) continue;
+      const g = grupEnData(r, ref);
+      const s = v.votsIndividuals[r.id] ?? (g ? v.vots[g] : undefined);
+      if (s && s !== "ABSENT") sentits.add(s);
+    }
+    if (!sentits.size) return undefined;
+    return sentits.size === 1 ? Array.from(sentits)[0] : "DIVIDIT";
   };
   const aresta = (de: string | null, a: string | null): { n: number; retrets: number; conf: Mitjana } | null => {
     if (!de || !a || de === a) return null;
@@ -555,7 +581,7 @@ export function calcularMulti(input: CalculInput): CalculMulti {
       }
 
       // Sintonia amb el govern i coincidència amb el nostre grup
-      const sPropi = propiId ? v.vots[propiId] : undefined;
+      const sPropi = propiId ? v.vots[propiId] : votNostres(v, ref);
       for (const [gid, s] of entrades) {
         if (s === "ABSENT" || s === "DIVIDIT") continue;
         if (mGov) {
@@ -816,6 +842,7 @@ export function calcularMulti(input: CalculInput): CalculMulti {
   const scorecardRegidors: ScoreRegidor[] = Array.from(accR.entries())
     .map(([rid, r]) => ({
       regidorId: rid,
+      propi: regidorsPropis.some((x) => x.id === rid),
       grupId: r.grupId ?? (regPerId.get(rid) ? grupEnData(regPerId.get(rid)!, darrerRef) : null),
       segons: Math.round(r.segons),
       plensAmbParaula: r.plensAmbParaula,
@@ -932,6 +959,7 @@ export function calcularMulti(input: CalculInput): CalculMulti {
     generatAt: ara,
     plens: plensOut,
     grupPropiId: propiId,
+    regidorsPropisIds: regidorsPropis.map((r) => r.id),
     scorecardGrups,
     scorecardRegidors,
     balancCompromisos,

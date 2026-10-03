@@ -9,7 +9,7 @@
 import { useMemo, useState } from "react";
 import { Info } from "lucide-react";
 import type { MultiResponse } from "@/lib/municipi-plens-ia";
-import { GrupRef } from "../comu";
+import { GrupRef, RegidorRef } from "../comu";
 import { Bloc, Buit, MatriuImpacte } from "./grafics";
 import { ArgumentariBloc, CitaClauCard, ContradiccioCard, OportunitatCard, PrediccioItem, VulnerabilitatCard } from "./targetes";
 import { PRIORITAT_ORDRE } from "./etiquetes";
@@ -32,14 +32,15 @@ export function TabEstrategia({ d }: { d: MultiResponse }) {
 
   return (
     <div className="space-y-12">
-      {d.grupPropiId ? (
+      {d.grupPropiId || d.regidorsPropisIds?.length ? (
         <p className="flex flex-wrap items-center gap-6 text-[12px] text-text-secondary">
-          Orientat al nostre grup: <GrupRef id={d.grupPropiId} />
+          Orientat a nosaltres: {d.grupPropiId && <GrupRef id={d.grupPropiId} />}
+          {!d.grupPropiId && d.regidorsPropisIds.map((id) => <RegidorRef key={id} id={id} size={20} />)}
         </p>
       ) : (
         <p className="flex items-start gap-6 rounded-small border border-amber-200 bg-amber-50 px-10 py-8 text-[12px] text-amber-900">
           <Info size={13} className="mt-[2px] shrink-0" aria-hidden />
-          Marca quin és el nostre grup (Grups municipals → edita el grup → «És el nostre grup») perquè la IA hi orienti les oportunitats i les vulnerabilitats.
+          Marca quin és el nostre grup (Grups municipals → edita el grup → «És el nostre grup») o, si som no adscrits o independents, els nostres regidors (edita el regidor → «És dels nostres»), perquè la IA hi orienti les oportunitats i les vulnerabilitats.
         </p>
       )}
 

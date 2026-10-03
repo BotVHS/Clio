@@ -105,7 +105,7 @@ export function guiaAnalisi(potEnviar: boolean) {
         "`confianca` 0…1 honesta. Prioritza afirmacions amb impacte polític. Pots fer servir decrets (`llistar_decrets`, `obtenir_decret`) i documents/actes dels plens.",
       ],
       estrategia: [
-        "`oportunitats`, `vulnerabilitats` i `argumentari` són per al NOSTRE grup: `grupPropiId` (si és null, fes-les neutrals o deixa-les buides).",
+        "`oportunitats`, `vulnerabilitats` i `argumentari` són per a NOSALTRES: el grup `grupPropiId` i/o els regidors de `regidorsPropisIds` (p. ex. regidors NO ADSCRITS o independents del nostre espai: aleshores, pensa-les per a aquestes persones concretes, amb els seus recursos limitats —sense grup, menys temps de paraula—, i no per al pseudogrup dels no adscrits sencer). Si tots dos són buits, fes-les neutrals o deixa-les buides.",
         "`contradiccionsTransversals.explotable` només si es pot sostenir públicament amb les referències que dones.",
         "`prediccions`: probabilitat realista basada en el comportament de vot (`basatEn`).",
       ],
@@ -263,9 +263,10 @@ export async function obtenirMunicipi(user: McpAuthUser, apiKeyId: string, slug:
     municipi: { slug: access.espai.slug, nom: access.espai.nom, descripcio: access.espai.descripcio },
     grups: grupsDto.map((g) => ({ id: g.id, nom: g.nom, sigles: g.sigles, govern: g.govern, propi: !!g.propi, actiu: g.actiu, descripcio: g.descripcio })),
     grupPropiId: grupsDto.find((g) => g.propi)?.id ?? null,
+    regidorsPropisIds: regidorsDto.filter((r) => r.propi).map((r) => r.id),
     regidors: regidorsDto.map((r) => ({
       id: r.id, nom: r.nom, rol: REGIDOR_ROL_LABEL[r.rol], carrec: r.carrec, grupActual: nomGrup(grupPerId, r.noAdscrit ? GRUP_NO_ADSCRIT : r.grupId),
-      grupActualId: r.noAdscrit ? GRUP_NO_ADSCRIT : r.grupId, portaveu: r.portaveu, dataAlta: r.dataAlta, dataBaixa: r.dataBaixa, motiuBaixa: r.motiuBaixa,
+      grupActualId: r.noAdscrit ? GRUP_NO_ADSCRIT : r.grupId, portaveu: r.portaveu, propi: !!r.propi, dataAlta: r.dataAlta, dataBaixa: r.dataBaixa, motiuBaixa: r.motiuBaixa,
       substitueixId: r.substitueixId,
       historialGrups: r.adscripcions.map((a) => ({ grupId: a.tipus === "NO_ADSCRIT" ? GRUP_NO_ADSCRIT : a.grupId, tipus: a.tipus, desde: a.desde, fins: a.fins, notes: a.notes })),
     })),
@@ -496,6 +497,7 @@ export async function obtenirAnalisis(user: McpAuthUser, apiKeyId: string, input
     const a = vigent?.analisi;
     context = {
       grupPropiId: dades.grupPropiId,
+      regidorsPropisIds: calcul.regidorsPropisIds,
       transversalVigent: a
         ? {
             propostaId: vigentRaw!.id,
