@@ -1,8 +1,11 @@
 # Worker de RunPod Serverless per a l'anàlisi IA dels decrets d'alcaldia (Clio).
-# vLLM (servidor OpenAI-compatible) + model Qwen3.8-27B-FP8 per defecte.
+# vLLM (servidor OpenAI-compatible) + model Qwen/Qwen3.5-9B per defecte, servit
+# en FP8 sobre la marxa (QUANTIZATION=fp8) en una GPU de 24 GB (L4, A5000, RTX 4090).
+# Alternatives de més qualitat (MODEL_NAME, GPU de 48 GB): Qwen/Qwen3.8-27B-FP8,
+# Qwen/Qwen3.6-35B-A3B-FP8.
 #
-#   docker build --platform linux/amd64 -t <usuari>/clio-decrets-llm:1 .
-#   docker build --build-arg BAKE_MODEL=Qwen/Qwen3.8-27B-FP8 ...   (pesos dins la imatge)
+#   docker build --platform linux/amd64 -t <usuari>/clio-decrets-llm:2 .
+#   docker build --build-arg BAKE_MODEL=Qwen/Qwen3.5-9B ...   (pesos dins la imatge)
 ARG VLLM_TAG=v0.30.0
 FROM vllm/vllm-openai:${VLLM_TAG}
 
@@ -16,7 +19,8 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Opcional: pesos del model dins la imatge (~31 GB). Retalla l'arrencada en fred
+# Opcional: pesos del model dins la imatge (~19 GB en BF16 per al 9B; la
+# quantització FP8 es fa en carregar-lo). Retalla l'arrencada en fred
 # (no cal descarregar res), a canvi d'una imatge molt més gran. Sense aquest
 # argument, el model es descarrega a la primera arrencada al Network Volume
 # (/runpod-volume) si n'hi ha, o a /models/hf.

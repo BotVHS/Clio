@@ -1,6 +1,6 @@
 /**
  * Client del model de llenguatge propi a RunPod Serverless (runpod/decrets-llm:
- * vLLM + Qwen3.8-27B-FP8). NOMÉS servidor.
+ * vLLM + Qwen/Qwen3.5-9B en FP8, GPU de 24 GB). NOMÉS servidor.
  *
  *  - `xatRunpod`: envia una feina (POST /run) i en fa el seguiment
  *    (GET /status cada ~2 s) fins que acaba. Si se supera el temps màxim, la
@@ -11,13 +11,13 @@
  *
  * Variables d'entorn:
  *   RUNPOD_API_KEY, RUNPOD_DECRETS_ENDPOINT_ID   (endpoint del worker decrets-llm)
- *   RUNPOD_DECRETS_MODEL                         etiqueta del model (Qwen/Qwen3.8-27B-FP8)
+ *   RUNPOD_DECRETS_MODEL                         etiqueta del model (Qwen/Qwen3.5-9B)
  *   DECRETS_IA_TIMEOUT_MIN                       espera màxima per feina (15)
  */
 
 import { cancelJob, getJobStatus, submitJob, RunpodError, type RunpodConfig } from "./runpod";
 
-export const DEFAULT_DECRETS_MODEL = "Qwen/Qwen3.8-27B-FP8";
+export const DEFAULT_DECRETS_MODEL = "Qwen/Qwen3.5-9B";
 
 export interface RunpodLlmConfig extends RunpodConfig {
   /** Etiqueta del model que serveix l'endpoint (només informativa) */
@@ -45,7 +45,7 @@ export interface XatOpcions {
   topP?: number;
   /** Força una resposta JSON (response_format json_object) */
   json?: boolean;
-  /** Raonament de Qwen3 (<think>): per defecte desactivat */
+  /** Raonament de Qwen3/Qwen3.5 (<think>): per defecte desactivat */
   thinking?: boolean;
 }
 
@@ -237,16 +237,27 @@ export interface DecretsLlmResultat {
 
 /** Crida LLM per als decrets: RunPod si està configurat; si no, el proveïdor general. */
 export async function decretsLLM(system: string, user: string, opts: DecretsLlmOpcions = {}): Promise<DecretsLlmResultat> {
+  return decretsLLMXat(system, [{ role: "user", content: user }], opts);
+}
+
+/**
+ * Com decretsLLM però amb una conversa (p. ex. per demanar una correcció amb la
+ * resposta anterior i la llista d'errors). El proveïdor general només accepta un
+ * missatge d'usuari: la conversa s'hi aplana.
+ */
+export async function decretsLLMXat(
+  system: string,
+  messages: XatMissatge[],
+  opts: DecretsLlmOpcions = {}
+): Promise<DecretsLlmResultat> {
+  const conversa = messages.filter((m) => m.role !== "system");
   const cfg = runpodDecretsConfig();
   if (cfg) {
     try {
       const r = await xatRunpod(
         cfg,
         {
-          messages: [
-            { role: "system", content: system },
-            { role: "user", content: user },
-          ],
+          messages: [{ role: "system", content: system }, ...conversa],
           maxTokens: opts.maxTokens,
           temperature: opts.temperature,
           json: opts.json,
@@ -261,6 +272,10 @@ export async function decretsLLM(system: string, user: string, opts: DecretsLlmO
     }
   }
   const { callLLM } = await import("./cerca-ia-core");
+  const user =
+    conversa.length === 1
+      ? conversa[0].content
+      : conversa.map((m) => (m.role === "assistant" ? `RESPOSTA ANTERIOR DEL MODEL:\n${m.content}` : m.content)).join("\n\n");
   const text = await callLLM(system, user, opts.maxTokens ?? 2048);
   return { text: netejaRaonament(text), model: modelReserva() ?? "desconegut", proveidor: "reserva" };
 }

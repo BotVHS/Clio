@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { decretsLLM, netejaRaonament, parseSortidaLlm, runpodDecretsConfig, xatRunpod, type RunpodLlmConfig } from "@/lib/runpod-llm";
 
-const cfg: RunpodLlmConfig = { apiKey: "rpa_test", endpointId: "endpoint123", model: "Qwen/Qwen3.8-27B-FP8" };
+const cfg: RunpodLlmConfig = { apiKey: "rpa_test", endpointId: "endpoint123", model: "Qwen/Qwen3.5-9B" };
 
 type Resposta = { status?: number; body: unknown };
 
@@ -59,7 +59,7 @@ describe("runpodDecretsConfig", () => {
     expect(runpodDecretsConfig()).toBeNull();
     vi.stubEnv("RUNPOD_DECRETS_ENDPOINT_ID", "abc123");
     vi.stubEnv("RUNPOD_DECRETS_MODEL", "");
-    expect(runpodDecretsConfig()).toEqual({ apiKey: "k", endpointId: "abc123", model: "Qwen/Qwen3.8-27B-FP8" });
+    expect(runpodDecretsConfig()).toEqual({ apiKey: "k", endpointId: "abc123", model: "Qwen/Qwen3.5-9B" });
   });
 });
 
@@ -69,7 +69,7 @@ describe("xatRunpod", () => {
       status: [
         { body: { id: "job-1", status: "IN_QUEUE" } },
         { body: { id: "job-1", status: "IN_PROGRESS" } },
-        { body: { id: "job-1", status: "COMPLETED", output: { content: "<think>x</think>{\"ok\":true}", usage: { prompt_tokens: 5, completion_tokens: 3 }, model: "Qwen/Qwen3.8-27B-FP8" } } },
+        { body: { id: "job-1", status: "COMPLETED", output: { content: "<think>x</think>{\"ok\":true}", usage: { prompt_tokens: 5, completion_tokens: 3 }, model: "Qwen/Qwen3.5-9B" } } },
       ],
     });
     const r = await xatRunpod(cfg, { messages: [{ role: "user", content: "hola" }], json: true, temperature: 0.2, maxTokens: 100 }, { sleep });
@@ -119,14 +119,14 @@ describe("decretsLLM", () => {
   it("fa servir RunPod si està configurat", async () => {
     vi.stubEnv("RUNPOD_API_KEY", "k");
     vi.stubEnv("RUNPOD_DECRETS_ENDPOINT_ID", "abc123");
-    mockFetch({ status: [{ body: { status: "COMPLETED", output: { content: "resposta", model: "Qwen/Qwen3.8-27B-FP8" } } }] });
+    mockFetch({ status: [{ body: { status: "COMPLETED", output: { content: "resposta", model: "Qwen/Qwen3.5-9B" } } }] });
     // El primer seguiment espera 1,5 s: temporitzadors simulats
     vi.useFakeTimers();
     const p = decretsLLM("sys", "usr", { json: true });
     await vi.advanceTimersByTimeAsync(2000);
     const r = await p;
     vi.useRealTimers();
-    expect(r).toMatchObject({ text: "resposta", proveidor: "runpod", model: "Qwen/Qwen3.8-27B-FP8" });
+    expect(r).toMatchObject({ text: "resposta", proveidor: "runpod", model: "Qwen/Qwen3.5-9B" });
   });
 
   it("sense RunPod ni cap proveïdor, falla", async () => {

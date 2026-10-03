@@ -114,6 +114,7 @@ function DecretDetall() {
         a={a}
         reanalitza={potReanalitzar ? () => void ia.analitza() : null}
         reanalitzant={ia.enviant}
+        veins={decret.veins}
       />
 
       <div className="max-w-6xl grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_288px] gap-16 lg:gap-20 items-start">

@@ -132,7 +132,23 @@ export interface FiltresDecretsLlista {
 /** Nota: `analisi` i `estructura` són camps JSON a Prisma — es tipen a l'ús amb un cast, com a PropostaResolucio. */
 export type MunicipiDecretDetail = MunicipiDecret & {
   autor: { id: string; name: string };
+  /** Decrets anterior i següent de l'espai (per data) */
+  veins?: { anterior: DecretVei | null; seguent: DecretVei | null };
+  /** Altres decrets (fins a 20) amb algun beneficiari en comú (NIF o nom normalitzat) */
+  mateixBeneficiari?: DecretBeneficiariComu[];
 };
+
+export interface DecretVei {
+  id: string;
+  numero: string | null;
+  titol: string;
+  data: Date | string;
+}
+
+export interface DecretBeneficiariComu extends DecretVei {
+  importTotal: number | null;
+  contracteMenor: boolean;
+}
 
 export type { MunicipiDecret, AnalisiDecret };
 

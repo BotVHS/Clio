@@ -748,8 +748,10 @@ export interface EntradaSeguiment {
   autor?: string | null;
   /** Proposta IA d'on surt (origen IA) */
   propostaId?: string | null;
-  /** Fase de la proposta: SEGUIMENT o MULTI (transversal) */
-  fase?: FaseAnalisi | null;
+  /** Fase de la proposta: SEGUIMENT o MULTI (transversal); DECRET = creuament IA amb un decret d'alcaldia */
+  fase?: FaseAnalisi | "DECRET" | null;
+  /** Decret d'alcaldia que l'evidencia (fase DECRET) */
+  decretId?: string | null;
 }
 
 export type AccioVerificacio = "APLICA" | "NOMES_HISTORIAL" | "OMET";
@@ -766,7 +768,8 @@ export function decidirVerificacio(
   v: Pick<Verificacio, "estat" | "pleId" | "inici">,
   propostaCreatedAt: Date | string
 ): { accio: AccioVerificacio; conflicteManual: boolean } {
-  const hist = Array.isArray(compromis.seguiment) ? (compromis.seguiment as Partial<EntradaSeguiment>[]) : [];
+  // Les entrades dels decrets (fase DECRET) són suggeriments: no compten com a darrera verificació
+  const hist = (Array.isArray(compromis.seguiment) ? (compromis.seguiment as Partial<EntradaSeguiment>[]) : []).filter((e) => e?.fase !== "DECRET");
   const darrera = hist[hist.length - 1];
   if (darrera && darrera.estat === v.estat && (darrera.pleId ?? null) === (v.pleId ?? null) && (darrera.inici ?? null) === (v.inici ?? null)) {
     return { accio: "OMET", conflicteManual: false };

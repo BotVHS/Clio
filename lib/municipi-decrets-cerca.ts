@@ -195,6 +195,33 @@ export function textLiteral(f: FilaCerca): string {
   );
 }
 
+const CLASSES_ACCENTS: Record<string, string> = {
+  a: "[aàáâä]", e: "[eèéêë]", i: "[iìíîï]", o: "[oòóôö]", u: "[uùúûü]", c: "[cç]", n: "[nñ]",
+};
+
+/**
+ * Patró POSIX (Postgres `~*`) que troba un terme normalitzat (normalitzaText)
+ * dins del text original, sense distingir accents, majúscules ni la ela
+ * geminada: "violencia" troba "Violència", "collaboracio" troba "col·laboració".
+ * Serveix per preseleccionar a la BD els candidats literals (després es
+ * confirmen amb textLiteral).
+ */
+export function patroAccents(terme: string): string {
+  const t = normalitzaText(terme);
+  let out = "";
+  for (let i = 0; i < t.length; i++) {
+    const ch = t[i];
+    if (ch === "l" && t[i + 1] === "l") {
+      out += "l[·.]?l";
+      i++;
+    } else if (CLASSES_ACCENTS[ch]) out += CLASSES_ACCENTS[ch];
+    else if (/\s/.test(ch)) out += "[[:space:][:punct:]]+";
+    else if (/[a-z0-9]/.test(ch)) out += ch;
+    else out += `\\${ch}`;
+  }
+  return out;
+}
+
 /**
  * Llindar adaptatiu de similitud: depèn de la distribució (cada model
  * d'embeddings té una escala diferent). Es queda amb els que destaquen
@@ -206,7 +233,12 @@ export function llindarAdaptatiu(sims: number[]): number {
   const mitjana = sims.reduce((s, x) => s + x, 0) / n;
   const desv = Math.sqrt(sims.reduce((s, x) => s + (x - mitjana) ** 2, 0) / n);
   const max = sims.reduce((m, x) => (x > m ? x : m), -1);
-  return Math.min(max, Math.max(mitjana + desv, max - 0.18));
+  return llindarDeEstadistics(mitjana, desv, max);
+}
+
+/** El mateix llindar a partir dels estadístics (calculats en línia, sense guardar les similituds). */
+export function llindarDeEstadistics(mitjana: number, desviacio: number, max: number): number {
+  return Math.min(max, Math.max(mitjana + desviacio, max - 0.18));
 }
 
 /**

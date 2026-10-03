@@ -10,7 +10,7 @@ accepta diverses feines alhora (MAX_CONCURRENCY) i vLLM les processa per lots
 Entrada (job["input"]):
     messages          [{ "role": "system"|"user"|"assistant", "content": str }]  (obligatori)
     max_tokens        defecte 4096 (1..32768)
-    temperature       defecte 0.7 (sense raonament) / 0.6 (amb raonament)
+    temperature       defecte 0.2 amb JSON; 0.7 (sense raonament) / 0.6 (amb raonament)
     top_p             defecte 0.8 / 0.95
     top_k             defecte 20
     presence_penalty  defecte 0 amb JSON, 1.0 altrament
@@ -21,9 +21,14 @@ Sortida:
     { "content": str, "reasoning": str | null,
       "usage": { "prompt_tokens": int, "completion_tokens": int }, "model": str }
 
-Variables d'entorn: MODEL_NAME, SERVED_MODEL_NAME, MAX_MODEL_LEN, MAX_CONCURRENCY,
-GPU_MEMORY_UTILIZATION, TENSOR_PARALLEL_SIZE, REASONING_PARSER, VLLM_EXTRA_ARGS,
-STARTUP_TIMEOUT, REQUEST_TIMEOUT, HF_TOKEN (opcional; models públics no en calen).
+Model per defecte: Qwen/Qwen3.5-9B (dens, 9B, Apache-2.0, 262K de context natiu)
+servit en FP8 sobre la marxa (`--quantization fp8`) en una GPU de 24 GB.
+
+Variables d'entorn: MODEL_NAME, SERVED_MODEL_NAME, QUANTIZATION (defecte "fp8";
+buit = BF16, per a GPU de 48 GB), MAX_MODEL_LEN (defecte 65536; fins a 262144 en
+GPU més grans), MAX_CONCURRENCY, GPU_MEMORY_UTILIZATION, TENSOR_PARALLEL_SIZE,
+REASONING_PARSER, VLLM_EXTRA_ARGS, STARTUP_TIMEOUT, REQUEST_TIMEOUT, HF_TOKEN
+(opcional; models públics no en calen).
 """
 
 import asyncio
@@ -37,9 +42,12 @@ import time
 import requests
 import runpod
 
-MODEL_NAME = os.environ.get("MODEL_NAME", "Qwen/Qwen3.8-27B-FP8").strip()
+MODEL_NAME = os.environ.get("MODEL_NAME", "Qwen/Qwen3.5-9B").strip()
 SERVED_NAME = os.environ.get("SERVED_MODEL_NAME", MODEL_NAME).strip() or MODEL_NAME
-MAX_MODEL_LEN = int(os.environ.get("MAX_MODEL_LEN", "131072"))
+# Quantització sobre la marxa: "fp8" (defecte, GPU de 24 GB) o buit (BF16, 48 GB).
+# Els checkpoints ja quantitzats (…-FP8, AWQ, GPTQ) la porten a la configuració.
+QUANTIZATION = os.environ.get("QUANTIZATION", "fp8").strip().lower()
+MAX_MODEL_LEN = int(os.environ.get("MAX_MODEL_LEN", "65536"))
 MAX_CONCURRENCY = max(1, int(os.environ.get("MAX_CONCURRENCY", "16")))
 GPU_UTIL = os.environ.get("GPU_MEMORY_UTILIZATION", "0.92")
 TP_SIZE = os.environ.get("TENSOR_PARALLEL_SIZE", "1")
@@ -76,6 +84,11 @@ def _env() -> dict:
     return env
 
 
+def _pre_quantized(model: str) -> bool:
+    """Checkpoint ja quantitzat (no se li ha de forçar cap altra quantització)."""
+    return bool(re.search(r"(fp8|awq|gptq|int4|int8|gguf|bnb)", model, re.IGNORECASE))
+
+
 def _start_vllm() -> None:
     global _proc
     cmd = [
@@ -89,6 +102,8 @@ def _start_vllm() -> None:
         "--max-num-seqs", str(max(MAX_CONCURRENCY, 8)),
         "--enable-prefix-caching",
     ]
+    if QUANTIZATION and not _pre_quantized(MODEL_NAME):
+        cmd += ["--quantization", QUANTIZATION]
     if REASONING_PARSER:
         cmd += ["--reasoning-parser", REASONING_PARSER]
     if EXTRA_ARGS.strip():
@@ -157,7 +172,7 @@ def build_payload(inp: dict) -> dict:
         "model": SERVED_NAME,
         "messages": clean,
         "max_tokens": int(_num(inp.get("max_tokens"), 4096, 1, 32768)),
-        "temperature": _num(inp.get("temperature"), 0.6 if thinking else 0.7, 0.0, 2.0),
+        "temperature": _num(inp.get("temperature"), 0.6 if thinking else (0.2 if json_mode else 0.7), 0.0, 2.0),
         "top_p": _num(inp.get("top_p"), 0.95 if thinking else 0.8, 0.01, 1.0),
         "top_k": int(_num(inp.get("top_k"), 20, -1, 200)),
         "presence_penalty": _num(inp.get("presence_penalty"), 0.0 if json_mode else 1.0, -2.0, 2.0),

@@ -2,15 +2,14 @@
 
 /**
  * Diners del decret: import total, desglossament (barres) i beneficiaris amb
- * el pes de cadascun, NIF copiable i altres decrets on surt el mateix nom.
+ * el pes de cadascun, NIF copiable i altres decrets amb el mateix beneficiari.
  */
 
 import Link from "next/link";
-import { useQuery } from "@tanstack/react-query";
 import { Building2, ChevronRight, Landmark, User, Users, Wallet } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { fmtEuros, type AnalisiDecretIA, type BeneficiariIA } from "@/lib/municipi-decrets-ia";
-import type { MunicipiDecretListItem } from "@/lib/types";
+import { useMunicipiDecret } from "@/lib/hooks";
 import { eurosCurts, formatDia } from "../ui";
 import { BotoCopia, ETIQUETA_CLS, SECCIONS, Seccio } from "./comu";
 import { TIPUS_BENEFICIARI_LABEL } from "./Resum";
@@ -83,7 +82,7 @@ export function DinersDecret({ a, decretId }: { a: AnalisiDecretIA; decretId: st
           </div>
         )}
 
-        {principal && <AltresDecrets nom={principal.nom} decretId={decretId} />}
+        {principal && <AltresDecrets nom={principal.nom} decretId={decretId} varis={beneficiaris.filter((b) => b.tipus !== "PERSONA_FISICA").length > 1} />}
       </div>
     </Seccio>
   );
@@ -118,26 +117,24 @@ function FilaBeneficiari({ b, base }: { b: BeneficiariIA; base: number }) {
   );
 }
 
-/** Altres decrets del municipi que esmenten el mateix nom (cerca de text de la llista). */
-function AltresDecrets({ nom, decretId }: { nom: string; decretId: string }) {
-  const { slug, apiBase, basePath } = useMunicipi();
-  const q = nom.slice(0, 100);
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ["municipi-decrets-beneficiari", slug, q],
-    queryFn: async () => {
-      const res = await fetch(`${apiBase}/decrets?q=${encodeURIComponent(q)}&limit=8`);
-      if (!res.ok) throw new Error();
-      return (await res.json()) as { items: MunicipiDecretListItem[]; total: number | null };
-    },
-    staleTime: 60_000,
-  });
-  const altres = (data?.items ?? []).filter((d) => d.id !== decretId).slice(0, 5);
-  const total = data?.total != null ? Math.max(0, data.total - 1) : altres.length;
-  const suma = altres.reduce((s, d) => s + (d.importTotal ?? 0), 0);
+/**
+ * Altres decrets del municipi amb algun beneficiari en comú (mateix NIF o, si
+ * no n'hi ha, mateix nom normalitzat): `mateixBeneficiari` de la fitxa
+ * (GET /decrets/{id}), que ja és a la memòria cau de la pàgina.
+ */
+function AltresDecrets({ nom, decretId, varis }: { nom: string; decretId: string; varis: boolean }) {
+  const { slug, basePath } = useMunicipi();
+  const { data, isLoading, isError } = useMunicipiDecret(slug, decretId);
+  const tots = data?.mateixBeneficiari ?? [];
+  const altres = tots.slice(0, 5);
+  const total = tots.length;
+  const menors = tots.filter((d) => d.contracteMenor).length;
+  const suma = tots.reduce((s, d) => s + (d.importTotal ?? 0), 0);
+  const titol = varis ? "Altres decrets amb aquests beneficiaris" : `Altres decrets amb «${nom}»`;
 
   return (
     <div>
-      <p className={`${ETIQUETA_CLS} mb-8`}>Altres decrets amb «{nom}»</p>
+      <p className={`${ETIQUETA_CLS} mb-8`}>{titol}</p>
       {isLoading ? (
         <div className="space-y-6" aria-busy="true" aria-label="Carregant decrets relacionats">
           {[0, 1].map((i) => <div key={i} className="h-[36px] rounded-small bg-slate-100 animate-pulse motion-reduce:animate-none" />)}
@@ -145,12 +142,13 @@ function AltresDecrets({ nom, decretId }: { nom: string; decretId: string }) {
       ) : isError ? (
         <p className="text-[12px] text-text-tertiary">No s&apos;han pogut carregar.</p>
       ) : altres.length === 0 ? (
-        <p className="text-[12px] text-text-tertiary">Cap altre decret importat no l&apos;esmenta al títol ni al resum.</p>
+        <p className="text-[12px] text-text-tertiary">Cap altre decret analitzat no té aquest beneficiari (mateix NIF o nom).</p>
       ) : (
         <>
           <p className="text-[12px] text-text-secondary mb-6">
-            {total} {total === 1 ? "decret més" : "decrets més"}
-            {suma > 0 && <> · {eurosCurts(suma)} entre els que es mostren</>}. Útil per detectar adjudicataris recurrents o fraccionament.
+            {total >= 20 ? "Almenys 20" : total} {total === 1 ? "decret més" : "decrets més"}
+            {menors > 0 && <> · {menors} {menors === 1 ? "contracte menor" : "contractes menors"}</>}
+            {suma > 0 && <> · {eurosCurts(suma)} en total</>}. Útil per detectar adjudicataris recurrents o fraccionament.
           </p>
           <ul className="divide-y divide-border rounded-small border border-border overflow-hidden">
             {altres.map((d) => (
@@ -158,6 +156,7 @@ function AltresDecrets({ nom, decretId }: { nom: string; decretId: string }) {
                 <Link href={`${basePath}/decrets/${d.id}`} className="group flex items-center gap-10 px-10 py-8 min-h-[40px] hover:bg-background transition-colors">
                   <span className="text-[11px] tabular-nums text-text-tertiary w-[78px] shrink-0">{formatDia(d.data)}</span>
                   <span className="flex-1 min-w-0 truncate text-[12px] text-text-primary group-hover:text-brand">{d.titol}</span>
+                  {d.contracteMenor && <span className="hidden sm:inline text-[10px] font-semibold px-6 py-[1px] rounded-pill border border-border text-text-secondary whitespace-nowrap">Menor</span>}
                   {d.importTotal != null && <span className="text-[12px] tabular-nums font-medium whitespace-nowrap">{eurosCurts(d.importTotal)}</span>}
                   <ChevronRight size={13} className="text-text-tertiary shrink-0" aria-hidden />
                 </Link>

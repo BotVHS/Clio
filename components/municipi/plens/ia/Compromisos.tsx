@@ -42,16 +42,19 @@ function grupDelCompromis(c: Compromis, refs: Pick<AnalisiRefs, "index">): GrupM
   return r ? grupPerClau(grupEnData(r, dataDe(c.dataCompromis)), refs.index) : null;
 }
 
-/** Origen de la darrera actualització: IA via transversal, IA via seguiment o manual. */
+/** Origen de la darrera actualització: IA via transversal, IA via seguiment, IA via decret o manual. */
 function OrigenBadge({ c }: { c: Compromis }) {
   const d = c.seguiment[c.seguiment.length - 1];
   if (!d) return null;
   const ia = d.origen === "IA";
-  const text = !ia ? "Manual" : d.fase === "MULTI" ? "IA · transversal" : "IA · seguiment";
+  const decret = ia && d.fase === "DECRET";
+  const text = !ia ? "Manual" : decret ? "IA · decret" : d.fase === "MULTI" ? "IA · transversal" : "IA · seguiment";
   return (
     <span
       className={`inline-flex items-center gap-3 text-[10px] font-semibold px-6 py-[1px] rounded-pill border whitespace-nowrap ${
-        ia ? (d.fase === "MULTI" ? "bg-violet-50 text-violet-700 border-violet-200" : "bg-sky-50 text-sky-800 border-sky-200") : "bg-slate-100 text-slate-700 border-slate-200"
+        decret
+          ? "bg-amber-50 text-amber-800 border-amber-200"
+          : ia ? (d.fase === "MULTI" ? "bg-violet-50 text-violet-700 border-violet-200" : "bg-sky-50 text-sky-800 border-sky-200") : "bg-slate-100 text-slate-700 border-slate-200"
       }`}
       title={`Darrera actualització: ${text} (${dataCurta(d.data)})`}
     >
@@ -475,12 +478,24 @@ function CompromisDetall({ c, potRevisar }: { c: Compromis; potRevisar: boolean 
                 <EstatCompromisBadge estat={h.estat} />
                 <span className="inline-flex items-center gap-4 text-[11px] text-text-tertiary">
                   {h.origen === "IA" ? <Bot size={11} aria-hidden /> : <UserRound size={11} aria-hidden />}
-                  {h.origen === "IA" ? (h.fase === "MULTI" ? "Verificació IA (anàlisi transversal)" : "Verificació IA (seguiment)") : "Manual"}
+                  {h.origen === "IA"
+                    ? h.fase === "DECRET"
+                      ? "Suggeriment IA (decret d'alcaldia)"
+                      : h.fase === "MULTI" ? "Verificació IA (anàlisi transversal)" : "Verificació IA (seguiment)"
+                    : "Manual"}
                   {h.autor ? ` · ${h.autor}` : ""} · {dataCurta(h.data)}
                 </span>
               </div>
               {h.nota && <p className="mt-4 text-[12px] text-text-primary leading-relaxed whitespace-pre-line break-words">{h.nota}</p>}
               {h.cita && <blockquote className="mt-4 border-l-2 border-border pl-8 text-[12px] italic text-text-secondary break-words">«{h.cita}»</blockquote>}
+              {h.decretId && (
+                <Link
+                  href={`${basePath}/decrets/${encodeURIComponent(h.decretId)}`}
+                  className="mt-4 mr-6 inline-flex items-center gap-4 h-[28px] px-8 rounded-[6px] text-[11px] font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100"
+                >
+                  <FileText size={11} aria-hidden /> Decret
+                </Link>
+              )}
               {h.pleId && (
                 <Link
                   href={`${basePath}/plens/${encodeURIComponent(h.pleId)}${h.inici != null ? `?t=${Math.floor(h.inici)}` : ""}`}

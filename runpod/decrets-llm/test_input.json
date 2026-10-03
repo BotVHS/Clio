@@ -1,10 +1,10 @@
 {
   "input": {
     "messages": [
-      { "role": "system", "content": "Ets un analista de decrets d'alcaldia. Respon NOMÉS amb un objecte JSON." },
-      { "role": "user", "content": "Decret 245/2026. Atès l'informe tècnic, RESOLC: Primer. Adjudicar el contracte menor de servei de so i il·luminació de la Festa Major a l'empresa Sons del Vallès, SL (B12345678), per un import de 14.900 € IVA inclòs. Segon. Notificar-ho a l'interessat. L'alcaldessa, Maria Puig. 3 de juliol de 2026. Retorna {\"categoria\": ..., \"importTotal\": ..., \"beneficiari\": ...}" }
+      { "role": "system", "content": "Ets un analista de decrets d'alcaldia. Respon NOMÉS amb un objecte JSON vàlid, en català. Exemple de format: {\"categoria\": \"CONTRACTACIO\", \"importTotal\": 1000.5, \"beneficiari\": \"Empresa SL\", \"relacionsPle\": [{\"ref\": \"A1\", \"relacio\": \"DESENVOLUPA\", \"explicacio\": \"...\", \"gravetat\": null}]}" },
+      { "role": "user", "content": "ACORDS DEL PLE CANDIDATS:\n[A1] 2026-05-28 · Aprovar la Festa Major 2026 amb un pressupost màxim de 60.000 € per a so, il·luminació i escenaris.\n\nDecret 245/2026. Atès l'informe tècnic, RESOLC: Primer. Adjudicar el contracte menor de servei de so i il·luminació de la Festa Major a l'empresa Sons del Vallès, SL (B12345678), per un import de 14.900 € IVA inclòs. Segon. Notificar-ho a l'interessat. L'alcaldessa, Maria Puig. 3 de juliol de 2026.\n\nRetorna {\"categoria\": ..., \"importTotal\": ..., \"beneficiari\": ..., \"relacionsPle\": [...]} (relacionsPle buit si no hi ha cap relació real)." }
     ],
-    "max_tokens": 512,
+    "max_tokens": 600,
     "temperature": 0.2,
     "response_format": { "type": "json_object" },
     "enable_thinking": false

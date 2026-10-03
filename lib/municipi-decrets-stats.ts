@@ -3,6 +3,11 @@
  * (sense BD): comptes per categoria i per mes, imports, beneficiaris amb risc
  * de fraccionament, alertes, fets i tendències (últims 3 mesos vs. els 3
  * anteriors). Ho fan servir el tauler (GET /decrets/estadistiques) i la cerca IA.
+ *
+ * Sobre conjunts acotats (els decrets verificats d'una cerca) s'agrega en
+ * memòria; per a l'espai sencer, municipi-decrets-stats-server.ts agrega amb
+ * SQL i fa servir els mateixos passos finals d'aquí (serieMensualDeComptes,
+ * tendenciesDeComptes, agregarMencions…), així els resultats coincideixen.
  */
 
 import { categoriaInfo, normalitzaText, TIPUS_ALERTA_LABEL, type AnalisiDecretIA, type TipusAlerta } from "./municipi-decrets-ia";
@@ -104,11 +109,11 @@ export function mesDe(d: Date | string): string {
   return isoDia(d).slice(0, 7);
 }
 
-function idxMes(mes: string): number {
+export function idxMes(mes: string): number {
   return parseInt(mes.slice(0, 4), 10) * 12 + (parseInt(mes.slice(5, 7), 10) - 1);
 }
 
-function mesDeIdx(i: number): string {
+export function mesDeIdx(i: number): string {
   return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
 }
 
@@ -154,38 +159,72 @@ export function riscFraccionament(menors: { data: string; euros: number }[]): bo
   return false;
 }
 
-export function agregarBeneficiaris(rows: FilaDecret[]): BeneficiariAgregat[] {
-  const map = new Map<string, BeneficiariAgregat & { menors: { data: string; euros: number }[] }>();
+/** Una menció d'un beneficiari en un decret (una fila per decret i beneficiari). */
+export interface MencioBeneficiari {
+  decretId: string;
+  data: Date | string;
+  contracteMenor: boolean;
+  /** importTotal de l'anàlisi del decret */
+  importTotal: number | null;
+  /** Beneficiaris del decret (per repartir l'import si n'hi ha un de sol) */
+  numBeneficiaris: number;
+  nom: string;
+  nif: string | null;
+  tipus: string;
+  euros: number | null;
+}
+
+export function mencionsBeneficiaris(rows: FilaDecret[]): MencioBeneficiari[] {
+  const out: MencioBeneficiari[] = [];
   for (const r of rows) {
     const a = r.ia;
     if (!a) continue;
-    const vistos = new Set<string>();
     for (const b of a.beneficiaris) {
-      if (b.tipus === "PERSONA_FISICA") continue; // privacitat
-      const clau = clauBeneficiari(b);
-      if (!clau || vistos.has(clau)) continue;
-      vistos.add(clau);
-      const euros = b.euros ?? (a.beneficiaris.length === 1 ? a.importTotal ?? 0 : 0);
-      let g = map.get(clau);
-      if (!g) {
-        g = { clau, nom: b.nom, nif: b.nif, tipus: b.tipus, n: 0, euros: 0, contractesMenors: 0, eurosMenors: 0, riscFraccionament: false, darrera: isoDia(r.data), decretIds: [], menors: [] };
-        map.set(clau, g);
-      }
-      g.n++;
-      g.euros += euros;
-      if (!g.nif && b.nif) g.nif = b.nif;
-      if (isoDia(r.data) > g.darrera) g.darrera = isoDia(r.data);
-      if (g.decretIds.length < 50) g.decretIds.push(r.id);
-      if (a.contracteMenor) {
-        g.contractesMenors++;
-        g.eurosMenors += euros;
-        g.menors.push({ data: isoDia(r.data), euros });
-      }
+      out.push({
+        decretId: r.id, data: r.data, contracteMenor: a.contracteMenor, importTotal: a.importTotal,
+        numBeneficiaris: a.beneficiaris.length, nom: b.nom, nif: b.nif, tipus: b.tipus, euros: b.euros,
+      });
+    }
+  }
+  return out;
+}
+
+/** Agrega mencions de beneficiaris (en l'ordre rebut: el primer nom vist és el que es mostra). */
+export function agregarMencions(mencions: MencioBeneficiari[]): BeneficiariAgregat[] {
+  const map = new Map<string, BeneficiariAgregat & { menors: { data: string; euros: number }[] }>();
+  const vistos = new Set<string>();
+  for (const m of mencions) {
+    if (m.tipus === "PERSONA_FISICA") continue; // privacitat
+    const clau = clauBeneficiari(m);
+    if (!clau) continue;
+    const kv = `${m.decretId}\u0000${clau}`;
+    if (vistos.has(kv)) continue;
+    vistos.add(kv);
+    const dia = isoDia(m.data);
+    const euros = m.euros ?? (m.numBeneficiaris === 1 ? m.importTotal ?? 0 : 0);
+    let g = map.get(clau);
+    if (!g) {
+      g = { clau, nom: m.nom, nif: m.nif, tipus: m.tipus, n: 0, euros: 0, contractesMenors: 0, eurosMenors: 0, riscFraccionament: false, darrera: dia, decretIds: [], menors: [] };
+      map.set(clau, g);
+    }
+    g.n++;
+    g.euros += euros;
+    if (!g.nif && m.nif) g.nif = m.nif;
+    if (dia > g.darrera) g.darrera = dia;
+    if (g.decretIds.length < 50) g.decretIds.push(m.decretId);
+    if (m.contracteMenor) {
+      g.contractesMenors++;
+      g.eurosMenors += euros;
+      g.menors.push({ data: dia, euros });
     }
   }
   return Array.from(map.values())
     .map(({ menors, ...g }) => ({ ...g, euros: arrod(g.euros), eurosMenors: arrod(g.eurosMenors), riscFraccionament: riscFraccionament(menors) }))
     .sort((a, b) => b.n - a.n || b.euros - a.euros);
+}
+
+export function agregarBeneficiaris(rows: FilaDecret[]): BeneficiariAgregat[] {
+  return agregarMencions(mencionsBeneficiaris(rows));
 }
 
 // ─── Agrupacions genèriques ───────────────────────────────────────────────────
@@ -228,9 +267,18 @@ export function agruparDecrets(rows: FilaDecret[], per: AgruparPer): GrupCompte[
 
 /** Sèrie mensual contínua (inclou els mesos sense decrets), com a màxim els últims `max` mesos. */
 export function serieMensual(rows: FilaDecret[], max = 36): { mes: string; n: number; euros: number }[] {
-  if (!rows.length) return [];
-  const g = new Map(agruparDecrets(rows, "mes").map((x) => [x.clau, x]));
-  const idx = rows.map((r) => idxMes(mesDe(r.data)));
+  return serieMensualDeComptes(
+    agruparDecrets(rows, "mes").map((g) => ({ mes: g.clau, n: g.n, euros: g.euros })),
+    max
+  );
+}
+
+/** Sèrie mensual contínua a partir dels comptes per mes (YYYY-MM) ja agregats. */
+export function serieMensualDeComptes(comptes: { mes: string; n: number; euros: number }[], max = 36): { mes: string; n: number; euros: number }[] {
+  const valids = comptes.filter((c) => /^\d{4}-\d{2}$/.test(c.mes));
+  if (!valids.length) return [];
+  const g = new Map(valids.map((x) => [x.mes, x]));
+  const idx = valids.map((c) => idxMes(c.mes));
   const fi = idx.reduce((m, x) => (x > m ? x : m), -Infinity);
   const min = idx.reduce((m, x) => (x < m ? x : m), Infinity);
   const inici = Math.max(min, fi - max + 1);
@@ -238,14 +286,14 @@ export function serieMensual(rows: FilaDecret[], max = 36): { mes: string; n: nu
   for (let i = inici; i <= fi; i++) {
     const mes = mesDeIdx(i);
     const x = g.get(mes);
-    out.push({ mes, n: x?.n ?? 0, euros: x?.euros ?? 0 });
+    out.push({ mes, n: x?.n ?? 0, euros: arrod(x?.euros ?? 0) });
   }
   return out;
 }
 
 // ─── Tendències ───────────────────────────────────────────────────────────────
 
-interface ItemTendencia {
+export interface ItemTendencia {
   dimensio: Tendencia["dimensio"];
   clau: string;
   label: string;
@@ -291,43 +339,78 @@ export function calcularTendencies(
   const iniciRecent = refIdx - mesos + 1;
   const iniciAnterior = iniciRecent - mesos;
 
-  const map = new Map<string, Tendencia>();
+  const comptes: CompteTendencia[] = [];
+  const map = new Map<string, CompteTendencia>();
   for (const r of rows) {
     const i = idxMes(mesDe(r.data));
     if (i < iniciAnterior || i > refIdx) continue;
     const recent = i >= iniciRecent;
     for (const it of items(r)) {
       const k = `${it.dimensio}:${it.clau}`;
-      const t = map.get(k) ?? { ...it, recent: 0, anterior: 0, delta: 0, creixement: null };
+      let t = map.get(k);
+      if (!t) {
+        t = { ...it, recent: 0, anterior: 0 };
+        map.set(k, t);
+        comptes.push(t);
+      }
       if (recent) t.recent++;
       else t.anterior++;
-      map.set(k, t);
     }
   }
-  const tendencies = Array.from(map.values())
+  return { tendencies: tendenciesDeComptes(comptes, minim), finestres: finestresTendencia(refIdx, mesos) };
+}
+
+export interface CompteTendencia extends ItemTendencia {
+  recent: number;
+  anterior: number;
+}
+
+/** Finestres recent/anterior de `mesos` mesos que acaben al mes `refIdx` (idxMes). */
+export function finestresTendencia(refIdx: number, mesos = 3): NonNullable<EstadistiquesDecrets["finestres"]> {
+  const iniciRecent = refIdx - mesos + 1;
+  const iniciAnterior = iniciRecent - mesos;
+  return { recent: [mesDeIdx(iniciRecent), mesDeIdx(refIdx)], anterior: [mesDeIdx(iniciAnterior), mesDeIdx(iniciRecent - 1)] };
+}
+
+/**
+ * Tendències a partir de comptes per element i finestra. Fusiona els elements
+ * amb la mateixa clau (p. ex. variants d'escriptura agrupades per SQL), filtra
+ * els que no arriben a `minim` i ordena pel creixement absolut.
+ */
+export function tendenciesDeComptes(comptes: CompteTendencia[], minim = 3): Tendencia[] {
+  const map = new Map<string, CompteTendencia>();
+  for (const c of comptes) {
+    const k = `${c.dimensio}:${c.clau}`;
+    const t = map.get(k);
+    if (t) {
+      t.recent += c.recent;
+      t.anterior += c.anterior;
+    } else map.set(k, { ...c });
+  }
+  return Array.from(map.values())
     .filter((t) => t.recent + t.anterior >= minim)
     .map((t) => ({ ...t, delta: t.recent - t.anterior, creixement: t.anterior ? Math.round(((t.recent - t.anterior) / t.anterior) * 100) / 100 : null }))
     .sort((a, b) => b.delta - a.delta || (b.creixement ?? 99) - (a.creixement ?? 99) || b.recent - a.recent);
-  return {
-    tendencies,
-    finestres: { recent: [mesDeIdx(iniciRecent), mesDeIdx(refIdx)], anterior: [mesDeIdx(iniciAnterior), mesDeIdx(iniciRecent - 1)] },
-  };
 }
 
 // ─── Fets ─────────────────────────────────────────────────────────────────────
 
 export function agregarFets(rows: FilaDecret[], maxTipus = 12): FetsPerTipus[] {
+  const comptes: { tipus: string; mes: string; n: number }[] = [];
+  for (const r of rows) for (const f of r.ia?.fets ?? []) comptes.push({ tipus: f.tipus, mes: mesDe(f.data ?? r.data), n: 1 });
+  return fetsDeComptes(comptes, maxTipus);
+}
+
+/** Fets per tipus (fusionant variants d'escriptura) a partir de comptes per tipus i mes. */
+export function fetsDeComptes(comptes: { tipus: string; mes: string; n: number }[], maxTipus = 12): FetsPerTipus[] {
   const map = new Map<string, { tipus: string; n: number; mesos: Map<string, number> }>();
-  for (const r of rows) {
-    for (const f of r.ia?.fets ?? []) {
-      const k = normalitzaText(f.tipus);
-      if (!k) continue;
-      const g = map.get(k) ?? { tipus: f.tipus, n: 0, mesos: new Map<string, number>() };
-      g.n++;
-      const mes = mesDe(f.data ?? r.data);
-      g.mesos.set(mes, (g.mesos.get(mes) ?? 0) + 1);
-      map.set(k, g);
-    }
+  for (const c of comptes) {
+    const k = normalitzaText(c.tipus);
+    if (!k) continue;
+    const g = map.get(k) ?? { tipus: c.tipus, n: 0, mesos: new Map<string, number>() };
+    g.n += c.n;
+    g.mesos.set(c.mes, (g.mesos.get(c.mes) ?? 0) + c.n);
+    map.set(k, g);
   }
   return Array.from(map.values())
     .sort((a, b) => b.n - a.n)
@@ -390,4 +473,29 @@ export function calcularEstadistiques(rows: FilaDecret[]): EstadistiquesDecrets 
     tendencies: tendencies.slice(0, 15),
     finestres,
   };
+}
+
+// ─── Mateix beneficiari (fitxa del decret) ────────────────────────────────────
+
+const ACCENTS_DE = "ÀÁÂÄÈÉÊËÌÍÎÏÒÓÔÖÙÚÛÜÇÑàáâäèéêëìíîïòóôöùúûüçñ";
+const ACCENTS_A = "AAAAEEEEIIIIOOOOUUUUCNaaaaeeeeiiiioooouuuucn";
+const SUFIX_JURIDIC = /(slu|sl|sau|sa|sccl|slp|scp|coop)$/;
+
+/**
+ * Clau compacta del nom d'un beneficiari: minúscules, sense accents ni signes
+ * i sense la forma jurídica final. És exactament el que calcula
+ * SQL_CLAU_NOM_BENEFICIARI a Postgres, per comparar-los a la BD.
+ */
+export function clauNomBeneficiari(nom: string): string {
+  let s = "";
+  for (const ch of nom) {
+    const i = ACCENTS_DE.indexOf(ch);
+    s += i >= 0 ? ACCENTS_A[i] : ch;
+  }
+  return s.toLowerCase().replace(/[^a-z0-9]/g, "").replace(SUFIX_JURIDIC, "");
+}
+
+/** Expressió SQL equivalent a clauNomBeneficiari sobre `expr` (text). */
+export function sqlClauNomBeneficiari(expr: string): string {
+  return `regexp_replace(regexp_replace(lower(translate(${expr}, '${ACCENTS_DE}', '${ACCENTS_A}')), '[^a-z0-9]', '', 'g'), '${SUFIX_JURIDIC.source}', '')`;
 }

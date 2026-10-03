@@ -4,19 +4,20 @@
  * Capçalera de la fitxa d'un decret: barra fixada en fer scroll (tornar a la
  * llista, número, senyals i accions) i bloc de títol amb les metadades.
  * Accions: reanalitzar amb IA, compartir, copiar l'enllaç, imprimir i eliminar
- * (amb confirmació).
+ * (amb confirmació). Navegació al decret anterior i següent (per data).
  */
 
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Calendar, Landmark, Link2, Printer, RefreshCw, Share2, Sparkles, Trash2, User } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Calendar, ChevronLeft, ChevronRight, Landmark, Link2, Printer, RefreshCw, Share2, Sparkles, Trash2, User } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { ActionButton, Modal } from "@/components/municipi/tauler/ui";
 import { copiaText } from "@/components/municipi/plens/ui";
 import { MenuAccions, type ItemMenu } from "@/components/ui/MenuAccions";
 import { useToast } from "@/components/ui/Toast";
 import { useDeleteMunicipiDecret } from "@/lib/hooks";
+import type { DecretVei } from "@/lib/types";
 import { categoriaInfo, TIPUS_ACTE_LABEL, type AnalisiDecretIA } from "@/lib/municipi-decrets-ia";
 import { CategoriaBadge } from "../ui";
 import { RellevanciaMeter, SECCIONS } from "./comu";
@@ -32,9 +33,43 @@ interface Props {
   /** Reanàlisi IA (null si no es pot fer ara) */
   reanalitza: (() => void) | null;
   reanalitzant: boolean;
+  /** Decrets anterior i següent de l'espai (per data) */
+  veins?: { anterior: DecretVei | null; seguent: DecretVei | null };
 }
 
-export function CapcaleraDecret({ id, titol, numero, data, ajuntament, signant, a, reanalitza, reanalitzant }: Props) {
+function etiquetaVei(d: DecretVei): string {
+  const dia = new Date(d.data).toLocaleDateString("ca-ES", { day: "numeric", month: "short", year: "numeric" });
+  return `${d.numero ? `Decret ${d.numero}` : "Decret"} · ${dia} · ${d.titol}`;
+}
+
+/** Botó del decret anterior o següent (desactivat si no n'hi ha). */
+function BotoVei({ d, dir }: { d: DecretVei | null; dir: "anterior" | "seguent" }) {
+  const { basePath } = useMunicipi();
+  const Icon = dir === "anterior" ? ChevronLeft : ChevronRight;
+  const text = dir === "anterior" ? "Decret anterior" : "Decret següent";
+  const cls = "inline-flex items-center justify-center w-[32px] h-[32px] rounded-small border border-border bg-surface";
+  if (!d) {
+    return (
+      <span className={`${cls} text-text-tertiary opacity-50 cursor-not-allowed`} aria-disabled="true" title={`No hi ha ${dir === "anterior" ? "cap decret anterior" : "cap decret següent"}`}>
+        <Icon size={15} aria-hidden />
+        <span className="sr-only">{text} (no n&apos;hi ha)</span>
+      </span>
+    );
+  }
+  return (
+    <Link
+      href={`${basePath}/decrets/${encodeURIComponent(d.id)}`}
+      className={`${cls} text-text-secondary hover:text-text-primary hover:bg-background transition-colors`}
+      title={`${text}: ${etiquetaVei(d)}`}
+      aria-label={`${text}: ${etiquetaVei(d)}`}
+      rel={dir === "anterior" ? "prev" : "next"}
+    >
+      <Icon size={15} aria-hidden />
+    </Link>
+  );
+}
+
+export function CapcaleraDecret({ id, titol, numero, data, ajuntament, signant, a, reanalitza, reanalitzant, veins }: Props) {
   const { slug, basePath, can, clioUser } = useMunicipi();
   const router = useRouter();
   const { success, error } = useToast();
@@ -132,6 +167,12 @@ export function CapcaleraDecret({ id, titol, numero, data, ajuntament, signant, 
               {!reanalitzant && (a ? <RefreshCw size={12} aria-hidden /> : <Sparkles size={12} aria-hidden />)}
               {a ? "Reanalitza" : "Analitza amb IA"}
             </ActionButton>
+          )}
+          {veins && (veins.anterior || veins.seguent) && (
+            <nav aria-label="Decrets veïns" className="inline-flex items-center gap-4 shrink-0 print:hidden">
+              <BotoVei d={veins.anterior} dir="anterior" />
+              <BotoVei d={veins.seguent} dir="seguent" />
+            </nav>
           )}
           <span className="print:hidden">
             <MenuAccions label="Més accions del decret" titol={etiqueta} items={items} width={250} />

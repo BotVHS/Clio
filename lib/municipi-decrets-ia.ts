@@ -3,7 +3,7 @@
  *
  * Conté el contracte de l'anàlisi (versió 1): taxonomia de categories, tipus
  * d'acte i d'alerta, l'esquema zod de la sortida normalitzada, el prompt per
- * al model propi (runpod/decrets-llm, Qwen3.8-27B-FP8), la reparació del JSON
+ * al model propi (runpod/decrets-llm, Qwen/Qwen3.5-9B), la reparació del JSON
  * que retorna el model i la normalització (sense inventar res: el que no és
  * vàlid queda null o buit).
  *
@@ -216,6 +216,14 @@ export function candidatsBeneficiari(text: string, max = 5): { nifs: string[]; n
 
 // ─── Prompt ───────────────────────────────────────────────────────────────────
 
+/** Instruccions sobre relacionsPle (prompt de sistema de l'anàlisi i del creuament). */
+export const REGLES_RELACIONS_PLE = `RELACIONS AMB EL PLE ("relacionsPle"): Clio et passa acords del ple i compromisos del govern PRESELECCIONATS per similitud, amb una referència [A1], [C1]... Afegeix-hi una entrada NOMÉS si el decret hi té una relació REAL i concreta (mateix objecte, projecte, servei, import o lloc), mai per una semblança temàtica genèrica. Si cap no hi té relació, "relacionsPle": [].
+   - "ref": la referència exacta del candidat ("A3", "C1"); no n'inventis.
+   - "relacio": DESENVOLUPA (el decret executa o tramita una part de l'acord/compromís) | COMPLEIX (el decret el compleix del tot) | CONTRADIU (el decret va en contra del que el ple va acordar o del compromís) | RELACIONAT (mateix assumpte, sense executar-lo ni contradir-lo).
+   - "explicacio": 1-2 frases concretes citant què diu el decret i què deia l'acord/compromís. CONTRADIU exigeix un raonament explícit (què acordà el ple i en què el decret se n'aparta); si no el pots justificar amb el text, no és CONTRADIU.
+   - "gravetat": només per a CONTRADIU (1 baixa, 2 mitjana, 3 alta); altrament null.
+   - Per a cada CONTRADIU afegeix també una alerta {"tipus": "CONTRADIU_ACORD_PLE", ...} amb la mateixa gravetat.`;
+
 export const SYSTEM_ANALISI = `Ets un analista expert en administració local catalana que fiscalitza decrets d'alcaldia per a regidors i assessors de l'oposició. Llegeixes el decret SENCER i n'extreus una fitxa estructurada, rigorosa i en CATALÀ.
 
 Respon ÚNICAMENT amb un objecte JSON vàlid (sense markdown ni text fora del JSON) amb aquests camps:
@@ -250,7 +258,8 @@ Respon ÚNICAMENT amb un objecte JSON vàlid (sense markdown ni text fora del JS
   "alertes": [{ "tipus": "${TIPUS_ALERTA.join(" | ")}", "descripcio": "...", "gravetat": 1-3 }],
   "preguntesFiscalitzacio": ["preguntes concretes que un regidor de l'oposició podria fer al ple o a la comissió informativa"],
   "accionsSuggerides": ["accions concretes: demanar l'expedient, registrar una pregunta, contrastar amb el pressupost..."],
-  "connexions": ["altres decrets, expedients, contractes o projectes esmentats"]
+  "connexions": ["altres decrets, expedients, contractes o projectes esmentats"],
+  "relacionsPle": [{ "ref": "A1 | C1 ...", "relacio": "${TIPUS_RELACIO_PLE.join(" | ")}", "explicacio": "...", "gravetat": 1-3 o null }]
 }
 
 CATEGORIES:
@@ -271,7 +280,12 @@ REGLES ESTRICTES:
    - POSSIBLE_CONFLICTE_INTERESSOS, TERMINI_IMMINENT (terminis de recurs o d'execució propers), CONTRADIU_ACORD_PLE, ALTRE.
    Gravetat: 1 baixa, 2 mitjana, 3 alta.
 7. Preguntes de fiscalització: 2-5, concretes i verificables (no retòriques). Accions: 1-4.
-8. Tot en català, to neutre i factual.`;
+8. Tot en català, to neutre i factual.
+9. ${REGLES_RELACIONS_PLE}
+
+EXEMPLE COMPACTE de resposta (format, no contingut):
+{"titol":"Adjudicació del servei de so de la Festa Major 2026","numero":"2026/245","data":"2026-07-03","ajuntament":"Ajuntament de Vilanova","signant":"Maria Puig","carrec":"Alcaldessa","regidoriaArea":"Cultura","resum":"Adjudica el contracte menor de so i il·luminació de la Festa Major a Sons del Vallès SL per 14.900 € IVA inclòs, d'acord amb l'informe tècnic.","categoria":"CONTRACTACIO","subcategoria":"festa major","temes":["festa major","contractació menor"],"etiquetes":["so","il·luminació"],"tipusActe":"ADJUDICACIO","imports":[{"concepte":"Servei de so i il·luminació","euros":14900,"ivaInclos":true}],"importTotal":14900,"beneficiaris":[{"nom":"Sons del Vallès SL","tipus":"EMPRESA","nif":"B12345678","euros":14900}],"procediment":"contracte menor","contracteMenor":true,"urgencia":false,"baseLegal":["art. 118 LCSP"],"terminis":[],"ubicacions":[],"fets":[],"afectats":["veïns"],"impacteCiutada":null,"rellevancia":3,"motiuRellevancia":"Import proper al límit del contracte menor","alertes":[],"preguntesFiscalitzacio":["Quantes ofertes es van demanar?"],"accionsSuggerides":["Demanar l'expedient"],"connexions":[],"relacionsPle":[]}
+(Si un candidat hi té relació real: "relacionsPle":[{"ref":"A2","relacio":"DESENVOLUPA","explicacio":"Executa part del pressupost de la Festa Major que el ple va aprovar el maig.","gravetat":null}])`;
 
 function fmtEur(n: number | null | undefined): string {
   return n == null ? "s/i" : `${n.toLocaleString("ca-ES", { maximumFractionDigits: 2 })} €`;
@@ -289,8 +303,8 @@ export interface EntradaPromptAnalisi {
 /** Missatge d'usuari: context del municipi (recurrència) + text íntegre del decret. */
 export function construirPromptAnalisi(
   d: EntradaPromptAnalisi,
-  context: { municipi: string; beneficiaris: ContextBeneficiari[] },
-  maxChars = 300_000
+  context: { municipi: string; beneficiaris: ContextBeneficiari[]; /** Bloc d'acords i compromisos candidats (blocCandidatsPle) */ candidatsPle?: string },
+  maxChars = 160_000
 ): string {
   const text = (d.contingut ?? "").trim();
   const retallat = text.length > maxChars;
@@ -319,6 +333,7 @@ export function construirPromptAnalisi(
   } else {
     parts.push("\nCONTEXT: no hi ha decrets anteriors coneguts dels possibles beneficiaris.");
   }
+  parts.push(`\n${context.candidatsPle ?? 'ACORDS DEL PLE I COMPROMISOS CANDIDATS: no n\'hi ha ("relacionsPle": []).'}`);
 
   parts.push(`\nTEXT ÍNTEGRE DEL DECRET${retallat ? ` (retallat a ${maxChars} caràcters de ${text.length})` : ""}:\n"""\n${retallat ? text.slice(0, maxChars) : text}\n"""`);
   parts.push("\nRetorna només l'objecte JSON.");
