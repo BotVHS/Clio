@@ -1,0 +1,281 @@
+/**
+ * Client del model de llenguatge propi a RunPod Serverless (runpod/decrets-llm:
+ * vLLM + Qwen/Qwen3.5-9B en FP8, GPU de 24 GB). NOMÉS servidor.
+ *
+ *  - `xatRunpod`: envia una feina (POST /run) i en fa el seguiment
+ *    (GET /status cada ~2 s) fins que acaba. Si se supera el temps màxim, la
+ *    cancel·la (no deixa feines òrfenes facturant).
+ *  - `decretsLLM`: punt d'entrada de l'anàlisi i la cerca IA dels decrets. Fa
+ *    servir RunPod si està configurat i, si no (o si falla en una crida
+ *    interactiva), el proveïdor general de Clio (callLLM de cerca-ia-core).
+ *
+ * Variables d'entorn:
+ *   RUNPOD_API_KEY, RUNPOD_DECRETS_ENDPOINT_ID   (endpoint del worker decrets-llm)
+ *   RUNPOD_DECRETS_MODEL                         etiqueta del model (Qwen/Qwen3.5-9B)
+ *   DECRETS_IA_TIMEOUT_MIN                       espera màxima per feina (15)
+ */
+
+import { cancelJob, getJobStatus, submitJob, RunpodError, type RunpodConfig } from "./runpod";
+
+export const DEFAULT_DECRETS_MODEL = "Qwen/Qwen3.5-9B";
+
+export interface RunpodLlmConfig extends RunpodConfig {
+  /** Etiqueta del model que serveix l'endpoint (només informativa) */
+  model: string;
+}
+
+/** Configuració de l'endpoint de decrets. null si falta la clau o l'endpoint. */
+export function runpodDecretsConfig(): RunpodLlmConfig | null {
+  const apiKey = process.env.RUNPOD_API_KEY?.trim();
+  const endpointId = process.env.RUNPOD_DECRETS_ENDPOINT_ID?.trim();
+  if (!apiKey || !endpointId) return null;
+  if (!/^[a-z0-9-]{4,64}$/i.test(endpointId)) return null;
+  return { apiKey, endpointId, model: process.env.RUNPOD_DECRETS_MODEL?.trim() || DEFAULT_DECRETS_MODEL };
+}
+
+export interface XatMissatge {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+export interface XatOpcions {
+  messages: XatMissatge[];
+  maxTokens?: number;
+  temperature?: number;
+  topP?: number;
+  /** Força una resposta JSON (response_format json_object) */
+  json?: boolean;
+  /** Raonament de Qwen3/Qwen3.5 (<think>): per defecte desactivat */
+  thinking?: boolean;
+}
+
+export interface XatControl {
+  /** Temps màxim total (cua + arrencada en fred + execució). Per defecte DECRETS_IA_TIMEOUT_MIN o 15 min */
+  timeoutMs?: number;
+  /** Interval de seguiment (per defecte 2 s; el primer, 1,5 s) */
+  pollMs?: number;
+  signal?: AbortSignal;
+  /** Injectables per a les proves */
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
+  now?: () => number;
+}
+
+export interface XatResultat {
+  content: string;
+  reasoning: string | null;
+  usage: { promptTokens: number; completionTokens: number };
+  model: string;
+}
+
+export function decretsTimeoutMs(): number {
+  const v = parseInt(process.env.DECRETS_IA_TIMEOUT_MIN ?? "", 10);
+  const min = Number.isFinite(v) ? Math.min(120, Math.max(1, v)) : 15;
+  return min * 60_000;
+}
+
+const THINK_RE = /<think>[\s\S]*?<\/think>/gi;
+
+/** Treu els blocs <think>…</think> i un </think> orfe (si el model n'ha deixat). */
+export function netejaRaonament(text: string): string {
+  let t = (text ?? "").replace(THINK_RE, "");
+  const i = t.indexOf("</think>");
+  if (i >= 0) t = t.slice(i + "</think>".length);
+  return t.trim();
+}
+
+/** Normalitza la sortida del worker (objecte, text o llista de trossos). */
+export function parseSortidaLlm(output: unknown, modelDefecte: string): XatResultat {
+  let o: unknown = output;
+  if (Array.isArray(o)) {
+    // Handlers generadors: llista de trossos
+    if (o.every((x) => typeof x === "string")) o = { content: o.join("") };
+    else o = o[o.length - 1];
+  }
+  if (typeof o === "string") return { content: netejaRaonament(o), reasoning: null, usage: { promptTokens: 0, completionTokens: 0 }, model: modelDefecte };
+  if (!o || typeof o !== "object") throw new RunpodError("Resposta buida del model");
+  const r = o as Record<string, unknown>;
+  if (typeof r.error === "string" && r.error) throw new RunpodError(`Worker: ${r.error.slice(0, 300)}`);
+  const content = typeof r.content === "string" ? r.content : typeof r.text === "string" ? r.text : null;
+  if (content == null) throw new RunpodError("Resposta del model sense contingut");
+  const u = (r.usage ?? {}) as Record<string, unknown>;
+  return {
+    content: netejaRaonament(content),
+    reasoning: typeof r.reasoning === "string" && r.reasoning ? r.reasoning : null,
+    usage: { promptTokens: Number(u.prompt_tokens) || 0, completionTokens: Number(u.completion_tokens) || 0 },
+    model: typeof r.model === "string" && r.model ? r.model : modelDefecte,
+  };
+}
+
+function esperaDefecte(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new RunpodError("Cancel·lat"));
+    const t = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(t);
+      reject(new RunpodError("Cancel·lat"));
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+function textError(e: unknown): string {
+  if (typeof e === "string") return e;
+  if (e && typeof e === "object") {
+    try {
+      return JSON.stringify(e).slice(0, 300);
+    } catch {
+      return "error";
+    }
+  }
+  return "error desconegut";
+}
+
+/** Una crida de xat al worker de RunPod (submit + seguiment + cancel·lació en excedir el temps). */
+export async function xatRunpod(cfg: RunpodLlmConfig, opts: XatOpcions, ctl: XatControl = {}): Promise<XatResultat> {
+  const timeoutMs = ctl.timeoutMs ?? decretsTimeoutMs();
+  const pollMs = ctl.pollMs ?? 2000;
+  const sleep = ctl.sleep ?? esperaDefecte;
+  const now = ctl.now ?? Date.now;
+  const inici = now();
+
+  const input: Record<string, unknown> = {
+    messages: opts.messages,
+    max_tokens: opts.maxTokens ?? 4096,
+    enable_thinking: !!opts.thinking,
+  };
+  if (opts.temperature != null) input.temperature = opts.temperature;
+  if (opts.topP != null) input.top_p = opts.topP;
+  if (opts.json) input.response_format = { type: "json_object" };
+
+  const job = await submitJob(cfg, input, {
+    // Temps d'execució a la GPU (sense la cua) i vida total de la feina
+    executionTimeout: Math.max(60_000, Math.min(timeoutMs, 30 * 60_000)),
+    ttl: timeoutMs + 5 * 60_000,
+  });
+
+  let errorsSeguits = 0;
+  let primer = true;
+  try {
+    while (true) {
+      await sleep(primer ? Math.min(1500, pollMs) : pollMs, ctl.signal);
+      primer = false;
+      if (now() - inici > timeoutMs) {
+        throw new RunpodError(`El model no ha respost en ${Math.round(timeoutMs / 60_000)} min`);
+      }
+      let st;
+      try {
+        st = await getJobStatus(cfg, job.id);
+        errorsSeguits = 0;
+      } catch (e) {
+        // Errors de xarxa puntuals: es reintenta; si es repeteixen, es falla
+        if (++errorsSeguits >= 5) throw e;
+        continue;
+      }
+      if (st.status === "COMPLETED") return parseSortidaLlm(st.output, cfg.model);
+      if (st.status === "FAILED" || st.status === "CANCELLED" || st.status === "TIMED_OUT") {
+        const out = st.output as Record<string, unknown> | undefined;
+        const msg = st.error ?? out?.error;
+        throw new RunpodError(`Feina ${st.status.toLowerCase()}: ${textError(msg)}`);
+      }
+      // IN_QUEUE | IN_PROGRESS: seguim esperant
+    }
+  } catch (e) {
+    // Timeout o cancel·lació: que la feina no continuï a la GPU
+    const terminal = e instanceof RunpodError && /^(Feina |Worker:|Resposta)/.test(e.message);
+    if (!terminal) {
+      await cancelJob(cfg, job.id).catch(() => null);
+    }
+    throw e;
+  }
+}
+
+// ─── Proveïdor de reserva (callLLM de Clio) ───────────────────────────────────
+
+/** Hi ha algun proveïdor general (Anthropic, DeepSeek, Ollama)? */
+export function hiHaLlmReserva(): boolean {
+  return !!(process.env.ANTHROPIC_API_KEY || process.env.DEEPSEEK_API_KEY || process.env.OLLAMA_API_KEY || process.env.OLLAMA_HOST);
+}
+
+/** Etiqueta del model del proveïdor general (el mateix ordre que callLLM). */
+export function modelReserva(): string | null {
+  if (process.env.ANTHROPIC_API_KEY) return process.env.ANTHROPIC_MODEL || "claude-sonnet-4-6";
+  if (process.env.DEEPSEEK_API_KEY) return process.env.DEEPSEEK_MODEL || "deepseek-chat";
+  if (process.env.OLLAMA_API_KEY || process.env.OLLAMA_HOST) return process.env.OLLAMA_MODEL || "gpt-oss:120b-cloud";
+  return null;
+}
+
+export type ProveidorDecrets = "runpod" | "reserva";
+
+/** Quin proveïdor farà servir decretsLLM (null: cap). */
+export function proveidorDecrets(): { proveidor: ProveidorDecrets; model: string } | null {
+  const cfg = runpodDecretsConfig();
+  if (cfg) return { proveidor: "runpod", model: cfg.model };
+  const m = modelReserva();
+  return m ? { proveidor: "reserva", model: m } : null;
+}
+
+export interface DecretsLlmOpcions {
+  maxTokens?: number;
+  temperature?: number;
+  json?: boolean;
+  thinking?: boolean;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  /** Crida interactiva (cerca): si RunPod falla, prova el proveïdor general */
+  interactiu?: boolean;
+}
+
+export interface DecretsLlmResultat {
+  text: string;
+  model: string;
+  proveidor: ProveidorDecrets;
+  usage?: { promptTokens: number; completionTokens: number };
+}
+
+/** Crida LLM per als decrets: RunPod si està configurat; si no, el proveïdor general. */
+export async function decretsLLM(system: string, user: string, opts: DecretsLlmOpcions = {}): Promise<DecretsLlmResultat> {
+  return decretsLLMXat(system, [{ role: "user", content: user }], opts);
+}
+
+/**
+ * Com decretsLLM però amb una conversa (p. ex. per demanar una correcció amb la
+ * resposta anterior i la llista d'errors). El proveïdor general només accepta un
+ * missatge d'usuari: la conversa s'hi aplana.
+ */
+export async function decretsLLMXat(
+  system: string,
+  messages: XatMissatge[],
+  opts: DecretsLlmOpcions = {}
+): Promise<DecretsLlmResultat> {
+  const conversa = messages.filter((m) => m.role !== "system");
+  const cfg = runpodDecretsConfig();
+  if (cfg) {
+    try {
+      const r = await xatRunpod(
+        cfg,
+        {
+          messages: [{ role: "system", content: system }, ...conversa],
+          maxTokens: opts.maxTokens,
+          temperature: opts.temperature,
+          json: opts.json,
+          thinking: opts.thinking,
+        },
+        { timeoutMs: opts.timeoutMs, signal: opts.signal }
+      );
+      return { text: r.content, model: r.model, proveidor: "runpod", usage: r.usage };
+    } catch (e) {
+      if (!opts.interactiu || !hiHaLlmReserva() || opts.signal?.aborted) throw e;
+      // Cerca interactiva: millor una resposta del proveïdor general que cap
+    }
+  }
+  const { callLLM } = await import("./cerca-ia-core");
+  const user =
+    conversa.length === 1
+      ? conversa[0].content
+      : conversa.map((m) => (m.role === "assistant" ? `RESPOSTA ANTERIOR DEL MODEL:\n${m.content}` : m.content)).join("\n\n");
+  const text = await callLLM(system, user, opts.maxTokens ?? 2048);
+  return { text: netejaRaonament(text), model: modelReserva() ?? "desconegut", proveidor: "reserva" };
+}

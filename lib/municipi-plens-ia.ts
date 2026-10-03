@@ -256,7 +256,7 @@ const itemMulti = z
   })
   .passthrough();
 
-export const analisiMultiSchema = z.object({
+export const analisiMultiV1Schema = z.object({
   versio: z.literal(1),
   /** Plens que s'han tingut en compte */
   pleIds: z.array(id).min(2).max(1000),
@@ -282,28 +282,505 @@ export const analisiMultiSchema = z.object({
   limitacions: z.array(txt(1000)).max(50).default([]),
 });
 
-export type AnalisiMulti = z.infer<typeof analisiMultiSchema>;
+export type AnalisiMultiV1 = z.infer<typeof analisiMultiV1Schema>;
 
 // ─── Fase 4: seguiment de compromisos ─────────────────────────────────────────
 
+/** Verificació d'un compromís (fase SEGUIMENT i `verificacionsCompromisos` de la transversal). */
+export const verificacioSchema = z.object({
+  compromisId: id,
+  estat: z.enum(ESTAT_COMPROMIS),
+  /** Ple on s'ha trobat l'evidència */
+  pleId: id.optional(),
+  nota: txt(2000),
+  ...evidencia,
+});
+
+export type Verificacio = z.infer<typeof verificacioSchema>;
+
 export const seguimentSchema = z.object({
   versio: z.literal(1),
-  verificacions: z
-    .array(
-      z.object({
-        compromisId: id,
-        estat: z.enum(ESTAT_COMPROMIS),
-        /** Ple on s'ha trobat l'evidència */
-        pleId: id.optional(),
-        nota: txt(2000),
-        ...evidencia,
-      })
-    )
-    .min(1)
-    .max(500),
+  verificacions: z.array(verificacioSchema).min(1).max(500),
 });
 
 export type Seguiment = z.infer<typeof seguimentSchema>;
+
+// ─── Fase 2 (v2): transversal evolutiva, basada en dades ─────────────────────
+
+/**
+ * La v2 de la transversal és una ACTUALITZACIÓ INCREMENTAL sobre la vigent:
+ * menys text i més dades. Els números objectius (vots, % d'èxit, temps de
+ * paraula, cohesió, balanç de compromisos...) els calcula Clio
+ * (lib/municipi-plens-multi-calc.ts) i NO els envia la IA. La IA aporta el
+ * judici: verificació de fets, contradiccions, oportunitats, alertes,
+ * posicions per tema, prediccions... Cada element porta referències
+ * `{ pleId, inici?, cita? }` perquè la UI enllaci al moment del vídeo.
+ *
+ * Les claus (`clau`) dels kpis i dels indicadors han de ser ESTABLES entre
+ * versions perquè Clio en pugui mostrar l'evolució i les diferències.
+ */
+
+const dataIso = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Format YYYY-MM-DD");
+const breu = (max = 600) => z.string().trim().min(1).max(max);
+const breuOpt = (max = 600) => z.string().trim().max(max).optional();
+const clauEstable = z.string().regex(/^[a-z0-9][a-z0-9_.-]{0,59}$/, "Clau en minúscules, sense espais (p. ex. «confrontacio.global»)");
+
+/** Referència a un moment d'un ple: enllaça al vídeo (`/plens/{pleId}?t={inici}`). */
+export const refSchema = z.object({
+  pleId: id,
+  inici: seg.optional(),
+  cita: z.string().trim().max(500).optional(),
+});
+export type RefPle = z.infer<typeof refSchema>;
+
+const refs = z.array(refSchema).max(10).default([]);
+const refAmbText = refSchema.extend({ text: breu(600) });
+const refAmbSentit = refSchema.extend({ sentit: z.enum(SENTIT_VOT) });
+
+export const TIPUS_NOVETAT = ["NOU_TEMA", "CANVI_VOT", "CANVI_ALIANCA", "CONFRONTACIO", "COMPROMIS", "MENTIDA", "ALTRE"] as const;
+export const TIPUS_AFIRMACIO = ["XIFRA", "FET", "PROMESA", "ATRIBUCIO", "COMPARATIVA"] as const;
+export const VEREDICTE = ["FALS", "ENGANYOS", "PARCIAL", "CERT", "INVERIFICABLE"] as const;
+export const TIPUS_FONT = ["PLE", "ACTA", "DECRET", "DOCUMENT", "COMPROMIS", "EXTERN"] as const;
+export const TIPUS_CONTRADICCIO = ["DISCURS_VS_VOT", "DISCURS_VS_DISCURS", "VOT_VS_VOT", "PROMESA_VS_FET"] as const;
+export const TIPUS_OPORTUNITAT = ["MOCIO", "PREGUNTA", "PREC", "NOTA_PREMSA", "XARXES", "ALIANCA", "ESMENA"] as const;
+export const PRIORITAT = ["ALT", "MITJA", "BAIX"] as const;
+export const ORIGEN_VULNERABILITAT = ["CONTRADICCIO", "VOT", "ABSENCIA", "AFIRMACIO", "COMPROMIS"] as const;
+export const TIPUS_ALERTA = ["RUPTURA_ALIANCA", "PIC_CONFRONTACIO", "COMPROMIS_VENCUT", "CANVI_VOT", "DESCENS_SINTONIA", "TEMA_EMERGENT", "DISSIDENCIA", "ALTRE"] as const;
+export const TIPUS_ALIANCA = ["ESTABLE", "PUNTUAL", "EMERGENT", "TRENCADA"] as const;
+export const US_CITA = ["ATAC", "DEFENSA", "CONTRADICCIO", "TITULAR"] as const;
+
+export type Veredicte = (typeof VEREDICTE)[number];
+export type Prioritat = (typeof PRIORITAT)[number];
+
+/** Ítem de context (llistes de text de la v1, ara opcionals i curtes). */
+const itemContext = z.object({
+  titol: z.string().trim().max(200).optional(),
+  descripcio: breu(1200),
+  grupIds: z.array(id).max(30).optional(),
+  regidorIds: z.array(id).max(60).optional(),
+  pleIds: z.array(id).max(200).optional(),
+  tema: z.string().trim().max(200).optional(),
+  serie: z.array(z.object({ pleId: id, valor: z.number().optional(), nota: z.string().max(300).optional() })).max(300).optional(),
+  evidencies: z.array(refSchema).max(10).optional(),
+});
+export type ItemContext = z.infer<typeof itemContext>;
+
+const llistaContext = z.array(itemContext).max(60).default([]);
+
+export const analisiMultiV2Schema = z.object({
+  versio: z.literal(2),
+  /** Data de tall: fins a quin ple/dia arriba aquesta versió (YYYY-MM-DD) */
+  dataTall: dataIso,
+  /** Actualització incremental sobre la transversal vigent */
+  base: z.object({
+    /** Proposta MULTI vigent sobre la qual s'ha construït (null = primera versió) */
+    propostaIdAnterior: id.nullable(),
+    /** Plens que s'hi afegeixen respecte de l'anterior */
+    pleIdsNous: z.array(id).max(1000).default([]),
+  }),
+  /** Cobertura COMPLETA: tots els plens que inclou aquesta versió (anteriors + nous) */
+  pleIds: z.array(id).min(2).max(1000),
+  titular: breu(200),
+  resum: breu(1500),
+  /** Indicadors de valoració (no els que calcula Clio). `clau` estable entre versions. */
+  kpis: z
+    .array(
+      z.object({
+        clau: clauEstable,
+        titol: breu(120),
+        valor: z.number(),
+        unitat: breuOpt(20),
+        grupId: id.optional(),
+        regidorId: id.optional(),
+        /** Si un valor més alt és bo (PUJA) o dolent (BAIXA) */
+        sentitBo: z.enum(["PUJA", "BAIXA"]).optional(),
+        nota: breuOpt(300),
+      })
+    )
+    .max(12)
+    .default([]),
+  /** Sèries temporals per ple. Amplia la sèrie de la versió anterior (mateixa `clau`). */
+  indicadors: z
+    .array(
+      z.object({
+        clau: clauEstable,
+        titol: breu(120),
+        unitat: breuOpt(20),
+        grupId: id.optional(),
+        regidorId: id.optional(),
+        tema: breuOpt(200),
+        serie: z.array(z.object({ pleId: id, valor: z.number(), nota: breuOpt(300) })).max(300),
+      })
+    )
+    .max(80)
+    .default([]),
+  /** Què hi ha de nou des de la versió anterior */
+  novetats: z
+    .array(
+      z.object({
+        tipus: z.enum(TIPUS_NOVETAT),
+        titol: breu(200),
+        descripcio: breuOpt(600),
+        grupIds: z.array(id).max(20).optional(),
+        regidorIds: z.array(id).max(30).optional(),
+        refs,
+      })
+    )
+    .max(60)
+    .default([]),
+  /** Verificació dels compromisos pendents contra els plens nous (s'apliquen en acceptar-la) */
+  verificacionsCompromisos: z.array(verificacioSchema).max(500).default([]),
+  /** Verificació de fets: afirmacions fetes als plens contrastades amb fonts */
+  verificacions: z
+    .array(
+      z.object({
+        afirmacio: breu(600),
+        autorRegidorId: id.optional(),
+        grupId: id.optional(),
+        ref: refSchema,
+        tema: breuOpt(200),
+        tipus: z.enum(TIPUS_AFIRMACIO),
+        veredicte: z.enum(VEREDICTE).default("INVERIFICABLE"),
+        /** 0 … 1 */
+        confianca: zeroU,
+        evidencia: breu(1200),
+        fonts: z
+          .array(
+            z.object({
+              tipus: z.enum(TIPUS_FONT),
+              pleId: id.optional(),
+              decretId: id.optional(),
+              compromisId: id.optional(),
+              url: z.string().trim().url().max(500).optional(),
+              inici: seg.optional(),
+              extracte: breuOpt(600),
+            })
+          )
+          .max(10)
+          .default([]),
+        dadaCorrecta: breuOpt(600),
+      })
+    )
+    .max(150)
+    .default([]),
+  contradiccionsTransversals: z
+    .array(
+      z.object({
+        regidorId: id.optional(),
+        grupId: id.optional(),
+        tema: breu(200),
+        tipus: z.enum(TIPUS_CONTRADICCIO),
+        abans: refAmbText,
+        despres: refAmbText,
+        /** 0 … 1 */
+        gravetat: zeroU,
+        /** Es pot fer servir políticament (ho ha de poder sostenir un portaveu) */
+        explotable: z.boolean().default(false),
+        nota: breuOpt(600),
+      })
+    )
+    .max(100)
+    .default([]),
+  /** Oportunitats per al NOSTRE grup (grup marcat com a propi a Clio) */
+  oportunitats: z
+    .array(
+      z.object({
+        titol: breu(200),
+        tipus: z.enum(TIPUS_OPORTUNITAT),
+        tema: breu(200),
+        contraGrupId: id.optional(),
+        contraRegidorId: id.optional(),
+        prioritat: z.enum(PRIORITAT),
+        impacte: zeroU,
+        urgencia: zeroU,
+        accioSuggerida: breu(800),
+        missatgeClau: breuOpt(300),
+        refs,
+      })
+    )
+    .max(60)
+    .default([]),
+  /** Punts febles del NOSTRE grup que els altres poden atacar */
+  vulnerabilitats: z
+    .array(
+      z.object({
+        titol: breu(200),
+        tema: breu(200),
+        risc: breu(600),
+        probabilitatAtac: zeroU,
+        origen: z.enum(ORIGEN_VULNERABILITAT),
+        argumentContrari: breu(600),
+        resposta: breu(800),
+        refs,
+      })
+    )
+    .max(60)
+    .default([]),
+  alertes: z
+    .array(
+      z.object({
+        tipus: z.enum(TIPUS_ALERTA),
+        nivell: z.enum(PRIORITAT),
+        grupIds: z.array(id).max(20).optional(),
+        regidorIds: z.array(id).max(30).optional(),
+        metrica: z.object({ nom: breu(120), abans: z.number(), ara: z.number() }).optional(),
+        text: breu(600),
+        refs,
+      })
+    )
+    .max(40)
+    .default([]),
+  /** Postura de cada grup per tema: -1 (en contra) … 1 (a favor) */
+  posicionsTema: z
+    .array(
+      z.object({
+        tema: breu(200),
+        posicions: z
+          .array(z.object({ grupId: id, postura: sentiment, estabilitat: zeroU, refs }))
+          .max(30),
+      })
+    )
+    .max(40)
+    .default([]),
+  canvisVot: z
+    .array(
+      z.object({
+        grupId: id,
+        tema: breu(200),
+        abans: refAmbSentit,
+        despres: refAmbSentit,
+        motiuDeclarat: breuOpt(600),
+        coherent: z.boolean(),
+      })
+    )
+    .max(100)
+    .default([]),
+  /** Propostes rebutjades i aprovades després (potser presentades per un altre grup) */
+  propostesRecuperades: z
+    .array(
+      z.object({
+        titol: breu(300),
+        rebutjada: refSchema.extend({ proposantGrupId: id.optional() }),
+        aprovada: refSchema.extend({ proposantGrupId: id.optional() }),
+        /** L'aprova un altre grup com si fos seva */
+        apropiacio: z.boolean().default(false),
+        nota: breuOpt(600),
+      })
+    )
+    .max(60)
+    .default([]),
+  aliances: z
+    .array(
+      z.object({
+        grupIds: z.array(id).min(2).max(10),
+        tipus: z.enum(TIPUS_ALIANCA),
+        /** 0 … 100 */
+        forca: z.number().min(0).max(100),
+        temes: z.array(breu(200)).max(10).default([]),
+        nota: breuOpt(600),
+        refs,
+      })
+    )
+    .max(40)
+    .default([]),
+  prediccions: z
+    .array(
+      z.object({
+        tema: breu(200),
+        grupId: id,
+        sentitPrevist: z.enum(SENTIT_VOT),
+        probabilitat: zeroU,
+        basatEn: breu(600),
+      })
+    )
+    .max(60)
+    .default([]),
+  citesClau: z
+    .array(
+      z.object({
+        regidorId: id,
+        ref: refSchema,
+        cita: breu(600),
+        tema: breu(200),
+        us: z.enum(US_CITA),
+        impacte: zeroU,
+      })
+    )
+    .max(60)
+    .default([]),
+  argumentari: z
+    .array(
+      z.object({
+        tema: breu(200),
+        dadesClau: z.array(z.object({ dada: breu(300), valor: breu(100), ref: refSchema.optional() })).max(10).default([]),
+        missatges: z.array(breu(300)).max(6).default([]),
+        contraarguments: z.array(z.object({ argument: breu(400), resposta: breu(600) })).max(8).default([]),
+      })
+    )
+    .max(20)
+    .default([]),
+  cronologia: z
+    .array(z.object({ data: z.string().max(20), pleId: id.optional(), titol: breu(300), descripcio: breuOpt(1200), inici: seg.optional() }))
+    .max(300)
+    .default([]),
+  // Context (llistes de text de la v1): opcionals i curtes
+  temesPrioritaris: z.array(z.object({ grupId: id, temes: z.array(breu(200)).max(30) })).max(60).default([]),
+  evolucioPosicionament: llistaContext,
+  sintoniaGovernOposicio: llistaContext,
+  evolucioDiscurs: llistaContext,
+  regidorsActius: llistaContext,
+  temesRecurrents: llistaContext,
+  evolucioConfrontacio: llistaContext,
+  canvisPrioritats: llistaContext,
+  canvisDiscurs: llistaContext,
+  limitacions: z.array(breu(600)).max(30).default([]),
+});
+
+export type AnalisiMultiV2 = z.infer<typeof analisiMultiV2Schema>;
+
+/** Accepta la v1 (anàlisis antigues) i la v2. Els enviaments nous han de ser v2. */
+export const analisiMultiSchema = z.discriminatedUnion("versio", [analisiMultiV1Schema, analisiMultiV2Schema]);
+export type AnalisiMulti = z.infer<typeof analisiMultiSchema>;
+
+/** Llistes de context de la v2 (text, plegades a la UI). */
+export const CLAUS_CONTEXT = [
+  "evolucioPosicionament",
+  "sintoniaGovernOposicio",
+  "evolucioDiscurs",
+  "regidorsActius",
+  "temesRecurrents",
+  "evolucioConfrontacio",
+  "canvisPrioritats",
+  "canvisDiscurs",
+] as const;
+export type ClauContext = (typeof CLAUS_CONTEXT)[number];
+
+/**
+ * Transversal normalitzada per a la UI: sempre amb forma v2. Una v1 antiga
+ * s'adapta (llistes noves buides) i conserva les llistes de text que no tenen
+ * equivalent estructurat a `v1Llistes` i la matriu de coincidències de la IA.
+ */
+export type AnalisiMultiNorm = AnalisiMultiV2 & {
+  v1Llistes: Array<{ clau: string; items: ItemContext[] }>;
+  coincidenciesVotV1: AnalisiMultiV1["coincidenciesVot"];
+};
+
+function multiBuida(): AnalisiMultiV2 {
+  return {
+    versio: 2, dataTall: "", base: { propostaIdAnterior: null, pleIdsNous: [] }, pleIds: [], titular: "", resum: "",
+    kpis: [], indicadors: [], novetats: [], verificacionsCompromisos: [], verificacions: [], contradiccionsTransversals: [],
+    oportunitats: [], vulnerabilitats: [], alertes: [], posicionsTema: [], canvisVot: [], propostesRecuperades: [], aliances: [],
+    prediccions: [], citesClau: [], argumentari: [], cronologia: [], temesPrioritaris: [], evolucioPosicionament: [],
+    sintoniaGovernOposicio: [], evolucioDiscurs: [], regidorsActius: [], temesRecurrents: [], evolucioConfrontacio: [],
+    canvisPrioritats: [], canvisDiscurs: [], limitacions: [],
+  };
+}
+
+/** Converteix una transversal guardada (v1 o v2) a la forma v2 per a la UI. null si no es pot llegir. */
+export function normalitzaMulti(raw: unknown): { analisi: AnalisiMultiNorm; v1: boolean } | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  if (o.versio === 2) {
+    const r = analisiMultiV2Schema.safeParse(raw);
+    // Validada en enviar-la: si ara falla (p. ex. un límit nou), la mostrem igualment
+    const a = r.success ? r.data : ({ ...multiBuida(), ...(o as Partial<AnalisiMultiV2>) } as AnalisiMultiV2);
+    return { v1: false, analisi: { ...a, v1Llistes: [], coincidenciesVotV1: [] } };
+  }
+  const r = analisiMultiV1Schema.safeParse(raw);
+  const v = r.success ? r.data : ({ ...(o as Partial<AnalisiMultiV1>) } as AnalisiMultiV1);
+  const llista = (x: unknown): ItemContext[] =>
+    (Array.isArray(x) ? x : [])
+      .filter((i): i is Record<string, unknown> => !!i && typeof i === "object" && typeof (i as { descripcio?: unknown }).descripcio === "string")
+      .map((i) => ({
+        titol: typeof i.titol === "string" ? i.titol : undefined,
+        descripcio: i.descripcio as string,
+        grupIds: Array.isArray(i.grupIds) ? (i.grupIds as string[]) : undefined,
+        regidorIds: Array.isArray(i.regidorIds) ? (i.regidorIds as string[]) : undefined,
+        pleIds: Array.isArray(i.pleIds) ? (i.pleIds as string[]) : undefined,
+        tema: typeof i.tema === "string" ? i.tema : undefined,
+        serie: Array.isArray(i.serie) ? (i.serie as ItemContext["serie"]) : undefined,
+      }));
+  const resum = typeof v.resum === "string" ? v.resum : "";
+  const primeraFrase = (/^[\s\S]*?[.!?](?=\s|$)/.exec(resum)?.[0] ?? resum).trim();
+  const pleIds = Array.isArray(v.pleIds) ? v.pleIds : [];
+  const base = multiBuida();
+  return {
+    v1: true,
+    analisi: {
+      ...base,
+      pleIds,
+      base: { propostaIdAnterior: null, pleIdsNous: pleIds },
+      titular: primeraFrase.length > 200 ? `${primeraFrase.slice(0, 197)}…` : primeraFrase,
+      resum,
+      cronologia: Array.isArray(v.cronologia) ? v.cronologia : [],
+      temesPrioritaris: Array.isArray(v.temesPrioritaris) ? v.temesPrioritaris : [],
+      evolucioPosicionament: llista(v.evolucioPosicionament),
+      sintoniaGovernOposicio: llista(v.sintoniaGovernOposicio),
+      evolucioDiscurs: llista(v.evolucioDiscurs),
+      regidorsActius: llista(v.regidorsActius),
+      temesRecurrents: llista(v.temesRecurrents),
+      evolucioConfrontacio: llista(v.evolucioConfrontacio),
+      canvisPrioritats: llista(v.canvisPrioritats),
+      canvisDiscurs: llista(v.canvisDiscurs),
+      limitacions: Array.isArray(v.limitacions) ? v.limitacions : [],
+      v1Llistes: [
+        { clau: "aliances", items: llista(v.aliances) },
+        { clau: "canvisVot", items: llista(v.canvisVot) },
+        { clau: "propostesRecuperades", items: llista(v.propostesRecuperades) },
+        { clau: "seguimentCompromisos", items: llista(v.seguimentCompromisos) },
+      ].filter((l) => l.items.length > 0),
+      coincidenciesVotV1: Array.isArray(v.coincidenciesVot) ? v.coincidenciesVot : [],
+    },
+  };
+}
+
+// ─── Aplicació de verificacions de compromisos (part pura) ───────────────────
+
+/** Entrada de l'historial de seguiment d'un compromís (MunicipiCompromis.seguiment). */
+export interface EntradaSeguiment {
+  data: string;
+  estat: EstatCompromis;
+  nota: string;
+  pleId?: string | null;
+  inici?: number | null;
+  cita?: string | null;
+  origen: "IA" | "MANUAL";
+  autor?: string | null;
+  /** Proposta IA d'on surt (origen IA) */
+  propostaId?: string | null;
+  /** Fase de la proposta: SEGUIMENT o MULTI (transversal); DECRET = creuament IA amb un decret d'alcaldia */
+  fase?: FaseAnalisi | "DECRET" | null;
+  /** Decret d'alcaldia que l'evidencia (fase DECRET) */
+  decretId?: string | null;
+}
+
+export type AccioVerificacio = "APLICA" | "NOMES_HISTORIAL" | "OMET";
+
+/**
+ * Decideix què fer amb una verificació IA d'un compromís:
+ *   - OMET: la darrera entrada ja diu el mateix (estat, ple i moment): idempotent.
+ *   - NOMES_HISTORIAL: la darrera entrada és MANUAL i posterior a la creació de la
+ *     proposta: s'afegeix a l'historial però l'estat no canvia (mana la persona).
+ *   - APLICA: s'afegeix a l'historial i el compromís passa a l'estat nou.
+ */
+export function decidirVerificacio(
+  compromis: { estat: string; seguiment: unknown },
+  v: Pick<Verificacio, "estat" | "pleId" | "inici">,
+  propostaCreatedAt: Date | string
+): { accio: AccioVerificacio; conflicteManual: boolean } {
+  // Les entrades dels decrets (fase DECRET) són suggeriments: no compten com a darrera verificació
+  const hist = (Array.isArray(compromis.seguiment) ? (compromis.seguiment as Partial<EntradaSeguiment>[]) : []).filter((e) => e?.fase !== "DECRET");
+  const darrera = hist[hist.length - 1];
+  if (darrera && darrera.estat === v.estat && (darrera.pleId ?? null) === (v.pleId ?? null) && (darrera.inici ?? null) === (v.inici ?? null)) {
+    return { accio: "OMET", conflicteManual: false };
+  }
+  const creada = new Date(propostaCreatedAt).getTime();
+  if (darrera?.origen === "MANUAL" && darrera.data && new Date(darrera.data).getTime() > creada && compromis.estat !== v.estat) {
+    return { accio: "NOMES_HISTORIAL", conflicteManual: true };
+  }
+  return { accio: "APLICA", conflicteManual: false };
+}
+
 
 // ─── Correcció de transcripcions ──────────────────────────────────────────────
 
@@ -386,10 +863,14 @@ export const FASE_LABEL: Record<FaseAnalisi, string> = {
   TRANSCRIPCIO: "Correcció de la transcripció",
 };
 
-/** Valida el contingut segons la fase. */
-export function validarContingut(fase: FaseAnalisi, contingut: unknown) {
+/**
+ * Valida el contingut segons la fase. `nou: true` = enviament nou (la
+ * transversal MULTI ha de ser v2); sense, s'accepten també les versions
+ * antigues guardades (revalidació en acceptar-la).
+ */
+export function validarContingut(fase: FaseAnalisi, contingut: unknown, opts?: { nou?: boolean }) {
   if (fase === "PLE") return analisiPleSchema.safeParse(contingut);
-  if (fase === "MULTI") return analisiMultiSchema.safeParse(contingut);
+  if (fase === "MULTI") return opts?.nou ? analisiMultiV2Schema.safeParse(contingut) : analisiMultiSchema.safeParse(contingut);
   if (fase === "TRANSCRIPCIO") return correccioTranscripcioSchema.safeParse(contingut);
   return seguimentSchema.safeParse(contingut);
 }
@@ -409,7 +890,7 @@ export function errorsValidacio(error: z.ZodError): string {
  */
 export function idsDesconeguts(
   contingut: unknown,
-  conegut: { grups: Set<string>; regidors: Set<string>; plens: Set<string>; compromisos?: Set<string> }
+  conegut: { grups: Set<string>; regidors: Set<string>; plens: Set<string>; compromisos?: Set<string>; propostes?: Set<string> }
 ): string[] {
   const avisos = new Set<string>();
   const visita = (v: unknown, clau: string) => {
@@ -429,20 +910,22 @@ export function idsDesconeguts(
     }
     // "" = «no identificat» (vàlid a les correccions de transcripció)
     if (typeof v !== "string" || !v) return;
-    if (/grup(Id|A|B|Dominant)$|^proposantGrupId$|^aGrupId$/i.test(clau) && !conegut.grups.has(v)) avisos.add(`Grup desconegut: ${v}`);
+    // contraGrupId, proposantGrupId, aGrupId... (decretId no es comprova: els decrets tenen el seu propi mòdul)
+    if (/grup(Id|A|B|Dominant)$/i.test(clau) && !conegut.grups.has(v)) avisos.add(`Grup desconegut: ${v}`);
     if (/RegidorId$|^regidorId$/i.test(clau) && !conegut.regidors.has(v)) avisos.add(`Regidor desconegut: ${v}`);
     if (/^pleId$/.test(clau) && !conegut.plens.has(v)) avisos.add(`Ple desconegut: ${v}`);
+    if (/^propostaIdAnterior$/.test(clau) && conegut.propostes && !conegut.propostes.has(v)) avisos.add(`Proposta anterior desconeguda: ${v}`);
     if (/^compromisId$/.test(clau) && conegut.compromisos && !conegut.compromisos.has(v)) avisos.add(`Compromís desconegut: ${v}`);
   };
   visita(contingut, "");
   // També dins de llistes d'ids
   const llistes = (v: unknown, clau: string) => {
-    if (Array.isArray(v) && /^(grupIds|regidorIds|pleIds)$/.test(clau)) {
+    if (Array.isArray(v) && /^(grupIds|regidorIds|pleIds|pleIdsNous)$/.test(clau)) {
       for (const x of v) {
         if (typeof x !== "string") continue;
         if (clau === "grupIds" && !conegut.grups.has(x)) avisos.add(`Grup desconegut: ${x}`);
         if (clau === "regidorIds" && !conegut.regidors.has(x)) avisos.add(`Regidor desconegut: ${x}`);
-        if (clau === "pleIds" && !conegut.plens.has(x)) avisos.add(`Ple desconegut: ${x}`);
+        if ((clau === "pleIds" || clau === "pleIdsNous") && !conegut.plens.has(x)) avisos.add(`Ple desconegut: ${x}`);
       }
     } else if (Array.isArray(v)) v.forEach((x) => llistes(x, clau));
     else if (v && typeof v === "object") Object.entries(v as Record<string, unknown>).forEach(([k, x]) => llistes(x, k));
@@ -460,7 +943,10 @@ export function idsDesconeguts(
  * GET  /api/municipi/{slug}/plens/ia/compromisos?estat=&pleId=          (plens VIEW) → { items: Compromis[] }
  * PATCH /api/municipi/{slug}/plens/ia/compromisos/{id}  { estat?, nota?, dataPrevista? } (plens.ia EDIT) → Compromis
  * (fase TRANSCRIPCIO: el detall inclou `previsualitzacio` amb cada canvi abans/després)
- * GET  /api/municipi/{slug}/plens/ia/multi                              (plens VIEW) → { vigent: AnalisiMulti | null, acceptadaAt, propostaId }
+ * GET  /api/municipi/{slug}/plens/ia/multi?propostaId=                 (plens VIEW) → MultiResponse
+ *      Transversal vigent (o la versió indicada), normalitzada a v2, amb la cobertura, les versions,
+ *      els indicadors calculats per Clio en directe (`calcul`) i congelats (`calculVersio`) i la
+ *      diferència respecte la versió anterior.
  */
 export interface PropostaResum {
   id: string;
@@ -481,6 +967,18 @@ export interface PropostaResum {
   recompte: Record<string, number>;
 }
 
+/** Compromís que canviarà en acceptar una proposta MULTI (v2) o SEGUIMENT. */
+export interface CompromisAfectat {
+  id: string;
+  numero: number;
+  text: string;
+  estatActual: EstatCompromis;
+  estatNou: EstatCompromis;
+  /** Un humà l'ha actualitzat després que arribés la proposta: es desarà a l'historial però no en canviarà l'estat */
+  conflicteManual: boolean;
+  accio: AccioVerificacio;
+}
+
 export interface PropostaDetall extends PropostaResum {
   contingut: AnalisiPle | AnalisiMulti | Seguiment | CorreccioTranscripcio;
   /** Per a fase PLE: anàlisi vigent del ple (per comparar) */
@@ -490,6 +988,65 @@ export interface PropostaDetall extends PropostaResum {
    * del vídeo i l'atribució (CanviTranscripcio de lib/municipi-plens-correccions.ts)
    */
   previsualitzacio: import("./municipi-plens-correccions").CanviTranscripcio[] | null;
+  /** Fases MULTI i SEGUIMENT: compromisos que canviaran en acceptar-la */
+  compromisosAfectats?: CompromisAfectat[];
+}
+
+/** Versió de la transversal (cada proposta MULTI acceptada, també les substituïdes). */
+export interface VersioMulti {
+  propostaId: string;
+  acceptadaAt: string | null;
+  nPlens: number;
+  model: string | null;
+  titular: string | null;
+  vigent: boolean;
+}
+
+export type MotiuPendent = "NOU" | "REANALITZAT" | "SENSE_ANALISI";
+
+export interface DiffKpi {
+  clau: string;
+  titol: string;
+  abans: number | null;
+  ara: number | null;
+  delta: number | null;
+  /** IA (kpis de la transversal) o CLIO (calculats) */
+  origen: "IA" | "CLIO";
+  sentitBo?: "PUJA" | "BAIXA";
+  unitat?: string;
+}
+
+export interface MultiResponse {
+  vigent: AnalisiMultiNorm | null;
+  /** La versió mostrada era v1 (anàlisi antiga) */
+  v1: boolean;
+  acceptadaAt: string | null;
+  propostaId: string | null;
+  /** És la versió vigent (no una d'anterior seleccionada) */
+  esVigent: boolean;
+  versions: VersioMulti[];
+  cobertura: {
+    /** Plens transcrits del municipi */
+    total: number;
+    inclosos: number;
+    pendents: Array<{ pleId: string; titol: string | null; dataPle: string | null; motiu: MotiuPendent }>;
+  };
+  /** Indicadors calculats per Clio ARA (sempre al dia, encara que no hi hagi transversal nova) */
+  calcul: import("./municipi-plens-multi-calc").CalculMulti;
+  /** Indicadors calculats per Clio en acceptar aquesta versió */
+  calculVersio: import("./municipi-plens-multi-calc").CalculMulti | null;
+  /** Diferència respecte la versió anterior */
+  diff: {
+    anteriorPropostaId: string | null;
+    anteriorAcceptadaAt: string | null;
+    plensNous: string[];
+    kpis: DiffKpi[];
+    verificacionsAplicades: number;
+  } | null;
+  /** clau → valor a cada versió (kpis de la IA i, amb el prefix «clio:», els de Clio) */
+  evolucioKpis: Record<string, Array<{ propostaId: string; acceptadaAt: string | null; valor: number }>>;
+  /** Grup marcat com a propi («el nostre grup») */
+  grupPropiId: string | null;
 }
 
 export interface Compromis {
@@ -510,7 +1067,7 @@ export interface Compromis {
   cita: string | null;
   estat: EstatCompromis;
   /** Historial de verificacions (IA acceptades o manuals) */
-  seguiment: Array<{ data: string; estat: EstatCompromis; nota: string; pleId?: string | null; inici?: number | null; cita?: string | null; origen: "IA" | "MANUAL"; autor?: string | null }>;
+  seguiment: EntradaSeguiment[];
   createdAt: string;
 }
 

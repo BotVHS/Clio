@@ -1,82 +1,67 @@
 "use client";
 
 /**
- * Presentació de l'anàlisi transversal de diversos plens (fase 2): resum,
- * matriu de coincidències de vot (mapa de calor), aliances, temes prioritaris
- * per grup, cronologia i la resta de llistes obertes (títol, descripció i
- * referències a grups, regidors i plens resoltes a noms).
+ * Previsualització compacta d'una anàlisi transversal (fase 2) per a la
+ * quarantena: accepta la v1 antiga (text) i la v2 (dades) normalitzant-les
+ * amb normalitzaMulti. El tauler complet és a Transversal.tsx.
  */
 
 import { useMemo, useState } from "react";
 import {
-  AlertTriangle, ListChecks, ArrowLeftRight, CalendarDays, Flame, GitCompareArrows, Handshake, History, Layers, ListOrdered, MessageSquareQuote,
-  RefreshCcw, Repeat, Target, TrendingUp, UserRound, Vote,
+  AlertTriangle, CalendarDays, ClipboardCheck, Handshake, Layers, ListTree, MessageSquareWarning, Repeat, ShieldAlert, Sparkles, Target, TrendingUp, Vote,
 } from "lucide-react";
-import type { AnalisiMulti } from "@/lib/municipi-plens-ia";
-import { GrupRef, LlistaLimitada, PleRef, RegidorRef, Seccio, TipusBadge, dataCurta, etiquetaCls, nomGrup, titolPle, useRefs } from "./comu";
-import { colorDeGrup, grupPerClau } from "../regidors-ui";
+import { normalitzaMulti } from "@/lib/municipi-plens-ia";
+import { EstatCompromisBadge, LlistaLimitada, PleRef, Seccio, dataCurta, etiquetaCls, useRefs } from "./comu";
+import { TileKpi } from "./transversal/grafics";
+import {
+  AlertaItem, AliancaItem, CanviVotItem, ContradiccioCard, Cronologia, FetCard, ItemContextCard, NovetatItem, OportunitatCard, PrediccioItem,
+  PropostaRecuperadaItem, VulnerabilitatCard,
+} from "./transversal/targetes";
+import { TITOL_CONTEXT, llistesContext } from "./transversal/TabContext";
 
-type ItemMulti = AnalisiMulti["aliances"][number];
-type ClauItems =
-  | "aliances"
-  | "sintoniaGovernOposicio"
-  | "evolucioPosicionament"
-  | "canvisVot"
-  | "propostesRecuperades"
-  | "evolucioDiscurs"
-  | "canvisDiscurs"
-  | "evolucioConfrontacio"
-  | "temesRecurrents"
-  | "canvisPrioritats"
-  | "seguimentCompromisos"
-  | "regidorsActius";
+const OBERTES_INICI = ["mx-novetats", "mx-fets", "mx-alertes", "mx-verif"];
 
-const LLISTES: Array<{ k: ClauItems; titol: string; icon: React.ReactNode }> = [
-  { k: "aliances", titol: "Aliances", icon: <Handshake size={14} /> },
-  { k: "sintoniaGovernOposicio", titol: "Sintonia govern-oposició", icon: <ArrowLeftRight size={14} /> },
-  { k: "evolucioPosicionament", titol: "Evolució del posicionament", icon: <TrendingUp size={14} /> },
-  { k: "canvisVot", titol: "Canvis de vot", icon: <Repeat size={14} /> },
-  { k: "propostesRecuperades", titol: "Propostes rebutjades i aprovades després", icon: <RefreshCcw size={14} /> },
-  { k: "evolucioDiscurs", titol: "Evolució del discurs", icon: <MessageSquareQuote size={14} /> },
-  { k: "canvisDiscurs", titol: "Canvis de discurs", icon: <GitCompareArrows size={14} /> },
-  { k: "evolucioConfrontacio", titol: "Evolució de la confrontació", icon: <Flame size={14} /> },
-  { k: "temesRecurrents", titol: "Temes recurrents", icon: <History size={14} /> },
-  { k: "canvisPrioritats", titol: "Canvis de prioritats", icon: <Target size={14} /> },
-  { k: "seguimentCompromisos", titol: "Seguiment dels compromisos", icon: <ListChecks size={14} /> },
-  { k: "regidorsActius", titol: "Regidors més actius", icon: <UserRound size={14} /> },
-];
-
-const OBERTES_INICI = ["mx-coincidencies", "mx-aliances", "mx-temes", "mx-cronologia"];
-
-export function AnalisiMultiVista({ analisi }: { analisi: AnalisiMulti }) {
+export function AnalisiMultiVista({ analisi }: { analisi: unknown }) {
   const { plens } = useRefs();
-  const a = analisi;
+  const norm = useMemo(() => normalitzaMulti(analisi), [analisi]);
   const [obertes, setObertes] = useState<Set<string>>(() => new Set(OBERTES_INICI));
   const commuta = (id: string) =>
     setObertes((s) => {
-      const n = new Set(s);
+      const n = new Set(Array.from(s));
       if (n.has(id)) n.delete(id);
       else n.add(id);
       return n;
     });
 
+  const a = norm?.analisi;
   const periode = useMemo(() => {
-    const dates = a.pleIds
+    const dates = (a?.pleIds ?? [])
       .map((id) => plens?.get(id)?.dataPle)
       .filter((d): d is string => !!d)
       .sort();
     return dates.length ? { de: dates[0], fins: dates[dates.length - 1] } : null;
-  }, [a.pleIds, plens]);
+  }, [a?.pleIds, plens]);
+
+  if (!a) return <p className="text-[13px] text-text-secondary">No es pot mostrar el contingut en format llegible. Consulta&apos;l a «Veure JSON».</p>;
+
+  const sec = (id: string, titol: string, n: number, icon: React.ReactNode, cos: React.ReactNode) =>
+    n > 0 ? (
+      <Seccio key={id} id={id} titol={titol} n={n} icon={icon} obert={obertes.has(id)} onToggle={() => commuta(id)}>
+        {cos}
+      </Seccio>
+    ) : null;
+  const context = llistesContext(a);
 
   return (
     <div className="space-y-12">
       <section aria-labelledby="mx-resum-t" className="bg-surface border border-border rounded-card shadow-card px-14 py-12">
         <div className="flex flex-wrap items-center gap-x-10 gap-y-4">
           <h3 id="mx-resum-t" className={etiquetaCls}>
-            Resum
+            {norm.v1 ? "Resum (format antic, v1)" : "Resum"}
           </h3>
           <span className="inline-flex items-center gap-4 text-[11px] text-text-secondary">
-            <Layers size={12} className="text-text-tertiary" aria-hidden /> {a.pleIds.length} plens analitzats
+            <Layers size={12} className="text-text-tertiary" aria-hidden /> {a.pleIds.length} plens
+            {a.base.pleIdsNous.length > 0 && !norm.v1 && <> · {a.base.pleIdsNous.length} de nous</>}
             {periode && (
               <>
                 {" "}
@@ -85,8 +70,17 @@ export function AnalisiMultiVista({ analisi }: { analisi: AnalisiMulti }) {
             )}
           </span>
         </div>
+        {a.titular && !norm.v1 && <p className="mt-6 text-[15px] font-semibold text-text-primary break-words">{a.titular}</p>}
         <p className="mt-6 text-[13px] leading-relaxed text-text-primary whitespace-pre-line break-words max-w-[75ch]">{a.resum}</p>
-        <PlensConsiderats ids={a.pleIds} />
+        {a.base.pleIdsNous.length > 0 && !norm.v1 && (
+          <ul className="mt-8 flex flex-wrap gap-4" aria-label="Plens nous">
+            {a.base.pleIdsNous.slice(0, 10).map((p) => (
+              <li key={p}>
+                <PleRef id={p} />
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       {a.limitacions.length > 0 && (
@@ -102,324 +96,82 @@ export function AnalisiMultiVista({ analisi }: { analisi: AnalisiMulti }) {
         </div>
       )}
 
-      {a.coincidenciesVot.length > 0 && (
-        <Seccio id="mx-coincidencies" titol="Coincidència de vot entre grups" icon={<Vote size={14} />} obert={obertes.has("mx-coincidencies")} onToggle={() => commuta("mx-coincidencies")}>
-          <MatriuCoincidencies items={a.coincidenciesVot} />
-        </Seccio>
+      {a.kpis.length > 0 && (
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-8">
+          {a.kpis.map((k) => (
+            <TileKpi key={k.clau} titol={k.titol} valor={k.valor} unitat={k.unitat} nota={k.nota} origen="IA" />
+          ))}
+        </div>
       )}
 
-      {LLISTES.slice(0, 2).map((l) =>
-        a[l.k].length ? (
-          <Seccio key={l.k} id={`mx-${l.k}`} titol={l.titol} n={a[l.k].length} icon={l.icon} obert={obertes.has(`mx-${l.k}`)} onToggle={() => commuta(`mx-${l.k}`)}>
-            <Items items={a[l.k]} />
-          </Seccio>
-        ) : null,
-      )}
-
-      {a.temesPrioritaris.length > 0 && (
-        <Seccio id="mx-temes" titol="Temes prioritaris per grup" n={a.temesPrioritaris.length} icon={<ListOrdered size={14} />} obert={obertes.has("mx-temes")} onToggle={() => commuta("mx-temes")}>
-          <TemesPrioritaris items={a.temesPrioritaris} />
-        </Seccio>
-      )}
-
-      {a.cronologia.length > 0 && (
-        <Seccio id="mx-cronologia" titol="Cronologia" n={a.cronologia.length} icon={<CalendarDays size={14} />} obert={obertes.has("mx-cronologia")} onToggle={() => commuta("mx-cronologia")}>
-          <Cronologia items={a.cronologia} />
-        </Seccio>
-      )}
-
-      {LLISTES.slice(2).map((l) =>
-        a[l.k].length ? (
-          <Seccio key={l.k} id={`mx-${l.k}`} titol={l.titol} n={a[l.k].length} icon={l.icon} obert={obertes.has(`mx-${l.k}`)} onToggle={() => commuta(`mx-${l.k}`)}>
-            <Items items={a[l.k]} />
-          </Seccio>
-        ) : null,
-      )}
-    </div>
-  );
-}
-
-function PlensConsiderats({ ids }: { ids: string[] }) {
-  const [obert, setObert] = useState(false);
-  return (
-    <div className="mt-8">
-      <button
-        type="button"
-        onClick={() => setObert((o) => !o)}
-        aria-expanded={obert}
-        className="min-h-[32px] text-[12px] font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary"
-      >
-        {obert ? "Amaga els plens" : "Mostra els plens analitzats"}
-      </button>
-      {obert && (
-        <ul className="mt-6 flex flex-wrap gap-4">
-          {ids.map((id) => (
-            <li key={id}>
-              <PleRef id={id} />
+      {sec("mx-novetats", "Novetats", a.novetats.length, <Sparkles size={14} />, (
+        <ul>
+          {a.novetats.map((n, i) => (
+            <NovetatItem key={i} n={n} />
+          ))}
+        </ul>
+      ))}
+      {sec("mx-verif", "Compromisos verificats", a.verificacionsCompromisos.length, <ClipboardCheck size={14} />, (
+        <ul className="space-y-6">
+          {a.verificacionsCompromisos.map((v, i) => (
+            <li key={i} className="flex flex-wrap items-center gap-6 text-[12px] text-text-secondary">
+              <EstatCompromisBadge estat={v.estat} />
+              <span className="flex-1 min-w-0 break-words">{v.nota}</span>
+              {v.pleId && <PleRef id={v.pleId} />}
             </li>
           ))}
         </ul>
-      )}
-    </div>
-  );
-}
-
-// ─── Matriu de coincidències ─────────────────────────────────────────────────
-
-function MatriuCoincidencies({ items }: { items: AnalisiMulti["coincidenciesVot"] }) {
-  const refs = useRefs();
-  const { grups, cel, parelles } = useMemo(() => {
-    const ids = new Set<string>();
-    const cel = new Map<string, { percent: number; n: number }>();
-    for (const c of items) {
-      ids.add(c.grupA);
-      ids.add(c.grupB);
-      cel.set(`${c.grupA}|${c.grupB}`, { percent: c.percent, n: c.n });
-      if (!cel.has(`${c.grupB}|${c.grupA}`)) cel.set(`${c.grupB}|${c.grupA}`, { percent: c.percent, n: c.n });
-    }
-    const grups = Array.from(ids).sort((a, b) => (grupPerClau(a, refs.index)?.ordre ?? 999) - (grupPerClau(b, refs.index)?.ordre ?? 999));
-    const parelles = [...items].filter((c) => c.grupA !== c.grupB).sort((a, b) => b.percent - a.percent);
-    return { grups, cel, parelles };
-  }, [items, refs.index]);
-
-  const fons = (p: number) => `rgba(15, 76, 129, ${(0.06 + (p / 100) * 0.84).toFixed(2)})`;
-
-  return (
-    <div className="space-y-12">
-      <div className="overflow-x-auto -mx-14 px-14">
-        <table className="border-separate border-spacing-[3px] text-[11px]">
-          <caption className="sr-only">Percentatge de votacions en què cada parella de grups ha votat el mateix</caption>
-          <thead>
-            <tr>
-              <th scope="col" className="sticky left-0 bg-surface z-10" />
-              {grups.map((g) => (
-                <th key={g} scope="col" className="px-4 pb-4 font-semibold text-text-secondary align-bottom">
-                  <span className="inline-flex flex-col items-center gap-3 min-w-[44px]">
-                    <span className="w-[10px] h-[10px] rounded-[3px]" style={{ backgroundColor: colorDeGrup(grupPerClau(g, refs.index)) }} aria-hidden />
-                    <span className="max-w-[72px] truncate">{nomGrup(refs, g)}</span>
-                  </span>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {grups.map((fila) => (
-              <tr key={fila}>
-                <th scope="row" className="sticky left-0 bg-surface z-10 pr-8 text-left font-semibold text-text-secondary whitespace-nowrap">
-                  <span className="inline-flex items-center gap-5">
-                    <span className="w-[10px] h-[10px] rounded-[3px]" style={{ backgroundColor: colorDeGrup(grupPerClau(fila, refs.index)) }} aria-hidden />
-                    <span className="max-w-[96px] truncate">{nomGrup(refs, fila)}</span>
-                  </span>
-                </th>
-                {grups.map((col) => {
-                  if (fila === col) {
-                    return (
-                      <td key={col} className="w-[48px] h-[40px] rounded-[6px] bg-slate-50 text-center text-text-tertiary">
-                        <span aria-label="Mateix grup">—</span>
-                      </td>
-                    );
-                  }
-                  const c = cel.get(`${fila}|${col}`);
-                  if (!c) {
-                    return (
-                      <td key={col} className="w-[48px] h-[40px] rounded-[6px] border border-dashed border-border text-center text-text-tertiary">
-                        <span aria-label="Sense dades">·</span>
-                      </td>
-                    );
-                  }
-                  return (
-                    <td
-                      key={col}
-                      className="w-[48px] h-[40px] rounded-[6px] text-center font-semibold tabular-nums"
-                      style={{ backgroundColor: fons(c.percent), color: c.percent > 50 ? "#ffffff" : "#0d1b2a" }}
-                      title={`${nomGrup(refs, fila)} i ${nomGrup(refs, col)}: ${Math.round(c.percent)} % de ${c.n} votacions`}
-                    >
-                      {Math.round(c.percent)}
-                      <span className="sr-only"> % ({c.n} votacions)</span>
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <div className="flex items-center gap-8 text-[10px] text-text-tertiary" aria-hidden>
-        <span>0 %</span>
-        <span className="h-[8px] w-[140px] rounded-full" style={{ background: `linear-gradient(to right, ${fons(0)}, ${fons(100)})` }} />
-        <span>100 % de coincidència</span>
-      </div>
-      {parelles.length > 0 && (
-        <div>
-          <p className={etiquetaCls}>Parelles que més coincideixen</p>
-          <ol className="mt-6 space-y-4">
-            {parelles.slice(0, 5).map((p, i) => (
-              <li key={i} className="flex flex-wrap items-center gap-6 text-[12px]">
-                <GrupRef id={p.grupA} />
-                <span className="text-text-tertiary">i</span>
-                <GrupRef id={p.grupB} />
-                <span className="ml-auto font-semibold tabular-nums text-text-primary">{Math.round(p.percent)} %</span>
-                <span className="text-[11px] tabular-nums text-text-tertiary">{p.n} vot.</span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ─── Temes prioritaris i cronologia ──────────────────────────────────────────
-
-function TemesPrioritaris({ items }: { items: AnalisiMulti["temesPrioritaris"] }) {
-  const refs = useRefs();
-  return (
-    <ul className="grid grid-cols-1 md:grid-cols-2 gap-8">
-      {items.map((t) => (
-        <li key={t.grupId} className="rounded-small border border-border p-10" style={{ borderLeftWidth: 3, borderLeftColor: colorDeGrup(grupPerClau(t.grupId, refs.index)) }}>
-          <GrupRef id={t.grupId} />
-          <ol className="mt-6 space-y-3">
-            {t.temes.map((tema, i) => (
-              <li key={i} className="flex items-baseline gap-6 text-[12px] text-text-primary">
-                <span className="text-[10px] font-bold tabular-nums text-text-tertiary w-[14px] text-right">{i + 1}</span>
-                {tema}
-              </li>
-            ))}
-          </ol>
-        </li>
       ))}
-    </ul>
-  );
-}
-
-function Cronologia({ items }: { items: AnalisiMulti["cronologia"] }) {
-  const ordenats = useMemo(() => [...items].sort((a, b) => a.data.localeCompare(b.data)), [items]);
-  return (
-    <LlistaLimitada
-      items={ordenats}
-      max={15}
-      as="ol"
-      className="relative space-y-12 pl-18 before:absolute before:left-[5px] before:top-4 before:bottom-4 before:w-[2px] before:bg-border"
-      render={(c, i) => (
-        <li key={i} className="relative">
-          <span className="absolute -left-18 top-[5px] w-[12px] h-[12px] rounded-full bg-surface border-2 border-violet-500" aria-hidden />
-          <p className="text-[11px] font-semibold tabular-nums text-text-secondary">{dataCurta(c.data) || c.data}</p>
-          <p className="mt-2 text-[13px] font-semibold text-text-primary break-words">{c.titol}</p>
-          {c.descripcio && <p className="mt-2 text-[12px] text-text-secondary leading-relaxed break-words">{c.descripcio}</p>}
-          {c.pleId && (
-            <div className="mt-4">
-              <PleRef id={c.pleId} />
-            </div>
-          )}
-        </li>
-      )}
-    />
-  );
-}
-
-// ─── Ítems genèrics ──────────────────────────────────────────────────────────
-
-function Items({ items }: { items: ItemMulti[] }) {
-  return <LlistaLimitada items={items} max={8} className="space-y-10" render={(it, i) => <ItemCard key={i} it={it} />} />;
-}
-
-function ItemCard({ it }: { it: ItemMulti }) {
-  const [totsPlens, setTotsPlens] = useState(false);
-  const pleIds = it.pleIds ?? [];
-  const plensVisibles = totsPlens ? pleIds : pleIds.slice(0, 4);
-  return (
-    <li className="rounded-small border border-border p-10 space-y-6">
-      {(it.titol || it.tema) && (
-        <div className="flex flex-wrap items-center gap-6">
-          {it.titol && <p className="text-[13px] font-semibold text-text-primary break-words">{it.titol}</p>}
-          {it.tema && <TipusBadge text={it.tema} />}
-        </div>
-      )}
-      <p className="text-[12px] text-text-primary leading-relaxed whitespace-pre-line break-words">{it.descripcio}</p>
-      {((it.grupIds?.length ?? 0) > 0 || (it.regidorIds?.length ?? 0) > 0) && (
-        <div className="flex flex-wrap items-center gap-x-10 gap-y-4">
-          {it.grupIds?.map((g) => <GrupRef key={g} id={g} />)}
-          {it.regidorIds?.map((r) => <RegidorRef key={r} id={r} size={18} />)}
-        </div>
-      )}
-      {it.serie && it.serie.length > 0 && <Serie serie={it.serie} />}
-      {pleIds.length > 0 && (
-        <div className="flex flex-wrap items-center gap-4">
-          {plensVisibles.map((p) => (
-            <PleRef key={p} id={p} />
+      {sec("mx-alertes", "Alertes", a.alertes.length, <AlertTriangle size={14} />, (
+        <ul className="space-y-6">
+          {a.alertes.map((x, i) => (
+            <AlertaItem key={i} a={x} />
           ))}
-          {pleIds.length > 4 && (
-            <button type="button" onClick={() => setTotsPlens((v) => !v)} aria-expanded={totsPlens} className="h-[24px] px-8 rounded-pill text-[11px] font-semibold text-text-secondary hover:text-text-primary hover:bg-background">
-              {totsPlens ? "Menys" : `+${pleIds.length - 4} plens`}
-            </button>
-          )}
-        </div>
-      )}
-    </li>
-  );
-}
-
-/** Sèrie temporal: mini gràfic de línia (si té valors) i notes per ple. */
-function Serie({ serie }: { serie: NonNullable<ItemMulti["serie"]> }) {
-  const refs = useRefs();
-  const [notes, setNotes] = useState(false);
-  const punts = serie.filter((s) => typeof s.valor === "number") as Array<{ pleId: string; valor: number; nota?: string }>;
-  const ambNotes = serie.filter((s) => s.nota);
-  const W = 300;
-  const H = 56;
-  let grafic: React.ReactNode = null;
-  if (punts.length >= 2) {
-    const min = Math.min(...punts.map((p) => p.valor));
-    const max = Math.max(...punts.map((p) => p.valor));
-    const rang = max - min || 1;
-    const xy = punts.map((p, i) => [(i / (punts.length - 1)) * (W - 8) + 4, H - 6 - ((p.valor - min) / rang) * (H - 12)] as const);
-    const primer = refs.plens?.get(punts[0].pleId);
-    const darrer = refs.plens?.get(punts[punts.length - 1].pleId);
-    const fmt = (v: number) => String(Math.round(v * 100) / 100).replace(".", ",");
-    grafic = (
-      <figure className="rounded-small bg-background px-8 py-6">
-        <svg
-          viewBox={`0 0 ${W} ${H}`}
-          preserveAspectRatio="none"
-          className="w-full h-[56px]"
-          role="img"
-          aria-label={`Evolució en ${punts.length} plens: de ${fmt(punts[0].valor)} a ${fmt(punts[punts.length - 1].valor)} (mínim ${fmt(min)}, màxim ${fmt(max)})`}
-        >
-          <polyline points={xy.map(([x, y]) => `${x},${y}`).join(" ")} fill="none" stroke="#0f4c81" strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-          {xy.map(([x, y], i) => (
-            <circle key={i} cx={x} cy={y} r={2.5} fill="#0f4c81">
-              <title>{`${titolPle(refs.plens?.get(punts[i].pleId))}: ${fmt(punts[i].valor)}${punts[i].nota ? ` — ${punts[i].nota}` : ""}`}</title>
-            </circle>
+        </ul>
+      ))}
+      {sec("mx-fets", "Verificació de fets", a.verificacions.length, <MessageSquareWarning size={14} />, (
+        <LlistaLimitada items={a.verificacions} max={6} className="space-y-8" render={(v, i) => <li key={i}><FetCard v={v} /></li>} />
+      ))}
+      {sec("mx-contradiccions", "Contradiccions", a.contradiccionsTransversals.length, <Repeat size={14} />, (
+        <LlistaLimitada items={a.contradiccionsTransversals} max={6} className="space-y-8" render={(c, i) => <li key={i}><ContradiccioCard c={c} /></li>} />
+      ))}
+      {sec("mx-oportunitats", "Oportunitats", a.oportunitats.length, <Target size={14} />, (
+        <LlistaLimitada items={a.oportunitats} max={6} className="space-y-8" render={(o, i) => <li key={i}><OportunitatCard o={o} /></li>} />
+      ))}
+      {sec("mx-vulnerabilitats", "Vulnerabilitats", a.vulnerabilitats.length, <ShieldAlert size={14} />, (
+        <LlistaLimitada items={a.vulnerabilitats} max={6} className="space-y-8" render={(v, i) => <li key={i}><VulnerabilitatCard v={v} /></li>} />
+      ))}
+      {sec("mx-canvisVot", "Canvis de vot", a.canvisVot.length, <Vote size={14} />, (
+        <LlistaLimitada items={a.canvisVot} max={6} className="space-y-8" render={(c, i) => <li key={i}><CanviVotItem c={c} /></li>} />
+      ))}
+      {sec("mx-aliances", "Aliances", a.aliances.length, <Handshake size={14} />, (
+        <ul className="space-y-8">
+          {a.aliances.map((x, i) => (
+            <AliancaItem key={i} a={x} />
           ))}
-        </svg>
-        <figcaption className="flex justify-between gap-8 mt-2 text-[10px] text-text-tertiary">
-          <span className="truncate">{primer?.dataPle ? dataCurta(primer.dataPle) : ""}</span>
-          <span className="truncate">{darrer?.dataPle ? dataCurta(darrer.dataPle) : ""}</span>
-        </figcaption>
-      </figure>
-    );
-  }
-  return (
-    <div className="space-y-6">
-      {grafic}
-      {ambNotes.length > 0 && (
-        <div>
-          <button type="button" onClick={() => setNotes((v) => !v)} aria-expanded={notes} className="min-h-[28px] text-[11px] font-semibold text-text-secondary hover:text-text-primary">
-            {notes ? "Amaga el detall per ple" : `Detall per ple (${ambNotes.length})`}
-          </button>
-          {notes && (
-            <ul className="mt-4 space-y-4">
-              {ambNotes.map((s, i) => (
-                <li key={i} className="text-[12px] text-text-secondary">
-                  <span className="font-medium text-text-primary">{titolPle(refs.plens?.get(s.pleId))}</span>
-                  {typeof s.valor === "number" && <span className="tabular-nums"> · {String(s.valor).replace(".", ",")}</span>}
-                  {" — "}
-                  {s.nota}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        </ul>
+      ))}
+      {sec("mx-recuperades", "Propostes recuperades", a.propostesRecuperades.length, <Repeat size={14} />, (
+        <ul className="space-y-8">
+          {a.propostesRecuperades.map((p, i) => (
+            <li key={i}>
+              <PropostaRecuperadaItem p={p} />
+            </li>
+          ))}
+        </ul>
+      ))}
+      {sec("mx-prediccions", "Prediccions", a.prediccions.length, <TrendingUp size={14} />, (
+        <ul>
+          {a.prediccions.map((p, i) => (
+            <PrediccioItem key={i} p={p} />
+          ))}
+        </ul>
+      ))}
+      {sec("mx-cronologia", "Cronologia", a.cronologia.length, <CalendarDays size={14} />, <Cronologia items={a.cronologia} />)}
+      {context.map((l) =>
+        sec(`mx-${l.clau}`, TITOL_CONTEXT[l.clau] ?? l.clau, l.items.length, <ListTree size={14} />, (
+          <LlistaLimitada items={l.items} max={8} className="space-y-8" render={(it, i) => <ItemContextCard key={i} it={it} />} />
+        )),
       )}
     </div>
   );

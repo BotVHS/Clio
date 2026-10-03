@@ -107,17 +107,48 @@ export type MunicipiDecretListItem = Pick<
   | "id" | "titol" | "numero" | "data" | "ajuntament" | "alcalde" | "resum"
   | "tags" | "temesPrincipals" | "fitxerNom" | "processedAt" | "embeddingAt"
   | "analisiAt" | "createdAt"
+  // Anàlisi IA profunda (lib/municipi-decrets-ia.ts)
+  | "iaEstat" | "iaAt" | "categoria" | "importTotal" | "rellevancia" | "numAlertes"
 >;
 
 export interface PaginatedMunicipiDecretsResponse {
   items: MunicipiDecretListItem[];
   nextCursor: string | null;
+  /** Total amb els filtres aplicats (només a la primera pàgina) */
+  total?: number | null;
+}
+
+/** Filtres de la llista de decrets (GET /decrets) */
+export interface FiltresDecretsLlista {
+  q?: string;
+  categories?: string[];
+  iaEstat?: string;
+  alerta?: boolean;
+  rellevanciaMin?: number;
+  desde?: string;
+  fins?: string;
 }
 
 /** Nota: `analisi` i `estructura` són camps JSON a Prisma — es tipen a l'ús amb un cast, com a PropostaResolucio. */
 export type MunicipiDecretDetail = MunicipiDecret & {
   autor: { id: string; name: string };
+  /** Decrets anterior i següent de l'espai (per data) */
+  veins?: { anterior: DecretVei | null; seguent: DecretVei | null };
+  /** Altres decrets (fins a 20) amb algun beneficiari en comú (NIF o nom normalitzat) */
+  mateixBeneficiari?: DecretBeneficiariComu[];
 };
+
+export interface DecretVei {
+  id: string;
+  numero: string | null;
+  titol: string;
+  data: Date | string;
+}
+
+export interface DecretBeneficiariComu extends DecretVei {
+  importTotal: number | null;
+  contracteMenor: boolean;
+}
 
 export type { MunicipiDecret, AnalisiDecret };
 

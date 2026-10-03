@@ -61,6 +61,7 @@ export function GrupDialog({
   const [color, setColor] = useState(COLORS_GRUPS[0]);
   const [hex, setHex] = useState(COLORS_GRUPS[0]);
   const [govern, setGovern] = useState(false);
+  const [propi, setPropi] = useState(false);
   const [descripcio, setDescripcio] = useState("");
   const [web, setWeb] = useState("");
   const [actiu, setActiu] = useState(true);
@@ -79,6 +80,7 @@ export function GrupDialog({
     setColor(c);
     setHex(c);
     setGovern(grup?.govern ?? false);
+    setPropi(grup?.propi ?? false);
     setDescripcio(grup?.descripcio ?? "");
     setWeb(grup?.web ?? "");
     setActiu(grup?.actiu ?? true);
@@ -97,6 +99,7 @@ export function GrupDialog({
       sigles: textONull(sigles),
       color,
       govern,
+      propi,
       descripcio: textONull(descripcio),
       web: textONull(web),
       actiu,
@@ -215,6 +218,20 @@ export function GrupDialog({
             ))}
           </div>
         </fieldset>
+
+        <label className="flex items-start gap-8 text-[13px] text-text-primary cursor-pointer">
+          <input type="checkbox" checked={propi} onChange={(e) => setPropi(e.target.checked)} className={`${checkCls} mt-[2px]`} />
+          <span>
+            És el nostre grup
+            <span className="block text-[11px] text-text-tertiary">
+              L&apos;anàlisi IA hi orienta les oportunitats, les vulnerabilitats i l&apos;argumentari.
+              {(() => {
+                const altre = index.grups.find((g) => g.propi && g.id !== grup?.id);
+                return propi && altre ? ` Deixarà de ser-ho «${altre.sigles || altre.nom}».` : "";
+              })()}
+            </span>
+          </span>
+        </label>
 
         <Field label="Descripció">
           <textarea rows={3} maxLength={5000} value={descripcio} onChange={(e) => setDescripcio(e.target.value)} className={textareaCls} placeholder="Coalició, candidatura, notes..." />

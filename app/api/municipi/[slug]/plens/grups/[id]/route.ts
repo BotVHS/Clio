@@ -16,7 +16,11 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   const parsed = grupSchema.partial().safeParse(await req.json().catch(() => null));
   if (!parsed.success) return errorResponse(parsed.error.issues[0]?.message ?? "Dades no vàlides", "VALIDATION_ERROR", 400);
 
-  const updated = await prisma.municipiGrup.update({ where: { id: grup.id }, data: parsed.data });
+  // Només un «grup propi» per espai: en marcar-ne un, es desmarquen els altres
+  const updated = await prisma.$transaction(async (tx) => {
+    if (parsed.data.propi) await tx.municipiGrup.updateMany({ where: { espaiId: perm.access.espai.id, propi: true, NOT: { id: grup.id } }, data: { propi: false } });
+    return tx.municipiGrup.update({ where: { id: grup.id }, data: parsed.data });
+  });
   await audit({
     userId: perm.session.user.id, userEmail: perm.session.user.email,
     action: "MUNICIPI_GRUP_UPDATE", resource: "MunicipiGrup", resourceId: grup.id,

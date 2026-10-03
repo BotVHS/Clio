@@ -41,6 +41,15 @@ describe("permisos municipals — normalització", () => {
     expect(p["decrets.eliminar"]).toBe("NONE");
   });
 
+  it("perfil de personalitat: només VIEW i depèn de veure plens", () => {
+    expect(normalizeMunicipiPermisos({ plens: "VIEW", "plens.personalitat": "VIEW" })["plens.personalitat"]).toBe("VIEW");
+    // EDIT no existeix per a aquesta funcionalitat: es retalla a VIEW
+    expect(normalizeMunicipiPermisos({ plens: "VIEW", "plens.personalitat": "EDIT" })["plens.personalitat"]).toBe("VIEW");
+    expect(normalizeMunicipiPermisos({ plens: "NONE", "plens.personalitat": "VIEW" })["plens.personalitat"]).toBe("NONE");
+    expect(isValidMunicipiPermisosInput({ "plens.personalitat": "EDIT" })).toBe(false);
+    expect(fullMunicipiPermisos()["plens.personalitat"]).toBe("VIEW");
+  });
+
   it("valida l'entrada de l'API", () => {
     expect(isValidMunicipiPermisosInput({ decrets: "VIEW" })).toBe(true);
     expect(isValidMunicipiPermisosInput({ decrets: "SUPER" })).toBe(false);

@@ -1,6 +1,8 @@
 "use client";
 
 import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
+import type { EstadistiquesDecrets } from "./municipi-decrets-stats";
+import type { ProgresIa } from "./municipi-decrets-ia-server";
 import type {
   IntervencioWithRelations,
   IntervencioWithComissio,
@@ -14,6 +16,7 @@ import type {
   PaginatedPropostesResponse,
   MunicipiDecretDetail,
   PaginatedMunicipiDecretsResponse,
+  FiltresDecretsLlista,
   DiputacioDetail,
   DiputacioPressupostsResponse,
   PaginatedLicitacionsResponse,
@@ -402,13 +405,21 @@ export function useDeletePropostaResolucio() {
 }
 
 // Municipi: Decrets d'Alcaldia (sempre dins d'un espai municipal)
-export function useMunicipiDecrets(slug: string) {
+export function useMunicipiDecrets(slug: string, filtres: FiltresDecretsLlista = {}) {
   return useInfiniteQuery({
-    queryKey: ["municipi-decrets", slug],
+    // El prefix ["municipi-decrets", slug] invalida totes les variants filtrades
+    queryKey: ["municipi-decrets", slug, filtres],
     queryFn: async ({ pageParam }) => {
       const params = new URLSearchParams();
       if (pageParam) params.set("cursor", pageParam);
       params.set("limit", "20");
+      if (filtres.q) params.set("q", filtres.q);
+      if (filtres.categories?.length) params.set("categoria", filtres.categories.join(","));
+      if (filtres.iaEstat) params.set("iaEstat", filtres.iaEstat);
+      if (filtres.alerta) params.set("alerta", "1");
+      if (filtres.rellevanciaMin) params.set("rellevanciaMin", String(filtres.rellevanciaMin));
+      if (filtres.desde) params.set("desde", filtres.desde);
+      if (filtres.fins) params.set("fins", filtres.fins);
       return fetcher<PaginatedMunicipiDecretsResponse>(`/api/municipi/${encodeURIComponent(slug)}/decrets?${params}`);
     },
     initialPageParam: undefined as string | undefined,
@@ -421,6 +432,33 @@ export function useMunicipiDecret(slug: string, id: string) {
     queryKey: ["municipi-decret", slug, id],
     queryFn: () => fetcher<MunicipiDecretDetail>(`/api/municipi/${encodeURIComponent(slug)}/decrets/${id}`),
     enabled: !!id,
+  });
+}
+
+/** Tauler de decrets (agregacions de l'anàlisi IA) */
+export function useDecretsEstadistiques(slug: string, periode: { desde?: string; fins?: string } = {}) {
+  return useQuery({
+    queryKey: ["municipi-decrets-stats", slug, periode],
+    queryFn: () => {
+      const params = new URLSearchParams();
+      if (periode.desde) params.set("desde", periode.desde);
+      if (periode.fins) params.set("fins", periode.fins);
+      return fetcher<EstadistiquesDecrets & { retallat: boolean }>(`/api/municipi/${encodeURIComponent(slug)}/decrets/estadistiques?${params}`);
+    },
+    staleTime: 30_000,
+  });
+}
+
+/** Progrés de l'anàlisi IA (es refresca sol mentre hi ha decrets a la cua) */
+export function useDecretsIaProgres(slug: string, enabled = true) {
+  return useQuery({
+    queryKey: ["municipi-decrets-ia", slug],
+    queryFn: () => fetcher<ProgresIa>(`/api/municipi/${encodeURIComponent(slug)}/decrets/ia`),
+    enabled,
+    refetchInterval: (q) => {
+      const d = q.state.data;
+      return d && d.perEstat.PENDENT + d.perEstat.PROCESSANT > 0 ? 4000 : false;
+    },
   });
 }
 

@@ -5,6 +5,7 @@ import { logger } from "@/lib/logger";
 import { requireMunicipiApi } from "@/lib/municipi-access";
 import { extractAllPdfText } from "@/lib/pdf-extract";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { encuarImportats } from "@/lib/municipi-decrets-ia-server";
 
 /** Extracts text from a Word (.docx) buffer using mammoth. */
 async function extractDocxText(buffer: Buffer): Promise<string> {
@@ -73,6 +74,8 @@ function extractDate(text: string): Date | null {
 /** Límits de la importació: cada fitxer es llegeix sencer a memòria i passa per parsers pesats. */
 const MAX_FITXER_BYTES = 15 * 1024 * 1024;
 const MAX_FITXERS = 20;
+/** Text desat per decret: l'anàlisi IA (model propi, context llarg) el llegeix sencer */
+const MAX_TEXT = 300_000;
 /** Cos total màxim (es comprova abans de llegir-lo, per Content-Length). */
 const MAX_COS_BYTES = MAX_FITXERS * MAX_FITXER_BYTES;
 
@@ -131,7 +134,7 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
           titol,
           numero,
           data: parsedDate || new Date(),
-          contingut: text.slice(0, 50000),
+          contingut: text.slice(0, MAX_TEXT),
           tags: [],
           temesPrincipals: [],
           fitxerNom: file.name,
@@ -158,5 +161,8 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
     ipAddress: getClientIp(req), userAgent: getUserAgent(req),
   });
 
-  return NextResponse.json({ created, errors, results });
+  // Anàlisi IA automàtica dels decrets nous (si hi ha cap model configurat)
+  const encuatsIa = await encuarImportats(espaiId, results.filter((r) => r.ok && r.id).map((r) => r.id!));
+
+  return NextResponse.json({ created, errors, results, encuatsIa });
 }

@@ -8,6 +8,7 @@
  */
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle, ChevronDown, ExternalLink, Landmark, Mail, Pencil, Plus, RotateCcw, UserPlus, Users, Wand2,
 } from "lucide-react";
@@ -25,7 +26,7 @@ import {
 } from "./consistori/model";
 import { DataComposicio } from "./consistori/DataComposicio";
 import { CanvisConsistori } from "./consistori/CanvisConsistori";
-import { MembreAccions, type AccionsMembre } from "./consistori/MembreAccions";
+import { MembreAccions, hrefFitxaRegidor, type AccionsMembre } from "./consistori/MembreAccions";
 import { RelleuDialog } from "./consistori/RelleuDialog";
 import { CanviGrupDialog } from "./consistori/CanviGrupDialog";
 import { HistorialDialog } from "./consistori/HistorialDialog";
@@ -524,22 +525,30 @@ interface FilaProps {
 }
 
 function AlcaldiaCard({ regidor, info, potEditar, accions }: { regidor: Regidor; info: InfoGrup; potEditar: boolean; accions: Accions }) {
+  const { basePath } = useMunicipi();
   const grup = grupVisual(info);
+  const fitxa = hrefFitxaRegidor(basePath, regidor.id);
   return (
     <section aria-label="Alcaldia" className="relative bg-surface border border-border rounded-card shadow-card overflow-hidden">
       <span className="absolute inset-y-0 left-0 w-[4px]" style={{ backgroundColor: info.color }} aria-hidden />
       <div className="flex items-start gap-14 sm:gap-16 p-14 sm:p-18 pl-18 sm:pl-24">
-        <AvatarRegidor regidor={regidor} grup={grup} size={56} className="sm:hidden" />
-        <AvatarRegidor regidor={regidor} grup={grup} size={72} className="hidden sm:inline-flex" />
+        <Link href={fitxa} tabIndex={-1} aria-hidden className="inline-flex shrink-0 rounded-full">
+          <AvatarRegidor regidor={regidor} grup={grup} size={56} className="sm:hidden" />
+          <AvatarRegidor regidor={regidor} grup={grup} size={72} className="hidden sm:inline-flex" />
+        </Link>
         <div className="flex-1 min-w-0 space-y-4">
           <p className="text-[10px] font-bold uppercase tracking-[1.5px] text-text-secondary">{REGIDOR_ROL_LABEL.ALCALDE}</p>
-          <h3 className="text-[18px] sm:text-[20px] font-bold text-text-primary leading-tight break-words">{regidor.nom}</h3>
+          <h3 className="text-[18px] sm:text-[20px] font-bold text-text-primary leading-tight break-words">
+            <Link href={fitxa} className="hover:text-brand hover:underline underline-offset-2 decoration-1 rounded-[2px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
+              {regidor.nom}
+            </Link>
+          </h3>
           <div className="flex flex-wrap items-center gap-x-10 gap-y-4 text-[13px] text-text-secondary">
             {regidor.carrec && <span>{regidor.carrec}</span>}
             <ChipInfo info={info} className="text-[12px]" />
             {regidor.email && (
-              <a href={`mailto:${regidor.email}`} className="inline-flex items-center gap-4 text-[12px] hover:text-brand underline-offset-2 hover:underline">
-                <Mail size={12} aria-hidden /> {regidor.email}
+              <a href={`mailto:${regidor.email}`} className="inline-flex items-center gap-4 min-w-0 max-w-full text-[12px] hover:text-brand underline-offset-2 hover:underline">
+                <Mail size={12} aria-hidden className="shrink-0" /> <span className="truncate">{regidor.email}</span>
               </a>
             )}
           </div>
@@ -575,12 +584,12 @@ function GrupCard({ grup, membres, index, potEditar, accions, vista }: { grup: G
   return (
     <article
       aria-labelledby={`grup-titol-${grup.id}`}
-      className={`bg-surface border border-border rounded-card shadow-card overflow-hidden ${grup.actiu ? "" : "opacity-70"}`}
+      className={`bg-surface border border-border rounded-card shadow-card overflow-hidden ${grup.actiu ? "" : "bg-slate-50/60"}`}
       style={{ borderTopColor: grup.color, borderTopWidth: 3 }}
     >
       <header className="flex items-start gap-10 px-14 pt-12 pb-10">
         <span
-          className="min-w-[36px] h-[36px] px-4 rounded-small flex items-center justify-center text-[11px] font-bold tracking-tight shrink-0"
+          className={`min-w-[36px] max-w-[72px] h-[36px] px-4 rounded-small flex items-center justify-center text-[11px] font-bold tracking-tight shrink-0 overflow-hidden ${grup.actiu ? "" : "opacity-60"}`}
           style={{ backgroundColor: grup.color, color: textSobre(grup.color) }}
           aria-hidden
         >
@@ -596,6 +605,7 @@ function GrupCard({ grup, membres, index, potEditar, accions, vista }: { grup: G
             ) : (
               <span className="text-[11px] font-semibold px-8 py-[1px] rounded-pill bg-slate-100 text-slate-700 border border-slate-200">Oposició</span>
             )}
+            {grup.propi && <span className="text-[11px] font-semibold px-8 py-[1px] rounded-pill bg-violet-50 text-violet-700 border border-violet-200">El nostre grup</span>}
             {!grup.actiu && <span className="text-[11px] font-semibold px-8 py-[1px] rounded-pill bg-amber-50 text-amber-800 border border-amber-200">Inactiu</span>}
             <span className="text-[12px] text-text-tertiary tabular-nums">
               {membres.length} {membres.length === 1 ? "regidor" : "regidors"}
@@ -676,12 +686,22 @@ function MembreFila({
   const successor = antic ? index.regidors.find((x) => x.substitueixId === regidor.id) : undefined;
   const alta = diaDe(regidor.dataAlta);
   const baixa = diaDe(regidor.dataBaixa);
+  const { basePath } = useMunicipi();
+  const fitxa = hrefFitxaRegidor(basePath, regidor.id);
   return (
-    <div className="group flex items-start gap-10 px-14 py-10">
-      <AvatarRegidor regidor={regidor} grup={grupVisual(info)} size={34} />
+    <div className="flex items-start gap-10 px-14 py-10">
+      {/* L'avatar duplica l'enllaç del nom: fora del tabulador i dels lectors de pantalla */}
+      <Link href={fitxa} tabIndex={-1} aria-hidden className="inline-flex shrink-0 rounded-full">
+        <AvatarRegidor regidor={regidor} grup={grupVisual(info)} size={34} className={antic ? "opacity-80" : ""} />
+      </Link>
       <div className="flex-1 min-w-0">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-          <span className="text-[13px] font-semibold text-text-primary break-words">{regidor.nom}</span>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-2 min-w-0">
+          <Link
+            href={fitxa}
+            className="min-w-0 text-[13px] font-semibold text-text-primary [overflow-wrap:anywhere] hover:text-brand hover:underline underline-offset-2 decoration-1 rounded-[2px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+          >
+            {regidor.nom}
+          </Link>
           {regidor.rol === "ALCALDE" && <span className="text-[10px] font-bold px-6 py-[1px] rounded-pill bg-text-primary text-white">Alcaldia</span>}
           {regidor.portaveu && vista.esAvui && !antic && (
             <span className="text-[10px] font-semibold px-6 py-[1px] rounded-pill bg-brand-light text-brand border border-brand/20">Portaveu</span>
@@ -739,13 +759,8 @@ function MembreFila({
           <Mail size={14} />
         </a>
       )}
-      <MembreAccions
-        regidor={regidor}
-        potEditar={potEditar}
-        accions={accions}
-        antic={antic || !!baixa}
-        className="sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity motion-reduce:transition-none"
-      />
+      {/* Sempre visible: amagar-lo fins al hover el feia invisible a tauletes i pantalles tàctils */}
+      <MembreAccions regidor={regidor} potEditar={potEditar} accions={accions} antic={antic || !!baixa} />
     </div>
   );
 }
@@ -776,7 +791,7 @@ function LlistaSeccio({
         </h3>
         <p className="text-[12px] text-text-secondary mt-2">{text}</p>
       </header>
-      {regidors.length > 0 && (
+      {regidors.length > 0 ? (
         <ul className="border-t border-border divide-y divide-border/70">
           {regidors.map((r) => (
             <li key={r.id}>
@@ -784,6 +799,8 @@ function LlistaSeccio({
             </li>
           ))}
         </ul>
+      ) : (
+        <p className="border-t border-border px-14 py-12 text-[12px] text-text-tertiary">Encara no n&apos;hi ha cap.</p>
       )}
       {onAfegeix && (
         <div className="border-t border-border px-8 py-6">

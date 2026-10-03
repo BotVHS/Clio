@@ -42,6 +42,28 @@ function grupDelCompromis(c: Compromis, refs: Pick<AnalisiRefs, "index">): GrupM
   return r ? grupPerClau(grupEnData(r, dataDe(c.dataCompromis)), refs.index) : null;
 }
 
+/** Origen de la darrera actualització: IA via transversal, IA via seguiment, IA via decret o manual. */
+function OrigenBadge({ c }: { c: Compromis }) {
+  const d = c.seguiment[c.seguiment.length - 1];
+  if (!d) return null;
+  const ia = d.origen === "IA";
+  const decret = ia && d.fase === "DECRET";
+  const text = !ia ? "Manual" : decret ? "IA · decret" : d.fase === "MULTI" ? "IA · transversal" : "IA · seguiment";
+  return (
+    <span
+      className={`inline-flex items-center gap-3 text-[10px] font-semibold px-6 py-[1px] rounded-pill border whitespace-nowrap ${
+        decret
+          ? "bg-amber-50 text-amber-800 border-amber-200"
+          : ia ? (d.fase === "MULTI" ? "bg-violet-50 text-violet-700 border-violet-200" : "bg-sky-50 text-sky-800 border-sky-200") : "bg-slate-100 text-slate-700 border-slate-200"
+      }`}
+      title={`Darrera actualització: ${text} (${dataCurta(d.data)})`}
+    >
+      {ia ? <Bot size={10} aria-hidden /> : <UserRound size={10} aria-hidden />}
+      {text}
+    </span>
+  );
+}
+
 function vencut(c: Compromis, ara = Date.now()): number | null {
   if (!ESTATS_OBERTS.includes(c.estat)) return null;
   const d = diesFins(c.dataPrevista, ara);
@@ -360,7 +382,10 @@ function FilaCompromis({ c, onObre }: { c: Compromis; onObre: () => void }) {
         <Evidencia c={c} />
       </td>
       <td className="px-12 py-10">
-        <EstatCompromisBadge estat={c.estat} />
+        <div className="flex flex-col items-start gap-3">
+          <EstatCompromisBadge estat={c.estat} />
+          <OrigenBadge c={c} />
+        </div>
       </td>
     </tr>
   );
@@ -371,7 +396,10 @@ function TargetaCompromis({ c, onObre }: { c: Compromis; onObre: () => void }) {
     <article className="relative bg-surface border border-border rounded-card shadow-card p-12 space-y-8 focus-within:ring-2 focus-within:ring-brand/30">
       <div className="flex items-center gap-6">
         <span className="text-[11px] font-bold tabular-nums text-text-secondary tracking-[0.5px]">{numCompromis(c.numero)}</span>
-        <EstatCompromisBadge estat={c.estat} className="ml-auto" />
+        <span className="ml-auto inline-flex items-center gap-4">
+          <OrigenBadge c={c} />
+          <EstatCompromisBadge estat={c.estat} />
+        </span>
       </div>
       <h3 className="text-[13px] font-medium text-text-primary leading-snug">
         <button type="button" onClick={onObre} className="text-left line-clamp-3 after:absolute after:inset-0 after:rounded-card focus-visible:outline-none">
@@ -426,7 +454,10 @@ function CompromisDetall({ c, potRevisar }: { c: Compromis; potRevisar: boolean 
           <DataPrevista c={c} />
         </Dada>
         <Dada label="Estat">
-          <EstatCompromisBadge estat={c.estat} />
+          <span className="inline-flex flex-wrap items-center gap-4">
+            <EstatCompromisBadge estat={c.estat} />
+            <OrigenBadge c={c} />
+          </span>
         </Dada>
       </dl>
 
@@ -447,12 +478,24 @@ function CompromisDetall({ c, potRevisar }: { c: Compromis; potRevisar: boolean 
                 <EstatCompromisBadge estat={h.estat} />
                 <span className="inline-flex items-center gap-4 text-[11px] text-text-tertiary">
                   {h.origen === "IA" ? <Bot size={11} aria-hidden /> : <UserRound size={11} aria-hidden />}
-                  {h.origen === "IA" ? "Verificació IA acceptada" : "Manual"}
+                  {h.origen === "IA"
+                    ? h.fase === "DECRET"
+                      ? "Suggeriment IA (decret d'alcaldia)"
+                      : h.fase === "MULTI" ? "Verificació IA (anàlisi transversal)" : "Verificació IA (seguiment)"
+                    : "Manual"}
                   {h.autor ? ` · ${h.autor}` : ""} · {dataCurta(h.data)}
                 </span>
               </div>
               {h.nota && <p className="mt-4 text-[12px] text-text-primary leading-relaxed whitespace-pre-line break-words">{h.nota}</p>}
               {h.cita && <blockquote className="mt-4 border-l-2 border-border pl-8 text-[12px] italic text-text-secondary break-words">«{h.cita}»</blockquote>}
+              {h.decretId && (
+                <Link
+                  href={`${basePath}/decrets/${encodeURIComponent(h.decretId)}`}
+                  className="mt-4 mr-6 inline-flex items-center gap-4 h-[28px] px-8 rounded-[6px] text-[11px] font-semibold text-amber-800 bg-amber-50 hover:bg-amber-100"
+                >
+                  <FileText size={11} aria-hidden /> Decret
+                </Link>
+              )}
               {h.pleId && (
                 <Link
                   href={`${basePath}/plens/${encodeURIComponent(h.pleId)}${h.inici != null ? `?t=${Math.floor(h.inici)}` : ""}`}
