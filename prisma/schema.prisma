@@ -2810,6 +2810,10 @@ model MunicipiRegidor {
   substituts    MunicipiRegidor[] @relation("MunicipiRegidorRelleu")
   /// Historial de pertinença a grups (canvis de grup, pas a no adscrit)
   adscripcions MunicipiRegidorAdscripcio[]
+  /// Documents adjunts per l'administració (currículum, notícies...) per a la fitxa i la IA
+  documents   MunicipiRegidorDocument[]
+  /// Anàlisis de perfil/personalitat amb IA (historial; la darrera COMPLETAT és la vigent)
+  perfilsIA   MunicipiRegidorPerfil[]
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
@@ -2932,4 +2936,56 @@ model MunicipiCompromis {
   @@unique([espaiId, numero])
   @@index([espaiId, estat])
   @@index([pleId])
+}
+
+/// Document adjunt a la fitxa d'un regidor (només administradors): currículum,
+/// notícies, entrevistes... El fitxer viu a DRIVE_ROOT_PATH/plens/<espaiId>/regidors
+/// i el text extret alimenta l'anàlisi de perfil amb IA.
+model MunicipiRegidorDocument {
+  id        String          @id @default(cuid())
+  regidorId String
+  regidor   MunicipiRegidor @relation(fields: [regidorId], references: [id], onDelete: Cascade)
+  espaiId   String
+  /// CURRICULUM | NOTICIA | ENTREVISTA | XARXES | DECLARACIO | ALTRE
+  tipus     String          @default("ALTRE")
+  nom       String
+  /// Enllaç extern (notícia en línia) en lloc de fitxer, o a més del fitxer
+  url       String?
+  mimeType  String?
+  mida      Int?
+  /// Ruta relativa a DRIVE_ROOT_PATH (null si només és un enllaç)
+  path      String?
+  /// Text extret (o enganxat) per a la IA
+  text      String?
+  caracters Int             @default(0)
+  /// Data de la notícia / document
+  data      DateTime?
+  notes     String?
+  autorId   String?
+  createdAt DateTime        @default(now())
+
+  @@index([regidorId, createdAt])
+  @@index([espaiId])
+}
+
+/// Anàlisi de perfil i personalitat d'un regidor feta amb el model propi de RunPod
+/// a partir de tota la informació dels plens (IA i automàtica) i dels documents adjunts.
+model MunicipiRegidorPerfil {
+  id          String          @id @default(cuid())
+  regidorId   String
+  regidor     MunicipiRegidor @relation(fields: [regidorId], references: [id], onDelete: Cascade)
+  espaiId     String
+  /// PENDENT | PROCESSANT | COMPLETAT | ERROR
+  estat       String          @default("PENDENT")
+  contingut   Json?
+  error       String?
+  model       String?
+  /// Resum de les fonts enviades (plens, segons de transcripció, documents...)
+  fonts       Json?
+  autorId     String?
+  createdAt   DateTime        @default(now())
+  completatAt DateTime?
+
+  @@index([regidorId, createdAt])
+  @@index([espaiId, estat])
 }
