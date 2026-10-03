@@ -104,8 +104,9 @@ services:
       RUNPOD_API_KEY: ""
       RUNPOD_PLENS_ENDPOINT_ID: ""
       # Decrets i fitxes dels regidors: model propi a RunPod — vegeu runpod/decrets-llm/README.md
-      # (el mateix RUNPOD_API_KEY; sense endpoint s'usa el proveïdor general)
+      # Clau amb accés a aquest endpoint (si és buida, RUNPOD_API_KEY). Sense endpoint, s'usa el proveïdor general.
       RUNPOD_DECRETS_ENDPOINT_ID: ""
+      RUNPOD_DECRETS_API_KEY: ""
       RUNPOD_DECRETS_MODEL: "Qwen/Qwen3.5-9B"
       DECRETS_IA_CONCURRENCIA: "6"
       # URL pública (accessible des d'Internet) per on RunPod descarrega l'àudio

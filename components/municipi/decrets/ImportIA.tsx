@@ -245,7 +245,7 @@ function PanellIA({ onRefresca }: { onRefresca: () => void }) {
           <div>
             <p className="font-semibold">El model d&apos;IA no està configurat</p>
             <p className="mt-2">
-              Cal desplegar el worker <code className="font-mono">runpod/decrets-llm</code> i definir <code className="font-mono">RUNPOD_API_KEY</code> i{" "}
+              Cal desplegar el worker <code className="font-mono">runpod/decrets-llm</code> i definir <code className="font-mono">RUNPOD_DECRETS_API_KEY</code> (o <code className="font-mono">RUNPOD_API_KEY</code>) i{" "}
               <code className="font-mono">RUNPOD_DECRETS_ENDPOINT_ID</code> (o un proveïdor general). Els decrets es poden importar igualment i s&apos;analitzaran quan hi hagi model.
             </p>
           </div>

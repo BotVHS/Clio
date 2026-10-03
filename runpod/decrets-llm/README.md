@@ -150,13 +150,18 @@ el temps d'espera (15 min per defecte, per absorbir una arrencada en fred).
 ## 4. Configurar Clio
 
 ```env
-RUNPOD_API_KEY=rpa_...                    # compartida amb els plens
 RUNPOD_DECRETS_ENDPOINT_ID=xyz789abc      # ID de l'endpoint d'aquest worker
+RUNPOD_DECRETS_API_KEY=rpa_...            # clau amb accés a aquest endpoint (si és buida, RUNPOD_API_KEY)
 RUNPOD_DECRETS_MODEL=Qwen/Qwen3.5-9B     # etiqueta que es desa a cada anàlisi (opcional)
 DECRETS_IA_CONCURRENCIA=6                 # decrets enviats alhora (1-32)
 # DECRETS_IA_TIMEOUT_MIN=15               # espera màxima per feina (cua + arrencada + execució)
 # DECRETS_IA_MAX_CHARS=160000             # text del decret enviat al model
 ```
+
+> **Error «HTTP 403 … you do not have permission to perform this action»:** la clau
+> de RunPod està restringida a uns altres endpoints (p. ex. el de transcripcions).
+> A RunPod → Settings → API Keys, crea una clau amb accés (*Read/Write* o
+> restringida a l'endpoint de decrets) i posa-la a `RUNPOD_DECRETS_API_KEY`.
 
 Sense RunPod configurat, Clio fa servir el proveïdor d'IA general
 (`ANTHROPIC_API_KEY`, `DEEPSEEK_API_KEY` o Ollama) amb el text retallat. Els

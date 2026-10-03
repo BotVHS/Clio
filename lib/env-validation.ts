@@ -35,8 +35,8 @@ export function validateEnv(): void {
 
   // Anàlisi IA dels decrets (RunPod): sense endpoint, es fa servir el proveïdor
   // general (ANTHROPIC/DEEPSEEK/Ollama) amb el text retallat
-  if (process.env.RUNPOD_DECRETS_ENDPOINT_ID && !process.env.RUNPOD_API_KEY) {
-    console.warn("[env] RUNPOD_DECRETS_ENDPOINT_ID set but RUNPOD_API_KEY is missing — decrets AI analysis will use the fallback LLM provider");
+  if (process.env.RUNPOD_DECRETS_ENDPOINT_ID && !process.env.RUNPOD_DECRETS_API_KEY && !process.env.RUNPOD_API_KEY) {
+    console.warn("[env] RUNPOD_DECRETS_ENDPOINT_ID set but RUNPOD_DECRETS_API_KEY / RUNPOD_API_KEY are missing — decrets AI analysis will use the fallback LLM provider");
   }
   const decretsConc = process.env.DECRETS_IA_CONCURRENCIA;
   if (decretsConc !== undefined && decretsConc !== "") {
