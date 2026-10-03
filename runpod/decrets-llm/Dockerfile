@@ -4,7 +4,10 @@
 # Més qualitat i més car (MODEL_NAME, GPU de 80 GB): Qwen/Qwen3.8-27B-FP8.
 #
 #   docker build --platform linux/amd64 -t <usuari>/clio-decrets-llm:2 .
-#   docker build --build-arg BAKE_MODEL=Qwen/Qwen3.5-9B ...   (pesos dins la imatge)
+#
+# Aquesta branca porta els pesos DINS la imatge per defecte (BAKE_MODEL): així
+# l'endpoint de RunPod construït des de GitHub (sense build-args) arrenca en fred
+# sense descarregar res. Per a una imatge lleugera: --build-arg BAKE_MODEL=
 ARG VLLM_TAG=v0.30.0
 FROM vllm/vllm-openai:${VLLM_TAG}
 
@@ -18,12 +21,12 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Opcional: pesos del model dins la imatge (~19 GB en BF16 per al 9B; la
-# quantització FP8 es fa en carregar-lo). Retalla l'arrencada en fred
-# (no cal descarregar res), a canvi d'una imatge molt més gran. Sense aquest
-# argument, el model es descarrega a la primera arrencada al Network Volume
-# (/runpod-volume) si n'hi ha, o a /models/hf.
-ARG BAKE_MODEL=""
+# Pesos del model dins la imatge (~19 GB en BF16 per al 9B; la quantització FP8
+# es fa en carregar-lo). Retalla l'arrencada en fred (no cal descarregar res), a
+# canvi d'una imatge molt més gran. Ha de coincidir amb MODEL_NAME de l'endpoint;
+# si no, el handler el descarrega a la primera arrencada al Network Volume
+# (/runpod-volume) si n'hi ha, o a /models/hf. BAKE_MODEL="" = imatge lleugera.
+ARG BAKE_MODEL="Qwen/Qwen3.5-9B"
 RUN if [ -n "$BAKE_MODEL" ]; then \
       python3 -c "from huggingface_hub import snapshot_download; snapshot_download('${BAKE_MODEL}', allow_patterns=['*.json','*.safetensors','*.txt','*.model','*.jinja','*.py','*.tiktoken'])"; \
     fi

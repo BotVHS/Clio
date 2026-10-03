@@ -91,6 +91,12 @@ GPU) i associa'l a l'endpoint: el worker hi desa el model
 (`/runpod-volume/huggingface`) la primera vegada i les arrencades següents
 només el carreguen (~1-2 min). L'alternativa és `BAKE_MODEL` (vegeu més amunt).
 
+> **Branca `claude/busy-wozniak-8e8yc5`:** el Dockerfile hi té
+> `BAKE_MODEL=Qwen/Qwen3.5-9B` per defecte, de manera que un endpoint creat des de
+> GitHub amb aquesta branca porta els pesos dins la imatge i no els descarrega en
+> arrencar (no cal Network Volume). `MODEL_NAME` de l'endpoint ha de ser el mateix
+> model; si és un altre, es descarrega com abans.
+
 ### GPU
 
 | GPU | Memòria | Configuració | Context |
