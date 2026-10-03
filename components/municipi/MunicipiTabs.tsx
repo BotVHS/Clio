@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ScrollText, Users, Settings, KanbanSquare, Mic } from "lucide-react";
+import { ScrollText, Users, Settings, KanbanSquare, Mic, Search, ClipboardList, Gavel } from "lucide-react";
 import { useMunicipi } from "./MunicipiContext";
 
 /** Pestanyes de l'espai municipal, segons els permisos del rol de l'usuari. */
@@ -18,10 +18,14 @@ export function MunicipiTabs() {
     activeRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [current]);
 
-  // Plens primer; el tauler kanban, al final
+  // Cercador universal i preparació del ple primer; el tauler kanban, al final
+  const potCercar = can("plens") || can("decrets") || can("juntes");
   const tabs = [
+    ...(potCercar ? [{ href: "/cerca", label: "Cerca", icon: Search }] : []),
+    ...(can("preparacio") ? [{ href: "/preparacio", label: "Preparar el ple", icon: ClipboardList }] : []),
     ...(can("plens") ? [{ href: "/plens", label: "Plens", icon: Mic }] : []),
     ...(can("decrets") ? [{ href: "/decrets", label: "Decrets", icon: ScrollText }] : []),
+    ...(can("juntes") ? [{ href: "/juntes", label: "Junta de Govern", icon: Gavel }] : []),
     ...(can("membres") ? [{ href: "/usuaris", label: "Usuaris", icon: Users }] : []),
     ...(can("tauler") ? [{ href: "/tauler", label: "Tauler", icon: KanbanSquare }] : []),
     // Rols i permisos, model d'IA...: al final, com a configuració de l'espai

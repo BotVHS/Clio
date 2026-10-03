@@ -13,8 +13,8 @@ export default async function MunicipiEspaiIndex({ params }: { params: { slug: s
 
   const base = await municipiBasePath(access.espai.slug);
   // Mateix ordre que les pestanyes (components/municipi/MunicipiTabs.tsx)
-  if (canMunicipi(access, "plens")) redirect(`${base}/plens`);
-  if (canMunicipi(access, "decrets")) redirect(`${base}/decrets`);
+  if (canMunicipi(access, "plens") || canMunicipi(access, "decrets") || canMunicipi(access, "juntes")) redirect(`${base}/cerca`);
+  if (canMunicipi(access, "preparacio")) redirect(`${base}/preparacio`);
   if (canMunicipi(access, "membres")) redirect(`${base}/usuaris`);
   if (canMunicipi(access, "tauler")) redirect(`${base}/tauler`);
   if (canMunicipi(access, "permisos", "EDIT")) redirect(`${base}/configuracio`);

@@ -113,6 +113,37 @@ export const MUNICIPI_PERMISSION_CATALOG: MunicipiPermGroup[] = [
     ],
   },
   {
+    key: "juntes",
+    label: "Junta de Govern Local",
+    features: [
+      {
+        key: "juntes",
+        label: "Juntes de Govern",
+        description: "Veure les actes de la Junta de Govern Local i els seus acords (Editar: importar actes i processar-les amb IA)",
+        levels: ["NONE", "VIEW", "EDIT"],
+      },
+      {
+        key: "juntes.eliminar",
+        label: "Eliminar juntes",
+        description: "Esborrar actes de la Junta de Govern importades",
+        levels: ["NONE", "EDIT"],
+        parent: "juntes",
+      },
+    ],
+  },
+  {
+    key: "preparacio",
+    label: "Preparació del ple",
+    features: [
+      {
+        key: "preparacio",
+        label: "Preparar el ple",
+        description: "Veure els projectes de preparació del ple i el seu informe (Editar: crear-ne, adjuntar-hi documents, generar l'informe amb IA i fer servir el xat)",
+        levels: ["NONE", "VIEW", "EDIT"],
+      },
+    ],
+  },
+  {
     key: "gestio",
     label: "Gestió del municipi",
     features: [
@@ -211,6 +242,9 @@ export const DEFAULT_MUNICIPI_ROLS: Array<{ nom: string; descripcio: string; sis
       decrets: "EDIT",
       "decrets.analisi": "EDIT",
       "decrets.eliminar": "NONE",
+      juntes: "EDIT",
+      "juntes.eliminar": "NONE",
+      preparacio: "EDIT",
       tauler: "EDIT",
       "tauler.sprints": "NONE",
       plens: "EDIT",
@@ -229,6 +263,9 @@ export const DEFAULT_MUNICIPI_ROLS: Array<{ nom: string; descripcio: string; sis
       decrets: "VIEW",
       "decrets.analisi": "NONE",
       "decrets.eliminar": "NONE",
+      juntes: "VIEW",
+      "juntes.eliminar": "NONE",
+      preparacio: "VIEW",
       tauler: "VIEW",
       "tauler.sprints": "NONE",
       plens: "VIEW",

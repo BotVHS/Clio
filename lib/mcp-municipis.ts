@@ -222,7 +222,12 @@ export async function llistarMunicipis(user: McpAuthUser, apiKeyId: string) {
     ]);
     out.push({
       slug: e.slug, nom: e.nom, descripcio: e.descripcio, rol: e.rolNom,
-      permisos: { plens: canMunicipi(access, "plens", "VIEW"), decrets: canMunicipi(access, "decrets", "VIEW") },
+      permisos: {
+        plens: canMunicipi(access, "plens", "VIEW"),
+        decrets: canMunicipi(access, "decrets", "VIEW"),
+        juntes: canMunicipi(access, "juntes", "VIEW"),
+        preparacio: canMunicipi(access, "preparacio", "VIEW"),
+      },
       plens, plensTranscrits: completats, uri: `clio://municipi/${e.slug}`,
     });
   }

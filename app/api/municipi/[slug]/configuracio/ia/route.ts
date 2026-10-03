@@ -7,7 +7,7 @@ import { desarPreferenciaIaEspai, preferenciesIaEspai } from "@/lib/municipi-ia-
 import { opcionsIA, PROVEIDORS_IA, resolProveidor, type ConfiguracioIaResponse, type PreferenciaIA, type UsIA } from "@/lib/runpod-llm";
 
 /**
- * Configuració → Model d'IA de l'espai, per a cada ús (decrets i fitxes dels regidors).
+ * Configuració → Model d'IA de l'espai, per a cada ús (decrets, fitxes dels regidors i preparació del ple).
  * GET → ConfiguracioIaResponse; PUT { us, preferit } (permisos EDIT).
  */
 
@@ -19,6 +19,7 @@ function resposta(p: Record<UsIA, PreferenciaIA>): ConfiguracioIaResponse {
     usos: {
       DECRETS: { preferit: p.DECRETS, efectiu: resolProveidor(p.DECRETS, "DECRETS") },
       PERFILS: { preferit: p.PERFILS, efectiu: resolProveidor(p.PERFILS, "PERFILS") },
+      PREPARACIO: { preferit: p.PREPARACIO, efectiu: resolProveidor(p.PREPARACIO, "PREPARACIO") },
     },
   };
 }
@@ -29,7 +30,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
   return NextResponse.json(resposta(await preferenciesIaEspai(perm.access.espai.id)), { headers: { "Cache-Control": "private, no-store" } });
 }
 
-const schema = z.object({ us: z.enum(["DECRETS", "PERFILS"]).default("DECRETS"), preferit: z.enum(PROVEIDORS_IA) });
+const schema = z.object({ us: z.enum(["DECRETS", "PERFILS", "PREPARACIO"]).default("DECRETS"), preferit: z.enum(PROVEIDORS_IA) });
 
 export async function PUT(req: NextRequest, { params }: Params) {
   const perm = await requireMunicipiApi(params.slug, "permisos", "EDIT");
@@ -46,7 +47,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
   await audit({
     userId: perm.session.user.id, userEmail: perm.session.user.email,
     action: "ESPAI_MUNICIPAL_UPDATE", resource: "EspaiMunicipal", resourceId: espaiId,
-    details: { camp: us === "PERFILS" ? "iaProveidorPerfils" : "iaProveidor", abans, despres: preferit }, outcome: "SUCCESS", severity: "INFO",
+    details: { camp: us === "PERFILS" ? "iaProveidorPerfils" : us === "PREPARACIO" ? "iaProveidorPreparacio" : "iaProveidor", abans, despres: preferit }, outcome: "SUCCESS", severity: "INFO",
     ipAddress: getClientIp(req), userAgent: getUserAgent(req),
   });
   return NextResponse.json(resposta(await preferenciesIaEspai(espaiId)));

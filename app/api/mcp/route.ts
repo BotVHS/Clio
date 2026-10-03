@@ -28,6 +28,9 @@ import {
   llistarMunicipis, obtenirMunicipi, obtenirPle, obtenirAnalisis, cercaPlensMcp, llistarCompromisos, llistarDecrets, obtenirDecret, enviarAnalisi,
   obtenirDocumentPle,
 } from "@/lib/mcp-municipis";
+import {
+  llistarJuntesMcp, obtenirJuntaMcp, cercaMunicipalMcp, llistarPreparacionsMcp, obtenirPreparacioMcp, enviarPreparacioMcp,
+} from "@/lib/mcp-municipis-preparacio";
 
 function jsonRpcError(status: number, message: string, headers?: Record<string, string>) {
   return NextResponse.json(
@@ -376,6 +379,82 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string) 
       inputSchema: { slug: z.string().min(1), decretId: z.string().min(1) },
     },
     async (input) => eina(apiKeyId, () => obtenirDecret(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "llistar_juntes",
+    {
+      title: "Sessions de la Junta de Govern Local",
+      description: "Llista les actes de la Junta de Govern Local (JGL) importades al municipi (requereix permís de juntes): número de sessió (JGL/2026/33), data, nombre d'acords, import total, resum IA i acords per categoria. Filtre opcional per dates (YYYY-MM-DD).",
+      inputSchema: { slug: z.string().min(1), desde: z.string().optional(), fins: z.string().optional() },
+    },
+    async (input) => eina(apiKeyId, () => llistarJuntesMcp(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "obtenir_junta",
+    {
+      title: "Acta completa d'una Junta de Govern",
+      description: "Retorna una sessió de la JGL amb assistents, excusats i TOTS els acords: expedient, títol, resultat i vots, resolució, import, beneficiaris, categoria, resum, rellevància i alertes IA. Els textos llargs es retallen a 3.000 caràcters si no demanes textComplet.",
+      inputSchema: { slug: z.string().min(1), juntaId: z.string().min(1), textComplet: z.boolean().optional() },
+    },
+    async (input) => eina(apiKeyId, () => obtenirJuntaMcp(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "cerca_municipal",
+    {
+      title: "Cercador universal del municipi",
+      description: "Cerca (semàntica + literal) a TOTES les fonts del municipi a les quals tens accés: transcripcions i ordres del dia dels plens (TRANSCRIPCIO, PLE), decrets d'alcaldia (DECRET), acords de la Junta de Govern Local (JUNTA) i compromisos (COMPROMIS). Retorna resultats ordenats per rellevància amb el tipus de font, l'id, la data i un extracte.",
+      inputSchema: {
+        slug: z.string().min(1),
+        query: z.string().min(1),
+        fonts: z.array(z.enum(["TRANSCRIPCIO", "PLE", "DECRET", "JUNTA", "COMPROMIS"])).optional().describe("Per defecte, totes les permeses"),
+        desde: z.string().optional().describe("YYYY-MM-DD"),
+        fins: z.string().optional().describe("YYYY-MM-DD"),
+        limit: z.number().int().min(1).max(100).optional(),
+      },
+    },
+    async (input) => eina(apiKeyId, () => cercaMunicipalMcp(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "llistar_preparacions",
+    {
+      title: "Projectes de preparació del ple",
+      description: "Llista els projectes de «Preparar el ple» del municipi (requereix permís de preparació): títol, data del ple, documents, decrets i acords seleccionats i estat de l'informe. Inclou la guia del flux de treball.",
+      inputSchema: { slug: z.string().min(1) },
+    },
+    async (input) => eina(apiKeyId, () => llistarPreparacionsMcp(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "obtenir_preparacio",
+    {
+      title: "Dossier complet per preparar un ple",
+      description: "Retorna el DOSSIER d'un projecte de preparació del ple: qui som (Aliança Catalana: grup i regidors propis), grups i regidors, ordre del dia, mocions d'altres grups i documents adjunts (text), decrets i acords de la JGL seleccionats, compromisos del municipi (validats: complerts, parcials, incomplerts; i pendents), l'anàlisi transversal vigent dels plens, el posicionament del partit (corpus de Clio, si hi tens accés), l'informe vigent i la GUIA amb l'ESQUEMA JSON de l'informe estructurat que pots retornar amb `enviar_preparacio`.",
+      inputSchema: {
+        slug: z.string().min(1),
+        preparacioId: z.string().min(1),
+        ambEsquema: z.boolean().optional().describe("false per no rebre l'esquema JSON (si ja el tens)"),
+      },
+    },
+    async (input) => eina(apiKeyId, () => obtenirPreparacioMcp(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "enviar_preparacio",
+    {
+      title: "Enviar l'informe de preparació del ple",
+      description: "Desa un INFORME ESTRUCTURAT de preparació del ple com a versió nova del projecte (requereix permís d'edició de la preparació). El `contingut` ha de seguir l'esquema `guia.esquema` de `obtenir_preparacio` (versio: 1): resum executiu, punts de l'ordre del dia amb recomanació de vot, mocions, fiscalització, preguntes, precs, sol·licituds d'informació, argumentari, contradiccions, promeses incomplertes, aprofitament de la transversal, comunicació, riscos, agenda... Cita les fonts amb els ids del dossier. Els errors menors es corregeixen sols i es retornen com a avisos; si l'informe no és vàlid, reps la llista d'errors.",
+      inputSchema: {
+        slug: z.string().min(1),
+        preparacioId: z.string().min(1),
+        contingut: z.union([z.record(z.string(), z.unknown()), z.string()]).describe("Informe JSON segons guia.esquema"),
+        model: z.string().max(100).optional().describe("Model d'IA que ha fet l'informe (informatiu)"),
+      },
+    },
+    async (input) => eina(apiKeyId, () => enviarPreparacioMcp(user, apiKeyId, input))
   );
 
   server.registerTool(

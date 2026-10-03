@@ -544,6 +544,8 @@ model EspaiMunicipal {
   /// Model d'IA per a les fitxes dels regidors (anàlisi de personalitat): mateixos valors
   /// més RUNPOD_QUALITAT (segon endpoint amb un model més gran)
   iaProveidorPerfils String @default("AUTO")
+  /// Model d'IA del preparador de plens (informe i xat): mateixos valors
+  iaProveidorPreparacio String @default("AUTO")
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -561,6 +563,9 @@ model EspaiMunicipal {
   fragmentsPlens MunicipiPleFragment[]
   propostesIA    MunicipiAnalisiProposta[]
   compromisos    MunicipiCompromis[]
+  juntes         MunicipiJunta[]
+  juntaAcords    MunicipiJuntaAcord[]
+  preparacions   MunicipiPreparacio[]
 }
 
 model MunicipiRol {
@@ -3001,4 +3006,180 @@ model MunicipiRegidorPerfil {
 
   @@index([regidorId, createdAt])
   @@index([espaiId, estat])
+}
+
+// ─── Junta de Govern Local ────────────────────────────────────────────────────
+// Actes de les sessions de la JGL (PDF d'esPublico Gestiona i similars). Cada
+// acta es descompon en acords (lib/municipi-juntes-parser.ts) que es poden
+// cercar, analitzar amb IA i seleccionar per preparar el ple.
+
+model MunicipiJunta {
+  id      String         @id @default(cuid())
+  espaiId String
+  espai   EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  /// Expedient de la sessió: JGL/2026/33
+  numero  String?
+  /// Data de celebració
+  data    DateTime
+  /// Ordinària | Extraordinària | Extraordinària urgent
+  tipusConvocatoria String?
+  durada  String?
+  lloc    String?
+  /// [{ nom, carrec, grup }]
+  assistents Json?
+  excusats   Json?
+  /// Text íntegre extret de l'acta
+  text      String?
+  fitxerNom String?
+  /// Ruta relativa a DRIVE_ROOT_PATH (fitxer original)
+  path      String?
+  mida      Int?
+  pagines   Int?
+  contingutHash String?
+  numAcords Int      @default(0)
+  importTotal Float?
+  /// Resum IA de la sessió
+  resum     String?
+  /// null | PENDENT | PROCESSANT | COMPLETAT | ERROR
+  iaEstat   String?
+  iaError   String?
+  iaModel   String?
+  iaAt      DateTime?
+  autorId   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  acords MunicipiJuntaAcord[]
+
+  @@index([espaiId, data])
+  @@index([espaiId, contingutHash])
+}
+
+model MunicipiJuntaAcord {
+  id      String         @id @default(cuid())
+  juntaId String
+  junta   MunicipiJunta  @relation(fields: [juntaId], references: [id], onDelete: Cascade)
+  espaiId String
+  espai   EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  ordre   Int
+  /// A | B | C | D... (apartat de l'acta) i el seu títol
+  seccio      String?
+  seccioTitol String?
+  /// Número d'expedient: 9075/2026
+  expedient String?
+  titol     String
+  /// Favorable | Desfavorable | Retirat...
+  resultat      String?
+  tipusVotacio  String?
+  tipusMajoria  String?
+  /// { aFavor, enContra, abstencions, absents }
+  vots      Json?
+  /// Text de l'acord (fets, fonaments i resolució)
+  text      String
+  resolucio String?
+  importTotal Float?
+  beneficiaris String[]
+  /// Anàlisi IA (lib/municipi-juntes.ts AnalisiAcordIA)
+  categoria   String?
+  resum       String?
+  rellevancia Int?
+  ia          Json?
+  embedding      Json?
+  embeddingModel String?
+  embeddingAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([juntaId, ordre])
+  @@index([espaiId, categoria])
+  @@index([espaiId, expedient])
+}
+
+// ─── Preparació del ple ───────────────────────────────────────────────────────
+// Projecte per preparar el proper ple: ordre del dia, decrets, acords de la JGL,
+// mocions d'altres grups... i un informe estructurat (lib/municipi-preparacio.ts)
+// generat amb la IA de l'espai o enviat per MCP.
+
+model MunicipiPreparacio {
+  id       String         @id @default(cuid())
+  espaiId  String
+  espai    EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  titol    String
+  dataPle  DateTime?
+  /// ESBORRANY | PREPARAT | TANCAT
+  estat    String         @default("ESBORRANY")
+  /// Ordre del dia (un punt per línia)
+  ordreDia String?
+  /// Instruccions / objectius de l'equip per a la IA
+  notes    String?
+  decretIds   String[]
+  juntaIds    String[]
+  acordIds    String[]
+  compromisIds String[]
+  /// Ple ja celebrat vinculat (si n'hi ha)
+  pleId    String?
+  /// Generació de l'informe a l'app: null | PENDENT | PROCESSANT | COMPLETAT | ERROR
+  informeEstat String?
+  informeError String?
+  informeFase  String?
+  autorId  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  documents MunicipiPreparacioDocument[]
+  informes  MunicipiPreparacioInforme[]
+  missatges MunicipiPreparacioMissatge[]
+
+  @@index([espaiId, updatedAt])
+}
+
+model MunicipiPreparacioDocument {
+  id            String             @id @default(cuid())
+  preparacioId  String
+  preparacio    MunicipiPreparacio @relation(fields: [preparacioId], references: [id], onDelete: Cascade)
+  espaiId       String
+  /// ORDRE_DIA | MOCIO | PROPOSTA | INFORME | ALTRE
+  tipus         String             @default("MOCIO")
+  nom           String
+  /// Grup municipal que la presenta (mocions)
+  grupId        String?
+  mimeType      String?
+  mida          Int?
+  path          String?
+  text          String?
+  caracters     Int                @default(0)
+  pagines       Int?
+  autorId       String?
+  createdAt     DateTime           @default(now())
+
+  @@index([preparacioId])
+}
+
+/// Versions de l'informe (la darrera és la vigent).
+model MunicipiPreparacioInforme {
+  id           String             @id @default(cuid())
+  preparacioId String
+  preparacio   MunicipiPreparacio @relation(fields: [preparacioId], references: [id], onDelete: Cascade)
+  contingut    Json
+  /// APP | MCP
+  origen       String             @default("APP")
+  model        String?
+  avisos       Json?
+  autorId      String?
+  createdAt    DateTime           @default(now())
+
+  @@index([preparacioId, createdAt])
+}
+
+model MunicipiPreparacioMissatge {
+  id           String             @id @default(cuid())
+  preparacioId String
+  preparacio   MunicipiPreparacio @relation(fields: [preparacioId], references: [id], onDelete: Cascade)
+  /// user | assistant
+  role         String
+  content      String
+  model        String?
+  autorId      String?
+  createdAt    DateTime           @default(now())
+
+  @@index([preparacioId, createdAt])
 }
