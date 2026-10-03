@@ -1428,7 +1428,7 @@ REGLES
 /** Guia per a IA externes (MCP): com preparar un ple i retornar l'informe a Clio. */
 export const GUIA_PREPARACIO_MCP = {
   proposit:
-    "Preparar el proper ple municipal per al grup d'Aliança Catalana: llegir el dossier del projecte de preparació, ampliar-lo amb les eines de Clio i retornar un informe estructurat (versio 1) amb `enviar_preparacio`. L'informe queda pendent de revisió a Clio.",
+    "Preparar el proper ple municipal per al grup d'Aliança Catalana: llegir el dossier del projecte de preparació, ampliar-lo amb les eines de Clio i retornar un informe estructurat (versio 1) amb `enviar_preparacio`. L'informe es desa com a versió nova del projecte perquè l'equip el revisi. Pots fer servir la cerca web per validar dades i trobar informació que no sigui a Clio.",
   eines: [
     "llistar_preparacions", "obtenir_preparacio", "obtenir_document", "obtenir_decret", "obtenir_junta",
     "cerca_municipal", "obtenir_analisis", "cerca_intervencions", "cerca_base_coneixement", "enviar_preparacio",
@@ -1440,6 +1440,7 @@ export const GUIA_PREPARACIO_MCP = {
     "4. `cerca_municipal` — busca precedents al municipi: plens anteriors, votacions, decrets i acords similars, beneficiaris recurrents, compromisos.",
     "4b. `obtenir_analisis` — recupera l'anàlisi transversal vigent del municipi (transversalVigent). Creua'n oportunitats, vulnerabilitats, contradiccions, prediccions, alertes i verificacions amb l'ordre del dia i les mocions; tot el que sigui útil va a `aprofitamentTransversal`, i marca caldriaRevalidar/vigent si la data de tall és anterior a fets nous.",
     "5. `cerca_intervencions` i `cerca_base_coneixement` — recupera la posició del partit (intervencions, propostes de resolució, programa electoral, programa marc, notes de premsa) per a cada tema. Sense font → posició INFERIDA.",
+    "5b. Cerca a INTERNET (si tens l'eina de cerca web) per validar i completar: BOP/DOGC, Perfil del contractant i Plataforma de Contractació del Sector Públic (licitacions, adjudicacions, pròrrogues), Registre Mercantil i webs d'empreses i entitats beneficiàries, premsa local i comarcal, Idescat/INE (dades del municipi), normativa vigent i declaracions públiques dels altres grups. Fes-ho sobretot per verificar xifres, beneficiaris, compromisos incomplerts i afirmacions del govern abans de recomanar-les.",
     "6. Redacta l'informe seguint `esquema` i les `regles`. Comprova que tots els ids citats surten de les eines.",
     "7. `enviar_preparacio` — envia l'informe JSON. Si et retorna errors o avisos d'ids, corregeix-los i torna'l a enviar.",
   ],
@@ -1454,6 +1455,10 @@ export const GUIA_PREPARACIO_MCP = {
     "Imports en euros com a número; confiança i probabilitats de 0 a 1.",
     "Privacitat: cap dada de persones físiques particulars.",
     "Millor una secció buida que inventada; explica què falta a `limitacions`.",
+    "Fonts d'internet: cita-les com a RefFont amb tipus \"WEB\", `url` pública, `titol` (mitjà o organisme i data) i `cita` literal breu; sense id de Clio. Prioritza fonts oficials i primàries; distingeix sempre el que diu Clio del que has trobat a internet i, si es contradiuen, explica-ho a `limitacions`.",
+    "Internet no substitueix el corpus del partit: la posició d'Aliança Catalana surt de `cerca_intervencions` i `cerca_base_coneixement` (declaracions públiques oficials del partit a la web poden complementar-la, citades com a WEB).",
+    "Cap dada personal de particulars trobada a internet; només càrrecs públics en l'exercici del càrrec i persones jurídiques.",
+    "Llista a `fontsConsultades` totes les fonts web fetes servir.",
   ],
   /** JSON Schema de l'informe (getter: es calcula en accedir-hi i entra a JSON.stringify). */
   get esquema(): unknown {
