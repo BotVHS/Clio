@@ -798,11 +798,29 @@ model MunicipiDecret {
   /// Targetes del tauler que en fan el seguiment
   tasques MunicipiTasca[]
 
+  /// Anàlisi IA profunda (model propi a RunPod, lib/municipi-decrets-ia.ts):
+  /// categoria, imports, beneficiaris, fets, alertes, rellevància política...
+  ia        Json?
+  /// null (mai encuat) | PENDENT | PROCESSANT | COMPLETAT | ERROR
+  iaEstat   String?
+  iaError   String?
+  /// Model que l'ha generat (p. ex. Qwen/Qwen3.8-27B-FP8)
+  iaModel   String?
+  iaAt      DateTime?
+  /// Camps desnormalitzats de `ia` per filtrar i agregar ràpid
+  categoria   String?
+  importTotal Float?
+  /// 1 (rutinari) … 5 (molt rellevant políticament)
+  rellevancia Int?
+  numAlertes  Int      @default(0)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([autorId])
   @@index([espaiId, data])
+  @@index([espaiId, categoria])
+  @@index([espaiId, iaEstat])
   @@index([data])
 }
 
@@ -2745,6 +2763,8 @@ model MunicipiGrup {
   color      String         @default("#64748b")
   /// Forma part de l'equip de govern
   govern     Boolean        @default(false)
+  /// És el nostre grup (oportunitats, vulnerabilitats i argumentari de l'anàlisi IA)
+  propi      Boolean        @default(false)
   descripcio String?
   web        String?
   ordre      Int            @default(0)
@@ -2874,9 +2894,12 @@ model MunicipiAnalisiProposta {
   revisatPer  User?          @relation("MunicipiPropostaRevisor", fields: [revisatPerId], references: [id], onDelete: SetNull)
   revisatAt   DateTime?
   motiuRebuig String?
+  /// MULTI: indicadors calculats per Clio (lib/municipi-plens-multi-calc.ts) congelats en acceptar-la
+  calculat    Json?
   createdAt   DateTime       @default(now())
 
   @@index([espaiId, estat, createdAt])
+  @@index([espaiId, fase, estat, revisatAt])
   @@index([pleId])
 }
 
