@@ -8,6 +8,8 @@
 # Aquesta branca porta els pesos DINS la imatge per defecte (BAKE_MODEL): així
 # l'endpoint de RunPod construït des de GitHub (sense build-args) arrenca en fred
 # sense descarregar res. Per a una imatge lleugera: --build-arg BAKE_MODEL=
+# També arrenca vLLM en mode eager (ENFORCE_EAGER=1, sense compilació ni CUDA
+# graphs) per escurçar-la més; ENFORCE_EAGER=0 a l'endpoint ho desactiva.
 ARG VLLM_TAG=v0.30.0
 FROM vllm/vllm-openai:${VLLM_TAG}
 
@@ -15,6 +17,7 @@ ENV PYTHONUNBUFFERED=1 \
     HF_HOME=/models/hf \
     HF_HUB_ENABLE_HF_TRANSFER=1 \
     VLLM_NO_USAGE_STATS=1 \
+    ENFORCE_EAGER=1 \
     DO_NOT_TRACK=1
 
 WORKDIR /app

@@ -95,7 +95,9 @@ només el carreguen (~1-2 min). L'alternativa és `BAKE_MODEL` (vegeu més amunt
 > `BAKE_MODEL=Qwen/Qwen3.5-9B` per defecte, de manera que un endpoint creat des de
 > GitHub amb aquesta branca porta els pesos dins la imatge i no els descarrega en
 > arrencar (no cal Network Volume). `MODEL_NAME` de l'endpoint ha de ser el mateix
-> model; si és un altre, es descarrega com abans.
+> model; si és un altre, es descarrega com abans. També hi té `ENFORCE_EAGER=1`
+> (vLLM no compila ni captura CUDA graphs en arrencar); `ENFORCE_EAGER=0` a
+> l'endpoint ho desactiva.
 
 ### GPU
 
@@ -132,6 +134,7 @@ Variables del worker:
 | `GPU_MEMORY_UTILIZATION` | `0.92` | |
 | `TENSOR_PARALLEL_SIZE` | `1` | |
 | `REASONING_PARSER` | `qwen3` | Separa el raonament; buit per a models sense |
+| `ENFORCE_EAGER` | — (`1` a la branca amb el model a la imatge) | `1` = vLLM sense compilació ni CUDA graphs: arrencada en fred més curta, generació una mica més lenta |
 | `VLLM_EXTRA_ARGS` | — | Arguments extra per a `vllm serve` |
 | `HF_TOKEN` | — | Només per a models amb accés restringit |
 

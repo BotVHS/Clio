@@ -29,7 +29,8 @@ el context natiu sencer (262.144 tokens ≈ 800.000 caràcters) en una GPU de 48
 Variables d'entorn: MODEL_NAME, SERVED_MODEL_NAME, QUANTIZATION (defecte "fp8";
 buit = BF16; no s'aplica als checkpoints ja quantitzats), MAX_MODEL_LEN (defecte
 262144, el context natiu), MAX_CONCURRENCY, GPU_MEMORY_UTILIZATION, TENSOR_PARALLEL_SIZE,
-REASONING_PARSER, VLLM_EXTRA_ARGS, STARTUP_TIMEOUT, REQUEST_TIMEOUT, HF_TOKEN
+REASONING_PARSER, ENFORCE_EAGER (1 = sense compilació ni CUDA graphs: arrencada més
+curta, generació una mica més lenta), VLLM_EXTRA_ARGS, STARTUP_TIMEOUT, REQUEST_TIMEOUT, HF_TOKEN
 (opcional; models públics no en calen).
 """
 
@@ -54,6 +55,9 @@ MAX_CONCURRENCY = max(1, int(os.environ.get("MAX_CONCURRENCY", "32")))
 GPU_UTIL = os.environ.get("GPU_MEMORY_UTILIZATION", "0.92")
 TP_SIZE = os.environ.get("TENSOR_PARALLEL_SIZE", "1")
 REASONING_PARSER = os.environ.get("REASONING_PARSER", "qwen3").strip()
+# Mode eager: vLLM no compila el model (torch.compile) ni captura CUDA graphs en
+# arrencar. Retalla l'arrencada en fred a canvi d'una generació una mica més lenta.
+ENFORCE_EAGER = os.environ.get("ENFORCE_EAGER", "").strip().lower() in ("1", "true", "yes", "si", "sí")
 EXTRA_ARGS = os.environ.get("VLLM_EXTRA_ARGS", "")
 PORT = int(os.environ.get("VLLM_PORT", "8000"))
 STARTUP_TIMEOUT = int(os.environ.get("STARTUP_TIMEOUT", "1800"))
@@ -108,6 +112,8 @@ def _start_vllm() -> None:
         cmd += ["--quantization", QUANTIZATION]
     if REASONING_PARSER:
         cmd += ["--reasoning-parser", REASONING_PARSER]
+    if ENFORCE_EAGER and "--enforce-eager" not in EXTRA_ARGS:
+        cmd += ["--enforce-eager"]
     if EXTRA_ARGS.strip():
         cmd += shlex.split(EXTRA_ARGS)
     print(f"[decrets-llm] Arrencant vLLM: {' '.join(cmd)}", flush=True)
