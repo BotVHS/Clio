@@ -206,8 +206,13 @@ export function siglesDe(g: InformeGrup): string {
 }
 
 export function resolutor(d: InformeDades): Resolutor {
-  const grups = new Map(d.grups.map((g) => [g.id, g]));
-  const regidors = new Map(d.regidors.map((r) => [r.id, r]));
+  return resolutorDe(d.grups, d.regidors);
+}
+
+/** Resolutor a partir de les llistes de grups i regidors (compartit amb la fitxa del regidor) */
+export function resolutorDe(grupsLlista: InformeGrup[], regidorsLlista: InformeRegidor[]): Resolutor {
+  const grups = new Map(grupsLlista.map((g) => [g.id, g]));
+  const regidors = new Map(regidorsLlista.map((r) => [r.id, r]));
   const grup = (id: string | null | undefined) => (id ? grups.get(id) : undefined);
   const regidor = (id: string | null | undefined) => (id ? regidors.get(id) : undefined);
   return {

@@ -11,8 +11,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { BarChart3, BrainCircuit, FileText, Gavel, LayoutDashboard, MessagesSquare, Paperclip, Scale, Sparkles, UserX } from "lucide-react";
+import { BarChart3, BrainCircuit, FileDown, FileText, Gavel, LayoutDashboard, MessagesSquare, Paperclip, Scale, Sparkles, UserX } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
+import { useToast } from "@/components/ui/Toast";
 import { ActionButton, EmptyState } from "@/components/municipi/tauler/ui";
 import { PlensApiError } from "../usePlens";
 import { Capcalera } from "./Capcalera";
@@ -54,6 +55,41 @@ function Esquelet() {
       </div>
       <p className="text-[12px] text-text-tertiary">Calculant les dades de tots els plens…</p>
     </div>
+  );
+}
+
+/** Descarrega la fitxa en PDF (es genera al servidor; inclou la personalitat només si es pot veure). */
+function BotoFitxaPdf({ regidorId }: { regidorId: string }) {
+  const { apiBase } = useMunicipi();
+  const { error: toastError } = useToast();
+  const [generant, setGenerant] = useState(false);
+
+  async function descarrega() {
+    setGenerant(true);
+    try {
+      const res = await fetch(`${apiBase}/plens/regidors/${encodeURIComponent(regidorId)}/informe`);
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error || `Error ${res.status}`);
+      const blob = await res.blob();
+      const nom = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get("content-disposition") ?? "")?.[1];
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = nom ? decodeURIComponent(nom) : "fitxa-regidor.pdf";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "No s'ha pogut generar la fitxa en PDF");
+    } finally {
+      setGenerant(false);
+    }
+  }
+
+  return (
+    <ActionButton variant="secondary" size="bar" onClick={descarrega} loading={generant}>
+      {!generant && <FileDown size={14} aria-hidden />} {generant ? "Generant el PDF..." : "Descarrega PDF"}
+    </ActionButton>
   );
 }
 
@@ -110,6 +146,7 @@ export function FitxaRegidorApp({ id }: { id: string }) {
 
   const accions = (
     <>
+      <BotoFitxaPdf regidorId={r.id} />
       {permisos.admin && (
         <ActionButton variant="secondary" size="bar" onClick={() => setAdjuntant(true)}>
           <Paperclip size={14} aria-hidden /> Adjunta documents
@@ -126,7 +163,7 @@ export function FitxaRegidorApp({ id }: { id: string }) {
   return (
     <FitxaRefsProvider value={refs}>
       <div className="space-y-12">
-        <Capcalera regidor={r} fitxa={f} accions={permisos.admin || permisos.potAnalitzar ? accions : undefined} />
+        <Capcalera regidor={r} fitxa={f} accions={accions} />
 
         <nav id="fitxa-pestanyes" aria-label="Seccions de la fitxa" className="sticky top-0 z-20 -mx-16 px-16 sm:mx-0 sm:px-0 py-6 bg-background scroll-mt-0">
           <div role="tablist" className="flex gap-2 p-3 rounded-[10px] bg-slate-200/60 border border-border overflow-x-auto hide-scrollbar">
