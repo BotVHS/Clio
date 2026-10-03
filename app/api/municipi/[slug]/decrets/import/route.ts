@@ -7,6 +7,7 @@ import { extractAllPdfText } from "@/lib/pdf-extract";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { encuarEmbeddingsDecrets, encuarImportats } from "@/lib/municipi-decrets-ia-server";
 import { empremtaDecret } from "@/lib/municipi-decrets-duplicats";
+import { extreuDataDecret, extreuNumeroDecret } from "@/lib/municipi-decrets-text";
 import type { ResultatImportDecret } from "@/lib/types";
 
 /** Extracts text from a Word (.docx) buffer using mammoth. */
@@ -37,40 +38,6 @@ function guessTitleFromText(text: string, filename: string): string {
     if (line.length >= 10 && line.length <= 200) return line;
   }
   return filename.replace(/\.(pdf|docx?|txt)$/i, "").replace(/[_-]+/g, " ").trim();
-}
-
-/** Tries to detect a decree reference number (ex: "Decret 123/2026", "DA-45/2026"). */
-function guessNumero(text: string): string | null {
-  const m = text.match(/\b(?:decret|resoluci[oó])[\s.:ºn°]*(?:núm\.?|num\.?|n[ºo°])?\s*([0-9]{1,6}(?:[-\/][0-9A-Z]{1,8}){0,2})/i);
-  return m ? m[1] : null;
-}
-
-const MESOS_CA: Record<string, number> = {
-  "gener": 0, "febrer": 1, "març": 2, "marc": 2,
-  "abril": 3, "maig": 4, "juny": 5, "juliol": 6,
-  "agost": 7, "setembre": 8, "octubre": 9, "novembre": 10, "desembre": 11,
-};
-
-/** Extracts the signature/issue date from decree text (format: "DD de MES de YYYY"). */
-function extractDate(text: string): Date | null {
-  const normalized = text.replace(/[''`´]/g, "'");
-  const re = /(\d{1,2})\s+d['e]\s*([a-zàçé]+)\s+de\s+(\d{4})/gi;
-
-  let match: RegExpExecArray | null;
-  let lastDate: Date | null = null;
-
-  while ((match = re.exec(normalized)) !== null) {
-    const day = parseInt(match[1], 10);
-    const monthName = match[2].toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-    const year = parseInt(match[3], 10);
-    const month = MESOS_CA[monthName] ?? MESOS_CA[match[2].toLowerCase()];
-    if (month === undefined) continue;
-    if (day < 1 || day > 31) continue;
-    if (year < 2000 || year > 2100) continue;
-    lastDate = new Date(Date.UTC(year, month, day));
-  }
-
-  return lastDate;
 }
 
 /** Límits de la importació: cada fitxer es llegeix sencer a memòria i passa per parsers pesats. */
@@ -143,8 +110,9 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
       }
 
       const titol = guessTitleFromText(text, file.name);
-      const numero = guessNumero(text);
-      const parsedDate = extractDate(text);
+      const numero = extreuNumeroDecret(text);
+      // Dates del text en DD/MM/AAAA; sense data trobada, la d'importació (la IA la corregeix)
+      const parsedDate = extreuDataDecret(text);
 
       const decret = await prisma.municipiDecret.create({
         data: {

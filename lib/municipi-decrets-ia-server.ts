@@ -41,6 +41,7 @@ import {
   type DecretPrevi,
   type IaEstat,
 } from "./municipi-decrets-ia";
+import { corregeixDataIA, extreuDataDecret, extreuNumeroDecret } from "./municipi-decrets-text";
 
 // ─── Configuració ─────────────────────────────────────────────────────────────
 
@@ -178,7 +179,8 @@ export async function analitzarDecret(id: string): Promise<void> {
       return [] as CandidatRef[];
     });
     const prompt = construirPromptAnalisi(
-      { titol: d.titol, numero: d.numero, data: d.data, ajuntament: d.ajuntament, fitxerNom: d.fitxerNom, contingut: d.contingut },
+      // Data i número tornats a extreure del text: la data desada pot ser la d'importació (fallback)
+      { titol: d.titol, numero: extreuNumeroDecret(d.contingut) ?? d.numero, data: extreuDataDecret(d.contingut), ajuntament: d.ajuntament, fitxerNom: d.fitxerNom, contingut: d.contingut },
       { municipi: d.espai.nom, beneficiaris, candidatsPle: blocCandidatsPle(candidatsPle) },
       maxChars(conf.id)
     );
@@ -232,7 +234,9 @@ export async function analitzarDecret(id: string): Promise<void> {
     }
 
     const relacions = normalitzarRelacionsPle(resultat.json.relacionsPle, candidatsPle);
-    const a = ambRelacionsPle(normalitzarAnalisi(resultat.json, { titol: d.titol, resum: d.resum }), relacions);
+    const a0 = ambRelacionsPle(normalitzarAnalisi(resultat.json, { titol: d.titol, resum: d.resum }), relacions);
+    // La IA pot girar dia i mes (llegir 10/06/2026 com a 6 d'octubre): mana el text
+    const a = { ...a0, data: corregeixDataIA(a0.data, d.contingut) };
     const novaData = dataDeAnalisi(a);
     const ara = new Date();
     await prisma.municipiDecret.update({

@@ -230,7 +230,7 @@ Respon ÚNICAMENT amb un objecte JSON vàlid (sense markdown ni text fora del JS
 {
   "titol": "títol descriptiu i concís del que resol (màx. 160 caràcters)",
   "numero": "número o referència del decret (p. ex. '2026/245') o null",
-  "data": "data de signatura YYYY-MM-DD o null",
+  "data": "data de signatura en format YYYY-MM-DD o null (vegeu DATES)",
   "ajuntament": "nom de l'ajuntament o null",
   "signant": "nom de qui signa (alcalde/ssa o regidor/a delegat/da) o null",
   "carrec": "càrrec de qui signa o null",
@@ -282,6 +282,7 @@ REGLES ESTRICTES:
 7. Preguntes de fiscalització: 2-5, concretes i verificables (no retòriques). Accions: 1-4.
 8. Tot en català, to neutre i factual.
 9. ${REGLES_RELACIONS_PLE}
+10. DATES: el text és d'una administració catalana i TOTES les dates numèriques estan en format europeu DIA/MES/ANY (DD/MM/AAAA), MAI en format americà MM/DD. «Data: 10/06/2026» és el 10 de juny de 2026 → "2026-06-10" (no "2026-10-06"). Aplica-ho a "data", "terminis" i "fets". La "data" és la de signatura del decret (sovint al peu: «Data: DD/MM/AAAA» o la data de la signatura electrònica), no la de la proposta, la d'un acord anterior ni la d'una norma citada. Si hi ha "Data detectada", fes-la servir llevat que el text digui clarament una altra cosa.
 
 EXEMPLE COMPACTE de resposta (format, no contingut):
 {"titol":"Adjudicació del servei de so de la Festa Major 2026","numero":"2026/245","data":"2026-07-03","ajuntament":"Ajuntament de Vilanova","signant":"Maria Puig","carrec":"Alcaldessa","regidoriaArea":"Cultura","resum":"Adjudica el contracte menor de so i il·luminació de la Festa Major a Sons del Vallès SL per 14.900 € IVA inclòs, d'acord amb l'informe tècnic.","categoria":"CONTRACTACIO","subcategoria":"festa major","temes":["festa major","contractació menor"],"etiquetes":["so","il·luminació"],"tipusActe":"ADJUDICACIO","imports":[{"concepte":"Servei de so i il·luminació","euros":14900,"ivaInclos":true}],"importTotal":14900,"beneficiaris":[{"nom":"Sons del Vallès SL","tipus":"EMPRESA","nif":"B12345678","euros":14900}],"procediment":"contracte menor","contracteMenor":true,"urgencia":false,"baseLegal":["art. 118 LCSP"],"terminis":[],"ubicacions":[],"fets":[],"afectats":["veïns"],"impacteCiutada":null,"rellevancia":3,"motiuRellevancia":"Import proper al límit del contracte menor","alertes":[],"preguntesFiscalitzacio":["Quantes ofertes es van demanar?"],"accionsSuggerides":["Demanar l'expedient"],"connexions":[],"relacionsPle":[]}
@@ -300,6 +301,13 @@ export interface EntradaPromptAnalisi {
   contingut: string;
 }
 
+/** "2026-06-10 (10/06/2026)": la data ISO i com apareix al text (DD/MM/AAAA). */
+function dataAmbFormat(v: Date | string): string {
+  const iso = typeof v === "string" ? v.slice(0, 10) : v.toISOString().slice(0, 10);
+  const [y, m, d] = iso.split("-");
+  return y && m && d ? `${iso} (${d}/${m}/${y} al text)` : iso;
+}
+
 /** Missatge d'usuari: context del municipi (recurrència) + text íntegre del decret. */
 export function construirPromptAnalisi(
   d: EntradaPromptAnalisi,
@@ -312,7 +320,7 @@ export function construirPromptAnalisi(
   parts.push(`MUNICIPI: ${context.municipi}`);
   const meta = [
     d.numero && `Número detectat: ${d.numero}`,
-    d.data && `Data detectada: ${typeof d.data === "string" ? d.data.slice(0, 10) : d.data.toISOString().slice(0, 10)}`,
+    d.data && `Data detectada: ${dataAmbFormat(d.data)}`,
     d.fitxerNom && `Fitxer: ${d.fitxerNom}`,
   ].filter(Boolean);
   if (meta.length) parts.push(meta.join(" · "));
