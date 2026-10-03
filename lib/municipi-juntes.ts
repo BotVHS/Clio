@@ -533,6 +533,19 @@ export interface AcordHit {
   coincidencia: "semantica" | "literal" | "ambdues";
 }
 
+/** Refà els paràgrafs d'un text extret del PDF: uneix les línies tallades a mitja frase. */
+export function refluirText(text: string): string {
+  return text
+    .split("\n")
+    .reduce<string[]>((acc, l) => {
+      const prev = acc[acc.length - 1];
+      if (prev !== undefined && !/[.:;]\s*$/.test(prev) && !/^([A-ZÀ-Ú]{3,}\.|[a-z]\)|\d+[.)-]|[-•–])\s/.test(l)) acc[acc.length - 1] = `${prev} ${l}`;
+      else acc.push(l);
+      return acc;
+    }, [])
+    .join("\n");
+}
+
 export function fmtEur(n: number | null | undefined): string {
   if (n == null || !Number.isFinite(n)) return "—";
   return n.toLocaleString("ca-ES", { style: "currency", currency: "EUR", maximumFractionDigits: n >= 1000 ? 0 : 2 });

@@ -12,7 +12,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, ArrowLeft, ChevronDown, Clock, Download, FileText, Gavel, Loader2, MapPin, RefreshCw, Sparkles, Trash2, UserX, Users } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { useToast } from "@/components/ui/Toast";
-import { CATEGORIES_ACORD, fmtEur, TIPUS_ALERTA_ACORD_LABEL, type AcordJunta, type JuntaDetall as Junta } from "@/lib/municipi-juntes";
+import { CATEGORIES_ACORD, fmtEur, refluirText, TIPUS_ALERTA_ACORD_LABEL, type AcordJunta, type JuntaDetall as Junta } from "@/lib/municipi-juntes";
 import { ChipCategoria, EstatIaJunta, Rellevancia } from "./ui";
 
 export function JuntaDetall({ id }: { id: string }) {
@@ -250,12 +250,12 @@ function Acord({ a, obert, destacat, onToggle }: { a: AcordJunta; obert: boolean
           {a.resolucio && (
             <div>
               <p className="text-[10px] font-bold uppercase tracking-[1.2px] text-text-secondary mb-4">Resolució</p>
-              <p className="text-[12px] text-text-primary leading-relaxed whitespace-pre-line">{a.resolucio}</p>
+              <p className="text-[12px] text-text-primary leading-relaxed whitespace-pre-line">{refluirText(a.resolucio)}</p>
             </div>
           )}
           <details>
             <summary className="cursor-pointer text-[11px] font-semibold text-text-secondary">Fets i fonaments de dret</summary>
-            <p className="mt-6 text-[12px] text-text-secondary leading-relaxed whitespace-pre-line">{a.text}</p>
+            <p className="mt-6 text-[12px] text-text-secondary leading-relaxed whitespace-pre-line">{refluirText(a.text)}</p>
           </details>
         </div>
       )}

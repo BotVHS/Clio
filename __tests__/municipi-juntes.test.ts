@@ -140,3 +140,10 @@ describe("utilitats", () => {
     expect(netejarTextActa("Hola\nCodi Validació: X\nNúmero: 2026-0032\n---\nAdeu")).toEqual(["Hola", "Adeu"]);
   });
 });
+
+import { refluirText } from "@/lib/municipi-juntes";
+describe("refluirText", () => {
+  it("uneix línies tallades i respecta els paràgrafs", () => {
+    expect(refluirText("PRIMER. Aprovar la\npròrroga del contracte.\nSEGON. Fixar el preu:\na) del 2026")).toBe("PRIMER. Aprovar la pròrroga del contracte.\nSEGON. Fixar el preu:\na) del 2026");
+  });
+});
