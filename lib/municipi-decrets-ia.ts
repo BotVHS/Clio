@@ -86,6 +86,17 @@ export const TIPUS_ALERTA_LABEL: Record<TipusAlerta, string> = {
 export const TIPUS_BENEFICIARI = ["EMPRESA", "ENTITAT", "PERSONA_FISICA", "ADMINISTRACIO"] as const;
 export type TipusBeneficiari = (typeof TIPUS_BENEFICIARI)[number];
 
+/** Creuament amb els plens (relacionsPle) */
+export const TIPUS_RELACIO_ORIGEN = ["ACORD", "COMPROMIS"] as const;
+export const TIPUS_RELACIO_PLE = ["CONTRADIU", "COMPLEIX", "DESENVOLUPA", "RELACIONAT"] as const;
+export type TipusRelacioPle = (typeof TIPUS_RELACIO_PLE)[number];
+export const TIPUS_RELACIO_PLE_LABEL: Record<TipusRelacioPle, string> = {
+  CONTRADIU: "Contradiu",
+  COMPLEIX: "Compleix",
+  DESENVOLUPA: "Desenvolupa",
+  RELACIONAT: "Relacionat",
+};
+
 export const GRAVETAT_LABEL: Record<number, string> = { 1: "Baixa", 2: "Mitjana", 3: "Alta" };
 
 // ─── Esquema de l'anàlisi (versió 1) ──────────────────────────────────────────
@@ -130,6 +141,25 @@ export const AnalisiDecretIASchema = z.object({
   preguntesFiscalitzacio: z.array(str),
   accionsSuggerides: z.array(str),
   connexions: z.array(str),
+  /**
+   * Creuament amb els plens: acords aprovats i compromisos del municipi que
+   * Clio ha preseleccionat com a relacionats (no hi és si el decret és anterior
+   * a aquesta funció o si no hi havia res a creuar).
+   */
+  relacionsPle: z
+    .array(
+      z.object({
+        tipus: z.enum(TIPUS_RELACIO_ORIGEN),
+        relacio: z.enum(TIPUS_RELACIO_PLE),
+        pleId: strN,
+        compromisId: strN,
+        /** Text de l'acord o del compromís tal com consta a Clio */
+        referencia: str,
+        explicacio: str,
+        gravetat: z.number().int().min(1).max(3).nullable(),
+      })
+    )
+    .default([]),
 });
 
 export type AnalisiDecretIA = z.infer<typeof AnalisiDecretIASchema>;
@@ -647,6 +677,8 @@ export function normalitzarAnalisi(raw: unknown, fallback: { titol: string; resu
     preguntesFiscalitzacio: llista(o.preguntesFiscalitzacio, 8, 400),
     accionsSuggerides: llista(o.accionsSuggerides, 6, 300),
     connexions: llista(o.connexions, 10, 200),
+    // Les omple el pipeline (creuament amb els plens): aquí només es validen
+    relacionsPle: [],
   };
   return AnalisiDecretIASchema.parse(out);
 }
