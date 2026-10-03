@@ -538,6 +538,9 @@ model EspaiMunicipal {
   nom        String
   descripcio String?
   actiu      Boolean  @default(true)
+  /// Model d'IA per als decrets i les fitxes dels regidors (Configuració):
+  /// AUTO (RunPod si està configurat; si no, el general) | RUNPOD | ANTHROPIC | DEEPSEEK | OLLAMA
+  iaProveidor String  @default("AUTO")
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 

@@ -170,6 +170,17 @@ async function callOllama(systemPrompt: string, userMessage: string): Promise<st
   return data?.message?.content || "";
 }
 
+/** Proveïdors generals (per ordre de preferència de callLLM). */
+export type ProveidorGeneral = "ANTHROPIC" | "DEEPSEEK" | "OLLAMA";
+
+/** Crida un proveïdor general concret (el selector de model de la Configuració municipal). */
+export async function callLLMAmb(proveidor: ProveidorGeneral, systemPrompt: string, userMessage: string, maxTokens = 2048): Promise<string> {
+  if (proveidor === "ANTHROPIC" && process.env.ANTHROPIC_API_KEY) return callAnthropic(systemPrompt, userMessage, maxTokens);
+  if (proveidor === "DEEPSEEK" && process.env.DEEPSEEK_API_KEY) return callOpenAICompat(systemPrompt, userMessage, maxTokens);
+  if (proveidor === "OLLAMA" && (process.env.OLLAMA_API_KEY || process.env.OLLAMA_HOST)) return callOllama(systemPrompt, userMessage);
+  throw new Error(`El proveïdor ${proveidor} no està configurat`);
+}
+
 export async function callLLM(systemPrompt: string, userMessage: string, maxTokens = 2048): Promise<string> {
   if (process.env.ANTHROPIC_API_KEY) return callAnthropic(systemPrompt, userMessage, maxTokens);
   if (process.env.DEEPSEEK_API_KEY) return callOpenAICompat(systemPrompt, userMessage, maxTokens);

@@ -10,6 +10,7 @@ import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { generateEmbedding } from "./embeddings";
 import { decretsLLM } from "./runpod-llm";
+import { preferenciaIaEspai } from "./municipi-ia-config";
 import { normalitzaText, repararJson, type AnalisiDecretIA } from "./municipi-decrets-ia";
 import { agregarBeneficiaris, agruparDecrets, calcularTendencies, isoDia, itemsTendencia, type AgruparPer } from "./municipi-decrets-stats";
 import { filtreDeDies, grupsCategoriaSql, tendenciesSql, whereDecrets, type FiltreDecretsSql } from "./municipi-decrets-stats-server";
@@ -224,8 +225,9 @@ export async function executarCercaDecrets(
   opts: { signal?: AbortSignal } = {}
 ): Promise<{ hits: number; total: number }> {
   const avui = new Date().toISOString().slice(0, 10);
+  const preferit = await preferenciaIaEspai(espaiId);
   const llm = (system: string, user: string, o: { json?: boolean; maxTokens: number; temperature: number }) =>
-    decretsLLM(system, user, { ...o, thinking: false, interactiu: true, timeoutMs: TIMEOUT_MS, signal: opts.signal });
+    decretsLLM(system, user, { ...o, thinking: false, interactiu: true, timeoutMs: TIMEOUT_MS, signal: opts.signal, preferit });
 
   // ── 1. Entendre ──────────────────────────────────────────────────────────
   emit({ type: "step", step: "understanding", msg: "Entenent la pregunta…" });

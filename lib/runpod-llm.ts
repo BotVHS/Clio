@@ -206,29 +206,101 @@ export async function xatRunpod(cfg: RunpodLlmConfig, opts: XatOpcions, ctl: Xat
   }
 }
 
-// ─── Proveïdor de reserva (callLLM de Clio) ───────────────────────────────────
+// ─── Selecció del proveïdor (Configuració municipal → Model d'IA) ─────────────
+
+/** Proveïdors seleccionables. AUTO: RunPod si està configurat; si no, el primer general. */
+export const PROVEIDORS_IA = ["AUTO", "RUNPOD", "ANTHROPIC", "DEEPSEEK", "OLLAMA"] as const;
+export type PreferenciaIA = (typeof PROVEIDORS_IA)[number];
+export type ProveidorConcret = Exclude<PreferenciaIA, "AUTO">;
+
+export interface OpcioIA {
+  id: ProveidorConcret;
+  label: string;
+  model: string;
+  descripcio: string;
+  disponible: boolean;
+  /** Per què no està disponible (variable que falta...) */
+  motiu: string | null;
+}
+
+/** Proveïdors i si estan configurats al servidor. */
+export function opcionsIA(): OpcioIA[] {
+  const rp = runpodDecretsConfig();
+  return [
+    {
+      id: "RUNPOD", label: "Model propi (RunPod)", model: rp?.model ?? process.env.RUNPOD_DECRETS_MODEL?.trim() ?? DEFAULT_DECRETS_MODEL,
+      descripcio: "Autoallotjat a RunPod: context llarg i molt barat per analitzar centenars de decrets. La primera crida pot trigar 1-3 min (arrencada en fred).",
+      disponible: !!rp, motiu: rp ? null : motiuSenseRunpod(),
+    },
+    {
+      id: "ANTHROPIC", label: "Anthropic (Claude)", model: process.env.ANTHROPIC_MODEL || "claude-sonnet-4-6",
+      descripcio: "Màxima qualitat de redacció i raonament; cost per ús més alt.",
+      disponible: !!process.env.ANTHROPIC_API_KEY, motiu: process.env.ANTHROPIC_API_KEY ? null : "Falta ANTHROPIC_API_KEY a l'entorn del servidor",
+    },
+    {
+      id: "DEEPSEEK", label: "DeepSeek", model: process.env.DEEPSEEK_MODEL || "deepseek-chat",
+      descripcio: "API externa econòmica.",
+      disponible: !!process.env.DEEPSEEK_API_KEY, motiu: process.env.DEEPSEEK_API_KEY ? null : "Falta DEEPSEEK_API_KEY a l'entorn del servidor",
+    },
+    {
+      id: "OLLAMA", label: "Ollama", model: process.env.OLLAMA_MODEL || "gpt-oss:120b-cloud",
+      descripcio: "Servidor Ollama (local o al núvol).",
+      disponible: !!(process.env.OLLAMA_API_KEY || process.env.OLLAMA_HOST),
+      motiu: process.env.OLLAMA_API_KEY || process.env.OLLAMA_HOST ? null : "Falta OLLAMA_HOST (o OLLAMA_API_KEY) a l'entorn del servidor",
+    },
+  ];
+}
+
+export function esPreferenciaIA(v: unknown): v is PreferenciaIA {
+  return typeof v === "string" && (PROVEIDORS_IA as readonly string[]).includes(v);
+}
+
+export interface ProveidorResolt {
+  id: ProveidorConcret;
+  /** runpod | reserva (qualsevol proveïdor general): decideix límits de context */
+  proveidor: ProveidorDecrets;
+  model: string;
+  /** El triat a la configuració no està disponible i s'ha fet servir l'automàtic */
+  substitut: boolean;
+}
+
+/** Resol la preferència de l'espai al proveïdor que es farà servir (null: cap de disponible). */
+export function resolProveidor(preferit?: string | null): ProveidorResolt | null {
+  const ops = opcionsIA();
+  const pref = esPreferenciaIA(preferit) ? preferit : "AUTO";
+  const tria = (o: OpcioIA, substitut: boolean): ProveidorResolt => ({ id: o.id, proveidor: o.id === "RUNPOD" ? "runpod" : "reserva", model: o.model, substitut });
+  if (pref !== "AUTO") {
+    const o = ops.find((x) => x.id === pref);
+    if (o?.disponible) return tria(o, false);
+  }
+  const auto = ops.find((o) => o.disponible);
+  return auto ? tria(auto, pref !== "AUTO") : null;
+}
+
+/** GET/PUT /api/municipi/{slug}/configuracio/ia */
+export interface ConfiguracioIaResponse {
+  preferit: PreferenciaIA;
+  opcions: OpcioIA[];
+  /** Proveïdor que es fa servir realment (null: cap disponible) */
+  efectiu: ProveidorResolt | null;
+}
 
 /** Hi ha algun proveïdor general (Anthropic, DeepSeek, Ollama)? */
 export function hiHaLlmReserva(): boolean {
-  return !!(process.env.ANTHROPIC_API_KEY || process.env.DEEPSEEK_API_KEY || process.env.OLLAMA_API_KEY || process.env.OLLAMA_HOST);
+  return opcionsIA().some((o) => o.id !== "RUNPOD" && o.disponible);
 }
 
 /** Etiqueta del model del proveïdor general (el mateix ordre que callLLM). */
 export function modelReserva(): string | null {
-  if (process.env.ANTHROPIC_API_KEY) return process.env.ANTHROPIC_MODEL || "claude-sonnet-4-6";
-  if (process.env.DEEPSEEK_API_KEY) return process.env.DEEPSEEK_MODEL || "deepseek-chat";
-  if (process.env.OLLAMA_API_KEY || process.env.OLLAMA_HOST) return process.env.OLLAMA_MODEL || "gpt-oss:120b-cloud";
-  return null;
+  return opcionsIA().find((o) => o.id !== "RUNPOD" && o.disponible)?.model ?? null;
 }
 
 export type ProveidorDecrets = "runpod" | "reserva";
 
-/** Quin proveïdor farà servir decretsLLM (null: cap). */
-export function proveidorDecrets(): { proveidor: ProveidorDecrets; model: string } | null {
-  const cfg = runpodDecretsConfig();
-  if (cfg) return { proveidor: "runpod", model: cfg.model };
-  const m = modelReserva();
-  return m ? { proveidor: "reserva", model: m } : null;
+/** Quin proveïdor farà servir decretsLLM amb aquesta preferència (null: cap). */
+export function proveidorDecrets(preferit?: string | null): { proveidor: ProveidorDecrets; model: string; id: ProveidorConcret; substitut: boolean } | null {
+  const r = resolProveidor(preferit);
+  return r ? { proveidor: r.proveidor, model: r.model, id: r.id, substitut: r.substitut } : null;
 }
 
 export interface DecretsLlmOpcions {
@@ -240,6 +312,8 @@ export interface DecretsLlmOpcions {
   signal?: AbortSignal;
   /** Crida interactiva (cerca): si RunPod falla, prova el proveïdor general */
   interactiu?: boolean;
+  /** Preferència de l'espai (EspaiMunicipal.iaProveidor); per defecte AUTO */
+  preferit?: string | null;
 }
 
 export interface DecretsLlmResultat {
@@ -265,7 +339,9 @@ export async function decretsLLMXat(
   opts: DecretsLlmOpcions = {}
 ): Promise<DecretsLlmResultat> {
   const conversa = messages.filter((m) => m.role !== "system");
-  const cfg = runpodDecretsConfig();
+  const tria = resolProveidor(opts.preferit);
+  if (!tria) throw new Error("Cap proveïdor IA configurat");
+  const cfg = tria.id === "RUNPOD" ? runpodDecretsConfig() : null;
   if (cfg) {
     try {
       const r = await xatRunpod(
@@ -285,11 +361,14 @@ export async function decretsLLMXat(
       // Cerca interactiva: millor una resposta del proveïdor general que cap
     }
   }
-  const { callLLM } = await import("./cerca-ia-core");
+  const { callLLMAmb } = await import("./cerca-ia-core");
+  // Proveïdor general triat (o, si RunPod ha fallat en una cerca, el primer general disponible)
+  const general = tria.id !== "RUNPOD" ? tria : resolProveidor(opcionsIA().find((o) => o.id !== "RUNPOD" && o.disponible)?.id);
+  if (!general || general.id === "RUNPOD") throw new Error("Cap proveïdor IA general configurat");
   const user =
     conversa.length === 1
       ? conversa[0].content
       : conversa.map((m) => (m.role === "assistant" ? `RESPOSTA ANTERIOR DEL MODEL:\n${m.content}` : m.content)).join("\n\n");
-  const text = await callLLM(system, user, opts.maxTokens ?? 2048);
-  return { text: netejaRaonament(text), model: modelReserva() ?? "desconegut", proveidor: "reserva" };
+  const text = await callLLMAmb(general.id, system, user, opts.maxTokens ?? 2048);
+  return { text: netejaRaonament(text), model: general.model, proveidor: "reserva" };
 }

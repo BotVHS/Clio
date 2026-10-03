@@ -5,6 +5,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { logger } from "@/lib/logger";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { preferenciaIaEspai } from "@/lib/municipi-ia-config";
 import { proveidorDecrets } from "@/lib/runpod-llm";
 import { executarCercaDecrets } from "@/lib/municipi-decrets-cerca-server";
 import type { CercaDecretsEvent } from "@/lib/municipi-decrets-cerca";
@@ -26,10 +27,9 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
   }
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return errorResponse("Consulta no vàlida", "VALIDATION_ERROR", 400);
-  if (!proveidorDecrets()) return errorResponse("No hi ha cap model d'IA configurat", "SERVICE_UNAVAILABLE", 503);
-
   const { query } = parsed.data;
   const espaiId = perm.access.espai.id;
+  if (!proveidorDecrets(await preferenciaIaEspai(espaiId))) return errorResponse("No hi ha cap model d'IA configurat", "SERVICE_UNAVAILABLE", 503);
   const encoder = new TextEncoder();
   const ac = new AbortController();
 

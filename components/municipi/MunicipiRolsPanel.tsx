@@ -6,7 +6,7 @@
  * i s'assigna als usuaris del municipi. El rol Administrador és de sistema:
  * té sempre tots els permisos i no es pot modificar ni eliminar.
  *
- * S'usa dins de l'espai (/municipi/{slug}/permisos) i a /admin/municipis.
+ * S'usa dins de l'espai (/municipi/{slug}/configuracio) i a /admin/municipis.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";

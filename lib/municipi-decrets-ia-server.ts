@@ -24,7 +24,8 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { createQueueConnection } from "./redis";
-import { decretsLLM, decretsLLMXat, motiuSenseRunpod, proveidorDecrets } from "./runpod-llm";
+import { decretsLLM, decretsLLMXat, motiuSenseRunpod, proveidorDecrets, type PreferenciaIA } from "./runpod-llm";
+import { preferenciaIaEspai } from "./municipi-ia-config";
 import { ambRelacionsPle, blocCandidatsPle, missatgeCorreccio, normalitzarRelacionsPle, problemesSortida, type CandidatRef } from "./municipi-decrets-ple";
 import { candidatsPleEspai, creuarDecret, decretSeguiment, preseleccionarCandidatsPle, sincronitzarSeguimentDecret } from "./municipi-decrets-ple-server";
 import {
@@ -61,11 +62,24 @@ export interface EstatConfiguracioIa {
   model: string | null;
   /** Per què no s'usa RunPod (null si s'usa) */
   motiuSenseRunpod: string | null;
+  /** Preferència de l'espai (Configuració → Model d'IA) */
+  preferit: PreferenciaIA;
+  /** El model triat no està disponible: s'usa l'automàtic */
+  substitut: boolean;
 }
 
-export function configuracioIa(): EstatConfiguracioIa {
-  const p = proveidorDecrets();
-  return { configurat: !!p, proveidor: p?.proveidor ?? null, model: p?.model ?? null, motiuSenseRunpod: motiuSenseRunpod() };
+export function configuracioIa(preferit: PreferenciaIA = "AUTO"): EstatConfiguracioIa {
+  const p = proveidorDecrets(preferit);
+  return {
+    configurat: !!p, proveidor: p?.proveidor ?? null, model: p?.model ?? null,
+    motiuSenseRunpod: p?.proveidor === "runpod" ? null : preferit === "AUTO" || preferit === "RUNPOD" ? motiuSenseRunpod() : null,
+    preferit, substitut: !!p?.substitut,
+  };
+}
+
+/** configuracioIa amb la preferència de l'espai. */
+export async function configuracioIaEspai(espaiId: string): Promise<EstatConfiguracioIa> {
+  return configuracioIa(await preferenciaIaEspai(espaiId));
 }
 
 function maxChars(proveidor: "runpod" | "reserva"): number {
@@ -135,7 +149,8 @@ export async function analitzarDecret(id: string): Promise<void> {
   const fallar = (msg: string) =>
     prisma.municipiDecret.update({ where: { id }, data: { iaEstat: "ERROR", iaError: msg.slice(0, 500) } }).catch(() => null);
 
-  const conf = proveidorDecrets();
+  const preferit = await preferenciaIaEspai(d.espaiId);
+  const conf = proveidorDecrets(preferit);
   if (!conf) {
     await fallar("No hi ha cap model d'IA configurat (RunPod o proveïdor general)");
     return;
@@ -164,7 +179,7 @@ export async function analitzarDecret(id: string): Promise<void> {
       maxChars(conf.proveidor)
     );
 
-    const opcionsLlm = { json: true, temperature: 0.2, maxTokens: 6000, thinking: false };
+    const opcionsLlm = { json: true, temperature: 0.2, maxTokens: 6000, thinking: false, preferit };
     let darrerError: unknown = null;
     let resultat: { json: Record<string, unknown>; model: string } | null = null;
     let corregit = false;
@@ -408,7 +423,7 @@ export async function encuarCreuament(espaiId: string): Promise<number> {
 
 /** Encua els decrets acabats d'importar si hi ha cap model configurat (no falla mai). */
 export async function encuarImportats(espaiId: string, ids: string[]): Promise<number> {
-  if (!ids.length || !proveidorDecrets()) return 0;
+  if (!ids.length || !proveidorDecrets(await preferenciaIaEspai(espaiId))) return 0;
   try {
     return await encuarDecrets(espaiId, ids);
   } catch (err) {
@@ -449,7 +464,7 @@ export async function progresIa(espaiId: string): Promise<ProgresIa> {
     else perEstat.SENSE += n;
   }
   return {
-    ...configuracioIa(),
+    ...(await configuracioIaEspai(espaiId)),
     total,
     perEstat,
     enCurs: perEstat.PROCESSANT,

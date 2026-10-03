@@ -4,7 +4,7 @@ import { requireMunicipiApi } from "@/lib/municipi-access";
 import { errorResponse } from "@/lib/api-utils";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
-import { configuracioIa, encuarCreuament, encuarDecrets, progresIa } from "@/lib/municipi-decrets-ia-server";
+import { configuracioIaEspai, encuarCreuament, encuarDecrets, progresIa } from "@/lib/municipi-decrets-ia-server";
 
 // Anàlisi IA profunda dels decrets (model propi a RunPod): encuar i progrés.
 // { recreuar: true } → torna a creuar els decrets ja analitzats amb els acords del
@@ -34,7 +34,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (!parsed.success) return errorResponse("Petició no vàlida", "VALIDATION_ERROR", 400);
   const { ids, pendents, force, recreuar } = parsed.data;
 
-  const conf = configuracioIa();
+  const conf = await configuracioIaEspai(espaiId);
   if (!conf.configurat) {
     return errorResponse("No hi ha cap model d'IA configurat (RUNPOD_DECRETS_ENDPOINT_ID o un proveïdor general)", "SERVICE_UNAVAILABLE", 503);
   }
