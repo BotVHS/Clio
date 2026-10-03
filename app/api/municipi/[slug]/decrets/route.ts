@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireMunicipiApi } from "@/lib/municipi-access";
-import { parseFiltresDecrets, whereFiltresDecrets } from "@/lib/municipi-decrets-filtres";
+import { parseFiltresDecrets, SEL_DECRET_LLISTA, whereFiltresDecrets } from "@/lib/municipi-decrets-filtres";
 
 /**
  * GET ?cursor&limit&q&categoria=A,B&iaEstat=&alerta=1&rellevanciaMin=&desde=&fins=
@@ -25,28 +25,7 @@ export async function GET(req: NextRequest, { params }: { params: { slug: string
       take: limit + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       orderBy: [{ data: "desc" }, { id: "desc" }],
-      select: {
-        id: true,
-        titol: true,
-        numero: true,
-        data: true,
-        ajuntament: true,
-        alcalde: true,
-        resum: true,
-        tags: true,
-        temesPrincipals: true,
-        fitxerNom: true,
-        processedAt: true,
-        embeddingAt: true,
-        analisiAt: true,
-        createdAt: true,
-        iaEstat: true,
-        iaAt: true,
-        categoria: true,
-        importTotal: true,
-        rellevancia: true,
-        numAlertes: true,
-      },
+      select: SEL_DECRET_LLISTA,
     }),
     // Només a la primera pàgina (el recompte no canvia en paginar)
     cursor ? Promise.resolve(null) : prisma.municipiDecret.count({ where }),

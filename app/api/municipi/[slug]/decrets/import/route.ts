@@ -5,7 +5,7 @@ import { logger } from "@/lib/logger";
 import { requireMunicipiApi } from "@/lib/municipi-access";
 import { extractAllPdfText } from "@/lib/pdf-extract";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
-import { encuarImportats } from "@/lib/municipi-decrets-ia-server";
+import { encuarEmbeddingsDecrets, encuarImportats } from "@/lib/municipi-decrets-ia-server";
 import { empremtaDecret } from "@/lib/municipi-decrets-duplicats";
 import type { ResultatImportDecret } from "@/lib/types";
 
@@ -181,7 +181,10 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
   });
 
   // Anàlisi IA automàtica dels decrets nous (si hi ha cap model configurat)
-  const encuatsIa = await encuarImportats(espaiId, results.filter((r) => r.ok && r.id).map((r) => r.id!));
+  const nous = results.filter((r) => r.ok && r.id).map((r) => r.id!);
+  const encuatsIa = await encuarImportats(espaiId, nous);
+  // Embeddings per al cercador semàntic (no esperen l'anàlisi IA)
+  await encuarEmbeddingsDecrets(nous);
 
   return NextResponse.json({ created, duplicats, errors, results, encuatsIa });
 }

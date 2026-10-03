@@ -1,13 +1,14 @@
 "use client";
 
 /**
- * Pestanya «Decrets d'Alcaldia»: Tauler (agregacions de l'anàlisi IA),
+ * Pestanya «Decrets d'Alcaldia»: cercador semàntic global a dalt (amb el botó
+ * per passar la consulta a la Cerca IA) i, a sota, Tauler (agregacions de l'anàlisi IA),
  * Decrets (llista filtrable), Cerca IA (preguntes en llenguatge natural) i
  * Importació + processament IA (model propi a RunPod).
  * La subpestanya activa es desa a l'URL (?vista=).
  */
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { BarChart3, FileUp, ListFilter, ScrollText, Sparkles } from "lucide-react";
 import { HeroCard } from "@/components/municipi/tauler/ui";
@@ -18,6 +19,7 @@ import { TaulerDecrets } from "./TaulerDecrets";
 import { LlistaDecrets } from "./LlistaDecrets";
 import { CercaIADecrets } from "./CercaIADecrets";
 import { ImportIA } from "./ImportIA";
+import { CercadorDecrets } from "./CercadorDecrets";
 
 type Vista = "tauler" | "llista" | "cerca" | "importa";
 
@@ -39,6 +41,7 @@ export function DecretsApp() {
   const vista: Vista = demanada && vistes.some((v) => v.id === demanada) ? demanada : "tauler";
   const [filtres, setFiltres] = useState<FiltresDecretsLlista>({});
   const { data: progres } = useDecretsIaProgres(slug);
+  const [preguntaIA, setPreguntaIA] = useState<{ text: string; n: number } | null>(null);
 
   const canvia = useCallback(
     (v: Vista) => {
@@ -59,6 +62,20 @@ export function DecretsApp() {
     },
     [canvia]
   );
+
+  /** Des del cercador global: obre la Cerca IA amb la consulta */
+  const preguntaALaIA = useCallback(
+    (text: string) => {
+      setPreguntaIA((p) => ({ text, n: (p?.n ?? 0) + 1 }));
+      canvia("cerca");
+    },
+    [canvia]
+  );
+
+  // En sortir de la Cerca IA, la pregunta ja s'ha fet: no es repeteix en tornar-hi
+  useEffect(() => {
+    if (vista !== "cerca") setPreguntaIA(null);
+  }, [vista]);
 
   const enCua = progres ? progres.perEstat.PENDENT + progres.perEstat.PROCESSANT : 0;
 
@@ -89,6 +106,8 @@ export function DecretsApp() {
         }
       />
 
+      <CercadorDecrets onPreguntaIA={preguntaALaIA} />
+
       <nav aria-label="Seccions dels decrets" className="-mx-16 px-16 sm:mx-0 sm:px-0 overflow-x-auto hide-scrollbar">
         <div role="tablist" className="inline-flex items-center gap-2 p-3 rounded-[10px] bg-slate-200/60 border border-border">
           {vistes.map(({ id, label, icon: Icon }) => {
@@ -118,7 +137,7 @@ export function DecretsApp() {
       <div role="tabpanel">
         {vista === "tauler" && <TaulerDecrets onFiltra={filtra} onImporta={potEditar ? () => canvia("importa") : undefined} />}
         {vista === "llista" && <LlistaDecrets filtres={filtres} onFiltres={setFiltres} />}
-        {vista === "cerca" && <CercaIADecrets />}
+        {vista === "cerca" && <CercaIADecrets consultaInicial={preguntaIA} />}
         {vista === "importa" && potEditar && <ImportIA />}
       </div>
     </div>

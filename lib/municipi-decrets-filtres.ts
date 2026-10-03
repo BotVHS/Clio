@@ -72,3 +72,11 @@ export function whereFiltresDecrets(f: FiltresDecrets): Prisma.MunicipiDecretWhe
   if (f.desde || f.fins) and.push({ data: { ...(f.desde && { gte: f.desde }), ...(f.fins && { lte: f.fins }) } });
   return and;
 }
+
+/** Camps d'un decret a les llistes (MunicipiDecretListItem): sense text, vector ni anàlisis. */
+export const SEL_DECRET_LLISTA = {
+  id: true, titol: true, numero: true, data: true, ajuntament: true, alcalde: true, resum: true,
+  tags: true, temesPrincipals: true, fitxerNom: true, processedAt: true, embeddingAt: true,
+  analisiAt: true, createdAt: true, iaEstat: true, iaAt: true, categoria: true, importTotal: true,
+  rellevancia: true, numAlertes: true,
+} satisfies Prisma.MunicipiDecretSelect;

@@ -142,15 +142,23 @@ function useCercaDecrets() {
   return { ...st, cerca, reinicia };
 }
 
-export function CercaIADecrets() {
+/** `consultaInicial`: pregunta enviada des del cercador global (`n` canvia a cada enviament). */
+export function CercaIADecrets({ consultaInicial }: { consultaInicial?: { text: string; n: number } | null }) {
   const ia = useCercaDecrets();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(consultaInicial?.text ?? "");
   const cercant = ia.estat === "cercant";
 
   const envia = (q: string) => {
     setText(q);
     void ia.cerca(q);
   };
+
+  const { cerca } = ia;
+  useEffect(() => {
+    if (!consultaInicial?.text) return;
+    setText(consultaInicial.text);
+    void cerca(consultaInicial.text);
+  }, [consultaInicial, cerca]);
 
   return (
     <div className="space-y-14">

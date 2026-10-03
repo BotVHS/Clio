@@ -271,6 +271,27 @@ export async function analitzarDecret(id: string): Promise<void> {
   }
 }
 
+/**
+ * Embeddings dels decrets acabats d'importar, perquè el cercador semàntic els
+ * trobi de seguida (l'anàlisi IA, si n'hi ha, el regenera després amb el text
+ * enriquit). Amb Redis van a la cua; sense, es fan en segon pla d'un en un.
+ */
+export async function encuarEmbeddingsDecrets(ids: string[]): Promise<void> {
+  if (!ids.length) return;
+  try {
+    const { embeddingsQueue, PRIORITY_BULK } = await import("./queue");
+    if (embeddingsQueue) {
+      await embeddingsQueue.addBulk(ids.map((id) => ({ name: "municipi", data: { model: "municipi" as const, id }, opts: { priority: PRIORITY_BULK } })));
+      return;
+    }
+  } catch (err) {
+    logger.warn({ err: errorText(err) }, "[decrets-ia] No s'han pogut encuar els embeddings dels importats");
+  }
+  void (async () => {
+    for (const id of ids) await regenerarEmbedding(id);
+  })();
+}
+
 /** Regenera l'embedding del decret (model d'embeddings habitual) amb el text enriquit. */
 async function regenerarEmbedding(id: string): Promise<void> {
   try {
