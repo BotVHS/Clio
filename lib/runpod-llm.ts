@@ -10,7 +10,10 @@
  *    interactiva), el proveïdor general de Clio (callLLM de cerca-ia-core).
  *
  * Variables d'entorn:
- *   RUNPOD_API_KEY, RUNPOD_DECRETS_ENDPOINT_ID   (endpoint del worker decrets-llm)
+ *   RUNPOD_DECRETS_ENDPOINT_ID                   (endpoint del worker decrets-llm)
+ *   RUNPOD_DECRETS_API_KEY                       clau amb accés a aquest endpoint; si no
+ *                                                n'hi ha, RUNPOD_API_KEY (la de les transcripcions,
+ *                                                que serveix si no està restringida a un sol endpoint)
  *   RUNPOD_DECRETS_MODEL                         etiqueta del model (Qwen/Qwen3.5-9B)
  *   DECRETS_IA_TIMEOUT_MIN                       espera màxima per feina (15)
  */
@@ -24,9 +27,18 @@ export interface RunpodLlmConfig extends RunpodConfig {
   model: string;
 }
 
+/**
+ * Clau de l'API de RunPod per a l'endpoint de decrets: la pròpia si n'hi ha
+ * (les claus de RunPod es poden restringir a uns endpoints concrets) i, si no,
+ * la general de les transcripcions.
+ */
+function clauDecrets(): string | undefined {
+  return process.env.RUNPOD_DECRETS_API_KEY?.trim() || process.env.RUNPOD_API_KEY?.trim() || undefined;
+}
+
 /** Configuració de l'endpoint de decrets. null si falta la clau o l'endpoint. */
 export function runpodDecretsConfig(): RunpodLlmConfig | null {
-  const apiKey = process.env.RUNPOD_API_KEY?.trim();
+  const apiKey = clauDecrets();
   const endpointId = process.env.RUNPOD_DECRETS_ENDPOINT_ID?.trim();
   if (!apiKey || !endpointId) return null;
   if (!/^[a-z0-9-]{4,64}$/i.test(endpointId)) return null;
@@ -38,10 +50,10 @@ export function runpodDecretsConfig(): RunpodLlmConfig | null {
  * l'error típic és que la variable no arriba al contenidor (docker-compose).
  */
 export function motiuSenseRunpod(): string | null {
-  const apiKey = process.env.RUNPOD_API_KEY?.trim();
+  const apiKey = clauDecrets();
   const endpointId = process.env.RUNPOD_DECRETS_ENDPOINT_ID?.trim();
-  if (!apiKey && !endpointId) return "Falten RUNPOD_API_KEY i RUNPOD_DECRETS_ENDPOINT_ID a l'entorn del servidor";
-  if (!apiKey) return "Falta RUNPOD_API_KEY a l'entorn del servidor";
+  if (!apiKey && !endpointId) return "Falten RUNPOD_DECRETS_API_KEY (o RUNPOD_API_KEY) i RUNPOD_DECRETS_ENDPOINT_ID a l'entorn del servidor";
+  if (!apiKey) return "Falta RUNPOD_DECRETS_API_KEY (o RUNPOD_API_KEY) a l'entorn del servidor";
   if (!endpointId) return "Falta RUNPOD_DECRETS_ENDPOINT_ID a l'entorn del servidor (comprova que el docker-compose la passi al contenidor)";
   if (!/^[a-z0-9-]{4,64}$/i.test(endpointId)) return "RUNPOD_DECRETS_ENDPOINT_ID no té el format d'un identificador d'endpoint (només l'id, no l'URL sencera)";
   return null;
@@ -168,6 +180,15 @@ export async function xatRunpod(cfg: RunpodLlmConfig, opts: XatOpcions, ctl: Xat
     // Temps d'execució a la GPU (sense la cua) i vida total de la feina
     executionTimeout: Math.max(60_000, Math.min(timeoutMs, 30 * 60_000)),
     ttl: timeoutMs + 5 * 60_000,
+  }).catch((e) => {
+    if (e instanceof RunpodError && (e.status === 401 || e.status === 403)) {
+      throw new RunpodError(
+        `RunPod ha rebutjat la clau (HTTP ${e.status}) per a l'endpoint ${cfg.endpointId}: la clau no té permís sobre aquest endpoint ` +
+          `(p. ex. està restringida al de transcripcions). Crea'n una amb accés a l'endpoint de decrets i posa-la a RUNPOD_DECRETS_API_KEY.`,
+        e.status
+      );
+    }
+    throw e;
   });
 
   let errorsSeguits = 0;
