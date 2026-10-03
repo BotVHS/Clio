@@ -40,6 +40,7 @@ import re
 import shlex
 import subprocess
 import sys
+import threading
 import time
 
 import requests
@@ -65,10 +66,13 @@ REQUEST_TIMEOUT = int(os.environ.get("REQUEST_TIMEOUT", "1200"))
 BASE = f"http://127.0.0.1:{PORT}"
 
 THINK_RE = re.compile(r"<think>[\s\S]*?</think>", re.IGNORECASE)
+# vLLM, quan la KV cache no hi cap: "...the estimated maximum model length is 230208."
+KV_FIT_RE = re.compile(r"estimated maximum model length is (\d+)")
 
 _proc = None
 _ready = False
 _startup_error = None
+_fit_len = None  # context màxim que vLLM diu que hi cap (si no hi cap MAX_MODEL_LEN)
 
 
 def _model_baked() -> bool:
@@ -96,7 +100,8 @@ def _pre_quantized(model: str) -> bool:
 
 
 def _start_vllm() -> None:
-    global _proc
+    global _proc, _fit_len
+    _fit_len = None
     cmd = [
         "vllm", "serve", MODEL_NAME,
         "--host", "127.0.0.1",
@@ -117,14 +122,45 @@ def _start_vllm() -> None:
     if EXTRA_ARGS.strip():
         cmd += shlex.split(EXTRA_ARGS)
     print(f"[decrets-llm] Arrencant vLLM: {' '.join(cmd)}", flush=True)
-    _proc = subprocess.Popen(cmd, env=_env(), stdout=sys.stdout, stderr=sys.stderr)
+    _proc = subprocess.Popen(
+        cmd, env=_env(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1
+    )
+    threading.Thread(target=_pipe_logs, args=(_proc,), daemon=True).start()
+
+
+def _pipe_logs(proc) -> None:
+    """Reenvia la sortida de vLLM als logs i en captura el context que hi cap."""
+    global _fit_len
+    for line in proc.stdout:
+        sys.stdout.write(line)
+        m = KV_FIT_RE.search(line)
+        if m:
+            _fit_len = int(m.group(1))
+    sys.stdout.flush()
 
 
 def _wait_ready() -> None:
-    global _ready, _startup_error
+    global _ready, _startup_error, MAX_MODEL_LEN
     t0 = time.time()
+    retried = False
     while time.time() - t0 < STARTUP_TIMEOUT:
         if _proc is not None and _proc.poll() is not None:
+            time.sleep(1)  # que el fil de logs llegeixi les darreres línies
+            # La KV cache del context sencer no cap a la GPU (p. ex. una GPU amb
+            # menys memòria lliure de la prevista): es torna a arrencar una vegada
+            # amb el context màxim que vLLM diu que hi cap. Clio s'hi adapta amb
+            # el max_model_len de les respostes.
+            if not retried and _fit_len and _fit_len < MAX_MODEL_LEN:
+                retried = True
+                new_len = _fit_len // 1024 * 1024 or _fit_len
+                print(
+                    f"[decrets-llm] El context de {MAX_MODEL_LEN} tokens no hi cap a la GPU; "
+                    f"es torna a arrencar amb {new_len}",
+                    flush=True,
+                )
+                MAX_MODEL_LEN = new_len
+                _start_vllm()
+                continue
             _startup_error = f"vLLM s'ha aturat en arrencar (codi {_proc.returncode})"
             print(f"[decrets-llm] {_startup_error}", flush=True)
             return
