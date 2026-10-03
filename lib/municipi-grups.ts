@@ -37,6 +37,8 @@ export interface GrupMunicipal {
   /** #rrggbb */
   color: string;
   govern: boolean;
+  /** És el nostre grup (oportunitats i vulnerabilitats de l'anàlisi IA). Només n'hi hauria d'haver un. */
+  propi?: boolean;
   descripcio: string | null;
   web: string | null;
   ordre: number;
@@ -145,6 +147,7 @@ export interface GrupInput {
   sigles?: string | null;
   color?: string;
   govern?: boolean;
+  propi?: boolean;
   descripcio?: string | null;
   web?: string | null;
   ordre?: number;

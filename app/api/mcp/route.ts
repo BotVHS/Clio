@@ -320,13 +320,14 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string) 
   server.registerTool(
     "obtenir_analisis",
     {
-      title: "Totes les anàlisis acceptades d'un municipi (fase 2)",
-      description: "Per a l'anàlisi de diversos plens: retorna en una sola crida totes les anàlisis de fase 1 acceptades del municipi, en ordre cronològic, amb l'ordre del dia, la composició del consistori de cada ple i el temps de paraula exacte per grup i per regidor calculat per Clio. Paginat: demana les pàgines següents fins a `pagines`. Filtre opcional per període (YYYY-MM).",
+      title: "Anàlisis acceptades i transversal vigent d'un municipi (fase 2)",
+      description: "Per a l'anàlisi TRANSVERSAL (fase MULTI): retorna les anàlisis de fase 1 acceptades del municipi, en ordre cronològic, amb l'ordre del dia, la composició del consistori de cada ple i el temps de paraula exacte per grup i per regidor calculat per Clio. La primera pàgina inclou també la transversal vigent (`transversalVigent`, per actualitzar-la de manera incremental), els plens que encara no hi són (`plensNoInclosos`), els compromisos pendents de verificar (`compromisosPerVerificar`), el grup propi (`grupPropiId`) i els indicadors objectius calculats per Clio (`calcul`: no els recalculis). Amb `nomesNous: true` només retorna els plens nous o reanalitzats des de la transversal vigent. Paginat: demana les pàgines següents fins a `pagines`. Filtre opcional per període (YYYY-MM).",
       inputSchema: {
         slug: z.string().min(1),
         pagina: z.number().int().min(1).optional(),
         desde: z.string().regex(/^\d{4}-\d{2}$/).optional(),
         fins: z.string().regex(/^\d{4}-\d{2}$/).optional(),
+        nomesNous: z.boolean().optional().describe("true = només els plens que la transversal vigent no inclou o que s'han reanalitzat després (actualització incremental)"),
       },
     },
     async (input) => eina(apiKeyId, () => obtenirAnalisis(user, apiKeyId, input))
@@ -381,7 +382,7 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string) 
     "enviar_analisi",
     {
       title: "Enviar una anàlisi IA a Clio (quarantena)",
-      description: "NOMÉS administradors de Clio. Envia el resultat d'una anàlisi IA perquè quedi en QUARANTENA fins que un administrador l'accepti. Fases: PLE (anàlisi d'un ple, requereix pleId), MULTI (diversos plens), SEGUIMENT (verificació de compromisos), TRANSCRIPCIO (correccions de la transcripció d'un ple: noms mal reconeguts, torns mal atribuïts o que barregen dues persones; requereix pleId i els números de segment de obtenir_ple amb perSegments: true). El `contingut` ha de complir exactament l'esquema JSON de la fase que retorna `obtenir_municipi` (guiaAnalisi.esquemes). Si no el compleix, rebràs la llista d'errors per corregir-lo.",
+      description: "NOMÉS administradors de Clio. Envia el resultat d'una anàlisi IA perquè quedi en QUARANTENA fins que un administrador l'accepti. Fases: PLE (anàlisi d'un ple, requereix pleId), MULTI (transversal de diversos plens, `versio: 2`: actualització incremental de la vigent; en acceptar-la, les `verificacionsCompromisos` actualitzen l'estat dels compromisos), SEGUIMENT (verificació de compromisos), TRANSCRIPCIO (correccions de la transcripció d'un ple: noms mal reconeguts, torns mal atribuïts o que barregen dues persones; requereix pleId i els números de segment de obtenir_ple amb perSegments: true). El `contingut` ha de complir exactament l'esquema JSON de la fase que retorna `obtenir_municipi` (guiaAnalisi.esquemes). Si no el compleix, rebràs la llista d'errors per corregir-lo.",
       inputSchema: {
         slug: z.string().min(1),
         fase: z.enum(["PLE", "MULTI", "SEGUIMENT", "TRANSCRIPCIO"]),

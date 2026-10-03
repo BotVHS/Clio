@@ -102,7 +102,11 @@ export function AnalisiIAApp() {
       <div id="ia-panell" role="tabpanel">
         {seccio === "quarantena" && <Quarantena refsBase={refsBase} propostaId={propostaId} onObre={(id) => navega({ proposta: id })} />}
         {seccio === "compromisos" && <Compromisos refsBase={refsBase} compromisId={compromisId} onObre={(id) => navega({ compromis: id })} />}
-        {seccio === "transversal" && <Transversal refsBase={refsBase} onVeuProposta={(id) => navega({ s: null, proposta: id })} />}
+        {seccio === "transversal" && <Transversal
+            refsBase={refsBase}
+            onVeuProposta={(id) => navega({ s: null, proposta: id })}
+            onObreCompromis={(id) => navega({ s: "compromisos", compromis: id, proposta: null })}
+          />}
       </div>
     </div>
   );

@@ -1,10 +1,14 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { requireMunicipiApi } from "@/lib/municipi-access";
 import { multiVigent } from "@/lib/municipi-plens-ia-server";
 
-/** Anàlisi transversal vigent (fase 2). */
-export async function GET(_req: Request, { params }: { params: { slug: string } }) {
+/**
+ * Anàlisi transversal (fase 2): la vigent o, amb ?propostaId=, una versió
+ * anterior. Inclou els indicadors calculats per Clio en directe.
+ */
+export async function GET(req: NextRequest, { params }: { params: { slug: string } }) {
   const perm = await requireMunicipiApi(params.slug, "plens", "VIEW");
   if (!perm.ok) return perm.response;
-  return NextResponse.json(await multiVigent(perm.access.espai.id));
+  const propostaId = req.nextUrl.searchParams.get("propostaId")?.slice(0, 60) || null;
+  return NextResponse.json(await multiVigent(perm.access.espai.id, propostaId), { headers: { "Cache-Control": "private, no-store" } });
 }

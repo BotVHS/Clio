@@ -26,6 +26,8 @@ export const grupSchema = z.object({
   sigles: textOpcional(30),
   color: z.string().regex(/^#[0-9a-fA-F]{6}$/, "Color no vàlid").optional(),
   govern: z.boolean().optional(),
+  /** «És el nostre grup»: només un per espai (en marcar-ne un, es desmarquen els altres) */
+  propi: z.boolean().optional(),
   descripcio: textOpcional(5000),
   web: urlOpcional,
   ordre: z.number().int().min(0).max(10_000).optional(),
@@ -91,7 +93,7 @@ export const adscripcionsSchema = z.object({
 });
 
 export function serialitzarGrup(g: MunicipiGrup): GrupMunicipal {
-  return { id: g.id, nom: g.nom, sigles: g.sigles, color: g.color, govern: g.govern, descripcio: g.descripcio, web: g.web, ordre: g.ordre, actiu: g.actiu };
+  return { id: g.id, nom: g.nom, sigles: g.sigles, color: g.color, govern: g.govern, propi: g.propi, descripcio: g.descripcio, web: g.web, ordre: g.ordre, actiu: g.actiu };
 }
 
 export function serialitzarAdscripcio(a: MunicipiRegidorAdscripcio): Adscripcio {

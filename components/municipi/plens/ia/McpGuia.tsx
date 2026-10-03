@@ -17,7 +17,7 @@ export type FaseGuia = "PLE" | "MULTI" | "SEGUIMENT" | "TRANSCRIPCIO";
 
 function instruccio(fase: FaseGuia, slug: string, pleId?: string | null): string {
   if (fase === "MULTI") {
-    return `Amb les eines MCP de Clio, obté els plens transcrits del municipi «${slug}» (obtenir_ple per a cadascun), fes-ne una anàlisi transversal (fase MULTI: evolució de posicions, coincidències de vot entre grups, aliances, cronologia...) i envia-la amb enviar_analisi.`;
+    return `Amb les eines MCP de Clio, actualitza la transversal vigent del municipi «${slug}» amb els plens nous i verifica els compromisos pendents: crida obtenir_analisis amb nomesNous: true (et dona la transversal vigent, els plens pendents, els compromisos per verificar i els indicadors que calcula Clio), segueix la guia «transversal» d'obtenir_municipi (actualització incremental, claus estables, verificació de fets sense veredicte FALS sense font, menys text i més dades) i envia-la amb enviar_analisi (fase MULTI, versio 2).`;
   }
   if (fase === "TRANSCRIPCIO") {
     return `Amb les eines MCP de Clio, obté ${pleId ? `el ple ${pleId}` : "l'últim ple transcrit"} del municipi «${slug}» amb obtenir_ple i perSegments: true. Revisa la transcripció segment a segment (#N): noms propis mal escrits, frases mal reconegudes, torns atribuïts a qui no toca, segments on parlen dues persones i veus (SPEAKER_xx) sense identificar. Envia les correccions amb enviar_analisi (fase TRANSCRIPCIO), cadascuna amb un motiu breu.`;
@@ -65,13 +65,20 @@ export function McpGuia({
     <>Amb la transcripció corregida, demana l&apos;anàlisi del ple (fase PLE) perquè surti d&apos;un text net.</>,
   ] : [
     <>Connecta Claude (o un altre assistent compatible) al servidor MCP de Clio.</>,
-    <>
-      Demana-li que llegeixi {fase === "MULTI" ? "els plens" : "el ple"} amb l&apos;eina <code className="font-mono text-[11px] px-4 py-[1px] rounded bg-slate-100 text-text-primary">obtenir_ple</code>: composició del consistori,
-      ordre del dia i transcripció amb els torns atribuïts.
-    </>,
+    fase === "MULTI" ? (
+      <>
+        Demana-li que cridi {codi("obtenir_analisis")} amb {codi("nomesNous: true")}: rep la transversal vigent, els plens que encara no hi són, els compromisos per
+        verificar i els indicadors que calcula Clio. L&apos;assistent només afegeix el que és nou i verifica els compromisos.
+      </>
+    ) : (
+      <>
+        Demana-li que llegeixi el ple amb l&apos;eina {codi("obtenir_ple")}: composició del consistori, ordre del dia i transcripció amb els torns atribuïts.
+      </>
+    ),
     <>
       L&apos;assistent fa l&apos;anàlisi i l&apos;envia amb <code className="font-mono text-[11px] px-4 py-[1px] rounded bg-slate-100 text-text-primary">enviar_analisi</code>. Arriba aquí en
       quarantena: no s&apos;aplica res fins que algú amb permís la revisa i l&apos;accepta.
+      {fase === "MULTI" && <> En acceptar-la, els compromisos verificats s&apos;actualitzen a la pestanya Compromisos.</>}
     </>,
   ];
 

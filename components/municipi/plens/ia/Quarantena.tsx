@@ -18,8 +18,8 @@ import {
   FASE_LABEL,
   TIPUS_CORRECCIO_LABEL,
   type TipusCorreccio,
-  type AnalisiMulti,
   type AnalisiPle,
+  type CompromisAfectat,
   type Compromis,
   type CorreccioTranscripcio,
   type EstatProposta,
@@ -336,6 +336,8 @@ function PropostaDetallVista({
 
         <Avisos avisos={p.avisos} max={6} fase={p.fase} />
 
+        {p.estat === "PENDENT" && (p.compromisosAfectats?.length ?? 0) > 0 && <CompromisosAfectats items={p.compromisosAfectats!} />}
+
         {p.estat === "PENDENT" ? (
           <AccionsRevisio p={p} potRevisar={potRevisar} onTanca={onTanca} />
         ) : (
@@ -373,7 +375,7 @@ function PropostaDetallVista({
           ) : p.fase === "TRANSCRIPCIO" ? (
             <TranscripcioVista contingut={p.contingut as CorreccioTranscripcio} previsualitzacio={p.previsualitzacio ?? null} />
           ) : p.fase === "MULTI" ? (
-            <AnalisiMultiVista analisi={p.contingut as AnalisiMulti} />
+            <AnalisiMultiVista analisi={p.contingut} />
           ) : (
             <SeguimentVista s={p.contingut as Seguiment} />
           )}
@@ -443,8 +445,22 @@ function queFaAcceptar(p: PropostaDetall): string[] {
     out.push("Després, et recomanem demanar l'anàlisi del ple (fase PLE) sobre la transcripció corregida.");
     return out;
   }
-  if (p.fase === "MULTI") return ["Passarà a ser l'anàlisi transversal vigent del municipi (pestanya «Anàlisi transversal»).", "Si n'hi havia una altra, quedarà substituïda."];
-  return [`S'actualitzarà l'estat de ${plural(n("verificacions"), "compromisos")} i cada verificació s'afegirà al seu historial de seguiment.`];
+  const afectats = p.compromisosAfectats ?? [];
+  const canvien = afectats.filter((c) => c.accio === "APLICA" && c.estatNou !== c.estatActual).length;
+  const conflictes = afectats.filter((c) => c.conflicteManual).length;
+  const compromisos: string[] = [];
+  if (afectats.length) {
+    compromisos.push(
+      canvien
+        ? `Actualitzarà l'estat de ${canvien === 1 ? "1 compromís" : `${canvien} compromisos`} i cada verificació s'afegirà al seu historial de seguiment.`
+        : "Les verificacions s'afegiran a l'historial dels compromisos (cap no en canvia l'estat).",
+    );
+    if (conflictes) compromisos.push(`${conflictes === 1 ? "1 compromís s'ha" : `${conflictes} compromisos s'han`} revisat a mà després que arribés la proposta: es desarà a l'historial però no se'n canviarà l'estat.`);
+  }
+  if (p.fase === "MULTI") {
+    return ["Passarà a ser l'anàlisi transversal vigent del municipi (pestanya «Anàlisi transversal»).", "L'anterior es conservarà a l'historial de versions.", ...compromisos, "Clio en congelarà els indicadors calculats per poder-los comparar amb la versió següent."];
+  }
+  return compromisos.length ? compromisos : [`S'actualitzarà l'estat de ${plural(n("verificacions"), "compromisos")} i cada verificació s'afegirà al seu historial de seguiment.`];
 }
 
 function AccionsRevisio({ p, potRevisar, onTanca }: { p: PropostaDetall; potRevisar: boolean; onTanca: () => void }) {
@@ -568,6 +584,47 @@ function AccionsRevisio({ p, potRevisar, onTanca }: { p: PropostaDetall; potRevi
           </div>
         </form>
       </Modal>
+    </section>
+  );
+}
+
+// ─── Compromisos que canviaran ───────────────────────────────────────────────
+
+function CompromisosAfectats({ items }: { items: CompromisAfectat[] }) {
+  const [tots, setTots] = useState(false);
+  const canvien = items.filter((c) => c.accio === "APLICA" && c.estatNou !== c.estatActual).length;
+  const visibles = tots ? items : items.slice(0, 6);
+  return (
+    <section aria-labelledby="qp-afectats-t" className="rounded-card border border-border bg-surface p-12 space-y-8">
+      <h3 id="qp-afectats-t" className="text-[13px] font-semibold text-text-primary">
+        Actualitzarà l&apos;estat de {canvien === 1 ? "1 compromís" : `${canvien} compromisos`}
+      </h3>
+      <ul className="divide-y divide-border">
+        {visibles.map((c) => (
+          <li key={c.id} className="py-6 space-y-3">
+            <div className="flex flex-wrap items-center gap-6">
+              <span className="text-[11px] font-bold tabular-nums text-text-secondary">{numCompromis(c.numero)}</span>
+              <span className="ml-auto inline-flex flex-wrap items-center gap-4">
+                <EstatCompromisBadge estat={c.estatActual} />
+                <ArrowRight size={12} className="text-text-tertiary" aria-label="passa a" />
+                <EstatCompromisBadge estat={c.estatNou} />
+              </span>
+            </div>
+            <p className="text-[12px] text-text-primary line-clamp-2 break-words">{c.text}</p>
+            {c.conflicteManual && (
+              <p className="flex items-center gap-4 text-[11px] font-semibold text-amber-800">
+                <AlertTriangle size={11} aria-hidden /> Revisat a mà després de la proposta: l&apos;estat no canviarà
+              </p>
+            )}
+            {c.accio === "OMET" && <p className="text-[11px] text-text-tertiary">Ja consta igual a l&apos;historial: no es repetirà.</p>}
+          </li>
+        ))}
+      </ul>
+      {items.length > 6 && (
+        <button type="button" onClick={() => setTots((v) => !v)} aria-expanded={tots} className="min-h-[28px] text-[12px] font-semibold text-text-secondary hover:text-text-primary">
+          {tots ? "Mostra'n menys" : `Mostra'ls tots (${items.length})`}
+        </button>
+      )}
     </section>
   );
 }

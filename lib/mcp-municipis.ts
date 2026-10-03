@@ -23,7 +23,9 @@ import {
   type GrupMunicipal, type Regidor,
 } from "./municipi-grups";
 import { formatPeriode, formatTemps, nomParlant, periodeEfectiu, type PleTranscripcio } from "./municipi-plens";
-import { analisiMultiSchema, analisiPleSchema, correccioTranscripcioSchema, seguimentSchema, FASES_ANALISI, type FaseAnalisi } from "./municipi-plens-ia";
+import { analisiMultiV2Schema, analisiPleSchema, correccioTranscripcioSchema, normalitzaMulti, seguimentSchema, FASES_ANALISI, type FaseAnalisi } from "./municipi-plens-ia";
+import { carregarDadesTransversal, coberturaDe } from "./municipi-plens-multi-server";
+import { calcularMulti } from "./municipi-plens-multi-calc";
 import { crearProposta, AnalisiError } from "./municipi-plens-ia-server";
 import { cercaPlens } from "./municipi-plens-cerca-server";
 import { McpToolError } from "./mcp-tools";
@@ -65,7 +67,7 @@ export function guiaAnalisi(potEnviar: boolean) {
       "1. `llistar_municipis` → tria el municipi (slug).",
       "2. `obtenir_municipi` → grups, regidors amb historial, llista de plens, compromisos pendents i aquesta guia.",
       "3. Fase 1 (cada ple per separat): `obtenir_ple` (pàgina 1, 2... fins a `paginesTranscripcio`) → si el ple té l'ACTA adjunta (`documents` / `avisActa`), llegeix-la amb `obtenir_document_ple` → analitza → `enviar_analisi` amb fase \"PLE\", pleId i el JSON de l'esquema `esquemes.PLE`.",
-      "4. Fase 2 (quan hi hagi diversos plens amb fase 1 acceptada): `obtenir_analisis` (totes les anàlisis acceptades del municipi, amb la composició i les estadístiques de temps de paraula de cada ple calculades per Clio) → `enviar_analisi` amb fase \"MULTI\" i l'esquema `esquemes.MULTI`.",
+      "4. Fase 2, TRANSVERSAL (quan hi hagi diversos plens amb fase 1 acceptada): `obtenir_analisis` amb `nomesNous: true` → reps la transversal vigent (`transversalVigent`), els plens que encara no hi són (`plensNoInclosos`), els compromisos per verificar (`compromisosPerVerificar`), els indicadors que calcula Clio (`calcul`) i les anàlisis dels plens nous → ACTUALITZA la vigent i envia-la amb `enviar_analisi` (fase \"MULTI\", esquema `esquemes.MULTI`, `versio: 2`). Segueix `transversal` d'aquesta guia.",
       "Correcció de transcripcions (quan detectis errors d'atribució o de reconeixement, p. ex. noms propis): `obtenir_ple` amb `perSegments: true` (cada línia porta el número de segment #N) → `enviar_analisi` amb fase \"TRANSCRIPCIO\", pleId i l'esquema `esquemes.TRANSCRIPCIO`. Tipus: SUBSTITUIR (noms/topònims a tota la transcripció), TEXT (reescriure un segment), ATRIBUCIO (segment sencer a un altre regidor), DIVIDIR (un segment amb paraules de dues persones: textPrimer + textSegon han de reproduir el text original, i el segon tros s'atribueix a regidorIdSegon), PARLANT (veu SPEAKER_xx = regidor). Fes primer les correccions i, un cop acceptades, l'anàlisi del ple.",
       "5. Fase 4 (seguiment): `llistar_compromisos` (estat PENDENT_VERIFICACIO / EN_CURS) → cerca evidències en plens posteriors (`cerca_plens`, `obtenir_ple`) → `enviar_analisi` amb fase \"SEGUIMENT\" i l'esquema `esquemes.SEGUIMENT`. No concloguis sense evidència: si no està clar, deixa'l EN_CURS o PENDENT_VERIFICACIO amb una nota.",
     ],
@@ -81,9 +83,40 @@ export function guiaAnalisi(potEnviar: boolean) {
       "Omple també `votacions` i `acords` (a més de `punts`): les estadístiques de Clio les llegeixen directament.",
       "Escriu en català, amb to neutral i descriptiu.",
     ],
+    transversal: {
+      objectiu:
+        "Eina de treball per a assessors i regidors: MENYS TEXT I MÉS DADES. Descripcions curtes (1-3 frases), cada element amb referències `{ pleId, inici, cita }` que enllacen al moment exacte del vídeo.",
+      actualitzacioIncremental: [
+        "Parteix SEMPRE de `transversalVigent` (si n'hi ha): posa'n l'id a `base.propostaIdAnterior` i a `base.pleIdsNous` només els plens que afegeixes.",
+        "`pleIds` és la cobertura COMPLETA (els de la vigent + els nous). No en treguis cap sense explicar-ho a `limitacions`.",
+        "Conserva les CLAUS (`clau`) dels `kpis` i dels `indicadors`: Clio en mostra l'evolució entre versions. Amplia les sèries (`serie`) amb els plens nous en lloc de començar-les de nou. Una clau nova només per a un indicador nou.",
+        "`novetats`: NOMÉS el que ha canviat des de la versió anterior (temes nous, canvis de vot, aliances que es trenquen, compromisos, falsedats...). La resta d'elements es mantenen o s'actualitzen.",
+        "Un ple REANALITZAT (a `plensNoInclosos` amb motiu REANALITZAT) ha canviat d'anàlisi: revisa els elements que en depenien.",
+      ],
+      compromisos: [
+        "Revisa CADA compromís de `compromisosPerVerificar` contra els plens nous (`cerca_plens`, `obtenir_ple`, actes amb `obtenir_document_ple`, decrets amb `llistar_decrets`/`obtenir_decret` si tens permís).",
+        "Omple `verificacionsCompromisos` (mateix format que la fase SEGUIMENT) només quan hi hagi EVIDÈNCIA nova: estat, nota breu, pleId, inici i cita. Si no n'hi ha, no l'incloguis.",
+        "En acceptar la transversal, aquestes verificacions actualitzen la pestanya Compromisos (les decisions manuals posteriors tenen prioritat).",
+        "Marca com a vençuts els que tenen `vencut: true` a `alertes` (tipus COMPROMIS_VENCUT) si són rellevants.",
+      ],
+      verificacioFets: [
+        "`verificacions` = afirmacions fetes al ple (xifres, fets, promeses, atribucions, comparatives) contrastades amb fonts.",
+        "Veredicte per defecte INVERIFICABLE. MAI FALS ni ENGANYOS sense una font citada a `fonts` (acta, decret, un altre ple, un compromís o un document) i `evidencia` que expliqui la discrepància; indica `dadaCorrecta` quan la sàpigues.",
+        "`confianca` 0…1 honesta. Prioritza afirmacions amb impacte polític. Pots fer servir decrets (`llistar_decrets`, `obtenir_decret`) i documents/actes dels plens.",
+      ],
+      estrategia: [
+        "`oportunitats`, `vulnerabilitats` i `argumentari` són per al NOSTRE grup: `grupPropiId` (si és null, fes-les neutrals o deixa-les buides).",
+        "`contradiccionsTransversals.explotable` només si es pot sostenir públicament amb les referències que dones.",
+        "`prediccions`: probabilitat realista basada en el comportament de vot (`basatEn`).",
+      ],
+      numeros: [
+        "NO calculis ni enviïs els números que ja dona Clio a `calcul` (vots per grup, % d'èxit, sintonia amb el govern, cohesió, temps de paraula, preguntes, balanç de compromisos, coincidència de vot...). Fes-los servir per interpretar.",
+        "Els teus `kpis` i `indicadors` són VALORACIONS que només tu pots fer (to, coherència, nombre de falsedats, intensitat d'un conflicte...), amb `sentitBo` quan tingui sentit.",
+      ],
+    },
     esquemes: {
       PLE: z.toJSONSchema(analisiPleSchema),
-      MULTI: z.toJSONSchema(analisiMultiSchema),
+      MULTI: z.toJSONSchema(analisiMultiV2Schema),
       SEGUIMENT: z.toJSONSchema(seguimentSchema),
       TRANSCRIPCIO: z.toJSONSchema(correccioTranscripcioSchema),
     },
@@ -228,7 +261,8 @@ export async function obtenirMunicipi(user: McpAuthUser, apiKeyId: string, slug:
   await auditMcp(user, apiKeyId, "obtenir_municipi", { espaiId });
   return {
     municipi: { slug: access.espai.slug, nom: access.espai.nom, descripcio: access.espai.descripcio },
-    grups: grupsDto.map((g) => ({ id: g.id, nom: g.nom, sigles: g.sigles, govern: g.govern, actiu: g.actiu, descripcio: g.descripcio })),
+    grups: grupsDto.map((g) => ({ id: g.id, nom: g.nom, sigles: g.sigles, govern: g.govern, propi: !!g.propi, actiu: g.actiu, descripcio: g.descripcio })),
+    grupPropiId: grupsDto.find((g) => g.propi)?.id ?? null,
     regidors: regidorsDto.map((r) => ({
       id: r.id, nom: r.nom, rol: REGIDOR_ROL_LABEL[r.rol], carrec: r.carrec, grupActual: nomGrup(grupPerId, r.noAdscrit ? GRUP_NO_ADSCRIT : r.grupId),
       grupActualId: r.noAdscrit ? GRUP_NO_ADSCRIT : r.grupId, portaveu: r.portaveu, dataAlta: r.dataAlta, dataBaixa: r.dataBaixa, motiuBaixa: r.motiuBaixa,
@@ -364,14 +398,19 @@ export async function obtenirPle(
 }
 
 /**
- * Fase 2: totes les anàlisis de fase 1 acceptades d'un municipi en una sola
- * crida, amb les dades de cada ple i el temps de paraula per grup i per regidor
- * que calcula Clio (no l'ha d'estimar la IA). Paginat per mida.
+ * Fase 2: les anàlisis de fase 1 acceptades d'un municipi en una sola crida,
+ * amb les dades de cada ple i el temps de paraula per grup i per regidor que
+ * calcula Clio (no l'ha d'estimar la IA). Paginat per mida.
+ *
+ * Per actualitzar la transversal (incremental): `nomesNous: true` només torna
+ * els plens que la vigent no inclou o que s'han reanalitzat després. La primera
+ * pàgina porta també la transversal vigent (retallada), els plens pendents, els
+ * compromisos per verificar i els indicadors calculats per Clio (`calcul`).
  */
-export async function obtenirAnalisis(user: McpAuthUser, apiKeyId: string, input: { slug: string; pagina?: number; desde?: string; fins?: string }) {
+export async function obtenirAnalisis(user: McpAuthUser, apiKeyId: string, input: { slug: string; pagina?: number; desde?: string; fins?: string; nomesNous?: boolean }) {
   const access = await accesEspai(user, input.slug);
   const espaiId = access.espai.id;
-  const [plens, grups, regidorsRaw] = await Promise.all([
+  const [plens, grups, regidorsRaw, vigentRaw, compromisosObert] = await Promise.all([
     prisma.municipiPle.findMany({
       where: { espaiId, estat: "COMPLETAT", analisi: { not: Prisma.DbNull } },
       orderBy: [{ periodeAny: "asc" }, { periodeMes: "asc" }, { dataPle: "asc" }],
@@ -379,12 +418,28 @@ export async function obtenirAnalisis(user: McpAuthUser, apiKeyId: string, input
     }),
     prisma.municipiGrup.findMany({ where: { espaiId } }),
     prisma.municipiRegidor.findMany({ where: { espaiId }, include: { adscripcions: true } }),
+    prisma.municipiAnalisiProposta.findFirst({
+      where: { espaiId, fase: "MULTI", estat: "ACCEPTADA" },
+      orderBy: { revisatAt: "desc" },
+      select: { id: true, contingut: true, revisatAt: true },
+    }),
+    prisma.municipiCompromis.findMany({
+      where: { espaiId, estat: { in: ["PENDENT_VERIFICACIO", "EN_CURS"] } },
+      orderBy: { numero: "asc" },
+      take: 300,
+      select: { id: true, numero: true, text: true, pleId: true, grupId: true, autorRegidorId: true, tema: true, estat: true, dataPrevista: true, seguiment: true },
+    }),
   ]);
   const grupPerId = new Map(grups.map((g) => [g.id, serialitzarGrup(g)]));
   const regidors = regidorsRaw.map(serialitzarRegidor);
   const regPerId = new Map(regidors.map((r) => [r.id, r]));
+  const vigent = vigentRaw ? normalitzaMulti(vigentRaw.contingut) : null;
+  const inclosos = new Set(vigent?.analisi.pleIds ?? []);
+  const nou = (p: { id: string; analisiAt: Date | null }) =>
+    !inclosos.has(p.id) || (!!vigentRaw?.revisatAt && !!p.analisiAt && p.analisiAt > vigentRaw.revisatAt);
 
   const items = plens
+    .filter((p) => !input.nomesNous || nou(p))
     .map((p) => {
       const dataPle = p.dataPle?.toISOString() ?? null;
       const periode = periodeEfectiu({ periodeAny: p.periodeAny, periodeMes: p.periodeMes, dataPle });
@@ -405,6 +460,7 @@ export async function obtenirAnalisis(user: McpAuthUser, apiKeyId: string, input
       return {
         pleId: p.id, titol: p.titol, periode: periode ? formatPeriode(periode) : null, clauPeriode: periode ? `${periode.any}-${String(periode.mes).padStart(2, "0")}` : null,
         dataCelebracio: dataPle?.slice(0, 10) ?? null, duradaSegons: p.duradaSegons,
+        inclosEnTransversal: inclosos.has(p.id),
         ordreDia: p.ordreDia ? p.ordreDia.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : [],
         actaDocId: p.documents[0]?.id ?? null,
         composicio: composicioEnData(regidors, ref),
@@ -430,13 +486,69 @@ export async function obtenirAnalisis(user: McpAuthUser, apiKeyId: string, input
   }
   if (actual.length) pagines.push(actual);
   const pagina = Math.min(Math.max(input.pagina ?? 1, 1), Math.max(1, pagines.length));
-  await auditMcp(user, apiKeyId, "obtenir_analisis", { espaiId, n: items.length, pagina });
+
+  // Context de la transversal (només a la primera pàgina)
+  let context: Record<string, unknown> = {};
+  if (pagina === 1) {
+    const dades = await carregarDadesTransversal(espaiId);
+    const calcul = calcularMulti(dades.input);
+    const avui = new Date().toISOString().slice(0, 10);
+    const a = vigent?.analisi;
+    context = {
+      grupPropiId: dades.grupPropiId,
+      transversalVigent: a
+        ? {
+            propostaId: vigentRaw!.id,
+            acceptadaAt: vigentRaw!.revisatAt?.toISOString() ?? null,
+            versioOriginal: vigent!.v1 ? 1 : 2,
+            dataTall: a.dataTall || null,
+            pleIds: a.pleIds,
+            titular: a.titular,
+            resum: a.resum,
+            kpis: a.kpis,
+            indicadors: a.indicadors,
+            verificacions: a.verificacions.map((v) => ({ afirmacio: v.afirmacio, autorRegidorId: v.autorRegidorId, ref: v.ref, veredicte: v.veredicte, tema: v.tema })),
+            contradiccionsTransversals: a.contradiccionsTransversals,
+            oportunitats: a.oportunitats.map((o) => ({ titol: o.titol, tipus: o.tipus, tema: o.tema, prioritat: o.prioritat })),
+            vulnerabilitats: a.vulnerabilitats.map((o) => ({ titol: o.titol, tema: o.tema, origen: o.origen })),
+            alertes: a.alertes,
+            posicionsTema: a.posicionsTema,
+            canvisVot: a.canvisVot,
+            propostesRecuperades: a.propostesRecuperades,
+            aliances: a.aliances,
+            prediccions: a.prediccions,
+            argumentari: a.argumentari.map((x) => ({ tema: x.tema, missatges: x.missatges })),
+            cronologia: a.cronologia.map((c) => ({ data: c.data, pleId: c.pleId, titol: c.titol })),
+            limitacions: a.limitacions,
+            avis: vigent!.v1 ? "La vigent és v1 (text): converteix-la a v2 (dades) en aquesta actualització." : undefined,
+          }
+        : null,
+      plensNoInclosos: coberturaDe(dades.plens, a?.pleIds ?? [], vigentRaw?.revisatAt ?? null).pendents,
+      compromisosPerVerificar: compromisosObert.map((c) => {
+        const hist = Array.isArray(c.seguiment) ? (c.seguiment as Array<{ data?: string; estat?: string; nota?: string; origen?: string }>) : [];
+        const darrer = hist[hist.length - 1];
+        const dp = c.dataPrevista?.toISOString().slice(0, 10) ?? null;
+        return {
+          id: c.id, numero: c.numero, text: c.text, pleId: c.pleId, grupId: c.grupId, autorRegidorId: c.autorRegidorId, tema: c.tema, estat: c.estat,
+          dataPrevista: dp, vencut: !!dp && dp < avui,
+          darrerSeguiment: darrer ? { data: darrer.data, estat: darrer.estat, nota: darrer.nota, origen: darrer.origen } : null,
+        };
+      }),
+      calcul: { ...calcul, evolucioSentiment: undefined, scorecardRegidors: calcul.scorecardRegidors.slice(0, 40) },
+      notaCalcul: "`calcul` són indicadors objectius calculats per Clio sobre totes les anàlisis acceptades: fes-los servir, no els recalculis ni els enviïs.",
+    };
+  }
+
+  await auditMcp(user, apiKeyId, "obtenir_analisis", { espaiId, n: items.length, pagina, nomesNous: !!input.nomesNous });
   return {
     municipi: access.espai.nom,
-    grups: Array.from(grupPerId.values()).map((g) => ({ id: g.id, nom: g.nom, sigles: g.sigles, govern: g.govern })),
+    grups: Array.from(grupPerId.values()).map((g) => ({ id: g.id, nom: g.nom, sigles: g.sigles, govern: g.govern, propi: !!g.propi })),
     regidors: regidors.map((r) => ({ id: r.id, nom: r.nom, rol: REGIDOR_ROL_LABEL[r.rol], substitueixId: r.substitueixId, dataAlta: r.dataAlta, dataBaixa: r.dataBaixa })),
-    plensAmbAnalisi: items.length,
+    plensAmbAnalisi: plens.length,
+    plensRetornats: items.length,
+    nomesNous: !!input.nomesNous,
     pagina, pagines: Math.max(1, pagines.length),
+    ...context,
     analisis: pagines[pagina - 1] ?? [],
   };
 }

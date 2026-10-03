@@ -596,6 +596,7 @@ function GrupCard({ grup, membres, index, potEditar, accions, vista }: { grup: G
             ) : (
               <span className="text-[11px] font-semibold px-8 py-[1px] rounded-pill bg-slate-100 text-slate-700 border border-slate-200">Oposició</span>
             )}
+            {grup.propi && <span className="text-[11px] font-semibold px-8 py-[1px] rounded-pill bg-violet-50 text-violet-700 border border-violet-200">El nostre grup</span>}
             {!grup.actiu && <span className="text-[11px] font-semibold px-8 py-[1px] rounded-pill bg-amber-50 text-amber-800 border border-amber-200">Inactiu</span>}
             <span className="text-[12px] text-text-tertiary tabular-nums">
               {membres.length} {membres.length === 1 ? "regidor" : "regidors"}

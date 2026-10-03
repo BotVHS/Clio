@@ -18,11 +18,11 @@ import { ActionButton, EmptyState } from "@/components/municipi/tauler/ui";
 import {
   ESTAT_COMPROMIS_LABEL,
   FASE_LABEL,
-  type AnalisiMulti,
   type Compromis,
   type EstatCompromis,
   type EstatProposta,
   type FaseAnalisi,
+  type MultiResponse,
   type PropostaDetall,
   type PropostaResum,
   type SentitVot,
@@ -48,11 +48,7 @@ export interface PropostesResponse {
   potRevisar: boolean;
 }
 
-export interface MultiResponse {
-  vigent: AnalisiMulti | null;
-  acceptadaAt: string | null;
-  propostaId: string | null;
-}
+export type { MultiResponse };
 
 export function usePropostes(filtres: { estat?: EstatProposta | ""; fase?: FaseAnalisi | "" }) {
   const { slug, apiBase } = useMunicipi();
@@ -134,12 +130,14 @@ export function useEditaCompromis() {
   });
 }
 
-export function useMulti() {
+/** Transversal vigent (o una versió anterior) amb els indicadors de Clio en directe. */
+export function useMulti(propostaId?: string | null) {
   const { slug, apiBase } = useMunicipi();
   return useQuery({
-    queryKey: iaKey(slug, "multi"),
-    queryFn: () => plensFetch<MultiResponse>(`${apiBase}/plens/ia/multi`),
+    queryKey: iaKey(slug, "multi", propostaId ?? ""),
+    queryFn: () => plensFetch<MultiResponse>(`${apiBase}/plens/ia/multi${propostaId ? `?propostaId=${encodeURIComponent(propostaId)}` : ""}`),
     staleTime: 60_000,
+    placeholderData: (prev) => prev,
   });
 }
 
@@ -246,6 +244,18 @@ export const ELEMENT_NOM: Record<string, [string, string]> = {
   canvisDiscurs: ["canvi de discurs", "canvis de discurs"],
   cronologia: ["fita", "fites"],
   aliances: ["aliança", "aliances"],
+  kpis: ["indicador", "indicadors"],
+  indicadors: ["sèrie", "sèries"],
+  novetats: ["novetat", "novetats"],
+  verificacionsCompromisos: ["compromís verificat", "compromisos verificats"],
+  contradiccionsTransversals: ["contradicció", "contradiccions"],
+  oportunitats: ["oportunitat", "oportunitats"],
+  vulnerabilitats: ["vulnerabilitat", "vulnerabilitats"],
+  alertes: ["alerta", "alertes"],
+  posicionsTema: ["tema amb posicions", "temes amb posicions"],
+  prediccions: ["predicció", "prediccions"],
+  citesClau: ["cita clau", "cites clau"],
+  argumentari: ["argumentari", "argumentaris"],
 };
 
 export function plural(n: number, clau: string): string {

@@ -29,7 +29,11 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (!parsed.success) return errorResponse(parsed.error.issues[0]?.message ?? "Dades no vàlides", "VALIDATION_ERROR", 400);
   if ((await prisma.municipiGrup.count({ where: { espaiId } })) >= 50) return errorResponse("Massa grups", "LIMIT", 400);
 
-  const grup = await prisma.municipiGrup.create({ data: { ...parsed.data, espaiId } });
+  // Només un «grup propi» per espai
+  const grup = await prisma.$transaction(async (tx) => {
+    if (parsed.data.propi) await tx.municipiGrup.updateMany({ where: { espaiId, propi: true }, data: { propi: false } });
+    return tx.municipiGrup.create({ data: { ...parsed.data, espaiId } });
+  });
   await audit({
     userId: perm.session.user.id, userEmail: perm.session.user.email,
     action: "MUNICIPI_GRUP_CREATE", resource: "MunicipiGrup", resourceId: grup.id,
