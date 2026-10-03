@@ -107,7 +107,9 @@ services:
       # Clau amb accés a aquest endpoint (si és buida, RUNPOD_API_KEY). Sense endpoint, s'usa el proveïdor general.
       RUNPOD_DECRETS_ENDPOINT_ID: ""
       RUNPOD_DECRETS_API_KEY: ""
-      RUNPOD_DECRETS_MODEL: "Qwen/Qwen3.5-9B"
+      RUNPOD_DECRETS_MODEL: "Qwen/Qwen3.8-27B-FP8"
+      # Context del worker (MAX_MODEL_LEN); deixa-ho buit si no l'has canviat
+      RUNPOD_DECRETS_MAX_CONTEXT: ""
       DECRETS_IA_CONCURRENCIA: "6"
       # URL pública (accessible des d'Internet) per on RunPod descarrega l'àudio
       PLENS_PUBLIC_BASE_URL: ""

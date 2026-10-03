@@ -1,11 +1,10 @@
 # Worker de RunPod Serverless per a l'anàlisi IA dels decrets d'alcaldia (Clio).
-# vLLM (servidor OpenAI-compatible) + model Qwen/Qwen3.5-9B per defecte, servit
-# en FP8 sobre la marxa (QUANTIZATION=fp8) en una GPU de 24 GB (L4, A5000, RTX 4090).
-# Alternatives de més qualitat (MODEL_NAME, GPU de 48 GB): Qwen/Qwen3.8-27B-FP8,
-# Qwen/Qwen3.6-35B-A3B-FP8.
+# vLLM (servidor OpenAI-compatible) + model Qwen/Qwen3.8-27B-FP8 per defecte amb el
+# context natiu sencer (MAX_MODEL_LEN=262144) en una GPU de 80 GB (A100 / H100).
+# Alternativa més barata (MODEL_NAME, GPU de 48 GB): Qwen/Qwen3.5-9B amb QUANTIZATION=fp8.
 #
 #   docker build --platform linux/amd64 -t <usuari>/clio-decrets-llm:2 .
-#   docker build --build-arg BAKE_MODEL=Qwen/Qwen3.5-9B ...   (pesos dins la imatge)
+#   docker build --build-arg BAKE_MODEL=Qwen/Qwen3.8-27B-FP8 ...   (pesos dins la imatge)
 ARG VLLM_TAG=v0.30.0
 FROM vllm/vllm-openai:${VLLM_TAG}
 

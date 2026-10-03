@@ -1,6 +1,6 @@
 /**
  * Client del model de llenguatge propi a RunPod Serverless (runpod/decrets-llm:
- * vLLM + Qwen/Qwen3.5-9B en FP8, GPU de 24 GB). NOMÉS servidor.
+ * vLLM + Qwen/Qwen3.8-27B-FP8 amb 262K tokens de context, GPU de 80 GB). NOMÉS servidor.
  *
  *  - `xatRunpod`: envia una feina (POST /run) i en fa el seguiment
  *    (GET /status cada ~2 s) fins que acaba. Si se supera el temps màxim, la
@@ -14,13 +14,59 @@
  *   RUNPOD_DECRETS_API_KEY                       clau amb accés a aquest endpoint; si no
  *                                                n'hi ha, RUNPOD_API_KEY (la de les transcripcions,
  *                                                que serveix si no està restringida a un sol endpoint)
- *   RUNPOD_DECRETS_MODEL                         etiqueta del model (Qwen/Qwen3.5-9B)
+ *   RUNPOD_DECRETS_MODEL                         etiqueta del model (Qwen/Qwen3.8-27B-FP8)
+ *   RUNPOD_DECRETS_MAX_CONTEXT                   context del worker en tokens (defecte 262144)
  *   DECRETS_IA_TIMEOUT_MIN                       espera màxima per feina (15)
  */
 
 import { cancelJob, getJobStatus, submitJob, RunpodError, type RunpodConfig } from "./runpod";
 
-export const DEFAULT_DECRETS_MODEL = "Qwen/Qwen3.5-9B";
+export const DEFAULT_DECRETS_MODEL = "Qwen/Qwen3.8-27B-FP8";
+
+// ─── Context del model (pressupost de text) ──────────────────────────────────
+
+/** Context per defecte del worker (MAX_MODEL_LEN de runpod/decrets-llm): el natiu de Qwen. */
+export const DEFAULT_CONTEXT_RUNPOD = 262_144;
+/** Caràcters per token (català, tokenitzador de Qwen/Claude), a la baixa per no passar-se'n. */
+const CARACTERS_PER_TOKEN = 3.2;
+/** Marge per al prompt de sistema, el format i les variacions de tokenització */
+const MARGE_TOKENS = 4_000;
+
+/** Context que ha informat el worker a la darrera resposta (max_model_len). */
+let contextRunpodVist: number | null = null;
+
+/** Tokens de context del proveïdor (entrada + sortida). */
+export function contextTokens(id: "RUNPOD" | "ANTHROPIC" | "DEEPSEEK" | "OLLAMA"): number {
+  const env = (k: string) => {
+    const v = parseInt(process.env[k] ?? "", 10);
+    return Number.isFinite(v) && v >= 4_096 ? v : null;
+  };
+  if (id === "RUNPOD") return env("RUNPOD_DECRETS_MAX_CONTEXT") ?? contextRunpodVist ?? DEFAULT_CONTEXT_RUNPOD;
+  if (id === "ANTHROPIC") return env("ANTHROPIC_MAX_CONTEXT") ?? 200_000;
+  if (id === "DEEPSEEK") return env("DEEPSEEK_MAX_CONTEXT") ?? 64_000;
+  return env("OLLAMA_MAX_CONTEXT") ?? 32_768;
+}
+
+/**
+ * Caràcters d'entrada que hi caben deixant lloc a la sortida. Amb el worker per
+ * defecte (262K tokens) són uns 800.000 caràcters: no cal retallar res a la pràctica.
+ */
+export function pressupostCaracters(id: "RUNPOD" | "ANTHROPIC" | "DEEPSEEK" | "OLLAMA", maxSortida: number): number {
+  return Math.max(20_000, Math.floor((contextTokens(id) - maxSortida - MARGE_TOKENS) * CARACTERS_PER_TOKEN));
+}
+
+/** Tradueix l'error de context de vLLM a un missatge que diu què cal fer. */
+export function missatgeErrorContext(text: string): string | null {
+  const m = text.match(/maximum context length is (\d+)/i);
+  if (!m) return null;
+  const entrada = text.match(/(?:contains at least|has) (\d+) input tokens/i)?.[1];
+  return (
+    `El text no cap al context del model (${Number(m[1]).toLocaleString("ca-ES")} tokens` +
+    (entrada ? `; se n'han enviat ${Number(entrada).toLocaleString("ca-ES")} d'entrada` : "") +
+    `). Augmenta MAX_MODEL_LEN del worker de RunPod (fins a 262144, el natiu de Qwen) i, si cal, una GPU amb més memòria; ` +
+    `si l'has canviat, indica-ho a Clio amb RUNPOD_DECRETS_MAX_CONTEXT.`
+  );
+}
 
 export interface RunpodLlmConfig extends RunpodConfig {
   /** Etiqueta del model que serveix l'endpoint (només informativa) */
@@ -87,6 +133,8 @@ export interface XatControl {
 }
 
 export interface XatResultat {
+  /** Context del worker (max_model_len), si l'informa */
+  maxModelLen?: number | null;
   content: string;
   reasoning: string | null;
   usage: { promptTokens: number; completionTokens: number };
@@ -120,7 +168,7 @@ export function parseSortidaLlm(output: unknown, modelDefecte: string): XatResul
   if (typeof o === "string") return { content: netejaRaonament(o), reasoning: null, usage: { promptTokens: 0, completionTokens: 0 }, model: modelDefecte };
   if (!o || typeof o !== "object") throw new RunpodError("Resposta buida del model");
   const r = o as Record<string, unknown>;
-  if (typeof r.error === "string" && r.error) throw new RunpodError(`Worker: ${r.error.slice(0, 300)}`);
+  if (typeof r.error === "string" && r.error) throw new RunpodError(missatgeErrorContext(r.error) ?? `Worker: ${r.error.slice(0, 300)}`);
   const content = typeof r.content === "string" ? r.content : typeof r.text === "string" ? r.text : null;
   if (content == null) throw new RunpodError("Resposta del model sense contingut");
   const u = (r.usage ?? {}) as Record<string, unknown>;
@@ -129,6 +177,7 @@ export function parseSortidaLlm(output: unknown, modelDefecte: string): XatResul
     reasoning: typeof r.reasoning === "string" && r.reasoning ? r.reasoning : null,
     usage: { promptTokens: Number(u.prompt_tokens) || 0, completionTokens: Number(u.completion_tokens) || 0 },
     model: typeof r.model === "string" && r.model ? r.model : modelDefecte,
+    maxModelLen: Number(r.max_model_len) || null,
   };
 }
 
@@ -209,11 +258,16 @@ export async function xatRunpod(cfg: RunpodLlmConfig, opts: XatOpcions, ctl: Xat
         if (++errorsSeguits >= 5) throw e;
         continue;
       }
-      if (st.status === "COMPLETED") return parseSortidaLlm(st.output, cfg.model);
+      if (st.status === "COMPLETED") {
+        const r = parseSortidaLlm(st.output, cfg.model);
+        if (r.maxModelLen) contextRunpodVist = r.maxModelLen;
+        return r;
+      }
       if (st.status === "FAILED" || st.status === "CANCELLED" || st.status === "TIMED_OUT") {
         const out = st.output as Record<string, unknown> | undefined;
         const msg = st.error ?? out?.error;
-        throw new RunpodError(`Feina ${st.status.toLowerCase()}: ${textError(msg)}`);
+        const text = textError(msg);
+        throw new RunpodError(missatgeErrorContext(text) ?? `Feina ${st.status.toLowerCase()}: ${text}`);
       }
       // IN_QUEUE | IN_PROGRESS: seguim esperant
     }

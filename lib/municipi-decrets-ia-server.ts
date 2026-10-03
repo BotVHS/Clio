@@ -24,7 +24,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { createQueueConnection } from "./redis";
-import { decretsLLM, decretsLLMXat, motiuSenseRunpod, proveidorDecrets, type PreferenciaIA } from "./runpod-llm";
+import { decretsLLM, decretsLLMXat, motiuSenseRunpod, pressupostCaracters, proveidorDecrets, type PreferenciaIA, type ProveidorConcret } from "./runpod-llm";
 import { preferenciaIaEspai } from "./municipi-ia-config";
 import { ambRelacionsPle, blocCandidatsPle, missatgeCorreccio, normalitzarRelacionsPle, problemesSortida, type CandidatRef } from "./municipi-decrets-ple";
 import { candidatsPleEspai, creuarDecret, decretSeguiment, preseleccionarCandidatsPle, sincronitzarSeguimentDecret } from "./municipi-decrets-ple-server";
@@ -82,11 +82,15 @@ export async function configuracioIaEspai(espaiId: string): Promise<EstatConfigu
   return configuracioIa(await preferenciaIaEspai(espaiId));
 }
 
-function maxChars(proveidor: "runpod" | "reserva"): number {
-  // El proveïdor general (API externa / Ollama) no té el context llarg del model propi.
-  // Per defecte el worker serveix 64K tokens (Qwen3.5-9B a 24 GB): ~160.000 caràcters
-  // de decret + prompt + context + 6.000 de sortida.
-  return proveidor === "runpod" ? intEnv("DECRETS_IA_MAX_CHARS", 160_000, 10_000, 1_000_000) : 60_000;
+/**
+ * Caràcters de decret que s'envien: tot el que hi cap al context del model,
+ * descomptant la sortida i el context del municipi (beneficiaris, acords del ple).
+ * DECRETS_IA_MAX_CHARS el pot limitar expressament.
+ */
+function maxChars(id: ProveidorConcret): number {
+  const cap = Math.max(10_000, pressupostCaracters(id, 6_000) - 40_000);
+  const env = intEnv("DECRETS_IA_MAX_CHARS", 0, 0, 5_000_000);
+  return env > 0 ? Math.min(env, cap) : cap;
 }
 
 function errorText(e: unknown): string {
@@ -176,7 +180,7 @@ export async function analitzarDecret(id: string): Promise<void> {
     const prompt = construirPromptAnalisi(
       { titol: d.titol, numero: d.numero, data: d.data, ajuntament: d.ajuntament, fitxerNom: d.fitxerNom, contingut: d.contingut },
       { municipi: d.espai.nom, beneficiaris, candidatsPle: blocCandidatsPle(candidatsPle) },
-      maxChars(conf.proveidor)
+      maxChars(conf.id)
     );
 
     const opcionsLlm = { json: true, temperature: 0.2, maxTokens: 6000, thinking: false, preferit };
