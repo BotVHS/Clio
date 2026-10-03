@@ -2799,6 +2799,9 @@ model MunicipiRegidor {
   ordre       Int            @default(0)
   /// Situació actual de no adscrit (ha deixat el grup però conserva l'acta)
   noAdscrit   Boolean        @default(false)
+  /// És dels nostres (p. ex. regidor/a no adscrit/a o independent del nostre espai
+  /// polític): l'anàlisi IA hi orienta oportunitats, vulnerabilitats i argumentari
+  propi       Boolean        @default(false)
   /// Presa de possessió de l'acta (null = des de l'inici del mandat)
   dataAlta    DateTime?
   /// Renúncia / baixa de l'acta (null = encara és regidor/a)

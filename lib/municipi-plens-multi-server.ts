@@ -251,5 +251,6 @@ export async function multiVigent(espaiId: string, propostaId?: string | null): 
     diff,
     evolucioKpis,
     grupPropiId: dades.grupPropiId,
+    regidorsPropisIds: calcul.regidorsPropisIds,
   };
 }

@@ -40,6 +40,7 @@ export const regidorSchema = z.object({
   rol: z.enum(REGIDOR_ROLS).optional(),
   carrec: textOpcional(200),
   portaveu: z.boolean().optional(),
+  propi: z.boolean().optional(),
   delegacions: textOpcional(2000),
   foto: urlOpcional,
   email: z.string().trim().max(200).email("Correu no vàlid").or(z.literal("")).nullable().optional().transform((v) => (v === undefined ? undefined : v || null)),
@@ -107,7 +108,7 @@ export function serialitzarRegidor(r: MunicipiRegidor & { adscripcions?: Municip
   return {
     id: r.id, grupId: r.grupId, nom: r.nom, rol: r.rol as RegidorRol, carrec: r.carrec, portaveu: r.portaveu,
     delegacions: r.delegacions, foto: r.foto, email: r.email, actiu: r.actiu, ordre: r.ordre,
-    noAdscrit: r.noAdscrit, dataAlta: r.dataAlta?.toISOString() ?? null, dataBaixa: r.dataBaixa?.toISOString() ?? null,
+    noAdscrit: r.noAdscrit, propi: r.propi, dataAlta: r.dataAlta?.toISOString() ?? null, dataBaixa: r.dataBaixa?.toISOString() ?? null,
     motiuBaixa: r.motiuBaixa, substitueixId: r.substitueixId,
     adscripcions: (r.adscripcions ?? [])
       .slice()

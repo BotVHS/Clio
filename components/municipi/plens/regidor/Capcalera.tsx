@@ -59,6 +59,7 @@ export function Capcalera({ regidor: r, fitxa: f, accions }: { regidor: Regidor;
                   <Megaphone size={11} aria-hidden /> Portaveu
                 </Badge>
               )}
+              {r.propi && <Badge cls="bg-violet-50 text-violet-700 border-violet-200">Dels nostres</Badge>}
               {!enCarrec && <Badge cls="bg-amber-50 text-amber-800 border-amber-200">Ja no és regidor/a</Badge>}
             </div>
 
