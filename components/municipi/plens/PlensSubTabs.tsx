@@ -23,6 +23,8 @@ function tabActiva(current: string): string {
   const seg = m[1];
   if (!seg) return "/plens";
   if (SUBRUTES.has(seg)) return `/plens/${seg}`;
+  // /plens/regidors/{id}: la fitxa d'un regidor penja dels grups municipals
+  if (seg === "regidors") return "/plens/grups";
   // /plens/{id}: el detall d'un ple penja de la llista
   return "/plens/llista";
 }
