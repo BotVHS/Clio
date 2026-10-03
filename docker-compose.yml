@@ -110,6 +110,11 @@ services:
       RUNPOD_DECRETS_MODEL: "Qwen/Qwen3.5-9B"
       # Context del worker (MAX_MODEL_LEN); deixa-ho buit si no l'has canviat
       RUNPOD_DECRETS_MAX_CONTEXT: ""
+      # Fitxes dels regidors: endpoint d'alta qualitat (mateix worker, MODEL_NAME=Qwen/Qwen3.8-27B-FP8, GPU 80 GB).
+      # Opcional: sense, s'usa Anthropic si hi és o el model dels decrets. Clau buida = la dels decrets.
+      RUNPOD_PERFILS_ENDPOINT_ID: ""
+      RUNPOD_PERFILS_API_KEY: ""
+      RUNPOD_PERFILS_MODEL: "Qwen/Qwen3.8-27B-FP8"
       DECRETS_IA_CONCURRENCIA: "16"
       # URL pública (accessible des d'Internet) per on RunPod descarrega l'àudio
       PLENS_PUBLIC_BASE_URL: ""

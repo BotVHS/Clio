@@ -129,6 +129,26 @@ Variables del worker:
 | `VLLM_EXTRA_ARGS` | — | Arguments extra per a `vllm serve` |
 | `HF_TOKEN` | — | Només per a models amb accés restringit |
 
+### Endpoint d'alta qualitat per a les fitxes dels regidors (opcional)
+
+L'anàlisi de personalitat d'un regidor es fa poques vegades i amb molt de context:
+val la pena fer-la amb un model més gran. Es fa amb **un segon endpoint amb el mateix
+worker** (mateix repositori i Dockerfile):
+
+| Paràmetre | Valor |
+|---|---|
+| GPU | **80 GB** (A100) |
+| Variables d'entorn | `MODEL_NAME=Qwen/Qwen3.8-27B-FP8` (el context ja és 262144 per defecte) |
+| Active workers / Max workers | 0 / 1 |
+| Network Volume | 60 GB (pot ser un altre o el mateix, amb prou espai) |
+
+A Clio: `RUNPOD_PERFILS_ENDPOINT_ID` (i `RUNPOD_PERFILS_API_KEY` si la clau dels
+decrets no hi té accés). A **Configuració → Model d'IA → Fitxes dels regidors**,
+l'opció «Automàtic» ja el fa servir. Com que només s'engega quan s'analitza una
+fitxa, el cost és per anàlisi: **~0,3-0,6 $** (arrencada en fred de 2-4 min per
+carregar 31 GB + uns minuts d'anàlisi a 2,72 $/h). Sense aquest endpoint, les fitxes
+fan servir Anthropic (si hi és) o el model dels decrets.
+
 ## 2. Cost estimat
 
 Estimacions (preus de RunPod Serverless *flex*, octubre de 2026; el rendiment real
@@ -141,8 +161,8 @@ depèn de la llargada dels decrets):
   - **10.000 decrets ≈ 10-20 €**
 - Amb 2-3 workers (Max workers) es fan en paral·lel: el cost per decret és el
   mateix i triguen menys. Puja també `DECRETS_IA_CONCURRENCIA` a Clio (16 → 32).
-- Una **anàlisi de personalitat** amb molt de context (p. ex. 600.000 caràcters):
-  uns minuts, **~2-5 cèntims**.
+- Una **anàlisi de personalitat** amb el model dels decrets: **~2-5 cèntims**; amb
+  l'endpoint d'alta qualitat (vegeu més amunt), **~0,3-0,6 $**.
 - El **recreuament amb els plens** només envia el resum del decret i els candidats
   (~1.500 tokens): molt més barat.
 - Més arrencada en fred (~1-2 min amb Network Volume; la primera vegada, uns

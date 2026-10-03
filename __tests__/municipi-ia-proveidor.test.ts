@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { opcionsIA, resolProveidor } from "@/lib/runpod-llm";
 
-const VARS = ["RUNPOD_API_KEY", "RUNPOD_DECRETS_API_KEY", "RUNPOD_DECRETS_ENDPOINT_ID", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY", "OLLAMA_API_KEY", "OLLAMA_HOST"];
+const VARS = ["RUNPOD_API_KEY", "RUNPOD_DECRETS_API_KEY", "RUNPOD_PERFILS_ENDPOINT_ID", "RUNPOD_PERFILS_API_KEY", "RUNPOD_DECRETS_ENDPOINT_ID", "ANTHROPIC_API_KEY", "DEEPSEEK_API_KEY", "OLLAMA_API_KEY", "OLLAMA_HOST"];
 
 function entorn(v: Record<string, string>) {
   for (const k of VARS) vi.stubEnv(k, v[k] ?? "");
@@ -34,6 +34,24 @@ describe("resolProveidor (Configuració → Model d'IA)", () => {
     expect(runpodDecretsConfig()?.apiKey).toBe("decrets");
     entorn({ RUNPOD_API_KEY: "transcripcions", RUNPOD_DECRETS_ENDPOINT_ID: "abc123" });
     expect(runpodDecretsConfig()?.apiKey).toBe("transcripcions");
+  });
+
+  it("fitxes: l'automàtic prefereix l'endpoint d'alta qualitat i, si no, Anthropic", () => {
+    entorn({ RUNPOD_API_KEY: "k", RUNPOD_DECRETS_ENDPOINT_ID: "decrets1", RUNPOD_PERFILS_ENDPOINT_ID: "perfils1", ANTHROPIC_API_KEY: "a" });
+    expect(resolProveidor("AUTO", "PERFILS")).toMatchObject({ id: "RUNPOD_QUALITAT", proveidor: "runpod" });
+    expect(resolProveidor("AUTO", "DECRETS")).toMatchObject({ id: "RUNPOD" });
+    entorn({ RUNPOD_API_KEY: "k", RUNPOD_DECRETS_ENDPOINT_ID: "decrets1", ANTHROPIC_API_KEY: "a" });
+    expect(resolProveidor("AUTO", "PERFILS")).toMatchObject({ id: "ANTHROPIC" });
+    entorn({ RUNPOD_API_KEY: "k", RUNPOD_DECRETS_ENDPOINT_ID: "decrets1" });
+    expect(resolProveidor("AUTO", "PERFILS")).toMatchObject({ id: "RUNPOD" });
+  });
+
+  it("l'endpoint d'alta qualitat fa servir la seva clau, o la dels decrets", async () => {
+    const { runpodLlmConfig } = await import("@/lib/runpod-llm");
+    entorn({ RUNPOD_DECRETS_API_KEY: "dec", RUNPOD_PERFILS_ENDPOINT_ID: "perfils1" });
+    expect(runpodLlmConfig("RUNPOD_QUALITAT")).toMatchObject({ apiKey: "dec", endpointId: "perfils1", model: "Qwen/Qwen3.8-27B-FP8" });
+    entorn({ RUNPOD_DECRETS_API_KEY: "dec", RUNPOD_PERFILS_API_KEY: "per", RUNPOD_PERFILS_ENDPOINT_ID: "perfils1" });
+    expect(runpodLlmConfig("RUNPOD_QUALITAT")?.apiKey).toBe("per");
   });
 
   it("sense cap proveïdor, null", () => {

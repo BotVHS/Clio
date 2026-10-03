@@ -541,6 +541,9 @@ model EspaiMunicipal {
   /// Model d'IA per als decrets i les fitxes dels regidors (Configuració):
   /// AUTO (RunPod si està configurat; si no, el general) | RUNPOD | ANTHROPIC | DEEPSEEK | OLLAMA
   iaProveidor String  @default("AUTO")
+  /// Model d'IA per a les fitxes dels regidors (anàlisi de personalitat): mateixos valors
+  /// més RUNPOD_QUALITAT (segon endpoint amb un model més gran)
+  iaProveidorPerfils String @default("AUTO")
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 

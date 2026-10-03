@@ -16,12 +16,16 @@
  *                                                que serveix si no està restringida a un sol endpoint)
  *   RUNPOD_DECRETS_MODEL                         etiqueta del model (Qwen/Qwen3.5-9B)
  *   RUNPOD_DECRETS_MAX_CONTEXT                   context del worker en tokens (defecte 262144)
+ *   RUNPOD_PERFILS_ENDPOINT_ID / _API_KEY / _MODEL / _MAX_CONTEXT
+ *                                                endpoint d'alta qualitat per a les fitxes dels regidors
  *   DECRETS_IA_TIMEOUT_MIN                       espera màxima per feina (15)
  */
 
 import { cancelJob, getJobStatus, submitJob, RunpodError, type RunpodConfig } from "./runpod";
 
 export const DEFAULT_DECRETS_MODEL = "Qwen/Qwen3.5-9B";
+/** Model per defecte de l'endpoint d'alta qualitat (fitxes dels regidors). */
+export const DEFAULT_QUALITAT_MODEL = "Qwen/Qwen3.8-27B-FP8";
 
 // ─── Context del model (pressupost de text) ──────────────────────────────────
 
@@ -32,16 +36,20 @@ const CARACTERS_PER_TOKEN = 3.2;
 /** Marge per al prompt de sistema, el format i les variacions de tokenització */
 const MARGE_TOKENS = 4_000;
 
-/** Context que ha informat el worker a la darrera resposta (max_model_len). */
-let contextRunpodVist: number | null = null;
+/** Context que ha informat cada endpoint a la darrera resposta (max_model_len), per id d'endpoint. */
+const contextRunpodVist = new Map<string, number>();
 
 /** Tokens de context del proveïdor (entrada + sortida). */
-export function contextTokens(id: "RUNPOD" | "ANTHROPIC" | "DEEPSEEK" | "OLLAMA"): number {
+export function contextTokens(id: "RUNPOD" | "RUNPOD_QUALITAT" | "ANTHROPIC" | "DEEPSEEK" | "OLLAMA"): number {
   const env = (k: string) => {
     const v = parseInt(process.env[k] ?? "", 10);
     return Number.isFinite(v) && v >= 4_096 ? v : null;
   };
-  if (id === "RUNPOD") return env("RUNPOD_DECRETS_MAX_CONTEXT") ?? contextRunpodVist ?? DEFAULT_CONTEXT_RUNPOD;
+  if (id === "RUNPOD" || id === "RUNPOD_QUALITAT") {
+    const cfg = runpodLlmConfig(id);
+    const vist = cfg ? contextRunpodVist.get(cfg.endpointId) : undefined;
+    return env(id === "RUNPOD" ? "RUNPOD_DECRETS_MAX_CONTEXT" : "RUNPOD_PERFILS_MAX_CONTEXT") ?? vist ?? DEFAULT_CONTEXT_RUNPOD;
+  }
   if (id === "ANTHROPIC") return env("ANTHROPIC_MAX_CONTEXT") ?? 200_000;
   if (id === "DEEPSEEK") return env("DEEPSEEK_MAX_CONTEXT") ?? 64_000;
   return env("OLLAMA_MAX_CONTEXT") ?? 32_768;
@@ -51,7 +59,7 @@ export function contextTokens(id: "RUNPOD" | "ANTHROPIC" | "DEEPSEEK" | "OLLAMA"
  * Caràcters d'entrada que hi caben deixant lloc a la sortida. Amb el worker per
  * defecte (262K tokens) són uns 800.000 caràcters: no cal retallar res a la pràctica.
  */
-export function pressupostCaracters(id: "RUNPOD" | "ANTHROPIC" | "DEEPSEEK" | "OLLAMA", maxSortida: number): number {
+export function pressupostCaracters(id: "RUNPOD" | "RUNPOD_QUALITAT" | "ANTHROPIC" | "DEEPSEEK" | "OLLAMA", maxSortida: number): number {
   return Math.max(20_000, Math.floor((contextTokens(id) - maxSortida - MARGE_TOKENS) * CARACTERS_PER_TOKEN));
 }
 
@@ -84,11 +92,22 @@ function clauDecrets(): string | undefined {
 
 /** Configuració de l'endpoint de decrets. null si falta la clau o l'endpoint. */
 export function runpodDecretsConfig(): RunpodLlmConfig | null {
-  const apiKey = clauDecrets();
-  const endpointId = process.env.RUNPOD_DECRETS_ENDPOINT_ID?.trim();
+  return runpodLlmConfig("RUNPOD");
+}
+
+/**
+ * Endpoints de RunPod: RUNPOD (decrets: barat, milers de crides) i RUNPOD_QUALITAT
+ * (fitxes dels regidors: el mateix worker amb un model més gran). La clau de
+ * l'endpoint d'alta qualitat és RUNPOD_PERFILS_API_KEY o, si no n'hi ha, la dels decrets.
+ */
+export function runpodLlmConfig(id: "RUNPOD" | "RUNPOD_QUALITAT"): RunpodLlmConfig | null {
+  const qualitat = id === "RUNPOD_QUALITAT";
+  const apiKey = qualitat ? process.env.RUNPOD_PERFILS_API_KEY?.trim() || clauDecrets() : clauDecrets();
+  const endpointId = process.env[qualitat ? "RUNPOD_PERFILS_ENDPOINT_ID" : "RUNPOD_DECRETS_ENDPOINT_ID"]?.trim();
   if (!apiKey || !endpointId) return null;
   if (!/^[a-z0-9-]{4,64}$/i.test(endpointId)) return null;
-  return { apiKey, endpointId, model: process.env.RUNPOD_DECRETS_MODEL?.trim() || DEFAULT_DECRETS_MODEL };
+  const model = qualitat ? process.env.RUNPOD_PERFILS_MODEL?.trim() || DEFAULT_QUALITAT_MODEL : process.env.RUNPOD_DECRETS_MODEL?.trim() || DEFAULT_DECRETS_MODEL;
+  return { apiKey, endpointId, model };
 }
 
 /**
@@ -260,7 +279,7 @@ export async function xatRunpod(cfg: RunpodLlmConfig, opts: XatOpcions, ctl: Xat
       }
       if (st.status === "COMPLETED") {
         const r = parseSortidaLlm(st.output, cfg.model);
-        if (r.maxModelLen) contextRunpodVist = r.maxModelLen;
+        if (r.maxModelLen) contextRunpodVist.set(cfg.endpointId, r.maxModelLen);
         return r;
       }
       if (st.status === "FAILED" || st.status === "CANCELLED" || st.status === "TIMED_OUT") {
@@ -284,7 +303,16 @@ export async function xatRunpod(cfg: RunpodLlmConfig, opts: XatOpcions, ctl: Xat
 // ─── Selecció del proveïdor (Configuració municipal → Model d'IA) ─────────────
 
 /** Proveïdors seleccionables. AUTO: RunPod si està configurat; si no, el primer general. */
-export const PROVEIDORS_IA = ["AUTO", "RUNPOD", "ANTHROPIC", "DEEPSEEK", "OLLAMA"] as const;
+export const PROVEIDORS_IA = ["AUTO", "RUNPOD", "RUNPOD_QUALITAT", "ANTHROPIC", "DEEPSEEK", "OLLAMA"] as const;
+/** Per a què es fa servir el model: decrets (milers de crides, barat) o fitxes dels regidors (poques, qualitat) */
+export type UsIA = "DECRETS" | "PERFILS";
+/** Ordre de l'automàtic segons l'ús */
+const ORDRE_AUTO: Record<UsIA, ProveidorConcretBase[]> = {
+  DECRETS: ["RUNPOD", "ANTHROPIC", "DEEPSEEK", "OLLAMA", "RUNPOD_QUALITAT"],
+  PERFILS: ["RUNPOD_QUALITAT", "ANTHROPIC", "RUNPOD", "DEEPSEEK", "OLLAMA"],
+};
+type ProveidorConcretBase = "RUNPOD" | "RUNPOD_QUALITAT" | "ANTHROPIC" | "DEEPSEEK" | "OLLAMA";
+const esRunpod = (id: string) => id === "RUNPOD" || id === "RUNPOD_QUALITAT";
 export type PreferenciaIA = (typeof PROVEIDORS_IA)[number];
 export type ProveidorConcret = Exclude<PreferenciaIA, "AUTO">;
 
@@ -301,11 +329,18 @@ export interface OpcioIA {
 /** Proveïdors i si estan configurats al servidor. */
 export function opcionsIA(): OpcioIA[] {
   const rp = runpodDecretsConfig();
+  const rq = runpodLlmConfig("RUNPOD_QUALITAT");
   return [
     {
-      id: "RUNPOD", label: "Model propi (RunPod)", model: rp?.model ?? process.env.RUNPOD_DECRETS_MODEL?.trim() ?? DEFAULT_DECRETS_MODEL,
-      descripcio: "Autoallotjat a RunPod: context llarg i molt barat per analitzar centenars de decrets. La primera crida pot trigar 1-3 min (arrencada en fred).",
+      id: "RUNPOD", label: "Model propi (RunPod)", model: rp?.model ?? (process.env.RUNPOD_DECRETS_MODEL?.trim() || DEFAULT_DECRETS_MODEL),
+      descripcio: "Autoallotjat a RunPod, 262K de context i molt barat: pensat per analitzar milers de decrets. La primera crida pot trigar 1-3 min (arrencada en fred).",
       disponible: !!rp, motiu: rp ? null : motiuSenseRunpod(),
+    },
+    {
+      id: "RUNPOD_QUALITAT", label: "Model propi d'alta qualitat (RunPod)", model: rq?.model ?? (process.env.RUNPOD_PERFILS_MODEL?.trim() || DEFAULT_QUALITAT_MODEL),
+      descripcio: "Segon endpoint de RunPod amb un model més gran (GPU de 80 GB): més qualitat per a poques anàlisis llargues, com les fitxes dels regidors.",
+      disponible: !!rq,
+      motiu: rq ? null : "Falta RUNPOD_PERFILS_ENDPOINT_ID (i, si la clau és restringida, RUNPOD_PERFILS_API_KEY) a l'entorn del servidor",
     },
     {
       id: "ANTHROPIC", label: "Anthropic (Claude)", model: process.env.ANTHROPIC_MODEL || "claude-sonnet-4-6",
@@ -340,41 +375,43 @@ export interface ProveidorResolt {
 }
 
 /** Resol la preferència de l'espai al proveïdor que es farà servir (null: cap de disponible). */
-export function resolProveidor(preferit?: string | null): ProveidorResolt | null {
+export function resolProveidor(preferit?: string | null, us: UsIA = "DECRETS"): ProveidorResolt | null {
   const ops = opcionsIA();
   const pref = esPreferenciaIA(preferit) ? preferit : "AUTO";
-  const tria = (o: OpcioIA, substitut: boolean): ProveidorResolt => ({ id: o.id, proveidor: o.id === "RUNPOD" ? "runpod" : "reserva", model: o.model, substitut });
+  const tria = (o: OpcioIA, substitut: boolean): ProveidorResolt => ({ id: o.id, proveidor: esRunpod(o.id) ? "runpod" : "reserva", model: o.model, substitut });
   if (pref !== "AUTO") {
     const o = ops.find((x) => x.id === pref);
     if (o?.disponible) return tria(o, false);
   }
-  const auto = ops.find((o) => o.disponible);
-  return auto ? tria(auto, pref !== "AUTO") : null;
+  for (const id of ORDRE_AUTO[us]) {
+    const o = ops.find((x) => x.id === id && x.disponible);
+    if (o) return tria(o, pref !== "AUTO");
+  }
+  return null;
 }
 
 /** GET/PUT /api/municipi/{slug}/configuracio/ia */
 export interface ConfiguracioIaResponse {
-  preferit: PreferenciaIA;
   opcions: OpcioIA[];
-  /** Proveïdor que es fa servir realment (null: cap disponible) */
-  efectiu: ProveidorResolt | null;
+  /** Per a cada ús: la preferència de l'espai i el proveïdor que es fa servir realment (null: cap) */
+  usos: Record<UsIA, { preferit: PreferenciaIA; efectiu: ProveidorResolt | null }>;
 }
 
 /** Hi ha algun proveïdor general (Anthropic, DeepSeek, Ollama)? */
 export function hiHaLlmReserva(): boolean {
-  return opcionsIA().some((o) => o.id !== "RUNPOD" && o.disponible);
+  return opcionsIA().some((o) => !esRunpod(o.id) && o.disponible);
 }
 
 /** Etiqueta del model del proveïdor general (el mateix ordre que callLLM). */
 export function modelReserva(): string | null {
-  return opcionsIA().find((o) => o.id !== "RUNPOD" && o.disponible)?.model ?? null;
+  return opcionsIA().find((o) => !esRunpod(o.id) && o.disponible)?.model ?? null;
 }
 
 export type ProveidorDecrets = "runpod" | "reserva";
 
 /** Quin proveïdor farà servir decretsLLM amb aquesta preferència (null: cap). */
-export function proveidorDecrets(preferit?: string | null): { proveidor: ProveidorDecrets; model: string; id: ProveidorConcret; substitut: boolean } | null {
-  const r = resolProveidor(preferit);
+export function proveidorDecrets(preferit?: string | null, us: UsIA = "DECRETS"): { proveidor: ProveidorDecrets; model: string; id: ProveidorConcret; substitut: boolean } | null {
+  const r = resolProveidor(preferit, us);
   return r ? { proveidor: r.proveidor, model: r.model, id: r.id, substitut: r.substitut } : null;
 }
 
@@ -387,8 +424,10 @@ export interface DecretsLlmOpcions {
   signal?: AbortSignal;
   /** Crida interactiva (cerca): si RunPod falla, prova el proveïdor general */
   interactiu?: boolean;
-  /** Preferència de l'espai (EspaiMunicipal.iaProveidor); per defecte AUTO */
+  /** Preferència de l'espai (EspaiMunicipal.iaProveidor / iaProveidorPerfils); per defecte AUTO */
   preferit?: string | null;
+  /** Ús: decideix l'ordre de l'automàtic (per defecte DECRETS) */
+  us?: UsIA;
 }
 
 export interface DecretsLlmResultat {
@@ -414,9 +453,9 @@ export async function decretsLLMXat(
   opts: DecretsLlmOpcions = {}
 ): Promise<DecretsLlmResultat> {
   const conversa = messages.filter((m) => m.role !== "system");
-  const tria = resolProveidor(opts.preferit);
+  const tria = resolProveidor(opts.preferit, opts.us);
   if (!tria) throw new Error("Cap proveïdor IA configurat");
-  const cfg = tria.id === "RUNPOD" ? runpodDecretsConfig() : null;
+  const cfg = tria.id === "RUNPOD" || tria.id === "RUNPOD_QUALITAT" ? runpodLlmConfig(tria.id) : null;
   if (cfg) {
     try {
       const r = await xatRunpod(
@@ -438,8 +477,8 @@ export async function decretsLLMXat(
   }
   const { callLLMAmb } = await import("./cerca-ia-core");
   // Proveïdor general triat (o, si RunPod ha fallat en una cerca, el primer general disponible)
-  const general = tria.id !== "RUNPOD" ? tria : resolProveidor(opcionsIA().find((o) => o.id !== "RUNPOD" && o.disponible)?.id);
-  if (!general || general.id === "RUNPOD") throw new Error("Cap proveïdor IA general configurat");
+  const general = !esRunpod(tria.id) ? tria : resolProveidor(opcionsIA().find((o) => !esRunpod(o.id) && o.disponible)?.id);
+  if (!general || general.id === "RUNPOD" || general.id === "RUNPOD_QUALITAT") throw new Error("Cap proveïdor IA general configurat");
   const user =
     conversa.length === 1
       ? conversa[0].content
