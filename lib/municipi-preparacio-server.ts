@@ -524,6 +524,7 @@ async function generarInforme(espaiId: string, id: string, autorId: string, acce
       ({ informe, errors } = normalitzarInforme(safeParseJson(r.text)));
     }
     if (!informe) throw new Error(`La IA no ha retornat un informe vàlid: ${errors.slice(0, 3).join("; ")}`);
+    await fase(id, "Validant i desant");
     await desarInforme({ preparacioId: id, informe, origen: "APP", model: r.model, autorId, avisos: [...errors, ...validarRefs(informe, idsDossier(dossier)).map((a) => a.missatge)] });
     await prisma.municipiPreparacio.update({ where: { id }, data: { informeEstat: "COMPLETAT", informeError: null, informeFase: null } });
   } catch (err) {
@@ -579,7 +580,7 @@ export async function preguntarXat(espaiId: string, id: string, autorId: string,
     dossier.senseCorpus = false;
   }
   const informe = await prisma.municipiPreparacioInforme.findFirst({ where: { preparacioId: id }, orderBy: { createdAt: "desc" }, select: { contingut: true } });
-  const historial = await prisma.municipiPreparacioMissatge.findMany({ where: { preparacioId: id }, orderBy: { createdAt: "desc" }, take: 12 });
+  const historial = (await prisma.municipiPreparacioMissatge.findMany({ where: { preparacioId: id }, orderBy: { createdAt: "desc" }, take: 12 })).reverse();
   const pressupost = Math.min(300_000, pressupostCaracters(prov.id, 4_000));
   const context =
     `DOSSIER DEL PLE (JSON):\n${dossierPerModel(dossier, Math.floor(pressupost * 0.75))}` +
@@ -587,10 +588,17 @@ export async function preguntarXat(espaiId: string, id: string, autorId: string,
   const messages: XatMissatge[] = [
     { role: "user", content: `${context}\n\nRespon les preguntes que et faré a partir d'aquestes dades.` },
     { role: "assistant", content: "Entesos. Tinc el dossier del ple. Què necessites?" },
-    ...historial.reverse().map((m) => ({ role: (m.role === "assistant" ? "assistant" : "user") as "assistant" | "user", content: m.content.slice(0, 8_000) })),
+    ...historial
+      .filter((m, i) => !(i === historial.length - 1 && m.role === "user" && m.content === missatge))
+      .map((m) => ({ role: (m.role === "assistant" ? "assistant" : "user") as "assistant" | "user", content: m.content.slice(0, 8_000) })),
     { role: "user", content: missatge },
   ];
-  const pregunta = await prisma.municipiPreparacioMissatge.create({ data: { preparacioId: id, role: "user", content: missatge, autorId } });
+  // Reintent després d'un error: la darrera pregunta sense resposta és aquesta mateixa i no es duplica
+  const darrer = historial[historial.length - 1];
+  const pregunta =
+    darrer && darrer.role === "user" && darrer.content === missatge
+      ? darrer
+      : await prisma.municipiPreparacioMissatge.create({ data: { preparacioId: id, role: "user", content: missatge, autorId } });
   const r = await decretsLLMXat(SYSTEM_XAT_PREPARACIO, messages, { maxTokens: 3_000, temperature: 0.4, preferit, us: "PREPARACIO", timeoutMs: 8 * 60_000, interactiu: true });
   const resposta = await prisma.municipiPreparacioMissatge.create({ data: { preparacioId: id, role: "assistant", content: r.text.trim() || "(sense resposta)", model: r.model } });
   return { pregunta: serialitzarMissatge(pregunta), resposta: serialitzarMissatge(resposta) };
