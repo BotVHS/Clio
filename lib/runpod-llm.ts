@@ -33,6 +33,20 @@ export function runpodDecretsConfig(): RunpodLlmConfig | null {
   return { apiKey, endpointId, model: process.env.RUNPOD_DECRETS_MODEL?.trim() || DEFAULT_DECRETS_MODEL };
 }
 
+/**
+ * Per què no es fa servir RunPod (null si està configurat). Es mostra a la UI:
+ * l'error típic és que la variable no arriba al contenidor (docker-compose).
+ */
+export function motiuSenseRunpod(): string | null {
+  const apiKey = process.env.RUNPOD_API_KEY?.trim();
+  const endpointId = process.env.RUNPOD_DECRETS_ENDPOINT_ID?.trim();
+  if (!apiKey && !endpointId) return "Falten RUNPOD_API_KEY i RUNPOD_DECRETS_ENDPOINT_ID a l'entorn del servidor";
+  if (!apiKey) return "Falta RUNPOD_API_KEY a l'entorn del servidor";
+  if (!endpointId) return "Falta RUNPOD_DECRETS_ENDPOINT_ID a l'entorn del servidor (comprova que el docker-compose la passi al contenidor)";
+  if (!/^[a-z0-9-]{4,64}$/i.test(endpointId)) return "RUNPOD_DECRETS_ENDPOINT_ID no té el format d'un identificador d'endpoint (només l'id, no l'URL sencera)";
+  return null;
+}
+
 export interface XatMissatge {
   role: "system" | "user" | "assistant";
   content: string;

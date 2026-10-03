@@ -24,7 +24,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { createQueueConnection } from "./redis";
-import { decretsLLM, decretsLLMXat, proveidorDecrets } from "./runpod-llm";
+import { decretsLLM, decretsLLMXat, motiuSenseRunpod, proveidorDecrets } from "./runpod-llm";
 import { ambRelacionsPle, blocCandidatsPle, missatgeCorreccio, normalitzarRelacionsPle, problemesSortida, type CandidatRef } from "./municipi-decrets-ple";
 import { candidatsPleEspai, creuarDecret, decretSeguiment, preseleccionarCandidatsPle, sincronitzarSeguimentDecret } from "./municipi-decrets-ple-server";
 import {
@@ -59,11 +59,13 @@ export interface EstatConfiguracioIa {
   configurat: boolean;
   proveidor: "runpod" | "reserva" | null;
   model: string | null;
+  /** Per què no s'usa RunPod (null si s'usa) */
+  motiuSenseRunpod: string | null;
 }
 
 export function configuracioIa(): EstatConfiguracioIa {
   const p = proveidorDecrets();
-  return { configurat: !!p, proveidor: p?.proveidor ?? null, model: p?.model ?? null };
+  return { configurat: !!p, proveidor: p?.proveidor ?? null, model: p?.model ?? null, motiuSenseRunpod: motiuSenseRunpod() };
 }
 
 function maxChars(proveidor: "runpod" | "reserva"): number {

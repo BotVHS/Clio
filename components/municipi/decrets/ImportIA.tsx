@@ -251,11 +251,22 @@ function PanellIA({ onRefresca }: { onRefresca: () => void }) {
           </div>
         </div>
       ) : (
+        <>
+        {p.proveidor === "reserva" && p.motiuSenseRunpod && (
+          <div role="status" className="flex items-start gap-10 rounded-card border border-amber-200 bg-amber-50 p-12 mb-12 text-[12px] text-amber-900">
+            <AlertTriangle size={15} className="text-amber-600 shrink-0 mt-[1px]" aria-hidden />
+            <div>
+              <p className="font-semibold">No s&apos;està fent servir RunPod: s&apos;usa el proveïdor general</p>
+              <p className="mt-2">{p.motiuSenseRunpod}. Després de corregir-ho, reinicia el contenidor de Clio.</p>
+            </div>
+          </div>
+        )}
         <p className="text-[12px] text-text-secondary mb-12">
           Cada decret es llegeix sencer: categoria, imports, beneficiaris, fets, alertes (fraccionament, urgència…), rellevància i preguntes de
           fiscalització. Els decrets nous s&apos;analitzen sols en importar-los.
           {p.proveidor === "runpod" && " Si la GPU estava aturada, els primers resultats triguen 1-3 minuts a arribar."}
         </p>
+        </>
       )}
 
       {p.total > 0 && (

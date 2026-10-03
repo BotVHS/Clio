@@ -68,6 +68,12 @@ export async function registerNode() {
   // cua (o cua en memòria) i represa dels decrets pendents o a mitges.
   try {
     const { startDecretsIaWorker } = await import("@/lib/municipi-decrets-ia-server");
+    const { proveidorDecrets, motiuSenseRunpod } = await import("@/lib/runpod-llm");
+    const prov = proveidorDecrets();
+    console.log(
+      `[startup] IA dels decrets i fitxes: ${prov ? `${prov.proveidor === "runpod" ? "RunPod" : "proveïdor general"} (${prov.model})` : "cap model configurat"}` +
+        (prov?.proveidor !== "runpod" ? ` — RunPod no s'usa: ${motiuSenseRunpod()}` : "")
+    );
     startDecretsIaWorker();
   } catch (e) {
     console.warn("[startup] Cua d'anàlisi IA dels decrets no disponible:", (e as Error).message);
