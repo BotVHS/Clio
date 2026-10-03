@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
-import { generateEmbedding, buildEmbeddingTextDecret, getEmbeddingProvider } from "@/lib/embeddings";
+import { generateEmbedding, getEmbeddingProvider } from "@/lib/embeddings";
+import { textEmbeddingDecret } from "@/lib/municipi-decrets-ia";
 import { requireMunicipiApi } from "@/lib/municipi-access";
 import { audit } from "@/lib/audit-logger";
 import { embeddingsQueue, PRIORITY_BULK } from "@/lib/queue";
@@ -49,10 +50,10 @@ export async function POST(_req: Request, { params }: Params) {
   for (const { id } of pending.slice(0, FALLBACK_BATCH_SIZE)) {
     const item = await prisma.municipiDecret.findUnique({
       where: { id },
-      select: { id: true, titol: true, numero: true, ajuntament: true, alcalde: true, resum: true, contingut: true, temesPrincipals: true, tags: true },
+      select: { id: true, titol: true, numero: true, ajuntament: true, alcalde: true, resum: true, contingut: true, temesPrincipals: true, tags: true, ia: true },
     });
     if (!item) continue;
-    const text = buildEmbeddingTextDecret(item);
+    const text = textEmbeddingDecret(item);
     if (!text.trim()) continue;
     try {
       const vector = await generateEmbedding(text);

@@ -33,6 +33,19 @@ export function validateEnv(): void {
     }
   }
 
+  // Anàlisi IA dels decrets (RunPod): sense endpoint, es fa servir el proveïdor
+  // general (ANTHROPIC/DEEPSEEK/Ollama) amb el text retallat
+  if (process.env.RUNPOD_DECRETS_ENDPOINT_ID && !process.env.RUNPOD_API_KEY) {
+    console.warn("[env] RUNPOD_DECRETS_ENDPOINT_ID set but RUNPOD_API_KEY is missing — decrets AI analysis will use the fallback LLM provider");
+  }
+  const decretsConc = process.env.DECRETS_IA_CONCURRENCIA;
+  if (decretsConc !== undefined && decretsConc !== "") {
+    const n = parseInt(decretsConc, 10);
+    if (isNaN(n) || n < 1 || n > 32) {
+      errors.push(`DECRETS_IA_CONCURRENCIA must be an integer between 1 and 32, got: "${decretsConc}"`);
+    }
+  }
+
   // ENCRYPTION_KEY: sense clau, el 2FA (secrets TOTP) i els backups xifrats fallaran
   // en el moment d'usar-se (no bloqueja l'arrencada — mateix criteri que la resta
   // de xifratge de lib/file-encryption.ts i lib/database-encryption.ts).

@@ -16,6 +16,9 @@ export async function GET(req: NextRequest, { params }: Params) {
   });
 
   if (!decret) return errorResponse("No trobat", "NOT_FOUND", 404);
+  // El vector d'embedding (milers de nombres) no el necessita el client
+  const { embedding: _embedding, ...decretSenseVector } = decret;
+  void _embedding;
 
   await audit({
     userId: perm.session.user.id, userEmail: perm.session.user.email,
@@ -27,7 +30,7 @@ export async function GET(req: NextRequest, { params }: Params) {
 
   // La síntesi i les cites de l'Analista provenen del corpus de Clio
   const veuCorpus = await potVeureCorpusClio(await currentMunicipiUser(perm.session));
-  return NextResponse.json(veuCorpus ? decret : { ...decret, analisi: analisiSenseCorpus(decret.analisi) });
+  return NextResponse.json(veuCorpus ? decretSenseVector : { ...decretSenseVector, analisi: analisiSenseCorpus(decret.analisi) });
 }
 
 export async function DELETE(req: NextRequest, { params }: Params) {

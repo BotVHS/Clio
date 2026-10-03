@@ -17,6 +17,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { DecretTasques } from "@/components/municipi/DecretTasques";
+import { AnalisiIADecret } from "@/components/municipi/decrets/AnalisiIADecret";
 
 interface EstructuraDecret {
   ajuntament: string | null;
@@ -127,25 +128,21 @@ function DecretDetall() {
         </div>
       </div>
 
-      {/* Avís processament IA pendent */}
-      {!isProcessed && decret.contingut && (
-        <div className="flex items-start gap-12 bg-amber-50 border border-amber-200 rounded-card p-14">
-          <div className="w-[26px] h-[26px] rounded-full bg-amber-100 flex items-center justify-center flex-shrink-0">
-            <Sparkles size={13} className="text-amber-600" />
-          </div>
-          <div className="flex-1">
-            <p className="text-[13px] font-semibold text-amber-800 mb-2">Aquest decret encara no s&apos;ha processat amb IA</p>
-            <p className="text-[12px] text-amber-700">
-              Torna al llistat de Decrets d&apos;Alcaldia i executa &quot;Processar pendents&quot; per extreure&apos;n l&apos;estructura.
-            </p>
-          </div>
-        </div>
-      )}
+      {/* Anàlisi IA profunda (model propi a RunPod) */}
+      <AnalisiIADecret
+        decretId={decret.id}
+        ia={decret.ia}
+        iaEstat={decret.iaEstat}
+        iaError={decret.iaError}
+        iaModel={decret.iaModel}
+        iaAt={decret.iaAt}
+        teText={!!decret.contingut && decret.contingut.trim().length >= 50}
+      />
 
       <DecretTasques decretId={decret.id} decretTitol={decret.titol} />
 
-      {/* Resum */}
-      {decret.resum && (
+      {/* Resum (l'anàlisi IA ja el mostra) */}
+      {decret.resum && !decret.ia && (
         <Card>
           <p className="text-[10px] font-bold uppercase tracking-wider text-text-tertiary mb-8 flex items-center gap-6">
             <Sparkles size={11} className="text-slate-500" />
@@ -348,7 +345,7 @@ function AnalistaSection({
       </div>
 
       {!isProcessed && !analisi && (
-        <p className="text-[12px] text-text-tertiary">Processa el decret amb IA abans de poder-lo analitzar.</p>
+        <p className="text-[12px] text-text-tertiary">Cal l&apos;anàlisi IA del decret (més amunt) abans de poder-lo creuar amb el corpus del partit.</p>
       )}
 
       {/* Progrés en directe */}

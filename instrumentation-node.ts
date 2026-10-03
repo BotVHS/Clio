@@ -64,6 +64,15 @@ export async function registerNode() {
     console.warn("[startup] Cua de plens no disponible:", (e as Error).message);
   }
 
+  // Anàlisi IA dels decrets d'alcaldia (model propi a RunPod): worker de la
+  // cua (o cua en memòria) i represa dels decrets pendents o a mitges.
+  try {
+    const { startDecretsIaWorker } = await import("@/lib/municipi-decrets-ia-server");
+    startDecretsIaWorker();
+  } catch (e) {
+    console.warn("[startup] Cua d'anàlisi IA dels decrets no disponible:", (e as Error).message);
+  }
+
   const cron = await import("node-cron");
 
   // Esborra l'àudio dels plens processats fa més de PLENS_AUDIO_RETENCIO_DIES (cada dia a les 03:45)

@@ -14,9 +14,9 @@ import {
   generateEmbedding,
   buildEmbeddingText,
   buildEmbeddingTextPR,
-  buildEmbeddingTextDecret,
   getEmbeddingProvider,
 } from "./embeddings";
+import { textEmbeddingDecret } from "./municipi-decrets-ia";
 import { indexIntervencio, indexPropostaResolucio } from "./meilisearch";
 import type { OcrJobData, EmbeddingsJobData, ReindexJobData } from "./queue";
 import type { Prisma } from "@prisma/client";
@@ -66,11 +66,12 @@ async function processEmbeddingsJob(job: Job<EmbeddingsJobData>): Promise<void> 
       where: { id },
       select: {
         id: true, titol: true, numero: true, ajuntament: true, alcalde: true,
-        resum: true, contingut: true, temesPrincipals: true, tags: true,
+        resum: true, contingut: true, temesPrincipals: true, tags: true, ia: true,
       },
     });
     if (!item) return;
-    const text = buildEmbeddingTextDecret(item);
+    // Enriquit amb l'anàlisi IA (categoria, fets, beneficiaris) si n'hi ha
+    const text = textEmbeddingDecret(item);
     if (!text.trim()) return;
     const vector = await generateEmbedding(text);
     await prisma.municipiDecret.update({
