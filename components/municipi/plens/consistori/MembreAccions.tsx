@@ -1,13 +1,15 @@
 "use client";
 
 /**
- * Menú d'accions d'un membre del consistori. Els editors hi tenen edició,
- * historial, canvi de grup, relleu i correcció d'atribucions; la resta, un botó
- * per veure'n l'historial.
+ * Menú d'accions d'un membre del consistori. Tothom hi pot obrir la fitxa i
+ * l'historial; els editors, a més, l'edició, el canvi de grup, el relleu i la
+ * correcció d'atribucions. El menú es pinta en un portal (MenuAccions): no el
+ * retalla cap targeta, encara que el grup tingui una sola persona.
  */
 
-import { History, LogOut, MoreHorizontal, Pencil, Shuffle, Wand2 } from "lucide-react";
-import { IconButton, MenuItem, Popover } from "@/components/municipi/tauler/ui";
+import { History, IdCard, LogOut, Pencil, Shuffle, Wand2 } from "lucide-react";
+import { useMunicipi } from "@/components/municipi/MunicipiContext";
+import { MenuAccions, type ItemMenu } from "@/components/ui/MenuAccions";
 import type { Regidor } from "@/lib/municipi-grups";
 
 export interface AccionsMembre {
@@ -16,6 +18,11 @@ export interface AccionsMembre {
   relleu: (r: Regidor) => void;
   canviGrup: (r: Regidor) => void;
   reatribuir: (r: Regidor | null) => void;
+}
+
+/** Ruta de la fitxa d'un regidor. */
+export function hrefFitxaRegidor(basePath: string, id: string): string {
+  return `${basePath}/plens/regidors/${id}`;
 }
 
 export function MembreAccions({
@@ -32,55 +39,25 @@ export function MembreAccions({
   antic?: boolean;
   className?: string;
 }) {
-  if (!potEditar)
-    return (
-      <IconButton label={`Historial de ${regidor.nom}`} onClick={() => accions.historial(regidor)} size={32} className={className}>
-        <History size={14} />
-      </IconButton>
-    );
+  const { basePath } = useMunicipi();
+  const ic = (I: typeof History) => <I size={14} />;
+  const items: ItemMenu[] = [
+    { id: "fitxa", label: "Veure fitxa", icon: ic(IdCard), href: hrefFitxaRegidor(basePath, regidor.id) },
+    { id: "historial", label: "Historial", icon: ic(History), onSelect: () => accions.historial(regidor) },
+  ];
+  if (potEditar) {
+    items.push({ id: "edita", label: "Edita les dades", icon: ic(Pencil), onSelect: () => accions.editaRegidor(regidor), separat: true });
+    if (!antic) {
+      items.push(
+        { id: "canvi", label: "Canvia de grup o no adscrit", icon: ic(Shuffle), onSelect: () => accions.canviGrup(regidor) },
+        { id: "relleu", label: "Deixa l'acta (relleu)", icon: ic(LogOut), onSelect: () => accions.relleu(regidor) },
+      );
+    }
+    items.push({ id: "reatribuir", label: "Corregeix atribucions", icon: ic(Wand2), onSelect: () => accions.reatribuir(regidor), separat: true });
+  }
   return (
-    <div className={className}>
-      <Popover
-        align="right"
-        width={240}
-        trigger={(open, toggle) => (
-          <IconButton label={`Accions de ${regidor.nom}`} onClick={toggle} size={32} aria-haspopup="menu" aria-expanded={open}>
-            <MoreHorizontal size={16} />
-          </IconButton>
-        )}
-      >
-        {(close) => {
-          const fes = (fn: () => void) => () => {
-            close();
-            fn();
-          };
-          return (
-            <div role="menu" aria-label={`Accions de ${regidor.nom}`}>
-              <MenuItem role="menuitem" onClick={fes(() => accions.editaRegidor(regidor))} className="min-h-[36px]">
-                <Pencil size={13} aria-hidden className="text-text-tertiary" /> Edita les dades
-              </MenuItem>
-              <MenuItem role="menuitem" onClick={fes(() => accions.historial(regidor))} className="min-h-[36px]">
-                <History size={13} aria-hidden className="text-text-tertiary" /> Historial
-              </MenuItem>
-              {!antic && (
-                <>
-                  <div className="my-4 border-t border-border" role="separator" />
-                  <MenuItem role="menuitem" onClick={fes(() => accions.canviGrup(regidor))} className="min-h-[36px]">
-                    <Shuffle size={13} aria-hidden className="text-text-tertiary" /> Canvia de grup o no adscrit
-                  </MenuItem>
-                  <MenuItem role="menuitem" onClick={fes(() => accions.relleu(regidor))} className="min-h-[36px]">
-                    <LogOut size={13} aria-hidden className="text-text-tertiary" /> Deixa l&apos;acta (relleu)
-                  </MenuItem>
-                </>
-              )}
-              <div className="my-4 border-t border-border" role="separator" />
-              <MenuItem role="menuitem" onClick={fes(() => accions.reatribuir(regidor))} className="min-h-[36px]">
-                <Wand2 size={13} aria-hidden className="text-text-tertiary" /> Corregeix atribucions
-              </MenuItem>
-            </div>
-          );
-        }}
-      </Popover>
-    </div>
+    <span className={`inline-flex shrink-0 ${className}`}>
+      <MenuAccions label={`Accions de ${regidor.nom}`} titol={regidor.nom} items={items} width={250} />
+    </span>
   );
 }
