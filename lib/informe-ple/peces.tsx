@@ -4,10 +4,36 @@
 
 import type { ReactNode } from "react";
 import { Image, Link, Text, View } from "@react-pdf/renderer";
+import type { SentitVot } from "../municipi-plens-ia";
 import { enllacVideo } from "./dades";
 import { C, COL_MARGE, s, type Estil } from "./estils";
-import { MarcaGrup } from "./grafics";
+import { MarcaGrup, SimbolVot } from "./grafics";
 import { marca, t, type Resolutor } from "./util";
+
+/**
+ * Capçalera i peu corrents de les pàgines interiors (fixos a cada pàgina):
+ * «CLIO   {document}» · {dreta} a dalt; {peu} · CONFIDENCIAL · n / total a baix.
+ */
+export function CapcaleraPeu({ document, dreta, peu }: { document: string; dreta: string; peu: string }) {
+  return (
+    <>
+      <View style={s.capcalera} fixed>
+        <Text style={s.capText}>
+          <Text style={s.capMarca}>CLIO</Text>
+          {`   ${document}`}
+        </Text>
+        <Text style={s.capText}>{dreta}</Text>
+      </View>
+      <View style={s.peu} fixed>
+        <Text style={s.peuText}>
+          {`${peu}  ·  `}
+          <Text style={s.peuConf}>Confidencial</Text>
+        </Text>
+        <Text style={s.peuNum} render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} />
+      </View>
+    </>
+  );
+}
 
 /** Fila de la graella: columna de marge + columna de lectura */
 export function Fila({ marge, children, wrap = true, style }: { marge?: ReactNode; children: ReactNode; wrap?: boolean; style?: Estil }) {
@@ -157,6 +183,32 @@ export function Llista({ items, estil }: { items: string[]; estil?: Estil }) {
           <Text style={[s.cos, { flex: 1 }, estil ?? {}]}>{t(x)}</Text>
         </View>
       ))}
+    </View>
+  );
+}
+
+// ─── Estat de seguiment ──────────────────────────────────────────────────────
+
+/** Estat de seguiment amb el mateix llenguatge de símbols que els vots (sense semàfor) */
+const ESTAT_SIMBOL: Record<string, SentitVot | "PENDENT"> = {
+  PENDENT_VERIFICACIO: "PENDENT",
+  EN_CURS: "DIVIDIT",
+  PARCIAL: "DIVIDIT",
+  COMPLERT: "FAVOR",
+  INCOMPLERT: "CONTRA",
+  DESCARTAT: "ABSENT",
+};
+
+export function Estat({ estat, label }: { estat: string; label: string }) {
+  const simb = ESTAT_SIMBOL[estat] ?? "PENDENT";
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center" }}>
+      {simb === "PENDENT" ? (
+        <View style={{ width: 7, height: 7, borderRadius: 3.5, borderWidth: 0.8, borderColor: C.gris2, borderStyle: "dashed" }} />
+      ) : (
+        <SimbolVot sentit={simb} mida={7} />
+      )}
+      <Text style={[s.etiqueta, { marginLeft: 5, color: estat === "COMPLERT" ? C.blau : estat === "INCOMPLERT" ? C.tinta : C.gris }]}>{label}</Text>
     </View>
   );
 }

@@ -4,11 +4,11 @@
  */
 
 import { Link, Text, View } from "@react-pdf/renderer";
-import { TIPUS_COMPROMIS_LABEL, TIPUS_INTERACCIO_LABEL, TIPUS_PUNT_LABEL, type SentitVot } from "../municipi-plens-ia";
+import { TIPUS_COMPROMIS_LABEL, TIPUS_INTERACCIO_LABEL, TIPUS_PUNT_LABEL } from "../municipi-plens-ia";
 import { enllacVideo } from "./dades";
 import { AMPLE, C, COL_MARGE, COL_TEXT, MITGER, s } from "./estils";
-import { Barra, BarraApilada, Graons, MarcaGrup, SimbolVot } from "./grafics";
-import { Cita, Fila, Grup, Llista, Meta, nomAmbGrup, Persona, RetratRegidor, Seccio, SubTitol, Temps } from "./peces";
+import { Barra, BarraApilada, Graons, MarcaGrup } from "./grafics";
+import { Cita, Estat, Fila, Grup, Llista, Meta, nomAmbGrup, Persona, RetratRegidor, Seccio, SubTitol, Temps } from "./peces";
 import type { PropsSeccio } from "./seccions-sessio";
 import { clauText, dataCurta, dataHora, durada, intensitatLabel, marca, minSeg, pct, respostaLabel, sentimentLabel, t } from "./util";
 
@@ -126,30 +126,6 @@ export function Propostes({ d, r, num: n, trenca, primera }: PropsSeccio) {
 }
 
 // ─── Compromisos i anuncis ───────────────────────────────────────────────────
-
-/** Estat de seguiment amb el mateix llenguatge de símbols que els vots (sense semàfor) */
-const ESTAT_SIMBOL: Record<string, SentitVot | "PENDENT"> = {
-  PENDENT_VERIFICACIO: "PENDENT",
-  EN_CURS: "DIVIDIT",
-  PARCIAL: "DIVIDIT",
-  COMPLERT: "FAVOR",
-  INCOMPLERT: "CONTRA",
-  DESCARTAT: "ABSENT",
-};
-
-function Estat({ estat, label }: { estat: string; label: string }) {
-  const simb = ESTAT_SIMBOL[estat] ?? "PENDENT";
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center" }}>
-      {simb === "PENDENT" ? (
-        <View style={{ width: 7, height: 7, borderRadius: 3.5, borderWidth: 0.8, borderColor: C.gris2, borderStyle: "dashed" }} />
-      ) : (
-        <SimbolVot sentit={simb} mida={7} />
-      )}
-      <Text style={[s.etiqueta, { marginLeft: 5, color: estat === "COMPLERT" ? C.blau : estat === "INCOMPLERT" ? C.tinta : C.gris }]}>{label}</Text>
-    </View>
-  );
-}
 
 export function Compromisos({ d, r, num: n, trenca, primera }: PropsSeccio) {
   const a = d.analisi;

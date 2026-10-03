@@ -7,10 +7,11 @@
  */
 
 import type { ReactElement } from "react";
-import { Document, Page, Text, View } from "@react-pdf/renderer";
+import { Document, Page } from "@react-pdf/renderer";
 import type { InformeDades } from "./dades";
 import { s } from "./estils";
 import { registraFonts } from "./fonts";
+import { CapcaleraPeu } from "./peces";
 import { Portada, type EntradaSumari } from "./portada";
 import { Acords, DebatPerPunts, MatriuVots } from "./seccions-debat";
 import { Compromisos, Confrontacions, Contradiccions, MomentsClau, NotaMetodologica, ParaulesClau, Preguntes, Propostes, Temes } from "./seccions-detall";
@@ -78,20 +79,11 @@ export function InformePleDocument({ dades }: { dades: InformeDades }) {
       <Portada d={d} sumari={sumari} />
       {blocs.map((bloc, bi) => (
         <Page key={bi} size="A4" style={s.pagina} wrap>
-          <View style={s.capcalera} fixed>
-            <Text style={s.capText}>
-              <Text style={s.capMarca}>CLIO</Text>
-              {"   Informe de sessió plenària"}
-            </Text>
-            <Text style={s.capText}>{d.ple.dataCelebracio ? dataLlarga(d.ple.dataCelebracio) : titol}</Text>
-          </View>
-          <View style={s.peu} fixed>
-            <Text style={s.peuText}>
-              {`${municipi}  ·  ${titol}  ·  `}
-              <Text style={s.peuConf}>Confidencial</Text>
-            </Text>
-            <Text style={s.peuNum} render={({ pageNumber, totalPages }) => `${pageNumber} / ${totalPages}`} />
-          </View>
+          <CapcaleraPeu
+            document="Informe de sessió plenària"
+            dreta={d.ple.dataCelebracio ? dataLlarga(d.ple.dataCelebracio) : titol}
+            peu={`${municipi}  ·  ${titol}`}
+          />
           {bloc.map((x, i) => (
             <x.C key={x.num} d={d} r={r} num={x.num} primera={i === 0} />
           ))}

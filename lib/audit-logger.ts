@@ -137,6 +137,7 @@ export type AuditAction =
   | "MUNICIPI_REGIDOR_DOCUMENT_UPLOAD"
   | "MUNICIPI_REGIDOR_DOCUMENT_DELETE"
   | "MUNICIPI_REGIDOR_PERFIL_IA"
+  | "MUNICIPI_REGIDOR_INFORME_PDF"
   // ── Espais municipals compartimentats ─────────────────────────────────────
   | "MUNICIPI_ACCESS_DENIED"
   | "ESPAI_MUNICIPAL_CREATE"
