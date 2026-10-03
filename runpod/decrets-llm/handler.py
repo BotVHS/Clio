@@ -22,8 +22,9 @@ Sortida:
       "usage": { "prompt_tokens": int, "completion_tokens": int }, "model": str,
       "max_model_len": int }
 
-Model per defecte: Qwen/Qwen3.8-27B-FP8 (dens, 27B, Apache-2.0) amb el context
-natiu sencer (262.144 tokens ≈ 800.000 caràcters) en una GPU de 80 GB (A100 / H100).
+Model per defecte: Qwen/Qwen3.5-9B (dens, 9B, Apache-2.0) en FP8 sobre la marxa, amb
+el context natiu sencer (262.144 tokens ≈ 800.000 caràcters) en una GPU de 48 GB
+(A40 / A6000): el cost per decret més baix per analitzar-ne milers.
 
 Variables d'entorn: MODEL_NAME, SERVED_MODEL_NAME, QUANTIZATION (defecte "fp8";
 buit = BF16; no s'aplica als checkpoints ja quantitzats), MAX_MODEL_LEN (defecte
@@ -43,13 +44,13 @@ import time
 import requests
 import runpod
 
-MODEL_NAME = os.environ.get("MODEL_NAME", "Qwen/Qwen3.8-27B-FP8").strip()
+MODEL_NAME = os.environ.get("MODEL_NAME", "Qwen/Qwen3.5-9B").strip()
 SERVED_NAME = os.environ.get("SERVED_MODEL_NAME", MODEL_NAME).strip() or MODEL_NAME
 # Quantització sobre la marxa per a models en BF16 (p. ex. Qwen3.5-9B): "fp8" o buit (BF16).
 # Els checkpoints ja quantitzats (…-FP8, AWQ, GPTQ) la porten a la configuració.
 QUANTIZATION = os.environ.get("QUANTIZATION", "fp8").strip().lower()
 MAX_MODEL_LEN = int(os.environ.get("MAX_MODEL_LEN", "262144"))
-MAX_CONCURRENCY = max(1, int(os.environ.get("MAX_CONCURRENCY", "16")))
+MAX_CONCURRENCY = max(1, int(os.environ.get("MAX_CONCURRENCY", "32")))
 GPU_UTIL = os.environ.get("GPU_MEMORY_UTILIZATION", "0.92")
 TP_SIZE = os.environ.get("TENSOR_PARALLEL_SIZE", "1")
 REASONING_PARSER = os.environ.get("REASONING_PARSER", "qwen3").strip()

@@ -1,6 +1,6 @@
 /**
  * Client del model de llenguatge propi a RunPod Serverless (runpod/decrets-llm:
- * vLLM + Qwen/Qwen3.8-27B-FP8 amb 262K tokens de context, GPU de 80 GB). NOMÉS servidor.
+ * vLLM + Qwen/Qwen3.5-9B en FP8 amb 262K tokens de context, GPU de 48 GB). NOMÉS servidor.
  *
  *  - `xatRunpod`: envia una feina (POST /run) i en fa el seguiment
  *    (GET /status cada ~2 s) fins que acaba. Si se supera el temps màxim, la
@@ -14,14 +14,14 @@
  *   RUNPOD_DECRETS_API_KEY                       clau amb accés a aquest endpoint; si no
  *                                                n'hi ha, RUNPOD_API_KEY (la de les transcripcions,
  *                                                que serveix si no està restringida a un sol endpoint)
- *   RUNPOD_DECRETS_MODEL                         etiqueta del model (Qwen/Qwen3.8-27B-FP8)
+ *   RUNPOD_DECRETS_MODEL                         etiqueta del model (Qwen/Qwen3.5-9B)
  *   RUNPOD_DECRETS_MAX_CONTEXT                   context del worker en tokens (defecte 262144)
  *   DECRETS_IA_TIMEOUT_MIN                       espera màxima per feina (15)
  */
 
 import { cancelJob, getJobStatus, submitJob, RunpodError, type RunpodConfig } from "./runpod";
 
-export const DEFAULT_DECRETS_MODEL = "Qwen/Qwen3.8-27B-FP8";
+export const DEFAULT_DECRETS_MODEL = "Qwen/Qwen3.5-9B";
 
 // ─── Context del model (pressupost de text) ──────────────────────────────────
 

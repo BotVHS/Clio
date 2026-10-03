@@ -1,6 +1,6 @@
 # Worker de RunPod per a l'anàlisi IA dels decrets
 
-Model de llenguatge propi (autoallotjat a **RunPod Serverless**, Qwen3.8-27B-FP8 amb 262K tokens de
+Model de llenguatge propi (autoallotjat a **RunPod Serverless**, Qwen3.5-9B amb 262K tokens de
 context per defecte) per a la pestanya **Decrets d'Alcaldia** i les **fitxes dels regidors** de Clio:
 
 - **Anàlisi profunda de cada decret** (`lib/municipi-decrets-ia.ts`): categoria, imports,
@@ -13,9 +13,9 @@ context per defecte) per a la pestanya **Decrets d'Alcaldia** i les **fitxes del
   (centenars de milers de caràcters).
 
 ```
-Clio (NAS)                                         RunPod Serverless (GPU 80 GB)
+Clio (NAS)                                         RunPod Serverless (GPU 48 GB)
 ──────────                                         ─────────────────────────────
-cua de decrets (DECRETS_IA_CONCURRENCIA=6)
+cua de decrets (DECRETS_IA_CONCURRENCIA=16)
   POST /v2/{endpoint}/run  { messages, … }  ──▶   handler.py ──▶ vLLM (localhost)
   GET  /v2/{endpoint}/status/{id} cada 2 s  ◀──   { content, usage, model }
 desa l'anàlisi + embedding (model d'embeddings habitual de Clio)
@@ -23,27 +23,33 @@ desa l'anàlisi + embedding (model d'embeddings habitual de Clio)
 
 ## Model
 
-Per defecte, **Qwen/Qwen3.8-27B-FP8** (checkpoint FP8 oficial) amb el **context natiu
-sencer: 262.144 tokens ≈ 800.000 caràcters** (`MAX_MODEL_LEN=262144`).
+Per defecte, **Qwen/Qwen3.5-9B** en **FP8 sobre la marxa** amb el **context natiu sencer:
+262.144 tokens ≈ 800.000 caràcters** (`MAX_MODEL_LEN=262144`), en una **GPU de 48 GB
+A40 / A6000** (la de 48 GB més barata de RunPod).
 
-Per què aquest model i aquest context:
+Per què aquesta combinació:
 
+- **Pensada per a milers de decrets**: el que compta és el cost per decret. Un 9B en
+  FP8 genera molt de text per segon i, amb 32 feines alhora (lots de vLLM), la GPU
+  no para: és la combinació més barata per decret que manté el context sencer.
 - **Res no es retalla**: un decret llarg, o la fitxa d'un regidor amb tots els seus
-  torns de paraula, les anàlisis IA i els documents adjunts, hi cap sencer. Clio
-  calcula quant text pot enviar a partir del context del model
-  (`RUNPOD_DECRETS_MAX_CONTEXT`, o el que informa el worker a cada resposta).
-- **Qualitat**: el millor model dens d'una sola GPU de la família Qwen (agost 2026);
-  bo en català, extracció estructurada i raonament sobre textos llargs.
-- **Llicència Apache-2.0** (ús comercial i autoallotjament sense restriccions).
-- **Memòria**: ~31 GB de pesos + memòria cau KV (~17 GB per a una petició de 262K
-  tokens: només 16 de les 64 capes tenen atenció completa) → **GPU de 80 GB**.
+  torns, anàlisis IA i documents, hi cap sencer. Clio calcula quant text pot
+  enviar a partir del context del model (`RUNPOD_DECRETS_MAX_CONTEXT`, o el que
+  informa el worker a cada resposta).
+- **Memòria de sobres**: ~10 GB de pesos en FP8 + ~8,6 GB de memòria cau KV per a
+  una petició de 262K (només 8 de les 32 capes tenen atenció completa): a 48 GB
+  hi caben diverses peticions llargues alhora i moltes de curtes.
+- **Prou capaç per a la feina**: l'anàlisi d'un decret és extracció estructurada i
+  classificació amb un JSON fix; Clio ho reforça (vegeu més avall). Català inclòs
+  (201 llengües). **Apache-2.0**.
 
-| | **Qwen/Qwen3.8-27B-FP8** (defecte) | Qwen/Qwen3.5-9B (més barat) | Qwen/Qwen3.6-35B-A3B-FP8 |
-|---|---|---|---|
-| Arquitectura | Dens, 27B | Dens, 9B | MoE, 35B (3B actius) |
-| Context (262K, sencer) | GPU de **80 GB** | GPU de **48 GB** (`QUANTIZATION=fp8`) | GPU de 80 GB |
-| Qualitat (extracció, català, perfils) | La millor | Bona | Molt bona |
-| Cost per hora | ~2,7-4,2 $/h | ~1-1,9 $/h | ~2,7 $/h |
+| | **Qwen/Qwen3.5-9B** (defecte) | Qwen/Qwen3.8-27B-FP8 (més qualitat) |
+|---|---|---|
+| Arquitectura | Dens, 9B (FP8 sobre la marxa) | Dens, 27B (checkpoint FP8) |
+| GPU per a 262K de context | **48 GB A40 / A6000 (1,22 $/h)** | 80 GB A100 (2,72 $/h) |
+| Decrets per hora (estimació) | ~600-1.200 | ~300-500 |
+| Cost per decret (estimació) | **~0,1-0,2 cèntims** | ~0,6-0,9 cèntims |
+| Qualitat (extracció, català, perfils) | Bona | La millor |
 
 Per canviar de model: `MODEL_NAME` (i la GPU de la taula). Els checkpoints ja
 quantitzats (`…-FP8`, AWQ, GPTQ) no reben `--quantization`: el worker ho detecta pel nom.
@@ -72,15 +78,15 @@ més ràpida i barata. L'extracció està reforçada (sobretot per si es fa serv
 cd runpod/decrets-llm
 docker build --platform linux/amd64 -t <usuari>/clio-decrets-llm:2 .
 # amb els pesos dins la imatge (arrencada en fred més curta, imatge ~30 GB):
-docker build --platform linux/amd64 --build-arg BAKE_MODEL=Qwen/Qwen3.8-27B-FP8 -t <usuari>/clio-decrets-llm:2-baked .
+docker build --platform linux/amd64 --build-arg BAKE_MODEL=Qwen/Qwen3.5-9B -t <usuari>/clio-decrets-llm:2-baked .
 docker push <usuari>/clio-decrets-llm:2
 ```
 La versió de vLLM es fixa amb `--build-arg VLLM_TAG=v0.30.0`.
 
 ### Pesos del model: Network Volume (recomanat)
 
-Sense pesos a la imatge, cada arrencada en fred descarregaria ~31 GB. Crea un
-**Network Volume** (RunPod → Storage, 60 GB, al mateix centre de dades que les
+Sense pesos a la imatge, cada arrencada en fred descarregaria ~19 GB. Crea un
+**Network Volume** (RunPod → Storage, 40 GB, al mateix centre de dades que les
 GPU) i associa'l a l'endpoint: el worker hi desa el model
 (`/runpod-volume/huggingface`) la primera vegada i les arrencades següents
 només el carreguen (~1-2 min). L'alternativa és `BAKE_MODEL` (vegeu més amunt).
@@ -89,8 +95,9 @@ només el carreguen (~1-2 min). L'alternativa és `BAKE_MODEL` (vegeu més amunt
 
 | GPU | Memòria | Configuració | Context |
 |---|---|---|---|
-| **A100 80 GB / H100** (recomanada) | 80 GB | defecte (`Qwen/Qwen3.8-27B-FP8`) | `MAX_MODEL_LEN=262144` (defecte) |
-| L40S / A6000 / A40 | 48 GB | `MODEL_NAME=Qwen/Qwen3.5-9B`, `QUANTIZATION=fp8` | `MAX_MODEL_LEN=262144` |
+| **A40 / A6000** (recomanada, 1,22 $/h) | 48 GB | defecte (`Qwen/Qwen3.5-9B`, FP8) | `MAX_MODEL_LEN=262144` (defecte) |
+| A100 (2,72 $/h) | 80 GB | `MODEL_NAME=Qwen/Qwen3.8-27B-FP8` | `MAX_MODEL_LEN=262144` |
+| RTX 4090 (1,10 $/h) | 24 GB | defecte + `MAX_MODEL_LEN=131072` | 131K (≈ 400.000 caràcters) |
 
 Si poses una GPU més petita o un `MAX_MODEL_LEN` més baix, indica-ho a Clio amb
 `RUNPOD_DECRETS_MAX_CONTEXT` (tokens) perquè no enviï més text del que hi cap.
@@ -99,23 +106,23 @@ Si poses una GPU més petita o un `MAX_MODEL_LEN` més baix, indica-ho a Clio am
 
 | Paràmetre | Valor | Per què |
 |---|---|---|
-| GPU | **80 GB** (A100 80 GB, H100) | 27B en FP8 (~31 GB) + memòria cau KV per a 262K de context |
+| GPU | **48 GB A40 / A6000** | 9B en FP8 + memòria cau KV per a 262K de context i molts decrets alhora |
 | **Active workers (min)** | **0** | Amb 1 o més, factura les 24 h encara que no facis res |
-| Max workers | 1-2 | Un worker ja processa 16 decrets alhora (lots de vLLM) |
+| Max workers | 1-3 | Per a milers de decrets, 2-3 workers els fan en paral·lel (mateix cost per decret, menys temps) |
 | Idle timeout | ~60 s | Un lot de decrets reutilitza el worker calent (sense tornar a arrencar) |
 | Execution timeout | 1800 s | Clio també l'envia per feina |
 | FlashBoot | Activat | Arrencades més ràpides |
-| Network Volume | 60 GB | Pesos del model persistents |
-| Variables d'entorn | cap d'obligatòria (`MODEL_NAME`, `MAX_MODEL_LEN`, `HF_TOKEN` opcionals) | Vegeu més avall |
+| Network Volume | 40 GB | Pesos del model persistents |
+| Variables d'entorn | cap d'obligatòria | Vegeu més avall |
 
 Variables del worker:
 
 | Variable | Defecte | |
 |---|---|---|
-| `MODEL_NAME` | `Qwen/Qwen3.8-27B-FP8` | Qualsevol model de Hugging Face que serveixi vLLM |
+| `MODEL_NAME` | `Qwen/Qwen3.5-9B` | Qualsevol model de Hugging Face que serveixi vLLM |
 | `QUANTIZATION` | `fp8` | Quantització sobre la marxa (només models en BF16); buit = BF16 |
 | `MAX_MODEL_LEN` | `262144` | Context màxim (tokens): el natiu de Qwen. Més baix només si la GPU no hi arriba |
-| `MAX_CONCURRENCY` | `16` | Feines simultànies per worker (vLLM les agrupa) |
+| `MAX_CONCURRENCY` | `32` | Feines simultànies per worker (vLLM les agrupa) |
 | `GPU_MEMORY_UTILIZATION` | `0.92` | |
 | `TENSOR_PARALLEL_SIZE` | `1` | |
 | `REASONING_PARSER` | `qwen3` | Separa el raonament; buit per a models sense |
@@ -124,19 +131,24 @@ Variables del worker:
 
 ## 2. Cost estimat
 
-- GPU de 80 GB serverless ≈ **0,00076 $/s (A100) - 0,00116 $/s (H100) ≈ 2,7-4,2 $/h**
-  (només mentre el worker és engegat).
-- Un decret típic: ~6.000 tokens d'entrada i ~1.200 de sortida. Amb 16 feines alhora
-  (lots de vLLM, prefix caching del prompt de sistema), un worker en fa
-  **~300-500 per hora** → **~0,6-1,2 cèntims per decret**: 500 decrets ≈ 3-6 €.
-- Una **anàlisi de personalitat** amb molt de context (p. ex. 600.000 caràcters ≈
-  190.000 tokens) triga uns minuts: **~5-20 cèntims**.
+Estimacions (preus de RunPod Serverless *flex*, octubre de 2026; el rendiment real
+depèn de la llargada dels decrets):
+
+- A40 / A6000 48 GB ≈ **1,22 $/h**, només mentre el worker és engegat.
+- Un decret típic: ~6.000 tokens d'entrada i ~1.200 de sortida. Amb 32 feines
+  alhora, un worker en fa **~600-1.200 per hora** → **~0,1-0,2 cèntims per decret**:
+  - **1.000 decrets ≈ 1-2 €**
+  - **10.000 decrets ≈ 10-20 €**
+- Amb 2-3 workers (Max workers) es fan en paral·lel: el cost per decret és el
+  mateix i triguen menys. Puja també `DECRETS_IA_CONCURRENCIA` a Clio (16 → 32).
+- Una **anàlisi de personalitat** amb molt de context (p. ex. 600.000 caràcters):
+  uns minuts, **~2-5 cèntims**.
 - El **recreuament amb els plens** només envia el resum del decret i els candidats
   (~1.500 tokens): molt més barat.
-- Més arrencada en fred (~1-3 min amb Network Volume; la primera vegada, uns
+- Més arrencada en fred (~1-2 min amb Network Volume; la primera vegada, uns
   minuts més per descarregar el model).
-- Per abaratir els decrets: `MODEL_NAME=Qwen/Qwen3.5-9B` a 48 GB (~2-3× més barat,
-  una mica menys de qualitat), mantenint els 262K de context.
+- Amb `Qwen/Qwen3.8-27B-FP8` a 80 GB, la qualitat és més alta però el cost per
+  decret és ~5 vegades més alt.
 
 ## 3. Cal "aturar" el servidor perquè no cobri?
 
@@ -150,9 +162,9 @@ el temps d'espera (15 min per defecte, per absorbir una arrencada en fred).
 ```env
 RUNPOD_DECRETS_ENDPOINT_ID=xyz789abc      # ID de l'endpoint d'aquest worker
 RUNPOD_DECRETS_API_KEY=rpa_...            # clau amb accés a aquest endpoint (si és buida, RUNPOD_API_KEY)
-RUNPOD_DECRETS_MODEL=Qwen/Qwen3.8-27B-FP8 # etiqueta que es desa a cada anàlisi (opcional)
+RUNPOD_DECRETS_MODEL=Qwen/Qwen3.5-9B     # etiqueta que es desa a cada anàlisi (opcional)
 # RUNPOD_DECRETS_MAX_CONTEXT=262144       # context del worker (MAX_MODEL_LEN), si l'has canviat
-DECRETS_IA_CONCURRENCIA=6                 # decrets enviats alhora (1-32)
+DECRETS_IA_CONCURRENCIA=16                # decrets enviats alhora (1-32)
 # DECRETS_IA_TIMEOUT_MIN=15               # espera màxima per feina (cua + arrencada + execució)
 # DECRETS_IA_MAX_CHARS=                   # límit opcional del text del decret (per defecte, tot el que hi cap)
 ```
@@ -180,7 +192,7 @@ Sortida:
 ```json
 { "content": "{\"categoria\": \"CONTRACTACIO\", …}", "reasoning": null,
   "usage": { "prompt_tokens": 6012, "completion_tokens": 1180 },
-  "model": "Qwen/Qwen3.8-27B-FP8", "finish_reason": "stop", "max_model_len": 262144 }
+  "model": "Qwen/Qwen3.5-9B", "finish_reason": "stop", "max_model_len": 262144 }
 ```
 
-Proves locals (amb GPU de 80 GB): `python handler.py --test_input "$(cat test_input.json)"`.
+Proves locals (amb GPU de 48 GB): `python handler.py --test_input "$(cat test_input.json)"`.

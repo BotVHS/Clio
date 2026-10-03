@@ -61,7 +61,7 @@ describe("runpodDecretsConfig", () => {
     expect(runpodDecretsConfig()).toBeNull();
     vi.stubEnv("RUNPOD_DECRETS_ENDPOINT_ID", "abc123");
     vi.stubEnv("RUNPOD_DECRETS_MODEL", "");
-    expect(runpodDecretsConfig()).toEqual({ apiKey: "k", endpointId: "abc123", model: "Qwen/Qwen3.8-27B-FP8" });
+    expect(runpodDecretsConfig()).toEqual({ apiKey: "k", endpointId: "abc123", model: "Qwen/Qwen3.5-9B" });
   });
 });
 

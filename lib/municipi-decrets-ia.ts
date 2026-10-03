@@ -3,7 +3,7 @@
  *
  * Conté el contracte de l'anàlisi (versió 1): taxonomia de categories, tipus
  * d'acte i d'alerta, l'esquema zod de la sortida normalitzada, el prompt per
- * al model propi (runpod/decrets-llm, Qwen/Qwen3.8-27B-FP8), la reparació del JSON
+ * al model propi (runpod/decrets-llm, Qwen/Qwen3.5-9B), la reparació del JSON
  * que retorna el model i la normalització (sense inventar res: el que no és
  * vàlid queda null o buit).
  *

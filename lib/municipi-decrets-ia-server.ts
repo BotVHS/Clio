@@ -15,7 +15,7 @@
  * En reiniciar Clio, els decrets PENDENT/PROCESSANT es tornen a encuar
  * (startDecretsIaWorker, des d'instrumentation-node.ts).
  *
- * Variables d'entorn: DECRETS_IA_CONCURRENCIA (6), DECRETS_IA_MAX_CHARS (160000)
+ * Variables d'entorn: DECRETS_IA_CONCURRENCIA (16), DECRETS_IA_MAX_CHARS (opcional)
  * i les del client (lib/runpod-llm.ts).
  */
 
@@ -50,7 +50,7 @@ function intEnv(name: string, def: number, min: number, max: number): number {
 }
 
 export function decretsConcurrencia(): number {
-  return intEnv("DECRETS_IA_CONCURRENCIA", 6, 1, 32);
+  return intEnv("DECRETS_IA_CONCURRENCIA", 16, 1, 32);
 }
 
 const INTENTS = 3;
