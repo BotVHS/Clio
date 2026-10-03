@@ -119,6 +119,29 @@ automàticament, redirigeix a Clio per iniciar sessió si cal, i mostra una pant
 de `/compte/mcp`, igual que les claus API — cada pas (registre, autorització, emissió/revocació de
 token) queda auditat amb les accions `MCP_OAUTH_*`.
 
+### Espais municipals: Junta de Govern, cercador universal i preparació del ple
+
+- **Junta de Govern Local** (pestanya *Junta de Govern*, permís `juntes`): s'importen les actes (PDF
+  d'esPublico Gestiona i similars). `lib/municipi-juntes.ts` les descompon sense IA en acords
+  (expedient, títol, resultat i vots, resolució, imports, beneficiaris amb NIF i categoria) i la IA de
+  l'espai n'afegeix resum, rellevància i alertes (`lib/municipi-juntes-server.ts`).
+- **Cerca** (primera pestanya): cercador universal híbrid (semàntic + literal) sobre transcripcions i
+  ordres del dia dels plens, decrets, acords de la JGL i compromisos, segons els permisos
+  (`lib/municipi-cerca-universal*.ts`, `GET /api/municipi/{slug}/cerca`).
+- **Preparar el ple** (segona pestanya, permís `preparacio`): projectes amb l'ordre del dia, mocions
+  d'altres grups (amb el grup que les presenta), decrets i acords de la JGL seleccionats. El dossier
+  (`lib/municipi-preparacio-server.ts`) hi afegeix qui som (grup/regidors propis d'Aliança Catalana),
+  els compromisos validats (complerts, parcials i incomplerts —amb avís perquè l'usuari comprovi que
+  realment estan incomplerts—), l'anàlisi transversal acceptada i el posicionament del partit (corpus
+  de Clio: intervencions, propostes i Base de Coneixement; mai per a comptes exclusius de municipi).
+  La IA triada a *Configuració → Model d'IA → Preparació del ple* genera un informe estructurat molt
+  complet (esquema a `lib/municipi-preparacio.ts`: vots recomanats, fiscalització, preguntes, precs,
+  sol·licituds d'informació, argumentari, riscos, comunicació...) i hi ha un xat per fer anàlisis
+  ràpides sobre el dossier.
+- Eines MCP noves: `llistar_juntes`, `obtenir_junta`, `cerca_municipal`, `llistar_preparacions`,
+  `obtenir_preparacio` (dossier + guia + esquema JSON de l'informe) i `enviar_preparacio` (desa una
+  versió nova de l'informe estructurat; requereix permís d'edició de la preparació).
+
 ## Seguretat de compte i operacions
 
 - **Verificació en dos passos** (`/compte/seguretat`): TOTP (app d'autenticador) i/o passkeys

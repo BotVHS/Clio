@@ -79,6 +79,16 @@ export async function registerNode() {
     console.warn("[startup] Cua d'anàlisi IA dels decrets no disponible:", (e as Error).message);
   }
 
+  // Junta de Govern Local: represa de les actes pendents d'analitzar amb IA.
+  try {
+    const { startJuntesIaWorker } = await import("@/lib/municipi-juntes-server");
+    startJuntesIaWorker();
+    const { netejarInformesOrfes } = await import("@/lib/municipi-preparacio-server");
+    await netejarInformesOrfes();
+  } catch (e) {
+    console.warn("[startup] Cua d'anàlisi IA de les juntes no disponible:", (e as Error).message);
+  }
+
   const cron = await import("node-cron");
 
   // Esborra l'àudio dels plens processats fa més de PLENS_AUDIO_RETENCIO_DIES (cada dia a les 03:45)
