@@ -790,6 +790,9 @@ model MunicipiDecret {
   processedAt DateTime?
 
   fitxerNom String?
+  /// Empremta SHA-256 del text normalitzat (o dels bytes, si no té text) per
+  /// detectar duplicats en importar (lib/municipi-decrets-duplicats.ts)
+  contingutHash String?
 
   /// Vector d'embedding del text per a cerca semàntica
   embedding      Json?
@@ -827,6 +830,7 @@ model MunicipiDecret {
   @@index([espaiId, data])
   @@index([espaiId, categoria])
   @@index([espaiId, iaEstat])
+  @@index([espaiId, contingutHash])
   @@index([data])
 }
 

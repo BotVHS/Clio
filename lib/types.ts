@@ -118,6 +118,23 @@ export interface PaginatedMunicipiDecretsResponse {
   total?: number | null;
 }
 
+/** Decret existent amb què coincideix un fitxer importat */
+export interface DecretCoincident {
+  id: string;
+  titol: string;
+  numero: string | null;
+}
+
+/** Resultat per fitxer de POST /decrets/import */
+export interface ResultatImportDecret {
+  filename: string;
+  ok: boolean;
+  id?: string;
+  error?: string;
+  /** Mateix contingut ja importat: no s'ha creat */
+  duplicat?: DecretCoincident;
+}
+
 /** Filtres de la llista de decrets (GET /decrets) */
 export interface FiltresDecretsLlista {
   q?: string;

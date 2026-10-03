@@ -7,12 +7,14 @@
  */
 
 import { useRef, useState } from "react";
-import { AlertTriangle, BrainCircuit, CheckCircle2, Cpu, FileUp, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
+import Link from "next/link";
+import { AlertTriangle, BrainCircuit, CheckCircle2, Copy, Cpu, FileUp, Loader2, RefreshCw, Sparkles, X } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { ActionButton } from "@/components/municipi/tauler/ui";
 import { useToast } from "@/components/ui/Toast";
 import { useDecretsIaProgres } from "@/lib/hooks";
+import type { DecretCoincident, ResultatImportDecret } from "@/lib/types";
 import { BarraProgres, SeccioCard } from "./ui";
 
 const MIDA_LOT = 20;
@@ -23,13 +25,15 @@ interface EstatPujada {
   total: number;
   enviats: number;
   creats: number;
+  /** Fitxers amb el mateix contingut que un decret ja importat (no s'han creat) */
+  duplicats: { fitxer: string; decret: DecretCoincident }[];
   errors: { fitxer: string; error: string }[];
   actiu: boolean;
   aturat?: boolean;
 }
 
 export function ImportIA() {
-  const { slug, apiBase } = useMunicipi();
+  const { slug, apiBase, basePath } = useMunicipi();
   const queryClient = useQueryClient();
   const { success: toastSuccess, error: toastError } = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -54,7 +58,7 @@ export function ImportIA() {
       return;
     }
     cancel.current = false;
-    const estat: EstatPujada = { total: valids.length, enviats: 0, creats: 0, errors: rebutjats, actiu: true };
+    const estat: EstatPujada = { total: valids.length, enviats: 0, creats: 0, duplicats: [], errors: rebutjats, actiu: true };
     setPujada({ ...estat });
 
     for (let i = 0; i < valids.length; i += MIDA_LOT) {
@@ -69,23 +73,27 @@ export function ImportIA() {
         const res = await fetch(`${apiBase}/decrets/import`, { method: "POST", body: fd });
         const data = (await res.json().catch(() => ({}))) as {
           created?: number;
-          results?: { filename: string; ok: boolean; error?: string }[];
+          results?: ResultatImportDecret[];
           error?: string;
         };
         if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
         estat.creats += data.created ?? 0;
-        for (const r of data.results ?? []) if (!r.ok) estat.errors.push({ fitxer: r.filename, error: r.error ?? "Error" });
+        for (const r of data.results ?? []) {
+          if (r.duplicat) estat.duplicats.push({ fitxer: r.filename, decret: r.duplicat });
+          else if (!r.ok) estat.errors.push({ fitxer: r.filename, error: r.error ?? "Error" });
+        }
       } catch (e) {
         const msg = e instanceof Error ? e.message : "Error de xarxa";
         lot.forEach((f) => estat.errors.push({ fitxer: f.name, error: msg }));
       }
       estat.enviats += lot.length;
-      setPujada({ ...estat, errors: [...estat.errors] });
+      setPujada({ ...estat, errors: [...estat.errors], duplicats: [...estat.duplicats] });
       refresca();
     }
     estat.actiu = false;
-    setPujada({ ...estat, errors: [...estat.errors] });
+    setPujada({ ...estat, errors: [...estat.errors], duplicats: [...estat.duplicats] });
     if (estat.creats) toastSuccess(`${estat.creats} decret${estat.creats === 1 ? "" : "s"} importat${estat.creats === 1 ? "" : "s"}`);
+    if (estat.duplicats.length) toastSuccess(`${estat.duplicats.length} fitxer${estat.duplicats.length === 1 ? "" : "s"} ja importat${estat.duplicats.length === 1 ? "" : "s"}: no s'han duplicat`);
     if (estat.errors.length) toastError(`${estat.errors.length} fitxer${estat.errors.length === 1 ? "" : "s"} amb error`);
     refresca();
   }
@@ -134,7 +142,7 @@ export function ImportIA() {
             <FileUp size={18} aria-hidden />
           </span>
           <p className="text-[13px] font-semibold text-text-primary mt-8">Arrossega decrets o fes clic per seleccionar-los</p>
-          <p className="text-[11px] text-text-secondary mt-3">PDF · DOCX · TXT — pots seleccionar-ne centenars alhora (es pugen de {MIDA_LOT} en {MIDA_LOT})</p>
+          <p className="text-[11px] text-text-secondary mt-3">PDF · DOCX · TXT — pots seleccionar-ne centenars alhora (es pugen de {MIDA_LOT} en {MIDA_LOT}). Els que ja hi són (mateix contingut) no es dupliquen.</p>
         </div>
 
         {pujada && (
@@ -143,6 +151,7 @@ export function ImportIA() {
               {pujada.actiu ? <Loader2 size={13} className="animate-spin text-brand" aria-hidden /> : <CheckCircle2 size={13} className="text-emerald-600" aria-hidden />}
               <span className="flex-1 min-w-0 tabular-nums text-text-secondary" aria-live="polite">
                 {pujada.enviats} / {pujada.total} fitxers enviats · <span className="text-emerald-700 font-semibold">{pujada.creats} importats</span>
+                {pujada.duplicats.length > 0 && <span className="text-amber-700"> · {pujada.duplicats.length} ja importats</span>}
                 {pujada.errors.length > 0 && <span className="text-red-600"> · {pujada.errors.length} errors</span>}
                 {pujada.aturat && " · aturat"}
               </span>
@@ -153,6 +162,24 @@ export function ImportIA() {
               )}
             </div>
             <BarraProgres value={pujada.total ? (pujada.enviats / pujada.total) * 100 : 0} label="Progrés de la importació" />
+            {pujada.duplicats.length > 0 && (
+              <details className="text-[12px]">
+                <summary className="cursor-pointer text-amber-800 font-medium">
+                  <Copy size={11} className="inline mr-4 -mt-[2px]" aria-hidden />
+                  Ja importats, no s&apos;han duplicat ({pujada.duplicats.length})
+                </summary>
+                <ul className="mt-6 max-h-[160px] overflow-y-auto space-y-2 text-text-secondary">
+                  {pujada.duplicats.map((d, i) => (
+                    <li key={i} className="truncate">
+                      <span className="font-mono">{d.fitxer}</span> — mateix contingut que{" "}
+                      <Link href={`${basePath}/decrets/${d.decret.id}`} className="text-brand hover:underline">
+                        {d.decret.numero ? `${d.decret.numero} · ` : ""}{d.decret.titol}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
             {pujada.errors.length > 0 && (
               <details className="text-[12px]">
                 <summary className="cursor-pointer text-red-700 font-medium">Fitxers amb error ({pujada.errors.length})</summary>

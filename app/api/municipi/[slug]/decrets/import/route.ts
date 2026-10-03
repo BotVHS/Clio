@@ -6,6 +6,8 @@ import { requireMunicipiApi } from "@/lib/municipi-access";
 import { extractAllPdfText } from "@/lib/pdf-extract";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { encuarImportats } from "@/lib/municipi-decrets-ia-server";
+import { empremtaDecret } from "@/lib/municipi-decrets-duplicats";
+import type { ResultatImportDecret } from "@/lib/types";
 
 /** Extracts text from a Word (.docx) buffer using mammoth. */
 async function extractDocxText(buffer: Buffer): Promise<string> {
@@ -109,7 +111,7 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
     return errorResponse(`Màxim ${MAX_FITXERS} fitxers per importació`, "VALIDATION_ERROR", 400);
   }
 
-  const results: { filename: string; ok: boolean; id?: string; error?: string }[] = [];
+  const results: ResultatImportDecret[] = [];
   const SUPPORTED = /\.(pdf|docx|doc|txt)$/i;
 
   for (const file of files) {
@@ -125,6 +127,21 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
     try {
       const buffer = Buffer.from(await file.arrayBuffer());
       const text = await extractText(file, buffer);
+      const contingut = text.slice(0, MAX_TEXT);
+      const contingutHash = empremtaDecret(contingut, buffer);
+
+      // Mateix contingut ja importat en aquest espai (també dins d'aquest lot,
+      // perquè els fitxers es desen d'un en un): no es duplica ni es torna a analitzar
+      const existent = await prisma.municipiDecret.findFirst({
+        where: { espaiId, contingutHash },
+        select: { id: true, titol: true, numero: true },
+        orderBy: { createdAt: "asc" },
+      });
+      if (existent) {
+        results.push({ filename: file.name, ok: false, duplicat: existent, error: "Ja importat" });
+        continue;
+      }
+
       const titol = guessTitleFromText(text, file.name);
       const numero = guessNumero(text);
       const parsedDate = extractDate(text);
@@ -134,7 +151,8 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
           titol,
           numero,
           data: parsedDate || new Date(),
-          contingut: text.slice(0, MAX_TEXT),
+          contingut,
+          contingutHash,
           tags: [],
           temesPrincipals: [],
           fitxerNom: file.name,
@@ -151,12 +169,13 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
   }
 
   const created = results.filter((r) => r.ok).length;
-  const errors = results.filter((r) => !r.ok).length;
+  const duplicats = results.filter((r) => r.duplicat).length;
+  const errors = results.filter((r) => !r.ok && !r.duplicat).length;
 
   await audit({
     userId: session.user.id, userEmail: session.user.email,
     action: "MUNICIPI_DECRET_IMPORT", resource: "MunicipiDecret",
-    details: { espaiId, created, errors, fitxers: files.length },
+    details: { espaiId, created, duplicats, errors, fitxers: files.length },
     outcome: errors > 0 ? "FAILURE" : "SUCCESS", severity: "WARN",
     ipAddress: getClientIp(req), userAgent: getUserAgent(req),
   });
@@ -164,5 +183,5 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
   // Anàlisi IA automàtica dels decrets nous (si hi ha cap model configurat)
   const encuatsIa = await encuarImportats(espaiId, results.filter((r) => r.ok && r.id).map((r) => r.id!));
 
-  return NextResponse.json({ created, errors, results, encuatsIa });
+  return NextResponse.json({ created, duplicats, errors, results, encuatsIa });
 }

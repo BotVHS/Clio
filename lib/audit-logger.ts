@@ -115,6 +115,7 @@ export type AuditAction =
   | "MUNICIPI_DECRET_IMPORT"
   | "MUNICIPI_DECRET_VIEW"
   | "MUNICIPI_DECRET_DELETE"
+  | "MUNICIPI_DECRET_BULK_DELETE"
   | "MUNICIPI_DECRET_PROCESS_AI"
   | "MUNICIPI_DECRET_ANALISI"
   // ── Municipi / Plens (transcripcions de YouTube) ──────────────────────────

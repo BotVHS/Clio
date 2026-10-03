@@ -405,21 +405,27 @@ export function useDeletePropostaResolucio() {
 }
 
 // Municipi: Decrets d'Alcaldia (sempre dins d'un espai municipal)
+
+/** Filtres de la llista → paràmetres de GET /decrets (també els de l'esborrat massiu). */
+export function paramsFiltresDecrets(filtres: FiltresDecretsLlista): Record<string, string> {
+  const p: Record<string, string> = {};
+  if (filtres.q) p.q = filtres.q;
+  if (filtres.categories?.length) p.categoria = filtres.categories.join(",");
+  if (filtres.iaEstat) p.iaEstat = filtres.iaEstat;
+  if (filtres.alerta) p.alerta = "1";
+  if (filtres.rellevanciaMin) p.rellevanciaMin = String(filtres.rellevanciaMin);
+  if (filtres.desde) p.desde = filtres.desde;
+  if (filtres.fins) p.fins = filtres.fins;
+  return p;
+}
 export function useMunicipiDecrets(slug: string, filtres: FiltresDecretsLlista = {}) {
   return useInfiniteQuery({
     // El prefix ["municipi-decrets", slug] invalida totes les variants filtrades
     queryKey: ["municipi-decrets", slug, filtres],
     queryFn: async ({ pageParam }) => {
-      const params = new URLSearchParams();
+      const params = new URLSearchParams(paramsFiltresDecrets(filtres));
       if (pageParam) params.set("cursor", pageParam);
       params.set("limit", "20");
-      if (filtres.q) params.set("q", filtres.q);
-      if (filtres.categories?.length) params.set("categoria", filtres.categories.join(","));
-      if (filtres.iaEstat) params.set("iaEstat", filtres.iaEstat);
-      if (filtres.alerta) params.set("alerta", "1");
-      if (filtres.rellevanciaMin) params.set("rellevanciaMin", String(filtres.rellevanciaMin));
-      if (filtres.desde) params.set("desde", filtres.desde);
-      if (filtres.fins) params.set("fins", filtres.fins);
       return fetcher<PaginatedMunicipiDecretsResponse>(`/api/municipi/${encodeURIComponent(slug)}/decrets?${params}`);
     },
     initialPageParam: undefined as string | undefined,
