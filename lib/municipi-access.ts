@@ -65,7 +65,7 @@ export async function getMunicipiAccess(user: MunicipiUserLike, slug: string): P
   let permisos: MunicipiPermisos = membre && espai.actiu ? rolPermisos(membre.rol) : emptyMunicipiPermisos();
   if (clioAdmin) {
     // Gestió sempre; el contingut només si n'és membre
-    permisos = { ...permisos, membres: "EDIT", permisos: "EDIT" };
+    permisos = { ...permisos, membres: "EDIT", permisos: "EDIT", auditoria: "VIEW" };
   }
 
   return {
@@ -120,8 +120,14 @@ export async function requireMunicipiApi(
       userEmail: session.user.email,
       action: "MUNICIPI_ACCESS_DENIED",
       resource: "EspaiMunicipal",
-      resourceId: slug,
-      details: { checks, reason: access ? "NOT_MEMBER" : "NOT_FOUND" },
+      resourceId: access?.espai.id ?? slug,
+      details: {
+        checks: descriuChecks(checks),
+        reason: access ? "NOT_MEMBER" : "NOT_FOUND",
+        slug,
+        ...(access ? { espaiId: access.espai.id } : {}),
+      },
+      ...(await metaPeticio()),
       outcome: "FAILURE",
       severity: "WARN",
     }).catch(() => null);
@@ -135,7 +141,8 @@ export async function requireMunicipiApi(
       action: "MUNICIPI_ACCESS_DENIED",
       resource: "EspaiMunicipal",
       resourceId: access.espai.id,
-      details: { checks, reason: "PERMISSION" },
+      details: { checks: descriuChecks(checks), reason: "PERMISSION", espaiId: access.espai.id, slug },
+      ...(await metaPeticio()),
       outcome: "FAILURE",
       severity: "WARN",
     }).catch(() => null);
@@ -150,6 +157,23 @@ export async function requireMunicipiApi(
   }
 
   return { ok: true, session, access };
+}
+
+/** "plens:EDIT|decrets:VIEW" — audit() redueix les llistes a la longitud i es perdria el permís demanat. */
+function descriuChecks(checks: Array<[string, PermLevel]>): string {
+  return checks.map(([k, m]) => `${k}:${m}`).join("|");
+}
+
+/** IP i User-Agent de la petició en curs (rutes de l'API), sense dependre del NextRequest. */
+async function metaPeticio(): Promise<{ ipAddress: string | null; userAgent: string | null }> {
+  try {
+    const { headers } = await import("next/headers");
+    const h = headers();
+    const ip = h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? null;
+    return { ipAddress: ip, userAgent: h.get("user-agent")?.slice(0, 512) ?? null };
+  } catch {
+    return { ipAddress: null, userAgent: null };
+  }
 }
 
 /**

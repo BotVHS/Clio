@@ -356,8 +356,13 @@ model AuditLog {
   signature         String?
   /// Signatura de l'entrada immediatament anterior (cadena de blocs)
   previousSignature String?
+  /// Espai municipal on s'ha produït l'event (null = fora dels espais municipals).
+  /// Desnormalitzat de details.espaiId per filtrar per espai sense escanejar el JSON.
+  /// No forma part dels camps signats: la cadena HMAC no en depèn.
+  espaiId           String?
 
   @@index([timestamp(sort: Desc)])
+  @@index([espaiId, timestamp(sort: Desc)])
   @@index([userId])
   @@index([action])
   @@index([resource])

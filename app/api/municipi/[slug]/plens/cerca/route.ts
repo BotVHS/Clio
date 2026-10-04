@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { canMunicipi, requireMunicipiApi } from "@/lib/municipi-access";
+import { auditMunicipi } from "@/lib/municipi-audit";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { errorResponse } from "@/lib/api-utils";
 import { cercaPlens } from "@/lib/municipi-plens-cerca-server";
@@ -39,5 +40,10 @@ export async function GET(req: NextRequest, { params }: { params: { slug: string
     { potDecrets: canMunicipi(perm.access, "decrets", "VIEW") }
   );
   const body: CercaRapidaResponse = { hits: r.hits, tookMs: Date.now() - started, plensSenseIndex: r.plensSenseIndex, mode: r.mode };
+  await auditMunicipi(perm, req, {
+    action: "MUNICIPI_PLE_CERCA", resource: "Cerca",
+    details: { caracters: q.length, resultats: r.hits.length, mode: r.mode, tipus: tipus.join(",") || null },
+    severity: "DEBUG",
+  });
   return NextResponse.json(body);
 }

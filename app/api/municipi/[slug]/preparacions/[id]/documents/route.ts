@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { requireMunicipiApi } from "@/lib/municipi-access";
+import { auditMunicipi } from "@/lib/municipi-audit";
 import { afegirDocument, DOC_MAX_BYTES, PreparacioError } from "@/lib/municipi-preparacio-server";
 import { TIPUS_DOCUMENT_PREPARACIO, type TipusDocumentPreparacio } from "@/lib/municipi-preparacio-api";
 
@@ -31,6 +32,10 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
       const parsed = jsonSchema.safeParse(await req.json().catch(() => null));
       if (!parsed.success) return errorResponse("Dades no vàlides", "VALIDATION_ERROR", 400);
       const d = await afegirDocument({ espaiId, preparacioId: p.id, autorId: perm.session.user.id, tipus: parsed.data.tipus, grupId: await grupValid(parsed.data.grupId), nom: parsed.data.nom, text: parsed.data.text });
+      await auditMunicipi(perm, req, {
+        action: "MUNICIPI_PREPARACIO_DOCUMENT_UPLOAD", resource: "MunicipiPreparacioDocument", resourceId: d.id,
+        details: { preparacioId: p.id, tipus: parsed.data.tipus, origen: "TEXT", caracters: parsed.data.text.length },
+      });
       return NextResponse.json(d, { status: 201 });
     }
     if (Number(req.headers.get("content-length") ?? "0") > DOC_MAX_BYTES + 100_000) return errorResponse("El fitxer supera 25 MB", "PAYLOAD_TOO_LARGE", 413);
@@ -43,9 +48,19 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
       espaiId, preparacioId: p.id, autorId: perm.session.user.id, tipus, grupId: await grupValid(String(form?.get("grupId") ?? "") || null),
       nom: String(form?.get("nom") ?? "") || file.name, buffer: Buffer.from(await file.arrayBuffer()),
     });
+    await auditMunicipi(perm, req, {
+      action: "MUNICIPI_PREPARACIO_DOCUMENT_UPLOAD", resource: "MunicipiPreparacioDocument", resourceId: d.id,
+      details: { preparacioId: p.id, tipus, origen: "FITXER", mida: file.size, mimeType: file.type || null },
+    });
     return NextResponse.json(d, { status: 201 });
   } catch (e) {
-    if (e instanceof PreparacioError) return errorResponse(e.message, "VALIDATION_ERROR", 400);
+    if (e instanceof PreparacioError) {
+      await auditMunicipi(perm, req, {
+        action: "MUNICIPI_PREPARACIO_DOCUMENT_UPLOAD", resource: "MunicipiPreparacioDocument",
+        details: { preparacioId: p.id, motiu: e.message.slice(0, 120) }, outcome: "FAILURE",
+      });
+      return errorResponse(e.message, "VALIDATION_ERROR", 400);
+    }
     throw e;
   }
 }

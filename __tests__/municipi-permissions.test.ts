@@ -125,3 +125,23 @@ describe("espais municipals — slugs i subdominis", () => {
     expect(municipiSlugFromHost("olot.altre.cat", bases)).toBeNull();
   });
 });
+
+describe("permisos municipals — auditoria", () => {
+  it("la funcionalitat «auditoria» és al catàleg, només NONE/VIEW", () => {
+    const f = MUNICIPI_FEATURES.find((x) => x.key === "auditoria");
+    expect(f?.levels).toEqual(["NONE", "VIEW"]);
+    expect(isValidMunicipiPermisosInput({ auditoria: "VIEW" })).toBe(true);
+    expect(isValidMunicipiPermisosInput({ auditoria: "EDIT" })).toBe(false);
+    expect(normalizeMunicipiPermisos({ auditoria: "EDIT" }).auditoria).toBe("VIEW");
+    expect(normalizeMunicipiPermisos({}).auditoria).toBe("NONE");
+  });
+
+  it("l'Administrador la té; Assessor i Consulta no", () => {
+    expect(fullMunicipiPermisos().auditoria).toBe("VIEW");
+    const rol = (nom: string) => DEFAULT_MUNICIPI_ROLS.find((r) => r.nom === nom)!.permisos;
+    expect(rol("Administrador").auditoria).toBe("VIEW");
+    expect(rol("Assessor").auditoria).toBe("NONE");
+    expect(rol("Consulta").auditoria).toBe("NONE");
+    expect(municipiLevelAtLeast(rol("Administrador").auditoria, "VIEW")).toBe(true);
+  });
+});

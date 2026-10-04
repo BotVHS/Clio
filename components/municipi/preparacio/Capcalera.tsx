@@ -2,7 +2,7 @@
 
 /**
  * Capçalera del projecte: títol editable, data del ple, estat, accions
- * (generar/regenerar l'informe, xat, dossier JSON, eliminar), selector de
+ * (generar/regenerar l'informe, PDF, xat, dossier JSON, eliminar), selector de
  * versió de l'informe i progrés de la generació en segon pla.
  */
 
@@ -15,6 +15,7 @@ import {
   Bot,
   CalendarDays,
   Check,
+  FileDown,
   FileJson,
   History,
   MessageSquareText,
@@ -142,6 +143,7 @@ export function Capcalera({
 
           <div className="flex items-center gap-8 lg:shrink-0">
             {botoGenera}
+            <BotoPdf p={p} versioId={versioId} />
             <ActionButton variant="secondary" onClick={onObreXat} className="hidden lg:inline-flex" title="Obre el xat en un panell lateral">
               <MessageSquareText size={14} aria-hidden /> Xat
             </ActionButton>
@@ -298,5 +300,55 @@ function SelectorVersio({ p, versioId, onVersio }: { p: PreparacioDetall; versio
         )
       )}
     </div>
+  );
+}
+
+/** Descarrega el dossier PDF de la versió que es mostra (es genera al servidor). */
+function BotoPdf({ p, versioId }: { p: PreparacioDetall; versioId: string | null }) {
+  const { apiBase } = useMunicipi();
+  const toast = useToast();
+  const [generant, setGenerant] = useState(false);
+  const teInforme = p.versions.length > 0;
+
+  async function descarrega() {
+    setGenerant(true);
+    try {
+      const qs = versioId ? `?informeId=${encodeURIComponent(versioId)}` : "";
+      const res = await fetch(`${apiBase}/preparacions/${encodeURIComponent(p.id)}/pdf${qs}`);
+      if (!res.ok) throw new Error(((await res.json().catch(() => ({}))) as { error?: string }).error || `Error ${res.status}`);
+      const blob = await res.blob();
+      const nom = /filename\*=UTF-8''([^;]+)/.exec(res.headers.get("content-disposition") ?? "")?.[1];
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = nom ? decodeURIComponent(nom) : "preparacio-ple.pdf";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "No s'ha pogut generar el PDF");
+    } finally {
+      setGenerant(false);
+    }
+  }
+
+  // Un botó desactivat no rep el hover: el títol va a l'embolcall perquè el motiu es vegi
+  const motiu = teInforme ? undefined : "Genera primer l'informe per poder-lo descarregar en PDF";
+  return (
+    <span title={motiu} className="inline-flex">
+      <ActionButton
+        variant="secondary"
+        onClick={descarrega}
+        loading={generant}
+        disabled={!teInforme}
+        aria-label={generant ? "Generant el PDF" : "Descarrega el dossier en PDF"}
+        title={teInforme ? "Dossier complet per imprimir o compartir amb l'equip" : undefined}
+      >
+        {!generant && <FileDown size={14} aria-hidden />}
+        <span className="hidden sm:inline">{generant ? "Generant el PDF…" : "Descarrega PDF"}</span>
+        <span className="sm:hidden">PDF</span>
+      </ActionButton>
+    </span>
   );
 }

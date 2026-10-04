@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { errorResponse } from "@/lib/api-utils";
 import { requireMunicipiApi } from "@/lib/municipi-access";
-import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { auditMunicipi, canvisConfig } from "@/lib/municipi-audit";
 import { desarPreferenciaIaEspai, preferenciesIaEspai } from "@/lib/municipi-ia-config";
 import { opcionsIA, PROVEIDORS_IA, resolProveidor, type ConfiguracioIaResponse, type PreferenciaIA, type UsIA } from "@/lib/runpod-llm";
 
@@ -44,11 +44,10 @@ export async function PUT(req: NextRequest, { params }: Params) {
   const espaiId = perm.access.espai.id;
   const abans = (await preferenciesIaEspai(espaiId))[us];
   await desarPreferenciaIaEspai(espaiId, us, preferit);
-  await audit({
-    userId: perm.session.user.id, userEmail: perm.session.user.email,
-    action: "ESPAI_MUNICIPAL_UPDATE", resource: "EspaiMunicipal", resourceId: espaiId,
-    details: { camp: us === "PERFILS" ? "iaProveidorPerfils" : us === "PREPARACIO" ? "iaProveidorPreparacio" : "iaProveidor", abans, despres: preferit }, outcome: "SUCCESS", severity: "INFO",
-    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+  const camp = us === "PERFILS" ? "iaProveidorPerfils" : us === "PREPARACIO" ? "iaProveidorPreparacio" : "iaProveidor";
+  await auditMunicipi(perm, req, {
+    action: "MUNICIPI_CONFIG_IA_UPDATE", resource: "EspaiMunicipal", resourceId: espaiId,
+    details: { us, camp, abans, despres: preferit, canvis: canvisConfig({ [camp]: abans }, { [camp]: preferit }, [camp]) },
   });
   return NextResponse.json(resposta(await preferenciesIaEspai(espaiId)));
 }

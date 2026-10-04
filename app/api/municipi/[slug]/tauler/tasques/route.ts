@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { canMunicipi, requireMunicipiApi } from "@/lib/municipi-access";
+import { auditMunicipi } from "@/lib/municipi-audit";
 import { PRIORITATS, TIPUS, isDataLimitValida, normalitzaEtiquetes } from "@/lib/municipi-tauler";
 import {
   creaTascaNumerada,
@@ -85,5 +86,9 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
     { tipus: "CREADA" },
     ...tasca.assignats.map((a) => ({ tipus: "ASSIGNAT" as const, usuariId: a.user.id, dades: { nom: a.user.name } })),
   ]);
+  await auditMunicipi(perm, req, {
+    action: "MUNICIPI_TASCA_CREATE", resource: "MunicipiTasca", resourceId: tasca.id,
+    details: { numero: tasca.numero, sprintId, decretId, assignats: tasca.assignats.length },
+  });
   return NextResponse.json(tascaDTO(tasca), { status: 201 });
 }

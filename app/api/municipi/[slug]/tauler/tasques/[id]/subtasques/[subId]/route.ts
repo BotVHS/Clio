@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { canMunicipi, requireMunicipiApi } from "@/lib/municipi-access";
+import { auditMunicipi, campsCanviats } from "@/lib/municipi-audit";
 import { carregaTasca, filtraMembres } from "@/lib/municipi-tauler-db";
 
 type Params = { params: { slug: string; id: string; subId: string } };
@@ -45,10 +46,14 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       ...(assignatId !== undefined && { assignatId }),
     },
   });
+  await auditMunicipi(perm, req, {
+    action: "MUNICIPI_SUBTASCA_UPDATE", resource: "MunicipiSubtasca", resourceId: sub.id,
+    details: { tascaId: params.id, camps: campsCanviats(b), ...(b.feta !== undefined && { feta: b.feta }) },
+  });
   return NextResponse.json(await carregaTasca(espaiId, params.id, canMunicipi(perm.access, "decrets", "VIEW")));
 }
 
-export async function DELETE(_req: NextRequest, { params }: Params) {
+export async function DELETE(req: NextRequest, { params }: Params) {
   const perm = await requireMunicipiApi(params.slug, "tauler", "EDIT");
   if (!perm.ok) return perm.response;
   const espaiId = perm.access.espai.id;
@@ -56,5 +61,9 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   const sub = await loadSub(espaiId, params.id, params.subId);
   if (!sub) return errorResponse("Subtasca no trobada", "NOT_FOUND", 404);
   await prisma.municipiSubtasca.delete({ where: { id: sub.id } });
+  await auditMunicipi(perm, req, {
+    action: "MUNICIPI_SUBTASCA_DELETE", resource: "MunicipiSubtasca", resourceId: sub.id,
+    details: { tascaId: params.id },
+  });
   return NextResponse.json(await carregaTasca(espaiId, params.id, canMunicipi(perm.access, "decrets", "VIEW")));
 }

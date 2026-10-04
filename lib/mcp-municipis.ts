@@ -43,9 +43,25 @@ async function usuariMunicipi(user: McpAuthUser) {
 
 async function accesEspai(user: McpAuthUser, slug: string, clau: "plens" | "decrets" = "plens"): Promise<MunicipiAccess> {
   const access = await getMunicipiAccess(await usuariMunicipi(user), slug);
-  if (!access || !canEnterMunicipi(access) || !access.membre) throw new McpToolError("Municipi no trobat o sense accés", "NOT_FOUND");
-  if (!canMunicipi(access, clau, "VIEW")) throw new McpToolError(`No tens accés a ${clau === "plens" ? "els plens" : "els decrets"} d'aquest municipi`, "FORBIDDEN");
+  if (!access || !canEnterMunicipi(access) || !access.membre) {
+    await auditDenegacioMcp(user, slug, access, `${clau}:VIEW`, access ? "NOT_MEMBER" : "NOT_FOUND");
+    throw new McpToolError("Municipi no trobat o sense accés", "NOT_FOUND");
+  }
+  if (!canMunicipi(access, clau, "VIEW")) {
+    await auditDenegacioMcp(user, slug, access, `${clau}:VIEW`, "PERMISSION");
+    throw new McpToolError(`No tens accés a ${clau === "plens" ? "els plens" : "els decrets"} d'aquest municipi`, "FORBIDDEN");
+  }
   return access;
+}
+
+/** Denegació d'accés a un espai des de l'MCP (mateixa acció que a l'app, amb via: "MCP"). */
+export async function auditDenegacioMcp(user: McpAuthUser, slug: string, access: MunicipiAccess | null, checks: string, reason: string) {
+  await audit({
+    userId: user.id, userEmail: user.email, action: "MUNICIPI_ACCESS_DENIED", resource: "EspaiMunicipal",
+    resourceId: access?.espai.id ?? slug,
+    details: { via: "MCP", checks, reason, slug, ...(access ? { espaiId: access.espai.id } : {}) },
+    outcome: "FAILURE", severity: "WARN",
+  }).catch(() => null);
 }
 
 async function auditMcp(user: McpAuthUser, apiKeyId: string, tool: string, details: Record<string, unknown>) {

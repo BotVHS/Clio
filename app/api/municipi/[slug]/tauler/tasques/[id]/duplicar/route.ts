@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { requireMunicipiApi } from "@/lib/municipi-access";
+import { auditMunicipi } from "@/lib/municipi-audit";
 import { titolCopia } from "@/lib/municipi-activitat";
 import { columnaInicial, creaTascaNumerada, ordreFinal, registraActivitat, tascaDTO } from "@/lib/municipi-tauler-db";
 
@@ -10,7 +11,7 @@ import { columnaInicial, creaTascaNumerada, ordreFinal, registraActivitat, tasca
  * (totes pendents). La còpia comença a la primera columna, al mateix sprint si
  * encara és obert (si no, al backlog), i sense comentaris ni historial.
  */
-export async function POST(_req: NextRequest, { params }: { params: { slug: string; id: string } }) {
+export async function POST(req: NextRequest, { params }: { params: { slug: string; id: string } }) {
   const perm = await requireMunicipiApi(params.slug, "tauler", "EDIT");
   if (!perm.ok) return perm.response;
   const espaiId = perm.access.espai.id;
@@ -64,5 +65,9 @@ export async function POST(_req: NextRequest, { params }: { params: { slug: stri
     { tipus: "DUPLICADA", dades: { numero: orig.numero } },
     ...tasca.assignats.map((a) => ({ tipus: "ASSIGNAT" as const, usuariId: a.user.id, dades: { nom: a.user.name } })),
   ]);
+  await auditMunicipi(perm, req, {
+    action: "MUNICIPI_TASCA_DUPLICATE", resource: "MunicipiTasca", resourceId: tasca.id,
+    details: { origenId: orig.id, origenNumero: orig.numero, numero: tasca.numero, subtasques: orig.subtasques.length },
+  });
   return NextResponse.json(tascaDTO(tasca), { status: 201 });
 }

@@ -119,6 +119,7 @@ export type AuditAction =
   | "MUNICIPI_PREPARACIO_UPDATE"
   | "MUNICIPI_PREPARACIO_DELETE"
   | "MUNICIPI_PREPARACIO_INFORME"
+  | "MUNICIPI_PREPARACIO_INFORME_PDF"
   | "MUNICIPI_DECRET_VIEW"
   | "MUNICIPI_DECRET_DELETE"
   | "MUNICIPI_DECRET_BULK_DELETE"
@@ -168,6 +169,40 @@ export type AuditAction =
   | "MUNICIPI_TASCA_DELETE"
   | "MUNICIPI_TASCA_LOT"
   | "MUNICIPI_COLUMNES_UPDATE"
+  | "MUNICIPI_TASCA_CREATE"
+  | "MUNICIPI_TASCA_UPDATE"
+  | "MUNICIPI_TASCA_DUPLICATE"
+  | "MUNICIPI_TASCA_COMENTARI_CREATE"
+  | "MUNICIPI_SUBTASCA_CREATE"
+  | "MUNICIPI_SUBTASCA_UPDATE"
+  | "MUNICIPI_SUBTASCA_DELETE"
+  | "MUNICIPI_SUBTASCA_CONVERTIR"
+  // ── Espais municipals: cobertura completa (lib/municipi-audit.ts) ─────────
+  | "MUNICIPI_PREPARACIO_AUTOSELECCIO"
+  | "MUNICIPI_PREPARACIO_DOCUMENT_UPLOAD"
+  | "MUNICIPI_PREPARACIO_DOCUMENT_UPDATE"
+  | "MUNICIPI_PREPARACIO_DOCUMENT_DELETE"
+  | "MUNICIPI_PREPARACIO_DOCUMENT_DOWNLOAD"
+  | "MUNICIPI_PREPARACIO_DOSSIER_VIEW"
+  | "MUNICIPI_PREPARACIO_XAT"
+  | "MUNICIPI_PREPARACIO_XAT_DELETE"
+  | "MUNICIPI_PLE_DOCUMENT_DOWNLOAD"
+  | "MUNICIPI_PLE_DOCUMENT_UPDATE"
+  | "MUNICIPI_PLE_INDEX_ENQUEUE"
+  | "MUNICIPI_PLE_CERCA"
+  | "MUNICIPI_ANALISI_ACCEPT"
+  | "MUNICIPI_ANALISI_REJECT"
+  | "MUNICIPI_COMPROMIS_UPDATE"
+  | "MUNICIPI_REGIDOR_DOCUMENT_DOWNLOAD"
+  | "MUNICIPI_REGIDOR_PERFIL_VIEW"
+  | "MUNICIPI_REGIDOR_FITXA_VIEW"
+  | "MUNICIPI_JUNTA_ANALISI_ENQUEUE"
+  | "MUNICIPI_JUNTA_FITXER_DOWNLOAD"
+  | "MUNICIPI_JUNTA_CERCA"
+  | "MUNICIPI_CERCA"
+  | "MUNICIPI_CONFIG_IA_UPDATE"
+  | "MUNICIPI_AUDITORIA_VIEW"
+  | "MUNICIPI_AUDITORIA_EXPORT"
   // ── Institucions / Diputacions ──────────────────────────────────────────────
   | "INSTITUCIONS_SYNC_RUN"
   | "DIPUTACIO_CARREC_CREATE"
@@ -355,6 +390,18 @@ export interface AuditLogParams {
   userAgent?: string | null;
   outcome?: LogOutcome;
   severity?: LogSeverity;
+  /**
+   * Espai municipal de l'event. Si no s'indica, es pren de details.espaiId.
+   * Es desa a la columna AuditLog.espaiId (filtre per espai); no és un camp signat.
+   */
+  espaiId?: string | null;
+}
+
+/** Espai municipal d'un event: el paràmetre explícit o, si no, details.espaiId. */
+export function resolveAuditEspaiId(params: Pick<AuditLogParams, "espaiId" | "details">): string | null {
+  if (typeof params.espaiId === "string" && params.espaiId) return params.espaiId.slice(0, 64);
+  const fromDetails = params.details?.espaiId;
+  return typeof fromDetails === "string" && fromDetails ? fromDetails.slice(0, 64) : null;
 }
 
 // ─── Sanitització de camps PII als details ──────────────────────────────────
@@ -366,12 +413,18 @@ const PII_FIELDS = new Set([
   "email", "politic", "intervinent", "name", "nom", "phone",
 ]);
 
-function sanitizeDetails(details: Record<string, unknown> | null | undefined): Record<string, unknown> | null {
+/** Claus que porten llistes de NOMS de camps (p. ex. `camps: Object.keys(parsed.data)`). */
+const FIELD_LIST_KEYS = new Set(["camps", "campsCanviats"]);
+
+export function sanitizeDetails(details: Record<string, unknown> | null | undefined): Record<string, unknown> | null {
   if (!details) return null;
   const sanitized: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(details)) {
     if (PII_FIELDS.has(key.toLowerCase())) {
       sanitized[key] = "[REDACTED]";
+    } else if (FIELD_LIST_KEYS.has(key) && Array.isArray(value) && value.every((v) => typeof v === "string")) {
+      // Noms de camps canviats (no són dades personals): es conserven com a text
+      sanitized[key] = value.join(",").slice(0, 500);
     } else if (Array.isArray(value)) {
       sanitized[key] = value.length; // Només la longitud, no el contingut
     } else if (value && typeof value === "object") {
@@ -436,6 +489,7 @@ export async function audit(params: AuditLogParams): Promise<void> {
         userAgent: params.userAgent ?? null,
         outcome,
         severity,
+        espaiId: resolveAuditEspaiId(params),
       },
       select: { id: true },
     });

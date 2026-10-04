@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { errorResponse } from "@/lib/api-utils";
 import { requireMunicipiApi } from "@/lib/municipi-access";
-import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { auditMunicipi } from "@/lib/municipi-audit";
 import { potRevisarAnalisis } from "@/lib/municipi-plens-ia-access";
 import { acceptarProposta, AnalisiError, detallProposta, rebutjarProposta } from "@/lib/municipi-plens-ia-server";
 
@@ -34,22 +34,27 @@ export async function POST(req: NextRequest, { params }: Params) {
     if (parsed.data.accio === "acceptar") await acceptarProposta(espaiId, params.id, perm.session.user.id);
     else await rebutjarProposta(espaiId, params.id, perm.session.user.id, parsed.data.motiu);
   } catch (e) {
-    if (e instanceof AnalisiError) return errorResponse(e.message, "CONFLICT", e.status);
+    if (e instanceof AnalisiError) {
+      await auditMunicipi(perm, req, {
+        action: parsed.data.accio === "acceptar" ? "MUNICIPI_ANALISI_ACCEPT" : "MUNICIPI_ANALISI_REJECT",
+        resource: "MunicipiAnalisiProposta", resourceId: params.id,
+        details: { motiu: e.message.slice(0, 120) }, outcome: "FAILURE",
+      });
+      return errorResponse(e.message, "CONFLICT", e.status);
+    }
     throw e;
   }
-  if (parsed.data.accio === "acceptar") {
-    // Correccions de transcripció: refà l'índex de cerca del ple
-    const d = await detallProposta(espaiId, params.id);
-    if (d?.fase === "TRANSCRIPCIO" && d.pleId) {
-      const pleId = d.pleId;
-      void import("@/lib/municipi-plens-index").then((m) => m.encuarIndexacio(pleId)).catch(() => null);
-    }
+  const d = await detallProposta(espaiId, params.id);
+  // Correccions de transcripció: refà l'índex de cerca del ple
+  if (parsed.data.accio === "acceptar" && d?.fase === "TRANSCRIPCIO" && d.pleId) {
+    const pleId = d.pleId;
+    void import("@/lib/municipi-plens-index").then((m) => m.encuarIndexacio(pleId)).catch(() => null);
   }
-  await audit({
-    userId: perm.session.user.id, userEmail: perm.session.user.email,
-    action: "MUNICIPI_PLE_ACCIO", resource: "MunicipiAnalisiProposta", resourceId: params.id,
-    details: { espaiId, accio: parsed.data.accio }, outcome: "SUCCESS", severity: "INFO",
-    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+  await auditMunicipi(perm, req, {
+    action: parsed.data.accio === "acceptar" ? "MUNICIPI_ANALISI_ACCEPT" : "MUNICIPI_ANALISI_REJECT",
+    resource: "MunicipiAnalisiProposta", resourceId: params.id,
+    details: { fase: d?.fase ?? null, pleId: d?.pleId ?? null },
+    severity: parsed.data.accio === "acceptar" ? "INFO" : "WARN",
   });
-  return NextResponse.json(await detallProposta(espaiId, params.id));
+  return NextResponse.json(d);
 }

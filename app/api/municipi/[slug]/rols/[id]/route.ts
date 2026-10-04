@@ -4,6 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { campsCanviats, canvisConfig } from "@/lib/municipi-audit";
 import { requireMunicipiApi, rolPermisos } from "@/lib/municipi-access";
 import { esConflicteUnic } from "@/lib/municipi-db";
 import { isValidMunicipiPermisosInput, normalizeMunicipiPermisos } from "@/lib/municipi-permissions";
@@ -61,7 +62,10 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   await audit({
     userId: session.user.id, userEmail: session.user.email,
     action: "MUNICIPI_ROL_UPDATE", resource: "MunicipiRol", resourceId: rol.id,
-    details: { espaiId, nom: updated.nom, before, after: permisos },
+    details: {
+      espaiId, slug: access.espai.slug, nom: updated.nom, camps: campsCanviats(body), before, after: permisos,
+      canvis: canvisConfig(before, permisos, Object.keys(permisos)),
+    },
     outcome: "SUCCESS", severity: "WARN",
     ipAddress: getClientIp(req), userAgent: getUserAgent(req),
   });

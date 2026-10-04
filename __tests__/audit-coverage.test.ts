@@ -70,7 +70,7 @@ function referencedActions(): Set<string> {
   for (const file of ALL_FILES) {
     if (file.endsWith(path.join("lib", "audit-logger.ts"))) continue;
     const src = fs.readFileSync(file, "utf-8");
-    if (!src.includes("audit-logger") && !src.includes("audit(") && !src.includes("auditLog")) continue;
+    if (!src.includes("audit-logger") && !src.includes("audit(") && !src.includes("auditLog") && !src.includes("municipi-audit")) continue;
     for (const m of Array.from(src.matchAll(/"([A-Z][A-Z0-9_]{3,})"/g))) set.add(m[1]);
   }
   return set;
@@ -126,5 +126,54 @@ describe("Auditoria — cobertura d'operacions sensibles", () => {
     const mutations = (src.match(/export async function (POST|PUT|PATCH|DELETE)/g) ?? []).length;
     if (mutations === 0) return; // ruta només de lectura
     expect(src.includes("audit("), `${rel} té ${mutations} mutacions sense cap crida a audit()`).toBe(true);
+  });
+});
+
+describe("Auditoria — espais municipals (cobertura per handler)", () => {
+  const MUNICIPI_API = path.join(ROOT, "app", "api", "municipi");
+  /**
+   * Mutacions que no cal auditar, amb el motiu. Qualsevol altra ruta POST/PUT/
+   * PATCH/DELETE de /api/municipi ha de cridar audit() o auditMunicipi().
+   */
+  const EXEMPCIONS: Record<string, string> = {
+    // Marca els avisos com a llegits per a l'usuari: estat personal, no canvia dades de l'espai
+    "app/api/municipi/[slug]/tauler/avisos/route.ts#POST": "estat de lectura personal",
+  };
+
+  function handlers(src: string): Array<{ method: string; body: string }> {
+    const re = /export async function (GET|POST|PUT|PATCH|DELETE)\b/g;
+    const marks = Array.from(src.matchAll(re)).map((m) => ({ method: m[1], index: m.index ?? 0 }));
+    return marks.map((m, i) => ({ method: m.method, body: src.slice(m.index, marks[i + 1]?.index ?? src.length) }));
+  }
+
+  const routes = walk(MUNICIPI_API).filter((f) => f.endsWith("route.ts"));
+  const mutacions = routes.flatMap((full) => {
+    const rel = path.relative(ROOT, full).split(path.sep).join("/");
+    return handlers(fs.readFileSync(full, "utf-8"))
+      .filter((h) => h.method !== "GET")
+      .map((h) => ({ id: `${rel}#${h.method}`, body: h.body }));
+  });
+
+  it("hi ha rutes municipals per comprovar", () => {
+    expect(mutacions.length).toBeGreaterThan(40);
+  });
+
+  it("cada mutació de /api/municipi deixa rastre d'auditoria", () => {
+    const sense = mutacions
+      .filter((m) => !EXEMPCIONS[m.id])
+      .filter((m) => !/audit\(|auditMunicipi\(/.test(m.body))
+      .map((m) => m.id);
+    expect(sense, `Mutacions municipals sense auditoria: ${sense.join(", ")}`).toEqual([]);
+  });
+
+  it("les descàrregues de fitxers municipals queden auditades", () => {
+    const descarregues = routes.filter((f) => {
+      const src = fs.readFileSync(f, "utf-8");
+      return /Content-Disposition/.test(src);
+    });
+    const sense = descarregues
+      .filter((f) => !/audit\(|auditMunicipi\(/.test(fs.readFileSync(f, "utf-8")))
+      .map((f) => path.relative(ROOT, f));
+    expect(sense, `Descàrregues sense auditoria: ${sense.join(", ")}`).toEqual([]);
   });
 });

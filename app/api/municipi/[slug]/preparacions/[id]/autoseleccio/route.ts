@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { errorResponse } from "@/lib/api-utils";
 import { canMunicipi, requireMunicipiApi } from "@/lib/municipi-access";
+import { auditMunicipi } from "@/lib/municipi-audit";
 import { autoseleccionar, obtenirPreparacio } from "@/lib/municipi-preparacio-server";
 import { accesCorpusSessio } from "@/lib/municipi-preparacio-access";
 
@@ -20,6 +21,10 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
     juntes: parsed.data.juntes && canMunicipi(perm.access, "juntes", "VIEW"),
   });
   if (!ok) return errorResponse("No trobat", "NOT_FOUND", 404);
+  await auditMunicipi(perm, req, {
+    action: "MUNICIPI_PREPARACIO_AUTOSELECCIO", resource: "MunicipiPreparacio", resourceId: params.id,
+    details: { dies: parsed.data.dies, decrets: parsed.data.decrets, juntes: parsed.data.juntes },
+  });
   const acces = await accesCorpusSessio(perm.session);
   return NextResponse.json(await obtenirPreparacio(espaiId, params.id, { potCorpus: acces.intervencions || acces.coneixement }));
 }

@@ -100,7 +100,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       await audit({
         userId: session.user.id, userEmail: session.user.email,
         action: "PASSWORD_POLICY_REJECTED", resource: "User", resourceId: membre.userId,
-        details: { context: "municipi-usuari-reset", violations: policy.errors },
+        details: { espaiId, context: "municipi-usuari-reset", violations: policy.errors },
         outcome: "FAILURE", severity: "WARN", ipAddress, userAgent,
       });
       return errorResponse(`Contrasenya insegura: ${policy.errors.join(". ")}`, "VALIDATION_ERROR", 400);

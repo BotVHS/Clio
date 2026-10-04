@@ -87,7 +87,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       await audit({
         userId: session.user.id, userEmail: session.user.email,
         action: "PASSWORD_POLICY_REJECTED", resource: "User",
-        details: { context: "municipi-usuari", violations: policy.errors },
+        details: { espaiId: access.espai.id, context: "municipi-usuari", violations: policy.errors },
         outcome: "FAILURE", severity: "WARN", ipAddress, userAgent,
       });
       return errorResponse(`Contrasenya insegura: ${policy.errors.join(". ")}`, "VALIDATION_ERROR", 400);

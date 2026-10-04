@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { requireMunicipiApi } from "@/lib/municipi-access";
+import { auditMunicipi } from "@/lib/municipi-audit";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { esborrarFitxerDocument, llegirFitxerDocument } from "@/lib/municipi-plens-documents";
 import { esAdminFitxa } from "@/lib/municipi-regidor-fitxa-server";
@@ -31,6 +32,10 @@ export async function GET(req: NextRequest, { params }: Params) {
   } catch {
     return errorResponse("El fitxer ja no és disponible", "NOT_FOUND", 404);
   }
+  await auditMunicipi(perm, req, {
+    action: "MUNICIPI_REGIDOR_DOCUMENT_DOWNLOAD", resource: "MunicipiRegidorDocument", resourceId: params.docId,
+    details: { regidorId: params.id, mida: buffer.length, mimeType: doc.mimeType },
+  });
   const mime = doc.mimeType ?? "application/octet-stream";
   const inline = req.nextUrl.searchParams.get("inline") === "1" && mime === "application/pdf";
   return new NextResponse(new Uint8Array(buffer), {
