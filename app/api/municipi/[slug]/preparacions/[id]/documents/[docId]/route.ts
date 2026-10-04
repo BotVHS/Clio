@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { requireMunicipiApi } from "@/lib/municipi-access";
+import { auditMunicipi, campsCanviats } from "@/lib/municipi-audit";
 import { actualitzarDocument, esborrarDocument, fitxerDocument } from "@/lib/municipi-preparacio-server";
 import { TIPUS_DOCUMENT_PREPARACIO } from "@/lib/municipi-preparacio-api";
 
@@ -15,6 +16,10 @@ export async function GET(req: NextRequest, { params }: Params) {
   if (!perm.ok) return perm.response;
   const f = await fitxerDocument(perm.access.espai.id, params.id, params.docId).catch(() => null);
   if (!f) return errorResponse("No trobat", "NOT_FOUND", 404);
+  await auditMunicipi(perm, req, {
+    action: "MUNICIPI_PREPARACIO_DOCUMENT_DOWNLOAD", resource: "MunicipiPreparacioDocument", resourceId: params.docId,
+    details: { preparacioId: params.id, mida: f.buffer.length, mimeType: f.mimeType },
+  });
   const ascii = f.nom.normalize("NFD").replace(/[^\x20-\x7e]/g, "").replace(/["\\]/g, "_") || "document";
   const inline = req.nextUrl.searchParams.get("inline") === "1" && f.mimeType === "application/pdf";
   return new NextResponse(new Uint8Array(f.buffer), {
@@ -40,12 +45,20 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (data.grupId) data.grupId = (await prisma.municipiGrup.findFirst({ where: { id: data.grupId, espaiId }, select: { id: true } }))?.id ?? null;
   const d = await actualitzarDocument(espaiId, params.id, params.docId, data);
   if (!d) return errorResponse("No trobat", "NOT_FOUND", 404);
+  await auditMunicipi(perm, req, {
+    action: "MUNICIPI_PREPARACIO_DOCUMENT_UPDATE", resource: "MunicipiPreparacioDocument", resourceId: params.docId,
+    details: { preparacioId: params.id, camps: campsCanviats(parsed.data), ...(parsed.data.tipus && { tipus: parsed.data.tipus }) },
+  });
   return NextResponse.json(d);
 }
 
-export async function DELETE(_req: NextRequest, { params }: Params) {
+export async function DELETE(req: NextRequest, { params }: Params) {
   const perm = await requireMunicipiApi(params.slug, "preparacio", "EDIT");
   if (!perm.ok) return perm.response;
   if (!(await esborrarDocument(perm.access.espai.id, params.id, params.docId))) return errorResponse("No trobat", "NOT_FOUND", 404);
+  await auditMunicipi(perm, req, {
+    action: "MUNICIPI_PREPARACIO_DOCUMENT_DELETE", resource: "MunicipiPreparacioDocument", resourceId: params.docId,
+    details: { preparacioId: params.id }, severity: "WARN",
+  });
   return NextResponse.json({ ok: true });
 }

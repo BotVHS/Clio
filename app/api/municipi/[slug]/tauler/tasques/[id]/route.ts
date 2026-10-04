@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { canMunicipi, requireMunicipiApi } from "@/lib/municipi-access";
+import { auditMunicipi, campsCanviats } from "@/lib/municipi-audit";
 import type { Prisma } from "@prisma/client";
 import { PRIORITATS, TIPUS, isDataLimitValida, normalitzaEtiquetes, type TascaPrioritat, type TascaTipus } from "@/lib/municipi-tauler";
 import { diffActivitat } from "@/lib/municipi-activitat";
@@ -124,6 +125,10 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     return updated;
   });
 
+  await auditMunicipi(perm, req, {
+    action: "MUNICIPI_TASCA_UPDATE", resource: "MunicipiTasca", resourceId: actual.id,
+    details: { camps: campsCanviats(b), ...(assignats !== undefined && { assignats: assignats.length }) },
+  });
   return NextResponse.json(tascaDTO(tasca));
 }
 

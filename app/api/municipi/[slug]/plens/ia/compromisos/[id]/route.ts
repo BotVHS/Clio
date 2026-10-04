@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { requireMunicipiApi } from "@/lib/municipi-access";
-import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { auditMunicipi, campsCanviats, canvisConfig } from "@/lib/municipi-audit";
 import { potRevisarAnalisis } from "@/lib/municipi-plens-ia-access";
 import { COMPROMIS_INCLUDE, serialitzarCompromis } from "@/lib/municipi-plens-ia-server";
 import { ESTAT_COMPROMIS } from "@/lib/municipi-plens-ia";
@@ -19,7 +19,13 @@ const schema = z.object({
 export async function PATCH(req: NextRequest, { params }: { params: { slug: string; id: string } }) {
   const perm = await requireMunicipiApi(params.slug, "plens", "VIEW");
   if (!perm.ok) return perm.response;
-  if (!potRevisarAnalisis(perm.access)) return errorResponse("No tens permís per actualitzar compromisos", "FORBIDDEN", 403);
+  if (!potRevisarAnalisis(perm.access)) {
+    await auditMunicipi(perm, req, {
+      action: "MUNICIPI_COMPROMIS_UPDATE", resource: "MunicipiCompromis", resourceId: params.id,
+      details: { reason: "PERMISSION" }, outcome: "FAILURE",
+    });
+    return errorResponse("No tens permís per actualitzar compromisos", "FORBIDDEN", 403);
+  }
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return errorResponse(parsed.error.issues[0]?.message ?? "Dades no vàlides", "VALIDATION_ERROR", 400);
   const k = await prisma.municipiCompromis.findFirst({ where: { id: params.id, espaiId: perm.access.espai.id } });
@@ -40,11 +46,9 @@ export async function PATCH(req: NextRequest, { params }: { params: { slug: stri
     },
     include: COMPROMIS_INCLUDE,
   });
-  await audit({
-    userId: perm.session.user.id, userEmail: perm.session.user.email,
-    action: "MUNICIPI_PLE_UPDATE", resource: "MunicipiCompromis", resourceId: k.id,
-    details: { espaiId: perm.access.espai.id, estat: d.estat ?? null }, outcome: "SUCCESS", severity: "INFO",
-    ipAddress: getClientIp(req), userAgent: getUserAgent(req),
+  await auditMunicipi(perm, req, {
+    action: "MUNICIPI_COMPROMIS_UPDATE", resource: "MunicipiCompromis", resourceId: k.id,
+    details: { camps: campsCanviats(d), canvis: canvisConfig({ estat: k.estat }, { estat: d.estat }, ["estat"]), ambNota: !!d.nota },
   });
   return NextResponse.json(serialitzarCompromis(updated));
 }

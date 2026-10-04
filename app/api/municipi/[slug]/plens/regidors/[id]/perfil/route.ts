@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { requireMunicipiApi } from "@/lib/municipi-access";
+import { auditMunicipi } from "@/lib/municipi-audit";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { checkRateLimit } from "@/lib/rate-limit";
 import type { PerfilsResponse } from "@/lib/municipi-regidor-perfil";
@@ -20,14 +21,24 @@ const MAX_PER_HORA = 6;
  * Historial d'anàlisis de personalitat (més recent primer). Requereix el
  * permís `plens.personalitat` (VIEW) o ser administrador.
  */
-export async function GET(_req: NextRequest, { params }: Params) {
+export async function GET(req: NextRequest, { params }: Params) {
   const perm = await requireMunicipiApi(params.slug, "plens", "VIEW");
   if (!perm.ok) return perm.response;
-  if (!potVeurePerfil(perm.access)) return errorResponse("El teu rol no permet veure l'anàlisi de personalitat", "FORBIDDEN", 403);
+  if (!potVeurePerfil(perm.access)) {
+    await auditMunicipi(perm, req, {
+      action: "MUNICIPI_REGIDOR_PERFIL_VIEW", resource: "MunicipiRegidor", resourceId: params.id,
+      details: { reason: "PERMISSION" }, outcome: "FAILURE",
+    });
+    return errorResponse("El teu rol no permet veure l'anàlisi de personalitat", "FORBIDDEN", 403);
+  }
   const espaiId = perm.access.espai.id;
   if (!(await prisma.municipiRegidor.count({ where: { id: params.id, espaiId } }))) return errorResponse("No trobat", "NOT_FOUND", 404);
   const { disponible, model } = perfilDisponible(await preferenciaIaEspai(espaiId, "PERFILS"));
   const body: PerfilsResponse = { perfils: await llistarPerfils(espaiId, params.id), potAnalitzar: potAnalitzarPerfil(perm.access), disponible, model };
+  await auditMunicipi(perm, req, {
+    action: "MUNICIPI_REGIDOR_PERFIL_VIEW", resource: "MunicipiRegidor", resourceId: params.id,
+    details: { perfils: body.perfils.length },
+  });
   return NextResponse.json(body, { headers: { "Cache-Control": "private, no-store" } });
 }
 
@@ -35,7 +46,13 @@ export async function GET(_req: NextRequest, { params }: Params) {
 export async function POST(req: NextRequest, { params }: Params) {
   const perm = await requireMunicipiApi(params.slug, "plens", "VIEW");
   if (!perm.ok) return perm.response;
-  if (!potAnalitzarPerfil(perm.access)) return errorResponse("Només els administradors poden llançar l'anàlisi de personalitat", "FORBIDDEN", 403);
+  if (!potAnalitzarPerfil(perm.access)) {
+    await auditMunicipi(perm, req, {
+      action: "MUNICIPI_REGIDOR_PERFIL_IA", resource: "MunicipiRegidor", resourceId: params.id,
+      details: { reason: "PERMISSION" }, outcome: "FAILURE",
+    });
+    return errorResponse("Només els administradors poden llançar l'anàlisi de personalitat", "FORBIDDEN", 403);
+  }
   const espaiId = perm.access.espai.id;
   const regidor = await prisma.municipiRegidor.findFirst({ where: { id: params.id, espaiId }, select: { id: true, nom: true } });
   if (!regidor) return errorResponse("No trobat", "NOT_FOUND", 404);

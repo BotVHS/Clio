@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { canMunicipi, requireMunicipiApi } from "@/lib/municipi-access";
+import { auditMunicipi } from "@/lib/municipi-audit";
 import { carregaTasca, filtraMembres } from "@/lib/municipi-tauler-db";
 
 const schema = z.object({
@@ -27,8 +28,13 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
 
   const [assignatId] = parsed.data.assignatId ? await filtraMembres(espaiId, [parsed.data.assignatId]) : [];
   const last = await prisma.municipiSubtasca.findFirst({ where: { tascaId: tasca.id }, orderBy: { ordre: "desc" }, select: { ordre: true } });
-  await prisma.municipiSubtasca.create({
+  const sub = await prisma.municipiSubtasca.create({
     data: { tascaId: tasca.id, titol: parsed.data.titol, assignatId: assignatId ?? null, ordre: (last?.ordre ?? 0) + 1000 },
+    select: { id: true },
+  });
+  await auditMunicipi(perm, req, {
+    action: "MUNICIPI_SUBTASCA_CREATE", resource: "MunicipiSubtasca", resourceId: sub.id,
+    details: { tascaId: tasca.id, assignat: !!assignatId },
   });
   return NextResponse.json(await carregaTasca(espaiId, tasca.id, canMunicipi(perm.access, "decrets", "VIEW")), { status: 201 });
 }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { canMunicipi, requireMunicipiApi } from "@/lib/municipi-access";
+import { auditMunicipi } from "@/lib/municipi-audit";
 import { carregaTasca } from "@/lib/municipi-tauler-db";
 
 const schema = z.object({ text: z.string().trim().min(1).max(5000) });
@@ -19,6 +20,10 @@ export async function POST(req: NextRequest, { params }: { params: { slug: strin
   const tasca = await prisma.municipiTasca.findFirst({ where: { id: params.id, espaiId }, select: { id: true } });
   if (!tasca) return errorResponse("Targeta no trobada", "NOT_FOUND", 404);
 
-  await prisma.municipiTascaComentari.create({ data: { tascaId: tasca.id, autorId: perm.session.user.id, text: parsed.data.text } });
+  const comentari = await prisma.municipiTascaComentari.create({ data: { tascaId: tasca.id, autorId: perm.session.user.id, text: parsed.data.text }, select: { id: true } });
+  await auditMunicipi(perm, req, {
+    action: "MUNICIPI_TASCA_COMENTARI_CREATE", resource: "MunicipiTascaComentari", resourceId: comentari.id,
+    details: { tascaId: tasca.id, longitud: parsed.data.text.length },
+  });
   return NextResponse.json(await carregaTasca(espaiId, tasca.id, canMunicipi(perm.access, "decrets", "VIEW")), { status: 201 });
 }

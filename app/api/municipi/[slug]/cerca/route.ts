@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireMunicipiApi, canMunicipi } from "@/lib/municipi-access";
+import { auditMunicipi } from "@/lib/municipi-audit";
 import { cercaUniversalMunicipi } from "@/lib/municipi-cerca-universal-server";
 import { FONT_CERCA_INFO, FONTS_CERCA, type CercaUniversalResponse, type FontCerca } from "@/lib/municipi-cerca-universal";
 
@@ -21,5 +22,14 @@ export async function GET(req: NextRequest, { params }: { params: { slug: string
     fonts, desde: d("desde"), fins: d("fins"), limit: parseInt(sp.get("limit") ?? "60", 10) || 60,
   });
   const body: CercaUniversalResponse = { ...r, fontsDisponibles: disponibles, tookMs: Date.now() - t0 };
+  const q = (sp.get("q") ?? "").trim();
+  if (q) {
+    // Sense el text de la cerca (pot contenir noms): només la mida i les fonts
+    await auditMunicipi(perm, req, {
+      action: "MUNICIPI_CERCA", resource: "Cerca",
+      details: { caracters: q.length, fonts: Array.from(fonts).join(","), ambDates: !!(d("desde") || d("fins")) },
+      severity: "DEBUG",
+    });
+  }
   return NextResponse.json(body, { headers: { "Cache-Control": "private, no-store" } });
 }

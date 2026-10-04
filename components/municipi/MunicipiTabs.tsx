@@ -28,8 +28,8 @@ export function MunicipiTabs() {
     ...(can("juntes") ? [{ href: "/juntes", label: "Junta de Govern", icon: Gavel }] : []),
     ...(can("membres") ? [{ href: "/usuaris", label: "Usuaris", icon: Users }] : []),
     ...(can("tauler") ? [{ href: "/tauler", label: "Tauler", icon: KanbanSquare }] : []),
-    // Rols i permisos, model d'IA...: al final, com a configuració de l'espai
-    ...(can("permisos", "EDIT") ? [{ href: "/configuracio", label: "Configuració", icon: Settings }] : []),
+    // Rols i permisos, model d'IA, auditoria...: al final, com a configuració de l'espai
+    ...(can("permisos", "EDIT") || can("auditoria") ? [{ href: "/configuracio", label: "Configuració", icon: Settings }] : []),
   ];
   if (tabs.length <= 1) return null;
 

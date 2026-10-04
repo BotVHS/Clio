@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { Fragment, useState, useCallback, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Shield,
@@ -15,7 +15,10 @@ import {
   Info,
   AlertCircle,
   RefreshCw,
+  Building2,
 } from "lucide-react";
+import { AuditDetails } from "@/components/auditoria/AuditDetails";
+import { AUDIT_OUTCOME_LABELS, AUDIT_SEVERITY_LABELS, auditActionLabel, auditResourceLabel } from "@/lib/audit-labels";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -32,6 +35,13 @@ interface AuditLogEntry {
   userAgent: string | null;
   outcome: "SUCCESS" | "FAILURE" | "ERROR";
   severity: "DEBUG" | "INFO" | "WARN" | "ERROR" | "CRITICAL";
+  espaiId: string | null;
+}
+
+interface FacetsResponse {
+  actions: string[];
+  resources: string[];
+  espais: Array<{ id: string; slug: string; nom: string }>;
 }
 
 interface LogsResponse {
@@ -48,94 +58,14 @@ interface Filters {
   userEmail: string;
   from: string;
   to: string;
+  espaiId: string;
 }
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-// Mantingut en sincronia amb el tipus `AuditAction` de lib/audit-logger.ts
-// (font de veritat, validada per __tests__/audit-coverage.test.ts).
-const ACTIONS = [
-  // Autenticació i sessió
-  "AUTH_LOGIN", "AUTH_LOGOUT", "AUTH_LOGIN_FAILED", "AUTH_LOGIN_RATE_LIMITED",
-  "TOKEN_REVOKED", "SESSION_REJECTED",
-  // Seguretat transversal
-  "PASSWORD_CHANGED", "PASSWORD_POLICY_REJECTED", "ACCOUNT_LOCKED", "ACCOUNT_UNLOCKED",
-  "PRIVILEGE_ESCALATION_BLOCKED",
-  // Auditoria (metaregistre)
-  "AUDIT_LOGS_VIEW", "AUDIT_INTEGRITY_CHECK", "AUDIT_TAMPERING_DETECTED", "AUDIT_RETENTION_CLEANUP",
-  // Usuaris (admin)
-  "USER_LIST", "USER_CREATE", "USER_UPDATE", "USER_DELETE", "USER_ROLE_CHANGE",
-  "USER_ACTIVATED", "USER_DEACTIVATED",
-  // Permisos
-  "MODULE_ACCESS_DENIED", "USER_PERMISSIONS_UPDATE", "PERMISSION_DENIED",
-  // Intervencions
-  "INTERVENCIO_LIST", "INTERVENCIO_VIEW", "INTERVENCIO_CREATE", "INTERVENCIO_UPDATE", "INTERVENCIO_DELETE",
-  // Comissions
-  "COMISSIO_LIST", "COMISSIO_CREATE",
-  // Perfil propi
-  "USER_PROFILE_UPDATE",
-  // Cerca
-  "CERCA_SEARCH", "CERCA_IA_SEARCH", "CERCA_IA_HISTORIAL",
-  // Importació i processament
-  "IMPORT_INTERVENCIONS", "EMBEDDINGS_GENERATE", "DATA_EXPORT",
-  // Parlament
-  "PARLAMENT_SYNC", "PARLAMENT_SEARCH", "PARLAMENT_SAVE",
-  "PARLAMENT_PERSONS_LIST", "PARLAMENT_PERSONS_CREATE", "PARLAMENT_PERSONS_DELETE",
-  "PARLAMENT_EXTRACT_TEXTS", "PARLAMENT_REEXTRACT",
-  // Propostes de resolució
-  "PROPOSTA_CREATE", "PROPOSTA_UPDATE", "PROPOSTA_DELETE", "PROPOSTA_IMPORT", "PROPOSTA_PROCESS_AI",
-  // Municipi / Decrets d'Alcaldia
-  "MUNICIPI_DECRET_IMPORT", "MUNICIPI_DECRET_VIEW", "MUNICIPI_DECRET_DELETE",
-  "MUNICIPI_DECRET_PROCESS_AI", "MUNICIPI_DECRET_ANALISI",
-  // Premsa
-  "PREMSA_TERME_CREATE", "PREMSA_TERME_UPDATE", "PREMSA_TERME_DELETE",
-  "PREMSA_PERIODIC_CREATE", "PREMSA_PERIODIC_UPDATE", "PREMSA_PERIODIC_DELETE", "PREMSA_CRON_RUN",
-  // Manteniment
-  "MEILISEARCH_REINDEX",
-  // Xarxes Socials
-  "XARXES_SOCIALS_COMPTES_LIST", "XARXES_SOCIALS_COMPTE_VIEW", "XARXES_SOCIALS_COMPTE_CREATE",
-  "XARXES_SOCIALS_COMPTE_DELETE", "XARXES_SOCIALS_POSTS_LIST", "XARXES_SOCIALS_POST_VIEW",
-  "XARXES_SOCIALS_POST_CREATE", "XARXES_SOCIALS_POST_DELETE", "XARXES_SOCIALS_POST_ANALISI",
-  // Drive / Arxius
-  "DRIVE_NODE_LIST", "DRIVE_NODE_VIEW", "DRIVE_FOLDER_CREATE", "DRIVE_FILE_UPLOAD", "DRIVE_FILE_DOWNLOAD",
-  "DRIVE_NODE_RENAME", "DRIVE_NODE_MOVE", "DRIVE_NODE_DELETE", "DRIVE_NODE_RESTORE", "DRIVE_NODE_STAR",
-  "DRIVE_SEARCH", "DRIVE_IA_PROCESS", "DRIVE_COMMENT_CREATE", "DRIVE_QUOTA_UPDATE", "DRIVE_TRASH_EMPTY",
-  "DRIVE_NODE_UPDATE", "DRIVE_NODE_DUPLICATE", "DRIVE_VERSION_RESTORE",
-  "DRIVE_SHARE_CREATE", "DRIVE_SHARE_DELETE", "DRIVE_SHARE_ACCESS", "DRIVE_SHARE_ACCESS_FAILED",
-  // Jovent
-  "JOVENT_MILITANT_CREATE", "JOVENT_MILITANT_UPDATE", "JOVENT_MILITANT_BAIXA",
-  "JOVENT_MILITANT_IMPORT", "JOVENT_MILITANT_DELETE", "JOVENT_MILITANT_BULK_UPDATE",
-  "JOVENT_PERMIS_ASSIGN", "JOVENT_PERMIS_REVOKE", "JOVENT_OBJECTIU_UPDATE", "JOVENT_INFORME_VIEW",
-  // Grups d'usuaris
-  "GRUP_CREATE", "GRUP_UPDATE", "GRUP_DELETE", "GRUP_MEMBRE_ADD", "GRUP_MEMBRE_REMOVE",
-  // Territori (comarques i municipis)
-  "COMARCA_CREATE", "COMARCA_UPDATE", "COMARCA_DELETE", "MUNICIPI_CREATE", "MUNICIPI_UPDATE", "MUNICIPI_DELETE",
-  // WhatsApp
-  "WHATSAPP_CONNECT", "WHATSAPP_DISCONNECT", "WHATSAPP_MESSAGE_SEND",
-  // Alertes sistema
-  "ALERT_CREATE", "ALERT_UPDATE", "ALERT_DELETE",
-  // MCP (accés extern per IA)
-  "MCP_APIKEY_CREATE", "MCP_APIKEY_REVOKE", "MCP_AUTH_FAILED", "MCP_TOOL_CALL",
-  "MCP_OAUTH_CLIENT_REGISTER", "MCP_OAUTH_AUTHORIZE", "MCP_OAUTH_TOKEN_ISSUE",
-  "MCP_OAUTH_TOKEN_REFRESH", "MCP_OAUTH_TOKEN_REVOKE", "MCP_OAUTH_AUTH_FAILED",
-  // Base de Coneixement
-  "CONEIXEMENT_DOCUMENT_UPLOAD", "CONEIXEMENT_DOCUMENT_UPDATE",
-  "CONEIXEMENT_DOCUMENT_DELETE", "CONEIXEMENT_DOCUMENT_DOWNLOAD",
-];
-
-// Recursos (`resource`) realment emesos al codi (camp lliure, sense tipus dedicat).
-const RESOURCES = [
-  "Alert", "AuditLog", "Cerca", "CercaIAQuery", "Comarca", "Comissio", "CompteSocial",
-  "DocumentConeixement", "DriveComentari", "EspaiMunicipal", "DriveNode", "DriveQuota", "Grup", "Intervencio",
-  "JoventInforme", "JoventObjectiu", "JoventResponsable", "McpApiKey", "McpOAuthClient",
-  "McpOAuthToken", "MilitantJove", "Module", "Municipi", "MunicipiDecret", "MunicipiColumna", "MunicipiMembre", "MunicipiRol", "MunicipiSprint", "MunicipiTasca", "Noticia",
-  "ParlamentPerson", "Periodic", "PostSocial", "PropostaResolucio", "Session",
-  "TermeMonitoratge", "User", "UserPermission", "WhatsAppMessage", "WhatsAppSession",
-];
-
 const EMPTY_FILTERS: Filters = {
   search: "", action: "", resource: "", outcome: "", severity: "",
-  userEmail: "", from: "", to: "",
+  userEmail: "", from: "", to: "", espaiId: "",
 };
 
 // ─── Helpers visuals ──────────────────────────────────────────────────────────
@@ -201,6 +131,7 @@ export function LogsClient() {
     if (f.userEmail) params.set("userEmail", f.userEmail);
     if (f.from)      params.set("from",      f.from);
     if (f.to)        params.set("to",        f.to);
+    if (f.espaiId)   params.set("espaiId",   f.espaiId);
     return params.toString();
   }, []);
 
@@ -213,6 +144,18 @@ export function LogsClient() {
     },
     staleTime: 30_000,
   });
+
+  // Accions i recursos realment registrats (substitueix les llistes fixes, que quedaven desfasades) i espais
+  const { data: facets } = useQuery<FacetsResponse, Error>({
+    queryKey: ["audit-logs-facets"],
+    queryFn: async () => {
+      const res = await fetch("/api/logs?facets=1");
+      if (!res.ok) throw new Error("Error obtenint els filtres");
+      return res.json();
+    },
+    staleTime: 5 * 60_000,
+  });
+  const espaisPerId = useMemo(() => new Map((facets?.espais ?? []).map((e) => [e.id, e])), [facets]);
 
   // Reset pàgina en canviar filtres
   useEffect(() => { setPage(1); }, [applied]);
@@ -227,26 +170,14 @@ export function LogsClient() {
     setPage(1);
   }
 
+  // Exporta TOTS els resultats filtrats (no només la pàgina visible); l'exportació queda auditada
   function exportCSV() {
-    if (!data?.logs.length) return;
-    const header = ["timestamp", "userEmail", "action", "resource", "resourceId", "outcome", "severity", "ipAddress", "details"];
-    const rows = data.logs.map((l) => [
-      l.timestamp,
-      l.userEmail ?? "",
-      l.action,
-      l.resource,
-      l.resourceId ?? "",
-      l.outcome,
-      l.severity,
-      l.ipAddress ?? "",
-      l.details ? JSON.stringify(l.details) : "",
-    ]);
-    const escape = (v: unknown) => '"' + String(v).replace(/"/g, '""') + '"';
-    const csv = [header, ...rows].map((r) => r.map(escape).join(",")).join("\n");
-    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const params = new URLSearchParams(buildQuery(applied, 1));
+    params.delete("page");
+    params.delete("limit");
+    params.set("format", "csv");
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `audit_logs_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.href = `/api/logs?${params.toString()}`;
     a.click();
   }
 
@@ -256,15 +187,15 @@ export function LogsClient() {
   return (
     <div className="max-w-[1400px] mx-auto">
       {/* Capçalera */}
-      <div className="flex items-center justify-between mb-24">
+      <div className="flex flex-wrap items-center justify-between gap-12 mb-24">
         <div className="flex items-center gap-12">
           <Shield size={22} className="text-brand" strokeWidth={1.5} />
           <div>
-            <h1 className="text-[20px] font-bold tracking-tight text-text-primary">Registre d'Auditoria</h1>
+            <h1 className="text-[20px] font-bold tracking-tight text-text-primary">Registre d&apos;Auditoria</h1>
             <p className="text-[12px] text-text-tertiary mt-2">ISO/IEC 27001:2022 · A.8.15 – Logging and monitoring</p>
           </div>
         </div>
-        <div className="flex items-center gap-8">
+        <div className="flex flex-wrap items-center gap-8">
           <button
             onClick={() => refetch()}
             disabled={isFetching}
@@ -276,6 +207,7 @@ export function LogsClient() {
           <button
             onClick={exportCSV}
             disabled={!logs.length}
+            title="Exporta tots els resultats filtrats (fins a 10.000)"
             className="flex items-center gap-6 px-12 py-8 rounded-card text-[13px] text-text-secondary hover:text-text-primary hover:bg-background border border-border transition-colors disabled:opacity-40"
           >
             <Download size={14} />
@@ -307,6 +239,7 @@ export function LogsClient() {
               placeholder="Cercar per acció, recurs, email, IP…"
               value={filters.search}
               onChange={(e) => setFilters((f) => ({ ...f, search: e.target.value }))}
+              onKeyDown={(e) => { if (e.key === "Enter") applyFilters(); }}
               className="w-full pl-36 pr-12 py-10 text-[13px] bg-background border border-border rounded-card focus:outline-none focus:ring-2 focus:ring-brand/30 text-text-primary placeholder:text-text-tertiary"
             />
           </div>
@@ -321,7 +254,7 @@ export function LogsClient() {
                 className="w-full px-10 py-8 text-[13px] bg-background border border-border rounded-card focus:outline-none focus:ring-2 focus:ring-brand/30 text-text-primary"
               >
                 <option value="">Totes</option>
-                {ACTIONS.map((a) => <option key={a} value={a}>{a}</option>)}
+                {(facets?.actions ?? []).map((a) => <option key={a} value={a}>{auditActionLabel(a)} · {a}</option>)}
               </select>
             </div>
 
@@ -333,7 +266,7 @@ export function LogsClient() {
                 className="w-full px-10 py-8 text-[13px] bg-background border border-border rounded-card focus:outline-none focus:ring-2 focus:ring-brand/30 text-text-primary"
               >
                 <option value="">Tots</option>
-                {RESOURCES.map((r) => <option key={r} value={r}>{r}</option>)}
+                {(facets?.resources ?? []).map((r) => <option key={r} value={r}>{auditResourceLabel(r)}</option>)}
               </select>
             </div>
 
@@ -345,9 +278,7 @@ export function LogsClient() {
                 className="w-full px-10 py-8 text-[13px] bg-background border border-border rounded-card focus:outline-none focus:ring-2 focus:ring-brand/30 text-text-primary"
               >
                 <option value="">Tots</option>
-                <option value="SUCCESS">SUCCESS</option>
-                <option value="FAILURE">FAILURE</option>
-                <option value="ERROR">ERROR</option>
+                {Object.entries(AUDIT_OUTCOME_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
             </div>
 
@@ -359,11 +290,21 @@ export function LogsClient() {
                 className="w-full px-10 py-8 text-[13px] bg-background border border-border rounded-card focus:outline-none focus:ring-2 focus:ring-brand/30 text-text-primary"
               >
                 <option value="">Totes</option>
-                <option value="DEBUG">DEBUG</option>
-                <option value="INFO">INFO</option>
-                <option value="WARN">WARN</option>
-                <option value="ERROR">ERROR</option>
-                <option value="CRITICAL">CRITICAL</option>
+                {Object.entries(AUDIT_SEVERITY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="logs-espai" className="block text-[11px] font-semibold text-text-tertiary uppercase tracking-wide mb-6">Espai municipal</label>
+              <select
+                id="logs-espai"
+                value={filters.espaiId}
+                onChange={(e) => setFilters((f) => ({ ...f, espaiId: e.target.value }))}
+                className="w-full px-10 py-8 text-[13px] bg-background border border-border rounded-card focus:outline-none focus:ring-2 focus:ring-brand/30 text-text-primary"
+              >
+                <option value="">Tots (i fora d&apos;espais)</option>
+                <option value="__cap">Fora dels espais municipals</option>
+                {(facets?.espais ?? []).map((e) => <option key={e.id} value={e.id}>{e.nom}</option>)}
               </select>
             </div>
 
@@ -461,10 +402,12 @@ export function LogsClient() {
               </thead>
               <tbody className="divide-y divide-border">
                 {logs.map((log) => (
-                  <>
+                  <Fragment key={log.id}>
                     <tr
-                      key={log.id}
                       onClick={() => setExpanded(expanded === log.id ? null : log.id)}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setExpanded(expanded === log.id ? null : log.id); } }}
+                      tabIndex={0}
+                      aria-expanded={expanded === log.id}
                       className={`cursor-pointer transition-colors ${expanded === log.id ? "bg-brand-light/40" : "hover:bg-background"} ${log.severity === "CRITICAL" ? "bg-red-50/50" : ""}`}
                     >
                       <td className="px-16 py-10 font-mono text-[12px] text-text-tertiary whitespace-nowrap">
@@ -474,10 +417,17 @@ export function LogsClient() {
                         <div className="text-text-primary truncate max-w-[180px] text-[12px]">{log.userEmail ?? "sistema"}</div>
                       </td>
                       <td className="px-16 py-10">
-                        <span className="font-mono text-[12px] text-text-primary">{log.action}</span>
+                        <div className="text-[12px] text-text-primary">{auditActionLabel(log.action)}</div>
+                        <div className="font-mono text-[10px] text-text-tertiary">{log.action}</div>
                       </td>
                       <td className="px-16 py-10">
-                        <span className="text-text-secondary">{log.resource}</span>
+                        <span className="text-text-secondary">{auditResourceLabel(log.resource)}</span>
+                        {log.espaiId && (
+                          <div className="inline-flex items-center gap-4 ml-6 px-6 py-[1px] rounded-full bg-brand-light text-brand text-[10px] font-semibold align-middle">
+                            <Building2 size={10} aria-hidden />
+                            {espaisPerId.get(log.espaiId)?.slug ?? log.espaiId.slice(0, 8)}
+                          </div>
+                        )}
                         {log.resourceId && (
                           <div className="font-mono text-[11px] text-text-tertiary truncate max-w-[120px]">{log.resourceId}</div>
                         )}
@@ -495,15 +445,13 @@ export function LogsClient() {
 
                     {/* Fila expandida amb detalls */}
                     {expanded === log.id && (
-                      <tr key={`${log.id}-detail`} className="bg-brand-light/20">
+                      <tr className="bg-brand-light/20">
                         <td colSpan={7} className="px-16 py-16">
                           <div className="grid grid-cols-1 md:grid-cols-2 gap-16">
                             {log.details && (
                               <div>
                                 <p className="text-[11px] font-semibold text-text-tertiary uppercase tracking-wide mb-6">Detalls</p>
-                                <pre className="text-[12px] font-mono text-text-secondary bg-background border border-border rounded-card p-12 overflow-x-auto whitespace-pre-wrap break-words">
-                                  {JSON.stringify(log.details, null, 2)}
-                                </pre>
+                                <AuditDetails details={log.details} />
                               </div>
                             )}
                             {log.userAgent && (
@@ -526,7 +474,7 @@ export function LogsClient() {
                         </td>
                       </tr>
                     )}
-                  </>
+                  </Fragment>
                 ))}
               </tbody>
             </table>
@@ -548,7 +496,9 @@ export function LogsClient() {
 
           <div className="flex items-center gap-4">
             {Array.from({ length: Math.min(7, pagination.totalPages) }, (_, i) => {
-              const p = i + 1;
+              // Finestra de 7 pàgines centrada en l'actual (abans sempre 1-7: no es podia saltar més enllà)
+              const start = Math.max(1, Math.min(page - 3, pagination.totalPages - 6));
+              const p = start + i;
               return (
                 <button
                   key={p}
@@ -559,8 +509,13 @@ export function LogsClient() {
                 </button>
               );
             })}
-            {pagination.totalPages > 7 && (
-              <span className="text-text-tertiary text-[13px] px-4">…{pagination.totalPages}</span>
+            {pagination.totalPages > 7 && page + 3 < pagination.totalPages && (
+              <button
+                onClick={() => setPage(pagination.totalPages)}
+                className="text-text-tertiary hover:text-text-primary text-[13px] px-4"
+              >
+                …{pagination.totalPages}
+              </button>
             )}
           </div>
 

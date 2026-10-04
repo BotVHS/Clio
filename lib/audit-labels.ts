@@ -1,0 +1,288 @@
+/**
+ * Etiquetes llegibles (en català) del registre d'auditoria. Part pura: s'usa
+ * tant al visor global (/logs) com a l'auditoria de cada espai municipal
+ * (Configuració → Auditoria), i a l'exportació CSV.
+ *
+ * - AUDIT_ACTION_LABELS: etiqueta explícita de les accions més habituals i de
+ *   totes les dels espais municipals (validat a __tests__/municipi-audit.test.ts).
+ * - auditActionLabel(): l'explícita o, si no n'hi ha, una de composta a partir
+ *   del codi (RECURS_VERB), perquè cap acció nova quedi sense text.
+ * - Categories: agrupen les accions per prefix (filtre «Categoria»).
+ */
+
+export const AUDIT_ACTION_LABELS: Record<string, string> = {
+  // Autenticació i seguretat
+  AUTH_LOGIN: "Inici de sessió",
+  AUTH_LOGOUT: "Tancament de sessió",
+  AUTH_LOGIN_FAILED: "Inici de sessió fallit",
+  AUTH_LOGIN_RATE_LIMITED: "Massa intents d'inici de sessió",
+  TWO_FACTOR_LOGIN_SUCCESS: "Verificació en dos passos correcta",
+  TWO_FACTOR_LOGIN_FAILED: "Verificació en dos passos fallida",
+  PASSWORD_CHANGED: "Canvi de contrasenya",
+  PASSWORD_POLICY_REJECTED: "Contrasenya rebutjada per la política",
+  ACCOUNT_LOCKED: "Compte bloquejat",
+  ACCOUNT_UNLOCKED: "Compte desbloquejat",
+  PRIVILEGE_ESCALATION_BLOCKED: "Escalada de privilegis bloquejada",
+  PERMISSION_DENIED: "Permís denegat",
+  MODULE_ACCESS_DENIED: "Accés a mòdul denegat",
+  AUDIT_LOGS_VIEW: "Consulta del registre d'auditoria",
+  AUDIT_INTEGRITY_CHECK: "Verificació d'integritat del registre",
+  AUDIT_TAMPERING_DETECTED: "Manipulació del registre detectada",
+  AUDIT_RETENTION_CLEANUP: "Neteja per retenció del registre",
+  DATA_EXPORT: "Exportació de dades",
+  MCP_TOOL_CALL: "Eina MCP (IA externa)",
+  MCP_AUTH_FAILED: "Autenticació MCP fallida",
+  EMBEDDINGS_GENERATE: "Generació d'embeddings",
+  // Territori (catàleg de municipis, no espais)
+  MUNICIPI_CREATE: "Alta de municipi (territori)",
+  MUNICIPI_UPDATE: "Modificació de municipi (territori)",
+  MUNICIPI_DELETE: "Eliminació de municipi (territori)",
+
+  // Espai municipal: accés i gestió
+  MUNICIPI_ACCESS_DENIED: "Accés denegat a l'espai",
+  ESPAI_MUNICIPAL_CREATE: "Creació de l'espai",
+  ESPAI_MUNICIPAL_UPDATE: "Modificació de l'espai",
+  ESPAI_MUNICIPAL_DELETE: "Eliminació de l'espai",
+  MUNICIPI_USUARI_CREATE: "Alta d'usuari exclusiu",
+  MUNICIPI_USUARI_PASSWORD_RESET: "Restabliment de contrasenya d'usuari",
+  MUNICIPI_USUARI_REACTIVAT: "Reactivació d'usuari",
+  MUNICIPI_MEMBRE_ADD: "Membre afegit",
+  MUNICIPI_MEMBRE_UPDATE: "Canvi de rol d'un membre",
+  MUNICIPI_MEMBRE_REMOVE: "Membre retirat",
+  MUNICIPI_ROL_CREATE: "Creació de rol",
+  MUNICIPI_ROL_UPDATE: "Canvi de rol o permisos",
+  MUNICIPI_ROL_DELETE: "Eliminació de rol",
+  MUNICIPI_CONFIG_IA_UPDATE: "Canvi del model d'IA",
+  MUNICIPI_AUDITORIA_VIEW: "Consulta de l'auditoria",
+  MUNICIPI_AUDITORIA_EXPORT: "Exportació de l'auditoria (CSV)",
+  MUNICIPI_CERCA: "Cerca universal",
+
+  // Decrets
+  MUNICIPI_DECRET_IMPORT: "Importació de decrets",
+  MUNICIPI_DECRET_VIEW: "Consulta d'un decret",
+  MUNICIPI_DECRET_DELETE: "Eliminació d'un decret",
+  MUNICIPI_DECRET_BULK_DELETE: "Eliminació massiva de decrets",
+  MUNICIPI_DECRET_PROCESS_AI: "Processament IA de decrets",
+  MUNICIPI_DECRET_ANALISI: "Anàlisi política d'un decret",
+
+  // Plens, grups i regidors
+  MUNICIPI_PLE_CREATE: "Alta de ple",
+  MUNICIPI_PLE_UPDATE: "Modificació d'un ple",
+  MUNICIPI_PLE_DELETE: "Eliminació d'un ple",
+  MUNICIPI_PLE_ACCIO: "Acció sobre el processament d'un ple",
+  MUNICIPI_PLE_DOCUMENT_UPLOAD: "Document adjuntat a un ple",
+  MUNICIPI_PLE_DOCUMENT_UPDATE: "Document d'un ple modificat",
+  MUNICIPI_PLE_DOCUMENT_DELETE: "Document d'un ple eliminat",
+  MUNICIPI_PLE_DOCUMENT_DOWNLOAD: "Descàrrega d'un document d'un ple",
+  MUNICIPI_PLE_INFORME_PDF: "Informe PDF d'un ple",
+  MUNICIPI_PLE_INDEX_ENQUEUE: "Indexació de la cerca dels plens",
+  MUNICIPI_PLE_CERCA: "Cerca als plens",
+  MUNICIPI_ANALISI_ACCEPT: "Anàlisi IA acceptada",
+  MUNICIPI_ANALISI_REJECT: "Anàlisi IA rebutjada",
+  MUNICIPI_COMPROMIS_UPDATE: "Seguiment d'un compromís",
+  MUNICIPI_GRUP_CREATE: "Alta de grup municipal",
+  MUNICIPI_GRUP_UPDATE: "Modificació d'un grup municipal",
+  MUNICIPI_GRUP_DELETE: "Eliminació d'un grup municipal",
+  MUNICIPI_REGIDOR_CREATE: "Alta de regidor/a",
+  MUNICIPI_REGIDOR_UPDATE: "Modificació d'un regidor/a",
+  MUNICIPI_REGIDOR_DELETE: "Eliminació d'un regidor/a",
+  MUNICIPI_REGIDOR_RELLEU: "Relleu d'un regidor/a",
+  MUNICIPI_REGIDOR_CANVI_GRUP: "Canvi de grup d'un regidor/a",
+  MUNICIPI_REGIDOR_REATRIBUIR: "Reatribució d'intervencions",
+  MUNICIPI_REGIDOR_DOCUMENT_UPLOAD: "Document adjuntat a una fitxa",
+  MUNICIPI_REGIDOR_DOCUMENT_DELETE: "Document d'una fitxa eliminat",
+  MUNICIPI_REGIDOR_DOCUMENT_DOWNLOAD: "Descàrrega d'un document d'una fitxa",
+  MUNICIPI_REGIDOR_FITXA_VIEW: "Consulta de la fitxa d'un regidor/a",
+  MUNICIPI_REGIDOR_PERFIL_VIEW: "Consulta del perfil de personalitat",
+  MUNICIPI_REGIDOR_PERFIL_IA: "Anàlisi de personalitat (IA)",
+  MUNICIPI_REGIDOR_INFORME_PDF: "Informe PDF d'un regidor/a",
+
+  // Junta de Govern
+  MUNICIPI_JUNTA_IMPORT: "Importació d'actes de la Junta",
+  MUNICIPI_JUNTA_DELETE: "Eliminació d'una acta de la Junta",
+  MUNICIPI_JUNTA_ANALISI_ENQUEUE: "Anàlisi IA d'una acta encuada",
+  MUNICIPI_JUNTA_FITXER_DOWNLOAD: "Descàrrega d'una acta de la Junta",
+  MUNICIPI_JUNTA_CERCA: "Cerca als acords de la Junta",
+
+  // Preparació del ple
+  MUNICIPI_PREPARACIO_CREATE: "Nova preparació del ple",
+  MUNICIPI_PREPARACIO_UPDATE: "Modificació d'una preparació",
+  MUNICIPI_PREPARACIO_DELETE: "Eliminació d'una preparació",
+  MUNICIPI_PREPARACIO_AUTOSELECCIO: "Selecció automàtica de decrets i juntes",
+  MUNICIPI_PREPARACIO_DOCUMENT_UPLOAD: "Document adjuntat a una preparació",
+  MUNICIPI_PREPARACIO_DOCUMENT_UPDATE: "Document d'una preparació modificat",
+  MUNICIPI_PREPARACIO_DOCUMENT_DELETE: "Document d'una preparació eliminat",
+  MUNICIPI_PREPARACIO_DOCUMENT_DOWNLOAD: "Descàrrega d'un document d'una preparació",
+  MUNICIPI_PREPARACIO_DOSSIER_VIEW: "Consulta del dossier de la IA",
+  MUNICIPI_PREPARACIO_INFORME: "Informe IA de la preparació",
+  MUNICIPI_PREPARACIO_INFORME_PDF: "Informe PDF de la preparació",
+  MUNICIPI_PREPARACIO_XAT: "Pregunta al xat de la preparació",
+  MUNICIPI_PREPARACIO_XAT_DELETE: "Xat de la preparació esborrat",
+
+  // Tauler
+  MUNICIPI_SPRINT_CREATE: "Nou sprint",
+  MUNICIPI_SPRINT_UPDATE: "Modificació d'un sprint",
+  MUNICIPI_SPRINT_INICIAR: "Sprint iniciat",
+  MUNICIPI_SPRINT_TANCAR: "Sprint tancat",
+  MUNICIPI_SPRINT_DELETE: "Eliminació d'un sprint",
+  MUNICIPI_TASCA_CREATE: "Nova targeta",
+  MUNICIPI_TASCA_UPDATE: "Modificació d'una targeta",
+  MUNICIPI_TASCA_DUPLICATE: "Targeta duplicada",
+  MUNICIPI_TASCA_DELETE: "Eliminació d'una targeta",
+  MUNICIPI_TASCA_LOT: "Canvi en lot de targetes",
+  MUNICIPI_TASCA_COMENTARI_CREATE: "Comentari en una targeta",
+  MUNICIPI_COMENTARI_MODERAT: "Comentari moderat",
+  MUNICIPI_SUBTASCA_CREATE: "Nova subtasca",
+  MUNICIPI_SUBTASCA_UPDATE: "Modificació d'una subtasca",
+  MUNICIPI_SUBTASCA_DELETE: "Eliminació d'una subtasca",
+  MUNICIPI_SUBTASCA_CONVERTIR: "Subtasca convertida en targeta",
+  MUNICIPI_COLUMNES_UPDATE: "Columnes del tauler modificades",
+};
+
+const VERB_LABELS: Record<string, string> = {
+  CREATE: "Creació", UPDATE: "Modificació", DELETE: "Eliminació", VIEW: "Consulta", LIST: "Llistat",
+  IMPORT: "Importació", EXPORT: "Exportació", DOWNLOAD: "Descàrrega", UPLOAD: "Pujada", SEARCH: "Cerca",
+  ADD: "Alta", REMOVE: "Baixa", RESTORE: "Restauració", REVOKE: "Revocació", REVOKED: "Revocació",
+  SYNC: "Sincronització", RUN: "Execució", FAILED: "Error", ENABLED: "Activació", DISABLED: "Desactivació",
+  SEND: "Enviament", CONNECT: "Connexió", DISCONNECT: "Desconnexió", MOVE: "Moviment", RENAME: "Canvi de nom",
+};
+
+/** Etiqueta llegible d'una acció; mai buida. */
+export function auditActionLabel(action: string): string {
+  const explicita = AUDIT_ACTION_LABELS[action];
+  if (explicita) return explicita;
+  const parts = action.split("_").filter(Boolean);
+  const verb = parts.length > 1 ? VERB_LABELS[parts[parts.length - 1]] : undefined;
+  const subjecte = (verb ? parts.slice(0, -1) : parts).join(" ").toLowerCase();
+  if (!subjecte) return action;
+  return verb ? `${verb} · ${subjecte}` : subjecte.charAt(0).toUpperCase() + subjecte.slice(1);
+}
+
+// ─── Categories ───────────────────────────────────────────────────────────────
+
+export interface AuditCategory {
+  id: string;
+  label: string;
+  /** Prefixos (o codis exactes) de les accions de la categoria */
+  prefixes: string[];
+}
+
+/** Categories de les accions d'un espai municipal (filtre de Configuració → Auditoria). */
+export const MUNICIPI_AUDIT_CATEGORIES: AuditCategory[] = [
+  { id: "acces", label: "Accés i denegacions", prefixes: ["MUNICIPI_ACCESS_DENIED", "PRIVILEGE_ESCALATION_BLOCKED", "PERMISSION_DENIED"] },
+  { id: "usuaris", label: "Usuaris i membres", prefixes: ["MUNICIPI_MEMBRE_", "MUNICIPI_USUARI_", "PASSWORD_POLICY_REJECTED"] },
+  { id: "rols", label: "Rols i permisos", prefixes: ["MUNICIPI_ROL_"] },
+  { id: "configuracio", label: "Configuració de l'espai", prefixes: ["MUNICIPI_CONFIG_", "ESPAI_MUNICIPAL_"] },
+  { id: "decrets", label: "Decrets", prefixes: ["MUNICIPI_DECRET_", "EMBEDDINGS_GENERATE"] },
+  { id: "plens", label: "Plens i anàlisis IA", prefixes: ["MUNICIPI_PLE_", "MUNICIPI_ANALISI_", "MUNICIPI_COMPROMIS_"] },
+  { id: "regidors", label: "Grups i regidors", prefixes: ["MUNICIPI_GRUP_", "MUNICIPI_REGIDOR_"] },
+  { id: "juntes", label: "Junta de Govern", prefixes: ["MUNICIPI_JUNTA_"] },
+  { id: "preparacio", label: "Preparació del ple", prefixes: ["MUNICIPI_PREPARACIO_"] },
+  { id: "tauler", label: "Tauler", prefixes: ["MUNICIPI_SPRINT_", "MUNICIPI_TASCA_", "MUNICIPI_SUBTASCA_", "MUNICIPI_COLUMNES_", "MUNICIPI_COMENTARI_"] },
+  { id: "cerca", label: "Cerques", prefixes: ["MUNICIPI_CERCA"] },
+  { id: "mcp", label: "IA externa (MCP)", prefixes: ["MCP_"] },
+  { id: "auditoria", label: "Auditoria", prefixes: ["MUNICIPI_AUDITORIA_"] },
+];
+
+export function auditCategoryOf(action: string, categories: AuditCategory[] = MUNICIPI_AUDIT_CATEGORIES): AuditCategory | null {
+  return categories.find((c) => c.prefixes.some((p) => action === p || (p.endsWith("_") && action.startsWith(p)))) ?? null;
+}
+
+/** Cert si l'acció és una lectura sensible (descàrrega, exportació, consulta de dades personals). */
+export function esLecturaSensible(action: string): boolean {
+  return /_(DOWNLOAD|EXPORT|PDF|VIEW)$/.test(action) || action === "MCP_TOOL_CALL";
+}
+
+// ─── Resultat, severitat i recursos ───────────────────────────────────────────
+
+export const AUDIT_OUTCOME_LABELS: Record<string, string> = {
+  SUCCESS: "Correcte",
+  FAILURE: "Denegat / fallit",
+  ERROR: "Error",
+};
+
+export const AUDIT_SEVERITY_LABELS: Record<string, string> = {
+  DEBUG: "Depuració",
+  INFO: "Informació",
+  WARN: "Avís",
+  ERROR: "Error",
+  CRITICAL: "Crític",
+};
+
+export const AUDIT_RESOURCE_LABELS: Record<string, string> = {
+  EspaiMunicipal: "Espai municipal",
+  MunicipiMembre: "Membre",
+  MunicipiRol: "Rol",
+  User: "Usuari",
+  MunicipiDecret: "Decret",
+  MunicipiPle: "Ple",
+  MunicipiPleDocument: "Document de ple",
+  MunicipiAnalisiProposta: "Proposta d'anàlisi IA",
+  MunicipiCompromis: "Compromís",
+  MunicipiGrup: "Grup municipal",
+  MunicipiRegidor: "Regidor/a",
+  MunicipiRegidorDocument: "Document de fitxa",
+  MunicipiJunta: "Acta de la Junta",
+  MunicipiPreparacio: "Preparació del ple",
+  MunicipiPreparacioDocument: "Document de preparació",
+  MunicipiSprint: "Sprint",
+  MunicipiTasca: "Targeta",
+  MunicipiTascaComentari: "Comentari",
+  MunicipiSubtasca: "Subtasca",
+  MunicipiColumna: "Columna",
+  McpApiKey: "Clau MCP",
+  Cerca: "Cerca",
+  AuditLog: "Registre d'auditoria",
+};
+
+export function auditResourceLabel(resource: string): string {
+  return AUDIT_RESOURCE_LABELS[resource] ?? resource;
+}
+
+// ─── CSV ──────────────────────────────────────────────────────────────────────
+
+export interface AuditCsvRow {
+  id: string;
+  timestamp: string | Date;
+  userEmail: string | null;
+  action: string;
+  resource: string;
+  resourceId: string | null;
+  outcome: string;
+  severity: string;
+  ipAddress: string | null;
+  userAgent?: string | null;
+  espaiId?: string | null;
+  details?: unknown;
+}
+
+function csvCell(v: unknown): string {
+  let s = v === null || v === undefined ? "" : typeof v === "string" ? v : JSON.stringify(v);
+  // Evita la injecció de fórmules en obrir el CSV amb un full de càlcul
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
+/** CSV (separat per comes, amb BOM UTF-8 perquè l'Excel respecti els accents). */
+export function auditRowsToCsv(rows: AuditCsvRow[]): string {
+  const header = ["data_utc", "usuari", "accio", "accio_text", "recurs", "recurs_id", "resultat", "severitat", "ip", "user_agent", "espai_id", "detalls"];
+  const lines = rows.map((r) =>
+    [
+      r.timestamp instanceof Date ? r.timestamp.toISOString() : r.timestamp,
+      r.userEmail ?? "",
+      r.action,
+      auditActionLabel(r.action),
+      r.resource,
+      r.resourceId ?? "",
+      r.outcome,
+      r.severity,
+      r.ipAddress ?? "",
+      r.userAgent ?? "",
+      r.espaiId ?? "",
+      r.details ?? "",
+    ]
+      .map(csvCell)
+      .join(",")
+  );
+  return "﻿" + [header.map(csvCell).join(","), ...lines].join("\r\n");
+}

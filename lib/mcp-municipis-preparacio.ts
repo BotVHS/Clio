@@ -9,6 +9,7 @@ import { prisma } from "./prisma";
 import { audit } from "./audit-logger";
 import { canEnterMunicipi, canMunicipi, getMunicipiAccess, type MunicipiAccess } from "./municipi-access";
 import { McpToolError } from "./mcp-tools";
+import { auditDenegacioMcp } from "./mcp-municipis";
 import type { McpAuthUser } from "./mcp-auth";
 import { cercaUniversalMunicipi } from "./municipi-cerca-universal-server";
 import { FONT_CERCA_INFO, FONTS_CERCA, type FontCerca } from "./municipi-cerca-universal";
@@ -24,8 +25,15 @@ async function usuari(user: McpAuthUser) {
 
 async function acces(user: McpAuthUser, slug: string, claus: string[], min: "VIEW" | "EDIT" = "VIEW"): Promise<MunicipiAccess> {
   const a = await getMunicipiAccess(await usuari(user), slug);
-  if (!a || !canEnterMunicipi(a) || !a.membre) throw new McpToolError("Municipi no trobat o sense accés", "NOT_FOUND");
-  if (!claus.some((k) => canMunicipi(a, k, min))) throw new McpToolError("No tens accés a aquesta funcionalitat del municipi", "FORBIDDEN");
+  const checks = claus.map((k) => `${k}:${min}`).join("|");
+  if (!a || !canEnterMunicipi(a) || !a.membre) {
+    await auditDenegacioMcp(user, slug, a, checks, a ? "NOT_MEMBER" : "NOT_FOUND");
+    throw new McpToolError("Municipi no trobat o sense accés", "NOT_FOUND");
+  }
+  if (!claus.some((k) => canMunicipi(a, k, min))) {
+    await auditDenegacioMcp(user, slug, a, checks, "PERMISSION");
+    throw new McpToolError("No tens accés a aquesta funcionalitat del municipi", "FORBIDDEN");
+  }
   return a;
 }
 

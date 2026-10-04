@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { requireMunicipiApi } from "@/lib/municipi-access";
+import { auditMunicipi } from "@/lib/municipi-audit";
 import { llegirFitxerJunta } from "@/lib/municipi-juntes-server";
 
 export const runtime = "nodejs";
@@ -26,6 +27,10 @@ export async function GET(req: NextRequest, { params }: { params: { slug: string
   }
   const ext = j.path.split(".").pop()?.toLowerCase() ?? "pdf";
   const mime = MIME[ext] ?? "application/octet-stream";
+  await auditMunicipi(perm, req, {
+    action: "MUNICIPI_JUNTA_FITXER_DOWNLOAD", resource: "MunicipiJunta", resourceId: params.id,
+    details: { mida: buffer.length, extensio: ext },
+  });
   const nom = j.fitxerNom || `acta.${ext}`;
   const ascii = nom.normalize("NFD").replace(/[^\x20-\x7e]/g, "").replace(/["\\]/g, "_") || "acta";
   const inline = req.nextUrl.searchParams.get("inline") === "1" && mime === "application/pdf";

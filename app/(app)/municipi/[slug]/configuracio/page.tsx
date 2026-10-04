@@ -2,18 +2,20 @@
 
 import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { BrainCircuit, ShieldCheck } from "lucide-react";
+import { BrainCircuit, ScrollText, ShieldCheck } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { MunicipiRolsPanel } from "@/components/municipi/MunicipiRolsPanel";
 import { ModelIAPanel } from "@/components/municipi/configuracio/ModelIAPanel";
+import { AuditoriaPanel } from "@/components/municipi/configuracio/AuditoriaPanel";
 
 const SECCIONS = [
   { id: "rols", label: "Rols i permisos", icon: ShieldCheck },
   { id: "ia", label: "Model d'IA", icon: BrainCircuit },
+  { id: "auditoria", label: "Auditoria", icon: ScrollText },
 ] as const;
 type Seccio = (typeof SECCIONS)[number]["id"];
 
-/** Configuració de l'espai municipal: rols i permisos, i model d'IA. */
+/** Configuració de l'espai municipal: rols i permisos, model d'IA i auditoria. */
 export default function MunicipiConfiguracioPage() {
   return (
     <Suspense fallback={null}>
@@ -26,9 +28,14 @@ function Configuracio() {
   const { apiBase, can } = useMunicipi();
   const router = useRouter();
   const sp = useSearchParams();
-  const seccio: Seccio = sp.get("seccio") === "ia" ? "ia" : "rols";
+  const gestiona = can("permisos", "EDIT");
+  // L'auditoria la pot veure qui gestiona l'espai o qui té el permís «auditoria»
+  const potAuditoria = gestiona || can("auditoria", "VIEW");
+  const visibles = SECCIONS.filter((s) => (s.id === "auditoria" ? potAuditoria : gestiona));
+  const demanada = sp.get("seccio");
+  const seccio: Seccio = visibles.find((s) => s.id === demanada)?.id ?? visibles[0]?.id ?? "rols";
 
-  if (!can("permisos", "EDIT")) {
+  if (!visibles.length) {
     return <p className="text-[13px] text-text-secondary">El teu rol no permet canviar la configuració d&apos;aquest municipi.</p>;
   }
 
@@ -36,7 +43,7 @@ function Configuracio() {
     <div className="max-w-4xl space-y-16">
       <nav aria-label="Seccions de la configuració" className="-mx-16 px-16 sm:mx-0 sm:px-0 overflow-x-auto hide-scrollbar">
         <div role="tablist" className="inline-flex items-center gap-2 p-3 rounded-[10px] bg-slate-200/60 border border-border">
-          {SECCIONS.map(({ id, label, icon: Icon }) => {
+          {visibles.map(({ id, label, icon: Icon }) => {
             const on = seccio === id;
             return (
               <button
@@ -57,7 +64,9 @@ function Configuracio() {
         </div>
       </nav>
 
-      <div role="tabpanel">{seccio === "ia" ? <ModelIAPanel apiBase={apiBase} /> : <MunicipiRolsPanel apiBase={apiBase} />}</div>
+      <div role="tabpanel">
+        {seccio === "ia" ? <ModelIAPanel apiBase={apiBase} /> : seccio === "auditoria" ? <AuditoriaPanel apiBase={apiBase} /> : <MunicipiRolsPanel apiBase={apiBase} />}
+      </div>
     </div>
   );
 }

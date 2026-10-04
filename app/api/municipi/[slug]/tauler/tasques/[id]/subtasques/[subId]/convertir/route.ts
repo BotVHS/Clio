@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { canMunicipi, requireMunicipiApi } from "@/lib/municipi-access";
+import { auditMunicipi } from "@/lib/municipi-audit";
 import {
   carregaTasca,
   columnaInicial,
@@ -18,7 +19,7 @@ import {
  * al mateix sprint si encara és obert (si no, al backlog). La subtasca s'elimina.
  * Retorna { tasca, detall } (la nova targeta i el detall actualitzat de la mare).
  */
-export async function POST(_req: NextRequest, { params }: { params: { slug: string; id: string; subId: string } }) {
+export async function POST(req: NextRequest, { params }: { params: { slug: string; id: string; subId: string } }) {
   const perm = await requireMunicipiApi(params.slug, "tauler", "EDIT");
   if (!perm.ok) return perm.response;
   const espaiId = perm.access.espai.id;
@@ -65,6 +66,10 @@ export async function POST(_req: NextRequest, { params }: { params: { slug: stri
     { tipus: "DE_SUBTASCA", dades: { numero: mare.numero } },
     ...tasca.assignats.map((a) => ({ tipus: "ASSIGNAT" as const, usuariId: a.user.id, dades: { nom: a.user.name } })),
   ]);
+  await auditMunicipi(perm, req, {
+    action: "MUNICIPI_SUBTASCA_CONVERTIR", resource: "MunicipiTasca", resourceId: tasca.id,
+    details: { subtascaId: sub.id, mareId: mare.id, numero: tasca.numero },
+  });
 
   const detall = await carregaTasca(espaiId, mare.id, canMunicipi(perm.access, "decrets", "VIEW"));
   return NextResponse.json({ tasca: tascaDTO(tasca), detall }, { status: 201 });

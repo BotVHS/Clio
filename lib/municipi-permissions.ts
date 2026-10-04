@@ -159,6 +159,12 @@ export const MUNICIPI_PERMISSION_CATALOG: MunicipiPermGroup[] = [
         description: "Crear, editar i eliminar els rols del municipi i els seus permisos",
         levels: ["NONE", "EDIT"],
       },
+      {
+        key: "auditoria",
+        label: "Auditoria",
+        description: "Consultar i exportar el registre d'auditoria de l'espai (qui ha fet què, quan i des d'on)",
+        levels: ["NONE", "VIEW"],
+      },
     ],
   },
 ];
@@ -253,6 +259,7 @@ export const DEFAULT_MUNICIPI_ROLS: Array<{ nom: string; descripcio: string; sis
       "plens.eliminar": "NONE",
       membres: "VIEW",
       permisos: "NONE",
+      auditoria: "NONE",
     },
   },
   {
@@ -274,6 +281,7 @@ export const DEFAULT_MUNICIPI_ROLS: Array<{ nom: string; descripcio: string; sis
       "plens.eliminar": "NONE",
       membres: "NONE",
       permisos: "NONE",
+      auditoria: "NONE",
     },
   },
 ];
