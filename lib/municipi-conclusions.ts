@@ -144,7 +144,6 @@ const idClio = z.string().trim().min(1).max(80);
 const txt = (max = 4000) => z.string().trim().min(1).max(max);
 const optTxt = (max = 4000) => txt(max).optional();
 const llista = (max = 20, mida = 1000) => z.array(txt(mida)).max(max).default([]);
-const confianca = z.number().min(0).max(1).describe("Confiança de 0 a 1");
 const gravetat = z.number().int().min(1).max(3).describe("1 baixa, 2 mitjana, 3 alta");
 const nota = z.number().min(0).max(10).describe("Nota de 0 a 10 (admet decimals: 6.5)");
 const percentatge = z.number().min(0).max(100).describe("Percentatge 0-100");
