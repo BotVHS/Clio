@@ -62,6 +62,13 @@ model User {
   municipiPlens          MunicipiPle[]
   municipiPropostesIA    MunicipiAnalisiProposta[] @relation("MunicipiPropostaAutor")
   municipiPropostesRev   MunicipiAnalisiProposta[] @relation("MunicipiPropostaRevisor")
+  parlamentMembres       ParlamentMembre[]         @relation("ParlamentMembreUsuari")
+  parlamentTasquesCreades ParlamentTasca[]         @relation("ParlamentTascaCreador")
+  parlamentAssignacions  ParlamentTascaAssignat[]  @relation("ParlamentTascaAssignatUsuari")
+  parlamentSubtasques    ParlamentSubtasca[]       @relation("ParlamentSubtascaAssignat")
+  parlamentComentaris    ParlamentTascaComentari[] @relation("ParlamentComentariAutor")
+  parlamentActivitats    ParlamentTascaActivitat[] @relation("ParlamentActivitatActor")
+  parlamentAvisos        ParlamentTascaActivitat[] @relation("ParlamentActivitatUsuari")
   mcpApiKeys             McpApiKey[]
   documentsConeixement   DocumentConeixement[]
   mcpOAuthCodes          McpOAuthCode[]
@@ -3217,4 +3224,244 @@ model MunicipiPreparacioMissatge {
   createdAt    DateTime           @default(now())
 
   @@index([preparacioId, createdAt])
+}
+
+// ─── Mòdul Parlament: espais del grup parlamentari ────────────────────────────
+// Independent dels espais municipals (EspaiMunicipal): models, permisos, rutes i
+// components propis. Viu dins de Clio (sense subdominis ni login propi): només
+// hi entren usuaris de Clio membres de l'espai (ParlamentMembre). Catàleg de
+// permisos a lib/parlament-espai-permissions.ts.
+
+model EspaiParlamentari {
+  id                    String   @id @default(cuid())
+  /// Identificador per a l'URL: /parlament/{slug}
+  slug                  String   @unique
+  nom                   String
+  /// Legislatura (p. ex. "XV")
+  legislatura           String?
+  descripcio            String?
+  /// Nom del grup parlamentari propi (per distingir-lo dels altres grups)
+  grupPropi             String?
+  actiu                 Boolean  @default(true)
+  /// Model d'IA per a les anàlisis de l'espai (iniciatives, intervencions...):
+  /// AUTO | RUNPOD | RUNPOD_QUALITAT | ANTHROPIC | DEEPSEEK | OLLAMA (lib/runpod-llm.ts)
+  iaProveidor           String   @default("AUTO")
+  /// Model d'IA per a la preparació de plens i comissions (informes i xat): mateixos valors
+  iaProveidorPreparacio String   @default("AUTO")
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  rols       ParlamentRol[]
+  membres    ParlamentMembre[]
+  columnes   ParlamentColumna[]
+  sprints    ParlamentSprint[]
+  tasques    ParlamentTasca[]
+  activitats ParlamentTascaActivitat[]
+}
+
+model ParlamentRol {
+  id         String            @id @default(cuid())
+  espaiId    String
+  espai      EspaiParlamentari @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  nom        String
+  descripcio String?
+  /// Rol de sistema (Administrador): permisos complets, no es pot editar ni eliminar
+  sistema    Boolean           @default(false)
+  /// Mapa clau → nivell (NONE | VIEW | EDIT) — catàleg a lib/parlament-espai-permissions.ts
+  permisos   Json
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  membres ParlamentMembre[]
+
+  @@unique([espaiId, nom])
+  @@index([espaiId])
+}
+
+/// Càrrec d'un membre dins del grup parlamentari (informatiu; els permisos els dona el rol)
+enum ParlamentCarrec {
+  DIPUTAT
+  PORTAVEU
+  ASSESSOR
+  PREMSA
+  COORDINACIO
+  ALTRE
+}
+
+model ParlamentMembre {
+  id        String            @id @default(cuid())
+  espaiId   String
+  espai     EspaiParlamentari @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User              @relation("ParlamentMembreUsuari", fields: [userId], references: [id], onDelete: Cascade)
+  rolId     String
+  rol       ParlamentRol      @relation(fields: [rolId], references: [id], onDelete: Restrict)
+  carrec    ParlamentCarrec   @default(ALTRE)
+  createdAt DateTime          @default(now())
+
+  /// Darrer cop que ha obert els avisos del tauler (assignacions rebudes)
+  avisosVistsAt DateTime?
+
+  @@unique([espaiId, userId])
+  @@index([userId])
+  @@index([rolId])
+}
+
+// ─── Tauler kanban dels espais parlamentaris ──────────────────────────────────
+
+enum ParlamentSprintEstat {
+  PLANIFICAT
+  ACTIU
+  TANCAT
+}
+
+enum ParlamentTascaPrioritat {
+  BAIXA
+  MITJANA
+  ALTA
+  URGENT
+}
+
+enum ParlamentTascaTipus {
+  TASCA
+  INCIDENCIA
+  MILLORA
+  INVESTIGACIO
+}
+
+model ParlamentColumna {
+  id        String            @id @default(cuid())
+  espaiId   String
+  espai     EspaiParlamentari @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  nom       String
+  /// Clau de color de la paleta del tauler (lib/parlament-espai-tauler.ts)
+  color     String            @default("slate")
+  ordre     Float
+  /// Límit WIP (nombre màxim de targetes del sprint actiu); null = sense límit
+  limitWip  Int?
+  /// Columna de "fet": les targetes que hi entren compten com a completades
+  finalitza Boolean           @default(false)
+  createdAt DateTime          @default(now())
+
+  tasques ParlamentTasca[]
+
+  @@index([espaiId, ordre])
+}
+
+model ParlamentSprint {
+  id                  String               @id @default(cuid())
+  espaiId             String
+  espai               EspaiParlamentari    @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  nom                 String
+  objectiu            String?
+  dataInici           DateTime?
+  dataFi              DateTime?
+  estat               ParlamentSprintEstat @default(PLANIFICAT)
+  iniciatAt           DateTime?
+  tancatAt            DateTime?
+  /// Abast del sprint en tancar-lo (les pendents se'n van, però compten per a la velocitat)
+  targetesCompromeses Int?
+  puntsCompromesos    Int?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+
+  tasques ParlamentTasca[]
+
+  @@index([espaiId, estat])
+}
+
+model ParlamentTasca {
+  id           String                  @id @default(cuid())
+  espaiId      String
+  espai        EspaiParlamentari       @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  /// Número correlatiu dins l'espai (clau visible: GPX-12)
+  numero       Int
+  titol        String
+  descripcio   String?
+  tipus        ParlamentTascaTipus     @default(TASCA)
+  prioritat    ParlamentTascaPrioritat @default(MITJANA)
+  punts        Int?
+  etiquetes    String[]
+  dataLimit    DateTime?
+  columnaId    String
+  columna      ParlamentColumna        @relation(fields: [columnaId], references: [id], onDelete: Restrict)
+  /// null = backlog
+  sprintId     String?
+  sprint       ParlamentSprint?        @relation(fields: [sprintId], references: [id], onDelete: SetNull)
+  /// Posició dins la columna / llista (fraccionària per reordenar sense reescriure)
+  ordre        Float
+  completadaAt DateTime?
+  /// Arxivada: fora del tauler i del backlog (es pot recuperar)
+  arxivadaAt   DateTime?
+  creadorId    String?
+  creador      User?                   @relation("ParlamentTascaCreador", fields: [creadorId], references: [id], onDelete: SetNull)
+  createdAt    DateTime                @default(now())
+  updatedAt    DateTime                @updatedAt
+
+  assignats  ParlamentTascaAssignat[]
+  subtasques ParlamentSubtasca[]
+  comentaris ParlamentTascaComentari[]
+  activitats ParlamentTascaActivitat[]
+
+  @@unique([espaiId, numero])
+  @@index([espaiId, sprintId])
+  @@index([columnaId])
+}
+
+/// Historial d'una targeta (tipus i dades: lib/parlament-espai-activitat.ts). Les
+/// assignacions (ASSIGNAT) porten `usuariId` i alimenten els avisos del tauler.
+model ParlamentTascaActivitat {
+  id        String            @id @default(cuid())
+  espaiId   String
+  espai     EspaiParlamentari @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  tascaId   String
+  tasca     ParlamentTasca    @relation(fields: [tascaId], references: [id], onDelete: Cascade)
+  actorId   String?
+  actor     User?             @relation("ParlamentActivitatActor", fields: [actorId], references: [id], onDelete: SetNull)
+  tipus     String
+  /// Valors abans/després (els noms es desen com a instantània)
+  dades     Json?
+  /// Persona afectada (assignacions)
+  usuariId  String?
+  usuari    User?             @relation("ParlamentActivitatUsuari", fields: [usuariId], references: [id], onDelete: SetNull)
+  createdAt DateTime          @default(now())
+
+  @@index([tascaId, createdAt])
+  @@index([espaiId, usuariId, createdAt])
+}
+
+model ParlamentTascaAssignat {
+  tascaId String
+  tasca   ParlamentTasca @relation(fields: [tascaId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User           @relation("ParlamentTascaAssignatUsuari", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([tascaId, userId])
+  @@index([userId])
+}
+
+model ParlamentSubtasca {
+  id         String         @id @default(cuid())
+  tascaId    String
+  tasca      ParlamentTasca @relation(fields: [tascaId], references: [id], onDelete: Cascade)
+  titol      String
+  feta       Boolean        @default(false)
+  ordre      Float
+  assignatId String?
+  assignat   User?          @relation("ParlamentSubtascaAssignat", fields: [assignatId], references: [id], onDelete: SetNull)
+  createdAt  DateTime       @default(now())
+
+  @@index([tascaId])
+}
+
+model ParlamentTascaComentari {
+  id        String         @id @default(cuid())
+  tascaId   String
+  tasca     ParlamentTasca @relation(fields: [tascaId], references: [id], onDelete: Cascade)
+  autorId   String?
+  autor     User?          @relation("ParlamentComentariAutor", fields: [autorId], references: [id], onDelete: SetNull)
+  text      String
+  createdAt DateTime       @default(now())
+
+  @@index([tascaId, createdAt])
 }
