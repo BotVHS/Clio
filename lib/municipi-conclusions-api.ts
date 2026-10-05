@@ -75,6 +75,8 @@ export interface ConclusionsDesades extends VersioInforme {
   /** InformeConclusions (lib/municipi-conclusions.ts) */
   contingut: unknown;
   avisos: string[];
+  /** Versió de l'informe de preparació amb què s'ha comparat (afegit) */
+  preparacioInformeId?: string | null;
 }
 
 export interface ConclusionsDetall {

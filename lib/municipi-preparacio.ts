@@ -1026,12 +1026,12 @@ function refDesDeText(s: string): Record<string, unknown> {
   return { tipus: "ALTRE", titol: t };
 }
 
-function coaccionar(s: Esq, v: unknown, cami: (string | number)[], errs: string[]): R {
+function coaccionar(s: Esq, v: unknown, cami: (string | number)[], errs: string[], alies: Record<string, string> = ALIES_ENUM): R {
   const def = defDe(s);
   switch (def.type) {
     case "optional": {
       if (v === undefined || v === null || v === "") return OK(undefined);
-      const r = coaccionar(def.innerType, v, cami, errs);
+      const r = coaccionar(def.innerType, v, cami, errs, alies);
       if (!r.ok) {
         errs.push(`${fmtCami(cami)}: camp descartat — ${r.motiu}`);
         return OK(undefined);
@@ -1040,7 +1040,7 @@ function coaccionar(s: Esq, v: unknown, cami: (string | number)[], errs: string[
     }
     case "default": {
       if (v === undefined || v === null) return OK(undefined);
-      const r = coaccionar(def.innerType, v, cami, errs);
+      const r = coaccionar(def.innerType, v, cami, errs, alies);
       if (!r.ok) {
         errs.push(`${fmtCami(cami)}: valor no vàlid, s'usa el valor per defecte — ${r.motiu}`);
         return OK(undefined);
@@ -1049,7 +1049,7 @@ function coaccionar(s: Esq, v: unknown, cami: (string | number)[], errs: string[
     }
     case "nullable": {
       if (v === null || v === undefined) return OK(null);
-      return coaccionar(def.innerType, v, cami, errs);
+      return coaccionar(def.innerType, v, cami, errs, alies);
     }
     case "literal":
       return OK(def.values[0]);
@@ -1064,7 +1064,7 @@ function coaccionar(s: Esq, v: unknown, cami: (string | number)[], errs: string[
       if (!esPla(v)) return KO("s'esperava un objecte");
       const out: Record<string, unknown> = {};
       for (const [k, sub] of Object.entries(def.shape as Record<string, Esq>)) {
-        const r = coaccionar(sub, (v as Record<string, unknown>)[k], [...cami, k], errs);
+        const r = coaccionar(sub, (v as Record<string, unknown>)[k], [...cami, k], errs, alies);
         if (!r.ok) return KO(`camp «${k}»: ${r.motiu}`);
         if (r.v !== undefined) out[k] = r.v;
       }
@@ -1081,7 +1081,7 @@ function coaccionar(s: Esq, v: unknown, cami: (string | number)[], errs: string[
       } else arr = [v];
       const out: unknown[] = [];
       arr.forEach((el, i) => {
-        const r = coaccionar(def.element, el, [...cami, i], errs);
+        const r = coaccionar(def.element, el, [...cami, i], errs, alies);
         if (r.ok) {
           if (r.v !== undefined) out.push(r.v);
         } else errs.push(`${fmtCami([...cami, i])}: element descartat — ${r.motiu}`);
@@ -1114,8 +1114,14 @@ function coaccionar(s: Esq, v: unknown, cami: (string | number)[], errs: string[
       if (typeof v === "number") n = Number.isFinite(v) ? v : null;
       else if (typeof v === "string") {
         const k = clauEnum(v);
+        const frac = v.match(/^\s*(-?\d+(?:[.,]\d+)?)\s*\/\s*(\d+(?:[.,]\d+)?)\s*$/);
         if (bag.maximum === 3 && NIVELL_TEXT[k]) n = NIVELL_TEXT[k];
-        else n = parseNumero(v);
+        else if (frac) {
+          // "7/10", "3 / 5" → escala del camp (o el numerador si no hi ha màxim)
+          const num = Number(frac[1].replace(",", "."));
+          const den = Number(frac[2].replace(",", "."));
+          n = den > 0 && typeof bag.maximum === "number" ? (num / den) * bag.maximum : num;
+        } else n = parseNumero(v);
       }
       if (n === null) return KO("s'esperava un número");
       let x: number = n;
@@ -1141,8 +1147,8 @@ function coaccionar(s: Esq, v: unknown, cami: (string | number)[], errs: string[
       if (typeof v !== "string" && typeof v !== "number") return KO("valor no reconegut");
       const k = clauEnum(String(v));
       if (opcions.includes(k)) return OK(k);
-      const alies = ALIES_ENUM[k];
-      if (alies && opcions.includes(alies)) return OK(alies);
+      const a = alies[k];
+      if (a && opcions.includes(a)) return OK(a);
       const fb = FALLBACK_ENUM.find((f) => opcions.includes(f));
       if (fb) {
         errs.push(`${fmtCami(cami)}: valor «${String(v)}» desconegut, es desa com a ${fb}`);
@@ -1154,10 +1160,25 @@ function coaccionar(s: Esq, v: unknown, cami: (string | number)[], errs: string[
       return OK(v);
   }
 }
+/**
+ * Coerció tolerant d'un valor contra un esquema zod (reutilitzada per altres
+ * contractes, p. ex. les conclusions del ple). `aliesExtra` amplia els sinònims
+ * d'enums; els errors corregits/descartats s'afegeixen a `errs`.
+ */
+export function coaccionarEsquema(
+  s: Esq,
+  v: unknown,
+  errs: string[],
+  aliesExtra?: Record<string, string>
+): { ok: true; v: unknown } | { ok: false; motiu: string } {
+  return coaccionar(s, v, [], errs, aliesExtra ? { ...ALIES_ENUM, ...aliesExtra } : ALIES_ENUM);
+}
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
+export { clauEnum, esPla, fmtCami };
+
 /** Extreu l'objecte JSON d'una resposta de text (amb ```json, text al voltant...). */
-function parseJSONTolerant(s: string): unknown {
+export function parseJSONTolerant(s: string): unknown {
   const net = s.replace(/^﻿/, "").replace(/```(?:json)?/gi, "").trim();
   try {
     return JSON.parse(net);

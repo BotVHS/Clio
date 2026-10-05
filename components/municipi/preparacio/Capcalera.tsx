@@ -15,6 +15,7 @@ import {
   Bot,
   CalendarDays,
   Check,
+  ClipboardCheck,
   FileDown,
   FileJson,
   History,
@@ -141,9 +142,10 @@ export function Capcalera({
             </div>
           </div>
 
-          <div className="flex items-center gap-8 lg:shrink-0">
+          <div className="flex flex-wrap items-center gap-8 lg:shrink-0">
             {botoGenera}
             <BotoPdf p={p} versioId={versioId} />
+            <BotoConclusions p={p} dies={dies} />
             <ActionButton variant="secondary" onClick={onObreXat} className="hidden lg:inline-flex" title="Obre el xat en un panell lateral">
               <MessageSquareText size={14} aria-hidden /> Xat
             </ActionButton>
@@ -300,6 +302,35 @@ function SelectorVersio({ p, versioId, onVersio }: { p: PreparacioDetall; versio
         )
       )}
     </div>
+  );
+}
+
+/**
+ * Enllaç a la pàgina de conclusions del ple. Discret abans del ple; destacat
+ * (to de marca + punt) quan el ple ja s'ha celebrat o fa el dia.
+ */
+function BotoConclusions({ p, dies }: { p: PreparacioDetall; dies: number | null }) {
+  const { basePath } = useMunicipi();
+  const celebrat = dies != null && dies <= 0;
+  return (
+    <Link
+      href={`${basePath}/preparacio/${encodeURIComponent(p.id)}/conclusions`}
+      title={celebrat ? "El ple ja s'ha celebrat: compara'l amb la preparació" : "Conclusions del ple (un cop celebrat)"}
+      className={`relative inline-flex items-center justify-center gap-6 h-[34px] px-14 rounded-small text-[13px] font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${
+        celebrat
+          ? "bg-brand-light text-brand border border-brand/30 hover:border-brand/50 hover:bg-[#dce8f5]"
+          : "bg-surface text-text-primary border border-border shadow-sm hover:border-slate-300 hover:bg-slate-50"
+      }`}
+    >
+      <ClipboardCheck size={14} aria-hidden className={celebrat ? "text-brand" : "text-text-tertiary"} />
+      Conclusions
+      {celebrat && (
+        <>
+          <span className="absolute -top-[3px] -right-[3px] w-[9px] h-[9px] rounded-full bg-brand ring-2 ring-surface" aria-hidden />
+          <span className="sr-only"> (el ple ja s&apos;ha celebrat)</span>
+        </>
+      )}
+    </Link>
   );
 }
 

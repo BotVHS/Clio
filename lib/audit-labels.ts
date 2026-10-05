@@ -116,6 +116,10 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   MUNICIPI_PREPARACIO_DOSSIER_VIEW: "Consulta del dossier de la IA",
   MUNICIPI_PREPARACIO_INFORME: "Informe IA de la preparació",
   MUNICIPI_PREPARACIO_INFORME_PDF: "Informe PDF de la preparació",
+  MUNICIPI_PREPARACIO_CONCLUSIONS: "Conclusions IA del ple",
+  MUNICIPI_PREPARACIO_CONCLUSIONS_UPDATE: "Modificació de les conclusions del ple",
+  MUNICIPI_PREPARACIO_CONCLUSIONS_PDF: "PDF de les conclusions del ple",
+  MUNICIPI_PREPARACIO_CONCLUSIONS_DOSSIER_VIEW: "Consulta del dossier de conclusions",
   MUNICIPI_PREPARACIO_XAT: "Pregunta al xat de la preparació",
   MUNICIPI_PREPARACIO_XAT_DELETE: "Xat de la preparació esborrat",
 
