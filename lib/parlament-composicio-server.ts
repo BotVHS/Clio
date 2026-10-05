@@ -100,11 +100,18 @@ export async function importarComposicio(
       orfes.set(d.grupCodi, (orfes.get(d.grupCodi) ?? 0) + 1);
     }
   }
+  // Substitueixen l'avís provisional del parser («es buscarà entre els ja importats»)
+  const treuAvis = (prefix: string) => {
+    const i = avisos.findIndex((a) => a.startsWith(prefix) && a.includes("es buscarà"));
+    if (i >= 0) avisos.splice(i, 1);
+  };
   for (const [codi, n] of Array.from(orfes)) {
-    avisos.push(`El grup ${codi} no existeix: ${n} diputat${n === 1 ? "" : "s"} quedaran sense grup`);
+    treuAvis(`Grup ${codi} (`);
+    avisos.push(`El grup ${codi} no existeix: ${n === 1 ? "1 diputat quedarà" : `${n} diputats quedaran`} sense grup`);
   }
   for (const g of parsed.grups) {
     if (g.grupPareCodi && !grupFitxerPerCodi.has(g.grupPareCodi) && !grupBdPerCodi.has(g.grupPareCodi)) {
+      treuAvis(`Grup ${g.codi}: el grup pare`);
       avisos.push(`Grup ${g.codi}: el grup pare ${g.grupPareCodi} no existeix; es desa sense pare`);
     }
   }

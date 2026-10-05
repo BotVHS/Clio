@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, ClipboardPaste, Download, FileJson, FileSpreadsheet, FileUp, Info, Upload, X, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ClipboardPaste, FileJson, FileSpreadsheet, FileUp, Info, Upload, X, XCircle } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 import { exempleJson, legislaturaRomana, plantillaDiputatsCsv, plantillaGrupsCsv } from "@/lib/parlament-composicio";
 import type { ResumImportacio } from "@/lib/parlament-composicio-server";

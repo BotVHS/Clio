@@ -371,8 +371,10 @@ function normalitzaGrup(raw: z.infer<typeof grupJsonSchema>, ref: string, ctx: C
   const carrecs = (raw.carrecs ?? [])
     .map((c) => carrecGrupSchema.safeParse(c))
     .filter((r) => r.success)
-    .map((r) => ({ carrec: text(r.data.carrec), diputatCodi: normalitzaCodi(r.data.diputatCodi), nom: text(r.data.nom) }))
-    .filter((c): c is CarrecGrup & { carrec: string } => !!c.carrec);
+    .flatMap((r): CarrecGrup[] => {
+      const carrec = text(r.data.carrec);
+      return carrec ? [{ carrec, diputatCodi: normalitzaCodi(r.data.diputatCodi), nom: text(r.data.nom) }] : [];
+    });
   return {
     codi,
     nom,
