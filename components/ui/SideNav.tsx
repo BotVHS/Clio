@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Home, LogOut, ShieldCheck, ScrollText, Share2, HardDrive, FileText, Users, Landmark, Library, Search, Building2, Network, CalendarDays } from "lucide-react";
+import { Home, LogOut, ShieldCheck, ScrollText, Share2, HardDrive, FileText, Users, Landmark, Library, Search, Building2, Network, CalendarDays, Vote } from "lucide-react";
 
 const LOGS_OWNER_EMAIL = "xlbert@proton.me";
 
@@ -13,6 +13,7 @@ const navItems = [
   { href: "/intervencions",  icon: FileText,  label: "Activitat Parlamentària", module: "intervencions"   },
   { href: "/agenda",         icon: CalendarDays, label: "Agenda",         module: "agenda"          },
   { href: "/municipi",       icon: Landmark,  label: "Municipi",          module: "municipi"        },
+  { href: "/parlament",      icon: Vote,      label: "Parlament",         module: "parlament"       },
   { href: "/institucions",   icon: Building2, label: "Institucions",      module: "institucions"    },
   { href: "/coneixement",    icon: Library,   label: "Base Coneixement",  module: "coneixement"     },
   { href: "/arxius",         icon: HardDrive, label: "Arxius",            module: "drive"           },

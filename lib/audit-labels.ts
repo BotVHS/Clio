@@ -57,6 +57,41 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   MUNICIPI_AUDITORIA_EXPORT: "Exportació de l'auditoria (CSV)",
   MUNICIPI_CERCA: "Cerca universal",
 
+  // Espai parlamentari (mòdul Parlament)
+  PARLAMENT_ACCESS_DENIED: "Accés denegat a l'espai",
+  ESPAI_PARLAMENTARI_CREATE: "Creació de l'espai",
+  ESPAI_PARLAMENTARI_DELETE: "Eliminació de l'espai",
+  PARLAMENT_MEMBRE_ADD: "Membre afegit",
+  PARLAMENT_MEMBRE_UPDATE: "Canvi de rol o càrrec d'un membre",
+  PARLAMENT_MEMBRE_REMOVE: "Membre retirat",
+  PARLAMENT_ROL_CREATE: "Creació de rol",
+  PARLAMENT_ROL_UPDATE: "Canvi de rol o permisos",
+  PARLAMENT_ROL_DELETE: "Eliminació de rol",
+  PARLAMENT_CONFIG_UPDATE: "Canvi de la configuració de l'espai",
+  PARLAMENT_CONFIG_IA_UPDATE: "Canvi del model d'IA",
+  PARLAMENT_AUDITORIA_VIEW: "Consulta de l'auditoria",
+  PARLAMENT_AUDITORIA_EXPORT: "Exportació de l'auditoria (CSV)",
+  PARLAMENT_SPRINT_CREATE: "Creació de sprint",
+  PARLAMENT_SPRINT_UPDATE: "Modificació de sprint",
+  PARLAMENT_SPRINT_INICIAR: "Inici de sprint",
+  PARLAMENT_SPRINT_TANCAR: "Tancament de sprint",
+  PARLAMENT_SPRINT_DELETE: "Eliminació de sprint",
+  PARLAMENT_COLUMNES_UPDATE: "Canvi de columnes del tauler",
+  PARLAMENT_TASCA_CREATE: "Creació de targeta",
+  PARLAMENT_TASCA_UPDATE: "Modificació de targeta",
+  PARLAMENT_TASCA_DELETE: "Eliminació de targeta",
+  PARLAMENT_TASCA_DUPLICATE: "Duplicació de targeta",
+  PARLAMENT_TASCA_LOT: "Canvi en lot de targetes",
+  PARLAMENT_TASCA_COMENTARI_CREATE: "Comentari a una targeta",
+  PARLAMENT_COMENTARI_MODERAT: "Comentari eliminat per moderació",
+  PARLAMENT_SUBTASCA_CREATE: "Creació de subtasca",
+  PARLAMENT_SUBTASCA_UPDATE: "Modificació de subtasca",
+  PARLAMENT_SUBTASCA_DELETE: "Eliminació de subtasca",
+  PARLAMENT_SUBTASCA_CONVERTIR: "Subtasca convertida en targeta",
+  PARLAMENT_COMPOSICIO_IMPORT: "Importació de la composició del Parlament",
+  PARLAMENT_COMPOSICIO_UPDATE: "Canvi d'un grup o diputat de la composició",
+  PARLAMENT_COMPOSICIO_DELETE: "Eliminació de la composició del Parlament",
+
   // Decrets
   MUNICIPI_DECRET_IMPORT: "Importació de decrets",
   MUNICIPI_DECRET_VIEW: "Consulta d'un decret",
@@ -188,6 +223,16 @@ export const MUNICIPI_AUDIT_CATEGORIES: AuditCategory[] = [
   { id: "auditoria", label: "Auditoria", prefixes: ["MUNICIPI_AUDITORIA_"] },
 ];
 
+/** Categories de les accions d'un espai parlamentari (filtre de Configuració → Auditoria). */
+export const PARLAMENT_AUDIT_CATEGORIES: AuditCategory[] = [
+  { id: "acces", label: "Accés i denegacions", prefixes: ["PARLAMENT_ACCESS_DENIED", "PRIVILEGE_ESCALATION_BLOCKED", "PERMISSION_DENIED"] },
+  { id: "membres", label: "Membres", prefixes: ["PARLAMENT_MEMBRE_"] },
+  { id: "rols", label: "Rols i permisos", prefixes: ["PARLAMENT_ROL_"] },
+  { id: "configuracio", label: "Configuració de l'espai", prefixes: ["PARLAMENT_CONFIG_", "ESPAI_PARLAMENTARI_"] },
+  { id: "tauler", label: "Tauler", prefixes: ["PARLAMENT_SPRINT_", "PARLAMENT_TASCA_", "PARLAMENT_SUBTASCA_", "PARLAMENT_COLUMNES_", "PARLAMENT_COMENTARI_"] },
+  { id: "auditoria", label: "Auditoria", prefixes: ["PARLAMENT_AUDITORIA_"] },
+];
+
 export function auditCategoryOf(action: string, categories: AuditCategory[] = MUNICIPI_AUDIT_CATEGORIES): AuditCategory | null {
   return categories.find((c) => c.prefixes.some((p) => action === p || (p.endsWith("_") && action.startsWith(p)))) ?? null;
 }
@@ -215,6 +260,14 @@ export const AUDIT_SEVERITY_LABELS: Record<string, string> = {
 
 export const AUDIT_RESOURCE_LABELS: Record<string, string> = {
   EspaiMunicipal: "Espai municipal",
+  EspaiParlamentari: "Espai parlamentari",
+  ParlamentMembre: "Membre",
+  ParlamentRol: "Rol",
+  ParlamentTasca: "Targeta",
+  ParlamentSprint: "Sprint",
+  ParlamentColumna: "Columna",
+  ParlamentSubtasca: "Subtasca",
+  ParlamentTascaComentari: "Comentari",
   MunicipiMembre: "Membre",
   MunicipiRol: "Rol",
   User: "Usuari",

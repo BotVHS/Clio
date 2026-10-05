@@ -151,6 +151,40 @@ export type AuditAction =
   | "MUNICIPI_REGIDOR_PERFIL_IA"
   | "MUNICIPI_REGIDOR_INFORME_PDF"
   // ── Espais municipals compartimentats ─────────────────────────────────────
+  // ── Espais parlamentaris (mòdul Parlament) ───────────────────────────────
+  | "PARLAMENT_ACCESS_DENIED"
+  | "ESPAI_PARLAMENTARI_CREATE"
+  | "ESPAI_PARLAMENTARI_DELETE"
+  | "PARLAMENT_MEMBRE_ADD"
+  | "PARLAMENT_MEMBRE_UPDATE"
+  | "PARLAMENT_MEMBRE_REMOVE"
+  | "PARLAMENT_ROL_CREATE"
+  | "PARLAMENT_ROL_UPDATE"
+  | "PARLAMENT_ROL_DELETE"
+  | "PARLAMENT_CONFIG_UPDATE"
+  | "PARLAMENT_CONFIG_IA_UPDATE"
+  | "PARLAMENT_AUDITORIA_VIEW"
+  | "PARLAMENT_AUDITORIA_EXPORT"
+  | "PARLAMENT_SPRINT_CREATE"
+  | "PARLAMENT_SPRINT_UPDATE"
+  | "PARLAMENT_SPRINT_INICIAR"
+  | "PARLAMENT_SPRINT_TANCAR"
+  | "PARLAMENT_SPRINT_DELETE"
+  | "PARLAMENT_COLUMNES_UPDATE"
+  | "PARLAMENT_TASCA_CREATE"
+  | "PARLAMENT_TASCA_UPDATE"
+  | "PARLAMENT_TASCA_DELETE"
+  | "PARLAMENT_TASCA_DUPLICATE"
+  | "PARLAMENT_TASCA_LOT"
+  | "PARLAMENT_TASCA_COMENTARI_CREATE"
+  | "PARLAMENT_COMENTARI_MODERAT"
+  | "PARLAMENT_SUBTASCA_CREATE"
+  | "PARLAMENT_SUBTASCA_UPDATE"
+  | "PARLAMENT_SUBTASCA_DELETE"
+  | "PARLAMENT_SUBTASCA_CONVERTIR"
+  | "PARLAMENT_COMPOSICIO_IMPORT"
+  | "PARLAMENT_COMPOSICIO_UPDATE"
+  | "PARLAMENT_COMPOSICIO_DELETE"
   | "MUNICIPI_ACCESS_DENIED"
   | "ESPAI_MUNICIPAL_CREATE"
   | "ESPAI_MUNICIPAL_UPDATE"
@@ -395,7 +429,7 @@ export interface AuditLogParams {
   outcome?: LogOutcome;
   severity?: LogSeverity;
   /**
-   * Espai municipal de l'event. Si no s'indica, es pren de details.espaiId.
+   * Espai (municipal o parlamentari) de l'event. Si no s'indica, es pren de details.espaiId.
    * Es desa a la columna AuditLog.espaiId (filtre per espai); no és un camp signat.
    */
   espaiId?: string | null;

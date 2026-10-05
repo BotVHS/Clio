@@ -352,6 +352,22 @@ export const PERMISSION_CATALOG: PermissionGroup[] = [
     ],
   },
   {
+    key: "parlament",
+    label: "Parlament (espais del grup)",
+    sectionKey: "parlament",
+    features: [
+      {
+        key: "parlament",
+        label: "Mòdul Parlament",
+        description:
+          "Veure el mòdul Parlament al menú (l'accés a cada espai el dona ser-ne membre). EDIT permet crear espais parlamentaris nous",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "section",
+        defaultLevel: "NONE",
+      },
+    ],
+  },
+  {
     key: "secretaries",
     label: "Secretaries",
     sectionKey: "secretaries",
