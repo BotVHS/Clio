@@ -1,16 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   AlignLeft, Archive, ArchiveRestore, ArrowDown, ArrowUp, CalendarClock, Check, Columns3, Copy, Flag, Hash, History,
-  Landmark, Link2, ListChecks, Lock, MessageSquare, Plus, Rocket, SquareArrowOutUpRight, Tag, Trash2, Unlink, UserPlus, Users, X,
+  Link2, ListChecks, Lock, MessageSquare, Plus, Rocket, SquareArrowOutUpRight, Tag, Trash2, UserPlus, Users, X,
 } from "lucide-react";
 import { descriuActivitat, ordreDesplacat } from "@/lib/parlament-espai-activitat";
-import { useParlament } from "../ParlamentContext";
 import {
   PRIORITATS,
   PRIORITAT_META,
@@ -28,8 +25,8 @@ import {
 } from "@/lib/parlament-espai-tauler";
 import { useTascaDetall, useTaulerMutations, type TascaPatch } from "./useTauler";
 import {
-  ActionButton, Avatar, BodyPortal, EmptyState, EtiquetaChip, IconButton, MembresPicker, MenuItem, MenuLabel, Popover, PrioritatIcon, ProgressBar,
-  SearchInput, TipusIcon, formatDia,
+  ActionButton, Avatar, BodyPortal, EmptyState, EtiquetaChip, IconButton, MembresPicker, MenuItem, Popover, PrioritatIcon, ProgressBar,
+  TipusIcon, formatDia,
 } from "./ui";
 
 interface Props {
@@ -91,7 +88,6 @@ export function TascaDrawer(props: Props) {
 function DrawerContent({ apiBase, slug, tascaId, columnes, sprints, membres, canEdit, canModerar, onClose, onOpen }: Props & { tascaId: string }) {
   const { data: t, isLoading, isError } = useTascaDetall(apiBase, tascaId);
   const m = useTaulerMutations(apiBase);
-  const { can } = useParlament();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmArxiu, setConfirmArxiu] = useState(false);
 

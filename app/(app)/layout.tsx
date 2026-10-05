@@ -59,14 +59,18 @@ export default async function AppLayout({
     );
   }
 
-  const [visibleModules, joventResponsable, espaisMunicipals] = await Promise.all([
+  const [visibleModules, joventResponsable, espaisMunicipals, espaisParlament] = await Promise.all([
     getUserVisibleModules(session.user.id, session.user.role),
     prisma.joventResponsable.findUnique({ where: { userId: session.user.id }, select: { id: true } }),
     prisma.municipiMembre.count({ where: { userId: session.user.id, espai: { actiu: true } } }),
+    prisma.parlamentMembre.count({ where: { userId: session.user.id, espai: { actiu: true } } }),
   ]);
   // Municipis: fora del catàleg global de permisos — el mòdul només es mostra a
   // qui és membre d'algun espai municipal (i als admins, que els gestionen)
   if (espaisMunicipals > 0 || session.user.role === "ADMIN") visibleModules.add("municipi");
+  // Parlament: permís global «parlament» (admins i delegats, ja inclòs a
+  // visibleModules) o ser membre d'algun espai parlamentari actiu
+  if (espaisParlament > 0) visibleModules.add("parlament");
   const visibleModulesList = Array.from(visibleModules);
   const hasJovent =
     (!!joventResponsable && visibleModules.has("jovent")) || session.user.role === "ADMIN";

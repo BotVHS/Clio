@@ -154,7 +154,6 @@ export type AuditAction =
   // ── Espais parlamentaris (mòdul Parlament) ───────────────────────────────
   | "PARLAMENT_ACCESS_DENIED"
   | "ESPAI_PARLAMENTARI_CREATE"
-  | "ESPAI_PARLAMENTARI_UPDATE"
   | "ESPAI_PARLAMENTARI_DELETE"
   | "PARLAMENT_MEMBRE_ADD"
   | "PARLAMENT_MEMBRE_UPDATE"

@@ -87,15 +87,16 @@ export async function createEspaiParlamentari(data: {
           })),
         },
       },
-      include: { rols: { where: { sistema: true }, select: { id: true } } },
     });
-    if (data.creadorId && espai.rols[0]) {
-      await tx.parlamentMembre.create({
-        data: { espaiId: espai.id, userId: data.creadorId, rolId: espai.rols[0].id, carrec: "COORDINACIO" },
-      });
+    if (data.creadorId) {
+      const admin = await tx.parlamentRol.findFirst({ where: { espaiId: espai.id, sistema: true }, select: { id: true } });
+      if (admin) {
+        await tx.parlamentMembre.create({
+          data: { espaiId: espai.id, userId: data.creadorId, rolId: admin.id, carrec: "COORDINACIO" },
+        });
+      }
     }
-    const { rols: _rols, ...rest } = espai;
-    return rest;
+    return espai;
   });
 }
 

@@ -7,9 +7,8 @@ const DIES_AVISOS = 30;
 
 /**
  * GET /api/parlament/espais/[slug]/tauler/avisos — targetes d'aquest espai que algú
- * altre t'ha assignat els darrers 30 dies. Tot queda dins de l'espai: no passa
- * per les notificacions de Clio (els comptes exclusius de municipi no hi tenen
- * accés). `nou` = posterior a l'última vegada que es van obrir els avisos.
+ * altre t'ha assignat els darrers 30 dies. Tot queda dins de l'espai (no passa
+ * per les notificacions de Clio). `nou` = posterior a l'última vegada que es van obrir els avisos.
  */
 export async function GET(_req: NextRequest, { params }: { params: { slug: string } }) {
   const perm = await requireParlamentApi(params.slug, "tauler", "VIEW");

@@ -81,7 +81,6 @@ export type TascaPatch = Partial<{
   columnaId: string;
   sprintId: string | null;
   ordre: number;
-  decretId: string | null;
 }>;
 
 export function useTaulerMutations(apiBase: string) {

@@ -3,10 +3,10 @@
 /**
  * Rols i permisos d'un espai municipal: cada rol té una matriu de permisos
  * (mateix patró que la matriu global de Clio, components/admin/PermissionMatrix.tsx)
- * i s'assigna als usuaris del municipi. El rol Administrador és de sistema:
+ * i s'assigna als membres de l'espai. El rol Administrador és de sistema:
  * té sempre tots els permisos i no es pot modificar ni eliminar.
  *
- * S'usa dins de l'espai (/municipi/{slug}/configuracio) i a /admin/municipis.
+ * S'usa dins de l'espai (/parlament/{slug}/rols).
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -86,7 +86,7 @@ export function ParlamentRolsPanel({ apiBase }: { apiBase: string }) {
             <span className="min-w-[22px] h-[20px] px-6 inline-flex items-center justify-center rounded-pill bg-slate-200/80 text-[11px] font-bold text-text-secondary tabular-nums">{rols.length}</span>
           </h2>
           <p className="text-[12px] text-text-secondary mt-2">
-            Cada usuari del municipi té un rol, i el rol decideix què pot veure i què pot editar dins d&apos;aquest espai.
+            Cada membre de l&apos;espai té un rol, i el rol decideix què pot veure i què pot editar dins d&apos;aquest espai.
             Res no es permet si no s&apos;activa expressament.
           </p>
         </div>
@@ -177,7 +177,7 @@ function NouRolForm({
         <ShieldCheck size={15} className="text-brand" /> Nou rol
       </h3>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-12">
-        <Input label="Nom del rol" value={nom} onChange={(e) => setNom(e.target.value)} required maxLength={60} placeholder="p. ex. Regidor" />
+        <Input label="Nom del rol" value={nom} onChange={(e) => setNom(e.target.value)} required maxLength={60} placeholder="p. ex. Premsa" />
         <label className="flex flex-col gap-4">
           <span className="text-section-label uppercase text-text-secondary">Permisos inicials</span>
           <select
@@ -307,7 +307,7 @@ function RolCard({
         <div className="border-t border-border p-16 space-y-14 bg-slate-50/40">
           {rol.sistema ? (
             <p className="text-[12px] text-text-secondary">
-              El rol Administrador té sempre tots els permisos del municipi i no es pot modificar ni eliminar.
+              El rol Administrador té sempre tots els permisos de l&apos;espai i no es pot modificar ni eliminar.
             </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-12">
@@ -328,7 +328,12 @@ function RolCard({
                   return (
                     <div key={feature.key} className={`flex items-center justify-between gap-12 px-12 py-8 ${parentOff ? "opacity-40" : ""}`}>
                       <div className="min-w-0">
-                        <p className="text-[13px] font-medium text-text-primary">{feature.label}</p>
+                        <p className="flex items-center gap-6 text-[13px] font-medium text-text-primary">
+                          {feature.label}
+                          {feature.properament && (
+                            <span className="text-[9px] font-bold uppercase tracking-[0.5px] px-5 py-[1px] rounded-pill bg-slate-100 text-slate-500">Properament</span>
+                          )}
+                        </p>
                         <p className="text-[11px] text-text-secondary">{feature.description}</p>
                         {parentOff && feature.parent && (
                           <p className="text-[10px] text-text-tertiary italic">Requereix «{PARLAMENT_FEATURE_MAP[feature.parent]?.label}»</p>

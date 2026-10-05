@@ -582,7 +582,7 @@ export function EmptyState({
 // ─── Capçaleres de pàgina ────────────────────────────────────────────────────
 
 /**
- * Banda de capçalera fosca comuna (selector de municipis, decrets, tauler sense
+ * Banda de capçalera fosca comuna (selector d'espais, tauler sense
  * sprint). Les icones es passen com a element perquè també la puguin fer servir
  * components de servidor.
  */
@@ -596,7 +596,7 @@ export function HeroCard({
   className = "",
 }: {
   icon: React.ReactNode;
-  /** Nivell del títol: h2 dins de l'espai (la capçalera del municipi ja és l'h1) */
+  /** Nivell del títol: h2 dins de l'espai (la capçalera de l'espai ja és l'h1) */
   titleAs?: "h1" | "h2";
   eyebrow?: string;
   title: React.ReactNode;

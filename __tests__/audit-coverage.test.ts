@@ -70,7 +70,7 @@ function referencedActions(): Set<string> {
   for (const file of ALL_FILES) {
     if (file.endsWith(path.join("lib", "audit-logger.ts"))) continue;
     const src = fs.readFileSync(file, "utf-8");
-    if (!src.includes("audit-logger") && !src.includes("audit(") && !src.includes("auditLog") && !src.includes("municipi-audit")) continue;
+    if (!src.includes("audit-logger") && !src.includes("audit(") && !src.includes("auditLog") && !src.includes("municipi-audit") && !src.includes("parlament-espai-audit")) continue;
     for (const m of Array.from(src.matchAll(/"([A-Z][A-Z0-9_]{3,})"/g))) set.add(m[1]);
   }
   return set;

@@ -60,7 +60,6 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   // Espai parlamentari (mòdul Parlament)
   PARLAMENT_ACCESS_DENIED: "Accés denegat a l'espai",
   ESPAI_PARLAMENTARI_CREATE: "Creació de l'espai",
-  ESPAI_PARLAMENTARI_UPDATE: "Modificació de l'espai",
   ESPAI_PARLAMENTARI_DELETE: "Eliminació de l'espai",
   PARLAMENT_MEMBRE_ADD: "Membre afegit",
   PARLAMENT_MEMBRE_UPDATE: "Canvi de rol o càrrec d'un membre",

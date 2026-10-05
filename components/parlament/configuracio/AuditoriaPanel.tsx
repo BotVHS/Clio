@@ -223,7 +223,7 @@ export function AuditoriaPanel({ apiBase }: { apiBase: string }) {
             <ScrollText size={16} className="text-brand" aria-hidden /> Auditoria
           </h2>
           <p className="mt-4 text-[12px] text-text-secondary max-w-[640px]">
-            Qui ha fet què, quan i des d&apos;on dins d&apos;aquest municipi. Els registres estan signats i no es poden modificar (ISO/IEC 27001 · A.8.15).
+            Qui ha fet què, quan i des d&apos;on dins d&apos;aquest espai parlamentari. Els registres estan signats i no es poden modificar (ISO/IEC 27001 · A.8.15).
           </p>
         </div>
         <div className="flex items-center gap-8">
