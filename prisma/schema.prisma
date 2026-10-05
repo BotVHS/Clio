@@ -3257,6 +3257,8 @@ model EspaiParlamentari {
   sprints    ParlamentSprint[]
   tasques    ParlamentTasca[]
   activitats ParlamentTascaActivitat[]
+  grups      ParlamentGrup[]
+  diputats   ParlamentDiputat[]
 }
 
 model ParlamentRol {
@@ -3464,4 +3466,88 @@ model ParlamentTascaComentari {
   createdAt DateTime       @default(now())
 
   @@index([tascaId, createdAt])
+}
+
+// ─── Composició del Parlament (grups i diputats) ──────────────────────────────
+// Dades importades (JSON v1 o CSV, lib/parlament-composicio.ts) per espai i
+// legislatura. La clau d'upsert és el codi extern (p_codi del Parlament).
+
+enum ParlamentGrupTipus {
+  GRUP
+  MIXT
+  SUBGRUP
+}
+
+model ParlamentGrup {
+  id              String             @id @default(cuid())
+  espaiId         String
+  espai           EspaiParlamentari  @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  /// Legislatura normalitzada en xifres aràbigues ("15")
+  legislatura     String
+  /// Codi extern (p_codi del Parlament): clau d'upsert
+  codi            String
+  nom             String
+  sigles          String?
+  /// Color hexadecimal (#1e3a8a)
+  color           String?
+  tipus           ParlamentGrupTipus @default(GRUP)
+  grupPareId      String?
+  grupPare        ParlamentGrup?     @relation("ParlamentSubgrups", fields: [grupPareId], references: [id], onDelete: SetNull)
+  subgrups        ParlamentGrup[]    @relation("ParlamentSubgrups")
+  /// Grup propi de l'espai (es marca automàticament si coincideix amb grupPropi)
+  propi           Boolean            @default(false)
+  /// Grup que dona suport al Govern
+  govern          Boolean            @default(false)
+  url             String?
+  dataConstitucio DateTime?
+  /// [{ carrec, diputatCodi?, nom? }]
+  carrecs         Json?
+  /// Nombre de diputats declarat al fitxer (informatiu)
+  nDiputats       Int?
+  notes           String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  diputats ParlamentDiputat[]
+
+  @@unique([espaiId, legislatura, codi])
+  @@index([espaiId, legislatura])
+}
+
+model ParlamentDiputat {
+  id             String            @id @default(cuid())
+  espaiId        String
+  espai          EspaiParlamentari @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  legislatura    String
+  /// Codi extern (p_codi del diputat): clau d'upsert
+  codi           String
+  nom            String?
+  cognoms        String?
+  nomComplet     String
+  grupId         String?
+  grup           ParlamentGrup?    @relation(fields: [grupId], references: [id], onDelete: SetNull)
+  circumscripcio String?
+  partit         String?
+  carrecGrup     String?
+  /// [{ organ, carrec, desde?, fins? }]
+  carrecs        Json?
+  dataAlta       DateTime?
+  dataBaixa      DateTime?
+  actiu          Boolean           @default(true)
+  /// Diputat del grup propi de l'espai
+  propi          Boolean           @default(false)
+  email          String?
+  web            String?
+  /// { x, instagram, facebook, tiktok, youtube, linkedin }
+  xarxes         Json?
+  foto           String?
+  biografia      String?
+  url            String?
+  notes          String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@unique([espaiId, legislatura, codi])
+  @@index([espaiId, legislatura])
+  @@index([grupId])
 }

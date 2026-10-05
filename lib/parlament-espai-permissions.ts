@@ -45,6 +45,12 @@ export const PARLAMENT_PERMISSION_CATALOG: ParlamentPermGroup[] = [
     label: "Activitat parlamentària",
     features: [
       {
+        key: "composicio",
+        label: "Composició del Parlament",
+        description: "Grups parlamentaris i diputats de la legislatura (Editar: importar-la des de JSON/CSV i marcar grups propis o de govern)",
+        levels: ["NONE", "VIEW", "EDIT"],
+      },
+      {
         key: "plens",
         label: "Sessions plenàries",
         description: "Ordre del dia, seguiment i resultats de les sessions plenàries (Editar: preparar-les i anotar-les)",
@@ -225,7 +231,7 @@ export const DEFAULT_PARLAMENT_ROLS: Array<{ nom: string; descripcio: string; si
     descripcio: "Treballa tota l'activitat parlamentària; veu els membres però no gestiona l'espai",
     sistema: false,
     permisos: normalizeParlamentPermisos({
-      plens: "EDIT", comissions: "EDIT", iniciatives: "EDIT", tramitacio: "EDIT", govern: "EDIT", preparacio: "EDIT", cerca: "VIEW",
+      composicio: "EDIT", plens: "EDIT", comissions: "EDIT", iniciatives: "EDIT", tramitacio: "EDIT", govern: "EDIT", preparacio: "EDIT", cerca: "VIEW",
       tauler: "EDIT", "tauler.sprints": "EDIT", membres: "VIEW", configuracio: "VIEW",
     }),
   },
@@ -234,7 +240,7 @@ export const DEFAULT_PARLAMENT_ROLS: Array<{ nom: string; descripcio: string; si
     descripcio: "Prepara iniciatives i sessions i treballa el tauler, sense gestionar l'espai",
     sistema: false,
     permisos: normalizeParlamentPermisos({
-      plens: "EDIT", comissions: "EDIT", iniciatives: "EDIT", tramitacio: "EDIT", govern: "EDIT", preparacio: "EDIT", cerca: "VIEW",
+      composicio: "EDIT", plens: "EDIT", comissions: "EDIT", iniciatives: "EDIT", tramitacio: "EDIT", govern: "EDIT", preparacio: "EDIT", cerca: "VIEW",
       tauler: "EDIT", membres: "VIEW",
     }),
   },
@@ -243,7 +249,7 @@ export const DEFAULT_PARLAMENT_ROLS: Array<{ nom: string; descripcio: string; si
     descripcio: "Només lectura",
     sistema: false,
     permisos: normalizeParlamentPermisos({
-      plens: "VIEW", comissions: "VIEW", iniciatives: "VIEW", tramitacio: "VIEW", govern: "VIEW", preparacio: "VIEW", cerca: "VIEW",
+      composicio: "VIEW", plens: "VIEW", comissions: "VIEW", iniciatives: "VIEW", tramitacio: "VIEW", govern: "VIEW", preparacio: "VIEW", cerca: "VIEW",
       tauler: "VIEW",
     }),
   },

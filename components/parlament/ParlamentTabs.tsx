@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  ClipboardList, FileText, Gavel, Home, KanbanSquare, Landmark, Route, ScrollText, Search, Settings, ShieldCheck, Users, UsersRound,
+  Armchair, ClipboardList, FileText, Gavel, Home, KanbanSquare, Landmark, Route, ScrollText, Search, Settings, ShieldCheck, Users, UsersRound,
   type LucideIcon,
 } from "lucide-react";
 import { useParlament } from "./ParlamentContext";
@@ -34,6 +34,7 @@ export function ParlamentTabs() {
   const tabs: Tab[] = [
     { href: "/", label: "Inici", icon: Home },
     ...(can("tauler") ? [{ href: "/tauler", label: "Tauler", icon: KanbanSquare }] : []),
+    ...(can("composicio") ? [{ href: "/composicio", label: "Composició", icon: Armchair }] : []),
     ...(can("plens") ? [{ href: "/plens", label: "Plens", icon: Landmark, properament: true }] : []),
     ...(can("comissions") ? [{ href: "/comissions", label: "Comissions", icon: UsersRound, properament: true }] : []),
     ...(can("iniciatives") ? [{ href: "/iniciatives", label: "Iniciatives", icon: FileText, properament: true }] : []),

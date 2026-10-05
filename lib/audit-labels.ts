@@ -88,6 +88,9 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   PARLAMENT_SUBTASCA_UPDATE: "Modificació de subtasca",
   PARLAMENT_SUBTASCA_DELETE: "Eliminació de subtasca",
   PARLAMENT_SUBTASCA_CONVERTIR: "Subtasca convertida en targeta",
+  PARLAMENT_COMPOSICIO_IMPORT: "Importació de la composició del Parlament",
+  PARLAMENT_COMPOSICIO_UPDATE: "Canvi d'un grup o diputat de la composició",
+  PARLAMENT_COMPOSICIO_DELETE: "Eliminació de la composició del Parlament",
 
   // Decrets
   MUNICIPI_DECRET_IMPORT: "Importació de decrets",
