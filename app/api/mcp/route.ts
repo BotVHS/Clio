@@ -30,6 +30,7 @@ import {
 } from "@/lib/mcp-municipis";
 import {
   llistarJuntesMcp, obtenirJuntaMcp, cercaMunicipalMcp, llistarPreparacionsMcp, obtenirPreparacioMcp, enviarPreparacioMcp,
+  obtenirConclusionsMcp, enviarConclusionsMcp,
 } from "@/lib/mcp-municipis-preparacio";
 
 function jsonRpcError(status: number, message: string, headers?: Record<string, string>) {
@@ -422,7 +423,7 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string) 
     "llistar_preparacions",
     {
       title: "Projectes de preparació del ple",
-      description: "Llista els projectes de «Preparar el ple» del municipi (requereix permís de preparació): títol, data del ple, documents, decrets i acords seleccionats i estat de l'informe. Inclou la guia del flux de treball.",
+      description: "Llista els projectes de «Preparar el ple» del municipi (requereix permís de preparació): títol, data del ple, documents, decrets i acords seleccionats, estat de l'informe i, un cop celebrat el ple, el ple de Clio vinculat i les versions de les conclusions. Inclou la guia del flux de treball (preparació i conclusions).",
       inputSchema: { slug: z.string().min(1) },
     },
     async (input) => eina(apiKeyId, () => llistarPreparacionsMcp(user, apiKeyId, input))
@@ -455,6 +456,36 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string) 
       },
     },
     async (input) => eina(apiKeyId, () => enviarPreparacioMcp(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "obtenir_conclusions",
+    {
+      title: "Dossier de conclusions d'un ple celebrat",
+      description: "Per a un ple JA CELEBRAT, retorna el DOSSIER DE CONCLUSIONS del projecte de preparació: les PREVISIONS (informe de preparació vigent: vots recomanats, previsió de vot de cada grup, preguntes i precs preparats, argumentari, riscos), l'ordre del dia, el material del ple adjuntat (acta, transcripció, resultat de les votacions, notes de l'equip, premsa), la transcripció del ple de Clio vinculat amb minuts (segons) i parlants atribuïts als regidors (★ = els nostres) i el temps de paraula per regidor, la composició (govern, grup propi d'Aliança Catalana i regidors propis), els compromisos del municipi, les conclusions vigents i la GUIA amb l'ESQUEMA JSON de l'informe de conclusions que pots retornar amb `enviar_conclusions`. Amb `documentId` retorna el text complet d'un document del projecte (si el dossier l'ha retallat).",
+      inputSchema: {
+        slug: z.string().min(1),
+        preparacioId: z.string().min(1),
+        documentId: z.string().min(1).optional().describe("Id d'un document del projecte per llegir-ne el text complet"),
+        ambEsquema: z.boolean().optional().describe("false per no rebre l'esquema JSON (si ja el tens)"),
+      },
+    },
+    async (input) => eina(apiKeyId, () => obtenirConclusionsMcp(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "enviar_conclusions",
+    {
+      title: "Enviar les conclusions d'un ple celebrat",
+      description: "Desa un INFORME DE CONCLUSIONS d'un ple celebrat com a versió nova del projecte (requereix permís d'edició de la preparació). El `contingut` ha de seguir l'esquema `guia.esquema` de `obtenir_conclusions` (versio: 1): resum executiu amb nota i balanç, dades del ple, punt per punt (resultat real, vots per grup vs previsió, el nostre vot vs recomanat, esmenes, cites amb minut), precisió de les previsions, actuació dels nostres regidors (intervencions, missatges, arguments usats i no usats, rèpliques, notes 0-10 per dimensions, recomanacions), preguntes i precs (formulades? resposta?), mocions, altres grups, aliances, contradiccions del govern, atacs rebuts, compromisos nous del govern, riscos previstos, comunicació post-ple, seguiment, lliçons i limitacions. Cita les fonts amb els ids del dossier. Els errors menors es corregeixen sols i es retornen com a avisos; si no és vàlid, reps la llista d'errors.",
+      inputSchema: {
+        slug: z.string().min(1),
+        preparacioId: z.string().min(1),
+        contingut: z.union([z.record(z.string(), z.unknown()), z.string()]).describe("Conclusions JSON segons guia.esquema"),
+        model: z.string().max(100).optional().describe("Model d'IA que ha fet les conclusions (informatiu)"),
+      },
+    },
+    async (input) => eina(apiKeyId, () => enviarConclusionsMcp(user, apiKeyId, input))
   );
 
   server.registerTool(

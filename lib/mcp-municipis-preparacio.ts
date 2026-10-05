@@ -1,8 +1,9 @@
 /**
  * Eines MCP de la Junta de Govern Local, el cercador universal i la preparació
  * del ple. NOMÉS servidor. Mateixos permisos que a l'app (membre de l'espai +
- * permís de la funcionalitat). L'única escriptura és `enviar_preparacio`, que
- * desa una versió nova de l'informe d'un projecte (permís preparacio EDIT).
+ * permís de la funcionalitat). Les úniques escriptures són `enviar_preparacio` i
+ * `enviar_conclusions`, que desen una versió nova de l'informe de preparació o de
+ * les conclusions del ple celebrat d'un projecte (permís preparacio EDIT).
  */
 
 import { prisma } from "./prisma";
@@ -17,6 +18,14 @@ import { llistarJuntes, obtenirJunta } from "./municipi-juntes-server";
 import { construirDossier, desarInforme, idsDossier, llistarPreparacions } from "./municipi-preparacio-server";
 import { accesCorpus } from "./municipi-preparacio-corpus";
 import { GUIA_PREPARACIO_MCP, normalitzarInforme, validarRefs } from "./municipi-preparacio";
+import { GUIA_CONCLUSIONS_MCP, normalitzarConclusions, validarRefsConclusions } from "./municipi-conclusions";
+import {
+  construirDossierConclusions,
+  desarConclusions,
+  dossierConclusionsPerModel,
+  idsDossierConclusions,
+  textDocumentConclusions,
+} from "./municipi-conclusions-server";
 
 async function usuari(user: McpAuthUser) {
   const u = await prisma.user.findUnique({ where: { id: user.id }, select: { role: true, municipiOnly: true } });
@@ -86,8 +95,27 @@ export async function cercaMunicipalMcp(user: McpAuthUser, apiKeyId: string, inp
 export async function llistarPreparacionsMcp(user: McpAuthUser, apiKeyId: string, input: { slug: string }) {
   const a = await acces(user, input.slug, ["preparacio"]);
   const items = await llistarPreparacions(a.espai.id);
+  const ids = items.map((p) => p.id);
+  const [conclusions, estats] = await Promise.all([
+    prisma.municipiPreparacioConclusio.groupBy({ by: ["preparacioId"], where: { preparacioId: { in: ids } }, _count: { _all: true }, _max: { createdAt: true } }),
+    prisma.municipiPreparacio.findMany({ where: { id: { in: ids } }, select: { id: true, pleId: true, conclusionsEstat: true } }),
+  ]);
+  const perId = new Map(conclusions.map((c) => [c.preparacioId, c]));
+  const estatPerId = new Map(estats.map((e) => [e.id, e]));
   await auditMcp(user, apiKeyId, "llistar_preparacions", { espaiId: a.espai.id, n: items.length });
-  return { preparacions: items, guia: { proposit: GUIA_PREPARACIO_MCP.proposit, flux: GUIA_PREPARACIO_MCP.flux } };
+  return {
+    preparacions: items.map((p) => ({
+      ...p,
+      pleVinculatId: estatPerId.get(p.id)?.pleId ?? null,
+      conclusions: { versions: perId.get(p.id)?._count._all ?? 0, darreraAt: perId.get(p.id)?._max.createdAt?.toISOString() ?? null, estat: estatPerId.get(p.id)?.conclusionsEstat ?? null },
+    })),
+    guia: {
+      proposit: GUIA_PREPARACIO_MCP.proposit,
+      flux: GUIA_PREPARACIO_MCP.flux,
+      conclusions:
+        "Un cop CELEBRAT el ple, el mateix projecte té la pàgina «Conclusions»: `obtenir_conclusions` retorna el dossier (previsions de la preparació + acta, transcripció, votacions, notes i el ple de Clio vinculat) i `enviar_conclusions` hi desa l'informe de conclusions (comparació amb les previsions, actuació dels nostres regidors, seguiment).",
+    },
+  };
 }
 
 export async function obtenirPreparacioMcp(user: McpAuthUser, apiKeyId: string, input: { slug: string; preparacioId: string; ambEsquema?: boolean }) {
@@ -110,6 +138,7 @@ export async function obtenirPreparacioMcp(user: McpAuthUser, apiKeyId: string, 
       flux: GUIA_PREPARACIO_MCP.flux,
       regles: GUIA_PREPARACIO_MCP.regles,
       ...(input.ambEsquema === false ? {} : { esquema: GUIA_PREPARACIO_MCP.esquema }),
+      conclusions: "Si el ple ja s'ha celebrat, fes servir `obtenir_conclusions` / `enviar_conclusions` per comparar-lo amb aquest informe (previsions) i analitzar l'actuació dels nostres regidors.",
     },
   };
 }
@@ -151,6 +180,111 @@ export async function enviarPreparacioMcp(
     missatge: avisos.length
       ? "Informe desat com a versió nova. Revisa els avisos (camps corregits o ids desconeguts) i, si cal, envia'n una versió corregida."
       : "Informe desat com a versió nova del projecte.",
+  };
+}
+
+// ─── Conclusions del ple celebrat ─────────────────────────────────────────────
+
+/** Mida màxima del dossier de conclusions retornat per l'MCP (caràcters de JSON) */
+const MAX_DOSSIER_CONCLUSIONS = 400_000;
+
+export async function obtenirConclusionsMcp(
+  user: McpAuthUser,
+  apiKeyId: string,
+  input: { slug: string; preparacioId: string; documentId?: string; ambEsquema?: boolean }
+) {
+  const a = await acces(user, input.slug, ["preparacio"]);
+  if (input.documentId) {
+    const d = await textDocumentConclusions(a.espai.id, input.preparacioId, input.documentId);
+    if (!d) throw new McpToolError("Document no trobat en aquest projecte", "NOT_FOUND");
+    await auditMcp(user, apiKeyId, "obtenir_conclusions", { espaiId: a.espai.id, preparacioId: input.preparacioId, documentId: d.id });
+    return { document: { id: d.id, fase: d.fase, tipus: d.tipus, nom: d.nom, pagines: d.pagines, text: d.text ?? "" } };
+  }
+  const dossier = await construirDossierConclusions(a.espai.id, input.preparacioId);
+  if (!dossier) throw new McpToolError("Projecte de preparació no trobat", "NOT_FOUND");
+  const darrer = await prisma.municipiPreparacioConclusio.findFirst({
+    where: { preparacioId: input.preparacioId },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, origen: true, model: true, createdAt: true, contingut: true, avisos: true },
+  });
+  const json = dossierConclusionsPerModel(dossier, MAX_DOSSIER_CONCLUSIONS);
+  await auditMcp(user, apiKeyId, "obtenir_conclusions", { espaiId: a.espai.id, preparacioId: input.preparacioId });
+  let dossierOut: unknown;
+  try {
+    dossierOut = JSON.parse(json);
+  } catch {
+    dossierOut = json; // retallat al límit: es retorna com a text
+  }
+  return {
+    dossier: dossierOut,
+    conclusionsVigents: darrer
+      ? { id: darrer.id, origen: darrer.origen, model: darrer.model, createdAt: darrer.createdAt.toISOString(), contingut: darrer.contingut, avisos: darrer.avisos }
+      : null,
+    potsEnviar: canMunicipi(a, "preparacio", "EDIT"),
+    avisos: [
+      ...(dossier.previsions ? [] : ["Aquest projecte no té informe de preparació: no es poden avaluar les previsions."]),
+      ...(dossier.materialDisponible.transcripcio ? [] : ["No hi ha transcripció del ple vinculada: no es poden donar minuts ni temps de paraula."]),
+      ...(dossier.materialDisponible.documents || dossier.materialDisponible.transcripcio || dossier.materialDisponible.notes
+        ? []
+        : ["Encara no hi ha material del ple celebrat (acta, transcripció, votacions o notes). Busca'l amb `cerca_plens` / `obtenir_ple`."]),
+    ],
+    guia: {
+      proposit: GUIA_CONCLUSIONS_MCP.proposit,
+      eines: GUIA_CONCLUSIONS_MCP.eines,
+      flux: GUIA_CONCLUSIONS_MCP.flux,
+      regles: GUIA_CONCLUSIONS_MCP.regles,
+      ...(input.ambEsquema === false ? {} : { esquema: GUIA_CONCLUSIONS_MCP.esquema }),
+    },
+  };
+}
+
+export async function enviarConclusionsMcp(
+  user: McpAuthUser,
+  apiKeyId: string,
+  input: { slug: string; preparacioId: string; contingut: unknown; model?: string }
+) {
+  const a = await acces(user, input.slug, ["preparacio"], "EDIT");
+  const dossier = await construirDossierConclusions(a.espai.id, input.preparacioId);
+  if (!dossier) throw new McpToolError("Projecte de preparació no trobat", "NOT_FOUND");
+  const { conclusions, errors } = normalitzarConclusions(input.contingut);
+  if (!conclusions) {
+    throw new McpToolError(`Les conclusions no compleixen l'esquema. Corregeix-les i torna-les a enviar:\n- ${errors.slice(0, 40).join("\n- ")}`, "BAD_INPUT");
+  }
+  // Ids citats que no són al dossier però existeixen al municipi (plens, decrets, acords) o al corpus
+  const ids = idsDossierConclusions(dossier);
+  const refs = refsDe(conclusions).filter((x) => !ids.has(x));
+  if (refs.length) {
+    const existents = await prisma.$transaction([
+      prisma.municipiPle.findMany({ where: { espaiId: a.espai.id, id: { in: refs } }, select: { id: true } }),
+      prisma.municipiDecret.findMany({ where: { espaiId: a.espai.id, id: { in: refs } }, select: { id: true } }),
+      prisma.municipiJuntaAcord.findMany({ where: { espaiId: a.espai.id, id: { in: refs } }, select: { id: true } }),
+      prisma.municipiCompromis.findMany({ where: { espaiId: a.espai.id, id: { in: refs } }, select: { id: true } }),
+      prisma.intervencio.findMany({ where: { id: { in: refs } }, select: { id: true } }),
+      prisma.documentConeixement.findMany({ where: { id: { in: refs } }, select: { id: true } }),
+    ]);
+    for (const llista of existents) for (const x of llista) ids.add(x.id);
+  }
+  const avisos = [...errors, ...validarRefsConclusions(conclusions, ids).map((x) => x.missatge)];
+  const desat = await desarConclusions({
+    preparacioId: input.preparacioId,
+    conclusions,
+    origen: "MCP",
+    model: input.model ?? null,
+    autorId: user.id,
+    preparacioInformeId: dossier.previsions?.preparacioInformeId ?? null,
+    avisos,
+  });
+  await audit({
+    userId: user.id, userEmail: user.email, action: "MUNICIPI_PREPARACIO_CONCLUSIONS", resource: "MunicipiPreparacio", resourceId: input.preparacioId,
+    details: { espaiId: a.espai.id, origen: "MCP", conclusioId: desat.id, avisos: avisos.length, apiKeyId }, outcome: "SUCCESS", severity: "INFO",
+  }).catch(() => null);
+  return {
+    ok: true,
+    conclusioId: desat.id,
+    avisos,
+    missatge: avisos.length
+      ? "Conclusions desades com a versió nova. Revisa els avisos (camps corregits o ids desconeguts) i, si cal, envia'n una versió corregida."
+      : "Conclusions desades com a versió nova del projecte.",
   };
 }
 

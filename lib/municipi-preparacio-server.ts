@@ -47,15 +47,19 @@ import {
 
 export class PreparacioError extends Error {}
 
-function errorText(e: unknown): string {
+export function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
 // ─── Llista i detall ──────────────────────────────────────────────────────────
 
+/** Fase dels documents: els de la preparació i els del ple celebrat (conclusions) */
+export type FaseDocument = "PREPARACIO" | "CONCLUSIONS";
+const FASE_PREPARACIO = "PREPARACIO" as const;
+
 const SEL_LLISTA = {
   id: true, titol: true, dataPle: true, estat: true, decretIds: true, acordIds: true, informeEstat: true, updatedAt: true, createdAt: true,
-  _count: { select: { documents: true } },
+  _count: { select: { documents: { where: { fase: FASE_PREPARACIO } } } },
   informes: { orderBy: { createdAt: "desc" as const }, take: 1, select: { createdAt: true } },
 } satisfies Prisma.MunicipiPreparacioSelect;
 
@@ -82,7 +86,7 @@ export async function llistarPreparacions(espaiId: string): Promise<PreparacioLl
   return rows.map(serialitzarLlista);
 }
 
-const SEL_DOC = {
+export const SEL_DOC = {
   id: true, tipus: true, nom: true, grupId: true, mimeType: true, mida: true, caracters: true, pagines: true, path: true, createdAt: true,
 } satisfies Prisma.MunicipiPreparacioDocumentSelect;
 
@@ -103,7 +107,7 @@ function serialitzarDocument(d: Prisma.MunicipiPreparacioDocumentGetPayload<{ se
 
 const ESTATS_COMPROMIS_DOSSIER = ["INCOMPLERT", "PARCIAL", "COMPLERT", "EN_CURS", "PENDENT_VERIFICACIO"];
 
-async function compromisosEspai(espaiId: string): Promise<CompromisDossier[]> {
+export async function compromisosEspai(espaiId: string): Promise<CompromisDossier[]> {
   const rows = await prisma.municipiCompromis.findMany({
     where: { espaiId, estat: { in: ESTATS_COMPROMIS_DOSSIER } },
     orderBy: { numero: "desc" },
@@ -154,7 +158,7 @@ export async function obtenirPreparacio(
     where: { id, espaiId },
     select: {
       ...SEL_LLISTA, ordreDia: true, notes: true, juntaIds: true, pleId: true, informeError: true, informeFase: true,
-      documents: { orderBy: { createdAt: "asc" }, select: SEL_DOC },
+      documents: { where: { fase: FASE_PREPARACIO }, orderBy: { createdAt: "asc" }, select: SEL_DOC },
     },
   });
   if (!p) return null;
@@ -242,6 +246,8 @@ const DOC_EXT = [".pdf", ".docx", ".txt", ".md"];
 export const DOC_MAX_BYTES = 25 * 1024 * 1024;
 const MAX_TEXT_DOC = 400_000;
 
+export type FilaDocument = Prisma.MunicipiPreparacioDocumentGetPayload<{ select: typeof SEL_DOC }>;
+
 export async function afegirDocument(opts: {
   espaiId: string;
   preparacioId: string;
@@ -252,6 +258,24 @@ export async function afegirDocument(opts: {
   buffer?: Buffer;
   text?: string;
 }): Promise<DocumentPreparacio> {
+  return serialitzarDocument(await afegirDocumentFase({ ...opts, fase: FASE_PREPARACIO }));
+}
+
+/**
+ * Desa un document (fitxer amb extracció de text, o text enganxat) a la fase
+ * indicada del projecte. Compartit per la preparació i les conclusions.
+ */
+export async function afegirDocumentFase(opts: {
+  espaiId: string;
+  preparacioId: string;
+  autorId: string | null;
+  fase: FaseDocument;
+  tipus: string;
+  grupId: string | null;
+  nom: string;
+  buffer?: Buffer;
+  text?: string;
+}): Promise<FilaDocument> {
   let text = opts.text?.slice(0, MAX_TEXT_DOC) ?? "";
   let pagines: number | null = null;
   let rel: string | null = null;
@@ -270,7 +294,7 @@ export async function afegirDocument(opts: {
       logger.warn({ err: errorText(err) }, "[preparacio] no s'ha pogut extreure el text del document");
     }
     mimeType = ext === ".pdf" ? "application/pdf" : ext === ".docx" ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "text/plain; charset=utf-8";
-    rel = path.join("plens", opts.espaiId, "preparacions", `${crypto.randomUUID()}${ext}`);
+    rel = path.join("plens", opts.espaiId, opts.fase === "CONCLUSIONS" ? "conclusions" : "preparacions", `${crypto.randomUUID()}${ext}`);
     const abs = resolvePhysicalPath(rel);
     await ensureDir(abs);
     await fs.writeFile(abs, opts.buffer);
@@ -281,6 +305,7 @@ export async function afegirDocument(opts: {
     data: {
       preparacioId: opts.preparacioId,
       espaiId: opts.espaiId,
+      fase: opts.fase,
       tipus: opts.tipus,
       nom: path.basename(opts.nom).replace(/[\u0000-\u001f"\\/]/g, "_").slice(0, 200) || "document",
       grupId: opts.grupId,
@@ -295,25 +320,36 @@ export async function afegirDocument(opts: {
     select: SEL_DOC,
   });
   await prisma.municipiPreparacio.update({ where: { id: opts.preparacioId }, data: { updatedAt: new Date() } });
-  return serialitzarDocument(d);
+  return d;
 }
 
 export async function actualitzarDocument(espaiId: string, preparacioId: string, docId: string, data: { tipus?: TipusDocumentPreparacio; grupId?: string | null; nom?: string }) {
-  const d = await prisma.municipiPreparacioDocument.findFirst({ where: { id: docId, preparacioId, espaiId }, select: { id: true } });
-  if (!d) return null;
-  return serialitzarDocument(await prisma.municipiPreparacioDocument.update({ where: { id: docId }, data, select: SEL_DOC }));
+  const d = await actualitzarDocumentFase(espaiId, preparacioId, docId, FASE_PREPARACIO, data);
+  return d ? serialitzarDocument(d) : null;
 }
 
-export async function esborrarDocument(espaiId: string, preparacioId: string, docId: string): Promise<boolean> {
-  const d = await prisma.municipiPreparacioDocument.findFirst({ where: { id: docId, preparacioId, espaiId }, select: { id: true, path: true } });
+export async function actualitzarDocumentFase(
+  espaiId: string,
+  preparacioId: string,
+  docId: string,
+  fase: FaseDocument,
+  data: { tipus?: string; grupId?: string | null; nom?: string }
+): Promise<FilaDocument | null> {
+  const d = await prisma.municipiPreparacioDocument.findFirst({ where: { id: docId, preparacioId, espaiId, fase }, select: { id: true } });
+  if (!d) return null;
+  return prisma.municipiPreparacioDocument.update({ where: { id: docId }, data, select: SEL_DOC });
+}
+
+export async function esborrarDocument(espaiId: string, preparacioId: string, docId: string, fase: FaseDocument = FASE_PREPARACIO): Promise<boolean> {
+  const d = await prisma.municipiPreparacioDocument.findFirst({ where: { id: docId, preparacioId, espaiId, fase }, select: { id: true, path: true } });
   if (!d) return false;
   await prisma.municipiPreparacioDocument.delete({ where: { id: d.id } });
   if (d.path) await fs.unlink(resolvePhysicalPath(d.path)).catch(() => null);
   return true;
 }
 
-export async function fitxerDocument(espaiId: string, preparacioId: string, docId: string) {
-  const d = await prisma.municipiPreparacioDocument.findFirst({ where: { id: docId, preparacioId, espaiId }, select: { nom: true, mimeType: true, path: true } });
+export async function fitxerDocument(espaiId: string, preparacioId: string, docId: string, fase: FaseDocument = FASE_PREPARACIO) {
+  const d = await prisma.municipiPreparacioDocument.findFirst({ where: { id: docId, preparacioId, espaiId, fase }, select: { nom: true, mimeType: true, path: true } });
   if (!d?.path) return null;
   return { nom: d.nom, mimeType: d.mimeType ?? "application/octet-stream", buffer: await fs.readFile(resolvePhysicalPath(d.path)) };
 }
@@ -346,7 +382,7 @@ export interface Dossier {
   senseCorpus: boolean;
 }
 
-function retalla(t: string | null | undefined, n: number): { text: string; retallat: boolean } {
+export function retalla(t: string | null | undefined, n: number): { text: string; retallat: boolean } {
   const s = (t ?? "").trim();
   return s.length > n ? { text: `${s.slice(0, n)}\n[…retallat]`, retallat: true } : { text: s, retallat: false };
 }
@@ -364,7 +400,7 @@ export async function construirDossier(espaiId: string, id: string, acces: Acces
     select: {
       id: true, titol: true, dataPle: true, ordreDia: true, notes: true, decretIds: true, acordIds: true,
       espai: { select: { nom: true } },
-      documents: { orderBy: { createdAt: "asc" }, select: { id: true, tipus: true, nom: true, grupId: true, text: true } },
+      documents: { where: { fase: FASE_PREPARACIO }, orderBy: { createdAt: "asc" }, select: { id: true, tipus: true, nom: true, grupId: true, text: true } },
     },
   });
   if (!p) return null;
@@ -553,6 +589,10 @@ export async function desarInforme(opts: { preparacioId: string; informe: Inform
 export async function netejarInformesOrfes(): Promise<void> {
   await prisma.municipiPreparacio
     .updateMany({ where: { informeEstat: { in: ["PENDENT", "PROCESSANT"] } }, data: { informeEstat: "ERROR", informeError: "Clio s'ha reiniciat durant la generació: torna-la a llançar", informeFase: null } })
+    .catch(() => null);
+  // Conclusions del ple (lib/municipi-conclusions-server.ts)
+  await prisma.municipiPreparacio
+    .updateMany({ where: { conclusionsEstat: { in: ["PENDENT", "PROCESSANT"] } }, data: { conclusionsEstat: "ERROR", conclusionsError: "Clio s'ha reiniciat durant la generació: torna-la a llançar", conclusionsFase: null } })
     .catch(() => null);
 }
 

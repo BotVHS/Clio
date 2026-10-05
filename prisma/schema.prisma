@@ -3126,13 +3126,20 @@ model MunicipiPreparacio {
   informeEstat String?
   informeError String?
   informeFase  String?
+  /// Conclusions del ple celebrat: null | PENDENT | PROCESSANT | COMPLETAT | ERROR
+  conclusionsEstat String?
+  conclusionsError String?
+  conclusionsFase  String?
+  /// Notes / impressions de l'equip sobre el ple celebrat (per a la IA)
+  conclusionsNotes String?
   autorId  String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  documents MunicipiPreparacioDocument[]
-  informes  MunicipiPreparacioInforme[]
-  missatges MunicipiPreparacioMissatge[]
+  documents   MunicipiPreparacioDocument[]
+  informes    MunicipiPreparacioInforme[]
+  missatges   MunicipiPreparacioMissatge[]
+  conclusions MunicipiPreparacioConclusio[]
 
   @@index([espaiId, updatedAt])
 }
@@ -3142,7 +3149,10 @@ model MunicipiPreparacioDocument {
   preparacioId  String
   preparacio    MunicipiPreparacio @relation(fields: [preparacioId], references: [id], onDelete: Cascade)
   espaiId       String
-  /// ORDRE_DIA | MOCIO | PROPOSTA | INFORME | ALTRE
+  /// PREPARACIO (dossier de preparació) | CONCLUSIONS (material del ple celebrat)
+  fase          String             @default("PREPARACIO")
+  /// PREPARACIO: ORDRE_DIA | MOCIO | PROPOSTA | INFORME | ALTRE
+  /// CONCLUSIONS: ACTA | TRANSCRIPCIO | VOTACIONS | NOTES | PREMSA | ALTRE
   tipus         String             @default("MOCIO")
   nom           String
   /// Grup municipal que la presenta (mocions)
@@ -3157,6 +3167,7 @@ model MunicipiPreparacioDocument {
   createdAt     DateTime           @default(now())
 
   @@index([preparacioId])
+  @@index([preparacioId, fase])
 }
 
 /// Versions de l'informe (la darrera és la vigent).
@@ -3171,6 +3182,25 @@ model MunicipiPreparacioInforme {
   avisos       Json?
   autorId      String?
   createdAt    DateTime           @default(now())
+
+  @@index([preparacioId, createdAt])
+}
+
+/// Versions de les conclusions del ple celebrat (la darrera és la vigent).
+model MunicipiPreparacioConclusio {
+  id                  String             @id @default(cuid())
+  preparacioId        String
+  preparacio          MunicipiPreparacio @relation(fields: [preparacioId], references: [id], onDelete: Cascade)
+  /// InformeConclusions (lib/municipi-conclusions.ts)
+  contingut           Json
+  /// APP | MCP
+  origen              String             @default("APP")
+  model               String?
+  avisos              Json?
+  autorId             String?
+  /// Versió de l'informe de preparació amb què s'ha comparat
+  preparacioInformeId String?
+  createdAt           DateTime           @default(now())
 
   @@index([preparacioId, createdAt])
 }

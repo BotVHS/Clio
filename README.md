@@ -141,6 +141,13 @@ token) queda auditat amb les accions `MCP_OAUTH_*`.
 - Eines MCP noves: `llistar_juntes`, `obtenir_junta`, `cerca_municipal`, `llistar_preparacions`,
   `obtenir_preparacio` (dossier + guia + esquema JSON de l'informe) i `enviar_preparacio` (desa una
   versió nova de l'informe estructurat; requereix permís d'edició de la preparació).
+- **Conclusions del ple** (segona pàgina de cada projecte de preparació, mateix permís `preparacio`):
+  un cop celebrat el ple s'hi adjunta l'acta, la transcripció, el resultat de les votacions, notes i
+  premsa (documents amb `fase = CONCLUSIONS`) i/o es vincula el ple de Clio transcrit. La IA de l'app
+  o una d'externa compara el ple amb l'informe de preparació (previsions), avalua l'actuació dels
+  nostres regidors i proposa el seguiment (esquema a `lib/municipi-conclusions.ts`, servidor a
+  `lib/municipi-conclusions-server.ts`). Eines MCP: `obtenir_conclusions` (dossier + guia + esquema;
+  amb `documentId`, el text complet d'un document) i `enviar_conclusions` (desa una versió nova).
 
 ## Seguretat de compte i operacions
 
