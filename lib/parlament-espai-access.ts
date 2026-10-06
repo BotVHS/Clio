@@ -1,14 +1,20 @@
 /**
  * Control d'accés als espais parlamentaris — part amb BD. NOMÉS servidor.
  *
- * Regla general: ningú no té accés a un espai si no n'és membre
- * (ParlamentMembre). El nivell de cada funcionalitat el dona el rol del membre.
+ * Regla general: ningú no té accés a un espai si no n'és membre vigent i no
+ * suspès (ParlamentMembre). Els permisos (v2, per acció i amb àmbits) els
+ * calcula el motor pur lib/parlament-permisos-motor.ts a partir dels rols
+ * assignats (ParlamentMembreRol), les excepcions (ParlamentPermisOverride),
+ * l'àmbit i la vigència. Catàleg i tipus: lib/parlament-permisos-contracte.ts.
  * Els administradors de Clio poden GESTIONAR qualsevol espai (membres, rols,
- * configuració i auditoria), però no en veuen el contingut si no s'hi afegeixen.
+ * configuració, auditoria i sincronització), però no en veuen el contingut si
+ * no s'hi afegeixen; MASTER ho pot tot.
  *
- * Independent del mòdul Municipi: no hi ha subdominis ni login propi; el
- * Parlament viu dins de Clio i només hi entren usuaris de Clio (mai comptes
- * exclusius de municipi ni comptes "només MCP").
+ * Rutes: requireParlamentApi(slug, "accio") / potParlament(access, "accio", { organ })
+ * / denegaForaAmbit(...). La forma antiga (clau, nivell) es tradueix a accions.
+ *
+ * Independent del mòdul Municipi: el Parlament viu dins de Clio i només hi
+ * entren usuaris de Clio (mai comptes exclusius de municipi ni "només MCP").
  */
 
 import type { Session } from "next-auth";

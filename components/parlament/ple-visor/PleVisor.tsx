@@ -29,6 +29,7 @@ import { OradorAvatar, OradorGrup } from "./Orador";
 import { PanellIntervencions } from "./PanellIntervencions";
 import { PanellOrdre } from "./PanellOrdre";
 import { PanellTranscripcio } from "./PanellTranscripcio";
+import { PuntEnCurs } from "./PuntEnCurs";
 import { Reproductor, useReproduible, type ReproductorHandle } from "./Reproductor";
 import type { VisorOrador, VisorPle, VisorSegment } from "./tipus";
 
@@ -44,7 +45,16 @@ interface Filtre {
 
 const clauGrup = (o: VisorOrador | undefined) => (o?.govern ? "__govern" : o?.grup?.label ?? "__altres");
 
-export function PleVisor({ ple, className = "" }: { ple: VisorPle; className?: string }) {
+export function PleVisor({
+  ple,
+  cambra,
+  className = "",
+}: {
+  ple: VisorPle;
+  /** Membres de la cambra i majoria (barra de vots): 135/68 al Ple */
+  cambra?: { total: number; majoria?: number };
+  className?: string;
+}) {
   const uid = useId();
   const oradors = useMemo(() => new Map(ple.oradors.map((o) => [o.clau, o])), [ple.oradors]);
   const fonts = useMemo(() => new Map(ple.fonts.map((f) => [f.id, f])), [ple.fonts]);
@@ -437,6 +447,9 @@ export function PleVisor({ ple, className = "" }: { ple: VisorPle; className?: s
     requestAnimationFrame(() => document.getElementById(`${uid}-tab-${tabsActius[next].key}`)?.focus());
   }
 
+  const puntsAmbTemps = useMemo(() => punts.filter((p) => p.iniciR !== null && p.fontIdR), [punts]);
+  const puntCard = puntActual ?? puntsAmbTemps.find((p) => p.fontIdR === fontId) ?? null;
+  const iCard = puntCard ? puntsAmbTemps.indexOf(puntCard) : -1;
   const intervencionsFont = useMemo(() => aIntervencions(segsFont, oradors), [segsFont, oradors]);
   const marques = useMemo(() => marquesPunts(punts, fontId), [punts, fontId]);
   const canal = font?.canalUrl ?? ple.canalUrl ?? null;
@@ -604,6 +617,19 @@ export function PleVisor({ ple, className = "" }: { ple: VisorPle; className?: s
             punts={marques}
           />
         </section>
+
+        {puntCard && (
+          <PuntEnCurs
+            className="hidden lg:block"
+            punt={puntCard}
+            enCurs={!!puntActual}
+            anterior={iCard > 0 ? puntsAmbTemps[iCard - 1] : null}
+            seguent={iCard >= 0 && iCard < puntsAmbTemps.length - 1 ? puntsAmbTemps[iCard + 1] : null}
+            oradors={oradorsPerPunt.get(puntCard.clau) ?? []}
+            onSalta={saltaPunt}
+            cambra={cambra}
+          />
+        )}
       </div>
 
       {/* ── Panell lateral amb pestanyes ── */}

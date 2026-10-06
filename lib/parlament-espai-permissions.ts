@@ -1,4 +1,8 @@
 /**
+ * LEGACY (v1). El sistema vigent és lib/parlament-permisos-contracte.ts +
+ * lib/parlament-permisos-motor.ts; aquest catàleg es conserva per llegir els
+ * rols antics (es normalitzen a v2 en llegir) i per a slugs i càrrecs.
+ *
  * Catàleg i motor de permisos dels espais parlamentaris — part pura.
  *
  * Cada espai parlamentari (EspaiParlamentari) és compartimentat: té els seus
