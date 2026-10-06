@@ -93,6 +93,30 @@ export async function arxivaCos(c: CosArxiu): Promise<{ id: string; nou: boolean
   const metode = (c.metode ?? "GET").toUpperCase();
   const urlClau = clauPeticio(metode, c.url, c.body);
   const sha = sha256(c.buf);
+  // Dues respostes idèntiques simultànies (mateixa petició i contingut): la segona
+  // espera la primera i es compta com a vista, sense topar amb l'índex únic.
+  const clauVol = `${urlClau}|${sha}`;
+  const enVol = arxiusEnVol.get(clauVol);
+  if (enVol) {
+    const r = await enVol.catch(() => null);
+    if (r) {
+      await prisma.parlamentFontRaw.update({ where: { id: r.id }, data: { vistAt: new Date(), vegades: { increment: 1 }, status: c.status } }).catch(() => null);
+      return { id: r.id, nou: false, sha };
+    }
+  }
+  const p = arxivaCosNou(c, metode, urlClau, sha);
+  arxiusEnVol.set(clauVol, p);
+  try {
+    return await p;
+  } finally {
+    if (arxiusEnVol.get(clauVol) === p) arxiusEnVol.delete(clauVol);
+  }
+}
+
+/** Arxius en curs per (urlClau, sha256) dins d'aquest procés. */
+const arxiusEnVol = new Map<string, Promise<{ id: string; nou: boolean; sha: string }>>();
+
+async function arxivaCosNou(c: CosArxiu, metode: string, urlClau: string, sha: string): Promise<{ id: string; nou: boolean; sha: string }> {
   const ara = new Date();
 
   const [mateixa, ambCos] = await Promise.all([
@@ -118,9 +142,11 @@ export async function arxivaCos(c: CosArxiu): Promise<{ id: string; nou: boolean
     }
   }
   // Si reutilitza un cos desat a la BD d'una altra fila, no el copia (es llegeix per sha)
-  try {
-    const row = await prisma.parlamentFontRaw.create({
-      data: {
+  // createMany + skipDuplicates: si una altra instància l'ha desat alhora, no hi ha
+  // error (ni línia «Unique constraint failed» al registre de Prisma).
+  const { count } = await prisma.parlamentFontRaw.createMany({
+    data: [
+      {
         url: c.url.slice(0, 4000),
         urlClau,
         metode,
@@ -136,20 +162,16 @@ export async function arxivaCos(c: CosArxiu): Promise<{ id: string; nou: boolean
         fetchedAt: ara,
         vistAt: ara,
       },
-      select: { id: true },
-    });
-    return { id: row.id, nou: true, sha };
-  } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
-      const r = await prisma.parlamentFontRaw.findUnique({ where: { urlClau_sha256: { urlClau, sha256: sha } }, select: { id: true } });
-      if (r) return { id: r.id, nou: false, sha };
-    }
-    throw e;
-  }
+    ],
+    skipDuplicates: true,
+  });
+  const row = await prisma.parlamentFontRaw.findUnique({ where: { urlClau_sha256: { urlClau, sha256: sha } }, select: { id: true } });
+  if (!row) throw new Error("No s'ha pogut arxivar la resposta");
+  return { id: row.id, nou: count > 0, sha };
 }
 
 // Cua acotada amb pocs treballadors. Dues respostes idèntiques simultànies no
-// es dupliquen: la segona topa amb l'índex únic (urlClau, sha256) i es tracta com a vista.
+// es dupliquen (vegeu arxivaCos).
 const feines: Array<() => Promise<void>> = [];
 let pendents = 0;
 let actius = 0;
