@@ -2,7 +2,7 @@
 
 /** Avatar de persona amb foto (si n'hi ha i carrega) o inicials sobre un color. */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { textSobreColor } from "./badges";
 
 export function inicials(nom: string): string {
@@ -28,11 +28,18 @@ export function PersonAvatar({
   className?: string;
 }) {
   const [error, setError] = useState(false);
+  const imgRef = useRef<HTMLImageElement>(null);
+  // La foto pot fallar abans de la hidratació (onError no arriba): es comprova en muntar
+  useEffect(() => {
+    const img = imgRef.current;
+    if (img && img.complete && img.naturalWidth === 0) setError(true);
+  }, [foto]);
   const shadow = ring === "color" ? `0 0 0 2px #fff, 0 0 0 ${size >= 56 ? 4 : 3}px ${color}` : ring === "white" ? "0 0 0 2px #fff" : undefined;
   if (foto && !error) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
+        ref={imgRef}
         src={foto}
         alt=""
         width={size}

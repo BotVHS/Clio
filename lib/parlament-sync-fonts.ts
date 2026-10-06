@@ -14,11 +14,14 @@
 import type { FontSync } from "./parlament-sync-tipus";
 import { FONT_COMPOSICIO } from "./parlament-sync-composicio";
 import { FONT_INICIATIVES, FONT_INICIATIVES_ACTIVES } from "./parlament-iniciatives-sync";
+import { FONTS_SESSIONS } from "./parlament-sessions-sync";
 
 export const FONTS_SYNC: FontSync[] = [
   FONT_COMPOSICIO,
   FONT_INICIATIVES_ACTIVES,
   FONT_INICIATIVES,
+  // Òrgans, agenda, sessions, Canal Parlament i intervencions del Govern
+  ...FONTS_SESSIONS,
 ];
 
 export function fontSync(clau: string): FontSync | null {

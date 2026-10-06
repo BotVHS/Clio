@@ -77,6 +77,8 @@ export async function llancaSync(espaiId: string, clau: string, opts: { disparad
   if (!legislatura) return { ok: false, motiu: "SENSE_LEGISLATURA" };
 
   await tancaPenjades({ espaiId, font: clau });
+  const jaEnCurs = await prisma.parlamentSincronitzacio.findFirst({ where: { espaiId, font: clau, estat: "EN_CURS" }, select: { id: true } });
+  if (jaEnCurs) return { ok: false, motiu: "EN_CURS", id: jaEnCurs.id };
   let id: string;
   try {
     id = (

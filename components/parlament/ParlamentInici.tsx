@@ -3,14 +3,14 @@
 /**
  * Inici d'un espai parlamentari (tauler de control): indicadors clau (escons
  * del grup, cambra, equip i feina oberta), resum de la composició amb
- * l'hemicicle, l'estat del tauler, l'agenda i les sincronitzacions (encara
- * properament) i les funcionalitats que vindran.
+ * l'hemicicle, l'estat del tauler, l'agenda i les sincronitzacions (estat real de
+ * les fonts de parlament.cat) i les funcionalitats que vindran.
  */
 
 import Link from "next/link";
 import { useMemo } from "react";
 import {
-  ArrowRight, Armchair, CalendarDays, ClipboardList, Database, FileText, Gavel, KanbanSquare, Landmark, RefreshCw, Route,
+  ArrowRight, Armchair, CalendarDays, ClipboardList, Gavel, KanbanSquare, Landmark, Route,
   Search, Upload, Users, UsersRound, type LucideIcon,
 } from "lucide-react";
 import { PARLAMENT_CARRECS, PARLAMENT_CARREC_LABELS, PARLAMENT_FEATURE_MAP } from "@/lib/parlament-espai-permissions";
@@ -20,14 +20,14 @@ import { formatDia } from "./tauler/ui";
 import { calculaSectors } from "./composicio/tipus";
 import { Hemicicle, LlegendaEscons } from "./composicio/Hemicicle";
 import { useComposicio, useEspaiResum } from "./useParlamentDades";
+import { SincronitzacionsCard } from "./sincronitzacio/SincronitzacionsCard";
 import {
-  ErrorState, ProperamentBadge, SectionCard, SectionLabel, StatGrid, StatTile, StatusBadge, StatusDot, type Tone,
+  ErrorState, ProperamentBadge, SectionCard, SectionLabel, StatGrid, StatTile, StatusBadge,
 } from "./ui";
 
 const PROPERAMENT: Array<{ key: string; icon: LucideIcon }> = [
   { key: "plens", icon: Landmark },
   { key: "comissions", icon: UsersRound },
-  { key: "iniciatives", icon: FileText },
   { key: "tramitacio", icon: Route },
   { key: "govern", icon: Gavel },
   { key: "preparacio", icon: ClipboardList },
@@ -197,22 +197,7 @@ export function ParlamentInici() {
             </p>
           </SectionCard>
 
-          <SectionCard title="Sincronitzacions" icon={<RefreshCw size={15} />} description="Fonts de dades de l'espai i el seu estat.">
-            <ul className="divide-y divide-border -my-4">
-              <FontDades
-                icon={Database}
-                nom="Composició"
-                estat={
-                  !veuComposicio ? { tone: "neutral", text: "Sense accés" } :
-                  loadingComp ? { tone: "progress", text: "Comprovant…" } :
-                  teComposicio ? { tone: "success", text: `${total} diputats` } : { tone: "warning", text: "Pendent d'importar" }
-                }
-                detall="Importació manual (JSON o CSV)"
-              />
-              <FontDades icon={Landmark} nom="Sessions i plens" estat={null} detall="parlament.cat" />
-              <FontDades icon={FileText} nom="Iniciatives i tramitació" estat={null} detall="parlament.cat" />
-            </ul>
-          </SectionCard>
+          <SincronitzacionsCard />
         </div>
       </div>
 
@@ -238,34 +223,5 @@ export function ParlamentInici() {
         </section>
       )}
     </div>
-  );
-}
-
-function FontDades({
-  icon: Icon, nom, estat, detall,
-}: {
-  icon: LucideIcon;
-  nom: string;
-  /** null = funcionalitat encara no disponible */
-  estat: { tone: Tone; text: string } | null;
-  detall: string;
-}) {
-  return (
-    <li className="flex items-center gap-10 py-10">
-      <span className="w-[30px] h-[30px] rounded-small bg-background border border-border flex items-center justify-center text-text-tertiary shrink-0" aria-hidden>
-        <Icon size={14} />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[13px] font-medium text-text-primary">{nom}</span>
-        <span className="block text-[11px] text-text-tertiary truncate">{detall}</span>
-      </span>
-      {estat ? (
-        <span className="inline-flex items-center gap-6 text-[12px] text-text-secondary whitespace-nowrap">
-          <StatusDot tone={estat.tone} /> {estat.text}
-        </span>
-      ) : (
-        <ProperamentBadge />
-      )}
-    </li>
   );
 }

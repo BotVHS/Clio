@@ -27,11 +27,11 @@ import { FEATURE_MAP, SECTION_KEYS } from "@/lib/permissions-catalog";
 
 describe("Parlament — catàleg de permisos", () => {
   it("té les claus de la base i les de les funcionalitats futures", () => {
-    for (const k of ["tauler", "tauler.sprints", "membres", "rols", "configuracio", "auditoria", "iniciatives", "sincronitzacio"]) {
+    for (const k of ["tauler", "tauler.sprints", "membres", "rols", "configuracio", "auditoria", "iniciatives", "sincronitzacio", "agenda", "plens", "comissions"]) {
       expect(PARLAMENT_FEATURE_MAP[k], k).toBeDefined();
       expect(PARLAMENT_FEATURE_MAP[k].properament).toBeFalsy();
     }
-    for (const k of ["plens", "comissions", "tramitacio", "govern", "preparacio", "cerca"]) {
+    for (const k of ["tramitacio", "govern", "preparacio", "cerca"]) {
       expect(PARLAMENT_FEATURE_MAP[k], k).toBeDefined();
       expect(PARLAMENT_FEATURE_MAP[k].properament).toBe(true);
     }

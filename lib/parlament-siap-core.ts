@@ -382,7 +382,7 @@ export function parseTermini(text: string | null | undefined): TerminiTramit | n
     habils: dies ? !/natural/i.test(dies[2] ?? "") : true,
     inici: rang ? dataIso(rang[1]) : null,
     fi: rang ? dataIso(rang[2]) : fins ? dataIso(fins[1]) : null,
-    ultima: /(?:^|[^\p{L}])últim/iu.test(t),
+    ultima: /(?:^|[^a-zà-ÿ])últim/i.test(t),
     text: t,
   };
 }

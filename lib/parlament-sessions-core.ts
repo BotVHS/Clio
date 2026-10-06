@@ -22,6 +22,9 @@
 
 import * as cheerio from "cheerio";
 import { normalitzaTram } from "./parlament-siap-core";
+import { TIPUS_COMISSIO, type OrganCarrec, type OrganTipus, type ResultatAcord } from "./parlament-sessions-labels";
+
+export * from "./parlament-sessions-labels";
 
 export const PARLAMENT_BASE = "https://www.parlament.cat";
 
@@ -172,32 +175,6 @@ export function segonsDeDurada(text: string | null | undefined): number | null {
 
 // ─── Òrgans ───────────────────────────────────────────────────────────────────
 
-export const ORGAN_TIPUS = [
-  "PLE", "MESA", "JUNTA_PORTAVEUS", "DIPUTACIO_PERMANENT", "COMISSIO_LEGISLATIVA", "COMISSIO_REGLAMENT",
-  "CONTROL", "SEGUIMENT", "ESTUDI", "INVESTIGACIO", "PONENCIA", "ALTRE",
-] as const;
-export type OrganTipus = (typeof ORGAN_TIPUS)[number];
-
-export const ORGAN_TIPUS_LABELS: Record<OrganTipus, string> = {
-  PLE: "Ple",
-  MESA: "Mesa",
-  JUNTA_PORTAVEUS: "Junta de Portaveus",
-  DIPUTACIO_PERMANENT: "Diputació Permanent",
-  COMISSIO_LEGISLATIVA: "Comissió legislativa",
-  COMISSIO_REGLAMENT: "Comissió del Reglament",
-  CONTROL: "Comissió de control (per llei)",
-  SEGUIMENT: "Comissió de seguiment",
-  ESTUDI: "Comissió d'estudi",
-  INVESTIGACIO: "Comissió d'investigació",
-  PONENCIA: "Ponència",
-  ALTRE: "Altres òrgans",
-};
-
-/** Tipus que es mostren a la pestanya Comissions. */
-export const TIPUS_COMISSIO: OrganTipus[] = [
-  "COMISSIO_LEGISLATIVA", "COMISSIO_REGLAMENT", "CONTROL", "SEGUIMENT", "ESTUDI", "INVESTIGACIO",
-];
-
 /** Òrgans de govern de la cambra amb codi fix (p_codi). */
 export const ORGANS_FIXOS: Array<{ codi: string; nom: string; tipus: OrganTipus; url: string | null }> = [
   { codi: "46", nom: "Ple del Parlament", tipus: "PLE", url: null },
@@ -319,24 +296,6 @@ export function parseOrgansLegislatura(html: string): Array<{ codi: string; nom:
 }
 
 // ─── Composició d'un òrgan ────────────────────────────────────────────────────
-
-export const ORGAN_CARRECS = ["PRESIDENT", "VICEPRESIDENT", "SECRETARI", "PORTAVEU", "MEMBRE", "SUPLENT", "ALTRE"] as const;
-export type OrganCarrec = (typeof ORGAN_CARRECS)[number];
-
-export const ORGAN_CARREC_LABELS: Record<OrganCarrec, string> = {
-  PRESIDENT: "Presidència",
-  VICEPRESIDENT: "Vicepresidència",
-  SECRETARI: "Secretaria",
-  PORTAVEU: "Portaveu",
-  MEMBRE: "Membre",
-  SUPLENT: "Suplent",
-  ALTRE: "Altres",
-};
-
-/** Ordre de presentació dels càrrecs. */
-export const ORGAN_CARREC_ORDRE: Record<OrganCarrec, number> = {
-  PRESIDENT: 0, VICEPRESIDENT: 1, SECRETARI: 2, PORTAVEU: 3, MEMBRE: 4, SUPLENT: 5, ALTRE: 6,
-};
 
 export function carrecDeText(text: string | null | undefined): OrganCarrec {
   const t = netejaText(text).toLowerCase();
@@ -678,20 +637,6 @@ export function parseSessionsTingudes(html: string): { organNom: string | null; 
   return { organNom, sessions, pagines: paginacio($) };
 }
 
-export const RESULTATS_ACORD = ["APROVAT", "REBUTJAT", "SUBSTANCIAT", "TINGUDA", "POSPOSAT", "RETIRAT", "DECAIGUT", "ALTRE"] as const;
-export type ResultatAcord = (typeof RESULTATS_ACORD)[number];
-
-export const RESULTAT_ACORD_LABELS: Record<ResultatAcord, string> = {
-  APROVAT: "Aprovat",
-  REBUTJAT: "Rebutjat",
-  SUBSTANCIAT: "Substanciat",
-  TINGUDA: "Tinguda",
-  POSPOSAT: "Posposat",
-  RETIRAT: "Retirat",
-  DECAIGUT: "Decaigut",
-  ALTRE: "Altres",
-};
-
 /** Classifica el text d'un acord («S'aprova la Moció», «Es rebutja…», «Se substancia»). */
 export function resultatDeText(text: string | null | undefined): ResultatAcord | null {
   const t = netejaText(text).toLowerCase();
@@ -830,7 +775,7 @@ export interface VotacioText {
 export function extreuVotacions(textBrut: string): VotacioText[] {
   const text = textBrut
     .replace(/\r/g, "")
-    .replace(/(\p{L})-\s*\n\s*(\p{Ll})/gu, "$1$2")
+    .replace(/([A-Za-zÀ-ÿ·])-[ \t]*\n\s*([a-zà-ÿ])/g, "$1$2")
     .replace(/\s+/g, " ");
   const out: VotacioText[] = [];
   const re = /(?:ha|han) estat (aprovad[ae]s|aprovats?|aprovada|rebutjad[ae]s|rebutjats?|rebutjada)\s+(?:per\s+)?([^.]*)/gi;
@@ -1133,15 +1078,6 @@ export function parseIntervencionsGovern(json: unknown): IntervencioGovernObert[
 }
 
 // ─── Estat i encaix de sessions ───────────────────────────────────────────────
-
-export const SESSIO_ESTATS = ["CONVOCADA", "CELEBRADA", "SUSPESA"] as const;
-export type SessioEstat = (typeof SESSIO_ESTATS)[number];
-
-export const SESSIO_ESTAT_LABELS: Record<SessioEstat, string> = {
-  CONVOCADA: "Convocada",
-  CELEBRADA: "Celebrada",
-  SUSPESA: "Suspesa",
-};
 
 /** "Sessió ordinària" / "ordinària" → "ORDINARIA". */
 export function tipusSessio(caracter: string | null | undefined): string | null {

@@ -217,7 +217,6 @@ export interface Viewer {
 }
 
 export async function carregaIniciativa(espai: { id: string; legislatura: string | null }, numTram: string, viewer: Viewer): Promise<IniciativaDetallDTO | null> {
-  const legislatura = legislaturaEspai(espai);
   const r = await prisma.parlamentIniciativa.findFirst({
     where: { espaiId: espai.id, numTram },
     orderBy: { legislatura: "desc" },

@@ -37,7 +37,7 @@ export interface ComissioView {
   url?: string | null;
 }
 
-const ORDRE_MESA = [/^president/i, /^vicepresident/i, /^secretari/i];
+const ORDRE_MESA = [/^presiden/i, /^vicepresiden/i, /^secretar/i];
 const esMesa = (c?: string | null) => !!c && ORDRE_MESA.some((r) => r.test(c));
 const esPortaveu = (c?: string | null) => !!c && /portaveu/i.test(c);
 
@@ -191,7 +191,8 @@ export interface SessioHistorial {
   dspcHref?: string | null;
   videoUrl?: string | null;
   hiSom?: boolean;
-  estat?: "CONVOCADA" | "TINGUDA" | "CANCELLADA" | null;
+  /** CELEBRADA/TINGUDA, CONVOCADA, SUSPESA/CANCELLADA */
+  estat?: string | null;
   href?: string | null;
 }
 
@@ -214,16 +215,17 @@ export function SessionsHistory({
   return (
     <ul className={`divide-y divide-border ${className}`}>
       {ordenades.map((s) => {
-        const futura = new Date(s.data) > ara;
+        const cancel = s.estat === "CANCELLADA" || s.estat === "SUSPESA";
+        const futura = new Date(s.data) > ara && !cancel;
         const body = (
           <>
-            <DateBlock data={s.data} tone={futura ? "brand" : "default"} />
+            <DateBlock data={s.data} tone={futura ? "brand" : cancel ? "muted" : "default"} className={cancel ? "line-through" : ""} />
             <div className="min-w-0 flex-1">
               <p className="text-[13px] font-semibold text-text-primary flex flex-wrap items-center gap-x-8 gap-y-2">
                 Sessió núm. {s.num}
                 {s.caracter && <span className="text-[11.5px] font-medium text-text-secondary">{s.caracter}</span>}
                 {futura && <span className="text-[10px] font-bold uppercase tracking-[1px] text-brand">Propera</span>}
-                {s.estat === "CANCELLADA" && <span className="text-[10px] font-bold uppercase tracking-[1px] text-red-700">Desconvocada</span>}
+                {cancel && <span className="text-[10px] font-bold uppercase tracking-[1px] text-red-700">{s.estat === "SUSPESA" ? "Suspesa" : "Desconvocada"}</span>}
               </p>
               <p className="text-[11.5px] text-text-secondary mt-2 tabular-nums">
                 {formatData(s.data, { diaSetmana: true, any: true })} · {formatHora(s.data)}
@@ -233,7 +235,7 @@ export function SessionsHistory({
             </div>
             <div className="hidden sm:flex items-center gap-4 shrink-0">
               {s.hiSom && <HiSomMarker grup={grupPropi} size="xs" />}
-              {s.dspc && <RefPill valor={s.dspc} href={s.dspcHref} />}
+              {s.dspc && <RefPill valor={s.dspc} href={onOpen || s.href ? null : s.dspcHref} />}
               {s.videoUrl && <VideoBadge />}
             </div>
             {(onOpen || s.href) && <ChevronRight size={15} className="text-text-tertiary shrink-0" aria-hidden />}

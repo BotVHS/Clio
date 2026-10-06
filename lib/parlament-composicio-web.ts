@@ -266,7 +266,8 @@ function parseCarrecLi($: cheerio.CheerioAPI, li: Element): CarrecFitxa[] {
 export function parseFitxa(html: string, codi: string): FitxaDiputat {
   const $ = cheerio.load(html);
   const h1 = norm($("h1.titol_pagina").first().text());
-  let { tractament, nom } = splitTractament(h1);
+  const { tractament, nom: nomH1 } = splitTractament(h1);
+  let nom = nomH1;
   const seccio = (name: string) => $(`a[name="${name}"]`).first().nextAll("div.fitxa_parlamentari").first();
 
   const fil = seccio("filiacio");
