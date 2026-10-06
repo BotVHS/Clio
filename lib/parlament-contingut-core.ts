@@ -401,15 +401,17 @@ export interface Tros {
 const MAJ = "A-ZÀÁÈÉÍÏÒÓÚÜÇ";
 const PARAULA = `[${MAJ}][\\p{L}·'’-]*`;
 // Entre paraules del nom: coma, «i» o espai (mai «i el», que ja és una altra entitat)
-const CONNECTOR = `(?:,\\s+|\\s+i\\s+|\\s+)(?:d['’]|l['’])?(?!(?:Departament|Govern|Parlament)\\b)`;
+const CONNECTOR = "(?:,\\s+|\\s+i\\s+|\\s+)(?:d['’]|l['’])?(?!(?:Departament|Govern|Parlament)\\b)";
 const CUA = `(?:d['’]|l['’])?${PARAULA}(?:${CONNECTOR}${PARAULA})*`;
 const DE = `(?:de|del|d['’])\\s*(?:la\\s+|les\\s+|els\\s+|l['’])?`;
 const RE_ENTITATS = new RegExp(
   [
     `(\\b(?:[Vv]ice)?(?:[Cc]onsellera?|[Pp]residenta?)\\s+${DE}${CUA})`,
     `(\\bDepartament\\s+${DE}${CUA})`,
-    `(\\bGovern(?:\\s+de\\s+la\\s+Generalitat)?\\b)`,
-    `(\\b\\d{3}-\\d{5}\\/\\d{2}\\b)`,
+    // Cadenes normals (no plantilles sense interpolació): el minificador de
+    // l'SWC les convertia malament (`\\b` → `\\\b`) i el build petava.
+    "(\\bGovern(?:\\s+de\\s+la\\s+Generalitat)?\\b)",
+    "(\\b\\d{3}-\\d{5}\\/\\d{2}\\b)",
   ].join("|"),
   "gu",
 );
