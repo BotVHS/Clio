@@ -121,7 +121,7 @@ async function resolOrgan(
 }
 
 /** Màxim de composicions que es llegeixen per execució (la resta, a la següent). */
-const MAX_COMPOSICIONS = 15;
+const MAX_COMPOSICIONS = 25;
 const REFRESC_COMPOSICIO = 6 * DIA;
 
 export async function executaOrgans(ctx: ContextSync): Promise<ResultatSync> {

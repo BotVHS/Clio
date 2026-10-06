@@ -29,8 +29,8 @@ export interface PuntOrdreView {
   proponentsText?: string | null;
   resultat?: string | null;
   vots?: Vots | null;
-  /** Publicacions de referència («BOPC, 272, 8») */
-  refs?: string[];
+  /** Publicacions de referència («BOPC, 272, 8», «Text presentat: BOPC, 272, 8» o amb enllaç) */
+  refs?: Array<string | { text: string; href?: string | null }>;
   /** Iniciativa del grup propi */
   propi?: boolean;
   /** Segon del vídeo on comença el debat del punt */
@@ -143,7 +143,7 @@ export function OrdreDiaList({
                       <span className="tabular-nums">{rellotge(p.videoOffset)}</span>
                     </button>
                   )}
-                  {p.refs?.map((ref) => <RefPill key={ref} valor={ref} />)}
+                  {p.refs?.map((ref) => (typeof ref === "string" ? <RefPill key={ref} valor={ref} /> : <RefPill key={ref.text} valor={ref.text} href={ref.href} />))}
                 </div>
               )}
             </div>

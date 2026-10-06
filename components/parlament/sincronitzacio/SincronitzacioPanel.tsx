@@ -7,12 +7,11 @@
  * historial d'execucions amb el registre de cadascuna.
  */
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, Clock, History, Play, RefreshCw, Square } from "lucide-react";
+import { CalendarClock, History, RefreshCw } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 import {
-  CADENCIA_LABELS,
   ESTAT_SYNC_LABELS,
   TERMINIS_AUTO,
   TERMINIS_AUTO_LABELS,
@@ -24,9 +23,10 @@ import type { EstatFontDTO, ExecucioDTO } from "@/lib/parlament-sync";
 import { useParlament } from "../ParlamentContext";
 import { formatDia } from "../tauler/ui";
 import {
-  ActionButton, CardList, CardListItem, DataTable, Drawer, EmptyState, ErrorState, FilterSelect, PageHeader, SectionCard, SkeletonRows,
+  CardList, CardListItem, DataTable, Drawer, EmptyState, ErrorState, FilterSelect, PageHeader, SectionCard, SkeletonRows,
   StatusBadge, THead, Td, Th, Tr, type Tone,
 } from "../ui";
+import { SyncStatusPanel, type SyncFontStatus } from "../ui/viz";
 
 interface DadesSync {
   legislatura: string | null;
@@ -102,6 +102,32 @@ export function SincronitzacioPanel() {
     crida("config", `${apiBase}/sincronitzacio`, { method: "PATCH", body: JSON.stringify(canvi) }, "Configuració desada");
 
   const historial = (d?.historial ?? []).filter((h) => !filtreFont || h.font === filtreFont);
+  const fontsViz: SyncFontStatus[] = useMemo(
+    () =>
+      (d?.fonts ?? []).map((f) => {
+        const exec = (d?.historial ?? []).filter((h) => h.font === f.clau);
+        if (f.darrera && !exec.some((h) => h.id === f.darrera?.id)) exec.push(f.darrera);
+        return {
+          clau: f.clau,
+          titol: f.titol,
+          descripcio: f.descripcio,
+          cadencia: f.cadencia,
+          darreraCorrecta: f.darreraCorrecta,
+          historial: exec.map((h) => ({
+            id: h.id,
+            inici: h.inici,
+            fi: h.fi,
+            estat: h.estat,
+            duradaMs: h.durada,
+            creats: h.creats,
+            actualitzats: h.actualitzats,
+            errors: h.errors,
+            error: h.error,
+          })),
+        };
+      }),
+    [d?.fonts, d?.historial]
+  );
 
   return (
     <div className="max-w-[1100px] space-y-16">
@@ -121,68 +147,28 @@ export function SincronitzacioPanel() {
             <ErrorState title="L'espai no té legislatura configurada" message="Configura-la a Configuració: les fonts la necessiten per saber què han de sincronitzar." />
           )}
 
-          <ul className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-12" aria-label="Fonts de sincronització">
-            {d.fonts.map((f) => {
-              const darrera = f.darrera;
-              const enCurs = f.enCurs;
-              return (
-                <li key={f.clau} className="rounded-card border border-border bg-surface shadow-card p-16 flex flex-col gap-10 min-w-0">
-                  <div className="flex items-start gap-8">
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[14px] font-semibold text-text-primary">{f.titol}</p>
-                      <p className="text-[11px] text-text-tertiary flex items-center gap-4 mt-2">
-                        <Clock size={11} aria-hidden /> {CADENCIA_LABELS[f.cadencia]}
-                      </p>
-                    </div>
-                    {darrera && (
-                      <StatusBadge tone={TO_ESTAT[darrera.estat]} dot={darrera.estat === "EN_CURS"}>
-                        {ESTAT_SYNC_LABELS[darrera.estat]}
-                      </StatusBadge>
-                    )}
-                  </div>
-                  <p className="text-[12px] text-text-secondary leading-relaxed">{f.descripcio}</p>
-                  <dl className="grid grid-cols-3 gap-8 text-[12px] border-t border-border pt-10">
-                    <div>
-                      <dt className="text-[11px] text-text-tertiary">Darrera</dt>
-                      <dd className="text-text-primary">{quanFa(darrera?.inici ?? null)}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-[11px] text-text-tertiary">Nous</dt>
-                      <dd className="text-text-primary tabular-nums">{darrera && darrera.estat !== "EN_CURS" ? darrera.creats.toLocaleString("ca-ES") : "—"}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-[11px] text-text-tertiary">Actualitzats</dt>
-                      <dd className="text-text-primary tabular-nums">{darrera && darrera.estat !== "EN_CURS" ? darrera.actualitzats.toLocaleString("ca-ES") : "—"}</dd>
-                    </div>
-                  </dl>
-                  {darrera?.error && <p className="text-[12px] text-red-700 break-words line-clamp-3">{darrera.error}</p>}
-                  {!darrera?.error && darrera && darrera.errors.length > 0 && (
-                    <p className="text-[12px] text-amber-800 line-clamp-2">{darrera.errors.length} avís{darrera.errors.length === 1 ? "" : "os"}: {darrera.errors[0]}</p>
-                  )}
-                  {f.darreraCorrecta && darrera?.estat !== "OK" && (
-                    <p className="text-[11px] text-text-tertiary">Darrera correcta: {quanFa(f.darreraCorrecta)}</p>
-                  )}
-                  <div className="flex flex-wrap items-center gap-8 mt-auto pt-2">
-                    {potEditar &&
-                      (enCurs ? (
-                        <ActionButton variant="secondary" size="sm" loading={fent === enCurs.id} onClick={() => crida(enCurs.id, `${apiBase}/sincronitzacio/${enCurs.id}`, { method: "DELETE" }, "Cancel·lació demanada")}>
-                          <Square size={12} aria-hidden /> Cancel·la
-                        </ActionButton>
-                      ) : (
-                        <ActionButton size="sm" disabled={!d.legislatura} loading={fent === f.clau} onClick={() => crida(f.clau, `${apiBase}/sincronitzacio`, { method: "POST", body: JSON.stringify({ font: f.clau }) }, `${f.titol}: sincronització llançada`)}>
-                          <Play size={12} aria-hidden /> Sincronitza ara
-                        </ActionButton>
-                      ))}
-                    {darrera && (
-                      <ActionButton variant="ghost" size="sm" onClick={() => setObert(darrera.id)}>
-                        Detall
-                      </ActionButton>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+          <SyncStatusPanel
+            fonts={fontsViz}
+            running={fent ? [fent] : []}
+            runDisabled={!d.legislatura}
+            onRun={
+              potEditar
+                ? (clau) => crida(clau, `${apiBase}/sincronitzacio`, { method: "POST", body: JSON.stringify({ font: clau }) }, `${titolFont(clau)}: sincronització llançada`)
+                : undefined
+            }
+            onCancel={
+              potEditar
+                ? (clau) => {
+                    const enCurs = d.fonts.find((f) => f.clau === clau)?.enCurs;
+                    if (enCurs) crida(clau, `${apiBase}/sincronitzacio/${enCurs.id}`, { method: "DELETE" }, "Cancel·lació demanada");
+                  }
+                : undefined
+            }
+            onDetail={(clau) => {
+              const darrera = d.fonts.find((f) => f.clau === clau)?.darrera;
+              if (darrera) setObert(darrera.id);
+            }}
+          />
 
           <SectionCard title="Configuració" icon={<CalendarClock size={15} />} description="Afecta totes les fonts d'aquest espai.">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-16">

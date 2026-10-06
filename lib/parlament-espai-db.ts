@@ -7,12 +7,26 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { esPreferenciaIA, type PreferenciaIA } from "./runpod-llm";
 import {
-  DEFAULT_PARLAMENT_ROLS,
-  parlamentLevelAtLeast,
-  rolPermisosParlament,
   type ParlamentPermisos,
   type PermLevel,
 } from "./parlament-espai-permissions";
+import { PLANTILLES_ROL } from "./parlament-permisos-contracte";
+import { accioDeLegacy, accionsDeRol, calculaEfectius, legacyDesDeEfectius, dinsVigencia, permisosRolComplets } from "./parlament-permisos-motor";
+import { MEMBRE_MOTOR_SELECT, membreMotorDesDeFila } from "./parlament-permisos-db";
+
+/** Rols que es creen amb cada espai nou: Administrador (sistema) + plantilles d'un grup parlamentari. */
+export const ROLS_INICIALS_PARLAMENT: Array<{ nom: string; descripcio: string; sistema: boolean; prioritat: number; color: string; plantilla: string | null; permisos: unknown }> = [
+  {
+    nom: "Administrador",
+    descripcio: "Accés complet a l'espai, inclosa la gestió de membres, rols i configuració",
+    sistema: true,
+    prioritat: 100,
+    color: "rose",
+    plantilla: null,
+    permisos: permisosRolComplets(),
+  },
+  ...PLANTILLES_ROL.map((p) => ({ nom: p.nom, descripcio: p.descripcio, sistema: false, prioritat: p.prioritat, color: p.color, plantilla: p.clau, permisos: p.permisos })),
+];
 
 /** Violació de clau única (P2002): doble clic o carrera; les rutes ho tornen com a 409. */
 export function esConflicteUnic(e: unknown): boolean {
@@ -21,21 +35,26 @@ export function esConflicteUnic(e: unknown): boolean {
 
 /** Permisos efectius d'un rol guardat. */
 export function rolPermisos(rol: { sistema: boolean; permisos: Prisma.JsonValue }): ParlamentPermisos {
-  return rolPermisosParlament(rol);
+  return legacyDesDeEfectius(accionsDeRol(rol)) as ParlamentPermisos;
 }
 
 /** Espais actius dels quals l'usuari és membre, amb el seu rol i càrrec. */
 export async function listUserEspaisParlament(userId: string) {
   const rows = await prisma.parlamentMembre.findMany({
-    where: { userId, espai: { actiu: true } },
+    where: { userId, suspes: false, espai: { actiu: true } },
     select: {
       carrec: true,
+      validDesde: true,
+      validFins: true,
       espai: { select: { id: true, slug: true, nom: true, legislatura: true, descripcio: true, grupPropi: true } },
       rol: { select: { nom: true } },
     },
     orderBy: { espai: { nom: "asc" } },
   });
-  return rows.map((r) => ({ ...r.espai, rolNom: r.rol.nom, carrec: r.carrec }));
+  const ara = new Date();
+  return rows
+    .filter((r) => dinsVigencia(r.validDesde, r.validFins, ara))
+    .map((r) => ({ ...r.espai, rolNom: r.rol.nom, carrec: r.carrec }));
 }
 
 /** Tots els espais (per als administradors), amb recomptes. */
@@ -51,11 +70,15 @@ export async function listTotsEspaisParlament() {
 
 /** Espais actius on l'usuari té com a mínim `min` sobre `key`. */
 export async function espaisParlamentAmbPermis(userId: string, key: string, min: PermLevel = "VIEW"): Promise<Array<{ id: string; slug: string }>> {
+  const accio = accioDeLegacy(key, min);
+  if (!accio) return [];
   const rows = await prisma.parlamentMembre.findMany({
-    where: { userId, espai: { actiu: true } },
-    select: { espai: { select: { id: true, slug: true } }, rol: { select: { sistema: true, permisos: true } } },
+    where: { userId, suspes: false, espai: { actiu: true } },
+    select: { ...MEMBRE_MOTOR_SELECT, espai: { select: { id: true, slug: true } } },
   });
-  return rows.filter((r) => parlamentLevelAtLeast(rolPermisos(r.rol)[key], min)).map((r) => r.espai);
+  return rows
+    .filter((r) => calculaEfectius({ master: false, clioAdmin: false, espaiActiu: true, membre: membreMotorDesDeFila(r) }).permeses.has(accio))
+    .map((r) => r.espai);
 }
 
 /**
@@ -79,10 +102,13 @@ export async function createEspaiParlamentari(data: {
         descripcio: data.descripcio ?? null,
         grupPropi: data.grupPropi ?? null,
         rols: {
-          create: DEFAULT_PARLAMENT_ROLS.map((r) => ({
+          create: ROLS_INICIALS_PARLAMENT.map((r) => ({
             nom: r.nom,
             descripcio: r.descripcio,
             sistema: r.sistema,
+            prioritat: r.prioritat,
+            color: r.color,
+            plantilla: r.plantilla,
             permisos: r.permisos as Prisma.InputJsonValue,
           })),
         },
@@ -92,7 +118,7 @@ export async function createEspaiParlamentari(data: {
       const admin = await tx.parlamentRol.findFirst({ where: { espaiId: espai.id, sistema: true }, select: { id: true } });
       if (admin) {
         await tx.parlamentMembre.create({
-          data: { espaiId: espai.id, userId: data.creadorId, rolId: admin.id, carrec: "COORDINACIO" },
+          data: { espaiId: espai.id, userId: data.creadorId, rolId: admin.id, carrec: "COORDINACIO", rols: { create: { rolId: admin.id } } },
         });
       }
     }

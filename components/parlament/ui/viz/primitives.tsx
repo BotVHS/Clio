@@ -72,16 +72,23 @@ export function TramPill({ num, href, className = "" }: { num: string; href?: st
 export function RefPill({ valor, href, className = "" }: { valor: string | PublicacioRef; href?: string | null; className?: string }) {
   const r = typeof valor === "string" ? parsePublicacio(valor, href) : { ...valor, href: href ?? valor.href };
   if (!r) return null;
+  const titol = r.context ? `${r.context}: ${r.label}` : undefined;
   const cls = `inline-flex items-center gap-3 h-[20px] px-6 rounded-[6px] border text-[10.5px] font-semibold tabular-nums whitespace-nowrap ${PUBLICACIO_CLS[r.tipus]} ${className}`;
   if (r.href) {
     return (
-      <a href={r.href} target="_blank" rel="noreferrer" className={`${cls} hover:brightness-95 transition`} title={`Obre ${r.label}`}>
+      <a href={r.href} target="_blank" rel="noreferrer" className={`${cls} hover:brightness-95 transition`} title={`Obre ${titol ?? r.label}`}>
+        {r.context && <span className="font-medium opacity-75">{r.context} ·</span>}
         {r.label}
         <ExternalLink size={10} aria-hidden className="opacity-70" />
       </a>
     );
   }
-  return <span className={cls}>{r.label}</span>;
+  return (
+    <span className={cls} title={titol}>
+      {r.context && <span className="font-medium opacity-75">{r.context} ·</span>}
+      {r.label}
+    </span>
+  );
 }
 
 // ─── Terminis ─────────────────────────────────────────────────────────────────

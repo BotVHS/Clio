@@ -15,7 +15,7 @@ import { RESULTAT_ACORD_LABELS, SESSIO_ESTAT_LABELS, type ResultatAcord, type Se
 import { useParlament } from "../ParlamentContext";
 import { ErrorState, NoPermission, PageHeader, SectionCard, SkeletonRows, StatusBadge, type Breadcrumb, type Tone } from "../ui";
 import {
-  HiSomMarker, IntervencionsList, OrdreDiaList, SessioDocuments, SkeletonOrdreDia, SpeakingTimeByGroup, TramPill, VideoTimeline, VizEmptyState, VoteBar,
+  HiSomMarker, IntervencionsList, OrdreDiaList, SessioDocuments, SessioResum, SkeletonOrdreDia, SpeakingTimeByGroup, TramPill, VideoTimeline, VizEmptyState, VoteBar,
   type GrupRef, type IntervencioView, type PuntOrdreView,
 } from "../ui/viz";
 import { dataHoraText, hrefIniciativa, useSessio, type SessioDTO } from "./dades";
@@ -172,7 +172,7 @@ function OrdreDia({ d }: { d: SessioDTO }) {
       tipologia: tram,
       tramit: [p.tramit, p.nota].filter(Boolean).join(" · ") || null,
       proponentsText: p.proponents,
-      refs: p.refs.map((r) => `${r.etiqueta}: ${r.text}`),
+      refs: p.refs.map((r) => ({ text: `${r.etiqueta}: ${r.text}`, href: r.url })),
       resultat: resultatViz(a?.resultat) ?? (v ? v.resultat : null),
       vots: a ? vots(a.votsFavor, a.votsContra, a.votsAbstencio) : v ? vots(v.favor, v.contra, v.abstencio) : null,
       propi: !!i?.propia,
@@ -210,6 +210,7 @@ function OrdreDia({ d }: { d: SessioDTO }) {
     <>
       {punts.length > 0 && (
         <SectionCard title="Ordre del dia" icon={<ListOrdered size={15} />} description={d.acords.length ? "Amb el resultat publicat de cada punt" : undefined}>
+          {punts.some((p) => p.resultat) && <SessioResum punts={punts} className="mb-4" />}
           <OrdreDiaList punts={punts} majoria={majoria} />
         </SectionCard>
       )}

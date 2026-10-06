@@ -11,6 +11,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, ExternalLink, FileText, FolderOpen, Link2, Mic, RefreshCw, ScrollText, Star, StickyNote } from "lucide-react";
+import { DeadlineChip, TipologiaBadge, TramitacioStepper, TramitsTimeline, VizEmptyState, type TramitInput } from "../ui/viz";
 import { useToast } from "@/components/ui/Toast";
 import { TERMINI_TIPUS_INFO, type TerminiTipusKey } from "@/lib/terminis-core";
 import type { IniciativaDetallDTO } from "@/lib/parlament-iniciatives-server";
@@ -18,7 +19,7 @@ import { useParlament } from "../ParlamentContext";
 import { formatDia } from "../tauler/ui";
 import { EstatBadge } from "./IniciativesApp";
 import {
-  ActionButton, DescriptionList, EmptyState, ErrorState, GrupChip, PageHeader, SectionCard, SkeletonRows, StatusBadge, textareaCls,
+  ActionButton, DescriptionList, ErrorState, GrupChip, PageHeader, SectionCard, SkeletonRows, StatusBadge, textareaCls,
 } from "../ui";
 
 const dataCurta = (d: string | null) => (d ? formatDia(d, { day: "2-digit", month: "2-digit", year: "numeric" }) : "—");
@@ -75,6 +76,17 @@ export function IniciativaDetall({ tramSlug }: { tramSlug: string }) {
   if (!ini) return <div className="max-w-[1100px]"><SkeletonRows rows={6} avatar={false} /></div>;
 
   const terminiProper = ini.terminis.find((t) => new Date(t.data) >= new Date());
+  const tramits: TramitInput[] = ini.tramits.map((t) => ({
+    data: t.data ?? "",
+    descripcio: t.descripcio,
+    organ: t.organ,
+    sessio: t.numSessio,
+    publicacio: t.publicacio,
+    observacions: t.observacions,
+    terminiInici: t.terminiInici,
+    terminiFi: t.terminiFi,
+    href: t.documentUrl,
+  }));
 
   return (
     <div className="max-w-[1100px] space-y-16">
@@ -84,7 +96,9 @@ export function IniciativaDetall({ tramSlug }: { tramSlug: string }) {
         title={ini.titol}
         meta={
           <>
+            <TipologiaBadge valor={ini.tipologia} />
             <EstatBadge estat={ini.estat} />
+            {terminiProper && <DeadlineChip fi={terminiProper.data} label={TERMINI_TIPUS_INFO[terminiProper.tipus as TerminiTipusKey]?.label} />}
             {ini.propia && <StatusBadge tone="brand">Pròpia</StatusBadge>}
             {ini.seguida && <StatusBadge tone="warning" icon={<Star size={10} aria-hidden />}>Seguida{ini.seguidaPer ? ` per ${ini.seguidaPer.nom}` : ""}</StatusBadge>}
             {ini.numDefinitiu && <StatusBadge tone="success">{ini.numDefinitiu}</StatusBadge>}
@@ -119,44 +133,23 @@ export function IniciativaDetall({ tramSlug }: { tramSlug: string }) {
         <div className="space-y-16 min-w-0">
           <SectionCard title="Tramitació" icon={<ScrollText size={15} />} description={ini.tramitsAt ? `Consultada el ${formatDia(ini.tramitsAt, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}` : undefined}>
             {ini.tramits.length === 0 ? (
-              <EmptyState
+              <VizEmptyState
+                cas="tramits"
                 compact
                 bordered={false}
-                icon={<ScrollText size={16} />}
                 title="Encara no s'ha consultat la tramitació"
                 text={potEditar ? "Segueix la iniciativa (s'actualitzarà cada hora) o actualitza-la ara." : "S'actualitza automàticament per a les iniciatives pròpies i seguides."}
               />
             ) : (
-              <ol className="relative border-l border-border ml-6 space-y-14 py-2" aria-label="Cronologia de la tramitació">
-                {ini.tramits.map((t) => {
-                  const venç = t.terminiFi ? new Date(t.terminiFi) : null;
-                  const actiu = venç && venç.getTime() + 86_400_000 > Date.now();
-                  return (
-                    <li key={t.id} className="pl-16 relative">
-                      <span className={`absolute -left-[5px] top-[6px] w-[9px] h-[9px] rounded-full border-2 border-surface ${actiu ? "bg-amber-500" : t.publicacio ? "bg-brand" : "bg-slate-400"}`} aria-hidden />
-                      <p className="text-[11px] text-text-tertiary tabular-nums">{dataCurta(t.data)}{t.organ ? ` · ${t.organ}${t.numSessio ? `, sessió ${t.numSessio}` : ""}` : ""}</p>
-                      <p className="text-[13px] text-text-primary font-medium">{t.descripcio}</p>
-                      {(t.observacions || t.publicacio) && (
-                        <p className="flex flex-wrap items-center gap-6 mt-3 text-[12px]">
-                          {t.observacions && (
-                            <StatusBadge size="xs" tone={actiu ? "warning" : "neutral"} icon={<CalendarClock size={10} aria-hidden />}>
-                              {t.observacions}
-                            </StatusBadge>
-                          )}
-                          {t.publicacio &&
-                            (t.documentUrl ? (
-                              <a href={t.documentUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-4 text-brand hover:underline font-medium">
-                                <FileText size={12} aria-hidden /> {t.publicacio}
-                              </a>
-                            ) : (
-                              <span className="text-text-secondary">{t.publicacio}</span>
-                            ))}
-                        </p>
-                      )}
-                    </li>
-                  );
-                })}
-              </ol>
+              <>
+                <div className="py-6">
+                  <TramitacioStepper tramits={tramits} tipologia={ini.tipologia} />
+                </div>
+                <div className="mt-16 pt-12 border-t border-border">
+                  <p className="text-[10px] font-bold uppercase tracking-[1.5px] text-text-secondary mb-4">Historial de tràmits</p>
+                  <TramitsTimeline tramits={tramits} tipologia={ini.tipologia} limit={8} />
+                </div>
+              </>
             )}
           </SectionCard>
 

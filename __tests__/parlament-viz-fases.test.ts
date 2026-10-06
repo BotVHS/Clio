@@ -22,6 +22,9 @@ describe("parsePublicacio", () => {
     expect(parsePublicacio("DOGC 9467,1")?.tipus).toBe("DOGC");
     expect(parsePublicacio("BOE 195 pàg.110750")?.pagina).toBe(110750);
     expect(parsePublicacio("")).toBeNull();
+    const ctx = parsePublicacio("Text presentat: BOPC, 272, 8");
+    expect(ctx?.label).toBe("BOPC 272, p. 8");
+    expect(ctx?.context).toBe("Text presentat");
   });
 });
 

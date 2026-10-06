@@ -3288,12 +3288,20 @@ model ParlamentRol {
   descripcio String?
   /// Rol de sistema (Administrador): permisos complets, no es pot editar ni eliminar
   sistema    Boolean           @default(false)
-  /// Mapa clau → nivell (NONE | VIEW | EDIT) — catàleg a lib/parlament-espai-permissions.ts
+  /// Permisos v2 { v: 2, nivells: { funcionalitat: CAP|VEURE|EDITAR|GESTIONAR }, accions?: { acció: PERMET|DENEGA } }
+  /// (catàleg a lib/parlament-permisos-contracte.ts). Els rols antics guarden { clau: NONE|VIEW|EDIT } i es normalitzen en llegir.
   permisos   Json
+  /// Més alt = més rellevant (ordre i rol principal del membre)
+  prioritat  Int               @default(0)
+  /// Color de l'etiqueta (slate, blue, violet...)
+  color      String?
+  /// Plantilla d'origen (portaveu, assessor_comissio...)
+  plantilla  String?
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
 
-  membres ParlamentMembre[]
+  membres      ParlamentMembre[]
+  assignacions ParlamentMembreRol[]
 
   @@unique([espaiId, nom])
   @@index([espaiId])
@@ -3323,9 +3331,65 @@ model ParlamentMembre {
   /// Darrer cop que ha obert els avisos del tauler (assignacions rebudes)
   avisosVistsAt DateTime?
 
+  /// Suspès: no pot entrar a l'espai (es conserven rols i historial)
+  suspes      Boolean   @default(false)
+  suspesMotiu String?
+  suspesAt    DateTime?
+  /// Vigència de l'accés (becaris, col·laboracions temporals); null = obert
+  validDesde  DateTime?
+  validFins   DateTime?
+  /// Àmbit del membre: { organs?: string[], tipologies?: string[] } (restringeix tots els rols)
+  ambit       Json?
+
+  /// Rols assignats (n'hi pot haver més d'un; `rolId` és el principal, per compatibilitat)
+  rols      ParlamentMembreRol[]
+  overrides ParlamentPermisOverride[]
+
   @@unique([espaiId, userId])
   @@index([userId])
   @@index([rolId])
+}
+
+/// Assignació d'un rol a un membre, amb àmbit i vigència opcionals
+model ParlamentMembreRol {
+  id         String          @id @default(cuid())
+  membreId   String
+  membre     ParlamentMembre @relation(fields: [membreId], references: [id], onDelete: Cascade)
+  rolId      String
+  rol        ParlamentRol    @relation(fields: [rolId], references: [id], onDelete: Restrict)
+  /// { organs?: string[], tipologies?: string[] }
+  ambit      Json?
+  validDesde DateTime?
+  validFins  DateTime?
+  creatPerId String?
+  createdAt  DateTime        @default(now())
+
+  @@unique([membreId, rolId])
+  @@index([rolId])
+}
+
+/// Excepció de permisos d'un membre sobre els seus rols (DENEGA guanya sempre)
+model ParlamentPermisOverride {
+  id         String          @id @default(cuid())
+  espaiId    String
+  membreId   String
+  membre     ParlamentMembre @relation(fields: [membreId], references: [id], onDelete: Cascade)
+  /// Clau d'acció ("iniciatives.seguir") o de funcionalitat ("iniciatives")
+  clau       String
+  /// PERMET | DENEGA
+  efecte     String
+  /// Per a claus de funcionalitat: PERMET fins a aquest nivell / DENEGA per sobre d'aquest nivell
+  nivell     String?
+  ambit      Json?
+  validDesde DateTime?
+  validFins  DateTime?
+  motiu      String?
+  creatPerId String?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  @@index([membreId])
+  @@index([espaiId])
 }
 
 // ─── Tauler kanban dels espais parlamentaris ──────────────────────────────────

@@ -200,6 +200,8 @@ export interface PublicacioRef {
   serie: string | null;
   pagina: number | null;
   href?: string | null;
+  /** Context de la referència («Text presentat», «esmenes presentades») */
+  context?: string | null;
 }
 
 /**
@@ -207,8 +209,20 @@ export interface PublicacioRef {
  * "DOGC 9467,1", "BOE 195 pàg.110750", "BOPC, 272, 8".
  */
 export function parsePublicacio(raw: string | null | undefined, href?: string | null): PublicacioRef | null {
-  const s = (raw ?? "").trim();
+  let s = (raw ?? "").trim();
   if (!s) return null;
+  // Referències amb context: «Text presentat: BOPC, 272, 8» → context a `context`
+  let context: string | null = null;
+  const ctx = s.match(/^([^:]{2,60}):\s*(.+)$/);
+  if (ctx && /\b(BOPC|DSPC|DOGC|BOE)\b/i.test(ctx[2])) {
+    context = ctx[1].trim();
+    s = ctx[2].trim();
+  }
+  const r = parsePublicacioNua(s, href);
+  return r && context ? { ...r, context } : r;
+}
+
+function parsePublicacioNua(s: string, href?: string | null): PublicacioRef | null {
   let m = s.match(/^BOPC[\s,]+(\d+)(?:\s+([A-Z]))?(?:[\s,]+(?:p(?:àg)?\.?\s*)?(\d+))?/i);
   if (m) {
     const num = String(Number(m[1]));

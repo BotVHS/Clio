@@ -299,6 +299,9 @@ export function IniciativesRadar({
   );
   const { sorted: ordenades, sort, toggle } = useSort<IniciativaView, SortKey>(rows, accessors, initialSort);
   const sorted = sortable ? ordenades : rows;
+  // Columnes opcionals: només si alguna fila en té dades
+  const ambTermini = rows.some((r) => r.termini);
+  const ambActivitat = rows.some((r) => r.activitat && r.activitat.length > 0);
   const cap = (l: string, k: SortKey, c?: string, align?: "left" | "right") =>
     sortable ? <SortTh label={l} sortKey={k} sort={sort} onSort={toggle} className={c} align={align} /> : <Th className={c} align={align}>{l}</Th>;
 
@@ -317,8 +320,8 @@ export function IniciativesRadar({
             {cap("Iniciativa", "titol")}
             <Th className="w-[170px]">Proponents</Th>
             {cap("Estat", "estat", "w-[200px]")}
-            {cap("Termini", "termini", "w-[150px]")}
-            <Th className="w-[84px] hidden lg:table-cell">Activitat</Th>
+            {ambTermini && cap("Termini", "termini", "w-[150px]")}
+            {ambActivitat && <Th className="w-[84px] hidden lg:table-cell">Activitat</Th>}
             {cap("Obertura", "data", "w-[96px]", "right")}
           </tr>
         </THead>
@@ -354,7 +357,11 @@ export function IniciativesRadar({
                   </div>
                 </Td>
                 <Td>
-                  <GrupsInline grups={r.proponents} max={2} />
+                  {r.proponents.length === 0 && r.proponentsText ? (
+                    <span className="text-[12px] text-text-secondary line-clamp-2" title={r.proponentsText}>{r.proponentsText}</span>
+                  ) : (
+                    <GrupsInline grups={r.proponents} max={2} />
+                  )}
                 </Td>
                 <Td>
                   <EstatIniciativaBadge estat={r.estat} size="xs" />
@@ -364,17 +371,21 @@ export function IniciativesRadar({
                     </p>
                   )}
                 </Td>
-                <Td>
-                  {r.termini ? <DeadlineChip fi={r.termini.fi} ara={ara} festius={festius} complert={r.termini.complert} size="xs" /> : <span className="text-text-tertiary text-[12px]">—</span>}
-                  {r.termini?.label && <p className="text-[10.5px] text-text-tertiary mt-3">{r.termini.label}</p>}
-                </Td>
-                <Td className="hidden lg:table-cell">
-                  {r.activitat && r.activitat.length > 0 ? (
-                    <Sparkline values={r.activitat} width={64} height={20} variant="bars" color={t.color} label={`Tràmits per setmana: ${r.activitat.join(", ")}`} />
-                  ) : (
-                    <span className="text-text-tertiary text-[12px]">—</span>
-                  )}
-                </Td>
+                {ambTermini && (
+                  <Td>
+                    {r.termini ? <DeadlineChip fi={r.termini.fi} ara={ara} festius={festius} complert={r.termini.complert} size="xs" /> : <span className="text-text-tertiary text-[12px]">—</span>}
+                    {r.termini?.label && <p className="text-[10.5px] text-text-tertiary mt-3">{r.termini.label}</p>}
+                  </Td>
+                )}
+                {ambActivitat && (
+                  <Td className="hidden lg:table-cell">
+                    {r.activitat && r.activitat.length > 0 ? (
+                      <Sparkline values={r.activitat} width={64} height={20} variant="bars" color={t.color} label={`Tràmits per setmana: ${r.activitat.join(", ")}`} />
+                    ) : (
+                      <span className="text-text-tertiary text-[12px]">—</span>
+                    )}
+                  </Td>
+                )}
                 <Td align="right">
                   <span className="text-[12px] text-text-secondary whitespace-nowrap">
                     {r.dataObertura ? <TempsRelatiu data={r.dataObertura} ara={ara} /> : "—"}

@@ -12,7 +12,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { CalendarDays, Star } from "lucide-react";
 import { useParlament } from "../ParlamentContext";
 import { ErrorState, FilterBar, FilterChip, FilterSelect, PageHeader, SegmentedControl } from "../ui";
-import { AgendaList, AgendaWeek, SkeletonAgendaWeek, type AgendaEvent } from "../ui/viz";
+import { AgendaList, AgendaWeek, MiniCalendar, SkeletonAgendaWeek, clauDia, type AgendaEvent } from "../ui/viz";
 import { avuiIso, dillunsDe, sessioAEvent, sumaDiesIso, useAgenda } from "./dades";
 
 type Vista = "setmana" | "llista";
@@ -111,15 +111,29 @@ export function AgendaApp() {
       ) : agenda.isLoading ? (
         <SkeletonAgendaWeek />
       ) : vista === "setmana" ? (
-        <AgendaWeek
-          events={events}
-          setmana={setmana}
-          grupPropi={grupPropi}
-          onOpen={obre}
-          onPrev={() => setParam({ setmana: sumaDiesIso(setmana, -7) })}
-          onNext={() => setParam({ setmana: sumaDiesIso(setmana, 7) })}
-          onToday={() => setParam({ setmana: null })}
-        />
+        <div className="grid xl:grid-cols-[minmax(0,1fr)_272px] gap-16 items-start">
+          <AgendaWeek
+            events={events}
+            setmana={setmana}
+            grupPropi={grupPropi}
+            onOpen={obre}
+            onPrev={() => setParam({ setmana: sumaDiesIso(setmana, -7) })}
+            onNext={() => setParam({ setmana: sumaDiesIso(setmana, 7) })}
+            onToday={() => setParam({ setmana: null })}
+          />
+          {/* Navegador mensual (els punts marquen les sessions de la setmana carregada) */}
+          <MiniCalendar
+            className="hidden xl:block"
+            mes={`${setmana}`}
+            seleccionat={setmana}
+            events={events}
+            onSelect={(dia) => setParam({ setmana: clauDia(dia) })}
+            onMonthChange={(delta) => {
+              const [y, m] = setmana.split("-").map(Number);
+              setParam({ setmana: clauDia(new Date(y, m - 1 + delta, 1)) });
+            }}
+          />
+        </div>
       ) : (
         <AgendaList events={events} grupPropi={grupPropi} onOpen={obre} />
       )}

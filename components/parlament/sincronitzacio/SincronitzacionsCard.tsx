@@ -8,10 +8,10 @@
 
 import Link from "next/link";
 import { ArrowRight, RefreshCw } from "lucide-react";
-import { ESTAT_SYNC_LABELS } from "@/lib/parlament-sync-tipus";
 import { useParlament } from "../ParlamentContext";
-import { ErrorState, SectionCard, StatusDot } from "../ui";
-import { TO_ESTAT, quanFa, useSincronitzacio } from "./SincronitzacioPanel";
+import { ErrorState, SectionCard } from "../ui";
+import { SyncCompactList } from "../ui/viz";
+import { useSincronitzacio } from "./SincronitzacioPanel";
 
 export function SincronitzacionsCard() {
   const { apiBase, basePath, can } = useParlament();
@@ -38,27 +38,18 @@ export function SincronitzacionsCard() {
       ) : !q.data ? (
         <div className="h-[96px] rounded-small bg-slate-100 animate-pulse motion-reduce:animate-none" aria-busy="true" aria-label="Carregant" />
       ) : (
-        <ul className="divide-y divide-border -my-4">
-          {q.data.fonts.map((f) => {
-            const d = f.darrera;
-            return (
-              <li key={f.clau} className="flex items-center gap-10 py-10">
-                <span className="w-[30px] h-[30px] rounded-small bg-background border border-border flex items-center justify-center text-text-tertiary shrink-0" aria-hidden>
-                  <RefreshCw size={14} />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[13px] font-medium text-text-primary truncate">{f.titol}</span>
-                  <span className="block text-[11px] text-text-tertiary truncate">
-                    {d ? `${quanFa(d.inici)}${d.estat !== "EN_CURS" ? ` · ${d.creats} nous, ${d.actualitzats} actualitzats` : ""}` : "Encara no s'ha executat"}
-                  </span>
-                </span>
-                <span className="inline-flex items-center gap-6 text-[12px] text-text-secondary whitespace-nowrap">
-                  <StatusDot tone={d ? TO_ESTAT[d.estat] : "neutral"} /> {d ? ESTAT_SYNC_LABELS[d.estat] : "Pendent"}
-                </span>
-              </li>
-            );
+        <SyncCompactList
+          fonts={q.data.fonts.map((f) => {
+            const exec = q.data.historial.filter((h) => h.font === f.clau);
+            if (f.darrera && !exec.some((h) => h.id === f.darrera?.id)) exec.push(f.darrera);
+            return {
+              clau: f.clau,
+              titol: f.titol,
+              cadencia: f.cadencia,
+              historial: exec.map((h) => ({ id: h.id, inici: h.inici, fi: h.fi, estat: h.estat, duradaMs: h.durada, creats: h.creats, actualitzats: h.actualitzats, errors: h.errors, error: h.error })),
+            };
           })}
-        </ul>
+        />
       )}
     </SectionCard>
   );

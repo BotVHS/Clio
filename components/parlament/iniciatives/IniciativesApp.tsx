@@ -11,18 +11,17 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, FileText, RefreshCw, Star, StarOff, UserRound } from "lucide-react";
+import { ChevronLeft, ChevronRight, FileText, RefreshCw, Star, UserRound } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 import { legislaturaRomana } from "@/lib/parlament-composicio";
 import { CATEGORIA_LABELS, ESTATS_INICIATIVA, type CategoriaIniciativa, type EstatIniciativaKey } from "@/lib/parlament-iniciatives-core";
 import { tramASlug } from "@/lib/parlament-siap-core";
 import type { IniciativaFilaDTO, RadarDTO } from "@/lib/parlament-iniciatives-server";
 import { useParlament } from "../ParlamentContext";
-import { formatDia } from "../tauler/ui";
 import {
-  ActionButton, CardList, CardListItem, DataTable, EmptyState, ErrorState, FilterBar, FilterChip, FilterSelect, GrupChip, IconButton,
-  PageHeader, ResultCount, SearchInput, SkeletonRows, StatGrid, StatTile, StatusBadge, THead, Td, Th, Tr,
+  ActionButton, ErrorState, FilterBar, FilterSelect, PageHeader, ResultCount, SearchInput, SectionCard, SkeletonRows, StatGrid, StatTile, StatusBadge,
 } from "../ui";
+import { IniciativesRadar, SavedFiltersBar, TipologiaMix, VizEmptyState, tipologia, type IniciativaView, type TipologiaKey } from "../ui/viz";
 
 const ORDRES = [
   { value: "recents", label: "Més recents" },
@@ -64,6 +63,40 @@ export function IniciativesApp() {
   const d = radar.data;
   const grupPerCodi = useMemo(() => new Map((d?.facetes.grups ?? []).map((g) => [g.codi, g])), [d?.facetes.grups]);
   const filtresActius = ["q", "tipologia", "categoria", "grup", "estat", "organ", "propies", "seguides"].filter((k) => sp.get(k));
+  const colorPropi = d?.facetes.grups.find((g) => g.propi)?.color ?? undefined;
+  const files: IniciativaView[] = useMemo(
+    () =>
+      (d?.files ?? []).map((ini) => ({
+        id: ini.id,
+        numExpedient: ini.numTram,
+        tipologia: ini.tipologia,
+        titol: ini.titol,
+        dataObertura: ini.dataObertura,
+        proponents: ini.proponentsGrups.map((c) => {
+          const g = grupPerCodi.get(c);
+          return { label: g?.sigles ?? g?.nom ?? c, nom: g?.nom, color: g?.color ?? "#94a3b8", propi: g?.propi };
+        }),
+        proponentsText: ini.proponents,
+        estat: ini.estat,
+        comissio: ini.organ,
+        propia: ini.propia,
+        seguida: ini.seguida,
+      })),
+    [d?.files, grupPerCodi]
+  );
+  const perId = useMemo(() => new Map((d?.files ?? []).map((ini) => [ini.id, ini])), [d?.files]);
+  const mix = useMemo(() => {
+    const out: Partial<Record<TipologiaKey, number>> = {};
+    for (const t of d?.facetes.tipologies ?? []) {
+      const k = tipologia(t.codi).key;
+      out[k] = (out[k] ?? 0) + t.n;
+    }
+    return out;
+  }, [d?.facetes.tipologies]);
+  // Vistes ràpides (combinables amb la resta de filtres)
+  const vista = sp.get("propies") === "1" ? "propies" : sp.get("seguides") === "1" ? "seguides" : sp.get("estat") === "OBERTES" ? "obertes" : "totes";
+  const triaVista = (v: string) =>
+    setParam({ propies: v === "propies" ? "1" : null, seguides: v === "seguides" ? "1" : null, estat: v === "obertes" ? "OBERTES" : sp.get("estat") === "OBERTES" ? null : sp.get("estat") });
   const pagines = d ? Math.max(1, Math.ceil(d.total / d.mida)) : 1;
   const pagina = d?.pagina ?? 1;
 
@@ -106,6 +139,26 @@ export function IniciativesApp() {
           <StatTile label="Seguides" value={d.resum.seguides.toLocaleString("ca-ES")} icon={<Star size={14} />} detail="Terminis a l'agenda" />
           <StatTile label="Obertes" value={d.resum.obertes.toLocaleString("ca-ES")} icon={<RefreshCw size={14} />} detail="En tramitació o pendents de detall" />
         </StatGrid>
+      )}
+
+      {d && d.resum.total > 0 && (
+        <>
+          <SavedFiltersBar
+            actiu={vista}
+            onSelect={triaVista}
+            filtres={[
+              { id: "totes", label: "Totes", count: d.resum.total },
+              { id: "propies", label: "Pròpies", count: d.resum.propies, color: colorPropi, icon: colorPropi ? undefined : <UserRound size={12} aria-hidden /> },
+              { id: "seguides", label: "Seguides", count: d.resum.seguides, icon: <Star size={12} aria-hidden /> },
+              { id: "obertes", label: "Obertes", count: d.resum.obertes },
+            ]}
+          />
+          {d.facetes.tipologies.length > 0 && (
+            <SectionCard padded>
+              <TipologiaMix counts={mix} />
+            </SectionCard>
+          )}
+        </>
       )}
 
       <FilterBar
@@ -162,12 +215,6 @@ export function IniciativesApp() {
             <option key={o.organ} value={o.organ}>{o.organ} ({o.n})</option>
           ))}
         </FilterSelect>
-        <FilterChip active={sp.get("propies") === "1"} onClick={() => setParam({ propies: sp.get("propies") === "1" ? null : "1" })}>
-          <UserRound size={13} aria-hidden /> Pròpies
-        </FilterChip>
-        <FilterChip active={sp.get("seguides") === "1"} onClick={() => setParam({ seguides: sp.get("seguides") === "1" ? null : "1" })}>
-          <Star size={13} aria-hidden /> Seguides
-        </FilterChip>
         <FilterSelect label="Ordre" value={sp.get("ordre") ?? "recents"} onChange={(v) => setParam({ ordre: v === "recents" ? null : v })}>
           {ORDRES.map((o) => (
             <option key={o.value} value={o.value}>{o.label}</option>
@@ -185,81 +232,26 @@ export function IniciativesApp() {
       ) : !d ? (
         <SkeletonRows rows={8} avatar={false} />
       ) : !d.legislatura ? (
-        <EmptyState icon={<FileText size={18} />} title="L'espai no té legislatura" text="Configura la legislatura de l'espai (Configuració) per poder sincronitzar les iniciatives." />
+        <VizEmptyState cas="iniciatives" title="L'espai no té legislatura" text="Configura la legislatura de l'espai (Configuració) per poder sincronitzar les iniciatives." />
       ) : d.resum.total === 0 ? (
-        <EmptyState
-          icon={<FileText size={18} />}
+        <VizEmptyState
+          cas="sync"
           title="Encara no s'ha sincronitzat cap iniciativa"
           text="Les iniciatives es porten de parlament.cat cada dia (i les novetats, cada hora). També es pot llançar ara des de Sincronització."
           action={can("sincronitzacio") ? <Link href={`${basePath}/sincronitzacio`} className="text-[13px] font-semibold text-brand hover:underline">Anar a Sincronització</Link> : undefined}
         />
       ) : d.files.length === 0 ? (
-        <EmptyState compact icon={<FileText size={18} />} title="Cap iniciativa amb aquests filtres" action={<ActionButton variant="secondary" size="sm" onClick={() => { setText(""); router.replace("?", { scroll: false }); }}>Treure filtres</ActionButton>} />
+        <VizEmptyState cas="cerca" compact title="Cap iniciativa amb aquests filtres" action={<ActionButton variant="secondary" size="sm" onClick={() => { setText(""); router.replace("?", { scroll: false }); }}>Treure filtres</ActionButton>} />
       ) : (
         <>
-          <div className="hidden md:block" aria-busy={radar.isFetching || undefined}>
-            <DataTable label="Iniciatives">
-              <THead>
-                <tr>
-                  <Th className="w-[118px]">Tram</Th>
-                  <Th>Iniciativa</Th>
-                  <Th className="w-[180px]">Proponents</Th>
-                  <Th className="w-[96px]">Obertura</Th>
-                  <Th className="w-[130px]">Estat</Th>
-                  {potEditar && <Th className="w-[44px]"><span className="sr-only">Seguir</span></Th>}
-                </tr>
-              </THead>
-              <tbody>
-                {d.files.map((ini) => (
-                  <Tr key={ini.id} onActivate={() => router.push(href(ini))} label={`${ini.numTram}: ${ini.titol}`}>
-                    <Td className="tabular-nums whitespace-nowrap">
-                      <Link href={href(ini)} onClick={(e) => e.stopPropagation()} className="font-semibold text-brand hover:underline">{ini.numTram}</Link>
-                      <span className="block text-[11px] text-text-tertiary truncate max-w-[110px]" title={ini.tipologiaNom}>{ini.tipologiaNom}</span>
-                    </Td>
-                    <Td>
-                      <span className="line-clamp-2 text-text-primary">{ini.titol}</span>
-                      <span className="flex flex-wrap items-center gap-4 mt-3">
-                        {ini.propia && <StatusBadge size="xs" tone="brand">Pròpia</StatusBadge>}
-                        {ini.seguida && <StatusBadge size="xs" tone="warning" icon={<Star size={9} aria-hidden />}>Seguida</StatusBadge>}
-                        {ini.organ && <span className="text-[11px] text-text-tertiary">{ini.organ}</span>}
-                      </span>
-                    </Td>
-                    <Td>
-                      <Proponents ini={ini} grups={grupPerCodi} />
-                    </Td>
-                    <Td className="whitespace-nowrap text-text-secondary tabular-nums">{ini.dataObertura ? formatDia(ini.dataObertura, { day: "2-digit", month: "2-digit", year: "numeric" }) : "—"}</Td>
-                    <Td><EstatBadge estat={ini.estat} /></Td>
-                    {potEditar && (
-                      <Td align="center">
-                        <IconButton label={ini.seguida ? "Deixar de seguir" : "Seguir"} onClick={(e) => { e.stopPropagation(); canviaSeguida(ini); }}>
-                          {ini.seguida ? <Star size={15} className="fill-amber-400 text-amber-500" /> : <StarOff size={15} />}
-                        </IconButton>
-                      </Td>
-                    )}
-                  </Tr>
-                ))}
-              </tbody>
-            </DataTable>
-          </div>
-          <div className="md:hidden">
-            <CardList label="Iniciatives">
-              {d.files.map((ini) => (
-                <CardListItem key={ini.id} onActivate={() => router.push(href(ini))} label={`${ini.numTram}: ${ini.titol}`}>
-                  <span className="flex items-center gap-6 text-[12px]">
-                    <span className="font-semibold text-brand tabular-nums">{ini.numTram}</span>
-                    <span className="text-text-tertiary truncate">{ini.tipologiaNom}</span>
-                    <span className="ml-auto"><EstatBadge estat={ini.estat} /></span>
-                  </span>
-                  <span className="block text-[13px] text-text-primary mt-4 line-clamp-3">{ini.titol}</span>
-                  <span className="flex flex-wrap items-center gap-4 mt-6">
-                    {ini.propia && <StatusBadge size="xs" tone="brand">Pròpia</StatusBadge>}
-                    {ini.seguida && <StatusBadge size="xs" tone="warning">Seguida</StatusBadge>}
-                    <Proponents ini={ini} grups={grupPerCodi} />
-                  </span>
-                </CardListItem>
-              ))}
-            </CardList>
-          </div>
+          <IniciativesRadar
+            rows={files}
+            sortable={false}
+            busy={radar.isFetching}
+            hrefFor={(r) => href(perId.get(r.id)!)}
+            onOpen={(r) => router.push(href(perId.get(r.id)!))}
+            onToggleSeguida={potEditar ? (r) => canviaSeguida(perId.get(r.id)!) : undefined}
+          />
           {pagines > 1 && (
             <nav className="flex items-center justify-between gap-8" aria-label="Paginació">
               <ActionButton variant="secondary" size="sm" disabled={pagina <= 1} onClick={() => setParam({ pagina: String(pagina - 1) })}>
@@ -280,18 +272,4 @@ export function IniciativesApp() {
 export function EstatBadge({ estat }: { estat: EstatIniciativaKey }) {
   const e = ESTATS_INICIATIVA[estat] ?? ESTATS_INICIATIVA.SENSE_DETALL;
   return <StatusBadge tone={e.tone} dot={estat === "TRAMITACIO"}>{e.label}</StatusBadge>;
-}
-
-function Proponents({ ini, grups }: { ini: IniciativaFilaDTO; grups: Map<string, { nom: string; sigles: string | null; color: string | null; propi: boolean }> }) {
-  if (ini.proponentsGrups.length) {
-    return (
-      <span className="flex flex-wrap gap-4">
-        {ini.proponentsGrups.slice(0, 4).map((c) => {
-          const g = grups.get(c);
-          return <GrupChip key={c} size="xs" label={g?.sigles ?? g?.nom ?? c} color={g?.color ?? "#94a3b8"} propi={g?.propi} title={g?.nom} />;
-        })}
-      </span>
-    );
-  }
-  return <span className="text-[12px] text-text-secondary line-clamp-2" title={ini.proponents ?? undefined}>{ini.proponents ?? "—"}</span>;
 }
