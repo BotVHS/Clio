@@ -190,6 +190,11 @@ model UserSession {
   lastSeenAt    DateTime  @default(now())
   revokedAt     DateTime?
   revokedReason String?
+  /// Impersonació activa d'aquest login (només MASTER): usuari que s'està veient.
+  /// És l'estat autoritatiu; el JWT en porta una còpia — vegeu lib/impersonacio.ts.
+  impersonantUserId     String?
+  impersonacioIniciAt   DateTime?
+  impersonacioExpiraAt  DateTime?
 
   @@index([userId])
   @@index([revokedAt])
@@ -404,7 +409,10 @@ model CercaIAQuery {
   @@index([userId])
 }
 
+/// MASTER: categoria per sobre d'ADMIN (accés a tot, impersonació, únic que pot
+/// concedir MASTER). A la sessió es presenta com a ADMIN + flag `master` — vegeu lib/roles.ts.
 enum Role {
+  MASTER
   ADMIN
   ASSESSOR
   COLLABORADOR

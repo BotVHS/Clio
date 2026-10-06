@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { usaMenuMobilReduit } from "@/lib/navegacio-mobil";
+import { BottomNavReduida } from "./BottomNavReduida";
 import { Home, ShieldCheck, ScrollText, Share2, HardDrive, FileText, Users, Landmark, Building2, Vote } from "lucide-react";
 
 const LOGS_OWNER_EMAIL = "xlbert@proton.me";
@@ -23,7 +25,24 @@ interface BottomNavProps {
   hasJovent?: boolean;
 }
 
-export function BottomNav({ userRole, userEmail, visibleModules, hasJovent }: BottomNavProps) {
+export function BottomNav(props: BottomNavProps) {
+  const { userRole, userEmail, visibleModules } = props;
+  // ADMIN i MASTER veuen tots els mòduls: barra reduïda + full «Més»
+  if (usaMenuMobilReduit(userRole)) {
+    return (
+      <BottomNavReduida
+        visibleModules={visibleModules}
+        mostraJovent={true}
+        mostraAdmin={true}
+        mostraAuditoria={userEmail === LOGS_OWNER_EMAIL}
+      />
+    );
+  }
+  return <BottomNavClassica {...props} />;
+}
+
+/** Barra clàssica (usuaris no administradors): sense canvis. */
+function BottomNavClassica({ userRole, userEmail, visibleModules, hasJovent }: BottomNavProps) {
   const pathname = usePathname();
   const isAdmin = userRole === "ADMIN";
 
