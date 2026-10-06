@@ -312,7 +312,7 @@ export interface RefPublicacio {
 export function parsePublicacio(text: string | null | undefined): RefPublicacio | null {
   const t = (text ?? "").trim();
   if (!t) return null;
-  const m = t.match(/^(BOPC|DSPC-[PCD]|DOGC|BOE)\s+([\d.,]+)(?:\s+([A-Z]))?(?:\s*pàg\.?\s*(\d+))?/i);
+  const m = t.match(/^(BOPC|DSPC-[PCD]|DOGC|BOE)\s+([\d.,]+)(?:\s+([A-Z])(?![\w.]))?(?:\s*pàg\.?\s*(\d+))?/);
   if (!m) return { tipus: "altre", numero: null, serie: null, pagina: null, text: t };
   return {
     tipus: m[1].toUpperCase(),
@@ -382,7 +382,7 @@ export function parseTermini(text: string | null | undefined): TerminiTramit | n
     habils: dies ? !/natural/i.test(dies[2] ?? "") : true,
     inici: rang ? dataIso(rang[1]) : null,
     fi: rang ? dataIso(rang[2]) : fins ? dataIso(fins[1]) : null,
-    ultima: /\búltim[a]?\b/i.test(t),
+    ultima: /(?:^|[^\p{L}])últim/iu.test(t),
     text: t,
   };
 }
