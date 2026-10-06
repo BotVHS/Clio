@@ -75,7 +75,10 @@ export function decodeEntitats(s: string): string {
     .replace(/&amp;/g, "&");
 }
 
-const textHtml = (s: string | null | undefined) => (s ? decodeEntitats(s.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim() : "");
+/** Text pla d'un fragment HTML (sense etiquetes ni caràcters de control: l'APEX hi deixa NUL). */
+const textHtml = (s: string | null | undefined) =>
+  // eslint-disable-next-line no-control-regex
+  s ? decodeEntitats(s.replace(/<[^>]+>/g, " ")).replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().normalize("NFC") : "";
 
 /** FNV-1a de 32 bits (claus estables sense dependències). */
 function hash32(s: string): string {
@@ -248,7 +251,7 @@ export function esCarrecPersonal(codi: string | null | undefined, descripcio?: s
   if (codi && CARRECS_PERSONAL.has(codi)) return true;
   const d = clauNom(descripcio);
   if (!d || /oposicio/.test(d)) return false;
-  return /^(personal|funcionari|lletrat|lletrada|gestor|gestora|assessor|assessora|especialista|oficial|oficiala|caixer|gerent|coordinador|coordinadora|cap del|cap de la|cap$|adjunt a direccio|adjunta a direccio|tecnic|tecnica|administratiu|administrativa|auxiliar|uixer|eventual)\b/.test(d);
+  return /^(personal|funcionari|funcionaria|lletrat|lletrada|gestor|gestora|assessor|assessora|especialista|oficial|oficiala|caixer|gerent|coordinador|coordinadora|cap del|cap de la|cap$|adjunt a direccio|adjunta a direccio|tecnic|tecnica|administratiu|administrativa|auxiliar|uixer|eventual)\b/.test(d);
 }
 
 // ─── Composició d'una legislatura ────────────────────────────────────────────
@@ -382,7 +385,8 @@ export function composicioDesDeApi(composicions: ComposicioApi[], cat: CatalegsA
   }
   diputats.sort((a, b) => a.nomComplet.localeCompare(b.nomComplet, "ca"));
 
-  const codisGp = new Set(files.filter((f) => tipusDe(f.entitatCodi) === "GP").map((f) => f.entitatCodi));
+  // Només els grups amb algun diputat de la legislatura (n'hi ha d'històrics amb files buides)
+  const codisGp = new Set(diputats.map((d) => d.grupCodi).filter((c): c is string => !!c));
   const grups: GrupApiV1[] = Array.from(codisGp).map((codi) => {
     const e = cat.entitats.get(codi);
     const nom = e?.descripcio ?? `Grup ${codi}`;

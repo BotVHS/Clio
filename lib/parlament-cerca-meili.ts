@@ -156,7 +156,7 @@ export async function cercaMeili(q: string, o: OpcionsCercaMeili): Promise<{ hit
   });
   return {
     hits: res.hits as unknown as HitMeili[],
-    total: res.estimatedTotalHits ?? res.totalHits ?? res.hits.length,
+    total: res.estimatedTotalHits ?? (res as { totalHits?: number }).totalHits ?? res.hits.length,
     facetes: (res.facetDistribution ?? {}) as Record<string, Record<string, number>>,
     hibrida,
   };

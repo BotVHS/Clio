@@ -72,7 +72,7 @@ export function netejaText(text: string): string {
 function frases(paragraf: string): string[] {
   return paragraf
     .replace(/\b(Sr|Sra|núm|art|pàg|cf|p|pp|ap)\.\s/gi, "$1. ")
-    .split(/(?<=[.!?…;:])\s+(?=[A-ZÀ-ÚÇ«"(\d])/u)
+    .split(/(?<=[.!?…;:])\s+(?=[A-ZÀ-ÚÇ«"(\d])/)
     .map((f) => f.replace(/ /g, " ").trim())
     .filter(Boolean);
 }
@@ -573,4 +573,9 @@ export interface RespostaCerca {
   facetes: Record<string, FacetaValor[]>;
   durada: number;
   avisos: string[];
+  /** Noms llegibles dels valors de les facetes (grupCodi → sigles, organ → nom, diputatCodi → nom) */
+  etiquetes: Record<string, Record<string, string>>;
 }
+
+/** Facetes que es demanen i es mostren al cercador. */
+export const FACETES = ["tipus", "legislatura", "grupCodi", "diputatCodi", "organ", "tipologia"] as const;

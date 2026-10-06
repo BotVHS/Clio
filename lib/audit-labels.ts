@@ -108,6 +108,12 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   PARLAMENT_ROL_MATRIU_EXPORT: "Exportació de la matriu de permisos",
   PARLAMENT_PERMISOS_VIEW: "Consulta dels permisos efectius d'un membre",
   PARLAMENT_PERMISOS_SIMULAR: "Previsualització «veure com» d'un rol o membre",
+  PARLAMENT_CERCA_INDEX_RUN: "Generació de l'índex de cerca (embeddings) llançada",
+  PARLAMENT_CERCA_INDEX_CANCEL: "Generació de l'índex de cerca cancel·lada",
+  PARLAMENT_CERCA_DESADA_CREATE: "Cerca desada",
+  PARLAMENT_CERCA_DESADA_DELETE: "Cerca desada eliminada",
+  PARLAMENT_DADES_BRUTES_VIEW: "Consulta de les dades brutes de parlament.cat",
+  PARLAMENT_DADES_BRUTES_DOWNLOAD: "Descàrrega d'un element de les dades brutes",
 
   // Decrets
   MUNICIPI_DECRET_IMPORT: "Importació de decrets",

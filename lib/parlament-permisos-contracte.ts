@@ -218,8 +218,7 @@ export const PERMISOS_CATALEG: AreaDef[] = [
         descripcio: "Cercador transversal de tot el contingut de l'espai",
         icona: "Search",
         nivells: ["CAP", V],
-        properament: true,
-        accions: [acc("cerca", "veure", "Cercar", V, "Cerca transversal a l'espai", "Search")],
+        accions: [acc("cerca", "veure", "Cercar", V, "Cerca transversal a l'espai (només el contingut que el membre pot veure)", "Search")],
       },
     ],
   },
@@ -377,6 +376,8 @@ export const PERMISOS_CATALEG: AreaDef[] = [
           acc("configuracio", "editar", "Editar dades", E, "Nom, legislatura, descripció i grup propi", "Pencil"),
           acc("configuracio", "ia", "Model d'IA", E, "Triar el proveïdor d'IA de les anàlisis i la preparació", "Cpu"),
           acc("configuracio", "activar", "Activar / desactivar", G, "Activar o desactivar l'espai", "Power"),
+          acc("configuracio", "indexar", "Índex de cerca", G, "Generar els embeddings i reindexar el cercador", "DatabaseZap"),
+          acc("configuracio", "dades_brutes", "Dades brutes", G, "Consultar i descarregar l'arxiu en brut de parlament.cat", "Archive"),
         ],
       },
       {

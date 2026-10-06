@@ -9,7 +9,7 @@ import { TabNav, type TabItem } from "./ui";
 
 /**
  * Pestanyes d'un espai parlamentari, segons els permisos del rol, en tres
- * grups: treball (Inici, Tauler, Agenda, Plens, Comissions, Composició, Iniciatives), administració de l'espai i, al
+ * grups: treball (Inici, Tauler, Agenda, Plens, Comissions, Composició, Iniciatives, Cerca), administració de l'espai i, al
  * final i apagades, les funcionalitats encara no construïdes («Properament»)
  * a qui ja hi té permís, perquè es vegi el que vindrà.
  */
@@ -36,6 +36,7 @@ export function ParlamentTabs() {
     ...(can("comissions") ? [tab("/comissions", "Comissions", UsersRound, "treball")] : []),
     ...(can("composicio") ? [tab("/composicio", "Composició", Armchair, "treball")] : []),
     ...(can("iniciatives") ? [tab("/iniciatives", "Iniciatives", FileText, "treball")] : []),
+    ...(pot("cerca.veure") ? [tab("/cerca", "Cerca", Search, "treball")] : []),
     ...(can("membres") ? [tab("/membres", "Membres", Users, "admin")] : []),
     ...(pot("rols.veure") ? [tab("/rols", "Rols", ShieldCheck, "admin")] : []),
     ...(pot("rols.veure") || pot("membres.excepcions") ? [tab("/permisos", "Permisos", KeyRound, "admin")] : []),
@@ -45,7 +46,6 @@ export function ParlamentTabs() {
     ...(can("tramitacio") ? [tab("/tramitacio", "Tramitació", Route, "properament", true)] : []),
     ...(can("govern") ? [tab("/govern", "Govern", Gavel, "properament", true)] : []),
     ...(can("preparacio") ? [tab("/preparacio", "Preparació", ClipboardList, "properament", true)] : []),
-    ...(can("cerca") ? [tab("/cerca", "Cerca", Search, "properament", true)] : []),
   ];
 
   return <TabNav items={items} label="Seccions de l'espai parlamentari" />;

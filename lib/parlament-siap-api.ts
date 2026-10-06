@@ -527,7 +527,7 @@ export async function personesDeText(text: string | null | undefined): Promise<A
 
 /** Text de càrrec de l'API → càrrec d'òrgan (els «Diputat/da» del Ple són membres). */
 export function carrecOrgan(text: string): ReturnType<typeof carrecDeText> {
-  return /^diputad[ao]?$/i.test(text.trim()) ? "MEMBRE" : carrecDeText(text);
+  return /^diputad[ao]$|^diputat$/i.test(text.trim()) ? "MEMBRE" : carrecDeText(text);
 }
 
 /**
