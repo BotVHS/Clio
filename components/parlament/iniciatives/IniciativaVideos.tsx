@@ -2,15 +2,16 @@
 
 /**
  * Vídeos del Canal Parlament d'una iniciativa (cercador del Canal per número
- * d'expedient): llista compacta amb miniatura, data i durada, i reproductor
- * natiu quan el navegador sap reproduir HLS (Safari, iOS). En la resta de
- * navegadors s'obre el vídeo al Canal Parlament (no s'afegeix cap
- * dependència HLS). Si el Canal ha indexat el punt de l'ordre del dia, el
+ * d'expedient): llista compacta amb miniatura, data i durada, i el mateix
+ * reproductor que el visor del ple (HLS natiu a Safari/iOS; hls.js sota
+ * demanda a la resta). Si el navegador no el pot reproduir, s'obre el vídeo al
+ * Canal Parlament. Si el Canal ha indexat el punt de l'ordre del dia, el
  * vídeo comença en aquell minut i es llisten les intervencions del punt.
  */
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { Reproductor, type ReproductorHandle } from "../ple-visor/Reproductor";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, Play, Video } from "lucide-react";
 import type { VideoIniciativaDTO } from "@/lib/parlament-videos-iniciatives";
@@ -27,10 +28,18 @@ const hms = (s: number | null | undefined) => {
   return `${h ? `${h}:` : ""}${String(m).padStart(h ? 2 : 1, "0")}:${String(ss).padStart(2, "0")}`;
 };
 
-function useHlsNatiu(): boolean {
+/** El navegador pot reproduir HLS (natiu o amb hls.js, carregat sota demanda)? */
+function useHlsReproduible(): boolean {
   const [ok, setOk] = useState(false);
   useEffect(() => {
-    setOk(!!document.createElement("video").canPlayType("application/vnd.apple.mpegurl"));
+    if (document.createElement("video").canPlayType("application/vnd.apple.mpegurl")) return setOk(true);
+    let viu = true;
+    import("hls.js")
+      .then(({ default: Hls }) => viu && setOk(Hls.isSupported()))
+      .catch(() => null);
+    return () => {
+      viu = false;
+    };
   }, []);
   return ok;
 }
@@ -45,20 +54,12 @@ export function IniciativaVideos({ tramSlug }: { tramSlug: string }) {
       return r.json();
     },
   });
-  const natiu = useHlsNatiu();
-  const [actiu, setActiu] = useState<{ id: string; src: string; t: number } | null>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const natiu = useHlsReproduible();
+  const [actiu, setActiu] = useState<{ id: string; src: string; t: number; urlCanal: string } | null>(null);
+  const repRef = useRef<ReproductorHandle>(null);
 
   useEffect(() => {
-    const v = videoRef.current;
-    if (!v || !actiu) return;
-    const salta = () => {
-      v.currentTime = actiu.t;
-      void v.play().catch(() => null);
-    };
-    if (v.readyState >= 1) salta();
-    else v.addEventListener("loadedmetadata", salta, { once: true });
-    return () => v.removeEventListener("loadedmetadata", salta);
+    if (actiu) repRef.current?.seek(actiu.t, true);
   }, [actiu]);
 
   // Primer les emissions normals; les de llengua de signes, agrupades al final
@@ -66,7 +67,7 @@ export function IniciativaVideos({ tramSlug }: { tramSlug: string }) {
   const descripcio = q.data?.consultatAt ? `Canal Parlament · consultat el ${formatDia(q.data.consultatAt, { day: "numeric", month: "short" })}` : "Canal Parlament";
 
   const reprodueix = (v: VideoIniciativaDTO, src: string | null, t: number) => {
-    if (natiu && src) setActiu({ id: v.id, src, t });
+    if (natiu && src) setActiu({ id: v.id, src, t, urlCanal: v.urlCanal });
     else window.open(v.urlCanal, "_blank", "noopener,noreferrer");
   };
 
@@ -87,15 +88,18 @@ export function IniciativaVideos({ tramSlug }: { tramSlug: string }) {
       ) : (
         <div className="space-y-12">
           {actiu && natiu && (
-            <video
-              ref={videoRef}
+            <Reproductor
+              ref={repRef}
               key={actiu.src}
-              src={actiu.src}
-              controls
-              playsInline
-              preload="metadata"
-              className="w-full aspect-video rounded-small bg-black"
-              aria-label="Reproductor del vídeo del Canal Parlament"
+              font={{ id: actiu.id, titol: "Vídeo del Canal Parlament", url: actiu.src, tipus: "hls" }}
+              titol="Reproductor del vídeo del Canal Parlament"
+              onTime={() => {}}
+              onPlaying={() => {}}
+              onNoReproduible={() => {
+                window.open(actiu.urlCanal, "_blank", "noopener,noreferrer");
+                setActiu(null);
+              }}
+              className="rounded-small"
             />
           )}
           <ul className="space-y-10">
