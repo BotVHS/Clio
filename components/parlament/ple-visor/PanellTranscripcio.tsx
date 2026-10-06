@@ -73,7 +73,7 @@ export function PanellTranscripcio({
 
   return (
     <div>
-      <div className="lg:sticky lg:top-0 z-[5] bg-surface/95 backdrop-blur-[2px] border-b border-border px-14 sm:px-16 py-10 space-y-8">
+      <div className="lg:sticky lg:top-0 z-[5] bg-surface border-b border-border px-14 sm:px-16 py-10 space-y-8">
         <div className="flex items-center gap-4">
           <SearchInput
             wrapperClassName="flex-1 min-w-0"

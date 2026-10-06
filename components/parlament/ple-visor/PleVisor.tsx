@@ -17,7 +17,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
-  Check, ExternalLink, FileText, Keyboard, Link2, ListOrdered, Pause, Play, RotateCcw, RotateCw, Users, Video, VideoOff,
+  Check, ChevronDown, ExternalLink, FileText, Keyboard, Link2, ListOrdered, Pause, Play, RotateCcw, RotateCw, SlidersHorizontal, Users, Video, VideoOff,
 } from "lucide-react";
 import { FilterSelect, IconButton, Popover, SegmentedControl } from "../ui";
 import { VideoTimeline } from "../ui/viz";
@@ -71,6 +71,8 @@ export function PleVisor({ ple, className = "" }: { ple: VisorPle; className?: s
 
   const playerRef = useRef<ReproductorHandle>(null);
   const llistaRef = useRef<HTMLDivElement>(null);
+  const stickyRef = useRef<HTMLDivElement>(null);
+  const [filtresOberts, setFiltresOberts] = useState(false);
   const pendent = useRef<{ t: number; play: boolean } | null>(null);
 
   const reproduibleNav = useReproduible(font);
@@ -127,10 +129,18 @@ export function PleVisor({ ple, className = "" }: { ple: VisorPle; className?: s
       const box = llistaRef.current;
       if (!el) return;
       const behavior: ScrollBehavior = prefereixMenysMoviment() ? "auto" : "smooth";
-      if (box && box.scrollHeight > box.clientHeight + 1 && getComputedStyle(box).overflowY !== "visible") {
+      const ov = box ? getComputedStyle(box).overflowY : "visible";
+      if (box && (ov === "auto" || ov === "scroll")) {
+        // Escriptori: el panell té scroll propi; la pàgina no es mou
+        if (box.scrollHeight <= box.clientHeight + 1) return;
         const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - box.clientHeight * 0.28;
         box.scrollTo({ top: Math.max(0, top), behavior });
-      } else el.scrollIntoView({ block: "start", behavior });
+        return;
+      }
+      // Mòbil: scroll de la pàgina, deixant lloc per al vídeo enganxat
+      const st = stickyRef.current;
+      const sota = st && getComputedStyle(st).position === "sticky" ? st.getBoundingClientRect().bottom : 60;
+      window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - sota - 8), behavior });
     });
   }, []);
 
@@ -313,7 +323,7 @@ export function PleVisor({ ple, className = "" }: { ple: VisorPle; className?: s
     for (const s of segs) {
       const o = oradors.get(s.oradorClau);
       const key = clauGrup(o);
-      const x = m.get(key) ?? { key, label: o?.govern ? "Govern" : o?.grup?.label ?? "Altres", color: o?.govern ? "#475569" : o?.grup?.color ?? "#94a3b8", propi: !!o?.grup?.propi, n: 0 };
+      const x = m.get(key) ?? { key, label: o?.govern ? "Govern" : o?.grup?.label ?? "Mesa i altres", color: o?.govern ? "#475569" : o?.grup?.color ?? "#94a3b8", propi: !!o?.grup?.propi, n: 0 };
       x.n++;
       m.set(key, x);
     }
@@ -325,60 +335,83 @@ export function PleVisor({ ple, className = "" }: { ple: VisorPle; className?: s
   }, [segs, ple.oradors]);
   const nNostres = useMemo(() => segs.filter((s) => oradors.get(s.oradorClau)?.propi).length, [segs, oradors]);
 
+  const nFiltresDetall = filtre.grups.size + (filtre.orador ? 1 : 0);
   const filtres = (
-    <div className="flex items-center gap-6 overflow-x-auto hide-scrollbar -mx-14 px-14 sm:-mx-16 sm:px-16 lg:flex-wrap lg:overflow-visible">
-      {nNostres > 0 && (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-center gap-6">
+        {nNostres > 0 && (
+          <button
+            type="button"
+            aria-pressed={filtre.nostres}
+            onClick={() => setFiltre((f) => ({ ...f, nostres: !f.nostres }))}
+            className={`inline-flex items-center gap-5 h-[32px] px-10 rounded-pill border text-[12px] font-bold transition-colors motion-reduce:transition-none ${
+              filtre.nostres ? "bg-amber-500 border-amber-500 text-white" : "bg-surface border-amber-300 text-amber-800 hover:bg-amber-50"
+            }`}
+          >
+            Només els nostres <span className="tabular-nums font-semibold opacity-80">{nNostres}</span>
+          </button>
+        )}
         <button
           type="button"
-          aria-pressed={filtre.nostres}
-          onClick={() => setFiltre((f) => ({ ...f, nostres: !f.nostres }))}
-          className={`shrink-0 inline-flex items-center gap-5 h-[32px] px-10 rounded-pill border text-[12px] font-bold transition-colors motion-reduce:transition-none ${
-            filtre.nostres ? "bg-amber-500 border-amber-500 text-white" : "bg-surface border-amber-300 text-amber-800 hover:bg-amber-50"
+          aria-expanded={filtresOberts}
+          aria-controls={`${uid}-filtres`}
+          onClick={() => setFiltresOberts((v) => !v)}
+          className={`inline-flex items-center gap-6 h-[32px] px-10 rounded-pill border text-[12px] font-semibold transition-colors ${
+            nFiltresDetall ? "border-brand/30 bg-brand-light text-brand" : "border-border bg-surface text-text-secondary hover:text-text-primary"
           }`}
         >
-          Només els nostres <span className="tabular-nums font-semibold opacity-80">{nNostres}</span>
+          <SlidersHorizontal size={13} aria-hidden />
+          Grup i orador
+          {nFiltresDetall > 0 && <span className="min-w-[18px] h-[18px] px-4 rounded-full bg-brand text-white text-[10.5px] font-bold inline-flex items-center justify-center tabular-nums">{nFiltresDetall}</span>}
+          <ChevronDown size={12} className={`transition-transform motion-reduce:transition-none ${filtresOberts ? "rotate-180" : ""}`} aria-hidden />
         </button>
-      )}
-      <div role="group" aria-label="Filtra per grup" className="contents">
-        {grupsOpc.map((g) => {
-          const on = filtre.grups.has(g.key);
-          return (
-            <button
-              key={g.key}
-              type="button"
-              aria-pressed={on}
-              onClick={() =>
-                setFiltre((f) => {
-                  const n = new Set(f.grups);
-                  if (on) n.delete(g.key);
-                  else n.add(g.key);
-                  return { ...f, grups: n };
-                })
-              }
-              className={`shrink-0 inline-flex items-center gap-5 h-[32px] px-9 rounded-pill border text-[12px] font-semibold transition-colors motion-reduce:transition-none ${
-                on ? "bg-text-primary border-text-primary text-white" : g.propi ? "bg-amber-50/60 border-amber-300 text-text-primary" : "bg-surface border-border text-text-secondary hover:text-text-primary"
-              }`}
-            >
-              <span className="w-[8px] h-[8px] rounded-full" style={{ background: g.color }} aria-hidden />
-              {g.label}
-            </button>
-          );
-        })}
+        {filtreActiu && (
+          <button type="button" onClick={netejaFiltre} className="h-[32px] px-4 text-[12px] font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary">
+            Mostra-ho tot
+          </button>
+        )}
+        {filtreActiu && <span className="ml-auto text-[11.5px] text-text-tertiary tabular-nums">{visibles.length} de {segs.length}</span>}
       </div>
-      {oradorsOpc.length > 1 && (
-        <FilterSelect label="Filtra per orador" value={filtre.orador} onChange={(v) => setFiltre((f) => ({ ...f, orador: v }))} active={!!filtre.orador} className="shrink-0 max-w-[200px]">
-          <option value="">Tots els oradors</option>
-          {oradorsOpc.map((o) => (
-            <option key={o.clau} value={o.clau}>
-              {o.nom}
-            </option>
-          ))}
-        </FilterSelect>
-      )}
-      {filtreActiu && (
-        <button type="button" onClick={netejaFiltre} className="shrink-0 h-[32px] px-6 text-[12px] font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary">
-          Mostra-ho tot
-        </button>
+      {filtresOberts && (
+        <div id={`${uid}-filtres`} className="flex flex-wrap items-center gap-6 pt-2">
+          <div role="group" aria-label="Filtra per grup" className="contents">
+            {grupsOpc.map((g) => {
+              const on = filtre.grups.has(g.key);
+              return (
+                <button
+                  key={g.key}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() =>
+                    setFiltre((f) => {
+                      const n = new Set(f.grups);
+                      if (on) n.delete(g.key);
+                      else n.add(g.key);
+                      return { ...f, grups: n };
+                    })
+                  }
+                  className={`inline-flex items-center gap-5 h-[30px] px-9 rounded-pill border text-[12px] font-semibold transition-colors motion-reduce:transition-none ${
+                    on ? "bg-text-primary border-text-primary text-white" : g.propi ? "bg-amber-50/60 border-amber-300 text-text-primary" : "bg-surface border-border text-text-secondary hover:text-text-primary"
+                  }`}
+                >
+                  <span className="w-[8px] h-[8px] rounded-full" style={{ background: g.color }} aria-hidden />
+                  {g.label}
+                  <span className={`tabular-nums font-medium ${on ? "text-white/70" : "text-text-tertiary"}`}>{g.n}</span>
+                </button>
+              );
+            })}
+          </div>
+          {oradorsOpc.length > 1 && (
+            <FilterSelect label="Filtra per orador" value={filtre.orador} onChange={(v) => setFiltre((f) => ({ ...f, orador: v }))} active={!!filtre.orador} className="w-full sm:w-auto sm:max-w-[240px]">
+              <option value="">Tots els oradors</option>
+              {oradorsOpc.map((o) => (
+                <option key={o.clau} value={o.clau}>
+                  {o.nom}
+                </option>
+              ))}
+            </FilterSelect>
+          )}
+        </div>
       )}
     </div>
   );
@@ -413,7 +446,7 @@ export function PleVisor({ ple, className = "" }: { ple: VisorPle; className?: s
     <div className={`flex flex-col gap-12 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(360px,420px)] lg:gap-16 lg:items-start ${className}`}>
       {/* ── Columna del vídeo ── */}
       <div className="contents lg:block lg:space-y-12 lg:[@media(min-height:720px)]:sticky lg:top-[68px] min-w-0">
-        <div className="sticky top-[52px] lg:static z-20 -mx-16 sm:mx-0">
+        <div ref={stickyRef} className={`${lectura ? "" : "sticky top-[52px]"} lg:static z-20 -mx-16 sm:mx-0`}>
           <div className="bg-surface sm:rounded-card border-y sm:border border-border shadow-card-md overflow-hidden">
             {lectura ? (
               <ModeLectura teFont={!!font?.url} canal={canal} temps={temps} amagat={videoAmagat} />
@@ -489,7 +522,7 @@ export function PleVisor({ ple, className = "" }: { ple: VisorPle; className?: s
                     }}
                     aria-label={`Velocitat de reproducció: ${String(velocitat).replace(".", ",")}×`}
                     title="Velocitat de reproducció"
-                    className="h-[32px] min-w-[40px] px-6 rounded-small text-[12px] font-semibold tabular-nums text-text-secondary hover:bg-background hover:text-text-primary"
+                    className="hidden sm:inline-flex items-center justify-center h-[32px] min-w-[40px] px-6 rounded-small text-[12px] font-semibold tabular-nums text-text-secondary hover:bg-background hover:text-text-primary"
                   >
                     {String(velocitat).replace(".", ",")}×
                   </button>
@@ -507,8 +540,8 @@ export function PleVisor({ ple, className = "" }: { ple: VisorPle; className?: s
                   <span className={`relative w-[26px] h-[16px] rounded-full transition-colors motion-reduce:transition-none ${segueix ? "bg-brand" : "bg-slate-300"}`} aria-hidden>
                     <span className={`absolute top-[2px] w-[12px] h-[12px] rounded-full bg-white shadow-card transition-[left] motion-reduce:transition-none ${segueix ? "left-[12px]" : "left-[2px]"}`} />
                   </span>
-                  <span className="hidden min-[400px]:inline">Segueix el vídeo</span>
-                  <span className="min-[400px]:hidden sr-only">Segueix el vídeo</span>
+                  <span className="min-[420px]:hidden">Segueix</span>
+                  <span className="hidden min-[420px]:inline">Segueix el vídeo</span>
                 </button>
                 <span className="hidden lg:inline-flex">
                   <Popover
@@ -578,7 +611,7 @@ export function PleVisor({ ple, className = "" }: { ple: VisorPle; className?: s
         aria-label="Contingut de la sessió"
         className="relative bg-surface rounded-card border border-border shadow-card min-w-0 flex flex-col lg:sticky lg:top-[68px] lg:h-[calc(100vh-88px)] lg:max-h-[900px] lg:min-h-[480px]"
       >
-        <div role="tablist" aria-label="Vistes de la sessió" onKeyDown={onTabKey} className="flex items-stretch gap-2 px-6 border-b border-border overflow-x-auto hide-scrollbar shrink-0">
+        <div role="tablist" aria-label="Vistes de la sessió" onKeyDown={onTabKey} className="flex items-stretch px-4 border-b border-border overflow-x-auto hide-scrollbar shrink-0">
           {tabs.map((t) => {
             const on = tab === t.key;
             return (
@@ -592,7 +625,7 @@ export function PleVisor({ ple, className = "" }: { ple: VisorPle; className?: s
                 tabIndex={on ? 0 : -1}
                 disabled={t.disabled}
                 onClick={() => setTab(t.key)}
-                className={`relative inline-flex items-center gap-6 h-[44px] px-10 text-[13px] whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50 disabled:opacity-40 disabled:cursor-not-allowed ${
+                className={`relative flex-1 inline-flex items-center justify-center gap-6 h-[44px] px-8 text-[13px] whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50 disabled:opacity-40 disabled:cursor-not-allowed ${
                   on ? "text-text-primary font-semibold" : "text-text-secondary hover:text-text-primary font-medium"
                 }`}
                 title={t.disabled ? (t.key === "transcripcio" ? "Aquesta sessió encara no té transcripció" : "Encara no hi ha intervencions") : undefined}

@@ -117,6 +117,14 @@ export interface VisorSegment {
   text: string | null;
   /** Torns de `torns` que s'hi han alineat */
   torns: number[];
+  /**
+   * Text alineat amb el vídeo a nivell de frase o paraula (segons relatius a la font).
+   * El Canal Parlament no publica subtítols i les transcripcions no porten marques de
+   * temps: de moment no s'omple mai.
+   * TODO: transcriure/alinear l'àudio HLS del Canal (urlAudio) reutilitzant el pipeline
+   * WhisperX de RunPod de Municipi (lib/municipi-plens-pipeline.ts) i omplir aquest camp.
+   */
+  alineacio?: Array<{ iniciSeg: number; fiSeg: number; text: string; paraules?: Array<{ iniciSeg: number; fiSeg: number; text: string }> }>;
 }
 
 /** Torn de paraula de la transcripció o del DSPC. */

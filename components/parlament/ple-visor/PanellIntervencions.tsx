@@ -36,7 +36,7 @@ export function PanellIntervencions({
   const max = resum[0]?.total ?? 1;
   return (
     <div>
-      <div className="lg:sticky lg:top-0 z-[5] bg-surface/95 backdrop-blur-[2px] border-b border-border px-14 sm:px-16 py-10">{filtres}</div>
+      <div className="lg:sticky lg:top-0 z-[5] bg-surface border-b border-border px-14 sm:px-16 py-10">{filtres}</div>
       {resum.length === 0 ? (
         <VizEmptyState cas="video" compact bordered={false} title="Cap intervenció amb aquests filtres" action={buitAccio} />
       ) : (
