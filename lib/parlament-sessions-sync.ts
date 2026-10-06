@@ -71,6 +71,7 @@ import {
   type VotacioText,
 } from "./parlament-sessions-core";
 import { afegeixError, resultatBuit, type ContextSync, type FontSync, type ResultatSync } from "./parlament-sync-tipus";
+import { composicioOrgansDesDeApi } from "./parlament-siap-api";
 
 const HORA = 3_600_000;
 const DIA = 24 * HORA;
@@ -186,8 +187,21 @@ export async function executaOrgans(ctx: ContextSync): Promise<ResultatSync> {
     else r.creats++;
   }
 
-  // 2. Composició (per torns)
-  const pendents = await prisma.parlamentOrgan.findMany({
+  // 2a. Composició des de l'historial de l'API JSON (font «composicio»): dates reals
+  // d'alta i baixa i Mesa de la comissió, sense cap petició. L'HTML queda com a
+  // alternativa per als òrgans que l'API no cobreix i per a àmbits i ponències.
+  let coberts = new Set<string>();
+  let membresApi = 0;
+  try {
+    const tots = await prisma.parlamentOrgan.findMany({ where: { espaiId, legislatura }, select: { id: true, codi: true, nom: true } });
+    ({ coberts, membres: membresApi } = await composicioOrgansDesDeApi(espaiId, legislatura, tots, ara));
+    if (coberts.size) log(`Composició de ${coberts.size} òrgans des de l'API (${membresApi} membres)`);
+  } catch (e) {
+    afegeixError(r, `Composició des de l'API: ${missatge(e)}`);
+  }
+
+  // 2b. Pàgina HTML de l'òrgan (per torns): composició si l'API no el cobreix; àmbits i ponències
+  const pendentsTots = await prisma.parlamentOrgan.findMany({
     where: {
       espaiId,
       legislatura,
@@ -196,20 +210,24 @@ export async function executaOrgans(ctx: ContextSync): Promise<ResultatSync> {
       OR: [{ composicioAt: null }, { composicioAt: { lt: new Date(ara.getTime() - REFRESC_COMPOSICIO) } }],
     },
     orderBy: [{ composicioAt: { sort: "asc", nulls: "first" } }, { codi: "asc" }],
-    take: MAX_COMPOSICIONS,
+    take: MAX_COMPOSICIONS * 2,
   });
-  let membres = 0;
+  const pendents = pendentsTots
+    .filter((o) => !coberts.has(o.codi) || !o.composicioAt || o.composicioAt.getTime() < ara.getTime() - 5 * REFRESC_COMPOSICIO)
+    .slice(0, MAX_COMPOSICIONS);
+  let membres = membresApi;
   for (const organ of pendents) {
     comprovaAbort(signal);
     try {
       log(`Composició: ${organ.sigla ?? organ.nom}…`);
       const comp = parseComposicioOrgan(await getHtml(organ.url!, signal));
-      if (comp.membres.length === 0) {
+      const perApi = coberts.has(organ.codi);
+      if (comp.membres.length === 0 && !perApi) {
         afegeixError(r, `${organ.nom}: la pàgina no té membres (format canviat?)`);
         continue;
       }
       const vistos: string[] = [];
-      for (const m of comp.membres) {
+      for (const m of perApi ? [] : comp.membres) {
         await prisma.parlamentOrganMembre.upsert({
           where: { organId_diputatCodi_carrec: { organId: organ.id, diputatCodi: m.codi, carrec: m.carrec } },
           create: { organId: organ.id, diputatCodi: m.codi, nom: m.nom, grupNom: m.grupNom, carrec: m.carrec, carrecText: m.carrecText, desde: ara, raw: m as unknown as Prisma.InputJsonValue },
@@ -218,7 +236,7 @@ export async function executaOrgans(ctx: ContextSync): Promise<ResultatSync> {
         vistos.push(`${m.codi}|${m.carrec}`);
       }
       const actius = await prisma.parlamentOrganMembre.findMany({ where: { organId: organ.id, actiu: true }, select: { id: true, diputatCodi: true, carrec: true } });
-      const baixes = actius.filter((a) => !vistos.includes(`${a.diputatCodi}|${a.carrec}`)).map((a) => a.id);
+      const baixes = perApi ? [] : actius.filter((a) => !vistos.includes(`${a.diputatCodi}|${a.carrec}`)).map((a) => a.id);
       if (baixes.length) await prisma.parlamentOrganMembre.updateMany({ where: { id: { in: baixes } }, data: { actiu: false, fins: ara } });
       await prisma.parlamentOrgan.update({
         where: { id: organ.id },
@@ -231,13 +249,13 @@ export async function executaOrgans(ctx: ContextSync): Promise<ResultatSync> {
           ...(comp.sigla && !organ.sigla && { sigla: comp.sigla }),
         },
       });
-      membres += comp.membres.length;
+      if (!perApi) membres += comp.membres.length;
     } catch (e) {
       if (signal?.aborted) throw e;
       afegeixError(r, `Composició de ${organ.nom}: ${missatge(e)}`);
     }
   }
-  r.detalls = { organs: llista.size, composicions: pendents.length, membres };
+  r.detalls = { organs: llista.size, composicions: pendents.length, composicionsApi: coberts.size, membres };
   return r;
 }
 
@@ -956,7 +974,7 @@ export async function executaIntervencionsGovern(ctx: ContextSync): Promise<Resu
 export const FONT_ORGANS: FontSync = {
   clau: "organs",
   titol: "Òrgans i composició",
-  descripcio: "Comissions, Mesa, Junta de Portaveus i Diputació Permanent amb la composició (càrrecs i membres per grup). Les composicions es refresquen per torns.",
+  descripcio: "Comissions, Mesa, Junta de Portaveus i Diputació Permanent amb la composició (càrrecs i membres per grup, amb dates d'alta i baixa de l'API del Parlament). Àmbits i ponències de les pàgines web, per torns.",
   cadencia: "DIARIA",
   tempsMaxim: 20 * 60_000,
   executa: executaOrgans,

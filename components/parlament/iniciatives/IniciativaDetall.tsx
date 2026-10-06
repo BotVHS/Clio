@@ -18,6 +18,7 @@ import type { IniciativaDetallDTO } from "@/lib/parlament-iniciatives-server";
 import { useParlament } from "../ParlamentContext";
 import { formatDia } from "../tauler/ui";
 import { EstatBadge } from "./IniciativesApp";
+import { IniciativaVideos } from "./IniciativaVideos";
 import {
   ActionButton, DescriptionList, ErrorState, GrupChip, PageHeader, SectionCard, SkeletonRows, StatusBadge, textareaCls,
 } from "../ui";
@@ -153,6 +154,8 @@ export function IniciativaDetall({ tramSlug }: { tramSlug: string }) {
             )}
           </SectionCard>
 
+          <IniciativaVideos tramSlug={tramSlug} />
+
           <SectionCard title="Dades de l'expedient" icon={<FileText size={15} />}>
             <DescriptionList
               items={[
@@ -173,6 +176,18 @@ export function IniciativaDetall({ tramSlug }: { tramSlug: string }) {
                     <span className="flex flex-wrap items-center gap-6">
                       {ini.proponentsResolts.grups.map((g) => <GrupChip key={g.codi} label={g.sigles ?? g.nom} title={g.nom} color={g.color ?? "#94a3b8"} />)}
                       <span>{ini.proponents ?? "—"}</span>
+                      {ini.proponentsResolts.diputats.map((d) => (
+                        <a
+                          key={d.codi}
+                          href={`https://www.parlament.cat/web/composicio/diputats-fitxa/index.html?p_codi=${encodeURIComponent(d.codi)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-4 h-[22px] px-8 rounded-full border border-border text-[11px] font-medium text-text-primary hover:bg-slate-50"
+                          title={`Fitxa de ${d.nomComplet} a parlament.cat`}
+                        >
+                          {d.nomComplet} <ExternalLink size={10} aria-hidden />
+                        </a>
+                      ))}
                     </span>
                   ),
                 },

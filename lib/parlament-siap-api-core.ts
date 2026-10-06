@@ -735,3 +735,59 @@ export function rangPuntVideo(punts: unknown, numTram: string): { iniciSeg: numb
   }
   return null;
 }
+
+// ─── Composició dels òrgans (ParlamentOrganMembre) ───────────────────────────
+
+export interface FilaPertinencaOrgan {
+  clau: string;
+  personaCodi: string | null;
+  personaNom: string | null;
+  entitatCodi: string | null;
+  carrec: string | null;
+  dataAlta: string | null;
+  dataBaixa: string | null;
+  motiuAlta: string | null;
+  motiuBaixa: string | null;
+  personal: boolean;
+}
+
+export interface MembreOrganApi {
+  codi: string;
+  nom: string;
+  /** Text del càrrec («Vicepresidenta primera», «Membre», «Diputada») */
+  carrecText: string;
+  desde: string | null;
+  fins: string | null;
+  /** Claus de les pertinences d'origen */
+  claus: string[];
+}
+
+/** Entitat de la Mesa d'una comissió («Mesa de la Comissió de Cultura») a partir del nom de la comissió. */
+export function codiMesaComissio(nomComissio: string, entitats: Array<{ codi: string; descripcio: string; tipus: string | null }>): string | null {
+  const k = clauNom(nomComissio);
+  const m = entitats.find((e) => e.tipus === "MCO" && clauNom(e.descripcio.replace(/^Mesa\s+(de\s+la|del|de)\s+/i, "")) === k.replace(/^(de la|del|de) /, ""));
+  return m?.codi ?? null;
+}
+
+/**
+ * Membres d'un òrgan a partir de l'historial: una entrada per persona i text de
+ * càrrec (la pertinença més recent), sense el personal. `mesa` són les files de
+ * la Mesa de la comissió (president/a, vicepresident/a, secretari/ària), que
+ * l'API desa com a entitat a part.
+ */
+export function membresOrganDesDeHistorial(files: FilaPertinencaOrgan[], mesa: FilaPertinencaOrgan[] = []): MembreOrganApi[] {
+  const perClau = new Map<string, MembreOrganApi>();
+  const totes = [...files, ...mesa.filter((f) => !/^(membre|vocal)$/i.test(f.carrec ?? ""))];
+  for (const f of totes) {
+    if (f.personal || !f.personaCodi) continue;
+    const carrecText = f.carrec ?? "Membre";
+    const k = `${f.personaCodi}|${clauNom(carrecText)}`;
+    const prev = perClau.get(k);
+    if (prev && (prev.fins === null || (f.dataBaixa !== null && (prev.desde ?? "") >= (f.dataAlta ?? "")))) {
+      prev.claus.push(f.clau);
+      continue;
+    }
+    perClau.set(k, { codi: f.personaCodi, nom: f.personaNom ?? `Diputat ${f.personaCodi}`, carrecText, desde: f.dataAlta, fins: f.dataBaixa, claus: [...(prev?.claus ?? []), f.clau] });
+  }
+  return Array.from(perClau.values());
+}

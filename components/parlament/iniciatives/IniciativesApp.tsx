@@ -14,7 +14,7 @@ import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-quer
 import { ChevronLeft, ChevronRight, FileText, RefreshCw, Star, UserRound } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 import { legislaturaRomana } from "@/lib/parlament-composicio";
-import { CATEGORIA_LABELS, ESTATS_INICIATIVA, type CategoriaIniciativa, type EstatIniciativaKey } from "@/lib/parlament-iniciatives-core";
+import { CATEGORIA_LABELS, ESTATS_INICIATIVA, titolSensePrefix, type CategoriaIniciativa, type EstatIniciativaKey } from "@/lib/parlament-iniciatives-core";
 import { tramASlug } from "@/lib/parlament-siap-core";
 import type { IniciativaFilaDTO, RadarDTO } from "@/lib/parlament-iniciatives-server";
 import { useParlament } from "../ParlamentContext";
@@ -70,7 +70,8 @@ export function IniciativesApp() {
         id: ini.id,
         numExpedient: ini.numTram,
         tipologia: ini.tipologia,
-        titol: ini.titol,
+        // Sense el text predefinit de la tipologia (ja la indica la icona): «Pregunta al Govern … sobre X» → «X»
+        titol: titolSensePrefix(ini.titol, ini.tipologia),
         dataObertura: ini.dataObertura,
         proponents: ini.proponentsGrups.map((c) => {
           const g = grupPerCodi.get(c);

@@ -26,6 +26,7 @@ import {
   reproductorWatchity,
   urlCanalVideoPagina,
   urlWatchity,
+  type ReproductorWatchity,
   type VideoCercaCanal,
 } from "./parlament-siap-api-core";
 import { afegeixError, resultatBuit, type ContextSync, type FontSync, type ResultatSync } from "./parlament-sync-tipus";
@@ -296,7 +297,8 @@ export async function videosIniciativa(espaiId: string, iniciativaId: string): P
     videos: files.map((f) => {
       const s = perVideo.get(f.videoId);
       const dins = (o: number) => f.iniciSeg !== null && o >= f.iniciSeg - 5 && (f.fiSeg === null || o <= f.fiSeg + 5);
-      const w = f.watchityId && (f.watchityTipus === "MEDIA_ITEM" || f.watchityTipus === "WATCHIT") ? { id: f.watchityId, tipus: f.watchityTipus } : null;
+      const w: ReproductorWatchity | null =
+        f.watchityId && (f.watchityTipus === "MEDIA_ITEM" || f.watchityTipus === "WATCHIT") ? { id: f.watchityId, tipus: f.watchityTipus } : null;
       return {
         id: f.id,
         videoId: f.videoId,

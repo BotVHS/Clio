@@ -1,0 +1,10037 @@
+{
+  "meta": {
+     "date": "06102026031526"
+     ,"version": "v1"
+     ,"page_offset": 0
+     ,"page_count": 1670
+     ,"total_count": 1670
+}, "links": {
+    "self": "https://www.parlament.cat/api/siap/v1/parlamentaris?page_limit=2000"
+},
+ "data":
+{
+"parlamentaris":[
+{
+"operacio":"A"
+,"codi_parlamentari":"228"
+,"nom":"Pere"
+,"cognoms":"Sol i Ordis"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1130"
+,"nom":"Ferran"
+,"cognoms":"Mascarell i Canalda"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"990"
+,"nom":"M. Gl\u00F2ria"
+,"cognoms":"Renom i Vallbona"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"625"
+,"nom":"Joan"
+,"cognoms":"Ridao i Mart\u00EDn"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1061"
+,"nom":"Alejandro"
+,"cognoms":"Fern\u00E1ndez \u00C1lvarez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1872"
+,"nom":"Javier"
+,"cognoms":"Rivas Escamilla"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2015"
+,"nom":"Beatriz"
+,"cognoms":"Silva Gallardo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1879"
+,"nom":"Eva"
+,"cognoms":"Mart\u00EDnez Morales"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1590"
+,"nom":"Jos\u00E9 Mar\u00EDa"
+,"cognoms":"Espejo-Saavedra Conesa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1831"
+,"nom":"Josep Maria"
+,"cognoms":"Forn\u00E9 i Febrer"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2183"
+,"nom":"Jos\u00E9"
+,"cognoms":"Rodr\u00EDguez Fern\u00E1ndez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1558"
+,"nom":"Violant"
+,"cognoms":"Cervera i G\u00F2dia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1974"
+,"nom":"Jenn"
+,"cognoms":"D\u00EDaz Ruiz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1989"
+,"nom":"Xavier"
+,"cognoms":"Quinquill\u00E0 Durich"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2272"
+,"nom":"Rub\u00E9n"
+,"cognoms":"Vi\u00F1uales El\u00EDas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1560"
+,"nom":"Quim"
+,"cognoms":"Arrufat Ib\u00E1\u00F1ez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1340"
+,"nom":"Alfons"
+,"cognoms":"L\u00F3pez i Tena"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"756"
+,"nom":"David"
+,"cognoms":"P\u00E9rez Ib\u00E1\u00F1ez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1343"
+,"nom":"Roger"
+,"cognoms":"Monta\u00F1ola i Busquets"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1973"
+,"nom":"Laura"
+,"cognoms":"Borr\u00E0s i Castanyer"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"85"
+,"nom":"Josep Llu\u00EDs"
+,"cognoms":"Boya i Gonz\u00E1lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1365"
+,"nom":"Jos\u00E9 Antonio"
+,"cognoms":"Coto Roquet"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"115"
+,"nom":"Joan Ignasi"
+,"cognoms":"Elena Garcia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1658"
+,"nom":"Antoni"
+,"cognoms":"Font Renom"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1815"
+,"nom":"Ra\u00FCl"
+,"cognoms":"Romeva i Rueda"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1834"
+,"nom":"Jordi"
+,"cognoms":"Orobitg i Sol\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1859"
+,"nom":"Fernando"
+,"cognoms":"de P\u00E1ramo G\u00F3mez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1860"
+,"nom":"Sonia"
+,"cognoms":"Sierra Infante"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"134"
+,"nom":"Francesc"
+,"cognoms":"Iglesias i Sala"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"152"
+,"nom":"Manel"
+,"cognoms":"Nadal i Farreras"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1700"
+,"nom":"Maria"
+,"cognoms":"Campuzano Guerra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1707"
+,"nom":"\u00D3scar"
+,"cognoms":"Simon Bueno"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"95"
+,"nom":"Mart\u00ED"
+,"cognoms":"Carnicer i Vidal"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"718"
+,"nom":"Marta"
+,"cognoms":"Camps Torrens"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1172"
+,"nom":"Jos\u00E9"
+,"cognoms":"Montilla i Aguilera"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1199"
+,"nom":"Pia"
+,"cognoms":"Bosch i Codol\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1258"
+,"nom":"Antoni"
+,"cognoms":"Llevot Lloret"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1884"
+,"nom":"Carles"
+,"cognoms":"Castillo Rosique"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"645"
+,"nom":"Jordi"
+,"cognoms":"S\u00E0nchez i Picanyol"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2174"
+,"nom":"Concepci\u00F3n"
+,"cognoms":"Abell\u00E1n Carretero"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1173"
+,"nom":"Pilar"
+,"cognoms":"Pifarr\u00E9 i Matas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"428"
+,"nom":"Antoni"
+,"cognoms":"Cuadras i Camps"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"483"
+,"nom":"Agust\u00EDn"
+,"cognoms":"Luna i Serrano"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"485"
+,"nom":"Joan M."
+,"cognoms":"Margalef i Miralles"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"173"
+,"nom":"Pere-Jordi"
+,"cognoms":"Piella i Vilaregut"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1159"
+,"nom":"Xavier"
+,"cognoms":"Dilm\u00E9 i Vert"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"164"
+,"nom":"Jaume"
+,"cognoms":"Padr\u00F3s i Selma"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"166"
+,"nom":"Maria Gl\u00F2ria"
+,"cognoms":"Pall\u00E9 i Torres"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"168"
+,"nom":"Pere"
+,"cognoms":"Parera i Cartr\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1294"
+,"nom":"Roser"
+,"cognoms":"Clavell i Soldevila"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2295"
+,"nom":"Josep"
+,"cognoms":"Gonz\u00E0lez-Cambray "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"379"
+,"nom":"Pere"
+,"cognoms":"Ardiaca i Mart\u00ED"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"406"
+,"nom":"Ignasi"
+,"cognoms":"Carner i Jorba"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"586"
+,"nom":"Jes\u00FAs"
+,"cognoms":"Bartolom\u00E9 i Carrascal"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"618"
+,"nom":"Pere"
+,"cognoms":"Mutj\u00E9 i Pujol"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"654"
+,"nom":"Antoni"
+,"cognoms":"Aige i S\u00E1nchez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"721"
+,"nom":"Xavier"
+,"cognoms":"Coll i Gilabert"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"733"
+,"nom":"M. \u00C0ngela"
+,"cognoms":"Gass\u00F3 i Closa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"764"
+,"nom":"F\u00E8lix"
+,"cognoms":"Sogas i Mascar\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"526"
+,"nom":"Rom\u00E0"
+,"cognoms":"Planas i Mir\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"534"
+,"nom":"Jes\u00FAs"
+,"cognoms":"Pruj\u00E0 i Puig"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"549"
+,"nom":"Ramon"
+,"cognoms":"Sala i Canadell"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"198"
+,"nom":"Joan"
+,"cognoms":"Revent\u00F3s i Carner"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"207"
+,"nom":"M. Carme"
+,"cognoms":"Vidal i Xifre"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2278"
+,"nom":"Andr\u00E9s"
+,"cognoms":"Bello Sanz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"830"
+,"nom":"Agust\u00ED"
+,"cognoms":"L\u00F3pez i Pla"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"176"
+,"nom":"Antoni"
+,"cognoms":"Siurana i Zaragoza"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2265"
+,"nom":"Montserrat"
+,"cognoms":"Vinyets Pag\u00E8s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"510"
+,"nom":"Jaume Manuel"
+,"cognoms":"Oronich i Miravet"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"791"
+,"nom":"Carles"
+,"cognoms":"Puigdom\u00E8nech i Cant\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1164"
+,"nom":"Xavier"
+,"cognoms":"Pallar\u00E8s i Povill"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1179"
+,"nom":"Antonio"
+,"cognoms":"Robles Almeida"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"442"
+,"nom":"Concepci\u00F3"
+,"cognoms":"Ferrer i Casals"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"184"
+,"nom":"M. Concepci\u00F3"
+,"cognoms":"Tarruella i Tom\u00E0s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2446"
+,"nom":"Margarida"
+,"cognoms":"Feliu Portabella"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2239"
+,"nom":"Pau"
+,"cognoms":"Morales i Romero"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2033"
+,"nom":"Francesc"
+,"cognoms":"Ten i Costa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2228"
+,"nom":"Joan"
+,"cognoms":"Canadell i Bruguera"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2233"
+,"nom":"Salvador"
+,"cognoms":"Verg\u00E9s i Tejero"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"988"
+,"nom":"Francesc"
+,"cognoms":"Sancho i Serena"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1371"
+,"nom":"Dolors"
+,"cognoms":"Gordi i Juli\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1376"
+,"nom":"Cristina"
+,"cognoms":"Iniesta i Blasco"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1862"
+,"nom":"Susana"
+,"cognoms":"Beltr\u00E1n Garc\u00EDa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1802"
+,"nom":"Pierre"
+,"cognoms":"Genet "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1143"
+,"nom":"Francesc"
+,"cognoms":"Lacueva Raich"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"308"
+,"nom":"Dolors"
+,"cognoms":"Balagu\u00E9 i Sort"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"663"
+,"nom":"Carme"
+,"cognoms":"Alonso i Belmonte"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"491"
+,"nom":"Frederic"
+,"cognoms":"Mart\u00EDnez i Ib\u00E1\u00F1ez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"109"
+,"nom":"Llibert"
+,"cognoms":"Cuatrecasas i Membrado"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"562"
+,"nom":"Salvador"
+,"cognoms":"Sunyer i Aimerich"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"434"
+,"nom":"Ramon"
+,"cognoms":"Espasa i Oliver"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1839"
+,"nom":"Germ\u00E0"
+,"cognoms":"Bel Queralt"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1891"
+,"nom":"Alberto"
+,"cognoms":"Villagrasa Gil"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1783"
+,"nom":"Paolo"
+,"cognoms":"Scalia "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1794"
+,"nom":"Benjam\u00EDn Gabrie"
+,"cognoms":"Deligne "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1756"
+,"nom":"Jos\u00E9"
+,"cognoms":"Garc\u00EDa Pinte\u00F1o"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1762"
+,"nom":"Anna"
+,"cognoms":"Comas Marine"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1728"
+,"nom":"Jaume"
+,"cognoms":"Botey Vall\u00E9s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1730"
+,"nom":"Raquel"
+,"cognoms":"de Haro Gonz\u00E1lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1731"
+,"nom":"Sara"
+,"cognoms":"de la Vega Molina"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1734"
+,"nom":"Maria Carmen"
+,"cognoms":"Fuentes Alberola"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1748"
+,"nom":"Jes\u00FAs"
+,"cognoms":"Plaza Lozano"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1753"
+,"nom":"Armando Rafael"
+,"cognoms":"Varo Gonz\u00E1lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1348"
+,"nom":"Josep M."
+,"cognoms":"Sabat\u00E9 Guasch"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"486"
+,"nom":"Miquel \u00C0ngel"
+,"cognoms":"Marimon i Fort"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1779"
+,"nom":"Lisandro"
+,"cognoms":"Palacios "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"495"
+,"nom":"Marta \u00C0ngela"
+,"cognoms":"Mata i Garriga"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"523"
+,"nom":"Joaquim"
+,"cognoms":"Pibernat i Lleyx\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"77"
+,"nom":"Pere"
+,"cognoms":"Barcel\u00F3 i Garcia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"92"
+,"nom":"Carles"
+,"cognoms":"Campuzano i Canad\u00E9s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"97"
+,"nom":"Joan Manuel"
+,"cognoms":"Carrera i Pedrol"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1162"
+,"nom":"Joana"
+,"cognoms":"Ortega i Alemany"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"984"
+,"nom":"Manuel"
+,"cognoms":"Royes i Vila"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1016"
+,"nom":"Josep M."
+,"cognoms":"Vila d\u0027Abadal i Serra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"440"
+,"nom":"Pilar"
+,"cognoms":"Ferran i Hern\u00E1ndez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1632"
+,"nom":"Enric"
+,"cognoms":"Jofr\u00E9 Castillo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"202"
+,"nom":"Ignasi"
+,"cognoms":"Riera i Gassiot"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"209"
+,"nom":"Aleix"
+,"cognoms":"Vidal-Quadras i Roca"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"592"
+,"nom":"Josep Maria"
+,"cognoms":"Carbonell i Abell\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"246"
+,"nom":"Anton"
+,"cognoms":"Ca\u00F1ellas i Balcells"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"372"
+,"nom":"Jos\u00E9"
+,"cognoms":"Acosta S\u00E1nchez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"380"
+,"nom":"Ferran"
+,"cognoms":"Ari\u00F1o i Barber\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"438"
+,"nom":"Ramon"
+,"cognoms":"Fern\u00E1ndez i Jurado"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1438"
+,"nom":"Elisabeth"
+,"cognoms":"Abad i Giralt"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"613"
+,"nom":"Francesc"
+,"cognoms":"Marhuenda i Garcia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1495"
+,"nom":"Oualad"
+,"cognoms":"Moussa "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"171"
+,"nom":"Eugeni-Jes\u00FAs"
+,"cognoms":"P\u00E9rez-Moreno i Pallar\u00E8s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"460"
+,"nom":"Cipriano"
+,"cognoms":"Garc\u00EDa S\u00E1nchez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"471"
+,"nom":"Antoni"
+,"cognoms":"Guti\u00E9rrez i D\u00EDaz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"555"
+,"nom":"Sime\u00F3"
+,"cognoms":"Selga i Ubach"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"157"
+,"nom":"Josep Maria"
+,"cognoms":"Sala i Griso"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1830"
+,"nom":"Nat\u00E0lia"
+,"cognoms":"Figueras i Pag\u00E8s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"374"
+,"nom":"Albert"
+,"cognoms":"Alay i Serret"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"708"
+,"nom":"Josep"
+,"cognoms":"Tutusaus i Besante"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"604"
+,"nom":"Ignasi"
+,"cognoms":"Guardans i Camb\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"616"
+,"nom":"Josep"
+,"cognoms":"Mir i Bag\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"620"
+,"nom":"Joaquim"
+,"cognoms":"Novella i Izquierdo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"148"
+,"nom":"Joaquim"
+,"cognoms":"Molins i Amat"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"575"
+,"nom":"Joan"
+,"cognoms":"Vidal i Gayol\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"435"
+,"nom":"Joan"
+,"cognoms":"Esteve i Oriol"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1379"
+,"nom":"Joan"
+,"cognoms":"Laporta i Estruch"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"229"
+,"nom":"Joaquim"
+,"cognoms":"Pujol i Figa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"396"
+,"nom":"Eduard"
+,"cognoms":"Bueno i Ferrer"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"407"
+,"nom":"Esteban"
+,"cognoms":"Casado i Poveda"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"639"
+,"nom":"Ricard"
+,"cognoms":"Fern\u00E1ndez Deu"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1941"
+,"nom":"Aitor"
+,"cognoms":"Hern\u00E1ndez Carr"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"150"
+,"nom":"Salvador"
+,"cognoms":"Morera i Tany\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2297"
+,"nom":"Nat\u00E0lia"
+,"cognoms":"Garriga Ib\u00E1\u00F1ez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2307"
+,"nom":"Jordi"
+,"cognoms":"Foz i Dalmau"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1088"
+,"nom":"Ramon"
+,"cognoms":"Trias i Fargas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2178"
+,"nom":"Lorena"
+,"cognoms":"Vela Verde"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2179"
+,"nom":"V\u00EDctor"
+,"cognoms":"Luna Puerto"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2149"
+,"nom":"Maria"
+,"cognoms":"Gordillo Pinos"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2215"
+,"nom":"Vanesa"
+,"cognoms":"Rodr\u00EDguez Albert"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"725"
+,"nom":"\u00C0ngels"
+,"cognoms":"Esteller Ruedas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2203"
+,"nom":"Manuel"
+,"cognoms":"Pert\u00ED\u00F1ez Aguilar"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"606"
+,"nom":"Enric"
+,"cognoms":"Herranz i Mas\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1920"
+,"nom":"Carme"
+,"cognoms":"Garcia i Su\u00E1rez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1055"
+,"nom":"V\u00EDctor"
+,"cognoms":"Francos D\u00EDaz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1056"
+,"nom":"Susana"
+,"cognoms":"Mont\u00F3n i Mart\u00ED"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1057"
+,"nom":"Bernat"
+,"cognoms":"P\u00E9rez de Val"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1060"
+,"nom":"Alexis"
+,"cognoms":"Serra i Rovira"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2117"
+,"nom":"Marina"
+,"cognoms":"G\u00F3mez Hern\u00E1ndez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2294"
+,"nom":"Vict\u00F2ria"
+,"cognoms":"Alsina i Burgu\u00E9s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1003"
+,"nom":"Francesc"
+,"cognoms":"Baltasar i Albesa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2432"
+,"nom":"Anna"
+,"cognoms":"Andreu Argente del Castillo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2383"
+,"nom":"Anna"
+,"cognoms":"Vidal Porta"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2440"
+,"nom":"Mar\u00EDa Teresa"
+,"cognoms":"Esperab\u00E9 Prieto"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2444"
+,"nom":"Jes\u00FAs"
+,"cognoms":"Garc\u00EDa Acosta"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2497"
+,"nom":"Albert"
+,"cognoms":"Aragon\u00E8s i Escamilla"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2142"
+,"nom":"Gemma"
+,"cognoms":"Ubasart i Gonz\u00E1lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2405"
+,"nom":"M\u00F2nica"
+,"cognoms":"G\u00F3mez Enero"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2408"
+,"nom":"Raquel"
+,"cognoms":"Santiago Batista"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2391"
+,"nom":"Carles"
+,"cognoms":"Albert Gasulla"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1526"
+,"nom":"Carles"
+,"cognoms":"Cabanillas N\u00E1jera"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1527"
+,"nom":"Pau"
+,"cognoms":"Planelles Oliva"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1475"
+,"nom":"Benjam\u00ED"
+,"cognoms":"Aguilar Dom\u00E8nech"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1476"
+,"nom":"Jordi"
+,"cognoms":"Garcia Guitart"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1487"
+,"nom":"Miguel \u00C1ngel"
+,"cognoms":"D\u00EDaz Gonz\u00E0lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1481"
+,"nom":"Georgina"
+,"cognoms":"Arderiu Munill"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1683"
+,"nom":"Anna"
+,"cognoms":"Rovira Prats"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1814"
+,"nom":"Lorena"
+,"cognoms":"Merlo Gil"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"817"
+,"nom":"Jordi"
+,"cognoms":"Porta i Ribalta"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"818"
+,"nom":"Jos\u00E9 Luis"
+,"cognoms":"Salido Ban\u00FAs"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"820"
+,"nom":"Josep Ignasi"
+,"cognoms":"Urenda i Bariego"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1769"
+,"nom":"N\u00FAria"
+,"cognoms":"Bassols Muntada"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2490"
+,"nom":"David"
+,"cognoms":"Folch Fl\u00F3rez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2491"
+,"nom":"Francesc"
+,"cognoms":"Figuls Sierra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2498"
+,"nom":"Ramon"
+,"cognoms":"Carner Aliv\u00E9s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1640"
+,"nom":"Montse"
+,"cognoms":"Ortiz i Mart\u00ED"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2511"
+,"nom":"Llu\u00EDs"
+,"cognoms":"Mijoler Mart\u00EDnez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1648"
+,"nom":"Raquel"
+,"cognoms":"Craviotto Arnau"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2521"
+,"nom":"Conchi"
+,"cognoms":"Jim\u00E9nez Cruz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2517"
+,"nom":"Laia"
+,"cognoms":"Ca\u00F1igueral Oliv\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2597"
+,"nom":"Jos\u00E9 Luis"
+,"cognoms":"Jacas Dacosta"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2553"
+,"nom":"Jaume"
+,"cognoms":"Veray Cama"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2537"
+,"nom":"Andrea"
+,"cognoms":"Zapata Alfonso"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2536"
+,"nom":"Christian"
+,"cognoms":"Soriano Garc\u00EDa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2538"
+,"nom":"Agust\u00ED"
+,"cognoms":"Colomines i Companys"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2041"
+,"nom":"Marc"
+,"cognoms":"Ballestar Pastor"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2071"
+,"nom":"Joan Baptista"
+,"cognoms":"Arnau Canallas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2075"
+,"nom":"Antoni"
+,"cognoms":"Mesas Escribano"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2083"
+,"nom":"H\u00E8ctor"
+,"cognoms":"Rodr\u00EDguez Pascual"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2094"
+,"nom":"Llu\u00EDs"
+,"cognoms":"Domingo Mil\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2095"
+,"nom":"Jos\u00E9 Claudio"
+,"cognoms":"Vi\u00F1as Racionero"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2098"
+,"nom":"Luc\u00EDa"
+,"cognoms":"L\u00F3pez P\u00E9rez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1086"
+,"nom":"Ignasi"
+,"cognoms":"de Gispert i Jord\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2163"
+,"nom":"Merc\u00E8"
+,"cognoms":"Puig Rodr\u00EDguez-Escalona"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2165"
+,"nom":"Joaquim"
+,"cognoms":"Borrull Ferrer"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2062"
+,"nom":"Ramon"
+,"cognoms":"Nogu\u00E9 Audinis"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2532"
+,"nom":"Sara"
+,"cognoms":"Jaurrieta Guarner"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2625"
+,"nom":"Carlos"
+,"cognoms":"Ca\u00F1as Cruz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2580"
+,"nom":"Javier"
+,"cognoms":"Villamayor Caama\u00F1o"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2578"
+,"nom":"Bernardo"
+,"cognoms":"\u00C1lvarez Merino"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2600"
+,"nom":"Joan"
+,"cognoms":"Santanach Su\u00F1ol"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2601"
+,"nom":"Josep Oriol"
+,"cognoms":"Escard\u00EDbul Ferr\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2702"
+,"nom":"Francisca"
+,"cognoms":"Rios Dom\u00EDnguez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2614"
+,"nom":"Laura"
+,"cognoms":"Garc\u00EDa Manota"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2603"
+,"nom":"Abigail"
+,"cognoms":"Garrido Tinta"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2701"
+,"nom":"Judit"
+,"cognoms":"Sierra Rios"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2590"
+,"nom":"S\u00F2nia"
+,"cognoms":"Guerra L\u00F3pez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1203"
+,"nom":"Antoni"
+,"cognoms":"Bayona Rocamora"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"80"
+,"nom":"Ernest"
+,"cognoms":"Benach i Pascual"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"966"
+,"nom":"Josep Llu\u00EDs"
+,"cognoms":"Cleries i Gonz\u00E0lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"755"
+,"nom":"Carles"
+,"cognoms":"Pellicer i Punyed"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"736"
+,"nom":"Miquel"
+,"cognoms":"Iceta i Llorens"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"973"
+,"nom":"Josep"
+,"cognoms":"Piqu\u00E9 i Camps"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1605"
+,"nom":"Marta"
+,"cognoms":"Rovira i Verg\u00E9s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1903"
+,"nom":"Eul\u00E0lia"
+,"cognoms":"Reguant i Cura"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1850"
+,"nom":"J\u00E9ssica"
+,"cognoms":"Albiach Satorres"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2262"
+,"nom":"Xavier"
+,"cognoms":"Pellicer Pareja"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1806"
+,"nom":"Pol"
+,"cognoms":"Gibert Horcas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"835"
+,"nom":"Maria Jos\u00E9"
+,"cognoms":"Bello i Ruiz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"951"
+,"nom":"Carme"
+,"cognoms":"Capdevila i Palau"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1611"
+,"nom":"Marta"
+,"cognoms":"Ribas Fr\u00EDas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1370"
+,"nom":"Mar\u00EDa Jos\u00E9"
+,"cognoms":"Garc\u00EDa Cuevas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"624"
+,"nom":"Joan"
+,"cognoms":"Ravent\u00F3s i Pujad\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"235"
+,"nom":"Xavier"
+,"cognoms":"Muro i Bas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"162"
+,"nom":"Esteve"
+,"cognoms":"Orriols i Sendra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1447"
+,"nom":"Eva"
+,"cognoms":"Parera i Escrichs"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1545"
+,"nom":"David"
+,"cognoms":"Fern\u00E0ndez i Ramos"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2034"
+,"nom":"Montserrat"
+,"cognoms":"Maci\u00E0 i Gou"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2237"
+,"nom":"Anna"
+,"cognoms":"Feliu i Moragues"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2246"
+,"nom":"Judit"
+,"cognoms":"Alcal\u00E1 Gonz\u00E1lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2313"
+,"nom":"Irene"
+,"cognoms":"Negre i Estorach"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1888"
+,"nom":"Andrea"
+,"cognoms":"Levy Soler"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1424"
+,"nom":"Montserrat"
+,"cognoms":"Roura i Massaneda"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1617"
+,"nom":"David"
+,"cognoms":"Companyon i Costa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1987"
+,"nom":"Imma"
+,"cognoms":"Gallardo Barcel\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2012"
+,"nom":"Susanna"
+,"cognoms":"Segovia S\u00E1nchez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2253"
+,"nom":"M\u00F3nica"
+,"cognoms":"R\u00EDos Garc\u00EDa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"351"
+,"nom":"\u00C0ngel"
+,"cognoms":"Zardoya i Regidor"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"737"
+,"nom":"Juan Manuel"
+,"cognoms":"Jaime Ortea"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1598"
+,"nom":"Mat\u00EDas"
+,"cognoms":"Alonso Ruiz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"255"
+,"nom":"Jordi"
+,"cognoms":"Ciuraneta i Riu"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1360"
+,"nom":"Mireia"
+,"cognoms":"Canals i Botines"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1511"
+,"nom":"Jordi"
+,"cognoms":"Roca Mas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"935"
+,"nom":"Oriol"
+,"cognoms":"Amor\u00F3s i March"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2449"
+,"nom":"Adri\u00E0"
+,"cognoms":"Guevara i Figueras"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"704"
+,"nom":"Llu\u00EDs"
+,"cognoms":"Soler i Soler"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1637"
+,"nom":"Sara"
+,"cognoms":"Vil\u00E0 Galan"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"453"
+,"nom":"Mireia"
+,"cognoms":"Veh\u00ED i Cantenys"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1985"
+,"nom":"Josep M."
+,"cognoms":"Jov\u00E9 Llad\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1602"
+,"nom":"Ferran"
+,"cognoms":"Pedret i Santos"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1808"
+,"nom":"Carmen"
+,"cognoms":"Garc\u00EDa Lores"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1374"
+,"nom":"Llu\u00EDs"
+,"cognoms":"Guin\u00F3 i Subir\u00F3s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1701"
+,"nom":"Eloi"
+,"cognoms":"Badia Casas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1132"
+,"nom":"Jordi"
+,"cognoms":"Valls i Riera"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1167"
+,"nom":"Alexandre"
+,"cognoms":"Mart\u00EDnez Medina"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1988"
+,"nom":"Noem\u00ED"
+,"cognoms":"Llaurad\u00F3 Sans"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1992"
+,"nom":"\u00D2scar"
+,"cognoms":"Peris i R\u00F2denas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1995"
+,"nom":"Francesc"
+,"cognoms":"Viaplana Manresa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1880"
+,"nom":"Rafel"
+,"cognoms":"Bruguera Batalla"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2182"
+,"nom":"N\u00FAria"
+,"cognoms":"Picas Albets"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2255"
+,"nom":"Salvador"
+,"cognoms":"Illa Roca"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1833"
+,"nom":"Dolors"
+,"cognoms":"Bassa i Coll"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"113"
+,"nom":"Manuela"
+,"cognoms":"de Madre Ortega"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1849"
+,"nom":"Albano Dante"
+,"cognoms":"Fachin Pozzi"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1165"
+,"nom":"Benet"
+,"cognoms":"Maim\u00ED i Pou"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"493"
+,"nom":"Jordi"
+,"cognoms":"Mart\u00EDnez i Planas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"279"
+,"nom":"Montserrat"
+,"cognoms":"Alc\u00E0cer i Jordana"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1991"
+,"nom":"Eusebi"
+,"cognoms":"Campdepadr\u00F3s i Pucurull"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1195"
+,"nom":"Laura"
+,"cognoms":"Vilagr\u00E0 i Pons"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1332"
+,"nom":"Bernat"
+,"cognoms":"Valls i Fuster"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1200"
+,"nom":"F\u00E8lix"
+,"cognoms":"Alonso Cantorn\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"759"
+,"nom":"Al\u00EDcia"
+,"cognoms":"S\u00E1nchez-Camacho i P\u00E9rez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1630"
+,"nom":"Rosa"
+,"cognoms":"Amor\u00F3s i Capdevila"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"381"
+,"nom":"Pere"
+,"cognoms":"Ayguad\u00E9 i Ayguad\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"582"
+,"nom":"Maties"
+,"cognoms":"Vives i Marc"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"585"
+,"nom":"Joan"
+,"cognoms":"Barios i Ortiz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"679"
+,"nom":"Pere"
+,"cognoms":"Ribera i Guals"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"735"
+,"nom":"Josep"
+,"cognoms":"Grau i Seris"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"742"
+,"nom":"Ramon"
+,"cognoms":"Llum\u00E0 i Guitart"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"556"
+,"nom":"Josep"
+,"cognoms":"Sendra i Navarro"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"565"
+,"nom":"V\u00EDctor"
+,"cognoms":"Torres i Perenya"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2283"
+,"nom":"Sergio"
+,"cognoms":"Maci\u00E1n de Greef"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2276"
+,"nom":"Mar\u00EDa Elisa"
+,"cognoms":"Garc\u00EDa Fuster"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2282"
+,"nom":"Isabel"
+,"cognoms":"L\u00E1zaro Pina"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2259"
+,"nom":"Irene"
+,"cognoms":"Aragon\u00E8s Gr\u00E0cia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1116"
+,"nom":"Teresa"
+,"cognoms":"Josa de Riu"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"87"
+,"nom":"Joan"
+,"cognoms":"Busquets i Grau"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2485"
+,"nom":"Laura"
+,"cognoms":"Fern\u00E1ndez Vega"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"427"
+,"nom":"Francesc"
+,"cognoms":"Craviotto i Blanco"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"502"
+,"nom":"Miquel"
+,"cognoms":"Monta\u00F1a i Carrera"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"940"
+,"nom":"Juan"
+,"cognoms":"Bertomeu i Bertomeu"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1180"
+,"nom":"Maria Dolors"
+,"cognoms":"Rovirola i Corom\u00ED"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"69"
+,"nom":"Joan M."
+,"cognoms":"Abell\u00F3 i Alfonso"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"86"
+,"nom":"Rosa"
+,"cognoms":"Bruguera i Bellmunt"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"91"
+,"nom":"Jaume"
+,"cognoms":"Camps i Rovira"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2235"
+,"nom":"Cristina"
+,"cognoms":"Casol Segu\u00E9s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2000"
+,"nom":"Jos\u00E9 Mar\u00EDa"
+,"cognoms":"Cano Navarro"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2003"
+,"nom":"David"
+,"cognoms":"Bertran Rom\u00E1n"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2026"
+,"nom":"Manuel"
+,"cognoms":"Rodr\u00EDguez de l\u0027Hotellerie de Fallois"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2187"
+,"nom":"Gl\u00F2ria"
+,"cognoms":"Freixa i Vilardell"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1669"
+,"nom":"Ester"
+,"cognoms":"Capella i Farr\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2121"
+,"nom":"Francesc Dami\u00E0"
+,"cognoms":"Calvet Valera"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2172"
+,"nom":"Meritxell"
+,"cognoms":"Bud\u00F3 i Pla"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2232"
+,"nom":"Judith"
+,"cognoms":"Toronjo i Nofuentes"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"894"
+,"nom":"Frederic"
+,"cognoms":"Sol\u00E9 Ivern"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"677"
+,"nom":"Carles"
+,"cognoms":"Prats i Cot"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"159"
+,"nom":"Josep Maria"
+,"cognoms":"Salvatella i Su\u00F1er"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1347"
+,"nom":"Meritxell"
+,"cognoms":"Roig\u00E9 i Pedrola"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1350"
+,"nom":"Francesc"
+,"cognoms":"Bragulat i Bosom"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1367"
+,"nom":"Milagros"
+,"cognoms":"Fern\u00E1ndez i L\u00F3pez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1420"
+,"nom":"Josep"
+,"cognoms":"Sicart i Enguix"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1865"
+,"nom":"Jes\u00FAs"
+,"cognoms":"Galiano Gutierrez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1869"
+,"nom":"Alfonso"
+,"cognoms":"S\u00E1nchez Fisac"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1804"
+,"nom":"Alicia"
+,"cognoms":"Guillamet "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1754"
+,"nom":"Juan"
+,"cognoms":"L\u00F3pez Castell\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1720"
+,"nom":"Juli"
+,"cognoms":"Mart\u00ED Garcia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"120"
+,"nom":"Antoni"
+,"cognoms":"Farr\u00E9s i Sabater"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"538"
+,"nom":"Robert"
+,"cognoms":"Ram\u00EDrez i Balcells"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"551"
+,"nom":"Celestino"
+,"cognoms":"S\u00E1nchez Ramos"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1789"
+,"nom":"David"
+,"cognoms":"Miret Vilase\u00F1or"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1759"
+,"nom":"Rosa"
+,"cognoms":"Jim\u00E9nez P\u00E9rez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1737"
+,"nom":"Sixte"
+,"cognoms":"Gargant\u00E9 Petit"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1739"
+,"nom":"Joan"
+,"cognoms":"Godayol Colom"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"462"
+,"nom":"Josep M."
+,"cognoms":"Garreta i Cusid\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"584"
+,"nom":"Llu\u00EDs"
+,"cognoms":"Badia i Chancho"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"508"
+,"nom":"Enric"
+,"cognoms":"Oliv\u00E9 i Mart\u00EDnez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1771"
+,"nom":"Javier"
+,"cognoms":"Prats Sanroman"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1772"
+,"nom":"Isabel"
+,"cognoms":"Llanos Caballero"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1776"
+,"nom":"Villan"
+,"cognoms":"Alayon "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"617"
+,"nom":"Dolors"
+,"cognoms":"Murillo i Cabr\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"186"
+,"nom":"Simon"
+,"cognoms":"Pujol i Folcr\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"519"
+,"nom":"Antonio"
+,"cognoms":"Perea Oliva"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"524"
+,"nom":"Pere"
+,"cognoms":"Pi-Sunyer i Bayo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"76"
+,"nom":"Joan"
+,"cognoms":"Aymerich i Aroca"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"88"
+,"nom":"Mag\u00ED"
+,"cognoms":"Cadevall i Soler"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"179"
+,"nom":"Jaume"
+,"cognoms":"Sobrequ\u00E9s i Callic\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"101"
+,"nom":"Josep"
+,"cognoms":"Clofent i Rosique"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"632"
+,"nom":"Josep Llu\u00EDs"
+,"cognoms":"Vilaseca i Guasch"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1101"
+,"nom":"Oriol"
+,"cognoms":"Amat i Salas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2420"
+,"nom":"Cristina"
+,"cognoms":"Parera Caballero"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"589"
+,"nom":"Isidre"
+,"cognoms":"Bonet i Palau"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"501"
+,"nom":"Josep"
+,"cognoms":"Montalat i Cuf\u00ED"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"399"
+,"nom":"M. Dolors"
+,"cognoms":"Calvet i Puig"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"73"
+,"nom":"Julio"
+,"cognoms":"Ariza i Irigoyen"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"472"
+,"nom":"Francisco"
+,"cognoms":"Hidalgo G\u00F3mez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"474"
+,"nom":"Ignasi"
+,"cognoms":"Joaniquet i Sirvent"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"490"
+,"nom":"Eduard"
+,"cognoms":"Mart\u00EDn Toval"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"517"
+,"nom":"Alexandre"
+,"cognoms":"Pedr\u00F3s i Abell\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"701"
+,"nom":"Joan Carles"
+,"cognoms":"Canongia i Gerona"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"567"
+,"nom":"Luis"
+,"cognoms":"Valent\u00EDn-Fern\u00E1ndez de Velasco"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"516"
+,"nom":"Pompeu"
+,"cognoms":"Pascual i Busquets"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"451"
+,"nom":"Francesc"
+,"cognoms":"Frutos i Gras"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"404"
+,"nom":"Pere"
+,"cognoms":"Carbonell i Fita"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"417"
+,"nom":"Joan"
+,"cognoms":"Codina i Torres"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"631"
+,"nom":"Jacinto"
+,"cognoms":"Vilardaga Gonz\u00E1lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1963"
+,"nom":"Joaquim"
+,"cognoms":"Forn i Chiariello"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"969"
+,"nom":"Ana"
+,"cognoms":"del Frago Bares"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"761"
+,"nom":"Teresa"
+,"cognoms":"Serra i Majem"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1942"
+,"nom":"David"
+,"cognoms":"Minoves i Lluci\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"779"
+,"nom":"Carme-Laura"
+,"cognoms":"Gil i Mir\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"217"
+,"nom":"Isabel"
+,"cognoms":"Ruiz i Margalef"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2175"
+,"nom":"Ricard"
+,"cognoms":"Vizcarra Miquel"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2176"
+,"nom":"Gemma"
+,"cognoms":"L\u00F3pez Va\u00F1\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2177"
+,"nom":"Brenda"
+,"cognoms":"Saavedra Garc\u00EDa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1260"
+,"nom":"N\u00FAria"
+,"cognoms":"Lucena Cayuela"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2201"
+,"nom":"Carlos"
+,"cognoms":"Lumeras Medrano"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2198"
+,"nom":"Maria del Sagrario"
+,"cognoms":"Garcia Gonz\u00E1lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2207"
+,"nom":"Sergi"
+,"cognoms":"Travessa Dan\u00E9s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"557"
+,"nom":"M. Carme"
+,"cognoms":"Servitje i Mauri"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1232"
+,"nom":"Gemma"
+,"cognoms":"Lago i Porredon"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2382"
+,"nom":"Helena"
+,"cognoms":"Brull Fontanilla"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1109"
+,"nom":"Nuria"
+,"cognoms":"Masana Navarro"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1127"
+,"nom":"Carles"
+,"cognoms":"Parry Lafont"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2116"
+,"nom":"Joan"
+,"cognoms":"Ricart Aguil\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2108"
+,"nom":"Joan"
+,"cognoms":"Rodr\u00EDguez Milan"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"783"
+,"nom":"Llu\u00EDs"
+,"cognoms":"Franco i Sala"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2302"
+,"nom":"Georgina"
+,"cognoms":"Oliva i Pe\u00F1a"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2303"
+,"nom":"Llu\u00EDs"
+,"cognoms":"Baulenas i Cases"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2296"
+,"nom":"Josep Maria"
+,"cognoms":"Argimon Pall\u00E0s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"999"
+,"nom":"Joan"
+,"cognoms":"Carretero i Grau"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2442"
+,"nom":"Manel"
+,"cognoms":"Pulido Guerrero"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2423"
+,"nom":"Jordi"
+,"cognoms":"Martinoy i Cam\u00F3s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2387"
+,"nom":"Carolina"
+,"cognoms":"Fr\u00EDas Del Pino"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1686"
+,"nom":"Simon"
+,"cognoms":"Montero Jodorovich"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1935"
+,"nom":"Domingo"
+,"cognoms":"Jim\u00E9nez Monta\u00F1o"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1506"
+,"nom":"Anna Rosa"
+,"cognoms":"Contreras Fern\u00E1ndez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1679"
+,"nom":"Oriol"
+,"cognoms":"Gil Tom\u00E0s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1482"
+,"nom":"Albert"
+,"cognoms":"Carreras de Odriozola"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1710"
+,"nom":"N\u00FAria"
+,"cognoms":"Ramon P\u00E9rez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2341"
+,"nom":"Merc\u00E8"
+,"cognoms":"Estrem Cuesta"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1098"
+,"nom":"Tom\u00E0s"
+,"cognoms":"Font i Llovet"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1957"
+,"nom":"Enric"
+,"cognoms":"Morist i G\u00FCell"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"812"
+,"nom":"Manuel"
+,"cognoms":"Delgado Ruiz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1221"
+,"nom":"Pep"
+,"cognoms":"Molin\u00E9 i Soler"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2496"
+,"nom":"Albert"
+,"cognoms":"Pont Serrano"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2361"
+,"nom":"Miguel \u00C1ngel"
+,"cognoms":"Mart\u00EDnez Morgado"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2541"
+,"nom":"Jordi"
+,"cognoms":"Bertran i Luengo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2544"
+,"nom":"S\u00F2nia"
+,"cognoms":"Mart\u00EDnez i Juli"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2212"
+,"nom":"Jos\u00E9 Manuel"
+,"cognoms":"de la Vega Carrera"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"955"
+,"nom":"Fran"
+,"cognoms":"Mu\u00F1oz Garc\u00EDa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2677"
+,"nom":"Carla"
+,"cognoms":"Sabat\u00E9 Casasayas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2433"
+,"nom":"Roser"
+,"cognoms":"Espona Casademont"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2582"
+,"nom":"Guillem"
+,"cognoms":"Mateo Sellas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2559"
+,"nom":"Hugo"
+,"cognoms":"Manch\u00F3n Garc\u00EDa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2514"
+,"nom":"Montse"
+,"cognoms":"Berg\u00E9s i Saura"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2526"
+,"nom":"Sabrin"
+,"cognoms":"Araibi Marachi"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2529"
+,"nom":"Neus"
+,"cognoms":"Comes Pon"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"225"
+,"nom":"Antoni"
+,"cognoms":"Isac i Aguilar"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"844"
+,"nom":"Antoni"
+,"cognoms":"Vives i Tom\u00E0s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1197"
+,"nom":"Ramon"
+,"cognoms":"Garc\u00EDa-Bragado i Ac\u00EDn"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2143"
+,"nom":"Joana"
+,"cognoms":"Bregolat i Campos"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2145"
+,"nom":"Merc\u00E8"
+,"cognoms":"Lorente Casafont"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2070"
+,"nom":"Francisco"
+,"cognoms":"Garc\u00EDa Rodr\u00EDguez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2087"
+,"nom":"Juan Jos\u00E9"
+,"cognoms":"Ayuso Romero"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2088"
+,"nom":"Manel"
+,"cognoms":"Eiximeno Moreso"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2100"
+,"nom":"Benet"
+,"cognoms":"Mu\u00F1oz Fern\u00E1ndez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"861"
+,"nom":"Josep Delf\u00ED"
+,"cognoms":"Gu\u00E0rdia i Canela"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2186"
+,"nom":"Montserrat"
+,"cognoms":"Pans Navarro"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2185"
+,"nom":"Anna"
+,"cognoms":"Vidal Llach"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2064"
+,"nom":"Xavier"
+,"cognoms":"March Mateu"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2599"
+,"nom":"Antonio Luis"
+,"cognoms":"Herranz Alarcon"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2666"
+,"nom":"Rosalia"
+,"cognoms":"Serra Calm"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2593"
+,"nom":"Abel"
+,"cognoms":"Garc\u00EDa Mart\u00EDn"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2686"
+,"nom":"Jana"
+,"cognoms":"Ribalta Serra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2592"
+,"nom":"Cristina"
+,"cognoms":"Massot Berna"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2579"
+,"nom":"Francesc Xavier"
+,"cognoms":"Vila Moreno"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2193"
+,"nom":"David"
+,"cognoms":"Vinyals Domingo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1351"
+,"nom":"Mario"
+,"cognoms":"N\u00FA\u00F1ez Mart\u00EDnez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"234"
+,"nom":"Immaculada"
+,"cognoms":"Folchi i Bonafonte"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"965"
+,"nom":"M. Bel\u00E9n"
+,"cognoms":"Pajares Ribas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"757"
+,"nom":"Carme"
+,"cognoms":"Porta i Abad"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"948"
+,"nom":"Rafael"
+,"cognoms":"L\u00F3pez i Rueda"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"717"
+,"nom":"Francesc Xavier"
+,"cognoms":"Boya i Al\u00F3s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"102"
+,"nom":"Higini"
+,"cognoms":"Clotas i Cierco"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1573"
+,"nom":"Albert"
+,"cognoms":"Batet i Canadell"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1603"
+,"nom":"Al\u00EDcia"
+,"cognoms":"Romero Llano"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"769"
+,"nom":"Francesc"
+,"cognoms":"Vendrell i Bayona"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1990"
+,"nom":"M\u00F2nica"
+,"cognoms":"Palac\u00EDn i Par\u00EDs"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1181"
+,"nom":"Meritxell"
+,"cognoms":"Ruiz i Isern"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1315"
+,"nom":"Carmen"
+,"cognoms":"de Rivera i Pla"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1631"
+,"nom":"Albert"
+,"cognoms":"Don\u00E9s i Antequera"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2470"
+,"nom":"Georgina"
+,"cognoms":"Ebr\u00ED Rodr\u00EDguez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2454"
+,"nom":"Rub\u00E8n"
+,"cognoms":"Ram\u00EDrez Fern\u00E0ndez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1117"
+,"nom":"Noem\u00ED"
+,"cognoms":"Osorio i Blas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"871"
+,"nom":"Jaume"
+,"cognoms":"Clap\u00E9s Pedreny"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1341"
+,"nom":"Dolors"
+,"cognoms":"L\u00F3pez Aguilar"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1976"
+,"nom":"Najat"
+,"cognoms":"Driouech Ben Moussa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2125"
+,"nom":"Anna"
+,"cognoms":"Erra i Sol\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1000"
+,"nom":"Salvador"
+,"cognoms":"Mil\u00E0 i Solsona"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1169"
+,"nom":"Agn\u00E8s"
+,"cognoms":"Pardell Ve\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"945"
+,"nom":"Josep"
+,"cognoms":"Llobet Navarro"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1645"
+,"nom":"Fernando"
+,"cognoms":"S\u00E1nchez Costa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1842"
+,"nom":"Montserrat"
+,"cognoms":"Vilella Cuadrada"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1818"
+,"nom":"Eduardo"
+,"cognoms":"Reyes i Pino"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1890"
+,"nom":"Esperanza"
+,"cognoms":"Garc\u00EDa Gonz\u00E1lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2236"
+,"nom":"Jordi"
+,"cognoms":"F\u00E0brega i Sabat\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2243"
+,"nom":"Bartomeu"
+,"cognoms":"Compte Masmitj\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1166"
+,"nom":"Francesc"
+,"cognoms":"Pan\u00E9 Sans"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"848"
+,"nom":"Eva"
+,"cognoms":"Vendrell i Catal\u00E1n"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1334"
+,"nom":"Pere"
+,"cognoms":"Calb\u00F3 i Roca"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"983"
+,"nom":"Oriol"
+,"cognoms":"Pujol i Ferrusola"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1377"
+,"nom":"M. Merc\u00E8"
+,"cognoms":"Jou i Torras"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1477"
+,"nom":"Marta"
+,"cognoms":"Pascal i Capdevila"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1490"
+,"nom":"Juan"
+,"cognoms":"Mili\u00E1n Querol"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"963"
+,"nom":"M. \u00C1ngeles"
+,"cognoms":"Olano i Garc\u00EDa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"117"
+,"nom":"Ramon"
+,"cognoms":"Espadaler Parcerisas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2469"
+,"nom":"Ernesto"
+,"cognoms":"Carri\u00F3n Sablich"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1898"
+,"nom":"Albert"
+,"cognoms":"Botran i Pahissa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"898"
+,"nom":"Alba"
+,"cognoms":"Metge Climent"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1659"
+,"nom":"N\u00FAria"
+,"cognoms":"Parlon Gil"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"137"
+,"nom":"Josep Ignasi"
+,"cognoms":"Llorens i Torres"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"153"
+,"nom":"Trinitat"
+,"cognoms":"Neras i Plaja"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1812"
+,"nom":"Maira"
+,"cognoms":"Costa Casas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1704"
+,"nom":"Marcos"
+,"cognoms":"Casanovas Mateos"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1705"
+,"nom":"Maria"
+,"cognoms":"Vinuesa Arb\u00F3s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"100"
+,"nom":"Antoni"
+,"cognoms":"Castells Oliveres"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"772"
+,"nom":"Flora"
+,"cognoms":"Vilalta Sospedra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1153"
+,"nom":"Josep Maria"
+,"cognoms":"Balcells Gen\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1972"
+,"nom":"Eva"
+,"cognoms":"Bar\u00F3 Ramos"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1982"
+,"nom":"Irene"
+,"cognoms":"Forn\u00F3s Curto"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2249"
+,"nom":"Mario"
+,"cognoms":"Garc\u00EDa G\u00F3mez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2133"
+,"nom":"Raquel"
+,"cognoms":"Sans Guerra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1832"
+,"nom":"Jordi"
+,"cognoms":"Munell i Garcia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1921"
+,"nom":"Maria Pilar"
+,"cognoms":"Castillejo Medina"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"467"
+,"nom":"Josep M."
+,"cognoms":"Graells i Forcada"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"489"
+,"nom":"Juan"
+,"cognoms":"Mart\u00EDn Toribio"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"568"
+,"nom":"Enric"
+,"cognoms":"Vendrell i Duran"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"570"
+,"nom":"Jaume"
+,"cognoms":"Veray i Batlle"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1980"
+,"nom":"Joaquim"
+,"cognoms":"Torra i Pla"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1984"
+,"nom":"Marta"
+,"cognoms":"Madrenas i Mir"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"96"
+,"nom":"Josep-Llu\u00EDs"
+,"cognoms":"Carod-Rovira "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"770"
+,"nom":"Xavier"
+,"cognoms":"Vendrell i Segura"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"370"
+,"nom":"Artur"
+,"cognoms":"Mas i Gavarr\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"410"
+,"nom":"Emili"
+,"cognoms":"Casals i Parral"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"603"
+,"nom":"Mariano"
+,"cognoms":"Gil i Agn\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"765"
+,"nom":"Xavier"
+,"cognoms":"Soy i Soler"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"509"
+,"nom":"Joan"
+,"cognoms":"Or\u00F3 i Florensa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"513"
+,"nom":"Emili"
+,"cognoms":"Pallach i Carol\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"187"
+,"nom":"Daniel"
+,"cognoms":"Terradellas i Redon"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"212"
+,"nom":"Joan"
+,"cognoms":"Roma i Cunill"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1184"
+,"nom":"Carme"
+,"cognoms":"Vidal i Huguet"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1918"
+,"nom":"Meritxell"
+,"cognoms":"Serret i Aleu"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"107"
+,"nom":"Ramon"
+,"cognoms":"Companys i Sanfeliu"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2480"
+,"nom":"Enric"
+,"cognoms":"B\u00E1rcena Roig"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"420"
+,"nom":"V\u00EDctor"
+,"cognoms":"Colom\u00E9 i Farr\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"535"
+,"nom":"Francesc Xavier"
+,"cognoms":"Puig i Andreu"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"905"
+,"nom":"Teresa"
+,"cognoms":"Capilla i Pujol"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"953"
+,"nom":"Jordi"
+,"cognoms":"Carbonell i Sebarroja"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"956"
+,"nom":"Teresa"
+,"cognoms":"Carrera Gonz\u00E1lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1345"
+,"nom":"Joan"
+,"cognoms":"Re\u00F1\u00E9 i Huguet"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2002"
+,"nom":"H\u00E9ctor"
+,"cognoms":"Amell\u00F3 Montiu"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"418"
+,"nom":"Miquel"
+,"cognoms":"Coll i Alentorn"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"89"
+,"nom":"Arcadi"
+,"cognoms":"Calzada i Salavedra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2181"
+,"nom":"Josep"
+,"cognoms":"Puig i Boix"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"75"
+,"nom":"Pilar"
+,"cognoms":"Arnalot i Munt\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"548"
+,"nom":"Maria"
+,"cognoms":"R\u00FAbies i Garrof\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"813"
+,"nom":"Manuel"
+,"cognoms":"Losada Seivane"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"581"
+,"nom":"Llu\u00EDs"
+,"cognoms":"Virgili i Farra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"763"
+,"nom":"Joan Horaci"
+,"cognoms":"Sim\u00F3 i Burgu\u00E9s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1993"
+,"nom":"Teresa"
+,"cognoms":"Pallar\u00E8s Piqu\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2030"
+,"nom":"M. Isabel"
+,"cognoms":"Ferrer i \u00C1lvarez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2123"
+,"nom":"Jordi"
+,"cognoms":"Puigner\u00F3 i Ferrer"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"136"
+,"nom":"Antoni"
+,"cognoms":"Jord\u00E0 i Novas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"142"
+,"nom":"Rosa"
+,"cognoms":"Mart\u00ED i Conill"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1427"
+,"nom":"Joan Maria"
+,"cognoms":"Sard\u00E0 i Padrell"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1692"
+,"nom":"Carme"
+,"cognoms":"P\u00E9rez Mart\u00EDnez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1861"
+,"nom":"Fran"
+,"cognoms":"Herv\u00EDas Chirosa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1803"
+,"nom":"Geny"
+,"cognoms":"Soura Ferreira"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1716"
+,"nom":"Jordi"
+,"cognoms":"Coma Videra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1721"
+,"nom":"Josep Llu\u00EDs"
+,"cognoms":"Navarro Yoris"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"478"
+,"nom":"Miquel"
+,"cognoms":"L\u00F3pez i Tortosa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"110"
+,"nom":"Josep"
+,"cognoms":"Curto i Casad\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"193"
+,"nom":"Montserrat"
+,"cognoms":"Raurell i Jan\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"205"
+,"nom":"Araceli"
+,"cognoms":"Vendrell i Gener"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"208"
+,"nom":"Jaume"
+,"cognoms":"Rodri i Febrer"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1788"
+,"nom":"Alan"
+,"cognoms":"L\u00F3pez L\u00F3pez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1761"
+,"nom":"Afra"
+,"cognoms":"Blanco Rodr\u00EDguez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1146"
+,"nom":"Carme"
+,"cognoms":"Mas i Morillas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"459"
+,"nom":"Lu\u00EDs Andr\u00E9s"
+,"cognoms":"Garc\u00EDa S\u00E1ez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"99"
+,"nom":"Enric"
+,"cognoms":"Castellnou i Alberch"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"633"
+,"nom":"Eduard"
+,"cognoms":"Rius i Pey"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1766"
+,"nom":"Esther"
+,"cognoms":"Nin Camps"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1735"
+,"nom":"Antonio"
+,"cognoms":"Fuertes Esteban"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1746"
+,"nom":"Mireia"
+,"cognoms":"Perarnau Pericas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1747"
+,"nom":"Eva Mar\u00EDa"
+,"cognoms":"Pino S\u00E1nchez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1749"
+,"nom":"Sergi"
+,"cognoms":"Ravent\u00F3s Panyella"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"569"
+,"nom":"Joan"
+,"cognoms":"Ventura i Sol\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1425"
+,"nom":"Jaume"
+,"cognoms":"Domingo i Planas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1770"
+,"nom":"Bernat"
+,"cognoms":"Pellisa Sabat\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1778"
+,"nom":"Marta"
+,"cognoms":"Insa Dur\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1636"
+,"nom":"Josep"
+,"cognoms":"Andreu Domingo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"978"
+,"nom":"Albert"
+,"cognoms":"Riera i Pair\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"652"
+,"nom":"Eduard"
+,"cognoms":"Escart\u00EDn i S\u00E1nchez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1551"
+,"nom":"Pere"
+,"cognoms":"Vila i Fulcar\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1077"
+,"nom":"Jordi"
+,"cognoms":"Cuminal i Roquet"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"445"
+,"nom":"Xavier"
+,"cognoms":"Folch i Recasens"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"105"
+,"nom":"\u00C0ngel"
+,"cognoms":"Colom i Colom"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"192"
+,"nom":"Dolors"
+,"cognoms":"Torrent i Rius"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"200"
+,"nom":"Rafael"
+,"cognoms":"Rib\u00F3 i Mass\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"466"
+,"nom":"Jos\u00E9"
+,"cognoms":"Gonz\u00E1lez Navas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"480"
+,"nom":"\u00C0frica"
+,"cognoms":"Lorente i Castillo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"507"
+,"nom":"Jaume"
+,"cognoms":"Nualart i Serrats"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"421"
+,"nom":"Joan"
+,"cognoms":"Colomines i Puig"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"426"
+,"nom":"Josep M."
+,"cognoms":"Corral i Belorado"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"482"
+,"nom":"Antoni"
+,"cognoms":"Luchetti i Farr\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"71"
+,"nom":"Maci\u00E0"
+,"cognoms":"Alavedra i Moner"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"220"
+,"nom":"M. Eug\u00E8nia"
+,"cognoms":"Cuenca i Valero"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"143"
+,"nom":"Oriol"
+,"cognoms":"Martorell i Codina"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"132"
+,"nom":"Joan"
+,"cognoms":"Guitart i Agell"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1817"
+,"nom":"Muriel"
+,"cognoms":"Casals i Couturier"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1828"
+,"nom":"Llu\u00EDs"
+,"cognoms":"Llach i Grande"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"601"
+,"nom":"Josep Maria"
+,"cognoms":"Franc\u00E0s i Porti"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"993"
+,"nom":"Esteve"
+,"cognoms":"Vilanova i Vil\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"499"
+,"nom":"Josep"
+,"cognoms":"Mir\u00F3 i Ard\u00E8vol"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"621"
+,"nom":"Ignasi"
+,"cognoms":"Oleart i Comellas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"204"
+,"nom":"Santiago"
+,"cognoms":"Riera i Oliv\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"564"
+,"nom":"Higini"
+,"cognoms":"Torras i Majem"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"591"
+,"nom":"Manuel"
+,"cognoms":"Bustos i Garrido"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2122"
+,"nom":"Maria \u00C0ngels"
+,"cognoms":"Chac\u00F3n i Feixas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"727"
+,"nom":"Alberto"
+,"cognoms":"Fern\u00E1ndez D\u00EDaz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"745"
+,"nom":"Andreu"
+,"cognoms":"Mas-Colell "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"378"
+,"nom":"Josep"
+,"cognoms":"Andreu i Abell\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"411"
+,"nom":"Joan"
+,"cognoms":"Casanelles i Ibarz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2148"
+,"nom":"Jordi"
+,"cognoms":"Borr\u00E0s Abell\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2214"
+,"nom":"Mar\u00EDa Neus"
+,"cognoms":"Ara\u00F1\u00F3 Campillo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"711"
+,"nom":"Joaquima"
+,"cognoms":"Alemany Roca"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2200"
+,"nom":"Salvador"
+,"cognoms":"Lafuente Barcel\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2204"
+,"nom":"Cristina \u00C1ngeles"
+,"cognoms":"S\u00E1nchez Alonso"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2206"
+,"nom":"Lu\u00EDs Xavier"
+,"cognoms":"Toldr\u00E0 i Bastida"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1223"
+,"nom":"Sergi"
+,"cognoms":"Gir\u00F3 i Estivill"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"371"
+,"nom":"Joan-Ignasi"
+,"cognoms":"Puigdollers i Noblom"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1136"
+,"nom":"Toni"
+,"cognoms":"Reig i Casassas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2054"
+,"nom":"Pere"
+,"cognoms":"Hern\u00E1ndez Ripoll"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1087"
+,"nom":"Vicen\u00E7"
+,"cognoms":"Oller i Compa\u00F1"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2104"
+,"nom":"Josep M."
+,"cognoms":"Corona Fayos"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2105"
+,"nom":"Agust\u00ED"
+,"cognoms":"Brugues Puig"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2111"
+,"nom":"Josep"
+,"cognoms":"Bosch Espinalt"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2421"
+,"nom":"Nat\u00E0lia"
+,"cognoms":"Mas i Guix"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1014"
+,"nom":"Antonio"
+,"cognoms":"Poveda i Zapata"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2309"
+,"nom":"Bernat"
+,"cognoms":"Costas Castilla"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2192"
+,"nom":"Carles"
+,"cognoms":"Santacruz Ruiz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2388"
+,"nom":"Xavier"
+,"cognoms":"Santiago S\u00E1nchez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2342"
+,"nom":"Albert"
+,"cognoms":"Piquer Mont\u00F3n"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1099"
+,"nom":"Joan"
+,"cognoms":"Mir\u00F3 Farrerons"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1102"
+,"nom":"Antoni"
+,"cognoms":"Garc\u00EDa Coma"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2354"
+,"nom":"Carla"
+,"cognoms":"Galeote Escoda"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2419"
+,"nom":"Daniel"
+,"cognoms":"Sosa Caballero"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"573"
+,"nom":"M. Rosa"
+,"cognoms":"Viadiu i Bellavista"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1531"
+,"nom":"Sergi"
+,"cognoms":"Contreras i Mota"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1478"
+,"nom":"Marcos"
+,"cognoms":"S\u00E1nchez Siles"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1813"
+,"nom":"Sergi"
+,"cognoms":"Miquel Valent\u00ED"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2352"
+,"nom":"Ferran"
+,"cognoms":"Verdejo Vicente"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1958"
+,"nom":"Julian"
+,"cognoms":"Artacho Valverde"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"801"
+,"nom":"Salvador"
+,"cognoms":"Card\u00FAs i Ros"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"814"
+,"nom":"Joaquim"
+,"cognoms":"Giol i Aymerich"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1954"
+,"nom":"Antoni-Llu\u00EDs"
+,"cognoms":"Teixid\u00F3 Ca\u00F1ete"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2476"
+,"nom":"Laura"
+,"cognoms":"Castel i Fort"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2184"
+,"nom":"Josep Maria"
+,"cognoms":"Argem\u00ED Argelaguet"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2360"
+,"nom":"Juan"
+,"cognoms":"Salmer\u00F3n Labernia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2291"
+,"nom":"Josep Maria"
+,"cognoms":"Reniu i Vilamala"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2596"
+,"nom":"Sergi"
+,"cognoms":"Querol Bertran"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2630"
+,"nom":"Bel\u00E9n"
+,"cognoms":"L\u00F3pez S\u00E1nchez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1572"
+,"nom":"Martina"
+,"cognoms":"Garc\u00EDa Frontera"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2655"
+,"nom":"Oriol"
+,"cognoms":"L\u00F3pez Mayolas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2587"
+,"nom":"Eva"
+,"cognoms":"Gim\u00E9nez Corrons"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2594"
+,"nom":"Josep Maria"
+,"cognoms":"Carret\u00E9 Nadal"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2531"
+,"nom":"L\u00EDdia"
+,"cognoms":"Ferr\u00E9 Ferr\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2574"
+,"nom":"Albert"
+,"cognoms":"Dalmau Miranda"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2618"
+,"nom":"Marc"
+,"cognoms":"Mart\u00EDnez Romeu"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"681"
+,"nom":"Josep Maria"
+,"cognoms":"Via i Redons"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2152"
+,"nom":"Esther"
+,"cognoms":"Sancho i Cepero"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2140"
+,"nom":"Laura"
+,"cognoms":"Vall-llosera Casanovas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1090"
+,"nom":"Agust\u00ED"
+,"cognoms":"Carol i Foix"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1091"
+,"nom":"Oriol"
+,"cognoms":"Badia i Tobella"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2049"
+,"nom":"Rosa"
+,"cognoms":"Pons Ricart"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2051"
+,"nom":"Gerard"
+,"cognoms":"Esteva Viladecans"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1917"
+,"nom":"Carles"
+,"cognoms":"Mund\u00F3 i Blanch"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2068"
+,"nom":"Jos\u00E9 Orlando"
+,"cognoms":"D\u00EDaz Gonz\u00E1lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2069"
+,"nom":"Jordi"
+,"cognoms":"Merino Urbano"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2073"
+,"nom":"Antonio"
+,"cognoms":"Toledo Munuera"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2079"
+,"nom":"Miguel"
+,"cognoms":"Ojeda Ciurana"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2084"
+,"nom":"Josep M."
+,"cognoms":"Ma\u00F1\u00E9 Navarro"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2085"
+,"nom":"Josep Maria"
+,"cognoms":"Ded\u00E9u Rosell"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2154"
+,"nom":"Jaume"
+,"cognoms":"Toyos Aroca"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2155"
+,"nom":"Berta"
+,"cognoms":"Satoca i Figueras"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2157"
+,"nom":"David"
+,"cognoms":"Ca\u00F1o Cargol"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2161"
+,"nom":"Sara"
+,"cognoms":"Moreno Colom"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2586"
+,"nom":"Maite"
+,"cognoms":"Casado Cadarso"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2695"
+,"nom":"Jos\u00E9 Manuel"
+,"cognoms":"Gil Meneses"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2300"
+,"nom":"N\u00FAria"
+,"cognoms":"Cuenca Le\u00F3n"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2585"
+,"nom":"Tom\u00E0s"
+,"cognoms":"Carri\u00F3n Bernal"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"588"
+,"nom":"Joan"
+,"cognoms":"Boada Masoliver"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"232"
+,"nom":"Esther"
+,"cognoms":"Andreu i Forn\u00F3s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1619"
+,"nom":"Roger"
+,"cognoms":"Torrent Rami\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1612"
+,"nom":"Alba"
+,"cognoms":"Verg\u00E9s i Bosch"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1875"
+,"nom":"Lorena"
+,"cognoms":"Rold\u00E1n Su\u00E1rez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1038"
+,"nom":"Manel"
+,"cognoms":"Ibarz i Casadevall"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1845"
+,"nom":"Josep Llu\u00EDs"
+,"cognoms":"Franco Rabell"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1829"
+,"nom":"Anna"
+,"cognoms":"Caula i Paretas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1863"
+,"nom":"Marina"
+,"cognoms":"Bravo Sobrino"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1906"
+,"nom":"Gabriela"
+,"cognoms":"Serra Frediani"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2036"
+,"nom":"M\u00F2nica"
+,"cognoms":"Sales de la Cruz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2014"
+,"nom":"Yolanda"
+,"cognoms":"L\u00F3pez Fern\u00E1ndez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"917"
+,"nom":"Josep Maria"
+,"cognoms":"Pelegr\u00ED i Aixut"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2248"
+,"nom":"Eva"
+,"cognoms":"Candela L\u00F3pez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1170"
+,"nom":"Laura"
+,"cognoms":"Massana Mas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2008"
+,"nom":"Nat\u00E0lia"
+,"cognoms":"S\u00E0nchez Dipp"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1174"
+,"nom":"Joan"
+,"cognoms":"Morell i Comas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"738"
+,"nom":"Roberto E."
+,"cognoms":"Labandera Ganachipi"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1222"
+,"nom":"Ra\u00FAl"
+,"cognoms":"Moreno Monta\u00F1a"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1639"
+,"nom":"Teresa"
+,"cognoms":"Vallverd\u00FA Alborn\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2268"
+,"nom":"Jessica"
+,"cognoms":"Gonz\u00E1lez Herrera"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1691"
+,"nom":"Crist\u00F2fol"
+,"cognoms":"Gimeno Iglesias"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1607"
+,"nom":"Joan"
+,"cognoms":"Mena Arca"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"979"
+,"nom":"Llu\u00EDs"
+,"cognoms":"Postigo i Garcia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1079"
+,"nom":"Laia"
+,"cognoms":"Ortiz Castellv\u00ED"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"758"
+,"nom":"Llu\u00EDs Miquel"
+,"cognoms":"Recoder i Miralles"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1176"
+,"nom":"Carles"
+,"cognoms":"Puigdemont i Casamaj\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"108"
+,"nom":"Celestino"
+,"cognoms":"Corbacho i Chaves"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1755"
+,"nom":"Chakir"
+,"cognoms":"el Homrani Lesfar"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"732"
+,"nom":"Joan"
+,"cognoms":"Galceran i Margarit"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1145"
+,"nom":"Montserrat"
+,"cognoms":"Capdevila Tatch\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1488"
+,"nom":"Ferran"
+,"cognoms":"Falc\u00F3 i Isern"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1610"
+,"nom":"Jordi"
+,"cognoms":"Sol\u00E9 i Ferrando"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1647"
+,"nom":"Sergio"
+,"cognoms":"Santamar\u00EDa Santigosa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1138"
+,"nom":"Xavier"
+,"cognoms":"Sabat\u00E9 i Ibarz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1977"
+,"nom":"Aurora"
+,"cognoms":"Madaula i Gim\u00E9nez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2250"
+,"nom":"Rocio"
+,"cognoms":"Garcia P\u00E9rez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1854"
+,"nom":"Jean"
+,"cognoms":"Castel Sucarrat"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1480"
+,"nom":"In\u00E9s"
+,"cognoms":"Arrimadas Garc\u00EDa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1557"
+,"nom":"Cristina"
+,"cognoms":"Bosch i Arcau"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1699"
+,"nom":"Vanesa"
+,"cognoms":"Vali\u00F1o Esparducer"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1709"
+,"nom":"Rosa M."
+,"cognoms":"Ca\u00F1adell Pascual"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"151"
+,"nom":"Joaquim"
+,"cognoms":"Nadal i Farreras"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"741"
+,"nom":"Joaquim"
+,"cognoms":"Llena i Cortina"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1006"
+,"nom":"Jos\u00E9 Antonio"
+,"cognoms":"Donaire Benito"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1134"
+,"nom":"Jordi William"
+,"cognoms":"Carnes i Ayats"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1335"
+,"nom":"D\u00EDdac"
+,"cognoms":"Pesta\u00F1a Rodr\u00EDguez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"79"
+,"nom":"Josep"
+,"cognoms":"Bargall\u00F3 Valls"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1979"
+,"nom":"Gemma"
+,"cognoms":"Espigares Trib\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2271"
+,"nom":"Helena"
+,"cognoms":"Bayo Delgado"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2171"
+,"nom":"Marc"
+,"cognoms":"Par\u00E9s Franzi"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1901"
+,"nom":"Juli\u00E0"
+,"cognoms":"de J\u00F2dar Mu\u00F1oz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"496"
+,"nom":"Llu\u00EDs"
+,"cognoms":"Medir i Huerta"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"170"
+,"nom":"Joan"
+,"cognoms":"Serra i Caball"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"174"
+,"nom":"Dom\u00E8nec"
+,"cognoms":"Sesmilo i Rius"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"583"
+,"nom":"Jordi"
+,"cognoms":"Aus\u00E0s i Coll"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"936"
+,"nom":"Teresa"
+,"cognoms":"Aragon\u00E8s i Perales"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"962"
+,"nom":"Marta"
+,"cognoms":"Cid i Pa\u00F1ella"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1248"
+,"nom":"Maria \u00C0ngels"
+,"cognoms":"Cabas\u00E9s Piqu\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1193"
+,"nom":"Maria del Mar"
+,"cognoms":"Serna Calvo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1312"
+,"nom":"Joan"
+,"cognoms":"Maj\u00F3 i Roca"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1310"
+,"nom":"Blanca"
+,"cognoms":"Palmada i F\u00E9lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"419"
+,"nom":"Josep"
+,"cognoms":"Coll i Maj\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"571"
+,"nom":"Miquel"
+,"cognoms":"Verdeny i Enric"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"576"
+,"nom":"Mari\u00E0"
+,"cognoms":"Vila d\u0027Abadal i Vilaplana"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"700"
+,"nom":"Antoni"
+,"cognoms":"Sabat\u00E9 i Ibarz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"505"
+,"nom":"Joan Antoni"
+,"cognoms":"Mur i Borr\u00E0s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"552"
+,"nom":"Mart\u00ED"
+,"cognoms":"Sans i Pairut\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2258"
+,"nom":"Engelbert"
+,"cognoms":"Montal\u00E0 i Pla"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1246"
+,"nom":"Marta"
+,"cognoms":"Al\u00F2s L\u00F2pez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"995"
+,"nom":"Laura"
+,"cognoms":"Bover i Romero"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"82"
+,"nom":"Josep"
+,"cognoms":"Borr\u00E0s i Gen\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2264"
+,"nom":"Dani"
+,"cognoms":"Cornell\u00E0 Detrell"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"536"
+,"nom":"Antoni"
+,"cognoms":"Puigvert i Gorro"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"957"
+,"nom":"Carmen"
+,"cognoms":"Carretero Romay"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2238"
+,"nom":"Joan Carles"
+,"cognoms":"Garcia Guillamon"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1932"
+,"nom":"Mar\u00EDa Francisca"
+,"cognoms":"Valle Fuentes"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"500"
+,"nom":"Isidre"
+,"cognoms":"Molas i Batllori"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2180"
+,"nom":"Elena"
+,"cognoms":"Fort i Cisneros"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"397"
+,"nom":"M. Pilar"
+,"cognoms":"Busquets i Medan"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"540"
+,"nom":"M. Teresa"
+,"cognoms":"Ribes i Utg\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2464"
+,"nom":"Neus"
+,"cognoms":"Ramonet i Sucarrat"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"751"
+,"nom":"Merc\u00E8"
+,"cognoms":"Escofet Sala"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"782"
+,"nom":"Jorge"
+,"cognoms":"Feij\u00F3o Su\u00F1ol"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"958"
+,"nom":"Jordi"
+,"cognoms":"Montanya i M\u00EDas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"977"
+,"nom":"Josep"
+,"cognoms":"Pont i Sans"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2240"
+,"nom":"Juli"
+,"cognoms":"Fern\u00E0ndez Olivares"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1182"
+,"nom":"Carles"
+,"cognoms":"Sala i Roca"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"784"
+,"nom":"Irene"
+,"cognoms":"Rigau i Oliver"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"488"
+,"nom":"Joan Josep"
+,"cognoms":"Mart\u00ED i Ferr\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"521"
+,"nom":"Alfonso"
+,"cognoms":"P\u00E9rez Guerra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"103"
+,"nom":"Francesc"
+,"cognoms":"Codina i Castillo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"111"
+,"nom":"Mari\u00E0"
+,"cognoms":"Curto i For\u00E9s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"189"
+,"nom":"Ramon"
+,"cognoms":"Tom\u00E0s i Riba"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"408"
+,"nom":"Josep M."
+,"cognoms":"Casals i Guiu"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"449"
+,"nom":"Agust\u00ED"
+,"cognoms":"Forn\u00E9 i Ro\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1714"
+,"nom":"Sergi"
+,"cognoms":"Vilamala i Bastarras"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1613"
+,"nom":"Dion\u00EDs"
+,"cognoms":"Guiteras i Rubio"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1793"
+,"nom":"Gabriela"
+,"cognoms":"Sierra Fontecilla"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"768"
+,"nom":"Carme"
+,"cognoms":"Valls i Llobet"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1767"
+,"nom":"Mateu"
+,"cognoms":"Pi\u00F1ol Carri\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1727"
+,"nom":"Lu\u00EDs"
+,"cognoms":"Blanco Maldonado"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1729"
+,"nom":"Noel"
+,"cognoms":"Climent Jurado"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1744"
+,"nom":"Maria Nieves"
+,"cognoms":"Escofet S\u00E1nchez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"416"
+,"nom":"Josep"
+,"cognoms":"Clua i Queixal\u00F3s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"433"
+,"nom":"Jordi"
+,"cognoms":"Escoda i Vila"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1773"
+,"nom":"Jos\u00E9 M."
+,"cognoms":"Afuera G\u00F3mez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1777"
+,"nom":"Mois\u00E9s"
+,"cognoms":"L\u00F3pez "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"201"
+,"nom":"Rosa Maria"
+,"cognoms":"Vandell\u00F2s i Lleix\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"546"
+,"nom":"Dom\u00E8nec"
+,"cognoms":"Romera i Alc\u00E0zar"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"128"
+,"nom":"Tom\u00E0s"
+,"cognoms":"Gilabert i Boyer"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"774"
+,"nom":"Joan"
+,"cognoms":"Vi\u00F1as i Bona"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"106"
+,"nom":"Antoni"
+,"cognoms":"Comas i Baldellou"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1599"
+,"nom":"Desir\u00E9e"
+,"cognoms":"Serra Catalan"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"470"
+,"nom":"Santiago"
+,"cognoms":"Guill\u00E9n Fern\u00E1ndez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"484"
+,"nom":"Enric"
+,"cognoms":"Manuel-Rimbau i Tom\u00E0s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"843"
+,"nom":"Francesc"
+,"cognoms":"Homs i Ferret"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"127"
+,"nom":"Arseni"
+,"cognoms":"Gibert i Bosch"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1175"
+,"nom":"Montserrat"
+,"cognoms":"Nebrera Gonz\u00E1lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"492"
+,"nom":"Justiniano"
+,"cognoms":"Mart\u00EDnez i Medina"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"409"
+,"nom":"Pere"
+,"cognoms":"Casals i Lezcano"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1454"
+,"nom":"Jordi"
+,"cognoms":"Baiget i Cantons"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"728"
+,"nom":"Bernardo"
+,"cognoms":"Fern\u00E1ndez Mart\u00EDnez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1421"
+,"nom":"Josep Maria"
+,"cognoms":"Llop i Rigol"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"739"
+,"nom":"Jos\u00E9 Luis"
+,"cognoms":"L\u00F3pez Bulla"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"746"
+,"nom":"\u00C0lex"
+,"cognoms":"Masllorens i Escub\u00F3s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"506"
+,"nom":"Josep Maria"
+,"cognoms":"Nolla i Panad\u00E8s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1002"
+,"nom":"Maria Isabel"
+,"cognoms":"Nonell Torras"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1072"
+,"nom":"Agust\u00ED"
+,"cognoms":"Espallargas i Maj\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1412"
+,"nom":"M. Pilar"
+,"cognoms":"Fern\u00E1ndez Bozal"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2196"
+,"nom":"Montserrat"
+,"cognoms":"Albiol Belilla"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2205"
+,"nom":"Fernando Daniel"
+,"cognoms":"Saz Corcho"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"655"
+,"nom":"Josep-Xavier"
+,"cognoms":"Hern\u00E1ndez i Moreno"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2119"
+,"nom":"Jaume"
+,"cognoms":"Fort Mauri"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2112"
+,"nom":"Antonio"
+,"cognoms":"Gragera Llopis"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1408"
+,"nom":"Francesc Xavier"
+,"cognoms":"Mena i L\u00F3pez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2293"
+,"nom":"T\u00E0nia"
+,"cognoms":"Verge Mestre"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1259"
+,"nom":"Marta"
+,"cognoms":"Perxacs Motg\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2422"
+,"nom":"Merc\u00E8"
+,"cognoms":"Salvat Guinjoan"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2306"
+,"nom":"Maria Dolors"
+,"cognoms":"Rusin\u00E9s i Bonet"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2292"
+,"nom":"Jaume"
+,"cognoms":"Gir\u00F3 i Ribas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2389"
+,"nom":"Alicia"
+,"cognoms":"Coiduras Charles"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2343"
+,"nom":"Marta"
+,"cognoms":"Poll i Borr\u00E0s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2458"
+,"nom":"Ariadna"
+,"cognoms":"Urroz Segura"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1305"
+,"nom":"Javier"
+,"cognoms":"L\u00F3pez Fern\u00E1ndez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2348"
+,"nom":"K\u00E8nia"
+,"cognoms":"Dom\u00E8nech "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1959"
+,"nom":"\u00C0ngel"
+,"cognoms":"Miret i Serra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"802"
+,"nom":"Andreu"
+,"cognoms":"Claret i Serra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"815"
+,"nom":"Carles"
+,"cognoms":"Navales Turmos"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1930"
+,"nom":"Mirella"
+,"cognoms":"Cort\u00E8s i G\u00E8s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2227"
+,"nom":"Assumpci\u00F3"
+,"cognoms":"Castellv\u00ED i Auv\u00ED"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2290"
+,"nom":"Lorena"
+,"cognoms":"Gonz\u00E1lez Dios"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1929"
+,"nom":"Francesc Xavier"
+,"cognoms":"Alegre Buxeda"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2499"
+,"nom":"Margarita"
+,"cognoms":"Abella Mestanza"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2565"
+,"nom":"Pau"
+,"cognoms":"Ferran Navarro"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2489"
+,"nom":"Alfons"
+,"cognoms":"Garcia Rodr\u00EDguez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1446"
+,"nom":"Coral\u00ED"
+,"cognoms":"Cunyat i Badosa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2619"
+,"nom":"Arnau"
+,"cognoms":"Morales Soley"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2558"
+,"nom":"Cristian"
+,"cognoms":"Escribano Ram\u00EDrez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2513"
+,"nom":"Josep"
+,"cognoms":"Vidal Bringu\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2572"
+,"nom":"S\u00F2nia"
+,"cognoms":"Hern\u00E1ndez Almod\u00F3var"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2577"
+,"nom":"N\u00FAria"
+,"cognoms":"Montserrat Pulido"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2520"
+,"nom":"Manel"
+,"cognoms":"Ezquerra Tom\u00E0s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2542"
+,"nom":"Anna"
+,"cognoms":"Navarro i Descals"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1964"
+,"nom":"V\u00EDctor"
+,"cognoms":"Cullell i Comellas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2139"
+,"nom":"Eduard"
+,"cognoms":"Lazo Arolas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"219"
+,"nom":"Josep"
+,"cognoms":"Gomis i Mart\u00ED"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2080"
+,"nom":"Kira"
+,"cognoms":"Men\u00E9n Balaguer\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2082"
+,"nom":"Jordi"
+,"cognoms":"Vall\u00E8s Mestres"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2092"
+,"nom":"Joaquim"
+,"cognoms":"Vilaplana Boloix"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2156"
+,"nom":"Aida"
+,"cognoms":"Sanuy Perpiny\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2159"
+,"nom":"Guillem"
+,"cognoms":"Sagrist\u00E0 Bayer"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2162"
+,"nom":"Esther"
+,"cognoms":"Zapater Duque"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2058"
+,"nom":"Andreu"
+,"cognoms":"Subies Forcada"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2628"
+,"nom":"Josep Aleix"
+,"cognoms":"Agust\u00ED Canals"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2665"
+,"nom":"Agustina"
+,"cognoms":"Ure\u00F1a Hidalgo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2671"
+,"nom":"\u00C0ngels"
+,"cognoms":"Guiteras Mestres"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2650"
+,"nom":"Maria Francisca"
+,"cognoms":"Sol Puig"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2610"
+,"nom":"Josep Llu\u00EDs"
+,"cognoms":"Trapero i \u00C1lvarez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2664"
+,"nom":"Edgar"
+,"cognoms":"Vinyals Rojas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2676"
+,"nom":"Alba"
+,"cognoms":"Bermejo G\u00F3mez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1937"
+,"nom":"Ibrahim"
+,"cognoms":"Beisani "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1051"
+,"nom":"Ramon"
+,"cognoms":"Torrent Macau"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"149"
+,"nom":"M. Dolors"
+,"cognoms":"Montserrat i Culler\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1168"
+,"nom":"Roc\u00EDo"
+,"cognoms":"Mart\u00EDnez-Sampere Rodrigo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1353"
+,"nom":"Maria"
+,"cognoms":"Senserrich i Guitart"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"242"
+,"nom":"Ismael E."
+,"cognoms":"Pitarch i Segura"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1031"
+,"nom":"Jordi"
+,"cognoms":"Castells i Guasch"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"949"
+,"nom":"Josefina"
+,"cognoms":"Cambra i Gin\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"719"
+,"nom":"Josep"
+,"cognoms":"Casajuana i Pladellorens"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"970"
+,"nom":"Pilar"
+,"cognoms":"Dellunde i Clav\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"954"
+,"nom":"Anna"
+,"cognoms":"Miranda i Torres"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"785"
+,"nom":"Felip"
+,"cognoms":"Puig i Godes"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1160"
+,"nom":"Jos\u00E9"
+,"cognoms":"Domingo Domingo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1375"
+,"nom":"Joan"
+,"cognoms":"Herrera Torres"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1864"
+,"nom":"Joan"
+,"cognoms":"Garc\u00EDa Gonz\u00E1lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"167"
+,"nom":"Joan"
+,"cognoms":"Saura i Laporta"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"600"
+,"nom":"Carme"
+,"cognoms":"Figueras i Si\u00F1ol"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1519"
+,"nom":"Sonia"
+,"cognoms":"Egea P\u00E9rez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2231"
+,"nom":"Merc\u00E8"
+,"cognoms":"Esteve i Pi"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1949"
+,"nom":"Merc\u00E8"
+,"cognoms":"Arderiu i Usart"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1183"
+,"nom":"N\u00FAria"
+,"cognoms":"Ventura Brusca"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1821"
+,"nom":"Magda"
+,"cognoms":"Casamitjana i Aguil\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2234"
+,"nom":"Maria Ant\u00F2nia"
+,"cognoms":"Batlle i Andreu"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"942"
+,"nom":"Uriel"
+,"cognoms":"Bertran Arru\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"964"
+,"nom":"Dolors"
+,"cognoms":"Clavell i Nadal"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1139"
+,"nom":"Joan Manuel"
+,"cognoms":"del Pozo i \u00C0lvarez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1358"
+,"nom":"Marisa"
+,"cognoms":"Xandri Pujol"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1422"
+,"nom":"\u00C0ngels"
+,"cognoms":"Ponsa i Roca"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1866"
+,"nom":"Noem\u00ED"
+,"cognoms":"de la Calle Sifr\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1904"
+,"nom":"Sergi"
+,"cognoms":"Saladi\u00E9 Gil"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1999"
+,"nom":"Blanca Victoria"
+,"cognoms":"Navarro Pacheco"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"590"
+,"nom":"Meritxell"
+,"cognoms":"Borr\u00E0s i Sol\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1254"
+,"nom":"Miquel Llu\u00EDs"
+,"cognoms":"Palomares Amat"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"722"
+,"nom":"Dolors"
+,"cognoms":"Comas d\u0027Argemir i Cendra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1177"
+,"nom":"Joan"
+,"cognoms":"Recasens i Guinot"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2280"
+,"nom":"Alberto"
+,"cognoms":"Tarradas Paneque"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1616"
+,"nom":"Lorena"
+,"cognoms":"Vicioso Adria"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1996"
+,"nom":"Ruben"
+,"cognoms":"Wagensberg Ramon"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"610"
+,"nom":"Rafael"
+,"cognoms":"Luna Vivas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"566"
+,"nom":"Mireia"
+,"cognoms":"Boya e Busquet"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1847"
+,"nom":"Joan"
+,"cognoms":"Coscubiela Conesa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1887"
+,"nom":"Xavier"
+,"cognoms":"Garc\u00EDa Albiol"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"145"
+,"nom":"Josep"
+,"cognoms":"Mical\u00F3 i Aliu"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"154"
+,"nom":"Antoni"
+,"cognoms":"Noguer i Carvellada"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"156"
+,"nom":"Joan Manuel"
+,"cognoms":"Sabanza i March"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1702"
+,"nom":"\u00C0ngels"
+,"cognoms":"Rabad\u00E0 N\u00FA\u00F1ez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1703"
+,"nom":"J\u00FAlia"
+,"cognoms":"Carbonell Font"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"123"
+,"nom":"Daniel"
+,"cognoms":"Font i Cardona"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"191"
+,"nom":"Josep Maria"
+,"cognoms":"Ra\u00F1\u00E9 i Blasco"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"981"
+,"nom":"Consol"
+,"cognoms":"Prados Mart\u00EDnez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1005"
+,"nom":"Esteve"
+,"cognoms":"Pujol Bad\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1152"
+,"nom":"Mila"
+,"cognoms":"Arcarons i Oferil"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1156"
+,"nom":"Judit"
+,"cognoms":"Carreras Tort"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1323"
+,"nom":"N\u00FAria"
+,"cognoms":"Carreras i Jordi"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2019"
+,"nom":"Joan Antoni"
+,"cognoms":"Caballol i Angelats"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2004"
+,"nom":"Maria"
+,"cognoms":"Sirvent Escrig"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1252"
+,"nom":"Miquel"
+,"cognoms":"Buch i Moya"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1078"
+,"nom":"David"
+,"cognoms":"Cid Colomer"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1201"
+,"nom":"Joan Josep"
+,"cognoms":"Nuet i Pujals"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1838"
+,"nom":"David"
+,"cognoms":"Rodr\u00EDguez i Gonz\u00E1lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"922"
+,"nom":"Elena"
+,"cognoms":"Mora Mart\u00EDnez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1344"
+,"nom":"Pere"
+,"cognoms":"Regull i Riba"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1349"
+,"nom":"David"
+,"cognoms":"Bonveh\u00ED i Torras"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1263"
+,"nom":"Montserrat"
+,"cognoms":"Ribera i Puig"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"498"
+,"nom":"Josep"
+,"cognoms":"Mesegu\u00E9 i Utg\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"608"
+,"nom":"Josep"
+,"cognoms":"Huguet i Biosca"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"827"
+,"nom":"Carmel"
+,"cognoms":"M\u00F2dol i Bresol\u00ED"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"673"
+,"nom":"Fabian"
+,"cognoms":"Mohedano Morales"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"941"
+,"nom":"Francesc"
+,"cognoms":"Homs i Molist"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"947"
+,"nom":"Marta"
+,"cognoms":"Llorens i Garcia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"377"
+,"nom":"Alfred"
+,"cognoms":"Amestoy i Sanz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"405"
+,"nom":"Enric"
+,"cognoms":"Card\u00FAs i Llevat"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"726"
+,"nom":"Jaume"
+,"cognoms":"Farguell i Sitges"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"750"
+,"nom":"Miseric\u00F2rdia"
+,"cognoms":"Montlle\u00F3 i Dom\u00E8nech"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"542"
+,"nom":"Delf\u00ED"
+,"cognoms":"Robinat i Elias"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"190"
+,"nom":"Esteve"
+,"cognoms":"Tom\u00E0s i Torrens"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1615"
+,"nom":"\u00C0ngel"
+,"cognoms":"Ros i Domingo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"125"
+,"nom":"Joan M."
+,"cognoms":"Ganyet i Sol\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"203"
+,"nom":"Josep"
+,"cognoms":"Varela i Serra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2269"
+,"nom":"Jordi"
+,"cognoms":"Jordan Farn\u00F3s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"389"
+,"nom":"Joan"
+,"cognoms":"Besa i Esteve"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"960"
+,"nom":"Mateu"
+,"cognoms":"Montserrat i Miquel"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2475"
+,"nom":"Susanna"
+,"cognoms":"Baz\u00E1n i L\u00F3pez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2035"
+,"nom":"Anna"
+,"cognoms":"Geli i Espa\u00F1a"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2222"
+,"nom":"Ramon"
+,"cognoms":"Tremosa Balcells"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2244"
+,"nom":"Jordina"
+,"cognoms":"Freixanet i Pardo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2001"
+,"nom":"Munia"
+,"cognoms":"Fern\u00E1ndez-Jord\u00E1n Celorio"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"206"
+,"nom":"Joan"
+,"cognoms":"Rigol i Roig"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"218"
+,"nom":"Joaquim"
+,"cognoms":"Xicoy i Bassegoda"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2029"
+,"nom":"Anna"
+,"cognoms":"Tarr\u00E9s i Camp\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"649"
+,"nom":"Mart\u00EDn Eusebio"
+,"cognoms":"Barra L\u00F3pez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2242"
+,"nom":"Ferran"
+,"cognoms":"Estruch i Torrents"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2037"
+,"nom":"Antoni"
+,"cognoms":"Morral i Berenguer"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2223"
+,"nom":"Santiago"
+,"cognoms":"Vilanova i Tan\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"131"
+,"nom":"Ramon"
+,"cognoms":"Grau i Gr\u00E0cia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"158"
+,"nom":"Joan"
+,"cognoms":"Oliart i Pons"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1960"
+,"nom":"David Pere"
+,"cognoms":"Mart\u00EDnez Or\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1715"
+,"nom":"Pedro Ignacio"
+,"cognoms":"Ant\u00F3n Gorostidi"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1723"
+,"nom":"Pol"
+,"cognoms":"Rueda Romero"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1190"
+,"nom":"Gl\u00F2ria"
+,"cognoms":"G\u00F3mez Royuela"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"175"
+,"nom":"Ferran"
+,"cognoms":"Pont i Puntigam"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"512"
+,"nom":"Francesc"
+,"cognoms":"Padull\u00E9s i Esteban"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"525"
+,"nom":"Ramon"
+,"cognoms":"Pla i Nadal"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"541"
+,"nom":"Gregorio"
+,"cognoms":"R\u00EDsquez Caballero"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"598"
+,"nom":"Josep Llu\u00EDs"
+,"cognoms":"Fern\u00E0ndez i Burgui"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"609"
+,"nom":"Fidel"
+,"cognoms":"Lora i Lillo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"392"
+,"nom":"Maria Gr\u00E0cia"
+,"cognoms":"Bosch i Agust\u00ED"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1784"
+,"nom":"Andrea"
+,"cognoms":"Bempensante "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1790"
+,"nom":"Miguel"
+,"cognoms":"Horcajada "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1796"
+,"nom":"Joan"
+,"cognoms":"Masso Ros"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1797"
+,"nom":"Laia"
+,"cognoms":"Casals Madrid"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1765"
+,"nom":"Rafael"
+,"cognoms":"Martin Ribes"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"161"
+,"nom":"Flora"
+,"cognoms":"Sanabra i Villarroya"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"975"
+,"nom":"Josep"
+,"cognoms":"Poblet i Tous"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1742"
+,"nom":"Ram\u00F3n"
+,"cognoms":"Masque Vergara"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1745"
+,"nom":"Arcadi"
+,"cognoms":"Oliveres Boadella"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"487"
+,"nom":"Josep"
+,"cognoms":"Marin\u00E9 i Grau"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1774"
+,"nom":"\u00C0ngel"
+,"cognoms":"Benito Pl\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1843"
+,"nom":"Jordi-Miquel"
+,"cognoms":"Sendra Vellv\u00E8"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"594"
+,"nom":"Montserrat"
+,"cognoms":"Duch i Plana"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1163"
+,"nom":"M. Rosa"
+,"cognoms":"Fortuny i Torroella"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"539"
+,"nom":"Joan"
+,"cognoms":"Ramos i Camarero"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"114"
+,"nom":"Joan"
+,"cognoms":"Descals i Esquius"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"180"
+,"nom":"Josep Xavier"
+,"cognoms":"Soto i Cort\u00E9s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"81"
+,"nom":"Llu\u00EDs"
+,"cognoms":"Bertran i Bertran"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"84"
+,"nom":"F\u00E8lix"
+,"cognoms":"Bota i Gibert"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1413"
+,"nom":"Germ\u00E0"
+,"cognoms":"Gord\u00F3 i Aubarell"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"766"
+,"nom":"Joan"
+,"cognoms":"Surroca i Sens"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"767"
+,"nom":"Josep M."
+,"cognoms":"Vall\u00E8s i Casadevall"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"122"
+,"nom":"Joaquim"
+,"cognoms":"Ferrer i Roca"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"165"
+,"nom":"Juli"
+,"cognoms":"Sanclimens i Genesc\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"429"
+,"nom":"Antoni"
+,"cognoms":"Dalmau i Jover"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"868"
+,"nom":"N\u00FAria"
+,"cognoms":"Ramon i Garcia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1499"
+,"nom":"N\u00FAria"
+,"cognoms":"Salam\u00E9 Real"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"464"
+,"nom":"Florencio"
+,"cognoms":"Gil Pach\u00F3n"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"446"
+,"nom":"Joan Josep"
+,"cognoms":"Folchi i Bonafonte"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"715"
+,"nom":"Miquel"
+,"cognoms":"Barcel\u00F3 i Roca"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"146"
+,"nom":"Ramon"
+,"cognoms":"Mir i Ferrer"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"479"
+,"nom":"Mari\u00E0"
+,"cognoms":"Lorca i Bard"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"224"
+,"nom":"Agust\u00ED M."
+,"cognoms":"Bassols i Par\u00E9s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"387"
+,"nom":"Manuel Ferran"
+,"cognoms":"Bauz\u00E0 i G\u00F3mez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"395"
+,"nom":"Josep Maria"
+,"cognoms":"Brunet i Mauri"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"414"
+,"nom":"Jordi"
+,"cognoms":"Casas-Salat i Fossas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"415"
+,"nom":"Carlos"
+,"cognoms":"Cigarr\u00E1n i Rodil"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"477"
+,"nom":"Joaquim"
+,"cognoms":"Llach i Mascar\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"481"
+,"nom":"Sebasti\u00E1n"
+,"cognoms":"Lorente i Ubanell"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1144"
+,"nom":"Conxita"
+,"cognoms":"Rodr\u00EDguez Cara"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"881"
+,"nom":"Maria Jes\u00FAs"
+,"cognoms":"Fanego Lorigados"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"227"
+,"nom":"Albert"
+,"cognoms":"Vilalta i Gonz\u00E0lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1807"
+,"nom":"Jordi"
+,"cognoms":"Jan\u00E9 i Guasch"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2221"
+,"nom":"Miquel"
+,"cognoms":"Samper i Rodriguez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"423"
+,"nom":"Joan"
+,"cognoms":"Comas i Basaga\u00F1as"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"258"
+,"nom":"Jaume"
+,"cognoms":"Roma i Rodr\u00EDguez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2147"
+,"nom":"Pedro Celso"
+,"cognoms":"J\u00F3dar Mart\u00EDnez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2217"
+,"nom":"David"
+,"cognoms":"Zafra D\u00EDaz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"744"
+,"nom":"N\u00FAria"
+,"cognoms":"Mart\u00EDnez i Barderi"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"181"
+,"nom":"Antoni"
+,"cognoms":"Subir\u00E0 i Claus"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"424"
+,"nom":"Alfons"
+,"cognoms":"Com\u00EDn i Ros"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"786"
+,"nom":"Josep Manuel"
+,"cognoms":"Silva i Alcalde"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2114"
+,"nom":"Frederic"
+,"cognoms":"Cerc\u00F3s Corona"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1054"
+,"nom":"Xavier"
+,"cognoms":"Florensa i Cantons"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1058"
+,"nom":"Marta"
+,"cognoms":"Vidal i Marco"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2126"
+,"nom":"Aleix"
+,"cognoms":"Villatoro i Oliver"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2102"
+,"nom":"Juan Jos\u00E9"
+,"cognoms":"Albuixech Ferr\u00E1ndiz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2103"
+,"nom":"Jordi"
+,"cognoms":"Torrent Mar\u00E8s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2304"
+,"nom":"Esther"
+,"cognoms":"Morales i Miguel"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1092"
+,"nom":"Narc\u00EDs"
+,"cognoms":"Oliveras i Terradas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2443"
+,"nom":"Eduardo"
+,"cognoms":"N\u00FA\u00F1ez Mart\u00EDnez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2190"
+,"nom":"Isabel"
+,"cognoms":"Castro Guardia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2390"
+,"nom":"\u00C0ngels"
+,"cognoms":"Guiteras Mestres"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1100"
+,"nom":"Carmina"
+,"cognoms":"Virgili Rodon"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1504"
+,"nom":"Crist\u00F3bal"
+,"cognoms":"Laso Silva"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2494"
+,"nom":"Clara"
+,"cognoms":"Quirante Soriano"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1505"
+,"nom":"Pere"
+,"cognoms":"Garc\u00EDa G\u00EDmenez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1678"
+,"nom":"Ramon"
+,"cognoms":"Morell Sau"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1268"
+,"nom":"Janet"
+,"cognoms":"Sanz Cid"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1542"
+,"nom":"Narc\u00EDs"
+,"cognoms":"Junquera Cros"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2339"
+,"nom":"Felisa"
+,"cognoms":"P\u00E9rez Ant\u00F3n"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1956"
+,"nom":"Estel\u00B7la"
+,"cognoms":"Pareja Morte"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1953"
+,"nom":"Anna"
+,"cognoms":"Carbonell i Frontera"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1220"
+,"nom":"Jaume"
+,"cognoms":"Soler i R\u00EDos"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2359"
+,"nom":"Javier"
+,"cognoms":"Cuenca Soro"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1931"
+,"nom":"Bernat"
+,"cognoms":"Picornell i Grenzner"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2554"
+,"nom":"M\u00EDriam"
+,"cognoms":"Casanova Dom\u00E8nech"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2540"
+,"nom":"Noem\u00ED"
+,"cognoms":"Nieto i Fumanal"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2556"
+,"nom":"Montserrat"
+,"cognoms":"Berenguer Messeguer"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2522"
+,"nom":"Imma"
+,"cognoms":"Ferret Ravent\u00F3s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2524"
+,"nom":"V\u00EDctor"
+,"cognoms":"Puga L\u00F3pez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2621"
+,"nom":"Ra\u00FAl"
+,"cognoms":"Collbatall\u00E9 Sim\u00F3n"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2620"
+,"nom":"Santiago"
+,"cognoms":"Acosta Gallego"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2509"
+,"nom":"Ram\u00F3n"
+,"cognoms":"Abad Gimeno"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2543"
+,"nom":"M. \u00C0ngels"
+,"cognoms":"Planas i Crous"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2656"
+,"nom":"Adri\u00E0"
+,"cognoms":"Sala Bartrina"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2573"
+,"nom":"M\u00F3nica"
+,"cognoms":"Mart\u00EDnez Bravo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1333"
+,"nom":"Montserrat"
+,"cognoms":"Exp\u00F3sito i Agut"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2146"
+,"nom":"Oriol"
+,"cognoms":"Arcas Abella"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2043"
+,"nom":"Rosa Maria"
+,"cognoms":"Rif\u00E0 Sais"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2044"
+,"nom":"Manel"
+,"cognoms":"Salas Flotats"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2046"
+,"nom":"N\u00FAria"
+,"cognoms":"Esta\u00FAn Sebasti\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2050"
+,"nom":"Maria Assumpta"
+,"cognoms":"Aragones Olive"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2053"
+,"nom":"Jordi"
+,"cognoms":"Tamayo De Winne"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2076"
+,"nom":"Ignasi"
+,"cognoms":"Planas Rivas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2078"
+,"nom":"Jes\u00FAs"
+,"cognoms":"Sanz Mur"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2090"
+,"nom":"Juan Antonio"
+,"cognoms":"Fuertes Feliu"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2099"
+,"nom":"Francesc"
+,"cognoms":"Estrada Badia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2150"
+,"nom":"Laura"
+,"cognoms":"Gisbert L\u00F3pez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2153"
+,"nom":"Jana"
+,"cognoms":"Jubert Soler"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2158"
+,"nom":"Gonzalo"
+,"cognoms":"Bonn\u00EDn i Fernandez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2167"
+,"nom":"Carlos Ignacio"
+,"cognoms":"P\u00E9rez Bregonzi"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2060"
+,"nom":"Joan"
+,"cognoms":"Villuendas i Bornau"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2061"
+,"nom":"Maria Isabel"
+,"cognoms":"Zamora G\u00F3mez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2066"
+,"nom":"Mayilyan"
+,"cognoms":"Mayilyan Arman"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2667"
+,"nom":"Victoria"
+,"cognoms":"Monell "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2591"
+,"nom":"Lorena"
+,"cognoms":"Elvira Ayuso"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2555"
+,"nom":"Rosa"
+,"cognoms":"del Amo Hern\u00E1ndez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2588"
+,"nom":"Narc\u00EDs"
+,"cognoms":"P\u00E9rez de Puig"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2685"
+,"nom":"Rosa"
+,"cognoms":"Serra Serra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2646"
+,"nom":"Mireia"
+,"cognoms":"Dom\u00E8nech Bonet"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1037"
+,"nom":"Joan"
+,"cognoms":"L\u00F3pez Alegre"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"885"
+,"nom":"Jordi"
+,"cognoms":"Terrades Santacreu"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1046"
+,"nom":"Antoni"
+,"cognoms":"Com\u00EDn Oliveres"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"971"
+,"nom":"Llu\u00EDs Miquel"
+,"cognoms":"P\u00E9rez i Segura"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"946"
+,"nom":"Dolors"
+,"cognoms":"Camats i Luis"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"90"
+,"nom":"Ramon"
+,"cognoms":"Camp i Batalla"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"747"
+,"nom":"Carina"
+,"cognoms":"Mej\u00EDas S\u00E1nchez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1589"
+,"nom":"Carlos"
+,"cognoms":"Carrizosa Torres"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1595"
+,"nom":"Maurici"
+,"cognoms":"Lucena i Betriu"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1614"
+,"nom":"Marta"
+,"cognoms":"Vilalta i Torres"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2005"
+,"nom":"Vidal"
+,"cognoms":"Aragon\u00E9s Chicharro"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2010"
+,"nom":"Xavier"
+,"cognoms":"Dom\u00E8nech Sampere"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"952"
+,"nom":"Jordi"
+,"cognoms":"Miralles i Conte"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1848"
+,"nom":"\u00C0ngels"
+,"cognoms":"Mart\u00EDnez Castells"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1994"
+,"nom":"Rut"
+,"cognoms":"Ribas i Mart\u00ED"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2320"
+,"nom":"\u00C1ngeles"
+,"cognoms":"Llive Cruz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2334"
+,"nom":"Jeannine"
+,"cognoms":"Abella i Chica"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1840"
+,"nom":"Montserrat"
+,"cognoms":"Palau Verg\u00E9s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"992"
+,"nom":"Elena"
+,"cognoms":"Ribera i Garijo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1547"
+,"nom":"Georgina"
+,"cognoms":"Rieradevall i Tarr\u00E9s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1846"
+,"nom":"Gemma"
+,"cognoms":"Lienas Massot"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1911"
+,"nom":"Elisabeth"
+,"cognoms":"Valencia Mimbrero"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2261"
+,"nom":"Maria Dolors"
+,"cognoms":"Sabater i Puig"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2263"
+,"nom":"Basha"
+,"cognoms":"Changue Canalejo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2277"
+,"nom":"M\u00F3nica"
+,"cognoms":"Lora Cisquer"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1483"
+,"nom":"Violant"
+,"cognoms":"Mascar\u00F3 i L\u00F3pez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1836"
+,"nom":"Bernat"
+,"cognoms":"Sol\u00E9 i Barril"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1867"
+,"nom":"Sergio"
+,"cognoms":"Sanz Jim\u00E9nez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"439"
+,"nom":"Antoni"
+,"cognoms":"Fern\u00E1ndez Teixid\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1628"
+,"nom":"Marc"
+,"cognoms":"Vidal i Pou"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1981"
+,"nom":"Llu\u00EDs"
+,"cognoms":"Font i Espin\u00F3s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1837"
+,"nom":"Montserrat"
+,"cognoms":"Fornells i Sol\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"939"
+,"nom":"Albert"
+,"cognoms":"Batalla i Siscart"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1362"
+,"nom":"Pedro"
+,"cognoms":"Chumillas Zurilla"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1877"
+,"nom":"Esther"
+,"cognoms":"Niub\u00F3 Cidoncha"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1945"
+,"nom":"Carles"
+,"cognoms":"Riera Albert"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1897"
+,"nom":"Antonio"
+,"cognoms":"Ba\u00F1os Boncompain"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1905"
+,"nom":"Benet"
+,"cognoms":"Salellas i Vilar"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1479"
+,"nom":"Gerard"
+,"cognoms":"G\u00F3mez del Moral i Fuster"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"720"
+,"nom":"Toni"
+,"cognoms":"Castell\u00E0 i Clav\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"846"
+,"nom":"Aurora"
+,"cognoms":"Carbonell i Abella"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"864"
+,"nom":"Alfons"
+,"cognoms":"Montserrat Esteller"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1604"
+,"nom":"Oriol"
+,"cognoms":"Junqueras i Vies"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1373"
+,"nom":"Hort\u00E8nsia"
+,"cognoms":"Grau Juan"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1878"
+,"nom":"Marta"
+,"cognoms":"Moreta Rovira"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1916"
+,"nom":"Joan"
+,"cognoms":"Garriga Quadres"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"147"
+,"nom":"Josep"
+,"cognoms":"Moliner i Florensa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1694"
+,"nom":"Merc\u00E8"
+,"cognoms":"Pidemont Pujol"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1696"
+,"nom":"Assumpta"
+,"cognoms":"Ordeig Sala"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1810"
+,"nom":"Carlos"
+,"cognoms":"Mac\u00EDas Caparr\u00F3s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1706"
+,"nom":"Marina"
+,"cognoms":"P\u00E9rez Ca\u00F1adell"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"602"
+,"nom":"Marina"
+,"cognoms":"Geli i F\u00E0brega"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"989"
+,"nom":"L\u00EDdia"
+,"cognoms":"Santos i Arnau"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1004"
+,"nom":"Teresa"
+,"cognoms":"Estruch Mestres"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1007"
+,"nom":"Joaquim"
+,"cognoms":"Paladella Curto"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1202"
+,"nom":"Dolors"
+,"cognoms":"L\u00F3pez Ortega"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1196"
+,"nom":"Patr\u00EDcia"
+,"cognoms":"Gom\u00E0 i Pons"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2127"
+,"nom":"Llu\u00EFsa"
+,"cognoms":"Llop Fern\u00E0ndez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2252"
+,"nom":"Jordi"
+,"cognoms":"Riba Colom"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2256"
+,"nom":"Elena"
+,"cognoms":"D\u00EDaz Torrevejano"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2257"
+,"nom":"Dolors"
+,"cognoms":"Carreras Casany"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2328"
+,"nom":"Mireia"
+,"cognoms":"Dionisio Cal\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1975"
+,"nom":"Eduard"
+,"cognoms":"Pujol i Bonell"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"683"
+,"nom":"Josep"
+,"cognoms":"Rull i Andreu"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1053"
+,"nom":"Marc"
+,"cognoms":"Solsona i Aixal\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1080"
+,"nom":"David"
+,"cognoms":"Saldoni i de Tena"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"710"
+,"nom":"Lucas Silvano"
+,"cognoms":"Ferro Sol\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1685"
+,"nom":"\u00D2scar"
+,"cognoms":"Ordeig i Molist"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1857"
+,"nom":"Gerard"
+,"cognoms":"Bargall\u00F3 Boivin"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"447"
+,"nom":"Jaume"
+,"cognoms":"Fonolleda i Aspert"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"448"
+,"nom":"Josep"
+,"cognoms":"Fornas i Mart\u00EDnez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"943"
+,"nom":"Marina"
+,"cognoms":"Llansana Rosich"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1336"
+,"nom":"Jordi"
+,"cognoms":"Cots Dom\u00EDnguez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"572"
+,"nom":"Francesc"
+,"cognoms":"Vernet i Mateu"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"597"
+,"nom":"Estanislau"
+,"cognoms":"Felip i Monson\u00EDs"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"629"
+,"nom":"Benet"
+,"cognoms":"Tugues i Boliart"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"520"
+,"nom":"Laure\u00E0"
+,"cognoms":"P\u00E9rez i Ciudad"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"543"
+,"nom":"Armand"
+,"cognoms":"R\u00F3denas i Barrera"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"547"
+,"nom":"Pere"
+,"cognoms":"Rosell\u00F3 i Esteban"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"183"
+,"nom":"Josep Oriol"
+,"cognoms":"Su\u00F1er i Carb\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"210"
+,"nom":"Joan M."
+,"cognoms":"Roig i Grau"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2281"
+,"nom":"Antonio Ram\u00F3n"
+,"cognoms":"L\u00F3pez G\u00F3mez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"938"
+,"nom":"Francesc Xavier"
+,"cognoms":"Ballabriga i Cases"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2312"
+,"nom":"Alba"
+,"cognoms":"Camps i Roca"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1378"
+,"nom":"M\u00F2nica"
+,"cognoms":"Lafuente de la Torre"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1835"
+,"nom":"Carmina"
+,"cognoms":"Castellv\u00ED i Vallverd\u00FA"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"126"
+,"nom":"Isidre"
+,"cognoms":"Gav\u00EDn i Valls"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2266"
+,"nom":"Pau"
+,"cognoms":"Juvill\u00E0 Ballester"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2267"
+,"nom":"Laia"
+,"cognoms":"Estrada Ca\u00F1\u00F3n"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2376"
+,"nom":"Nogay"
+,"cognoms":"Ndiaye i Mir"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"511"
+,"nom":"Miquel"
+,"cognoms":"Padilla i D\u00EDaz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2298"
+,"nom":"Lourdes"
+,"cognoms":"Ciur\u00F3 i Buld\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2274"
+,"nom":"Ignacio"
+,"cognoms":"Garriga Vaz de Concicao"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2023"
+,"nom":"Maialen"
+,"cognoms":"Fern\u00E1ndez Cabezas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2135"
+,"nom":"Mart\u00ED"
+,"cognoms":"Pacham\u00E9 Barrera"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1871"
+,"nom":"Jorge"
+,"cognoms":"Soler Gonz\u00E1lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2438"
+,"nom":"Oriol"
+,"cognoms":"Palliss\u00F3 Balany\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2230"
+,"nom":"Jaume"
+,"cognoms":"Alonso-Cuevillas i Sayrol"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"98"
+,"nom":"Eudald"
+,"cognoms":"Casades\u00FAs i Barcel\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1185"
+,"nom":"Santi"
+,"cognoms":"Vila i Vicente"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1801"
+,"nom":"Sandra"
+,"cognoms":"Gimenez Carrera"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1717"
+,"nom":"Joaquin"
+,"cognoms":"Garcia Erencia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1718"
+,"nom":"Luis"
+,"cognoms":"Juan Castan"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"116"
+,"nom":"Raimon"
+,"cognoms":"Escud\u00E9 i Pladellorens"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"119"
+,"nom":"Salvador"
+,"cognoms":"Esteve i Figueras"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"130"
+,"nom":"V\u00EDctor"
+,"cognoms":"Gimeno i Sanz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"577"
+,"nom":"Marc Aureli"
+,"cognoms":"Vila i Comaposada"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"754"
+,"nom":"Jaume"
+,"cognoms":"Oliveras i Maristany"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"385"
+,"nom":"Josep Manuel"
+,"cognoms":"Bas\u00E1\u00F1ez i Villaluenga"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"430"
+,"nom":"Francesc"
+,"cognoms":"Dalmau i Norat"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"463"
+,"nom":"Xavier"
+,"cognoms":"Garriga i Jov\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1786"
+,"nom":"Lluis"
+,"cognoms":"Sierra Xauet"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1787"
+,"nom":"Albert"
+,"cognoms":"Mayol Martinez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1792"
+,"nom":"Ar\u00E1nzazu"
+,"cognoms":"de Gracia Molin\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1795"
+,"nom":"Hug"
+,"cognoms":"Bonet Andr\u00E9s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1757"
+,"nom":"S\u00EDlvia"
+,"cognoms":"Abad Moreno"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1760"
+,"nom":"Maite"
+,"cognoms":"Garcia Zafra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1364"
+,"nom":"Jordi"
+,"cognoms":"Cornet i Serra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"83"
+,"nom":"Xavier"
+,"cognoms":"Bosch i Garcia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"138"
+,"nom":"Felip"
+,"cognoms":"Lorda i Alaiz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"743"
+,"nom":"Pilar"
+,"cognoms":"Malla i Escofet"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1725"
+,"nom":"Jos\u00E9 Mar\u00EDa"
+,"cognoms":"\u00C1lvarez Su\u00E1rez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1726"
+,"nom":"Josep"
+,"cognoms":"Bel i Gallart"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1738"
+,"nom":"Josep Maria"
+,"cognoms":"Gasch Riudor"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1740"
+,"nom":"Patricia"
+,"cognoms":"Manzo Apice"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1741"
+,"nom":"Carmen Laura"
+,"cognoms":"Marino Avella"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1743"
+,"nom":"Josep"
+,"cognoms":"Montoya Barber\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1751"
+,"nom":"H\u00E9ctor"
+,"cognoms":"S\u00E1nchez Mira"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"458"
+,"nom":"Dionisio E."
+,"cognoms":"Garc\u00EDa Guillam\u00F3n"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1785"
+,"nom":"Oriol"
+,"cognoms":"Casals Madrid"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1775"
+,"nom":"Sergio"
+,"cognoms":"Molina Molina"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"194"
+,"nom":"Xavier"
+,"cognoms":"Trias i Vidal de Llobatera"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"528"
+,"nom":"Marcel"
+,"cognoms":"Planellas i Aran"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"531"
+,"nom":"Miquel"
+,"cognoms":"Porter i Moix"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"169"
+,"nom":"Alfred"
+,"cognoms":"P\u00E9rez de Tudela i Molina"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"185"
+,"nom":"Joan Maria"
+,"cognoms":"Pujals i Vallv\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1525"
+,"nom":"Antonio"
+,"cognoms":"Mart\u00EDn Mart\u00EDn"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"211"
+,"nom":"Jordi"
+,"cognoms":"Vila i Foruny"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"574"
+,"nom":"Francesc"
+,"cognoms":"Vicens i Giralt"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"412"
+,"nom":"Mar\u00E7al"
+,"cognoms":"Casanovas i Guerri"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"425"
+,"nom":"Joan"
+,"cognoms":"Cornudella i Barber\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"444"
+,"nom":"Albert"
+,"cognoms":"Feu i Puig"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"436"
+,"nom":"Rosa Maria"
+,"cognoms":"Fabian i Mart\u00EDnez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"155"
+,"nom":"Raimon"
+,"cognoms":"Obiols i Germ\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"599"
+,"nom":"Francesc"
+,"cognoms":"Ferrer i Giron\u00E8s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"619"
+,"nom":"M. Dolors"
+,"cognoms":"Nadal i Aymerich"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1496"
+,"nom":"Albert"
+,"cognoms":"Vil\u00E0 i Badia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"216"
+,"nom":"V\u00EDctor"
+,"cognoms":"Ros i Casas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"560"
+,"nom":"Jordi"
+,"cognoms":"Sol\u00E9 i Tura"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"413"
+,"nom":"Francesc"
+,"cognoms":"Casares i Potau"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"605"
+,"nom":"Jordi"
+,"cognoms":"Guillot i Miravet"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1668"
+,"nom":"Miquel"
+,"cognoms":"Puig Roig"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"724"
+,"nom":"Josep Antoni"
+,"cognoms":"Duran i Lleida"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1368"
+,"nom":"Gerard M."
+,"cognoms":"Figueras i Alb\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"432"
+,"nom":"Justo"
+,"cognoms":"Dom\u00EDnguez de la Fuente"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"78"
+,"nom":"Rosa"
+,"cognoms":"Barenys i Martorell"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"475"
+,"nom":"Joaquim"
+,"cognoms":"Jou i Fonoll\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"611"
+,"nom":"Pere"
+,"cognoms":"Macias i Arau"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"912"
+,"nom":"Maria Carme"
+,"cognoms":"Esplugas i Mart\u00ED"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2173"
+,"nom":"Maria \u00C0ngela"
+,"cognoms":"Vilallonga Vives"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1093"
+,"nom":"Jordi"
+,"cognoms":"Planasdemunt i Gubert"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2216"
+,"nom":"Noem\u00ED"
+,"cognoms":"Romera Sol\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"896"
+,"nom":"Noem\u00ED"
+,"cognoms":"Hern\u00E1ndez Blasco"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"368"
+,"nom":"Jordi"
+,"cognoms":"Vilajoana i Rovira"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1085"
+,"nom":"Ivan"
+,"cognoms":"Nieto Mart\u00EDnez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2115"
+,"nom":"Emilio J."
+,"cognoms":"Zegr\u00ED Boada"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2055"
+,"nom":"Carles"
+,"cognoms":"Mu\u00F1oz Vazquez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2452"
+,"nom":"Jan"
+,"cognoms":"Sarsanedas Coll"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2101"
+,"nom":"Ferm\u00EDn"
+,"cognoms":"Parra Berguices"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2110"
+,"nom":"Josep Ramon"
+,"cognoms":"Molina Maspoch"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2428"
+,"nom":"David"
+,"cognoms":"Mascort Subiranas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1133"
+,"nom":"Manel"
+,"cognoms":"Balcells i Diaz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1407"
+,"nom":"Boi"
+,"cognoms":"Ruiz i Garcia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1502"
+,"nom":"Oriol"
+,"cognoms":"Sagrera i Saula"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2424"
+,"nom":"Josep Maria"
+,"cognoms":"Vilarr\u00FAbia i T\u00E0pia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1513"
+,"nom":"Iolanda"
+,"cognoms":"Pineda Ball\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2430"
+,"nom":"Pepa"
+,"cognoms":"Romero Aznar"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2455"
+,"nom":"Agustina"
+,"cognoms":"Ure\u00F1a Hidalgo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2495"
+,"nom":"Kevin"
+,"cognoms":"Romero Navas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"688"
+,"nom":"Maria \u00C0ngels"
+,"cognoms":"Barbar\u00E0 i Fondevila"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1681"
+,"nom":"Maria"
+,"cognoms":"Rovira i Torrens"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2351"
+,"nom":"\u00C1lvaro"
+,"cognoms":"Clapes-Saganyoles i Baena"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2340"
+,"nom":"Enric"
+,"cognoms":"Arqu\u00E9s Mart\u00ED"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2471"
+,"nom":"N\u00FAria"
+,"cognoms":"Mar\u00EDn i Mart\u00EDnez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2519"
+,"nom":"Jos\u00E9 Ignacio"
+,"cognoms":"Aparicio Ciria"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2289"
+,"nom":"Pau"
+,"cognoms":"Furriol i Fornells"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2547"
+,"nom":"Rosa"
+,"cognoms":"Jov\u00E9 i Monta\u00F1ola"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2545"
+,"nom":"Isaac"
+,"cognoms":"Padr\u00F3s i Suarez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2534"
+,"nom":"Ivana"
+,"cognoms":"Mart\u00EDnez Valverde"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2549"
+,"nom":"Rafael"
+,"cognoms":"Villafranca Merc\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2552"
+,"nom":"Pere Llu\u00EDs"
+,"cognoms":"Huguet Tous"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2550"
+,"nom":"Javier"
+,"cognoms":"Ram\u00EDrez Guti\u00E9rrez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2651"
+,"nom":"Laura"
+,"cognoms":"Mart\u00EDnez Portell"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2584"
+,"nom":"N\u00FAria"
+,"cognoms":"Navarro Hurtado"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1919"
+,"nom":"Joan"
+,"cognoms":"Vidal de Ciurana"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2141"
+,"nom":"Esther"
+,"cognoms":"Farn\u00F3s Amor\u00F3s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2144"
+,"nom":"Jordi"
+,"cognoms":"Mir Garcia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2045"
+,"nom":"Maria Rosa"
+,"cognoms":"Vila Atienza"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2047"
+,"nom":"Ismael"
+,"cognoms":"Per\u00E0lvarez Garrido"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2067"
+,"nom":"Francesc Josep"
+,"cognoms":"d\u0027Abadal de Lacambra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2077"
+,"nom":"Ivan"
+,"cognoms":"Val\u00E8ncia Ar\u00E9valo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2091"
+,"nom":"Rub\u00E9n"
+,"cognoms":"Pueyo Rodr\u00EDguez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2093"
+,"nom":"Juan"
+,"cognoms":"Lozano Camacho"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2096"
+,"nom":"Salvador"
+,"cognoms":"Punsola Massa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2097"
+,"nom":"Manel R."
+,"cognoms":"Pint\u00F3 Badrenas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2160"
+,"nom":"Ricard"
+,"cognoms":"Gom\u00E0 Carmona"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"775"
+,"nom":"Salvador"
+,"cognoms":"Giner i Sanjuli\u00E1n"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2057"
+,"nom":"Francina"
+,"cognoms":"Guardiola Flix"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2633"
+,"nom":"Eva"
+,"cognoms":"Pla Gratac\u00F3s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2668"
+,"nom":"Enric"
+,"cognoms":"Arques Mart\u00ED"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2589"
+,"nom":"Teresa"
+,"cognoms":"Sambola Ferr\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2637"
+,"nom":"Berta"
+,"cognoms":"Vila Saborit"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2631"
+,"nom":"Albert"
+,"cognoms":"Falgueras i Vil\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2576"
+,"nom":"Jaume"
+,"cognoms":"Duch Guillot"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2703"
+,"nom":"Jorge"
+,"cognoms":"Sierra Tom\u00E1s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1255"
+,"nom":"Ferran"
+,"cognoms":"Dom\u00EDnguez Garc\u00EDa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1059"
+,"nom":"Pere"
+,"cognoms":"Aragon\u00E8s Garcia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"760"
+,"nom":"N\u00FAria"
+,"cognoms":"Seg\u00FA Ferr\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"944"
+,"nom":"Jaume"
+,"cognoms":"Bosch i Mestres"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"348"
+,"nom":"Eduard"
+,"cognoms":"Principal i Gal\u00ED"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1039"
+,"nom":"Jordi"
+,"cognoms":"Turull i Negre"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"627"
+,"nom":"Daniel"
+,"cognoms":"Sirera i Bell\u00E9s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"982"
+,"nom":"Santi"
+,"cognoms":"Rodr\u00EDguez i Serra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"233"
+,"nom":"Francesc"
+,"cognoms":"Pau i Vall"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"967"
+,"nom":"Llu\u00EDs M."
+,"cognoms":"Corominas i D\u00EDaz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"121"
+,"nom":"Joan"
+,"cognoms":"Ferran i Serafini"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"182"
+,"nom":"Joan"
+,"cognoms":"Puigcerc\u00F3s i Boixassa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"614"
+,"nom":"Josep Enric"
+,"cognoms":"Millo i Rocher"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1178"
+,"nom":"Albert"
+,"cognoms":"Rivera D\u00EDaz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1372"
+,"nom":"Eva"
+,"cognoms":"Granados Galiano"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1983"
+,"nom":"Gemma"
+,"cognoms":"Geis i Carreras"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2275"
+,"nom":"Joan"
+,"cognoms":"Garriga Dom\u00E9nech"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"675"
+,"nom":"Maria"
+,"cognoms":"Rosell i Medall"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"976"
+,"nom":"Josep Maria"
+,"cognoms":"Freixanet i Mayans"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2453"
+,"nom":"Ramon Eudald"
+,"cognoms":"Torrents Munt"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"919"
+,"nom":"Clara"
+,"cognoms":"Marsan Ravent\u00F3s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1206"
+,"nom":"Eul\u00E0lia"
+,"cognoms":"Grau Figueras"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1398"
+,"nom":"Felisa"
+,"cognoms":"Lora Jim\u00E9nez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2434"
+,"nom":"S\u00EDlvia"
+,"cognoms":"Oset L\u00F3pez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1161"
+,"nom":"Anna"
+,"cognoms":"Figueras i Ib\u00E0\u00F1ez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"968"
+,"nom":"Sergi"
+,"cognoms":"de los R\u00EDos i Mart\u00EDnez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1113"
+,"nom":"Miquel"
+,"cognoms":"Carrillo Giralt"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1256"
+,"nom":"Agn\u00E8s"
+,"cognoms":"Russi\u00F1ol i Amat"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1868"
+,"nom":"Laura"
+,"cognoms":"V\u00EDlchez S\u00E1nchez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1851"
+,"nom":"Joan"
+,"cognoms":"Giner Migu\u00E9lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2027"
+,"nom":"Mar\u00EDa del Camino"
+,"cognoms":"Fern\u00E1ndez Riol"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1609"
+,"nom":"Juli"
+,"cognoms":"Fernandez Iruela"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1154"
+,"nom":"Dolors"
+,"cognoms":"Batalla i Nogu\u00E9s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1342"
+,"nom":"Begonya"
+,"cognoms":"Montalban i Vilas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1361"
+,"nom":"Jordi"
+,"cognoms":"Ca\u00F1as P\u00E9rez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1363"
+,"nom":"Jaume"
+,"cognoms":"Collboni Cuadrado"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2031"
+,"nom":"Francesc"
+,"cognoms":"de Dalmases i Thi\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2040"
+,"nom":"Josep"
+,"cognoms":"Rius i Alcaraz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"259"
+,"nom":"Anna"
+,"cognoms":"Gabriel i Sabat\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1075"
+,"nom":"M. Assumpci\u00F3"
+,"cognoms":"La\u00EFlla Jou"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1593"
+,"nom":"Pere"
+,"cognoms":"Navarro i Morera"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1820"
+,"nom":"Montserrat"
+,"cognoms":"Candini i Puig"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1922"
+,"nom":"Adriana"
+,"cognoms":"Delgado i Herreros"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1811"
+,"nom":"Irene"
+,"cognoms":"Escorihuela Blasco"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"998"
+,"nom":"Anna"
+,"cognoms":"Sim\u00F3 i Castell\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2016"
+,"nom":"Juan Luis"
+,"cognoms":"Ruiz L\u00F3pez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2254"
+,"nom":"S\u00EDlvia"
+,"cognoms":"Romero Galera"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2011"
+,"nom":"Elisenda"
+,"cognoms":"Alamany Guti\u00E9rrez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1841"
+,"nom":"Ferran"
+,"cognoms":"Civit i Mart\u00ED"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1900"
+,"nom":"Josep Manel"
+,"cognoms":"Busqueta i Franco"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1907"
+,"nom":"Ramon"
+,"cognoms":"Usall i Santa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1970"
+,"nom":"Xavier"
+,"cognoms":"Safont-Tria i Ramon"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1556"
+,"nom":"\u00C0lex"
+,"cognoms":"Moga i Vidal"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"450"
+,"nom":"Ramon"
+,"cognoms":"Franch i Baiges"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"465"
+,"nom":"Pa\u00FCl"
+,"cognoms":"Gonz\u00E1lez i Castells"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"468"
+,"nom":"Joan Josep"
+,"cognoms":"Grau i Folch"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"469"
+,"nom":"Francesc"
+,"cognoms":"Guasch i Fern\u00E1ndez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"503"
+,"nom":"Josep"
+,"cognoms":"Montero i Garcia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1986"
+,"nom":"Narc\u00EDs"
+,"cognoms":"Clara Lloret"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"974"
+,"nom":"Miquel \u00C0ngel"
+,"cognoms":"Estrad\u00E9 i Palau"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"986"
+,"nom":"Alfons"
+,"cognoms":"Quera i Carr\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"628"
+,"nom":"Carme"
+,"cognoms":"Tolosana i Cid\u00F3n"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"622"
+,"nom":"Maria"
+,"cognoms":"Olivares i Usac"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"671"
+,"nom":"Jordi"
+,"cognoms":"Argil\u00E9s i Serres"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"729"
+,"nom":"Bet"
+,"cognoms":"Font i Montany\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"734"
+,"nom":"Frederic"
+,"cognoms":"Gen\u00E9 i Ripoll"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"762"
+,"nom":"Josep M."
+,"cognoms":"Sim\u00F3 i Huguet"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"527"
+,"nom":"Albert"
+,"cognoms":"Planasdemunt i Gubert"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"544"
+,"nom":"Joan M."
+,"cognoms":"Roig i Borr\u00E0s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"545"
+,"nom":"Josep"
+,"cognoms":"Roig i Magriny\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"195"
+,"nom":"Josep M."
+,"cognoms":"Reguant i Gili"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"373"
+,"nom":"Josep M."
+,"cognoms":"Ainaud i de Lasarte"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2245"
+,"nom":"Antoni"
+,"cognoms":"Flores i Ardiaca"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2260"
+,"nom":"Maria Jes\u00FAs"
+,"cognoms":"Vi\u00F1a i Ari\u00F1o"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1137"
+,"nom":"Manuela"
+,"cognoms":"Gonz\u00E1lez i Gri\u00F1\u00E1n"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1629"
+,"nom":"Josep"
+,"cognoms":"Cosconera Carabassa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1736"
+,"nom":"Joan Carles"
+,"cognoms":"Gallego i Herrera"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"559"
+,"nom":"Eugeni"
+,"cognoms":"Villalb\u00ED Godes"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"74"
+,"nom":"Llu\u00EDs"
+,"cognoms":"Armet i Coma"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2321"
+,"nom":"Ester"
+,"cognoms":"Vall\u00E8s Pelay"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2322"
+,"nom":"Pere"
+,"cognoms":"Alb\u00F3 Marl\u00E9s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2358"
+,"nom":"Maite"
+,"cognoms":"Selva i Huertas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1489"
+,"nom":"Salvador"
+,"cognoms":"Bordes i Balcells"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1873"
+,"nom":"Francisco Javier"
+,"cognoms":"Dom\u00EDnguez Serrano"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1998"
+,"nom":"Mar\u00EDa Luz"
+,"cognoms":"Guilarte S\u00E1nchez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2025"
+,"nom":"Dimas"
+,"cognoms":"Gragera Velaz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"384"
+,"nom":"Heribert"
+,"cognoms":"Barrera i Costa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2032"
+,"nom":"Josep"
+,"cognoms":"Costa i Rossell\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"197"
+,"nom":"Maite"
+,"cognoms":"Utg\u00E9s i Nogu\u00E9s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"70"
+,"nom":"Josep"
+,"cognoms":"Abell\u00F3 i Padr\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1338"
+,"nom":"Antoni"
+,"cognoms":"Balasch i Parisi"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2124"
+,"nom":"Teresa"
+,"cognoms":"Jord\u00E0 i Roura"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2039"
+,"nom":"Ferran"
+,"cognoms":"Roquer i Padrosa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"930"
+,"nom":"Marta"
+,"cognoms":"Pay\u00E0 Canals"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"638"
+,"nom":"Isabel"
+,"cognoms":"Murad\u00E0s i V\u00E1zquez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"133"
+,"nom":"Xavier"
+,"cognoms":"Guitart i Dom\u00E8nech"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"135"
+,"nom":"Jaume"
+,"cognoms":"Jan\u00E9 i Bel"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"163"
+,"nom":"Josep"
+,"cognoms":"S\u00E1nchez i Llibre"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1805"
+,"nom":"Maria"
+,"cognoms":"Barrios "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1722"
+,"nom":"Andr\u00E9s"
+,"cognoms":"Rueda S\u00E1nchez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"172"
+,"nom":"Josep"
+,"cognoms":"Serratusell i Sitjes"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"473"
+,"nom":"Joan"
+,"cognoms":"Hortal\u00E0 i Arau"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"494"
+,"nom":"Ricard"
+,"cognoms":"Mas\u00F3 i Llunes"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"104"
+,"nom":"Josep"
+,"cognoms":"Coll i Bertran"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"563"
+,"nom":"Enric"
+,"cognoms":"Tic\u00F3 i Buxad\u00F3s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"578"
+,"nom":"Jaume"
+,"cognoms":"Vila i Fontcuberta"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"623"
+,"nom":"Eva"
+,"cognoms":"Palau i Gil"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"716"
+,"nom":"Carles"
+,"cognoms":"Bonet i Rev\u00E9s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"213"
+,"nom":"V\u00EDctor"
+,"cognoms":"Vila i Gir\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"391"
+,"nom":"Jordi"
+,"cognoms":"Borja i Sebasti\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1791"
+,"nom":"Miguel"
+,"cognoms":"Torres Blanquet"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1798"
+,"nom":"Amber"
+,"cognoms":"Marks "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1799"
+,"nom":"Lizette"
+,"cognoms":"Gratal\u00F3s "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1758"
+,"nom":"Daniel"
+,"cognoms":"Barajas Navarro"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1763"
+,"nom":"Eric"
+,"cognoms":"Llacuna Ines"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1764"
+,"nom":"Mariano"
+,"cognoms":"L\u00F3pez Garcia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"672"
+,"nom":"Carles"
+,"cognoms":"Magri\u00F1\u00E0 i Miracle"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"752"
+,"nom":"Joan Miquel"
+,"cognoms":"Nadal i Mal\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1752"
+,"nom":"Diosdado"
+,"cognoms":"Toledano Gonz\u00E1lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1733"
+,"nom":"Carmen"
+,"cognoms":"Espinosa Ant\u00F3n"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1750"
+,"nom":"Diego Jes\u00FAs"
+,"cognoms":"Rej\u00F3n Bayo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"221"
+,"nom":"Josep"
+,"cognoms":"Laporte i Salas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"612"
+,"nom":"Josep"
+,"cognoms":"Maldonado i Gili"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1442"
+,"nom":"Joan"
+,"cognoms":"G\u00FCell i Serra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"530"
+,"nom":"Pere"
+,"cognoms":"Portabella i R\u00E0fols"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"533"
+,"nom":"Joan"
+,"cognoms":"Prats i Catal\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"537"
+,"nom":"Eduard"
+,"cognoms":"Punset i Casals"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1822"
+,"nom":"Joan Ramon"
+,"cognoms":"Casals i Mata"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"196"
+,"nom":"Enric"
+,"cognoms":"Renau i Folch"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1500"
+,"nom":"Cristina"
+,"cognoms":"Navarro "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"650"
+,"nom":"Vinyet"
+,"cognoms":"Panyella i Balcells"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"388"
+,"nom":"Josep"
+,"cognoms":"Benet i Morell"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"398"
+,"nom":"Max"
+,"cognoms":"Cahner i Garcia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"400"
+,"nom":"Teresa Eul\u00E0lia"
+,"cognoms":"Calzada i Isern"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"401"
+,"nom":"Ferran"
+,"cognoms":"Camps i Vallejo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"124"
+,"nom":"Roc"
+,"cognoms":"Fuentes i Navarro"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"497"
+,"nom":"Jordi"
+,"cognoms":"Men\u00E9ndez i Pablo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"682"
+,"nom":"Marcel"
+,"cognoms":"Riera i Bou"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"262"
+,"nom":"Carles"
+,"cognoms":"Llorens i Vila"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"94"
+,"nom":"Roser"
+,"cognoms":"Capell "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"140"
+,"nom":"Pasqual"
+,"cognoms":"Maragall i Mira"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1402"
+,"nom":"Odile"
+,"cognoms":"Rombouts Matamala"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"515"
+,"nom":"Jordi"
+,"cognoms":"Parpal i Marf\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"222"
+,"nom":"Josep M."
+,"cognoms":"Cullell i Nadal"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"390"
+,"nom":"Xavier"
+,"cognoms":"Bigat\u00E0 i Rib\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"558"
+,"nom":"Josep M."
+,"cognoms":"Servitje i Roca"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"593"
+,"nom":"Jordi"
+,"cognoms":"Casas i Bed\u00F3s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"607"
+,"nom":"Rafael"
+,"cognoms":"Hinojosa i Lucena"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"215"
+,"nom":"Carles"
+,"cognoms":"Vi\u00F1as i Serra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"188"
+,"nom":"Jordi"
+,"cognoms":"Pujol i Soley"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"226"
+,"nom":"Llu\u00EDs"
+,"cognoms":"Alegre i Selga"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"367"
+,"nom":"Xavier"
+,"cognoms":"Pom\u00E9s i Abella"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"723"
+,"nom":"Pilar"
+,"cognoms":"D\u00EDaz i Romero"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1939"
+,"nom":"Jordi"
+,"cognoms":"Armadans i Gil"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"771"
+,"nom":"Cristina"
+,"cognoms":"Viader i Anfrons"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2213"
+,"nom":"Claudia Luc\u00EDa"
+,"cognoms":"Alejos Gongora"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1052"
+,"nom":"Al\u00EDcia"
+,"cognoms":"Fern\u00E0ndez i Mar\u00ED"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1225"
+,"nom":"Fran"
+,"cognoms":"S\u00E1nchez Al\u00E9s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"550"
+,"nom":"Assumpci\u00F3"
+,"cognoms":"Sall\u00E9s i Gonzalez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1418"
+,"nom":"Joan"
+,"cognoms":"Auladell i Fontseca"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2209"
+,"nom":"Georgina"
+,"cognoms":"Cardona Is\u00FAs"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2106"
+,"nom":"Miquel"
+,"cognoms":"Mallafr\u00E9 Torra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2425"
+,"nom":"Joaquim"
+,"cognoms":"Nin i Borred\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1104"
+,"nom":"Joan R."
+,"cognoms":"de Clasc\u00E0 Mar\u00EDn"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1712"
+,"nom":"Salvador"
+,"cognoms":"Sed\u00F3 i Alabart"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2404"
+,"nom":"Gemma"
+,"cognoms":"Masferrer Gallart"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2407"
+,"nom":"Maria Isabel"
+,"cognoms":"Muntan\u00E9 Zafra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2409"
+,"nom":"Merc\u00E8"
+,"cognoms":"Zamora Torres"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1103"
+,"nom":"Enric"
+,"cognoms":"Argullol i Murgadas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1508"
+,"nom":"Juan"
+,"cognoms":"de Dios Ram\u00EDrez-Heredia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1509"
+,"nom":"Pedro"
+,"cognoms":"Aguilera Cort\u00E9s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1688"
+,"nom":"Manel"
+,"cognoms":"Carbonell Gim\u00E9nez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1089"
+,"nom":"Francesc"
+,"cognoms":"Sanuy i Gistau"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"231"
+,"nom":"Joan"
+,"cognoms":"Vintr\u00F3 i Castells"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2338"
+,"nom":"Vict\u00F2ria"
+,"cognoms":"Monell Renart"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1317"
+,"nom":"Iban"
+,"cognoms":"Rabasa i Benavent"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1523"
+,"nom":"David"
+,"cognoms":"Font i Simon"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"819"
+,"nom":"Josep Maria"
+,"cognoms":"Terricabras i Nogueras"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1001"
+,"nom":"Carles"
+,"cognoms":"Sol\u00E0 i Ferrando"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1955"
+,"nom":"Helena"
+,"cognoms":"Escoda i Casas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1318"
+,"nom":"Gerard"
+,"cognoms":"Coca i Toledano"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2548"
+,"nom":"Ennatu"
+,"cognoms":"Domingo i Soler"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2624"
+,"nom":"Marina"
+,"cognoms":"Rodriguez Parpal"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2602"
+,"nom":"Rosa Maria"
+,"cognoms":"Soberana i Bonet"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2539"
+,"nom":"Ignasi"
+,"cognoms":"Prat i Sarri"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2551"
+,"nom":"J\u00FAlia"
+,"cognoms":"Calvet Puig"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2525"
+,"nom":"Antoni"
+,"cognoms":"Poyato Rodr\u00EDguez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2510"
+,"nom":"S\u00EDlvia"
+,"cognoms":"Orriols Serra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2515"
+,"nom":"Albert"
+,"cognoms":"Salvad\u00F3 Fern\u00E0ndez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2533"
+,"nom":"Susana"
+,"cognoms":"Mart\u00EDnez Heredia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2518"
+,"nom":"Mar"
+,"cognoms":"Besses Casanovas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2557"
+,"nom":"Juan"
+,"cognoms":"Fern\u00E1ndez Ben\u00EDtez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2527"
+,"nom":"Francesc Jes\u00FAs"
+,"cognoms":"Becerra Ram\u00EDrez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2530"
+,"nom":"Nat\u00E0lia"
+,"cognoms":"Fabian Corbacho"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2535"
+,"nom":"Guillem"
+,"cognoms":"S\u00E1nchez Prat"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2528"
+,"nom":"Alberto"
+,"cognoms":"Bondesio Mart\u00EDnez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2583"
+,"nom":"Gisela"
+,"cognoms":"Navarro Fuster"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2699"
+,"nom":"M\u00F2nica"
+,"cognoms":"Gallardo Montorn\u00E8s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2636"
+,"nom":"Maria Gl\u00F2ria"
+,"cognoms":"Olmos Mart\u00EDnez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2299"
+,"nom":"Xavier"
+,"cognoms":"Bernad\u00ED Gil"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2166"
+,"nom":"Marta"
+,"cognoms":"Font Criach"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"223"
+,"nom":"Ignasi"
+,"cognoms":"Farreres i Bochaca"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2042"
+,"nom":"Esther"
+,"cognoms":"Rodr\u00EDguez Ruiz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2048"
+,"nom":"Olga"
+,"cognoms":"Preixens Ricart"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2072"
+,"nom":"Josep"
+,"cognoms":"Gim\u00E9nez Maluenda"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2086"
+,"nom":"Enric"
+,"cognoms":"Torrent i M\u00E9ndez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2164"
+,"nom":"Oriol"
+,"cognoms":"Sales Vallverd\u00FA"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2168"
+,"nom":"Maria"
+,"cognoms":"Bonet Donato"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"800"
+,"nom":"Anna"
+,"cognoms":"Cabr\u00E9 i Pla"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2059"
+,"nom":"Enric"
+,"cognoms":"Bertr\u00E1n Campa\u00F1\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2063"
+,"nom":"Joan"
+,"cognoms":"Oll\u00E9 Bartolom\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2684"
+,"nom":"V\u00EDctor"
+,"cognoms":"Ribalta Sentoll"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2649"
+,"nom":"Antoni"
+,"cognoms":"Montserrat Moliner"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2648"
+,"nom":"Sergi"
+,"cognoms":"Marz\u00E1bal Est\u00E9vez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2598"
+,"nom":"Teresa"
+,"cognoms":"Gonz\u00E1lez Abad"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2191"
+,"nom":"Merc\u00E8"
+,"cognoms":"Comas Morral"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"366"
+,"nom":"N\u00FAria"
+,"cognoms":"de Gispert i Catal\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1816"
+,"nom":"Carme"
+,"cognoms":"Forcadell i Llu\u00EDs"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"985"
+,"nom":"Joan"
+,"cognoms":"Sabat\u00E9 i Borr\u00E0s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1352"
+,"nom":"Marc"
+,"cognoms":"Sanglas i Alcantarilla"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1620"
+,"nom":"Sergi"
+,"cognoms":"Sabri\u00E0 i Benito"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1076"
+,"nom":"Elisenda"
+,"cognoms":"Albert\u00ED i Casas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1337"
+,"nom":"Alicia"
+,"cognoms":"Alegret Mart\u00ED"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"900"
+,"nom":"Anna"
+,"cognoms":"Casas i Gregorio"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2380"
+,"nom":"Joaquim"
+,"cognoms":"Jubert Montaperto"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2394"
+,"nom":"Judit"
+,"cognoms":"Gu\u00E0rdia i Torrents"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"749"
+,"nom":"Caterina"
+,"cognoms":"Mieras i Barcel\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1874"
+,"nom":"Carlos"
+,"cognoms":"S\u00E1nchez Mart\u00EDn"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2038"
+,"nom":"Saloua"
+,"cognoms":"Laouaji Faridi"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2319"
+,"nom":"Jaume"
+,"cognoms":"Butiny\u00E0 i Sitj\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1575"
+,"nom":"Anna"
+,"cognoms":"Sol\u00E9 i Ramos"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1355"
+,"nom":"Antoni"
+,"cognoms":"Strubell i Trueta"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1391"
+,"nom":"Jos\u00E9 Manuel"
+,"cognoms":"Villegas P\u00E9rez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2273"
+,"nom":"Anna"
+,"cognoms":"Grau Arias"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1644"
+,"nom":"Manuel"
+,"cognoms":"Reyes L\u00F3pez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1517"
+,"nom":"Sonia"
+,"cognoms":"Esplugas Gonz\u00E1lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1524"
+,"nom":"Antonio"
+,"cognoms":"Espinosa Cerrato"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1608"
+,"nom":"Eva"
+,"cognoms":"Piquer i Vinent"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1512"
+,"nom":"Josep"
+,"cognoms":"Vendrell Garde\u00F1es"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1606"
+,"nom":"Gemma"
+,"cognoms":"Calvet i Barot"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1171"
+,"nom":"Daniel"
+,"cognoms":"Pi i Noya"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1157"
+,"nom":"Merc\u00E8"
+,"cognoms":"Civit Illa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1228"
+,"nom":"Laia"
+,"cognoms":"Bonet Rull"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1243"
+,"nom":"Xavier"
+,"cognoms":"Cima Ruiz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2451"
+,"nom":"Albert"
+,"cognoms":"Capelleras Gonz\u00E1lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"804"
+,"nom":"Sergio"
+,"cognoms":"Garc\u00EDa P\u00E9rez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2241"
+,"nom":"Ana"
+,"cognoms":"Balsera i Mar\u00EDn"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1600"
+,"nom":"Daniel"
+,"cognoms":"Fern\u00E1ndez Gonz\u00E1lez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2020"
+,"nom":"Daniel"
+,"cognoms":"Serrano Coronado"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1155"
+,"nom":"Pere"
+,"cognoms":"Bosch Cuenca"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"950"
+,"nom":"Ernest"
+,"cognoms":"Maragall i Mira"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1638"
+,"nom":"J. Llu\u00EDs"
+,"cognoms":"Salvad\u00F3 Tenesa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"780"
+,"nom":"Isabel"
+,"cognoms":"Vallet S\u00E0nchez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"937"
+,"nom":"Eva"
+,"cognoms":"Garc\u00EDa Rodr\u00EDguez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1423"
+,"nom":"Annabel"
+,"cognoms":"Marcos i Vilar"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1819"
+,"nom":"Neus"
+,"cognoms":"Lloveras i Massana"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1961"
+,"nom":"Llu\u00EDs"
+,"cognoms":"Puig Gordi"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"139"
+,"nom":"Rafael"
+,"cognoms":"Madue\u00F1o i Sedano"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"141"
+,"nom":"Francesc Xavier"
+,"cognoms":"Marimon i Sabat\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1876"
+,"nom":"Assumpta"
+,"cognoms":"Escarp Gibert"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"630"
+,"nom":"Montserrat"
+,"cognoms":"Tura i Camafreita"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"961"
+,"nom":"Mohammed"
+,"cognoms":"Chaib Akhdim"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1218"
+,"nom":"Rosa Maria"
+,"cognoms":"Ferrer Valls"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1971"
+,"nom":"Jordi"
+,"cognoms":"Albert i Caballero"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1885"
+,"nom":"Rosa Maria"
+,"cognoms":"Ibarra Oll\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2247"
+,"nom":"Oscar"
+,"cognoms":"Aparicio Pedrosa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2251"
+,"nom":"Silvia"
+,"cognoms":"Paneque Sureda"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2270"
+,"nom":"David"
+,"cognoms":"Gonz\u00E1lez Chanca"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1978"
+,"nom":"Elsa"
+,"cognoms":"Artadi i Vila"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1708"
+,"nom":"Ramon"
+,"cognoms":"Font N\u00FA\u00F1ez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"160"
+,"nom":"Magda"
+,"cognoms":"Oranich i Solagran"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"422"
+,"nom":"Ramon"
+,"cognoms":"Coma i Casellas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"461"
+,"nom":"Josep"
+,"cognoms":"Garrell i Pubill"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"504"
+,"nom":"Josep"
+,"cognoms":"Muntal i Juli\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"177"
+,"nom":"Jordi"
+,"cognoms":"Portabella i Calvete"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"178"
+,"nom":"Miquel"
+,"cognoms":"Pueyo i Par\u00EDs"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"799"
+,"nom":"Pere"
+,"cognoms":"Vigo i Sallent"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"980"
+,"nom":"Maria Merc\u00E8"
+,"cognoms":"Roca i Perich"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"797"
+,"nom":"Joan Manuel"
+,"cognoms":"Tresserras i Gaju"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1158"
+,"nom":"Xavier"
+,"cognoms":"Crespo i Llobet"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"376"
+,"nom":"Ramon"
+,"cognoms":"Aleu i Jornet"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"383"
+,"nom":"Francesc Xavier"
+,"cognoms":"Bada i Amatller"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"596"
+,"nom":"Josep M."
+,"cognoms":"Fabregat i Vidal"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"532"
+,"nom":"Josep"
+,"cognoms":"Pous i Ballb\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"553"
+,"nom":"Jos\u00E9 M."
+,"cognoms":"Santacreu i Marginet"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"199"
+,"nom":"Joan M."
+,"cognoms":"Vallv\u00E9 i Ribera"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"214"
+,"nom":"Ramon"
+,"cognoms":"Vilalta i Oliva"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"375"
+,"nom":"Alfred"
+,"cognoms":"Albiol i Paps"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1889"
+,"nom":"Antonio"
+,"cognoms":"Gallego Burgos"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2279"
+,"nom":"Manuel Jes\u00FAs"
+,"cognoms":"Acosta El\u00EDas"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2311"
+,"nom":"Anna"
+,"cognoms":"Torrent\u00E0 Costa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1339"
+,"nom":"Ramona"
+,"cognoms":"Barrufet i Santacana"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"72"
+,"nom":"Jaume"
+,"cognoms":"Aligu\u00E9 i Escud\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2447"
+,"nom":"N\u00FAria"
+,"cognoms":"Lozano Montoya"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2353"
+,"nom":"Mar"
+,"cognoms":"Ampurdan\u00E8s Guti\u00E9rrez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"693"
+,"nom":"Vicen\u00E7"
+,"cognoms":"Santal\u00F3 i Burrull"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"93"
+,"nom":"Josep"
+,"cognoms":"Capdeferro i Maureta"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2310"
+,"nom":"Joaquim"
+,"cognoms":"Calatayud Casals"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1997"
+,"nom":"Ignacio"
+,"cognoms":"Mart\u00EDn Blanco"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"615"
+,"nom":"Sime\u00F3"
+,"cognoms":"Miquel i Peguera"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2028"
+,"nom":"Josep"
+,"cognoms":"Riera i Font"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"877"
+,"nom":"Joan Ramon"
+,"cognoms":"Fibla i Sancho"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1680"
+,"nom":"David"
+,"cognoms":"Mej\u00EDa Ayra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1800"
+,"nom":"Roderiele"
+,"cognoms":"Schroden "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"514"
+,"nom":"Josep"
+,"cognoms":"Panisello i Zaragoza"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1724"
+,"nom":"Higinio"
+,"cognoms":"Vilellas Aldea"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"476"
+,"nom":"Javier"
+,"cognoms":"Latorre Piedrafita"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"554"
+,"nom":"Antonio"
+,"cognoms":"Santiburcio Moreno"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"580"
+,"nom":"Ramon"
+,"cognoms":"Vi\u00F1als i Soler"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"626"
+,"nom":"Josep"
+,"cognoms":"S\u00E1nchez i Pag\u00E8s"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"698"
+,"nom":"Pere"
+,"cognoms":"Llad\u00F3 i Is\u00E0bal"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"753"
+,"nom":"Oriol"
+,"cognoms":"Nel\u00B7lo i Colom"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"431"
+,"nom":"M\u00E0rius"
+,"cognoms":"D\u00EDaz i Bielsa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1781"
+,"nom":"Carlos"
+,"cognoms":"Royo Garc\u00EDa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1782"
+,"nom":"Mattia"
+,"cognoms":"Loetscher "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1732"
+,"nom":"Alberto"
+,"cognoms":"Escofet S\u00E1nchez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"522"
+,"nom":"Jorge"
+,"cognoms":"Peris Musso"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"561"
+,"nom":"Francesc"
+,"cognoms":"Subir\u00E0 i Rocamora"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1369"
+,"nom":"M. Vict\u00F2ria"
+,"cognoms":"Forns i Fern\u00E1ndez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"112"
+,"nom":"Antoni"
+,"cognoms":"Dalmau i Ribalta"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"529"
+,"nom":"Josep Maria"
+,"cognoms":"Poblet i Guarro"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"129"
+,"nom":"Joan Baptista"
+,"cognoms":"Gim\u00E9nez i March"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"118"
+,"nom":"Pere"
+,"cognoms":"Esteve i Abad"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"773"
+,"nom":"Vicen\u00E7"
+,"cognoms":"Villatoro i Lamolla"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"579"
+,"nom":"Eul\u00E0lia"
+,"cognoms":"Vintr\u00F3 i Castells"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"248"
+,"nom":"Joan"
+,"cognoms":"Granados i Duran"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"365"
+,"nom":"M. Assumpta"
+,"cognoms":"Baig i Torras"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"441"
+,"nom":"Juanjo"
+,"cognoms":"Ferreiro i Su\u00E1rez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"443"
+,"nom":"Helena"
+,"cognoms":"Ferrer i Mallol"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1366"
+,"nom":"Mar\u00EDa de Llanos"
+,"cognoms":"de Luna Tobarra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"144"
+,"nom":"Imma"
+,"cognoms":"Mayol i Beltran"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"899"
+,"nom":"Neus"
+,"cognoms":"Munt\u00E9 i Fern\u00E0ndez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2431"
+,"nom":"Montserrat"
+,"cognoms":"Ayats Maynou"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"518"
+,"nom":"Mari\u00E0"
+,"cognoms":"Pere i Lizandara"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"437"
+,"nom":"Jorge"
+,"cognoms":"Fern\u00E1ndez D\u00EDaz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"403"
+,"nom":"Vicen\u00E7"
+,"cognoms":"Capdevila i Cardona"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"393"
+,"nom":"Joan Patrici"
+,"cognoms":"Boza i Chirino"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"382"
+,"nom":"Josep M."
+,"cognoms":"Azor\u00EDn i Ortiz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"740"
+,"nom":"Marc"
+,"cognoms":"L\u00F3pez i Plana"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"889"
+,"nom":"Josep Maria"
+,"cognoms":"Matas i Babon"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"394"
+,"nom":"Josep M."
+,"cognoms":"Bricall i Massip"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"587"
+,"nom":"Joan"
+,"cognoms":"Blanch i Rodr\u00EDguez"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1962"
+,"nom":"Clara"
+,"cognoms":"Ponsat\u00ED i Obiols"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2426"
+,"nom":"Tamara"
+,"cognoms":"Garcia de la Calle"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1938"
+,"nom":"Laurent"
+,"cognoms":"Cohen Medina"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1940"
+,"nom":"Pere"
+,"cognoms":"Vilanova Trias"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1768"
+,"nom":"Carles"
+,"cognoms":"Viver i Pi-Sunyer"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"790"
+,"nom":"Joaquim"
+,"cognoms":"Triad\u00FA i Vila-Abadal"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2197"
+,"nom":"Francesc"
+,"cognoms":"Espinal i Trias"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2199"
+,"nom":"Jos\u00E9"
+,"cognoms":"Hurtado Cobles"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2202"
+,"nom":"Eloi"
+,"cognoms":"Nolla Subirats"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2118"
+,"nom":"Joan Ignasi"
+,"cognoms":"Rosell Urrutia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2120"
+,"nom":"Xavier"
+,"cognoms":"Torres Isach"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2138"
+,"nom":"Alfred"
+,"cognoms":"Bosch i Pasqual"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2308"
+,"nom":"Joaquim"
+,"cognoms":"Clavaguera i Vil\u00E0"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2107"
+,"nom":"Sergio"
+,"cognoms":"S\u00E1nchez Mateu"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2109"
+,"nom":"Daniel"
+,"cognoms":"Vives Viola"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2113"
+,"nom":"Sebasti\u00E0"
+,"cognoms":"Sendr\u00F3s Tolsau"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2305"
+,"nom":"Meritxell"
+,"cognoms":"Mas\u00F3 i Carb\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2301"
+,"nom":"Ricard"
+,"cognoms":"Font i Hereu"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"714"
+,"nom":"Jordi"
+,"cognoms":"Cabrafiga i Macias"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2441"
+,"nom":"Manuel Carlos"
+,"cognoms":"Fages Marta"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2427"
+,"nom":"Joan"
+,"cognoms":"Jaume i Oms"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2406"
+,"nom":"N\u00FAria"
+,"cognoms":"Torras Arqu\u00E9"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1507"
+,"nom":"Francisca"
+,"cognoms":"Maya Heredia"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2437"
+,"nom":"Pol"
+,"cognoms":"Baldom\u00E0 D\u00EDaz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"230"
+,"nom":"Carlos"
+,"cognoms":"de Alfonso i Pinazo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2337"
+,"nom":"Palmira"
+,"cognoms":"Borr\u00E0s Campabadal"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1537"
+,"nom":"Aranzazu"
+,"cognoms":"Calvera Cosculluela"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"816"
+,"nom":"\u00C0ngels"
+,"cognoms":"Pasqual de Sans"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2211"
+,"nom":"Adelina"
+,"cognoms":"Escandell Grases"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1224"
+,"nom":"Merc\u00E8"
+,"cognoms":"Figueras i Raurell"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2492"
+,"nom":"Llu\u00EDs"
+,"cognoms":"Tenas Sacristan"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2523"
+,"nom":"Eva M."
+,"cognoms":"Menor Cantador"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2512"
+,"nom":"Andr\u00E9s"
+,"cognoms":"Garcia Berrio"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2516"
+,"nom":"Jordi"
+,"cognoms":"Vi\u00F1as i Xifra"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2546"
+,"nom":"Carme"
+,"cognoms":"Renedo i Puig"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2647"
+,"nom":"Anna Maria"
+,"cognoms":"Izquierdo Porrera"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2638"
+,"nom":"Anna Maria"
+,"cognoms":"Vila Boix"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2052"
+,"nom":"Ramon"
+,"cognoms":"Basiana Vers"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2074"
+,"nom":"Javier"
+,"cognoms":"Adell Salvatella"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2081"
+,"nom":"Joan"
+,"cognoms":"Casahuga Closa"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2089"
+,"nom":"Julio Rafael"
+,"cognoms":"Lucas Ruiz"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2151"
+,"nom":"Daniel"
+,"cognoms":"Olivella Galindo"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2056"
+,"nom":"Juan"
+,"cognoms":"Fa Busquets"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2065"
+,"nom":"\u00D2scar"
+,"cognoms":"Cruz i Dalmau"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2669"
+,"nom":"Marta"
+,"cognoms":"Poll "
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2670"
+,"nom":"Josefa"
+,"cognoms":"Romero Aznar"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2575"
+,"nom":"Olga"
+,"cognoms":"Pan\u00E9 Mena"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"1050"
+,"nom":"Josep"
+,"cognoms":"Ribera i Pinyol"
+}
+,{
+"operacio":"A"
+,"codi_parlamentari":"2691"
+,"nom":"Laia"
+,"cognoms":"Dom\u00E8nech Campmaj\u00F3"
+}
+]
+}
+
+}

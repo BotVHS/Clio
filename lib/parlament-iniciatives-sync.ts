@@ -22,6 +22,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { esGrupPropi } from "./parlament-composicio";
 import { cercaExpedients, expedientApi, fitxaExpedient } from "./parlament-siap";
+import { codisSiap } from "./parlament-siap-api";
 import { dataUtc, tipologiaDeTram, urlFitxaExpedient, type ExpedientLlista, type TramitExpedient } from "./parlament-siap-core";
 import {
   CLOENDA_CODIS,
@@ -233,8 +234,10 @@ export async function enriqueixApi(ce: ContextEspai, ini: { id: string; numTram:
   // Etiqueta: la coneguda pel codi; si no, la de la fitxa (APEX) mentre el codi no canviï; si no, el codi
   const etiqueta = (codi: string | null, mapa: Record<string, string>, antic: string | null, codiAntic: string | null) =>
     !codi ? null : mapa[codi] ?? (codi === codiAntic && antic ? antic : codi);
-  const situacio = etiqueta(e.situacioCodi, SITUACIO_CODIS, actual.situacio, actual.situacioCodi) ?? actual.situacio;
-  const cloenda = etiqueta(e.cloendaCodi, CLOENDA_CODIS, actual.cloenda, actual.cloendaCodi);
+  // Diccionari après (API × fitxa HTML) a més dels codis verificats
+  const apresos = await codisSiap().catch(() => ({}) as Record<string, Record<string, string>>);
+  const situacio = etiqueta(e.situacioCodi, { ...apresos.SITUACIO, ...SITUACIO_CODIS }, actual.situacio, actual.situacioCodi) ?? actual.situacio;
+  const cloenda = etiqueta(e.cloendaCodi, { ...apresos.CLOENDA, ...CLOENDA_CODIS }, actual.cloenda, actual.cloendaCodi);
   const dataCloenda = dataUtc(e.dataCloenda);
   await prisma.parlamentIniciativa.update({
     where: { id: ini.id },

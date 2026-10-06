@@ -29,7 +29,20 @@ export function usePleVisor(apiBase: string, sessioId: string, enabled = true) {
   });
 }
 
-export function PleVisorSessio({ apiBase, sessioId, titol, className = "" }: { apiBase: string; sessioId: string; titol?: string; className?: string }) {
+export function PleVisorSessio({
+  apiBase,
+  sessioId,
+  titol,
+  cambra,
+  className = "",
+}: {
+  apiBase: string;
+  sessioId: string;
+  titol?: string;
+  /** Membres i majoria de la cambra per a la barra de vots (Ple: 135 / 68) */
+  cambra?: { total: number; majoria?: number };
+  className?: string;
+}) {
   const q = usePleVisor(apiBase, sessioId);
   const ple = useMemo(() => (q.data ? dtoAVisor(q.data, titol) : null), [q.data, titol]);
   if (q.isLoading) return <PleVisorSkeleton />;
@@ -45,5 +58,5 @@ export function PleVisorSessio({ apiBase, sessioId, titol, className = "" }: { a
       />
     );
   }
-  return <PleVisor ple={ple} className={className} />;
+  return <PleVisor ple={ple} cambra={cambra} className={className} />;
 }

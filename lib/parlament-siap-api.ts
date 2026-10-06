@@ -41,7 +41,12 @@ import {
   type EsdevenimentCronologia,
   type PertinencaExistent,
   type RecursApiSiap,
+  codiMesaComissio,
+  membresOrganDesDeHistorial,
+  type FilaPertinencaOrgan,
+  type MembreOrganApi,
 } from "./parlament-siap-api-core";
+import { carrecDeText } from "./parlament-sessions-core";
 import { afegeixError, resultatBuit, type ContextSync, type FontSync, type ResultatSync } from "./parlament-sync-tipus";
 
 const json = (v: unknown): Prisma.InputJsonValue => v as Prisma.InputJsonValue;
@@ -516,4 +521,98 @@ export async function personesDeText(text: string | null | undefined): Promise<A
     .findMany({ where: { clauNom: { in: claus }, personal: false }, select: { codi: true, nomComplet: true, clauNom: true } })
     .catch(() => []);
   return claus.map((k) => files.find((f) => f.clauNom === k)).filter((f): f is (typeof files)[number] => !!f).map(({ codi, nomComplet }) => ({ codi, nomComplet }));
+}
+
+// ─── Composició dels òrgans des de l'historial (ParlamentOrganMembre) ────────
+
+/** Text de càrrec de l'API → càrrec d'òrgan (els «Diputat/da» del Ple són membres). */
+export function carrecOrgan(text: string): ReturnType<typeof carrecDeText> {
+  return /^diputad[ao]?$/i.test(text.trim()) ? "MEMBRE" : carrecDeText(text);
+}
+
+/**
+ * Omple la composició (ParlamentOrganMembre) dels òrgans indicats a partir de
+ * l'historial de pertinences de l'API (dates reals d'alta i baixa, Mesa de la
+ * comissió inclosa). Retorna els codis d'òrgan coberts (amb almenys un membre);
+ * la resta s'han de llegir de la pàgina HTML.
+ */
+export async function composicioOrgansDesDeApi(
+  espaiId: string,
+  legislatura: string,
+  organs: Array<{ id: string; codi: string; nom: string; raw?: unknown }>,
+  ara = new Date()
+): Promise<{ coberts: Set<string>; membres: number }> {
+  const leg = Number(legislatura);
+  const coberts = new Set<string>();
+  if (!organs.length) return { coberts, membres: 0 };
+  const entitats = await prisma.parlamentEntitat.findMany({ where: { legislatures: { has: leg } }, select: { codi: true, descripcio: true, tipus: true } });
+  if (!entitats.length) return { coberts, membres: 0 };
+  const mesaDe = new Map<string, string>();
+  for (const o of organs) {
+    const e = entitats.find((x) => x.codi === o.codi);
+    if (e?.tipus === "COM") {
+      const m = codiMesaComissio(e.descripcio, entitats);
+      if (m) mesaDe.set(o.codi, m);
+    }
+  }
+  const codis = [...organs.map((o) => o.codi), ...Array.from(mesaDe.values())];
+  const files = await prisma.parlamentAdscripcio.findMany({
+    where: { legislatura: leg, entitatCodi: { in: codis }, deApi: true },
+    select: { clau: true, personaCodi: true, personaNom: true, entitatCodi: true, carrec: true, dataAlta: true, dataBaixa: true, motiuAlta: true, motiuBaixa: true, personal: true, raw: true },
+  });
+  const perEntitat = new Map<string, typeof files>();
+  for (const f of files) {
+    const l = perEntitat.get(f.entitatCodi ?? "") ?? [];
+    l.push(f);
+    perEntitat.set(f.entitatCodi ?? "", l);
+  }
+  // Grup actual de cada diputat (per a grupNom)
+  const diputats = await prisma.parlamentDiputat.findMany({ where: { espaiId, legislatura }, select: { codi: true, grup: { select: { sigles: true, nom: true } } } });
+  const grupDe = new Map(diputats.map((d) => [d.codi, d.grup ? d.grup.sigles ?? d.grup.nom : null]));
+  const aFila = (f: (typeof files)[number]): FilaPertinencaOrgan => ({ ...f, dataAlta: iso(f.dataAlta), dataBaixa: iso(f.dataBaixa) });
+  const rawPerClau = new Map(files.map((f) => [f.clau, f.raw]));
+
+  let total = 0;
+  for (const o of organs) {
+    const propis = (perEntitat.get(o.codi) ?? []).map(aFila);
+    const mesa = mesaDe.has(o.codi) ? (perEntitat.get(mesaDe.get(o.codi)!) ?? []).map(aFila) : [];
+    const membres = membresOrganDesDeHistorial(propis, mesa);
+    if (!membres.length) continue;
+    // Un registre per (persona, càrrec): si dos textos donen el mateix càrrec, guanya el vigent o el més recent
+    const perEnum = new Map<string, MembreOrganApi & { carrec: ReturnType<typeof carrecOrgan> }>();
+    for (const m of membres) {
+      const carrec = carrecOrgan(m.carrecText);
+      const k = `${m.codi}|${carrec}`;
+      const prev = perEnum.get(k);
+      if (prev && (prev.fins === null || (m.fins !== null && (prev.desde ?? "") >= (m.desde ?? "")))) continue;
+      perEnum.set(k, { ...m, carrec });
+    }
+    const existents = await prisma.parlamentOrganMembre.findMany({ where: { organId: o.id }, select: { id: true, diputatCodi: true, carrec: true, raw: true, actiu: true, fins: true } });
+    const exPer = new Map(existents.map((e) => [`${e.diputatCodi}|${e.carrec}`, e]));
+    for (const [k, m] of Array.from(perEnum)) {
+      const prev = exPer.get(k);
+      const prevRaw = prev?.raw && typeof prev.raw === "object" && !Array.isArray(prev.raw) ? (prev.raw as Record<string, unknown>) : {};
+      const raw = json({ ...prevRaw, api: m.claus.map((c) => ({ clau: c, ...(rawPerClau.get(c) as Record<string, unknown> | null ?? {}) })) });
+      const dades = {
+        nom: m.nom,
+        grupNom: grupDe.get(m.codi) ?? null,
+        carrecText: m.carrecText,
+        desde: m.desde ? new Date(`${m.desde}T00:00:00.000Z`) : null,
+        fins: m.fins ? new Date(`${m.fins}T00:00:00.000Z`) : null,
+        actiu: !m.fins,
+        raw,
+      };
+      await prisma.parlamentOrganMembre.upsert({
+        where: { organId_diputatCodi_carrec: { organId: o.id, diputatCodi: m.codi, carrec: m.carrec } },
+        create: { organId: o.id, diputatCodi: m.codi, carrec: m.carrec, ...dades },
+        update: dades,
+      });
+    }
+    // Els que l'API ja no dona (llegits abans de l'HTML) es tanquen
+    const sobrers = existents.filter((e) => e.actiu && !perEnum.has(`${e.diputatCodi}|${e.carrec}`)).map((e) => e.id);
+    if (sobrers.length) await prisma.parlamentOrganMembre.updateMany({ where: { id: { in: sobrers } }, data: { actiu: false, fins: ara } });
+    coberts.add(o.codi);
+    total += perEnum.size;
+  }
+  return { coberts, membres: total };
 }

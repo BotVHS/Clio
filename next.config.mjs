@@ -47,7 +47,8 @@ const nextConfig = {
       : "script-src 'self' 'unsafe-inline' blob:";
     // El SDK de Sentry/GlitchTip al navegador envia events directament al DSN —
     // cal afegir-ne l'origen a connect-src o la CSP els bloquejaria.
-    let connectSrc = "'self' blob:";
+    // hls.js descarrega les llistes i els segments HLS del Canal Parlament per XHR
+    let connectSrc = "'self' blob: https://media.watchity.com https://*.watchity.com";
     if (process.env.NEXT_PUBLIC_GLITCHTIP_DSN) {
       try {
         connectSrc += ` ${new URL(process.env.NEXT_PUBLIC_GLITCHTIP_DSN).origin}`;

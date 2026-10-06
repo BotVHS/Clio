@@ -22,6 +22,7 @@ import {
   type PublicacioIniciativa,
 } from "./parlament-iniciatives-core";
 import { normalitzaLegislatura } from "./parlament-composicio";
+import { codisSiap, nomsPersones, personesDeText } from "./parlament-siap-api";
 
 export interface IniciativaFilaDTO {
   id: string;
@@ -253,6 +254,19 @@ export async function carregaIniciativa(espai: { id: string; legislatura: string
     hasPermission(viewer.id, viewer.role, "intervencions", "VIEW").catch(() => false),
   ]);
 
+  // Proponents d'altres legislatures (o que ja no són a la composició): catàleg històric de persones
+  const trobats = new Set(diputats.map((d) => d.codi));
+  const absents = r.proponentsDiputats.filter((c) => !trobats.has(c));
+  const historics: Array<{ codi: string; nomComplet: string }> = [];
+  if (absents.length) {
+    for (const [codi, nomComplet] of Array.from(await nomsPersones(absents))) historics.push({ codi, nomComplet });
+  } else if (!r.proponentsDiputats.length && r.proponents) {
+    historics.push(...(await personesDeText(r.proponents)));
+  }
+  const apresos = r.situacio === r.situacioCodi || r.cloenda === r.cloendaCodi ? await codisSiap().catch(() => null) : null;
+  const situacio = r.situacio && r.situacio === r.situacioCodi ? apresos?.SITUACIO?.[r.situacio] ?? r.situacio : r.situacio;
+  const cloenda = r.cloenda && r.cloenda === r.cloendaCodi ? apresos?.CLOENDA?.[r.cloenda] ?? r.cloenda : r.cloenda;
+
   const access = docs.length ? await getNodesAccess(viewer, docs.map((d) => d.node.id)) : new Map();
   const visibles = docs.filter((d) => access.get(d.node.id)?.canView);
   const [propostes, intervencions] = await Promise.all([
@@ -271,8 +285,8 @@ export async function carregaIniciativa(espai: { id: string; legislatura: string
     numDefinitiu: r.numDefinitiu,
     proponentsDiputats: r.proponentsDiputats,
     organNom: r.organNom,
-    situacio: r.situacio,
-    cloenda: r.cloenda,
+    situacio,
+    cloenda,
     procediment: r.procediment,
     descriptors: r.descriptors,
     numEntrada: r.numEntrada,
@@ -297,7 +311,7 @@ export async function carregaIniciativa(espai: { id: string; legislatura: string
       documentUrl: t.documentUrl,
     })),
     terminis: terminis.map((t) => ({ ...t, data: t.data.toISOString() })),
-    proponentsResolts: { grups, diputats },
+    proponentsResolts: { grups, diputats: [...diputats, ...historics.filter((h) => !trobats.has(h.codi))] },
     relacionats: {
       documents: visibles.map((d) => ({ id: d.node.id, nom: d.node.nom, estat: d.estat, tipus: d.tipus })),
       documentsOcults: docs.length - visibles.length,

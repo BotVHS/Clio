@@ -69,6 +69,8 @@ const PREFIX: Record<string, TipologiaKey> = {
   "317": "PREG_PRES", "314": "PREG_ESCRITA", "320": "SOL_INFO", "350": "COMPAREIXENCA", "352": "COMPAREIXENCA",
   "353": "COMPAREIXENCA", "356": "COMPAREIXENCA", "357": "COMPAREIXENCA", "361": "COMPAREIXENCA",
   "354": "SESSIO_INFO", "355": "SESSIO_INFO", "401": "DECLARACIO",
+  // Catàleg del SIAP (/api/siap/v1/tipus_expedients)
+  "252": "PR", "359": "SESSIO_INFO", "365": "COMPAREIXENCA",
 };
 
 /**

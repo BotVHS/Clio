@@ -1,0 +1,25 @@
+{
+  "meta": {
+     "date": "06102026030816"
+     ,"version": "v1"
+}, "links": {
+    "self": "https://www.parlament.cat/api/siap/v1/legislatures?page_limit=100"
+},
+ "data":
+{
+"legislatures":[
+{
+"legis_id":13
+,"legis_codi":13
+,"legis_descripcio":"XIII-XIV"
+,"legis_actual":"N"
+,"legis_data_inici":"2021-03-11T23:00:00.000"
+,"legis_data_dissolucio":"2024-03-18T23:00:00.000"
+,"legis_num_escons":135
+,"legis_data_finalitzacio":"2024-06-08T22:00:00.000"
+,"legis_data_eleccions":"2021-02-13T23:00:00.000"
+}
+]
+}
+
+}

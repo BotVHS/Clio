@@ -5,19 +5,20 @@
  * els documents (ordre del dia, previsió, acords, DSPC, transcripcions),
  * ordre del dia amb els resultats publicats i enllaços a les iniciatives,
  * resultats de votació extrets del Diari de Sessions o de la transcripció,
- * vídeo del Canal Parlament amb la línia de temps d'intervencions (filtrable
- * per grup, els nostres ressaltats), temps de paraula i intervencions del Govern.
+ * visor del vídeo del Canal Parlament sincronitzat amb l'ordre del dia i la
+ * transcripció (components/parlament/ple-visor) i intervencions del Govern.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { ExternalLink, FileText, Gavel, ListOrdered, MapPin, Scale, Users, Video, Vote } from "lucide-react";
 import { RESULTAT_ACORD_LABELS, SESSIO_ESTAT_LABELS, type ResultatAcord, type SessioEstat } from "@/lib/parlament-sessions-labels";
 import { useParlament } from "../ParlamentContext";
 import { ErrorState, NoPermission, PageHeader, SectionCard, SkeletonRows, StatusBadge, type Breadcrumb, type Tone } from "../ui";
 import {
-  HiSomMarker, IntervencionsList, OrdreDiaList, SessioDocuments, SessioResum, SkeletonOrdreDia, SpeakingTimeByGroup, TramPill, VideoTimeline, VizEmptyState, VoteBar,
-  type GrupRef, type IntervencioView, type PuntOrdreView,
+  HiSomMarker, OrdreDiaList, SessioDocuments, SessioResum, SkeletonOrdreDia, TramPill, VizEmptyState, VoteBar,
+  type PuntOrdreView,
 } from "../ui/viz";
+import { PleVisorSessio } from "../ple-visor";
 import { dataHoraText, hrefIniciativa, useSessio, type SessioDTO } from "./dades";
 
 const ESTAT_TONE: Record<SessioEstat, Tone> = { CONVOCADA: "info", CELEBRADA: "success", SUSPESA: "danger" };
@@ -31,7 +32,6 @@ function resultatViz(r: string | null | undefined): string | null {
   return r;
 }
 
-const esGovern = (grup: string | null) => !!grup && /^(Departament|Govern|Presid[eè]ncia de la Generalitat|Vicepresid)/i.test(grup);
 
 export function SessioDetall({ id, organCodi }: { id: string; organCodi?: string }) {
   const { apiBase, basePath, can } = useParlament();
@@ -89,11 +89,12 @@ export function SessioDetall({ id, organCodi }: { id: string; organCodi?: string
 
       <Documents d={d} />
 
+      <VisorSessio d={d} apiBase={apiBase} esPle={esPle} />
+
       <div className="grid grid-cols-1 gap-16 xl:grid-cols-[minmax(0,1fr)_340px] items-start">
         <div className="space-y-16 min-w-0">
           <OrdreDia d={d} />
           <Votacions d={d} />
-          <VideoSessio d={d} />
         </div>
         <div className="space-y-16 min-w-0">
           <Govern d={d} />
@@ -269,170 +270,22 @@ function Votacions({ d }: { d: SessioDTO }) {
   );
 }
 
-// ─── Vídeo i intervencions ────────────────────────────────────────────────────
+// ─── Vídeo, ordre del dia i transcripció sincronitzats ────────────────────────
 
-interface Fragment {
-  key: string;
-  titol: string;
-  url: string | null;
-  horaInici: string | null;
-  intervencions: IntervencioView[];
-}
-
-function useHlsNatiu(): boolean {
-  const [ok, setOk] = useState(false);
-  useEffect(() => {
-    const v = document.createElement("video");
-    setOk(!!v.canPlayType("application/vnd.apple.mpegurl"));
-  }, []);
-  return ok;
-}
-
-function VideoSessio({ d }: { d: SessioDTO }) {
-  const grupsPerCodi = useMemo(() => new Map(d.grups.map((g) => [g.codi, g])), [d.grups]);
-  const fragments: Fragment[] = useMemo(() => {
-    const out: Fragment[] = [];
-    for (const v of d.videos) {
-      const perUrl = new Map<string, Fragment>();
-      for (const it of v.intervencions) {
-        const k = it.urlHls ?? v.urlHls ?? v.id;
-        let f = perUrl.get(k);
-        if (!f) {
-          const hora = it.inici && it.offsetSeg !== null ? restaRellotge(it.inici, it.offsetSeg) : null;
-          f = { key: `${v.id}:${k}`, titol: v.titol, url: it.urlHls ?? v.urlHls, horaInici: hora, intervencions: [] };
-          perUrl.set(k, f);
-          out.push(f);
-        }
-        const g = it.grupCodi ? grupsPerCodi.get(it.grupCodi) : undefined;
-        const govern = esGovern(it.grup);
-        const grup: GrupRef | null = g ? { label: g.sigles ?? g.nom, color: g.color ?? "#94a3b8", nom: g.nom, propi: g.propi } : null;
-        f.intervencions.push({
-          id: it.id,
-          inici: it.offsetSeg,
-          durada: Math.max(1, it.duradaSeg ?? 1),
-          orador: it.orador,
-          grup,
-          actuacio: it.tipus,
-          propi: it.propi,
-          govern,
-          carrec: grup ? null : it.grup,
-        });
-      }
-    }
-    return out;
-  }, [d.videos, grupsPerCodi]);
-
-  const hlsNatiu = useHlsNatiu();
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [actiu, setActiu] = useState<string | null>(null);
-  const [current, setCurrent] = useState<number | null>(null);
-  const fragActiu = fragments.find((f) => f.key === actiu) ?? fragments[0];
-
-  const seek = (f: Fragment, segons: number) => {
-    setActiu(f.key);
-    setCurrent(segons);
-    const v = videoRef.current;
-    if (!v || !f.url) return;
-    const salta = () => {
-      v.currentTime = segons;
-      void v.play().catch(() => null);
-    };
-    if (v.src !== f.url) {
-      v.src = f.url;
-      v.addEventListener("loadedmetadata", salta, { once: true });
-    } else salta();
-  };
-
-  if (d.videos.length === 0) {
-    return (
-      <SectionCard title="Vídeo i intervencions" icon={<Video size={15} />}>
-        <VizEmptyState cas="video" compact bordered={false} title="Encara no hi ha vídeo" text="Els vídeos del Canal Parlament s'enllacen a la sessió quan es publiquen (sincronització «Canal Parlament»)." />
-      </SectionCard>
-    );
-  }
-  const canal = (v: SessioDTO["videos"][number]) => `https://www.parlament.cat/ext/f?p=700:15:0:::15:P15_ID_VIDEO,P15_ID_AGRUPACIO:${v.videoId},${v.agrupacio}`;
-  const totes = fragments.flatMap((f) => f.intervencions);
-  const nostres = fragments.flatMap((f) => f.intervencions.filter((i) => i.propi).map((i) => ({ f, i })));
-
+function VisorSessio({ d, apiBase, esPle }: { d: SessioDTO; apiBase: string; esPle: boolean }) {
+  const s = d.sessio;
+  if (d.videos.length === 0 && s.estat !== "CELEBRADA") return null;
   return (
-    <>
-      <SectionCard
-        title="Vídeo i intervencions"
-        icon={<Video size={15} />}
-        description="Línia de temps de les intervencions del Canal Parlament: filtra per grup o mostra només les dels nostres diputats."
-        actions={d.videos.map((v) => (
-          <a key={v.id} href={canal(v)} target="_blank" rel="noreferrer" className="inline-flex items-center gap-4 text-[12px] font-medium text-brand hover:underline underline-offset-2">
-            Canal Parlament <ExternalLink size={11} aria-hidden />
-          </a>
-        ))}
-      >
-        {hlsNatiu && fragActiu?.url ? (
-          <video
-            ref={videoRef}
-            controls
-            preload="none"
-            className="w-full aspect-video rounded-small bg-black mb-14"
-            onTimeUpdate={(e) => setCurrent((e.target as HTMLVideoElement).currentTime)}
-            aria-label={`Vídeo: ${fragActiu.titol}`}
-          />
-        ) : (
-          <p className="text-[12px] text-text-secondary mb-12">
-            El navegador no reprodueix directament el vídeo del Canal: les marques de temps indiquen el minut per obrir-lo al Canal Parlament.
-          </p>
-        )}
-        <div className="space-y-20">
-          {fragments.length === 0 ? (
-            <VizEmptyState cas="video" compact bordered={false} title="Encara no hi ha intervencions" text="El Canal indexa les intervencions unes hores després de la sessió." />
-          ) : (
-            fragments.map((f) => (
-              <div key={f.key}>
-                {fragments.length > 1 && (
-                  <p className="text-[11px] font-bold uppercase tracking-[1.2px] text-text-secondary mb-8">
-                    {f.titol} {f.horaInici ? `· des de les ${f.horaInici.slice(0, 5)}` : ""}
-                  </p>
-                )}
-                <VideoTimeline
-                  intervencions={f.intervencions}
-                  horaInici={f.horaInici}
-                  current={fragActiu?.key === f.key ? current : null}
-                  onSeek={hlsNatiu && f.url ? (sg) => seek(f, sg) : undefined}
-                />
-              </div>
-            ))
-          )}
-        </div>
-      </SectionCard>
-      {totes.length > 0 && (
-        <div className="grid gap-16 lg:grid-cols-2 items-start">
-          <SectionCard title="Intervencions dels nostres" description={nostres.length ? undefined : "Cap diputat del grup propi ha intervingut en aquest vídeo (o el grup propi no està marcat a Composició)."}>
-            {nostres.length > 0 && (
-              <IntervencionsList
-                intervencions={nostres.map((x) => x.i)}
-                horaInici={nostres[0].f.horaInici}
-                onSeek={hlsNatiu ? (sg, it) => {
-                  const f = nostres.find((x) => x.i.id === it.id)?.f;
-                  if (f) seek(f, sg);
-                } : undefined}
-              />
-            )}
-          </SectionCard>
-          <SectionCard title="Temps de paraula per grup">
-            <SpeakingTimeByGroup intervencions={totes} />
-          </SectionCard>
-        </div>
-      )}
-    </>
+    <section aria-labelledby="sessio-visor-titol" className="space-y-10">
+      <div className="flex flex-wrap items-baseline gap-x-10 gap-y-2">
+        <h2 id="sessio-visor-titol" className="flex items-center gap-8 text-[15px] font-semibold text-text-primary">
+          <Video size={15} className="text-text-tertiary" aria-hidden /> Vídeo i transcripció
+        </h2>
+        <p className="text-[12px] text-text-secondary">Clica un punt, una intervenció o la línia de temps per anar a aquell moment.</p>
+      </div>
+      <PleVisorSessio apiBase={apiBase} sessioId={s.id} cambra={esPle ? { total: 135, majoria: 68 } : undefined} />
+    </section>
   );
-}
-
-/** "09:00:04" menys 4 s → "09:00:00". */
-function restaRellotge(hora: string, segons: number): string | null {
-  const m = hora.match(/^(\d{2}):(\d{2}):(\d{2})$/);
-  if (!m) return null;
-  let t = parseInt(m[1], 10) * 3600 + parseInt(m[2], 10) * 60 + parseInt(m[3], 10) - segons;
-  if (t < 0) t += 86400;
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(Math.floor(t / 3600))}:${p(Math.floor((t % 3600) / 60))}:${p(t % 60)}`;
 }
 
 // ─── Intervencions del Govern ─────────────────────────────────────────────────
