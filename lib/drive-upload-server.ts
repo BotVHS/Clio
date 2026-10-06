@@ -16,6 +16,7 @@
  * ni ocupar el doble de disc).
  */
 
+import { esAdminOMaster } from "./roles";
 import crypto from "crypto";
 import path from "path";
 import fs from "fs/promises";
@@ -115,7 +116,7 @@ export async function resolveUploadTarget(
   esCompartitRequested: boolean
 ): Promise<{ ok: true; value: UploadTarget } | Fail> {
   if (!parentId) {
-    if (esCompartitRequested && user.role !== "ADMIN") {
+    if (esCompartitRequested && !esAdminOMaster(user.role)) {
       return fail("Sense permisos per pujar a l'Espai Comú arrel", 403, "FORBIDDEN");
     }
     return {
@@ -201,7 +202,7 @@ export async function ensureFolderChain(
       }
 
       // Espai Comú arrel: només admin (mateixa regla que crear carpeta)
-      if (current.esCompartit && !current.parentId && user.role !== "ADMIN") {
+      if (current.esCompartit && !current.parentId && !esAdminOMaster(user.role)) {
         return fail("Sense permisos per crear carpetes a l'Espai Comú arrel", 403, "FORBIDDEN");
       }
 

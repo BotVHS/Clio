@@ -11,6 +11,9 @@ import { audit } from "@/lib/audit-logger";
 export async function POST(req: NextRequest) {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
+  // Concedir accés OAuth MCP en nom d'un altre: mai mentre un MASTER impersona
+  // (aquesta ruta queda fora del bloqueig del middleware perquè /api/mcp és pública)
+  if (session.user.impersonador) return errorResponse("Acció no permesa mentre impersones un usuari", "FORBIDDEN", 403);
 
   const form = await req.formData();
   const clientId = String(form.get("client_id") ?? "");

@@ -18,6 +18,7 @@
  *    → només propietari o admin.
  */
 
+import { esAdminOMaster } from "./roles";
 import { canDownloadClassificacio, effectiveClassificacio, type Classificacio } from "./drive-classificacio";
 
 /** Fila de la cadena d'avantpassats d'un node: índex 0 = el node, últim = l'arrel. */
@@ -85,7 +86,7 @@ const NO_ACCESS = {
 } as const;
 
 export function isDriveAdmin(user: DriveAccessUser): boolean {
-  return user.role === "ADMIN";
+  return esAdminOMaster(user.role);
 }
 
 /** El permís més alt (ESCRIPTURA > LECTURA). */

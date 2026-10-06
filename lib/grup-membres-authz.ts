@@ -6,6 +6,7 @@
  *  - ADMIN_GRUP del grup → només aquell grup, i sense deixar-lo sense cap admin.
  */
 
+import { esAdminOMaster } from "./roles";
 import type { NextRequest } from "next/server";
 import type { Role } from "@prisma/client";
 import { auth } from "./auth";
@@ -23,7 +24,7 @@ interface SessionUser {
 }
 
 export async function authorizeGrup(user: SessionUser, grupId: string): Promise<{ ok: boolean; global: boolean }> {
-  const global = user.role === "ADMIN" || (await hasPermission(user.id, user.role as Role, "admin.grups", "EDIT"));
+  const global = esAdminOMaster(user.role) || (await hasPermission(user.id, user.role as Role, "admin.grups", "EDIT"));
   if (global) return { ok: true, global: true };
   if (user.mcpOnly) return { ok: false, global: false };
   const rolAlGrup = await getRolAlGrup(user.id, grupId);

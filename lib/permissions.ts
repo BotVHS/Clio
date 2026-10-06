@@ -8,6 +8,7 @@
  *   - Cascada: si la secció d'un grup és NONE, totes les funcionalitats del grup són NONE.
  */
 
+import { esAdminOMaster } from "./roles";
 import { prisma } from "./prisma";
 import type { Role } from "@prisma/client";
 import {
@@ -26,7 +27,7 @@ export async function getEffectivePermissions(
 ): Promise<Record<string, PermLevel>> {
   const result: Record<string, PermLevel> = {};
 
-  if (role === "ADMIN") {
+  if (esAdminOMaster(role)) {
     for (const group of PERMISSION_CATALOG) {
       for (const feature of group.features) {
         result[feature.key] = maxLevel(feature);
@@ -89,7 +90,7 @@ export async function hasPermission(
   key: string,
   min: PermLevel = "VIEW"
 ): Promise<boolean> {
-  if (role === "ADMIN") return true;
+  if (esAdminOMaster(role)) return true;
   const feature = FEATURE_MAP[key];
   if (!feature) return false;
 

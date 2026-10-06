@@ -52,7 +52,7 @@ export function esUsuariClio(user: ParlamentUserLike): boolean {
 
 /** Administrador de Clio de ple dret. */
 export function isClioAdminParlament(user: ParlamentUserLike): boolean {
-  return user.role === "ADMIN" && esUsuariClio(user);
+  return esAdminOMaster(user.role) && esUsuariClio(user);
 }
 
 /** Pot crear espais parlamentaris: admins de Clio o qui té el permís global «parlament» (EDIT). */
@@ -94,7 +94,10 @@ export async function getParlamentAccess(user: ParlamentUserLike, slug: string):
     membre: membre
       ? { id: membre.id, rolId: membre.rolId, rolNom: membre.rol.nom, rolSistema: membre.rol.sistema, carrec: membre.carrec }
       : null,
-    permisos: permisosEfectiusParlament({ rol: membre?.rol ?? null, espaiActiu: espai.actiu, clioAdmin }),
+    // MASTER: tot, al nivell màxim (també el contingut, sense ser-ne membre)
+    permisos: esMaster(user.role) && clioAdmin
+      ? fullParlamentPermisos()
+      : permisosEfectiusParlament({ rol: membre?.rol ?? null, espaiActiu: espai.actiu, clioAdmin }),
     clioAdmin,
   };
 }

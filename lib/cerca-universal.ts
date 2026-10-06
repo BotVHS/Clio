@@ -12,6 +12,7 @@
  * "command palette" i per a la pàgina /cerca-universal.
  */
 
+import { esAdminOMaster } from "./roles";
 import { prisma } from "./prisma";
 import { generateEmbedding } from "./embeddings";
 import { cosineSimilarity } from "./vector-math";
@@ -164,7 +165,7 @@ async function searchPostSocial(userId: string, role: Role, queryEmbedding: numb
 
 async function searchDrive(userId: string, role: Role, query: string): Promise<UniversalHit[]> {
   if (!(await hasPermission(userId, role, "drive", "VIEW"))) return [];
-  const isAdmin = role === "ADMIN";
+  const isAdmin = esAdminOMaster(role);
   // Full-text (Meilisearch: títols, números i text literal) + semàntica (embeddings),
   // fusionades per rang i deduplicades per id.
   const [ft, semIds] = await Promise.all([

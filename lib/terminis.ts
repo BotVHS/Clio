@@ -13,6 +13,7 @@
  *    (getNodesAccess); els altres es compten a `documentsOcults`.
  */
 
+import { esAdminOMaster } from "./roles";
 import type { Prisma, Role } from "@prisma/client";
 import { prisma } from "./prisma";
 import { getNodeAccess, getNodesAccess } from "./drive-access";
@@ -77,7 +78,7 @@ const terminiInclude = {
 type TerminiRow = Prisma.TerminiParlamentariGetPayload<{ include: typeof terminiInclude }>;
 
 export function canEditTermini(viewer: TerminiViewer, t: { creatPerId: string | null }): boolean {
-  return viewer.role === "ADMIN" || (!!t.creatPerId && t.creatPerId === viewer.id);
+  return esAdminOMaster(viewer.role) || (!!t.creatPerId && t.creatPerId === viewer.id);
 }
 
 /** Serialitza una llista de terminis filtrant els documents que l'usuari no pot veure. */
