@@ -97,6 +97,8 @@ export interface VisorPunt {
   hora: string | null;
   /** D'on surt el temps: CANAL (índex del Canal), INFERIT (deduït de les intervencions) o null */
   origenTemps: "CANAL" | "INFERIT" | null;
+  /** Cos (text pla) de la iniciativa del punt tal com es va presentar al BOPC, si es coneix */
+  cos?: string;
 }
 
 /** Intervenció (segment del vídeo) amb l'orador i, si n'hi ha, el text. */

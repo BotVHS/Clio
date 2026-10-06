@@ -95,6 +95,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   PARLAMENT_COMPOSICIO_UPDATE: "Canvi d'un grup o diputat de la composició",
   PARLAMENT_COMPOSICIO_DELETE: "Eliminació de la composició del Parlament",
   PARLAMENT_SYNC_RUN: "Sincronització amb parlament.cat llançada",
+  PARLAMENT_SYNC_HISTORIC: "Recàrrega de l'històric de parlament.cat llançada",
   PARLAMENT_SYNC_CANCEL: "Sincronització cancel·lada",
   PARLAMENT_SYNC_CONFIG_UPDATE: "Canvi de la configuració de sincronització",
   PARLAMENT_INICIATIVA_SEGUIR: "Seguiment d'una iniciativa (activat o desactivat)",

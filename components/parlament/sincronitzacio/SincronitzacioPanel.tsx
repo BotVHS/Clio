@@ -39,6 +39,7 @@ export const TO_ESTAT: Record<EstatSync, Tone> = {
   EN_CURS: "progress",
   OK: "success",
   AMB_ERRORS: "warning",
+  PARCIAL: "warning",
   ERROR: "danger",
   CANCELLADA: "neutral",
 };

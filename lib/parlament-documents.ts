@@ -12,12 +12,14 @@
 
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
-import { siapFetch } from "./parlament-siap";
+import { siapFetch, textResposta } from "./parlament-siap";
 import { rawDeUrl, esperaArxiu } from "./parlament-raw";
 import { sha256 } from "./parlament-raw-core";
 import { extractPdfPageTexts } from "./pdf-extract";
+import { actualitzaContingut } from "./parlament-contingut-server";
+import { esFitxaTranscripcio, pdfDeFitxaTranscripcio, percentatge } from "./parlament-sessions-historic-core";
 import { fusionaRefs, prioritatDocument, referenciesDocuments } from "./parlament-documents-core";
-import { afegeixError, resultatBuit, type ContextSync, type FontSync, type ResultatSync } from "./parlament-sync-tipus";
+import { afegeixError, registraFallada, resultatBuit, type SalutDades, type ContextSync, type FontSync, type ResultatSync } from "./parlament-sync-tipus";
 
 const MAX_INTENTS = 3;
 const MAX_PAGINES = 600;
@@ -70,6 +72,13 @@ export async function registraDocuments(espaiId: string, legislatura: string): P
 async function bytesDocument(url: string, signal?: AbortSignal): Promise<{ buf: Buffer; contentType: string | null; deArxiu: boolean }> {
   const arxivat = await rawDeUrl(url).catch(() => null);
   if (arxivat) return { buf: arxivat.cos, contentType: arxivat.contentType, deArxiu: true };
+  // Fitxa HTML d'una transcripció de comissió: el PDF és l'enllaç de la fitxa
+  if (esFitxaTranscripcio(url)) {
+    const fitxa = await siapFetch(url, { signal, headers: { Accept: "text/html" } });
+    const pdf = pdfDeFitxaTranscripcio(await textResposta(fitxa, "iso-8859-1"));
+    if (!pdf) throw new Error("la fitxa de la transcripció no enllaça cap PDF");
+    return bytesDocument(pdf, signal);
+  }
   const res = await siapFetch(url, { signal, headers: { Accept: "application/pdf,*/*" }, timeout: 120_000 });
   const len = parseInt(res.headers.get("content-length") ?? "0", 10);
   if (len > 80 * 1024 * 1024) {
@@ -118,9 +127,10 @@ export async function processaDocument(id: string, signal?: AbortSignal): Promis
 export const FONT_DOCUMENTS: FontSync = {
   clau: "documents",
   titol: "Documents (BOPC, DSPC, transcripcions)",
-  descripcio: "Descarrega els documents citats per les iniciatives i les sessions i n'extreu el text per pàgina (per a la cerca).",
+  descripcio: "Descarrega els documents citats per les iniciatives i les sessions i n'extreu el text per pàgina (per a la cerca, el cos de les iniciatives i les transcripcions).",
   cadencia: "DIARIA",
   tempsMaxim: 60 * 60_000,
+  salut: (espaiId) => salutDocuments(espaiId),
   async executa(ctx: ContextSync): Promise<ResultatSync> {
     const r = resultatBuit();
     const reg = await registraDocuments(ctx.espaiId, ctx.legislatura);
@@ -139,14 +149,54 @@ export const FONT_DOCUMENTS: FontSync = {
       if (ctx.signal?.aborted) throw ctx.signal.reason instanceof Error ? ctx.signal.reason : new Error("Cancel·lada");
       const estat = await processaDocument(d.id, ctx.signal);
       comptes[estat]++;
-      if (estat === "ERROR") afegeixError(r, `No s'ha pogut llegir ${d.url.slice(-60)}`);
+      if (estat === "ERROR") {
+        const e = await prisma.parlamentDocument.findUnique({ where: { id: d.id }, select: { error: true } });
+        registraFallada(r, `Document ${d.tipus} ${d.url.slice(-60)}`, e?.error ?? "error desconegut", d.tipus);
+      }
       else r.actualitzats++;
     }
     ctx.log(`Processats ${lot.length}: ${comptes.OK} amb text, ${comptes.SENSE_TEXT} sense text, ${comptes.ERROR} errors; pendents ${Math.max(0, pendents.length - lot.length)}`);
-    r.detalls = { referenciats: reg.total, processats: lot.length, ...comptes, pendents: Math.max(0, pendents.length - lot.length) };
+    // Contingut de les iniciatives (extracte i cos) a partir dels BOPC extrets
+    let contingut = { revisades: 0, ambExtracte: 0 };
+    try {
+      contingut = await actualitzaContingut(ctx.espaiId);
+      if (contingut.revisades) ctx.log(`Contingut d'iniciatives: ${contingut.revisades} revisades, ${contingut.ambExtracte} amb extracte`);
+    } catch (e) {
+      afegeixError(r, `Contingut d'iniciatives: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    r.pendents = Math.max(0, pendents.length - lot.length);
+    r.detalls = { referenciats: reg.total, processats: lot.length, ...comptes, pendents: Math.max(0, pendents.length - lot.length), contingut };
     return r;
   },
 };
+
+async function salutDocuments(espaiId: string): Promise<SalutDades> {
+  const [resum, pendents, esgotats] = await Promise.all([
+    resumDocuments(espaiId),
+    prisma.parlamentDocument.count({ where: { espaiId, OR: [{ estat: "PENDENT" }, { estat: "ERROR", intents: { lt: MAX_INTENTS } }] } }),
+    prisma.parlamentDocument.count({ where: { espaiId, estat: "ERROR", intents: { gte: MAX_INTENTS } } }),
+  ]);
+  const ok = resum.perEstat.OK ?? 0;
+  const tipus = await prisma.parlamentDocument.groupBy({ by: ["tipus", "estat"], where: { espaiId }, _count: { _all: true } });
+  const cob = (t: string, etiqueta: string) => {
+    const tot = tipus.filter((x) => x.tipus === t).reduce((n, x) => n + x._count._all, 0);
+    const n = tipus.filter((x) => x.tipus === t && x.estat === "OK").reduce((m, x) => m + x._count._all, 0);
+    return { clau: `text${t}`, etiqueta, n, total: tot, percent: percentatge(n, tot) };
+  };
+  return {
+    historic: false,
+    historicComplet: pendents === 0,
+    pendents,
+    cursors: [],
+    cobertura: [
+      { clau: "ambText", etiqueta: "Documents amb text extret", n: ok, total: resum.total, percent: percentatge(ok, resum.total) },
+      cob("DSPC", "DSPC amb text"),
+      cob("TRANSCRIPCIO", "Transcripcions amb text"),
+      cob("BOPC", "BOPC amb text"),
+    ],
+    avisos: esgotats ? [`${esgotats} documents no s'han pogut llegir després de ${MAX_INTENTS} intents`] : [],
+  };
+}
 
 export interface ResumDocuments {
   total: number;

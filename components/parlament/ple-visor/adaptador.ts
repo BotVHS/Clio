@@ -14,7 +14,10 @@ function esPropi(proponents: string | null, propi: { sigles: string; nom: string
   return (!!propi.sigles && p.includes(propi.sigles.toLowerCase())) || p.includes(propi.nom.toLowerCase());
 }
 
-export function dtoAVisor(dto: PleVisorDTO, titol?: string): VisorPle {
+/** Camps opcionals que el servidor pot afegir al punt: extracte del cos de la iniciativa. */
+type PuntAmbCos = PleVisorDTO["punts"][number] & { cos?: string | null };
+
+export function dtoAVisor(dto: PleVisorDTO, titol?: string, hrefTram?: (numTram: string) => string): VisorPle {
   const grupPropi = dto.oradors.find((o) => o.grup?.propi)?.grup ?? null;
   const doc = dto.documents.find((d) => d.font === "DSPC") ?? dto.documents[0] ?? null;
   return {
@@ -61,6 +64,9 @@ export function dtoAVisor(dto: PleVisorDTO, titol?: string): VisorPle {
       vots: p.vots && (p.vots.favor !== null || p.vots.contra !== null) ? { favor: p.vots.favor ?? 0, contra: p.vots.contra ?? 0, abstencio: p.vots.abstencio ?? 0 } : null,
       numExpedient: p.numTrams[0] ?? null,
       tramit: p.tramit,
+      proponents: p.proponents,
+      cos: (p as PuntAmbCos).cos ?? null,
+      href: hrefTram && p.numTrams[0] ? hrefTram(p.numTrams[0]) : null,
       propi: esPropi(p.proponents, grupPropi),
     })),
     transcripcio: doc

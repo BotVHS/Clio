@@ -18,10 +18,14 @@ import { CATEGORIA_LABELS, ESTATS_INICIATIVA, titolSensePrefix, type CategoriaIn
 import { tramASlug } from "@/lib/parlament-siap-core";
 import type { IniciativaFilaDTO, RadarDTO } from "@/lib/parlament-iniciatives-server";
 import { useParlament } from "../ParlamentContext";
+import { IniciativaPrevia, type IniciativaPreviaRef } from "./IniciativaPrevia";
 import {
   ActionButton, ErrorState, FilterBar, FilterSelect, PageHeader, ResultCount, SearchInput, SectionCard, SkeletonRows, StatGrid, StatTile, StatusBadge,
 } from "../ui";
 import { IniciativesRadar, SavedFiltersBar, TipologiaMix, VizEmptyState, tipologia, type IniciativaView, type TipologiaKey } from "../ui/viz";
+
+/** Camps opcionals que el servidor pot afegir a la fila (si no hi són, no es mostren). */
+type FilaAmbCos = IniciativaFilaDTO & { extracte?: string | null; teResposta?: boolean };
 
 const ORDRES = [
   { value: "recents", label: "Més recents" },
@@ -38,6 +42,7 @@ export function IniciativesApp() {
   const { success: toastSuccess, error: toastError } = useToast();
   const potEditar = can("iniciatives", "EDIT");
   const [text, setText] = useState(sp.get("q") ?? "");
+  const [previa, setPrevia] = useState<IniciativaPreviaRef | null>(null);
 
   const query = sp.toString();
   const radar = useQuery({
@@ -82,6 +87,9 @@ export function IniciativesApp() {
         comissio: ini.organ,
         propia: ini.propia,
         seguida: ini.seguida,
+        // Camps opcionals del servidor (extracte del cos del BOPC i resposta publicada)
+        extracte: (ini as FilaAmbCos).extracte ?? null,
+        resposta: (ini as FilaAmbCos).teResposta ?? false,
       })),
     [d?.files, grupPerCodi]
   );
@@ -252,6 +260,16 @@ export function IniciativesApp() {
             hrefFor={(r) => href(perId.get(r.id)!)}
             onOpen={(r) => router.push(href(perId.get(r.id)!))}
             onToggleSeguida={potEditar ? (r) => canviaSeguida(perId.get(r.id)!) : undefined}
+            onPreview={(r) => {
+              const ini = perId.get(r.id);
+              if (ini) setPrevia({ numTram: ini.numTram, titol: ini.titol, tipologia: ini.tipologia });
+            }}
+          />
+          <IniciativaPrevia
+            ini={previa}
+            apiBase={apiBase}
+            hrefFitxa={previa ? `${basePath}/iniciatives/${tramASlug(previa.numTram)}${query ? `?tornar=${encodeURIComponent(query)}` : ""}` : null}
+            onClose={() => setPrevia(null)}
           />
           {pagines > 1 && (
             <nav className="flex items-center justify-between gap-8" aria-label="Paginació">

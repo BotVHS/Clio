@@ -15,6 +15,8 @@ import { GrupsInline, RefPill, TipologiaBadge, TramPill } from "./primitives";
 import { VizEmptyState } from "./illustrations";
 import { COLOR_SENSE_GRUP, resultatPunt, RESULTATS_PUNT, type GrupRef, type ResultatPunt } from "./tokens";
 import { formatDurada, formatNum, formatRellotge, parseRellotge, plural } from "./format";
+import { CosRetallat, TextDestacat } from "../contingut/Contingut";
+import { etiquetaTipus, temaDeTitol } from "../contingut/cos";
 
 // ─── Ordre del dia ────────────────────────────────────────────────────────────
 
@@ -36,6 +38,16 @@ export interface PuntOrdreView {
   /** Segon del vídeo on comença el debat del punt */
   videoOffset?: number | null;
   href?: string | null;
+  /** Cos de la iniciativa (què es pregunta / proposa), si es coneix */
+  cos?: string | null;
+}
+
+/** «Pregunta al Govern sobre X» → { tipus: «Pregunta al Govern», tema: «X» } (o el títol sencer). */
+export function temaIPunt(p: Pick<PuntOrdreView, "titol" | "tipologia" | "numExpedient">): { tipus: string | null; tema: string } {
+  const tip = p.tipologia ?? p.numExpedient ?? null;
+  if (!tip) return { tipus: null, tema: p.titol };
+  const tema = temaDeTitol(p.titol, tip);
+  return tema !== p.titol.trim() ? { tipus: etiquetaTipus(tip), tema } : { tipus: null, tema: p.titol };
 }
 
 /** Resum de resultats d'una sessió: «14 punts · 11 aprovats · 1 rebutjat». */
@@ -99,7 +111,7 @@ export function OrdreDiaList({
       {punts.map((p) => {
         const r = p.resultat ? resultatPunt(p.resultat) : null;
         return (
-          <li key={p.ordre} className={`relative grid grid-cols-[32px_1fr] md:grid-cols-[32px_1fr_220px] gap-x-12 gap-y-8 py-14 ${p.propi ? "bg-amber-50/40 -mx-16 sm:-mx-20 px-16 sm:px-20" : ""}`}>
+          <li key={`${p.ordre}-${p.numExpedient ?? p.titol}`} className={`relative grid grid-cols-[32px_1fr] md:grid-cols-[32px_1fr_220px] gap-x-12 gap-y-8 py-14 ${p.propi ? "bg-amber-50/40 -mx-16 sm:-mx-20 px-16 sm:px-20" : ""}`}>
             {p.propi && <span aria-hidden className="absolute left-0 top-10 bottom-10 w-[3px] rounded-r-full bg-amber-400" />}
             <span
               className={`w-[28px] h-[28px] rounded-full inline-flex items-center justify-center text-[12px] font-bold tabular-nums ${
@@ -110,15 +122,30 @@ export function OrdreDiaList({
               {p.ordre}
             </span>
             <div className="min-w-0">
-              <p className="text-[13.5px] font-semibold text-text-primary leading-snug">
-                {p.href ? (
-                  <a href={p.href} className="hover:underline underline-offset-2 decoration-slate-300">
-                    {p.titol}
-                  </a>
-                ) : (
-                  p.titol
-                )}
-              </p>
+              {(() => {
+                const { tipus, tema } = temaIPunt(p);
+                return (
+                  <>
+                    {tipus && <p className="text-[11px] font-semibold text-text-secondary leading-snug">{tipus}</p>}
+                    <p className="text-[13.5px] font-semibold text-text-primary leading-snug" title={tipus ? p.titol : undefined}>
+                      {p.href ? (
+                        <a href={p.href} className="hover:underline underline-offset-2 decoration-slate-300">
+                          {tema}
+                        </a>
+                      ) : (
+                        tema
+                      )}
+                    </p>
+                  </>
+                );
+              })()}
+              {p.cos && (
+                <CosRetallat linies={3} className="mt-6 pl-10 border-l-2 border-slate-200">
+                  <p className="text-[12.5px] leading-relaxed text-text-secondary">
+                    <TextDestacat text={p.cos} />
+                  </p>
+                </CosRetallat>
+              )}
               <div className="flex flex-wrap items-center gap-x-6 gap-y-4 mt-6">
                 {(p.tipologia || p.numExpedient) && <TipologiaBadge valor={p.tipologia ?? p.numExpedient} compact />}
                 {p.numExpedient && <TramPill num={p.numExpedient} />}

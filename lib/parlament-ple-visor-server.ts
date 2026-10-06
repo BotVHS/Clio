@@ -7,6 +7,7 @@
 
 import type { EspaiParlamentari } from "@prisma/client";
 import { prisma } from "./prisma";
+import { extractesPerTram } from "./parlament-contingut-server";
 import { alineaTorns, clauNomPersona, dataLocalIso, trobaGrup, trobaPerNom, urlCanalVideo } from "./parlament-sessions-core";
 import {
   PLE_VISOR_VERSIO, type PleVisorDTO, type VisorFontVideo, type VisorGrup, type VisorOrador, type VisorPunt, type VisorSegment, type VisorTorn,
@@ -258,6 +259,13 @@ export async function carregaPleVisor(espai: EspaiParlamentari, sessioId: string
       hora: fontId && iniciSeg !== null ? rellotge(fonts.find((f) => f.id === fontId)?.horaInici ?? null, iniciSeg)?.slice(0, 5) ?? null : null,
       origenTemps: fontId ? "INFERIT" : null,
     });
+  }
+  // Cos de la iniciativa de cada punt (desat per la font «documents»)
+  const cossos = await extractesPerTram(espai.id, punts.flatMap((p) => p.numTrams)).catch(() => new Map<string, { extracte: string | null; cos: string | null }>());
+  for (const p of punts) {
+    const c = p.numTrams.map((t) => cossos.get(t)).find((x) => x?.cos || x?.extracte);
+    const cos = c?.cos ?? c?.extracte;
+    if (cos) p.cos = cos;
   }
   // Ordena: amb temps (per font i inici), després la resta per ordre
   const ordreFont = new Map(fonts.map((f, i) => [f.id, i]));

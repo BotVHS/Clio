@@ -147,7 +147,7 @@ export async function carregaAgenda(
     perSessio.set(p.sessioId, l);
   }
   const darreraSync = await prisma.parlamentSincronitzacio
-    .findFirst({ where: { espaiId: espai.id, font: "agenda", estat: { in: ["OK", "AMB_ERRORS"] } }, orderBy: { inici: "desc" }, select: { fi: true } })
+    .findFirst({ where: { espaiId: espai.id, font: "agenda", estat: { in: ["OK", "AMB_ERRORS", "PARCIAL"] } }, orderBy: { inici: "desc" }, select: { fi: true } })
     .catch(() => null);
   return {
     legislatura: ctx.legislatura,
@@ -235,7 +235,8 @@ export async function carregaSessio(espai: EspaiParlamentari, id: string) {
   const trams = Array.from(new Set([...s.punts.flatMap((p) => p.numTrams), ...s.acords.map((a) => a.numTram).filter((t): t is string => !!t)]));
   const iniciatives = trams.length
     ? await prisma.parlamentIniciativa
-        .findMany({ where: { espaiId: espai.id, numTram: { in: trams } }, select: { numTram: true, titol: true, propia: true, seguida: true } })
+        .findMany({ where: { espaiId: espai.id, numTram: { in: trams } }, select: { numTram: true, titol: true, propia: true, seguida: true, extracte: true } })
+        .then((rows) => rows.map(({ extracte, ...r }) => ({ ...r, ...(extracte ? { extracte } : {}) }) as { numTram: string; titol: string; propia: boolean; seguida: boolean; extracte?: string }))
         .catch(() => [])
     : [];
   // Intervencions del Govern (dades obertes) del mateix dia i trams

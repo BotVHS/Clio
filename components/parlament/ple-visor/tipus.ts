@@ -77,6 +77,11 @@ export interface VisorPunt {
   propi?: boolean;
   /** «Debat i votació del dictamen», «Substanciació»... */
   tramit?: string | null;
+  /** Proponents tal com surten a l'ordre del dia («GP Junts») */
+  proponents?: string | null;
+  /** Cos de la iniciativa (què es pregunta / proposa), si el servidor l'envia */
+  cos?: string | null;
+  /** Fitxa de la iniciativa a Clio */
   href?: string | null;
 }
 

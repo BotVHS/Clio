@@ -442,7 +442,7 @@ async function processaLot(e: Estat, font: FontOrigen, ids: string[]): Promise<v
 /** Data d'inici de la darrera indexació correcta (per a l'incremental). */
 async function darreraIndexacio(espaiId: string): Promise<Date | null> {
   const r = await prisma.parlamentSincronitzacio.findFirst({
-    where: { espaiId, font: CLAU_FONT_INDEX, estat: { in: ["OK", "AMB_ERRORS"] } },
+    where: { espaiId, font: CLAU_FONT_INDEX, estat: { in: ["OK", "AMB_ERRORS", "PARCIAL"] } },
     orderBy: { inici: "desc" },
     select: { inici: true },
   });

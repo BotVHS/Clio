@@ -20,16 +20,22 @@ import { logger } from "./logger";
 import { normalitzaLegislatura } from "./parlament-composicio";
 import { FONTS_SYNC, fontSync } from "./parlament-sync-fonts";
 import {
+  ESTATS_ACABATS_AMB_DADES,
   estatFinal,
   llegeixConfigSync,
   type CadenciaSync,
   type EstatSync,
   type FontSync,
   type FontSyncInfo,
+  type ModeSync,
   type ResultatSync,
+  type SalutDades,
+  type SalutFont,
 } from "./parlament-sync-tipus";
+import { reiniciaCursors } from "./parlament-sync-cursor";
+import { estatCircuits } from "./parlament-siap";
 
-export type { CadenciaSync, ContextSync, EstatSync, FontSync, FontSyncInfo, ResultatSync } from "./parlament-sync-tipus";
+export type { CadenciaSync, ContextSync, EstatSync, FontSync, FontSyncInfo, ModeSync, ResultatSync, SalutFont } from "./parlament-sync-tipus";
 
 const TEMPS_MAXIM_DEFECTE = 30 * 60_000;
 const MAX_LOG = 200;
@@ -37,12 +43,18 @@ const MAX_LOG = 200;
 /** Controladors de les execucions en curs en aquest procés (per cancel·lar-les). */
 const enCurs = new Map<string, AbortController>();
 
-function tempsMaxim(f: FontSync): number {
-  return f.tempsMaxim ?? TEMPS_MAXIM_DEFECTE;
+function tempsMaxim(f: FontSync, mode: ModeSync = "INCREMENTAL"): number {
+  const base = f.tempsMaxim ?? TEMPS_MAXIM_DEFECTE;
+  return mode === "HISTORIC" ? f.tempsMaximHistoric ?? 2 * base : base;
+}
+
+/** Temps màxim més llarg possible d'una font (per tancar les execucions penjades). */
+function tempsMaximQualsevol(f: FontSync): number {
+  return Math.max(tempsMaxim(f), f.historic ? tempsMaxim(f, "HISTORIC") : 0);
 }
 
 export function infoFont(f: FontSync): FontSyncInfo {
-  return { clau: f.clau, titol: f.titol, descripcio: f.descripcio, cadencia: f.cadencia };
+  return { clau: f.clau, titol: f.titol, descripcio: f.descripcio, cadencia: f.cadencia, historic: !!f.historic };
 }
 
 /** Tanca com a ERROR les execucions EN_CURS que fa massa que corren (procés mort, reinici...). */
@@ -50,7 +62,7 @@ export async function tancaPenjades(opts: { espaiId?: string; font?: string; tot
   const fonts = opts.font ? [fontSync(opts.font)].filter(Boolean) as FontSync[] : FONTS_SYNC;
   let n = 0;
   for (const f of fonts) {
-    const limit = new Date(Date.now() - (opts.totes ? 0 : tempsMaxim(f) + 5 * 60_000));
+    const limit = new Date(Date.now() - (opts.totes ? 0 : tempsMaximQualsevol(f) + 5 * 60_000));
     const res = await prisma.parlamentSincronitzacio.updateMany({
       where: { estat: "EN_CURS", font: f.clau, inici: { lt: limit }, ...(opts.espaiId && { espaiId: opts.espaiId }) },
       data: { estat: "ERROR", fi: new Date(), error: opts.totes ? "Interrompuda (reinici del servidor)" : "Interrompuda (temps màxim superat)" },
@@ -68,7 +80,11 @@ export type LlancamentSync =
  * Llança una font per a un espai. Retorna de seguida (amb la promesa de
  * l'execució) o, si ja n'hi ha una en curs, el motiu. Mai llança.
  */
-export async function llancaSync(espaiId: string, clau: string, opts: { disparadaPer: string; signal?: AbortSignal }): Promise<LlancamentSync> {
+export async function llancaSync(
+  espaiId: string,
+  clau: string,
+  opts: { disparadaPer: string; signal?: AbortSignal; mode?: ModeSync }
+): Promise<LlancamentSync> {
   const font = fontSync(clau);
   if (!font) return { ok: false, motiu: "FONT_DESCONEGUDA" };
   const espai = await prisma.espaiParlamentari.findUnique({ where: { id: espaiId }, select: { id: true, legislatura: true } });
@@ -95,16 +111,22 @@ export async function llancaSync(espaiId: string, clau: string, opts: { disparad
     throw e;
   }
 
+  const mode: ModeSync = opts.mode && (opts.mode === "INCREMENTAL" || font.historic) ? opts.mode : "INCREMENTAL";
+  const maxMs = tempsMaxim(font, mode);
   const ctrl = new AbortController();
-  const timeout = setTimeout(() => ctrl.abort(new Error(`Temps màxim superat (${Math.round(tempsMaxim(font) / 60_000)} min)`)), tempsMaxim(font));
+  const timeout = setTimeout(() => ctrl.abort(new Error(`Temps màxim superat (${Math.round(maxMs / 60_000)} min)`)), maxMs);
   const onAbort = () => ctrl.abort(opts.signal?.reason ?? new Error("Sincronització cancel·lada"));
   opts.signal?.addEventListener("abort", onAbort, { once: true });
   enCurs.set(id, ctrl);
 
   const log: string[] = [];
+  const inici = Date.now();
   const ctx = {
     espaiId,
     legislatura,
+    mode,
+    // Les fonts pleguen ordenadament (desant cursors) abans d'arribar al temps màxim
+    limitAt: inici + Math.max(60_000, Math.floor(maxMs * 0.85)),
     signal: ctrl.signal,
     log: (m: string) => {
       const linia = `${new Date().toISOString().slice(11, 19)} ${m}`.slice(0, 300);
@@ -118,6 +140,10 @@ export async function llancaSync(espaiId: string, clau: string, opts: { disparad
     let resultat: ResultatSync | null = null;
     let error: string | null = null;
     try {
+      if (mode === "HISTORIC") {
+        const n = await reiniciaCursors(espaiId, clau);
+        ctx.log(`Recàrrega de l'històric: ${n} cursors reiniciats`);
+      }
       resultat = await font.executa(ctx);
       estat = estatFinal(resultat);
     } catch (e) {
@@ -136,7 +162,7 @@ export async function llancaSync(espaiId: string, clau: string, opts: { disparad
           estat,
           fi: new Date(),
           error,
-          resultat: { ...(resultat ?? { creats: 0, actualitzats: 0, errors: [] }), log } as unknown as Prisma.InputJsonValue,
+          resultat: { ...(resultat ?? { creats: 0, actualitzats: 0, errors: [] }), mode, log } as unknown as Prisma.InputJsonValue,
         },
       })
       .catch((e) => logger.error({ err: String(e), id }, "[parlament-sync] No s'ha pogut desar el resultat"));
@@ -147,8 +173,8 @@ export async function llancaSync(espaiId: string, clau: string, opts: { disparad
 }
 
 /** Executa una font i n'espera el final (cron, scripts, proves). */
-export async function executaSync(espaiId: string, clau: string, disparadaPer = "CRON"): Promise<EstatSync | LlancamentSync> {
-  const l = await llancaSync(espaiId, clau, { disparadaPer });
+export async function executaSync(espaiId: string, clau: string, disparadaPer = "CRON", mode: ModeSync = "INCREMENTAL"): Promise<EstatSync | LlancamentSync> {
+  const l = await llancaSync(espaiId, clau, { disparadaPer, mode });
   return l.ok ? l.promesa : l;
 }
 
@@ -173,6 +199,12 @@ export interface ExecucioDTO {
   actualitzats: number;
   errors: string[];
   detalls: Record<string, unknown> | null;
+  /** Elements que han fallat (l'execució és PARCIAL) i el detall */
+  fallits: number;
+  itemsFallits: Array<{ item: string; font?: string; error: string }>;
+  /** Pendents de l'històric en acabar */
+  pendents: number | null;
+  mode: ModeSync;
   log: string[];
   error: string | null;
   disparadaPer: { tipus: "CRON" } | { tipus: "USUARI"; id: string; nom: string | null } | null;
@@ -181,7 +213,7 @@ export interface ExecucioDTO {
 type FilaSync = Prisma.ParlamentSincronitzacioGetPayload<object>;
 
 function aDTO(r: FilaSync, noms: Map<string, string>, ambLog: boolean): ExecucioDTO {
-  const res = (r.resultat ?? {}) as Partial<ResultatSync> & { log?: string[] };
+  const res = (r.resultat ?? {}) as Partial<ResultatSync> & { log?: string[]; mode?: ModeSync };
   return {
     id: r.id,
     font: r.font,
@@ -193,6 +225,10 @@ function aDTO(r: FilaSync, noms: Map<string, string>, ambLog: boolean): Execucio
     actualitzats: Number(res.actualitzats ?? 0),
     errors: Array.isArray(res.errors) ? res.errors.slice(0, 50).map(String) : [],
     detalls: res.detalls && typeof res.detalls === "object" ? (res.detalls as Record<string, unknown>) : null,
+    fallits: Number(res.fallits ?? 0),
+    itemsFallits: Array.isArray(res.itemsFallits) ? res.itemsFallits.slice(0, 50) : [],
+    pendents: typeof res.pendents === "number" ? res.pendents : null,
+    mode: res.mode ?? "INCREMENTAL",
     log: ambLog && Array.isArray(res.log) ? res.log.map(String) : [],
     error: r.error,
     disparadaPer: !r.disparadaPer
@@ -214,29 +250,63 @@ export interface EstatFontDTO extends FontSyncInfo {
   enCurs: ExecucioDTO | null;
   darrera: ExecucioDTO | null;
   darreraCorrecta: string | null;
+  /** Diagnòstic: darrer OK, darrer error, històric pendent i cobertura */
+  salut?: SalutFont;
 }
 
 /** Estat de cada font registrada per a l'espai (darrera execució, en curs, darrera correcta). */
 export async function estatFonts(espaiId: string): Promise<EstatFontDTO[]> {
   const claus = FONTS_SYNC.map((f) => f.clau);
-  const [darreres, correctes] = await Promise.all([
+  const [darreres, correctes, oks, errorsFont] = await Promise.all([
     prisma.$queryRaw<FilaSync[]>`
       SELECT DISTINCT ON ("font") * FROM "ParlamentSincronitzacio"
       WHERE "espaiId" = ${espaiId} AND "font" = ANY(${claus})
       ORDER BY "font", "inici" DESC`,
     prisma.parlamentSincronitzacio.groupBy({
       by: ["font"],
-      where: { espaiId, estat: { in: ["OK", "AMB_ERRORS"] } },
+      where: { espaiId, estat: { in: ESTATS_ACABATS_AMB_DADES } },
       _max: { fi: true },
     }),
+    prisma.parlamentSincronitzacio.groupBy({ by: ["font"], where: { espaiId, estat: "OK" }, _max: { fi: true } }),
+    prisma.$queryRaw<FilaSync[]>`
+      SELECT DISTINCT ON ("font") * FROM "ParlamentSincronitzacio"
+      WHERE "espaiId" = ${espaiId} AND "font" = ANY(${claus}) AND "estat" IN ('AMB_ERRORS', 'PARCIAL', 'ERROR')
+      ORDER BY "font", "inici" DESC`,
   ]);
   const noms = await nomsUsuaris(darreres);
   const perFont = new Map(darreres.map((r) => [r.font, aDTO(r, noms, false)]));
   const okPerFont = new Map(correctes.map((c) => [c.font, c._max.fi?.toISOString() ?? null]));
-  return FONTS_SYNC.map((f) => {
+  const nomesOk = new Map(oks.map((c) => [c.font, c._max.fi?.toISOString() ?? null]));
+  const errPerFont = new Map(errorsFont.map((e) => [e.font, e]));
+  const espai = await prisma.espaiParlamentari.findUnique({ where: { id: espaiId }, select: { legislatura: true } });
+  const legislatura = normalitzaLegislatura(espai?.legislatura ?? null);
+  const circuits = estatCircuits();
+  const out: EstatFontDTO[] = [];
+  for (const f of FONTS_SYNC) {
     const d = perFont.get(f.clau) ?? null;
-    return { ...infoFont(f), enCurs: d?.estat === "EN_CURS" ? d : null, darrera: d, darreraCorrecta: okPerFont.get(f.clau) ?? null };
-  });
+    let dades: SalutDades = { historic: !!f.historic, historicComplet: null, pendents: null, cursors: [], cobertura: [], avisos: [] };
+    if (f.salut && legislatura) {
+      try {
+        dades = await f.salut(espaiId, legislatura);
+      } catch (e) {
+        dades.avisos.push(`No s'ha pogut calcular la salut: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    for (const c of circuits) {
+      if (c.obert || c.fallades > 1) dades.avisos.push(`${c.familia} no respon${c.desde ? ` des de ${c.desde.slice(11, 16)} UTC` : ""} (${c.fallades} fallades${c.darrerError ? `: ${c.darrerError.slice(0, 120)}` : ""})`);
+    }
+    const e = errPerFont.get(f.clau);
+    const eRes = (e?.resultat ?? {}) as Partial<ResultatSync>;
+    const salut: SalutFont = {
+      ...dades,
+      darrerOk: nomesOk.get(f.clau) ?? null,
+      darrerError: e
+        ? { at: (e.fi ?? e.inici).toISOString(), estat: e.estat as EstatSync, missatge: e.error ?? (Array.isArray(eRes.errors) ? eRes.errors.slice(0, 3).join(" · ") || null : null) }
+        : null,
+    };
+    out.push({ ...infoFont(f), enCurs: d?.estat === "EN_CURS" ? d : null, darrera: d, darreraCorrecta: okPerFont.get(f.clau) ?? null, salut });
+  }
+  return out;
 }
 
 /** Historial d'execucions (les més recents primer). */
@@ -264,16 +334,25 @@ export async function executaCadencia(cadencia: CadenciaSync): Promise<{ execuci
   if (!fonts.length) return { execucions: 0, errors: 0 };
   const espais = await prisma.espaiParlamentari.findMany({
     where: { actiu: true, legislatura: { not: null } },
-    select: { id: true, slug: true, syncConfig: true },
+    select: { id: true, slug: true, syncConfig: true, legislatura: true },
     orderBy: { createdAt: "asc" },
   });
   let execucions = 0;
   let errors = 0;
+  // Cada hora també es continua la càrrega de l'històric de les fonts diàries que en tenen de pendent
+  const ambHistoric = cadencia === "HORARIA" ? FONTS_SYNC.filter((f) => f.cadencia === "DIARIA" && f.historic && f.salut) : [];
   for (const e of espais) {
     if (!llegeixConfigSync(e.syncConfig).auto) continue;
-    for (const f of fonts) {
+    const llista: Array<{ f: FontSync; mode: ModeSync }> = fonts.map((f) => ({ f, mode: "INCREMENTAL" as ModeSync }));
+    const leg = normalitzaLegislatura(e.legislatura);
+    for (const f of ambHistoric) {
+      if (!leg) break;
+      const s = await f.salut!(e.id, leg).catch(() => null);
+      if (s && s.historicComplet === false) llista.push({ f, mode: "BACKFILL" });
+    }
+    for (const { f, mode } of llista) {
       try {
-        const r = await executaSync(e.id, f.clau, "CRON");
+        const r = await executaSync(e.id, f.clau, "CRON", mode);
         if (typeof r === "string") {
           execucions++;
           if (r === "ERROR") errors++;

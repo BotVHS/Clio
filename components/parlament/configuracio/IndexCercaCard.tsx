@@ -26,7 +26,7 @@ interface EstatIndex {
   historial: ExecucioDTO[];
 }
 
-const TO_ESTAT: Record<EstatSync, Tone> = { EN_CURS: "info", OK: "success", AMB_ERRORS: "warning", ERROR: "danger", CANCELLADA: "neutral" };
+const TO_ESTAT: Record<EstatSync, Tone> = { EN_CURS: "info", OK: "success", AMB_ERRORS: "warning", PARCIAL: "warning", ERROR: "danger", CANCELLADA: "neutral" };
 
 function durada(ms: number | null): string {
   if (ms === null) return "—";
