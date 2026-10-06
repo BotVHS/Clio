@@ -10,7 +10,7 @@ import { useMemo } from "react";
 import { ExternalLink, UsersRound } from "lucide-react";
 import { ORGAN_CARREC_ORDRE, ORGAN_TIPUS_LABELS } from "@/lib/parlament-sessions-labels";
 import { useParlament } from "../ParlamentContext";
-import { ErrorState, PageHeader, PersonAvatar, SectionCard, SkeletonRows, StatusBadge } from "../ui";
+import { Breadcrumbs, ErrorState, PersonAvatar, SectionCard, SkeletonRows, StatusBadge } from "../ui";
 import { ComissioHeader, SessionsHistory, type MembreComissio } from "../ui/viz";
 import { carrecLabel, organVizKey, sessioAHistorial, useOrgan } from "./dades";
 
@@ -46,12 +46,7 @@ export function OrganDetall({ codi }: { codi: string }) {
 
   return (
     <div className="max-w-[1200px] space-y-16">
-      <PageHeader
-        as="h2"
-        breadcrumb={[{ label: "Comissions", href: `${basePath}/comissions` }, { label: o.sigla ?? o.nom }]}
-        title=""
-        className="[&_h2]:hidden"
-      />
+      <Breadcrumbs items={[{ label: "Comissions", href: `${basePath}/comissions` }, { label: o.sigla ?? o.nom }]} />
       <ComissioHeader
         comissio={{
           nom: o.nom,
@@ -97,7 +92,7 @@ export function OrganDetall({ codi }: { codi: string }) {
                     <PersonAvatar nom={m.nom} foto={m.foto} color={m.grup?.color ?? "#94a3b8"} size={30} />
                     <span className="min-w-0 flex-1">
                       <span className="block text-[13px] font-semibold text-text-primary truncate">
-                        {m.diputatId ? <a href={`${basePath}/composicio?diputat=${m.diputatId}`} className="hover:underline underline-offset-2">{m.nom}</a> : m.nom}
+                        {m.nom}
                         {m.propi && <span className="ml-6 text-[10px] font-bold uppercase tracking-[0.8px] text-amber-700">Nostre</span>}
                       </span>
                       <span className="block text-[11.5px] text-text-secondary truncate">

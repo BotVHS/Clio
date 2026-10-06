@@ -74,7 +74,7 @@ export function RadarKpis({
 }) {
   return (
     <StatGrid cols={4}>
-      <StatTile label="Noves (7 dies)" icon={<FilePlus size={14} />} value={noves === null ? null : formatNum(noves)} href={hrefs.noves}
+      <StatTile label="Noves de la setmana" icon={<FilePlus size={14} />} value={noves === null ? null : formatNum(noves)} href={hrefs.noves}
         detail={novesSerie && novesSerie.length > 1 ? `${novesSerie[novesSerie.length - 2] ?? 0} la setmana passada` : undefined}>
         {novesSerie && <Sparkline values={novesSerie} width={120} height={24} variant="bars" label={`Iniciatives noves per setmana: ${novesSerie.join(", ")}`} />}
       </StatTile>
