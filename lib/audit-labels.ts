@@ -33,6 +33,9 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   MCP_TOOL_CALL: "Eina MCP (IA externa)",
   MCP_AUTH_FAILED: "Autenticació MCP fallida",
   EMBEDDINGS_GENERATE: "Generació d'embeddings",
+  // MASTER: impersonació
+  MASTER_IMPERSONACIO_INICI: "Inici d'impersonació (MASTER)",
+  MASTER_IMPERSONACIO_FI: "Fi d'impersonació (MASTER)",
   // Territori (catàleg de municipis, no espais)
   MUNICIPI_CREATE: "Alta de municipi (territori)",
   MUNICIPI_UPDATE: "Modificació de municipi (territori)",
