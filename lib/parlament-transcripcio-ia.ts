@@ -453,6 +453,10 @@ export async function desaResultat(id: string, output: unknown, cfg: ConfigIa = 
   if (cfg.esborraAudio) await esborraFitxer(prev?.audioPath);
   await atribueix(id).catch((err) => logger.warn({ err: String(err), id }, "[parlament-ia] No s'han pogut atribuir els parlants"));
   await despresDeTranscriure(id).catch((err) => logger.warn({ err: String(err), id }, "[parlament-ia] No s'ha pogut encuar la revisió amb Qwen"));
+  // Anàlisi IA automàtica de la sessió (espera la revisió amb Qwen si s'hi acaba d'encuar)
+  await import("./parlament-plens-ia-worker")
+    .then((m) => m.despresDeTranscripcio(id))
+    .catch((err) => logger.warn({ err: String(err), id }, "[parlament-ia] No s'ha pogut avaluar l'anàlisi IA de la sessió"));
 }
 
 /** Si la transcripció és d'una campanya amb «corregeix amb Qwen», n'encua la revisió (aplicació automàtica). */
@@ -584,6 +588,9 @@ export function startTranscripcioIaWorker(): void {
       const { reprenRevisions } = await import("./parlament-transcripcio-revisio");
       const n = await reprenRevisions();
       if (n) logger.info({ n }, "[parlament-revisio] Revisions represes");
+      // Anàlisis IA de sessions a mitges
+      const { startAnalisiWorker } = await import("./parlament-plens-ia-worker");
+      await startAnalisiWorker();
     })
     .catch((err) => logger.warn({ err: String(err) }, "[parlament-ia] No s'han pogut reprendre les transcripcions"));
 }
@@ -906,6 +913,15 @@ async function executa(ctx: ContextSync): Promise<ResultatSync> {
     if (n) log(`${n} revisions amb Qwen represes`);
   } catch (e) {
     registraFallada(r, "Revisions amb Qwen", e, "IA");
+  }
+  // 6. Anàlisi IA automàtica de les sessions ja transcrites (si s'ha perdut algun disparador)
+  try {
+    const { escombraAuto, reprenFeines } = await import("./parlament-plens-ia-worker");
+    const n = await escombraAuto(espaiId);
+    await reprenFeines(espaiId);
+    if (n) log(`${n} sessions encuades per a l'anàlisi IA`);
+  } catch (e) {
+    registraFallada(r, "Anàlisi IA de les sessions", e, "IA");
   }
   r.creats = encuats;
   const resum = resumIa(await prisma.parlamentTranscripcioIa.findMany({ where: { espaiId }, select: { estat: true, audioSeg: true, enviatAt: true } }), new Date());

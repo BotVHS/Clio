@@ -465,3 +465,90 @@ export function chunksOrgan(o: OrganFont): ChunkNou[] {
     ])
   );
 }
+
+// ─── Anàlisi IA de les sessions (acceptada) i compromisos del Govern ─────────
+
+export interface AnalisiFont {
+  sessio: { id: string; legislatura: string; organCodi: string; organNom: string; organTipus: string | null; numSessio: string | null; data: Date };
+  propostaId: string;
+  analisi: {
+    titular?: string;
+    resum: string;
+    punts: Array<{ titol: string; resum?: string; decisio?: string; resultat?: string; numTrams: string[] }>;
+    intervencionsClau: Array<{ personaId?: string; nom?: string; grupCodi?: string; tema?: string; resum: string; cita?: string; t?: number; font?: string }>;
+    temes: Array<{ titol: string; resum?: string }>;
+    atacs: Array<{ tipus: string; deNom?: string; deGrupCodi?: string; descripcio: string; cita?: string; t?: number; font?: string }>;
+    oportunitats: Array<{ titol: string; tipus: string; descripcio: string }>;
+  };
+  compromisos: Array<{ id: string; numero: number; text: string; autorNom: string | null; carrec: string | null; estat: string; inici: number | null; fontId: string | null; cita: string | null }>;
+}
+
+/** Fragments de l'anàlisi IA acceptada d'una sessió: resum, punts, intervencions clau, atacs, oportunitats i compromisos. */
+export function chunksAnalisi(a: AnalisiFont): ChunkNou[] {
+  const s = a.sessio;
+  const { area, organ } = areaSessio(s.organCodi, s.organTipus);
+  const nomSessio = `${s.organNom}${s.numSessio ? ` · sessió ${s.numSessio}` : ""} (${s.data.toISOString().slice(0, 10)})`;
+  const moment = (t?: number | null, font?: string | null) => rutaSessio(s, typeof t === "number" ? `?t=${Math.floor(t)}${font ? `&v=${encodeURIComponent(font)}` : ""}` : "");
+  const comu: Partial<ChunkNou> = { legislatura: s.legislatura, data: s.data, organ, ruta: rutaSessio(s) };
+  const meta = (subtipus: string, extra: Record<string, unknown> = {}) => ({ sessioId: s.id, propostaId: a.propostaId, organNom: s.organNom, subtipus, ...extra });
+  const x = a.analisi;
+  const out: ChunkNou[] = [
+    ...trossos(
+      base(`analisi:${s.id}`, "ANALISI", area, `Anàlisi IA · ${nomSessio}`, { ...comu, meta: meta("RESUM") }),
+      linies([x.titular, x.resum, x.temes.length > 0 && `Temes: ${x.temes.map((t) => t.titol).join("; ")}`])
+    ),
+  ];
+  for (const p of x.punts) {
+    out.push(
+      ...trossos(
+        base(`analisi:${s.id}`, "ANALISI", area, `${net(p.titol)} · anàlisi IA`, { ...comu, numTram: p.numTrams[0] ?? null, meta: meta("PUNT") }),
+        linies([p.titol, p.resum, p.decisio && `Decisió: ${p.decisio}`, p.resultat && `Resultat: ${p.resultat}`]),
+        out.length
+      )
+    );
+  }
+  for (const i of x.intervencionsClau) {
+    const codi = i.personaId && !i.personaId.startsWith("nom:") ? i.personaId : null;
+    out.push(
+      ...trossos(
+        base(`analisi:${s.id}`, "ANALISI", area, `${i.nom ?? "Intervenció clau"} · ${nomSessio}`, {
+          ...comu, diputatCodi: codi, grupCodi: i.grupCodi ?? null, ruta: moment(i.t, i.font), meta: meta("INTERVENCIO", { segons: typeof i.t === "number" ? Math.floor(i.t) : null }),
+        }),
+        linies([`${i.nom ?? ""}${i.tema ? ` — ${i.tema}` : ""}`, i.resum, i.cita && `«${i.cita}»`]),
+        out.length
+      )
+    );
+  }
+  for (const k of x.atacs) {
+    out.push(
+      ...trossos(
+        base(`analisi:${s.id}`, "ANALISI", area, `${k.tipus === "ELOGI" ? "Elogi" : "Atac / al·lusió"} al grup propi · ${nomSessio}`, {
+          ...comu, grupCodi: k.deGrupCodi ?? null, ruta: moment(k.t, k.font), meta: meta("ATAC", { segons: typeof k.t === "number" ? Math.floor(k.t) : null }),
+        }),
+        linies([k.deNom, k.descripcio, k.cita && `«${k.cita}»`]),
+        out.length
+      )
+    );
+  }
+  if (x.oportunitats.length) {
+    out.push(
+      ...trossos(
+        base(`analisi:${s.id}`, "ANALISI", area, `Oportunitats · ${nomSessio}`, { ...comu, meta: meta("OPORTUNITATS") }),
+        x.oportunitats.map((o) => `- [${o.tipus}] ${o.titol}: ${o.descripcio}`).join("\n"),
+        out.length
+      )
+    );
+  }
+  for (const c of a.compromisos) {
+    out.push(
+      ...trossos(
+        base(`analisi:${s.id}`, "ANALISI", area, `Compromís #${String(c.numero).padStart(3, "0")} · ${nomSessio}`, {
+          ...comu, ruta: moment(c.inici, c.fontId), meta: meta("COMPROMIS", { compromisId: c.id, estat: c.estat, segons: typeof c.inici === "number" ? Math.floor(c.inici) : null }),
+        }),
+        linies([c.text, [c.autorNom, c.carrec].filter(Boolean).join(", "), `Estat: ${c.estat}`, c.cita && `«${c.cita}»`]),
+        out.length
+      )
+    );
+  }
+  return out;
+}

@@ -6,6 +6,7 @@ import { ConfiguracioPanel } from "@/components/parlament/configuracio/Configura
 import { IndexCercaCard } from "@/components/parlament/configuracio/IndexCercaCard";
 import { DadesBrutesCard } from "@/components/parlament/configuracio/DadesBrutesCard";
 import { TranscripcioIaPanel } from "@/components/parlament/sincronitzacio/TranscripcioIaPanel";
+import { AnalisiIaPanel } from "@/components/parlament/configuracio/AnalisiIaPanel";
 
 export default function ParlamentConfiguracioPage() {
   const { apiBase, can, pot } = useParlament();
@@ -18,6 +19,7 @@ export default function ParlamentConfiguracioPage() {
       {pot("configuracio.transcripcio_ia") && (
         <TranscripcioIaPanel apiBase={apiBase} potExecutar={pot("sincronitzacio.executar")} potGestionar />
       )}
+      {(pot("plens.analitzar") || pot("comissions.analitzar")) && <AnalisiIaPanel />}
       <IndexCercaCard apiBase={apiBase} canIndexar={pot("configuracio.indexar")} />
       {pot("configuracio.dades_brutes") && <DadesBrutesCard apiBase={apiBase} />}
     </div>

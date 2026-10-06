@@ -3565,6 +3565,12 @@ model EspaiParlamentari {
   cerquesDesades      ParlamentCercaDesada[]
   transcripcionsIa    ParlamentTranscripcioIa[]
   campanyesIa         ParlamentTranscripcioIaCampanya[]
+
+  /// Anàlisi IA de les sessions (lib/parlament-plens-ia*.ts): { auto?: { ple?: boolean, comissions?: boolean }, maxDia?: number }
+  analisiConfig       Json?
+  analisisIa          ParlamentAnalisiProposta[]
+  compromisos         ParlamentCompromis[]
+  feinesAnalisi       ParlamentAnalisiFeina[]
 }
 
 model ParlamentRol {
@@ -4254,6 +4260,10 @@ model ParlamentSessio {
   videos ParlamentSessioVideo[]
   torns  ParlamentTornTranscripcio[]
 
+  analisisIa    ParlamentAnalisiProposta[]
+  compromisos   ParlamentCompromis[]
+  feinesAnalisi ParlamentAnalisiFeina[]
+
   @@unique([espaiId, pOd0])
   @@index([espaiId, legislatura, organCodi, numSessio])
   @@index([espaiId, legislatura, organCodi, siapNum])
@@ -4460,6 +4470,113 @@ model ParlamentTranscripcioIaCampanya {
   updatedAt   DateTime          @updatedAt
 
   @@unique([espaiId, ambit])
+}
+
+/// Anàlisi IA d'una sessió (SESSIO), transversal (MULTI) o seguiment de compromisos
+/// (SEGUIMENT) en QUARANTENA fins que algú amb «plens/comissions.analitzar»
+/// l'accepta (lib/parlament-plens-ia.ts i lib/parlament-plens-ia-server.ts).
+model ParlamentAnalisiProposta {
+  id           String            @id @default(cuid())
+  espaiId      String
+  espai        EspaiParlamentari @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  /// SESSIO | MULTI | SEGUIMENT
+  fase         String
+  sessioId     String?
+  sessio       ParlamentSessio?  @relation(fields: [sessioId], references: [id], onDelete: Cascade)
+  contingut    Json
+  /// PENDENT | ACCEPTADA | REBUTJADA | SUBSTITUIDA
+  estat        String            @default("PENDENT")
+  model        String?
+  notes        String?
+  /// Avisos de validació (referències desconegudes, elements descartats...)
+  avisos       Json?
+  /// AUTO (pipeline) | MANUAL (botó «Analitza amb IA») | MCP
+  origen       String            @default("AUTO")
+  /// D'on surt la transcripció analitzada: WHISPERX_QWEN | WHISPERX | OFICIAL
+  font         String?
+  autorId      String?
+  revisatPerId String?
+  revisatAt    DateTime?
+  motiuRebuig  String?
+  /// Mètriques calculades per Clio (temps de paraula, vots...) en generar-la
+  calculat     Json?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  @@index([espaiId, estat, createdAt])
+  @@index([espaiId, fase, estat, revisatAt])
+  @@index([sessioId])
+}
+
+/// Compromís o anunci del Govern (o d'un grup) detectat en una sessió: pendent de verificació.
+model ParlamentCompromis {
+  id           String            @id @default(cuid())
+  espaiId      String
+  espai        EspaiParlamentari @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  /// Número correlatiu dins de l'espai (COMPROMÍS #047)
+  numero       Int
+  sessioId     String
+  sessio       ParlamentSessio   @relation(fields: [sessioId], references: [id], onDelete: Cascade)
+  propostaId   String?
+  text         String
+  /// Qui el fa: nom, codi del diputat (si n'és), càrrec (conseller/a...) i departament
+  autorNom     String?
+  diputatCodi  String?
+  carrec       String?
+  departament  String?
+  grupCodi     String?
+  tema         String?
+  tipus        String            @default("ALTRE")
+  /// Termini tal com es diu («abans de l'estiu») i data prevista si es pot deduir
+  termini      String?
+  dataPrevista DateTime?
+  /// Evidència: segon i font del visor, i cita literal
+  inici        Float?
+  fontId       String?
+  cita         String?
+  estat        String            @default("PENDENT_VERIFICACIO")
+  seguiment    Json?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  @@unique([espaiId, numero])
+  @@index([espaiId, estat])
+  @@index([sessioId])
+}
+
+/// Feina de fons d'anàlisi IA (cua amb bloqueig a la BD; lib/parlament-plens-ia-worker.ts).
+model ParlamentAnalisiFeina {
+  id            String            @id @default(cuid())
+  espaiId       String
+  espai         EspaiParlamentari @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  /// SESSIO | MULTI | SEGUIMENT
+  fase          String
+  sessioId      String?
+  sessio        ParlamentSessio?  @relation(fields: [sessioId], references: [id], onDelete: Cascade)
+  /// PLE | COMISSIONS (per a les accions en bloc i la configuració automàtica)
+  ambit         String?
+  /// PENDENT | EN_CURS | COMPLETAT | ERROR | CANCELLAT
+  estat         String            @default("PENDENT")
+  /// AUTO (en acabar la transcripció) | MANUAL | LOT
+  origen        String            @default("AUTO")
+  progres       Int               @default(0)
+  pas           String?
+  error         String?
+  intents       Int               @default(0)
+  /// Versions de les transcripcions analitzades (no es repeteix una anàlisi de la mateixa versió)
+  signatura     String?
+  propostaId    String?
+  model         String?
+  disparadaPer  String?
+  bloquejatFins DateTime?
+  iniciatAt     DateTime?
+  acabatAt      DateTime?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@index([espaiId, estat])
+  @@index([estat, createdAt])
+  @@index([sessioId])
 }
 
 /// Intervenció dins d'un vídeo del Canal (estrat), amb la marca de temps.

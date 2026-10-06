@@ -195,6 +195,10 @@ async function processaRevisio(id: string): Promise<void> {
   } finally {
     if (cua.controls.get(id) === ctrl) cua.controls.delete(id);
     await prisma.parlamentTranscripcioIa.update({ where: { id }, data: { revisioBloquejatFins: null } }).catch(() => null);
+    // La revisió ha acabat (o ha fallat): l'anàlisi IA automàtica de la sessió ja pot continuar
+    await import("./parlament-plens-ia-worker")
+      .then((m) => m.despresDeTranscripcio(id))
+      .catch((err) => logger.warn({ err: String(err), id }, "[parlament-revisio] No s'ha pogut avaluar l'anàlisi IA de la sessió"));
   }
 }
 

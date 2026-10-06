@@ -6,7 +6,8 @@
  * ordre del dia amb els resultats publicats i enllaços a les iniciatives,
  * resultats de votació extrets del Diari de Sessions o de la transcripció,
  * visor del vídeo del Canal Parlament sincronitzat amb l'ordre del dia i la
- * transcripció (components/parlament/ple-visor) i intervencions del Govern.
+ * transcripció (components/parlament/ple-visor), anàlisi IA de la sessió
+ * (components/parlament/analisi) i intervencions del Govern.
  */
 
 import { useCallback, useMemo } from "react";
@@ -20,6 +21,7 @@ import {
 } from "../ui/viz";
 import { PleVisorSessio } from "../ple-visor";
 import { TranscripcioIaSessio } from "../ple-visor/TranscripcioIa";
+import { AnalisiSessio } from "../analisi/AnalisiSessio";
 import { temaDeTitol } from "../ui/contingut/cos";
 import { dataHoraText, hrefIniciativa, useSessio, type SessioDTO } from "./dades";
 
@@ -92,6 +94,8 @@ export function SessioDetall({ id, organCodi }: { id: string; organCodi?: string
       <Documents d={d} />
 
       <VisorSessio d={d} apiBase={apiBase} basePath={basePath} esPle={esPle} />
+
+      {s.estat === "CELEBRADA" && <AnalisiSessio sessioId={s.id} organCodi={s.organCodi} />}
 
       <div className="grid grid-cols-1 gap-16 xl:grid-cols-[minmax(0,1fr)_340px] items-start">
         <div className="space-y-16 min-w-0">

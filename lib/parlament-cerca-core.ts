@@ -16,7 +16,7 @@ import type { AmbitEfectiu } from "./parlament-permisos-contracte";
 
 export const TIPUS_CHUNK = [
   "INICIATIVA", "TRAMIT", "DOCUMENT", "SESSIO", "PUNT", "ACORD", "TORN",
-  "INTERVENCIO_VIDEO", "INTERVENCIO_GOVERN", "VIDEO", "DIPUTAT", "GRUP", "ORGAN",
+  "INTERVENCIO_VIDEO", "INTERVENCIO_GOVERN", "VIDEO", "DIPUTAT", "GRUP", "ORGAN", "ANALISI",
 ] as const;
 export type TipusChunk = (typeof TIPUS_CHUNK)[number];
 
@@ -37,6 +37,7 @@ export const TIPUS_CHUNK_INFO: Record<TipusChunk, { label: string; plural: strin
   DIPUTAT: { label: "Diputat/da", plural: "Diputats", icona: "User" },
   GRUP: { label: "Grup parlamentari", plural: "Grups", icona: "Users" },
   ORGAN: { label: "Òrgan", plural: "Òrgans i comissions", icona: "UsersRound" },
+  ANALISI: { label: "Anàlisi IA", plural: "Anàlisis IA i compromisos", icona: "Sparkles" },
 };
 
 export function esTipusChunk(v: unknown): v is TipusChunk {

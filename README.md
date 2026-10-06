@@ -149,6 +149,38 @@ token) queda auditat amb les accions `MCP_OAUTH_*`.
   `lib/municipi-conclusions-server.ts`). Eines MCP: `obtenir_conclusions` (dossier + guia + esquema;
   amb `documentId`, el text complet d'un document) i `enviar_conclusions` (desa una versió nova).
 
+### Espais parlamentaris: anàlisi IA de les sessions (plens i comissions)
+
+- **Automàtica**: quan la transcripció pròpia d'una sessió (WhisperX) passa a `COMPLETAT` —i, si s'hi
+  ha encuat la revisió amb Qwen, quan aquesta acaba—, Clio encua l'anàlisi de la sessió amb el model
+  d'IA de l'espai (*Configuració → Model d'IA → Anàlisi*: RunPod/Qwen, Anthropic, DeepSeek o Ollama).
+  Ple i comissions activats per defecte (configurable per espai, amb límit diari
+  `PARLAMENT_ANALISI_MAX_DIA`, 40). Màquina d'estats i prompts: `lib/parlament-plens-ia-pipeline.ts`;
+  cua i feines: `lib/parlament-plens-ia-worker.ts`.
+- **Dossier** (`lib/parlament-plens-dossier*.ts`): transcripció pròpia per intervencions (ids `S<n>`,
+  segon i font del vídeo), preferint la revisada amb Qwen; la del Parlament («aparcada») només si no
+  n'hi ha cap de pròpia, i es marca. Hi afegeix ordre del dia, acords i vots publicats, iniciatives,
+  grups, persones (diputats, Govern, presidència), compromisos anteriors i el temps de paraula.
+- **Esquemes** (`lib/parlament-plens-ia.ts`): `SESSIO` (resum, punts amb el que s'ha debatut i decidit i
+  el vot de cada grup, intervencions clau amb cites i enllaç al minut del visor `?t=&v=`,
+  posicionament per grup, atacs i al·lusions al nostre grup, compromisos del Govern amb conseller/a i
+  termini, contradiccions, oportunitats —preguntes, mocions, iniciatives a registrar—, alertes,
+  temes), `MULTI` (transversal: evolució de posicions, aliances, compromisos incomplerts, temes
+  recurrents) i `SEGUIMENT` (verificació de compromisos). Normalitzador tolerant (enums, temps,
+  escales, elements invàlids descartats amb avís) i validació de referències.
+- **Quarantena**: tot queda com a `ParlamentAnalisiProposta` PENDENT fins que algú amb el permís
+  `plens.analitzar` / `comissions.analitzar` (nivell Gestionar) l'accepta (sessió → *Anàlisi IA*, o
+  pestanya *Anàlisi IA*). En acceptar-la, els compromisos passen a `ParlamentCompromis` i l'anàlisi
+  entra al cercador (fragments `ANALISI`). Configuració → *Anàlisi IA*: «Analitza tots els plens
+  transcrits», «Analitza les comissions», «Anàlisi transversal (MULTI)» i «Seguiment de compromisos».
+- **Eines MCP** (`lib/mcp-parlament.ts`): `parlament_llistar_espais`, `parlament_llistar_sessions_transcrites`,
+  `parlament_obtenir_sessio_analisi` (dossier paginat + GUIA amb els esquemes JSON),
+  `parlament_obtenir_analisis` (anàlisis acceptades i propostes pendents), `parlament_obtenir_transversal`
+  (anàlisis acceptades + indicadors calculats per Clio), `parlament_obtenir_seguiment` (compromisos
+  pendents) i `parlament_enviar_analisi` (desa una proposta en quarantena; requereix el permís
+  «Analitzar amb IA» sobre l'òrgan; retorna els avisos de validació). Mateixos permisos que l'app
+  (membre de l'espai, àmbit d'òrgan) i cada crida queda auditada (`MCP_TOOL_CALL`).
+
 ## Seguretat de compte i operacions
 
 - **Verificació en dos passos** (`/compte/seguretat`): TOTP (app d'autenticador) i/o passkeys
