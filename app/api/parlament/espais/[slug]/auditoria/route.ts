@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { requireParlamentApi } from "@/lib/parlament-espai-access";
+import { potParlament, requireParlamentApi } from "@/lib/parlament-espai-access";
 import { auditParlament } from "@/lib/parlament-espai-audit";
 import { PARLAMENT_AUDIT_CATEGORIES, auditActionLabel, auditCategoryOf, auditResourceLabel, auditRowsToCsv } from "@/lib/audit-labels";
 import {
@@ -38,7 +38,7 @@ const SELECT = {
  * permís «auditoria» (VIEW) o gestió de rols i permisos (EDIT).
  */
 export async function GET(req: NextRequest, { params }: { params: { slug: string } }) {
-  const perm = await requireParlamentApi(params.slug, [["auditoria", "VIEW"], ["rols", "EDIT"]]);
+  const perm = await requireParlamentApi(params.slug, ["auditoria.veure", "rols.editar"]);
   if (!perm.ok) return perm.response;
   const espaiId = perm.access.espai.id;
   const sp = req.nextUrl.searchParams;
@@ -68,6 +68,9 @@ export async function GET(req: NextRequest, { params }: { params: { slug: string
 
   // ─── Exportació CSV ──────────────────────────────────────────────────────
   if (sp.get("format") === "csv") {
+    if (!potParlament(perm.access, "auditoria.exportar") && !potParlament(perm.access, "rols.editar")) {
+      return errorResponse("No tens permís per exportar l'auditoria", "FORBIDDEN", 403);
+    }
     const rows = await prisma.auditLog.findMany({ where, select: SELECT, orderBy: [{ timestamp: "desc" }, { id: "desc" }], take: MAX_CSV });
     await auditParlament(perm, req, {
       action: "PARLAMENT_AUDITORIA_EXPORT", resource: "AuditLog",

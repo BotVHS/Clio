@@ -12,7 +12,7 @@ import { columnaInicial, creaTascaNumerada, ordreFinal, registraActivitat, tasca
  * encara és obert (si no, al backlog), i sense comentaris ni historial.
  */
 export async function POST(req: NextRequest, { params }: { params: { slug: string; id: string } }) {
-  const perm = await requireParlamentApi(params.slug, "tauler", "EDIT");
+  const perm = await requireParlamentApi(params.slug, "tauler.crear");
   if (!perm.ok) return perm.response;
   const espaiId = perm.access.espai.id;
 

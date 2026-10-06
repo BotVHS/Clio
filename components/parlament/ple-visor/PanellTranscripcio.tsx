@@ -18,7 +18,7 @@ export function PanellTranscripcio({
   segments,
   oradors,
   fonts,
-  titolPunt,
+  infoPunt,
   actiuId,
   destacatId,
   rellotge,
@@ -32,7 +32,7 @@ export function PanellTranscripcio({
   segments: VisorSegment[];
   oradors: Map<string, VisorOrador>;
   fonts: Map<string, VisorFont>;
-  titolPunt: (ordre: string) => string | null;
+  infoPunt: (clau: string) => { label: string; nom: string; titol: string } | null;
   actiuId: string | null;
   destacatId: string | null;
   rellotge: boolean;
@@ -73,7 +73,7 @@ export function PanellTranscripcio({
 
   return (
     <div>
-      <div className="sticky top-0 z-[5] bg-surface/95 backdrop-blur-[2px] border-b border-border px-14 sm:px-16 py-10 space-y-8">
+      <div className="lg:sticky lg:top-0 z-[5] bg-surface/95 backdrop-blur-[2px] border-b border-border px-14 sm:px-16 py-10 space-y-8">
         <div className="flex items-center gap-4">
           <SearchInput
             wrapperClassName="flex-1 min-w-0"
@@ -113,7 +113,7 @@ export function PanellTranscripcio({
         <ol aria-label="Transcripció per intervencions">
           {segments.map((s, i) => {
             const prev = segments[i - 1];
-            const canviPunt = s.punt !== null && s.punt !== undefined && (!prev || String(prev.punt) !== String(s.punt));
+            const canviPunt = !!s.punt && (!prev || prev.punt !== s.punt);
             const m = inicis.get(s.id);
             return (
               <SegmentItem
@@ -121,7 +121,7 @@ export function PanellTranscripcio({
                 s={s}
                 orador={oradors.get(s.oradorClau)}
                 font={fonts.get(s.fontId)}
-                separador={canviPunt ? { ordre: String(s.punt), titol: titolPunt(String(s.punt)) } : null}
+                separador={canviPunt ? infoPunt(s.punt as string) : null}
                 actiu={s.id === actiuId}
                 destacat={s.id === destacatId}
                 rellotge={rellotge}
@@ -158,7 +158,7 @@ const SegmentItem = memo(function SegmentItem({
   s: VisorSegment;
   orador: VisorOrador | undefined;
   font: VisorFont | undefined;
-  separador: { ordre: string; titol: string | null } | null;
+  separador: { label: string; nom: string; titol: string } | null;
   actiu: boolean;
   destacat: boolean;
   rellotge: boolean;
@@ -183,9 +183,9 @@ const SegmentItem = memo(function SegmentItem({
   return (
     <li className="list-none">
       {separador && (
-        <div className="flex items-center gap-8 px-14 sm:px-16 pt-14 pb-6 bg-background/70 border-y border-border" role="separator" aria-label={`Punt ${separador.ordre}`}>
-          <span className="inline-flex items-center justify-center min-w-[22px] h-[22px] px-4 rounded-full bg-slate-200 text-[11px] font-bold text-text-secondary tabular-nums">{separador.ordre}</span>
-          <span className="text-[11px] font-semibold text-text-secondary leading-snug line-clamp-2">{separador.titol ?? `Punt ${separador.ordre}`}</span>
+        <div className="flex items-center gap-8 px-14 sm:px-16 pt-14 pb-6 bg-background/70 border-y border-border" role="separator" aria-label={separador.nom}>
+          <span className="inline-flex items-center justify-center min-w-[22px] h-[22px] px-4 rounded-full bg-slate-200 text-[11px] font-bold text-text-secondary tabular-nums" aria-hidden>{separador.label}</span>
+          <span className="text-[11px] font-semibold text-text-secondary leading-snug line-clamp-2">{separador.titol}</span>
         </div>
       )}
       <article

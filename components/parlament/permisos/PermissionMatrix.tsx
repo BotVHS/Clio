@@ -391,7 +391,7 @@ function LevelCells<K extends string>({
             }`}
           >
             {on ? (
-              <span className={`inline-flex items-center justify-center gap-3 h-[22px] min-w-[22px] px-6 rounded-pill text-[10px] font-bold ${r.cell}`}>
+              <span className={`inline-flex items-center justify-center gap-3 h-[22px] min-w-[22px] px-6 rounded-pill text-[10px] font-bold ${c.rank === 0 ? "bg-slate-200 text-slate-700" : r.cell}`}>
                 <Check size={11} strokeWidth={3} aria-hidden />
               </span>
             ) : blocked ? (

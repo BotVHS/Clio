@@ -21,7 +21,7 @@ async function loadSub(espaiId: string, tascaId: string, subId: string) {
 
 /** PATCH — marca/desmarca, reanomena, assigna o reordena una subtasca. */
 export async function PATCH(req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, "tauler", "EDIT");
+  const perm = await requireParlamentApi(params.slug, "tauler.editar");
   if (!perm.ok) return perm.response;
   const espaiId = perm.access.espai.id;
 
@@ -54,7 +54,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 }
 
 export async function DELETE(req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, "tauler", "EDIT");
+  const perm = await requireParlamentApi(params.slug, "tauler.esborrar");
   if (!perm.ok) return perm.response;
   const espaiId = perm.access.espai.id;
 

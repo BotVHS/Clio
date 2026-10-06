@@ -8,7 +8,7 @@ type Params = { params: { slug: string; id: string } };
 
 /** GET — una execució amb el registre (log) complet. */
 export async function GET(_req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, "sincronitzacio", "VIEW");
+  const perm = await requireParlamentApi(params.slug, "sincronitzacio.veure");
   if (!perm.ok) return perm.response;
   const e = await execucioSync(perm.access.espai.id, params.id.slice(0, 64));
   if (!e) return errorResponse("Execució no trobada", "NOT_FOUND", 404);
@@ -17,7 +17,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
 
 /** DELETE — cancel·la una execució en curs. */
 export async function DELETE(req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, "sincronitzacio", "EDIT");
+  const perm = await requireParlamentApi(params.slug, "sincronitzacio.cancellar");
   if (!perm.ok) return perm.response;
   const e = await execucioSync(perm.access.espai.id, params.id.slice(0, 64));
   if (!e) return errorResponse("Execució no trobada", "NOT_FOUND", 404);

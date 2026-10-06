@@ -17,7 +17,7 @@ type Params = { params: { slug: string } };
  * També el pot consultar qui veu les iniciatives (per a l'estat de l'Inici).
  */
 export async function GET(req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, [["sincronitzacio", "VIEW"], ["iniciatives", "VIEW"], ["composicio", "VIEW"]]);
+  const perm = await requireParlamentApi(params.slug, ["sincronitzacio.veure", "iniciatives.veure", "composicio.veure"]);
   if (!perm.ok) return perm.response;
   const espai = perm.access.espai;
   const sp = req.nextUrl.searchParams;
@@ -33,7 +33,7 @@ const postSchema = z.object({ font: z.string().min(1).max(64) });
 
 /** POST { font } — «Sincronitza ara»: llança la font en segon pla (202). */
 export async function POST(req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, "sincronitzacio", "EDIT");
+  const perm = await requireParlamentApi(params.slug, "sincronitzacio.executar");
   if (!perm.ok) return perm.response;
   const parsed = postSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success || !fontSync(parsed.data.font)) return errorResponse("Font de sincronització desconeguda", "VALIDATION_ERROR", 400);
@@ -62,7 +62,7 @@ const patchSchema = z
 
 /** PATCH { auto?, terminis? } — configuració de la sincronització de l'espai. */
 export async function PATCH(req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, "sincronitzacio", "EDIT");
+  const perm = await requireParlamentApi(params.slug, "sincronitzacio.configurar");
   if (!perm.ok) return perm.response;
   const parsed = patchSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return errorResponse("Dades invàlides", "VALIDATION_ERROR", 400);

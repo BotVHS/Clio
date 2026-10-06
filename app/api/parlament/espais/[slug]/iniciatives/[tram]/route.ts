@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { requireParlamentApi } from "@/lib/parlament-espai-access";
+import { denegaForaAmbit, requireParlamentApi } from "@/lib/parlament-espai-access";
+import { clausOrgan } from "@/lib/parlament-permisos-db";
 import { auditParlament } from "@/lib/parlament-espai-audit";
 import { slugATram } from "@/lib/parlament-siap-core";
 import { carregaIniciativa } from "@/lib/parlament-iniciatives-server";
@@ -12,10 +13,12 @@ type Params = { params: { slug: string; tram: string } };
 
 /** GET /api/parlament/espais/[slug]/iniciatives/[tram] — fitxa (tram en format 250-00700-15). */
 export async function GET(_req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, "iniciatives", "VIEW");
+  const perm = await requireParlamentApi(params.slug, "iniciatives.veure");
   if (!perm.ok) return perm.response;
   const numTram = slugATram(params.tram);
   if (!numTram) return errorResponse("Número de tramitació invàlid", "VALIDATION_ERROR", 400);
+  const fora = await comprovaAmbit(perm, numTram, "iniciatives.veure");
+  if (fora) return fora;
   const ini = await carregaIniciativa(perm.access.espai, numTram, { id: perm.session.user.id, role: perm.session.user.role });
   if (!ini) return errorResponse("Iniciativa no trobada", "NOT_FOUND", 404);
   return NextResponse.json(ini);
@@ -28,14 +31,29 @@ const patchSchema = z
   })
   .refine((b) => b.seguida !== undefined || b.notes !== undefined, { message: "Res a actualitzar" });
 
+/** Àmbit (òrgan i tipologia) d'una iniciativa: null si és permès o la resposta 403. */
+async function comprovaAmbit(perm: Parameters<typeof denegaForaAmbit>[0], numTram: string, accions: string | string[]): Promise<Response | null> {
+  const espaiId = perm.access.espai.id;
+  const ini = await prisma.parlamentIniciativa.findFirst({ where: { espaiId, numTram }, select: { organ: true, tipologia: true } });
+  if (!ini) return null; // el 404 el dona la ruta
+  return denegaForaAmbit(perm, accions, { organ: await clausOrgan(espaiId, ini.organ), tipologia: ini.tipologia });
+}
+
 /** PATCH — seguir / deixar de seguir i notes internes de l'equip. */
 export async function PATCH(req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, "iniciatives", "EDIT");
+  const parsed = patchSchema.safeParse(await req.json().catch(() => null));
+  const cal = parsed.success
+    ? [...(parsed.data.seguida !== undefined ? ["iniciatives.seguir"] : []), ...(parsed.data.notes !== undefined ? ["iniciatives.notes"] : [])]
+    : ["iniciatives.notes"];
+  const perm = await requireParlamentApi(params.slug, cal[0]);
   if (!perm.ok) return perm.response;
   const numTram = slugATram(params.tram);
   if (!numTram) return errorResponse("Número de tramitació invàlid", "VALIDATION_ERROR", 400);
-  const parsed = patchSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return errorResponse("Dades invàlides", "VALIDATION_ERROR", 400);
+  for (const a of cal) {
+    const fora = await comprovaAmbit(perm, numTram, a);
+    if (fora) return fora;
+  }
   const espaiId = perm.access.espai.id;
   const ini = await prisma.parlamentIniciativa.findFirst({ where: { espaiId, numTram }, select: { id: true, seguida: true } });
   if (!ini) return errorResponse("Iniciativa no trobada", "NOT_FOUND", 404);
@@ -68,10 +86,12 @@ export async function PATCH(req: NextRequest, { params }: Params) {
  * a demanda). Com a molt un cop cada 2 minuts per iniciativa.
  */
 export async function POST(req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, "iniciatives", "EDIT");
+  const perm = await requireParlamentApi(params.slug, "iniciatives.actualitzar");
   if (!perm.ok) return perm.response;
   const numTram = slugATram(params.tram);
   if (!numTram) return errorResponse("Número de tramitació invàlid", "VALIDATION_ERROR", 400);
+  const fora = await comprovaAmbit(perm, numTram, "iniciatives.actualitzar");
+  if (fora) return fora;
   const espaiId = perm.access.espai.id;
   const ini = await prisma.parlamentIniciativa.findFirst({ where: { espaiId, numTram }, select: { id: true, tramitsAt: true } });
   if (!ini) return errorResponse("Iniciativa no trobada", "NOT_FOUND", 404);

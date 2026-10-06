@@ -134,6 +134,8 @@ export interface VisorTorn {
   font: "DSPC" | "TRANSCRIPCIO";
   /** Segment del vídeo amb què s'ha alineat */
   segment: string | null;
+  /** Tram del punt que s'estava tractant (de les capçaleres de punt de la transcripció) */
+  numTram: string | null;
 }
 
 export interface VisorCobertura {

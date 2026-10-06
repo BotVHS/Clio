@@ -242,7 +242,7 @@ function AccesTab({ m, llista, cataleg, esJo, onChanged, onRemoved }: { m: Membr
                   const r = llista.rols.find((x) => x.id === e.target.value);
                   if (r) setRols((p) => [...p, { key: `n-${r.id}-${Date.now()}`, rolId: r.id, rolNom: r.nom, rolColor: colorHex(r.color), ambit: null, validDesde: null, validFins: null }]);
                 }}
-                className="appearance-none h-[28px] pl-26 pr-10 rounded-small border border-border bg-surface text-[12px] font-semibold text-brand cursor-pointer hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand/40"
+                className="appearance-none h-[28px] pl-[26px] pr-10 rounded-small border border-border bg-surface text-[12px] font-semibold text-brand cursor-pointer hover:border-slate-300 focus:outline-none focus:ring-2 focus:ring-brand/40"
               >
                 <option value="">Afegir rol…</option>
                 {assignables.map((r) => (

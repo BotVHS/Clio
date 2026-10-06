@@ -35,7 +35,7 @@ function resposta(p: Record<UsIAParlament, PreferenciaIA>): ConfiguracioIaParlam
 }
 
 export async function GET(_req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, "configuracio", "VIEW");
+  const perm = await requireParlamentApi(params.slug, "configuracio.veure");
   if (!perm.ok) return perm.response;
   return NextResponse.json(resposta(await preferenciesIaParlament(perm.access.espai.id)), { headers: { "Cache-Control": "private, no-store" } });
 }
@@ -43,7 +43,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
 const schema = z.object({ us: z.enum(["ANALISI", "PREPARACIO"]), preferit: z.enum(PROVEIDORS_IA) });
 
 export async function PUT(req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, "configuracio", "EDIT");
+  const perm = await requireParlamentApi(params.slug, "configuracio.ia");
   if (!perm.ok) return perm.response;
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return errorResponse("Model no vàlid", "VALIDATION_ERROR", 400);

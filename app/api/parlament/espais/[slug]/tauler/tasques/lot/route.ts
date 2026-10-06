@@ -26,12 +26,16 @@ const schema = z.discriminatedUnion("accio", [
  * s'arxiven (formen part de l'històric). Retorna quantes n'ha canviat.
  */
 export async function POST(req: NextRequest, { params }: { params: { slug: string } }) {
-  const perm = await requireParlamentApi(params.slug, "tauler", "EDIT");
+  const parsed = schema.safeParse(await req.json().catch(() => null));
+  const accio = parsed.success ? parsed.data.accio : null;
+  const perm = await requireParlamentApi(
+    params.slug,
+    accio === "sprint" || accio === "estat" ? "tauler.moure" : accio === "assignar" ? "tauler.assignar" : accio === "eliminar" ? "tauler.esborrar" : "tauler.editar"
+  );
   if (!perm.ok) return perm.response;
   const espaiId = perm.access.espai.id;
   const actorId = perm.session.user.id;
 
-  const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return errorResponse("Dades invàlides", "VALIDATION_ERROR", 400);
   const b = parsed.data;
 

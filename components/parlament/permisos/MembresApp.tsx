@@ -154,11 +154,13 @@ export function MembresApp() {
               <div className="hidden md:block">
                 <DataTable label="Membres de l'espai">
                   <THead>
+                    <tr>
                     <Th>Persona</Th>
                     <Th>Rols</Th>
                     <Th className="hidden lg:table-cell">Àmbit</Th>
                     <Th>Vigència</Th>
                     <Th>Estat</Th>
+                    </tr>
                   </THead>
                   <tbody>
                     {filtrats.map((m) => (

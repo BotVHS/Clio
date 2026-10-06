@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
-import { requireParlamentApi } from "@/lib/parlament-espai-access";
+import { potParlament, requireParlamentApi } from "@/lib/parlament-espai-access";
 import { auditParlament, campsCanviats } from "@/lib/parlament-espai-audit";
 import type { Prisma } from "@prisma/client";
 import { PRIORITATS, TIPUS, isDataLimitValida, normalitzaEtiquetes, type TascaPrioritat, type TascaTipus } from "@/lib/parlament-espai-tauler";
@@ -14,7 +14,7 @@ type Params = { params: { slug: string; id: string } };
 
 /** GET — detall complet (descripció, subtasques, comentaris). */
 export async function GET(_req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, "tauler", "VIEW");
+  const perm = await requireParlamentApi(params.slug, "tauler.veure");
   if (!perm.ok) return perm.response;
   const tasca = await carregaTasca(perm.access.espai.id, params.id);
   if (!tasca) return errorResponse("Targeta no trobada", "NOT_FOUND", 404);
@@ -38,11 +38,18 @@ const patchSchema = z.object({
 
 /** PATCH — edita camps i/o mou la targeta (columna, sprint, ordre). Deixa rastre a l'historial. */
 export async function PATCH(req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, "tauler", "EDIT");
+  const parsed = patchSchema.safeParse(await req.json().catch(() => null));
+  // Accions necessàries segons els camps: editar, assignar i/o moure
+  const camps = parsed.success ? parsed.data : {};
+  const cal: string[] = [];
+  if (["titol", "descripcio", "tipus", "prioritat", "punts", "etiquetes", "dataLimit"].some((k) => (camps as Record<string, unknown>)[k] !== undefined)) cal.push("tauler.editar");
+  if ((camps as Record<string, unknown>).assignats !== undefined) cal.push("tauler.assignar");
+  if (["columnaId", "sprintId", "ordre"].some((k) => (camps as Record<string, unknown>)[k] !== undefined)) cal.push("tauler.moure");
+  const perm = await requireParlamentApi(params.slug, cal[0] ?? "tauler.editar");
   if (!perm.ok) return perm.response;
+  if (!cal.every((a) => potParlament(perm.access, a))) return errorResponse("No tens permís per fer aquest canvi a la targeta", "FORBIDDEN", 403);
   const espaiId = perm.access.espai.id;
 
-  const parsed = patchSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return errorResponse("Dades invàlides", "VALIDATION_ERROR", 400);
   const b = parsed.data;
 
@@ -120,7 +127,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
 /** DELETE — elimina la targeta amb les seves subtasques i comentaris. */
 export async function DELETE(req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, "tauler", "EDIT");
+  const perm = await requireParlamentApi(params.slug, "tauler.esborrar");
   if (!perm.ok) return perm.response;
   const espaiId = perm.access.espai.id;
 

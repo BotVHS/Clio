@@ -28,7 +28,7 @@ const schema = z.object({
 const DIES_SPRINT = 14;
 
 export async function PATCH(req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, "tauler.sprints", "EDIT");
+  const perm = await requireParlamentApi(params.slug, "tauler.gestionar_sprints");
   if (!perm.ok) return perm.response;
   const espaiId = perm.access.espai.id;
   const ip = getClientIp(req);
@@ -168,7 +168,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
 /** DELETE — només sprints planificats; les seves targetes tornen al backlog. */
 export async function DELETE(req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, "tauler.sprints", "EDIT");
+  const perm = await requireParlamentApi(params.slug, "tauler.gestionar_sprints");
   if (!perm.ok) return perm.response;
   const espaiId = perm.access.espai.id;
 

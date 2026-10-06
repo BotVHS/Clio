@@ -152,6 +152,45 @@ export function ambitParlament(access: AccessPerms, accio: string): AmbitEfectiu
   return access.efectius.ambits[accio] ?? null;
 }
 
+/** Pot fer alguna de les accions sobre un objecte d'aquest òrgan (claus: codi, sigla...)? */
+export function potSobreOrgan(access: AccessPerms, accions: string[], organ: Array<string | null | undefined>, tipologia?: string | null): boolean {
+  const claus = organ.filter((x): x is string => !!x);
+  return accions.some((a) => potParlament(access, a, { organ: claus, ...(tipologia ? { tipologia } : {}) }));
+}
+
+/**
+ * Comprovació d'àmbit sobre un objecte concret, un cop passat el guard de la
+ * ruta. Retorna null si és permès o la resposta 403 (auditada) si no.
+ */
+export async function denegaForaAmbit(
+  perm: { session: Session; access: ParlamentAccess },
+  accions: string | string[],
+  ctx: ContextPermis
+): Promise<Response | null> {
+  const llista = typeof accions === "string" ? [accions] : accions;
+  if (llista.some((a) => potParlament(perm.access, a, ctx))) return null;
+  await audit({
+    userId: perm.session.user.id,
+    userEmail: perm.session.user.email,
+    action: "PARLAMENT_ACCESS_DENIED",
+    resource: "EspaiParlamentari",
+    resourceId: perm.access.espai.id,
+    details: {
+      checks: llista.join("|"),
+      reason: "AMBIT",
+      ...(ctx.organ ? { organ: (Array.isArray(ctx.organ) ? ctx.organ.join(",") : String(ctx.organ)).slice(0, 60) } : {}),
+      ...(ctx.tipologia ? { tipologia: String(ctx.tipologia).slice(0, 20) } : {}),
+      espaiId: perm.access.espai.id,
+      slug: perm.access.espai.slug,
+    },
+    espaiId: perm.access.espai.id,
+    ...(await metaPeticio()),
+    outcome: "FAILURE",
+    severity: "WARN",
+  }).catch(() => null);
+  return errorResponse("Aquest contingut és fora del teu àmbit dins de l'espai", "FORBIDDEN", 403);
+}
+
 /** Compatibilitat: comprovació antiga (clau, nivell) traduïda a l'acció equivalent. */
 export function canParlament(access: AccessPerms, key: string, min: PermLevel = "VIEW"): boolean {
   const accio = accioDeLegacy(key, min);

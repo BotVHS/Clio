@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireParlamentApi } from "@/lib/parlament-espai-access";
+import { potSobreOrgan, requireParlamentApi } from "@/lib/parlament-espai-access";
 import { carregaAgenda } from "@/lib/parlament-sessions-server";
 
 type Params = { params: { slug: string } };
@@ -10,7 +10,7 @@ type Params = { params: { slug: string } };
  * primers punts de l'ordre del dia. `nostres=1`: només òrgans on hi ha diputats propis.
  */
 export async function GET(req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, [["agenda", "VIEW"], ["plens", "VIEW"], ["comissions", "VIEW"]]);
+  const perm = await requireParlamentApi(params.slug, ["agenda.veure", "plens.veure", "comissions.veure"]);
   if (!perm.ok) return perm.response;
   const sp = req.nextUrl.searchParams;
   const dies = parseInt(sp.get("dies") ?? "", 10);
@@ -20,5 +20,11 @@ export async function GET(req: NextRequest, { params }: Params) {
     nostres: sp.get("nostres") === "1",
     legislatura: sp.get("legislatura"),
   });
-  return NextResponse.json(dades);
+  // Àmbit: només les sessions dels òrgans permesos (Ple: plens; resta: comissions; o l'agenda)
+  return NextResponse.json({
+    ...dades,
+    sessions: dades.sessions.filter((s) =>
+      potSobreOrgan(perm.access, [s.organCodi === "46" ? "plens.veure" : "comissions.veure", "agenda.veure"], [s.organCodi, s.organSigla])
+    ),
+  });
 }

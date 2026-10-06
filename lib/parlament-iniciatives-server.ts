@@ -120,7 +120,12 @@ export interface RadarDTO {
   };
 }
 
-export async function llistaRadar(espai: { id: string; legislatura: string | null }, f: FiltresRadar): Promise<RadarDTO> {
+export async function llistaRadar(
+  espai: { id: string; legislatura: string | null },
+  f: FiltresRadar,
+  /** Restricció d'àmbit dels permisos (lib/parlament-permisos-db.ts whereIniciativesAmbit) */
+  opts: { restriccio?: Prisma.ParlamentIniciativaWhereInput | null } = {}
+): Promise<RadarDTO> {
   const legislatura = legislaturaEspai(espai);
   const buit: RadarDTO = {
     legislatura,
@@ -132,8 +137,9 @@ export async function llistaRadar(espai: { id: string; legislatura: string | nul
     facetes: { tipologies: [], organs: [], grups: [] },
   };
   if (!legislatura) return buit;
-  const where = whereRadar(espai.id, legislatura, f);
-  const base = { espaiId: espai.id, legislatura };
+  const r = opts.restriccio ?? null;
+  const where: Prisma.ParlamentIniciativaWhereInput = r ? { AND: [whereRadar(espai.id, legislatura, f), r] } : whereRadar(espai.id, legislatura, f);
+  const base: Prisma.ParlamentIniciativaWhereInput = r ? { espaiId: espai.id, legislatura, AND: [r] } : { espaiId: espai.id, legislatura };
   const [total, files, tot, propies, seguides, obertes, tips, organs, grups] = await Promise.all([
     prisma.parlamentIniciativa.count({ where }),
     prisma.parlamentIniciativa.findMany({ where, orderBy: ordreRadar(f), skip: (f.pagina - 1) * f.mida, take: f.mida, select: selectFila }),
@@ -143,7 +149,7 @@ export async function llistaRadar(espai: { id: string; legislatura: string | nul
     prisma.parlamentIniciativa.count({ where: { ...base, estat: { in: OBERTS } } }),
     prisma.parlamentIniciativa.groupBy({ by: ["tipologia"], where: base, _count: { _all: true } }),
     prisma.parlamentIniciativa.groupBy({ by: ["organ"], where: { ...base, organ: { not: null } }, _count: { _all: true } }),
-    prisma.parlamentGrup.findMany({ where: base, select: { codi: true, nom: true, sigles: true, color: true, propi: true }, orderBy: { nom: "asc" } }),
+    prisma.parlamentGrup.findMany({ where: { espaiId: espai.id, legislatura }, select: { codi: true, nom: true, sigles: true, color: true, propi: true }, orderBy: { nom: "asc" } }),
   ]);
   return {
     legislatura,

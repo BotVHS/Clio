@@ -27,7 +27,7 @@ const schema = z.object({
  * columnes (ordre = ordre de l'array). Les que falten s'eliminen si són buides.
  */
 export async function PUT(req: NextRequest, { params }: { params: { slug: string } }) {
-  const perm = await requireParlamentApi(params.slug, "tauler.sprints", "EDIT");
+  const perm = await requireParlamentApi(params.slug, "tauler.configurar_columnes");
   if (!perm.ok) return perm.response;
   const espaiId = perm.access.espai.id;
 

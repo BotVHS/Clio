@@ -260,3 +260,44 @@ export async function entradaMotorDeMembre(
     },
   };
 }
+
+// ─── Àmbits → consultes ──────────────────────────────────────────────────────
+
+/** Claus equivalents d'un òrgan (codi i sigla) per comprovar àmbits. */
+export async function clausOrgan(espaiId: string, valor: string | null | undefined): Promise<string[]> {
+  if (!valor) return [];
+  const os = await prisma.parlamentOrgan.findMany({
+    where: { espaiId, OR: [{ codi: valor }, { sigla: valor }, { nom: valor }] },
+    select: { codi: true, sigla: true },
+  });
+  return Array.from(new Set([valor, ...os.flatMap((o) => [o.codi, o.sigla ?? ""])].filter(Boolean)));
+}
+
+/** Codis + sigles dels òrgans d'una llista de codis (els àmbits guarden codis). */
+async function siglesDeCodis(espaiId: string, codis: string[]): Promise<string[]> {
+  if (!codis.length) return [];
+  const os = await prisma.parlamentOrgan.findMany({ where: { espaiId, codi: { in: codis } }, select: { codi: true, sigla: true } });
+  return Array.from(new Set([...codis, ...os.map((o) => o.sigla ?? "").filter(Boolean)]));
+}
+
+function whereTipologia(prefixos: string[]): Prisma.ParlamentIniciativaWhereInput[] {
+  return prefixos.map((p) => (p.length >= 3 ? { tipologia: p } : { tipologia: { startsWith: p } }));
+}
+
+/**
+ * Restricció Prisma de les iniciatives segons l'àmbit efectiu d'una acció
+ * (null = sense restricció). Les iniciatives sense òrgan queden fora si hi ha
+ * restricció per òrgans.
+ */
+export async function whereIniciativesAmbit(
+  espaiId: string,
+  ambit: import("./parlament-permisos-contracte").AmbitEfectiu | null
+): Promise<Prisma.ParlamentIniciativaWhereInput | null> {
+  if (!ambit) return null;
+  const and: Prisma.ParlamentIniciativaWhereInput[] = [];
+  if (ambit.organs !== null) and.push({ organ: { in: await siglesDeCodis(espaiId, ambit.organs) } });
+  if (ambit.tipologies !== null) and.push({ OR: whereTipologia(ambit.tipologies) });
+  if (ambit.organsExclosos.length) and.push({ NOT: { organ: { in: await siglesDeCodis(espaiId, ambit.organsExclosos) } } });
+  if (ambit.tipologiesExcloses.length) and.push({ NOT: { OR: whereTipologia(ambit.tipologiesExcloses) } });
+  return and.length ? { AND: and } : null;
+}

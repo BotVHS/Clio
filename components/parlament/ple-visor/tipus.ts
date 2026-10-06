@@ -23,6 +23,8 @@ export interface VisorFont {
   horaInici?: string | null;
   /** Fitxa del vídeo al Canal Parlament */
   canalUrl?: string | null;
+  /** Segon on comença la sessió (el visor s'hi situa en obrir-se) */
+  offsetInici?: number | null;
 }
 
 /** Persona que intervé (diputat, membre del Govern, Mesa, compareixent). */
@@ -52,14 +54,17 @@ export interface VisorSegment {
   oradorClau: string;
   /** «Exposició», «Rèplica», «Pregunta»... */
   actuacio?: string | null;
-  /** Ordre del punt de l'ordre del dia on s'emmarca */
-  punt?: number | string | null;
+  /** Clau del punt de l'ordre del dia on s'emmarca */
+  punt?: string | null;
   /** Transcripció de la intervenció (paràgrafs separats per salts de línia) */
   text?: string | null;
 }
 
 export interface VisorPunt {
-  ordre: number | string;
+  /** Clau estable (els segments hi apunten amb `punt`) */
+  clau: string;
+  /** Número publicat a l'ordre del dia (null si només surt al Canal) */
+  ordre: number | string | null;
   titol: string;
   fontId?: string | null;
   inici?: number | null;
@@ -70,6 +75,8 @@ export interface VisorPunt {
   tipologia?: string | null;
   /** Iniciativa del grup propi */
   propi?: boolean;
+  /** «Debat i votació del dictamen», «Substanciació»... */
+  tramit?: string | null;
   href?: string | null;
 }
 

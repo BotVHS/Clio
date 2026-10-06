@@ -9,7 +9,7 @@ import { memo } from "react";
 import { Clock, Play } from "lucide-react";
 import { StatusBadge } from "../ui";
 import { resultatPunt, TipologiaBadge, VizEmptyState } from "../ui/viz";
-import { etiquetaTemps, formatDur, type PuntResolt } from "./logica";
+import { etiquetaPunt, etiquetaTemps, formatDur, nomPunt, type PuntResolt } from "./logica";
 import { AvatarPila } from "./Orador";
 import type { VisorFont, VisorOrador } from "./tipus";
 
@@ -39,13 +39,13 @@ export function PanellOrdre({
     <ol className="divide-y divide-border" aria-label="Punts de l'ordre del dia">
       {punts.map((p) => (
         <PuntItem
-          key={String(p.ordre)}
+          key={p.clau}
           p={p}
           font={p.fontIdR ? fonts.get(p.fontIdR) : undefined}
-          actiu={actual === String(p.ordre)}
-          destacat={destacat === String(p.ordre)}
+          actiu={actual === p.clau}
+          destacat={destacat === p.clau}
           reproduint={reproduint}
-          oradors={oradorsPerPunt.get(String(p.ordre)) ?? []}
+          oradors={oradorsPerPunt.get(p.clau) ?? []}
           rellotge={rellotge}
           onSalta={onSalta}
         />
@@ -79,7 +79,7 @@ const PuntItem = memo(function PuntItem({
   const hora = teTemps ? etiquetaTemps(font, p.iniciR as number, rellotge) : null;
   return (
     <li
-      id={`visor-punt-${p.ordre}`}
+      id={`visor-punt-${p.clau}`}
       aria-current={actiu ? "step" : undefined}
       className={`relative scroll-mt-[340px] lg:scroll-mt-[12px] transition-colors motion-reduce:transition-none ${
         destacat ? "bg-amber-50 ring-2 ring-inset ring-amber-300" : actiu ? "bg-brand-light/60" : p.propi ? "bg-amber-50/40" : ""
@@ -92,7 +92,7 @@ const PuntItem = memo(function PuntItem({
         disabled={!teTemps}
         onClick={() => onSalta(p)}
         className="w-full text-left grid grid-cols-[28px_1fr] gap-x-10 px-14 sm:px-16 py-12 hover:bg-background/70 disabled:hover:bg-transparent disabled:cursor-default focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50"
-        aria-label={`Punt ${p.ordre}: ${p.titol}${hora ? `. Anar al debat (${hora})` : ". Sense marca de temps"}`}
+        aria-label={`${nomPunt(p)}: ${p.titol}${hora ? `. Anar al debat (${hora})` : ". Sense marca de temps"}`}
       >
         <span
           className={`mt-[1px] w-[28px] h-[28px] rounded-full inline-flex items-center justify-center text-[12px] font-bold tabular-nums ${
@@ -100,7 +100,7 @@ const PuntItem = memo(function PuntItem({
           }`}
           aria-hidden
         >
-          {p.ordre}
+          {etiquetaPunt(p)}
         </span>
         <span className="min-w-0 block">
           <span className="block text-[13px] font-semibold text-text-primary leading-snug line-clamp-3">{p.titol}</span>

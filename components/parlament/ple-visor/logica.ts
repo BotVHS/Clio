@@ -53,10 +53,10 @@ export function resolPunts(ple: VisorPle, segs: VisorSegment[]): PuntResolt[] {
   for (const s of segs) fiFont.set(s.fontId, Math.max(fiFont.get(s.fontId) ?? 0, s.fi));
   // Si el punt no té inici, el deduïm del primer segment que hi pertany
   const primerSeg = new Map<string, VisorSegment>();
-  for (const s of segs) if (s.punt !== null && s.punt !== undefined && !primerSeg.has(String(s.punt))) primerSeg.set(String(s.punt), s);
+  for (const s of segs) if (s.punt && !primerSeg.has(s.punt)) primerSeg.set(s.punt, s);
 
   const base = ple.punts.map((p) => {
-    const s = primerSeg.get(String(p.ordre));
+    const s = primerSeg.get(p.clau);
     const fontIdR = p.fontId ?? (p.inici !== null && p.inici !== undefined ? fontDefecte : s?.fontId ?? null);
     const iniciR = p.inici ?? s?.inici ?? null;
     return { ...p, fontIdR, iniciR, fiR: p.fi ?? null } as PuntResolt;
@@ -144,7 +144,17 @@ export function marquesPunts(punts: PuntResolt[], fontId: string): MarcaPunt[] {
   return punts
     .filter((p) => p.fontIdR === fontId && p.iniciR !== null)
     .sort((a, b) => (a.iniciR as number) - (b.iniciR as number))
-    .map((p) => ({ offset: p.iniciR as number, label: String(p.ordre), titol: `Punt ${p.ordre}: ${p.titol}` }));
+    .map((p) => ({ offset: p.iniciR as number, label: etiquetaPunt(p), titol: `${nomPunt(p)}: ${p.titol}` }));
+}
+
+/** Número curt d'un punt («3») o «·» si no en té. */
+export function etiquetaPunt(p: Pick<VisorPunt, "ordre">): string {
+  return p.ordre !== null && p.ordre !== undefined && p.ordre !== "" ? String(p.ordre) : "·";
+}
+
+/** «Punt 3» o «Punt sense número». */
+export function nomPunt(p: Pick<VisorPunt, "ordre">): string {
+  return p.ordre !== null && p.ordre !== undefined && p.ordre !== "" ? `Punt ${p.ordre}` : "Punt sense número";
 }
 
 /** «754», «12:34», «1:02:03», «1h2m3s», «90s» → segons (null si no és vàlid). */

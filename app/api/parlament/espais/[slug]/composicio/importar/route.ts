@@ -76,7 +76,7 @@ async function llegeixEntrada(req: NextRequest): Promise<{ parsed: ResultatCompo
  * previsualització (recomptes, primeres files, errors i avisos) sense escriure res.
  */
 export async function POST(req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, "composicio", "EDIT");
+  const perm = await requireParlamentApi(params.slug, "composicio.importar");
   if (!perm.ok) return perm.response;
 
   const entrada = await llegeixEntrada(req);

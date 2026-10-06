@@ -11,7 +11,7 @@ const DIES_AVISOS = 30;
  * per les notificacions de Clio). `nou` = posterior a l'última vegada que es van obrir els avisos.
  */
 export async function GET(_req: NextRequest, { params }: { params: { slug: string } }) {
-  const perm = await requireParlamentApi(params.slug, "tauler", "VIEW");
+  const perm = await requireParlamentApi(params.slug, "tauler.veure");
   if (!perm.ok) return perm.response;
   const espaiId = perm.access.espai.id;
   const me = perm.session.user.id;
@@ -52,7 +52,7 @@ export async function GET(_req: NextRequest, { params }: { params: { slug: strin
 
 /** POST — marca els avisos com a vistos (només els membres en porten el compte). */
 export async function POST(_req: NextRequest, { params }: { params: { slug: string } }) {
-  const perm = await requireParlamentApi(params.slug, "tauler", "VIEW");
+  const perm = await requireParlamentApi(params.slug, "tauler.veure");
   if (!perm.ok) return perm.response;
   if (perm.access.membre) {
     await prisma.parlamentMembre.updateMany({

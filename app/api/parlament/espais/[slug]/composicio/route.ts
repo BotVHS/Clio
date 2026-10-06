@@ -11,7 +11,7 @@ type Params = { params: { slug: string } };
 
 /** GET /api/parlament/espais/[slug]/composicio?legislatura=15 — grups i diputats de la legislatura. */
 export async function GET(req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, "composicio", "VIEW");
+  const perm = await requireParlamentApi(params.slug, "composicio.veure");
   if (!perm.ok) return perm.response;
   const dades = await carregaComposicio(perm.access.espai, req.nextUrl.searchParams.get("legislatura"));
   return NextResponse.json(dades);
@@ -36,7 +36,7 @@ const patchSchema = z
  * Marcar un grup com a propi ho propaga als seus diputats.
  */
 export async function PATCH(req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, "composicio", "EDIT");
+  const perm = await requireParlamentApi(params.slug, "composicio.editar");
   if (!perm.ok) return perm.response;
   const espaiId = perm.access.espai.id;
 
@@ -98,7 +98,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
  * esborra tota la composició importada (o la d'una legislatura).
  */
 export async function DELETE(req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, "composicio", "EDIT");
+  const perm = await requireParlamentApi(params.slug, "composicio.esborrar");
   if (!perm.ok) return perm.response;
   const espaiId = perm.access.espai.id;
   const sp = req.nextUrl.searchParams;
