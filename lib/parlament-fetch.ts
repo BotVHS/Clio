@@ -6,6 +6,7 @@
  */
 
 import type { ParlamentIntervencio } from "@/lib/parlament";
+import { arxivaCopia } from "@/lib/parlament-siap";
 
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
@@ -273,6 +274,7 @@ async function initApexSession(
   });
 
   if (!initRes.ok) throw new Error(`APEX init returned ${initRes.status}`);
+  arxivaCopia(initUrl, {}, initRes);
 
   const initHtml = await initRes.text();
   const cookie = extractCookie(initRes);
@@ -357,6 +359,7 @@ async function fetchApexPage(
   });
 
   if (!ajaxRes.ok) throw new Error(`APEX AJAX returned ${ajaxRes.status}`);
+  arxivaCopia(ajaxUrl, { method: "POST", body: ajaxBody.toString() }, ajaxRes);
 
   const responseText = await ajaxRes.text();
   let regionHtml = responseText;

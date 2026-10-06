@@ -1,0 +1,839 @@
+{
+  "meta": {
+     "date": "06102026030816"
+     ,"version": "v1"
+     ,"page_offset": 0
+     ,"page_count": 137
+     ,"total_count": 137
+}, "links": {
+    "self": "https://www.parlament.cat/api/siap/v1/carrecs?page_limit=200"
+},
+ "data":
+{
+"carrec":[
+{
+"operacio":"A"
+,"codi_carrec":"1"
+,"descripcio":"President del Parlament"
+,"descripcio_curta":"Pres. Parl."
+}
+,{
+"operacio":"A"
+,"codi_carrec":"2"
+,"descripcio":"Presidenta del Parlament"
+,"descripcio_curta":"Presta. Parl."
+}
+,{
+"operacio":"A"
+,"codi_carrec":"3"
+,"descripcio":"President"
+,"descripcio_curta":"President"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"4"
+,"descripcio":"Presidenta"
+,"descripcio_curta":"Presidenta"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"5"
+,"descripcio":"President Consell de Govern"
+,"descripcio_curta":"President CG"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"6"
+,"descripcio":"Presidenta Consell de Govern"
+,"descripcio_curta":"Presidenta CG"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"7"
+,"descripcio":"Cap de l\u0027oposici\u00F3"
+,"descripcio_curta":"Cap oposici\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"8"
+,"descripcio":"Vocal"
+,"descripcio_curta":"Vocal"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"10"
+,"descripcio":"Vicepresident primer"
+,"descripcio_curta":"Vicepres. 1r"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"11"
+,"descripcio":"Vicepresidenta primera"
+,"descripcio_curta":"Viceprta. 1a"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"12"
+,"descripcio":"Vicepresident segon"
+,"descripcio_curta":"Vicepres. 2n"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"13"
+,"descripcio":"Vicepresidenta segona"
+,"descripcio_curta":"Viceprta. 2a"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"14"
+,"descripcio":"Vicepresident"
+,"descripcio_curta":"Vicepres."
+}
+,{
+"operacio":"A"
+,"codi_carrec":"15"
+,"descripcio":"Vicepresidenta"
+,"descripcio_curta":"Viceprta."
+}
+,{
+"operacio":"A"
+,"codi_carrec":"16"
+,"descripcio":"Vicepresident del Govern"
+,"descripcio_curta":"Vicepdt. Govern"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"17"
+,"descripcio":"Vicepresidenta del Govern"
+,"descripcio_curta":"Vicepdta Govern"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"18"
+,"descripcio":"Tresorer"
+,"descripcio_curta":"Tresorer"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"19"
+,"descripcio":"Tresorera"
+,"descripcio_curta":"Tresorera"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"20"
+,"descripcio":"Secretari primer"
+,"descripcio_curta":"Secretari 1r"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"21"
+,"descripcio":"Secret\u00E0ria primera"
+,"descripcio_curta":"Secret\u00E0ria 1a"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"22"
+,"descripcio":"Secretari segon"
+,"descripcio_curta":"Secretari 2n"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"23"
+,"descripcio":"Secret\u00E0ria segona"
+,"descripcio_curta":"Secret\u00E0ria 2a"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"24"
+,"descripcio":"Secretari tercer"
+,"descripcio_curta":"Secretari 3r"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"25"
+,"descripcio":"Secret\u00E0ria tercera"
+,"descripcio_curta":"Secret\u00E0ria 3a"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"26"
+,"descripcio":"Secretari quart"
+,"descripcio_curta":"Secretari 4t"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"27"
+,"descripcio":"Secret\u00E0ria quarta"
+,"descripcio_curta":"Secret\u00E0ria 4a"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"28"
+,"descripcio":"Secretari"
+,"descripcio_curta":"Secretari"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"29"
+,"descripcio":"Secret\u00E0ria"
+,"descripcio_curta":"Secret\u00E0ria"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"30"
+,"descripcio":"Representant del Govern"
+,"descripcio_curta":"Rep. del Govern"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"31"
+,"descripcio":"Director de TVC"
+,"descripcio_curta":"Director TVC"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"32"
+,"descripcio":"Directora de TVC"
+,"descripcio_curta":"Directora TVC"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"33"
+,"descripcio":"Director Catalunya R\u00E0dio SRG"
+,"descripcio_curta":"Director CR\u00E0dio"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"34"
+,"descripcio":"Directora Catalunya R\u00E0dio SRG"
+,"descripcio_curta":"Directora CR\u00E0d."
+}
+,{
+"operacio":"A"
+,"codi_carrec":"35"
+,"descripcio":"Viceconseller"
+,"descripcio_curta":"Viceconseller"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"36"
+,"descripcio":"Viceconsellera"
+,"descripcio_curta":"Viceconsellera"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"37"
+,"descripcio":"Comissionat"
+,"descripcio_curta":"Comissionat"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"38"
+,"descripcio":"Comissionada"
+,"descripcio_curta":"Comissionada"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"40"
+,"descripcio":"Portaveu"
+,"descripcio_curta":"Portaveu"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"41"
+,"descripcio":"President-portaveu"
+,"descripcio_curta":"Pdent-portaveu"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"42"
+,"descripcio":"Portaveu adjunt"
+,"descripcio_curta":"Portaveu adjunt"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"43"
+,"descripcio":"Portaveu adjunta"
+,"descripcio_curta":"Port. adjunta"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"45"
+,"descripcio":"Representant"
+,"descripcio_curta":"Representant"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"46"
+,"descripcio":"President-representant"
+,"descripcio_curta":"President-repr."
+}
+,{
+"operacio":"A"
+,"codi_carrec":"47"
+,"descripcio":"Representant adjunt"
+,"descripcio_curta":"Repr. adjunt"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"48"
+,"descripcio":"Representant adjunta"
+,"descripcio_curta":"Repr. adjunta"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"49"
+,"descripcio":"Repr. de la Mesa del Parlament"
+,"descripcio_curta":"Rep. Mesa Parl."
+}
+,{
+"operacio":"A"
+,"codi_carrec":"50"
+,"descripcio":"Diputat"
+,"descripcio_curta":"Diputat"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"51"
+,"descripcio":"Diputada"
+,"descripcio_curta":"Diputada"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"52"
+,"descripcio":"Membre suplent"
+,"descripcio_curta":"Membre suplent"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"53"
+,"descripcio":"Membre"
+,"descripcio_curta":"Membre"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"54"
+,"descripcio":"Senador"
+,"descripcio_curta":"Senador"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"55"
+,"descripcio":"Senadora"
+,"descripcio_curta":"Senadora"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"56"
+,"descripcio":"Adjunt al S\u00EDndic de Greuges"
+,"descripcio_curta":"Adjunt S\u00EDndic G"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"57"
+,"descripcio":"Adjunta al S\u00EDndic de Greuges"
+,"descripcio_curta":"Adjunta S\u00EDndic"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"58"
+,"descripcio":"Adjunt general"
+,"descripcio_curta":"Adjunt general"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"59"
+,"descripcio":"Adjunta general"
+,"descripcio_curta":"Adjunta general"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"60"
+,"descripcio":"S\u00EDndic de Greuges"
+,"descripcio_curta":"S\u00EDndic Greuges"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"61"
+,"descripcio":"Representant GP a la Mesa"
+,"descripcio_curta":"Rep. GP a Mesa"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"62"
+,"descripcio":"S\u00EDndic Major"
+,"descripcio_curta":"S\u00EDndic Major"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"63"
+,"descripcio":"S\u00EDndica de Greuges"
+,"descripcio_curta":"S\u00EDndica Greuges"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"64"
+,"descripcio":"S\u00EDndic"
+,"descripcio_curta":"S\u00EDndic"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"65"
+,"descripcio":"S\u00EDndica"
+,"descripcio_curta":"S\u00EDndica"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"66"
+,"descripcio":"Membre electe"
+,"descripcio_curta":"Membre electe"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"67"
+,"descripcio":"Personal Centre Inform\u00E0tic"
+,"descripcio_curta":"Personal CIGC"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"68"
+,"descripcio":"Funcionari"
+,"descripcio_curta":"Funcionari"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"69"
+,"descripcio":"Funcion\u00E0ria"
+,"descripcio_curta":"Funcion\u00E0ria"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"70"
+,"descripcio":"Cap del Servei"
+,"descripcio_curta":"Cap Servei"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"71"
+,"descripcio":"Lletrat"
+,"descripcio_curta":"Lletrat"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"72"
+,"descripcio":"Lletrada"
+,"descripcio_curta":"Lletrada"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"73"
+,"descripcio":"Director"
+,"descripcio_curta":"Director"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"74"
+,"descripcio":"Directora"
+,"descripcio_curta":"Directora"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"75"
+,"descripcio":"O\u00EFdor de Comptes"
+,"descripcio_curta":"O\u00EFdor Comptes"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"76"
+,"descripcio":"Oficial Major"
+,"descripcio_curta":"Oficial Major"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"77"
+,"descripcio":"Caixer"
+,"descripcio_curta":"Caixer"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"78"
+,"descripcio":"Cap del Gabinet"
+,"descripcio_curta":"Cap Gabinet"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"79"
+,"descripcio":"Cap de la Secretaria"
+,"descripcio_curta":"Cap Secretaria"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"80"
+,"descripcio":"President de la Generalitat"
+,"descripcio_curta":"Pres. Gralitat."
+}
+,{
+"operacio":"A"
+,"codi_carrec":"81"
+,"descripcio":"Presidenta de la Generalitat"
+,"descripcio_curta":"Prta. Gralitat."
+}
+,{
+"operacio":"A"
+,"codi_carrec":"82"
+,"descripcio":"Conseller"
+,"descripcio_curta":"Conseller"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"83"
+,"descripcio":"Consellera"
+,"descripcio_curta":"Consellera"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"84"
+,"descripcio":"Secretari del Govern"
+,"descripcio_curta":"Secr. Govern"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"85"
+,"descripcio":"Secret\u00E0ria del Govern"
+,"descripcio_curta":"Secr. Govern"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"86"
+,"descripcio":"Secretari General"
+,"descripcio_curta":"Secretari Gral."
+}
+,{
+"operacio":"A"
+,"codi_carrec":"87"
+,"descripcio":"Secret\u00E0ria General"
+,"descripcio_curta":"Secret\u00E0ria Gral"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"88"
+,"descripcio":"Director General"
+,"descripcio_curta":"Director Gral."
+}
+,{
+"operacio":"A"
+,"codi_carrec":"89"
+,"descripcio":"Directora General"
+,"descripcio_curta":"Directora Gral."
+}
+,{
+"operacio":"A"
+,"codi_carrec":"90"
+,"descripcio":"Delegat"
+,"descripcio_curta":"Delegat"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"91"
+,"descripcio":"Delegada"
+,"descripcio_curta":"Delegada"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"92"
+,"descripcio":"Oficiala Major"
+,"descripcio_curta":"Oficiala Major"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"93"
+,"descripcio":"O\u00EFdora de Comptes"
+,"descripcio_curta":"O\u00EFdora Comptes"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"94"
+,"descripcio":"Lletrat Major"
+,"descripcio_curta":"Lletrat Major"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"95"
+,"descripcio":"Lletrada Major"
+,"descripcio_curta":"Lletrada Major"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"96"
+,"descripcio":"DG Relacions amb el Parlament"
+,"descripcio_curta":"Dir. gral. RI i amb el Parlament"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"97"
+,"descripcio":"Especialista en la mat\u00E8ria"
+,"descripcio_curta":"Especialista"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"98"
+,"descripcio":"Cap del Departament"
+,"descripcio_curta":"Cap Dep."
+}
+,{
+"operacio":"A"
+,"codi_carrec":"99"
+,"descripcio":"Especialista"
+,"descripcio_curta":"Especialista"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"100"
+,"descripcio":"Conseller en cap"
+,"descripcio_curta":"Conseller cap"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"101"
+,"descripcio":"Consellera en cap"
+,"descripcio_curta":"Consellera cap"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"102"
+,"descripcio":"DG de Relacions Institucionals"
+,"descripcio_curta":"Dir. gral. RI amb el Parlament"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"104"
+,"descripcio":"Conseller primer"
+,"descripcio_curta":"Cons. primer"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"105"
+,"descripcio":"Consellera primera"
+,"descripcio_curta":"Cons. primera"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"106"
+,"descripcio":"Relator"
+,"descripcio_curta":"Relator"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"107"
+,"descripcio":"Relatora"
+,"descripcio_curta":"Relatora"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"108"
+,"descripcio":"Interventor inst. estatut\u00E0ries"
+,"descripcio_curta":"Interv.inst.est"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"109"
+,"descripcio":"Interventora inst.estatut\u00E0ries"
+,"descripcio_curta":"Interv.inst.est"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"110"
+,"descripcio":"Adjunt a Direcci\u00F3"
+,"descripcio_curta":"Adj. Direcci\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"111"
+,"descripcio":"Adjunta a Direcci\u00F3"
+,"descripcio_curta":"Adj. Direcci\u00F3"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"112"
+,"descripcio":"Coordinador"
+,"descripcio_curta":"Coordinador"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"113"
+,"descripcio":"Coordinadora"
+,"descripcio_curta":"Coordinadora"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"114"
+,"descripcio":"Vicenconseller Afers Ext. i C."
+,"descripcio_curta":"Vicec. AE i C"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"115"
+,"descripcio":"Vicenconsellera Af. Ext. i C."
+,"descripcio_curta":"Vicec. AE i C"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"117"
+,"descripcio":"Coordinador executiu"
+,"descripcio_curta":"Coor. executiu"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"119"
+,"descripcio":"Coordinadora executiva"
+,"descripcio_curta":"Coor. executiva"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"120"
+,"descripcio":"Director mitj\u00E0 r\u00E0dio"
+,"descripcio_curta":"Dr. mtj. r\u00E0dio"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"121"
+,"descripcio":"Directora mitj\u00E0 r\u00E0dio"
+,"descripcio_curta":"Dra. mtj. r\u00E0dio"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"130"
+,"descripcio":"Dir. gral. RI i amb el Parlament"
+,"descripcio_curta":"Dir. gral. RI i amb el Parlament"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"131"
+,"descripcio":"Dir. gral. RI i amb el Parlament"
+,"descripcio_curta":"Dir. gral. RI i amb el Parlament"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"158"
+,"descripcio":"Adjunt defensa drets infants"
+,"descripcio_curta":"Adj. drets in."
+}
+,{
+"operacio":"A"
+,"codi_carrec":"159"
+,"descripcio":"Adjunta defensa drets infants"
+,"descripcio_curta":"Adja. drets in."
+}
+,{
+"operacio":"A"
+,"codi_carrec":"160"
+,"descripcio":"Cap"
+,"descripcio_curta":"Cap"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"186"
+,"descripcio":"Gerent"
+,"descripcio_curta":"Gerent"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"187"
+,"descripcio":"Interventor Adjunt a l\u0027O\u00EFdor"
+,"descripcio_curta":"Int. Adj. OC"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"188"
+,"descripcio":"Interventora Adjunta a l\u0027O\u00EFdor"
+,"descripcio_curta":"Int. Adj. OC"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"189"
+,"descripcio":"Dir. Catalunya R\u00E0dio i Mitjans"
+,"descripcio_curta":"Dir. CR Mitjans"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"190"
+,"descripcio":"President suplent"
+,"descripcio_curta":"Pres. suplent"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"191"
+,"descripcio":"Vocal suplent"
+,"descripcio_curta":"Vocal suplent"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"192"
+,"descripcio":"vicepresident i conseller"
+,"descripcio_curta":"vicepdnt i cons"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"193"
+,"descripcio":"vicepresidenta i consellera"
+,"descripcio_curta":"vicepdta i cons"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"666"
+,"descripcio":"Gestor parlamentari"
+,"descripcio_curta":"Gestor parlam."
+}
+,{
+"operacio":"A"
+,"codi_carrec":"667"
+,"descripcio":"Gestora parlament\u00E0ria"
+,"descripcio_curta":"Gestora parlam."
+}
+,{
+"operacio":"A"
+,"codi_carrec":"668"
+,"descripcio":"Assessor ling\u00FC\u00EDstic"
+,"descripcio_curta":"Ling\u00FCista"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"669"
+,"descripcio":"Assessora ling\u00FC\u00EDstica"
+,"descripcio_curta":"Ling\u00FCista"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"670"
+,"descripcio":"Coordinador Grup parlamentari"
+,"descripcio_curta":"Coordinador parlamentari"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"671"
+,"descripcio":"Coordinadora Grup parlamentari"
+,"descripcio_curta":"Coordinadora parlament\u00E0ria"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"672"
+,"descripcio":"Presidenta-portaveu"
+,"descripcio_curta":"Pdenta-portaveu"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"674"
+,"descripcio":"DG Relacions amb el Parlament"
+,"descripcio_curta":"DG Relacions amb el Parlament"
+}
+,{
+"operacio":"A"
+,"codi_carrec":"675"
+,"descripcio":"S\u00EDndica Major"
+,"descripcio_curta":"S\u00EDndica Major"
+}
+]
+}
+
+}

@@ -1,4 +1,8 @@
 /**
+ * LEGACY (v1). El sistema vigent és lib/parlament-permisos-contracte.ts +
+ * lib/parlament-permisos-motor.ts; aquest catàleg es conserva per llegir els
+ * rols antics (es normalitzen a v2 en llegir) i per a slugs i càrrecs.
+ *
  * Catàleg i motor de permisos dels espais parlamentaris — part pura.
  *
  * Cada espai parlamentari (EspaiParlamentari) és compartimentat: té els seus
@@ -51,18 +55,22 @@ export const PARLAMENT_PERMISSION_CATALOG: ParlamentPermGroup[] = [
         levels: ["NONE", "VIEW", "EDIT"],
       },
       {
+        key: "agenda",
+        label: "Agenda parlamentària",
+        description: "Calendari de les sessions convocades del Ple, les comissions i la resta d'òrgans, amb l'ordre del dia",
+        levels: ["NONE", "VIEW"],
+      },
+      {
         key: "plens",
         label: "Sessions plenàries",
-        description: "Ordre del dia, seguiment i resultats de les sessions plenàries (Editar: preparar-les i anotar-les)",
+        description: "Sessions del Ple: ordre del dia, acords i resultats, DSPC i transcripcions, i vídeo amb les intervencions (Editar: preparar-les i anotar-les)",
         levels: ["NONE", "VIEW", "EDIT"],
-        properament: true,
       },
       {
         key: "comissions",
         label: "Comissions",
-        description: "Comissions on participa el grup, les seves sessions i compareixences",
+        description: "Comissions i altres òrgans: composició (amb els nostres membres), sessions, acords i vídeos",
         levels: ["NONE", "VIEW", "EDIT"],
-        properament: true,
       },
       {
         key: "iniciatives",
@@ -236,7 +244,7 @@ export const DEFAULT_PARLAMENT_ROLS: Array<{ nom: string; descripcio: string; si
     descripcio: "Treballa tota l'activitat parlamentària; veu els membres però no gestiona l'espai",
     sistema: false,
     permisos: normalizeParlamentPermisos({
-      composicio: "EDIT", plens: "EDIT", comissions: "EDIT", iniciatives: "EDIT", tramitacio: "EDIT", govern: "EDIT", preparacio: "EDIT", cerca: "VIEW",
+      composicio: "EDIT", agenda: "VIEW", plens: "EDIT", comissions: "EDIT", iniciatives: "EDIT", tramitacio: "EDIT", govern: "EDIT", preparacio: "EDIT", cerca: "VIEW",
       tauler: "EDIT", "tauler.sprints": "EDIT", membres: "VIEW", configuracio: "VIEW", sincronitzacio: "EDIT",
     }),
   },
@@ -245,7 +253,7 @@ export const DEFAULT_PARLAMENT_ROLS: Array<{ nom: string; descripcio: string; si
     descripcio: "Prepara iniciatives i sessions i treballa el tauler, sense gestionar l'espai",
     sistema: false,
     permisos: normalizeParlamentPermisos({
-      composicio: "EDIT", plens: "EDIT", comissions: "EDIT", iniciatives: "EDIT", tramitacio: "EDIT", govern: "EDIT", preparacio: "EDIT", cerca: "VIEW",
+      composicio: "EDIT", agenda: "VIEW", plens: "EDIT", comissions: "EDIT", iniciatives: "EDIT", tramitacio: "EDIT", govern: "EDIT", preparacio: "EDIT", cerca: "VIEW",
       tauler: "EDIT", membres: "VIEW", sincronitzacio: "VIEW",
     }),
   },
@@ -254,7 +262,7 @@ export const DEFAULT_PARLAMENT_ROLS: Array<{ nom: string; descripcio: string; si
     descripcio: "Només lectura",
     sistema: false,
     permisos: normalizeParlamentPermisos({
-      composicio: "VIEW", plens: "VIEW", comissions: "VIEW", iniciatives: "VIEW", tramitacio: "VIEW", govern: "VIEW", preparacio: "VIEW", cerca: "VIEW",
+      composicio: "VIEW", agenda: "VIEW", plens: "VIEW", comissions: "VIEW", iniciatives: "VIEW", tramitacio: "VIEW", govern: "VIEW", preparacio: "VIEW", cerca: "VIEW",
       tauler: "VIEW",
     }),
   },

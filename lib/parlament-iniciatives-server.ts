@@ -22,6 +22,7 @@ import {
   type PublicacioIniciativa,
 } from "./parlament-iniciatives-core";
 import { normalitzaLegislatura } from "./parlament-composicio";
+import { codisSiap, nomsPersones, personesDeText } from "./parlament-siap-api";
 
 export interface IniciativaFilaDTO {
   id: string;
@@ -120,7 +121,12 @@ export interface RadarDTO {
   };
 }
 
-export async function llistaRadar(espai: { id: string; legislatura: string | null }, f: FiltresRadar): Promise<RadarDTO> {
+export async function llistaRadar(
+  espai: { id: string; legislatura: string | null },
+  f: FiltresRadar,
+  /** Restricció d'àmbit dels permisos (lib/parlament-permisos-db.ts whereIniciativesAmbit) */
+  opts: { restriccio?: Prisma.ParlamentIniciativaWhereInput | null } = {}
+): Promise<RadarDTO> {
   const legislatura = legislaturaEspai(espai);
   const buit: RadarDTO = {
     legislatura,
@@ -132,8 +138,9 @@ export async function llistaRadar(espai: { id: string; legislatura: string | nul
     facetes: { tipologies: [], organs: [], grups: [] },
   };
   if (!legislatura) return buit;
-  const where = whereRadar(espai.id, legislatura, f);
-  const base = { espaiId: espai.id, legislatura };
+  const r = opts.restriccio ?? null;
+  const where: Prisma.ParlamentIniciativaWhereInput = r ? { AND: [whereRadar(espai.id, legislatura, f), r] } : whereRadar(espai.id, legislatura, f);
+  const base: Prisma.ParlamentIniciativaWhereInput = r ? { espaiId: espai.id, legislatura, AND: [r] } : { espaiId: espai.id, legislatura };
   const [total, files, tot, propies, seguides, obertes, tips, organs, grups] = await Promise.all([
     prisma.parlamentIniciativa.count({ where }),
     prisma.parlamentIniciativa.findMany({ where, orderBy: ordreRadar(f), skip: (f.pagina - 1) * f.mida, take: f.mida, select: selectFila }),
@@ -143,7 +150,7 @@ export async function llistaRadar(espai: { id: string; legislatura: string | nul
     prisma.parlamentIniciativa.count({ where: { ...base, estat: { in: OBERTS } } }),
     prisma.parlamentIniciativa.groupBy({ by: ["tipologia"], where: base, _count: { _all: true } }),
     prisma.parlamentIniciativa.groupBy({ by: ["organ"], where: { ...base, organ: { not: null } }, _count: { _all: true } }),
-    prisma.parlamentGrup.findMany({ where: base, select: { codi: true, nom: true, sigles: true, color: true, propi: true }, orderBy: { nom: "asc" } }),
+    prisma.parlamentGrup.findMany({ where: { espaiId: espai.id, legislatura }, select: { codi: true, nom: true, sigles: true, color: true, propi: true }, orderBy: { nom: "asc" } }),
   ]);
   return {
     legislatura,
@@ -217,7 +224,6 @@ export interface Viewer {
 }
 
 export async function carregaIniciativa(espai: { id: string; legislatura: string | null }, numTram: string, viewer: Viewer): Promise<IniciativaDetallDTO | null> {
-  const legislatura = legislaturaEspai(espai);
   const r = await prisma.parlamentIniciativa.findFirst({
     where: { espaiId: espai.id, numTram },
     orderBy: { legislatura: "desc" },
@@ -248,6 +254,19 @@ export async function carregaIniciativa(espai: { id: string; legislatura: string
     hasPermission(viewer.id, viewer.role, "intervencions", "VIEW").catch(() => false),
   ]);
 
+  // Proponents d'altres legislatures (o que ja no són a la composició): catàleg històric de persones
+  const trobats = new Set(diputats.map((d) => d.codi));
+  const absents = r.proponentsDiputats.filter((c) => !trobats.has(c));
+  const historics: Array<{ codi: string; nomComplet: string }> = [];
+  if (absents.length) {
+    for (const [codi, nomComplet] of Array.from(await nomsPersones(absents))) historics.push({ codi, nomComplet });
+  } else if (!r.proponentsDiputats.length && r.proponents) {
+    historics.push(...(await personesDeText(r.proponents)));
+  }
+  const apresos = r.situacio === r.situacioCodi || r.cloenda === r.cloendaCodi ? await codisSiap().catch(() => null) : null;
+  const situacio = r.situacio && r.situacio === r.situacioCodi ? apresos?.SITUACIO?.[r.situacio] ?? r.situacio : r.situacio;
+  const cloenda = r.cloenda && r.cloenda === r.cloendaCodi ? apresos?.CLOENDA?.[r.cloenda] ?? r.cloenda : r.cloenda;
+
   const access = docs.length ? await getNodesAccess(viewer, docs.map((d) => d.node.id)) : new Map();
   const visibles = docs.filter((d) => access.get(d.node.id)?.canView);
   const [propostes, intervencions] = await Promise.all([
@@ -266,8 +285,8 @@ export async function carregaIniciativa(espai: { id: string; legislatura: string
     numDefinitiu: r.numDefinitiu,
     proponentsDiputats: r.proponentsDiputats,
     organNom: r.organNom,
-    situacio: r.situacio,
-    cloenda: r.cloenda,
+    situacio,
+    cloenda,
     procediment: r.procediment,
     descriptors: r.descriptors,
     numEntrada: r.numEntrada,
@@ -292,7 +311,7 @@ export async function carregaIniciativa(espai: { id: string; legislatura: string
       documentUrl: t.documentUrl,
     })),
     terminis: terminis.map((t) => ({ ...t, data: t.data.toISOString() })),
-    proponentsResolts: { grups, diputats },
+    proponentsResolts: { grups, diputats: [...diputats, ...historics.filter((h) => !trobats.has(h.codi))] },
     relacionats: {
       documents: visibles.map((d) => ({ id: d.node.id, nom: d.node.nom, estat: d.estat, tipus: d.tipus })),
       documentsOcults: docs.length - visibles.length,

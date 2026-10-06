@@ -48,6 +48,14 @@ export function formatData(d: DateLike, opts: { any?: boolean; llarg?: boolean; 
   });
 }
 
+/** Data compacta per a espais estrets: "22 set." o "22 set. 2025" si no és l'any de referència. */
+export function formatDataCompacta(d: DateLike, ara: DateLike = new Date()): string {
+  const date = toDate(d);
+  const mes = date.toLocaleDateString(LOCALE, { month: "short" });
+  const any = date.getFullYear() !== toDate(ara).getFullYear() ? ` ${date.getFullYear()}` : "";
+  return `${date.getDate()} ${mes}${any}`;
+}
+
 /** "06/10/2026" */
 export function formatDataCurta(d: DateLike): string {
   return toDate(d).toLocaleDateString(LOCALE, { day: "2-digit", month: "2-digit", year: "numeric" });

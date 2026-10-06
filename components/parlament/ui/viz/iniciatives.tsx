@@ -7,6 +7,7 @@
  * activitat recent.
  */
 
+import Link from "next/link";
 import { useMemo } from "react";
 import { BookmarkPlus, CalendarClock, FilePlus, Inbox, Star, Timer } from "lucide-react";
 import { StatGrid, StatTile } from "../stats";
@@ -26,7 +27,7 @@ export interface IniciativaView {
   tipologia?: string | null;
   titol: string;
   /** Data d'obertura (ISO) */
-  dataObertura: string;
+  dataObertura: string | null;
   proponents: GrupRef[];
   /** Text lliure dels proponents («Ester Capella i Farré (GP ERC)») */
   proponentsText?: string | null;
@@ -73,12 +74,12 @@ export function RadarKpis({
 }) {
   return (
     <StatGrid cols={4}>
-      <StatTile label="Noves aquesta setmana" icon={<FilePlus size={14} />} value={noves === null ? null : formatNum(noves)} href={hrefs.noves}
+      <StatTile label="Noves de la setmana" icon={<FilePlus size={14} />} value={noves === null ? null : formatNum(noves)} href={hrefs.noves}
         detail={novesSerie && novesSerie.length > 1 ? `${novesSerie[novesSerie.length - 2] ?? 0} la setmana passada` : undefined}>
         {novesSerie && <Sparkline values={novesSerie} width={120} height={24} variant="bars" label={`Iniciatives noves per setmana: ${novesSerie.join(", ")}`} />}
       </StatTile>
       <StatTile
-        label="Pendents de resposta del Govern"
+        label="Pendents del Govern"
         icon={<Inbox size={14} />}
         value={pendentsResposta === null ? null : formatNum(pendentsResposta)}
         tone={pendentsFora ? "warning" : "default"}
@@ -261,6 +262,9 @@ export function IniciativesRadar({
   ara,
   festius,
   initialSort = { key: "data", dir: "desc" },
+  sortable = true,
+  hrefFor,
+  busy,
   label = "Iniciatives",
   className = "",
 }: {
@@ -275,19 +279,31 @@ export function IniciativesRadar({
   ara?: Date;
   festius?: string[];
   initialSort?: SortState<SortKey>;
+  /** false: l'ordre ve del servidor (capçaleres no ordenables) */
+  sortable?: boolean;
+  /** Enllaç de la fitxa (el títol es renderitza com a <Link>) */
+  hrefFor?: (r: IniciativaView) => string;
+  /** Recarregant (es manté el contingut amb aria-busy) */
+  busy?: boolean;
   label?: string;
   className?: string;
 }) {
   const accessors = useMemo(
     () => ({
       titol: (r: IniciativaView) => r.titol,
-      data: (r: IniciativaView) => toDate(r.dataObertura).getTime(),
+      data: (r: IniciativaView) => (r.dataObertura ? toDate(r.dataObertura).getTime() : null),
       estat: (r: IniciativaView) => r.estat,
       termini: (r: IniciativaView) => (r.termini && !r.termini.complert ? toDate(r.termini.fi).getTime() : null),
     }),
     []
   );
-  const { sorted, sort, toggle } = useSort<IniciativaView, SortKey>(rows, accessors, initialSort);
+  const { sorted: ordenades, sort, toggle } = useSort<IniciativaView, SortKey>(rows, accessors, initialSort);
+  const sorted = sortable ? ordenades : rows;
+  // Columnes opcionals: només si alguna fila en té dades
+  const ambTermini = rows.some((r) => r.termini);
+  const ambActivitat = rows.some((r) => r.activitat && r.activitat.length > 0);
+  const cap = (l: string, k: SortKey, c?: string, align?: "left" | "right") =>
+    sortable ? <SortTh label={l} sortKey={k} sort={sort} onSort={toggle} className={c} align={align} /> : <Th className={c} align={align}>{l}</Th>;
 
   if (error) return <ErrorState message={error} onRetry={onRetry} />;
   if (loading) return <SkeletonRows rows={6} className={className} />;
@@ -295,18 +311,18 @@ export function IniciativesRadar({
     return <>{empty ?? <VizEmptyState cas="iniciatives" title="Cap iniciativa amb aquests filtres" text="Prova d'ampliar el període o de treure algun filtre." />}</>;
 
   return (
-    <div className={className}>
+    <div className={`${busy ? "opacity-70 transition-opacity" : ""} ${className}`} aria-busy={busy || undefined}>
       {/* Escriptori */}
       <DataTable label={label} className="hidden md:block">
         <THead>
           <tr>
             <Th className="w-[44px]"><span className="sr-only">Tipologia</span></Th>
-            <SortTh label="Iniciativa" sortKey="titol" sort={sort} onSort={toggle} />
+            {cap("Iniciativa", "titol")}
             <Th className="w-[170px]">Proponents</Th>
-            <SortTh label="Estat" sortKey="estat" sort={sort} onSort={toggle} className="w-[200px]" />
-            <SortTh label="Termini" sortKey="termini" sort={sort} onSort={toggle} className="w-[150px]" />
-            <Th className="w-[84px] hidden lg:table-cell">Activitat</Th>
-            <SortTh label="Obertura" sortKey="data" sort={sort} onSort={toggle} align="right" className="w-[96px]" />
+            {cap("Estat", "estat", "w-[200px]")}
+            {ambTermini && cap("Termini", "termini", "w-[150px]")}
+            {ambActivitat && <Th className="w-[84px] hidden lg:table-cell">Activitat</Th>}
+            {cap("Obertura", "data", "w-[96px]", "right")}
           </tr>
         </THead>
         <tbody>
@@ -320,7 +336,13 @@ export function IniciativesRadar({
                 <Td>
                   <div className="min-w-0 max-w-[620px]">
                     <p className="text-[13px] font-medium text-text-primary leading-snug line-clamp-2" title={r.titol}>
-                      {r.titol}
+                      {hrefFor ? (
+                        <Link href={hrefFor(r)} onClick={(e) => e.stopPropagation()} className="hover:text-brand hover:underline underline-offset-2 decoration-brand/30">
+                          {r.titol}
+                        </Link>
+                      ) : (
+                        r.titol
+                      )}
                     </p>
                     <p className="flex flex-wrap items-center gap-x-6 gap-y-2 mt-4 text-[11px] text-text-secondary">
                       <span className="font-semibold" style={{ color: t.color }}>{t.sigla}</span>
@@ -335,7 +357,11 @@ export function IniciativesRadar({
                   </div>
                 </Td>
                 <Td>
-                  <GrupsInline grups={r.proponents} max={2} />
+                  {r.proponents.length === 0 && r.proponentsText ? (
+                    <span className="text-[12px] text-text-secondary line-clamp-2" title={r.proponentsText}>{r.proponentsText}</span>
+                  ) : (
+                    <GrupsInline grups={r.proponents} max={2} />
+                  )}
                 </Td>
                 <Td>
                   <EstatIniciativaBadge estat={r.estat} size="xs" />
@@ -345,20 +371,24 @@ export function IniciativesRadar({
                     </p>
                   )}
                 </Td>
-                <Td>
-                  {r.termini ? <DeadlineChip fi={r.termini.fi} ara={ara} festius={festius} complert={r.termini.complert} size="xs" /> : <span className="text-text-tertiary text-[12px]">—</span>}
-                  {r.termini?.label && <p className="text-[10.5px] text-text-tertiary mt-3">{r.termini.label}</p>}
-                </Td>
-                <Td className="hidden lg:table-cell">
-                  {r.activitat && r.activitat.length > 0 ? (
-                    <Sparkline values={r.activitat} width={64} height={20} variant="bars" color={t.color} label={`Tràmits per setmana: ${r.activitat.join(", ")}`} />
-                  ) : (
-                    <span className="text-text-tertiary text-[12px]">—</span>
-                  )}
-                </Td>
+                {ambTermini && (
+                  <Td>
+                    {r.termini ? <DeadlineChip fi={r.termini.fi} ara={ara} festius={festius} complert={r.termini.complert} size="xs" /> : <span className="text-text-tertiary text-[12px]">—</span>}
+                    {r.termini?.label && <p className="text-[10.5px] text-text-tertiary mt-3">{r.termini.label}</p>}
+                  </Td>
+                )}
+                {ambActivitat && (
+                  <Td className="hidden lg:table-cell">
+                    {r.activitat && r.activitat.length > 0 ? (
+                      <Sparkline values={r.activitat} width={64} height={20} variant="bars" color={t.color} label={`Tràmits per setmana: ${r.activitat.join(", ")}`} />
+                    ) : (
+                      <span className="text-text-tertiary text-[12px]">—</span>
+                    )}
+                  </Td>
+                )}
                 <Td align="right">
                   <span className="text-[12px] text-text-secondary whitespace-nowrap">
-                    <TempsRelatiu data={r.dataObertura} ara={ara} />
+                    {r.dataObertura ? <TempsRelatiu data={r.dataObertura} ara={ara} /> : "—"}
                   </span>
                   {onToggleSeguida && (
                     <button
@@ -404,7 +434,7 @@ export function IniciativaCardBody({ r, ara, festius, compact }: { r: Iniciativa
         <p className="flex flex-wrap items-center gap-x-6 gap-y-2 mt-4 text-[11px] text-text-secondary">
           <span className="font-semibold" style={{ color: t.color }}>{t.sigla}</span>
           <span className="font-mono tabular-nums">{r.numExpedient}</span>
-          <span>· <TempsRelatiu data={r.dataObertura} ara={ara} /></span>
+          {r.dataObertura && <span>· <TempsRelatiu data={r.dataObertura} ara={ara} /></span>}
         </p>
         <div className="flex flex-wrap items-center gap-4 mt-8">
           <EstatIniciativaBadge estat={r.estat} size="xs" />

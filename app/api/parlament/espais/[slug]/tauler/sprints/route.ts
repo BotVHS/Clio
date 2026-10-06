@@ -17,7 +17,7 @@ const schema = z.object({
 
 /** POST /api/parlament/espais/[slug]/tauler/sprints — planifica un sprint nou. */
 export async function POST(req: NextRequest, { params }: { params: { slug: string } }) {
-  const perm = await requireParlamentApi(params.slug, "tauler.sprints", "EDIT");
+  const perm = await requireParlamentApi(params.slug, "tauler.gestionar_sprints");
   if (!perm.ok) return perm.response;
   const espaiId = perm.access.espai.id;
 

@@ -29,8 +29,8 @@ export interface PuntOrdreView {
   proponentsText?: string | null;
   resultat?: string | null;
   vots?: Vots | null;
-  /** Publicacions de referència («BOPC, 272, 8») */
-  refs?: string[];
+  /** Publicacions de referència («BOPC, 272, 8», «Text presentat: BOPC, 272, 8» o amb enllaç) */
+  refs?: Array<string | { text: string; href?: string | null }>;
   /** Iniciativa del grup propi */
   propi?: boolean;
   /** Segon del vídeo on comença el debat del punt */
@@ -45,8 +45,8 @@ export function SessioResum({ punts, className = "" }: { punts: PuntOrdreView[];
     const r = resultatPunt(p.resultat).key;
     counts.set(r, (counts.get(r) ?? 0) + 1);
   }
-  const ordre: ResultatPunt[] = ["APROVAT", "REBUTJAT", "SUBSTANCIAT", "AJORNAT", "RETIRAT", "DECAIGUT", "PENDENT"];
-  const colors: Record<ResultatPunt, string> = { APROVAT: "#059669", REBUTJAT: "#dc2626", SUBSTANCIAT: "#0284c7", AJORNAT: "#d97706", RETIRAT: "#94a3b8", DECAIGUT: "#94a3b8", PENDENT: "#e2e8f0" };
+  const ordre: ResultatPunt[] = ["APROVAT", "REBUTJAT", "SUBSTANCIAT", "TINGUDA", "AJORNAT", "RETIRAT", "DECAIGUT", "ALTRE", "PENDENT"];
+  const colors: Record<ResultatPunt, string> = { APROVAT: "#059669", REBUTJAT: "#dc2626", SUBSTANCIAT: "#0284c7", TINGUDA: "#0284c7", AJORNAT: "#d97706", RETIRAT: "#94a3b8", DECAIGUT: "#94a3b8", ALTRE: "#cbd5e1", PENDENT: "#e2e8f0" };
   const total = punts.length || 1;
   return (
     <div className={className}>
@@ -79,15 +79,20 @@ export function OrdreDiaList({
   onSeek,
   majoria,
   totalCambra = 135,
+  horaInici,
   className = "",
 }: {
   punts: PuntOrdreView[];
   onSeek?: (segons: number, punt: PuntOrdreView) => void;
+  /** Hora de rellotge del segon 0 del vídeo («15:00:00»): els botons mostren l'hora real */
+  horaInici?: string | null;
   /** Marca de majoria a la barra de vots (p. ex. 68) */
   majoria?: number;
   totalCambra?: number;
   className?: string;
 }) {
+  const base = parseRellotge(horaInici ?? "");
+  const rellotge = (sec: number) => (base !== null ? formatRellotge(base + sec).padStart(8, "0").slice(0, 5) : formatRellotge(sec));
   if (punts.length === 0) return <VizEmptyState cas="sessio" compact title="Ordre del dia no publicat" text="Es publica a l'agenda uns dies abans de la sessió." />;
   return (
     <ol className={`divide-y divide-border ${className}`} aria-label="Ordre del dia">
@@ -132,13 +137,13 @@ export function OrdreDiaList({
                       type="button"
                       onClick={() => onSeek(p.videoOffset as number, p)}
                       className="inline-flex items-center gap-4 h-[24px] px-8 rounded-pill bg-text-primary text-white text-[11px] font-semibold hover:bg-slate-700 transition-colors"
-                      aria-label={`Mira el debat del punt ${p.ordre} (minut ${formatRellotge(p.videoOffset)})`}
+                      aria-label={`Mira el debat del punt ${p.ordre} (${rellotge(p.videoOffset)})`}
                     >
                       <Play size={10} className="fill-white" aria-hidden />
-                      <span className="tabular-nums">{formatRellotge(p.videoOffset)}</span>
+                      <span className="tabular-nums">{rellotge(p.videoOffset)}</span>
                     </button>
                   )}
-                  {p.refs?.map((ref) => <RefPill key={ref} valor={ref} />)}
+                  {p.refs?.map((ref) => (typeof ref === "string" ? <RefPill key={ref} valor={ref} /> : <RefPill key={ref.text} valor={ref.text} href={ref.href} />))}
                 </div>
               )}
             </div>

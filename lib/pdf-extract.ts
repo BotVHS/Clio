@@ -382,3 +382,22 @@ export async function extractTextFromPdf(
     return null;
   }
 }
+
+/**
+ * Text de cada pàgina d'un PDF en memòria (índex 0 = pàgina 1), incloses les
+ * pàgines buides, perquè els enllaços #page=N quadrin. Entrada no fiable:
+ * mai s'avalua codi del PDF. Admet `maxPages` i `timeoutMs` com extractAllPdfText.
+ */
+export async function extractPdfPageTexts(buffer: Buffer, opts: PdfTextOptions = {}): Promise<string[]> {
+  const PDFParse = await loadPDFParse();
+  const parser = new PDFParse({ data: new Uint8Array(buffer), isEvalSupported: false });
+  try {
+    const pages: { text: string }[] =
+      opts.timeoutMs && opts.timeoutMs > 0
+        ? await getPagesWithDeadline(parser, opts.timeoutMs, opts.maxPages)
+        : (await parser.getText(opts.maxPages && opts.maxPages > 0 ? { first: opts.maxPages } : undefined)).pages;
+    return pages.map((p) => (p.text ?? "").trim());
+  } finally {
+    await parser.destroy().catch(() => undefined);
+  }
+}

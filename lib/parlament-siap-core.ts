@@ -312,7 +312,7 @@ export interface RefPublicacio {
 export function parsePublicacio(text: string | null | undefined): RefPublicacio | null {
   const t = (text ?? "").trim();
   if (!t) return null;
-  const m = t.match(/^(BOPC|DSPC-[PCD]|DOGC|BOE)\s+([\d.,]+)(?:\s+([A-Z]))?(?:\s*pàg\.?\s*(\d+))?/i);
+  const m = t.match(/^(BOPC|DSPC-[PCD]|DOGC|BOE)\s+([\d.,]+)(?:\s+([A-Z])(?![\w.]))?(?:\s*pàg\.?\s*(\d+))?/);
   if (!m) return { tipus: "altre", numero: null, serie: null, pagina: null, text: t };
   return {
     tipus: m[1].toUpperCase(),
@@ -382,7 +382,7 @@ export function parseTermini(text: string | null | undefined): TerminiTramit | n
     habils: dies ? !/natural/i.test(dies[2] ?? "") : true,
     inici: rang ? dataIso(rang[1]) : null,
     fi: rang ? dataIso(rang[2]) : fins ? dataIso(fins[1]) : null,
-    ultima: /\búltim[a]?\b/i.test(t),
+    ultima: /(?:^|[^a-zà-ÿ])últim/i.test(t),
     text: t,
   };
 }
@@ -407,6 +407,8 @@ export interface ExpedientApi {
   dataPromulgacio: string | null;
   tipologiaFinalitzacio: string | null;
   numEntrada: string | null;
+  /** Registre complet de l'API tal com ha arribat (no es perd cap camp) */
+  raw?: Record<string, unknown>;
 }
 
 const str = (v: unknown): string | null => (v === null || v === undefined || v === "" ? null : String(v).trim() || null);
@@ -441,6 +443,7 @@ export function parseExpedientApi(json: unknown): ExpedientApi | null {
     dataPromulgacio: dataIso(str(e.data_promulgacio_llei)),
     tipologiaFinalitzacio: str(e.codi_tipologia_finalitzacio),
     numEntrada: str(e.num_entrada),
+    raw: e,
   };
 }
 
@@ -590,19 +593,28 @@ export interface Proponent {
   organ: string | null;
 }
 
-/** Separa el text de proponents en persones/òrgans. */
+/**
+ * Separa el text de proponents en persones/òrgans: «Nom (GP X)» porta l'òrgan;
+ * els trossos sense parèntesi («Grup Parlamentari de Junts») van sense òrgan.
+ * Les comes dins dels noms de comissió poden partir el nom (només per mostrar).
+ */
 export function parseProponents(text: string | null | undefined): Proponent[] {
   const t = (text ?? "").replace(/\s+/g, " ").trim();
   if (!t) return [];
   const out: Proponent[] = [];
-  const re = /([^,;()]+?)\s*\(([^()]+)\)/g;
+  const solts = (tros: string) => {
+    for (const p of tros.split(/\s*[,;]\s*/)) {
+      const nom = p.trim();
+      if (nom) out.push({ nom, organ: null });
+    }
+  };
   let last = 0;
-  for (const m of Array.from(t.matchAll(re))) {
-    out.push({ nom: m[1].replace(/^[\s,;]+|\s+$/g, "").replace(/^i\s+/, ""), organ: m[2].trim() });
+  for (const m of Array.from(t.matchAll(/([^,;()]+?)\s*\(([^()]+)\)/g))) {
+    solts(t.slice(last, m.index ?? 0));
+    out.push({ nom: m[1].trim(), organ: m[2].trim() });
     last = (m.index ?? 0) + m[0].length;
   }
-  const resta = t.slice(last).replace(/^[\s,;]+/, "").trim();
-  if (resta) for (const p of resta.split(/\s*[,;]\s*/)) if (p) out.push({ nom: p, organ: null });
+  solts(t.slice(last));
   return out;
 }
 

@@ -31,12 +31,15 @@ export const TIPOLOGIES: Record<string, { nom: string; categoria: CategoriaInici
   "125": { nom: "Dret de petició", categoria: "ALTRE" },
   "126": { nom: "Dret de petició", categoria: "ALTRE" },
   "200": { nom: "Projecte de llei", categoria: "LEGISLATIVA" },
+  "204": { nom: "Qüestió de confiança", categoria: "CONTROL" },
   "202": { nom: "Proposició de llei", categoria: "LEGISLATIVA" },
   "203": { nom: "Decret llei", categoria: "LEGISLATIVA" },
   "250": { nom: "Proposta de resolució", categoria: "IMPULS" },
+  "252": { nom: "Proposta de creació de comissió", categoria: "ORGANITZACIO" },
   "255": { nom: "Debat general", categoria: "IMPULS" },
   "270": { nom: "Proposició de llei davant les Corts", categoria: "LEGISLATIVA" },
   "280": { nom: "Designació", categoria: "ORGANITZACIO" },
+  "284": { nom: "Procediment", categoria: "ALTRE" },
   "290": { nom: "Control del compliment de resolució", categoria: "CONTROL" },
   "295": { nom: "Control del principi de subsidiarietat", categoria: "LEGISLATIVA" },
   "300": { nom: "Interpel·lació", categoria: "CONTROL" },
@@ -50,6 +53,7 @@ export const TIPOLOGIES: Record<string, { nom: string; categoria: CategoriaInici
   "323": { nom: "Pregunta a la CCMA (director)", categoria: "CONTROL" },
   "330": { nom: "Suplència del president", categoria: "ORGANITZACIO" },
   "334": { nom: "Memòria d'oficina d'expresident", categoria: "ALTRE" },
+  "336": { nom: "Declaració sobre la situació patrimonial", categoria: "ALTRE" },
   "343": { nom: "Aportació escrita en ponència", categoria: "LEGISLATIVA" },
   "350": { nom: "Compareixença del president", categoria: "INFORMACIO" },
   "352": { nom: "Proposta de compareixença", categoria: "INFORMACIO" },
@@ -58,27 +62,91 @@ export const TIPOLOGIES: Record<string, { nom: string; categoria: CategoriaInici
   "355": { nom: "Sessió informativa", categoria: "INFORMACIO" },
   "356": { nom: "Sol·licitud de compareixença", categoria: "INFORMACIO" },
   "357": { nom: "Compareixença", categoria: "INFORMACIO" },
+  "359": { nom: "Sessió informativa", categoria: "INFORMACIO" },
   "361": { nom: "Sol·licitud de compareixença del president", categoria: "INFORMACIO" },
+  "365": { nom: "Compareixença de testimoni (comissió d'investigació)", categoria: "INFORMACIO" },
   "390": { nom: "Control del compliment de moció", categoria: "CONTROL" },
+  "394": { nom: "Pla de treball", categoria: "ORGANITZACIO" },
   "395": { nom: "Acords interns", categoria: "ORGANITZACIO" },
   "401": { nom: "Declaració institucional", categoria: "IMPULS" },
   "410": { nom: "Composició de comissió", categoria: "ORGANITZACIO" },
   "455": { nom: "Delegació de vot", categoria: "ORGANITZACIO" },
 };
 
-export function nomTipologia(codi: string | null | undefined, nomSiap?: string | null): string {
+/**
+ * Text predefinit de cada tipologia segons el catàleg del SIAP
+ * (/api/siap/v1/tipus_expedients, 39 tipologies; còpia estàtica per al client,
+ * el catàleg sencer es desa a ParlamentTipusExpedient). És el prefix amb què
+ * comença el títol de tramitació («Pregunta al Govern a respondre per escrit sobre…»).
+ */
+export const TEXT_PREDEFINIT_SIAP: Record<string, string> = {
+  "125": "Escrit relatiu a", "126": "Escrit relatiu a", "200": "Projecte de llei", "202": "Proposició de llei", "203": "Decret llei",
+  "204": "Qüestió de confiança", "250": "Proposta de resolució sobre", "252": "Proposta de resolució de creació d'una comissió de",
+  "255": "Debat", "270": "Proposta per a presentar a la Mesa del Congrés dels Diputats la Proposició de llei", "284": "Procediment",
+  "290": "Control del compliment de la Resolució", "295": "Control del principi de subsidiarietat amb relació a",
+  "300": "Interpel·lació al Govern sobre", "302": "Moció subsegüent a la interpel·lació al Govern sobre",
+  "310": "Pregunta al Govern a respondre oralment en el Ple sobre", "311": "Pregunta al Govern a respondre oralment en comissió sobre",
+  "314": "Pregunta al Govern a respondre per escrit sobre", "317": "Pregunta al president de la Generalitat a respondre oralment en el Ple sobre",
+  "320": "Sol·licitud", "336": "Declaració sobre la situació patrimonial", "350": "Compareixença del president de la Generalitat davant",
+  "352": "Proposta d'audiència", "354": "Sol·licitud de sessió informativa de la Comissió", "355": "Sessió informativa de la Comissió",
+  "356": "Sol·licitud de compareixença", "357": "Compareixença", "359": "Sessió informativa",
+  "361": "Sol·licitud de compareixença del president de la Generalitat",
+  "365": "Compareixença de XXX, en qualitat de testimoni, davant la Comissió d'Investigació XXX", "390": "Control del compliment de la Moció",
+  "394": "Pla de treball",
+};
+
+/** Etiqueta a partir del text predefinit del SIAP («Interpel·lació al Govern sobre» → «Interpel·lació al Govern»). */
+function etiquetaDePredefinit(t: string): string {
+  return t.replace(/\s+(sobre|relatiu a|amb relació a|de|davant)$/i, "").replace(/\s*XXX.*$/, "").trim();
+}
+
+export function nomTipologia(codi: string | null | undefined, nomSiap?: string | null, cataleg?: Record<string, string | null> | null): string {
   if (nomSiap) return nomSiap;
-  return (codi && TIPOLOGIES[codi]?.nom) || (codi ? `Tipologia ${codi}` : "—");
+  if (codi && TIPOLOGIES[codi]) return TIPOLOGIES[codi].nom;
+  const pred = codi ? cataleg?.[codi] ?? TEXT_PREDEFINIT_SIAP[codi] : null;
+  if (pred) return etiquetaDePredefinit(pred);
+  return codi ? `Tipologia ${codi}` : "—";
+}
+
+/**
+ * Títol sense el text predefinit de la tipologia («Pregunta al Govern a
+ * respondre per escrit sobre l'habitatge» → «l'habitatge»), per a llistes
+ * compactes on la tipologia ja es mostra amb una icona. Si no comença pel
+ * prefix, el retorna igual.
+ */
+export function titolSensePrefix(titol: string, codi: string | null | undefined, cataleg?: Record<string, string | null> | null): string {
+  const pred = codi ? cataleg?.[codi] ?? TEXT_PREDEFINIT_SIAP[codi] : null;
+  if (!pred || /XXX/.test(pred)) return titol;
+  const t = titol.trim();
+  if (t.toLowerCase().startsWith(pred.toLowerCase()) && t.length > pred.length + 3) {
+    const resta = t.slice(pred.length).replace(/^[\s,:.-]+/, "");
+    return resta ? resta.charAt(0).toUpperCase() + resta.slice(1) : t;
+  }
+  return t;
 }
 
 export function categoriaTipologia(codi: string | null | undefined): CategoriaIniciativa {
   return (codi && TIPOLOGIES[codi]?.categoria) || "ALTRE";
 }
 
-/** Codis del SIAP verificats (situació / cloenda / procediment). La resta es mostra tal qual. */
+/**
+ * Codis del SIAP verificats (situació / cloenda / procediment). L'API no en
+ * publica el diccionari: la resta s'aprèn creuant l'API amb la fitxa HTML
+ * (ParlamentCodiSiap, lib/parlament-siap-api.ts aprenCodisSiap) i es passa com
+ * a `apresos` a etiquetaCodiSiap. Si no se'n sap res, es mostra el codi.
+ */
 export const SITUACIO_CODIS: Record<string, string> = { CP: "Cloenda política" };
 export const CLOENDA_CODIS: Record<string, string> = { "11": "Aprovació", "14": "Resposta" };
 export const PROCEDIMENT_CODIS: Record<string, string> = { L: "Lectura única", O: "Ordinari", U: "Urgència" };
+
+export type TipusCodiSiap = "SITUACIO" | "CLOENDA" | "PROCEDIMENT";
+const CODIS_VERIFICATS: Record<TipusCodiSiap, Record<string, string>> = { SITUACIO: SITUACIO_CODIS, CLOENDA: CLOENDA_CODIS, PROCEDIMENT: PROCEDIMENT_CODIS };
+
+/** Text d'un codi opac del SIAP: verificat → après → null. */
+export function etiquetaCodiSiap(tipus: TipusCodiSiap, codi: string | null | undefined, apresos?: Record<string, Record<string, string>> | null): string | null {
+  if (!codi) return null;
+  return CODIS_VERIFICATS[tipus][codi] ?? apresos?.[tipus]?.[codi] ?? null;
+}
 
 // ─── Estat ────────────────────────────────────────────────────────────────────
 

@@ -11,7 +11,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
-  Building2, CalendarDays, CircleUser, FileText, HardDrive, Home, Landmark, LayoutGrid,
+  Building2, CalendarDays, CircleUser, FileText, Gauge, HardDrive, Home, Landmark, LayoutGrid,
   Library, Network, Newspaper, Pin, ScrollText, Search, Share2, ShieldCheck, Users, Vote, X,
   type LucideIcon,
 } from "lucide-react";
@@ -49,6 +49,7 @@ const CATALEG: ItemNav[] = [
   { href: "/xarxes-socials", icon: Share2,       label: "Xarxes Socials",          curt: "Xarxes",      grup: "Comunicació",          module: "xarxes-socials" },
   { href: "/xarxes-socials/premsa", icon: Newspaper, label: "Premsa",              curt: "Premsa",      grup: "Comunicació",          module: "premsa", prefixos: ["/premsa"] },
   { href: "/jovent",         icon: Users,        label: "Jovent",                  curt: "Jovent",      grup: "Comunicació",          module: null },
+  { href: "/master",         icon: Gauge,        label: "Consola Master",          curt: "Master",      grup: "Administració",        module: null },
   { href: "/admin",          icon: ShieldCheck,  label: "Administració",           curt: "Admin",       grup: "Administració",        module: null },
   { href: "/logs",           icon: ScrollText,   label: "Auditoria",               curt: "Auditoria",   grup: "Administració",        module: null },
   { href: "/compte",         icon: CircleUser,   label: "El meu compte",           curt: "Compte",      grup: "Administració",        module: null },
@@ -63,13 +64,15 @@ interface Props {
   visibleModules?: string[];
   mostraJovent: boolean;
   mostraAdmin: boolean;
+  /** Només usuaris MASTER (no impersonant) */
+  mostraMaster?: boolean;
   mostraAuditoria: boolean;
 }
 
 /** Normalitza per cercar sense accents ni majúscules. */
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-export function BottomNavReduida({ visibleModules, mostraJovent, mostraAdmin, mostraAuditoria }: Props) {
+export function BottomNavReduida({ visibleModules, mostraJovent, mostraAdmin, mostraMaster = false, mostraAuditoria }: Props) {
   const pathname = usePathname();
   const sheetId = useId();
   const titolId = useId();
@@ -78,11 +81,12 @@ export function BottomNavReduida({ visibleModules, mostraJovent, mostraAdmin, mo
     () =>
       CATALEG.filter((it) => {
         if (it.href === "/jovent") return mostraJovent;
+        if (it.href === "/master") return mostraMaster;
         if (it.href === "/admin") return mostraAdmin;
         if (it.href === "/logs") return mostraAuditoria;
         return it.module === null || !visibleModules || visibleModules.includes(it.module);
       }),
-    [visibleModules, mostraJovent, mostraAdmin, mostraAuditoria]
+    [visibleModules, mostraJovent, mostraAdmin, mostraMaster, mostraAuditoria]
   );
 
   // Fixats: null = per defecte. Es llegeixen després del muntatge (sense desajust d'hidratació).

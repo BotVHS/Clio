@@ -128,7 +128,7 @@ export default function ComptePage() {
               <span className={`inline-block text-[11px] font-semibold px-8 py-2 rounded-pill border ${
                 isAdmin ? "border-text-primary text-text-primary" : "border-border text-text-tertiary"
               }`}>
-                {isAdmin ? "Administrador" : session?.user?.role === "COLLABORADOR" ? "Col·laborador" : "Assessor"}
+                {session?.user?.master ? "Master" : isAdmin ? "Administrador" : session?.user?.role === "COLLABORADOR" ? "Col·laborador" : "Assessor"}
               </span>
             </div>
 

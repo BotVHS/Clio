@@ -6,6 +6,7 @@
  * llista per dies (mòbil) i mini-calendari mensual amb punts per òrgan.
  */
 
+import Link from "next/link";
 import { useMemo } from "react";
 import { ChevronLeft, ChevronRight, Clock3, MapPin, CircleX } from "lucide-react";
 import { HiSomMarker, LiveBadge, VideoBadge } from "./primitives";
@@ -32,7 +33,8 @@ export interface AgendaEvent {
   hiSom?: boolean | string;
   directe?: boolean;
   urlDirecte?: string | null;
-  estat?: "CONVOCADA" | "TINGUDA" | "CANCELLADA" | null;
+  /** CONVOCADA, CELEBRADA/TINGUDA, SUSPESA/CANCELLADA */
+  estat?: string | null;
   href?: string | null;
 }
 
@@ -70,10 +72,12 @@ export function SessioCard({
   className?: string;
 }) {
   const o = organDe(e);
-  const cancel = e.estat === "CANCELLADA";
+  const cancel = e.estat === "CANCELLADA" || e.estat === "SUSPESA";
   const Icon = o.icon;
   const compact = variant === "compact";
   const hiSomText = typeof e.hiSom === "string" ? e.hiSom : undefined;
+  // Dins d'una targeta clicable no hi pot haver enllaços niats
+  const interactiu = !!onOpen || !!e.href;
   const contingut = (
     <>
       <span aria-hidden className="absolute left-0 top-0 bottom-0 w-[3px] rounded-l-small" style={{ background: o.color }} />
@@ -86,7 +90,7 @@ export function SessioCard({
             </span>
             <span className={`inline-flex items-center gap-3 h-[16px] px-5 rounded-[4px] text-[10px] font-semibold ${o.cls}`}>
               <Icon size={10} aria-hidden />
-              {e.organ?.sigla ?? o.label}
+              {e.organ?.sigla ?? o.curt}
             </span>
           </p>
           <p className={`mt-4 text-text-primary leading-snug ${compact ? "text-[12px] font-semibold line-clamp-3" : "text-[13px] font-semibold line-clamp-2"} ${cancel ? "line-through text-text-tertiary" : ""}`} title={e.titol}>
@@ -124,11 +128,11 @@ export function SessioCard({
         <div className="flex flex-wrap items-center gap-4 mt-8">
           {cancel && (
             <span className="inline-flex items-center gap-3 h-[18px] px-6 rounded-pill bg-red-50 border border-red-200 text-[10px] font-semibold text-red-700">
-              <CircleX size={10} aria-hidden /> Desconvocada
+              <CircleX size={10} aria-hidden /> {e.estat === "SUSPESA" ? "Suspesa" : "Desconvocada"}
             </span>
           )}
           {e.hiSom && <HiSomMarker grup={grupPropi} size="xs" title={hiSomText} label={compact || !hiSomText ? "Hi som" : `Hi som · ${hiSomText}`} />}
-          {e.directe ? <LiveBadge href={e.urlDirecte} /> : e.urlDirecte && !compact ? <VideoBadge href={e.urlDirecte} /> : null}
+          {e.directe ? <LiveBadge href={interactiu ? null : e.urlDirecte} /> : e.urlDirecte && !compact ? <VideoBadge href={interactiu ? null : e.urlDirecte} /> : null}
         </div>
       )}
     </>
@@ -141,6 +145,13 @@ export function SessioCard({
       <button type="button" onClick={() => onOpen(e)} className={`${cls} hover:border-slate-300 hover:shadow-card-md focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand/20`}>
         {contingut}
       </button>
+    );
+  }
+  if (e.href) {
+    return (
+      <Link href={e.href} className={`${cls} hover:border-slate-300 hover:shadow-card-md focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-brand/20`}>
+        {contingut}
+      </Link>
     );
   }
   return <div className={cls}>{contingut}</div>;

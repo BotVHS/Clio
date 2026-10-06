@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { audit } from "@/lib/audit-logger";
 import { canEnterMunicipi, currentMunicipiUser, getMunicipiAccess, municipiBasePath } from "@/lib/municipi-access";
 import { isValidMunicipiSlug } from "@/lib/municipi-permissions";
+import { etiquetaAccesGlobal } from "@/lib/roles";
 import { MunicipiProvider } from "@/components/municipi/MunicipiContext";
 import { MunicipiTabs } from "@/components/municipi/MunicipiTabs";
 
@@ -69,7 +70,7 @@ export default async function MunicipiEspaiLayout({
             title="El teu rol en aquest municipi"
           >
             <ShieldCheck size={12} className="text-text-tertiary" />
-            {access.membre ? access.membre.rolNom : "Administrador de Clio"}
+            {access.membre ? access.membre.rolNom : etiquetaAccesGlobal(session.user.master)}
           </span>
           {user.municipiOnly && (
             <Link

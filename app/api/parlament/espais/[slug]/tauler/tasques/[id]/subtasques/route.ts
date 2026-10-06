@@ -13,7 +13,7 @@ const schema = z.object({
 
 /** POST — afegeix una subtasca al final. Retorna el detall actualitzat de la targeta. */
 export async function POST(req: NextRequest, { params }: { params: { slug: string; id: string } }) {
-  const perm = await requireParlamentApi(params.slug, "tauler", "EDIT");
+  const perm = await requireParlamentApi(params.slug, "tauler.crear");
   if (!perm.ok) return perm.response;
   const espaiId = perm.access.espai.id;
 

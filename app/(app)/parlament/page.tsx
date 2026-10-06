@@ -78,7 +78,7 @@ export default async function ParlamentPage() {
         <section className="space-y-10" aria-labelledby="espais-altres">
           <SectionLabel>
             <ShieldCheck size={12} aria-hidden />
-            <span id="espais-altres">Altres espais · gestió d&apos;administrador</span>
+            <span id="espais-altres">Altres espais · {session.user.master ? "accés de master" : <>gestió d&apos;administrador</>}</span>
             <CountBadge value={altres.length} />
           </SectionLabel>
           <ul className="grid grid-cols-1 md:grid-cols-2 gap-12">

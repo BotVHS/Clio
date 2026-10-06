@@ -3,11 +3,12 @@ import { redirect } from "next/navigation";
 import { ArrowLeft, Landmark, Lock } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { audit } from "@/lib/audit-logger";
-import { canEnterParlament, currentParlamentUser, getParlamentAccess, parlamentBasePath } from "@/lib/parlament-espai-access";
+import { canEnterParlament, currentParlamentUser, efectiusDTO, getParlamentAccess, parlamentBasePath } from "@/lib/parlament-espai-access";
 import { PARLAMENT_CARREC_LABELS, isParlamentCarrec, isValidParlamentSlug } from "@/lib/parlament-espai-permissions";
 import { ParlamentProvider } from "@/components/parlament/ParlamentContext";
 import { ParlamentTabs } from "@/components/parlament/ParlamentTabs";
 import { ParlamentHeader } from "@/components/parlament/ParlamentHeader";
+import { etiquetaAccesGlobal } from "@/lib/roles";
 
 /**
  * Espai parlamentari. L'accés es decideix aquí (i a cada API): només membres
@@ -33,7 +34,11 @@ export default async function ParlamentEspaiLayout({
       action: "PARLAMENT_ACCESS_DENIED",
       resource: "EspaiParlamentari",
       resourceId: access?.espai.id ?? params.slug.slice(0, 64),
-      details: { reason: access ? "NOT_MEMBER" : "NOT_FOUND", via: "page", ...(access && { espaiId: access.espai.id }) },
+      details: {
+        reason: !access ? "NOT_FOUND" : !access.membre ? "NOT_MEMBER" : access.membre.suspes ? "SUSPES" : !access.espai.actiu ? "ESPAI_INACTIU" : "FORA_DE_VIGENCIA",
+        via: "page",
+        ...(access && { espaiId: access.espai.id }),
+      },
       outcome: "FAILURE",
       severity: "WARN",
     }).catch(() => null);
@@ -54,6 +59,7 @@ export default async function ParlamentEspaiLayout({
         basePath,
         apiBase: `/api/parlament/espais/${espai.slug}`,
         permisos: access.permisos,
+        efectius: efectiusDTO(access),
         rolNom: access.membre?.rolNom ?? null,
         carrec: access.membre?.carrec ?? null,
         clioAdmin: access.clioAdmin,
@@ -63,7 +69,7 @@ export default async function ParlamentEspaiLayout({
       <div className="space-y-20 min-w-0">
         <div className="space-y-14">
           <ParlamentHeader
-            rolLabel={access.membre ? [carrec, access.membre.rolNom].filter(Boolean).join(" · ") : "Administrador de Clio"}
+            rolLabel={access.membre ? [carrec, access.membre.rolNom].filter(Boolean).join(" · ") : etiquetaAccesGlobal(session.user.master)}
             actiu={espai.actiu}
           />
           {!espai.actiu && (

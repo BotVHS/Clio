@@ -69,6 +69,15 @@ export function etiquetaRol(role: RolLike): string {
 }
 
 /**
+ * Etiqueta de l'accés d'un usuari de Clio a un espai (municipal o parlamentari)
+ * del qual no és membre: «Master · accés total» per als MASTER (sessió amb
+ * `master = true`) i «Administrador de Clio» per als ADMIN.
+ */
+export function etiquetaAccesGlobal(master: boolean | null | undefined): string {
+  return master ? "Master · accés total" : "Administrador de Clio";
+}
+
+/**
  * Rol d'un altre usuari tal com el pot veure `viewerEsMaster`: als no-MASTER
  * se'ls mostra un MASTER com a ADMIN (no poden veure ni editar la categoria).
  */

@@ -2,16 +2,16 @@
 
 import { useParlament } from "@/components/parlament/ParlamentContext";
 import { NoPermission } from "@/components/parlament/ui";
-import { ParlamentRolsPanel } from "@/components/parlament/ParlamentRolsPanel";
+import { RolsApp } from "@/components/parlament/permisos/RolsApp";
 
 export default function ParlamentRolsPage() {
-  const { apiBase, can } = useParlament();
-  if (!can("rols", "EDIT")) {
-    return <NoPermission>El teu rol no permet gestionar els rols d&apos;aquest espai.</NoPermission>;
+  const { pot } = useParlament();
+  if (!pot("rols.veure")) {
+    return <NoPermission>El teu rol no permet veure els rols d&apos;aquest espai.</NoPermission>;
   }
   return (
-    <div className="max-w-[960px]">
-      <ParlamentRolsPanel apiBase={apiBase} />
+    <div className="max-w-[1080px]">
+      <RolsApp />
     </div>
   );
 }

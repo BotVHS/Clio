@@ -1,0 +1,202 @@
+{
+  "meta": {
+     "date": "06102026031405"
+     ,"version": "v1"
+}, "links": {
+    "self": "https://www.parlament.cat/api/siap/v1/tipus_expedients?page_limit=1000"
+},
+ "data":
+{
+"tipus_expedients":[
+{
+"operacio":"A"
+,"tipologia_titol":"125"
+,"text_predefinit":"Escrit relatiu a"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"126"
+,"text_predefinit":"Escrit relatiu a"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"200"
+,"text_predefinit":"Projecte de llei"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"202"
+,"text_predefinit":"Proposici\u00F3 de llei"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"203"
+,"text_predefinit":"Decret llei"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"204"
+,"text_predefinit":"Q\u00FCesti\u00F3 de confian\u00E7a"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"244"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"250"
+,"text_predefinit":"Proposta de resoluci\u00F3 sobre"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"252"
+,"text_predefinit":"Proposta de resoluci\u00F3 de creaci\u00F3 d\u0027una comissi\u00F3 de"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"255"
+,"text_predefinit":"Debat"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"259"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"262"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"270"
+,"text_predefinit":"Proposta per a presentar a la Mesa del Congr\u00E9s dels Diputats la Proposici\u00F3 de llei"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"284"
+,"text_predefinit":"Procediment"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"290"
+,"text_predefinit":"Control del compliment de la Resoluci\u00F3"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"295"
+,"text_predefinit":"Control del principi de subsidiarietat amb relaci\u00F3 a"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"300"
+,"text_predefinit":"Interpel\u00B7laci\u00F3 al Govern sobre"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"302"
+,"text_predefinit":"Moci\u00F3 subseg\u00FCent a la interpel\u00B7laci\u00F3 al Govern sobre"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"310"
+,"text_predefinit":"Pregunta al Govern a respondre oralment en el Ple sobre"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"311"
+,"text_predefinit":"Pregunta al Govern a respondre oralment en comissi\u00F3 sobre"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"314"
+,"text_predefinit":"Pregunta al Govern a respondre per escrit sobre"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"317"
+,"text_predefinit":"Pregunta al president de la Generalitat a respondre oralment en el Ple sobre"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"320"
+,"text_predefinit":"Sol\u00B7licitud"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"330"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"334"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"335"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"336"
+,"text_predefinit":"Declaraci\u00F3 sobre la situaci\u00F3 patrimonial"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"337"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"350"
+,"text_predefinit":"Compareixen\u00E7a del president de la Generalitat davant"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"352"
+,"text_predefinit":"Proposta d\u0027audi\u00E8ncia"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"354"
+,"text_predefinit":"Sol\u00B7licitud de sessi\u00F3 informativa de la Comissi\u00F3"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"355"
+,"text_predefinit":"Sessi\u00F3 informativa de la Comissi\u00F3"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"356"
+,"text_predefinit":"Sol\u00B7licitud de compareixen\u00E7a"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"357"
+,"text_predefinit":"Compareixen\u00E7a"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"359"
+,"text_predefinit":"Sessi\u00F3 informativa"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"361"
+,"text_predefinit":"Sol\u00B7licitud de compareixen\u00E7a del president de la Generalitat"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"365"
+,"text_predefinit":"Compareixen\u00E7a de XXX, en qualitat de testimoni, davant la Comissi\u00F3 d\u0027Investigaci\u00F3 XXX"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"390"
+,"text_predefinit":"Control del compliment de la Moci\u00F3"
+}
+,{
+"operacio":"A"
+,"tipologia_titol":"394"
+,"text_predefinit":"Pla de treball"
+}
+]
+}
+
+}

@@ -48,6 +48,7 @@
     "diff": "^8.0.4",
     "docx": "^9.6.1",
     "framer-motion": "^12.35.2",
+    "hls.js": "^1.7.3",
     "html-to-image": "^1.11.13",
     "ioredis": "^5.11.1",
     "jspdf": "^4.2.1",

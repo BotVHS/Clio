@@ -43,7 +43,7 @@ export default async function MunicipisPage() {
           title="No tens accés a cap municipi"
           text={
             admin
-              ? "Com a administrador pots crear municipis i afegir-t'hi des de l'administració."
+              ? `Com a ${session.user.master ? "master" : "administrador"} pots crear municipis i afegir-t'hi des de l'administració.`
               : "L'accés als municipis s'ha d'autoritzar expressament. Demana-ho a un administrador."
           }
         />

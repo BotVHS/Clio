@@ -69,6 +69,8 @@ const PREFIX: Record<string, TipologiaKey> = {
   "317": "PREG_PRES", "314": "PREG_ESCRITA", "320": "SOL_INFO", "350": "COMPAREIXENCA", "352": "COMPAREIXENCA",
   "353": "COMPAREIXENCA", "356": "COMPAREIXENCA", "357": "COMPAREIXENCA", "361": "COMPAREIXENCA",
   "354": "SESSIO_INFO", "355": "SESSIO_INFO", "401": "DECLARACIO",
+  // Catàleg del SIAP (/api/siap/v1/tipus_expedients)
+  "252": "PR", "359": "SESSIO_INFO", "365": "COMPAREIXENCA",
 };
 
 /**
@@ -86,7 +88,9 @@ export function tipologia(valor: string | null | undefined): TipologiaToken {
 
 export type EstatIniciativa =
   | "REGISTRADA" | "ADMESA" | "EN_TRAMITACIO" | "PENDENT_RESPOSTA" | "RESPOSTA" | "SUBSTANCIADA"
-  | "APROVADA" | "REBUTJADA" | "RETIRADA" | "DECAIGUDA" | "TANCADA";
+  | "APROVADA" | "REBUTJADA" | "RETIRADA" | "DECAIGUDA" | "TANCADA"
+  // Claus de lib/parlament-iniciatives-core.ts
+  | "TRAMITACIO" | "SENSE_DETALL";
 
 export const ESTATS_INICIATIVA: Record<EstatIniciativa, { label: string; tone: Tone; final: boolean }> = {
   REGISTRADA: { label: "Registrada", tone: "neutral", final: false },
@@ -100,6 +104,8 @@ export const ESTATS_INICIATIVA: Record<EstatIniciativa, { label: string; tone: T
   RETIRADA: { label: "Retirada", tone: "neutral", final: true },
   DECAIGUDA: { label: "Decaiguda", tone: "neutral", final: true },
   TANCADA: { label: "Tancada", tone: "neutral", final: true },
+  TRAMITACIO: { label: "En tramitació", tone: "progress", final: false },
+  SENSE_DETALL: { label: "Pendent de detall", tone: "neutral", final: false },
 };
 
 /** Estat (clau o text lliure) → informació de presentació. */
@@ -111,7 +117,7 @@ export function estatIniciativa(v: string | null | undefined): { key: string; la
 
 // ─── Resultats de votació / punts de l'ordre del dia ─────────────────────────
 
-export type ResultatPunt = "APROVAT" | "REBUTJAT" | "SUBSTANCIAT" | "RETIRAT" | "AJORNAT" | "DECAIGUT" | "PENDENT";
+export type ResultatPunt = "APROVAT" | "REBUTJAT" | "SUBSTANCIAT" | "RETIRAT" | "AJORNAT" | "DECAIGUT" | "PENDENT" | "TINGUDA" | "ALTRE";
 
 export const RESULTATS_PUNT: Record<ResultatPunt, { label: string; tone: Tone }> = {
   APROVAT: { label: "Aprovat", tone: "success" },
@@ -121,10 +127,13 @@ export const RESULTATS_PUNT: Record<ResultatPunt, { label: string; tone: Tone }>
   AJORNAT: { label: "Ajornat", tone: "warning" },
   DECAIGUT: { label: "Decaigut", tone: "neutral" },
   PENDENT: { label: "Pendent", tone: "neutral" },
+  TINGUDA: { label: "Tinguda", tone: "info" },
+  ALTRE: { label: "Altres", tone: "neutral" },
 };
 
 export function resultatPunt(v: string | null | undefined): { key: ResultatPunt; label: string; tone: Tone } {
-  const k = (v ?? "PENDENT").toUpperCase() as ResultatPunt;
+  let k = (v ?? "PENDENT").toUpperCase() as ResultatPunt;
+  if ((k as string) === "POSPOSAT") k = "AJORNAT";
   return k in RESULTATS_PUNT ? { key: k, ...RESULTATS_PUNT[k] } : { key: "PENDENT", ...RESULTATS_PUNT.PENDENT };
 }
 
@@ -138,6 +147,8 @@ export type OrganTipus = "PLE" | "MESA" | "JP" | "DP" | "COMISSIO" | "PONENCIA" 
 export interface OrganToken {
   key: OrganTipus;
   label: string;
+  /** Etiqueta curta per a xips («Ple», «JP», «Acte») */
+  curt: string;
   color: string;
   /** Fons suau + text per a etiquetes */
   cls: string;
@@ -145,16 +156,16 @@ export interface OrganToken {
 }
 
 export const ORGANS: Record<OrganTipus, OrganToken> = {
-  PLE: { key: "PLE", label: "Ple", color: "#0f4c81", cls: "bg-brand-light text-brand", icon: Scale },
-  MESA: { key: "MESA", label: "Mesa", color: "#334155", cls: "bg-slate-100 text-slate-700", icon: Gavel },
-  JP: { key: "JP", label: "Junta de Portaveus", color: "#6d28d9", cls: "bg-violet-50 text-violet-700", icon: MessagesSquare },
-  DP: { key: "DP", label: "Diputació Permanent", color: "#7e22ce", cls: "bg-purple-50 text-purple-700", icon: Scale },
-  COMISSIO: { key: "COMISSIO", label: "Comissió", color: "#0f766e", cls: "bg-teal-50 text-teal-800", icon: MessagesSquare },
-  PONENCIA: { key: "PONENCIA", label: "Ponència", color: "#0e7490", cls: "bg-cyan-50 text-cyan-800", icon: FilePen },
-  INTERGRUP: { key: "INTERGRUP", label: "Intergrup", color: "#a16207", cls: "bg-yellow-50 text-yellow-800", icon: Hand },
-  PREMSA: { key: "PREMSA", label: "Premsa", color: "#be185d", cls: "bg-pink-50 text-pink-700", icon: Megaphone },
-  INSTITUCIONAL: { key: "INSTITUCIONAL", label: "Acte institucional", color: "#64748b", cls: "bg-slate-100 text-slate-700", icon: CalendarClock },
-  ALTRE: { key: "ALTRE", label: "Altres", color: "#64748b", cls: "bg-slate-100 text-slate-700", icon: CalendarClock },
+  PLE: { key: "PLE", label: "Ple", curt: "Ple", color: "#0f4c81", cls: "bg-brand-light text-brand", icon: Scale },
+  MESA: { key: "MESA", label: "Mesa", curt: "Mesa", color: "#334155", cls: "bg-slate-100 text-slate-700", icon: Gavel },
+  JP: { key: "JP", label: "Junta de Portaveus", curt: "JP", color: "#6d28d9", cls: "bg-violet-50 text-violet-700", icon: MessagesSquare },
+  DP: { key: "DP", label: "Diputació Permanent", curt: "DP", color: "#7e22ce", cls: "bg-purple-50 text-purple-700", icon: Scale },
+  COMISSIO: { key: "COMISSIO", label: "Comissió", curt: "Comissió", color: "#0f766e", cls: "bg-teal-50 text-teal-800", icon: MessagesSquare },
+  PONENCIA: { key: "PONENCIA", label: "Ponència", curt: "Ponència", color: "#0e7490", cls: "bg-cyan-50 text-cyan-800", icon: FilePen },
+  INTERGRUP: { key: "INTERGRUP", label: "Intergrup", curt: "Intergrup", color: "#a16207", cls: "bg-yellow-50 text-yellow-800", icon: Hand },
+  PREMSA: { key: "PREMSA", label: "Premsa", curt: "Premsa", color: "#be185d", cls: "bg-pink-50 text-pink-700", icon: Megaphone },
+  INSTITUCIONAL: { key: "INSTITUCIONAL", label: "Acte institucional", curt: "Acte", color: "#64748b", cls: "bg-slate-100 text-slate-700", icon: CalendarClock },
+  ALTRE: { key: "ALTRE", label: "Altres", curt: "Altres", color: "#64748b", cls: "bg-slate-100 text-slate-700", icon: CalendarClock },
 };
 
 /** Tipus d'òrgan a partir d'una clau o del nom («Comissió de Salut», «Ponència: …»). */
@@ -162,6 +173,10 @@ export function organ(tipusONom: string | null | undefined): OrganToken {
   const v = (tipusONom ?? "").trim();
   const up = v.toUpperCase();
   if (up in ORGANS) return ORGANS[up as OrganTipus];
+  // Claus de lib/parlament-sessions-labels.ts
+  if (up === "JUNTA_PORTAVEUS") return ORGANS.JP;
+  if (up === "DIPUTACIO_PERMANENT") return ORGANS.DP;
+  if (/^(COMISSIO_|CONTROL$|SEGUIMENT$|ESTUDI$|INVESTIGACIO$)/.test(up)) return ORGANS.COMISSIO;
   const n = v.toLowerCase();
   if (/^ple\b|ple del parlament/.test(n)) return ORGANS.PLE;
   if (/^mesa\b/.test(n)) return ORGANS.MESA;
@@ -187,6 +202,8 @@ export interface PublicacioRef {
   serie: string | null;
   pagina: number | null;
   href?: string | null;
+  /** Context de la referència («Text presentat», «esmenes presentades») */
+  context?: string | null;
 }
 
 /**
@@ -194,8 +211,20 @@ export interface PublicacioRef {
  * "DOGC 9467,1", "BOE 195 pàg.110750", "BOPC, 272, 8".
  */
 export function parsePublicacio(raw: string | null | undefined, href?: string | null): PublicacioRef | null {
-  const s = (raw ?? "").trim();
+  let s = (raw ?? "").trim();
   if (!s) return null;
+  // Referències amb context: «Text presentat: BOPC, 272, 8» → context a `context`
+  let context: string | null = null;
+  const ctx = s.match(/^([^:]{2,60}):\s*(.+)$/);
+  if (ctx && /\b(BOPC|DSPC|DOGC|BOE)\b/i.test(ctx[2])) {
+    context = ctx[1].trim();
+    s = ctx[2].trim();
+  }
+  const r = parsePublicacioNua(s, href);
+  return r && context ? { ...r, context } : r;
+}
+
+function parsePublicacioNua(s: string, href?: string | null): PublicacioRef | null {
   let m = s.match(/^BOPC[\s,]+(\d+)(?:\s+([A-Z]))?(?:[\s,]+(?:p(?:àg)?\.?\s*)?(\d+))?/i);
   if (m) {
     const num = String(Number(m[1]));

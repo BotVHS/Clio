@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ExternalLink, Globe, Landmark, Mail, Star, UserRound } from "lucide-react";
 import { ActionButton, DescriptionList, Drawer, GrupChip, PersonAvatar, SectionLabel, StatusBadge, textareaCls } from "../ui";
+import { TrajectoriaDiputat } from "./TrajectoriaDiputat";
 import { XARXA_LABELS, etiquetaGrup, formatData, urlFitxaDiputat, urlXarxa, type DiputatRow, type GrupRow } from "./tipus";
 
 export function DiputatDrawer({
@@ -120,6 +121,8 @@ function Cos({
           )}
         </section>
       )}
+
+      <TrajectoriaDiputat codi={d.codi} />
 
       {d.biografia && (
         <section className="space-y-8" aria-label="Biografia">

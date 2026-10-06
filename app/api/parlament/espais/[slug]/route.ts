@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { canParlament, requireParlamentApi } from "@/lib/parlament-espai-access";
+import { efectiusDTO, potParlament, requireParlamentApi, requireParlamentEntrada } from "@/lib/parlament-espai-access";
 import { auditParlament, campsCanviats, canvisConfig } from "@/lib/parlament-espai-audit";
 
 type Params = { params: { slug: string } };
@@ -17,16 +17,13 @@ const ESPAI_SELECT = {
  * l'usuari i un resum per a la pàgina d'inici (recomptes del tauler i membres).
  */
 export async function GET(_req: NextRequest, { params }: Params) {
-  // Qualsevol que hi pugui entrar (requireParlamentApi exigeix com a mínim una funcionalitat)
-  const perm = await requireParlamentApi(params.slug, [
-    ["tauler", "VIEW"], ["membres", "VIEW"], ["configuracio", "VIEW"], ["rols", "EDIT"], ["auditoria", "VIEW"],
-    ["plens", "VIEW"], ["comissions", "VIEW"], ["iniciatives", "VIEW"], ["tramitacio", "VIEW"], ["govern", "VIEW"], ["preparacio", "VIEW"], ["cerca", "VIEW"],
-  ]);
+  // Qualsevol que hi pugui entrar
+  const perm = await requireParlamentEntrada(params.slug);
   if (!perm.ok) return perm.response;
   const { access } = perm;
   const espaiId = access.espai.id;
 
-  const veuTauler = canParlament(access, "tauler");
+  const veuTauler = potParlament(access, "tauler.veure");
   const [espai, membres, tasquesObertes, sprintActiu] = await Promise.all([
     prisma.espaiParlamentari.findUniqueOrThrow({ where: { id: espaiId }, select: ESPAI_SELECT }),
     prisma.parlamentMembre.groupBy({ by: ["carrec"], where: { espaiId }, _count: { _all: true } }),
@@ -38,6 +35,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
     {
       espai,
       permisos: access.permisos,
+      efectius: efectiusDTO(access),
       rolNom: access.membre?.rolNom ?? null,
       carrec: access.membre?.carrec ?? null,
       clioAdmin: access.clioAdmin,
@@ -62,15 +60,15 @@ const patchSchema = z.object({
 
 /** PATCH /api/parlament/espais/[slug] — dades generals de l'espai (Configuració). */
 export async function PATCH(req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, "configuracio", "EDIT");
+  const perm = await requireParlamentApi(params.slug, "configuracio.editar");
   if (!perm.ok) return perm.response;
   const { access } = perm;
 
   const parsed = patchSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return errorResponse("Dades invàlides", "VALIDATION_ERROR", 400);
   const body = parsed.data;
-  if (body.actiu !== undefined && !access.clioAdmin) {
-    return errorResponse("Només un administrador de Clio pot activar o desactivar l'espai", "FORBIDDEN", 403);
+  if (body.actiu !== undefined && !potParlament(access, "configuracio.activar")) {
+    return errorResponse("No tens permís per activar o desactivar l'espai", "FORBIDDEN", 403);
   }
 
   const abans = access.espai;
@@ -103,7 +101,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
  * contingut. Només administradors de Clio; cal confirmar-ho amb { confirmSlug }.
  */
 export async function DELETE(req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, "configuracio", "EDIT");
+  const perm = await requireParlamentApi(params.slug, "configuracio.activar");
   if (!perm.ok) return perm.response;
   const { access } = perm;
   if (!access.clioAdmin) return errorResponse("Només un administrador de Clio pot eliminar l'espai", "FORBIDDEN", 403);

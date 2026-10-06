@@ -10,7 +10,7 @@ const schema = z.object({ text: z.string().trim().min(1).max(5000) });
 
 /** POST — comenta una targeta. Retorna el detall actualitzat. */
 export async function POST(req: NextRequest, { params }: { params: { slug: string; id: string } }) {
-  const perm = await requireParlamentApi(params.slug, "tauler", "EDIT");
+  const perm = await requireParlamentApi(params.slug, "tauler.comentar");
   if (!perm.ok) return perm.response;
   const espaiId = perm.access.espai.id;
 

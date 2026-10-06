@@ -13,7 +13,7 @@ import { useMemo, useState } from "react";
 import { Check, ChevronDown, Minus, X } from "lucide-react";
 import { derivaFases, type FaseView, type TramitInput } from "./fases";
 import { DeadlineChip, RefPill } from "./primitives";
-import { formatData } from "./format";
+import { formatData, formatDataCompacta } from "./format";
 import { VizEmptyState } from "./illustrations";
 
 const NODE: Record<FaseView["estat"], string> = {
@@ -78,7 +78,7 @@ export function TramitacioStepper({
                   }`}
                 />
               )}
-              <span className="relative shrink-0">
+              <span className="relative shrink-0 self-start w-[28px] h-[28px]">
                 {isActual && <span aria-hidden className="absolute -inset-[5px] rounded-full bg-brand/10 animate-pulse motion-reduce:animate-none" />}
                 <span className={`relative flex items-center justify-center w-[28px] h-[28px] rounded-full border text-[11px] font-bold tabular-nums transition-colors motion-reduce:transition-none ${nodeCls}`}>
                   {f.estat === "fet" ? <Check size={14} strokeWidth={3} aria-hidden /> : f.estat === "fallit" ? <X size={14} strokeWidth={3} aria-hidden /> : f.estat === "omes" ? <Minus size={12} aria-hidden /> : isActual ? <span className="w-[8px] h-[8px] rounded-full bg-brand" aria-hidden /> : i + 1}
@@ -96,7 +96,7 @@ export function TramitacioStepper({
                   </span>
                 </p>
                 {f.data && f.estat !== "pendent" && (
-                  <p className="text-[11px] text-text-secondary tabular-nums mt-2">{formatData(f.data, { any: true })}</p>
+                  <p className="text-[11px] text-text-secondary tabular-nums mt-2 whitespace-nowrap">{formatDataCompacta(f.data, ara)}</p>
                 )}
                 {f.estat === "omes" && <p className="text-[11px] text-text-tertiary mt-2">No aplica</p>}
                 {isActual && f.termini && (

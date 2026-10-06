@@ -14,11 +14,26 @@
 import type { FontSync } from "./parlament-sync-tipus";
 import { FONT_COMPOSICIO } from "./parlament-sync-composicio";
 import { FONT_INICIATIVES, FONT_INICIATIVES_ACTIVES } from "./parlament-iniciatives-sync";
+import { FONTS_SESSIONS } from "./parlament-sessions-sync";
+import { FONT_ADSCRIPCIONS } from "./parlament-siap-api";
+import { FONT_VIDEOS_INICIATIVES } from "./parlament-videos-iniciatives";
+import { FONT_DOCUMENTS } from "./parlament-documents";
+import { FONT_CERCA_INDEX } from "./parlament-cerca-index";
 
 export const FONTS_SYNC: FontSync[] = [
+  // Composició i catàlegs (API JSON) abans de tot: la resta en fa servir els codis
   FONT_COMPOSICIO,
+  FONT_ADSCRIPCIONS,
   FONT_INICIATIVES_ACTIVES,
   FONT_INICIATIVES,
+  // Òrgans, agenda, sessions, Canal Parlament i intervencions del Govern
+  ...FONTS_SESSIONS,
+  // Vídeos del Canal per iniciativa (aprofita els vídeos de sessions ja desats)
+  FONT_VIDEOS_INICIATIVES,
+  // Text dels documents citats (BOPC, DSPC, transcripcions) i, al final de tot,
+  // l'índex de cerca incremental (fragments + embeddings + Meilisearch)
+  FONT_DOCUMENTS,
+  FONT_CERCA_INDEX,
 ];
 
 export function fontSync(clau: string): FontSync | null {

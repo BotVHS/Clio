@@ -1,13 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { canParlament, requireParlamentApi } from "@/lib/parlament-espai-access";
+import { potParlament, requireParlamentApi } from "@/lib/parlament-espai-access";
 import { carregaTasca } from "@/lib/parlament-espai-tauler-db";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 /** DELETE — cadascú esborra els seus comentaris; qui gestiona sprints, qualsevol. */
 export async function DELETE(req: NextRequest, { params }: { params: { slug: string; id: string; comentariId: string } }) {
-  const perm = await requireParlamentApi(params.slug, "tauler", "EDIT");
+  const perm = await requireParlamentApi(params.slug, "tauler.comentar");
   if (!perm.ok) return perm.response;
   const espaiId = perm.access.espai.id;
 
@@ -16,7 +16,7 @@ export async function DELETE(req: NextRequest, { params }: { params: { slug: str
     select: { id: true, autorId: true },
   });
   if (!c) return errorResponse("Comentari no trobat", "NOT_FOUND", 404);
-  if (c.autorId !== perm.session.user.id && !canParlament(perm.access, "tauler.sprints", "EDIT")) {
+  if (c.autorId !== perm.session.user.id && !potParlament(perm.access, "tauler.moderar")) {
     return errorResponse("Només pots esborrar els teus comentaris", "FORBIDDEN", 403);
   }
   await prisma.parlamentTascaComentari.delete({ where: { id: c.id } });

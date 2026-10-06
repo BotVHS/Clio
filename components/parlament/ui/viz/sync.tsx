@@ -24,6 +24,8 @@ export interface SyncExecucio {
   creats?: number;
   actualitzats?: number;
   errors?: string[];
+  /** Error fatal (l'execució s'ha aturat) */
+  error?: string | null;
 }
 
 export interface SyncFontStatus {
@@ -38,6 +40,8 @@ export interface SyncFontStatus {
   properaExecucio?: string | null;
   /** Font desactivada a l'espai */
   desactivada?: boolean;
+  /** Fi de la darrera execució correcta (si la darrera no ho ha estat) */
+  darreraCorrecta?: string | null;
 }
 
 const ESTAT_TONE: Record<EstatSync, Tone> = { EN_CURS: "progress", OK: "success", AMB_ERRORS: "warning", ERROR: "danger", CANCELLADA: "neutral" };
@@ -114,6 +118,8 @@ export function SyncStatusPanel({
   onRun,
   onCancel,
   onRunAll,
+  onDetail,
+  runDisabled,
   running = [],
   loading,
   error,
@@ -125,6 +131,10 @@ export function SyncStatusPanel({
   onRun?: (clau: string) => void;
   onCancel?: (clau: string) => void;
   onRunAll?: () => void;
+  /** Obre el detall de la darrera execució d'una font */
+  onDetail?: (clau: string) => void;
+  /** Desactiva «Sincronitza ara» (p. ex. l'espai no té legislatura) */
+  runDisabled?: boolean;
   running?: string[];
   loading?: boolean;
   error?: string | null;
@@ -195,23 +205,25 @@ export function SyncStatusPanel({
       </div>
       <ul className="divide-y divide-border">
         {fonts.map((f) => (
-          <SyncFontRow key={f.clau} f={f} ara={ara} onRun={onRun} onCancel={onCancel} busy={running.includes(f.clau)} />
+          <SyncFontRow key={f.clau} f={f} ara={ara} onRun={onRun} onCancel={onCancel} onDetail={onDetail} runDisabled={runDisabled} busy={running.includes(f.clau)} />
         ))}
       </ul>
     </div>
   );
 }
 
-function SyncFontRow({ f, ara, onRun, onCancel, busy }: { f: SyncFontStatus; ara?: Date; onRun?: (c: string) => void; onCancel?: (c: string) => void; busy: boolean }) {
+function SyncFontRow({
+  f, ara, onRun, onCancel, onDetail, runDisabled, busy,
+}: { f: SyncFontStatus; ara?: Date; onRun?: (c: string) => void; onCancel?: (c: string) => void; onDetail?: (c: string) => void; runDisabled?: boolean; busy: boolean }) {
   const [obert, setObert] = useState(false);
   const h = ordena(f.historial);
   const darrer = h.at(-1);
   const enCurs = darrer?.estat === "EN_CURS";
-  const errors = darrer?.errors ?? [];
+  const errors = [...(darrer?.error ? [darrer.error] : []), ...(darrer?.errors ?? [])];
   const pct = f.progres?.total ? Math.min(100, Math.round((f.progres.fet / f.progres.total) * 100)) : null;
   return (
     <li className={`px-16 sm:px-20 py-14 ${f.desactivada ? "opacity-60" : ""}`}>
-      <div className="grid md:grid-cols-[minmax(0,1fr)_minmax(200px,280px)_auto] gap-x-20 gap-y-12 items-start">
+      <div className="grid md:grid-cols-[minmax(0,1fr)_minmax(200px,260px)_150px] gap-x-20 gap-y-12 items-start">
         {/* Font */}
         <div className="min-w-0">
           <p className="flex flex-wrap items-center gap-6">
@@ -257,6 +269,12 @@ function SyncFontRow({ f, ara, onRun, onCancel, busy }: { f: SyncFontStatus; ara
                   </dd>
                 </div>
               )}
+              {f.darreraCorrecta && darrer && darrer.estat !== "OK" && !enCurs && (
+                <div className="flex gap-4">
+                  <dt className="text-text-tertiary">Darrera correcta</dt>
+                  <dd className="text-text-secondary"><TempsRelatiu data={f.darreraCorrecta} ara={ara} /></dd>
+                </div>
+              )}
               {f.properaExecucio && !enCurs && (
                 <div className="flex gap-4">
                   <dt className="text-text-tertiary">Propera</dt>
@@ -294,11 +312,12 @@ function SyncFontRow({ f, ara, onRun, onCancel, busy }: { f: SyncFontStatus; ara
         {/* Salut */}
         <HealthBars historial={h} ara={ara} />
         {/* Accions */}
-        <div className="flex md:justify-end gap-6">
+        <div className="flex flex-wrap md:flex-col md:items-end gap-6">
           {enCurs && onCancel ? (
             <button
               type="button"
               onClick={() => onCancel(f.clau)}
+              disabled={busy}
               className="inline-flex items-center gap-6 h-[32px] px-12 rounded-small border border-border bg-surface text-[12px] font-semibold text-text-secondary hover:text-red-700 hover:border-red-200 transition-colors"
             >
               <Square size={11} className="fill-current" aria-hidden /> Cancel·la
@@ -307,13 +326,18 @@ function SyncFontRow({ f, ara, onRun, onCancel, busy }: { f: SyncFontStatus; ara
             <button
               type="button"
               onClick={() => onRun(f.clau)}
-              disabled={busy || enCurs || f.desactivada}
+              disabled={busy || enCurs || f.desactivada || runDisabled}
               className="inline-flex items-center gap-6 h-[32px] px-12 rounded-small bg-brand text-white text-[12px] font-semibold hover:bg-brand-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
             >
               {busy ? <LoaderCircle size={13} className="animate-spin motion-reduce:animate-none" aria-hidden /> : <Play size={12} className="fill-white" aria-hidden />}
               Sincronitza ara
             </button>
           ) : null}
+          {onDetail && darrer && (
+            <button type="button" onClick={() => onDetail(f.clau)} className="inline-flex items-center h-[28px] px-8 rounded-small text-[12px] font-semibold text-text-secondary hover:text-brand hover:bg-brand-light transition-colors">
+              Detall
+            </button>
+          )}
         </div>
       </div>
       {obert && errors.length > 0 && (
@@ -326,5 +350,50 @@ function SyncFontRow({ f, ara, onRun, onCancel, busy }: { f: SyncFontStatus; ara
         </ul>
       )}
     </li>
+  );
+}
+
+/**
+ * Versió compacta per a targetes (Inici): punt d'estat, font, darrera
+ * execució i mini-barres de salut de les darreres execucions.
+ */
+export function SyncCompactList({ fonts, ara, n = 12, className = "" }: { fonts: SyncFontStatus[]; ara?: Date; n?: number; className?: string }) {
+  if (fonts.length === 0) return <VizEmptyState cas="sync" compact bordered={false} title="Cap font configurada" className={className} />;
+  return (
+    <ul className={`divide-y divide-border -my-4 ${className}`}>
+      {fonts.map((f) => {
+        const h = ordena(f.historial);
+        const d = h.at(-1);
+        const ultimes = h.slice(-n);
+        return (
+          <li key={f.clau} className="flex items-center gap-10 py-10">
+            <span className={`w-[8px] h-[8px] rounded-full shrink-0 ${d ? BAR_CLS[d.estat] : "bg-slate-300"}`} aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13px] font-medium text-text-primary truncate">{f.titol}</span>
+              <span className="block text-[11px] text-text-tertiary truncate">
+                {d ? (
+                  <>
+                    {ESTAT_SYNC_LABELS[d.estat]} · <TempsRelatiu data={d.inici} ara={ara} />
+                    {d.estat !== "EN_CURS" ? ` · +${formatNum(d.creats ?? 0)} nous` : ""}
+                  </>
+                ) : (
+                  "Encara no s'ha executat"
+                )}
+              </span>
+            </span>
+            {ultimes.length > 0 && (
+              <span className="hidden sm:flex items-end gap-[2px] h-[16px] shrink-0" role="img" aria-label={`Darreres ${ultimes.length} execucions: ${ultimes.filter((x) => x.estat === "OK").length} correctes`}>
+                {Array.from({ length: Math.max(0, n - ultimes.length) }, (_, i) => (
+                  <span key={`b${i}`} className="w-[4px] h-full rounded-[1px] bg-slate-100" />
+                ))}
+                {ultimes.map((x, i) => (
+                  <span key={x.id ?? i} className={`w-[4px] h-full rounded-[1px] ${BAR_CLS[x.estat]}`} />
+                ))}
+              </span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
   );
 }

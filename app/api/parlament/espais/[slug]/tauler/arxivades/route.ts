@@ -5,7 +5,7 @@ import { TASCA_SELECT, tascaDTO } from "@/lib/parlament-espai-tauler-db";
 
 /** GET /api/parlament/espais/[slug]/tauler/arxivades?q= — targetes arxivades (les 100 més recents). */
 export async function GET(req: NextRequest, { params }: { params: { slug: string } }) {
-  const perm = await requireParlamentApi(params.slug, "tauler", "VIEW");
+  const perm = await requireParlamentApi(params.slug, "tauler.veure");
   if (!perm.ok) return perm.response;
 
   const q = (new URL(req.url).searchParams.get("q") ?? "").trim().slice(0, 100);

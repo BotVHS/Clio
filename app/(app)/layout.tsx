@@ -16,7 +16,7 @@ import { MainContentWrapper } from "@/components/ui/MainContentWrapper";
 import { InterventionPreviewProvider } from "@/contexts/InterventionPreviewContext";
 import { McpOnlyTopBar } from "@/components/ui/McpOnlyTopBar";
 import { MunicipiOnlyTopBar } from "@/components/municipi/MunicipiOnlyTopBar";
-import { ImpersonacioBanner } from "@/components/master/ImpersonacioBanner";
+import { ImpersonacioBanner, ImpersonacioMarc, type ImpersonacioInfo } from "@/components/master/ImpersonacioBanner";
 
 export default async function AppLayout({
   children,
@@ -28,11 +28,14 @@ export default async function AppLayout({
     redirect("/login");
   }
 
-  // Impersonació (MASTER): avís persistent a totes les pàgines — vegeu lib/impersonacio.ts
+  // Impersonació (MASTER): avís persistent a totes les pàgines — vegeu lib/impersonacio.ts.
+  // Mai flota sobre el contingut: marc ambre a la vora + avís integrat a la
+  // capçalera (DesktopHeader / TopBar) o, sense capçalera, franja dins del flux.
   const imp = session.user.impersonador;
-  const bannerImpersonacio = imp ? (
-    <ImpersonacioBanner nom={session.user.name} email={session.user.email} masterNom={imp.name} expiraAt={imp.expiraAt} />
-  ) : null;
+  const impersonacio: ImpersonacioInfo | null = imp
+    ? { nom: session.user.name, email: session.user.email, masterNom: imp.name, expiraAt: imp.expiraAt }
+    : null;
+  const marcImpersonacio = impersonacio ? <ImpersonacioMarc /> : null;
 
   // Comptes "només MCP": sense sidenav ni navegació normal — el middleware ja
   // restringeix la navegació a /compte/*, aquí només amaguem la interfície.
@@ -40,8 +43,15 @@ export default async function AppLayout({
     return (
       <ToastProvider>
         <div className="min-h-screen">
-          {bannerImpersonacio}
-          <McpOnlyTopBar />
+          {marcImpersonacio}
+          {impersonacio ? (
+            <div className="sticky top-0 z-40">
+              <ImpersonacioBanner info={impersonacio} />
+              <McpOnlyTopBar />
+            </div>
+          ) : (
+            <McpOnlyTopBar />
+          )}
           <main className="px-16 py-24 lg:px-40 lg:py-40">
             <ErrorBoundary>{children}</ErrorBoundary>
           </main>
@@ -58,8 +68,15 @@ export default async function AppLayout({
     return (
       <ToastProvider>
         <div className="min-h-screen">
-          {bannerImpersonacio}
-          <MunicipiOnlyTopBar userName={session.user.name} />
+          {marcImpersonacio}
+          {impersonacio ? (
+            <div className="sticky top-0 z-40">
+              <ImpersonacioBanner info={impersonacio} />
+              <MunicipiOnlyTopBar userName={session.user.name} />
+            </div>
+          ) : (
+            <MunicipiOnlyTopBar userName={session.user.name} />
+          )}
           <main className="px-16 py-24 lg:px-40 lg:py-32">
             <ErrorBoundary>{children}</ErrorBoundary>
           </main>
@@ -88,7 +105,7 @@ export default async function AppLayout({
     <ToastProvider>
       <InterventionPreviewProvider>
         <div className="min-h-screen">
-          {bannerImpersonacio}
+          {marcImpersonacio}
           <SideNav
             userName={session.user.name}
             userRole={session.user.role}
@@ -97,8 +114,13 @@ export default async function AppLayout({
             hasJovent={hasJovent}
             isMaster={!!session.user.master}
           />
-          <TopBar userName={session.user.name} />
-          <DesktopHeader userName={session.user.name} userRole={session.user.role} isMaster={!!session.user.master} />
+          <TopBar userName={session.user.name} isMaster={!!session.user.master} impersonacio={impersonacio} />
+          <DesktopHeader
+            userName={session.user.name}
+            userRole={session.user.role}
+            isMaster={!!session.user.master}
+            impersonacio={impersonacio}
+          />
           <MainContentWrapper>
             <ErrorBoundary>{children}</ErrorBoundary>
           </MainContentWrapper>
@@ -107,6 +129,7 @@ export default async function AppLayout({
             userEmail={session.user.email}
             visibleModules={visibleModulesList}
             hasJovent={hasJovent}
+            isMaster={!!session.user.master}
           />
           <InterventionPreviewPanel />
           <AlertRenderer />

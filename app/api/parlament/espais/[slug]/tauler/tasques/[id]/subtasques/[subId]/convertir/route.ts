@@ -20,7 +20,7 @@ import {
  * Retorna { tasca, detall } (la nova targeta i el detall actualitzat de la mare).
  */
 export async function POST(req: NextRequest, { params }: { params: { slug: string; id: string; subId: string } }) {
-  const perm = await requireParlamentApi(params.slug, "tauler", "EDIT");
+  const perm = await requireParlamentApi(params.slug, "tauler.crear");
   if (!perm.ok) return perm.response;
   const espaiId = perm.access.espai.id;
 

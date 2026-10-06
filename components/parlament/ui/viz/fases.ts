@@ -189,7 +189,8 @@ export function derivaFases(tramitsIn: TramitInput[], tipologiaValor: string | n
       key: k,
       label: labelFase(k, t, k === "RESOLUCIO" ? resultat : null),
       estat,
-      data: darrer?.iso ?? null,
+      // La fase final pren la data de la decisió (aprovació, rebuig...), no la de la darrera publicació
+      data: (k === "RESOLUCIO" ? tramitsResultat(deFase)?.iso : null) ?? darrer?.iso ?? null,
       detall: darrer?.descripcio ?? null,
       refs: Array.from(new Set(deFase.map((tr) => tr.publicacio).filter((p): p is string => !!p))),
       termini: ambTermini?.terminiFi ? { inici: ambTermini.terminiInici ?? null, fi: ambTermini.terminiFi } : null,
@@ -206,6 +207,10 @@ export function derivaFases(tramitsIn: TramitInput[], tipologiaValor: string | n
       return tr;
     }),
   };
+}
+
+function tramitsResultat<T extends { _resultat: ResultatTramitacio | null; descripcio: string }>(l: T[]): T | undefined {
+  return l.find((x) => x._resultat && !/public|dogc|boe|versi/i.test(x.descripcio)) ?? l.find((x) => x._resultat);
 }
 
 function startOfDay(d: Date): Date {
