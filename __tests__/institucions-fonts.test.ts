@@ -13,7 +13,8 @@ import { mapejaAgenda, parseDataInici, inferPersona } from "@/lib/diputacions/ag
 import { CATALEG, DIPUTACIONS, fontsHtml } from "@/lib/diputacions/cataleg";
 
 const F = path.join(__dirname, "fixtures", "institucions");
-const json = (f: string) => JSON.parse(fs.readFileSync(path.join(F, f), "utf-8"));
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const json = <T = Array<Record<string, any>>>(f: string): T => JSON.parse(fs.readFileSync(path.join(F, f), "utf-8"));
 const html = (f: string) => fs.readFileSync(path.join(F, f), "utf-8");
 
 describe("Socrata: conversions", () => {
@@ -106,11 +107,12 @@ describe("Subvencions, convenis, pressupost", () => {
     expect(c.pdfUrl).toMatch(/\.pdf$/);
   });
   it("mapeja pressupost aprovat i liquidació (nivells i claus úniques)", () => {
-    const ap = json("pressupost-girona-2026.json").map((r: Record<string, unknown>) => mapejaPressupost(r, "APROVAT")).filter(Boolean);
+    const noNul = <T,>(x: T | null): x is T => x !== null;
+    const ap = json("pressupost-girona-2026.json").map((r) => mapejaPressupost(r, "APROVAT")).filter(noNul);
     expect(ap.length).toBeGreaterThan(0);
-    expect(ap.every((p: { anyExercici: number }) => p.anyExercici === 2026)).toBe(true);
-    expect(new Set(ap.map((p: { clau: string }) => p.clau)).size).toBe(ap.length);
-    const liq = json("liquidacio-girona-2024.json").map((r: Record<string, unknown>) => mapejaPressupost(r, "LIQUIDAT")).filter(Boolean);
+    expect(ap.every((p) => p.anyExercici === 2026)).toBe(true);
+    expect(new Set(ap.map((p) => p.clau)).size).toBe(ap.length);
+    const liq = json("liquidacio-girona-2024.json").map((r) => mapejaPressupost(r, "LIQUIDAT")).filter(noNul);
     expect(liq[0].fase).toBe("LIQUIDAT");
     expect(liq[0].importPrevist).not.toBeNull();
     expect(["economica", "funcional"]).toContain(liq[0].classificacioTipus);
@@ -203,11 +205,11 @@ describe("Actes (HTML real)", () => {
 
 describe("Agenda de la Diputació de Barcelona", () => {
   it("descarta dates absurdes de la font", () => {
-    expect(mapejaAgenda(json("agenda-diba.json").elements)).toHaveLength(0);
+    expect(mapejaAgenda(json<{ elements: Parameters<typeof mapejaAgenda>[0] }>("agenda-diba.json").elements)).toHaveLength(0);
     expect(parseDataInici("9202-06-15 11:00:00")).toBeNull();
   });
   it("mapeja actes normals amb persona i títol net", () => {
-    const r = mapejaAgenda(json("agenda-diba-normal.json").elements);
+    const r = mapejaAgenda(json<{ elements: Parameters<typeof mapejaAgenda>[0] }>("agenda-diba-normal.json").elements);
     expect(r.length).toBe(5);
     const e = r.find((x) => x.externalId === "agendadiba431427755")!;
     expect(e.persona).toBe("Josep Pena Sant");
