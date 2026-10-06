@@ -3975,6 +3975,8 @@ model ParlamentSessioVideo {
   urlHls     String?
   urlAudio   String?
   numEstrats Int?
+  /// Punts de l'ordre del dia dins del vídeo (Canal, regio_pods): [{ podId, fragmentId, titol, numTram, iniciSeg, fiSeg, hora }]
+  puntsVideo Json?
   estratsAt  DateTime?
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt

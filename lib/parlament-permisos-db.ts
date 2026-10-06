@@ -177,14 +177,14 @@ export function accionsDeMembre(row: MembreMotorRow, espaiActiu: boolean): Set<s
 }
 
 export function membreADTO(
-  row: MembreMotorRow & { user: { id: string; name: string | null; email: string | null; image?: string | null } },
+  row: MembreMotorRow & { user: { id: string; name: string | null; email: string | null } },
   opts: { espaiActiu: boolean; veuContacte: boolean; actor: Actor; ara?: Date }
 ): MembreDTO {
   const ara = opts.ara ?? new Date();
   const actiu = opts.espaiActiu && !row.suspes && dinsVigencia(row.validDesde, row.validFins, ara);
   return {
     id: row.id,
-    user: { id: row.user.id, nom: row.user.name, email: opts.veuContacte ? row.user.email : null, imatge: row.user.image ?? null },
+    user: { id: row.user.id, nom: row.user.name, email: opts.veuContacte ? row.user.email : null },
     carrec: row.carrec,
     rolId: row.rolId,
     rolNom: row.rol.nom,
@@ -233,3 +233,30 @@ export async function membresPerRol(espaiId: string): Promise<Map<string, number
   return out;
 }
 
+
+/**
+ * Entrada del motor per a un membre concret de l'espai (efectius d'altri,
+ * explicador). Té en compte si l'usuari és administrador de Clio o MASTER.
+ */
+export async function entradaMotorDeMembre(
+  espai: { id: string; actiu: boolean },
+  membreId: string
+): Promise<{ row: MembreMotorRow & { user: { id: string; name: string | null; email: string | null; role: import("@prisma/client").Role; municipiOnly: boolean; mcpOnly: boolean } }; entrada: EntradaMotor } | null> {
+  const row = await prisma.parlamentMembre.findFirst({
+    where: { id: membreId, espaiId: espai.id },
+    select: { ...MEMBRE_MOTOR_SELECT, user: { select: { id: true, name: true, email: true, role: true, municipiOnly: true, mcpOnly: true } } },
+  });
+  if (!row) return null;
+  const usuariClio = !row.user.municipiOnly && !row.user.mcpOnly;
+  const clioAdmin = usuariClio && (row.user.role === "ADMIN" || row.user.role === "MASTER");
+  return {
+    row,
+    entrada: {
+      master: clioAdmin && row.user.role === "MASTER",
+      clioAdmin,
+      espaiActiu: espai.actiu,
+      membre: usuariClio ? membreMotorDesDeFila(row) : null,
+      ara: new Date(),
+    },
+  };
+}

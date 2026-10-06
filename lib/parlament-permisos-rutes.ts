@@ -78,7 +78,7 @@ export async function respostaEscalada(
 
 export const MEMBRE_AMB_USUARI_SELECT = {
   ...MEMBRE_MOTOR_SELECT,
-  user: { select: { id: true, name: true, email: true, image: true, active: true } },
+  user: { select: { id: true, name: true, email: true, active: true } },
 } as const;
 
 export async function carregaMembreAmbUsuari(espaiId: string, id: string) {

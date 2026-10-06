@@ -47,6 +47,8 @@ import {
   parseOrdreDia,
   parseOrgansLegislatura,
   parsePaginaVideoCanal,
+  parsePuntsVideoCanal,
+  segmentaTranscripcio,
   parseSessionsTingudes,
   parseTranscripcionsComissions,
   parseTranscripcionsPle,
@@ -630,6 +632,7 @@ export async function executaSessions(ctx: ContextSync): Promise<ResultatSync> {
     select: { id: true, numSessio: true, dspc: true, transcripcions: true },
   });
   let votacions = 0;
+  let tornsDesats = 0;
   for (const s of perVotacions) {
     comprovaAbort(signal);
     const dspcs = (Array.isArray(s.dspc) ? (s.dspc as DocSessio[]) : []).filter((d) => d.serie === "P");
@@ -637,13 +640,40 @@ export async function executaSessions(ctx: ContextSync): Promise<ResultatSync> {
     const docs = dspcs.length ? dspcs : Array.isArray(s.transcripcions) ? (s.transcripcions as DocSessio[]) : [];
     const totes: Array<VotacioText & { font: string; document: string }> = [];
     try {
+      // Noms coneguts per reconèixer els oradors: diputats, oradors del vídeo i membres del Govern
+      const [dips, oradors, govern] = await Promise.all([
+        prisma.parlamentDiputat.findMany({ where: { espaiId, legislatura }, select: { codi: true, nomComplet: true } }),
+        prisma.parlamentIntervencioVideo.findMany({ where: { video: { sessioId: s.id } }, select: { orador: true }, distinct: ["orador"] }),
+        prisma.parlamentIntervencioGovern.findMany({ where: { espaiId, legislatura }, select: { nom: true }, distinct: ["nom"] }),
+      ]);
+      const noms = [...dips.map((x) => x.nomComplet), ...oradors.map((x) => x.orador), ...govern.map((x) => x.nom)];
+      const torns: Prisma.ParlamentTornTranscripcioCreateManyInput[] = [];
       for (const d of docs.slice(0, 6)) {
-        log(`Votacions: sessió ${s.numSessio} (${font})…`);
+        log(`Votacions i torns: sessió ${s.numSessio} (${font})…`);
         const res = await siapFetch(d.url, { signal, timeout: 120_000 });
         const text = await extractAllPdfText(Buffer.from(await res.arrayBuffer()), { timeoutMs: 90_000, maxPages: 400 });
         totes.push(...extreuVotacions(text).map((v) => ({ ...v, font, document: d.url })));
+        for (const t of segmentaTranscripcio(text, noms)) {
+          torns.push({
+            sessioId: s.id,
+            font,
+            document: d.url,
+            ordre: t.ordre,
+            orador: t.orador.slice(0, 300),
+            nom: t.nom,
+            carrec: t.carrec,
+            diputatCodi: t.nom ? trobaPerNom(t.nom, dips)?.codi ?? null : null,
+            text: t.text,
+            pagina: t.pagina,
+          });
+        }
       }
-      await prisma.parlamentSessio.update({ where: { id: s.id }, data: { votacions: totes as unknown as Prisma.InputJsonValue, votacionsAt: ara } });
+      await prisma.$transaction([
+        prisma.parlamentTornTranscripcio.deleteMany({ where: { sessioId: s.id } }),
+        prisma.parlamentTornTranscripcio.createMany({ data: torns, skipDuplicates: true }),
+        prisma.parlamentSessio.update({ where: { id: s.id }, data: { votacions: totes as unknown as Prisma.InputJsonValue, votacionsAt: ara } }),
+      ]);
+      tornsDesats += torns.length;
       votacions += totes.length;
     } catch (e) {
       if (signal?.aborted) throw e;
@@ -651,7 +681,7 @@ export async function executaSessions(ctx: ContextSync): Promise<ResultatSync> {
     }
   }
 
-  r.detalls = { organs: organs.length, sessionsTingudes: tingudes, sessionsAmbAcords: perAcords.length, acords, transcripcions, dspc, votacions };
+  r.detalls = { organs: organs.length, sessionsTingudes: tingudes, sessionsAmbAcords: perAcords.length, acords, transcripcions, dspc, votacions, torns: tornsDesats };
   return r;
 }
 
@@ -803,6 +833,16 @@ export async function executaCanal(ctx: ContextSync): Promise<ResultatSync> {
       if (pag.estratificat && (pag.numEstrats ?? 0) > 0) {
         items = parseIntervencionsCanal(await regioCanal(s, "regio_estrats", { P15_ESTRAT_LIMIT: "1000", P15_ESTRAT_OFFSET: "0", P15_ID_VIDEO: v.videoId }, signal));
       }
+      // Punts de l'ordre del dia amb el rang de temps (si el Canal els ha indexat)
+      let puntsVideo: ReturnType<typeof parsePuntsVideoCanal> = [];
+      if (s.regions.some((x) => x.staticId === "regio_pods")) {
+        try {
+          puntsVideo = parsePuntsVideoCanal(await regioCanal(s, "regio_pods", { P15_ID_VIDEO: v.videoId }, signal));
+        } catch (e) {
+          if (signal?.aborted) throw e;
+          afegeixError(r, `Canal (punts del vídeo ${v.videoId}): ${missatge(e)}`);
+        }
+      }
       await prisma.$transaction([
         prisma.parlamentIntervencioVideo.deleteMany({ where: { videoId: v.id } }),
         prisma.parlamentIntervencioVideo.createMany({
@@ -827,7 +867,7 @@ export async function executaCanal(ctx: ContextSync): Promise<ResultatSync> {
         }),
         prisma.parlamentSessioVideo.update({
           where: { id: v.id },
-          data: { estratsAt: ara, urlHls: pag.urlVideo, urlAudio: pag.urlAudio, numEstrats: pag.numEstrats },
+          data: { estratsAt: ara, urlHls: pag.urlVideo, urlAudio: pag.urlAudio, numEstrats: pag.numEstrats, puntsVideo: puntsVideo as unknown as Prisma.InputJsonValue },
         }),
       ]);
       intervencions += items.length;

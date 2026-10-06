@@ -244,7 +244,8 @@ export async function requireParlamentApi(
     return { ok: false, response: errorResponse("Espai parlamentari no trobat", "NOT_FOUND", 404) };
   }
 
-  if (!valides.some((a) => potParlament(access, a, ctx))) {
+  // Llista buida: n'hi ha prou amb poder entrar a l'espai (requireParlamentEntrada)
+  if (llista.length > 0 && !valides.some((a) => potParlament(access, a, ctx))) {
     const motiu = valides[0] ? explicaAccio(access.motor, valides[0], ctx) : null;
     await audit({
       userId: session.user.id,
@@ -282,6 +283,11 @@ export async function requireParlamentApi(
   }
 
   return { ok: true, session, access };
+}
+
+/** Guard per a rutes que només demanen poder entrar a l'espai (catàleg, permisos propis). */
+export async function requireParlamentEntrada(slug: string): Promise<ParlamentApiResult> {
+  return requireParlamentApi(slug, []);
 }
 
 async function metaPeticio(): Promise<{ ipAddress: string | null; userAgent: string | null }> {
