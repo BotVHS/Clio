@@ -321,8 +321,13 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
 
       return token;
     },
+  },
+  // Auth.js v5: el tancament de sessió és un *event* (no un callback); com a
+  // callback no s'executava mai i la UserSession quedava viva fins a caducar.
+  events: {
     // Revoca la UserSession concreta d'aquest login (no afecta altres sessions actives).
-    async signOut({ token }) {
+    async signOut(message) {
+      const token = "token" in message ? message.token : null;
       if (token?.sid) {
         await prisma.userSession
           .update({ where: { id: token.sid }, data: { revokedAt: new Date(), revokedReason: "LOGOUT" } })
@@ -340,7 +345,6 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
           severity: "INFO",
         }).catch(() => null);
       }
-      return true;
     },
   },
   providers: [
