@@ -226,7 +226,7 @@ export async function estatFonts(espaiId: string): Promise<EstatFontDTO[]> {
       ORDER BY "font", "inici" DESC`,
     prisma.parlamentSincronitzacio.groupBy({
       by: ["font"],
-      where: { espaiId, estat: { in: ["OK", "AMB_ERRORS"] } },
+      where: { espaiId, estat: { in: ["OK", "AMB_ERRORS", "PARCIAL"] } },
       _max: { fi: true },
     }),
   ]);

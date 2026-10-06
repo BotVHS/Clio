@@ -131,8 +131,9 @@ describe("Terminis automàtics", () => {
   });
 
   it("configuració: de quines iniciatives es creen terminis", () => {
-    expect(llegeixConfigSync(null)).toEqual({ auto: true, terminis: "PROPIES_I_SEGUIDES" });
-    expect(llegeixConfigSync({ auto: false, terminis: "XYZ" })).toEqual({ auto: false, terminis: "PROPIES_I_SEGUIDES" });
+    expect(llegeixConfigSync(null)).toEqual({ auto: true, terminis: "PROPIES_I_SEGUIDES", legislaturesHistoric: [] });
+    expect(llegeixConfigSync({ auto: false, terminis: "XYZ" })).toEqual({ auto: false, terminis: "PROPIES_I_SEGUIDES", legislaturesHistoric: [] });
+    expect(llegeixConfigSync({ legislaturesHistoric: ["13", 12, "xx", "13"] }).legislaturesHistoric).toEqual(["13", "12"]);
     const cfg = llegeixConfigSync({ terminis: "SEGUIDES" });
     expect(volTerminis(cfg, { propia: true, seguida: false })).toBe(false);
     expect(volTerminis(cfg, { propia: false, seguida: true })).toBe(true);

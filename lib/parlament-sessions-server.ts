@@ -147,7 +147,7 @@ export async function carregaAgenda(
     perSessio.set(p.sessioId, l);
   }
   const darreraSync = await prisma.parlamentSincronitzacio
-    .findFirst({ where: { espaiId: espai.id, font: "agenda", estat: { in: ["OK", "AMB_ERRORS"] } }, orderBy: { inici: "desc" }, select: { fi: true } })
+    .findFirst({ where: { espaiId: espai.id, font: "agenda", estat: { in: ["OK", "AMB_ERRORS", "PARCIAL"] } }, orderBy: { inici: "desc" }, select: { fi: true } })
     .catch(() => null);
   return {
     legislatura: ctx.legislatura,

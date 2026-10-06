@@ -44,10 +44,11 @@ export interface SyncFontStatus {
   darreraCorrecta?: string | null;
 }
 
-const ESTAT_TONE: Record<EstatSync, Tone> = { EN_CURS: "progress", OK: "success", AMB_ERRORS: "warning", ERROR: "danger", CANCELLADA: "neutral" };
+const ESTAT_TONE: Record<EstatSync, Tone> = { EN_CURS: "progress", OK: "success", AMB_ERRORS: "warning", PARCIAL: "warning", ERROR: "danger", CANCELLADA: "neutral" };
 const BAR_CLS: Record<EstatSync, string> = {
   OK: "bg-emerald-500",
   AMB_ERRORS: "bg-amber-400",
+  PARCIAL: "bg-amber-400",
   ERROR: "bg-red-500",
   CANCELLADA: "bg-slate-300",
   EN_CURS: "bg-indigo-500 animate-pulse motion-reduce:animate-none",
@@ -62,7 +63,7 @@ function estatGlobal(fonts: SyncFontStatus[]): { tone: Tone; titol: string; icon
   const darrers = fonts.filter((f) => !f.desactivada).map((f) => ordena(f.historial).at(-1)?.estat);
   const enCurs = darrers.filter((e) => e === "EN_CURS").length;
   const errors = darrers.filter((e) => e === "ERROR").length;
-  const avisos = darrers.filter((e) => e === "AMB_ERRORS").length;
+  const avisos = darrers.filter((e) => e === "AMB_ERRORS" || e === "PARCIAL").length;
   if (errors) return { tone: "danger", titol: `${errors === 1 ? "1 font ha fallat" : `${errors} fonts han fallat`}`, icon: <CircleX size={20} aria-hidden /> };
   if (enCurs) return { tone: "progress", titol: `Sincronitzant ${enCurs === 1 ? "1 font" : `${enCurs} fonts`}…`, icon: <LoaderCircle size={20} className="animate-spin motion-reduce:animate-none" aria-hidden /> };
   if (avisos) return { tone: "warning", titol: `${avisos === 1 ? "1 font amb incidències" : `${avisos} fonts amb incidències`}`, icon: <TriangleAlert size={20} aria-hidden /> };

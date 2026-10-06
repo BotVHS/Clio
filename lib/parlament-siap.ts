@@ -130,13 +130,67 @@ export function arxivaCopia(url: string, opts: Pick<PeticioOpts, "method" | "bod
     .catch(() => copia.body?.cancel().catch(() => null));
 }
 
+// ─── Circuit per família d'URL ───────────────────────────────────────────────
+//
+// Si una part del web no respon (p. ex. /web i /document redirigeixen a
+// www3.parlament.cat i aquest servidor fa temps d'espera), cada petició
+// esgotaria 5 intents × 45 s. Després de FALLADES_OBRE fallades seguides
+// (xarxa, temps d'espera o 5xx, ja amb reintents) d'una mateixa família
+// (host + primer segment: «www.parlament.cat/web»), les peticions següents
+// fallen a l'instant durant OBERT_MS; després es torna a provar.
+
+const FALLADES_OBRE = 3;
+const OBERT_MS = 10 * 60_000;
+const circuits = new Map<string, { fallades: number; obertFins: number; darrerError: string | null; desde: number | null }>();
+
+export function familiaUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    return `${u.host}/${u.pathname.split("/")[1] ?? ""}`;
+  } catch {
+    return url.slice(0, 60);
+  }
+}
+
+export class CircuitObertError extends Error {
+  constructor(public familia: string, public darrerError: string | null) {
+    super(`${familia} no respon (pausa de ${Math.round(OBERT_MS / 60_000)} min després de ${FALLADES_OBRE} fallades seguides${darrerError ? `: ${darrerError}` : ""})`);
+  }
+}
+
+/** Famílies d'URL amb fallades recents (per a la salut de les fonts). */
+export function estatCircuits(): Array<{ familia: string; fallades: number; obert: boolean; desde: string | null; darrerError: string | null }> {
+  const ara = Date.now();
+  return Array.from(circuits.entries())
+    .filter(([, c]) => c.fallades > 0)
+    .map(([familia, c]) => ({ familia, fallades: c.fallades, obert: c.obertFins > ara, desde: c.desde ? new Date(c.desde).toISOString() : null, darrerError: c.darrerError }));
+}
+
+/** Només proves: buida l'estat dels circuits. */
+export function reiniciaCircuits(): void {
+  circuits.clear();
+}
+
+function missatgeXarxa(e: unknown): string {
+  if (!(e instanceof Error)) return String(e);
+  const causa = (e as Error & { cause?: { code?: string; message?: string } }).cause;
+  if (e.name === "TimeoutError") return "temps d'espera esgotat";
+  return causa?.code ? `${e.message} (${causa.code})` : causa?.message ? `${e.message} (${causa.message})` : e.message;
+}
+
 /**
  * Petició HTTP amb cua global, reintents i temps màxim. Retorna la Response
- * (ja comprovada: 2xx). Els 4xx (excepte 408/429) no es reintenten.
+ * (ja comprovada: 2xx). Els 4xx (excepte 408/429) no es reintenten. Les
+ * famílies d'URL que no responen es posen en pausa (CircuitObertError).
  */
 export async function siapFetch(url: string, opts: PeticioOpts = {}): Promise<Response> {
+  const familia = familiaUrl(url);
+  const circuit = circuits.get(familia);
+  if (circuit && circuit.obertFins > Date.now()) throw new CircuitObertError(familia, circuit.darrerError);
+  // Si la família ja falla, no cal esgotar tots els reintents
+  const maxReintents = circuit && circuit.fallades > 0 ? 1 : MAX_REINTENTS;
   let darrerError: unknown = null;
-  for (let intent = 0; intent <= MAX_REINTENTS; intent++) {
+  for (let intent = 0; intent <= maxReintents; intent++) {
     if (opts.signal?.aborted) throw abortError(opts.signal);
     if (intent > 0) {
       const base = Math.min(30_000, 2_000 * 2 ** (intent - 1));
@@ -160,19 +214,47 @@ export async function siapFetch(url: string, opts: PeticioOpts = {}): Promise<Re
         });
       }, opts.signal);
       if (res.ok) {
+        circuits.delete(familia);
         arxivaCopia(url, opts, res);
         return res;
       }
       darrerError = new SiapHttpError(res.status, url);
-      if (res.status < 500 && res.status !== 408 && res.status !== 429) throw darrerError;
+      if (res.status < 500 && res.status !== 408 && res.status !== 429) {
+        circuits.delete(familia);
+        throw darrerError;
+      }
       await res.body?.cancel().catch(() => null);
     } catch (e) {
       if (opts.signal?.aborted) throw abortError(opts.signal);
       if (e instanceof SiapHttpError && e.status < 500 && e.status !== 408 && e.status !== 429) throw e;
-      darrerError = e;
+      darrerError = e instanceof SiapHttpError ? e : new Error(`No s'ha pogut descarregar ${url.replace(SIAP_BASE, "")}: ${missatgeXarxa(e)}`);
     }
   }
+  const c = circuits.get(familia) ?? { fallades: 0, obertFins: 0, darrerError: null, desde: null };
+  c.fallades++;
+  c.desde ??= Date.now();
+  c.darrerError = darrerError instanceof Error ? darrerError.message.slice(0, 200) : String(darrerError);
+  if (c.fallades >= FALLADES_OBRE) c.obertFins = Date.now() + OBERT_MS;
+  circuits.set(familia, c);
   throw darrerError instanceof Error ? darrerError : new Error(`No s'ha pogut descarregar ${url}`);
+}
+
+/**
+ * GET d'un text (HTML/JSON) amb reintent si la connexió es talla mentre es
+ * llegeix el cos (siapFetch només reintenta fins a rebre les capçaleres).
+ */
+export async function siapText(url: string, opts: PeticioOpts & { charset?: string } = {}): Promise<string> {
+  let darrer: unknown = null;
+  for (let i = 0; i < 2; i++) {
+    const res = await siapFetch(url, opts);
+    try {
+      return await textResposta(res, opts.charset);
+    } catch (e) {
+      if (opts.signal?.aborted) throw abortError(opts.signal);
+      darrer = e;
+    }
+  }
+  throw darrer instanceof Error ? darrer : new Error(`No s'ha pogut llegir ${url}`);
 }
 
 /** Text d'una resposta respectant el charset (UTF-8, ISO-8859-1 o Windows-1252). */

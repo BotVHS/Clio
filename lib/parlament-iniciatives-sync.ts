@@ -159,7 +159,7 @@ interface EstatEscombrat {
 
 async function estatEscombrat(espaiId: string, legislatura: string): Promise<EstatEscombrat> {
   const darrera = await prisma.parlamentSincronitzacio.findFirst({
-    where: { espaiId, font: "iniciatives", estat: { in: ["OK", "AMB_ERRORS"] } },
+    where: { espaiId, font: "iniciatives", estat: { in: ["OK", "AMB_ERRORS", "PARCIAL"] } },
     orderBy: { inici: "desc" },
     select: { resultat: true },
   });
