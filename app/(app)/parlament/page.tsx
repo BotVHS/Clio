@@ -11,7 +11,7 @@ import {
 } from "@/lib/parlament-espai-access";
 import { listTotsEspaisParlament } from "@/lib/parlament-espai-db";
 import { PARLAMENT_CARREC_LABELS, type ParlamentCarrecKey } from "@/lib/parlament-espai-permissions";
-import { EmptyState, HeroCard } from "@/components/parlament/tauler/ui";
+import { CountBadge, EmptyState, PageHeader, SectionLabel, StatusBadge } from "@/components/parlament/ui";
 import { CrearEspaiParlament } from "@/components/parlament/CrearEspaiParlament";
 
 /**
@@ -31,18 +31,17 @@ export default async function ParlamentPage() {
   const altres = admin ? (await listTotsEspaisParlament()).filter((e) => !meus.has(e.id)) : [];
 
   return (
-    <div className="max-w-4xl space-y-20">
-      <HeroCard
-        icon={<Landmark size={20} />}
+    <div className="max-w-[1100px] space-y-24">
+      <PageHeader
+        icon={<Landmark size={18} />}
         eyebrow="Parlament de Catalunya"
-        title="Parlament"
-        subtitle="Espais de treball del grup parlamentari: activitat, tauler de l'equip i preparació de sessions"
-        right={potCrear && <CrearEspaiParlament />}
+        title="Espais parlamentaris"
+        subtitle="Espais de treball del grup parlamentari: composició de la cambra, tauler de l'equip i preparació de sessions."
+        actions={potCrear && <CrearEspaiParlament />}
       />
 
       {espais.length === 0 ? (
         <EmptyState
-          className="border border-dashed border-border rounded-card bg-surface"
           icon={<Landmark size={20} />}
           title="No ets membre de cap espai parlamentari"
           text={
@@ -50,64 +49,91 @@ export default async function ParlamentPage() {
               ? "Crea l'espai del grup parlamentari i afegeix-hi l'equip."
               : "L'accés als espais parlamentaris s'ha d'autoritzar expressament. Demana-ho a un administrador de l'espai."
           }
+          action={potCrear && <CrearEspaiParlament />}
         />
       ) : (
-        <section className="space-y-8">
-          <p className="text-[11px] font-bold uppercase tracking-[1px] text-text-secondary px-2">
-            {espais.length === 1 ? "El teu espai" : `Els teus espais · ${espais.length}`}
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-10">
+        <section className="space-y-10" aria-labelledby="espais-meus">
+          <SectionLabel>
+            <span id="espais-meus">{espais.length === 1 ? "El teu espai" : "Els teus espais"}</span>
+            <CountBadge value={espais.length} />
+          </SectionLabel>
+          <ul className="grid grid-cols-1 md:grid-cols-2 gap-12">
             {espais.map((e) => (
-              <EspaiCard
-                key={e.id}
-                href={`/parlament/${e.slug}`}
-                nom={e.nom}
-                detall={[e.legislatura && `${e.legislatura} legislatura`, e.grupPropi].filter(Boolean).join(" · ") || e.descripcio}
-                etiqueta={`${PARLAMENT_CARREC_LABELS[e.carrec as ParlamentCarrecKey] ?? e.carrec} · ${e.rolNom}`}
-              />
+              <li key={e.id} className="min-w-0">
+                <EspaiCard
+                  href={`/parlament/${e.slug}`}
+                  nom={e.nom}
+                  legislatura={e.legislatura}
+                  grupPropi={e.grupPropi}
+                  descripcio={e.descripcio}
+                  etiqueta={`${PARLAMENT_CARREC_LABELS[e.carrec as ParlamentCarrecKey] ?? e.carrec} · ${e.rolNom}`}
+                />
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
       )}
 
       {altres.length > 0 && (
-        <section className="space-y-8">
-          <p className="text-[11px] font-bold uppercase tracking-[1px] text-text-secondary px-2 flex items-center gap-6">
-            <ShieldCheck size={12} /> Altres espais (gestió d&apos;administrador) · {altres.length}
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-10">
+        <section className="space-y-10" aria-labelledby="espais-altres">
+          <SectionLabel>
+            <ShieldCheck size={12} aria-hidden />
+            <span id="espais-altres">Altres espais · gestió d&apos;administrador</span>
+            <CountBadge value={altres.length} />
+          </SectionLabel>
+          <ul className="grid grid-cols-1 md:grid-cols-2 gap-12">
             {altres.map((e) => (
-              <EspaiCard
-                key={e.id}
-                href={`/parlament/${e.slug}`}
-                nom={e.nom}
-                detall={`${e._count.membres} membres${e.actiu ? "" : " · desactivat"}`}
-                etiqueta="Gestió"
-                apagat={!e.actiu}
-              />
+              <li key={e.id} className="min-w-0">
+                <EspaiCard
+                  href={`/parlament/${e.slug}`}
+                  nom={e.nom}
+                  legislatura={e.legislatura}
+                  grupPropi={e.grupPropi}
+                  descripcio={`${e._count.membres} ${e._count.membres === 1 ? "membre" : "membres"} · ${e._count.tasques} targetes`}
+                  etiqueta="Gestió"
+                  apagat={!e.actiu}
+                />
+              </li>
             ))}
-          </div>
+          </ul>
         </section>
       )}
     </div>
   );
 }
 
-function EspaiCard({ href, nom, detall, etiqueta, apagat }: { href: string; nom: string; detall: string | null; etiqueta: string; apagat?: boolean }) {
+function EspaiCard({
+  href, nom, legislatura, grupPropi, descripcio, etiqueta, apagat,
+}: {
+  href: string;
+  nom: string;
+  legislatura: string | null;
+  grupPropi: string | null;
+  descripcio: string | null;
+  etiqueta: string;
+  apagat?: boolean;
+}) {
   return (
     <Link
       href={href}
-      className={`group flex items-center gap-12 px-16 py-14 rounded-card border border-border bg-surface shadow-card hover:shadow-card-hover hover:border-slate-300 hover:-translate-y-[1px] transition-all ${apagat ? "opacity-60" : ""}`}
+      className={`group flex flex-col h-full gap-12 px-18 py-16 rounded-card border border-border bg-surface shadow-card hover:shadow-card-hover hover:border-slate-300 transition-[border-color,box-shadow] motion-reduce:transition-none ${apagat ? "opacity-70" : ""}`}
     >
-      <div className="w-[40px] h-[40px] rounded-card bg-gradient-to-br from-slate-600 to-slate-900 flex items-center justify-center shrink-0 shadow-sm">
-        <Landmark size={17} className="text-white" />
+      <div className="flex items-start gap-12">
+        <span className="w-[40px] h-[40px] rounded-card bg-brand-light text-brand flex items-center justify-center shrink-0" aria-hidden>
+          <Landmark size={18} />
+        </span>
+        <div className="flex-1 min-w-0">
+          <p className="text-[15px] font-semibold text-text-primary leading-snug group-hover:text-brand transition-colors">{nom}</p>
+          {grupPropi && <p className="text-[12px] text-text-secondary truncate mt-2">{grupPropi}</p>}
+        </div>
+        <ChevronRight size={16} className="text-text-tertiary group-hover:text-brand group-hover:translate-x-[2px] motion-reduce:group-hover:translate-x-0 transition-all shrink-0 mt-2" aria-hidden />
       </div>
-      <div className="flex-1 min-w-0">
-        <p className="text-[15px] font-semibold text-text-primary truncate group-hover:text-brand transition-colors">{nom}</p>
-        {detall && <p className="text-[12px] text-text-secondary truncate">{detall}</p>}
+      {descripcio && <p className="text-[13px] text-text-secondary leading-relaxed line-clamp-2">{descripcio}</p>}
+      <div className="flex flex-wrap items-center gap-6 mt-auto pt-2">
+        {legislatura && <StatusBadge tone="brand" size="xs">{legislatura} legislatura</StatusBadge>}
+        <StatusBadge size="xs">{etiqueta}</StatusBadge>
+        {apagat && <StatusBadge size="xs" tone="warning">Desactivat</StatusBadge>}
       </div>
-      <span className="hidden md:inline-flex text-[11px] font-medium px-8 py-[3px] rounded-pill border border-border text-text-secondary bg-background whitespace-nowrap">{etiqueta}</span>
-      <ChevronRight size={16} className="text-text-tertiary group-hover:text-brand group-hover:translate-x-[2px] transition-all shrink-0" />
     </Link>
   );
 }

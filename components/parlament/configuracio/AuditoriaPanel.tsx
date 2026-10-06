@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Configuració → Auditoria: registre d'auditoria de l'espai municipal (qui ha
+ * Configuració → Auditoria: registre d'auditoria de l'espai parlamentari (qui ha
  * fet què, quan i des d'on). Filtres, paginació amb cursor, estadístiques del
  * període (events per dia, usuaris més actius, fallades i denegacions), detall
  * de cada event i exportació CSV (que també queda auditada).
@@ -9,11 +9,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertTriangle, CheckCircle2, Download, Filter, Loader2, RefreshCw, Search, ShieldAlert, ScrollText, X, XCircle,
+  AlertTriangle, CheckCircle2, Download, Filter, Loader2, RefreshCw, Search, ShieldAlert, XCircle,
 } from "lucide-react";
 import { AuditDetails } from "@/components/auditoria/AuditDetails";
 import { AUDIT_OUTCOME_LABELS, AUDIT_SEVERITY_LABELS, PARLAMENT_AUDIT_CATEGORIES, auditResourceLabel } from "@/lib/audit-labels";
 import type { AuditoriaResponse, AuditoriaStatsResponse, EventAuditoria } from "@/lib/parlament-espai-auditoria";
+import { ActionButton, Drawer, EmptyState, ErrorState, SectionHeader, SectionLabel, SkeletonRows, SkeletonTiles, StatTile, ToolButton, fieldCls } from "../ui";
 
 interface Filtres {
   desde: string;
@@ -126,12 +127,12 @@ function EventsPerDia({ dies }: { dies: AuditoriaStatsResponse["stats"]["perDia"
 }
 
 function Tile({ label, valor, to }: { label: string; valor: number | string; to?: "warn" | "danger" }) {
-  const color = to === "danger" ? "text-red-700" : to === "warn" ? "text-amber-700" : "text-text-primary";
   return (
-    <div className="rounded-card border border-border bg-surface p-12">
-      <p className="text-[11px] text-text-tertiary">{label}</p>
-      <p className={`mt-2 text-[20px] font-semibold tabular-nums ${color}`}>{typeof valor === "number" ? valor.toLocaleString("ca-ES") : valor}</p>
-    </div>
+    <StatTile
+      label={label}
+      value={typeof valor === "number" ? valor.toLocaleString("ca-ES") : valor}
+      tone={to === "danger" ? "danger" : to === "warn" ? "warning" : "default"}
+    />
   );
 }
 
@@ -203,62 +204,46 @@ export function AuditoriaPanel({ apiBase }: { apiBase: string }) {
     setQText("");
   };
 
-  // Tanca el detall amb Escape
-  useEffect(() => {
-    if (!obert) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setObert(null);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [obert]);
-
-  const camp = "w-full h-[34px] px-10 text-[13px] bg-surface border border-border rounded-small focus:outline-none focus:ring-2 focus:ring-brand/30 text-text-primary";
-  const etiqueta = "block text-[11px] font-semibold text-text-tertiary mb-4";
+  const camp = `${fieldCls} h-[34px]`;
+  const etiqueta = "block text-[11px] font-medium text-text-secondary mb-4";
   const st = stats?.stats;
 
   return (
     <section aria-labelledby="auditoria-titol" className="space-y-16">
-      <div className="flex flex-wrap items-start justify-between gap-12">
-        <div>
-          <h2 id="auditoria-titol" className="flex items-center gap-8 text-[15px] font-semibold text-text-primary">
-            <ScrollText size={16} className="text-brand" aria-hidden /> Auditoria
-          </h2>
-          <p className="mt-4 text-[12px] text-text-secondary max-w-[640px]">
-            Qui ha fet què, quan i des d&apos;on dins d&apos;aquest espai parlamentari. Els registres estan signats i no es poden modificar (ISO/IEC 27001 · A.8.15).
-          </p>
-        </div>
-        <div className="flex items-center gap-8">
-          <button
-            type="button"
-            onClick={() => void carrega()}
-            disabled={carregant}
-            className="inline-flex items-center gap-6 h-[32px] px-10 rounded-small border border-border bg-surface text-[12px] text-text-secondary hover:text-text-primary hover:bg-slate-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-          >
-            <RefreshCw size={13} className={carregant ? "animate-spin" : ""} aria-hidden />
-            <span className="hidden sm:inline">Actualitza</span>
-          </button>
-          <a
-            href={`${apiBase}/auditoria?${queryDe(filtres, { format: "csv" })}`}
-            className="inline-flex items-center gap-6 h-[32px] px-10 rounded-small border border-border bg-surface text-[12px] font-medium text-text-primary hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
-          >
-            <Download size={13} aria-hidden /> CSV
-          </a>
-        </div>
-      </div>
+      <SectionHeader
+        id="auditoria-titol"
+        title="Auditoria"
+        description="Qui ha fet què, quan i des d'on dins d'aquest espai parlamentari. Els registres estan signats i no es poden modificar (ISO/IEC 27001 · A.8.15)."
+        actions={
+          <>
+            <ToolButton onClick={() => void carrega()} disabled={carregant} aria-label="Actualitza">
+              <RefreshCw size={13} className={carregant ? "animate-spin motion-reduce:animate-none" : ""} aria-hidden />
+              <span className="hidden sm:inline">Actualitza</span>
+            </ToolButton>
+            <a
+              href={`${apiBase}/auditoria?${queryDe(filtres, { format: "csv" })}`}
+              className="inline-flex items-center gap-6 h-[32px] px-10 rounded-small border border-border bg-surface text-[12px] font-medium text-text-primary hover:bg-slate-50 hover:border-slate-300 transition-colors"
+            >
+              <Download size={13} aria-hidden /> Exporta CSV
+            </a>
+          </>
+        }
+      />
 
       {/* Estadístiques del període */}
       {st ? (
         <div className="space-y-10">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-8">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-10">
             <Tile label="Events (període)" valor={st.parcial ? `${st.total.toLocaleString("ca-ES")}+` : st.total} />
             <Tile label="Fallades i errors" valor={st.fallades} to={st.fallades ? "warn" : undefined} />
             <Tile label="Accessos denegats" valor={st.denegacions} to={st.denegacions ? "danger" : undefined} />
             <Tile label="Usuaris amb activitat" valor={st.usuarisActius} />
           </div>
-          <div className="grid gap-8 md:grid-cols-[1fr_260px]">
-            <div className="rounded-card border border-border bg-surface p-12">
+          <div className="grid grid-cols-1 gap-10 md:grid-cols-[minmax(0,1fr)_280px]">
+            <div className="rounded-card border border-border bg-surface shadow-card p-16 min-w-0">
               <EventsPerDia dies={st.perDia} />
             </div>
-            <div className="rounded-card border border-border bg-surface p-12">
+            <div className="rounded-card border border-border bg-surface shadow-card p-16 min-w-0">
               <p className="text-[11px] font-semibold text-text-tertiary uppercase tracking-wide mb-8">Usuaris més actius</p>
               {st.topUsuaris.length ? (
                 <ol className="space-y-6">
@@ -293,9 +278,7 @@ export function AuditoriaPanel({ apiBase }: { apiBase: string }) {
           {!filtres.desde && !filtres.fins && <p className="text-[11px] text-text-tertiary">Estadístiques dels darrers 30 dies (tria dates per canviar el període).</p>}
         </div>
       ) : carregant ? (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-8" aria-busy="true">
-          {[0, 1, 2, 3].map((i) => <div key={i} className="h-[62px] rounded-card bg-slate-100 animate-pulse" />)}
-        </div>
+        <SkeletonTiles />
       ) : null}
 
       {/* Cerca i filtres */}
@@ -390,28 +373,26 @@ export function AuditoriaPanel({ apiBase }: { apiBase: string }) {
 
       {/* Llista d'events */}
       {error ? (
-        <div role="alert" className="rounded-card border border-red-200 bg-red-50 p-14 text-[13px] text-red-800">
-          {error}{" "}
-          <button type="button" onClick={() => void carrega()} className="font-semibold underline underline-offset-2">Torna-ho a provar</button>
-        </div>
+        <ErrorState title="No s'ha pogut carregar l'auditoria" message={error} onRetry={() => void carrega()} />
       ) : !dades ? (
-        <div className="space-y-6" aria-busy="true">
-          {[0, 1, 2, 3, 4].map((i) => <div key={i} className="h-[52px] rounded-card bg-slate-100 animate-pulse" />)}
-        </div>
+        <SkeletonRows rows={5} avatar={false} />
       ) : !dades.events.length ? (
-        <div className="rounded-card border border-dashed border-border p-24 text-center text-[13px] text-text-secondary">
-          <ShieldAlert size={22} className="mx-auto mb-6 text-text-tertiary" aria-hidden />
-          Cap event amb aquests filtres.
-        </div>
+        <EmptyState
+          compact
+          icon={<ShieldAlert size={16} />}
+          title="Cap event amb aquests filtres"
+          text="Amplia el període o treu algun filtre."
+          action={actius || qText ? <ActionButton size="sm" variant="secondary" onClick={neteja}>Treure els filtres</ActionButton> : undefined}
+        />
       ) : (
-        <div className={`rounded-card border border-border bg-surface overflow-hidden ${carregant ? "opacity-60" : ""}`}>
+        <div className={`rounded-card border border-border bg-surface shadow-card overflow-hidden transition-opacity motion-reduce:transition-none ${carregant ? "opacity-60" : ""}`} aria-busy={carregant || undefined}>
           <ul className="divide-y divide-border">
             {dades.events.map((e) => (
               <li key={e.id}>
                 <button
                   type="button"
                   onClick={() => setObert(e)}
-                  className={`w-full text-left px-12 py-10 flex items-start gap-10 hover:bg-slate-50 focus-visible:outline-none focus-visible:bg-brand-light/50 ${obert?.id === e.id ? "bg-brand-light/40" : ""}`}
+                  className={`w-full text-left px-16 py-12 flex items-start gap-10 hover:bg-slate-50 focus-visible:outline-none focus-visible:bg-brand-light/50 focus-visible:shadow-[inset_3px_0_0_#0f4c81] transition-colors ${obert?.id === e.id ? "bg-brand-light/40" : ""}`}
                 >
                   <span className="mt-[2px]"><IconaResultat outcome={e.outcome} /></span>
                   <span className="min-w-0 flex-1">
@@ -448,45 +429,48 @@ export function AuditoriaPanel({ apiBase }: { apiBase: string }) {
       )}
 
       {/* Detall de l'event */}
-      {obert && (
-        <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-labelledby="auditoria-detall-titol">
-          <button type="button" aria-label="Tanca el detall" className="absolute inset-0 bg-slate-900/30" onClick={() => setObert(null)} />
-          <div className="relative mt-auto sm:mt-0 w-full sm:w-[460px] max-h-[88vh] sm:max-h-none sm:h-full bg-surface shadow-card-hover rounded-t-card sm:rounded-none overflow-y-auto">
-            <div className="sticky top-0 bg-surface border-b border-border px-16 py-12 flex items-start gap-10">
-              <IconaResultat outcome={obert.outcome} />
+      <Drawer
+        open={!!obert}
+        onClose={() => setObert(null)}
+        label={obert ? `Detall de l'event: ${obert.actionLabel}` : "Detall de l'event"}
+        width={480}
+        header={
+          obert && (
+            <div className="flex items-start gap-10 px-20 pt-18 pb-14 pr-56">
+              <span className="mt-[2px]"><IconaResultat outcome={obert.outcome} /></span>
               <div className="min-w-0 flex-1">
-                <h3 id="auditoria-detall-titol" className="text-[14px] font-semibold text-text-primary">{obert.actionLabel}</h3>
-                <p className="font-mono text-[11px] text-text-tertiary break-all">{obert.action}</p>
+                <h3 id="auditoria-detall-titol" className="text-[15px] font-semibold text-text-primary">{obert.actionLabel}</h3>
+                <p className="font-mono text-[11px] text-text-tertiary break-all mt-2">{obert.action}</p>
               </div>
-              <button type="button" onClick={() => setObert(null)} autoFocus className="p-4 rounded text-text-tertiary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
-                <X size={16} aria-hidden /><span className="sr-only">Tanca</span>
-              </button>
             </div>
-            <div className="p-16 space-y-16">
-              <dl className="grid grid-cols-[88px_1fr] gap-x-12 gap-y-8 text-[12px]">
-                <dt className="text-text-tertiary">Quan</dt>
-                <dd className="text-text-primary">{fmtComplet.format(new Date(obert.timestamp))}</dd>
-                <dt className="text-text-tertiary">Qui</dt>
-                <dd className="text-text-primary break-all">{obert.userEmail ?? "sistema"}{obert.userId && <span className="block font-mono text-[11px] text-text-tertiary">{obert.userId}</span>}</dd>
-                <dt className="text-text-tertiary">Què</dt>
-                <dd className="text-text-primary break-all">{obert.resourceLabel}{obert.resourceId && <span className="block font-mono text-[11px] text-text-tertiary">{obert.resourceId}</span>}</dd>
-                <dt className="text-text-tertiary">Resultat</dt>
-                <dd className="flex items-center gap-6 text-text-primary">{AUDIT_OUTCOME_LABELS[obert.outcome] ?? obert.outcome} <SeveritatBadge severity={obert.severity} /></dd>
-                <dt className="text-text-tertiary">Des d&apos;on</dt>
-                <dd className="text-text-primary">
-                  <span className="font-mono">{obert.ipAddress ?? "—"}</span>
-                  {obert.userAgent && <span className="block text-[11px] text-text-tertiary break-all">{obert.userAgent}</span>}
-                </dd>
-              </dl>
-              <div>
-                <p className="text-[11px] font-semibold text-text-tertiary uppercase tracking-wide mb-8">Detalls</p>
-                <AuditDetails details={obert.details} />
-              </div>
-              <p className="font-mono text-[10px] text-text-tertiary break-all">id {obert.id}</p>
+          )
+        }
+      >
+        {obert && (
+          <div className="px-20 py-18 space-y-20">
+            <dl className="grid grid-cols-[88px_1fr] gap-x-12 gap-y-10 text-[13px]">
+              <dt className="text-text-tertiary">Quan</dt>
+              <dd className="text-text-primary">{fmtComplet.format(new Date(obert.timestamp))}</dd>
+              <dt className="text-text-tertiary">Qui</dt>
+              <dd className="text-text-primary break-all">{obert.userEmail ?? "sistema"}{obert.userId && <span className="block font-mono text-[11px] text-text-tertiary">{obert.userId}</span>}</dd>
+              <dt className="text-text-tertiary">Què</dt>
+              <dd className="text-text-primary break-all">{obert.resourceLabel}{obert.resourceId && <span className="block font-mono text-[11px] text-text-tertiary">{obert.resourceId}</span>}</dd>
+              <dt className="text-text-tertiary">Resultat</dt>
+              <dd className="flex flex-wrap items-center gap-6 text-text-primary">{AUDIT_OUTCOME_LABELS[obert.outcome] ?? obert.outcome} <SeveritatBadge severity={obert.severity} /></dd>
+              <dt className="text-text-tertiary">Des d&apos;on</dt>
+              <dd className="text-text-primary">
+                <span className="font-mono text-[12px]">{obert.ipAddress ?? "—"}</span>
+                {obert.userAgent && <span className="block text-[11px] text-text-tertiary break-all">{obert.userAgent}</span>}
+              </dd>
+            </dl>
+            <div>
+              <SectionLabel className="mb-8">Detalls</SectionLabel>
+              <AuditDetails details={obert.details} />
             </div>
+            <p className="font-mono text-[10px] text-text-tertiary break-all">id {obert.id}</p>
           </div>
-        </div>
-      )}
+        )}
+      </Drawer>
     </section>
   );
 }

@@ -14,7 +14,7 @@ import { useToast } from "@/components/ui/Toast";
 import type { PreferenciaIA } from "@/lib/runpod-llm";
 import type { ConfiguracioIaParlamentResponse } from "@/app/api/parlament/espais/[slug]/configuracio/ia/route";
 import { useParlament } from "../ParlamentContext";
-import { ActionButton, Field, controlCls, textareaCls } from "../tauler/ui";
+import { ActionButton, ErrorState, Field, SectionCard, SectionHeader, Skeleton, StatusDot, controlCls, textareaCls } from "../ui";
 
 interface EspaiDades {
   nom: string;
@@ -137,64 +137,86 @@ export function ConfiguracioPanel({ apiBase, canEdit }: { apiBase: string; canEd
     }
   }
 
-  if (espaiQ.isError) return <p className="text-[12px] text-rose-600">{(espaiQ.error as Error).message}</p>;
-  if (!form) return <div className="h-[220px] rounded-card bg-slate-100 animate-pulse" aria-busy="true" />;
+  if (espaiQ.isError) {
+    return <ErrorState title="No s'ha pogut carregar la configuració" message={(espaiQ.error as Error).message} onRetry={() => espaiQ.refetch()} />;
+  }
+  if (!form) {
+    return (
+      <div className="space-y-16" aria-busy="true" aria-label="Carregant la configuració">
+        <div className="rounded-card border border-border bg-surface p-20 space-y-14">
+          <Skeleton className="h-[14px] w-[160px]" />
+          <Skeleton className="h-[38px] w-full" />
+          <Skeleton className="h-[38px] w-full" />
+          <Skeleton className="h-[72px] w-full" />
+        </div>
+      </div>
+    );
+  }
 
   const set = <K extends keyof EspaiDades>(k: K, v: EspaiDades[K]) => setForm((f) => (f ? { ...f, [k]: v } : f));
 
   return (
-    <div className="space-y-20">
-      <form onSubmit={desar} className="rounded-card border border-border bg-surface shadow-card p-16 sm:p-20 space-y-14">
-        <h2 className="flex items-center gap-8 text-[15px] font-bold text-text-primary">
-          <Landmark size={16} className="text-brand" /> Dades de l&apos;espai
-        </h2>
-        <Field label="Nom">
-          <input className={controlCls} value={form.nom} onChange={(e) => set("nom", e.target.value)} disabled={!canEdit} required maxLength={120} />
-        </Field>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-12">
-          <Field label="Legislatura">
-            <input className={controlCls} value={form.legislatura ?? ""} onChange={(e) => set("legislatura", e.target.value)} disabled={!canEdit} maxLength={40} placeholder="XV" />
-          </Field>
-          <Field label="Grup parlamentari propi">
-            <input className={controlCls} value={form.grupPropi ?? ""} onChange={(e) => set("grupPropi", e.target.value)} disabled={!canEdit} maxLength={120} />
-          </Field>
-        </div>
-        <Field label="Descripció">
-          <textarea className={textareaCls} rows={3} value={form.descripcio ?? ""} onChange={(e) => set("descripcio", e.target.value)} disabled={!canEdit} maxLength={500} />
-        </Field>
-        <Field label="Identificador (URL)" hint="No es pot canviar">
-          <input className={controlCls} value={`/parlament/${form.slug}`} disabled readOnly />
-        </Field>
-        {clioAdmin && (
-          <label className="flex items-center gap-8 text-[13px] text-text-primary cursor-pointer">
-            <input type="checkbox" checked={form.actiu} onChange={(e) => set("actiu", e.target.checked)} className="accent-brand" />
-            Espai actiu (desactivat, els membres no hi poden entrar)
-          </label>
-        )}
-        {canEdit && (
-          <div className="flex justify-end">
+    <div className="space-y-16">
+      <SectionHeader title="Configuració de l'espai" description="Dades generals, models d'IA i, per als administradors de Clio, l'estat de l'espai." />
+      <SectionCard
+        as="form"
+        onSubmitForm={desar}
+        title="Dades de l'espai"
+        icon={<Landmark size={15} />}
+        footer={
+          canEdit ? (
             <ActionButton type="submit" loading={saving} disabled={!form.nom.trim()}>
-              <Save size={14} /> Desar
+              <Save size={14} /> Desar els canvis
             </ActionButton>
+          ) : undefined
+        }
+      >
+        <div className="space-y-14">
+          <Field label="Nom">
+            <input className={controlCls} value={form.nom} onChange={(e) => set("nom", e.target.value)} disabled={!canEdit} required maxLength={120} />
+          </Field>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-12">
+            <Field label="Legislatura">
+              <input className={controlCls} value={form.legislatura ?? ""} onChange={(e) => set("legislatura", e.target.value)} disabled={!canEdit} maxLength={40} placeholder="XV" />
+            </Field>
+            <Field label="Grup parlamentari propi">
+              <input className={controlCls} value={form.grupPropi ?? ""} onChange={(e) => set("grupPropi", e.target.value)} disabled={!canEdit} maxLength={120} />
+            </Field>
           </div>
-        )}
-      </form>
+          <Field label="Descripció">
+            <textarea className={textareaCls} rows={3} value={form.descripcio ?? ""} onChange={(e) => set("descripcio", e.target.value)} disabled={!canEdit} maxLength={500} />
+          </Field>
+          <Field label="Identificador (URL)" hint="No es pot canviar">
+            <input className={`${controlCls} font-mono text-[12px]`} value={`/parlament/${form.slug}`} disabled readOnly />
+          </Field>
+          {clioAdmin && (
+            <label className="flex items-start gap-10 text-[13px] text-text-primary cursor-pointer rounded-small border border-border px-12 py-10 hover:bg-slate-50 transition-colors">
+              <input type="checkbox" checked={form.actiu} onChange={(e) => set("actiu", e.target.checked)} className="mt-[3px] accent-brand w-[15px] h-[15px]" />
+              <span>
+                <span className="font-medium">Espai actiu</span>
+                <span className="block text-[12px] text-text-secondary mt-2">Si el desactives, els membres no hi podran entrar.</span>
+              </span>
+            </label>
+          )}
+        </div>
+      </SectionCard>
 
-      <section className="rounded-card border border-border bg-surface shadow-card p-16 sm:p-20 space-y-14">
-        <h2 className="flex items-center gap-8 text-[15px] font-bold text-text-primary">
-          <BrainCircuit size={16} className="text-brand" /> Model d&apos;IA
-        </h2>
-        {iaQ.isError && <p className="text-[12px] text-rose-600">{(iaQ.error as Error).message}</p>}
+      <SectionCard title="Model d'IA" icon={<BrainCircuit size={15} />} description="Quin model fa servir cada ús de l'espai. «Automàtic» tria el millor disponible.">
+        {iaQ.isError && <ErrorState compact title="No s'ha pogut carregar el model d'IA" message={(iaQ.error as Error).message} onRetry={() => iaQ.refetch()} />}
+        {iaQ.isLoading && <Skeleton className="h-[64px] w-full" />}
         {iaQ.data &&
           USOS.map(({ us, titol, icon: Icon, descripcio }) => {
             const actual = iaQ.data.usos[us];
             return (
-              <div key={us} className="flex flex-wrap items-start gap-12 py-10 border-t border-border first-of-type:border-t-0">
-                <Icon size={15} className="text-text-tertiary mt-2" />
+              <div key={us} className="flex flex-wrap items-start gap-12 py-12 border-t border-border first-of-type:border-t-0 first-of-type:pt-2">
+                <span className="w-[30px] h-[30px] rounded-small bg-background border border-border flex items-center justify-center text-text-tertiary shrink-0" aria-hidden>
+                  <Icon size={14} />
+                </span>
                 <div className="flex-1 min-w-[200px]">
                   <p className="text-[13px] font-semibold text-text-primary">{titol}</p>
-                  <p className="text-[11px] text-text-secondary leading-relaxed">{descripcio}</p>
-                  <p className="text-[11px] text-text-tertiary mt-2">
+                  <p className="text-[12px] text-text-secondary leading-relaxed mt-2">{descripcio}</p>
+                  <p className="flex items-center gap-6 text-[12px] text-text-secondary mt-6">
+                    <StatusDot tone={actual.efectiu ? (actual.efectiu.substitut ? "warning" : "success") : "danger"} />
                     En ús: {actual.efectiu ? `${actual.efectiu.model}${actual.efectiu.substitut ? " (substitut)" : ""}` : "cap model disponible"}
                   </p>
                 </div>
@@ -203,7 +225,7 @@ export function ConfiguracioPanel({ apiBase, canEdit }: { apiBase: string; canEd
                   disabled={!canEdit || savingIa === us}
                   onChange={(e) => desarIa(us, e.target.value as PreferenciaIA)}
                   aria-label={`Model d'IA per a ${titol}`}
-                  className={`${controlCls} !w-auto min-w-[180px] text-[12px] cursor-pointer`}
+                  className={`${controlCls} w-full sm:!w-auto sm:min-w-[200px] text-[13px] cursor-pointer`}
                 >
                   <option value="AUTO">Automàtic</option>
                   {iaQ.data.opcions.map((o) => (
@@ -215,23 +237,22 @@ export function ConfiguracioPanel({ apiBase, canEdit }: { apiBase: string; canEd
               </div>
             );
           })}
-      </section>
+      </SectionCard>
 
       {clioAdmin && (
-        <section className="rounded-card border border-rose-200 bg-rose-50/40 p-16 sm:p-20 space-y-10">
-          <h2 className="flex items-center gap-8 text-[15px] font-bold text-rose-700">
-            <Trash2 size={16} /> Eliminar l&apos;espai
-          </h2>
-          <p className="text-[12px] text-text-secondary">
-            S&apos;eliminaran els rols, els membres i tot el tauler. No es pot desfer. Escriu <strong>{form.slug}</strong> per confirmar-ho.
-          </p>
-          <div className="flex flex-wrap gap-8">
-            <input className={`${controlCls} max-w-[260px]`} value={confirmSlug} onChange={(e) => setConfirmSlug(e.target.value)} aria-label="Identificador de confirmació" />
-            <ActionButton variant="danger" onClick={eliminar} loading={deleting} disabled={confirmSlug !== form.slug}>
-              Eliminar definitivament
-            </ActionButton>
+        <SectionCard tone="danger" title="Zona perillosa · Eliminar l'espai" icon={<Trash2 size={15} />}>
+          <div className="space-y-10">
+            <p className="text-[13px] text-text-secondary leading-relaxed">
+              S&apos;eliminaran els rols, els membres, la composició i tot el tauler. No es pot desfer. Escriu <strong className="font-mono text-text-primary">{form.slug}</strong> per confirmar-ho.
+            </p>
+            <div className="flex flex-wrap gap-8">
+              <input className={`${controlCls} sm:max-w-[260px] font-mono text-[12px]`} value={confirmSlug} onChange={(e) => setConfirmSlug(e.target.value)} aria-label="Identificador de confirmació" placeholder={form.slug} />
+              <ActionButton variant="danger" onClick={eliminar} loading={deleting} disabled={confirmSlug !== form.slug} className="h-[38px]">
+                <Trash2 size={14} /> Eliminar definitivament
+              </ActionButton>
+            </div>
           </div>
-        </section>
+        </SectionCard>
       )}
     </div>
   );

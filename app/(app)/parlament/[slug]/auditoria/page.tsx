@@ -1,15 +1,16 @@
 "use client";
 
 import { useParlament } from "@/components/parlament/ParlamentContext";
+import { NoPermission } from "@/components/parlament/ui";
 import { AuditoriaPanel } from "@/components/parlament/configuracio/AuditoriaPanel";
 
 export default function ParlamentAuditoriaPage() {
   const { apiBase, can } = useParlament();
   if (!can("auditoria") && !can("rols", "EDIT")) {
-    return <p className="text-[13px] text-text-secondary">El teu rol no permet consultar l&apos;auditoria d&apos;aquest espai.</p>;
+    return <NoPermission>El teu rol no permet consultar l&apos;auditoria d&apos;aquest espai.</NoPermission>;
   }
   return (
-    <div className="max-w-5xl">
+    <div className="max-w-[1100px]">
       <AuditoriaPanel apiBase={apiBase} />
     </div>
   );

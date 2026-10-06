@@ -117,3 +117,36 @@ export function urlXarxa(key: string, v: string): string {
   };
   return (base[key] ?? "https://") + u;
 }
+
+/** Color de cada grup (per id), estable: el del fitxer o el de la paleta segons l'ordre. */
+export function colorsGrups(grups: Array<Pick<GrupRow, "id" | "color" | "codi">>): Map<string, string> {
+  return new Map(grups.map((g, i) => [g.id, colorGrup(g, i)]));
+}
+
+export const COLOR_SENSE_GRUP = "#94a3b8";
+
+/**
+ * Escons per grup per a l'hemicicle: diputats actius de cada grup (els
+ * subgrups compten dins del grup pare) o `nDiputats` si encara no hi ha
+ * diputats importats. Ordenats de més a menys escons; «Sense grup» al final.
+ */
+export function calculaSectors(data: Pick<ComposicioData, "grups" | "diputats">): Array<{
+  key: string; label: string; nom: string; color: string; escons: number; propi: boolean;
+}> {
+  const colors = colorsGrups(data.grups);
+  const compte = new Map<string, number>();
+  for (const d of data.diputats) if (d.actiu && d.grupId) compte.set(d.grupId, (compte.get(d.grupId) ?? 0) + 1);
+  const senseDiputats = data.diputats.length === 0;
+  const out = data.grups
+    .filter((g) => g.tipus !== "SUBGRUP" || senseDiputats)
+    .map((g) => {
+      let escons = senseDiputats ? g.nDiputats ?? 0 : compte.get(g.id) ?? 0;
+      if (!senseDiputats) for (const sub of data.grups) if (sub.grupPareId === g.id) escons += compte.get(sub.id) ?? 0;
+      return { key: g.id, label: etiquetaGrup(g), nom: g.nom, color: colors.get(g.id) ?? COLOR_SENSE_GRUP, escons, propi: g.propi };
+    })
+    .filter((s) => s.escons > 0)
+    .sort((a, b) => b.escons - a.escons);
+  const senseGrup = data.diputats.filter((d) => d.actiu && !d.grupId).length;
+  if (senseGrup) out.push({ key: "__sense", label: "Sense grup", nom: "Sense grup", color: COLOR_SENSE_GRUP, escons: senseGrup, propi: false });
+  return out;
+}

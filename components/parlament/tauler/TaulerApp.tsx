@@ -563,9 +563,9 @@ function SprintHero({
         subtitle="Organitza la feina en targetes, planifica-la en sprints i segueix-ne el progrés."
         right={
           canSprints && (
-            <button type="button" onClick={onPlan} className="inline-flex items-center gap-6 h-[34px] px-14 rounded-small bg-white text-slate-800 text-[13px] font-semibold shadow-sm hover:bg-white/90 transition-colors">
+            <ActionButton onClick={onPlan}>
               <Rocket size={14} /> Planifica un sprint
-            </button>
+            </ActionButton>
           )
         }
       />
@@ -574,32 +574,30 @@ function SprintHero({
 
   const dies = diesRestants(sprint.dataFi);
   return (
-    <div className="relative overflow-hidden rounded-[16px] bg-gradient-to-br from-brand via-[#124f86] to-slate-900 px-20 sm:px-24 py-20 shadow-card-md text-white">
-      <div className="absolute -top-20 -right-12 w-[220px] h-[220px] rounded-full bg-white/5 pointer-events-none" />
-      <div className="absolute -bottom-24 left-[30%] w-[160px] h-[160px] rounded-full bg-white/5 pointer-events-none" />
-      <div className="relative flex flex-wrap items-center gap-x-20 gap-y-16">
-        <ProgressRing value={stats.progres} size={64} stroke={6} />
+    <div className="rounded-card border border-border bg-surface shadow-card px-16 sm:px-20 py-16">
+      <div className="flex flex-wrap items-center gap-x-20 gap-y-16">
+        <span className="text-brand"><ProgressRing value={stats.progres} size={60} stroke={6} /></span>
         <div className="flex-1 min-w-[220px]">
-          <p className="text-[10px] font-bold uppercase tracking-[1.5px] text-white/60 flex items-center gap-6">
-            <span className="w-[6px] h-[6px] rounded-full bg-emerald-400 animate-pulse" /> Sprint actiu
+          <p className="text-[10px] font-bold uppercase tracking-[1.5px] text-text-secondary flex items-center gap-6">
+            <span className="w-[6px] h-[6px] rounded-full bg-emerald-500 animate-pulse motion-reduce:animate-none" aria-hidden /> Sprint actiu
           </p>
-          <h2 className="text-[20px] sm:text-[22px] font-bold leading-tight mt-2">{sprint.nom}</h2>
-          {sprint.objectiu && <p className="text-[13px] text-white/75 mt-4 max-w-[640px]">{sprint.objectiu}</p>}
+          <h2 className="text-[17px] sm:text-[18px] font-semibold text-text-primary leading-tight mt-2">{sprint.nom}</h2>
+          {sprint.objectiu && <p className="text-[13px] text-text-secondary mt-4 max-w-[640px]">{sprint.objectiu}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-x-20 gap-y-10 text-[12px]">
           <HeroStat label="Targetes" value={`${stats.fetes}/${stats.total}`} />
           {stats.punts > 0 && <HeroStat label="Punts" value={`${stats.puntsFets}/${stats.punts}`} />}
           {dies !== null && <HeroStat label={dies < 0 ? "Dies de retard" : "Dies restants"} value={String(Math.abs(dies))} alert={dies < 0} />}
           {sprint.dataInici && sprint.dataFi && (
-            <span className="hidden md:flex items-center gap-6 text-white/70 tabular-nums">
-              <CalendarRange size={14} /> {formatDia(sprint.dataInici)} – {formatDia(sprint.dataFi)}
+            <span className="hidden md:flex items-center gap-6 text-text-secondary tabular-nums">
+              <CalendarRange size={14} className="text-text-tertiary" aria-hidden /> {formatDia(sprint.dataInici)} – {formatDia(sprint.dataFi)}
             </span>
           )}
         </div>
         {canSprints && (
-          <button type="button" onClick={onClose} className="inline-flex items-center gap-6 h-[34px] px-14 rounded-small bg-white/15 hover:bg-white/25 border border-white/20 text-[13px] font-semibold transition-colors">
+          <ActionButton variant="secondary" onClick={onClose}>
             <CircleCheck size={14} /> Tancar sprint
-          </button>
+          </ActionButton>
         )}
       </div>
     </div>
@@ -609,8 +607,8 @@ function SprintHero({
 function HeroStat({ label, value, alert }: { label: string; value: string; alert?: boolean }) {
   return (
     <div>
-      <p className={`text-[20px] font-bold leading-none tabular-nums ${alert ? "text-rose-300" : ""}`}>{value}</p>
-      <p className="text-[10px] uppercase tracking-[0.8px] text-white/70 mt-4">{label}</p>
+      <p className={`text-[20px] font-semibold leading-none tabular-nums ${alert ? "text-red-700" : "text-text-primary"}`}>{value}</p>
+      <p className="text-[11px] text-text-secondary mt-4">{label}</p>
     </div>
   );
 }
@@ -618,7 +616,7 @@ function HeroStat({ label, value, alert }: { label: string; value: string; alert
 function TaulerSkeleton() {
   return (
     <div className="space-y-16">
-      <div className="h-[104px] rounded-[16px] bg-slate-200 animate-pulse" />
+      <div className="h-[92px] rounded-card bg-slate-100 animate-pulse motion-reduce:animate-none" />
       {/* overflow-hidden: en mòbil les 4 columnes no han de fer lliscar tota la pàgina */}
       <div className="flex gap-12 overflow-hidden" aria-busy="true">
         {[0, 1, 2, 3].map((i) => (

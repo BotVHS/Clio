@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Rols i permisos d'un espai municipal: cada rol té una matriu de permisos
+ * Rols i permisos d'un espai parlamentari: cada rol té una matriu de permisos
  * (mateix patró que la matriu global de Clio, components/admin/PermissionMatrix.tsx)
  * i s'assigna als membres de l'espai. El rol Administrador és de sistema:
  * té sempre tots els permisos i no es pot modificar ni eliminar.
@@ -11,10 +11,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, ChevronDown, Eye, EyeOff, Lock, Pencil, Plus, ShieldCheck, Trash2, X } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
-import { ActionButton, fieldCls } from "./tauler/ui";
+import { ActionButton, Field, ProperamentBadge, SectionCard, SectionHeader, SkeletonRows, StatusBadge, controlCls } from "./ui";
 import {
   PARLAMENT_PERMISSION_CATALOG,
   PARLAMENT_FEATURE_MAP,
@@ -66,36 +64,27 @@ export function ParlamentRolsPanel({ apiBase }: { apiBase: string }) {
 
   if (!rols) {
     return (
-      <div className="space-y-8" aria-busy="true">
-        {[1, 2, 3].map((i) => (
-          <div key={i} className="flex items-center gap-12 h-[62px] px-16 bg-surface border border-border rounded-card">
-            <span className="w-[32px] h-[32px] rounded-[8px] bg-slate-100 animate-pulse" />
-            <span className="h-[10px] w-[180px] rounded bg-slate-100 animate-pulse" />
-          </div>
-        ))}
+      <div className="space-y-14">
+        <SectionHeader title="Rols" description="Carregant…" />
+        <SkeletonRows rows={3} />
       </div>
     );
   }
 
   return (
-    <div className="space-y-12">
-      <div className="flex flex-wrap items-end justify-between gap-12">
-        <div className="max-w-xl">
-          <h2 className="text-[15px] font-bold text-text-primary flex items-center gap-8">
-            Rols
-            <span className="min-w-[22px] h-[20px] px-6 inline-flex items-center justify-center rounded-pill bg-slate-200/80 text-[11px] font-bold text-text-secondary tabular-nums">{rols.length}</span>
-          </h2>
-          <p className="text-[12px] text-text-secondary mt-2">
-            Cada membre de l&apos;espai té un rol, i el rol decideix què pot veure i què pot editar dins d&apos;aquest espai.
-            Res no es permet si no s&apos;activa expressament.
-          </p>
-        </div>
-        {!creating && (
-          <ActionButton size="bar" onClick={() => setCreating(true)}>
-            <Plus size={14} /> Nou rol
-          </ActionButton>
-        )}
-      </div>
+    <div className="space-y-14">
+      <SectionHeader
+        title="Rols"
+        count={rols.length}
+        description="Cada membre de l'espai té un rol, i el rol decideix què pot veure i què pot editar dins d'aquest espai. Res no es permet si no s'activa expressament."
+        actions={
+          !creating ? (
+            <ActionButton size="bar" onClick={() => setCreating(true)}>
+              <Plus size={14} /> Nou rol
+            </ActionButton>
+          ) : undefined
+        }
+      />
 
       {creating && (
         <NouRolForm
@@ -172,32 +161,40 @@ function NouRolForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="border border-brand/20 rounded-card p-16 bg-surface shadow-card space-y-12">
-      <h3 className="text-[14px] font-bold text-text-primary flex items-center gap-8">
-        <ShieldCheck size={15} className="text-brand" /> Nou rol
-      </h3>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-12">
-        <Input label="Nom del rol" value={nom} onChange={(e) => setNom(e.target.value)} required maxLength={60} placeholder="p. ex. Premsa" />
-        <label className="flex flex-col gap-4">
-          <span className="text-section-label uppercase text-text-secondary">Permisos inicials</span>
-          <select
-            value={baseRolId}
-            onChange={(e) => setBaseRolId(e.target.value)}
-            className={`${fieldCls} h-[42px] text-[14px] cursor-pointer`}
-          >
-            <option value="">Cap permís</option>
-            {rols.map((r) => (
-              <option key={r.id} value={r.id}>Copiar de «{r.nom}»</option>
-            ))}
-          </select>
-        </label>
+    <SectionCard
+      as="form"
+      onSubmitForm={handleSubmit}
+      title="Nou rol"
+      icon={<ShieldCheck size={15} />}
+      className="border-brand/25"
+      footer={
+        <>
+          <ActionButton variant="ghost" onClick={onCancel}>Cancel·lar</ActionButton>
+          <ActionButton type="submit" loading={saving} disabled={!nom.trim()}>
+            <Plus size={14} /> Crear el rol
+          </ActionButton>
+        </>
+      }
+    >
+      <div className="space-y-12">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-12">
+          <Field label="Nom del rol">
+            <input className={controlCls} value={nom} onChange={(e) => setNom(e.target.value)} required maxLength={60} placeholder="p. ex. Premsa" autoFocus />
+          </Field>
+          <Field label="Permisos inicials">
+            <select value={baseRolId} onChange={(e) => setBaseRolId(e.target.value)} className={`${controlCls} cursor-pointer`}>
+              <option value="">Cap permís</option>
+              {rols.map((r) => (
+                <option key={r.id} value={r.id}>Copiar de «{r.nom}»</option>
+              ))}
+            </select>
+          </Field>
+        </div>
+        <Field label="Descripció (opcional)">
+          <input className={controlCls} value={descripcio} onChange={(e) => setDescripcio(e.target.value)} maxLength={300} />
+        </Field>
       </div>
-      <Input label="Descripció (opcional)" value={descripcio} onChange={(e) => setDescripcio(e.target.value)} maxLength={300} />
-      <div className="flex items-center gap-8 justify-end">
-        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel·lar</Button>
-        <Button type="submit" size="sm" loading={saving} disabled={!nom.trim()}>Crear rol</Button>
-      </div>
-    </form>
+    </SectionCard>
   );
 }
 
@@ -282,23 +279,21 @@ function RolCard({
   return (
     <div className={`border rounded-card overflow-hidden bg-surface transition-shadow ${open ? "border-slate-300 shadow-card-md" : "border-border shadow-card hover:border-slate-300"}`}>
       <button onClick={onToggle} aria-expanded={open} className="w-full flex items-center gap-12 px-16 py-12 text-left hover:bg-slate-50/60 transition-colors">
-        <span className={`w-[32px] h-[32px] rounded-[8px] flex items-center justify-center shrink-0 ${rol.sistema ? "bg-gradient-to-br from-slate-600 to-slate-900 text-white" : "bg-slate-100 text-slate-600"}`}>
+        <span className={`w-[32px] h-[32px] rounded-small flex items-center justify-center shrink-0 ${rol.sistema ? "bg-brand text-white" : "bg-brand-light text-brand"}`} aria-hidden>
           {rol.sistema ? <Lock size={14} /> : <ShieldCheck size={15} />}
         </span>
         <div className="flex-1 min-w-0">
           <p className="text-[14px] font-semibold text-text-primary flex items-center gap-6">
             {rol.nom}
             {rol.sistema && (
-              <span className="flex items-center gap-3 text-[10px] font-semibold text-slate-600 border border-slate-200 bg-slate-50 rounded-pill px-6 py-[1px]">
-                <Lock size={9} /> Sistema
-              </span>
+              <StatusBadge size="xs" icon={<Lock size={9} aria-hidden />}>Sistema</StatusBadge>
             )}
           </p>
           {rol.descripcio && <p className="text-[12px] text-text-secondary truncate">{rol.descripcio}</p>}
         </div>
         <span className="hidden sm:flex items-center gap-6 text-[11px] text-text-secondary whitespace-nowrap">
-          <span className="px-8 py-[2px] rounded-pill bg-background border border-border tabular-nums">{rol.membres} {rol.membres === 1 ? "usuari" : "usuaris"}</span>
-          <span className="px-8 py-[2px] rounded-pill bg-background border border-border tabular-nums">{actius} permisos</span>
+          <StatusBadge size="xs">{rol.membres} {rol.membres === 1 ? "usuari" : "usuaris"}</StatusBadge>
+          <StatusBadge size="xs">{actius} permisos</StatusBadge>
         </span>
         <ChevronDown size={15} className={`text-text-tertiary shrink-0 transition-transform ${open ? "rotate-180" : ""}`} />
       </button>
@@ -311,15 +306,19 @@ function RolCard({
             </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-12">
-              <Input label="Nom" value={nom} onChange={(e) => setNom(e.target.value)} maxLength={60} />
-              <Input label="Descripció" value={descripcio} onChange={(e) => setDescripcio(e.target.value)} maxLength={300} />
+              <Field label="Nom">
+                <input className={controlCls} value={nom} onChange={(e) => setNom(e.target.value)} maxLength={60} />
+              </Field>
+              <Field label="Descripció">
+                <input className={controlCls} value={descripcio} onChange={(e) => setDescripcio(e.target.value)} maxLength={300} />
+              </Field>
             </div>
           )}
 
           {PARLAMENT_PERMISSION_CATALOG.map((group) => (
             <div key={group.key} className="border border-border rounded-card overflow-hidden">
               <div className="px-12 py-8 bg-background border-b border-border">
-                <p className="text-[12px] font-bold uppercase tracking-wide text-text-secondary">{group.label}</p>
+                <p className="text-[11px] font-bold uppercase tracking-[1.2px] text-text-secondary">{group.label}</p>
               </div>
               <div className="divide-y divide-border">
                 {group.features.map((feature) => {
@@ -331,7 +330,7 @@ function RolCard({
                         <p className="flex items-center gap-6 text-[13px] font-medium text-text-primary">
                           {feature.label}
                           {feature.properament && (
-                            <span className="text-[9px] font-bold uppercase tracking-[0.5px] px-5 py-[1px] rounded-pill bg-slate-100 text-slate-500">Properament</span>
+                            <ProperamentBadge />
                           )}
                         </p>
                         <p className="text-[11px] text-text-secondary">{feature.description}</p>
@@ -372,7 +371,7 @@ function RolCard({
               )}
               {dirty && (
                 <div className="flex items-center gap-8">
-                  <Button
+                  <ActionButton
                     size="sm"
                     variant="ghost"
                     onClick={() => {
@@ -383,10 +382,10 @@ function RolCard({
                     disabled={saving}
                   >
                     Descartar
-                  </Button>
-                  <Button size="sm" onClick={handleSave} loading={saving} disabled={!nom.trim()}>
-                    {!saving && <Check size={12} />} Desar canvis
-                  </Button>
+                  </ActionButton>
+                  <ActionButton size="sm" onClick={handleSave} loading={saving} disabled={!nom.trim()}>
+                    {!saving && <Check size={12} />} Desar els canvis
+                  </ActionButton>
                 </div>
               )}
             </div>
@@ -431,7 +430,7 @@ function LevelSelector({
                 ? lvl === "NONE"
                   ? "bg-slate-700 text-white shadow-sm"
                   : lvl === "VIEW"
-                  ? "bg-blue-600 text-white shadow-sm"
+                  ? "bg-brand text-white shadow-sm"
                   : "bg-emerald-600 text-white shadow-sm"
                 : "text-text-secondary hover:text-text-primary hover:bg-surface"
             } ${disabled ? "cursor-not-allowed" : ""}`}

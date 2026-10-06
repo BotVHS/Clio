@@ -8,13 +8,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useSession } from "next-auth/react";
-import { Plus, Trash2, UserPlus, Users } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { Lock, Plus, Trash2, UserPlus, Users } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 import { PARLAMENT_CARRECS, PARLAMENT_CARREC_LABELS, type ParlamentCarrecKey } from "@/lib/parlament-espai-permissions";
 import type { ParlamentRolRow } from "./ParlamentRolsPanel";
-import { ActionButton, Avatar, EmptyState, IconButton, fieldCls } from "./tauler/ui";
+import { Avatar } from "./tauler/ui";
+import { ActionButton, CarrecBadge, Field, ConfirmDialog, EmptyState, IconButton, SectionCard, SectionHeader, SkeletonRows, StatusBadge, controlCls, fieldCls } from "./ui";
 
 interface MembreRow {
   id: string;
@@ -94,40 +93,31 @@ export function ParlamentMembresPanel({ apiBase, canEdit, clioAdmin }: { apiBase
 
   if (!membres) {
     return (
-      <div className="border border-border rounded-card divide-y divide-border bg-surface" aria-busy="true">
-        {[1, 2, 3].map((i) => (
-          <div key={i} className="flex items-center gap-12 px-16 py-14">
-            <span className="w-[34px] h-[34px] rounded-full bg-slate-100 animate-pulse" />
-            <span className="flex-1 space-y-6">
-              <span className="block h-[10px] w-[160px] rounded bg-slate-100 animate-pulse" />
-              <span className="block h-[8px] w-[120px] rounded bg-slate-100 animate-pulse" />
-            </span>
-          </div>
-        ))}
+      <div className="space-y-14">
+        <SectionHeader title="Membres de l'espai" description="Carregant…" />
+        <SkeletonRows rows={4} />
       </div>
     );
   }
 
   const selfId = session?.user?.id;
+  const perTreure = confirmRemove ? membres.find((m) => m.id === confirmRemove) ?? null : null;
+  const fieldSel = `${fieldCls} h-[32px] text-[12px] font-medium cursor-pointer`;
 
   return (
-    <div className="space-y-12">
-      <div className="flex flex-wrap items-end justify-between gap-12">
-        <div className="max-w-xl">
-          <h2 className="text-[15px] font-bold text-text-primary flex items-center gap-8">
-            Membres de l&apos;espai
-            <span className="min-w-[22px] h-[20px] px-6 inline-flex items-center justify-center rounded-pill bg-slate-200/80 text-[11px] font-bold text-text-secondary tabular-nums">{membres.length}</span>
-          </h2>
-          <p className="text-[12px] text-text-secondary mt-2">
-            Només aquests usuaris de Clio poden entrar a l&apos;espai. El rol decideix què poden fer; el càrrec és informatiu.
-          </p>
-        </div>
-        {canEdit && !adding && (
-          <ActionButton size="bar" onClick={() => setAdding(true)}>
-            <UserPlus size={14} /> Afegir membre
-          </ActionButton>
-        )}
-      </div>
+    <div className="space-y-14">
+      <SectionHeader
+        title="Membres de l'espai"
+        count={membres.length}
+        description="Només aquests usuaris de Clio poden entrar a l'espai. El rol decideix què poden fer; el càrrec és informatiu."
+        actions={
+          canEdit && !adding ? (
+            <ActionButton size="bar" onClick={() => setAdding(true)}>
+              <UserPlus size={14} /> Afegir membre
+            </ActionButton>
+          ) : undefined
+        }
+      />
 
       {adding && (
         <AfegirMembreForm
@@ -144,86 +134,110 @@ export function ParlamentMembresPanel({ apiBase, canEdit, clioAdmin }: { apiBase
 
       {membres.length === 0 ? (
         <EmptyState
-          className="border border-dashed border-border rounded-card bg-surface"
           icon={<Users size={20} />}
           title="Encara no hi ha cap membre"
           text="Afegeix-hi els diputats, assessors i la resta de l'equip del grup."
+          action={canEdit && !adding ? <ActionButton onClick={() => setAdding(true)}><UserPlus size={14} /> Afegir membre</ActionButton> : undefined}
         />
       ) : (
-        <div className="border border-border rounded-card divide-y divide-border bg-surface shadow-card">
-          {membres.map((m) => {
-            const isSelf = m.user.id === selfId;
-            const editable = canEdit && (!isSelf || clioAdmin);
-            return (
-              <div key={m.id} className="px-16 py-12 hover:bg-slate-50/60 transition-colors first:rounded-t-card last:rounded-b-card">
-                <div className="flex items-center gap-12 flex-wrap">
-                  <span className={m.user.active ? "" : "opacity-40 grayscale"}>
-                    <Avatar membre={{ id: m.user.id, name: m.user.name }} size={34} ring={false} />
-                  </span>
-                  <div className="flex-1 min-w-[180px]">
-                    <p className="text-[13px] font-semibold text-text-primary flex items-center gap-6 flex-wrap">
-                      {m.user.name}
-                      {isSelf && <span className="text-[11px] text-text-secondary font-normal">(tu)</span>}
-                      {!editable && (
-                        <span className="text-[10px] font-semibold px-6 py-[1px] rounded-pill border text-brand border-brand/20 bg-brand-light">
-                          {PARLAMENT_CARREC_LABELS[m.carrec] ?? m.carrec}
-                        </span>
-                      )}
-                      {!m.user.active && <span className="text-[10px] font-semibold px-6 py-[1px] rounded-pill border border-red-200 bg-red-50 text-red-700">Desactivat</span>}
-                    </p>
-                    {m.user.email && <p className="text-[12px] text-text-secondary truncate">{m.user.email}</p>}
+        <div className="rounded-card border border-border bg-surface shadow-card overflow-hidden">
+          <div className="hidden md:grid grid-cols-[minmax(0,1fr)_150px_170px_40px] gap-12 items-center px-16 h-[36px] bg-background border-b border-border text-[11px] font-semibold text-text-secondary">
+            <span>Persona</span>
+            <span>Càrrec</span>
+            <span>Rol</span>
+            <span className="sr-only">Accions</span>
+          </div>
+          <ul className="divide-y divide-border">
+            {membres.map((m) => {
+              const isSelf = m.user.id === selfId;
+              const editable = canEdit && (!isSelf || clioAdmin);
+              return (
+                <li key={m.id} className="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_150px_170px_40px] gap-x-12 gap-y-10 items-center px-16 py-12 hover:bg-slate-50/60 transition-colors">
+                  <div className="flex items-center gap-12 min-w-0">
+                    <span className={m.user.active ? "" : "opacity-40 grayscale"}>
+                      <Avatar membre={{ id: m.user.id, name: m.user.name }} size={36} ring={false} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-semibold text-text-primary flex items-center gap-6 flex-wrap">
+                        <span className="truncate">{m.user.name}</span>
+                        {isSelf && <StatusBadge size="xs" tone="brand">Tu</StatusBadge>}
+                        {!m.user.active && <StatusBadge size="xs" tone="danger">Desactivat</StatusBadge>}
+                      </p>
+                      {m.user.email && <p className="text-[12px] text-text-secondary truncate">{m.user.email}</p>}
+                    </div>
+                  </div>
+
+                  {/* Accions (mòbil: a la dreta de la persona) */}
+                  <div className="md:order-last flex justify-end">
+                    {editable ? (
+                      <IconButton label={`Treure l'accés de ${m.user.name}`} tone="danger" size={32} onClick={() => setConfirmRemove(m.id)}>
+                        <Trash2 size={14} />
+                      </IconButton>
+                    ) : (
+                      <span className="w-[32px]" aria-hidden />
+                    )}
                   </div>
 
                   {editable ? (
                     <>
-                      <select
-                        value={m.carrec}
-                        disabled={busyId === m.id}
-                        onChange={(e) => patch(m, { carrec: e.target.value }, `${m.user.name}: càrrec actualitzat`)}
-                        aria-label={`Càrrec de ${m.user.name}`}
-                        className={`${fieldCls} !w-auto min-w-[130px] h-[32px] text-[12px] font-medium cursor-pointer`}
-                      >
-                        {PARLAMENT_CARRECS.map((c) => (
-                          <option key={c} value={c}>{PARLAMENT_CARREC_LABELS[c]}</option>
-                        ))}
-                      </select>
-                      <select
-                        value={m.rol.id}
-                        disabled={busyId === m.id || isSelf}
-                        onChange={(e) => patch(m, { rolId: e.target.value }, `${m.user.name}: rol actualitzat`)}
-                        aria-label={`Rol de ${m.user.name}`}
-                        className={`${fieldCls} !w-auto min-w-[150px] h-[32px] text-[12px] font-medium cursor-pointer`}
-                      >
-                        {rols.map((r) => (
-                          <option key={r.id} value={r.id}>{r.nom}</option>
-                        ))}
-                      </select>
+                      <label className="col-span-2 md:col-span-1 min-w-0">
+                        <span className="md:sr-only block text-[11px] font-medium text-text-tertiary mb-4">Càrrec</span>
+                        <select
+                          value={m.carrec}
+                          disabled={busyId === m.id}
+                          onChange={(e) => patch(m, { carrec: e.target.value }, `${m.user.name}: càrrec actualitzat`)}
+                          aria-label={`Càrrec de ${m.user.name}`}
+                          className={fieldSel}
+                        >
+                          {PARLAMENT_CARRECS.map((c) => (
+                            <option key={c} value={c}>{PARLAMENT_CARREC_LABELS[c]}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="col-span-2 md:col-span-1 min-w-0">
+                        <span className="md:sr-only block text-[11px] font-medium text-text-tertiary mb-4">Rol</span>
+                        <select
+                          value={m.rol.id}
+                          disabled={busyId === m.id || isSelf}
+                          onChange={(e) => patch(m, { rolId: e.target.value }, `${m.user.name}: rol actualitzat`)}
+                          aria-label={`Rol de ${m.user.name}`}
+                          title={isSelf ? "No pots canviar el teu propi rol" : undefined}
+                          className={fieldSel}
+                        >
+                          {rols.map((r) => (
+                            <option key={r.id} value={r.id}>{r.nom}</option>
+                          ))}
+                        </select>
+                      </label>
                     </>
                   ) : (
-                    <span className="text-[12px] font-medium px-10 py-[3px] rounded-pill border border-border bg-background text-text-secondary">{m.rol.nom}</span>
-                  )}
-
-                  {editable &&
-                    (confirmRemove === m.id ? (
-                      <span className="flex items-center gap-4">
-                        <ActionButton size="sm" variant="danger" onClick={() => remove(m)} loading={busyId === m.id}>
-                          Treure l&apos;accés
-                        </ActionButton>
-                        <ActionButton size="sm" variant="ghost" onClick={() => setConfirmRemove(null)}>
-                          No
-                        </ActionButton>
+                    <>
+                      <span className="col-span-2 md:col-span-1 flex md:block items-center gap-6">
+                        <CarrecBadge emphasis>{PARLAMENT_CARREC_LABELS[m.carrec] ?? m.carrec}</CarrecBadge>
                       </span>
-                    ) : (
-                      <IconButton label={`Treure l'accés de ${m.user.name}`} tone="danger" onClick={() => setConfirmRemove(m.id)}>
-                        <Trash2 size={14} />
-                      </IconButton>
-                    ))}
-                </div>
-              </div>
-            );
-          })}
+                      <span className="col-span-2 md:col-span-1 -mt-6 md:mt-0">
+                        <StatusBadge icon={m.rol.sistema ? <Lock size={10} aria-hidden /> : undefined}>{m.rol.nom}</StatusBadge>
+                      </span>
+                    </>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
         </div>
       )}
+
+      <ConfirmDialog
+        open={!!perTreure}
+        onClose={() => setConfirmRemove(null)}
+        onConfirm={() => perTreure && remove(perTreure)}
+        loading={!!perTreure && busyId === perTreure.id}
+        title="Treure l'accés a l'espai"
+        confirmLabel="Treure l'accés"
+        confirmIcon={<Trash2 size={14} />}
+      >
+        <strong className="text-text-primary">{perTreure?.user.name}</strong> deixarà de poder entrar a l&apos;espai parlamentari. Les seves targetes i comentaris del tauler es conserven. Li pots tornar a donar accés quan vulguis.
+      </ConfirmDialog>
     </div>
   );
 }
@@ -267,38 +281,35 @@ function AfegirMembreForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="border border-brand/20 rounded-card p-16 bg-surface shadow-card space-y-12">
-      <h3 className="text-[14px] font-bold text-text-primary flex items-center gap-8">
-        <UserPlus size={15} className="text-brand" /> Afegir un membre
-      </h3>
-      <p className="text-[12px] text-text-secondary">Dona accés a l&apos;espai a un usuari de Clio, amb el rol i el càrrec que triïs.</p>
-
+    <SectionCard as="form" onSubmitForm={handleSubmit} title="Afegir un membre" icon={<UserPlus size={15} />} description="Dona accés a l'espai a un usuari de Clio, amb el rol i el càrrec que triïs." className="border-brand/25"
+      footer={
+        <>
+          <ActionButton variant="ghost" onClick={onCancel}>Cancel·lar</ActionButton>
+          <ActionButton type="submit" loading={saving} disabled={!rolId || !email.trim()}>
+            <Plus size={14} /> Donar accés
+          </ActionButton>
+        </>
+      }
+    >
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-12">
-        <Input label="Email de l'usuari" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="off" />
-        <label className="flex flex-col gap-4">
-          <span className="text-section-label uppercase text-text-secondary">Càrrec</span>
-          <select value={carrec} onChange={(e) => setCarrec(e.target.value as ParlamentCarrecKey)} className={`${fieldCls} h-[42px] text-[14px] cursor-pointer`}>
+        <Field label="Email de l'usuari">
+          <input className={controlCls} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="off" autoFocus placeholder="nom@domini.cat" />
+        </Field>
+        <Field label="Càrrec">
+          <select value={carrec} onChange={(e) => setCarrec(e.target.value as ParlamentCarrecKey)} className={`${controlCls} cursor-pointer`}>
             {PARLAMENT_CARRECS.map((c) => (
               <option key={c} value={c}>{PARLAMENT_CARREC_LABELS[c]}</option>
             ))}
           </select>
-        </label>
-        <label className="flex flex-col gap-4">
-          <span className="text-section-label uppercase text-text-secondary">Rol</span>
-          <select value={rolId} onChange={(e) => setRolId(e.target.value)} className={`${fieldCls} h-[42px] text-[14px] cursor-pointer`} required>
+        </Field>
+        <Field label="Rol">
+          <select value={rolId} onChange={(e) => setRolId(e.target.value)} className={`${controlCls} cursor-pointer`} required>
             {rols.map((r) => (
               <option key={r.id} value={r.id}>{r.nom}</option>
             ))}
           </select>
-        </label>
+        </Field>
       </div>
-
-      <div className="flex items-center gap-8 justify-end pt-4">
-        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>Cancel·lar</Button>
-        <Button type="submit" size="sm" loading={saving} disabled={!rolId}>
-          {!saving && <Plus size={12} />} Donar accés
-        </Button>
-      </div>
-    </form>
+    </SectionCard>
   );
 }
