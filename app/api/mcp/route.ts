@@ -11,7 +11,9 @@
  *
  * Totes les eines són de lectura excepte `enviar_analisi` (només administradors
  * de Clio), que deixa una anàlisi IA d'un ple en QUARANTENA pendent de revisió
- * humana (lib/mcp-municipis.ts). Els espais municipals de l'usuari s'exposen
+ * humana (lib/mcp-municipis.ts), les de preparació (enviar_preparacio,
+ * enviar_conclusions) i `parlament_enviar_analisi` (permís «Analitzar amb IA»
+ * de l'espai parlamentari; lib/mcp-parlament.ts). Els espais municipals de l'usuari s'exposen
  * també com a recursos `clio://municipi/{slug}`.
  */
 
@@ -32,6 +34,9 @@ import {
   llistarJuntesMcp, obtenirJuntaMcp, cercaMunicipalMcp, llistarPreparacionsMcp, obtenirPreparacioMcp, enviarPreparacioMcp,
   obtenirConclusionsMcp, enviarConclusionsMcp,
 } from "@/lib/mcp-municipis-preparacio";
+import {
+  llistarEspaisParlament, llistarSessionsTranscrites, obtenirSessioAnalisi, obtenirAnalisisParlament, obtenirTransversal, obtenirSeguiment, enviarAnalisiParlament,
+} from "@/lib/mcp-parlament";
 
 function jsonRpcError(status: number, message: string, headers?: Record<string, string>) {
   return NextResponse.json(
@@ -190,6 +195,7 @@ function buildServer(user: { id: string; email: string; name: string; role: "MAS
   );
 
   registrarMunicipis(server, user, apiKeyId);
+  registrarParlament(server, user, apiKeyId);
 
   return server;
 }
@@ -503,6 +509,104 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string) 
       },
     },
     async (input) => eina(apiKeyId, () => enviarAnalisi(user, apiKeyId, input))
+  );
+}
+
+/** Espais parlamentaris: anàlisi IA de les sessions (plens i comissions) a partir de la transcripció pròpia. */
+function registrarParlament(server: McpServer, user: McpUser, apiKeyId: string) {
+  server.registerTool(
+    "parlament_llistar_espais",
+    {
+      title: "Llistar els meus espais parlamentaris",
+      description: "Llista els espais parlamentaris (grups del Parlament de Catalunya) on l'usuari és membre, amb la legislatura, el grup propi i els permisos: veure plens i comissions i «Analitzar amb IA» (necessari per enviar anàlisis). Fes-la servir primer per obtenir el `slug` de l'espai.",
+      inputSchema: {},
+    },
+    async () => eina(apiKeyId, () => llistarEspaisParlament(user, apiKeyId))
+  );
+
+  server.registerTool(
+    "parlament_llistar_sessions_transcrites",
+    {
+      title: "Sessions del Parlament amb transcripció pròpia",
+      description: "Llista les sessions (Ple i comissions) que tenen transcripció PRÒPIA de Clio (WhisperX, revisada amb Qwen quan n'hi ha), de la més recent a la més antiga, amb l'estat de la transcripció de cada vídeo, si ja tenen anàlisi IA acceptada o propostes pendents, l'enllaç al visor i si pots enviar-ne l'anàlisi. Filtres: àmbit (PLE / COMISSIONS), dates (YYYY-MM-DD) i només les que encara no tenen anàlisi.",
+      inputSchema: {
+        slug: z.string().min(1).describe("Slug de l'espai (de parlament_llistar_espais)"),
+        ambit: z.enum(["PLE", "COMISSIONS"]).optional(),
+        desde: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        fins: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        nomesSenseAnalisi: z.boolean().optional().describe("true = només les sessions sense anàlisi acceptada ni proposta pendent"),
+        limit: z.number().int().min(1).max(500).optional(),
+      },
+    },
+    async (input) => eina(apiKeyId, () => llistarSessionsTranscrites(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "parlament_obtenir_sessio_analisi",
+    {
+      title: "Dossier d'una sessió del Parlament per analitzar-la",
+      description: "Retorna el DOSSIER d'una sessió (Ple o comissió) per fer-ne l'anàlisi IA: font de la transcripció (`font.principal`: WHISPERX_QWEN, WHISPERX o, només si no n'hi ha cap de pròpia, OFICIAL amb avís), grup propi, grups parlamentaris (grupCodi), persones que intervenen (personaId; ★ = el nostre grup; diputats, Govern, presidència), ordre del dia (puntId P<n>, amb el resultat i els vots publicats), acords, iniciatives, compromisos anteriors del Govern pendents, temps de paraula calculat per Clio i la TRANSCRIPCIÓ per intervencions (id S<n>, segon `t` dins de la font de vídeo `font`, orador, grup, punt i text). Paginat: demana les pàgines següents fins a `pagines`. La primera pàgina inclou la GUIA D'ANÀLISI amb els esquemes JSON (SESSIO, MULTI, SEGUIMENT) per retornar el resultat amb `parlament_enviar_analisi`.",
+      inputSchema: {
+        slug: z.string().min(1),
+        sessioId: z.string().min(1),
+        pagina: z.number().int().min(1).optional().describe("Pàgina de la transcripció (per defecte 1)"),
+        ambEsquema: z.boolean().optional().describe("false per no rebre els esquemes JSON (si ja els tens)"),
+      },
+    },
+    async (input) => eina(apiKeyId, () => obtenirSessioAnalisi(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "parlament_obtenir_analisis",
+    {
+      title: "Anàlisis IA existents de sessions del Parlament",
+      description: "Retorna les anàlisis IA d'una sessió o de l'espai: l'acceptada (vigent) i les propostes pendents de revisar (per defecte), amb el contingut complet, l'origen (AUTO = pipeline automàtic amb el model de l'espai, MANUAL, MCP), el model, la font de la transcripció, els avisos de validació i les mètriques de temps de paraula. Filtres: sessioId, estat (PENDENT, ACCEPTADA, REBUTJADA, SUBSTITUIDA) i fase (SESSIO, MULTI, SEGUIMENT).",
+      inputSchema: {
+        slug: z.string().min(1),
+        sessioId: z.string().optional(),
+        estat: z.enum(["PENDENT", "ACCEPTADA", "REBUTJADA", "SUBSTITUIDA"]).optional(),
+        fase: z.enum(["SESSIO", "MULTI", "SEGUIMENT"]).optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+      },
+    },
+    async (input) => eina(apiKeyId, () => obtenirAnalisisParlament(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "parlament_obtenir_transversal",
+    {
+      title: "Dossier per a l'anàlisi transversal (MULTI) del Parlament",
+      description: "Per a l'anàlisi TRANSVERSAL de diverses sessions: retorna les anàlisis acceptades (resum, punts amb vots per grup, posicionaments, compromisos, intervencions clau, atacs i contradiccions) de la més antiga a la més recent, els compromisos del Govern pendents, la transversal vigent (`transversalVigent`, per actualitzar-la) i els indicadors objectius calculats per Clio (`calcul`: temps de paraula, vots i coincidència entre grups, atacs, balanç de compromisos; no els recalculis). Inclou la guia i l'esquema MULTI per enviar-la amb `parlament_enviar_analisi` (fase MULTI): evolució de posicions, aliances, compromisos incomplerts, temes recurrents, contradiccions, oportunitats, alertes i verificacions de compromisos.",
+      inputSchema: { slug: z.string().min(1), ambEsquema: z.boolean().optional() },
+    },
+    async (input) => eina(apiKeyId, () => obtenirTransversal(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "parlament_obtenir_seguiment",
+    {
+      title: "Compromisos del Govern per verificar (SEGUIMENT)",
+      description: "Retorna els compromisos i anuncis del Govern registrats a l'espai encara pendents de verificar (COMPROMÍS #NNN: text, conseller/a, departament, termini, data prevista, cita i moment del vídeo, historial) i el que s'ha dit a les sessions posteriors (anàlisis acceptades), amb la guia i l'esquema SEGUIMENT. Envia les verificacions amb `parlament_enviar_analisi` (fase SEGUIMENT) només quan hi hagi evidència nova.",
+      inputSchema: { slug: z.string().min(1), ambEsquema: z.boolean().optional() },
+    },
+    async (input) => eina(apiKeyId, () => obtenirSeguiment(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "parlament_enviar_analisi",
+    {
+      title: "Enviar una anàlisi IA d'una sessió del Parlament (quarantena)",
+      description: "Desa una anàlisi IA en QUARANTENA fins que algú amb el permís «Analitzar amb IA» (plens.analitzar per al Ple, la transversal i el seguiment; comissions.analitzar per a les comissions del seu àmbit) l'accepti. Fases: SESSIO (requereix sessioId: resum, punts amb el que s'ha debatut i decidit i el vot de cada grup, intervencions clau amb cites, posicionament per grup, atacs i al·lusions al nostre grup, compromisos del Govern amb conseller/a i termini, contradiccions, oportunitats —preguntes, mocions, iniciatives a registrar—, alertes i temes), MULTI (transversal) i SEGUIMENT (verificació de compromisos). El `contingut` ha de seguir l'esquema de la fase (guia de `parlament_obtenir_sessio_analisi`). Els errors menors es corregeixen sols i es retornen com a `avisos` (també les referències desconegudes); si l'estructura no és vàlida, reps la llista d'errors per corregir-la.",
+      inputSchema: {
+        slug: z.string().min(1),
+        fase: z.enum(["SESSIO", "MULTI", "SEGUIMENT"]),
+        sessioId: z.string().optional().describe("Obligatori per a la fase SESSIO"),
+        contingut: z.union([z.record(z.string(), z.unknown()), z.string()]).describe("Objecte JSON segons l'esquema de la fase"),
+        model: z.string().max(100).optional().describe("Model d'IA que ha fet l'anàlisi (informatiu)"),
+        notes: z.string().max(4000).optional().describe("Notes per a qui la revisarà"),
+      },
+    },
+    async (input) => eina(apiKeyId, () => enviarAnalisiParlament(user, apiKeyId, input))
   );
 }
 

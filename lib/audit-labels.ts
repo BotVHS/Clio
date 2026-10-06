@@ -121,6 +121,13 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   PARLAMENT_TRANSCRIPCIO_IA_REVISIO: "Correcció i identificació de parlants amb Qwen llançada",
   PARLAMENT_TRANSCRIPCIO_IA_REVISIO_APLICA: "Revisió amb Qwen de la transcripció aplicada o descartada",
   PARLAMENT_TRANSCRIPCIO_IA_VERSIO: "Versió de la transcripció amb IA restaurada",
+  PARLAMENT_ANALISI_IA_RUN: "Anàlisi IA de sessions llançada (una sessió, en bloc, transversal o seguiment)",
+  PARLAMENT_ANALISI_IA_CANCEL: "Anàlisi IA de sessions cancel·lada",
+  PARLAMENT_ANALISI_IA_CONFIG: "Configuració de l'anàlisi IA automàtica canviada",
+  PARLAMENT_ANALISI_IA_ACCEPT: "Proposta d'anàlisi IA acceptada",
+  PARLAMENT_ANALISI_IA_REJECT: "Proposta d'anàlisi IA rebutjada",
+  PARLAMENT_ANALISI_IA_EDIT: "Proposta d'anàlisi IA editada",
+  PARLAMENT_COMPROMIS_UPDATE: "Compromís del Govern actualitzat",
   PARLAMENT_DADES_BRUTES_VIEW: "Consulta de les dades brutes de parlament.cat",
   PARLAMENT_DADES_BRUTES_DOWNLOAD: "Descàrrega d'un element de les dades brutes",
 

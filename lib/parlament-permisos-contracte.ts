@@ -138,11 +138,12 @@ export const PERMISOS_CATALEG: AreaDef[] = [
         label: "Sessions plenàries",
         descripcio: "Ordre del dia, acords, DSPC, transcripcions i vídeos del Ple",
         icona: "Landmark",
-        nivells: ["CAP", V, E],
+        nivells: ["CAP", V, E, G],
         accions: [
           acc("plens", "veure", "Veure els plens", V, "Sessions, acords, transcripcions i vídeos", "Eye"),
           acc("plens", "exportar", "Exportar", V, "Descarregar ordres del dia, acords i transcripcions", "Download"),
           acc("plens", "anotar", "Preparar i anotar", E, "Preparar els plens i afegir-hi anotacions", "NotebookPen"),
+          acc("plens", "analitzar", "Analitzar amb IA", G, "Llançar l'anàlisi IA dels plens (també la transversal i el seguiment de compromisos), acceptar-ne o rebutjar-ne les propostes i actualitzar els compromisos; també via MCP", "Sparkles"),
         ],
       },
       {
@@ -150,12 +151,13 @@ export const PERMISOS_CATALEG: AreaDef[] = [
         label: "Comissions i òrgans",
         descripcio: "Comissions i altres òrgans: composició, sessions, acords i vídeos",
         icona: "UsersRound",
-        nivells: ["CAP", V, E],
+        nivells: ["CAP", V, E, G],
         abast: ["organ"],
         accions: [
           acc("comissions", "veure", "Veure les comissions", V, "Composició, sessions, acords i vídeos", "Eye"),
           acc("comissions", "exportar", "Exportar", V, "Descarregar ordres del dia, acords i transcripcions", "Download"),
           acc("comissions", "anotar", "Preparar i anotar", E, "Preparar les sessions i afegir-hi anotacions", "NotebookPen"),
+          acc("comissions", "analitzar", "Analitzar amb IA", G, "Llançar l'anàlisi IA de les sessions de comissió i acceptar-ne o rebutjar-ne les propostes; també via MCP", "Sparkles"),
         ],
       },
       {
@@ -779,7 +781,7 @@ const ACTIVITAT_EDITAR: Record<string, NivellPermis> = {
   tramitacio: "EDITAR", govern: "EDITAR", preparacio: "EDITAR", cerca: "VEURE",
 };
 const ACTIVITAT_GESTIONAR: Record<string, NivellPermis> = {
-  ...ACTIVITAT_EDITAR, composicio: "GESTIONAR", iniciatives: "GESTIONAR",
+  ...ACTIVITAT_EDITAR, composicio: "GESTIONAR", iniciatives: "GESTIONAR", plens: "GESTIONAR", comissions: "GESTIONAR",
 };
 
 export const PLANTILLES_ROL: PlantillaRol[] = [

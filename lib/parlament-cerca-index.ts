@@ -37,8 +37,10 @@ import {
   chunksTorns,
   chunksTranscripcioIa,
   chunksVideo,
+  chunksAnalisi,
   type ContextDocument,
 } from "./parlament-cerca-construccio";
+import { validarContingut, type AnalisiSessio } from "./parlament-plens-ia";
 import { llegeixAtribucio, llegeixCorreccions, nomParlantIa, tornsPerVisor } from "./parlament-transcripcio-ia-core";
 import { entradaTranscripcio } from "./parlament-transcripcio-revisio-core";
 import { configuraIndex, esborraDocuments, esborraEspai, meiliDisponible, oblidaConfiguracio, pujaDocuments } from "./parlament-cerca-meili";
@@ -313,6 +315,56 @@ const FONTS_ORIGEN: FontOrigen[] = [
           return [r.id, chunksTranscripcioIa({ id: r.id, font: e.font, video: { ...r.video, sessio: s ? { id: s.id, legislatura: s.legislatura, organCodi: s.organCodi, organTipus: s.organ?.tipus ?? null } : null } }, ints)];
         })
       );
+    },
+  },
+  {
+    // Anàlisi IA acceptada de cada sessió (lib/parlament-plens-ia-server.ts) i els seus compromisos del Govern.
+    // Objecte = sessió; es reconstrueix quan s'accepta una anàlisi nova o canvia algun compromís.
+    prefix: "analisi",
+    async ids(espaiId) {
+      const [ps, ks] = await Promise.all([
+        prisma.parlamentAnalisiProposta.findMany({ where: { espaiId, fase: "SESSIO", estat: "ACCEPTADA", sessioId: { not: null } }, select: { sessioId: true, revisatAt: true, updatedAt: true } }),
+        prisma.parlamentCompromis.groupBy({ by: ["sessioId"], where: { espaiId }, _max: { updatedAt: true } }),
+      ]);
+      const kAt = new Map(ks.map((k) => [k.sessioId, k._max.updatedAt]));
+      return ps.map((p) => {
+        const a = p.revisatAt ?? p.updatedAt;
+        const k = kAt.get(p.sessioId!);
+        return { id: p.sessioId!, at: k && k > a ? k : a };
+      });
+    },
+    async construeix(espaiId, ids) {
+      const ps = await prisma.parlamentAnalisiProposta.findMany({
+        where: { espaiId, fase: "SESSIO", estat: "ACCEPTADA", sessioId: { in: ids } },
+        orderBy: { revisatAt: "desc" },
+        select: {
+          id: true, sessioId: true, contingut: true,
+          sessio: { select: { id: true, legislatura: true, organCodi: true, organNom: true, numSessio: true, data: true, organ: { select: { tipus: true } } } },
+        },
+      });
+      const ks = await prisma.parlamentCompromis.findMany({
+        where: { espaiId, sessioId: { in: ids } },
+        select: { id: true, sessioId: true, numero: true, text: true, autorNom: true, carrec: true, estat: true, inici: true, fontId: true, cita: true },
+      });
+      const vistes = new Set<string>();
+      const llista: Array<[string, ChunkNou[]]> = [];
+      for (const p of ps) {
+        if (!p.sessioId || !p.sessio || vistes.has(p.sessioId)) continue;
+        vistes.add(p.sessioId);
+        const v = validarContingut("SESSIO", p.contingut);
+        if (!v.success) continue;
+        const s = p.sessio;
+        llista.push([
+          p.sessioId,
+          chunksAnalisi({
+            sessio: { ...s, organTipus: s.organ?.tipus ? String(s.organ.tipus) : null },
+            propostaId: p.id,
+            analisi: v.data as AnalisiSessio,
+            compromisos: ks.filter((k) => k.sessioId === p.sessioId),
+          }),
+        ]);
+      }
+      return agrupa(ids, llista);
     },
   },
   {

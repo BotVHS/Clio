@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import {
-  Armchair, CalendarDays, ClipboardList, FileText, Gavel, Home, KanbanSquare, Landmark, KeyRound, RefreshCw, Route, ScrollText, Search, Settings, ShieldCheck, Users, UsersRound,
+  Armchair, CalendarDays, ClipboardList, FileText, Gavel, Home, KanbanSquare, Landmark, KeyRound, RefreshCw, Route, ScrollText, Search, Settings, ShieldCheck, Sparkles, Users, UsersRound,
 } from "lucide-react";
 import { useParlament } from "./ParlamentContext";
 import { TabNav, type TabItem } from "./ui";
@@ -37,6 +37,7 @@ export function ParlamentTabs() {
     ...(can("composicio") ? [tab("/composicio", "Composició", Armchair, "treball")] : []),
     ...(can("iniciatives") ? [tab("/iniciatives", "Iniciatives", FileText, "treball")] : []),
     ...(pot("cerca.veure") ? [tab("/cerca", "Cerca", Search, "treball")] : []),
+    ...(pot("plens.veure") || pot("comissions.veure") ? [tab("/analisi", "Anàlisi IA", Sparkles, "treball")] : []),
     ...(can("membres") ? [tab("/membres", "Membres", Users, "admin")] : []),
     ...(pot("rols.veure") ? [tab("/rols", "Rols", ShieldCheck, "admin")] : []),
     ...(pot("rols.veure") || pot("membres.excepcions") ? [tab("/permisos", "Permisos", KeyRound, "admin")] : []),

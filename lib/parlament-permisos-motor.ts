@@ -91,6 +91,8 @@ export function normalitzaPermisosRol(raw: unknown): PermisosRolV2 {
       if (v === "VIEW") n = LEGACY_SENSE_VIEW.has(f.clau) ? "CAP" : retallaNivell(f, "VEURE");
       else if (v === "EDIT") {
         if (f.clau === "tauler") n = src["tauler.sprints"] === "EDIT" ? "GESTIONAR" : "EDITAR";
+        // plens i comissions van tenir GESTIONAR després (anàlisi IA): un EDIT antic no el concedeix
+        else if (f.clau === "plens" || f.clau === "comissions") n = "EDITAR";
         else n = nivellMaxim(f);
       }
       nivells[f.clau] = n;

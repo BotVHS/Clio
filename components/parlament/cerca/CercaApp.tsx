@@ -36,7 +36,7 @@ import {
 
 const ICONES: Record<TipusChunk, LucideIcon> = {
   INICIATIVA: FileText, TRAMIT: Route, DOCUMENT: FileType, SESSIO: CalendarDays, PUNT: ListOrdered, ACORD: Gavel, TORN: MessageSquareQuote,
-  INTERVENCIO_VIDEO: Video, INTERVENCIO_GOVERN: Building2, VIDEO: Clapperboard, DIPUTAT: User, GRUP: Users, ORGAN: UsersRound,
+  INTERVENCIO_VIDEO: Video, INTERVENCIO_GOVERN: Building2, VIDEO: Clapperboard, DIPUTAT: User, GRUP: Users, ORGAN: UsersRound, ANALISI: Sparkles,
 };
 
 interface Estat {
