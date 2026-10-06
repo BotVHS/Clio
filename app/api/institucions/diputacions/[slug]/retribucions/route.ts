@@ -30,5 +30,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
       })
     : [];
 
-  return NextResponse.json({ items, anys, anySeleccionat: any ?? null });
+  // Comparació amb l'any anterior (mateix nom)
+  const anterior = any
+    ? await prisma.diputacioRetribucio.findMany({ where: { diputacioId: diputacio.id, any: any - 1 }, select: { nom: true, importAnualBrut: true } })
+    : [];
+  const perNom = new Map(anterior.map((a) => [a.nom.toLowerCase(), a.importAnualBrut === null ? null : Number(a.importAnualBrut)]));
+  const ambVariacio = items.map((i) => ({ ...i, importAnyAnterior: perNom.get(i.nom.toLowerCase()) ?? null }));
+
+  return NextResponse.json({ items: ambVariacio, anys, anySeleccionat: any ?? null });
 }

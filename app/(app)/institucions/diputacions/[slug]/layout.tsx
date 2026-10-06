@@ -16,7 +16,7 @@ export default async function DiputacioLayout({
   return (
     <div className="pt-[52px]">
       <DiputacioTabs slug={diputacio.slug} nom={diputacio.nom} colorPrimari={diputacio.colorPrimari} />
-      <div style={{ padding: "24px 28px" }}>{children}</div>
+      <div className="px-16 sm:px-28 py-20 sm:py-24">{children}</div>
     </div>
   );
 }

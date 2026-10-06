@@ -666,7 +666,7 @@ export function usePreguntaDiputacioIA(slug: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (pregunta: string) =>
-      mutationFn<{ resposta: string }>(`/api/institucions/diputacions/${slug}/ia`, "POST", { pregunta }),
+      mutationFn<{ resposta: string; fonts?: Array<{ n: number; titol: string; ruta: string; tipus: string }> }>(`/api/institucions/diputacions/${slug}/ia`, "POST", { pregunta }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["diputacio-ia-historial", slug] }),
   });
 }

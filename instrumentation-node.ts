@@ -182,23 +182,21 @@ export async function registerNode() {
   // Publicació automàtica de comunicats embargats (cada minut)
   (await import("@/lib/drive-embargo")).registerEmbargoCron(cron);
 
-  // Sincronització de dades públiques de les diputacions (pressupostos,
-  // licitacions, retribucions, actes, agenda) — cada dia a les 03:30.
+  // Institucions (diputacions, AMB, consells comarcals actius): sincronització
+  // incremental de totes les fonts + alertes + índex de cerca (i IA automàtica de
+  // les actes noves si està activada a /institucions/configuracio) — cada dia a les 03:30.
   cron.schedule("30 3 * * *", async () => {
-    console.log("[scheduler] Starting scheduled diputacions sync…");
+    console.log("[scheduler] Starting scheduled institucions sync…");
     try {
-      const { syncAllDiputacions } = await import("@/lib/diputacions/sync-job");
-      const results = await syncAllDiputacions();
-      const flat = Object.values(results).flat();
-      const totalCreats = flat.reduce((a, r) => a + r.itemsCreats, 0);
-      const totalErrors = flat.filter((r) => r.status === "ERROR").length;
-      console.log(`[scheduler] Diputacions sync done — creats: ${totalCreats}, errors: ${totalErrors}`);
+      const { cronInstitucions } = await import("@/lib/diputacions/tasques");
+      await cronInstitucions();
+      console.log("[scheduler] Institucions sync done");
     } catch (err) {
-      console.error("[scheduler] Diputacions sync failed:", err);
+      console.error("[scheduler] Institucions sync failed:", err);
     }
   });
 
-  console.log("[scheduler] Diputacions sync scheduled at 03:30 daily");
+  console.log("[scheduler] Institucions sync scheduled at 03:30 daily");
 
   // ─── Premsa: scraping cada 2 minuts ──────────────────────────────────────
   // Evita solapaments: si un cicle encara corre, salta aquest tick.

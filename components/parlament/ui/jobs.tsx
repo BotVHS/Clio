@@ -422,7 +422,7 @@ export function JobPanel({
             </ActionButton>
           )}
           {(actiu || job.estat === "paused") && onCancel && (
-            <ActionButton size="sm" variant="ghost" onClick={onCancel} disabled={busy} className="text-red-700 hover:!text-red-800 hover:!bg-red-50">
+            <ActionButton size="sm" variant="ghost" onClick={onCancel} disabled={busy} className="!text-red-700 hover:!text-red-800 hover:!bg-red-50">
               <Square size={11} aria-hidden /> Cancel·la
             </ActionButton>
           )}

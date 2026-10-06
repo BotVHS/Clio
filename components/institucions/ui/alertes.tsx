@@ -4,7 +4,7 @@
  * per severitat que fa de filtre. View models independents de Prisma.
  */
 
-import { ArrowUpRight, CircleAlert, Info, OctagonAlert, Sparkles, TriangleAlert, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, ChevronDown, CircleAlert, Info, OctagonAlert, Sparkles, TriangleAlert, type LucideIcon } from "lucide-react";
 import { formatData, formatRelatiu } from "@/components/parlament/ui/viz/format";
 import { InstitucioLogo } from "./identitat";
 
@@ -88,9 +88,16 @@ export function AlertCard({
   actions,
   compact,
   ara,
+  expanded,
+  onToggle,
+  children,
   className = "",
 }: {
   alerta: AlertaView;
+  /** Detall desplegable: el títol esdevé un botó (aria-expanded) i `children` es mostra obert */
+  expanded?: boolean;
+  onToggle?: () => void;
+  children?: React.ReactNode;
   /** Accions (Revisa, Descarta...). Les destructives han de demanar confirmació. */
   actions?: React.ReactNode;
   compact?: boolean;
@@ -101,7 +108,7 @@ export function AlertCard({
   const s = SEVERITATS[sev];
   const Icon = s.icon;
   const descartada = alerta.estat === "DESCARTADA";
-  const Titol = alerta.href ? "a" : "span";
+  const Titol = alerta.href && !onToggle ? "a" : "span";
   return (
     <article
       className={`relative rounded-card border bg-surface min-w-0 overflow-hidden ${sev === "CRITICA" ? "border-red-300 shadow-card-md" : "border-border shadow-card"} ${descartada ? "opacity-70" : ""} ${className}`}
@@ -127,14 +134,26 @@ export function AlertCard({
               </span>
             )}
           </div>
-          <Titol
-            {...(alerta.href ? { href: alerta.href } : {})}
-            className={`block mt-6 ${compact ? "text-[13px]" : "text-[14px]"} font-semibold text-text-primary leading-snug ${alerta.href ? "hover:text-brand transition-colors" : ""} ${descartada ? "line-through decoration-slate-300" : ""}`}
-          >
-            {alerta.titol}
-          </Titol>
+          {onToggle ? (
+            <button
+              type="button"
+              onClick={onToggle}
+              aria-expanded={!!expanded}
+              className={`group/t flex items-start gap-6 w-full text-left mt-6 ${compact ? "text-[13px]" : "text-[14px]"} font-semibold text-text-primary leading-snug hover:text-brand transition-colors ${descartada ? "line-through decoration-slate-300" : ""}`}
+            >
+              <span className="flex-1">{alerta.titol}</span>
+              <ChevronDown size={15} className={`mt-[2px] shrink-0 text-text-tertiary group-hover/t:text-brand transition-transform motion-reduce:transition-none ${expanded ? "rotate-180" : ""}`} aria-hidden />
+            </button>
+          ) : (
+            <Titol
+              {...(alerta.href ? { href: alerta.href } : {})}
+              className={`block mt-6 ${compact ? "text-[13px]" : "text-[14px]"} font-semibold text-text-primary leading-snug ${alerta.href ? "hover:text-brand transition-colors" : ""} ${descartada ? "line-through decoration-slate-300" : ""}`}
+            >
+              {alerta.titol}
+            </Titol>
+          )}
           {alerta.descripcio && (
-            <p className={`text-[12.5px] text-text-secondary leading-relaxed mt-4 ${compact ? "line-clamp-2" : "line-clamp-3"}`}>{alerta.descripcio}</p>
+            <p className={`text-[12.5px] text-text-secondary leading-relaxed mt-4 ${expanded ? "" : compact ? "line-clamp-2" : "line-clamp-3"}`}>{alerta.descripcio}</p>
           )}
 
           {!compact && alerta.evidencies && alerta.evidencies.length > 0 && (
@@ -177,8 +196,9 @@ export function AlertCard({
               ) : (
                 <span>Font: {alerta.font.label}</span>
               ))}
-            {actions && <span className="ml-auto flex items-center gap-4">{actions}</span>}
+            {actions && <span className="ml-auto flex flex-wrap items-center gap-4">{actions}</span>}
           </div>
+          {expanded && children && <div className="mt-12 pt-12 border-t border-border">{children}</div>}
         </div>
         {!compact && alerta.import && (
           <span className="hidden md:block text-right shrink-0">

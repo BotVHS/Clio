@@ -257,6 +257,11 @@ export interface DiputacioRetribucioItem {
   importAnualBrut: string | null;
   dietaPerSessio: string | null;
   fontUrl: string | null;
+  tipus?: string;
+  dedicacioPct?: number | null;
+  notes?: string | null;
+  /** Import de l'any anterior (mateix nom), per veure'n la variació */
+  importAnyAnterior?: number | null;
 }
 
 export interface DiputacioRetribucionsResponse {
@@ -276,6 +281,10 @@ export interface DiputacioActaListItem {
   data: string;
   pdfUrl: string | null;
   resum: string | null;
+  tipusDocument?: string;
+  iaAt?: string | null;
+  textError?: string | null;
+  paginaUrl?: string | null;
 }
 
 export interface PaginatedActesResponse {
@@ -292,19 +301,22 @@ export interface DiputacioActaDetail {
   pdfUrl: string | null;
   textExtret: string | null;
   resum: string | null;
+  tipusDocument?: string;
+  paginaUrl?: string | null;
+  textError?: string | null;
+  iaAt?: string | null;
+  iaModel?: string | null;
+  iaAnalisi?: {
+    resum?: string;
+    acords?: Array<{ titol: string; descripcio?: string; import?: number | null; votacio?: string | null; beneficiari?: string | null }>;
+    temes?: string[];
+    alertes?: Array<{ titol: string; descripcio: string; severitat: string; import?: number | null; entitat?: string | null }>;
+    error?: string;
+  } | null;
+  alertes?: Array<{ id: string; titol: string; severitat: string; estat: string }>;
 }
 
-export interface DiputacioAgregatsResponse {
-  pressupostPerAny: { anyExercici: number; total: number }[];
-  pressupostPerConcepte: { concepte: string; import: number }[];
-  licitacions: {
-    totalContractes: number;
-    importTotal: number;
-    topProveidors: { nom: string; import: number; nContractes: number }[];
-    concentracioTop3Pct: number;
-  };
-  retribucions: { any: number | null; mitjana: number; mediana: number; nCarrecs: number };
-  nCarrecsComposicio: number;
-}
+// Forma real dels agregats (lib/diputacions/agregats.ts); els imports ja són números.
+export type { DiputacioAgregats as DiputacioAgregatsResponse } from "./diputacions/agregats";
 
 export type { Diputacio, DiputacioSyncLog };

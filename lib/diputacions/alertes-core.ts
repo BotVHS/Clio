@@ -65,14 +65,22 @@ export function normalitzaEntitat(nom: string): string {
     .replace(/[̀-ͯ]/g, "")
     .toUpperCase()
     .replace(/[.,;:'"`´()\-_/\\]/g, " ")
+    .replace(/\bUNIPERSONAL\b/g, " ")
     .replace(/\b(S\s?L\s?U|S\s?L\s?L|S\s?L|S\s?A\s?U|S\s?A|S\s?C\s?C\s?L|S\s?C\s?P|S\s?COOP|SCCL|SLU|SLP|SAU)\b/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
 const RE_ENTITAT_PUBLICA = /\b(ajuntament|consell comarcal|mancomunitat|consorci|entitat municipal|diputaci[oó]|generalitat|universitat|area metropolitana|àrea metropolitana|organisme aut[oò]nom|patronat|institut municipal)\b/i;
+/** Sufixos de tipus d'ens del RAISC: «AJ. DE BANYOLES (AJ)», «(CC)», «(EMD)»… */
+const RE_SUFIX_ENS = /(^|\s)AJ\.\s|\((AJ|CC|EMD|CO|MA|CS|DP|OA|EM|EPE|SM)\)\s*$/i;
 export function esEntitatPublica(nom: string): boolean {
-  return RE_ENTITAT_PUBLICA.test(nom);
+  return RE_ENTITAT_PUBLICA.test(nom) || RE_SUFIX_ENS.test(nom);
+}
+
+/** Subministraments regulats (aigua, electricitat, gas, carburants): fraccionament no significatiu. */
+export function esSubministramentRegulat(cpv: string | null | undefined): boolean {
+  return !!cpv && /^(651|653|09)/.test(cpv.replace(/\D/g, ""));
 }
 
 // ─── Contractació ────────────────────────────────────────────────────────────
@@ -124,7 +132,7 @@ function claveEmpresa(c: ContracteDetector): string | null {
 export function detectaFragmentacio(diputacioId: string, contractes: ContracteDetector[], l: Llindars = LLINDARS_DEFECTE): AlertaCandidata[] {
   const grups = new Map<string, ContracteDetector[]>();
   for (const c of contractes) {
-    if (!esMenor(c) || !esAdjudicacio(c) || !c.dataAdjudicacio) continue;
+    if (!esMenor(c) || !esAdjudicacio(c) || !c.dataAdjudicacio || esSubministramentRegulat(c.codiCpv)) continue;
     const emp = claveEmpresa(c);
     if (!emp) continue;
     const k = `${emp}|${(c.tipusContracte ?? "").toLowerCase()}|${c.dataAdjudicacio.getUTCFullYear()}`;
@@ -266,10 +274,10 @@ export function detectaSensePublicitat(diputacioId: string, contractes: Contract
     }));
 }
 
-/** Modificacions/pròrrogues (RPC) ≥ 50.000 €. */
+/** Modificacions (RPC) ≥ 50.000 € (les pròrrogues són habituals i no s'assenyalen). */
 export function detectaModificacions(diputacioId: string, contractes: ContracteDetector[]): AlertaCandidata[] {
   return contractes
-    .filter((c) => c.font === "RPC" && (c.estat === "modificació" || c.estat === "pròrroga") && (c.importAdjudicacio ?? 0) >= 50_000)
+    .filter((c) => c.font === "RPC" && c.estat === "modificació" && (c.importAdjudicacio ?? 0) >= 50_000)
     .map((c) => ({
       regla: "MODIFICACIO" as const,
       severitat: ((c.importAdjudicacio ?? 0) >= 250_000 ? "MITJANA" : "BAIXA") as Severitat,
@@ -420,13 +428,14 @@ export interface ElementDespesa {
 }
 
 /** Una alerta (informativa) per categoria i any amb tots els elements que hi encaixen. */
-export function detectaDespesaTematica(diputacioId: string, elements: ElementDespesa[], categories: CategoriaTematica[]): AlertaCandidata[] {
+export function detectaDespesaTematica(diputacioId: string, elements: ElementDespesa[], categories: CategoriaTematica[], ara = new Date()): AlertaCandidata[] {
   const out: AlertaCandidata[] = [];
+  const anyMin = ara.getUTCFullYear() - 8;
   for (const cat of categories) {
     const encaixa = compilaCategoria(cat);
     const perAny = new Map<number, ElementDespesa[]>();
     for (const e of elements) {
-      if (!e.any || !encaixa(e.text)) continue;
+      if (!e.any || e.any < anyMin || !encaixa(e.text)) continue;
       perAny.set(e.any, [...(perAny.get(e.any) ?? []), e]);
     }
     for (const [any, es] of Array.from(perAny.entries())) {
@@ -465,9 +474,11 @@ export interface CapitolPressupost {
   import: number;
 }
 
-/** Capítols de despesa (econòmica, nivell 1): liquidat vs aprovat ±25% (≥1 M€) i creixement interanual ≥20%. */
-export function detectaDesviacionsPressupost(diputacioId: string, caps: CapitolPressupost[]): AlertaCandidata[] {
+/** Capítols de despesa (econòmica, nivell 1): liquidat vs aprovat ±30% (≥2 M€) i creixement interanual ≥20% (≥2 M€). */
+export function detectaDesviacionsPressupost(diputacioId: string, totes: CapitolPressupost[], ara = new Date()): AlertaCandidata[] {
   const out: AlertaCandidata[] = [];
+  // Només els darrers 6 exercicis (la resta és història poc accionable)
+  const caps = totes.filter((c) => c.anyExercici >= ara.getUTCFullYear() - 6);
   const k = (c: CapitolPressupost) => `${c.anyExercici}|${c.classificacioCodi}`;
   const aprovat = new Map(caps.filter((c) => c.fase === "APROVAT").map((c) => [k(c), c]));
   for (const liq of caps.filter((c) => c.fase === "LIQUIDAT")) {
@@ -475,10 +486,10 @@ export function detectaDesviacionsPressupost(diputacioId: string, caps: CapitolP
     if (!ap || ap.import <= 0) continue;
     const dif = liq.import - ap.import;
     const pct = dif / ap.import;
-    if (Math.abs(pct) < 0.25 || Math.abs(dif) < 1_000_000) continue;
+    if (Math.abs(pct) < 0.3 || Math.abs(dif) < 2_000_000) continue;
     out.push({
       regla: "DESVIACIO_PRESSUPOST",
-      severitat: Math.abs(pct) >= 0.5 ? "MITJANA" : "BAIXA",
+      severitat: Math.abs(pct) >= 0.6 ? "MITJANA" : "BAIXA",
       titol: `Cap. ${liq.classificacioCodi} ${liq.concepte ?? ""} (${liq.anyExercici}): liquidat ${pct > 0 ? "+" : ""}${(pct * 100).toFixed(0)}% vs aprovat`,
       descripcio: `El ${liq.anyExercici} el capítol ${liq.classificacioCodi} (${liq.concepte ?? "—"}) es va aprovar amb ${euro(ap.import)} i es van reconèixer obligacions per ${euro(liq.import)}.`,
       import: Math.round(dif),

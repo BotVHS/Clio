@@ -69,7 +69,8 @@ export function mapejaAgenda(records: DibaAgendaRecord[]): AgendaBarcelonaRow[] 
     out.push({
       externalId: r.acte_id,
       persona,
-      activitat: r.titol.replace(new RegExp(`\\s*-\\s*agenda\\s+${persona.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "i"), "").slice(0, 500),
+      // «Entrevista Ràdio Rubí - agenda Josep Pena Sant» → «Entrevista Ràdio Rubí»
+      activitat: (r.titol.replace(/\s+-\s+agenda\s.*$/i, "") || r.titol).slice(0, 500),
       data: parsed.data,
       horaInici: parsed.hora,
       lloc: r.grup_adreca?.adreca_nom || r.grup_adreca?.adreca || r.grup_adreca?.municipi_nom || null,

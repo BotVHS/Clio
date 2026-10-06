@@ -27,6 +27,7 @@ export default function DiputacioIAPage() {
   const { slug } = useParams<{ slug: string }>();
   const [pregunta, setPregunta] = useState("");
   const [resposta, setResposta] = useState<string | null>(null);
+  const [fonts, setFonts] = useState<Array<{ n: number; titol: string; ruta: string; tipus: string }>>([]);
   const { data: historial } = useDiputacioIAHistorial(slug);
   const pregunta_ = usePreguntaDiputacioIA(slug);
   const { error: toastError } = useToast();
@@ -36,6 +37,7 @@ export default function DiputacioIAPage() {
     try {
       const res = await pregunta_.mutateAsync(q);
       setResposta(res.resposta);
+      setFonts(res.fonts ?? []);
     } catch (err) {
       toastError(err instanceof Error ? err.message : "Error consultant la IA");
     }
@@ -88,6 +90,14 @@ export default function DiputacioIAPage() {
         {resposta && (
           <div className="bg-slate-50 border border-slate-200 rounded-card p-14">
             <p className="text-[13px] text-text-primary leading-relaxed whitespace-pre-wrap">{resposta}</p>
+            {fonts.length > 0 && (
+              <div className="mt-10 pt-10 border-t border-slate-200 space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-text-tertiary">Fonts</p>
+                {fonts.map((f) => (
+                  <a key={f.n} href={f.ruta} className="block text-[12px] text-text-secondary hover:underline">[{f.n}] {f.titol}</a>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </Card>
@@ -97,7 +107,7 @@ export default function DiputacioIAPage() {
           <p className="text-[11px] font-bold uppercase tracking-wider text-text-tertiary mb-8">Historial recent</p>
           <div className="space-y-6">
             {historial.items.map((h) => (
-              <button key={h.id} onClick={() => { setPregunta(h.pregunta); setResposta(h.resposta); }} className="w-full text-left">
+              <button key={h.id} onClick={() => { setPregunta(h.pregunta); setResposta(h.resposta); setFonts([]); }} className="w-full text-left">
                 <Card hover className="!py-8">
                   <p className="text-[12px] font-medium text-text-primary truncate">{h.pregunta}</p>
                 </Card>

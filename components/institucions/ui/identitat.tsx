@@ -16,11 +16,12 @@ import { formatDelta } from "./format";
 // ─── Tipus d'institució ───────────────────────────────────────────────────────
 
 export type TipusInstitucio =
-  | "DIPUTACIO" | "CONSELL_COMARCAL" | "AREA_METROPOLITANA" | "AJUNTAMENT" | "GENERALITAT" | "CONSORCI" | "ENS" | "EMPRESA" | "ALTRE";
+  | "DIPUTACIO" | "CONSELL_COMARCAL" | "COMARCA" | "AREA_METROPOLITANA" | "AJUNTAMENT" | "GENERALITAT" | "CONSORCI" | "ENS" | "EMPRESA" | "ALTRE";
 
 export const TIPUS_INSTITUCIO: Record<TipusInstitucio, { label: string; plural: string; icon: LucideIcon }> = {
   DIPUTACIO: { label: "Diputació", plural: "Diputacions", icon: Landmark },
   CONSELL_COMARCAL: { label: "Consell comarcal", plural: "Consells comarcals", icon: MapIcon },
+  COMARCA: { label: "Comarca", plural: "Comarques", icon: MapIcon },
   AREA_METROPOLITANA: { label: "Àrea metropolitana", plural: "Àrees metropolitanes", icon: Network },
   AJUNTAMENT: { label: "Ajuntament", plural: "Ajuntaments", icon: Building2 },
   GENERALITAT: { label: "Generalitat", plural: "Generalitat", icon: Landmark },
@@ -323,7 +324,7 @@ export function InstitucioCard({
         <InstitucioLogo nom={institucio.nom} logo={institucio.logo} color={c} sigla={institucio.sigla} size={40} />
         <div className="flex-1 min-w-0">
           <p className="text-[10px] font-bold uppercase tracking-[1.2px] text-text-tertiary">{t.label}</p>
-          <p className="text-[15px] font-semibold text-text-primary leading-snug truncate">{institucio.nom}</p>
+          <p className="text-[15px] font-semibold text-text-primary leading-snug line-clamp-2">{institucio.nom}</p>
           {institucio.ambit && <p className="text-[12px] text-text-secondary mt-1 truncate">{institucio.ambit}</p>}
         </div>
         <ArrowRight size={15} className="text-text-tertiary group-hover:text-text-primary group-hover:translate-x-[2px] transition-transform motion-reduce:transition-none shrink-0 mt-4" aria-hidden />

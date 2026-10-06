@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 
 function formatDate(v: string): string {
-  return new Date(v).toLocaleDateString("ca-ES", { month: "long", year: "numeric" });
+  return new Date(v).toLocaleDateString("ca-ES", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 }
 
 export default function DiputacioActesPage() {
@@ -23,7 +23,7 @@ export default function DiputacioActesPage() {
           <ScrollText size={18} /> Actes
         </h1>
         <p className="text-[12px] text-text-tertiary mt-3">
-          Actes de Ple i Junta de Govern amb text extret dels PDFs oficials.
+          Actes i ordres del dia de Ple i Junta de Govern amb el text extret dels PDFs oficials (cercables a la cerca universal) i, si s&apos;han analitzat, resum i acords per IA.
         </p>
       </div>
 
@@ -41,6 +41,9 @@ export default function DiputacioActesPage() {
                 <Card hover>
                   <div className="flex items-center gap-8 flex-wrap">
                     <Badge label={a.organ} size="sm" color={a.organ === "Ple" ? "#0F4C81" : "#B45309"} />
+                    {a.tipusDocument === "ORDRE_DIA" && <Badge label="Ordre del dia" size="sm" />}
+                    {a.iaAt && <Badge label="Analitzada amb IA" size="sm" color="#7C3AED" />}
+                    {a.textError && <span className="text-[11px] text-amber-700">{a.textError}</span>}
                     <span className="text-[12px] text-text-tertiary ml-auto">{formatDate(a.data)}</span>
                   </div>
                   <p className="text-[13px] font-medium text-text-primary mt-8">{a.titol || "Acta"}</p>

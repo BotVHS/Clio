@@ -272,7 +272,7 @@ export function trossejaText(text: string, mida = 1800, solapament = 200): strin
   while (i < net.length) {
     let fi = Math.min(net.length, i + mida);
     if (fi < net.length) {
-      const tall = Math.max(net.lastIndexOf("\n\n", fi), net.lastIndexOf(". ", fi));
+      const tall = Math.max(net.lastIndexOf("\n\n", fi - 2), net.lastIndexOf(". ", fi - 2));
       if (tall > i + mida * 0.5) fi = tall + 1;
     }
     out.push(net.slice(i, fi).trim());

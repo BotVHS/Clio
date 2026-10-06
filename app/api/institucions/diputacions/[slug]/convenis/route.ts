@@ -22,11 +22,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
     ...(sp.get("vigent") === "1" ? { vigent: true } : {}),
   };
   const [items, total, suma] = await Promise.all([
-    prisma.diputacioConveni.findMany({ where, orderBy: [{ dataSignatura: { sort: "desc", nulls: "last" } }, { id: "asc" }], take: limit + 1, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}), omit: { raw: true } }),
+    prisma.diputacioConveni.findMany({ where, orderBy: [{ dataSignatura: { sort: "desc", nulls: "last" } }, { id: "asc" }], take: limit + 1, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {})}),
     prisma.diputacioConveni.count({ where }),
     prisma.diputacioConveni.aggregate({ where, _sum: { aportacio: true } }),
   ]);
   const hasMore = items.length > limit;
-  const page = hasMore ? items.slice(0, -1) : items;
+  const page = (hasMore ? items.slice(0, -1) : items).map(({ raw: _raw, ...r }) => r);
   return NextResponse.json({ items: page, nextCursor: hasMore ? page[page.length - 1].id : null, total, aportacioTotal: Number(suma._sum.aportacio ?? 0) });
 }

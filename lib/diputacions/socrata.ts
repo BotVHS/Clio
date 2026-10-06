@@ -51,6 +51,8 @@ export function soqlData(d: Date): string {
 
 export interface ConsultaSocrata {
   where?: string;
+  /** Cerca de text completa ($q, indexada): molt més ràpida que `like '%…%'` */
+  q?: string;
   select?: string;
   order?: string;
   group?: string;
@@ -62,6 +64,7 @@ export function urlConsulta(dataset: string, c: ConsultaSocrata): string {
   const u = new URL(`${SOCRATA_BASE}/resource/${dataset}.json`);
   if (c.select) u.searchParams.set("$select", c.select);
   if (c.where) u.searchParams.set("$where", c.where);
+  if (c.q) u.searchParams.set("$q", c.q);
   if (c.order) u.searchParams.set("$order", c.order);
   if (c.group) u.searchParams.set("$group", c.group);
   u.searchParams.set("$limit", String(c.limit ?? 1000));

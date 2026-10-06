@@ -13,7 +13,7 @@
 
 import { prisma } from "@/lib/prisma";
 import type { Diputacio, Prisma } from "@prisma/client";
-import { DATASETS, paginesSocrata, soqlData, soqlText, urlDataset, num, int, type ConsultaSocrata } from "./socrata";
+import { DATASETS, comptaSocrata, paginesSocrata, soqlData, soqlText, urlDataset, num, int, type ConsultaSocrata } from "./socrata";
 import {
   esPscpImportable, mapejaPscp, mapejaRpc, mapejaRaisc, mapejaConveni, mapejaPressupost, SITUACIONS_RPC,
   type LicitacioMapejada,
@@ -175,11 +175,14 @@ async function recorre<T extends Record<string, unknown>>(
 export function syncLicitacions(dip: Diputacio, opts: OpcionsSync = {}) {
   return executa(dip, "LICITACIONS", opts, async ({ cursor }) => {
     if (!dip.codiEns) throw new Error("Institució sense codiEns");
+    const inici = new Date();
     const r = await recorre(DATASETS.PSCP, { where: ambCursor(`codi_ine10 = ${soqlText(dip.codiEns)}`, cursor) }, opts, (rows) =>
-      desaLicitacions(dip, rows.filter(esPscpImportable).map(mapejaPscp))
+      desaLicitacions(dip, rows.filter(esPscpImportable).flatMap(mapejaPscp))
     );
+    // Càrrega completa: el que ja no és a la font (o ha canviat d'identificador) s'elimina
+    const eliminats = cursor ? 0 : (await prisma.diputacioLicitacio.deleteMany({ where: { diputacioId: dip.id, font: "PSCP", syncedAt: { lt: inici } } })).count;
     const registres = await prisma.diputacioLicitacio.count({ where: { diputacioId: dip.id, font: "PSCP" } });
-    return { itemsCreats: r.creats, itemsActualitzats: r.actualitzats, registres, detall: { pagines: r.pagines, llegits: r.files, incremental: !!cursor } };
+    return { itemsCreats: r.creats, itemsActualitzats: r.actualitzats, registres, detall: { pagines: r.pagines, llegits: r.files, incremental: !!cursor, eliminats } };
   });
 }
 
@@ -187,14 +190,16 @@ export function syncMenors(dip: Diputacio, opts: OpcionsSync = {}) {
   return executa(dip, "MENORS", opts, async ({ cursor }) => {
     if (!dip.codiEns) throw new Error("Institució sense codiEns");
     const situacions = SITUACIONS_RPC.map(soqlText).join(", ");
+    const inici = new Date();
     const r = await recorre(
       DATASETS.RPC,
       { where: ambCursor(`id_agrupacio_organisme = ${soqlText(dip.codiEns)} AND situaci_contractual in (${situacions})`, cursor) },
       opts,
       (rows) => desaLicitacions(dip, rows.map(mapejaRpc))
     );
+    const eliminats = cursor ? 0 : (await prisma.diputacioLicitacio.deleteMany({ where: { diputacioId: dip.id, font: "RPC", syncedAt: { lt: inici } } })).count;
     const registres = await prisma.diputacioLicitacio.count({ where: { diputacioId: dip.id, font: "RPC" } });
-    return { itemsCreats: r.creats, itemsActualitzats: r.actualitzats, registres, detall: { pagines: r.pagines, llegits: r.files, incremental: !!cursor } };
+    return { itemsCreats: r.creats, itemsActualitzats: r.actualitzats, registres, detall: { pagines: r.pagines, llegits: r.files, incremental: !!cursor, eliminats } };
   });
 }
 
@@ -203,7 +208,14 @@ export function syncMenors(dip: Diputacio, opts: OpcionsSync = {}) {
 export function syncSubvencions(dip: Diputacio, opts: OpcionsSync = {}) {
   return executa(dip, "SUBVENCIONS", opts, async ({ cursor }) => {
     const nom = dip.nomRaisc || dip.nom;
-    const where = `(departament_o_entitat_local_d_adscripci_ = ${soqlText(nom)} OR entitat_oo_aa_o_departament_1 = ${soqlText(nom)})`;
+    // Igualtat simple (indexada): un OR entre dos camps fa expirar la consulta sobre 21 M de files.
+    // L'entitat d'adscripció inclou la institució i els seus organismes dependents.
+    let camp = "departament_o_entitat_local_d_adscripci_";
+    if (!cursor) {
+      const n = await comptaSocrata(DATASETS.RAISC, `${camp} = ${soqlText(nom)}`);
+      if (n === 0) camp = "entitat_oo_aa_o_departament_1";
+    }
+    const where = `${camp} = ${soqlText(nom)}`;
     const r = await recorre(DATASETS.RAISC, { where: ambCursor(where, cursor) }, opts, async (rows) => {
       const files = rows.map(mapejaRaisc).filter((f) => f.externalId);
       const unics = new Map(files.map((f) => [f.externalId, f]));
@@ -231,10 +243,12 @@ export function syncSubvencions(dip: Diputacio, opts: OpcionsSync = {}) {
 export function syncConvenis(dip: Diputacio, opts: OpcionsSync = {}) {
   return executa(dip, "CONVENIS", opts, async ({ cursor }) => {
     if (!dip.codiEns) throw new Error("Institució sense codiEns");
-    const where = `codi_aoc_organismes_signants like ${soqlText(`%${dip.codiEns}%`)}`;
-    const r = await recorre(DATASETS.CONVENIS, { where: ambCursor(where, cursor) }, opts, async (rows) => {
+    // `like '%codi%'` dona HTTP 500 (timeout) a Socrata: cerca de text ($q, indexada) + filtre exacte aquí
+    const codi = dip.codiEns;
+    const r = await recorre(DATASETS.CONVENIS, { q: codi, ...(cursor ? { where: `:updated_at > ${soqlData(cursor)}` } : {}) }, opts, async (rows) => {
       let creats = 0, actualitzats = 0;
-      for (const f of rows.map(mapejaConveni).filter((x) => x.externalId)) {
+      const propis = rows.filter((x) => String(x.codi_aoc_organismes_signants ?? "").split(/[;,\s]+/).includes(codi));
+      for (const f of propis.map(mapejaConveni).filter((x) => x.externalId)) {
         const { externalId, raw, ...rest } = f;
         const ex = await prisma.diputacioConveni.findUnique({ where: { diputacioId_externalId: { diputacioId: dip.id, externalId } }, select: { id: true } });
         const data = { ...rest, raw: raw as Prisma.InputJsonValue, syncedAt: new Date() };
