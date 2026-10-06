@@ -34,3 +34,9 @@ BEGIN
       FOREIGN KEY ("espaiId") REFERENCES "EspaiParlamentari"("id") ON DELETE CASCADE ON UPDATE CASCADE;
   END IF;
 END $$;
+
+-- Contingut de les iniciatives (extracte i cos del text presentat al BOPC, resposta del Govern)
+ALTER TABLE "ParlamentIniciativa" ADD COLUMN IF NOT EXISTS "extracte" TEXT;
+ALTER TABLE "ParlamentIniciativa" ADD COLUMN IF NOT EXISTS "cos" TEXT;
+ALTER TABLE "ParlamentIniciativa" ADD COLUMN IF NOT EXISTS "teResposta" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "ParlamentIniciativa" ADD COLUMN IF NOT EXISTS "contingutAt" TIMESTAMP(3);

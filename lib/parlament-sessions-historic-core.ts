@@ -20,7 +20,7 @@
  */
 
 import { parseApexReport, type ApexInforme } from "./parlament-siap-core";
-import { dataLocalIso, dataNumerica, netejaText, refDspc, sessionsDeDspc } from "./parlament-sessions-core";
+import { dataLocalIso, dataNumerica, netejaText, refDspc } from "./parlament-sessions-core";
 
 /** El SIAP retorna com a molt 100 files per pàgina (encara que se'n demanin 500). */
 export const MIDA_PAGINA_SIAP = 100;
@@ -170,13 +170,26 @@ export function encaixaSessio<T extends CandidataSessio>(
 
 // ─── DSPC ─────────────────────────────────────────────────────────────────────
 
+/**
+ * Parts de sessió d'un DSPC amb el caràcter: "50.3, ordinària 51.1, específica"
+ * → [{ sessio: "50", part: "3", caracter: "ordinària" }, { sessio: "51", part: "1", caracter: "específica" }].
+ */
+export function partsDspc(text: string | null | undefined): Array<{ sessio: string; part: string | null; caracter: string | null }> {
+  const out: Array<{ sessio: string; part: string | null; caracter: string | null }> = [];
+  for (const m of Array.from(netejaText(text).matchAll(/(?:^|[\s,])(\d{1,3})(?:\.(\d{1,2}))?(?:,\s*([a-zà-ÿ]+))?(?=[\s,]|$)/gi))) {
+    if (out.some((o) => o.sessio === m[1] && o.part === (m[2] ?? null))) continue;
+    out.push({ sessio: m[1], part: m[2] ?? null, caracter: m[3] ? m[3].toLowerCase() : null });
+  }
+  return out;
+}
+
 export interface DspcSessions {
   serie: string;
   numero: string;
   /** Data de la reunió (ISO) */
   dataIso: string | null;
   organNom: string | null;
-  parts: Array<{ sessio: string; part: string | null }>;
+  parts: Array<{ sessio: string; part: string | null; caracter: string | null }>;
   url: string;
   titol: string;
 }
@@ -190,7 +203,7 @@ export function dspcDeDocument(d: { titol: string; data: string | null; organ: s
     numero: ref.numero,
     dataIso: dataNumerica(d.data),
     organNom: d.organ ? netejaText(d.organ) : null,
-    parts: sessionsDeDspc(d.sessions),
+    parts: partsDspc(d.sessions),
     url: d.url,
     titol: netejaText(d.titol),
   };
@@ -270,4 +283,22 @@ export function percentatge(n: number, total: number): number | null {
 export function ambFont(fonts: string[] | null | undefined, font: string): string[] {
   const arr = Array.isArray(fonts) ? fonts : [];
   return arr.includes(font) ? arr : [...arr, font];
+}
+
+// ─── Transcripcions de comissions ────────────────────────────────────────────
+
+/**
+ * L'índex de transcripcions de comissions enllaça una fitxa HTML
+ * (`…transcripcions-comissions/index.html?p_format=D&p_id=…`), no el PDF: el
+ * PDF és l'enllaç `/document/trancripcio/<id>.pdf` de la fitxa. null si no n'hi ha.
+ */
+export function pdfDeFitxaTranscripcio(html: string, base = "https://www.parlament.cat"): string | null {
+  const m = html.match(/href="([^"]*\/document\/trancripcio\/[^"]+\.pdf)"/i);
+  if (!m) return null;
+  return m[1].startsWith("http") ? m[1] : `${base}${m[1].startsWith("/") ? "" : "/"}${m[1]}`;
+}
+
+/** Cert si l'URL és la fitxa HTML d'una transcripció (i no el PDF). */
+export function esFitxaTranscripcio(url: string): boolean {
+  return /transcripcions-comissions\/index\.html\?[^#]*p_format=D/i.test(url);
 }

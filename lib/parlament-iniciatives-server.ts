@@ -23,6 +23,7 @@ import {
 } from "./parlament-iniciatives-core";
 import { normalitzaLegislatura } from "./parlament-composicio";
 import { codisSiap, nomsPersones, personesDeText } from "./parlament-siap-api";
+import { textosIniciativa, type TextIniciativaDTO } from "./parlament-contingut-server";
 
 export interface IniciativaFilaDTO {
   id: string;
@@ -39,18 +40,26 @@ export interface IniciativaFilaDTO {
   seguida: boolean;
   dataCloenda: string | null;
   tramitsAt: string | null;
+  /** Extracte d'una línia del text presentat (BOPC), desat per la font «documents» */
+  extracte?: string;
+  /** Té resposta del Govern (tràmit de resposta o estat RESPOSTA) */
+  teResposta?: boolean;
 }
 
 const selectFila = {
   id: true, numTram: true, tipologia: true, tipologiaNom: true, titol: true, dataObertura: true, proponents: true,
   proponentsGrups: true, organ: true, estat: true, propia: true, seguida: true, dataCloenda: true, tramitsAt: true,
+  extracte: true, teResposta: true,
 } satisfies Prisma.ParlamentIniciativaSelect;
 
 type Fila = Prisma.ParlamentIniciativaGetPayload<{ select: typeof selectFila }>;
 
 function aFila(r: Fila): IniciativaFilaDTO {
+  const { extracte, teResposta, ...resta } = r;
   return {
-    ...r,
+    ...resta,
+    ...(extracte && { extracte }),
+    teResposta: teResposta || r.estat === "RESPOSTA",
     tipologiaNom: nomTipologia(r.tipologia, r.tipologiaNom),
     dataObertura: r.dataObertura?.toISOString() ?? null,
     dataCloenda: r.dataCloenda?.toISOString() ?? null,
@@ -206,6 +215,8 @@ export interface IniciativaDetallDTO extends IniciativaFilaDTO {
     documentUrl: string | null;
   }>;
   terminis: Array<{ id: string; tipus: string; titol: string; data: string }>;
+  /** Text de cada publicació BOPC (pàgina citada i la següent), per mostrar-ne el cos */
+  textos?: TextIniciativaDTO[];
   proponentsResolts: {
     grups: Array<{ codi: string; nom: string; sigles: string | null; color: string | null }>;
     diputats: Array<{ codi: string; nomComplet: string }>;
@@ -231,7 +242,7 @@ export async function carregaIniciativa(espai: { id: string; legislatura: string
   });
   if (!r) return null;
 
-  const [terminis, grups, diputats, seguidaPer, docs, potProp, potInt] = await Promise.all([
+  const [terminis, grups, diputats, seguidaPer, docs, potProp, potInt, textos] = await Promise.all([
     prisma.terminiParlamentari.findMany({
       where: { OR: [{ externalId: { startsWith: prefixExternalIniciativa(espai.id, r.numTram) } }, { numTram: r.numTram, font: "MANUAL" }] },
       orderBy: { data: "asc" },
@@ -252,6 +263,7 @@ export async function carregaIniciativa(espai: { id: string; legislatura: string
     }),
     hasPermission(viewer.id, viewer.role, "propostes-resolucio", "VIEW").catch(() => false),
     hasPermission(viewer.id, viewer.role, "intervencions", "VIEW").catch(() => false),
+    textosIniciativa(espai.id, r).catch(() => [] as TextIniciativaDTO[]),
   ]);
 
   // Proponents d'altres legislatures (o que ja no són a la composició): catàleg històric de persones
@@ -311,6 +323,7 @@ export async function carregaIniciativa(espai: { id: string; legislatura: string
       documentUrl: t.documentUrl,
     })),
     terminis: terminis.map((t) => ({ ...t, data: t.data.toISOString() })),
+    textos,
     proponentsResolts: { grups, diputats: [...diputats, ...historics.filter((h) => !trobats.has(h.codi))] },
     relacionats: {
       documents: visibles.map((d) => ({ id: d.node.id, nom: d.node.nom, estat: d.estat, tipus: d.tipus })),

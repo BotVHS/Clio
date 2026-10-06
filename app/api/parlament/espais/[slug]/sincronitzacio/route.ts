@@ -29,16 +29,28 @@ export async function GET(req: NextRequest, { params }: Params) {
   return NextResponse.json({ legislatura: espai.legislatura, config: llegeixConfigSync(espai.syncConfig), fonts, historial });
 }
 
-const postSchema = z.object({ font: z.string().min(1).max(64) });
+const postSchema = z.object({
+  font: z.string().min(1).max(64),
+  /** "historic" = «Recarrega l'històric» (reinicia els cursors i recorre tota la legislatura) */
+  mode: z.enum(["incremental", "historic"]).optional(),
+});
 
-/** POST { font } — «Sincronitza ara»: llança la font en segon pla (202). */
+/**
+ * POST { font, mode? } — «Sincronitza ara» (mode incremental, per defecte) o
+ * «Recarrega l'històric» (mode "historic", només per a les fonts que l'admeten):
+ * llança la font en segon pla (202).
+ */
 export async function POST(req: NextRequest, { params }: Params) {
   const perm = await requireParlamentApi(params.slug, "sincronitzacio.executar");
   if (!perm.ok) return perm.response;
   const parsed = postSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success || !fontSync(parsed.data.font)) return errorResponse("Font de sincronització desconeguda", "VALIDATION_ERROR", 400);
   const espai = perm.access.espai;
-  const r = await llancaSync(espai.id, parsed.data.font, { disparadaPer: perm.session.user.id });
+  const historic = parsed.data.mode === "historic";
+  if (historic && !fontSync(parsed.data.font)?.historic) {
+    return errorResponse("Aquesta font no té càrrega de l'històric", "VALIDATION_ERROR", 400);
+  }
+  const r = await llancaSync(espai.id, parsed.data.font, { disparadaPer: perm.session.user.id, mode: historic ? "HISTORIC" : "INCREMENTAL" });
   if (!r.ok) {
     const missatges = {
       EN_CURS: "Aquesta font ja s'està sincronitzant",
@@ -50,8 +62,8 @@ export async function POST(req: NextRequest, { params }: Params) {
   }
   r.promesa.catch(() => null);
   await auditParlament(perm, req, {
-    action: "PARLAMENT_SYNC_RUN", resource: "ParlamentSincronitzacio", resourceId: r.id,
-    details: { font: parsed.data.font },
+    action: historic ? "PARLAMENT_SYNC_HISTORIC" : "PARLAMENT_SYNC_RUN", resource: "ParlamentSincronitzacio", resourceId: r.id,
+    details: { font: parsed.data.font, mode: historic ? "HISTORIC" : "INCREMENTAL" },
   });
   return NextResponse.json({ ok: true, id: r.id }, { status: 202 });
 }

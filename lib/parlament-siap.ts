@@ -459,7 +459,11 @@ export interface DocumentSiap {
   idDocument: string | null;
 }
 
-/** Una pàgina del cercador de documents (BOPC, DSPC, mocions, resolucions). */
+/**
+ * Una pàgina del cercador de documents (BOPC, DSPC, mocions, resolucions).
+ * Atenció: el servidor retorna com a molt 100 files encara que `limit` sigui
+ * 500; per recórrer-ho tot, cercaDocumentsTots().
+ */
 export async function cercaDocuments(o: {
   tipus: TipusDocumentSiap;
   legislatura: string;
@@ -496,6 +500,69 @@ export async function cercaDocuments(o: {
     o.signal
   );
   return documentsDeInforme(parseApexReport(html));
+}
+
+/**
+ * Totes les pàgines del cercador de documents d'un tipus (el servidor en
+ * retorna com a molt 100 per pàgina encara que se'n demanin 500).
+ */
+export async function cercaDocumentsTots(o: {
+  tipus: TipusDocumentSiap;
+  legislatura: string;
+  maxPagines?: number;
+  signal?: AbortSignal;
+  onPagina?: (offset: number, n: number) => void;
+}): Promise<{ docs: DocumentSiap[]; complet: boolean }> {
+  const docs: DocumentSiap[] = [];
+  const max = o.maxPagines ?? 200;
+  for (let p = 0, offset = 0; p < max; p++) {
+    const pag = await cercaDocuments({ tipus: o.tipus, legislatura: o.legislatura, offset, limit: 100, signal: o.signal });
+    o.onPagina?.(offset, pag.length);
+    docs.push(...pag);
+    offset += pag.length;
+    if (pag.length === 0 || pag.length < 100) return { docs, complet: true };
+  }
+  return { docs, complet: false };
+}
+
+export type OrdenacioSessions = "DATA_DESC" | "DATA_ASC";
+
+/**
+ * Una pàgina del cercador de sessions del SIAP (APEX 300 pàg. 60, àlies
+ * `cerca-sessions`): totes les sessions tingudes de tots els òrgans de la
+ * legislatura. Màxim 100 files per pàgina. Retorna l'HTML de la regió
+ * (l'analitza lib/parlament-sessions-historic-core.ts).
+ */
+export async function cercaSessionsHtml(o: {
+  legislatura: string;
+  offset?: number;
+  ordenacio?: OrdenacioSessions;
+  organ?: string;
+  signal?: AbortSignal;
+}): Promise<string> {
+  const limit = "100";
+  const ordenacio = o.ordenacio ?? "DATA_DESC";
+  const qs = new URLSearchParams({
+    clear: "60",
+    p60_legislatura: o.legislatura,
+    p60_cerca_executada: "S",
+    p60_page_limit: limit,
+    p60_ordenacio: ordenacio,
+  });
+  const s = await apexObreSessio("cerca-sessions", qs.toString(), o.signal);
+  return apexRegio(
+    s,
+    "resultats_cerca",
+    {
+      P60_LEGISLATURA: o.legislatura,
+      P60_CERCA_EXECUTADA: "S",
+      P60_PAGE_LIMIT: limit,
+      P60_PAGE_OFFSET: String(o.offset ?? 0),
+      P60_ORDENACIO: ordenacio,
+      ...(o.organ && { P60_ORGAN: o.organ }),
+    },
+    o.signal
+  );
 }
 
 export function documentsDeInforme(inf: ApexInforme): DocumentSiap[] {

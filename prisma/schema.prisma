@@ -3761,6 +3761,12 @@ model ParlamentIniciativa {
   tramitsHash        String?
   /// Darrera cerca de vídeos al Canal Parlament per número d'expedient (lib/parlament-videos-iniciatives.ts)
   videosAt           DateTime?
+  /// Contingut desat (lib/parlament-contingut-server.ts): extracte d'una línia i cos (text pla) del text presentat al BOPC
+  extracte           String?
+  cos                String?
+  /// Té resposta del Govern publicada (tràmit de resposta)
+  teResposta         Boolean           @default(false)
+  contingutAt        DateTime?
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
 
