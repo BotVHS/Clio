@@ -485,7 +485,12 @@ export function esFrasePresidencia(text: string): boolean {
 
 // ─── Atribució dels parlants ──────────────────────────────────────────────────
 
-export type MetodeAtribucio = "TEXT" | "MENCIO" | "PRESIDENCIA" | "MANUAL";
+/**
+ * TEXT: torn oficial (DSPC/transcripció) alineat · CANAL: rang de temps de la
+ * intervenció del Canal Parlament · MENCIO: «té la paraula» · PRESIDENCIA:
+ * ordenació del debat · QWEN: revisió amb el model de llenguatge · MANUAL.
+ */
+export type MetodeAtribucio = "TEXT" | "CANAL" | "MENCIO" | "PRESIDENCIA" | "QWEN" | "MANUAL";
 
 export interface ParlantAtribuit {
   /** ParlamentDiputat.codi (null: no és un diputat conegut, o presidència sense codi) */
@@ -507,6 +512,10 @@ export interface AtribucioDesada {
   tornsSegments: Array<string | null>;
   /** Fracció de segments alineats amb els torns oficials */
   cobertura: number;
+  /** Per segment: índex de `canalPersones` de la intervenció del Canal que el cobreix (o null) */
+  canalSegments?: Array<number | null>;
+  /** Persones de les intervencions del Canal (clau d'identitat, codi i nom) */
+  canalPersones?: Array<{ clau: string; codi: string | null; nom: string | null }>;
 }
 
 export interface ContextAtribucio {
@@ -516,6 +525,68 @@ export interface ContextAtribucio {
   presidencia: PersonaRef | null;
   /** Codis esperats (membres de l'òrgan, Govern...) per desempatar els noms */
   esperats?: ReadonlySet<string>;
+  /**
+   * Intervencions del Canal Parlament amb rang de temps dins del mateix àudio
+   * (rangsCanalUtilitzables): bona font de temps encara que el text sigui dolent.
+   */
+  rangsCanal?: RangCanal[];
+}
+
+/** Intervenció del Canal (estrat) reduïda a rang de temps + orador. */
+export interface RangCanal {
+  iniciSeg: number;
+  fiSeg: number;
+  orador: string;
+  /** «Mesa del Parlament», departament, grup... */
+  grup: string | null;
+  diputatCodi: string | null;
+}
+
+/**
+ * Rangs de temps del Canal aprofitables per a la transcripció d'un vídeo: només
+ * si totes les intervencions són d'un sol fragment HLS (els segons són relatius
+ * al fragment; amb diversos fragments no es poden situar dins de l'àudio sencer)
+ * o si el fragment és el mateix HLS que s'ha transcrit.
+ */
+export function rangsCanalUtilitzables(
+  intervencions: Array<{ fragmentId: string | null; urlHls: string | null; offsetSeg: number; fiSeg: number | null; duradaSeg: number | null; orador: string; grup: string | null; diputatCodi: string | null }>,
+  audioOrigen: string | null
+): RangCanal[] {
+  if (!intervencions.length) return [];
+  const grups = new Map<string, typeof intervencions>();
+  for (const i of intervencions) {
+    const k = i.fragmentId ?? i.urlHls ?? "";
+    grups.set(k, [...(grups.get(k) ?? []), i]);
+  }
+  let usables: typeof intervencions;
+  if (grups.size === 1) usables = intervencions;
+  else {
+    const mateix = audioOrigen ? Array.from(grups.values()).find((g) => g.some((i) => i.urlHls === audioOrigen)) : undefined;
+    if (!mateix) return [];
+    usables = mateix;
+  }
+  const ordenades = [...usables].sort((a, b) => a.offsetSeg - b.offsetSeg);
+  return ordenades.map((i, k) => {
+    const seg = ordenades[k + 1];
+    const fi = i.fiSeg ?? (i.duradaSeg ? i.offsetSeg + i.duradaSeg : seg ? seg.offsetSeg : i.offsetSeg + 60);
+    return { iniciSeg: i.offsetSeg, fiSeg: Math.max(i.offsetSeg + 1, fi), orador: i.orador, grup: i.grup, diputatCodi: i.diputatCodi };
+  });
+}
+
+/** Clau de persona d'una intervenció del Canal (codi, presidència o nom). */
+export function clauRangCanal(r: RangCanal, persones: PersonaRef[], presidencia: PersonaRef | null): string | null {
+  if (r.diputatCodi) return presidencia && r.diputatCodi === presidencia.codi ? CLAU_PRESIDENCIA : `c:${r.diputatCodi}`;
+  const nom = r.orador.trim();
+  if (!nom) return null;
+  if (/^(el |la )?(president|presidenta)( del parlament)?$/i.test(nom)) return CLAU_PRESIDENCIA;
+  const p = resolNom(nom, persones);
+  if (p) return presidencia && p.codi === presidencia.codi ? CLAU_PRESIDENCIA : `c:${p.codi}`;
+  return clauNomPersona(nom) ? `n:${nom}` : null;
+}
+
+/** Segons de solapament entre dos intervals. */
+export function solapament(a0: number, a1: number, b0: number, b1: number): number {
+  return Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
 }
 
 /** Clau de persona d'un torn oficial (codi, presidència o nom normalitzat). */
@@ -530,6 +601,8 @@ export function clauTorn(t: TornOficial, persones: PersonaRef[], presidencia: Pe
 }
 
 const PES_MENCIO = 45;
+/** Vot per segon de solapament amb una intervenció del Canal (com el text oficial) */
+const PES_CANAL = 1;
 const PES_FRASE_PRESIDENCIA = 12;
 /** Segons d'evidència a partir dels quals la confiança no es penalitza per manca de dades */
 const EVIDENCIA_PLENA = 90;
@@ -547,17 +620,50 @@ export function atribueixParlants(segments: SegmentIa[], ctx: ContextAtribucio):
   const { torns, persones, presidencia, esperats } = ctx;
   const alin = alineaAmbTorns(segments, torns);
   const clausTorns = torns.map((t) => clauTorn(t, persones, presidencia));
-  type Vots = Map<string, { total: number; TEXT: number; MENCIO: number; PRESIDENCIA: number }>;
+  type Comptes = { total: number; TEXT: number; CANAL: number; MENCIO: number; PRESIDENCIA: number };
+  type Vots = Map<string, Comptes>;
   const vots = new Map<string, Vots>();
-  const vota = (sp: string | null, clau: string | null, pes: number, metode: "TEXT" | "MENCIO" | "PRESIDENCIA") => {
+  const vota = (sp: string | null, clau: string | null, pes: number, metode: "TEXT" | "CANAL" | "MENCIO" | "PRESIDENCIA") => {
     if (!sp || !clau || pes <= 0) return;
     let m = vots.get(sp);
     if (!m) vots.set(sp, (m = new Map()));
-    const v = m.get(clau) ?? { total: 0, TEXT: 0, MENCIO: 0, PRESIDENCIA: 0 };
+    const v = m.get(clau) ?? { total: 0, TEXT: 0, CANAL: 0, MENCIO: 0, PRESIDENCIA: 0 };
     v.total += pes;
     v[metode] += pes;
     m.set(clau, v);
   };
+
+  // Rangs de temps del Canal: cada segment vota (pel solapament) per l'orador de la intervenció
+  const rangs = [...(ctx.rangsCanal ?? [])].sort((a, b) => a.iniciSeg - b.iniciSeg);
+  const canalPersones: NonNullable<AtribucioDesada["canalPersones"]> = [];
+  const idxPersona = new Map<string, number>();
+  const clausRangs = rangs.map((r) => {
+    const clau = clauRangCanal(r, persones, presidencia);
+    if (clau && !idxPersona.has(clau)) {
+      idxPersona.set(clau, canalPersones.length);
+      const codi = clau === CLAU_PRESIDENCIA ? presidencia?.codi ?? null : clau.startsWith("c:") ? clau.slice(2) : null;
+      const nom = clau === CLAU_PRESIDENCIA ? presidencia?.nomComplet ?? "Presidència" : codi ? persones.find((p) => p.codi === codi)?.nomComplet ?? r.orador : r.orador;
+      canalPersones.push({ clau, codi, nom });
+    }
+    return clau;
+  });
+  const canalSegments: Array<number | null> = segments.map(() => null);
+  if (rangs.length) {
+    let j0 = 0;
+    segments.forEach((s, i) => {
+      while (j0 < rangs.length && rangs[j0].fiSeg <= s.start) j0++;
+      const dur = Math.max(0.01, s.end - s.start);
+      let millor: { clau: string; ov: number } | null = null;
+      for (let j = j0; j < rangs.length && rangs[j].iniciSeg < s.end; j++) {
+        const ov = solapament(s.start, s.end, rangs[j].iniciSeg, rangs[j].fiSeg);
+        const clau = clausRangs[j];
+        if (!clau || ov <= 0) continue;
+        vota(s.speaker, clau, ov * PES_CANAL, "CANAL");
+        if (!millor || ov > millor.ov) millor = { clau, ov };
+      }
+      if (millor && millor.ov / dur >= 0.6) canalSegments[i] = idxPersona.get(millor.clau) ?? null;
+    });
+  }
 
   segments.forEach((s, i) => {
     const t = alin.tornDeSegment[i];
@@ -583,7 +689,7 @@ export function atribueixParlants(segments: SegmentIa[], ctx: ContextAtribucio):
       continue;
     }
     let millor = "";
-    let mv = { total: 0, TEXT: 0, MENCIO: 0, PRESIDENCIA: 0 };
+    let mv: Comptes = { total: 0, TEXT: 0, CANAL: 0, MENCIO: 0, PRESIDENCIA: 0 };
     let suma = 0;
     m.forEach((v, k) => {
       suma += v.total;
@@ -594,7 +700,7 @@ export function atribueixParlants(segments: SegmentIa[], ctx: ContextAtribucio):
     });
     const confianca = Math.round((mv.total / suma) * Math.min(1, suma / EVIDENCIA_PLENA) * 100) / 100;
     // El text oficial és l'evidència més forta: si hi ha contribuït, mana
-    const metode: MetodeAtribucio = mv.TEXT > 0 ? "TEXT" : mv.MENCIO >= mv.PRESIDENCIA ? "MENCIO" : "PRESIDENCIA";
+    const metode: MetodeAtribucio = mv.TEXT > 0 && mv.TEXT >= mv.CANAL ? "TEXT" : mv.CANAL > 0 ? "CANAL" : mv.MENCIO >= mv.PRESIDENCIA ? "MENCIO" : "PRESIDENCIA";
     if (millor === CLAU_PRESIDENCIA) {
       parlants[sp] = { codi: presidencia?.codi ?? null, nom: presidencia?.nomComplet ?? "Presidència", confianca, metode, presidencia: true };
     } else if (millor.startsWith("c:")) {
@@ -609,6 +715,7 @@ export function atribueixParlants(segments: SegmentIa[], ctx: ContextAtribucio):
     parlants,
     tornsSegments: alin.tornDeSegment.map((t) => (t === null ? null : torns[t].id)),
     cobertura: Math.round(alin.cobertura * 1000) / 1000,
+    ...(rangs.length ? { canalSegments, canalPersones } : {}),
   };
 }
 
@@ -617,7 +724,13 @@ export function llegeixAtribucio(raw: unknown): AtribucioDesada | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const o = raw as Partial<AtribucioDesada>;
   if (!o.parlants || typeof o.parlants !== "object") return null;
-  return { versio: 1, parlants: o.parlants, tornsSegments: Array.isArray(o.tornsSegments) ? o.tornsSegments : [], cobertura: Number(o.cobertura) || 0 };
+  return {
+    versio: 1,
+    parlants: o.parlants,
+    tornsSegments: Array.isArray(o.tornsSegments) ? o.tornsSegments : [],
+    cobertura: Number(o.cobertura) || 0,
+    ...(Array.isArray(o.canalSegments) && Array.isArray(o.canalPersones) ? { canalSegments: o.canalSegments, canalPersones: o.canalPersones } : {}),
+  };
 }
 
 export type CorreccionsParlants = Record<string, { codi: string | null; nom: string | null }>;
@@ -672,7 +785,9 @@ export function tornsPerVisor(
   atr: AtribucioDesada | null,
   manual: CorreccionsParlants,
   tornsOficials: Map<string, { clau: string | null; codi: string | null; nom: string | null }>,
-  maxPausa = 4
+  maxPausa = 4,
+  /** Atribucions per segment de la revisió amb Qwen (índex → persona); manen sobre el text oficial i el Canal */
+  segmentsParlant?: Record<string, { codi: string | null; nom: string | null; presidencia?: boolean }>
 ): TornIaVisor[] {
   const out: TornIaVisor[] = [];
   t.segments.forEach((s, i) => {
@@ -681,6 +796,9 @@ export function tornsPerVisor(
     const p = parlantFinal(s.speaker, atr, manual);
     const tornId = atr?.tornsSegments[i] ?? null;
     const oficial = tornId ? tornsOficials.get(tornId) : undefined;
+    const ic = atr?.canalSegments?.[i];
+    const canal = ic !== null && ic !== undefined ? atr?.canalPersones?.[ic] : undefined;
+    const sq = segmentsParlant?.[String(i)];
     let clau: string | null = null;
     let codi: string | null = null;
     let nom: string | null = null;
@@ -689,12 +807,25 @@ export function tornsPerVisor(
     if (p && p.metode === "MANUAL") {
       ({ codi, nom, confianca, metode } = p);
       clau = p.codi ? `c:${p.codi}` : p.nom ? `n:${p.nom}` : null;
+    } else if (sq && (sq.codi || sq.nom)) {
+      codi = sq.codi;
+      nom = sq.nom;
+      confianca = 0.85;
+      metode = "QWEN";
+      clau = sq.presidencia ? CLAU_PRESIDENCIA : sq.codi ? `c:${sq.codi}` : `n:${sq.nom}`;
     } else if (oficial?.clau) {
       clau = oficial.clau;
       codi = oficial.codi;
       nom = oficial.nom;
       confianca = Math.max(0.8, p?.confianca ?? 0);
       metode = "TEXT";
+    } else if (canal && !(p && p.metode === "QWEN" && p.confianca >= 0.8 && (p.codi ?? p.nom) !== (canal.codi ?? canal.nom))) {
+      // Rang de temps del Canal (excepte si Qwen ha identificat el parlant amb seguretat i en discrepa)
+      clau = canal.clau;
+      codi = canal.codi;
+      nom = canal.nom;
+      confianca = Math.max(0.75, p?.confianca ?? 0);
+      metode = "CANAL";
     } else if (p && p.confianca >= CONFIANCA_MINIMA && (p.codi || p.nom)) {
       ({ codi, nom, confianca, metode } = p);
       clau = p.presidencia ? CLAU_PRESIDENCIA : p.codi ? `c:${p.codi}` : `n:${p.nom}`;
@@ -718,6 +849,110 @@ export function tornsPerVisor(
     }
   });
   return out;
+}
+
+// ─── Campanyes: transcriure tots els plens / totes les comissions ─────────────
+
+export const AMBITS_CAMPANYA = ["PLE", "COMISSIONS"] as const;
+export type AmbitCampanya = (typeof AMBITS_CAMPANYA)[number];
+export const ESTATS_CAMPANYA = ["ACTIVA", "PAUSADA", "CANCELLADA", "COMPLETADA"] as const;
+export type EstatCampanya = (typeof ESTATS_CAMPANYA)[number];
+
+export function esAmbitCampanya(v: unknown): v is AmbitCampanya {
+  return typeof v === "string" && (AMBITS_CAMPANYA as readonly string[]).includes(v);
+}
+
+/** Agrupació del Canal Parlament de les comissions (17488: Plens) */
+const AGRUPACIO_COMISSIONS = "17489";
+
+/** Àmbit d'un vídeo: el Ple (òrgan 46, agrupació de plens o títol «Ple ...») o les comissions (la resta). */
+export function ambitVideo(v: { organCodi: string | null; agrupacio?: string | null; organNom?: string | null }): AmbitCampanya {
+  if (v.organCodi) return v.organCodi === ORGAN_PLE ? "PLE" : "COMISSIONS";
+  if (v.agrupacio === AGRUPACIO_COMISSIONS) return "COMISSIONS";
+  if (v.agrupacio === "17488") return "PLE";
+  return /^\s*ple\b/i.test(v.organNom ?? "") ? "PLE" : "COMISSIONS";
+}
+
+/**
+ * Cert si un vídeo és candidat d'una campanya («transcriu-ho tot amb IA»): tots
+ * els vídeos de sessió, tinguin o no torns del Canal, excepte les còpies en
+ * llengua de signes, els vídeos sense HLS, els massa llargs, els d'avui (directe
+ * encara obert) i els que ja tenen una transcripció feta o en curs. Els que
+ * va cancel·lar una campanya (pausa) es tornen a agafar; els cancel·lats a mà no.
+ */
+export function esCandidatCampanya(
+  v: Pick<VideoCandidat, "signes" | "urlAudio" | "urlHls" | "duradaSeg" | "data"> & { ia?: { estat: string; intents: number; updatedAt: Date; origen?: string | null } | null },
+  ara: Date,
+  cfg: Pick<ConfigIa, "maxDuradaHores">
+): boolean {
+  if (v.signes) return false;
+  if (!v.urlAudio && !v.urlHls) return false;
+  if (v.duradaSeg && v.duradaSeg > cfg.maxDuradaHores * 3600) return false;
+  if (ara.getTime() - v.data.getTime() < D) return false;
+  if (v.ia) {
+    if (v.ia.estat === "CANCELLAT") return v.ia.origen === "CAMPANYA";
+    if (v.ia.estat === "ERROR") return calReintentar(v.ia, ara);
+    return false;
+  }
+  return true;
+}
+
+/** Ordre de les campanyes: del més nou al més antic. */
+export function ordenaNousPrimer<T extends { data: Date }>(items: T[]): T[] {
+  return [...items].sort((a, b) => b.data.getTime() - a.data.getTime());
+}
+
+/**
+ * Límit d'hores d'àudio cada 24 h: el més alt entre el de l'entorn i el de les
+ * campanyes actives que el sobreescriuen (camp «límit diari» de Configuració).
+ */
+export function limitHoresEfectiu(maxHoresDiaEntorn: number, campanyes: Array<{ estat: string; maxHoresDia: number | null }>): number {
+  let max = maxHoresDiaEntorn;
+  for (const c of campanyes) if (c.estat === "ACTIVA" && c.maxHoresDia !== null && c.maxHoresDia > max) max = c.maxHoresDia;
+  return Math.min(240, max);
+}
+
+export interface ProgresCampanya {
+  /** Vídeos de l'àmbit que entren a la campanya (sense signes, amb HLS) */
+  total: number;
+  fets: number;
+  revisatsQwen: number;
+  enCurs: number;
+  aLaCua: number;
+  errors: number;
+  pendents: number;
+  /** Hores d'àudio estimades encara per transcriure */
+  horesPendents: number;
+  horesFetes: number;
+  percent: number;
+}
+
+/** Recompte d'una campanya a partir dels vídeos de l'àmbit (amb l'estat de la transcripció). */
+export function progresCampanya(
+  videos: Array<{ signes: boolean; urlAudio: string | null; urlHls: string | null; duradaSeg: number | null; ia?: { estat: string; audioSeg: number | null; revisioVersio?: number | null } | null }>
+): ProgresCampanya {
+  const r: ProgresCampanya = { total: 0, fets: 0, revisatsQwen: 0, enCurs: 0, aLaCua: 0, errors: 0, pendents: 0, horesPendents: 0, horesFetes: 0, percent: 0 };
+  for (const v of videos) {
+    if (v.signes || (!v.urlAudio && !v.urlHls)) continue;
+    r.total++;
+    const e = v.ia?.estat;
+    const dur = v.ia?.audioSeg ?? v.duradaSeg ?? DURADA_ESTIMADA_SEG;
+    if (e === "COMPLETAT") {
+      r.fets++;
+      r.horesFetes += dur / 3600;
+      if ((v.ia?.revisioVersio ?? 0) > 0) r.revisatsQwen++;
+    } else {
+      if (e === "PENDENT") r.aLaCua++;
+      else if (e && esActiu(e)) r.enCurs++;
+      else if (e === "ERROR") r.errors++;
+      else r.pendents++;
+      r.horesPendents += dur / 3600;
+    }
+  }
+  r.horesPendents = Math.round(r.horesPendents * 10) / 10;
+  r.horesFetes = Math.round(r.horesFetes * 10) / 10;
+  r.percent = r.total ? Math.round((r.fets / r.total) * 1000) / 10 : 0;
+  return r;
 }
 
 // ─── Resum per a la salut ─────────────────────────────────────────────────────

@@ -194,7 +194,7 @@ export function SectionCard({
     >
       {(title || actions) && (
         <div className={`flex flex-wrap items-start justify-between gap-x-12 gap-y-8 px-16 sm:px-20 pt-14 ${padded ? "pb-0" : "pb-12 border-b border-border"}`}>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-[200px]">
             {title && (
               <h2 id={titleId} className={`flex items-center gap-8 text-[14px] font-semibold leading-snug ${tone === "danger" ? "text-red-700" : "text-text-primary"}`}>
                 {icon && <span className={tone === "danger" ? "text-red-600" : "text-text-tertiary"} aria-hidden>{icon}</span>}

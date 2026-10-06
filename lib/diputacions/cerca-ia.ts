@@ -1,109 +1,77 @@
 /**
- * "Pregunta a la IA" per a diputacions — mateix motor que Cerca IA
- * (lib/cerca-ia-core.ts: callLLM) però amb un context propi construït a
- * partir de: (a) els agregats numèrics reals de lib/diputacions/agregats.ts
- * (mai inventats per l'LLM) i (b) cerca semàntica sobre el text de les actes
- * (lib/embeddings.ts + lib/vector-math.ts), igual que la resta de "Cerca IA"
- * de l'aplicació.
+ * «Pregunta a la IA» sobre una institució. Context = (a) agregats numèrics
+ * reals (lib/diputacions/agregats.ts, mai inventats per l'LLM), (b) les alertes
+ * vigents i (c) els documents més rellevants de la cerca universal
+ * (Meilisearch híbrid, o Postgres si no hi és): fragments d'actes, contractes,
+ * subvencions, convenis, retribucions i agenda.
  */
 
 import { prisma } from "@/lib/prisma";
 import { callLLM } from "@/lib/cerca-ia-core";
-import { generateEmbedding } from "@/lib/embeddings";
-import { cosineSimilarity } from "@/lib/vector-math";
 import { diputacioAgregats } from "./agregats";
+import { cercaInstitucions } from "./cerca-server";
+import { TIPUS_DOC_INFO } from "./cerca-core";
 
-const SYSTEM_PROMPT = `Ets un assistent que respon preguntes sobre una diputació catalana (institució
-que dona suport als municipis d'una província) fent servir NOMÉS les dades
-que se't proporcionen al context — mai inventis xifres, noms d'empreses o
-fets que no apareguin explícitament al context.
+const SYSTEM_PROMPT = `Ets un assistent que respon preguntes sobre una institució supramunicipal catalana (diputació, consell comarcal o AMB) fent servir NOMÉS les dades del context — mai inventis xifres, noms d'empreses o fets que no hi apareguin.
 
 Regles:
-- Respon en català, de manera clara i directa, com si expliquessis les dades
-  a algú que no coneix la institució.
-- Si el context no té prou informació per respondre amb seguretat, digues-ho
-  explícitament en lloc d'inventar-t'ho.
-- Quan citis una xifra concreta (pressupost, import, retribució), indica de
-  quin any és.
-- Si detectes que la pregunta busca "trobar corrupció" o similar, respon amb
-  les dades disponibles però deixa clar que qualsevol patró que apuntis és
-  només un indici per revisar manualment, no una acusació.`;
+- Respon en català, clar i directe.
+- Si el context no té prou informació, digues-ho explícitament.
+- Quan citis una xifra, indica'n l'any i la font (contracte, subvenció, acta...). Cita els documents amb [n] segons la numeració del context.
+- Qualsevol patró que assenyalis és un indici per revisar, no una acusació.`;
 
 function formatEuro(n: number): string {
   return n.toLocaleString("ca-ES", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
 }
 
-async function actesRellevants(diputacioId: string, pregunta: string, top = 5) {
-  const actes = await prisma.diputacioActa.findMany({
-    where: { diputacioId, embeddingAt: { not: null } },
-    select: { id: true, titol: true, data: true, textExtret: true, embedding: true },
-  });
-  if (actes.length === 0) return [];
-
-  const queryEmbedding = await generateEmbedding(pregunta).catch(() => null);
-  if (!queryEmbedding) return [];
-
-  return actes
-    .map((a) => ({
-      ...a,
-      score: cosineSimilarity(queryEmbedding, (a.embedding as unknown as number[]) ?? []),
-    }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, top)
-    .filter((a) => a.score > 0.3);
-}
-
-function buildContext(nom: string, agregats: Awaited<ReturnType<typeof diputacioAgregats>>, actes: Awaited<ReturnType<typeof actesRellevants>>): string {
-  const parts: string[] = [`# ${nom}`];
-
-  if (agregats.pressupostPerAny.length > 0) {
-    parts.push("## Pressupost per any (despesa, classificació econòmica)");
-    parts.push(agregats.pressupostPerAny.map((p) => `- ${p.anyExercici}: ${formatEuro(p.total)}`).join("\n"));
-  }
-  if (agregats.pressupostPerConcepte.length > 0) {
-    parts.push("## Principals partides pressupostàries (darrer any)");
-    parts.push(agregats.pressupostPerConcepte.map((c) => `- ${c.concepte}: ${formatEuro(c.import)}`).join("\n"));
-  }
-  parts.push("## Licitacions");
-  parts.push(
-    `- Total contractes registrats: ${agregats.licitacions.totalContractes}\n` +
-    `- Import total adjudicat: ${formatEuro(agregats.licitacions.importTotal)}\n` +
-    `- Concentració en els 3 principals proveïdors: ${agregats.licitacions.concentracioTop3Pct}%`
-  );
-  if (agregats.licitacions.topProveidors.length > 0) {
-    parts.push("### Principals proveïdors adjudicataris");
-    parts.push(agregats.licitacions.topProveidors.map((p) => `- ${p.nom}: ${formatEuro(p.import)} (${p.nContractes} contractes)`).join("\n"));
-  }
-  if (agregats.retribucions.any) {
-    parts.push("## Retribucions");
-    parts.push(
-      `- Any ${agregats.retribucions.any}: mitjana ${formatEuro(agregats.retribucions.mitjana)}, ` +
-      `mediana ${formatEuro(agregats.retribucions.mediana)}, ${agregats.retribucions.nCarrecs} càrrecs amb retribució registrada`
-    );
-  }
-  parts.push(`## Composició\n- Diputats/càrrecs registrats manualment: ${agregats.nCarrecsComposicio}`);
-
-  if (actes.length > 0) {
-    parts.push("## Fragments d'actes rellevants per a la pregunta");
-    for (const a of actes) {
-      parts.push(`### ${a.titol} (${new Date(a.data).toLocaleDateString("ca-ES")})\n${(a.textExtret ?? "").slice(0, 1500)}`);
-    }
-  }
-
-  return parts.join("\n\n");
-}
-
 export interface PreguntaResult {
   resposta: string;
   contextUsat: string;
+  fonts: Array<{ n: number; titol: string; ruta: string; tipus: string }>;
 }
 
 export async function preguntaSobreDiputacio(diputacioId: string, nom: string, pregunta: string): Promise<PreguntaResult> {
-  const [agregats, actes] = await Promise.all([
+  const dip = await prisma.diputacio.findUniqueOrThrow({ where: { id: diputacioId }, select: { slug: true } });
+  const [agregats, alertes, cerca] = await Promise.all([
     diputacioAgregats(diputacioId),
-    actesRellevants(diputacioId, pregunta),
+    prisma.institucioAlerta.findMany({ where: { diputacioId, estat: { not: "DESCARTADA" }, severitat: { in: ["ALTA", "MITJANA"] } }, orderBy: { import: "desc" }, take: 15, select: { titol: true, descripcio: true } }),
+    cercaInstitucions({ q: pregunta, filtres: { institucions: [dip.slug] }, mode: "hibrid", limit: 12 }).catch(() => null),
   ]);
-  const context = buildContext(nom, agregats, actes);
-  const resposta = await callLLM(SYSTEM_PROMPT, `Context:\n\n${context}\n\nPregunta: ${pregunta}`, 1200);
-  return { resposta, contextUsat: context };
+
+  const parts: string[] = [`# ${nom}`];
+  if (agregats.pressupostPerAny.length) {
+    parts.push("## Pressupost de despeses per any (aprovat / liquidat)");
+    parts.push(agregats.pressupostPerAny.map((p) => `- ${p.anyExercici}: ${formatEuro(p.total)}${p.liquidat ? ` / liquidat ${formatEuro(p.liquidat)}` : ""}`).join("\n"));
+  }
+  if (agregats.pressupostPerConcepte.length) {
+    parts.push("## Principals polítiques de despesa (darrer any)");
+    parts.push(agregats.pressupostPerConcepte.map((c) => `- ${c.concepte}: ${formatEuro(c.import)}`).join("\n"));
+  }
+  const l = agregats.licitacions;
+  parts.push(`## Contractació\n- Contractes adjudicats: ${l.totalContractes} per ${formatEuro(l.importTotal)} (menors: ${l.menors.n}, ${formatEuro(l.menors.import)}; amb una sola oferta: ${l.unaOferta})\n- Concentració top 3: ${l.concentracioTop3Pct}%`);
+  if (l.topProveidors.length) parts.push(l.topProveidors.map((p) => `- ${p.nom}: ${formatEuro(p.import)} (${p.nContractes} contractes)`).join("\n"));
+  const s = agregats.subvencions;
+  if (s.n) {
+    parts.push(`## Subvencions\n- ${s.n} concessions per ${formatEuro(s.import)}`);
+    parts.push(s.topBeneficiaris.map((b) => `- ${b.nom}: ${formatEuro(b.import)} (${b.n})`).join("\n"));
+  }
+  if (agregats.retribucions.any) {
+    const r = agregats.retribucions;
+    parts.push(`## Retribucions ${r.any}\n- Mitjana ${formatEuro(r.mitjana)}, mediana ${formatEuro(r.mediana)}, ${r.nCarrecs} càrrecs${r.maxim ? `; màxima: ${r.maxim.nom} (${formatEuro(r.maxim.import)})` : ""}`);
+  }
+  if (agregats.deute.length) parts.push(`## Deute viu\n${agregats.deute.slice(-5).map((d) => `- ${d.any}: ${formatEuro(d.deuteViu)}`).join("\n")}`);
+  if (alertes.length) parts.push(`## Alertes detectades\n${alertes.map((a) => `- ${a.titol}: ${a.descripcio}`).join("\n")}`);
+
+  const fonts: PreguntaResult["fonts"] = [];
+  if (cerca?.resultats.length) {
+    parts.push("## Documents rellevants per a la pregunta");
+    cerca.resultats.forEach((r, i) => {
+      fonts.push({ n: i + 1, titol: r.titol, ruta: r.ruta, tipus: r.tipus });
+      const data = r.data ? new Date(r.data * 1000).toISOString().slice(0, 10) : "";
+      parts.push(`[${i + 1}] ${TIPUS_DOC_INFO[r.tipus]?.label ?? r.tipus}: ${r.titol} ${data}${r.import ? ` · ${formatEuro(r.import)}` : ""}\n${r.text.slice(0, 1500)}`);
+    });
+  }
+  const context = parts.join("\n\n");
+  const resposta = await callLLM(SYSTEM_PROMPT, `Context:\n\n${context}\n\nPregunta: ${pregunta}`, 1500);
+  return { resposta, contextUsat: context, fonts };
 }

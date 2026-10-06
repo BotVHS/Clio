@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="ca"><head id="j_id_2_2_1_1_3"><link type="text/css" rel="stylesheet" href="/web/faces/javax.faces.resource/fa/font-awesome.css?ln=primefaces&amp;v=6.1" /><link rel="stylesheet" type="text/css" href="/web/faces/javax.faces.resource/components.css?ln=primefaces&amp;v=6.1" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>Diputació de Girona - Actes i ordres del dia del Ple</title>
+    <link rel="shortcut icon" href="/web/resources-redisseny/img/favicon.ico" type="image/x-icon" />
+    <link href="/web/resources-redisseny/css/primefacesThemeBootstrap.css?versio=1791272642000" rel="stylesheet" />
+    <link href="/web/resources-redisseny/css/bootstrap.css" rel="stylesheet" />
+    <link href="/web/resources-redisseny/css/jquery.mmenu.all.css" rel="stylesheet" />
+    <link href="/web/resources-redisseny/css/select2.css" rel="stylesheet" />
+    <link href="/web/resources-redisseny/css/daterangepicker.css" rel="stylesheet" />
+    <link rel="stylesheet" href="/web/resources-redisseny/css/jquery.fancybox.min.css" />
+    <link href="/web/resources-redisseny/css/estils.css?versio=1791272642000" rel="stylesheet" />
+    <link href="/web/resources-redisseny/css/estils-adicionals.css" rel="stylesheet" />
+    <link rel="stylesheet" media="all" type="text/css" href="/web/resources/css/estil.css" />
+        <link rel="stylesheet" media="all" type="text/css" href="/ddgi/docNivell/css/estilsNivells.css" />
+    <link rel="stylesheet" type="text/css" href="/web/resources/js/fancybox/jquery.fancybox.css" />
+    <link rel="stylesheet" href="/web/resources-redisseny/css/estils_adaptacio_web.css" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:site" content="@diputaciogirona" />
+        <meta name="twitter:creator" content="@diputaciogirona" />
+        <meta name="og:url" content="/web/faces/nivell.xhtml" />
+        <meta property="og:image" content="https://www.ddgi.cat/web/resources-redisseny/img/ddgi_logo.jpg" />
+        <meta name="twitter:title" content="Diputació de Girona" />
+        <meta name="twitter:image" content="https://www.ddgi.cat/web/resources-redisseny/img/ddgi_logo.jpg" /></head>
+    <body id="330">
+        <div id="contingut">
+    <div id="header">
+        <div class="container">
+    <div class="logo">
+        <a href="http://www.ddgi.cat" title="Diputació de Girona">
+            <img src="/web/resources-redisseny/img/Diputacio_de_Girona.png" alt="Diputació de Girona" /> 
+        </a>
+    </div>
+    <div class="amburguer">
+        <button id="menu-icon" class="hamburger hamburger--spin" type="button" aria-label="Menu" aria-controls="menu"> <span class="hamburger-box"> <span class=" hamburger-inner"></span> </span> </button>
+    </div>
+    <div id="cercatop" class="collapse-group">
+        <div id="cercatop_icon"> <a href="#" class="desplegafiltre" aria-label="Cerca"><span class="icon-cerca" aria-hidden="true"> </span><span class="sr-only">Cerca</span></a> </div>
+        <div id="cercatop_overlaydiv" class="cercatop_overlay">
+            <div class="cercatop_overlay-content">
+                <div id="cercatop_box" class="collapse">
+                    <div class="container">
+                        <div class="row">
+                            <div class="col-md-8 col-md-push-2">
+                                <div class="modul_content"><form id="cercaSearch" name="cercaSearch" method="post" action="/web/nivell/330/actes-i-ordres-del-dia-del-ple" enctype="application/x-www-form-urlencoded">
+                                        <div class="modul_cerca">
+                                            <div class="form-group  has-feedback"><input id="cercaSearch:Cercar_top" name="cercaSearch:Cercar_top" type="text" value="" placeholder="estic cercant..." title="Cerca" class="ui-inputfield ui-inputtext ui-widget ui-state-default ui-corner-all form-control" />
+                                                <span class="form-control-feedback icon-cerca"></span> </div><input id="cercaSearch:search" name="cercaSearch:search" type="submit" value="CERCA" class="btn  btn-primary" />
+                                        </div><input type="hidden" name="cercaSearch_SUBMIT" value="1" /><input type="hidden" name="javax.faces.ViewState" id="j_id__v_0:javax.faces.ViewState:1" value="VIEWSTATE" autocomplete="off" /></form>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="row cercatop_extres">
+                            <div class="col-md-3 col-sm-4 col-md-push-1 cercaextres1">
+                                <span>Cerques més freqüents</span>
+                                <ul>
+                                                <li><a href="https://www.ddgi.cat/web/nivell/530/s-0/pressupost" aria-label="Pressupost">Pressupost</a></li>
+                                                <li><a href="https://www.ddgi.cat/bop" aria-label="BOP">BOP</a></li>
+                                                <li><a href="https://tauler.seu.cat/inici.do?idens=8001760009" target="_blank" aria-label="Tauler d'anuncis">Tauler d'anuncis</a></li>
+                                                <li><a href="https://seu.ddgi.cat/web/nivell/326/s-1/oferta-d-ocupacio" aria-label="Oferta d'ocupació">Oferta d'ocupació</a></li>
+                                                <li><a href="https://seu.ddgi.cat/web/nivell/6/s-1/serveis" aria-label="Catàleg de serveis">Catàleg de serveis</a></li>
+                                                <li><a href="https://seu.ddgi.cat/web/nivell-redireccio/494/484/s-0/subvencions" aria-label="Portal de subvencions">Portal de subvencions</a></li>
+                                </ul>
+                            </div>
+                            <div class="col-md-4  col-sm-4 col-md-push-1 cercaextres2">
+                                <ul>
+                                                <li><a href="https://www.ddgi.cat/web/nivell/714/s-0/organigrama-de-membres-del-govern" aria-label="Membres del Govern">Membres del Govern</a></li>
+                                                <li><a href="https://www.ddgi.cat/web/nivell/264/s-0/imatge-institucional" aria-label="Logotip Diputació">Logotip Diputació</a></li>
+                                                <li><a href="https://www.ddgi.cat/web/servei/1069/factura-electronica-adrecada-als-proveidors" target="_blank" aria-label="e-FACT - Factura electrònica">e-FACT - Factura electrònica</a></li>
+                                                <li><a href="https://www.ddgi.cat/operacions-pressupostaries/" target="_blank" aria-label="Consulta d'operacions pressupostàries">Consulta d'operacions pressupostàries</a></li>
+                                                <li><a href="https://www.ddgi.cat/web/nivell/3457/s-0/alta-de-creditor" target="_blank" aria-label="Fitxa d'alta de creditor">Fitxa d'alta de creditor</a></li>
+                                </ul>
+                            </div>
+                            <div class="col-md-3  col-sm-4 col-md-push-1  cercaextres3">
+                                <span> Cercadors específics</span>
+                                <ul>
+                                                <li><a href="https://www.ddgi.cat/web/nivell/1225/s-0/noticies" aria-label="Cerca avançada de notícies">Cerca avançada de notícies</a></li>
+                                                <li><a href="https://www.ddgi.cat/web/municipis" aria-label="Municipis">Municipis</a></li>
+                                                <li><a href="https://www.ddgi.cat/web/nivell/6/s-0/serveis" aria-label="Catàleg de serveis">Catàleg de serveis</a></li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+            <div class="menu" id="menu">
+                <ul class="nivell1">
+                            <li id="menuId-1" class="menuactiu">
+                                    <a href="https://www.ddgi.cat/web/nivell/5/s-0/diputacio" aria-label="La Diputació">La Diputació</a>
+                                    <ul class="nivell2">
+                                                <li id="submenuId-4" class="">
+                                                        <a class="sub" href="" aria-label="La institució">La institució</a>
+                                                        <ul class="nivell3">
+                                                                        <li class="">
+                                                                            <span>Qui som?</span>
+                                                                                <ul class="nivell4 ">
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/16/s-0/historia" aria-label="Història">Història</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/32/s-0/les-seus-institucionals" aria-label="Les seus institucionals">Les seus institucionals</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/14/s-0/lleis-que-defineixen-i-emmarquen-l-ambit-d-actuacio-de-la-diputacio" aria-label="Marc jurídic">Marc jurídic</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/643/s-0/grups-politics" aria-label="Els grups polítics">Els grups polítics</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/530/s-0/pressupost" aria-label="Pressupost">Pressupost</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/7378/pla-de-mandat-de-la-diputacio-de-girona-2024-2027" aria-label="Pla de Mandat">Pla de Mandat de la Diputació de Girona 2024-2027</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/708/s-0/agenda-institucional-" aria-label="Agenda institucional">Agenda institucional</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/3871/carta-de-serveis" aria-label="Carta de serveis">Carta de serveis</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/7478/memories-anuals" aria-label="Memòries anuals  de la Diputació de Girona">Memòries anuals</a>
+                                                                                                </li>
+                                                                                </ul>
+                                                                        </li>
+                                                                        <li class="">
+                                                                            <span>El Govern</span>
+                                                                                <ul class="nivell4 ">
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/3103/s-0/presidencia-i-vicepresidencies" aria-label="Presidència i vicepresidències">Presidència i vicepresidències</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/628/s-0/el-ple-de-la-diputacio" aria-label="El Ple">El Ple</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/44/s-0/junta-de-govern" aria-label="Junta de Govern">Junta de Govern</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/46/s-0/les-comissions-informatives-i-de-seguiment-" aria-label="Comissions informatives">Comissions informatives</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/3104/s-0/delegacions" aria-label="Delegacions">Delegacions</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/52/s-0/comissio-especial-de-comptes-" aria-label="Comissió Especial de Comptes">Comissió Especial de Comptes</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/54/s-0/representacions-en-organismes-i-entitats" aria-label="Representacions en organismes i entitats">Representacions en organismes i entitats</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/714/s-0/organigrama-de-membres-del-govern" aria-label="Organigrama de membres del Govern">Organigrama de membres del Govern</a>
+                                                                                                </li>
+                                                                                </ul>
+                                                                        </li>
+                                                                        <li class="">
+                                                                            <span>Contacte i situació</span>
+                                                                                <ul class="nivell4 ">
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/471/s-0/directori-de-contactes" aria-label="Directori de contactes">Directori de contactes</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/338/s-0/on-som" aria-label="On som?">On som?</a>
+                                                                                                </li>
+                                                                                </ul>
+                                                                        </li>
+                                                                        <li class="destaquem"><span>Destaquem</span>
+                                                                        </li>
+                                                        </ul>
+                                                </li>
+                                                <li id="submenuId-6" class="">
+                                                        <a class="sub" href="" aria-label="Àrees">Àrees</a>
+                                                        <ul class="nivell3">
+                                                                        <li class="">
+                                                                            <span>Presidència</span>
+                                                                                <ul class="nivell4 ">
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/148/s-0/gabinet-de-presidencia" aria-label="Gabinet de Presidència">Gabinet de Presidència</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/154/s-0/difusio" aria-label="Oficina de Difusió">Oficina de Difusió</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/152/s-0/serveis-linguistics" aria-label="Serveis Lingüístics">Serveis Lingüístics</a>
+                                                                                                </li>
+                                                                                </ul>
+                                                                        </li>
+                                                                        <li class="">
+                                                                            <span>Cultura, Noves Tecnologies i Esports</span>
+                                                                                <ul class="nivell4 ">
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/198/s-0/cooperacio-cultural" aria-label="Cooperació Cultural">Cooperació Cultural</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/202/s-0/biblioteques" aria-label="Biblioteques">Biblioteques</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/206/s-0/comunicacio-cultural" aria-label="Comunicació Cultural">Comunicació Cultural</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/200/s-0/monuments" aria-label="Monuments">Monuments</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/204/s-0/inspai---centre-de-la-imatge" aria-label="INSPAI, Centre de la Imatge">INSPAI, Centre de la Imatge</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/188/s-0/sistemes-i-tecnologies-de-la-informacio" aria-label="Noves Tecnologies">Noves Tecnologies</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/5114/-oficina-de-suport-a-l-administracio-electronica" aria-label="Oficina de Suport a l'Administració Electrònica">Oficina de Suport a l'Administració Electrònica</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/226/s-0/servei-d-esports" aria-label="Servei d'Esports">Servei d'Esports</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/208/s-0/casa-de-cultura" aria-label="Casa de Cultura">Casa de Cultura</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/7477/les-bernardes" aria-label="Les Bernardes">Les Bernardes</a>
+                                                                                                </li>
+                                                                                </ul>
+                                                                        </li>
+                                                                        <li class="">
+                                                                            <span>Hisenda, Administració, Promoció Econòmica i Cooperació Local</span>
+                                                                                <ul class="nivell4 ">
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/164/s-0/secretaria-general" aria-label="Secretaria General">Secretaria General</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/172/s-0/intervencio" aria-label="Intervenció General">Intervenció General</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/174/s-0/tresoreria" aria-label="Tresoreria General">Tresoreria General</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/6227/s-0/servei-juridic" aria-label="Serveis Jurídics">Serveis Jurídics</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/176/s-0/arxius-i-gestio-de-documents" aria-label="Servei d'Arxius i Gestió de Documents">Servei d'Arxius i Gestió de Documents</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/3317/s-0/compra-publica" aria-label="Compra Pública">Compra Pública</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/341/s-0/recursos-humans" aria-label="Direcció Corporativa d'Organització i Recursos Humans">Direcció Corporativa d'Organització i Recursos Humans</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/444/s-0/promocio-economica" aria-label="Promoció i Desenvolupament Econòmic Local">Promoció i Desenvolupament Econòmic Local</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/757/s-0/patrimoni" aria-label="Patrimoni">Patrimoni</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/232/s-0/govern-obert" aria-label="Govern Obert">Govern Obert</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/224/s-0/enginyeria" aria-label="Servei d'Enginyeria - Protecció Civil">Servei d'Enginyeria - Protecció Civil</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/222/s-0/arquitectura" aria-label="Servei d'Arquitectura">Servei d'Arquitectura</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/220/s-0/assistencia-i-cooperacio-als-municipis" aria-label="Assistència i Cooperació als Municipis">Assistència i Cooperació als Municipis</a>
+                                                                                                </li>
+                                                                                </ul>
+                                                                        </li>
+                                                                        <li class="">
+                                                                            <span>Territori i Sostenibilitat</span>
+                                                                                <ul class="nivell4 ">
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/228/s-0/medi-ambient-" aria-label="Medi Ambient">Medi Ambient</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/180/s-0/xarxa-viaria-local" aria-label="Xarxa Viària">Xarxa Viària</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/461/s-0/programes-europeus" aria-label="Servei de Programes Europeus">Servei de Programes Europeus</a>
+                                                                                                </li>
+                                                                                </ul>
+                                                                        </li>
+                                                                        <li class="">
+                                                                            <span>Acció Social, Salut Pública, Habitatge, Joventut i Educació</span>
+                                                                                <ul class="nivell4 ">
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/230/s-0/habitatge" aria-label="Habitatge">Habitatge</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/7344/educacio-i-joventut" aria-label="Educació i Joventut">Educació i Joventut</a>
+                                                                                                </li>
+                                                                                </ul>
+                                                                        </li>
+                                                        </ul>
+                                                </li>
+                                                <li id="submenuId-5" class="">
+                                                        <a class="sub" href="" aria-label="Municipis">Municipis</a>
+                                                        <ul class="nivell3">
+                                                                        <li class="">
+                                                                            <span>Informació territorial</span>
+                                                                                <ul class="nivell4 ">
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/municipis" aria-label="Directori de municipis">Directori de municipis</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://ca.costabrava.org/" target="_blank" aria-label="Turisme a les comarques gironines">Turisme a les comarques gironines</a>
+                                                                                                </li>
+                                                                                </ul>
+                                                                        </li>
+                                                                        <li class="">
+                                                                            <span>Informació socioeconòmica</span>
+                                                                                <ul class="nivell4 ">
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/xifra" target="_blank" aria-label="XIFRA: Sistema d'Informació Socioeconòmica Local">XIFRA: Sistema d'Informació Socioeconòmica Local</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://sitmun.ddgi.cat" target="_blank" aria-label="SITMUN: Informació Territorial Cartografiada">SITMUN: Informació Territorial Cartografiada</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/servei/850/cataleg-de-carreteres" aria-label="Catàleg de carreteres">Catàleg de carreteres</a>
+                                                                                                </li>
+                                                                                </ul>
+                                                                        </li>
+                                                                        <li class="">
+                                                                            <span>Dreceres</span>
+                                                                                <ul class="nivell4 ">
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/subvencions-ens-publics" aria-label="Subvencions als ajuntaments">Subvencions als ajuntaments</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/operacions-pressupostaries/" target="_blank" aria-label="Consulta d'operacions pressupostàries">Consulta d'operacions pressupostàries</a>
+                                                                                                </li>
+                                                                                </ul>
+                                                                        </li>
+                                                                        <li class="destaquem"><span>Destaquem</span>
+                                                                                    <img src="https://seu.ddgi.cat/recursos/menu/2019/foto/dest_muni.jpg" alt="Directori de municipis" />
+                                                                                        <a href="https://www.ddgi.cat/web/municipis" target="_blank" aria-label="Directori de municipis">Directori de municipis</a>
+                                                                        </li>
+                                                        </ul>
+                                                </li>
+                                                <li id="submenuId-278" class="doble2">
+                                                        <a class="sub" href="" aria-label="Organismes autònoms i altres ens">Organismes autònoms i altres ens</a>
+                                                        <ul class="nivell3">
+                                                                        <li class="doble">
+                                                                            <span>Organismes autònoms</span>
+                                                                                <ul class="nivell4 ">
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.dipsalut.cat/" target="_blank" aria-label="Dipsalut, Organisme de Salut Pública">Dipsalut, Organisme de Salut Pública</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.xalocgirona.cat/" target="_blank" aria-label="XALOC, Xarxa Local de Municipis">XALOC, Xarxa Local de Municipis</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="http://www.cmg.cat/" target="_blank" aria-label="Conservatori de Música Isaac Albéniz">Conservatori de Música Isaac Albéniz</a>
+                                                                                                </li>
+                                                                                </ul>
+                                                                        </li>
+                                                                        <li class="doble">
+                                                                            <span>Ens dependents i vinculats</span>
+                                                                                <ul class="nivell4 ">
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://ca.costabrava.org/" target="_blank" aria-label="Patronat de Turisme Costa Brava Girona">Patronat de Turisme Costa Brava Girona</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="http://www.semega.cat/" target="_blank" aria-label="SEMEGA, Serveis de Millora i Expansió Ramadera i Genètica Aplicada">SEMEGA, Serveis de Millora i Expansió Ramadera i Genètica Aplicada</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="http://www.viesverdes.cat/" target="_blank" aria-label="Consorci Vies Verdes de Girona">Consorci Vies Verdes de Girona</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="http://www.ccbgi.org/" target="_blank" aria-label="Consorci d'Aigües Costa Brava Girona">Consorci d'Aigües Costa Brava Girona</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="http://www.sumaracciosocial.cat/ca" target="_blank" aria-label="SUMAR, Serveis Públics d'Acció Social de Catalunya">SUMAR, Serveis Públics d'Acció Social de Catalunya</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="http://www.gavarres.cat/" target="_blank" aria-label="Consorci de les Gavarres">Consorci de les Gavarres</a>
+                                                                                                </li>
+                                                                                </ul>
+                                                                        </li>
+                                                        </ul>
+                                                </li>
+                                    </ul>
+                            </li>
+                            <li id="menuId-2" class="">
+                                    <a href="https://www.ddgi.cat/web/nivell/7/s-0/actualitat" aria-label="Actualitat">Actualitat</a>
+                                    <ul class="nivell2">
+                                                <li id="submenuId-305" class="">
+                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/1225/s-0/noticies" aria-label="Notícies">Notícies</a>
+                                                </li>
+                                                <li id="submenuId-307" class="">
+                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/1227/s-0/el-ple" aria-label="El Ple">El Ple</a>
+                                                </li>
+                                                <li id="submenuId-309" class="">
+                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/264/s-0/imatge-institucional" aria-label="Imatge institucional">Imatge institucional</a>
+                                                </li>
+                                                <li id="submenuId-4342" class="">
+                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/1400/directori-de-xarxes-socials" aria-label="Xarxes socials">Xarxes socials</a>
+                                                </li>
+                                                <li id="submenuId-4343" class="">
+                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/1303/altres-canals-de-comunicacio" aria-label="Llocs web">Llocs web</a>
+                                                </li>
+                                    </ul>
+                            </li>
+                            <li id="menuId-3" class="">
+                                    <a href="https://seu.ddgi.cat/web/nivell/651/s-1/seu" aria-label="Seu electrònica">Seu electrònica</a>
+                                    <ul class="nivell2">
+                                                <li id="submenuId-198" class="">
+                                                        <a class="sub" href="" aria-label="Sobre la Seu">Sobre la Seu</a>
+                                                        <ul class="nivell3">
+                                                                        <li class="">
+                                                                            <span>Informació pràctica</span>
+                                                                                <ul class="nivell4 ">
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/653/s-/presentacio-de-la-seu-electronica" aria-label="Presentació de la Seu electrònica">Presentació de la Seu electrònica</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/654/s-1/titularitat-" aria-label="Titularitat">Titularitat</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/655/s-1/hora-oficial" aria-label="Hora oficial">Hora oficial</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/748/s-1/calendari-oficial" aria-label="Calendari oficial">Calendari oficial</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/656/s-1/normativa-i-regulacio-de-la-seu-electronica" aria-label="Normativa i regulació de la Seu electrònica">Normativa i regulació de la Seu electrònica</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/689/s-1/incidencies-i-disponibilitat-de-la-seu-electronica" aria-label="Incidències i disponibilitat">Incidències i disponibilitat</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/659/s-1/requisits-tecnologics" aria-label="Requisits tecnològics">Requisits tecnològics</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/755/s-1/avis-legal" aria-label="Avís legal">Avís legal</a>
+                                                                                                </li>
+                                                                                </ul>
+                                                                        </li>
+                                                                        <li class="">
+                                                                            <span>Certificats</span>
+                                                                                <ul class="nivell4 ">
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/657/s-1/certificats-digitals-emprats-i-admesos-per-la-seu-electronica" aria-label="Certificats digitals emprats i admesos per la Seu electrònica">Certificats digitals emprats i admesos per la Seu electrònica</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/658/s-1/sistemes-de-signatura-electronica" aria-label="Sistemes de signatura electrònica">Sistemes de signatura electrònica</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/749/s-1/validacio-de-certificats-digitals" aria-label="Validació de certificats digitals">Validació de certificats digitals</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/750/s-1/descarrega-de-claus-publiques" aria-label="Descàrrega de claus públiques">Descàrrega de claus públiques</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/751/s-1/validador-de-documents-electronics" aria-label="Validador de documents electrònics">Validador de documents electrònics</a>
+                                                                                                </li>
+                                                                                </ul>
+                                                                        </li>
+                                                                        <li class="">
+                                                                            <span>Atenció ciutadana</span>
+                                                                                <ul class="nivell4 ">
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/660/s-1/ajuda-a-la-navegacio" aria-label="Ajuda a la navegació">Ajuda a la navegació</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/665/s-1/proteccio-de-dades-de-caracter-personal-lopd" aria-label="Protecció de dades de caràcter personal (LOPD)">Protecció de dades de caràcter personal (LOPD)</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/1922/s-1/delegat-de-proteccio-de-dades-dpd" aria-label="Delegat de protecció de dades (DPD)">Delegat de protecció de dades (DPD)</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/1923/s-1/registre-de-les-activitats-de-tractament" aria-label="Registre de les activitats de tractament">Registre de les activitats de tractament</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/2058/s-1/politica-de-participacio-a-les-xarxes-socials" aria-label="Política de participació a les xarxes socials">Política de participació a les xarxes socials</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/663/s-1/contacte" aria-label="Contacte">Contacte</a>
+                                                                                                </li>
+                                                                                </ul>
+                                                                        </li>
+                                                                        <li class="novetats"><span>Novetats</span>
+                                                                                        <a class="novetat" href="https://seu.ddgi.cat/web/nivell/2058/s-1/politica-de-participacio-a-les-xarxes-socials" aria-label="Política de participació a les xarxes socials">Política de participació a les xarxes socials<span></span></a>
+                                                                        </li>
+                                                        </ul>
+                                                </li>
+                                                <li id="submenuId-199" class="">
+                                                        <a class="sub" href="" aria-label="Tràmits i serveis">Tràmits i serveis</a>
+                                                        <ul class="nivell3">
+                                                                        <li class="">
+                                                                            <span>Catàleg de serveis</span>
+                                                                                <ul class="nivell4 ">
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/cataleg-serveis-familia/4/recursos-economics" aria-label="Recursos econòmics">Recursos econòmics</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/cataleg-serveis-familia/21/recursos-tecnics-i-materials" aria-label="Recursos tècnics i materials">Recursos tècnics i materials</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/cataleg-serveis-familia/22/premis-i-concursos" aria-label="Premis i concursos">Premis i concursos</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/cataleg-serveis-familia/23/formacio" aria-label="Serveis de formació">Serveis de formació</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/cataleg-serveis-familia/25/recurs-informatiu" aria-label="Recurs informatiu">Recurs informatiu</a>
+                                                                                                </li>
+                                                                                                <li class="destacat">
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/6/s-1/serveis" aria-label="Cercador de serveis">Cercador de serveis</a>
+                                                                                                </li>
+                                                                                </ul>
+                                                                        </li>
+                                                                        <li class="">
+                                                                            <span>Subvencions</span>
+                                                                                <ul class="nivell4 ">
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/496/s-1/subvencions-a-ens-publics" aria-label="Subvencions a ens públics">Subvencions a ens públics</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/495/s-1/subvencions-a-entitats-empreses-i-ciutadania" aria-label="Subvencions a entitats, empreses i ciutadania">Subvencions a entitats, empreses i ciutadania</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/626/s-1/relacio-de-subvencions" aria-label="Relació de subvencions concedides">Relació de subvencions concedides</a>
+                                                                                                </li>
+                                                                                                <li class="destacat">
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/subvencions2" aria-label="Portal de subvencions">Portal de subvencions</a>
+                                                                                                </li>
+                                                                                </ul>
+                                                                        </li>
+                                                                        <li class="">
+                                                                            <span>Tràmits i gestions</span>
+                                                                                <ul class="nivell4 ">
+                                                                                                <li class="destacat">
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/7167/instancia-generica" aria-label="Instància genèrica">Instància genèrica</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.seu-e.cat/ca/web/ddgi/tramits-i-gestions/-/tramits/tramit/14139271" target="_blank" aria-label="Sol·licitud d'accés a la informació pública">Sol·licitud d'accés a la informació pública</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/664/s-1/queixes--suggeriments-i-propostes-sobre-la-seu-electronica" aria-label="Queixes, suggeriments i propostes">Queixes, suggeriments i propostes</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.seu-e.cat/ca/web/ddgi/tramits-i-gestions/-/tramits/classificacio/proteccio_de_dades" target="_blank" aria-label="Protecció de dades personals">Protecció de dades personals</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://usuari.enotum.cat/webCiutada/" target="_blank" aria-label="eNotum - Notificacions electròniques">Notificacions electròniques</a>
+                                                                                                </li>
+                                                                                                <li class="destacat">
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/3457/plataforma-creditors" target="_blank" aria-label="Plataforma de creditors">Plataforma de creditors</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/servei/1069/factura-electronica-adrecada-als-proveidors" target="_blank" aria-label="Factura electrònica">Factura electrònica</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://tramits.seu.cat/ABSIS/EAD/webspublicacion/eMiservicio/catala/VisorITs/24891A1DA10F4DF6B76E636E84F11358.asp?codent=812" target="_blank" aria-label="Oficina d'atenció ciutadana">Oficina d'atenció ciutadana</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.ddgi.cat/web/nivell/7205/bustia-etica" aria-label="Bústia Ètica">Bústia Ètica</a>
+                                                                                                </li>
+                                                                                </ul>
+                                                                        </li>
+                                                                        <li class="novetats"><span>Destaquem</span>
+                                                                                        <a class="novetat" href="https://contractaciopublica.gencat.cat/ecofin_pscp/AppJava/cap.pscp?reqCode=viewDetail&amp;keyword=diputaci%C3%B3&amp;idCap=14301168&amp;ambit=5&amp;%22" target="_blank" aria-label="Perfil del contractant">Perfil del contractant<span></span></a>
+                                                                                        <a class="novetat" href="https://seu.ddgi.cat/web/nivell/326/s-1/oferta-d-ocupacio" aria-label="Oferta pública d'ocupació">Oferta pública d'ocupació<span></span></a>
+                                                                        </li>
+                                                        </ul>
+                                                </li>
+                                                <li id="submenuId-200" class="">
+                                                        <a class="sub" href="https://www.ddgi.cat/bop" aria-label="BOP">BOP</a>
+                                                </li>
+                                                <li id="submenuId-201" class="">
+                                                        <a class="sub" href="https://tauler.seu.cat/inici.do?idens=8001760009" target="_blank" aria-label="Tauler d'anuncis">Tauler d'anuncis</a>
+                                                </li>
+                                                <li id="submenuId-202" class="">
+                                                        <a class="sub" href="https://seu-e.cat/ca/web/ddgi/" target="_blank" aria-label="Transparència">Transparència</a>
+                                                        <ul class="nivell3">
+                                                                        <li class="">
+                                                                            <span>Informació pública</span>
+                                                                                <ul class="nivell4 ">
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/transparencia#transparencia_info_insti" aria-label="Informació institucional">Informació institucional</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/transparencia#transparencia_info_juridica" aria-label="Informació de rellevància jurídica">Informació de rellevància jurídica</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/transparencia#transparencia_gestio_admin" aria-label="Gestió administrativa">Gestió administrativa</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/transparencia#transparencia_info_econ" aria-label="Informació econòmica, financera i patrimonial">Informació econòmica, financera i patrimonial</a>
+                                                                                                </li>
+                                                                                </ul>
+                                                                        </li>
+                                                                        <li class="">
+                                                                            <span>Acció de Govern</span>
+                                                                                <ul class="nivell4 ">
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/330/s-1/actes-i-ordres-del-dia-del-ple" aria-label="Actes i ordres del dia del Ple">Actes i ordres del dia del Ple</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seu.ddgi.cat/web/nivell/504/s-1/acords-de-la-junta-de-govern" aria-label="Acords de la Junta de Govern">Acords de la Junta de Govern</a>
+                                                                                                </li>
+                                                                                </ul>
+                                                                        </li>
+                                                                        <li class="doble">
+                                                                            <span>Transparència organismes autònoms i ens vinculats</span>
+                                                                                <ul class="nivell4 ">
+                                                                                                <li>
+                                                                                                        <a class="sub" href="http://transparencia.dipsalut.cat/" target="_blank" aria-label="Dipsalut - Portal Transparència">Dipsalut, Organisme de Salut Pública</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.seu-e.cat/ca/web/xalocgirona/govern-obert-i-transparencia" target="_blank" aria-label="XALOC - Portal Transparència">XALOC, Xarxa Local de Municipis</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.seu-e.cat/web/cmg/govern-obert-i-transparencia" target="_blank" aria-label="Conservatori de Música Isaac Albéniz - Portal Transparència">Conservatori de Música Isaac Albéniz</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://seuelectronica.costabrava.org/ca/transparencia/" target="_blank" aria-label="Patronat de Turisme Costa Brava Girona - Portal Transparència">Patronat de Turisme Costa Brava Girona</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.seu-e.cat/web/semega/govern-obert-i-transparencia" target="_blank" aria-label="SEMEGA - Portal Transparència">SEMEGA, Serveis de Millora i Expansió Ramadera i Genètica Aplicada</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="http://www.viesverdes.cat/trasparencia/" target="_blank" aria-label="Consorci Vies Verdes de Girona - Portal Transparència">Consorci Vies Verdes de Girona</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.seu-e.cat/web/ccbgi/govern-obert-i-transparencia" target="_blank" aria-label="Consorci d'Aigües Costa Brava Girona - Portal Transparència">Consorci d'Aigües Costa Brava Girona</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.seu-e.cat/web/sumaracciosocial/govern-obert-i-transparencia" target="_blank" aria-label="SUMAR - Portal Transparència">SUMAR, Serveis Públics d'Acció Social de Catalunya</a>
+                                                                                                </li>
+                                                                                                <li>
+                                                                                                        <a class="sub" href="https://www.seu-e.cat/web/consorcigavarres" target="_blank" aria-label="Consorci de les Gavarres - Portal Transparència">Consorci de les Gavarres</a>
+                                                                                                </li>
+                                                                                </ul>
+                                                                        </li>
+                                                        </ul>
+                                                </li>
+                                    </ul>
+                            </li>
+                </ul>
+            </div>
+        </div>
+        <div> 
+        </div>
+    </div>
+            <div class="main">
+                <div class="mainCont">
+                    <div id="f4">
+                            <div id="col2">
+    <nav id="breadcrumb2" aria-label="breadcrumbs">
+        <div class="container">
+            <div class="row">
+                <div class="col-md-12">
+                    <ol class="breadcrumb">
+                        <li><a href="/web/portada">
+                                Inici
+                            </a>
+                        </li>
+                                    <li><a href="https://seu.ddgi.cat/web/nivell/651/s-1/seu-electronica">Seu electrònica</a>
+                                    </li>
+                                    <li><a href="https://seu.ddgi.cat/web/nivell/1908/s-1/accio-de-govern-i-normativa">Acció de govern i normativa</a>
+                                    </li>
+                                    <li><a href="https://seu.ddgi.cat/web/nivell/1909/s-1/accio-de-govern-i-partits-politics">Acció de govern i partits polítics</a>
+                                    </li>
+                                    <li><a href="https://seu.ddgi.cat/web/nivell/1910/s-1/actes--ordres-del-dia-i-convocatories-dels-organs-col-legiats">Actes, ordres del dia i convocatòries dels òrgans col·legiats</a>
+                                    </li>
+                    </ol>
+                </div>
+            </div>
+        </div>
+    </nav>
+        <div id="plantilla-full"><form id="formDocumentacio" name="formDocumentacio" method="post" action="/web/nivell/330/actes-i-ordres-del-dia-del-ple" enctype="application/x-www-form-urlencoded">
+                        <div class="caixaCercador">
+                            <p class="negreta">Podeu filtrar els documents de la taula inferior mitjançant el següent cercador:  </p><table><tbody><tr><td class="caixaCercadorCol1"><table><tbody><tr><td><span class="negreta">Títol</span></td><td><input id="formDocumentacio:text" name="formDocumentacio:text" type="text" value="" class="campsFiltreCercadorDocuments" /></td></tr><tr><td><span class="negreta">Any</span></td><td><select id="formDocumentacio:filtreAny" name="formDocumentacio:filtreAny" size="1" class="campsFiltreCercadorDocuments">	<option value="" selected="selected">Tots els anys</option>	<option value="2018">2018</option>	<option value="2019">2019</option>	<option value="2020">2020</option>	<option value="2021">2021</option>	<option value="2022">2022</option>	<option value="2023">2023</option>	<option value="2024">2024</option>	<option value="2025">2025</option>	<option value="2026">2026</option></select></td></tr><tr><td><span class="negreta">Categoria</span></td><td><select id="formDocumentacio:filtreCategoria" name="formDocumentacio:filtreCategoria" size="1" class="campsFiltreCercadorDocuments">	<option value="0" selected="selected">Totes les categories</option>	<option value="23">El ple &gt; Actes</option>	<option value="24">El ple &gt; Ordres del dia</option></select></td></tr></tbody></table></td><td class="caixaCercadorCol2"><input id="formDocumentacio:dsfdasf" name="formDocumentacio:dsfdasf" type="submit" value="Cerca" onclick="return myfaces.oam.submitForm('formDocumentacio','formDocumentacio:dsfdasf',null,[['taulaDocFiltreAny',''],['taulaDocFiltreEntitat',''],['taulaDocFiltreNom','']]);" class="btnCercador" /></td></tr></tbody></table>
+                        </div><div id="formDocumentacio:documentFiltratList" class="ui-datatable ui-widget taulaSubvencionsAlDia"><div id="formDocumentacio:documentFiltratList_paginator_top" class="ui-paginator ui-paginator-top ui-widget-header ui-corner-top" role="navigation" aria-label="Pagination"><a href="#" class="ui-paginator-first ui-state-default ui-corner-all ui-state-disabled" aria-label="First Page" tabindex="-1"><span class="ui-icon ui-icon-seek-first">F</span></a><a href="#" class="ui-paginator-prev ui-state-default ui-corner-all ui-state-disabled" aria-label="Previous Page" tabindex="-1"><span class="ui-icon ui-icon-seek-prev">P</span></a><span class="ui-paginator-pages"><a class="ui-paginator-page ui-state-default ui-state-active ui-corner-all" tabindex="0" href="#">1</a><a class="ui-paginator-page ui-state-default ui-corner-all" tabindex="0" href="#">2</a><a class="ui-paginator-page ui-state-default ui-corner-all" tabindex="0" href="#">3</a><a class="ui-paginator-page ui-state-default ui-corner-all" tabindex="0" href="#">4</a><a class="ui-paginator-page ui-state-default ui-corner-all" tabindex="0" href="#">5</a><a class="ui-paginator-page ui-state-default ui-corner-all" tabindex="0" href="#">6</a><a class="ui-paginator-page ui-state-default ui-corner-all" tabindex="0" href="#">7</a><a class="ui-paginator-page ui-state-default ui-corner-all" tabindex="0" href="#">8</a><a class="ui-paginator-page ui-state-default ui-corner-all" tabindex="0" href="#">9</a><a class="ui-paginator-page ui-state-default ui-corner-all" tabindex="0" href="#">10</a></span><a href="#" class="ui-paginator-next ui-state-default ui-corner-all" aria-label="Next Page" tabindex="0"><span class="ui-icon ui-icon-seek-next">N</span></a><a href="#" class="ui-paginator-last ui-state-default ui-corner-all" aria-label="Last Page" tabindex="0"><span class="ui-icon ui-icon-seek-end">E</span></a></div><div class="ui-datatable-tablewrapper"><table role="grid"><thead id="formDocumentacio:documentFiltratList_head"><tr role="row"><th id="formDocumentacio:documentFiltratList:j_id_2_2_1_1_13_7_5" class="ui-state-default ui-sortable-column taulaSubvencionsAlDiaColLink" role="columnheader" aria-label="NOM " scope="col"><span class="ui-column-title">NOM </span><span class="ui-sortable-column-icon ui-icon ui-icon-carat-2-n-s"></span></th><th id="formDocumentacio:documentFiltratList:j_id_2_2_1_1_13_7_b" class="ui-state-default ui-sortable-column taulaSubvencionsAlDiaColLink" role="columnheader" aria-label="ANY " scope="col"><span class="ui-column-title">ANY </span><span class="ui-sortable-column-icon ui-icon ui-icon-carat-2-n-s"></span></th><th id="formDocumentacio:documentFiltratList:j_id_2_2_1_1_13_7_h" class="ui-state-default taulaSubvencionsAlDiaColLink" role="columnheader" aria-label="" scope="col"><span class="ui-column-title">
+                                <img src="/web/resources/img/descarregar.png" alt="Descarregar" title="Descarregar" style="width:15px;" /></span></th></tr></thead><tbody id="formDocumentacio:documentFiltratList_data" class="ui-datatable-data ui-widget-content"><tr data-ri="0" class="ui-widget-content ui-datatable-even" role="row"><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            <a class="enllacDrecera" href="https://seu.ddgi.cat/web/recursos/document/15065/Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_de_setembre_de_2026" title="Accedir a la informació del fitxer Ordre del dia de la Sessió ordinària del Ple de setembre de 2026" target="_blank">
+                                Ordre del dia de la Sessió ordinària del Ple de setembre de 2026
+                            </a></td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            2026
+                        </td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                                    <a href="https://seu.ddgi.cat/web/recursos/document/15065/16609/Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_de_setembre_de_2026.pdf" title="Descarregar el fitxer Ordre del dia de la Sessió ordinària del Ple de setembre de 2026 en format pdf" target="_blank" class="uppercase" onclick="ga('send', 'event', 'download', 'pdf', 'Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_de_setembre_de_2026')">
+                                        pdf
+                                    </a></td></tr><tr data-ri="1" class="ui-widget-content ui-datatable-odd" role="row"><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            <a class="enllacDrecera" href="https://seu.ddgi.cat/web/recursos/document/14963/Acta_del_Ple_ordinari_de_juliol_de_2026" title="Accedir a la informació del fitxer Acta del Ple ordinari de juliol de 2026" target="_blank">
+                                Acta del Ple ordinari de juliol de 2026
+                            </a></td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            2026
+                        </td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                                    <a href="https://seu.ddgi.cat/web/recursos/document/14963/16719/Acta_del_Ple_ordinari_de_juliol_de_2026.pdf" title="Descarregar el fitxer Acta del Ple ordinari de juliol de 2026 en format pdf" target="_blank" class="uppercase" onclick="ga('send', 'event', 'download', 'pdf', 'Acta_del_Ple_ordinari_de_juliol_de_2026')">
+                                        pdf
+                                    </a></td></tr><tr data-ri="2" class="ui-widget-content ui-datatable-even" role="row"><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            <a class="enllacDrecera" href="https://seu.ddgi.cat/web/recursos/document/14962/Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_de_juliol_de_2026" title="Accedir a la informació del fitxer Ordre del dia de la Sessió ordinària del Ple de juliol de 2026" target="_blank">
+                                Ordre del dia de la Sessió ordinària del Ple de juliol de 2026
+                            </a></td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            2026
+                        </td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                                    <a href="https://seu.ddgi.cat/web/recursos/document/14962/16407/Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_de_juliol_de_2026.pdf" title="Descarregar el fitxer Ordre del dia de la Sessió ordinària del Ple de juliol de 2026 en format pdf" target="_blank" class="uppercase" onclick="ga('send', 'event', 'download', 'pdf', 'Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_de_juliol_de_2026')">
+                                        pdf
+                                    </a></td></tr><tr data-ri="3" class="ui-widget-content ui-datatable-odd" role="row"><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            <a class="enllacDrecera" href="https://seu.ddgi.cat/web/recursos/document/14926/Acta_del_Ple_ordinari_de_juny_de_2026" title="Accedir a la informació del fitxer Acta del Ple ordinari de juny de 2026" target="_blank">
+                                Acta del Ple ordinari de juny de 2026
+                            </a></td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            2026
+                        </td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                                    <a href="https://seu.ddgi.cat/web/recursos/document/14926/16442/Acta_del_Ple_ordinari_de_juny_de_2026.pdf" title="Descarregar el fitxer Acta del Ple ordinari de juny de 2026 en format pdf" target="_blank" class="uppercase" onclick="ga('send', 'event', 'download', 'pdf', 'Acta_del_Ple_ordinari_de_juny_de_2026')">
+                                        pdf
+                                    </a></td></tr><tr data-ri="4" class="ui-widget-content ui-datatable-even" role="row"><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            <a class="enllacDrecera" href="https://seu.ddgi.cat/web/recursos/document/14925/Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_de_juny_de_2026" title="Accedir a la informació del fitxer Ordre del dia de la Sessió ordinària del Ple de juny de 2026" target="_blank">
+                                Ordre del dia de la Sessió ordinària del Ple de juny de 2026
+                            </a></td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            2026
+                        </td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                                    <a href="https://seu.ddgi.cat/web/recursos/document/14925/16358/Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_de_juny_de_2026.pdf" title="Descarregar el fitxer Ordre del dia de la Sessió ordinària del Ple de juny de 2026 en format pdf" target="_blank" class="uppercase" onclick="ga('send', 'event', 'download', 'pdf', 'Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_de_juny_de_2026')">
+                                        pdf
+                                    </a></td></tr><tr data-ri="5" class="ui-widget-content ui-datatable-odd" role="row"><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            <a class="enllacDrecera" href="https://seu.ddgi.cat/web/recursos/document/14885/Acta_del_Ple_ordinari_de_maig_de_2026" title="Accedir a la informació del fitxer Acta del Ple ordinari de maig de 2026" target="_blank">
+                                Acta del Ple ordinari de maig de 2026
+                            </a></td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            2026
+                        </td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                                    <a href="https://seu.ddgi.cat/web/recursos/document/14885/16398/Acta_del_Ple_ordinari_de_maig_de_2026.pdf" title="Descarregar el fitxer Acta del Ple ordinari de maig de 2026 en format pdf" target="_blank" class="uppercase" onclick="ga('send', 'event', 'download', 'pdf', 'Acta_del_Ple_ordinari_de_maig_de_2026')">
+                                        pdf
+                                    </a></td></tr><tr data-ri="6" class="ui-widget-content ui-datatable-even" role="row"><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            <a class="enllacDrecera" href="https://seu.ddgi.cat/web/recursos/document/14884/Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_de_maig_de_2026" title="Accedir a la informació del fitxer Ordre del dia de la Sessió ordinària del Ple de maig de 2026" target="_blank">
+                                Ordre del dia de la Sessió ordinària del Ple de maig de 2026
+                            </a></td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            2026
+                        </td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                                    <a href="https://seu.ddgi.cat/web/recursos/document/14884/16311/Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_de_maig_de_2026.pdf" title="Descarregar el fitxer Ordre del dia de la Sessió ordinària del Ple de maig de 2026 en format pdf" target="_blank" class="uppercase" onclick="ga('send', 'event', 'download', 'pdf', 'Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_de_maig_de_2026')">
+                                        pdf
+                                    </a></td></tr><tr data-ri="7" class="ui-widget-content ui-datatable-odd" role="row"><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            <a class="enllacDrecera" href="https://seu.ddgi.cat/web/recursos/document/14815/Acta_del_Ple_ordinari_d_abril_de_2026" title="Accedir a la informació del fitxer Acta del Ple ordinari d'abril de 2026" target="_blank">
+                                Acta del Ple ordinari d'abril de 2026
+                            </a></td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            2026
+                        </td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                                    <a href="https://seu.ddgi.cat/web/recursos/document/14815/16318/Acta_del_Ple_ordinari_d_abril_de_2026.pdf" title="Descarregar el fitxer Acta del Ple ordinari d'abril de 2026 en format pdf" target="_blank" class="uppercase" onclick="ga('send', 'event', 'download', 'pdf', 'Acta_del_Ple_ordinari_d_abril_de_2026')">
+                                        pdf
+                                    </a></td></tr><tr data-ri="8" class="ui-widget-content ui-datatable-even" role="row"><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            <a class="enllacDrecera" href="https://seu.ddgi.cat/web/recursos/document/14814/Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_d_abril_de_2026" title="Accedir a la informació del fitxer Ordre del dia de la Sessió ordinària del Ple d'abril de 2026" target="_blank">
+                                Ordre del dia de la Sessió ordinària del Ple d'abril de 2026
+                            </a></td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            2026
+                        </td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                                    <a href="https://seu.ddgi.cat/web/recursos/document/14814/16219/Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_d_abril_de_2026.pdf" title="Descarregar el fitxer Ordre del dia de la Sessió ordinària del Ple d'abril de 2026 en format pdf" target="_blank" class="uppercase" onclick="ga('send', 'event', 'download', 'pdf', 'Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_d_abril_de_2026')">
+                                        pdf
+                                    </a></td></tr><tr data-ri="9" class="ui-widget-content ui-datatable-odd" role="row"><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            <a class="enllacDrecera" href="https://seu.ddgi.cat/web/recursos/document/14737/Acta_del_ple_ordinari_de_marc_de_2026" title="Accedir a la informació del fitxer Acta del ple ordinari de març de 2026" target="_blank">
+                                Acta del ple ordinari de març de 2026
+                            </a></td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            2026
+                        </td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                                    <a href="https://seu.ddgi.cat/web/recursos/document/14737/16305/Acta_del_ple_ordinari_de_marc_de_2026.pdf" title="Descarregar el fitxer Acta del ple ordinari de març de 2026 en format pdf" target="_blank" class="uppercase" onclick="ga('send', 'event', 'download', 'pdf', 'Acta_del_ple_ordinari_de_marc_de_2026')">
+                                        pdf
+                                    </a></td></tr><tr data-ri="10" class="ui-widget-content ui-datatable-even" role="row"><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            <a class="enllacDrecera" href="https://seu.ddgi.cat/web/recursos/document/14736/Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_de_marc_de_2026" title="Accedir a la informació del fitxer Ordre del dia de la Sessió ordinària del Ple de març de 2026" target="_blank">
+                                Ordre del dia de la Sessió ordinària del Ple de març de 2026
+                            </a></td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            2026
+                        </td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                                    <a href="https://seu.ddgi.cat/web/recursos/document/14736/16121/Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_de_marc_de_2026.pdf" title="Descarregar el fitxer Ordre del dia de la Sessió ordinària del Ple de març de 2026 en format pdf" target="_blank" class="uppercase" onclick="ga('send', 'event', 'download', 'pdf', 'Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_de_marc_de_2026')">
+                                        pdf
+                                    </a></td></tr><tr data-ri="11" class="ui-widget-content ui-datatable-odd" role="row"><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            <a class="enllacDrecera" href="https://seu.ddgi.cat/web/recursos/document/14679/Acta_del_ple_ordinari_de_febrer_de_2026" title="Accedir a la informació del fitxer Acta del ple ordinari de febrer de 2026" target="_blank">
+                                Acta del ple ordinari de febrer de 2026
+                            </a></td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            2026
+                        </td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                                    <a href="https://seu.ddgi.cat/web/recursos/document/14679/16128/Acta_del_ple_ordinari_de_febrer_de_2026.pdf" title="Descarregar el fitxer Acta del ple ordinari de febrer de 2026 en format pdf" target="_blank" class="uppercase" onclick="ga('send', 'event', 'download', 'pdf', 'Acta_del_ple_ordinari_de_febrer_de_2026')">
+                                        pdf
+                                    </a></td></tr><tr data-ri="12" class="ui-widget-content ui-datatable-even" role="row"><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            <a class="enllacDrecera" href="https://seu.ddgi.cat/web/recursos/document/14678/Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_de_febrer_de_2026" title="Accedir a la informació del fitxer Ordre del dia de la Sessió ordinària del Ple de febrer de 2026" target="_blank">
+                                Ordre del dia de la Sessió ordinària del Ple de febrer de 2026
+                            </a></td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            2026
+                        </td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                                    <a href="https://seu.ddgi.cat/web/recursos/document/14678/15963/Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_de_febrer_de_2026.pdf" title="Descarregar el fitxer Ordre del dia de la Sessió ordinària del Ple de febrer de 2026 en format pdf" target="_blank" class="uppercase" onclick="ga('send', 'event', 'download', 'pdf', 'Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_de_febrer_de_2026')">
+                                        pdf
+                                    </a></td></tr><tr data-ri="13" class="ui-widget-content ui-datatable-odd" role="row"><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            <a class="enllacDrecera" href="https://seu.ddgi.cat/web/recursos/document/14611/Acta_del_ple_ordinari_de_gener_de_2026" title="Accedir a la informació del fitxer Acta del ple ordinari de gener de 2026" target="_blank">
+                                Acta del ple ordinari de gener de 2026
+                            </a></td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            2026
+                        </td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                                    <a href="https://seu.ddgi.cat/web/recursos/document/14611/15977/Acta_del_ple_ordinari_de_gener_de_2026.pdf" title="Descarregar el fitxer Acta del ple ordinari de gener de 2026 en format pdf" target="_blank" class="uppercase" onclick="ga('send', 'event', 'download', 'pdf', 'Acta_del_ple_ordinari_de_gener_de_2026')">
+                                        pdf
+                                    </a></td></tr><tr data-ri="14" class="ui-widget-content ui-datatable-even" role="row"><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            <a class="enllacDrecera" href="https://seu.ddgi.cat/web/recursos/document/14610/Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_de_gener_de_2026" title="Accedir a la informació del fitxer Ordre del dia de la Sessió ordinària del Ple de gener de 2026" target="_blank">
+                                Ordre del dia de la Sessió ordinària del Ple de gener de 2026
+                            </a></td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                            2026
+                        </td><td role="gridcell" class="taulaSubvencionsAlDiaColLink">
+                                    <a href="https://seu.ddgi.cat/web/recursos/document/14610/15901/Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_de_gener_de_2026.pdf" title="Descarregar el fitxer Ordre del dia de la Sessió ordinària del Ple de gener de 2026 en format pdf" target="_blank" class="uppercase" onclick="ga('send', 'event', 'download', 'pdf', 'Ordre_del_dia_de_la_Sessio_ordinaria_del_Ple_de_gener_de_2026')">
+                                        pdf
+                                    </a></td></tr></tbody></table></div><div id="formDocumentacio:documentFiltratList_paginator_bottom" class="ui-paginator ui-paginator-bottom ui-widget-header ui-corner-bottom" role="navigation" aria-label="Pagination"><a href="#" class="ui-paginator-first ui-state-default ui-corner-all ui-state-disabled" aria-label="First Page" tabindex="-1"><span class="ui-icon ui-icon-seek-first">F</span></a><a href="#" class="ui-paginator-prev ui-state-default ui-corner-all ui-state-disabled" aria-label="Previous Page" tabindex="-1"><span class="ui-icon ui-icon-seek-prev">P</span></a><span class="ui-paginator-pages"><a class="ui-paginator-page ui-state-default ui-state-active ui-corner-all" tabindex="0" href="#">1</a><a class="ui-paginator-page ui-state-default ui-corner-all" tabindex="0" href="#">2</a><a class="ui-paginator-page ui-state-default ui-corner-all" tabindex="0" href="#">3</a><a class="ui-paginator-page ui-state-default ui-corner-all" tabindex="0" href="#">4</a><a class="ui-paginator-page ui-state-default ui-corner-all" tabindex="0" href="#">5</a><a class="ui-paginator-page ui-state-default ui-corner-all" tabindex="0" href="#">6</a><a class="ui-paginator-page ui-state-default ui-corner-all" tabindex="0" href="#">7</a><a class="ui-paginator-page ui-state-default ui-corner-all" tabindex="0" href="#">8</a><a class="ui-paginator-page ui-state-default ui-corner-all" tabindex="0" href="#">9</a><a class="ui-paginator-page ui-state-default ui-corner-all" tabindex="0" href="#">10</a></span><a href="#" class="ui-paginator-next ui-state-default ui-corner-all" aria-label="Next Page" tabindex="0"><span class="ui-icon ui-icon-seek-next">N</span></a><a href="#" class="ui-paginator-last ui-state-default ui-corner-all" aria-label="Last Page" tabindex="0"><span class="ui-icon ui-icon-seek-end">E</span></a></div></div><input type="hidden" name="formDocumentacio_SUBMIT" value="1" /><input type="hidden" name="javax.faces.ViewState" id="j_id__v_0:javax.faces.ViewState:1" value="VIEWSTATE" autocomplete="off" /></form>
+            <br /><br />
+        </div>
+                                <div class="cb"></div>
+                            </div>
+                        <div class="cb"></div>
+                    </div>
+                    <div class="cb"></div>
+                    <div class="cb"></div>
+                </div>
+            </div>
+        </div>
+        <footer id="footer">
+    <div class="footer-top">
+        <div class="container">
+            <div class="row">
+                <div class="col-md-6 col-sm-4 col-xs-6">
+                    <div class="footer1_DDGI">
+                        <a href="https://www.ddgi.cat/web" title="Portal web de la Diputació de Girona" target="_blank"> <img alt="Diputació de Girona" src="https://www.ddgi.cat/ddgi/docNivell/web/footer/Diputacio_Girona_footer.svg" /> </a>
+                        <address>
+                            <span class="footer_subtitol"></span> <span>Pujada de Sant Martí, 4-5</span> <span>17004 Girona</span> <span>Tel.: 972 185 000</span> <span><a href="mailto:suggeriments@ddgi.cat">suggeriments@ddgi.cat</a></span> 
+                        </address>
+                    </div>
+                </div>
+                <div class="col-md-3 col-sm-4 col-xs-6">
+                    <div class="footer3_DDGI">
+                        <div class="mod_icones"> 
+                            <a id="twitter-footer" title="twitter" href="https://twitter.com/diputaciogirona" target="_blank" aria-label="Twitter"><span class="icon-twitter " aria-hidden="true"></span><span class="sr-only">Twitter</span></a>
+                            <a id="facebook-footer" title="facebook" href="https://www.facebook.com/diputaciogirona" target="_blank" aria-label="Facebook"><span class="icon-facebook " aria-hidden="true"></span><span class="sr-only">Facebook</span></a>
+                            <a id="youtube-footer" title="youtube" href="http://www.youtube.com/user/DiputacioGirona" target="_blank" aria-label="Youtube"><span class="icon-youtube " aria-hidden="true"></span><span class="sr-only">Youtube</span></a> 
+                            <a id="instagram-footer" title="instagram" href="https://www.instagram.com/diputaciogirona/" target="_blank" aria-label="Instagram"><span class="icon-instagram " aria-hidden="true"></span><span class="sr-only">Instagram</span></a>
+                        </div>
+                        <div class="footer_DDGI_menu">
+                            <ul>
+                                <li><a href="https://www.ddgi.cat//web/nivell/379/s-/Avis+Legal" target="_blank">Avís legal</a></li>
+                                <li><a href="https://www.ddgi.cat//web/nivell/380/s-/Proteccio-de-dades" target="_blank">Protecció de dades</a> </li>
+                                <li> <a href="https://www.ddgi.cat//web/nivell/381/s-/Accessibilitat" target="_blank">Accessibilitat</a> </li>
+                                <li> <a href="https://www.ddgi.cat//web/nivell/5897/politica-de-galetes" target="_blank">Política de galetes</a> </li>
+                            </ul> 
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-sm-4 col-xs-12">
+                    <div class="footer4_DDGI">
+                        <a href="https://www.ddgi.cat/web/nivell/7454/agenda-2030" title="Agenda 2030" target="_blank">
+                            <img alt="DDGI 2030" width="200" src="https://www.ddgi.cat/ddgi/docNivell/web/footer/DDGI2030.svg" />
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+        </footer>
+    </body>
+</html>

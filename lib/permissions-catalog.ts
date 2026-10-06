@@ -343,6 +343,20 @@ export const PERMISSION_CATALOG: PermissionGroup[] = [
         kind: "action",
       },
       {
+        key: "institucions.configuracio",
+        label: "Configuració d'Institucions",
+        description: "Pàgina de configuració: activar institucions, llançar sincronitzacions, anàlisi massiva amb IA, embeddings i reindexació, i límits diaris",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+      },
+      {
+        key: "institucions.alertes",
+        label: "Revisar alertes d'institucions",
+        description: "Marcar alertes com a destacades, revisades o descartades i demanar-ne la redacció amb IA",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+      },
+      {
         key: "institucions.diputacions.analisi",
         label: "Llançar detector de patrons (IA)",
         description: "Generar l'anàlisi de patrons (concentració de proveïdors, pujades de pressupost...) amb IA",

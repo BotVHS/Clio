@@ -12,7 +12,11 @@ const llista = (v: string | null) => (v ? v.split(",").map((x) => x.trim()).filt
 
 /**
  * GET /api/parlament/espais/[slug]/cerca?q=&mode=hibrid|semantic|text&tipus=A,B&legislatura=&grup=&diputat=
- *   &organ=A,B&tipologia=A,B&desde=YYYY-MM-DD&fins=YYYY-MM-DD&nomes=propies|seguides&limit=&offset=
+ *   &organ=A,B&tipologia=A,B&desde=YYYY-MM-DD&fins=YYYY-MM-DD&nomes=propies|seguides&oficial=1&limit=&offset=
+ *
+ * La transcripció oficial del Parlament (torns i documents DSPC/transcripció)
+ * queda fora per defecte: la cerca fa servir la transcripció pròpia (WhisperX /
+ * Qwen). `oficial=1` la torna a incloure.
  *
  * Cerca híbrida (text + semàntica) sobre tot el contingut indexat de l'espai.
  * Guard: cerca.veure; a més, els resultats es restringeixen a les àrees que el
@@ -44,6 +48,7 @@ export async function GET(req: NextRequest, { params }: Params) {
       tipologies: llista(sp.get("tipologia")),
       desde: data(sp.get("desde")),
       fins: data(sp.get("fins")),
+      inclouOficial: sp.get("oficial") === "1",
     },
   });
   return NextResponse.json(r);

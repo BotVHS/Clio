@@ -13,7 +13,9 @@
  * diversos dies (o matí/tarda) té diverses fonts; per reproduir un segment cal
  * carregar la seva font i fer `currentTime = iniciSeg`.
  *
- * Fonts de dades: vídeos i intervencions (estrats) del Canal Parlament;
+ * Fonts de dades: per defecte, la transcripció pròpia (WhisperX + Qwen) dels
+ * vídeos que en tenen; amb ?oficial=1, la del Parlament («aparcada»):
+ * vídeos i intervencions (estrats) del Canal Parlament;
  * punts amb rang de temps del Canal (regio_pods) o, si no n'hi ha, sense temps;
  * text dels torns de paraula de la transcripció en brut (pendent de
  * verificació) o del DSPC quan s'ha publicat, alineat seqüencialment amb les
@@ -49,11 +51,12 @@ export interface VisorFontVideo {
   /** Emissió amb llengua de signes */
   signes: boolean;
   /**
-   * D'on surten els segments d'aquesta font: CANAL (estrats del Canal Parlament) o
-   * WHISPERX (transcripció i diarització amb IA de l'àudio, lib/parlament-transcripcio-ia.ts).
-   * null/absent: sense segments.
+   * D'on surten els segments d'aquesta font: CANAL (estrats del Canal Parlament),
+   * WHISPERX (transcripció pròpia i diarització amb IA de l'àudio, lib/parlament-transcripcio-ia.ts)
+   * o WHISPERX_QWEN (la mateixa, corregida i amb els parlants identificats amb Qwen,
+   * lib/parlament-transcripcio-revisio.ts). null/absent: sense segments.
    */
-  tornsFont?: "CANAL" | "WHISPERX" | null;
+  tornsFont?: "CANAL" | "WHISPERX" | "WHISPERX_QWEN" | null;
 }
 
 export interface VisorGrup {
@@ -136,12 +139,12 @@ export interface VisorSegment {
    * transcripció amb IA (font WHISPERX: frases de Whisper i, si el worker les envia, paraules).
    */
   alineacio?: Array<{ iniciSeg: number; fiSeg: number; text: string; paraules?: Array<{ iniciSeg: number; fiSeg: number; text: string }> }>;
-  /** D'on surt el segment: CANAL (estrat; per defecte) o WHISPERX (id "w<transcripcioId>-<n>") */
-  font?: "CANAL" | "WHISPERX";
+  /** D'on surt el segment: CANAL (estrat; per defecte) o WHISPERX / WHISPERX_QWEN (id "w<transcripcioId>-<n>") */
+  font?: "CANAL" | "WHISPERX" | "WHISPERX_QWEN";
   /** WHISPERX: confiança de l'atribució de l'orador (0-1; 1 = correcció manual) */
   confianca?: number;
   /** WHISPERX: com s'ha atribuït l'orador (TEXT del DSPC, MENCIO «té la paraula», PRESIDENCIA, MANUAL) */
-  metodeOrador?: "TEXT" | "MENCIO" | "PRESIDENCIA" | "MANUAL" | null;
+  metodeOrador?: "TEXT" | "CANAL" | "MENCIO" | "PRESIDENCIA" | "QWEN" | "MANUAL" | null;
   /** WHISPERX: etiqueta de la diarització («SPEAKER_03») i transcripció, per corregir l'orador */
   parlantIa?: { transcripcioId: string; speaker: string | null };
 }
@@ -179,7 +182,7 @@ export interface VisorCobertura {
   /** DSPC (oficial), TRANSCRIPCIO (en brut) o null si no n'hi ha */
   fontText: "DSPC" | "TRANSCRIPCIO" | null;
   /** D'on surten els segments: CANAL, WHISPERX, MIXT (fonts diferents) o null (cap segment) */
-  tornsFont?: "CANAL" | "WHISPERX" | "MIXT" | null;
+  tornsFont?: "CANAL" | "WHISPERX" | "WHISPERX_QWEN" | "MIXT" | null;
   /** Segments de la transcripció amb IA */
   segmentsIa?: number;
 }
@@ -207,6 +210,21 @@ export interface PleVisorDTO {
   /** Documents de text d'on surten els torns */
   documents: Array<{ url: string; titol: string; font: "DSPC" | "TRANSCRIPCIO" }>;
   cobertura: VisorCobertura;
-  /** Estat de la transcripció amb IA dels vídeos sense torns del Canal (una entrada per vídeo que en té) */
-  transcripcioIa?: Array<{ id: string; videoId: string; fontId: string; estat: string; progres: number; fase: string | null; error: string | null; model: string | null; completatAt: string | null }>;
+  /** Estat de la transcripció amb IA (una entrada per vídeo que en té) */
+  transcripcioIa?: Array<{
+    id: string; videoId: string; fontId: string; estat: string; progres: number; fase: string | null; error: string | null; model: string | null; completatAt: string | null;
+    /** Versió vigent (0 = crua de WhisperX; ≥ 1 = revisada amb Qwen) i estat de la revisió */
+    revisioVersio?: number;
+    revisioEstat?: string | null;
+  }>;
+  /**
+   * Font principal dels segments: IA (transcripció pròpia, per defecte quan n'hi
+   * ha) o OFICIAL (Canal Parlament + DSPC/transcripció del Parlament, amb
+   * ?oficial=1 = «Mostra la transcripció oficial»).
+   */
+  fontPrincipal?: "IA" | "OFICIAL";
+  /** Hi ha transcripció pròpia completada en algun vídeo */
+  iaDisponible?: boolean;
+  /** Hi ha contingut oficial (intervencions del Canal o torns DSPC/transcripció) */
+  oficialDisponible?: boolean;
 }
