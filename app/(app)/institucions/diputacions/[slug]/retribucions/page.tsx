@@ -23,6 +23,7 @@ export default function DiputacioRetribucionsPage() {
   }, [any, data?.anySeleccionat]);
 
   const items = data?.items ?? [];
+  const totalElectes = items.filter((r) => (r.tipus ?? "ELECTE") === "ELECTE").reduce((a, r) => a + Number(r.importAnualBrut ?? 0), 0);
 
   return (
     <div className="max-w-3xl space-y-16">
@@ -32,7 +33,7 @@ export default function DiputacioRetribucionsPage() {
             <BadgeEuro size={18} /> Retribucions
           </h1>
           <p className="text-[12px] text-text-tertiary mt-3">
-            Sou dels càrrecs electes — font: portal de transparència de la diputació, sincronitzat automàticament.
+            Retribucions dels càrrecs electes (i del personal eventual quan es publica) — font: portal de transparència, sincronitzat automàticament. Es desa un històric per any per detectar increments.
           </p>
         </div>
         {!!data?.anys?.length && (
@@ -43,6 +44,12 @@ export default function DiputacioRetribucionsPage() {
           />
         )}
       </div>
+
+      {items.length > 0 && (
+        <p className="text-[12px] text-text-tertiary">
+          {items.length} persones · cost anual d&apos;electes amb retribució: <b className="text-text-primary">{formatEuro(String(totalElectes))}</b>
+        </p>
+      )}
 
       {isLoading ? (
         <Card>Carregant…</Card>
@@ -59,13 +66,21 @@ export default function DiputacioRetribucionsPage() {
                   <p className="text-[13px] font-semibold text-text-primary">{r.nom}</p>
                   {r.carrec && <p className="text-[12px] text-text-tertiary mt-2">{r.carrec}</p>}
                 </div>
-                <p className="text-[14px] font-bold text-text-primary tabular-nums flex-shrink-0">
-                  {formatEuro(r.importAnualBrut)}
-                </p>
+                <div className="text-right flex-shrink-0">
+                  <p className="text-[14px] font-bold text-text-primary tabular-nums">{formatEuro(r.importAnualBrut)}</p>
+                  {r.importAnyAnterior && r.importAnualBrut && Number(r.importAnualBrut) !== r.importAnyAnterior && (
+                    <p className={`text-[11px] tabular-nums ${Number(r.importAnualBrut) > r.importAnyAnterior ? "text-red-700" : "text-green-700"}`}>
+                      {Number(r.importAnualBrut) > r.importAnyAnterior ? "+" : ""}
+                      {(((Number(r.importAnualBrut) - r.importAnyAnterior) / r.importAnyAnterior) * 100).toFixed(1)}% vs any anterior
+                    </p>
+                  )}
+                </div>
               </div>
               <div className="flex gap-6 mt-8 flex-wrap">
                 {r.grupPolitic && <Badge label={r.grupPolitic} size="sm" />}
                 {r.regimDedicacio && <Badge label={r.regimDedicacio} size="sm" color="#0F4C81" />}
+                {r.tipus === "EVENTUAL" && <Badge label="Personal eventual" size="sm" color="#B45309" />}
+                {r.notes && <span className="text-[11px] text-text-tertiary">{r.notes}</span>}
                 {r.dietaPerSessio && (
                   <span className="text-[11px] text-text-tertiary">
                     + {formatEuro(r.dietaPerSessio)} per assistència

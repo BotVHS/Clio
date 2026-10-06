@@ -175,11 +175,14 @@ async function recorre<T extends Record<string, unknown>>(
 export function syncLicitacions(dip: Diputacio, opts: OpcionsSync = {}) {
   return executa(dip, "LICITACIONS", opts, async ({ cursor }) => {
     if (!dip.codiEns) throw new Error("Institució sense codiEns");
+    const inici = new Date();
     const r = await recorre(DATASETS.PSCP, { where: ambCursor(`codi_ine10 = ${soqlText(dip.codiEns)}`, cursor) }, opts, (rows) =>
-      desaLicitacions(dip, rows.filter(esPscpImportable).map(mapejaPscp))
+      desaLicitacions(dip, rows.filter(esPscpImportable).flatMap(mapejaPscp))
     );
+    // Càrrega completa: el que ja no és a la font (o ha canviat d'identificador) s'elimina
+    const eliminats = cursor ? 0 : (await prisma.diputacioLicitacio.deleteMany({ where: { diputacioId: dip.id, font: "PSCP", syncedAt: { lt: inici } } })).count;
     const registres = await prisma.diputacioLicitacio.count({ where: { diputacioId: dip.id, font: "PSCP" } });
-    return { itemsCreats: r.creats, itemsActualitzats: r.actualitzats, registres, detall: { pagines: r.pagines, llegits: r.files, incremental: !!cursor } };
+    return { itemsCreats: r.creats, itemsActualitzats: r.actualitzats, registres, detall: { pagines: r.pagines, llegits: r.files, incremental: !!cursor, eliminats } };
   });
 }
 
@@ -187,14 +190,16 @@ export function syncMenors(dip: Diputacio, opts: OpcionsSync = {}) {
   return executa(dip, "MENORS", opts, async ({ cursor }) => {
     if (!dip.codiEns) throw new Error("Institució sense codiEns");
     const situacions = SITUACIONS_RPC.map(soqlText).join(", ");
+    const inici = new Date();
     const r = await recorre(
       DATASETS.RPC,
       { where: ambCursor(`id_agrupacio_organisme = ${soqlText(dip.codiEns)} AND situaci_contractual in (${situacions})`, cursor) },
       opts,
       (rows) => desaLicitacions(dip, rows.map(mapejaRpc))
     );
+    const eliminats = cursor ? 0 : (await prisma.diputacioLicitacio.deleteMany({ where: { diputacioId: dip.id, font: "RPC", syncedAt: { lt: inici } } })).count;
     const registres = await prisma.diputacioLicitacio.count({ where: { diputacioId: dip.id, font: "RPC" } });
-    return { itemsCreats: r.creats, itemsActualitzats: r.actualitzats, registres, detall: { pagines: r.pagines, llegits: r.files, incremental: !!cursor } };
+    return { itemsCreats: r.creats, itemsActualitzats: r.actualitzats, registres, detall: { pagines: r.pagines, llegits: r.files, incremental: !!cursor, eliminats } };
   });
 }
 

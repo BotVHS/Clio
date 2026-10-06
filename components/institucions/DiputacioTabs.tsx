@@ -3,17 +3,20 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  LayoutDashboard, Users, Wallet, Gavel, BadgeEuro, ScrollText, CalendarDays, Sparkles,
+  LayoutDashboard, Users, Wallet, Gavel, BadgeEuro, ScrollText, CalendarDays, Sparkles, HandCoins, Handshake, ShieldAlert,
 } from "lucide-react";
 
 const TABS = [
   { seg: "resum",        label: "Resum",        icon: LayoutDashboard },
   { seg: "composicio",   label: "Composició",   icon: Users },
   { seg: "pressupostos", label: "Pressupostos", icon: Wallet },
-  { seg: "licitacions",  label: "Licitacions",  icon: Gavel },
+  { seg: "licitacions",  label: "Contractes",   icon: Gavel },
+  { seg: "subvencions",  label: "Subvencions",  icon: HandCoins },
+  { seg: "convenis",     label: "Convenis",     icon: Handshake },
   { seg: "retribucions", label: "Retribucions", icon: BadgeEuro },
   { seg: "actes",        label: "Actes",        icon: ScrollText },
   { seg: "agenda",       label: "Agenda",       icon: CalendarDays },
+  { seg: "alertes",      label: "Alertes",      icon: ShieldAlert },
   { seg: "ia",           label: "Pregunta a la IA", icon: Sparkles },
 ];
 
@@ -36,7 +39,7 @@ export function DiputacioTabs({ slug, nom, colorPrimari }: DiputacioTabsProps) {
       }}
     >
       <div style={{ padding: "10px 16px 0", fontSize: 12, fontWeight: 600, color: "var(--text-tertiary, #9AAABB)" }}>
-        Institucions / Diputacions / <span style={{ color: brand }}>{nom}</span>
+        <Link href="/institucions" style={{ color: "inherit" }}>Institucions</Link> / <span style={{ color: brand }}>{nom}</span>
       </div>
       <div
         className="jv-tabs-scroll"

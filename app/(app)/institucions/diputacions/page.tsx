@@ -3,9 +3,11 @@ import { Building2, ArrowRight, MapPin, Users } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { Card } from "@/components/ui/Card";
 import { QUE_ES_UNA_DIPUTACIO, XIFRES_DIPUTACIO } from "@/lib/diputacions/educatiu";
+import { asseguraCataleg } from "@/lib/diputacions/cataleg";
 
 export default async function DiputacionsSelectorPage() {
-  const diputacions = await prisma.diputacio.findMany({ orderBy: { nom: "asc" } });
+  await asseguraCataleg().catch(() => null);
+  const diputacions = await prisma.diputacio.findMany({ where: { tipus: "DIPUTACIO" }, orderBy: { nom: "asc" } });
 
   return (
     <div className="max-w-3xl mx-auto p-20 space-y-20">
@@ -18,7 +20,8 @@ export default async function DiputacionsSelectorPage() {
           </div>
           <div className="flex-1 min-w-0">
             <h1 className="text-[20px] font-bold text-white leading-tight">Diputacions</h1>
-            <p className="text-[12px] text-white/70 mt-3">Composició, pressupostos, licitacions, retribucions i agendes de les 4 diputacions catalanes</p>
+            <p className="text-[12px] text-white/70 mt-3">Composició, pressupostos, contractes, subvencions, convenis, retribucions, actes i agendes de les 4 diputacions catalanes</p>
+            <Link href="/institucions" className="text-[11px] text-white/80 underline mt-4 inline-block">Totes les institucions, cerca universal i alertes →</Link>
           </div>
         </div>
       </div>
@@ -74,7 +77,7 @@ export default async function DiputacionsSelectorPage() {
         </div>
         {diputacions.length === 0 && (
           <div className="text-center py-30 text-[13px] text-text-tertiary border border-dashed border-border rounded-card">
-            Cap diputació trobada. Executa <code>npx tsx scripts/seed-diputacions.ts</code>.
+            Cap diputació trobada (el catàleg es crea automàticament; revisa la connexió a la base de dades).
           </div>
         )}
       </div>

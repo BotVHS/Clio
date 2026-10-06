@@ -1,7 +1,8 @@
 "use client";
 
 import { useParams } from "next/navigation";
-import { RefreshCw, CheckCircle2, XCircle, Wallet, Gavel, BadgeEuro, Users } from "lucide-react";
+import Link from "next/link";
+import { RefreshCw, CheckCircle2, XCircle, Wallet, Gavel, BadgeEuro, Users, HandCoins, ShieldAlert, Handshake } from "lucide-react";
 import { useDiputacio, useDiputacioAgregats, useSyncDiputacio } from "@/lib/hooks";
 import { useToast } from "@/components/ui/Toast";
 import { useQueryClient } from "@tanstack/react-query";
@@ -29,7 +30,7 @@ export default function DiputacioResumPage() {
   async function handleSync() {
     try {
       await sync.mutateAsync(slug);
-      toastSuccess("Sincronització completada");
+      toastSuccess("Sincronització iniciada en segon pla: segueix-ne el progrés a Institucions → Configuració");
       queryClient.invalidateQueries({ queryKey: ["diputacio", slug] });
       queryClient.invalidateQueries({ queryKey: ["diputacio-agregats", slug] });
       queryClient.invalidateQueries({ queryKey: ["diputacio-pressupostos", slug] });
@@ -43,7 +44,7 @@ export default function DiputacioResumPage() {
   if (isLoading || !diputacio) return <div className="max-w-4xl">Carregant…</div>;
 
   const xifres = XIFRES_DIPUTACIO[slug] ?? [];
-  const darrerAny = agregats?.pressupostPerAny?.[agregats.pressupostPerAny.length - 1];
+  const darrerAny = agregats ? [...agregats.pressupostPerAny].reverse().find((p) => p.total > 0) : undefined;
   const pressupostPerHabitant = darrerAny && diputacio.poblacio
     ? Math.round(darrerAny.total / diputacio.poblacio)
     : null;
@@ -60,13 +61,15 @@ export default function DiputacioResumPage() {
         </div>
         <Button size="sm" variant="secondary" onClick={handleSync} loading={sync.isPending} disabled={sync.isPending}>
           <RefreshCw size={13} />
-          {sync.isPending ? "Sincronitzant…" : "Sincronitzar ara"}
+          {sync.isPending ? "Iniciant…" : "Sincronitza ara"}
         </Button>
       </div>
 
-      <Card className="!bg-slate-50 !border-slate-200">
-        <p className="text-[12px] text-text-secondary leading-relaxed">{QUE_ES_UNA_DIPUTACIO.resum}</p>
-      </Card>
+      {diputacio.tipus === "DIPUTACIO" && (
+        <Card className="!bg-slate-50 !border-slate-200">
+          <p className="text-[12px] text-text-secondary leading-relaxed">{QUE_ES_UNA_DIPUTACIO.resum}</p>
+        </Card>
+      )}
 
       {/* ─── KPIs ────────────────────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-10">
@@ -78,9 +81,9 @@ export default function DiputacioResumPage() {
           color="#0F4C81"
         />
         <KpiCard
-          label="Licitacions"
+          label="Contractes adjudicats"
           value={agregats?.licitacions.totalContractes ?? "—"}
-          deltaLabel={agregats ? formatEuroCompact(agregats.licitacions.importTotal) + " adjudicats" : undefined}
+          deltaLabel={agregats ? `${formatEuroCompact(agregats.licitacions.importTotal)} · ${agregats.licitacions.menors.n} menors` : undefined}
           icon={Gavel}
           color="#B0001A"
         />
@@ -92,13 +95,29 @@ export default function DiputacioResumPage() {
           color="#15803D"
         />
         <KpiCard
-          label="Diputats registrats"
-          value={agregats?.nCarrecsComposicio ?? 0}
-          deltaLabel="Composició (manual)"
-          icon={Users}
-          color="#B45309"
+          label="Subvencions"
+          value={agregats ? agregats.subvencions.n.toLocaleString("ca-ES") : "—"}
+          deltaLabel={agregats ? `${formatEuroCompact(agregats.subvencions.import)} concedits` : undefined}
+          icon={HandCoins}
+          color="#7C3AED"
         />
       </div>
+      {agregats && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-10">
+          <Link href={`/institucions/diputacions/${slug}/alertes`}>
+            <KpiCard label="Alertes pendents" value={agregats.alertes.noves} deltaLabel={`${agregats.alertes.alta} alta · ${agregats.alertes.mitjana} mitjana`} icon={ShieldAlert} color="#B91C1C" />
+          </Link>
+          <KpiCard label="Una sola oferta" value={agregats.licitacions.unaOferta} deltaLabel="contractes sense competència" icon={Gavel} color="#B45309" />
+          <KpiCard label="Convenis" value={agregats.convenis.n} deltaLabel={formatEuroCompact(agregats.convenis.aportacio)} icon={Handshake} color="#0891B2" />
+          <KpiCard
+            label="Deute viu"
+            value={agregats.deute.length ? formatEuroCompact(agregats.deute[agregats.deute.length - 1].deuteViu) : "—"}
+            deltaLabel={agregats.deute.length ? String(agregats.deute[agregats.deute.length - 1].any) : `${agregats.nCarrecsComposicio} càrrecs a la composició`}
+            icon={Users}
+            color="#4B5563"
+          />
+        </div>
+      )}
 
       {/* ─── Gràfics ─────────────────────────────────────────────────────────── */}
       {agregats && (agregats.pressupostPerAny.length > 0 || agregats.licitacions.topProveidors.length > 0) && (

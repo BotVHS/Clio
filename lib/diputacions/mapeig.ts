@@ -43,20 +43,29 @@ export function esPscpImportable(r: R): boolean {
   return String(r.es_agregada ?? "").toUpperCase() !== "SÍ" && !!r.codi_expedient;
 }
 
-export function mapejaPscp(r: R): LicitacioMapejada {
+/** Divideix els camps multivalor de la PSCP («A||B||C»). */
+export function divideix(v: unknown): string[] {
+  if (v === null || v === undefined) return [];
+  return String(v).split("||").map((x) => x.trim());
+}
+
+/**
+ * Una publicació PSCP pot tenir diversos adjudicataris (lots o acords marc):
+ * els camps d'adjudicatari, NIF i imports venen separats per «||» i es
+ * converteixen en una fila per adjudicatari.
+ */
+export function mapejaPscp(r: R): LicitacioMapejada[] {
+  const noms = divideix(r.denominacio_adjudicatari);
+  const nifs = divideix(r.identificacio_adjudicatari);
+  const ambIva = divideix(r.import_adjudicacio_amb_iva);
+  const senseIva = divideix(r.import_adjudicacio_sense);
+  const n = Math.max(1, noms.length, nifs.length);
   const lot = text(r.numero_lot, 40);
-  const nif = text(r.identificacio_adjudicatari, 40);
-  const adjudicatari = text(r.denominacio_adjudicatari, 300);
-  return {
-    externalId: ["PSCP", r.codi_organ ?? "", r.codi_expedient ?? "", lot ?? "-", nif ?? adjudicatari ?? "-"].join("|").slice(0, 400),
-    font: "PSCP",
+  const comu = {
+    font: "PSCP" as const,
     expedient: text(r.codi_expedient, 120),
     objecte: text(r.objecte_contracte, 3000) || text(r.denominacio, 1000) || text(r.descripcio_lot, 1000) || "(sense objecte)",
     organ: text(r.nom_organ, 300),
-    adjudicatari,
-    nifAdjudicatari: nif ? nif.toUpperCase() : null,
-    importAdjudicacio: num(r.import_adjudicacio_amb_iva) ?? num(r.import_adjudicacio_sense),
-    importSenseIva: num(r.import_adjudicacio_sense),
     pressupostLicitacio: num(r.pressupost_licitacio_sense_1) ?? num(r.pressupost_licitacio_sense),
     valorEstimat: num(r.valor_estimat_expedient) ?? num(r.valor_estimat_contracte),
     ofertesRebudes: int(r.ofertes_rebudes),
@@ -72,6 +81,22 @@ export function mapejaPscp(r: R): LicitacioMapejada {
     url: url(r.enllac_publicacio),
     raw: r,
   };
+  const out: LicitacioMapejada[] = [];
+  for (let i = 0; i < n; i++) {
+    const adjudicatari = text(noms[i], 300);
+    const nif = text(nifs[i], 40);
+    const lotAdj = adjudicatari?.match(/\(lot ([^)]+)\)\s*$/i)?.[1] ?? null;
+    out.push({
+      ...comu,
+      externalId: ["PSCP", r.codi_organ ?? "", r.codi_expedient ?? "", lot ?? "-", n > 1 ? `${i}` : "", nif ?? adjudicatari ?? "-"].join("|").slice(0, 400),
+      adjudicatari: adjudicatari?.replace(/\s*\(lot [^)]+\)\s*$/i, "") || null,
+      nifAdjudicatari: nif ? nif.toUpperCase() : null,
+      importAdjudicacio: num(ambIva[i]) ?? num(senseIva[i]) ?? (n === 1 ? num(r.import_adjudicacio_amb_iva) : null),
+      importSenseIva: num(senseIva[i]) ?? (n === 1 ? num(r.import_adjudicacio_sense) : null),
+      lot: lotAdj ? `${lot ? `${lot} · ` : ""}${lotAdj}` : lot,
+    });
+  }
+  return out;
 }
 
 /** RPC: només contractes menors i modificacions/pròrrogues (la resta ja ve de la PSCP). */
