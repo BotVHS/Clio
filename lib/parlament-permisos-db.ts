@@ -222,3 +222,14 @@ export async function nomsUsuaris(ids: string[]): Promise<Map<string, string | n
   const us = await prisma.user.findMany({ where: { id: { in: unics } }, select: { id: true, name: true } });
   return new Map(us.map((u) => [u.id, u.name]));
 }
+
+/** Nombre de membres de cada rol (rol principal o assignació addicional). */
+export async function membresPerRol(espaiId: string): Promise<Map<string, number>> {
+  const ms = await prisma.parlamentMembre.findMany({ where: { espaiId }, select: { rolId: true, rols: { select: { rolId: true } } } });
+  const out = new Map<string, number>();
+  for (const m of ms) {
+    new Set([m.rolId, ...m.rols.map((r) => r.rolId)]).forEach((id) => out.set(id, (out.get(id) ?? 0) + 1));
+  }
+  return out;
+}
+

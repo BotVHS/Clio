@@ -270,19 +270,19 @@ function RolRow({
                 <Eye size={13} className="text-text-tertiary" aria-hidden /> Veure com aquest rol
               </Link>
               {rol.potEditar && !rol.sistema && (
-                <MenuItem role="menuitem" onClick={() => (close(), onRename())}>
+                <MenuItem role="menuitem" onClick={() => { close(); onRename(); }}>
                   <Pencil size={13} className="text-text-tertiary" aria-hidden /> Nom, color i prioritat
                 </MenuItem>
               )}
               {potCrear && (
-                <MenuItem role="menuitem" onClick={() => (close(), onClone())}>
+                <MenuItem role="menuitem" onClick={() => { close(); onClone(); }}>
                   <Copy size={13} className="text-text-tertiary" aria-hidden /> Clonar
                 </MenuItem>
               )}
               {rol.potEsborrar && !rol.sistema && (
                 <>
                   <div className="my-4 h-px bg-border" />
-                  <MenuItem role="menuitem" tone="danger" onClick={() => (close(), onDelete())}>
+                  <MenuItem role="menuitem" tone="danger" onClick={() => { close(); onDelete(); }}>
                     <Trash2 size={13} aria-hidden /> Eliminar
                   </MenuItem>
                 </>

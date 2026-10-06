@@ -100,6 +100,14 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   PARLAMENT_INICIATIVA_SEGUIR: "Seguiment d'una iniciativa (activat o desactivat)",
   PARLAMENT_INICIATIVA_UPDATE: "Notes d'una iniciativa modificades",
   PARLAMENT_INICIATIVA_REFRESH: "Iniciativa actualitzada des de parlament.cat",
+  PARLAMENT_MEMBRE_SUSPES: "Membre suspès",
+  PARLAMENT_MEMBRE_REACTIVAT: "Membre reactivat",
+  PARLAMENT_MEMBRE_OVERRIDE_CREATE: "Excepció de permisos concedida a un membre",
+  PARLAMENT_MEMBRE_OVERRIDE_UPDATE: "Excepció de permisos modificada",
+  PARLAMENT_MEMBRE_OVERRIDE_DELETE: "Excepció de permisos eliminada",
+  PARLAMENT_ROL_MATRIU_EXPORT: "Exportació de la matriu de permisos",
+  PARLAMENT_PERMISOS_VIEW: "Consulta dels permisos efectius d'un membre",
+  PARLAMENT_PERMISOS_SIMULAR: "Previsualització «veure com» d'un rol o membre",
 
   // Decrets
   MUNICIPI_DECRET_IMPORT: "Importació de decrets",
@@ -236,7 +244,7 @@ export const MUNICIPI_AUDIT_CATEGORIES: AuditCategory[] = [
 export const PARLAMENT_AUDIT_CATEGORIES: AuditCategory[] = [
   { id: "acces", label: "Accés i denegacions", prefixes: ["PARLAMENT_ACCESS_DENIED", "PRIVILEGE_ESCALATION_BLOCKED", "PERMISSION_DENIED"] },
   { id: "membres", label: "Membres", prefixes: ["PARLAMENT_MEMBRE_"] },
-  { id: "rols", label: "Rols i permisos", prefixes: ["PARLAMENT_ROL_"] },
+  { id: "rols", label: "Rols i permisos", prefixes: ["PARLAMENT_ROL_", "PARLAMENT_PERMISOS_"] },
   { id: "configuracio", label: "Configuració de l'espai", prefixes: ["PARLAMENT_CONFIG_", "ESPAI_PARLAMENTARI_"] },
   { id: "tauler", label: "Tauler", prefixes: ["PARLAMENT_SPRINT_", "PARLAMENT_TASCA_", "PARLAMENT_SUBTASCA_", "PARLAMENT_COLUMNES_", "PARLAMENT_COMENTARI_"] },
   { id: "auditoria", label: "Auditoria", prefixes: ["PARLAMENT_AUDITORIA_"] },

@@ -42,7 +42,7 @@ export function RolEditor({ rolId }: { rolId: string }) {
     return (
       <div className="space-y-16">
         <PermisosNav basePath={basePath} />
-        <LoadError error={e} onRetry={() => (rol.recarrega(), cat.recarrega())} what={e instanceof ApiError && e.status === 404 ? "aquest rol (potser s'ha eliminat)" : "el rol"} />
+        <LoadError error={e} onRetry={() => { rol.recarrega(); cat.recarrega(); }} what={e instanceof ApiError && e.status === 404 ? "aquest rol (potser s'ha eliminat)" : "el rol"} />
       </div>
     );
   }

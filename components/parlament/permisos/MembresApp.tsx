@@ -147,7 +147,7 @@ export function MembresApp() {
               compact
               icon={<Users size={18} />}
               title="Cap membre coincideix amb els filtres"
-              action={<ActionButton variant="secondary" size="sm" onClick={() => (setQ(""), setRolF(""), setEstatF("tots"))}>Netejar els filtres</ActionButton>}
+              action={<ActionButton variant="secondary" size="sm" onClick={() => { setQ(""); setRolF(""); setEstatF("tots"); }}>Netejar els filtres</ActionButton>}
             />
           ) : (
             <>

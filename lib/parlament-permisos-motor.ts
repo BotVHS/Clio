@@ -696,3 +696,43 @@ export function dinsAmbitEfectiu(ambit: AmbitEfectiu | null | undefined, ctx: Co
   if (tip.some((t) => ambit.tipologiesExcloses.some((p) => t === p || t.startsWith(p)))) return false;
   return true;
 }
+
+// ─── Diferències (auditoria) ─────────────────────────────────────────────────
+
+/**
+ * Canvis entre dos conjunts de permisos de rol, per a l'auditoria:
+ * { "nivell:tauler": "VEURE→EDITAR", "accio:tauler.comentar": "∅→PERMET", "accions": "+tauler.moure,-plens.veure" }.
+ */
+export function diffPermisosRol(abans: unknown, despres: unknown): Record<string, string> {
+  const a = normalitzaPermisosRol(abans);
+  const d = normalitzaPermisosRol(despres);
+  const out: Record<string, string> = {};
+  for (const f of FUNCIONALITATS) {
+    if (a.nivells[f.clau] !== d.nivells[f.clau]) out[`nivell:${f.clau}`] = `${a.nivells[f.clau]}→${d.nivells[f.clau]}`;
+  }
+  const claus = new Set([...Object.keys(a.accions ?? {}), ...Object.keys(d.accions ?? {})]);
+  claus.forEach((k) => {
+    const x = a.accions?.[k] ?? "∅";
+    const y = d.accions?.[k] ?? "∅";
+    if (x !== y) out[`accio:${k}`] = `${x}→${y}`;
+  });
+  const sa = new Set(accionsDeRol({ sistema: false, permisos: a }));
+  const sd = new Set(accionsDeRol({ sistema: false, permisos: d }));
+  const guanyades = Array.from(sd).filter((x) => !sa.has(x));
+  const perdudes = Array.from(sa).filter((x) => !sd.has(x));
+  if (guanyades.length || perdudes.length) out.accions = [...guanyades.map((x) => `+${x}`), ...perdudes.map((x) => `-${x}`)].join(",").slice(0, 2000);
+  return out;
+}
+
+/** Abans → després de camps simples (per a l'auditoria de membres i overrides). */
+export function diffCamps(abans: Record<string, unknown>, despres: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {};
+  const fmt = (v: unknown) => (v === null || v === undefined || v === "" ? "∅" : v instanceof Date ? v.toISOString().slice(0, 10) : typeof v === "object" ? JSON.stringify(v) : String(v));
+  for (const k of Object.keys(despres)) {
+    if (despres[k] === undefined) continue;
+    const x = fmt(abans[k]);
+    const y = fmt(despres[k]);
+    if (x !== y) out[k] = `${x}→${y}`.slice(0, 500);
+  }
+  return out;
+}
