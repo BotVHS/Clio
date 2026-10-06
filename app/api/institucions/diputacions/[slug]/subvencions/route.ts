@@ -29,13 +29,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ slug
   const orderBy: Prisma.DiputacioSubvencioOrderByWithRelationInput[] =
     sp.get("ordre") === "import" ? [{ import: { sort: "desc", nulls: "last" } }, { id: "asc" }] : [{ dataConcessio: { sort: "desc", nulls: "last" } }, { id: "asc" }];
   const [items, total, suma, anys] = await Promise.all([
-    prisma.diputacioSubvencio.findMany({ where, orderBy, take: limit + 1, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}), omit: { raw: true } }),
+    prisma.diputacioSubvencio.findMany({ where, orderBy, take: limit + 1, ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {})}),
     prisma.diputacioSubvencio.count({ where }),
     prisma.diputacioSubvencio.aggregate({ where, _sum: { import: true } }),
     prisma.diputacioSubvencio.groupBy({ by: ["any"], where: { diputacioId: dip.id, any: { not: null } }, _sum: { import: true }, _count: true, orderBy: { any: "desc" } }),
   ]);
   const hasMore = items.length > limit;
-  const page = hasMore ? items.slice(0, -1) : items;
+  const page = (hasMore ? items.slice(0, -1) : items).map(({ raw: _raw, ...r }) => r);
   return NextResponse.json({
     items: page,
     nextCursor: hasMore ? page[page.length - 1].id : null,
