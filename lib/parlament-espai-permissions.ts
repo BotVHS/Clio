@@ -10,7 +10,7 @@
  * espai res no es permet si no s'ha autoritzat expressament.
  *
  * Les funcionalitats marcades `properament` encara no estan construïdes (plens,
- * comissions, iniciatives...), però ja es poden configurar als rols perquè quan
+ * comissions...), però ja es poden configurar als rols perquè quan
  * arribin els permisos ja estiguin decidits.
  *
  * Sense dependències de BD: s'importa des del client (matriu de permisos) i es
@@ -67,9 +67,8 @@ export const PARLAMENT_PERMISSION_CATALOG: ParlamentPermGroup[] = [
       {
         key: "iniciatives",
         label: "Iniciatives",
-        description: "Iniciatives parlamentàries del grup (preguntes, mocions, PNL, interpel·lacions...)",
+        description: "Radar de totes les iniciatives de la legislatura amb la seva tramitació (Editar: seguir-les, afegir-hi notes i actualitzar-les des de parlament.cat)",
         levels: ["NONE", "VIEW", "EDIT"],
-        properament: true,
       },
       {
         key: "tramitacio",
@@ -135,6 +134,12 @@ export const PARLAMENT_PERMISSION_CATALOG: ParlamentPermGroup[] = [
         label: "Rols i permisos",
         description: "Crear, editar i eliminar els rols de l'espai i els seus permisos",
         levels: ["NONE", "EDIT"],
+      },
+      {
+        key: "sincronitzacio",
+        label: "Sincronització",
+        description: "Estat i historial de les fonts de dades de parlament.cat (Editar: llançar-les a mà i configurar la sincronització automàtica i els terminis)",
+        levels: ["NONE", "VIEW", "EDIT"],
       },
       {
         key: "configuracio",
@@ -232,7 +237,7 @@ export const DEFAULT_PARLAMENT_ROLS: Array<{ nom: string; descripcio: string; si
     sistema: false,
     permisos: normalizeParlamentPermisos({
       composicio: "EDIT", plens: "EDIT", comissions: "EDIT", iniciatives: "EDIT", tramitacio: "EDIT", govern: "EDIT", preparacio: "EDIT", cerca: "VIEW",
-      tauler: "EDIT", "tauler.sprints": "EDIT", membres: "VIEW", configuracio: "VIEW",
+      tauler: "EDIT", "tauler.sprints": "EDIT", membres: "VIEW", configuracio: "VIEW", sincronitzacio: "EDIT",
     }),
   },
   {
@@ -241,7 +246,7 @@ export const DEFAULT_PARLAMENT_ROLS: Array<{ nom: string; descripcio: string; si
     sistema: false,
     permisos: normalizeParlamentPermisos({
       composicio: "EDIT", plens: "EDIT", comissions: "EDIT", iniciatives: "EDIT", tramitacio: "EDIT", govern: "EDIT", preparacio: "EDIT", cerca: "VIEW",
-      tauler: "EDIT", membres: "VIEW",
+      tauler: "EDIT", membres: "VIEW", sincronitzacio: "VIEW",
     }),
   },
   {

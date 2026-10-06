@@ -70,9 +70,9 @@ const FASES_PER_TIPOLOGIA: Partial<Record<TipologiaKey, FaseKey[]>> & { DEFAULT:
 };
 
 /** Fases instantànies: un cop fetes, la fase actual és la següent. */
-const INSTANTANIES: ReadonlySet<FaseKey> = new Set(["REGISTRE", "ADMISSIO", "PUBLICACIO"]);
+const INSTANTANIES: ReadonlySet<FaseKey> = new Set<FaseKey>(["REGISTRE", "ADMISSIO", "PUBLICACIO"]);
 /** Fases que es poden saltar (lectura única, tramitació directa en Ple...). */
-const OPCIONALS: ReadonlySet<FaseKey> = new Set(["ESMENES", "COMISSIO", "PUBLICACIO", "ADMISSIO"]);
+const OPCIONALS: ReadonlySet<FaseKey> = new Set<FaseKey>(["ESMENES", "COMISSIO", "PUBLICACIO", "ADMISSIO"]);
 
 function labelFase(k: FaseKey, t: TipologiaKey, resultat: ResultatTramitacio | null): string {
   switch (k) {

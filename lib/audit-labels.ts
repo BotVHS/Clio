@@ -94,6 +94,12 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   PARLAMENT_COMPOSICIO_IMPORT: "Importació de la composició del Parlament",
   PARLAMENT_COMPOSICIO_UPDATE: "Canvi d'un grup o diputat de la composició",
   PARLAMENT_COMPOSICIO_DELETE: "Eliminació de la composició del Parlament",
+  PARLAMENT_SYNC_RUN: "Sincronització amb parlament.cat llançada",
+  PARLAMENT_SYNC_CANCEL: "Sincronització cancel·lada",
+  PARLAMENT_SYNC_CONFIG_UPDATE: "Canvi de la configuració de sincronització",
+  PARLAMENT_INICIATIVA_SEGUIR: "Seguiment d'una iniciativa (activat o desactivat)",
+  PARLAMENT_INICIATIVA_UPDATE: "Notes d'una iniciativa modificades",
+  PARLAMENT_INICIATIVA_REFRESH: "Iniciativa actualitzada des de parlament.cat",
 
   // Decrets
   MUNICIPI_DECRET_IMPORT: "Importació de decrets",
@@ -234,6 +240,8 @@ export const PARLAMENT_AUDIT_CATEGORIES: AuditCategory[] = [
   { id: "configuracio", label: "Configuració de l'espai", prefixes: ["PARLAMENT_CONFIG_", "ESPAI_PARLAMENTARI_"] },
   { id: "tauler", label: "Tauler", prefixes: ["PARLAMENT_SPRINT_", "PARLAMENT_TASCA_", "PARLAMENT_SUBTASCA_", "PARLAMENT_COLUMNES_", "PARLAMENT_COMENTARI_"] },
   { id: "auditoria", label: "Auditoria", prefixes: ["PARLAMENT_AUDITORIA_"] },
+  { id: "sincronitzacio", label: "Sincronització", prefixes: ["PARLAMENT_SYNC_"] },
+  { id: "iniciatives", label: "Iniciatives", prefixes: ["PARLAMENT_INICIATIVA_"] },
 ];
 
 export function auditCategoryOf(action: string, categories: AuditCategory[] = MUNICIPI_AUDIT_CATEGORIES): AuditCategory | null {
