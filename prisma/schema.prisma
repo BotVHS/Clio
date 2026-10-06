@@ -3283,6 +3283,7 @@ model EspaiParlamentari {
   documentsParlament  ParlamentDocument[]
   chunksCerca         ParlamentChunk[]
   cerquesDesades      ParlamentCercaDesada[]
+  transcripcionsIa    ParlamentTranscripcioIa[]
 }
 
 model ParlamentRol {
@@ -4059,11 +4060,62 @@ model ParlamentSessioVideo {
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
 
-  intervencions ParlamentIntervencioVideo[]
+  intervencions  ParlamentIntervencioVideo[]
+  /// Transcripció amb IA (WhisperX) quan el Canal no publica els torns (lib/parlament-transcripcio-ia.ts)
+  transcripcioIa ParlamentTranscripcioIa?
 
   @@unique([espaiId, videoId])
   @@index([sessioId])
   @@index([espaiId, data])
+}
+
+/// Transcripció amb IA (WhisperX + diarització a RunPod) de l'àudio d'un vídeo del Canal
+/// Parlament que el Canal no ha partit en intervencions (lib/parlament-transcripcio-ia.ts).
+model ParlamentTranscripcioIa {
+  id               String               @id @default(cuid())
+  espaiId          String
+  espai            EspaiParlamentari    @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  videoId          String               @unique
+  video            ParlamentSessioVideo @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  /// PENDENT | EXTRAIENT | ENVIAT | TRANSCRIVINT | COMPLETAT | ERROR | CANCELLAT
+  estat            String               @default("PENDENT")
+  /// AUTO (font «transcripcio-ia») | MANUAL («Transcriu amb IA»)
+  origen           String               @default("AUTO")
+  disparadaPer     String?
+  progres          Int                  @default(0)
+  fase             String?
+  error            String?
+  intents          Int                  @default(0)
+  /// Bloqueig del procés que la processa (evita que dos processos la tractin alhora)
+  bloquejatFins    DateTime?
+  /// HLS d'on s'ha extret l'àudio (urlAudio o, si no n'hi ha, urlHls)
+  audioOrigen      String?
+  audioPath        String?
+  audioFormat      String?
+  audioMida        Int?
+  audioToken       String?              @unique
+  audioTokenExpira DateTime?
+  /// Durada de l'àudio (segons): compta per al límit d'hores diàries
+  audioSeg         Float?
+  runpodJobId      String?
+  model            String?
+  /// PleTranscripcio (lib/municipi-plens.ts) amb paraules opcionals per segment
+  transcripcio     Json?
+  numSegments      Int?
+  numParlants      Int?
+  /// Atribució automàtica dels parlants (lib/parlament-transcripcio-ia-core.ts: AtribucioDesada)
+  atribucio        Json?
+  atribucioAt      DateTime?
+  /// Correccions manuals: { "SPEAKER_00": { codi, nom } }
+  parlantsManual   Json?
+  iniciatAt        DateTime?
+  enviatAt         DateTime?
+  completatAt      DateTime?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  @@index([espaiId, estat])
+  @@index([estat, enviatAt])
 }
 
 /// Intervenció dins d'un vídeo del Canal (estrat), amb la marca de temps.

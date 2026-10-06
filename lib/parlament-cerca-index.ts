@@ -35,9 +35,11 @@ import {
   chunksOrgan,
   chunksSessio,
   chunksTorns,
+  chunksTranscripcioIa,
   chunksVideo,
   type ContextDocument,
 } from "./parlament-cerca-construccio";
+import { llegeixAtribucio, llegeixCorreccions, nomParlantIa, tornsPerVisor, type TranscripcioIa } from "./parlament-transcripcio-ia-core";
 import { configuraIndex, esborraDocuments, esborraEspai, meiliDisponible, oblidaConfiguracio, pujaDocuments } from "./parlament-cerca-meili";
 import { resultatBuit, afegeixError, type ContextSync, type FontSync, type ResultatSync } from "./parlament-sync-tipus";
 
@@ -269,6 +271,43 @@ const FONTS_ORIGEN: FontOrigen[] = [
       return agrupa(
         ids,
         rows.map((v) => [v.id, chunksVideo({ ...v, sessio: v.sessio ? { id: v.sessio.id, legislatura: v.sessio.legislatura, organCodi: v.sessio.organCodi, organTipus: v.sessio.organ?.tipus ?? null } : null })])
+      );
+    },
+  },
+  {
+    // Transcripció amb IA (WhisperX) dels vídeos sense torns del Canal (lib/parlament-transcripcio-ia.ts)
+    prefix: "videoia",
+    async ids(espaiId) {
+      const rows = await prisma.parlamentTranscripcioIa.findMany({ where: { espaiId, estat: "COMPLETAT" }, select: { id: true, updatedAt: true } });
+      return rows.map((r) => ({ id: r.id, at: r.updatedAt }));
+    },
+    async construeix(espaiId, ids) {
+      const rows = await prisma.parlamentTranscripcioIa.findMany({
+        where: { espaiId, id: { in: ids }, estat: "COMPLETAT" },
+        select: {
+          id: true, transcripcio: true, atribucio: true, parlantsManual: true,
+          video: { select: { videoId: true, titol: true, organNom: true, data: true, urlHls: true, sessio: { select: { id: true, legislatura: true, organCodi: true, organ: { select: { tipus: true } } } } } },
+        },
+      });
+      const noms = new Map(
+        (await prisma.parlamentDiputat.findMany({ where: { espaiId }, select: { codi: true, nomComplet: true } })).map((d) => [d.codi, d.nomComplet])
+      );
+      return agrupa(
+        ids,
+        rows.map((r) => {
+          const t = r.transcripcio as unknown as TranscripcioIa | null;
+          const ints = Array.isArray(t?.segments)
+            ? tornsPerVisor(t!, llegeixAtribucio(r.atribucio), llegeixCorreccions(r.parlantsManual), new Map()).map((x) => ({
+                iniciSeg: x.iniciSeg,
+                orador: x.nom ?? (x.codi ? noms.get(x.codi) : null) ?? nomParlantIa(x.speaker),
+                diputatCodi: x.codi,
+                confianca: x.confianca,
+                text: x.text,
+              }))
+            : [];
+          const s = r.video.sessio;
+          return [r.id, chunksTranscripcioIa({ id: r.id, video: { ...r.video, sessio: s ? { id: s.id, legislatura: s.legislatura, organCodi: s.organCodi, organTipus: s.organ?.tipus ?? null } : null } }, ints)];
+        })
       );
     },
   },

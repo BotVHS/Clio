@@ -12,10 +12,12 @@ Entrada (job["input"]):
     min_speakers   opcional
     max_speakers   opcional
     batch_size     opcional (defecte BATCH_SIZE o 16)
+    words          opcional (defecte false): inclou els temps per paraula de l'alineació
 
 Sortida:
-    { "segments": [{ "start", "end", "text", "speaker" }], "language", "model",
+    { "segments": [{ "start", "end", "text", "speaker", "words"? }], "language", "model",
       "duration", "diarized" }
+    "words" (només amb words=true): [{ "word", "start", "end" }] (paraules sense temps s'ometen)
 
 Progrés: runpod.serverless.progress_update(job, {"fase": str, "progres": 0-100})
 
@@ -161,16 +163,24 @@ def handler(job):
             diarized = True
 
         _progress(job, "Preparant el resultat", 97)
-        segments = [
-            {
+        with_words = bool(inp.get("words"))
+        segments = []
+        for s in result["segments"]:
+            if not (s.get("text") or "").strip():
+                continue
+            seg = {
                 "start": round(float(s.get("start", 0)), 2),
                 "end": round(float(s.get("end", 0)), 2),
                 "text": (s.get("text") or "").strip(),
                 "speaker": s.get("speaker"),
             }
-            for s in result["segments"]
-            if (s.get("text") or "").strip()
-        ]
+            if with_words:
+                seg["words"] = [
+                    {"word": w.get("word", "").strip(), "start": round(float(w["start"]), 2), "end": round(float(w["end"]), 2)}
+                    for w in (s.get("words") or [])
+                    if w.get("start") is not None and w.get("end") is not None and (w.get("word") or "").strip()
+                ]
+            segments.append(seg)
 
     gc.collect()
     if DEVICE == "cuda":

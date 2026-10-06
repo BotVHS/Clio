@@ -10,6 +10,9 @@ import { prisma } from "./prisma";
 import { extractesPerTram } from "./parlament-contingut-server";
 import { alineaTorns, clauNomPersona, dataLocalIso, trobaGrup, trobaPerNom, urlCanalVideo } from "./parlament-sessions-core";
 import {
+  CLAU_PRESIDENCIA, clauTorn, llegeixAtribucio, llegeixCorreccions, nomParlantIa, tornsPerVisor, type TranscripcioIa,
+} from "./parlament-transcripcio-ia-core";
+import {
   PLE_VISOR_VERSIO, type PleVisorDTO, type VisorFontVideo, type VisorGrup, type VisorOrador, type VisorPunt, type VisorSegment, type VisorTorn,
 } from "./parlament-ple-visor-contracte";
 
@@ -31,26 +34,41 @@ function rellotge(base: string | null, segons: number): string | null {
   return base ? restaRellotge(base, -segons) : null;
 }
 
+function tornsFontCobertura(fonts: VisorFontVideo[]): "CANAL" | "WHISPERX" | "MIXT" | null {
+  const set = new Set(fonts.map((f) => f.tornsFont).filter((x): x is "CANAL" | "WHISPERX" => !!x));
+  return set.size > 1 ? "MIXT" : set.size === 1 ? Array.from(set)[0] : null;
+}
+
 export async function carregaPleVisor(espai: EspaiParlamentari, sessioId: string): Promise<PleVisorDTO | null> {
   const s = await prisma.parlamentSessio.findFirst({
     where: { id: sessioId, espaiId: espai.id },
     include: {
       punts: { orderBy: { ordre: "asc" } },
       acords: { orderBy: { ordre: "asc" } },
-      videos: { orderBy: { data: "asc" }, include: { intervencions: { orderBy: { ordre: "asc" } } } },
+      videos: {
+        orderBy: { data: "asc" },
+        include: {
+          intervencions: { orderBy: { ordre: "asc" } },
+          transcripcioIa: { select: { id: true, estat: true, progres: true, fase: true, error: true, model: true, completatAt: true, transcripcio: true, atribucio: true, parlantsManual: true } },
+        },
+      },
       torns: { orderBy: [{ document: "asc" }, { ordre: "asc" }] },
     },
   });
   if (!s) return null;
   const legislatura = s.legislatura;
-  const [diputats, grups, mesa] = await Promise.all([
+  const [diputats, grups, membresOrgans] = await Promise.all([
     prisma.parlamentDiputat.findMany({
       where: { espaiId: espai.id, legislatura },
       select: { id: true, codi: true, nomComplet: true, foto: true, propi: true, grup: { select: { codi: true, sigles: true, nom: true, color: true, propi: true } } },
     }),
     prisma.parlamentGrup.findMany({ where: { espaiId: espai.id, legislatura }, select: { codi: true, nom: true, sigles: true, color: true, propi: true } }),
-    prisma.parlamentOrganMembre.findMany({ where: { actiu: true, organ: { espaiId: espai.id, legislatura, codi: "53" } }, select: { diputatCodi: true, carrecText: true } }),
+    prisma.parlamentOrganMembre.findMany({
+      where: { actiu: true, organ: { espaiId: espai.id, legislatura, codi: { in: Array.from(new Set(["53", s.organCodi])) } } },
+      select: { diputatCodi: true, carrecText: true, carrec: true, nom: true, organ: { select: { codi: true } } },
+    }),
   ]);
+  const mesa = membresOrgans.filter((m) => m.organ.codi === "53");
   const perCodi = new Map(diputats.map((d) => [d.codi, d]));
   const grupVisor = (g: { codi: string; sigles: string | null; nom: string; color: string | null; propi: boolean } | null | undefined): VisorGrup | null =>
     g ? { codi: g.codi, sigles: g.sigles ?? g.nom, nom: g.nom, color: g.color, propi: g.propi } : null;
@@ -84,6 +102,8 @@ export async function carregaPleVisor(espai: EspaiParlamentari, sessioId: string
   const fonts: VisorFontVideo[] = [];
   const segments: VisorSegment[] = [];
   const fontPerFragment = new Map<string, string>();
+  /** Vídeos sense estrats del Canal amb transcripció amb IA completada → font del vídeo */
+  const ambIa: Array<{ v: (typeof videos)[number]; f: VisorFontVideo }> = [];
   for (const v of videos) {
     const perUrl = new Map<string, VisorFontVideo>();
     for (const it of v.intervencions) {
@@ -133,6 +153,15 @@ export async function carregaPleVisor(espai: EspaiParlamentari, sessioId: string
         urlCanal: urlCanalVideo(v.videoId, v.agrupacio), horaInici: null, offsetIniciSeg: 0, duradaSeg: v.duradaSeg, dia: dataLocalIso(v.data), signes: v.signes,
       };
       fonts.push(f);
+      if (v.transcripcioIa?.estat === "COMPLETAT" && v.transcripcioIa.transcripcio) {
+        f.tornsFont = "WHISPERX";
+        ambIa.push({ v, f });
+        // Punts del Canal d'un sol fragment: el fragment és el vídeo sencer
+        const frags = new Set((Array.isArray(v.puntsVideo) ? (v.puntsVideo as unknown as PuntVideoJson[]) : []).map((p) => p.fragmentId));
+        if (frags.size === 1) fontPerFragment.set(Array.from(frags)[0], f.id);
+      }
+    } else {
+      for (const f of Array.from(perUrl.values())) f.tornsFont = "CANAL";
     }
   }
 
@@ -191,6 +220,61 @@ export async function carregaPleVisor(espai: EspaiParlamentari, sessioId: string
       }
     }
     segments[i].text = segments[i].torns.map((x) => torns[x].text).join("\n\n") || null;
+  }
+
+  // ── Segments de la transcripció amb IA (vídeos sense estrats del Canal) ──
+  if (ambIa.length) {
+    const persones = diputats.map((d) => ({ codi: d.codi, nomComplet: d.nomComplet }));
+    const organPres = s.organCodi === "46" ? "53" : s.organCodi;
+    const pres = membresOrgans.find((m) => m.organ.codi === organPres && m.carrec === "PRESIDENT");
+    const presidencia = pres ? { codi: pres.diputatCodi, nomComplet: perCodi.get(pres.diputatCodi)?.nomComplet ?? pres.nom } : null;
+    const indexTorn = new Map(s.torns.map((t, i) => [t.id, i]));
+    const oficials = new Map(
+      s.torns.map((t) => {
+        const clau = clauTorn({ id: t.id, orador: t.orador, nom: t.nom, carrec: t.carrec, diputatCodi: t.diputatCodi, text: "" }, persones, presidencia);
+        const codi = clau === CLAU_PRESIDENCIA ? presidencia?.codi ?? null : clau?.startsWith("c:") ? clau.slice(2) : null;
+        return [t.id, { clau, codi, nom: codi ? perCodi.get(codi)?.nomComplet ?? t.nom : t.nom ?? t.orador }] as const;
+      })
+    );
+    for (const { v, f } of ambIa) {
+      const ia = v.transcripcioIa!;
+      const t = ia.transcripcio as unknown as TranscripcioIa;
+      if (!Array.isArray(t?.segments)) continue;
+      for (const tv of tornsPerVisor(t, llegeixAtribucio(ia.atribucio), llegeixCorreccions(ia.parlantsManual), oficials)) {
+        let clauOrador: string;
+        if (tv.clau === CLAU_PRESIDENCIA) {
+          clauOrador = orador(presidencia?.nomComplet ?? tv.nom ?? "Presidència", s.organCodi === "46" ? "Mesa del Parlament" : null, presidencia?.codi ?? tv.codi);
+        } else if (tv.clau) {
+          clauOrador = orador(tv.nom ?? (tv.codi ? perCodi.get(tv.codi)?.nomComplet : null) ?? tv.clau.slice(2), null, tv.codi);
+        } else {
+          // Parlant sense identificar: clau pròpia per transcripció i etiqueta de la diarització
+          clauOrador = `ia:${ia.id}:${tv.speaker ?? "?"}`;
+          if (!oradors.has(clauOrador)) {
+            oradors.set(clauOrador, { clau: clauOrador, nom: nomParlantIa(tv.speaker), diputatId: null, diputatCodi: null, foto: null, grup: null, carrec: null, rol: "ALTRE", propi: false });
+          }
+        }
+        const sg: VisorSegment = {
+          id: `w${ia.id}-${tv.primer}`,
+          fontId: f.id,
+          iniciSeg: tv.iniciSeg,
+          fiSeg: tv.fiSeg,
+          inici: rellotge(f.horaInici, Math.floor(tv.iniciSeg)),
+          tipus: null,
+          orador: clauOrador,
+          punt: null,
+          text: tv.text,
+          torns: tv.torns.map((id) => indexTorn.get(id)).filter((x): x is number => x !== undefined),
+          alineacio: tv.alineacio,
+          font: "WHISPERX",
+          confianca: tv.confianca,
+          metodeOrador: tv.metode,
+          parlantIa: { transcripcioId: ia.id, speaker: tv.speaker },
+        };
+        for (const x of sg.torns) torns[x].segment ??= sg.id;
+        f.duradaSeg = Math.max(f.duradaSeg ?? 0, Math.ceil(tv.fiSeg));
+        segments.push(sg);
+      }
+    }
   }
 
   // ── Punts amb temps ──
@@ -324,6 +408,15 @@ export async function carregaPleVisor(espai: EspaiParlamentari, sessioId: string
       torns: torns.length,
       segmentsAmbText: segments.filter((x) => x.text).length,
       fontText: documents[0]?.font ?? null,
+      tornsFont: tornsFontCobertura(fonts),
+      segmentsIa: segments.filter((x) => x.font === "WHISPERX").length,
     },
+    transcripcioIa: videos
+      .filter((v) => v.transcripcioIa)
+      .map((v) => {
+        const t = v.transcripcioIa!;
+        const f = fonts.find((x) => x.videoId === v.videoId && x.id === `v${v.videoId}`) ?? fonts.find((x) => x.videoId === v.videoId);
+        return { id: t.id, videoId: v.videoId, fontId: f?.id ?? `v${v.videoId}`, estat: t.estat, progres: t.progres, fase: t.fase, error: t.error, model: t.model, completatAt: t.completatAt?.toISOString() ?? null };
+      }),
   };
 }

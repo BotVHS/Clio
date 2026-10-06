@@ -13,14 +13,17 @@
  *  - «govern-intervencions» (diària): dataset obert de la Generalitat
  *                «Intervencions del Govern al Parlament» (Socrata 7chp-hkce).
  *
- * Bon veí: totes les peticions passen per siapFetch (una alhora, pausa mínima,
- * reintents amb backoff) i cada execució té límits de peticions (les dades
- * històriques s'omplen en diverses execucions).
+ * Bon veí: totes les peticions passen per siapFetch (pool concurrent per canal
+ * amb control adaptatiu, reintents amb backoff i circuit per família d'URL).
+ * Les cues per sessió/vídeo es reparteixen entre tants treballadors com
+ * peticions simultànies admet el canal (perCadaConcurrent) i cada execució
+ * té límits de temps (les dades històriques s'omplen en diverses execucions).
  */
 
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
-import { CircuitObertError, cercaDocuments, cercaDocumentsTots, cercaSessionsHtml, siapFetch, textResposta } from "./parlament-siap";
+import { CircuitObertError, cercaDocuments, cercaDocumentsTots, cercaSessionsHtml, concurrenciaCanal, concurrenciaPdf, siapFetch, textResposta } from "./parlament-siap";
+import { paginesConcurrents, perCadaConcurrent } from "./parlament-pool-core";
 import { rawDeUrl } from "./parlament-raw";
 import { apexItemValue, apexRegionHtml, parseApexPage } from "./parlament-siap-core";
 import { legislaturaRomana } from "./parlament-composicio";
@@ -87,7 +90,6 @@ import {
   calIntentar,
   dspcDeDocument,
   encaixaSessio,
-  esDarreraPagina,
   esPrimeraPart,
   faseEsgotada,
   llegeixSyncInfo,
@@ -268,13 +270,15 @@ export async function executaOrgans(ctx: ContextSync): Promise<ResultatSync> {
       OR: [{ composicioAt: null }, { composicioAt: { lt: new Date(ara.getTime() - REFRESC_COMPOSICIO) } }],
     },
     orderBy: [{ composicioAt: { sort: "asc", nulls: "first" } }, { codi: "asc" }],
-    take: MAX_COMPOSICIONS * 2,
+    take: MAX_COMPOSICIONS * 4,
   });
   const pendents = pendentsTots
     .filter((o) => !coberts.has(o.codi) || !o.composicioAt || o.composicioAt.getTime() < ara.getTime() - 5 * REFRESC_COMPOSICIO)
-    .slice(0, MAX_COMPOSICIONS);
+    .slice(0, ctx.mode === "BACKFILL" ? MAX_COMPOSICIONS * 2 : MAX_COMPOSICIONS);
   let membres = membresApi;
-  for (const organ of pendents) {
+  let circuitObert = false;
+  // Les pàgines dels òrgans es llegeixen en paral·lel (pool de lib/parlament-siap.ts)
+  await perCadaConcurrent(pendents, concurrenciaCanal("web"), async (organ) => {
     comprovaAbort(signal);
     try {
       log(`Composició: ${organ.sigla ?? organ.nom}…`);
@@ -282,7 +286,7 @@ export async function executaOrgans(ctx: ContextSync): Promise<ResultatSync> {
       const perApi = coberts.has(organ.codi);
       if (comp.membres.length === 0 && !perApi) {
         afegeixError(r, `${organ.nom}: la pàgina no té membres (format canviat?)`);
-        continue;
+        return;
       }
       const vistos: string[] = [];
       for (const m of perApi ? [] : comp.membres) {
@@ -311,9 +315,9 @@ export async function executaOrgans(ctx: ContextSync): Promise<ResultatSync> {
     } catch (e) {
       if (signal?.aborted) throw e;
       registraFallada(r, `Composició de ${organ.nom}`, e, "WEB");
-      if (e instanceof CircuitObertError) break;
+      if (e instanceof CircuitObertError) circuitObert = true;
     }
-  }
+  }, () => circuitObert);
   r.detalls = { organs: llista.size, composicions: pendents.length, composicionsApi: coberts.size, membres };
   return r;
 }
@@ -534,7 +538,8 @@ interface Pressupost {
 function pressupostSessions(mode: ModeSync | undefined): Pressupost {
   const sense = Number.POSITIVE_INFINITY;
   if (mode === "HISTORIC") return { webPagines: 600, acords: sense, ordresDia: sense, transcripcionsPagines: 80, torns: 800 };
-  if (mode === "BACKFILL") return { webPagines: 60, acords: sense, ordresDia: sense, transcripcionsPagines: 12, torns: 40 };
+  // BACKFILL: càrrega completa i represa automàtica; com l'HISTORIC però sense reiniciar cursors (la limita el temps)
+  if (mode === "BACKFILL") return { webPagines: 600, acords: sense, ordresDia: sense, transcripcionsPagines: 80, torns: sense };
   return { webPagines: 40, acords: 200, ordresDia: 300, transcripcionsPagines: 6, torns: 12 };
 }
 
@@ -559,6 +564,11 @@ interface FilaSessio extends CandidataSessio {
   fonts: string[];
   tipus: string | null;
   raw: Prisma.JsonValue;
+  /** Camps «si buit» (evita una consulta per fila en encaixar) */
+  urlAcords?: string | null;
+  urlOrdreDia?: string | null;
+  caracter?: string | null;
+  organId?: string | null;
 }
 
 class IndexSessions {
@@ -570,7 +580,10 @@ class IndexSessions {
     const idx = new IndexSessions(espaiId, legislatura);
     const rows = await prisma.parlamentSessio.findMany({
       where: { espaiId, legislatura },
-      select: { id: true, organCodi: true, pOd0: true, siapNum: true, numSessio: true, hora: true, data: true, fonts: true, tipus: true, raw: true },
+      select: {
+        id: true, organCodi: true, pOd0: true, siapNum: true, numSessio: true, hora: true, data: true, fonts: true, tipus: true, raw: true,
+        urlAcords: true, urlOrdreDia: true, caracter: true, organId: true,
+      },
     });
     for (const r of rows) idx.afegeix({ ...r, dataIso: dataLocalIso(r.data) });
     return idx;
@@ -640,10 +653,8 @@ async function desaSessioFont(idx: IndexSessions, d: DadesFont, avisos: string[]
   }
   const siBuit = d.siBuit ?? {};
   if (e) {
-    const fila = await prisma.parlamentSessio.findUnique({
-      where: { id: e.id },
-      select: { urlAcords: true, urlOrdreDia: true, caracter: true, tipus: true, hora: true, organId: true },
-    });
+    // Camps «si buit» de l'índex en memòria (carregat amb la sessió i mantingut en desar)
+    const fila = e as FilaSessio;
     const data: Prisma.ParlamentSessioUncheckedUpdateInput = {
       ...d.extra,
       fonts: ambFont(e.fonts, d.font),
@@ -668,6 +679,12 @@ async function desaSessioFont(idx: IndexSessions, d: DadesFont, avisos: string[]
     if (d.siapNum && !e.siapNum) e.siapNum = d.siapNum;
     if (d.numSessio && !e.numSessio) e.numSessio = d.numSessio;
     if (d.hora && !e.hora) e.hora = d.hora;
+    if (siBuit.urlAcords && !fila.urlAcords) fila.urlAcords = siBuit.urlAcords;
+    if (siBuit.urlOrdreDia && !fila.urlOrdreDia) fila.urlOrdreDia = siBuit.urlOrdreDia;
+    if (siBuit.caracter && !fila.caracter) fila.caracter = siBuit.caracter;
+    if (siBuit.tipus && !fila.tipus) fila.tipus = siBuit.tipus;
+    if (d.organ && !fila.organId) fila.organId = d.organ.id;
+    if (d.extra && typeof d.extra.urlAcords === "string") fila.urlAcords = d.extra.urlAcords;
     return { id: e.id, creada: false };
   }
   const raw = rawAmb(null, d.raw.clau, d.raw.dades);
@@ -696,6 +713,8 @@ async function desaSessioFont(idx: IndexSessions, d: DadesFont, avisos: string[]
   idx.afegeix({
     id: nova.id, organCodi: d.organCodi, pOd0, siapNum: d.siapNum ?? null, numSessio: d.numSessio ?? null, hora: d.hora,
     dataIso: d.dataIso, fonts: [d.font], tipus: nova.tipus, raw: raw as Prisma.JsonValue,
+    urlAcords: siBuit.urlAcords ?? (typeof d.extra?.urlAcords === "string" ? d.extra.urlAcords : null),
+    urlOrdreDia: siBuit.urlOrdreDia ?? null, caracter: siBuit.caracter ?? null, organId: d.organ?.id ?? null,
   });
   return { id: nova.id, creada: true };
 }
@@ -718,20 +737,20 @@ async function faseSiap(ctx: ContextSync, leg: string, idx: IndexSessions, organ
   const totes: SessioSiap[] = [];
   let complet = false;
   try {
-    // Complet: només les més recents (DATA_DESC, 1 pàgina). Si no: tota la llista (DATA_ASC, estable).
+    // Complet: només les més recents (DATA_DESC, 1 pàgina). Si no: tota la llista (DATA_ASC,
+    // estable), amb les pàgines demanades en paral·lel per tandes.
     const ordenacio = c.complet ? "DATA_DESC" : "DATA_ASC";
     const maxPag = c.complet ? 1 : 200;
-    for (let p = 0, offset = 0; p < maxPag; p++) {
-      comprovaAbort(ctx.signal);
-      ctx.log(`SIAP: sessions de la legislatura ${leg} (offset ${offset})…`);
-      const pag = parseSessionsSiap(await cercaSessionsHtml({ legislatura: leg, offset, ordenacio, signal: ctx.signal }));
-      totes.push(...pag);
-      offset += pag.length;
-      if (esDarreraPagina(pag.length, 100)) {
-        complet = true;
-        break;
-      }
-    }
+    const res = await paginesConcurrents(
+      async (offset) => {
+        comprovaAbort(ctx.signal);
+        ctx.log(`SIAP: sessions de la legislatura ${leg} (offset ${offset})…`);
+        return parseSessionsSiap(await cercaSessionsHtml({ legislatura: leg, offset, ordenacio, signal: ctx.signal }));
+      },
+      { mida: 100, n: c.complet ? 1 : concurrenciaCanal("ext"), maxPagines: maxPag }
+    );
+    totes.push(...res.files);
+    complet = res.complet;
   } catch (e) {
     if (ctx.signal?.aborted) throw e;
     registraFallada(r, `SIAP (llista de sessions, legislatura ${leg})`, e, "SIAP");
@@ -780,8 +799,13 @@ async function faseWeb(ctx: ContextSync, leg: string, idx: IndexSessions, organs
   let pagines = 0;
   let llegides = 0;
   let organsFallits = 0;
-  for (const organ of llista) {
-    if (pagines >= pres.webPagines || tempsEsgotat(ctx)) break;
+  let circuitObert = false;
+  // El cursor es desa en sèrie (els òrgans es llegeixen en paral·lel)
+  let desant: Promise<unknown> = Promise.resolve();
+  const desaEstat = () => (desant = desant.then(() => desaCursor(k, { cursor: { organs: estat } })).catch(() => null));
+  // Primer els òrgans pendents (els complets només miren la primera pàgina)
+  const ordre = [...llista].sort((a, b) => Number(!!estat[a.codi]?.complet) - Number(!!estat[b.codi]?.complet));
+  await perCadaConcurrent(ordre, concurrenciaCanal("web"), async (organ) => {
     comprovaAbort(ctx.signal);
     const e = estat[organ.codi] ?? { pagina: 1, complet: false };
     // Complet: només la primera pàgina (novetats). Si no, continua on es va deixar.
@@ -824,11 +848,12 @@ async function faseWeb(ctx: ContextSync, leg: string, idx: IndexSessions, organs
       organsFallits++;
       registraFallada(r, `Sessions tingudes de ${organ.nom} (pàg. ${pag})`, err, "WEB");
       // Si la web no respon (circuit obert), no cal provar la resta d'òrgans
-      if (err instanceof CircuitObertError) break;
+      if (err instanceof CircuitObertError) circuitObert = true;
     }
     estat[organ.codi] = e;
-    await desaCursor(k, { cursor: { organs: estat } });
-  }
+    await desaEstat();
+  }, () => circuitObert || pagines >= pres.webPagines || tempsEsgotat(ctx));
+  await desant;
   const pendents = llista.filter((o) => !estat[o.codi]?.complet).length;
   await desaCursor(k, { cursor: { organs: estat }, complet: pendents === 0, pendents, total: llista.length });
   det.webPagines = pagines;
@@ -1061,12 +1086,13 @@ async function faseAcords(ctx: ContextSync, leg: string, pres: Pressupost, r: Re
   let acords = 0;
   let arxiu = 0;
   let siapNum = 0;
+  let circuitObert = false;
   const t0 = Date.now();
-  for (const s of pendents) {
-    if (fets >= pres.acords || tempsEsgotat(ctx)) break;
+  const cua = pendents
+    .map((s) => ({ s, cand: urlAcordsSessio(s, leg, (codi, l, num) => urlAcords(codi, l, num)) }))
+    .filter((x): x is { s: (typeof pendents)[number]; cand: NonNullable<typeof x.cand> } => !!x.cand);
+  await perCadaConcurrent(cua, concurrenciaCanal("web"), async ({ s, cand }) => {
     comprovaAbort(ctx.signal);
-    const cand = urlAcordsSessio(s, leg, (codi, l, num) => urlAcords(codi, l, num));
-    if (!cand) continue;
     fets++;
     try {
       const totes: ReturnType<typeof parseAcordsSessio>["acords"] = [];
@@ -1132,9 +1158,9 @@ async function faseAcords(ctx: ContextSync, leg: string, pres: Pressupost, r: Re
       if (ctx.signal?.aborted) throw e;
       await prisma.parlamentSessio.update({ where: { id: s.id }, data: { syncInfo: anotaFase(s.syncInfo, "acords", { ok: false, error: missatge(e) }, ara) as Prisma.InputJsonValue } });
       registraFallada(r, `Acords de ${s.organNom} ${s.numSessio ?? dataLocalIso(s.data)}`, e, "WEB");
-      if (e instanceof CircuitObertError) break;
+      if (e instanceof CircuitObertError) circuitObert = true;
     }
-  }
+  }, () => circuitObert || fets >= pres.acords || tempsEsgotat(ctx));
   const minuts = (Date.now() - t0) / 60_000;
   det.sessionsAmbAcords = fets;
   det.acords = acords;
@@ -1158,9 +1184,9 @@ async function faseOrdresDia(ctx: ContextSync, leg: string, pres: Pressupost, r:
   det.ordresDiaPendents = pendents.length;
   let fets = 0;
   let punts = 0;
+  let circuitObert = false;
   const t0 = Date.now();
-  for (const s of pendents) {
-    if (fets >= pres.ordresDia || tempsEsgotat(ctx)) break;
+  await perCadaConcurrent(pendents, concurrenciaCanal("web"), async (s) => {
     comprovaAbort(ctx.signal);
     fets++;
     try {
@@ -1175,9 +1201,9 @@ async function faseOrdresDia(ctx: ContextSync, leg: string, pres: Pressupost, r:
       if (ctx.signal?.aborted) throw e;
       await prisma.parlamentSessio.update({ where: { id: s.id }, data: { syncInfo: anotaFase(s.syncInfo, "ordreDia", { ok: false, error: missatge(e) }, ara) as Prisma.InputJsonValue } });
       registraFallada(r, `Ordre del dia de ${s.organNom} ${dataLocalIso(s.data)}`, e, "WEB");
-      if (e instanceof CircuitObertError) break;
+      if (e instanceof CircuitObertError) circuitObert = true;
     }
-  }
+  }, () => circuitObert || fets >= pres.ordresDia || tempsEsgotat(ctx));
   const minuts = (Date.now() - t0) / 60_000;
   det.ordresDiaHistoric = fets;
   det.puntsHistoric = punts;
@@ -1336,8 +1362,7 @@ export async function faseTorns(ctx: ContextSync, leg: string, pres: Pressupost,
   let fets = 0;
   let torns = 0;
   let votacions = 0;
-  for (const s of pendents) {
-    if (fets >= pres.torns || tempsEsgotat(ctx)) break;
+  await perCadaConcurrent(pendents, concurrenciaPdf(), async (s) => {
     comprovaAbort(ctx.signal);
     fets++;
     const dspcs = (Array.isArray(s.dspc) ? (s.dspc as DocSessio[]) : []).filter((d) => d.url);
@@ -1412,7 +1437,7 @@ export async function faseTorns(ctx: ContextSync, leg: string, pres: Pressupost,
       await prisma.parlamentSessio.update({ where: { id: s.id }, data: { syncInfo: anotaFase(s.syncInfo, "torns", { ok: false, error: missatge(e) }, ara) as Prisma.InputJsonValue } });
       registraFallada(r, `Text de ${s.organNom} ${s.numSessio ?? dataLocalIso(s.data)}`, e, font);
     }
-  }
+  }, () => fets >= pres.torns || tempsEsgotat(ctx));
   det.sessionsAmbTorns = fets;
   det.torns = torns;
   det.votacions = votacions;
@@ -1436,12 +1461,14 @@ function paginacioHtml(html: string): { actual: number; total: number } {
 }
 
 async function desaOrdreDia(s: { id: string; raw: Prisma.JsonValue; syncInfo?: Prisma.JsonValue }, od: ReturnType<typeof parseOrdreDia>, ara: Date) {
+  const ordreUnic = new Set(od.punts.map((p) => p.ordre)).size === od.punts.length;
   await prisma.$transaction([
     prisma.parlamentPuntOrdre.deleteMany({ where: { sessioId: s.id } }),
     prisma.parlamentPuntOrdre.createMany({
-      data: od.punts.map((p) => ({
+      data: od.punts.map((p, i) => ({
         sessioId: s.id,
-        ordre: p.ordre,
+        // (sessioId, ordre) és únic: si l'ordre del dia repeteix números (subpunts, punts sense número), es renumera
+        ordre: ordreUnic ? p.ordre : i + 1,
         titol: p.titol.slice(0, 2000),
         numTrams: p.numTrams,
         proponents: p.proponents,
@@ -1496,14 +1523,21 @@ export async function executaSessions(ctx: ContextSync): Promise<ResultatSync> {
     });
 
     // Les cues per sessió es reparteixen el temps que queda perquè cap no deixi les altres
-    // sense torn: primer els ordres del dia (pàgina web ràpida, ~1 s; en surten els trams
+    // sense torn (i les de canals diferents van en paral·lel): primer els ordres del dia (pàgina web ràpida, ~1 s; en surten els trams
     // per encaixar-hi els acords del SIAP), després els acords provisionals del SIAP
     // (12 peticions per a tota la legislatura), els acords complets de la web (~6 s de
     // servidor per sessió) i, al final, el text partit per torns (un PDF per sessió).
-    if (!tempsEsgotat(ctx)) await faseOrdresDia(ambQuotaTemps(ctx, 0.3), leg, pres, r, det);
-    if (!tempsEsgotat(ctx)) await faseAcordsSiap(ctx, leg, r, det);
-    if (!tempsEsgotat(ctx)) await faseAcords(ambQuotaTemps(ctx, 0.6), leg, pres, r, det);
-    if (!tempsEsgotat(ctx)) await faseTorns(ctx, leg, pres, r, det);
+    // El text per torns (PDF de l'API + CPU) va en paral·lel amb les pàgines web (ordres i acords).
+    await Promise.all([
+      (async () => {
+        if (!tempsEsgotat(ctx)) await faseOrdresDia(ambQuotaTemps(ctx, 0.3), leg, pres, r, det);
+        if (!tempsEsgotat(ctx)) await faseAcordsSiap(ctx, leg, r, det);
+        if (!tempsEsgotat(ctx)) await faseAcords(ctx, leg, pres, r, det);
+      })(),
+      (async () => {
+        if (!tempsEsgotat(ctx)) await faseTorns(ctx, leg, pres, r, det);
+      })(),
+    ]);
     det.sessionsAbans = abans;
     det.sessions = idx.total;
     detalls[`legislatura${leg}`] = det;
@@ -1659,13 +1693,13 @@ const FONT_CLAU_CANAL = "canal";
 
 /**
  * Límits per execució del Canal. Les intervencions (3 peticions per vídeo:
- * pàgina, estrats i punts) ja no tenen un sostre fix en mode històric: les
- * limita el temps de l'execució (la cua global de siapFetch ja espaia les
- * peticions); en incremental se'n fan com a molt 200.
+ * pàgina, estrats i punts; els vídeos es llegeixen en paral·lel) no tenen un
+ * sostre fix en mode històric: les limita el temps de l'execució; en
+ * incremental se'n fan com a molt 200.
  */
 function pressupostCanal(mode: ModeSync | undefined): { paginesLlista: number; estrats: number } {
   if (mode === "HISTORIC") return { paginesLlista: 40, estrats: Number.POSITIVE_INFINITY };
-  if (mode === "BACKFILL") return { paginesLlista: 10, estrats: Number.POSITIVE_INFINITY };
+  if (mode === "BACKFILL") return { paginesLlista: 40, estrats: Number.POSITIVE_INFINITY };
   return { paginesLlista: 3, estrats: 200 };
 }
 
@@ -1837,15 +1871,16 @@ export async function executaCanal(ctx: ContextSync): Promise<ResultatSync> {
   let senseIndexar = 0;
   let intervencions = 0;
   let fallits = 0;
+  let circuitObert = false;
   const t0 = Date.now();
-  for (const v of cua) {
-    if (processats >= pres.estrats || tempsEsgotat(ctx)) break;
+  // Emissions en llengua de signes amb l'emissió principal desada: res a llegir (sense peticions)
+  const signesAmbPrincipal = cua.filter((v) => v.signes && principals.has(`${v.sessioId ?? v.organNom}|${dataLocalIso(v.data)}`));
+  if (signesAmbPrincipal.length) {
+    await prisma.parlamentSessioVideo.updateMany({ where: { id: { in: signesAmbPrincipal.map((v) => v.id) } }, data: { estratsAt: ara } });
+  }
+  const perLlegir = cua.filter((v) => !signesAmbPrincipal.includes(v));
+  await perCadaConcurrent(perLlegir, concurrenciaCanal("ext"), async (v) => {
     comprovaAbort(signal);
-    // Emissió en llengua de signes amb l'emissió principal desada: res a llegir
-    if (v.signes && principals.has(`${v.sessioId ?? v.organNom}|${dataLocalIso(v.data)}`)) {
-      await prisma.parlamentSessioVideo.update({ where: { id: v.id }, data: { estratsAt: ara } });
-      continue;
-    }
     processats++;
     try {
       log(`Canal: intervencions del vídeo ${v.videoId} (${v.organNom ?? "?"} ${dataLocalIso(v.data)})…`);
@@ -1913,9 +1948,9 @@ export async function executaCanal(ctx: ContextSync): Promise<ResultatSync> {
         .catch(() => null);
       registraFallada(r, `Canal (vídeo ${v.videoId})`, e, "CANAL");
       // El Canal no respon: la resta de la cua, a la propera execució
-      if (e instanceof CircuitObertError) break;
+      if (e instanceof CircuitObertError) circuitObert = true;
     }
-  }
+  }, () => circuitObert || processats >= pres.estrats || tempsEsgotat(ctx));
   const minuts = (Date.now() - t0) / 60_000;
   const salut = await salutCanal(espaiId, legislatura);
   r.pendents = salut.pendents ?? 0;

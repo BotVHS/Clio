@@ -19,6 +19,7 @@ import {
   type PuntOrdreView,
 } from "../ui/viz";
 import { PleVisorSessio } from "../ple-visor";
+import { TranscripcioIaSessio } from "../ple-visor/TranscripcioIa";
 import { temaDeTitol } from "../ui/contingut/cos";
 import { dataHoraText, hrefIniciativa, useSessio, type SessioDTO } from "./dades";
 
@@ -295,6 +296,7 @@ function VisorSessio({ d, apiBase, basePath, esPle }: { d: SessioDTO; apiBase: s
         <p className="text-[12px] text-text-secondary">Clica un punt, una intervenció o la línia de temps per anar a aquell moment.</p>
       </div>
       <PleVisorSessio apiBase={apiBase} sessioId={s.id} cambra={esPle ? { total: 135, majoria: 68 } : undefined} hrefTram={hrefTram} />
+      <TranscripcioIaSessio apiBase={apiBase} sessioId={s.id} />
     </section>
   );
 }

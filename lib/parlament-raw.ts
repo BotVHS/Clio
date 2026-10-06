@@ -11,12 +11,16 @@
  *    petit, o a disc (DRIVE_ROOT_PATH/parlament-raw/<yyyy>/<mm>/<sha>.gz) si és
  *    gran o binari (PDF). El contingut idèntic (mateix sha) només s'escriu una vegada.
  *
- * Mai llança ni bloqueja la petició original: s'arxiva en segon pla i en sèrie.
+ * Mai llança ni bloqueja la petició original: s'arxiva en segon pla amb pocs
+ * treballadors (PARLAMENT_RAW_TREBALLADORS, 3) i una cua acotada (200 respostes;
+ * les que no hi caben no s'arxiven). La compressió és asíncrona (no bloqueja
+ * l'event loop amb PDFs grans).
  * Variables: PARLAMENT_RAW_DESACTIVAT, PARLAMENT_RAW_RETENCIO_DIES (0 = per
  * sempre), PARLAMENT_RAW_MAX_MB (80).
  */
 
-import { gunzipSync, gzipSync } from "node:zlib";
+import { gunzipSync, gzip as gzipCb } from "node:zlib";
+import { promisify } from "node:util";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { logger } from "./logger";
@@ -35,6 +39,8 @@ import {
   sha256,
   type FontRaw,
 } from "./parlament-raw-core";
+
+const gzip = promisify(gzipCb);
 
 export interface PeticioArxiu {
   url: string;
@@ -104,7 +110,7 @@ export async function arxivaCos(c: CosArxiu): Promise<{ id: string; nou: boolean
   if (d.reutilitzaCos && ambCos?.fitxer) {
     fitxer = ambCos.fitxer;
   } else if (!d.reutilitzaCos) {
-    const gz = gzipSync(c.buf);
+    const gz = await gzip(c.buf);
     if (onDesar(c.contentType, c.buf.length) === "db") cos = gz;
     else {
       fitxer = camiFitxer(sha, ara);
@@ -142,11 +148,33 @@ export async function arxivaCos(c: CosArxiu): Promise<{ id: string; nou: boolean
   }
 }
 
-// Cua en sèrie (evita curses entre dues respostes idèntiques) i acotada
-let cua: Promise<unknown> = Promise.resolve();
+// Cua acotada amb pocs treballadors. Dues respostes idèntiques simultànies no
+// es dupliquen: la segona topa amb l'índex únic (urlClau, sha256) i es tracta com a vista.
+const feines: Array<() => Promise<void>> = [];
 let pendents = 0;
+let actius = 0;
 const MAX_PENDENTS = 200;
+const MAX_BYTES_PENDENTS = 256 * 1024 * 1024;
+let bytesPendents = 0;
 let darreraPurga = 0;
+/** Promeses de les feines encara no acabades (esperaArxiu espera les d'abans de la crida) */
+const enCurs = new Set<Promise<void>>();
+
+function treballadors(): number {
+  const n = parseInt(process.env.PARLAMENT_RAW_TREBALLADORS ?? "", 10);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 16) : 3;
+}
+
+function bombaArxiu(): void {
+  while (actius < treballadors() && feines.length) {
+    const f = feines.shift()!;
+    actius++;
+    void f().finally(() => {
+      actius--;
+      bombaArxiu();
+    });
+  }
+}
 
 /**
  * Arxiva en segon pla una resposta que ningú més llegirà (el cridador n'ha fet
@@ -156,15 +184,26 @@ let darreraPurga = 0;
 export function arxivaResposta(p: PeticioArxiu, copia: Response): void {
   const ct = copia.headers.get("content-type");
   const len = parseInt(copia.headers.get("content-length") ?? "0", 10);
-  if (!arxiuActiu() || esIgnorable(ct, p.url) || len > midaMaxima() || pendents >= MAX_PENDENTS) {
+  if (!arxiuActiu() || esIgnorable(ct, p.url) || len > midaMaxima() || pendents >= MAX_PENDENTS || bytesPendents + len > MAX_BYTES_PENDENTS) {
     void copia.body?.cancel().catch(() => null);
     return;
   }
   pendents++;
   const status = copia.status;
-  const feina = async () => {
+  // El cos es llegeix de seguida (el tee del clone() no ha d'acumular-se); s'arxiva quan hi ha torn
+  let mida = 0;
+  const cos = copia.arrayBuffer().then((b) => {
+    mida = b.byteLength;
+    bytesPendents += mida;
+    return b;
+  });
+  cos.catch(() => null);
+  let acaba!: () => void;
+  const feta = new Promise<void>((r) => (acaba = r));
+  enCurs.add(feta);
+  feines.push(async () => {
     try {
-      const buf = Buffer.from(await copia.arrayBuffer());
+      const buf = Buffer.from(await cos);
       if (!buf.length || buf.length > midaMaxima()) return;
       await arxivaCos({ ...p, status, contentType: ct, buf });
       if (Date.now() - darreraPurga > 6 * 3600_000) {
@@ -175,14 +214,22 @@ export function arxivaResposta(p: PeticioArxiu, copia: Response): void {
       logger.warn({ err: String(err), url: p.url.slice(0, 200) }, "[parlament-raw] No s'ha pogut arxivar la resposta");
     } finally {
       pendents--;
+      bytesPendents -= mida;
+      enCurs.delete(feta);
+      acaba();
     }
-  };
-  cua = cua.then(feina, feina);
+  });
+  bombaArxiu();
+}
+
+/** Respostes pendents d'arxivar (per al progrés de la càrrega). */
+export function pendentsArxiu(): number {
+  return pendents;
 }
 
 /** Espera que s'hagin arxivat les respostes pendents (proves, scripts). */
 export async function esperaArxiu(): Promise<void> {
-  await cua.catch(() => null);
+  await Promise.all(Array.from(enCurs));
 }
 
 // ─── Lectura ─────────────────────────────────────────────────────────────────

@@ -96,13 +96,17 @@ més ràpid amb una mica menys de precisió), `PLENS_MAX_PARLANTS`,
 Entrada:
 ```json
 { "input": { "audio_url": "https://…", "model": "large-v3", "language": "ca", "diarize": true,
-             "min_speakers": 2, "max_speakers": 25 } }
+             "min_speakers": 2, "max_speakers": 25, "words": false } }
 ```
 Sortida:
 ```json
 { "segments": [{ "start": 0.0, "end": 4.2, "text": "Bon dia…", "speaker": "SPEAKER_00" }],
   "language": "ca", "model": "large-v3", "duration": 7200.5, "diarized": true }
 ```
+Amb `"words": true` (ho fa servir la transcripció amb IA dels vídeos del Parlament,
+`lib/parlament-transcripcio-ia.ts`, pel mateix endpoint) cada segment porta també
+`"words": [{ "word", "start", "end" }]`.
+
 Durant l'execució el worker publica el progrés (`{"fase": "...", "progres": 0-100}`)
 amb `runpod.serverless.progress_update`, que Clio mostra a la barra de progrés.
 

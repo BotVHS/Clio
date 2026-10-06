@@ -64,6 +64,15 @@ export async function registerNode() {
     console.warn("[startup] Cua de plens no disponible:", (e as Error).message);
   }
 
+  // Transcripció amb IA dels vídeos del Parlament sense torns del Canal (RunPod):
+  // represa dels vídeos que van quedar a mitges (lib/parlament-transcripcio-ia.ts).
+  try {
+    const { startTranscripcioIaWorker } = await import("@/lib/parlament-transcripcio-ia");
+    startTranscripcioIaWorker();
+  } catch (e) {
+    console.warn("[startup] Transcripció IA del Parlament no disponible:", (e as Error).message);
+  }
+
   // Anàlisi IA dels decrets d'alcaldia (model propi a RunPod): worker de la
   // cua (o cua en memòria) i represa dels decrets pendents o a mitges.
   try {

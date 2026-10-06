@@ -96,6 +96,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   PARLAMENT_COMPOSICIO_DELETE: "Eliminació de la composició del Parlament",
   PARLAMENT_SYNC_RUN: "Sincronització amb parlament.cat llançada",
   PARLAMENT_SYNC_HISTORIC: "Recàrrega de l'històric de parlament.cat llançada",
+  PARLAMENT_SYNC_CARREGA: "Càrrega completa de parlament.cat llançada",
+  PARLAMENT_SYNC_CARREGA_ATURA: "Càrrega completa de parlament.cat aturada",
   PARLAMENT_SYNC_CANCEL: "Sincronització cancel·lada",
   PARLAMENT_SYNC_CONFIG_UPDATE: "Canvi de la configuració de sincronització",
   PARLAMENT_INICIATIVA_SEGUIR: "Seguiment d'una iniciativa (activat o desactivat)",
@@ -113,6 +115,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   PARLAMENT_CERCA_INDEX_CANCEL: "Generació de l'índex de cerca cancel·lada",
   PARLAMENT_CERCA_DESADA_CREATE: "Cerca desada",
   PARLAMENT_CERCA_DESADA_DELETE: "Cerca desada eliminada",
+  PARLAMENT_TRANSCRIPCIO_IA_RUN: "Transcripció amb IA de vídeos llançada",
+  PARLAMENT_TRANSCRIPCIO_IA_PARLANT: "Parlant de la transcripció amb IA corregit",
   PARLAMENT_DADES_BRUTES_VIEW: "Consulta de les dades brutes de parlament.cat",
   PARLAMENT_DADES_BRUTES_DOWNLOAD: "Descàrrega d'un element de les dades brutes",
 

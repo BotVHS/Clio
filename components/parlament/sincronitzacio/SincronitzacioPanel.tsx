@@ -20,6 +20,9 @@ import {
   type TerminisAuto,
 } from "@/lib/parlament-sync-tipus";
 import type { EstatFontDTO, ExecucioDTO } from "@/lib/parlament-sync";
+import type { CarregaDTO } from "@/lib/parlament-sync-carrega-core";
+import { CarregaCompleta } from "./CarregaCompleta";
+import { TranscripcioIaPanel } from "./TranscripcioIaPanel";
 import { useParlament } from "../ParlamentContext";
 import { formatDia } from "../tauler/ui";
 import {
@@ -33,6 +36,8 @@ interface DadesSync {
   config: ConfigSync;
   fonts: EstatFontDTO[];
   historial: ExecucioDTO[];
+  /** Càrrega completa (darrera o en curs); null si no n'hi ha hagut cap */
+  carrega?: CarregaDTO | null;
 }
 
 export const TO_ESTAT: Record<EstatSync, Tone> = {
@@ -53,7 +58,7 @@ export function useSincronitzacio(apiBase: string, enabled = true) {
       if (!r.ok) throw new Error((await r.json().catch(() => null))?.error ?? `Error ${r.status}`);
       return r.json();
     },
-    refetchInterval: (q) => (q.state.data?.fonts.some((f) => f.enCurs) ? 4_000 : false),
+    refetchInterval: (q) => (q.state.data?.carrega?.actiu || q.state.data?.fonts.some((f) => f.enCurs) ? 4_000 : false),
   });
 }
 
@@ -135,7 +140,7 @@ export function SincronitzacioPanel() {
       <PageHeader
         title="Sincronització"
         icon={<RefreshCw size={18} />}
-        subtitle="Fonts de dades públiques de parlament.cat que alimenten l'espai. Les automàtiques s'executen soles (cada hora o de matinada); les peticions al Parlament es fan d'una en una i espaiades."
+        subtitle="Fonts de dades públiques de parlament.cat que alimenten l'espai. Les automàtiques s'executen soles (cada hora o de matinada); les peticions al Parlament es limiten per servidor i es frenen soles si va carregat."
       />
 
       {q.isError ? (
@@ -147,6 +152,15 @@ export function SincronitzacioPanel() {
           {!d.legislatura && (
             <ErrorState title="L'espai no té legislatura configurada" message="Configura-la a Configuració: les fonts la necessiten per saber què han de sincronitzar." />
           )}
+
+          <CarregaCompleta
+            carrega={d.carrega ?? null}
+            potExecutar={potEditar}
+            desactivat={!d.legislatura}
+            fent={fent === "carrega"}
+            onInicia={() => crida("carrega", `${apiBase}/sincronitzacio`, { method: "POST", body: JSON.stringify({ mode: "carrega" }) }, "Càrrega completa iniciada")}
+            onAtura={() => crida("carrega", `${apiBase}/sincronitzacio`, { method: "POST", body: JSON.stringify({ mode: "atura-carrega" }) }, "Càrrega completa aturada")}
+          />
 
           <SyncStatusPanel
             fonts={fontsViz}
@@ -170,6 +184,8 @@ export function SincronitzacioPanel() {
               if (darrera) setObert(darrera.id);
             }}
           />
+
+          <TranscripcioIaPanel apiBase={apiBase} potExecutar={potEditar} />
 
           <SectionCard title="Configuració" icon={<CalendarClock size={15} />} description="Afecta totes les fonts d'aquest espai.">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-16">
