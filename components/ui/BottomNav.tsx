@@ -23,10 +23,12 @@ interface BottomNavProps {
   userEmail?: string | null;
   visibleModules?: string[];
   hasJovent?: boolean;
+  /** Usuari MASTER (no impersonant): «Consola Master» i «Auditoria» al full «Més» */
+  isMaster?: boolean;
 }
 
 export function BottomNav(props: BottomNavProps) {
-  const { userRole, userEmail, visibleModules } = props;
+  const { userRole, userEmail, visibleModules, isMaster } = props;
   // ADMIN i MASTER veuen tots els mòduls: barra reduïda + full «Més»
   if (usaMenuMobilReduit(userRole)) {
     return (
@@ -34,7 +36,8 @@ export function BottomNav(props: BottomNavProps) {
         visibleModules={visibleModules}
         mostraJovent={true}
         mostraAdmin={true}
-        mostraAuditoria={userEmail === LOGS_OWNER_EMAIL}
+        mostraMaster={!!isMaster}
+        mostraAuditoria={userEmail === LOGS_OWNER_EMAIL || !!isMaster}
       />
     );
   }

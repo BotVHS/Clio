@@ -262,7 +262,9 @@ async function desaSessio(espaiId: string, legislatura: string, d: DadesSessio):
         legislatura,
         organCodi: d.organCodi,
         data: { gte: inici, lt: fi },
-        ...(d.numSessio ? { numSessio: null } : d.pOd0 ? { pOd0: null } : {}),
+        // Des de «Sessions tingudes»: la convocada del dia sense número. Des de l'agenda
+        // sense p_od0 (Mesa, JP): la del mateix dia i hora (n'hi pot haver dues el mateix dia).
+        ...(d.numSessio ? { numSessio: null } : d.pOd0 ? { pOd0: null } : { pOd0: null, hora: d.hora ?? null, ...(d.hora ? {} : { condicio: d.extra?.condicio as string | null | undefined }) }),
       },
       orderBy: { data: "asc" },
       select,

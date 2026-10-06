@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { Search } from "lucide-react";
 import { NotificationBell } from "./NotificationBell";
+import { ImpersonacioDesktop, type ImpersonacioInfo } from "@/components/master/ImpersonacioBanner";
 
 const ROUTE_LABELS: Record<string, string> = {
   "/":          "Inici",
@@ -13,14 +14,39 @@ const ROUTE_LABELS: Record<string, string> = {
   "/admin":     "Administració",
   "/logs":      "Auditoria",
   "/master":    "Consola Master",
+  "/nova":      "Nova intervenció",
 };
+
+/** Seccions per prefix de ruta (la primera que coincideix guanya). */
+const PREFIX_LABELS: [string, string][] = [
+  ["/intervencio/",         "Intervenció"],
+  ["/intervencions",        "Activitat Parlamentària"],
+  ["/transcripcions",       "Activitat Parlamentària"],
+  ["/propostes-resolucio",  "Activitat Parlamentària"],
+  ["/cerca-universal",      "Cerca universal"],
+  ["/parlament",            "Parlament"],
+  ["/municipi",             "Municipi"],
+  ["/agenda",               "Agenda"],
+  ["/institucions",         "Institucions"],
+  ["/coneixement",          "Base Coneixement"],
+  ["/arxius",               "Arxius"],
+  ["/organigrama",          "Organigrama"],
+  ["/xarxes-socials/premsa", "Premsa"],
+  ["/premsa",               "Premsa"],
+  ["/xarxes-socials",       "Xarxes Socials"],
+  ["/jovent",               "Jovent"],
+  ["/compte",               "El meu compte"],
+  ["/master",               "Consola Master"],
+  ["/admin",                "Administració"],
+  ["/logs",                 "Auditoria"],
+];
 
 function getPageLabel(pathname: string): string {
   if (ROUTE_LABELS[pathname]) return ROUTE_LABELS[pathname];
-  if (pathname.startsWith("/intervencio/")) return "Intervenció";
-  if (pathname.startsWith("/admin")) return "Administració";
-  if (pathname.startsWith("/logs")) return "Auditoria";
-  return "";
+  const match = PREFIX_LABELS.find(([prefix]) =>
+    prefix.endsWith("/") ? pathname.startsWith(prefix) : pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
+  return match ? match[1] : "";
 }
 
 function formatDesktopDate(): string {
@@ -45,29 +71,32 @@ interface DesktopHeaderProps {
   userRole?: string | null;
   /** Usuari MASTER (no impersonant) */
   isMaster?: boolean;
+  /** Impersonació activa: l'avís s'integra a la capçalera (no flota sobre res) */
+  impersonacio?: ImpersonacioInfo | null;
 }
 
-export function DesktopHeader({ userName, userRole, isMaster }: DesktopHeaderProps) {
+export function DesktopHeader({ userName, userRole, isMaster, impersonacio }: DesktopHeaderProps) {
   const pathname = usePathname();
   const label = getPageLabel(pathname);
   const date = formatDesktopDate();
 
   return (
-    <header className={`hidden lg:flex fixed top-0 left-[220px] right-0 z-40 h-[52px] bg-surface border-b items-center justify-between px-32 shadow-card ${isMaster ? "border-master-accent/60" : "border-border"}`}>
-      {/* Left: page label */}
-      <div className="flex items-center gap-10">
+    <header className={`hidden lg:flex fixed top-0 left-[220px] right-0 z-40 h-[52px] bg-surface border-b items-center justify-between gap-20 px-32 shadow-card ${impersonacio ? "border-amber-500" : isMaster ? "border-master-accent/60" : "border-border"}`}>
+      {/* Left: avís d'impersonació (si n'hi ha) + page label */}
+      <div className="flex items-center gap-10 min-w-0">
+        {impersonacio && <ImpersonacioDesktop info={impersonacio} />}
         {isMaster && (
           <Link href="/master" className="text-[10px] font-bold tracking-[1.5px] uppercase px-8 py-3 rounded-small bg-master text-master-accent hover:bg-master-soft transition-colors" title="Consola Master">
             Master
           </Link>
         )}
         {label && (
-          <span className="text-[13px] font-semibold text-text-primary">{label}</span>
+          <span className={`text-[13px] font-semibold text-text-primary whitespace-nowrap ${impersonacio ? "hidden 2xl:inline" : ""}`}>{label}</span>
         )}
       </div>
 
       {/* Right: date + notificacions + user */}
-      <div className="flex items-center gap-20">
+      <div className="flex items-center gap-20 shrink-0">
         <button
           type="button"
           onClick={() => window.dispatchEvent(new CustomEvent("clio:open-search"))}

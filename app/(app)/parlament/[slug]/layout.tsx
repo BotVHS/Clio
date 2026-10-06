@@ -8,6 +8,7 @@ import { PARLAMENT_CARREC_LABELS, isParlamentCarrec, isValidParlamentSlug } from
 import { ParlamentProvider } from "@/components/parlament/ParlamentContext";
 import { ParlamentTabs } from "@/components/parlament/ParlamentTabs";
 import { ParlamentHeader } from "@/components/parlament/ParlamentHeader";
+import { etiquetaAccesGlobal } from "@/lib/roles";
 
 /**
  * Espai parlamentari. L'accés es decideix aquí (i a cada API): només membres
@@ -63,7 +64,7 @@ export default async function ParlamentEspaiLayout({
       <div className="space-y-20 min-w-0">
         <div className="space-y-14">
           <ParlamentHeader
-            rolLabel={access.membre ? [carrec, access.membre.rolNom].filter(Boolean).join(" · ") : "Administrador de Clio"}
+            rolLabel={access.membre ? [carrec, access.membre.rolNom].filter(Boolean).join(" · ") : etiquetaAccesGlobal(session.user.master)}
             actiu={espai.actiu}
           />
           {!espai.actiu && (
