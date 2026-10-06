@@ -34,6 +34,7 @@ export function PleVisorSessio({
   sessioId,
   titol,
   cambra,
+  hrefTram,
   className = "",
 }: {
   apiBase: string;
@@ -41,10 +42,12 @@ export function PleVisorSessio({
   titol?: string;
   /** Membres i majoria de la cambra per a la barra de vots (Ple: 135 / 68) */
   cambra?: { total: number; majoria?: number };
+  /** Fitxa d'una iniciativa del radar («250-00700/15» → URL) per enllaçar els punts */
+  hrefTram?: (numTram: string) => string;
   className?: string;
 }) {
   const q = usePleVisor(apiBase, sessioId);
-  const ple = useMemo(() => (q.data ? dtoAVisor(q.data, titol) : null), [q.data, titol]);
+  const ple = useMemo(() => (q.data ? dtoAVisor(q.data, titol, hrefTram) : null), [q.data, titol, hrefTram]);
   if (q.isLoading) return <PleVisorSkeleton />;
   if (q.isError) return <ErrorState title="No s'ha pogut carregar el visor de la sessió" message={(q.error as Error)?.message} onRetry={() => void q.refetch()} className={className} />;
   if (!ple) return null;

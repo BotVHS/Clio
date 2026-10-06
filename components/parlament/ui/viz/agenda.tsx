@@ -11,7 +11,8 @@ import { useMemo } from "react";
 import { ChevronLeft, ChevronRight, Clock3, MapPin, CircleX } from "lucide-react";
 import { HiSomMarker, LiveBadge, VideoBadge } from "./primitives";
 import { VizEmptyState } from "./illustrations";
-import { organ, type GrupRef } from "./tokens";
+import { organ, tipologia, type GrupRef } from "./tokens";
+import { temaDeTitol } from "../contingut/cos";
 import { clauDia, formatData, formatDiaSetmana, formatMes, inicSetmana, mateixDia, sumaDies, toDate } from "./format";
 
 export interface AgendaEvent {
@@ -115,9 +116,22 @@ export function SessioCard({
           {e.ordreDia.slice(0, maxPunts).map((p) => (
             <li key={p.ordre} className="flex gap-6 text-[11.5px] leading-snug">
               <span className="w-[16px] shrink-0 text-right font-semibold tabular-nums text-text-tertiary">{p.ordre}</span>
-              <span className={`line-clamp-1 min-w-0 ${p.propi ? "font-semibold text-text-primary" : "text-text-secondary"}`}>
+              <span className={`line-clamp-2 min-w-0 ${p.propi ? "font-semibold text-text-primary" : "text-text-secondary"}`} title={p.titol}>
                 {p.propi && <span className="inline-block w-[6px] h-[6px] rounded-full bg-amber-500 mr-4 align-middle" aria-label="Iniciativa pròpia" />}
-                {p.titol}
+                {(() => {
+                  // El tema primer: «Pregunta al Govern sobre X» → «PO · X»
+                  const tip = p.numExpedient ?? null;
+                  const tema = tip ? temaDeTitol(p.titol, tip) : p.titol;
+                  return tema !== p.titol.trim() ? (
+                    <>
+                      <span className="font-semibold" style={{ color: tipologia(tip).color }}>{tipologia(tip).sigla}</span>
+                      <span className="text-text-tertiary"> · </span>
+                      <span className="text-text-primary">{tema}</span>
+                    </>
+                  ) : (
+                    p.titol
+                  );
+                })()}
               </span>
             </li>
           ))}

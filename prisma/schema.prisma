@@ -3271,6 +3271,7 @@ model EspaiParlamentari {
   /// Sincronització amb parlament.cat (lib/parlament-sync.ts): { auto?: boolean, terminis?: "PROPIES_I_SEGUIDES" | "PROPIES" | "SEGUIDES" | "CAP" }
   syncConfig       Json?
   sincronitzacions ParlamentSincronitzacio[]
+  cursorsSync      ParlamentSyncCursor[]
   iniciatives      ParlamentIniciativa[]
 
   // Òrgans, agenda i sessions (lib/parlament-sessions-sync.ts)
@@ -3669,6 +3670,37 @@ model ParlamentSincronitzacio {
   @@index([estat])
 }
 
+/// Cursor de represa de la càrrega de l'històric d'una font (per espai, font,
+/// clau i legislatura): les execucions successives continuen on es va deixar
+/// fins que `complet`; després només es fa l'incremental. «Recarrega
+/// l'històric» (mode HISTORIC) els reinicia. lib/parlament-sync-cursor.ts.
+model ParlamentSyncCursor {
+  id          String            @id @default(cuid())
+  espaiId     String
+  espai       EspaiParlamentari @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  /// Clau de la font (FontSync.clau)
+  font        String
+  /// Subcursor dins de la font: "siap-sessions", "dspc-P", "canal-17488", "web-sessions:474"...
+  clau        String
+  /// Legislatura en xifres aràbigues ("15")
+  legislatura String
+  /// Estat de represa (offset, pàgina, data...), lliure per a cada font
+  cursor      Json?
+  complet     Boolean           @default(false)
+  /// Elements o pàgines pendents (si se sap) i total conegut
+  pendents    Int?
+  total       Int?
+  /// Darrer avanç correcte i darrer error
+  okAt        DateTime?
+  error       String?
+  errorAt     DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@unique([espaiId, font, clau, legislatura])
+  @@index([espaiId, font])
+}
+
 // ─── Iniciatives parlamentàries i tramitació ─────────────────────────────────
 // Radar d'expedients del SIAP (totes les iniciatives de tots els grups) per
 // espai i legislatura, amb la tramitació (tràmits) i el seguiment del grup.
@@ -3914,6 +3946,12 @@ model ParlamentSessio {
   votacionsAt    DateTime?
   /// Darrera vegada que la sessió ha aparegut a l'agenda (per detectar suspensions)
   agendaVistaAt  DateTime?
+  /// Fonts d'on s'ha llegit la sessió: SIAP (cerca de sessions), WEB (sessions tingudes), AGENDA, DSPC
+  fonts          String[]             @default([])
+  /// Número intern del SIAP (NUM_SESS; no sempre és el número oficial)
+  siapNum        String?
+  /// Estat per fase de la càrrega (acords, ordreDia, torns, transcripcions): { intents, error, at, font }
+  syncInfo       Json?
   /// Registre font complet tal com l'ha llegit l'analitzador (no es perd cap camp)
   raw            Json?
   createdAt      DateTime             @default(now())
@@ -3926,6 +3964,7 @@ model ParlamentSessio {
 
   @@unique([espaiId, pOd0])
   @@index([espaiId, legislatura, organCodi, numSessio])
+  @@index([espaiId, legislatura, organCodi, siapNum])
   @@index([espaiId, data])
   @@index([organId, data])
 }

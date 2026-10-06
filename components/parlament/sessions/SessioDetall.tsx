@@ -9,7 +9,7 @@
  * transcripció (components/parlament/ple-visor) i intervencions del Govern.
  */
 
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { ExternalLink, FileText, Gavel, ListOrdered, MapPin, Scale, Users, Video, Vote } from "lucide-react";
 import { RESULTAT_ACORD_LABELS, SESSIO_ESTAT_LABELS, type ResultatAcord, type SessioEstat } from "@/lib/parlament-sessions-labels";
 import { useParlament } from "../ParlamentContext";
@@ -19,6 +19,7 @@ import {
   type PuntOrdreView,
 } from "../ui/viz";
 import { PleVisorSessio } from "../ple-visor";
+import { temaDeTitol } from "../ui/contingut/cos";
 import { dataHoraText, hrefIniciativa, useSessio, type SessioDTO } from "./dades";
 
 const ESTAT_TONE: Record<SessioEstat, Tone> = { CONVOCADA: "info", CELEBRADA: "success", SUSPESA: "danger" };
@@ -89,7 +90,7 @@ export function SessioDetall({ id, organCodi }: { id: string; organCodi?: string
 
       <Documents d={d} />
 
-      <VisorSessio d={d} apiBase={apiBase} esPle={esPle} />
+      <VisorSessio d={d} apiBase={apiBase} basePath={basePath} esPle={esPle} />
 
       <div className="grid grid-cols-1 gap-16 xl:grid-cols-[minmax(0,1fr)_340px] items-start">
         <div className="space-y-16 min-w-0">
@@ -178,6 +179,8 @@ function OrdreDia({ d }: { d: SessioDTO }) {
       vots: a ? vots(a.votsFavor, a.votsContra, a.votsAbstencio) : v ? vots(v.favor, v.contra, v.abstencio) : null,
       propi: !!i?.propia,
       href: tram ? hrefIniciativa(basePath, tram) : null,
+      // Camp opcional del servidor: extracte del cos de la iniciativa (BOPC)
+      cos: (i as { extracte?: string | null } | undefined)?.extracte ?? null,
     };
   });
   const puntsAcords: PuntOrdreView[] = d.acords.map((a) => ({
@@ -240,6 +243,7 @@ function OrdreDia({ d }: { d: SessioDTO }) {
 function Votacions({ d }: { d: SessioDTO }) {
   const { basePath } = useParlament();
   const vs = d.sessio.votacions;
+  const titolPerTram = useMemo(() => new Map(d.iniciatives.map((i) => [i.numTram, i.titol])), [d.iniciatives]);
   if (vs.length === 0) return null;
   const font = vs[0]?.font === "DSPC" ? "Diari de Sessions" : "transcripció en brut (pendent de verificació)";
   return (
@@ -251,6 +255,12 @@ function Votacions({ d }: { d: SessioDTO }) {
               <p className="text-[13px] text-text-primary">
                 <span className="font-semibold first-letter:uppercase">{v.context ?? "Votació"}</span>
               </p>
+              {/* Què s'ha votat: el tema de la iniciativa (si és al radar) */}
+              {v.numTram && titolPerTram.get(v.numTram) && (
+                <p className="mt-2 text-[12.5px] text-text-secondary leading-snug line-clamp-2" title={titolPerTram.get(v.numTram)}>
+                  {temaDeTitol(titolPerTram.get(v.numTram) as string, v.numTram)}
+                </p>
+              )}
               <div className="flex flex-wrap items-center gap-6 mt-4">
                 {v.numTram && <TramPill num={v.numTram} href={hrefIniciativa(basePath, v.numTram)} />}
                 <StatusBadge tone={v.resultat === "REBUTJAT" ? "danger" : "success"} size="xs" dot>
@@ -272,8 +282,9 @@ function Votacions({ d }: { d: SessioDTO }) {
 
 // ─── Vídeo, ordre del dia i transcripció sincronitzats ────────────────────────
 
-function VisorSessio({ d, apiBase, esPle }: { d: SessioDTO; apiBase: string; esPle: boolean }) {
+function VisorSessio({ d, apiBase, basePath, esPle }: { d: SessioDTO; apiBase: string; basePath: string; esPle: boolean }) {
   const s = d.sessio;
+  const hrefTram = useCallback((t: string) => hrefIniciativa(basePath, t), [basePath]);
   if (d.videos.length === 0 && s.estat !== "CELEBRADA") return null;
   return (
     <section aria-labelledby="sessio-visor-titol" className="space-y-10">
@@ -283,7 +294,7 @@ function VisorSessio({ d, apiBase, esPle }: { d: SessioDTO; apiBase: string; esP
         </h2>
         <p className="text-[12px] text-text-secondary">Clica un punt, una intervenció o la línia de temps per anar a aquell moment.</p>
       </div>
-      <PleVisorSessio apiBase={apiBase} sessioId={s.id} cambra={esPle ? { total: 135, majoria: 68 } : undefined} />
+      <PleVisorSessio apiBase={apiBase} sessioId={s.id} cambra={esPle ? { total: 135, majoria: 68 } : undefined} hrefTram={hrefTram} />
     </section>
   );
 }

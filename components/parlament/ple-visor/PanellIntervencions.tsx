@@ -1,16 +1,24 @@
 "use client";
 
 /**
- * Pestanya «Intervencions»: temps de paraula per grup i llista per orador
- * (temps total, nombre d'intervencions i cada moment, clicable).
+ * Pestanya «Intervencions»: temps de paraula per grup i dues vistes:
+ * - «Què s'ha dit» (per defecte si hi ha transcripció): cada intervenció amb
+ *   qui parla i el text (retallat a 3 línies, «Llegir més», copiar i panell
+ *   lateral amb el text complet).
+ * - «Per orador»: temps total, nombre d'intervencions i cada moment, clicable.
  */
 
-import { memo, useMemo } from "react";
-import { SectionLabel } from "../ui";
+import { memo, useMemo, useState } from "react";
+import { AlignLeft, Play, Users } from "lucide-react";
+import { SectionLabel, SegmentedControl } from "../ui";
 import { SpeakingTimeByGroup, VizEmptyState } from "../ui/viz";
+import { BotoCopia, BotoTextComplet, ContingutDrawer, CosRetallat, TextDestacat } from "../ui/contingut";
 import { aIntervencions, colorOrador, etiquetaTemps, formatDur, resumPerOrador, type ResumOrador } from "./logica";
 import { OradorAvatar, OradorGrup } from "./Orador";
 import type { VisorFont, VisorOrador, VisorSegment } from "./tipus";
+
+type Vista = "contingut" | "oradors";
+export type InfoPunt = (clau: string) => { label: string; nom: string; titol: string } | null;
 
 export function PanellIntervencions({
   segments,
@@ -21,6 +29,8 @@ export function PanellIntervencions({
   filtres,
   buitAccio,
   onSalta,
+  infoPunt,
+  font,
 }: {
   segments: VisorSegment[];
   oradors: Map<string, VisorOrador>;
@@ -30,10 +40,17 @@ export function PanellIntervencions({
   filtres: React.ReactNode;
   buitAccio?: React.ReactNode;
   onSalta: (s: VisorSegment) => void;
+  /** Punt de l'ordre del dia d'una intervenció (context a cada targeta) */
+  infoPunt?: InfoPunt;
+  /** Document d'on surt la transcripció (DSPC o transcripció provisional) */
+  font?: { label: string; href?: string | null } | null;
 }) {
   const resum = useMemo(() => resumPerOrador(segments, oradors), [segments, oradors]);
   const vistes = useMemo(() => aIntervencions(segments, oradors), [segments, oradors]);
   const max = resum[0]?.total ?? 1;
+  const ambText = useMemo(() => segments.some((s) => !!s.text?.trim()), [segments]);
+  const [vista, setVista] = useState<Vista>(ambText ? "contingut" : "oradors");
+  const [obert, setObert] = useState<VisorSegment | null>(null);
   return (
     <div>
       <div className="lg:sticky lg:top-0 z-[5] bg-surface border-b border-border px-14 sm:px-16 py-10">{filtres}</div>
@@ -45,19 +62,211 @@ export function PanellIntervencions({
             <SectionLabel>Temps de paraula per grup</SectionLabel>
             <SpeakingTimeByGroup intervencions={vistes} className="mt-8" />
           </div>
-          <div className="px-14 sm:px-16 pt-12">
+          <div className="px-14 sm:px-16 pt-12 flex flex-wrap items-center justify-between gap-8">
             <SectionLabel>
-              Per orador <span className="normal-case tracking-normal font-medium text-text-tertiary">· {resum.length}</span>
+              {vista === "contingut" ? "Què s'ha dit" : "Per orador"}{" "}
+              <span className="normal-case tracking-normal font-medium text-text-tertiary">· {vista === "contingut" ? segments.length : resum.length}</span>
             </SectionLabel>
+            <SegmentedControl<Vista>
+              size="sm"
+              label="Vista de les intervencions"
+              value={vista}
+              onChange={setVista}
+              options={[
+                { value: "contingut", label: "Què s'ha dit", icon: <AlignLeft size={12} aria-hidden /> },
+                { value: "oradors", label: "Per orador", icon: <Users size={12} aria-hidden /> },
+              ]}
+            />
           </div>
-          <ul className="divide-y divide-border" aria-label="Intervencions per orador">
-            {resum.map((r) => (
-              <OradorFila key={r.orador.clau} r={r} max={max} fonts={fonts} actiuId={actiuId} rellotge={rellotge} onSalta={onSalta} />
-            ))}
-          </ul>
+          {vista === "contingut" ? (
+            <ol className="mt-8 divide-y divide-border border-t border-border" aria-label="Intervencions amb el text">
+              {segments.map((s) => (
+                <IntervencioTarja
+                  key={s.id}
+                  s={s}
+                  orador={oradors.get(s.oradorClau)}
+                  font={fonts.get(s.fontId)}
+                  actiu={s.id === actiuId}
+                  rellotge={rellotge}
+                  punt={s.punt && infoPunt ? infoPunt(s.punt) : null}
+                  onSalta={onSalta}
+                  onObre={setObert}
+                />
+              ))}
+            </ol>
+          ) : (
+            <ul className="divide-y divide-border" aria-label="Intervencions per orador">
+              {resum.map((r) => (
+                <OradorFila key={r.orador.clau} r={r} max={max} fonts={fonts} actiuId={actiuId} rellotge={rellotge} onSalta={onSalta} />
+              ))}
+            </ul>
+          )}
         </>
       )}
+      <IntervencioDrawer
+        s={obert}
+        orador={obert ? oradors.get(obert.oradorClau) : undefined}
+        hora={obert ? etiquetaTemps(fonts.get(obert.fontId), obert.inici, rellotge) : ""}
+        punt={obert?.punt && infoPunt ? infoPunt(obert.punt) : null}
+        font={font}
+        onClose={() => setObert(null)}
+        onSalta={(s) => {
+          setObert(null);
+          onSalta(s);
+        }}
+      />
     </div>
+  );
+}
+
+/** Paràgrafs de la transcripció (separats per salts de línia). */
+function TextIntervencio({ text, gran }: { text: string; gran?: boolean }) {
+  return (
+    <div className={`${gran ? "text-[14.5px]" : "text-[13px]"} leading-relaxed text-text-primary space-y-6`}>
+      {text
+        .split(/\n+/)
+        .filter((p) => p.trim())
+        .map((p, i) => (
+          <p key={i}>
+            <TextDestacat text={p.trim()} />
+          </p>
+        ))}
+    </div>
+  );
+}
+
+/** Una intervenció: qui parla, quan, en quin punt i què diu. */
+const IntervencioTarja = memo(function IntervencioTarja({
+  s,
+  orador,
+  font,
+  actiu,
+  rellotge,
+  punt,
+  onSalta,
+  onObre,
+}: {
+  s: VisorSegment;
+  orador: VisorOrador | undefined;
+  font: VisorFont | undefined;
+  actiu: boolean;
+  rellotge: boolean;
+  punt: ReturnType<InfoPunt>;
+  onSalta: (s: VisorSegment) => void;
+  onObre: (s: VisorSegment) => void;
+}) {
+  const hora = etiquetaTemps(font, s.inici, rellotge);
+  const nom = orador?.nom ?? s.oradorClau;
+  const text = s.text?.trim() ?? "";
+  return (
+    <li
+      className={`relative px-14 sm:px-16 py-12 [content-visibility:auto] [contain-intrinsic-size:auto_140px] ${actiu ? "bg-brand-light/60" : orador?.propi ? "bg-amber-50/40" : ""}`}
+      aria-current={actiu ? "true" : undefined}
+    >
+      {actiu && <span className="absolute left-0 top-0 bottom-0 w-[3px] bg-brand" aria-hidden />}
+      <div className="flex items-start gap-10">
+        <OradorAvatar orador={orador} size={32} />
+        <div className="flex-1 min-w-0">
+          <div className="flex items-start gap-8">
+            <p className="flex-1 min-w-0 flex flex-wrap items-center gap-x-6 gap-y-2">
+              <span className="text-[13px] font-semibold text-text-primary">{nom}</span>
+              <OradorGrup orador={orador} />
+              {s.actuacio && <span className="text-[11px] text-text-tertiary">· {s.actuacio}</span>}
+              {actiu && <span className="text-[10px] font-bold uppercase tracking-[1px] text-brand">Parla ara</span>}
+            </p>
+            <button
+              type="button"
+              onClick={() => onSalta(s)}
+              aria-label={`Reprodueix la intervenció de ${nom} des de ${hora}`}
+              className={`shrink-0 inline-flex items-center gap-4 h-[28px] px-8 rounded-pill text-[11.5px] font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 ${
+                actiu ? "bg-brand text-white" : "bg-text-primary text-white hover:bg-slate-700"
+              }`}
+            >
+              <Play size={9} className="fill-current" aria-hidden />
+              {hora}
+              <span className={`font-medium ${actiu ? "text-white/80" : "text-white/70"}`}>{formatDur(s.fi - s.inici)}</span>
+            </button>
+          </div>
+          {orador?.carrec && <p className="text-[11.5px] text-text-secondary truncate mt-2">{orador.carrec}</p>}
+          {punt && (
+            <p className="mt-4 text-[11px] text-text-tertiary truncate" title={`${punt.nom}: ${punt.titol}`}>
+              <span className="font-semibold text-text-secondary">{punt.nom}</span> · {punt.titol}
+            </p>
+          )}
+          {text ? (
+            <CosRetallat
+              linies={3}
+              className="mt-8"
+              accions={
+                <>
+                  <BotoCopia text={`${nom} (${hora}): ${text}`} label={`Copia la intervenció de ${nom}`} />
+                  <BotoTextComplet onClick={() => onObre(s)} label="Obre" />
+                </>
+              }
+            >
+              <TextIntervencio text={text} />
+            </CosRetallat>
+          ) : (
+            <p className="mt-6 text-[12px] text-text-secondary">Encara no hi ha transcripció d&apos;aquesta intervenció. Reprodueix-la per escoltar-la.</p>
+          )}
+        </div>
+      </div>
+    </li>
+  );
+});
+
+/** Text complet d'una intervenció en un panell lateral. */
+function IntervencioDrawer({
+  s,
+  orador,
+  hora,
+  punt,
+  font,
+  onClose,
+  onSalta,
+}: {
+  s: VisorSegment | null;
+  orador: VisorOrador | undefined;
+  hora: string;
+  punt: ReturnType<InfoPunt>;
+  font?: { label: string; href?: string | null } | null;
+  onClose: () => void;
+  onSalta: (s: VisorSegment) => void;
+}) {
+  const nom = orador?.nom ?? s?.oradorClau ?? "";
+  return (
+    <ContingutDrawer
+      open={!!s}
+      onClose={onClose}
+      eyebrow={[hora, s?.actuacio, punt?.nom].filter(Boolean).join(" · ")}
+      titol={nom}
+      meta={
+        <>
+          <OradorGrup orador={orador} size="sm" />
+          {orador?.carrec && <span className="text-[12px] text-text-secondary">{orador.carrec}</span>}
+        </>
+      }
+      textCopia={s?.text ? `${nom} (${hora}): ${s.text}` : undefined}
+      fonts={font?.href ? [{ label: font.label, href: font.href }] : []}
+      accions={
+        s ? (
+          <button
+            type="button"
+            onClick={() => onSalta(s)}
+            className="inline-flex items-center gap-6 h-[34px] px-14 rounded-small bg-brand text-white text-[12.5px] font-semibold hover:bg-brand-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-1"
+          >
+            <Play size={11} className="fill-white" aria-hidden /> Reprodueix des de {hora}
+          </button>
+        ) : undefined
+      }
+    >
+      {punt && (
+        <p className="mb-14 text-[12px] text-text-secondary">
+          <span className="font-semibold text-text-primary">{punt.nom}</span> · {punt.titol}
+        </p>
+      )}
+      {s?.text?.trim() ? <TextIntervencio text={s.text} gran /> : <p className="text-[13px] text-text-tertiary">Encara no hi ha transcripció d&apos;aquesta intervenció.</p>}
+    </ContingutDrawer>
   );
 }
 

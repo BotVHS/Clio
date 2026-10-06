@@ -687,6 +687,9 @@ export function PleVisor({
               oradorsPerPunt={oradorsPerPunt}
               rellotge={rellotge}
               onSalta={saltaPunt}
+              segments={segs}
+              oradors={oradors}
+              onSaltaSeg={saltaSeg}
             />
           </div>
           {ambText && (
@@ -732,6 +735,8 @@ export function PleVisor({
                 filtres={filtres}
                 buitAccio={buitAccio}
                 onSalta={saltaSeg}
+                infoPunt={infoPunt}
+                font={ple.transcripcio}
               />
             </div>
           )}

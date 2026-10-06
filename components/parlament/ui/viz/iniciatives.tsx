@@ -9,7 +9,7 @@
 
 import Link from "next/link";
 import { useMemo } from "react";
-import { BookmarkPlus, CalendarClock, FilePlus, Inbox, Star, Timer } from "lucide-react";
+import { BookmarkPlus, CalendarClock, Eye, FilePlus, Inbox, Reply, Star, Timer } from "lucide-react";
 import { StatGrid, StatTile } from "../stats";
 import { CardList, CardListItem, DataTable, SortTh, THead, Td, Th, Tr, useSort, type SortState } from "../table";
 import { SkeletonRows } from "../states";
@@ -41,6 +41,48 @@ export interface IniciativaView {
   /** Del grup propi */
   propia?: boolean;
   href?: string | null;
+  /** Extracte del cos (la primera pregunta, el primer acord…) */
+  extracte?: string | null;
+  /** El Govern ja hi ha respost */
+  resposta?: boolean;
+}
+
+/** Extracte del cos sota el títol (cita curta, 2 línies). */
+function Extracte({ r }: { r: IniciativaView }) {
+  if (!r.extracte && !r.resposta) return null;
+  return (
+    <>
+      {r.extracte && (
+        <p className="mt-4 pl-8 border-l-2 border-slate-200 text-[12px] leading-snug text-text-secondary line-clamp-2" title={r.extracte}>
+          {r.extracte}
+        </p>
+      )}
+      {r.resposta && (
+        <p className="mt-4 inline-flex items-center gap-4 text-[11px] font-semibold text-emerald-700">
+          <Reply size={11} aria-hidden /> Amb resposta del Govern
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Botó de vista prèvia del contingut (no obre la fitxa). */
+function BotoPrevia({ r, onPreview, className = "" }: { r: IniciativaView; onPreview: (r: IniciativaView) => void; className?: string }) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        onPreview(r);
+      }}
+      onKeyDown={(e) => e.stopPropagation()}
+      aria-label={`Llegeix el contingut de ${r.numExpedient}`}
+      title="Llegeix el contingut"
+      className={`inline-flex items-center justify-center gap-4 h-[32px] min-w-[32px] px-6 rounded-small text-[11.5px] font-semibold text-text-secondary hover:text-brand hover:bg-brand-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${className}`}
+    >
+      <Eye size={14} aria-hidden />
+    </button>
+  );
 }
 
 // ─── KPI ──────────────────────────────────────────────────────────────────────
@@ -258,6 +300,7 @@ export function IniciativesRadar({
   onRetry,
   onOpen,
   onToggleSeguida,
+  onPreview,
   empty,
   ara,
   festius,
@@ -274,6 +317,8 @@ export function IniciativesRadar({
   onRetry?: () => void;
   onOpen?: (r: IniciativaView) => void;
   onToggleSeguida?: (r: IniciativaView) => void;
+  /** Vista prèvia del contingut (què es pregunta / proposa) sense sortir del llistat */
+  onPreview?: (r: IniciativaView) => void;
   /** Contingut de l'estat buit (per defecte, un missatge genèric) */
   empty?: React.ReactNode;
   ara?: Date;
@@ -354,6 +399,7 @@ export function IniciativesRadar({
                         </span>
                       )}
                     </p>
+                    <Extracte r={r} />
                   </div>
                 </Td>
                 <Td>
@@ -390,6 +436,7 @@ export function IniciativesRadar({
                   <span className="text-[12px] text-text-secondary whitespace-nowrap">
                     {r.dataObertura ? <TempsRelatiu data={r.dataObertura} ara={ara} /> : "—"}
                   </span>
+                  {onPreview && <BotoPrevia r={r} onPreview={onPreview} className="ml-4 align-middle" />}
                   {onToggleSeguida && (
                     <button
                       type="button"
@@ -413,11 +460,31 @@ export function IniciativesRadar({
 
       {/* Mòbil */}
       <CardList label={label} className="md:hidden">
-        {sorted.map((r) => (
-          <CardListItem key={r.id} onActivate={onOpen ? () => onOpen(r) : undefined} label={onOpen ? r.titol : undefined}>
-            <IniciativaCardBody r={r} ara={ara} festius={festius} />
-          </CardListItem>
-        ))}
+        {sorted.map((r) =>
+          onPreview ? (
+            // Amb vista prèvia: dos botons germans (mai un botó dins d'un altre)
+            <li key={r.id} className="relative">
+              <button
+                type="button"
+                onClick={onOpen ? () => onOpen(r) : undefined}
+                className="w-full text-left px-14 pt-12 pb-[44px] hover:bg-slate-50 active:bg-slate-100 focus-visible:outline-none focus-visible:bg-brand-light/50 transition-colors"
+              >
+                <IniciativaCardBody r={r} ara={ara} festius={festius} />
+              </button>
+              <button
+                type="button"
+                onClick={() => onPreview(r)}
+                className="absolute right-8 bottom-6 inline-flex items-center gap-4 min-h-[32px] px-8 rounded-small text-[12px] font-semibold text-brand hover:bg-brand-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+              >
+                <Eye size={13} aria-hidden /> Llegeix el contingut
+              </button>
+            </li>
+          ) : (
+            <CardListItem key={r.id} onActivate={onOpen ? () => onOpen(r) : undefined} label={onOpen ? r.titol : undefined}>
+              <IniciativaCardBody r={r} ara={ara} festius={festius} />
+            </CardListItem>
+          ),
+        )}
       </CardList>
     </div>
   );
@@ -430,12 +497,13 @@ export function IniciativaCardBody({ r, ara, festius, compact }: { r: Iniciativa
     <div className={`flex gap-10 ${r.propia ? "relative before:absolute before:-left-14 before:top-0 before:bottom-0 before:w-[3px] before:bg-amber-400 before:rounded-r" : ""}`}>
       <TipologiaIcon valor={r.tipologia ?? r.numExpedient} size={compact ? 24 : 28} />
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-medium text-text-primary leading-snug line-clamp-2">{r.titol}</p>
+        <p className="text-[13px] font-medium text-text-primary leading-snug line-clamp-3">{r.titol}</p>
         <p className="flex flex-wrap items-center gap-x-6 gap-y-2 mt-4 text-[11px] text-text-secondary">
           <span className="font-semibold" style={{ color: t.color }}>{t.sigla}</span>
           <span className="font-mono tabular-nums">{r.numExpedient}</span>
           {r.dataObertura && <span>· <TempsRelatiu data={r.dataObertura} ara={ara} /></span>}
         </p>
+        {!compact && <Extracte r={r} />}
         <div className="flex flex-wrap items-center gap-4 mt-8">
           <EstatIniciativaBadge estat={r.estat} size="xs" />
           {r.termini && <DeadlineChip fi={r.termini.fi} ara={ara} festius={festius} complert={r.termini.complert} size="xs" />}

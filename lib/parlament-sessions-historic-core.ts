@@ -1,0 +1,273 @@
+/**
+ * Històric de sessions del Parlament — part pura (sense BD ni xarxa).
+ *
+ * Fonts que es combinen (lib/parlament-sessions-sync.ts):
+ *  - SIAP «Consulta de sessions» (APEX 300, pàg. 60, àlies `cerca-sessions`):
+ *    TOTES les sessions tingudes de tots els òrgans d'una legislatura, paginat
+ *    (màxim 100 files per pàgina encara que es demanin 500). La data és en UTC
+ *    («29/09/2026 - 14:00» = 16:00 a Barcelona) i el número (NUM_SESS) és el
+ *    número intern del SIAP, que NO sempre coincideix amb el número oficial de
+ *    sessió («sessió núm. 53» del Ple = NUM_SESS 58). En canvi, el p_od0 de
+ *    l'ordre del dia és òrgan (5 xifres) + legislatura (2) + NUM_SESS (3):
+ *    0131615045 = CEFP (1316), XV, sessió SIAP 45.
+ *  - Web «Sessions tingudes» (/web/…, número oficial i enllaç als acords).
+ *  - DSPC (cercador de documents del SIAP): número oficial i part de cada
+ *    sessió («50.3, ordinària 51.1, específica») amb la data de la reunió.
+ *  - Agenda (sessions convocades amb p_od0).
+ *
+ * Cada fila de sessió desa a `fonts` d'on surt (SIAP, WEB, AGENDA, DSPC) i a
+ * `raw` el registre de cada font.
+ */
+
+import { parseApexReport, type ApexInforme } from "./parlament-siap-core";
+import { dataLocalIso, dataNumerica, netejaText, refDspc, sessionsDeDspc } from "./parlament-sessions-core";
+
+/** El SIAP retorna com a molt 100 files per pàgina (encara que se'n demanin 500). */
+export const MIDA_PAGINA_SIAP = 100;
+
+/**
+ * Cert si una pàgina és la darrera: no ha retornat res o n'ha retornat menys
+ * de les que pot retornar (mín. entre les demanades i el sostre del servidor).
+ */
+export function esDarreraPagina(rebudes: number, demanades: number, sostre = MIDA_PAGINA_SIAP): boolean {
+  return rebudes === 0 || rebudes < Math.min(demanades, sostre);
+}
+
+// ─── Sessions del SIAP ────────────────────────────────────────────────────────
+
+export interface SessioSiap {
+  legislatura: string | null;
+  /** Codi d'òrgan (p_codi) tret de l'enllaç d'acords; null si no n'hi ha */
+  organCodi: string | null;
+  organNom: string;
+  organBreu: string | null;
+  /** Número intern del SIAP (NUM_SESS) — no és el número oficial */
+  siapNum: string;
+  /** Data i hora locals (Barcelona) */
+  dataIso: string;
+  hora: string | null;
+  /** Instant d'inici (UTC) */
+  inici: string;
+  caracter: string | null;
+  urlAcords: string | null;
+  /** p_od0 deduït (òrgan + legislatura + número SIAP) */
+  pOd0: string | null;
+  /** Fila tal com surt a l'informe */
+  raw: Record<string, string>;
+}
+
+/** "29/09/2026 - 14:00" (UTC) → instant. null si no és una data. */
+export function instantDeSiap(text: string | null | undefined): Date | null {
+  const t = netejaText(text);
+  const dia = dataNumerica(t);
+  if (!dia) return null;
+  const h = t.match(/(\d{1,2}):(\d{2})\s*$/);
+  return new Date(`${dia}T${h ? `${h[1].padStart(2, "0")}:${h[2]}` : "00:00"}:00.000Z`);
+}
+
+/** Hora local de Barcelona d'un instant ("16:00"). */
+export function horaLocal(d: Date): string {
+  return new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", minute: "2-digit", hour12: false })
+    .format(d)
+    .replace(/^24:/, "00:");
+}
+
+/** p_od0 d'una sessió: òrgan (5 xifres) + legislatura (2) + número SIAP (3). */
+export function pOd0DeSiap(organCodi: string | null, legislatura: string | null, siapNum: string | null): string | null {
+  if (!organCodi || !legislatura || !siapNum) return null;
+  if (!/^\d{1,5}$/.test(organCodi) || !/^\d{1,2}$/.test(legislatura) || !/^\d{1,3}$/.test(siapNum)) return null;
+  return `${organCodi.padStart(5, "0")}${legislatura.padStart(2, "0")}${siapNum.padStart(3, "0")}`;
+}
+
+export function sessionsDeInformeSiap(inf: ApexInforme): SessioSiap[] {
+  const out: SessioSiap[] = [];
+  for (const f of inf.files) {
+    const t = f.text;
+    const inici = instantDeSiap(t.DATA_INICI_SESS);
+    const siapNum = netejaText(t.NUM_SESS);
+    if (!inici || !siapNum) continue;
+    const url = f.links.ACORDS?.[0] ?? null;
+    const organCodi = url?.match(/[?&]p_codi=(\d+)/)?.[1] ?? null;
+    const legislatura = netejaText(t.LEGISLATURA) || url?.match(/[?&]p_legislatura=(\d+)/)?.[1] || null;
+    const hora = /\d{1,2}:\d{2}\s*$/.test(t.DATA_INICI_SESS ?? "") ? horaLocal(inici) : null;
+    out.push({
+      legislatura,
+      organCodi,
+      organNom: netejaText(t.DESC_LLARGA_ENT) || netejaText(t.DESC_ENT),
+      organBreu: netejaText(t.DESC_ENT) || null,
+      siapNum,
+      dataIso: dataLocalIso(inici),
+      hora,
+      inici: inici.toISOString(),
+      caracter: netejaText(t.DESC_CARACTER_SESS) || null,
+      urlAcords: url,
+      pOd0: pOd0DeSiap(organCodi, legislatura, siapNum),
+      raw: { ...t, ...(url && { ACORDS_URL: url }) },
+    });
+  }
+  return out;
+}
+
+/** Una pàgina de resultats del cercador de sessions (HTML de la regió). */
+export function parseSessionsSiap(html: string): SessioSiap[] {
+  return sessionsDeInformeSiap(parseApexReport(html));
+}
+
+// ─── Encaix d'una sessió amb les ja desades ──────────────────────────────────
+
+export interface CandidataSessio {
+  id: string;
+  pOd0: string | null;
+  siapNum: string | null;
+  numSessio: string | null;
+  hora: string | null;
+  dataIso: string;
+}
+
+/**
+ * Tria, entre les sessions desades del mateix òrgan i dia, la que correspon a
+ * una sessió llegida d'una altra font. Per ordre: mateix p_od0, mateix número
+ * SIAP, mateixa hora (si totes dues en tenen) i, si no, l'única del dia que
+ * encara no té cap identificador d'aquesta font. Mai n'encaixa dues de
+ * diferents: si n'hi ha diverses sense criteri, retorna null (es crea nova).
+ */
+export function encaixaSessio<T extends CandidataSessio>(
+  candidates: T[],
+  s: { pOd0?: string | null; siapNum?: string | null; numSessio?: string | null; hora?: string | null; dataIso: string }
+): T | null {
+  if (s.pOd0) {
+    const x = candidates.find((c) => c.pOd0 === s.pOd0);
+    if (x) return x;
+  }
+  if (s.siapNum) {
+    const x = candidates.find((c) => c.siapNum === s.siapNum);
+    if (x) return x;
+  }
+  if (s.numSessio) {
+    const x = candidates.find((c) => c.numSessio === s.numSessio);
+    if (x) return x;
+  }
+  const delDia = candidates.filter((c) => c.dataIso === s.dataIso);
+  // Lliures: sense identificador incompatible
+  const lliures = delDia.filter(
+    (c) =>
+      (!s.pOd0 || !c.pOd0) &&
+      (!s.siapNum || !c.siapNum) &&
+      (!s.numSessio || !c.numSessio)
+  );
+  if (lliures.length === 0) return null;
+  if (s.hora) {
+    const mateixaHora = lliures.filter((c) => c.hora === s.hora);
+    if (mateixaHora.length === 1) return mateixaHora[0];
+  }
+  if (lliures.length !== 1) return null;
+  const c = lliures[0];
+  if (!c.hora || !s.hora) return c;
+  // Hores diferents el mateix dia: si la diferència és petita (retard, hora de convocatòria) és la mateixa
+  const min = (h: string) => parseInt(h.slice(0, 2), 10) * 60 + parseInt(h.slice(3, 5), 10);
+  return Math.abs(min(c.hora) - min(s.hora)) <= 180 ? c : null;
+}
+
+// ─── DSPC ─────────────────────────────────────────────────────────────────────
+
+export interface DspcSessions {
+  serie: string;
+  numero: string;
+  /** Data de la reunió (ISO) */
+  dataIso: string | null;
+  organNom: string | null;
+  parts: Array<{ sessio: string; part: string | null }>;
+  url: string;
+  titol: string;
+}
+
+/** Fila del cercador de documents → DSPC amb les sessions. null si no és un DSPC útil. */
+export function dspcDeDocument(d: { titol: string; data: string | null; organ: string | null; sessions: string | null; url: string | null }): DspcSessions | null {
+  const ref = refDspc(d.titol);
+  if (!ref || !d.url) return null;
+  return {
+    serie: ref.serie,
+    numero: ref.numero,
+    dataIso: dataNumerica(d.data),
+    organNom: d.organ ? netejaText(d.organ) : null,
+    parts: sessionsDeDspc(d.sessions),
+    url: d.url,
+    titol: netejaText(d.titol),
+  };
+}
+
+/** Ordre de processament: per data i número (les primeres parts assignen el número oficial). */
+export function ordenaDspc<T extends { dataIso: string | null; numero: string }>(docs: T[]): T[] {
+  return [...docs].sort((a, b) => (a.dataIso ?? "").localeCompare(b.dataIso ?? "") || parseInt(a.numero, 10) - parseInt(b.numero, 10));
+}
+
+/** Cert si la part és la primera reunió de la sessió (la data del DSPC és la d'inici). */
+export function esPrimeraPart(part: string | null): boolean {
+  return part === null || part === "1";
+}
+
+// ─── Reintents per fase (ParlamentSessio.syncInfo) ───────────────────────────
+
+export const FASES_SESSIO = ["acords", "ordreDia", "torns", "transcripcions"] as const;
+export type FaseSessio = (typeof FASES_SESSIO)[number];
+
+export interface EstatFase {
+  intents: number;
+  /** Darrer error (curt) */
+  error?: string | null;
+  /** Darrer intent (ISO) */
+  at?: string | null;
+  /** Font que ha resolt la fase (p. ex. "DSPC", "TRANSCRIPCIO", "WEB") */
+  font?: string | null;
+}
+
+export type SyncInfo = Partial<Record<FaseSessio, EstatFase>>;
+
+export const MAX_INTENTS_FASE = 6;
+
+export function llegeixSyncInfo(v: unknown): SyncInfo {
+  return v && typeof v === "object" && !Array.isArray(v) ? (v as SyncInfo) : {};
+}
+
+/**
+ * Cert si cal (re)intentar una fase: mai provada, o fallida amb menys de
+ * `max` intents i passat el temps d'espera (1 h, 2 h, 4 h… fins a 2 dies).
+ */
+export function calIntentar(e: EstatFase | undefined, ara: Date, max = MAX_INTENTS_FASE): boolean {
+  if (!e || !e.error) return true;
+  if (e.intents >= max) return false;
+  const espera = Math.min(48, 2 ** Math.max(0, e.intents - 1)) * 3_600_000;
+  return !e.at || new Date(e.at).getTime() + espera <= ara.getTime();
+}
+
+/** Nou syncInfo amb el resultat d'un intent d'una fase. */
+export function anotaFase(info: unknown, fase: FaseSessio, r: { ok: boolean; error?: string | null; font?: string | null }, ara: Date): SyncInfo {
+  const base = llegeixSyncInfo(info);
+  const prev = base[fase];
+  return {
+    ...base,
+    [fase]: {
+      intents: r.ok ? 0 : (prev?.intents ?? 0) + 1,
+      error: r.ok ? null : (r.error ?? "Error").slice(0, 300),
+      at: ara.toISOString(),
+      ...(r.font !== undefined ? { font: r.font } : prev?.font ? { font: prev.font } : {}),
+    },
+  };
+}
+
+/** Cert si la fase ha esgotat els intents (error definitiu, es mostra a la salut). */
+export function faseEsgotada(e: EstatFase | undefined, max = MAX_INTENTS_FASE): boolean {
+  return !!e?.error && e.intents >= max;
+}
+
+// ─── Cobertura ────────────────────────────────────────────────────────────────
+
+export function percentatge(n: number, total: number): number | null {
+  return total > 0 ? Math.round((n / total) * 1000) / 10 : null;
+}
+
+/** Afegeix una font a la llista (sense duplicats, ordre estable). */
+export function ambFont(fonts: string[] | null | undefined, font: string): string[] {
+  const arr = Array.isArray(fonts) ? fonts : [];
+  return arr.includes(font) ? arr : [...arr, font];
+}

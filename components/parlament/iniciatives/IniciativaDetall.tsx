@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, ExternalLink, FileText, FolderOpen, Link2, Mic, RefreshCw, ScrollText, Star, StickyNote } from "lucide-react";
+import { BookOpenText, CalendarClock, ExternalLink, FileText, FolderOpen, Link2, Mic, RefreshCw, ScrollText, Star, StickyNote } from "lucide-react";
 import { DeadlineChip, TipologiaBadge, TramitacioStepper, TramitsTimeline, VizEmptyState, type TramitInput } from "../ui/viz";
 import { useToast } from "@/components/ui/Toast";
 import { TERMINI_TIPUS_INFO, type TerminiTipusKey } from "@/lib/terminis-core";
@@ -19,9 +19,17 @@ import { useParlament } from "../ParlamentContext";
 import { formatDia } from "../tauler/ui";
 import { EstatBadge } from "./IniciativesApp";
 import { IniciativaVideos } from "./IniciativaVideos";
+import { ContingutIniciativa, type TextFont } from "../ui/contingut";
 import {
   ActionButton, DescriptionList, ErrorState, GrupChip, PageHeader, SectionCard, SkeletonRows, StatusBadge, textareaCls,
 } from "../ui";
+
+/**
+ * Textos del BOPC de la iniciativa (text presentat, resposta del Govern). El
+ * servidor encara no sempre els envia: sense `textos`, el contingut es dedueix
+ * del títol i la resposta s'enllaça des dels tràmits.
+ */
+type DetallAmbTextos = IniciativaDetallDTO & { textos?: TextFont[] | null };
 
 const dataCurta = (d: string | null) => (d ? formatDia(d, { day: "2-digit", month: "2-digit", year: "numeric" }) : "—");
 
@@ -132,6 +140,20 @@ export function IniciativaDetall({ tramSlug }: { tramSlug: string }) {
 
       <div className="grid grid-cols-1 gap-16 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] items-start">
         <div className="space-y-16 min-w-0">
+          <SectionCard
+            title="Contingut"
+            icon={<BookOpenText size={15} />}
+            description={ini.proponents ? `Proposat per ${ini.proponents}` : undefined}
+          >
+            <ContingutIniciativa
+              numTram={ini.numTram}
+              tipologia={ini.tipologia}
+              titol={ini.titol}
+              textos={(ini as DetallAmbTextos).textos}
+              tramits={ini.tramits}
+            />
+          </SectionCard>
+
           <SectionCard title="Tramitació" icon={<ScrollText size={15} />} description={ini.tramitsAt ? `Consultada el ${formatDia(ini.tramitsAt, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}` : undefined}>
             {ini.tramits.length === 0 ? (
               <VizEmptyState
