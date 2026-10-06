@@ -237,7 +237,7 @@ export async function llegeixRaw(id: string): Promise<{ meta: RawMeta; cos: Buff
 }
 
 /** Darrera còpia arxivada d'un GET (p. ex. un PDF ja descarregat per una altra font). */
-export async function rawDeUrl(url: string): Promise<{ id: string; cos: Buffer; contentType: string | null } | null> {
+export async function rawDeUrl(url: string): Promise<{ id: string; cos: Buffer; contentType: string | null; fetchedAt: Date; vistAt: Date } | null> {
   const r = await prisma.parlamentFontRaw.findFirst({
     where: { urlClau: clauPeticio("GET", url) },
     orderBy: { fetchedAt: "desc" },
@@ -245,7 +245,7 @@ export async function rawDeUrl(url: string): Promise<{ id: string; cos: Buffer; 
   });
   if (!r) return null;
   const l = await llegeixRaw(r.id).catch(() => null);
-  return l ? { id: l.meta.id, cos: l.cos, contentType: l.meta.contentType } : null;
+  return l ? { id: l.meta.id, cos: l.cos, contentType: l.meta.contentType, fetchedAt: new Date(l.meta.fetchedAt), vistAt: new Date(l.meta.vistAt) } : null;
 }
 
 export interface EstadistiquesRaw {

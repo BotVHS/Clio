@@ -20,7 +20,7 @@
  */
 
 import { parseApexReport, type ApexInforme } from "./parlament-siap-core";
-import { dataLocalIso, dataNumerica, netejaText, refDspc } from "./parlament-sessions-core";
+import { dataLocalIso, dataNumerica, netejaText, refDspc, sumaDies, tramsDeText } from "./parlament-sessions-core";
 
 /** El SIAP retorna com a molt 100 files per pàgina (encara que se'n demanin 500). */
 export const MIDA_PAGINA_SIAP = 100;
@@ -221,7 +221,8 @@ export function esPrimeraPart(part: string | null): boolean {
 
 // ─── Reintents per fase (ParlamentSessio.syncInfo) ───────────────────────────
 
-export const FASES_SESSIO = ["acords", "ordreDia", "torns", "transcripcions"] as const;
+/** Fases de la càrrega amb reintents (`estrats` és la dels vídeos del Canal, a ParlamentSessioVideo.syncInfo). */
+export const FASES_SESSIO = ["acords", "ordreDia", "torns", "transcripcions", "estrats"] as const;
 export type FaseSessio = (typeof FASES_SESSIO)[number];
 
 export interface EstatFase {
@@ -301,4 +302,160 @@ export function pdfDeFitxaTranscripcio(html: string, base = "https://www.parlame
 /** Cert si l'URL és la fitxa HTML d'una transcripció (i no el PDF). */
 export function esFitxaTranscripcio(url: string): boolean {
   return /transcripcions-comissions\/index\.html\?[^#]*p_format=D/i.test(url);
+}
+
+// ─── Cues de l'històric: prioritat ────────────────────────────────────────────
+
+/** Òrgans que sempre van primer: Ple, Mesa, Junta de Portaveus i Diputació Permanent. */
+export const ORGANS_PRIORITARIS = ["46", "53", "54", "147"];
+
+/**
+ * Ordre de processament de les cues (acords, ordres del dia, vídeos): primer
+ * els elements mai provats, després per prioritat de l'òrgan (Ple i òrgans de
+ * govern de la cambra, després els òrgans on l'espai té iniciatives pròpies o
+ * seguides, després la resta) i, dins de cada grup, del més nou al més antic.
+ */
+export function ordenaCua<T extends { organCodi: string | null; data: Date; provat?: boolean }>(items: T[], prioritaris: ReadonlySet<string>): T[] {
+  const nivell = (c: string | null) => (c && ORGANS_PRIORITARIS.includes(c) ? 0 : c && prioritaris.has(c) ? 1 : 2);
+  return [...items].sort(
+    (a, b) => Number(!!a.provat) - Number(!!b.provat) || nivell(a.organCodi) - nivell(b.organCodi) || b.data.getTime() - a.data.getTime()
+  );
+}
+
+// ─── Canal: quan cal (tornar a) llegir les intervencions d'un vídeo ─────────
+
+const H = 3_600_000;
+
+/**
+ * Cert si cal llegir (o tornar a llegir) les intervencions d'un vídeo:
+ *  - mai llegides (respectant l'espera dels reintents si ha fallat);
+ *  - de menys de 3 dies (el Canal hi afegeix estrats durant el directe): cada 12 h;
+ *  - llegides sense cap intervenció perquè el Canal encara no l'havia indexat
+ *    (les comissions triguen mesos): cada 2 dies el primer mes, després cada
+ *    7 dies, fins a un any.
+ */
+export function estratsPendents(
+  v: { data: Date; estratsAt: Date | null; numEstrats: number | null; syncInfo?: unknown; signes?: boolean },
+  ara: Date
+): boolean {
+  const info = llegeixSyncInfo(v.syncInfo).estrats;
+  if (!calIntentar(info, ara)) return false;
+  if (!v.estratsAt) return true;
+  const edat = ara.getTime() - v.data.getTime();
+  const desDe = ara.getTime() - v.estratsAt.getTime();
+  if (edat < 3 * 24 * H) return desDe >= 12 * H;
+  if ((v.numEstrats ?? 0) > 0 || v.signes) return false;
+  if (edat > 365 * 24 * H) return false;
+  return desDe >= (edat < 30 * 24 * H ? 2 : 7) * 24 * H;
+}
+
+/** Vídeo pendent que el Canal encara no ha indexat (llegit, sense intervencions). */
+export function esperaIndexCanal(v: { estratsAt: Date | null; numEstrats: number | null; signes?: boolean }): boolean {
+  return !!v.estratsAt && !v.signes && (v.numEstrats ?? 0) === 0;
+}
+
+/**
+ * Sessió d'un vídeo: mateix òrgan, la sessió que comença el mateix dia o fins a
+ * `marge` dies abans (el Ple dura diversos dies). Si n'hi ha diverses el mateix
+ * dia, la que comença més a prop (abans o com a molt 1 h després) de l'hora del vídeo.
+ */
+export function sessioDeVideoPerData<T extends { dataIso: string; hora: string | null }>(sessions: T[], dataIso: string, hora: string | null, marge = 0): T | null {
+  const cands = sessions.filter((s) => s.dataIso <= dataIso && sumaDies(s.dataIso, marge) >= dataIso);
+  if (!cands.length) return null;
+  const darrerDia = cands.reduce((m, s) => (s.dataIso > m ? s.dataIso : m), cands[0].dataIso);
+  const delDia = cands.filter((s) => s.dataIso === darrerDia);
+  if (delDia.length === 1 || !hora || darrerDia !== dataIso) return delDia.sort((a, b) => (b.hora ?? "").localeCompare(a.hora ?? ""))[0];
+  const min = (h: string) => parseInt(h.slice(0, 2), 10) * 60 + parseInt(h.slice(3, 5), 10);
+  const v = min(hora);
+  const amb = delDia.filter((s) => s.hora);
+  const abans = amb.filter((s) => min(s.hora!) <= v + 60).sort((a, b) => min(b.hora!) - min(a.hora!));
+  return abans[0] ?? amb.sort((a, b) => min(a.hora!) - min(b.hora!))[0] ?? delDia[0];
+}
+
+// ─── Acords: URL candidates ───────────────────────────────────────────────────
+
+/**
+ * URL de la pàgina d'acords d'una sessió, per ordre de fiabilitat: la del número
+ * oficial, la que ha donat la web «Sessions tingudes» i, si no n'hi ha cap, la
+ * del número intern del SIAP (coincideix amb l'oficial a les comissions, la Mesa i
+ * la Junta, però NO al Ple, on el SIAP numera cada reunió). La pàgina es valida
+ * per la data abans de desar-la. `siap` indica que és la deduïda del SIAP.
+ */
+export function urlAcordsSessio(
+  s: { organCodi: string; numSessio: string | null; urlAcords: string | null; siapNum: string | null },
+  legislatura: string,
+  url: (codi: string, leg: string, num: string) => string
+): { url: string; siap: boolean } | null {
+  if (s.numSessio) return { url: url(s.organCodi, legislatura, s.numSessio), siap: false };
+  if (s.urlAcords) return { url: s.urlAcords, siap: false };
+  if (s.siapNum && s.organCodi !== "46" && /^\d+$/.test(s.organCodi)) return { url: url(s.organCodi, legislatura, s.siapNum), siap: true };
+  return null;
+}
+
+// ─── Acords des del SIAP: resolucions i mocions aprovades ────────────────────
+
+export interface DocAcordSiap {
+  tipus: "RESL" | "MOC";
+  /** «Resolució 858/XV del Parlament de Catalunya, sobre…» */
+  titol: string;
+  /** Tram de la iniciativa (250-00760/15, 302-00284/15) */
+  numTram: string | null;
+  /** Data d'adopció (ISO) */
+  dataIso: string | null;
+  url: string | null;
+}
+
+export interface SessioPerAcords {
+  id: string;
+  organCodi: string;
+  dataIso: string;
+  /** Trams de l'ordre del dia (o dels punts del vídeo) */
+  trams: ReadonlySet<string>;
+}
+
+export interface AcordSiap {
+  ordre: number;
+  titol: string;
+  numTram: string | null;
+  text: string;
+  resultat: "APROVAT";
+  font: "SIAP";
+  document: string | null;
+}
+
+/** Document del cercador → acord adoptat (null si no és una resolució o moció datada). */
+export function docAcordSiap(tipus: "RESL" | "MOC", d: { titol: string; numTram: string | null; data: string | null; url: string | null }): DocAcordSiap | null {
+  const titol = netejaText(d.titol);
+  const dataIso = dataNumerica(d.data);
+  if (!titol || !dataIso) return null;
+  return { tipus, titol, numTram: d.numTram ? tramsDeText(d.numTram)[0] ?? null : null, dataIso, url: d.url };
+}
+
+/**
+ * Assigna les resolucions i mocions aprovades a les sessions que les han
+ * adoptat: la sessió del mateix dia que tenia el tram a l'ordre del dia (o als
+ * punts del vídeo); les mocions, si no, el Ple d'aquell dia (o fins a 3 dies
+ * abans: el Ple dura diversos dies). Les que no encaixen no s'assignen.
+ */
+export function assignaAcordsSiap(docs: DocAcordSiap[], sessions: SessioPerAcords[]): Map<string, AcordSiap[]> {
+  const perDia = new Map<string, SessioPerAcords[]>();
+  for (const s of sessions) perDia.set(s.dataIso, [...(perDia.get(s.dataIso) ?? []), s]);
+  const out = new Map<string, AcordSiap[]>();
+  for (const d of docs) {
+    if (!d.dataIso) continue;
+    let s: SessioPerAcords | undefined;
+    if (d.numTram) {
+      for (let i = 0; i <= 3 && !s; i++) s = (perDia.get(sumaDies(d.dataIso, -i)) ?? []).find((x) => x.trams.has(d.numTram!));
+    }
+    if (!s && d.tipus === "MOC") {
+      for (let i = 0; i <= 3 && !s; i++) s = (perDia.get(sumaDies(d.dataIso, -i)) ?? []).find((x) => x.organCodi === "46");
+    }
+    if (!s) continue;
+    const l = out.get(s.id) ?? [];
+    if (l.some((a) => a.titol === d.titol)) continue;
+    const nom = d.titol.match(/^((?:Resolució|Moció)\s+\d+\/[IVXL]+)/i)?.[1] ?? (d.tipus === "MOC" ? "Moció" : "Resolució");
+    l.push({ ordre: l.length + 1, titol: d.titol, numTram: d.numTram, text: `S'aprova la ${nom}.`, resultat: "APROVAT", font: "SIAP", document: d.url });
+    out.set(s.id, l);
+  }
+  return out;
 }
