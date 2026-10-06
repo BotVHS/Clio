@@ -13,6 +13,9 @@ services:
       - MEILISEARCH_API_KEY=${MEILISEARCH_API_KEY}
       - REDIS_URL=redis://redis:6379
       - NEXT_PUBLIC_APP_URL=${NEXT_PUBLIC_APP_URL}
+      # Subdominis dels espais municipals ({slug}.<domini>) i dominis públics addicionals
+      - MUNICIPI_BASE_HOSTS=${MUNICIPI_BASE_HOSTS:-localhost}
+      - CLIO_TRUSTED_HOSTS=${CLIO_TRUSTED_HOSTS:-}
       - GLITCHTIP_DSN=${GLITCHTIP_DSN:-}
       - NEXT_PUBLIC_GLITCHTIP_DSN=${NEXT_PUBLIC_GLITCHTIP_DSN:-}
       - RUNPOD_API_KEY=${RUNPOD_API_KEY:-}
