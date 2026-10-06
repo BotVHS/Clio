@@ -16,6 +16,7 @@
  * pàgines HTML (executaComposicioWeb, port de scripts/parlament-composicio.py).
  */
 
+import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { siapFetch } from "./parlament-siap";
 import { parseComposicioJson } from "./parlament-composicio";
@@ -76,9 +77,13 @@ export async function executaComposicioWeb(ctx: ContextSync, opts: { totesLesFit
 
   const grups: GrupV1[] = [];
   const membres = new Map<string, { grupCodi: string; membre: MembreGrup }>();
+  /** Registre font (raw.web) de grups i diputats */
+  const rawWeb = new Map<string, unknown>();
+  const rawGrups = new Map<string, unknown>();
   for (const g of index) {
     log(`Grup ${g.sigles ?? g.codi}…`);
     const info = parseGrup(await getHtml(urlGrup(g.codi, legislatura), signal));
+    rawGrups.set(g.codi, { index: g, pagina: info });
     grups.push(grupV1(g, info, legislatura));
     for (const m of info.membres) {
       if (membres.has(m.codi)) {
@@ -119,6 +124,7 @@ export async function executaComposicioWeb(ctx: ContextSync, opts: { totesLesFit
     if (cal) {
       try {
         const fx = parseFitxa(await getHtml(urlFitxa(codi), signal), codi);
+        rawWeb.set(codi, { fitxa: fx, membreGrup: membre });
         fitxes++;
         if (fitxes % 20 === 0) log(`  ${fitxes} fitxes…`);
         diputats.push(diputatV1(codi, grupCodi || null, membre, fx));
@@ -167,6 +173,18 @@ export async function executaComposicioWeb(ctx: ContextSync, opts: { totesLesFit
   // Només es donen de baixa els que falten si la llista és completa (evita baixes massives per un error de lectura)
   const completa = diputats.length >= 100 && index.length >= 2;
   const resum = await importarComposicio(espai, parsed, { marcarBaixes: completa });
+  try {
+    const ara = new Date().toISOString();
+    for (const g of await prisma.parlamentGrup.findMany({ where: { espaiId: espai.id, legislatura, codi: { in: Array.from(rawGrups.keys()) } }, select: { id: true, codi: true, raw: true } })) {
+      await prisma.parlamentGrup.update({ where: { id: g.id }, data: { raw: JSON.parse(JSON.stringify({ ...objecte(g.raw), web: { ...objecte(rawGrups.get(g.codi)), llegitAt: ara } })) } });
+    }
+    for (const d of await prisma.parlamentDiputat.findMany({ where: { espaiId: espai.id, legislatura, codi: { in: Array.from(rawWeb.keys()) } }, select: { id: true, codi: true, raw: true } })) {
+      const w = objecte(rawWeb.get(d.codi));
+      await prisma.parlamentDiputat.update({ where: { id: d.id }, data: { raw: JSON.parse(JSON.stringify({ ...objecte(d.raw), fitxa: { ...objecte(w.fitxa), llegitAt: ara }, web: { membreGrup: w.membreGrup ?? null } })) } });
+    }
+  } catch (e) {
+    afegeixError(r, `Registre font (raw): ${e instanceof Error ? e.message : String(e)}`);
+  }
   for (const e of resum.errors.filter((x) => !parsed.errors.includes(x))) afegeixError(r, e);
   r.creats = resum.grupsCreats + resum.diputatsCreats;
   r.actualitzats = resum.grupsActualitzats + resum.diputatsActualitzats;
@@ -179,6 +197,54 @@ export async function executaComposicioWeb(ctx: ContextSync, opts: { totesLesFit
   };
   log(`Composició: ${grups.length} grups, ${diputats.length} diputats (${fitxes} fitxes descarregades, ${resum.diputatsDonatsDeBaixa} baixes)`);
   return r;
+}
+
+const objecte = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+
+/**
+ * Registre font complet (raw) dels grups i diputats: el registre de l'API
+ * (persona o entitat i totes les pertinences de la legislatura) i, per als
+ * diputats, la darrera fitxa HTML llegida (es conserva la de l'execució anterior
+ * si aquest cop no s'ha consultat).
+ */
+async function desaRawComposicio(
+  espaiId: string,
+  legislatura: string,
+  api: Awaited<ReturnType<typeof sincronitzaCatalegs>>,
+  fitxesRaw: Map<string, unknown>
+): Promise<void> {
+  const leg = Number(legislatura);
+  const perPersona = new Map<string, unknown[]>();
+  const perEntitat = new Map<string, number>();
+  for (const c of api.composicions) {
+    if (c.legislatura !== leg) continue;
+    const l = perPersona.get(c.personaCodi) ?? [];
+    l.push(c.raw);
+    perPersona.set(c.personaCodi, l);
+    perEntitat.set(c.entitatCodi, (perEntitat.get(c.entitatCodi) ?? 0) + 1);
+  }
+  const ara = new Date().toISOString();
+  const [grups, diputats] = await Promise.all([
+    prisma.parlamentGrup.findMany({ where: { espaiId, legislatura }, select: { id: true, codi: true, raw: true } }),
+    prisma.parlamentDiputat.findMany({ where: { espaiId, legislatura }, select: { id: true, codi: true, raw: true } }),
+  ]);
+  for (const g of grups) {
+    const e = api.cat.entitats.get(g.codi);
+    if (!e) continue;
+    const raw = { ...objecte(g.raw), api: { entitat: e.raw ?? e, pertinences: perEntitat.get(g.codi) ?? 0, llegitAt: ara } };
+    await prisma.parlamentGrup.update({ where: { id: g.id }, data: { raw: raw as Prisma.InputJsonValue } });
+  }
+  for (const d of diputats) {
+    const p = api.cat.parlamentaris.get(d.codi);
+    const prev = objecte(d.raw);
+    const fitxa = fitxesRaw.get(d.codi);
+    const raw = {
+      ...prev,
+      ...(p && { api: { parlamentari: p.raw ?? p, pertinences: perPersona.get(d.codi) ?? [], llegitAt: ara } }),
+      ...(fitxa !== undefined && { fitxa: { ...objecte(fitxa), llegitAt: ara } }),
+    };
+    await prisma.parlamentDiputat.update({ where: { id: d.id }, data: { raw: JSON.parse(JSON.stringify(raw)) as Prisma.InputJsonValue } });
+  }
 }
 
 /** Composició des de l'API JSON (principal) amb les dades personals de les fitxes HTML. */
@@ -214,6 +280,8 @@ export async function executaComposicio(ctx: ContextSync, opts: { totesLesFitxes
   const torn = new Date().getUTCDay();
   let fitxes = 0;
   const diputats: Array<Record<string, unknown>> = [];
+  /** Fitxa HTML completa de cada diputat llegit en aquesta execució (es desa a raw.fitxa) */
+  const fitxesRaw = new Map<string, unknown>();
   for (const d of comp.diputats) {
     const desat = desats.get(d.codi);
     // Els que ja han plegat no es tornen a consultar (la fitxa no canvia)
@@ -223,6 +291,7 @@ export async function executaComposicio(ctx: ContextSync, opts: { totesLesFitxes
       try {
         const fx = parseFitxa(await getHtml(urlFitxa(d.codi), signal), d.codi);
         fitxes++;
+        fitxesRaw.set(d.codi, fx);
         if (fitxes % 20 === 0) log(`  ${fitxes} fitxes…`);
         extra = { partit: fx.partit ?? fx.llistaElectoral, email: fx.email, web: fx.web, xarxes: fx.xarxes, foto: fx.foto, biografia: fx.biografia, circumscripcio: fx.circumscripcio };
       } catch (e) {
@@ -262,6 +331,11 @@ export async function executaComposicio(ctx: ContextSync, opts: { totesLesFitxes
   // L'API ja porta les baixes amb data; els que no hi surten (cas estrany) també es donen de baixa
   const resum = await importarComposicio(espai, parsed, { marcarBaixes: true });
   for (const e of resum.errors.filter((x) => !parsed.errors.includes(x))) afegeixError(r, e);
+  try {
+    await desaRawComposicio(espai.id, legislatura, api, fitxesRaw);
+  } catch (e) {
+    afegeixError(r, `Registre font (raw) de grups i diputats: ${e instanceof Error ? e.message : String(e)}`);
+  }
   try {
     const codis = await aprenCodisSiap();
     api.detalls.codisApresos = codis;

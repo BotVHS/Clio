@@ -275,9 +275,9 @@ export function siglesGrup(nom: string, descCurta?: string | null): string | nul
 }
 
 export interface CatalegsApi {
-  parlamentaris: Map<string, Pick<ParlamentariApi, "codi" | "nom" | "cognoms" | "nomComplet">>;
-  entitats: Map<string, Pick<EntitatApi, "codi" | "descripcio" | "descCurta" | "tipus">>;
-  carrecs: Map<string, Pick<CarrecApi, "codi" | "descripcio" | "descCurta">>;
+  parlamentaris: Map<string, Pick<ParlamentariApi, "codi" | "nom" | "cognoms" | "nomComplet"> & { raw?: Obj }>;
+  entitats: Map<string, Pick<EntitatApi, "codi" | "descripcio" | "descCurta" | "tipus"> & { raw?: Obj }>;
+  carrecs: Map<string, Pick<CarrecApi, "codi" | "descripcio" | "descCurta"> & { raw?: Obj }>;
 }
 
 export function catalegs(p: ParlamentariApi[], e: EntitatApi[], c: CarrecApi[]): CatalegsApi {

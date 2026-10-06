@@ -121,7 +121,7 @@ async function resolOrgan(
   if (organ || !o.codi) return organ;
   const nou = (await prisma.parlamentOrgan.upsert({
     where: { espaiId_legislatura_codi: { espaiId, legislatura, codi: o.codi } },
-    create: { espaiId, legislatura, codi: o.codi, nom: o.nom, tipus: tipusDeNomOrgan(o.nom) },
+    create: { espaiId, legislatura, codi: o.codi, nom: o.nom, tipus: tipusDeNomOrgan(o.nom), raw: { referencia: { codi: o.codi, nom: o.nom } } },
     update: {},
     select: { id: true, codi: true, nom: true, sigla: true, tipus: true },
   })) as OrganMin;
