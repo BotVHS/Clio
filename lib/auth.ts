@@ -12,7 +12,7 @@ import type { Role } from "@prisma/client";
 import { authConfig } from "./auth.config";
 import { esEmailMasterBootstrap } from "./roles";
 import { sincronitzaImpersonacio, type ImpersonacioToken } from "./impersonacio";
-import { resolImpersonacioDb } from "./impersonacio-server";
+import { resolImpersonacioDb, tancaImpersonacio } from "./impersonacio-server";
 
 // La forma de `Session.user` (incl. sessionId/twoFactorEnabled) ja es declara a
 // auth.config.ts — no es pot redeclarar aquí amb un tipus diferent (TS2717).
@@ -328,18 +328,8 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
           .update({ where: { id: token.sid }, data: { revokedAt: new Date(), revokedReason: "LOGOUT" } })
           .catch(() => null);
 
-        if (token.imp) {
-          await audit({
-            userId: token.id as string,
-            action: "MASTER_IMPERSONACIO_FI",
-            resource: "User",
-            resourceId: token.imp.targetId,
-            sessionId: token.sid,
-            details: { motiu: "LOGOUT", impersonatorId: token.id as string, targetId: token.imp.targetId },
-            outcome: "SUCCESS",
-            severity: "WARN",
-          }).catch(() => null);
-        }
+        // Impersonació oberta en tancar sessió: es tanca i s'audita
+        await tancaImpersonacio({ sid: token.sid, realUserId: token.id as string, motiu: "LOGOUT" }).catch(() => null);
 
         await audit({
           userId: token.id as string,
