@@ -3272,6 +3272,12 @@ model EspaiParlamentari {
   syncConfig       Json?
   sincronitzacions ParlamentSincronitzacio[]
   iniciatives      ParlamentIniciativa[]
+
+  // Òrgans, agenda i sessions (lib/parlament-sessions-sync.ts)
+  organs              ParlamentOrgan[]
+  sessions            ParlamentSessio[]
+  sessioVideos        ParlamentSessioVideo[]
+  intervencionsGovern ParlamentIntervencioGovern[]
 }
 
 model ParlamentRol {
@@ -3688,4 +3694,287 @@ model ParlamentTramit {
   @@unique([iniciativaId, clau])
   @@index([iniciativaId, ordre])
   @@index([terminiFi])
+}
+
+// ─── Òrgans, agenda i sessions (Plens i Comissions) ─────────────────────────
+// Dades públiques de parlament.cat per espai i legislatura (fonts de
+// sincronització a lib/parlament-sessions-sync.ts; analitzadors purs a
+// lib/parlament-sessions-core.ts): òrgans i composició, sessions convocades
+// (agenda i ordre del dia) i celebrades (acords, DSPC, transcripcions) i vídeos
+// del Canal Parlament amb les intervencions i les seves marques de temps.
+// Els diputats s'enllacen pel codi extern (ParlamentDiputat.codi), sense FK,
+// perquè la composició es pot tornar a importar sense perdre els vincles.
+
+enum ParlamentOrganTipus {
+  PLE
+  MESA
+  JUNTA_PORTAVEUS
+  DIPUTACIO_PERMANENT
+  COMISSIO_LEGISLATIVA
+  COMISSIO_REGLAMENT
+  CONTROL
+  SEGUIMENT
+  ESTUDI
+  INVESTIGACIO
+  PONENCIA
+  ALTRE
+}
+
+enum ParlamentOrganCarrec {
+  PRESIDENT
+  VICEPRESIDENT
+  SECRETARI
+  PORTAVEU
+  MEMBRE
+  SUPLENT
+  ALTRE
+}
+
+enum ParlamentSessioEstat {
+  CONVOCADA
+  CELEBRADA
+  SUSPESA
+}
+
+model ParlamentOrgan {
+  id              String              @id @default(cuid())
+  espaiId         String
+  espai           EspaiParlamentari   @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  /// Legislatura en xifres aràbigues ("15")
+  legislatura     String
+  /// Codi extern (p_codi del Parlament: 46 Ple, 53 Mesa, 474 CAI...)
+  codi            String
+  nom             String
+  sigla           String?
+  tipus           ParlamentOrganTipus @default(ALTRE)
+  url             String?
+  ambits          String?
+  dataConstitucio DateTime?
+  /// Comissió d'investigació o d'estudi que ha acabat els treballs
+  finalitzada     Boolean             @default(false)
+  /// Ponències de la comissió: [{ codi, nom }]
+  ponencies       Json?
+  /// Darrera lectura de la composició i de les sessions tingudes
+  composicioAt    DateTime?
+  sessionsAt      DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  membres  ParlamentOrganMembre[]
+  sessions ParlamentSessio[]
+
+  @@unique([espaiId, legislatura, codi])
+  @@index([espaiId, legislatura, tipus])
+}
+
+model ParlamentOrganMembre {
+  id          String               @id @default(cuid())
+  organId     String
+  organ       ParlamentOrgan       @relation(fields: [organId], references: [id], onDelete: Cascade)
+  /// Codi del diputat (ParlamentDiputat.codi)
+  diputatCodi String
+  nom         String
+  grupNom     String?
+  carrec      ParlamentOrganCarrec @default(MEMBRE)
+  /// Text del càrrec tal com el publica el Parlament ("Vicepresidenta primera")
+  carrecText  String?
+  /// Primera i darrera vegada que s'ha vist (la web no publica dates de càrrec)
+  desde       DateTime?
+  fins        DateTime?
+  actiu       Boolean              @default(true)
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  @@unique([organId, diputatCodi, carrec])
+  @@index([diputatCodi])
+}
+
+model ParlamentSessio {
+  id             String               @id @default(cuid())
+  espaiId        String
+  espai          EspaiParlamentari    @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  legislatura    String
+  organId        String?
+  organ          ParlamentOrgan?      @relation(fields: [organId], references: [id], onDelete: SetNull)
+  organCodi      String
+  organNom       String
+  /// Número de sessió ("53"); null fins que surt a «Sessions tingudes»
+  numSessio      String?
+  /// Identificador de l'ordre del dia a parlament.cat (p_od0)
+  pOd0           String?
+  /// Inici (data i hora locals de Barcelona en UTC); sense hora, les 00:00 locals
+  data           DateTime
+  hora           String?
+  /// Text de l'hora quan no és fixa ("Pendent")
+  horaText       String?
+  /// Condició d'inici ("En acabar la sessió núm. 135 de la Mesa")
+  condicio       String?
+  /// "Sessió ordinària", "específica"...
+  caracter       String?
+  /// ORDINARIA | ESPECIFICA | EXTRAORDINARIA | CONSTITUTIVA | ...
+  tipus          String?
+  lloc           String?
+  estat          ParlamentSessioEstat @default(CONVOCADA)
+  directe        Boolean              @default(false)
+  aparicio       DateTime?
+  urlOrdreDia    String?
+  urlPrevisio    String?
+  urlAcords      String?
+  /// DSPC publicats: [{ serie, numero, parts: ["50.3"], data, url }]
+  dspc           Json?
+  /// Transcripcions en brut: [{ part, data, titol, url }]
+  transcripcions Json?
+  /// Resultats de votació extrets de la transcripció o el DSPC: [{ context, numTram, resultat, favor, contra, abstencio, unanimitat, font }]
+  votacions      Json?
+  ordreDiaAt     DateTime?
+  acordsAt       DateTime?
+  votacionsAt    DateTime?
+  /// Darrera vegada que la sessió ha aparegut a l'agenda (per detectar suspensions)
+  agendaVistaAt  DateTime?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  punts  ParlamentPuntOrdre[]
+  acords ParlamentAcordSessio[]
+  videos ParlamentSessioVideo[]
+
+  @@unique([espaiId, pOd0])
+  @@index([espaiId, legislatura, organCodi, numSessio])
+  @@index([espaiId, data])
+  @@index([organId, data])
+}
+
+/// Punt de l'ordre del dia d'una sessió convocada.
+model ParlamentPuntOrdre {
+  id         String          @id @default(cuid())
+  sessioId   String
+  sessio     ParlamentSessio @relation(fields: [sessioId], references: [id], onDelete: Cascade)
+  ordre      Int
+  titol      String
+  /// Trams del punt ("202-00055/15")
+  numTrams   String[]        @default([])
+  proponents String?
+  /// "Debat i votació", "Substanciació", "Debat de totalitat"...
+  tramit     String?
+  nota       String?
+  /// Documents de referència: [{ etiqueta, text: "BOPC, 272, 8", url }]
+  refs       Json?
+  createdAt  DateTime        @default(now())
+  updatedAt  DateTime        @updatedAt
+
+  @@unique([sessioId, ordre])
+}
+
+/// Acord d'una sessió celebrada (tal com el publica el Parlament).
+model ParlamentAcordSessio {
+  id            String          @id @default(cuid())
+  sessioId      String
+  sessio        ParlamentSessio @relation(fields: [sessioId], references: [id], onDelete: Cascade)
+  ordre         Int
+  titol         String
+  numTram       String?
+  text          String
+  /// APROVAT | REBUTJAT | SUBSTANCIAT | TINGUDA | POSPOSAT | RETIRAT | DECAIGUT | ALTRE
+  resultat      String?
+  organSigla    String?
+  /// Totals publicats (vot ponderat a la Junta de Portaveus)
+  votsFavor     Int?
+  votsContra    Int?
+  votsAbstencio Int?
+  /// { favor: [grups], contra: [...], abstencio: [...] } quan el text els detalla
+  votsGrups     Json?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  @@unique([sessioId, ordre])
+  @@index([numTram])
+}
+
+/// Vídeo del Canal Parlament (una emissió; un ple de diversos dies en té diversos).
+model ParlamentSessioVideo {
+  id         String            @id @default(cuid())
+  espaiId    String
+  espai      EspaiParlamentari @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  sessioId   String?
+  sessio     ParlamentSessio?  @relation(fields: [sessioId], references: [id], onDelete: SetNull)
+  /// P15_ID_VIDEO i P15_ID_AGRUPACIO (17488 Plens, 17489 Comissions)
+  videoId    String
+  agrupacio  String
+  titol      String
+  descripcio String?
+  organNom   String?
+  data       DateTime
+  duradaSeg  Int?
+  /// Emissió en llengua de signes
+  signes     Boolean           @default(false)
+  urlHls     String?
+  urlAudio   String?
+  numEstrats Int?
+  estratsAt  DateTime?
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  intervencions ParlamentIntervencioVideo[]
+
+  @@unique([espaiId, videoId])
+  @@index([sessioId])
+  @@index([espaiId, data])
+}
+
+/// Intervenció dins d'un vídeo del Canal (estrat), amb la marca de temps.
+model ParlamentIntervencioVideo {
+  id          String               @id @default(cuid())
+  videoId     String
+  video       ParlamentSessioVideo @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  estratId    String
+  fragmentId  String?
+  ordre       Int
+  /// Hora de rellotge ("09:00:04")
+  inici       String?
+  /// Segon d'inici i de fi dins de l'HLS del fragment
+  offsetSeg   Int
+  fiSeg       Int?
+  duradaSeg   Int?
+  /// "Exposició", "Resposta", "Rèplica", "Ordenació del debat"...
+  tipus       String?
+  orador      String
+  /// Grup parlamentari, departament o òrgan, tal com el publica el Canal
+  grup        String?
+  /// Codis enllaçats (ParlamentDiputat.codi / ParlamentGrup.codi) quan s'han pogut resoldre
+  diputatCodi String?
+  grupCodi    String?
+  urlHls      String?
+  keyframe    String?
+  createdAt   DateTime             @default(now())
+
+  @@unique([videoId, estratId])
+  @@index([videoId, ordre])
+  @@index([diputatCodi])
+}
+
+/// Dataset obert «Intervencions del Govern al Parlament» (Generalitat, Socrata 7chp-hkce).
+model ParlamentIntervencioGovern {
+  id              String            @id @default(cuid())
+  espaiId         String
+  espai           EspaiParlamentari @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  legislatura     String
+  /// tram|nom|data|tipus|vídeo
+  clau            String
+  nom             String
+  carrec          String?
+  departament     String?
+  data            DateTime?
+  sessioPlenaria  String?
+  tipus           String?
+  descripcio      String?
+  numTram         String?
+  urlTranscripcio String?
+  urlVideo        String?
+  videoId         String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@unique([espaiId, clau])
+  @@index([espaiId, data])
+  @@index([numTram])
 }

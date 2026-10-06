@@ -1,0 +1,78 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { errorResponse } from "@/lib/api-utils";
+import { requireParlamentApi } from "@/lib/parlament-espai-access";
+import { auditParlament, canvisConfig } from "@/lib/parlament-espai-audit";
+import { estatFonts, historialSync, llancaSync } from "@/lib/parlament-sync";
+import { fontSync } from "@/lib/parlament-sync-fonts";
+import { TERMINIS_AUTO, llegeixConfigSync } from "@/lib/parlament-sync-tipus";
+
+type Params = { params: { slug: string } };
+
+/**
+ * GET /api/parlament/espais/[slug]/sincronitzacio[?font=&limit=] — fonts
+ * registrades amb el seu estat, configuració i historial d'execucions.
+ * També el pot consultar qui veu les iniciatives (per a l'estat de l'Inici).
+ */
+export async function GET(req: NextRequest, { params }: Params) {
+  const perm = await requireParlamentApi(params.slug, [["sincronitzacio", "VIEW"], ["iniciatives", "VIEW"], ["composicio", "VIEW"]]);
+  if (!perm.ok) return perm.response;
+  const espai = perm.access.espai;
+  const sp = req.nextUrl.searchParams;
+  const font = sp.get("font");
+  const [fonts, historial] = await Promise.all([
+    estatFonts(espai.id),
+    historialSync(espai.id, { font: font && fontSync(font) ? font : null, limit: parseInt(sp.get("limit") ?? "30", 10) || 30 }),
+  ]);
+  return NextResponse.json({ legislatura: espai.legislatura, config: llegeixConfigSync(espai.syncConfig), fonts, historial });
+}
+
+const postSchema = z.object({ font: z.string().min(1).max(64) });
+
+/** POST { font } — «Sincronitza ara»: llança la font en segon pla (202). */
+export async function POST(req: NextRequest, { params }: Params) {
+  const perm = await requireParlamentApi(params.slug, "sincronitzacio", "EDIT");
+  if (!perm.ok) return perm.response;
+  const parsed = postSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success || !fontSync(parsed.data.font)) return errorResponse("Font de sincronització desconeguda", "VALIDATION_ERROR", 400);
+  const espai = perm.access.espai;
+  const r = await llancaSync(espai.id, parsed.data.font, { disparadaPer: perm.session.user.id });
+  if (!r.ok) {
+    const missatges = {
+      EN_CURS: "Aquesta font ja s'està sincronitzant",
+      SENSE_LEGISLATURA: "Configura la legislatura de l'espai abans de sincronitzar",
+      ESPAI_NO_TROBAT: "Espai no trobat",
+      FONT_DESCONEGUDA: "Font de sincronització desconeguda",
+    } as const;
+    return NextResponse.json({ error: missatges[r.motiu], code: r.motiu, id: r.id ?? null }, { status: r.motiu === "EN_CURS" ? 409 : 400 });
+  }
+  r.promesa.catch(() => null);
+  await auditParlament(perm, req, {
+    action: "PARLAMENT_SYNC_RUN", resource: "ParlamentSincronitzacio", resourceId: r.id,
+    details: { font: parsed.data.font },
+  });
+  return NextResponse.json({ ok: true, id: r.id }, { status: 202 });
+}
+
+const patchSchema = z
+  .object({ auto: z.boolean().optional(), terminis: z.enum(TERMINIS_AUTO).optional() })
+  .refine((b) => b.auto !== undefined || b.terminis !== undefined, { message: "Res a actualitzar" });
+
+/** PATCH { auto?, terminis? } — configuració de la sincronització de l'espai. */
+export async function PATCH(req: NextRequest, { params }: Params) {
+  const perm = await requireParlamentApi(params.slug, "sincronitzacio", "EDIT");
+  if (!perm.ok) return perm.response;
+  const parsed = patchSchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return errorResponse("Dades invàlides", "VALIDATION_ERROR", 400);
+  const espai = perm.access.espai;
+  const abans = llegeixConfigSync(espai.syncConfig);
+  const despres = { ...abans, ...parsed.data };
+  await prisma.espaiParlamentari.update({ where: { id: espai.id }, data: { syncConfig: despres as unknown as Prisma.InputJsonValue } });
+  await auditParlament(perm, req, {
+    action: "PARLAMENT_SYNC_CONFIG_UPDATE", resource: "EspaiParlamentari", resourceId: espai.id,
+    details: canvisConfig(abans as unknown as Record<string, unknown>, despres as unknown as Record<string, unknown>, ["auto", "terminis"]),
+  });
+  return NextResponse.json({ ok: true, config: despres });
+}

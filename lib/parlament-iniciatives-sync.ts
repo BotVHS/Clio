@@ -119,13 +119,8 @@ export async function desaPaginaLlistat(ce: ContextEspai, files: ExpedientLlista
       continue;
     }
     conegudes++;
-    const canvis: Prisma.ParlamentIniciativaUpdateInput = {};
-    if (f.titol && f.titol !== e.titol) canvis.titol = f.titol;
-    if ((f.comissio ?? null) !== e.organ && f.comissio) canvis.organ = f.comissio;
-    if ((f.proponents ?? null) !== e.proponents && f.proponents) Object.assign(canvis, { proponents: f.proponents }, prop);
-    else if (prop.propia !== e.propia || prop.proponentsGrups.join() !== e.proponentsGrups.join()) Object.assign(canvis, prop);
-    if (!e.dataObertura && f.dataObertura) canvis.dataObertura = dataUtc(f.dataObertura);
-    if (Object.keys(canvis).length) {
+    const canvis = canvisFilaLlistat(e, f, prop);
+    if (canvis) {
       await prisma.parlamentIniciativa.update({ where: { id: e.id }, data: canvis });
       r.actualitzats++;
     }
@@ -135,6 +130,24 @@ export async function desaPaginaLlistat(ce: ContextEspai, files: ExpedientLlista
     r.creats += c.count;
   }
   return { noves: noves.length, conegudes };
+}
+
+/**
+ * Canvis a aplicar a una iniciativa ja desada a partir d'una fila del cercador
+ * (null si no n'hi ha cap). Pur: el mateix llistat dues vegades no canvia res.
+ */
+export function canvisFilaLlistat(
+  e: { titol: string; organ: string | null; proponents: string | null; dataObertura: Date | null; propia: boolean; proponentsGrups: string[] },
+  f: ExpedientLlista,
+  prop: { proponentsGrups: string[]; proponentsDiputats: string[]; propia: boolean }
+): Prisma.ParlamentIniciativaUpdateInput | null {
+  const canvis: Prisma.ParlamentIniciativaUpdateInput = {};
+  if (f.titol && f.titol !== e.titol) canvis.titol = f.titol;
+  if (f.comissio && f.comissio !== e.organ) canvis.organ = f.comissio;
+  if (f.proponents && f.proponents !== e.proponents) Object.assign(canvis, { proponents: f.proponents }, prop);
+  else if (f.proponents && (prop.propia !== e.propia || prop.proponentsGrups.join() !== e.proponentsGrups.join())) Object.assign(canvis, prop);
+  if (!e.dataObertura && f.dataObertura) canvis.dataObertura = dataUtc(f.dataObertura);
+  return Object.keys(canvis).length ? canvis : null;
 }
 
 interface EstatEscombrat {
@@ -210,7 +223,8 @@ export async function enriqueixApi(ce: ContextEspai, ini: { id: string; numTram:
     await prisma.parlamentIniciativa.update({ where: { id: ini.id }, data: { detallAt: ara } });
     return false;
   }
-  const prop = e.proponentsBreu || e.proponentsLlarg ? proponentsDe(ce, [e.proponentsBreu, e.proponentsLlarg].filter(Boolean).join(", ")) : null;
+  // Mateix text que el cercador (breu) perquè el llistat i l'API no es contradiguin
+  const prop = e.proponentsBreu || e.proponentsLlarg ? proponentsDe(ce, e.proponentsBreu ?? e.proponentsLlarg) : null;
   const actual = await prisma.parlamentIniciativa.findUniqueOrThrow({
     where: { id: ini.id },
     select: { situacio: true, situacioCodi: true, cloenda: true, cloendaCodi: true },

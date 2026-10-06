@@ -48,6 +48,18 @@ function decodeEntitats(s: string): string {
   return cheerio.load(`<p>${s}</p>`)("p").text();
 }
 
+/** Desfà entitats HTML sense treure etiquetes (per a fragments amb atributs). */
+function desentitats(s: string): string {
+  return s
+    .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCharCode(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, n: string) => String.fromCharCode(parseInt(n, 10)))
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
 function qparam(u: string | null | undefined, name: string): string | null {
   const m = (u ?? "").match(new RegExp(`[?&](?:amp;)?${name}=([^&#]+)`));
   return m ? decodeURIComponent(m[1]) : null;
@@ -332,7 +344,7 @@ export function carrecDeText(text: string | null | undefined): OrganCarrec {
   if (t.includes("portaveu")) return "PORTAVEU";
   if (t.includes("vicepresident")) return "VICEPRESIDENT";
   if (t.startsWith("president")) return "PRESIDENT";
-  if (t.startsWith("secretari")) return "SECRETARI";
+  if (t.startsWith("secret")) return "SECRETARI";
   if (t.includes("suplent")) return "SUPLENT";
   if (t === "membre" || t === "vocal") return "MEMBRE";
   return "ALTRE";
@@ -821,16 +833,18 @@ export function extreuVotacions(textBrut: string): VotacioText[] {
     .replace(/(\p{L})-\s*\n\s*(\p{Ll})/gu, "$1$2")
     .replace(/\s+/g, " ");
   const out: VotacioText[] = [];
-  const re = /(?:ha|han) estat (aprovad?[aes]*|rebutjad?[aes]*) (?:per )?(unanimitat|[^.]*?(?:abstencions?|abstenció|vots? en contra|vots? a favor))/gi;
+  const re = /(?:ha|han) estat (aprovad[ae]s|aprovats?|aprovada|rebutjad[ae]s|rebutjats?|rebutjada)\s+(?:per\s+)?([^.]*)/gi;
   let ultimTram: string | null = null;
   let cursor = 0;
   for (const m of Array.from(text.matchAll(re))) {
+    if (!/unanimitat|vots?\s|abstenci/i.test(m[2])) continue;
     const idx = m.index ?? 0;
     const abans = text.slice(cursor, idx);
     const trams = tramsDeText(abans);
     if (trams.length) ultimTram = trams[trams.length - 1];
     cursor = idx + m[0].length;
-    const ctxM = text.slice(Math.max(0, idx - 200), idx).match(/Vot(?:em|arem)\s+(?:conjuntament\s+)?([^.]{1,80}?)\.(?:[^.]*\.)?\s*(?:Comença la votació\.)?\s*(?:Aquests?|La|El|Les|Els)?\s*[^.]*$/i);
+    const previ = text.slice(Math.max(0, idx - 240), idx);
+    const ctxM = Array.from(previ.matchAll(/Vot(?:em|arem)\s+(?:ara\s+)?(?:conjuntament\s+)?([^.]{1,80})\./gi)).pop();
     const unanimitat = /unanimitat/i.test(m[2]);
     const vots = unanimitat ? null : parseVotsText(m[2]);
     out.push({
@@ -1029,7 +1043,7 @@ export function parseIntervencionsCanal(html: string): IntervencioCanal[] {
   const out: IntervencioCanal[] = [];
   let ordre = 0;
   for (const raw of itemsMediaList(html)) {
-    const it = decodeEntitats(raw.replace(/&#x27;/g, "'").replace(/&#x2F;/g, "/"));
+    const it = desentitats(raw);
     const p = it.match(/posicionar\('([^']*)',\s*(\d+),\s*(\d+),\s*'(\d*)',\s*'(\d*)',\s*(\d+)\)/);
     if (!p) continue;
     const estratId = p[3];
