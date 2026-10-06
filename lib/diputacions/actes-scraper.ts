@@ -26,8 +26,9 @@ export interface ActaRow {
   paginaUrl: string | null;
 }
 
+// S'apliquen sobre text sense accents (\b de JS no reconeix «ç» com a lletra)
 const MESOS: Array<[RegExp, number]> = [
-  [/\bgener\b/, 0], [/\bfebrer\b/, 1], [/\bmar[cç]\b/, 2], [/\babril\b/, 3], [/\bmaig\b/, 4], [/\bjuny\b/, 5],
+  [/\bgener\b/, 0], [/\bfebrer\b/, 1], [/\bmarc\b/, 2], [/\babril\b/, 3], [/\bmaig\b/, 4], [/\bjuny\b/, 5],
   [/\bjuliol\b/, 6], [/\bagost\b/, 7], [/\bsetembre\b/, 8], [/\boctubre\b/, 9], [/\bnovembre\b/, 10], [/\bdesembre\b/, 11],
 ];
 
@@ -36,7 +37,7 @@ const MESOS: Array<[RegExp, number]> = [
  * «Ple ordinari d'abril de 2018» (dia 1). `anyDefecte` per a textos sense any.
  */
 export function parseDataText(text: string, anyDefecte?: number): Date | null {
-  const t = text.toLowerCase().replace(/[’']/g, " ").replace(/ /g, " ");
+  const t = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\u2019']/g, " ").replace(/\u00a0/g, " ");
   const num = t.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})\b/);
   if (num) {
     const d = new Date(Date.UTC(Number(num[3]), Number(num[2]) - 1, Number(num[1])));
@@ -67,6 +68,14 @@ const netejaText = (s: string) => s.replace(/ /g, " ").replace(/\s+/g, " ").rep
 
 // ─── Barcelona ───────────────────────────────────────────────────────────────
 
+/** «…/ple251218_acta» o «…/260326-pdf» → 2025-12-18 / 2026-03-26 */
+export function dataDeUrlDiba(url: string): Date | null {
+  const m = url.match(/\/(?:ple)?(\d{2})(\d{2})(\d{2})(?=[_-]|$)/);
+  if (!m) return null;
+  const d = new Date(Date.UTC(2000 + Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return Number.isNaN(d.getTime()) || d.getUTCMonth() !== Number(m[2]) - 1 ? null : d;
+}
+
 export function parseDibaSessions(html: string, pageUrl: string, any: number, organ = "Ple"): ActaRow[] {
   const $ = cheerio.load(html);
   const out: ActaRow[] = [];
@@ -80,10 +89,17 @@ export function parseDibaSessions(html: string, pageUrl: string, any: number, or
     if (!esActa && !esOrdre) return;
     const pdfUrl = new URL(href, pageUrl).toString();
     const tipus = esOrdre ? "ORDRE_DIA" : "ACTA";
-    const k = `${pdfUrl}|${tipus}`;
-    if (vist.has(k)) return;
-    vist.add(k);
-    const data = parseDataText(text, any);
+    // Alguna sessió enllaça el mateix PDF com a ordre del dia i com a acta: en queda un (acta)
+    if (vist.has(pdfUrl)) {
+      const prev = out.find((o) => o.pdfUrl === pdfUrl);
+      if (prev && tipus === "ACTA") {
+        prev.tipusDocument = "ACTA";
+        prev.titol = prev.titol.replace(/^Ordre del dia/, "Acta");
+      }
+      return;
+    }
+    vist.add(pdfUrl);
+    const data = parseDataText(text, any) ?? dataDeUrlDiba(pdfUrl);
     const quan = text.replace(/[-–]\s*(ordre del dia|acta)\s*$/i, "").replace(/\s*[-–]\s*$/, "").trim();
     out.push({
       organ,

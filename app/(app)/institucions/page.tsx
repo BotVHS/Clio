@@ -3,12 +3,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Search, ArrowRight, ShieldAlert, Settings2, Building2 } from "lucide-react";
-import { Card } from "@/components/ui/Card";
-import { Badge } from "@/components/ui/Badge";
+import { Search, ArrowRight, ShieldAlert, Settings2, Building2, Plus } from "lucide-react";
 import { PaginaInstitucions } from "@/components/institucions/PaginaInstitucions";
+import { AlertCard, CountBadge, EmptyState, InstitucioCard, SectionCard, SectionLabel, Skeleton } from "@/components/institucions/ui";
 import { useAlertes, useInstitucions, type InstitucioLlista } from "@/lib/institucions-hooks";
-import { COLOR_SEVERITAT, LABEL_REGLA, LABEL_TIPUS_INSTITUCIO, data, euro, haFa } from "@/components/institucions/format";
+import { LABEL_REGLA, LABEL_TIPUS_INSTITUCIO, euro, haFa } from "@/components/institucions/format";
 
 const EXEMPLES = ["neteja", "Plataforma per la Llengua", "emergència", "fundació", "publicitat institucional", "B17631698"];
 
@@ -16,27 +15,27 @@ function TargetaInstitucio({ i }: { i: InstitucioLlista }) {
   const c = i._count;
   const alertes = (i.alertes.ALTA ?? 0) + (i.alertes.MITJANA ?? 0);
   return (
-    <Link href={`/institucions/diputacions/${i.slug}`}>
-      <Card hover className="h-full border-l-[3px]" style={{ borderLeftColor: i.colorPrimari || "#4B5563" }}>
-        <div className="flex items-start justify-between gap-8">
-          <p className="text-[14px] font-bold text-text-primary leading-snug">{i.nom}</p>
-          <ArrowRight size={14} className="text-text-tertiary flex-shrink-0 mt-2" />
-        </div>
-        <p className="text-[11px] text-text-tertiary mt-2">
-          {i.provincia ?? ""}{i.poblacio ? ` · ${i.poblacio.toLocaleString("ca-ES")} hab.` : ""}{!i.actiu ? " · no sincronitzada" : ""}
-        </p>
-        <div className="grid grid-cols-3 gap-8 mt-10 text-[11px] text-text-secondary">
-          <span><b className="text-text-primary tabular-nums">{c.licitacions.toLocaleString("ca-ES")}</b> contractes</span>
-          <span><b className="text-text-primary tabular-nums">{c.subvencions.toLocaleString("ca-ES")}</b> subvencions</span>
-          <span><b className="text-text-primary tabular-nums">{c.actes.toLocaleString("ca-ES")}</b> actes</span>
-        </div>
-        <div className="flex items-center gap-6 mt-10 flex-wrap">
-          {alertes > 0 && <Badge label={`${alertes} alertes`} size="sm" color={COLOR_SEVERITAT.ALTA} />}
-          {i.fontsAmbError > 0 && <Badge label={`${i.fontsAmbError} fonts amb error`} size="sm" color="#B45309" />}
-          <span className="text-[10px] text-text-tertiary ml-auto">Sync {haFa(i.ultimaSync)}</span>
-        </div>
-      </Card>
-    </Link>
+    <InstitucioCard
+      href={`/institucions/diputacions/${i.slug}`}
+      institucio={{
+        nom: i.nom,
+        tipus: i.tipus,
+        color: i.colorPrimari,
+        ambit: [i.provincia, i.poblacio ? `${i.poblacio.toLocaleString("ca-ES")} hab.` : null, !i.actiu ? "no sincronitzada" : null].filter(Boolean).join(" · ") || null,
+      }}
+      xifres={[
+        { label: "Contractes", value: c.licitacions.toLocaleString("ca-ES") },
+        { label: "Subvencions", value: c.subvencions.toLocaleString("ca-ES") },
+        { label: "Actes", value: c.actes.toLocaleString("ca-ES") },
+      ]}
+      alertes={alertes}
+      detail={
+        <>
+          {i.fontsAmbError > 0 && <span className="text-amber-700 font-medium mr-6">{i.fontsAmbError === 1 ? "1 font amb error" : `${i.fontsAmbError} fonts amb error`} ·</span>}
+          Sincronitzada {haFa(i.ultimaSync)}
+        </>
+      }
+    />
   );
 }
 
@@ -62,65 +61,95 @@ export default function InstitucionsHubPage() {
       titol="Institucions"
       descripcio="Diputacions, Àrea Metropolitana i consells comarcals: contractes, subvencions, convenis, pressupostos, retribucions, actes i agenda — amb cerca universal i alertes."
       accions={
-        <Link href="/institucions/configuracio" className="inline-flex items-center gap-6 text-[12px] text-text-secondary hover:text-text-primary">
-          <Settings2 size={13} /> Configuració i sincronització
+        <Link href="/institucions/configuracio" className="inline-flex items-center gap-6 h-[32px] px-12 rounded-small border border-border bg-surface text-[12px] font-semibold text-text-primary shadow-sm hover:border-slate-300 hover:bg-slate-50 transition-colors">
+          <Settings2 size={13} aria-hidden /> Configuració i sincronització
         </Link>
       }
     >
-      <form onSubmit={(e) => { e.preventDefault(); cerca(q); }}>
-        <div className="flex items-center gap-10 rounded-card border border-border bg-surface px-14 py-10 shadow-card focus-within:border-brand">
-          <Search size={18} className="text-text-tertiary" />
+      <form onSubmit={(e) => { e.preventDefault(); cerca(q); }} role="search">
+        <label className="flex items-center gap-10 rounded-card border border-border bg-surface px-16 h-[52px] shadow-card-md transition-[border-color,box-shadow] focus-within:border-brand/60 focus-within:ring-[3px] focus-within:ring-brand/15">
+          <Search size={18} className="text-text-tertiary shrink-0" aria-hidden />
+          <span className="sr-only">Cerca a totes les institucions</span>
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Cerca a totes les institucions: empresa, NIF, persona, tema, expedient…"
-            className="flex-1 bg-transparent outline-none text-[15px] text-text-primary placeholder:text-text-tertiary"
+            className="flex-1 min-w-0 bg-transparent outline-none text-[15px] text-text-primary placeholder:text-text-tertiary"
           />
-        </div>
-        <div className="flex items-center gap-6 mt-8 flex-wrap text-[11px] text-text-tertiary">
-          Proves:
+          <button type="submit" className="hidden sm:inline-flex items-center gap-6 h-[34px] px-12 rounded-small bg-brand text-white text-[13px] font-semibold hover:bg-brand-hover transition-colors">
+            Cerca <ArrowRight size={13} aria-hidden />
+          </button>
+        </label>
+        <div className="flex items-center gap-6 mt-10 flex-wrap text-[11px] text-text-secondary">
+          <span className="mr-2">Proves:</span>
           {EXEMPLES.map((e) => (
-            <button type="button" key={e} onClick={() => cerca(e)} className="px-8 py-2 rounded-pill border border-border hover:border-text-tertiary">{e}</button>
+            <button type="button" key={e} onClick={() => cerca(e)} className="h-[26px] px-10 rounded-pill border border-border bg-surface text-text-secondary hover:text-text-primary hover:border-slate-300 transition-colors">{e}</button>
           ))}
         </div>
       </form>
 
       {darreres.length > 0 && (
-        <Card>
-          <div className="flex items-center justify-between">
-            <p className="text-[13px] font-bold flex items-center gap-6"><ShieldAlert size={14} className="text-red-700" /> Alertes d&apos;alta severitat</p>
-            <Link href="/institucions/alertes" className="text-[12px] text-text-tertiary hover:text-text-primary">Totes →</Link>
-          </div>
-          <div className="mt-10 divide-y divide-border">
+        <SectionCard
+          title="Alertes d'alta severitat"
+          icon={<ShieldAlert size={15} />}
+          description="Indicis automàtics per revisar, no conclusions."
+          actions={
+            <Link href="/institucions/alertes" className="inline-flex items-center gap-4 text-[12px] font-semibold text-brand hover:underline">
+              Totes les alertes <ArrowRight size={12} aria-hidden />
+            </Link>
+          }
+        >
+          <div className="space-y-8">
             {darreres.map((a) => (
-              <Link key={a.id} href={`/institucions/alertes?id=${a.id}`} className="flex items-center gap-8 py-8 text-[12px] hover:bg-slate-50 -mx-6 px-6 rounded">
-                <Badge label={LABEL_REGLA[a.regla] ?? a.regla} size="sm" />
-                <span className="flex-1 text-text-primary truncate">{a.titol}</span>
-                <span className="text-text-tertiary hidden sm:inline">{a.diputacio.nom}</span>
-                <span className="font-semibold tabular-nums">{euro(a.import, true)}</span>
-                <span className="text-text-tertiary w-[80px] text-right">{data(a.data)}</span>
-              </Link>
+              <AlertCard
+                key={a.id}
+                compact
+                alerta={{
+                  id: a.id,
+                  titol: a.titol,
+                  severitat: a.severitat,
+                  categoria: LABEL_REGLA[a.regla] ?? a.regla,
+                  href: `/institucions/alertes?id=${a.id}`,
+                  data: a.data ?? a.createdAt,
+                  import: a.import ? euro(a.import, true) : null,
+                  estat: a.estat,
+                  institucio: { nom: a.diputacio.nom, color: a.diputacio.colorPrimari },
+                }}
+              />
             ))}
           </div>
-        </Card>
+        </SectionCard>
       )}
 
       {isLoading ? (
-        <Card>Carregant institucions…</Card>
+        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-10" aria-busy="true" aria-label="Carregant institucions">
+          {Array.from({ length: 6 }, (_, k) => <Skeleton key={k} className="h-[150px] !rounded-card" />)}
+        </div>
+      ) : grups.length === 0 ? (
+        <EmptyState
+          icon={<Building2 size={18} />}
+          title="Encara no hi ha cap institució sincronitzada"
+          text="Activa les institucions que vulguis seguir i llança la primera sincronització."
+          action={
+            <Link href="/institucions/configuracio" className="inline-flex items-center gap-6 h-[34px] px-14 rounded-small bg-brand text-white text-[13px] font-semibold hover:bg-brand-hover">
+              <Plus size={13} aria-hidden /> Configura les fonts
+            </Link>
+          }
+        />
       ) : (
         grups.map((g) => (
-          <div key={g.tipus}>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-text-tertiary mb-8 flex items-center gap-6">
-              <Building2 size={12} /> {LABEL_TIPUS_INSTITUCIO[g.tipus]} ({g.items.length})
-            </p>
+          <section key={g.tipus} className="space-y-10" aria-label={LABEL_TIPUS_INSTITUCIO[g.tipus]}>
+            <SectionLabel>
+              <Building2 size={12} aria-hidden /> {LABEL_TIPUS_INSTITUCIO[g.tipus]} <CountBadge value={g.items.length} />
+            </SectionLabel>
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-10">
               {g.items.map((i) => <TargetaInstitucio key={i.id} i={i} />)}
             </div>
-          </div>
+          </section>
         ))
       )}
       {inactives > 0 && (
-        <button onClick={() => setMostraTotes(!mostraTotes)} className="text-[12px] text-text-tertiary hover:text-text-primary">
+        <button type="button" onClick={() => setMostraTotes(!mostraTotes)} className="text-[12px] font-semibold text-brand hover:underline">
           {mostraTotes ? "Amaga les institucions sense dades" : `Mostra ${inactives} institucions més (no sincronitzades; s'activen a Configuració)`}
         </button>
       )}

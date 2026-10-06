@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { Card } from "@/components/ui/Card";
+import { Columns3 } from "lucide-react";
 import { PaginaInstitucions } from "@/components/institucions/PaginaInstitucions";
 import { useComparativa, type FilaComparativa } from "@/lib/institucions-hooks";
 import { euro } from "@/components/institucions/format";
+import { ComparisonBars, EmptyState, InstitucioLogo, SectionCard, Skeleton } from "@/components/institucions/ui";
 
 type Indicador = { label: string; valor: (f: FilaComparativa) => string; num?: (f: FilaComparativa) => number | null; ajuda?: string };
 
@@ -35,36 +36,76 @@ export default function InstitucionsComparativaPage() {
   return (
     <PaginaInstitucions ample titol="Comparativa" descripcio="Indicadors comparables de les institucions actives (el valor més alt de cada fila es destaca). Activa'n més a la Configuració.">
       {isLoading ? (
-        <Card>Carregant…</Card>
+        <div className="space-y-12" aria-busy="true" aria-label="Carregant la comparativa">
+          <Skeleton className="h-[160px] !rounded-card" />
+          <Skeleton className="h-[420px] !rounded-card" />
+        </div>
+      ) : items.length === 0 ? (
+        <EmptyState
+          icon={<Columns3 size={18} />}
+          title="No hi ha institucions actives per comparar"
+          text="Activa'n almenys dues a Configuració per veure-les costat per costat."
+          action={<Link href="/institucions/configuracio" className="inline-flex items-center h-[34px] px-14 rounded-small bg-brand text-white text-[13px] font-semibold hover:bg-brand-hover">Ves a Configuració</Link>}
+        />
       ) : (
-        <Card className="!p-0 overflow-x-auto">
-          <table className="w-full text-[12px]">
-            <thead>
-              <tr className="border-b border-border">
-                <th className="text-left p-10 font-semibold text-text-tertiary sticky left-0 bg-surface">Indicador</th>
-                {items.map((f) => (
-                  <th key={f.id} className="text-right p-10 font-semibold min-w-[150px]">
-                    <Link href={`/institucions/diputacions/${f.slug}/resum`} className="hover:underline" style={{ color: f.colorPrimari ?? undefined }}>{f.nom}</Link>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {INDICADORS.map((ind) => {
-                const nums = items.map((f) => ind.num?.(f) ?? null);
-                const max = Math.max(...nums.map((n) => n ?? -Infinity));
+        <>
+          {items.length > 1 && (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
+              {[
+                { t: "Pressupost per habitant", n: (f: FilaComparativa) => f.pressupost?.perHabitant ?? null, fmt: (v: number) => euro(v) },
+                { t: "% contractes menors", n: (f: FilaComparativa) => f.contractes.pctMenors, fmt: (v: number) => `${v}%` },
+                { t: "Concentració top 3 proveïdors", n: (f: FilaComparativa) => f.contractes.concentracioTop3, fmt: (v: number) => `${v}%` },
+              ].map((g) => {
+                const dades = items
+                  .map((f) => ({ entitat: { key: f.id, nom: f.nom, color: f.colorPrimari, href: `/institucions/diputacions/${f.slug}/resum` }, valor: g.n(f) }))
+                  .filter((x): x is { entitat: { key: string; nom: string; color: string | null; href: string }; valor: number } => x.valor !== null)
+                  .sort((x, y) => y.valor - x.valor);
                 return (
-                  <tr key={ind.label} className="border-b border-border last:border-0">
-                    <td className="p-10 text-text-secondary sticky left-0 bg-surface" title={ind.ajuda}>{ind.label}</td>
-                    {items.map((f, i) => (
-                      <td key={f.id} className={`p-10 text-right tabular-nums ${nums[i] !== null && nums[i] === max && items.length > 1 ? "font-bold text-text-primary" : "text-text-secondary"}`}>{ind.valor(f)}</td>
-                    ))}
-                  </tr>
+                  <SectionCard key={g.t} title={g.t}>
+                    {dades.length ? <ComparisonBars label={g.t} data={dades} mitjana format={g.fmt} /> : <p className="text-[12px] text-text-secondary">Sense dades.</p>}
+                  </SectionCard>
                 );
               })}
-            </tbody>
-          </table>
-        </Card>
+            </div>
+          )}
+          <div className="relative rounded-card border border-border bg-surface shadow-card overflow-x-auto">
+            <table className="w-full text-[12.5px] border-separate border-spacing-0">
+              <thead>
+                <tr>
+                  <th scope="col" className="text-left px-14 py-10 text-[11px] font-semibold uppercase tracking-[0.6px] text-text-secondary sticky left-0 z-[1] bg-background border-b border-border min-w-[180px]">Indicador</th>
+                  {items.map((f) => (
+                    <th key={f.id} scope="col" className="text-right px-12 py-10 min-w-[150px] bg-background border-b border-border">
+                      <Link href={`/institucions/diputacions/${f.slug}/resum`} className="inline-flex items-center justify-end gap-6 text-[12px] font-semibold text-text-primary hover:text-brand">
+                        <InstitucioLogo nom={f.nom} color={f.colorPrimari} size={20} className="!shadow-none" />
+                        {f.nom}
+                      </Link>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {INDICADORS.map((ind) => {
+                  const nums = items.map((f) => ind.num?.(f) ?? null);
+                  const max = Math.max(...nums.map((n) => n ?? -Infinity));
+                  return (
+                    <tr key={ind.label} className="group">
+                      <th scope="row" className="text-left px-14 py-9 font-medium text-text-secondary sticky left-0 z-[1] bg-surface group-hover:bg-background border-b border-border" title={ind.ajuda}>{ind.label}</th>
+                      {items.map((f, i) => {
+                        const top = nums[i] !== null && nums[i] === max && items.length > 1;
+                        return (
+                          <td key={f.id} className={`px-12 py-9 text-right tabular-nums border-b border-border group-hover:bg-background/60 ${top ? "font-semibold text-text-primary bg-brand-light/40" : "text-text-secondary"}`}>
+                            {ind.valor(f)}
+                            {top && <span className="sr-only"> (valor més alt)</span>}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
     </PaginaInstitucions>
   );

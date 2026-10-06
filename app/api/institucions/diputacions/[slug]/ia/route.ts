@@ -35,7 +35,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
   if (pregunta.length > 500) return errorResponse("Pregunta massa llarga (màxim 500 caràcters)", "VALIDATION_ERROR", 400);
 
   try {
-    const { resposta } = await preguntaSobreDiputacio(diputacio.id, diputacio.nom, pregunta);
+    const { resposta, fonts } = await preguntaSobreDiputacio(diputacio.id, diputacio.nom, pregunta);
 
     await prisma.diputacioIAQuery.create({
       data: { diputacioId: diputacio.id, userId: perm.session.user.id, pregunta, resposta },
@@ -52,7 +52,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ slu
       userAgent: getUserAgent(req),
     });
 
-    return NextResponse.json({ resposta });
+    return NextResponse.json({ resposta, fonts });
   } catch (err) {
     return errorResponse(err instanceof Error ? err.message : "Error consultant la IA", "INTERNAL_ERROR", 500);
   }

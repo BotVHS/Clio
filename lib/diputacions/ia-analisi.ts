@@ -142,8 +142,9 @@ export async function resumInstitucio(dip: Diputacio): Promise<string> {
   const { diputacioAgregats } = await import("./agregats");
   const [agregats, alertes] = await Promise.all([
     diputacioAgregats(dip.id),
-    prisma.institucioAlerta.findMany({ where: { diputacioId: dip.id, estat: { not: "DESCARTADA" } }, orderBy: [{ severitat: "asc" }, { import: "desc" }], take: 40, select: { regla: true, severitat: true, titol: true, descripcio: true } }),
+    prisma.institucioAlerta.findMany({ where: { diputacioId: dip.id, estat: { not: "DESCARTADA" }, severitat: { in: ["ALTA", "MITJANA"] } }, orderBy: [{ import: { sort: "desc", nulls: "last" } }], take: 60, select: { regla: true, severitat: true, titol: true, descripcio: true } }),
   ]);
+  alertes.sort((a, b) => (a.severitat === b.severitat ? 0 : a.severitat === "ALTA" ? -1 : 1));
   const { text } = await crida(SYSTEM_RESUM, JSON.stringify({ institucio: dip.nom, agregats, alertes }), { json: false, maxTokens: 1500, us: "PREPARACIO" });
   return text.trim();
 }

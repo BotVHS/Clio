@@ -84,6 +84,8 @@ async function cercaMeili(p: ParamsCerca, limit: number, offset: number, t0: num
     highlightPreTag: "<mark>",
     highlightPostTag: "</mark>",
     showRankingScore: true,
+    // «Només text»: totes les paraules han d'aparèixer; híbrida: més permissiva
+    matchingStrategy: mode === "text" ? "all" : "last",
     ...(hibrida ? { vector: vector!, hybrid: { embedder: EMBEDDER_INSTITUCIONS, semanticRatio: mode === "semantic" ? 1 : 0.5 } } : {}),
   });
   const resultats = (res.hits as unknown as Array<DocInstitucio & { _formatted?: Partial<Record<string, string>>; _rankingScore?: number }>).map((h) => {

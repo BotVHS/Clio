@@ -2,8 +2,8 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Card } from "@/components/ui/Card";
-import { Badge } from "@/components/ui/Badge";
+import { History } from "lucide-react";
+import { EmptyState, FilterSelect, InstitucioLogo, SectionLabel, SkeletonRows, controlCls, tipusResultat } from "@/components/institucions/ui";
 import { PaginaInstitucions } from "@/components/institucions/PaginaInstitucions";
 import { useCronologia, useInstitucions } from "@/lib/institucions-hooks";
 import { COLOR_TIPUS_DOC, LABEL_TIPUS_DOC, data, euro } from "@/components/institucions/format";
@@ -31,43 +31,58 @@ export default function InstitucionsCronologiaPage() {
       descripcio="Línia de temps unificada: actes, grans contractes, subvencions, convenis i alertes rellevants."
       accions={
         <div className="flex items-center gap-6 flex-wrap text-[12px]">
-          <select value={institucio} onChange={(e) => setInstitucio(e.target.value)} className="h-[30px] rounded border border-border px-6 bg-surface">
+          <FilterSelect label="Institució" value={institucio} onChange={setInstitucio} active={!!institucio}>
             <option value="">Totes les actives</option>
             {(inst?.items ?? []).filter((i) => i.actiu).map((i) => <option key={i.slug} value={i.slug}>{i.nom}</option>)}
-          </select>
-          <input type="date" value={desDe} onChange={(e) => setDesDe(e.target.value)} className="h-[30px] rounded border border-border px-6 bg-surface" />
-          <input type="date" value={finsA} onChange={(e) => setFinsA(e.target.value)} className="h-[30px] rounded border border-border px-6 bg-surface" />
-          <select value={importMin} onChange={(e) => setImportMin(e.target.value)} className="h-[30px] rounded border border-border px-6 bg-surface">
+          </FilterSelect>
+          <input type="date" aria-label="Des de" value={desDe} onChange={(e) => setDesDe(e.target.value)} className={`${controlCls} !h-[32px] !w-auto text-[12px]`} />
+          <input type="date" aria-label="Fins a" value={finsA} onChange={(e) => setFinsA(e.target.value)} className={`${controlCls} !h-[32px] !w-auto text-[12px]`} />
+          <FilterSelect label="Import mínim" value={importMin} onChange={setImportMin}>
             <option value="15000">≥ 15.000 €</option>
             <option value="50000">≥ 50.000 €</option>
             <option value="200000">≥ 200.000 €</option>
             <option value="1000000">≥ 1 M€</option>
-          </select>
+          </FilterSelect>
         </div>
       }
     >
-      {isLoading ? <Card>Carregant…</Card> : perMes.length === 0 ? (
-        <div className="text-center py-30 text-[13px] text-text-tertiary border border-dashed border-border rounded-card">Res en aquest període.</div>
+      {isLoading ? (
+        <SkeletonRows rows={6} avatar={false} />
+      ) : perMes.length === 0 ? (
+        <EmptyState icon={<History size={18} />} title="Res en aquest període" text="Amplia les dates o baixa l'import mínim." />
       ) : (
         perMes.map(([mes, evs]) => (
-          <div key={mes}>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-text-tertiary mb-8">{data(`${mes}-01`, "mes")} · {evs.length}</p>
-            <div className="border-l-2 border-border ml-6 space-y-6">
-              {evs.map((e) => (
-                <Link key={`${e.tipus}-${e.id}`} href={e.ruta} className="block pl-14 relative hover:bg-slate-50 rounded py-4">
-                  <span className="absolute -left-[6px] top-[11px] w-[10px] h-[10px] rounded-full border-2 border-surface" style={{ background: COLOR_TIPUS_DOC[e.tipus] }} />
-                  <div className="flex items-center gap-6 flex-wrap text-[11px]">
-                    <span className="text-text-tertiary w-[70px]">{data(e.data)}</span>
-                    <Badge label={LABEL_TIPUS_DOC[e.tipus] ?? e.tipus} size="sm" color={COLOR_TIPUS_DOC[e.tipus]} />
-                    {e.institucio && <span className="text-text-tertiary">{e.institucio.nom}</span>}
-                    {e.import ? <span className="ml-auto font-semibold text-[12px] tabular-nums">{euro(e.import, true)}</span> : null}
-                  </div>
-                  <p className="text-[12px] text-text-primary mt-2 line-clamp-2">{e.titol}</p>
-                  {e.detall && <p className="text-[11px] text-text-tertiary line-clamp-1">{e.detall}</p>}
-                </Link>
-              ))}
-            </div>
-          </div>
+          <section key={mes} aria-label={data(`${mes}-01`, "mes")} className="space-y-8">
+            <SectionLabel>
+              <span className="capitalize">{data(`${mes}-01`, "mes")}</span>
+              <span className="font-medium normal-case tracking-normal text-text-tertiary">· {evs.length}</span>
+            </SectionLabel>
+            <ol className="relative ml-[7px] border-l-2 border-border space-y-2">
+              {evs.map((e) => {
+                const t = tipusResultat(e.tipus);
+                return (
+                  <li key={`${e.tipus}-${e.id}`}>
+                    <Link href={e.ruta} className="group block pl-16 pr-10 py-8 relative rounded-r-small hover:bg-surface hover:shadow-card transition-[background-color,box-shadow]">
+                      <span className="absolute -left-[7px] top-[14px] w-[12px] h-[12px] rounded-full ring-[3px] ring-background" style={{ background: COLOR_TIPUS_DOC[e.tipus] ?? "#94a3b8" }} aria-hidden />
+                      <div className="flex items-center gap-x-8 gap-y-2 flex-wrap text-[11px] text-text-secondary">
+                        <span className="tabular-nums w-[78px] shrink-0">{data(e.data)}</span>
+                        <span className={`inline-flex items-center h-[18px] px-6 rounded-[5px] text-[10px] font-semibold ${t.cls}`}>{LABEL_TIPUS_DOC[e.tipus] ?? e.tipus}</span>
+                        {e.institucio && (
+                          <span className="inline-flex items-center gap-4 min-w-0">
+                            <InstitucioLogo nom={e.institucio.nom} size={14} />
+                            <span className="truncate">{e.institucio.nom}</span>
+                          </span>
+                        )}
+                        {e.import ? <span className="ml-auto font-semibold text-[12.5px] text-text-primary tabular-nums">{euro(e.import, true)}</span> : null}
+                      </div>
+                      <p className="text-[13px] text-text-primary group-hover:text-brand mt-4 line-clamp-2 leading-snug">{e.titol}</p>
+                      {e.detall && <p className="text-[11.5px] text-text-tertiary line-clamp-1 mt-2">{e.detall}</p>}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
         ))
       )}
     </PaginaInstitucions>

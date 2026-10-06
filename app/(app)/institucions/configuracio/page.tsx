@@ -3,13 +3,14 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  RefreshCw, DatabaseZap, Sparkles, Binary, ListRestart, ShieldAlert, Rocket, XCircle, CheckCircle2, AlertTriangle, Loader2, Settings2, CircleSlash,
+  RefreshCw, DatabaseZap, Sparkles, Binary, ListRestart, ShieldAlert, Rocket, CheckCircle2, AlertTriangle, Settings2, CircleSlash, History, TriangleAlert,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Card } from "@/components/ui/Card";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
+import {
+  ActionButton, CapMeter, ConfirmDialog, ErrorState, IconButton, JobPanel, NoPermission, SectionCard, SkeletonRows, StatTile, StatusBadge, FilterSelect,
+  controlCls, fieldCls, labelCls, type Tone,
+} from "@/components/institucions/ui";
 import { PaginaInstitucions } from "@/components/institucions/PaginaInstitucions";
 import {
   useCancellaTasca, useConfiguracioInstitucions, useDesaConfiguracio, useLlancaTasca, useTasques, type ConfiguracioResposta, type FontEstat, type Tasca,
@@ -27,49 +28,43 @@ const ACCIONS = [
   { tipus: "TOT", icon: Rocket, confirma: "Sincronitzarà, recalcularà alertes, analitzarà amb IA i generarà embeddings. Continuar?" },
 ] as const;
 
-const LABEL_ESTAT: Record<string, { label: string; color: string }> = {
-  EN_CURS: { label: "En curs", color: "#0F4C81" },
-  OK: { label: "Correcta", color: "#15803D" },
-  ERROR: { label: "Error", color: "#B91C1C" },
-  CANCELLADA: { label: "Cancel·lada", color: "#4B5563" },
+const LABEL_ESTAT: Record<string, { label: string; tone: Tone }> = {
+  EN_CURS: { label: "En curs", tone: "progress" },
+  OK: { label: "Correcta", tone: "success" },
+  ERROR: { label: "Error", tone: "danger" },
+  CANCELLADA: { label: "Cancel·lada", tone: "neutral" },
 };
 
-function BarraTasca({ t, onCancel }: { t: Tasca; onCancel: () => void }) {
-  const pct = t.total ? Math.round((t.fet / t.total) * 100) : null;
+function BarraTasca({ t, label, onCancel, cancelant }: { t: Tasca; label: string; onCancel: () => void; cancelant?: boolean }) {
   return (
-    <Card className="!border-brand">
-      <div className="flex items-center gap-8">
-        <Loader2 size={16} className="animate-spin text-brand" />
-        <p className="text-[14px] font-bold flex-1">{t.tipus} · {t.fase ?? "…"}</p>
-        <span className="text-[12px] text-text-tertiary">iniciada {haFa(t.startedAt)}</span>
-        <Button size="sm" variant="danger" onClick={onCancel}><XCircle size={12} /> Cancel·la</Button>
-      </div>
-      <div className="mt-10 h-[8px] rounded bg-slate-100 overflow-hidden">
-        <div className={`h-full bg-brand ${pct === null ? "animate-pulse w-1/3" : ""}`} style={pct !== null ? { width: `${pct}%` } : undefined} />
-      </div>
-      <div className="flex items-center gap-8 mt-6 text-[12px] text-text-secondary">
-        <span className="flex-1 truncate">{t.missatge}</span>
-        {pct !== null && <span className="tabular-nums">{t.fet}/{t.total}</span>}
-        {t.errors > 0 && <Badge label={`${t.errors} avisos`} size="sm" color="#B45309" />}
-      </div>
-      {!!t.log?.length && (
-        <details className="mt-8">
-          <summary className="text-[11px] text-text-tertiary cursor-pointer">Avisos</summary>
-          <pre className="text-[10px] text-text-secondary whitespace-pre-wrap mt-4 max-h-[160px] overflow-auto">{t.log.join("\n")}</pre>
-        </details>
-      )}
-    </Card>
+    <JobPanel
+      icon={<RefreshCw size={17} className="animate-spin motion-reduce:animate-none [animation-duration:2.5s]" />}
+      title={label}
+      description={t.missatge ?? undefined}
+      onCancel={onCancel}
+      busy={cancelant}
+      job={{
+        id: t.id,
+        titol: label,
+        estat: "running",
+        fet: t.fet,
+        total: t.total || null,
+        fase: t.fase ?? "Preparant…",
+        iniciat: t.startedAt,
+        avisos: t.log?.length ? t.log : undefined,
+      }}
+    />
   );
 }
 
 function ChipFont({ f, info }: { f?: FontEstat; info: { label: string } }) {
-  if (!f) return <span title={`${info.label}: mai sincronitzada`} className="inline-flex items-center justify-center w-[18px] h-[18px] rounded bg-slate-100 text-text-tertiary"><CircleSlash size={10} /></span>;
+  if (!f) return <span title={`${info.label}: mai sincronitzada`} aria-label={`${info.label}: mai sincronitzada`} role="img" className="inline-flex items-center justify-center w-[20px] h-[20px] rounded-[5px] bg-slate-100 text-text-tertiary"><CircleSlash size={11} aria-hidden /></span>;
   const error = f.errorsConsecutius > 0;
   const omes = !error && !!f.ultimError;
   const titol = `${info.label}\n${error ? `ERROR: ${f.ultimError}` : omes ? f.ultimError : `OK ${haFa(f.ultimOk)}`}\n${f.registres.toLocaleString("ca-ES")} registres${f.backfillComplet ? " · històric complet" : ""}`;
   return (
-    <span title={titol} className={`inline-flex items-center justify-center w-[18px] h-[18px] rounded ${error ? "bg-red-100 text-red-700" : omes ? "bg-slate-100 text-text-tertiary" : "bg-green-100 text-green-700"}`}>
-      {error ? <AlertTriangle size={10} /> : omes ? <CircleSlash size={10} /> : <CheckCircle2 size={10} />}
+    <span title={titol} aria-label={titol} role="img" className={`inline-flex items-center justify-center w-[20px] h-[20px] rounded-[5px] ${error ? "bg-red-100 text-red-700" : omes ? "bg-slate-100 text-text-tertiary" : "bg-emerald-100 text-emerald-700"}`}>
+      {error ? <AlertTriangle size={11} aria-hidden /> : omes ? <CircleSlash size={11} aria-hidden /> : <CheckCircle2 size={11} aria-hidden />}
     </span>
   );
 }
@@ -101,35 +96,41 @@ function FormIA({ cfg }: { cfg: ConfiguracioResposta }) {
       { onSuccess: () => toast.success("Configuració desada"), onError: (e) => toast.error(e instanceof Error ? e.message : "Error") }
     );
   };
-  const camp = "w-full h-[34px] rounded-card border border-border bg-surface px-10 text-[13px]";
   return (
-    <Card>
-      <p className="text-[14px] font-bold flex items-center gap-6"><Settings2 size={14} /> IA, límits i regles</p>
-      <div className="grid sm:grid-cols-2 gap-12 mt-12 text-[12px]">
-        <label className="space-y-4 sm:col-span-2">
-          <span className="text-text-secondary">Proveïdor d&apos;IA per a l&apos;anàlisi massiva</span>
-          <select className={camp} value={f.iaProveidor} onChange={(e) => setF({ ...f, iaProveidor: e.target.value })}>
+    <SectionCard
+      title="IA, límits i regles"
+      icon={<Settings2 size={15} />}
+      description="Proveïdor de l'anàlisi massiva, límits diaris de cost i llindars de les regles d'alerta."
+      footer={<ActionButton onClick={guarda} loading={desa.isPending}>Desa la configuració</ActionButton>}
+    >
+      <div className="grid sm:grid-cols-2 gap-x-16 gap-y-14">
+        <label className="block sm:col-span-2">
+          <span className={labelCls}>Proveïdor d&apos;IA per a l&apos;anàlisi massiva</span>
+          <select className={controlCls} value={f.iaProveidor} onChange={(e) => setF({ ...f, iaProveidor: e.target.value })}>
             <option value="AUTO">Automàtic (RunPod si hi és; si no, el primer disponible)</option>
             {cfg.ia.opcions.map((o) => (
               <option key={o.id} value={o.id} disabled={!o.disponible}>{o.label} — {o.model}{o.disponible ? "" : ` (no disponible: ${o.motiu})`}</option>
             ))}
           </select>
-          <span className="text-[11px] text-text-tertiary">
+          <span className="block text-[11px] text-text-secondary mt-5">
             Efectiu ara: {cfg.ia.efectiu ? `${cfg.ia.efectiu.id} · ${cfg.ia.efectiu.model}${cfg.ia.efectiu.substitut ? " (substitut)" : ""}` : "cap proveïdor configurat"} · Embeddings: {cfg.ia.embeddings.provider} · {cfg.ia.embeddings.model}
           </span>
         </label>
-        <label className="space-y-4"><span className="text-text-secondary">Límit diari de crides d&apos;IA</span><input type="number" className={camp} value={f.limitIaDiari} onChange={(e) => setF({ ...f, limitIaDiari: Number(e.target.value) })} /></label>
-        <label className="space-y-4"><span className="text-text-secondary">Límit diari d&apos;embeddings</span><input type="number" className={camp} value={f.limitEmbeddingsDiari} onChange={(e) => setF({ ...f, limitEmbeddingsDiari: Number(e.target.value) })} /></label>
-        <label className="space-y-4"><span className="text-text-secondary">Llindar contracte menor (serveis/subministraments, € sense IVA)</span><input type="number" className={camp} value={f.llindarMenor} onChange={(e) => setF({ ...f, llindarMenor: Number(e.target.value) })} /></label>
-        <label className="space-y-4"><span className="text-text-secondary">Llindar contracte menor d&apos;obres</span><input type="number" className={camp} value={f.llindarMenorObres} onChange={(e) => setF({ ...f, llindarMenorObres: Number(e.target.value) })} /></label>
-        <label className="flex items-center gap-6 sm:col-span-2"><input type="checkbox" checked={f.autoAnalisi} onChange={(e) => setF({ ...f, autoAnalisi: e.target.checked })} /> Analitza automàticament amb IA les actes noves després del sync nocturn (dins el límit diari)</label>
-        <label className="space-y-4 sm:col-span-2">
-          <span className="text-text-secondary">Categories de despesa temàtica (una per línia: «Nom: paraula, paraula…»; sigles curtes en majúscules = coincidència exacta)</span>
-          <textarea className="w-full min-h-[150px] rounded-card border border-border bg-surface p-10 text-[12px] font-mono" value={cats} onChange={(e) => setCats(e.target.value)} />
+        <label className="block"><span className={labelCls}>Límit diari de crides d&apos;IA</span><input type="number" className={`${controlCls} tabular-nums`} value={f.limitIaDiari} onChange={(e) => setF({ ...f, limitIaDiari: Number(e.target.value) })} /></label>
+        <label className="block"><span className={labelCls}>Límit diari d&apos;embeddings</span><input type="number" className={`${controlCls} tabular-nums`} value={f.limitEmbeddingsDiari} onChange={(e) => setF({ ...f, limitEmbeddingsDiari: Number(e.target.value) })} /></label>
+        <label className="block"><span className={labelCls}>Llindar contracte menor (serveis, € sense IVA)</span><input type="number" className={`${controlCls} tabular-nums`} value={f.llindarMenor} onChange={(e) => setF({ ...f, llindarMenor: Number(e.target.value) })} /></label>
+        <label className="block"><span className={labelCls}>Llindar contracte menor d&apos;obres</span><input type="number" className={`${controlCls} tabular-nums`} value={f.llindarMenorObres} onChange={(e) => setF({ ...f, llindarMenorObres: Number(e.target.value) })} /></label>
+        <label className="flex items-start gap-8 sm:col-span-2 text-[13px] text-text-primary cursor-pointer">
+          <input type="checkbox" className="mt-[3px] w-[15px] h-[15px] accent-[#0f4c81]" checked={f.autoAnalisi} onChange={(e) => setF({ ...f, autoAnalisi: e.target.checked })} />
+          Analitza automàticament amb IA les actes noves després del sync nocturn (dins el límit diari)
+        </label>
+        <label className="block sm:col-span-2">
+          <span className={labelCls}>Categories de despesa temàtica</span>
+          <textarea className={`${fieldCls} py-8 min-h-[150px] text-[12px] font-mono leading-relaxed`} value={cats} onChange={(e) => setCats(e.target.value)} />
+          <span className="block text-[11px] text-text-secondary mt-5">Una per línia: «Nom: paraula, paraula…». Les sigles curtes en majúscules es busquen com a coincidència exacta.</span>
         </label>
       </div>
-      <div className="mt-12"><Button onClick={guarda} loading={desa.isPending}>Desa la configuració</Button></div>
-    </Card>
+    </SectionCard>
   );
 }
 
@@ -160,15 +161,18 @@ export default function InstitucionsConfiguracioPage() {
 
   const fontsPerInst = useMemo(() => new Map((cfg?.institucions ?? []).map((i) => [i.id, new Map(i.fonts.map((f) => [f.dataset, f]))])), [cfg]);
 
+  const [perConfirmar, setPerConfirmar] = useState<{ tipus: string; params: Record<string, unknown>; text: string } | null>(null);
+  const executa = (tipus: string, params: Record<string, unknown>) =>
+    llanca.mutate({ tipus, params }, { onSuccess: () => { toast.success("Tasca iniciada"); setPerConfirmar(null); }, onError: (e) => toast.error(e instanceof Error ? e.message : "Error") });
   const llancaTasca = (tipus: string, params: Record<string, unknown> = {}, confirma?: string) => {
-    if (confirma && !window.confirm(confirma)) return;
-    llanca.mutate({ tipus, params }, { onSuccess: () => toast.success("Tasca iniciada"), onError: (e) => toast.error(e instanceof Error ? e.message : "Error") });
+    if (confirma) setPerConfirmar({ tipus, params, text: confirma });
+    else executa(tipus, params);
   };
 
   if (!carregantPerms && !potEditar) {
     return (
       <PaginaInstitucions titol="Configuració d'Institucions">
-        <Card>No tens permís per gestionar la configuració d&apos;Institucions (cal «institucions.configuracio»).</Card>
+        <NoPermission>No tens permís per gestionar la configuració d&apos;Institucions (cal «institucions.configuracio»).</NoPermission>
       </PaginaInstitucions>
     );
   }
@@ -177,123 +181,168 @@ export default function InstitucionsConfiguracioPage() {
 
   return (
     <PaginaInstitucions ample titol="Configuració d'Institucions" descripcio="Sincronització de fonts, anàlisi massiva amb IA, embeddings i índex de cerca, límits diaris i institucions seguides. Totes les accions queden auditades.">
-      {error && <Card className="text-red-700 text-[12px]">{(error as Error).message}</Card>}
-      {enCurs && <BarraTasca t={enCurs} onCancel={() => cancel.mutate(enCurs.id)} />}
-
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-10">
-        {ACCIONS.map((a) => {
-          const info = cfg?.tipusTasca[a.tipus];
-          return (
-            <Card key={a.tipus} className={"principal" in a && a.principal ? "!border-brand/40" : ""}>
-              <p className="text-[13px] font-bold flex items-center gap-6"><a.icon size={14} /> {info?.label ?? a.tipus}</p>
-              <p className="text-[11px] text-text-tertiary mt-4 min-h-[30px]">{info?.descripcio}</p>
-              {a.tipus === "ANALISI_IA" && (
-                <div className="flex items-center gap-6 mt-6 text-[11px]">
-                  <label>Màx. actes <input type="number" value={maxActes} min={1} max={2000} onChange={(e) => setMaxActes(Number(e.target.value))} className="w-[64px] h-[26px] rounded border border-border px-4 bg-surface" /></label>
-                  <label className="flex items-center gap-4"><input type="checkbox" checked={refer} onChange={(e) => setRefer(e.target.checked)} /> refer</label>
-                </div>
-              )}
-              <Button
-                size="sm"
-                variant={"principal" in a && a.principal ? "primary" : "secondary"}
-                className="mt-10 w-full"
-                disabled={!!enCurs || llanca.isPending}
-                onClick={() => llancaTasca(a.tipus, a.tipus === "ANALISI_IA" ? { maxActes, refer } : {}, "confirma" in a ? a.confirma : undefined)}
-              >
-                {info?.label ?? a.tipus}
-              </Button>
-            </Card>
-          );
-        })}
+      {error && <ErrorState title="No s'ha pogut carregar la configuració" message={(error as Error).message} onRetry={() => qc.invalidateQueries({ queryKey: ["institucions-configuracio"] })} />}
+      <div aria-live="polite">
+        {enCurs && <BarraTasca t={enCurs} label={cfg?.tipusTasca[enCurs.tipus]?.label ?? enCurs.tipus} cancelant={cancel.isPending} onCancel={() => cancel.mutate(enCurs.id)} />}
       </div>
 
+      <section aria-label="Accions" className="grid sm:grid-cols-2 lg:grid-cols-4 gap-10">
+        {ACCIONS.map((a) => {
+          const info = cfg?.tipusTasca[a.tipus];
+          const principal = "principal" in a && a.principal;
+          return (
+            <div key={a.tipus} className={`flex flex-col rounded-card border bg-surface shadow-card px-14 py-14 min-w-0 ${principal ? "border-brand/30" : "border-border"}`}>
+              <div className="flex items-center gap-8">
+                <span className={`w-[30px] h-[30px] rounded-small flex items-center justify-center shrink-0 ${a.tipus === "ANALISI_IA" ? "bg-violet-50 text-violet-700" : principal ? "bg-brand-light text-brand" : "bg-slate-100 text-slate-600"}`} aria-hidden>
+                  <a.icon size={15} />
+                </span>
+                <p className="text-[13px] font-semibold text-text-primary leading-snug">{info?.label ?? a.tipus}</p>
+              </div>
+              <p className="text-[12px] text-text-secondary mt-8 leading-relaxed flex-1">{info?.descripcio}</p>
+              {a.tipus === "ANALISI_IA" && (
+                <div className="flex flex-wrap items-center gap-10 mt-10 text-[12px] text-text-secondary">
+                  <label className="inline-flex items-center gap-6">Màx. actes <input type="number" value={maxActes} min={1} max={2000} onChange={(e) => setMaxActes(Number(e.target.value))} className={`${fieldCls} !w-[72px] h-[30px] tabular-nums`} /></label>
+                  <label className="inline-flex items-center gap-5 cursor-pointer"><input type="checkbox" className="w-[14px] h-[14px] accent-[#0f4c81]" checked={refer} onChange={(e) => setRefer(e.target.checked)} /> Refés les ja analitzades</label>
+                </div>
+              )}
+              <ActionButton
+                size="sm"
+                variant={principal ? "primary" : "secondary"}
+                className="mt-12 w-full !h-[32px]"
+                disabled={!!enCurs || llanca.isPending}
+                title={enCurs ? "Ja hi ha una tasca en curs" : undefined}
+                onClick={() => llancaTasca(a.tipus, a.tipus === "ANALISI_IA" ? { maxActes, refer } : {}, "confirma" in a ? a.confirma : undefined)}
+              >
+                <a.icon size={12} aria-hidden /> {info?.label ?? a.tipus}
+              </ActionButton>
+            </div>
+          );
+        })}
+      </section>
+
       {cfg && (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-10">
-          <Card><p className="text-[11px] text-text-tertiary">IA avui</p><p className="text-[20px] font-bold tabular-nums">{cfg.us.ia} <span className="text-[12px] text-text-tertiary">/ {cfg.config.limitIaDiari}</span></p><p className="text-[11px] text-text-tertiary">{cfg.pendents.actesPerAnalitzar} actes i {cfg.pendents.alertesSenseRedaccio} alertes pendents</p></Card>
-          <Card><p className="text-[11px] text-text-tertiary">Embeddings avui</p><p className="text-[20px] font-bold tabular-nums">{cfg.us.embeddings.toLocaleString("ca-ES")} <span className="text-[12px] text-text-tertiary">/ {cfg.config.limitEmbeddingsDiari.toLocaleString("ca-ES")}</span></p><p className="text-[11px] text-text-tertiary">{cfg.index.embeddingsDesats.toLocaleString("ca-ES")} vectors desats</p></Card>
-          <Card><p className="text-[11px] text-text-tertiary">Índex de cerca</p><p className="text-[20px] font-bold tabular-nums">{cfg.index.disponible ? (cfg.index.documents ?? 0).toLocaleString("ca-ES") : "—"}</p><p className="text-[11px] text-text-tertiary">{cfg.index.disponible ? (cfg.index.vectors ? "Meilisearch amb vectors (híbrida)" : "Meilisearch només text") : "Meilisearch no disponible (recurs a Postgres)"}</p></Card>
-          <Card><p className="text-[11px] text-text-tertiary">Actes sense text</p><p className="text-[20px] font-bold tabular-nums">{cfg.pendents.actesSenseText}</p><p className="text-[11px] text-text-tertiary">S&apos;extreuen per lots a cada sincronització</p></Card>
-        </div>
+        <section aria-label="Ús i límits" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10">
+          <StatTile label="IA avui" icon={<Sparkles size={13} />} value={cfg.us.ia.toLocaleString("ca-ES")} unit={`/ ${cfg.config.limitIaDiari.toLocaleString("ca-ES")}`} detail={`${cfg.pendents.actesPerAnalitzar} actes i ${cfg.pendents.alertesSenseRedaccio} alertes pendents`}>
+            <CapMeter cap={{ key: "ia", label: "Crides", periode: "avui", usat: cfg.us.ia, max: Math.max(1, cfg.config.limitIaDiari) }} />
+          </StatTile>
+          <StatTile label="Embeddings avui" icon={<Binary size={13} />} value={cfg.us.embeddings.toLocaleString("ca-ES")} unit={`/ ${cfg.config.limitEmbeddingsDiari.toLocaleString("ca-ES")}`} detail={`${cfg.index.embeddingsDesats.toLocaleString("ca-ES")} vectors desats`}>
+            <CapMeter cap={{ key: "emb", label: "Fragments", periode: "avui", usat: cfg.us.embeddings, max: Math.max(1, cfg.config.limitEmbeddingsDiari) }} />
+          </StatTile>
+          <StatTile
+            label="Índex de cerca"
+            icon={<ListRestart size={13} />}
+            value={cfg.index.disponible ? (cfg.index.documents ?? 0).toLocaleString("ca-ES") : "—"}
+            unit={cfg.index.disponible ? "documents" : undefined}
+            detail={cfg.index.disponible ? (cfg.index.vectors ? "Meilisearch amb vectors (híbrida)" : "Meilisearch només text") : "Meilisearch no disponible (recurs a Postgres)"}
+            tone={cfg.index.disponible ? "default" : "warning"}
+          />
+          <StatTile label="Actes sense text" icon={<History size={13} />} value={cfg.pendents.actesSenseText.toLocaleString("ca-ES")} detail="S'extreuen per lots a cada sincronització" />
+        </section>
       )}
 
-      <Card className="!p-0">
-        <div className="flex items-center gap-8 p-12 border-b border-border flex-wrap">
-          <p className="text-[14px] font-bold flex-1">Institucions i salut de les fonts</p>
-          <select value={filtreTipus} onChange={(e) => setFiltreTipus(e.target.value)} className="h-[30px] rounded border border-border px-6 bg-surface text-[12px]">
+      <SectionCard
+        padded={false}
+        title="Institucions i salut de les fonts"
+        description="Activa les institucions que vols seguir; cada xip és l'estat d'una font (passa-hi el ratolí per veure'n el detall)."
+        actions={
+          <FilterSelect label="Filtra les institucions" value={filtreTipus} onChange={setFiltreTipus} active={filtreTipus !== "actives"}>
             <option value="actives">Actives</option>
             <option value="totes">Totes</option>
             {Object.entries(LABEL_TIPUS_INSTITUCIO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-        </div>
+          </FilterSelect>
+        }
+      >
         {isLoading || !cfg ? (
-          <p className="p-12 text-[12px]">Carregant…</p>
+          <div className="p-12"><SkeletonRows rows={4} avatar={false} className="!border-0" /></div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-[12px]">
+          <div className="relative overflow-x-auto">
+            <table className="w-full text-[12.5px]">
               <thead>
-                <tr className="text-text-tertiary border-b border-border">
-                  <th className="text-left p-8">Activa</th>
-                  <th className="text-left p-8">Institució</th>
-                  {cfg.datasets.map((d) => <th key={d.id} className="p-4 font-normal text-[10px]" title={`${d.label} (${d.font})`}>{d.id.slice(0, 4)}</th>)}
-                  <th className="text-right p-8">Registres</th>
-                  <th className="p-8" />
+                <tr className="text-[11px] font-semibold uppercase tracking-[0.6px] text-text-secondary bg-background/60 border-b border-border">
+                  <th scope="col" className="text-left px-14 py-8 font-semibold">Activa</th>
+                  <th scope="col" className="text-left px-8 py-8 font-semibold">Institució</th>
+                  {cfg.datasets.map((d) => <th scope="col" key={d.id} className="px-4 py-8 font-semibold text-[10px] normal-case tracking-normal" title={`${d.label} (${d.font})`}>{d.id.slice(0, 4)}</th>)}
+                  <th scope="col" className="text-right px-8 py-8 font-semibold">Registres</th>
+                  <th scope="col" className="px-14 py-8"><span className="sr-only">Accions</span></th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-border">
                 {institucions.map((i) => {
                   const fonts = fontsPerInst.get(i.id);
                   const total = (i._count.licitacions ?? 0) + (i._count.subvencions ?? 0) + (i._count.convenis ?? 0) + (i._count.actes ?? 0);
                   return (
-                    <tr key={i.id} className="border-b border-border last:border-0 hover:bg-slate-50">
-                      <td className="p-8"><input type="checkbox" checked={i.actiu} onChange={(e) => desa.mutate({ actives: { [i.slug]: e.target.checked } })} /></td>
-                      <td className="p-8"><Link href={`/institucions/diputacions/${i.slug}/resum`} className="hover:underline font-medium">{i.nom}</Link><span className="text-text-tertiary"> · {i.codiEns}</span></td>
-                      {cfg.datasets.map((d) => <td key={d.id} className="p-4 text-center"><ChipFont f={fonts?.get(d.id)} info={d} /></td>)}
-                      <td className="p-8 text-right tabular-nums">{total.toLocaleString("ca-ES")}</td>
-                      <td className="p-8 text-right whitespace-nowrap">
-                        <Button size="sm" variant="ghost" disabled={!!enCurs} onClick={() => llancaTasca("SYNC", { slugs: [i.slug] })}><RefreshCw size={11} /></Button>
-                        <Button size="sm" variant="ghost" disabled={!!enCurs} title="Càrrega completa" onClick={() => llancaTasca("SYNC_COMPLET", { slugs: [i.slug] }, `Càrrega completa de ${i.nom}?`)}><DatabaseZap size={11} /></Button>
+                    <tr key={i.id} className="hover:bg-background/60">
+                      <td className="px-14 py-8"><input type="checkbox" aria-label={`Segueix ${i.nom}`} className="w-[15px] h-[15px] accent-[#0f4c81]" checked={i.actiu} onChange={(e) => desa.mutate({ actives: { [i.slug]: e.target.checked } })} /></td>
+                      <td className="px-8 py-8 whitespace-nowrap"><Link href={`/institucions/diputacions/${i.slug}/resum`} className="font-medium text-text-primary hover:text-brand">{i.nom}</Link><span className="text-text-tertiary"> · {i.codiEns}</span></td>
+                      {cfg.datasets.map((d) => <td key={d.id} className="px-4 py-8 text-center"><ChipFont f={fonts?.get(d.id)} info={d} /></td>)}
+                      <td className="px-8 py-8 text-right tabular-nums">{total.toLocaleString("ca-ES")}</td>
+                      <td className="px-14 py-8 text-right whitespace-nowrap">
+                        <IconButton label={`Sincronitza ${i.nom}`} disabled={!!enCurs} onClick={() => llancaTasca("SYNC", { slugs: [i.slug] })}><RefreshCw size={13} /></IconButton>
+                        <IconButton label={`Càrrega completa de ${i.nom}`} disabled={!!enCurs} onClick={() => llancaTasca("SYNC_COMPLET", { slugs: [i.slug] }, `Càrrega completa de ${i.nom}?`)}><DatabaseZap size={13} /></IconButton>
                       </td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
-            <p className="text-[11px] text-text-tertiary p-12">
-              Llegenda: <CheckCircle2 size={10} className="inline text-green-700" /> correcta · <AlertTriangle size={10} className="inline text-red-700" /> error (passa el ratolí per veure&apos;l) · <CircleSlash size={10} className="inline" /> sense font o mai sincronitzada. Columnes: {cfg.datasets.map((d) => `${d.id.slice(0, 4)} = ${d.label}`).join(" · ")}.
+            <p className="flex flex-wrap items-center gap-x-10 gap-y-4 text-[11px] text-text-secondary px-14 py-10 border-t border-border">
+              <span className="inline-flex items-center gap-4"><CheckCircle2 size={11} className="text-emerald-700" aria-hidden /> correcta</span>
+              <span className="inline-flex items-center gap-4"><AlertTriangle size={11} className="text-red-700" aria-hidden /> error</span>
+              <span className="inline-flex items-center gap-4"><CircleSlash size={11} aria-hidden /> sense font o mai sincronitzada</span>
+              <span className="text-text-tertiary">Columnes: {cfg.datasets.map((d) => `${d.id.slice(0, 4)} = ${d.label}`).join(" · ")}.</span>
             </p>
           </div>
         )}
-      </Card>
+      </SectionCard>
 
       {cfg && <FormIA cfg={cfg} />}
 
       {!!cfg?.ultimsErrors.length && (
-        <Card>
-          <p className="text-[14px] font-bold">Darrers errors de sincronització</p>
-          <div className="mt-8 space-y-4">
+        <SectionCard title="Darrers errors de sincronització" icon={<TriangleAlert size={15} />} tone="danger" padded={false}>
+          <ul className="divide-y divide-border">
             {cfg.ultimsErrors.map((e) => (
-              <p key={e.id} className="text-[12px]"><span className="text-text-tertiary">{data(e.startedAt)} · {e.diputacio?.nom} · {e.dataset}:</span> {e.error}</p>
+              <li key={e.id} className="px-16 sm:px-20 py-10 text-[12px]">
+                <p className="text-[11px] text-text-secondary">{data(e.startedAt)} · <span className="font-medium text-text-primary">{e.diputacio?.nom}</span> · {e.dataset}</p>
+                <p className="text-red-800 mt-2 break-words">{e.error}</p>
+              </li>
             ))}
-          </div>
-        </Card>
+          </ul>
+        </SectionCard>
       )}
 
-      <Card>
-        <p className="text-[14px] font-bold">Historial de tasques</p>
-        <div className="mt-8 divide-y divide-border">
-          {(tasques?.recents ?? []).map((t) => (
-            <details key={t.id} className="py-6">
-              <summary className="flex items-center gap-8 text-[12px] cursor-pointer">
-                <Badge label={LABEL_ESTAT[t.estat]?.label ?? t.estat} size="sm" color={LABEL_ESTAT[t.estat]?.color} />
-                <span className="font-medium">{cfg?.tipusTasca[t.tipus]?.label ?? t.tipus}</span>
-                <span className="flex-1 text-text-tertiary truncate">{t.missatge}</span>
-                <span className="text-text-tertiary">{haFa(t.startedAt)}</span>
-              </summary>
-              <pre className="text-[10px] text-text-secondary whitespace-pre-wrap mt-6 max-h-[240px] overflow-auto">{JSON.stringify({ resultat: t.resultat, avisos: t.log }, null, 2)}</pre>
-            </details>
-          ))}
-        </div>
-      </Card>
+      <SectionCard title="Historial de tasques" icon={<History size={15} />} padded={false}>
+        {(tasques?.recents ?? []).length === 0 ? (
+          <p className="px-16 sm:px-20 py-14 text-[12px] text-text-secondary">Encara no s&apos;ha executat cap tasca.</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {(tasques?.recents ?? []).map((t) => (
+              <li key={t.id}>
+                <details className="group">
+                  <summary className="flex flex-wrap items-center gap-x-10 gap-y-4 px-16 sm:px-20 py-10 text-[12px] cursor-pointer list-none [&::-webkit-details-marker]:hidden hover:bg-background/60">
+                    <StatusBadge size="xs" tone={LABEL_ESTAT[t.estat]?.tone ?? "neutral"} dot={t.estat === "EN_CURS"}>{LABEL_ESTAT[t.estat]?.label ?? t.estat}</StatusBadge>
+                    <span className="font-medium text-text-primary">{cfg?.tipusTasca[t.tipus]?.label ?? t.tipus}</span>
+                    <span className="flex-1 min-w-[120px] text-text-secondary truncate">{t.missatge}</span>
+                    <span className="text-text-tertiary tabular-nums">{haFa(t.startedAt)}</span>
+                  </summary>
+                  <pre className="mx-16 sm:mx-20 mb-12 rounded-small bg-background border border-border p-10 text-[11px] text-text-secondary whitespace-pre-wrap max-h-[240px] overflow-auto">{JSON.stringify({ resultat: t.resultat, avisos: t.log }, null, 2)}</pre>
+                </details>
+              </li>
+            ))}
+          </ul>
+        )}
+      </SectionCard>
+
+      <ConfirmDialog
+        open={!!perConfirmar}
+        onClose={() => setPerConfirmar(null)}
+        onConfirm={() => perConfirmar && executa(perConfirmar.tipus, perConfirmar.params)}
+        title={perConfirmar ? cfg?.tipusTasca[perConfirmar.tipus]?.label ?? "Confirma la tasca" : ""}
+        confirmLabel="Continua"
+        tone="primary"
+        loading={llanca.isPending}
+      >
+        {perConfirmar?.text.replace(/\s*Continuar\?$/, "")}
+      </ConfirmDialog>
     </PaginaInstitucions>
   );
 }

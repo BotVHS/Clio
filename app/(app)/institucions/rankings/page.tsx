@@ -2,35 +2,42 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Card } from "@/components/ui/Card";
+import { Trophy } from "lucide-react";
 import { PaginaInstitucions } from "@/components/institucions/PaginaInstitucions";
 import { useRankings, type RankingFila } from "@/lib/institucions-hooks";
 import { euro } from "@/components/institucions/format";
+import { EmptyState, InstitucioLogo, SectionCard, Skeleton, controlCls } from "@/components/institucions/ui";
+
+function Posicio({ n }: { n: number }) {
+  const cls = n === 1 ? "bg-amber-100 text-amber-800 ring-amber-300" : n === 2 ? "bg-slate-100 text-slate-700 ring-slate-300" : n === 3 ? "bg-orange-50 text-orange-800 ring-orange-200" : "text-text-tertiary ring-transparent";
+  return <span className={`inline-flex items-center justify-center w-[22px] h-[22px] rounded-full text-[11px] font-bold tabular-nums ring-1 shrink-0 ${cls}`}>{n}</span>;
+}
 
 function Taula({ titol, descripcio, files, tipusCerca }: { titol: string; descripcio: string; files: RankingFila[]; tipusCerca: string }) {
   const max = Math.max(...files.map((f) => f.import), 1);
   return (
-    <Card>
-      <p className="text-[14px] font-bold text-text-primary">{titol}</p>
-      <p className="text-[11px] text-text-tertiary mt-2">{descripcio}</p>
-      <div className="mt-10 space-y-6">
-        {files.length === 0 && <p className="text-[12px] text-text-tertiary">Sense dades.</p>}
-        {files.map((f, i) => (
-          <div key={`${f.nom}-${i}`} className="text-[12px]">
-            <div className="flex items-center gap-8">
-              <span className="w-[18px] text-text-tertiary tabular-nums">{i + 1}</span>
-              <Link href={`/institucions/cerca?entitat=${encodeURIComponent(f.nom ?? "")}&tipus=${tipusCerca}&ordre=import`} className="flex-1 truncate text-text-primary hover:underline">{f.nom}</Link>
-              <span className="text-text-tertiary tabular-nums">{f.n.toLocaleString("ca-ES")}</span>
-              <span className="w-[90px] text-right font-semibold tabular-nums">{euro(f.import, true)}</span>
-            </div>
-            <div className="ml-[26px] mt-2 h-[4px] rounded bg-slate-100">
-              <div className="h-full rounded bg-brand" style={{ width: `${(f.import / max) * 100}%` }} />
-            </div>
-            {f.institucions && f.institucions.length > 1 && <p className="ml-[26px] text-[10px] text-text-tertiary mt-2">A {f.institucions.length} institucions: {f.institucions.join(", ")}</p>}
-          </div>
-        ))}
-      </div>
-    </Card>
+    <SectionCard title={titol} description={descripcio} padded={false}>
+      {files.length === 0 ? (
+        <p className="px-16 sm:px-20 py-14 text-[12px] text-text-secondary">Sense dades per a aquest període.</p>
+      ) : (
+        <ol className="divide-y divide-border" aria-label={titol}>
+          {files.map((f, i) => (
+            <li key={`${f.nom}-${i}`} className="px-16 sm:px-20 py-9 text-[12.5px]">
+              <div className="flex items-center gap-10 min-w-0">
+                <Posicio n={i + 1} />
+                <Link href={`/institucions/cerca?entitat=${encodeURIComponent(f.nom ?? "")}&tipus=${tipusCerca}&ordre=import`} className="flex-1 min-w-0 truncate font-medium text-text-primary hover:text-brand" title={f.nom ?? undefined}>{f.nom}</Link>
+                <span className="text-[11px] text-text-tertiary tabular-nums whitespace-nowrap">{f.n.toLocaleString("ca-ES")}</span>
+                <span className="w-[84px] text-right font-semibold text-text-primary tabular-nums whitespace-nowrap">{euro(f.import, true)}</span>
+              </div>
+              <div className="ml-[32px] mt-5 h-[5px] rounded-full bg-slate-100 overflow-hidden" aria-hidden>
+                <div className="h-full rounded-full bg-brand transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${Math.max(1, (f.import / max) * 100)}%`, opacity: 1 - Math.min(i, 9) * 0.05 }} />
+              </div>
+              {f.institucions && f.institucions.length > 1 && <p className="ml-[32px] text-[11px] text-text-tertiary mt-4">A {f.institucions.length} institucions: {f.institucions.join(", ")}</p>}
+            </li>
+          ))}
+        </ol>
+      )}
+    </SectionCard>
   );
 }
 
@@ -44,47 +51,59 @@ export default function InstitucionsRankingsPage() {
       titol="Rànquings"
       descripcio="Qui rep més contractes i subvencions, qui acumula contractes menors o adjudicacions amb una sola oferta, i les retribucions més altes i els increments — sumant totes les institucions sincronitzades."
       accions={
-        <div className="flex items-center gap-8 text-[12px]">
-          <label>Des de <input type="date" value={desDe} onChange={(e) => setDesDe(e.target.value)} className="h-[30px] rounded border border-border px-6 bg-surface" /></label>
-          <label className="flex items-center gap-4"><input type="checkbox" checked={privats} onChange={(e) => setPrivats(e.target.checked)} /> Només beneficiaris privats</label>
+        <div className="flex flex-wrap items-center gap-12 text-[12px] text-text-secondary">
+          <label className="inline-flex items-center gap-6">Des de <input type="date" value={desDe} onChange={(e) => setDesDe(e.target.value)} className={`${controlCls} !h-[32px] !w-auto`} /></label>
+          <label className="inline-flex items-center gap-6 cursor-pointer"><input type="checkbox" className="w-[15px] h-[15px] accent-[#0f4c81]" checked={privats} onChange={(e) => setPrivats(e.target.checked)} /> Només beneficiaris privats</label>
         </div>
       }
     >
-      {isLoading || !r ? (
-        <Card>Carregant…</Card>
+      {isLoading ? (
+        <div className="grid lg:grid-cols-2 gap-12" aria-busy="true" aria-label="Carregant els rànquings">
+          {Array.from({ length: 4 }, (_, k) => <Skeleton key={k} className="h-[300px] !rounded-card" />)}
+        </div>
+      ) : !r ? (
+        <EmptyState icon={<Trophy size={18} />} title="No s'han pogut calcular els rànquings" text="Comprova que hi hagi institucions sincronitzades a Configuració." />
       ) : (
         <div className="grid lg:grid-cols-2 gap-12">
           <Taula titol="Top adjudicataris" descripcio="Import adjudicat (PSCP + contractes menors)" files={r.adjudicataris} tipusCerca="licitacio" />
           <Taula titol="Top beneficiaris de subvencions" descripcio="Import concedit (RAISC)" files={r.beneficiaris} tipusCerca="subvencio" />
           <Taula titol="Més contractes menors" descripcio="Ordenat per nombre de contractes menors" files={r.menors} tipusCerca="licitacio" />
           <Taula titol="Adjudicacions amb una sola oferta" descripcio="Import adjudicat sense competència efectiva" files={r.unaOferta} tipusCerca="licitacio" />
-          <Card>
-            <p className="text-[14px] font-bold">Retribucions més altes (darrer any de cada institució)</p>
-            <div className="mt-10 space-y-4">
+          <SectionCard title="Retribucions més altes" description="Darrer any publicat de cada institució." padded={false}>
+            <ol className="divide-y divide-border">
               {r.retribucions.map((x, i) => (
-                <div key={x.id} className="flex items-center gap-8 text-[12px]">
-                  <span className="w-[18px] text-text-tertiary">{i + 1}</span>
-                  <span className="flex-1 truncate">{x.nom} <span className="text-text-tertiary">· {x.carrec ?? "—"}</span></span>
-                  <Link href={`/institucions/diputacions/${x.institucio?.slug}/retribucions`} className="text-[11px] text-text-tertiary hover:underline">{x.institucio?.nom}</Link>
-                  <span className="w-[90px] text-right font-semibold tabular-nums">{euro(x.importAnualBrut)}</span>
-                </div>
+                <li key={x.id} className="flex items-center gap-10 px-16 sm:px-20 py-9 text-[12.5px] min-w-0">
+                  <Posicio n={i + 1} />
+                  <span className="flex-1 min-w-0">
+                    <span className="block truncate font-medium text-text-primary">{x.nom}</span>
+                    <span className="block truncate text-[11px] text-text-tertiary">{x.carrec ?? "—"}</span>
+                  </span>
+                  <Link href={`/institucions/diputacions/${x.institucio?.slug}/retribucions`} className="hidden sm:inline-flex items-center gap-5 text-[11px] text-text-secondary hover:text-brand max-w-[160px] truncate">
+                    {x.institucio?.nom && <InstitucioLogo nom={x.institucio.nom} size={16} />}
+                    <span className="truncate">{x.institucio?.nom}</span>
+                  </Link>
+                  <span className="w-[84px] text-right font-semibold tabular-nums whitespace-nowrap">{euro(x.importAnualBrut)}</span>
+                </li>
               ))}
-            </div>
-          </Card>
-          <Card>
-            <p className="text-[14px] font-bold">Increments de retribució</p>
-            <p className="text-[11px] text-text-tertiary mt-2">Calen almenys dos anys sincronitzats per detectar-los.</p>
-            <div className="mt-10 space-y-4">
-              {r.increments.length === 0 && <p className="text-[12px] text-text-tertiary">Encara no n&apos;hi ha.</p>}
-              {r.increments.map((x) => (
-                <Link key={x.id} href={`/institucions/alertes?id=${x.id}`} className="flex items-center gap-8 text-[12px] hover:underline">
-                  <span className="flex-1 truncate">{x.titol}</span>
-                  <span className="text-text-tertiary">{x.institucio?.nom}</span>
-                  <span className="font-semibold tabular-nums">+{euro(x.import)}</span>
-                </Link>
-              ))}
-            </div>
-          </Card>
+            </ol>
+          </SectionCard>
+          <SectionCard title="Increments de retribució" description="Calen almenys dos anys sincronitzats per detectar-los." padded={false}>
+            {r.increments.length === 0 ? (
+              <p className="px-16 sm:px-20 py-14 text-[12px] text-text-secondary">Encara no n&apos;hi ha.</p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {r.increments.map((x) => (
+                  <li key={x.id}>
+                    <Link href={`/institucions/alertes?id=${x.id}`} className="flex items-center gap-10 px-16 sm:px-20 py-9 text-[12.5px] hover:bg-background/60">
+                      <span className="flex-1 min-w-0 truncate text-text-primary">{x.titol}</span>
+                      <span className="hidden sm:inline text-[11px] text-text-tertiary truncate max-w-[160px]">{x.institucio?.nom}</span>
+                      <span className="inline-flex items-center h-[20px] px-6 rounded-[5px] bg-red-50 text-red-700 text-[11px] font-semibold tabular-nums whitespace-nowrap">+{euro(x.import)}</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </SectionCard>
         </div>
       )}
     </PaginaInstitucions>

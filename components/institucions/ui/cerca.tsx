@@ -8,7 +8,7 @@
 
 import { Fragment, useState } from "react";
 import {
-  ArrowUpRight, BadgeEuro, CalendarDays, ChevronDown, FileText, Gavel, ScrollText, ShieldAlert, SlidersHorizontal, Users, Wallet, X, type LucideIcon,
+  ArrowUpRight, BadgeEuro, CalendarDays, ChevronDown, FileText, Gavel, HandCoins, Handshake, ScrollText, ShieldAlert, SlidersHorizontal, Users, Wallet, X, type LucideIcon,
 } from "lucide-react";
 import { formatData } from "@/components/parlament/ui/viz/format";
 import { InstitucioLogo } from "./identitat";
@@ -18,11 +18,13 @@ import { InstitucioLogo } from "./identitat";
 export const TIPUS_RESULTAT: Record<string, { label: string; plural: string; icon: LucideIcon; cls: string }> = {
   contracte: { label: "Contracte", plural: "Contractes", icon: Gavel, cls: "bg-rose-50 text-rose-700" },
   licitacio: { label: "Licitació", plural: "Licitacions", icon: Gavel, cls: "bg-rose-50 text-rose-700" },
-  acta: { label: "Acta", plural: "Actes", icon: ScrollText, cls: "bg-violet-50 text-violet-700" },
+  acta: { label: "Acta", plural: "Actes", icon: ScrollText, cls: "bg-brand-light text-brand" },
   carrec: { label: "Càrrec", plural: "Càrrecs", icon: Users, cls: "bg-sky-50 text-sky-800" },
-  retribucio: { label: "Retribució", plural: "Retribucions", icon: BadgeEuro, cls: "bg-emerald-50 text-emerald-800" },
-  pressupost: { label: "Pressupost", plural: "Pressupostos", icon: Wallet, cls: "bg-brand-light text-brand" },
-  agenda: { label: "Agenda", plural: "Agenda", icon: CalendarDays, cls: "bg-amber-50 text-amber-800" },
+  subvencio: { label: "Subvenció", plural: "Subvencions", icon: HandCoins, cls: "bg-emerald-50 text-emerald-800" },
+  conveni: { label: "Conveni", plural: "Convenis", icon: Handshake, cls: "bg-violet-50 text-violet-700" },
+  retribucio: { label: "Retribució", plural: "Retribucions", icon: BadgeEuro, cls: "bg-amber-50 text-amber-800" },
+  pressupost: { label: "Pressupost", plural: "Pressupostos", icon: Wallet, cls: "bg-slate-100 text-slate-700" },
+  agenda: { label: "Agenda", plural: "Agenda", icon: CalendarDays, cls: "bg-cyan-50 text-cyan-800" },
   alerta: { label: "Alerta", plural: "Alertes", icon: ShieldAlert, cls: "bg-red-50 text-red-700" },
   document: { label: "Document", plural: "Documents", icon: FileText, cls: "bg-slate-100 text-slate-700" },
 };

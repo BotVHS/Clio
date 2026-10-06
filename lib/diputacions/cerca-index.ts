@@ -317,7 +317,9 @@ export async function indexaInstitucio(
       } else if (embedder.dimensions && !estat.dimensions) {
         res.vectors = (await configuraIndex(embedder.dimensions)).vectors;
       }
+      // Amb un embedder userProvided, els documents sense vector s'han de marcar explícitament amb null
       if (!res.vectors) for (const d of docs) delete d._vectors;
+      else for (const d of docs) if (!d._vectors) d._vectors = { [EMBEDDER_INSTITUCIONS]: null };
       const t = await indexInstitucions().addDocuments(docs, { primaryKey: "id" }).waitTask({ timeout: 300_000 });
       if (t.status !== "succeeded") {
         res.errors.push(`${font.tipus}: ${t.error?.message ?? t.status}`);
