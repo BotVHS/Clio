@@ -13,7 +13,8 @@ const USER_AGENT =
 const APEX_BASE = "https://www.parlament.cat";
 const APEX_PAGE_URL = `${APEX_BASE}/ext/r/pcat_portal/siap-cerca/cerca-intervencions`;
 const APEX_AJAX_URL = `${APEX_BASE}/ext/wwv_flow.ajax`;
-const REGION_ID = "1494990409355335836";
+/** internalRegionId per defecte (si no es pot llegir de la pàgina; canvia amb els desplegaments d'APEX) */
+const REGION_ID = "1733046733595490818";
 
 // ─── APEX session state ───────────────────────────────────────────────────────
 
@@ -24,6 +25,8 @@ interface ApexSession {
   protectedValue: string;
   salt: string;
   initUrl: string;
+  /** internalRegionId de la regió de resultats (x01) */
+  regionId: string;
 }
 
 // ─── HTML helpers ─────────────────────────────────────────────────────────────
@@ -79,6 +82,14 @@ function extractAjaxIdentifier(html: string): string {
   return m ? unescapeApex(m[1]) : "";
 }
 
+/** internalRegionId de la regió de resultats (canvia en cada desplegament d'APEX). */
+function extractRegionId(html: string): string {
+  const m = html.match(
+    /apex\.widget\.report\.init\s*\(\s*"resultats_cerca"\s*,\s*"[^"]+"\s*,\s*\{[^}]*"internalRegionId"\s*:\s*"(\d+)"/
+  );
+  return m?.[1] ?? REGION_ID;
+}
+
 function extractSalt(html: string): string {
   const m =
     html.match(/value="(\d{10,})"[^>]*id="pSalt"/) ||
@@ -100,7 +111,12 @@ function extractProtected(html: string): string {
 
 // ─── DSPC parsing ─────────────────────────────────────────────────────────────
 
-function parseDspc(
+/**
+ * Format antic de la columna DESC_DSPC: "110 - 107 108" (número - pàgina inicial
+ * [pàgina final]). El format actual ("DSPC-P 110") no porta les pàgines: van a
+ * les columnes NUM_DSPC / DSPC_PAG_INICI / DSPC_PAG_FI.
+ */
+export function parseDspc(
   dspc: string
 ): { num: number; startPage: number; endPage: number } | null {
   const m = dspc.trim().match(/^(\d+)\s*-\s*(\d+)(?:\s+(\d+))?$/);
@@ -112,9 +128,47 @@ function parseDspc(
   };
 }
 
+function positiveInt(v: string | undefined): number | undefined {
+  const n = parseInt((v ?? "").trim(), 10);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+/** Text DSPC en el format antic ("110 - 107 108"), que és el que es desa a les etiquetes. */
+function legacyDspcText(num: number, start: number, end: number): string {
+  return `${num} - ${start}${end !== start ? ` ${end}` : ""}`;
+}
+
+/**
+ * Enllaç al PDF del diari. Formats:
+ *  - antic:  https://www.parlament.cat/document/dspcp/<id>.pdf (o dspcc)
+ *  - actual: https://www.parlament.cat/api/siapcerca/v1/document?id_document=<id>#page=<n>
+ */
+function parsePdfLink(cellHtml: string | undefined): { url: string; docId?: string; legacyType?: "dspcc" | "dspcp"; page?: number } | undefined {
+  if (!cellHtml) return undefined;
+  for (const m of Array.from(cellHtml.matchAll(/href="([^"]+)"/g))) {
+    const url = htmlDecode(m[1]).replace(/^\/(?!\/)/, `${APEX_BASE}/`);
+    const legacy = url.match(/^https:\/\/www\.parlament\.cat\/document\/(dspcc|dspcp)\/(\d+)\.pdf/);
+    if (legacy) {
+      const page = positiveInt(url.match(/#page=(\d+)/)?.[1]);
+      return { url, docId: legacy[2], legacyType: legacy[1] as "dspcc" | "dspcp", page };
+    }
+    const api = url.match(/^https:\/\/www\.parlament\.cat\/api\/siapcerca\/v1\/document\?(?:[^#]*&)?id_document=(\d+)/);
+    if (api) return { url, docId: api[1], page: positiveInt(url.match(/#page=(\d+)/)?.[1]) };
+    if (/^https:\/\/www\.parlament\.cat\/document\//.test(url)) return { url };
+  }
+  return undefined;
+}
+
 // ─── Table parser ─────────────────────────────────────────────────────────────
 
-function parseParliamentTable(html: string): ParlamentIntervencio[] {
+/**
+ * Analitza la taula de resultats del cercador d'intervencions. Accepta el
+ * format antic (DESC_DSPC "110 - 107 108" + PDF /document/dspcp/<id>.pdf) i
+ * l'actual (DESC_DSPC "DSPC-P 110" + NUM_DSPC / DSPC_PAG_INICI / DSPC_PAG_FI +
+ * PDF /api/siapcerca/v1/document?id_document=<id>#page=<n>). En tots dos casos
+ * `dspc` es retorna en el format antic perquè les etiquetes desades no canviïn.
+ */
+export function parseParliamentTable(html: string): ParlamentIntervencio[] {
   const results: ParlamentIntervencio[] = [];
 
   const tableMatch = html.match(
@@ -143,23 +197,27 @@ function parseParliamentTable(html: string): ParlamentIntervencio[] {
       ? `${APEX_BASE}${htmlDecode(expedientLinkMatch[1])}`
       : undefined;
 
-    const pdfLinkMatch = cells["DOCUMENTS"]?.match(
-      /href="(https:\/\/www\.parlament\.cat\/document\/[^"]+)"/
-    );
-    const pdfUrl = pdfLinkMatch?.[1];
+    const pdf = parsePdfLink(cells["DOCUMENTS"]);
+    const pdfUrl = pdf?.url;
+    const pdfDocId = pdf?.docId;
 
-    let pdfDocId: string | undefined;
+    const descDspc = htmlDecode(cells["DESC_DSPC"] ?? "");
+    const serie = descDspc.match(/^DSPC-([PCD])\b/i)?.[1]?.toUpperCase();
     let pdfType: "committee" | "plenary" | undefined;
-    if (pdfUrl) {
-      const pm = pdfUrl.match(/document\/(dspcc|dspcp)\/(\d+)\.pdf/);
-      if (pm) {
-        pdfType = pm[1] === "dspcc" ? "committee" : "plenary";
-        pdfDocId = pm[2];
-      }
-    }
+    if (pdf?.legacyType) pdfType = pdf.legacyType === "dspcc" ? "committee" : "plenary";
+    else if (serie === "C") pdfType = "committee";
+    else if (serie === "P") pdfType = "plenary";
 
-    const dspcText = htmlDecode(cells["DESC_DSPC"] ?? "");
-    const dspcParsed = parseDspc(dspcText);
+    // Número i pàgines: columnes noves → format antic → fragment #page del PDF
+    const legacy = parseDspc(descDspc);
+    const num = positiveInt(htmlDecode(cells["NUM_DSPC"] ?? "")) ?? legacy?.num ?? positiveInt(descDspc.match(/^DSPC-[PCD]\s+(\d+)/i)?.[1]);
+    const startPage = positiveInt(htmlDecode(cells["DSPC_PAG_INICI"] ?? "")) ?? legacy?.startPage ?? pdf?.page;
+    const endPage = positiveInt(htmlDecode(cells["DSPC_PAG_FI"] ?? "")) ?? legacy?.endPage ?? startPage;
+    const dspcText = legacy
+      ? descDspc
+      : num && startPage
+        ? legacyDspcText(num, startPage, Math.max(startPage, endPage ?? startPage))
+        : descDspc;
 
     results.push({
       expedient: htmlDecode(cells["NUM_EXPEDIENT"] ?? ""),
@@ -170,9 +228,9 @@ function parseParliamentTable(html: string): ParlamentIntervencio[] {
       intervinent: htmlDecode(cells["INTERVINENT"] ?? ""),
       actuacio: htmlDecode(cells["ACTUACIO"] ?? ""),
       dspc: dspcText,
-      dspcNum: dspcParsed?.num,
-      dspcStartPage: dspcParsed?.startPage,
-      dspcEndPage: dspcParsed?.endPage,
+      dspcNum: num,
+      dspcStartPage: startPage,
+      dspcEndPage: startPage ? Math.max(startPage, endPage ?? startPage) : endPage,
       pdfUrl,
       pdfDocId,
       pdfType,
@@ -222,6 +280,7 @@ async function initApexSession(
   const ajaxIdentifier = extractAjaxIdentifier(initHtml);
   const protectedValue = extractProtected(initHtml);
   const salt = extractSalt(initHtml);
+  const regionId = extractRegionId(initHtml);
 
   if (!cookie || !sessionId || !ajaxIdentifier) {
     throw new Error(
@@ -229,7 +288,7 @@ async function initApexSession(
     );
   }
 
-  return { cookie, sessionId, ajaxIdentifier, protectedValue, salt, initUrl };
+  return { cookie, sessionId, ajaxIdentifier, protectedValue, salt, initUrl, regionId };
 }
 
 // ─── Step 2: Fetch one page of results ────────────────────────────────────────
@@ -241,7 +300,7 @@ async function fetchApexPage(
   limit: number,
   offset: number,
 ): Promise<ParlamentIntervencio[]> {
-  const { cookie, sessionId, ajaxIdentifier, protectedValue, salt, initUrl } = apexSession;
+  const { cookie, sessionId, ajaxIdentifier, protectedValue, salt, initUrl, regionId } = apexSession;
 
   const itemsToSubmit: Array<{ n: string; v: string | string[]; s?: string }> = [
     { n: "P20_CERCA_EXECUTADA", v: "S" },
@@ -269,7 +328,7 @@ async function fetchApexPage(
     p_debug: "",
     p_request: `PLUGIN=${ajaxIdentifier}`,
     p_widget_action: "reset",
-    x01: REGION_ID,
+    x01: regionId,
     p_json: JSON.stringify({
       pageItems: {
         itemsToSubmit,

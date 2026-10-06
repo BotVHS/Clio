@@ -96,7 +96,9 @@ export function UsuarisPanel() {
           <div className="space-y-8">
             {users?.map((user) => {
               const isMe = user.id === session?.user?.id;
-              const isAdmin = user.role === "ADMIN";
+              // MASTER (només visible per a altres MASTER): superconjunt d'admin, es gestiona des de /master
+              const isMaster = user.role === "MASTER";
+              const isAdmin = user.role === "ADMIN" || isMaster;
               const isExpanded = expandedId === user.id;
 
               return (
@@ -121,7 +123,7 @@ export function UsuarisPanel() {
                       <span className={`text-[11px] font-semibold px-8 py-2 rounded-pill border ${
                         isAdmin ? "border-text-primary text-text-primary" : "border-border text-text-tertiary"
                       }`}>
-                        {isAdmin ? "Admin" : user.role === "COLLABORADOR" ? "Col·laborador" : "Assessor"}
+                        {isMaster ? "Master" : isAdmin ? "Admin" : user.role === "COLLABORADOR" ? "Col·laborador" : "Assessor"}
                       </span>
                       <button
                         onClick={() => setExpandedId(isExpanded ? null : user.id)}
@@ -136,7 +138,7 @@ export function UsuarisPanel() {
                   {isExpanded && (
                     <div className="mt-12 pt-12 border-t border-border space-y-8">
                       <div className="flex flex-wrap gap-8">
-                        {!isMe && (
+                        {!isMe && !isMaster && (
                           <button
                             onClick={() => toggleRole(user.id, user.role)}
                             disabled={updateUser.isPending}

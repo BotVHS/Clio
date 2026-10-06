@@ -3267,6 +3267,11 @@ model EspaiParlamentari {
   activitats ParlamentTascaActivitat[]
   grups      ParlamentGrup[]
   diputats   ParlamentDiputat[]
+
+  /// Sincronització amb parlament.cat (lib/parlament-sync.ts): { auto?: boolean, terminis?: "PROPIES_I_SEGUIDES" | "PROPIES" | "SEGUIDES" | "CAP" }
+  syncConfig       Json?
+  sincronitzacions ParlamentSincronitzacio[]
+  iniciatives      ParlamentIniciativa[]
 }
 
 model ParlamentRol {
@@ -3558,4 +3563,129 @@ model ParlamentDiputat {
   @@unique([espaiId, legislatura, codi])
   @@index([espaiId, legislatura])
   @@index([grupId])
+}
+
+// ─── Sincronització amb parlament.cat ────────────────────────────────────────
+// Historial i bloqueig de les fonts de sincronització (registre a
+// lib/parlament-sync-fonts.ts; runner a lib/parlament-sync.ts). Hi ha un índex
+// únic parcial (migració) que impedeix dues execucions EN_CURS de la mateixa
+// font a la vegada en un espai.
+
+model ParlamentSincronitzacio {
+  id           String            @id @default(cuid())
+  espaiId      String
+  espai        EspaiParlamentari @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  /// Clau de la font (FontSync.clau): "composicio", "iniciatives"...
+  font         String
+  /// EN_CURS | OK | AMB_ERRORS | ERROR | CANCELLADA
+  estat        String            @default("EN_CURS")
+  inici        DateTime          @default(now())
+  fi           DateTime?
+  /// ResultatSync { creats, actualitzats, errors[], detalls? } + log retallat
+  resultat     Json?
+  error        String?
+  /// "CRON" o id de l'usuari que l'ha llançada
+  disparadaPer String?
+
+  @@index([espaiId, font, inici])
+  @@index([estat])
+}
+
+// ─── Iniciatives parlamentàries i tramitació ─────────────────────────────────
+// Radar d'expedients del SIAP (totes les iniciatives de tots els grups) per
+// espai i legislatura, amb la tramitació (tràmits) i el seguiment del grup.
+// Clau natural: número de tramitació ("250-00700/15"). Enllaços de només
+// lectura amb DriveTramit.numTram, PropostaResolucio.numero i Intervencio.tags.
+
+model ParlamentIniciativa {
+  id                 String            @id @default(cuid())
+  espaiId            String
+  espai              EspaiParlamentari @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  /// Legislatura en xifres aràbigues ("15")
+  legislatura        String
+  /// Número de tramitació normalitzat ("250-00700/15")
+  numTram            String
+  /// Prefix de tipologia ("250")
+  tipologia          String
+  tipologiaNom       String?
+  titol              String
+  titolDefinitiu     String?
+  /// Número definitiu ("L0007/2025", "Moció 221/XV"...)
+  numDefinitiu       String?
+  dataObertura       DateTime?
+  /// Text dels proponents tal com el dona el SIAP
+  proponents         String?
+  /// Codis (ParlamentGrup.codi) dels grups proponents
+  proponentsGrups    String[]          @default([])
+  /// Codis (ParlamentDiputat.codi) dels diputats proponents
+  proponentsDiputats String[]          @default([])
+  /// Sigla de la comissió tramitadora (CTE, CSPGG...)
+  organ              String?
+  organNom           String?
+  situacio           String?
+  situacioCodi       String?
+  cloenda            String?
+  cloendaCodi        String?
+  dataCloenda        DateTime?
+  procediment        String?
+  /// Estat derivat (lib/parlament-iniciatives-core.ts estatIniciativa): TRAMITACIO | APROVADA | RESPOSTA | REBUTJADA | RETIRADA | DECAIGUDA | TANCADA | SENSE_DETALL
+  estat              String            @default("SENSE_DETALL")
+  descriptors        String[]          @default([])
+  numEntrada         String?
+  /// Publicacions (BOPC/DSPC/DOGC) extretes dels tràmits: [{ text, url, data }]
+  publicacions       Json?
+  url                String?
+  /// Iniciativa del grup propi (calculat a partir dels proponents)
+  propia             Boolean           @default(false)
+  /// Seguida per l'equip (terminis automàtics i actualització freqüent)
+  seguida            Boolean           @default(false)
+  seguidaPerId       String?
+  seguidaAt          DateTime?
+  notes              String?
+  /// Darrera consulta de la fitxa (API JSON) i dels tràmits (APEX)
+  detallAt           DateTime?
+  tramitsAt          DateTime?
+  /// Hash dels tràmits (detecta canvis)
+  tramitsHash        String?
+  createdAt          DateTime          @default(now())
+  updatedAt          DateTime          @updatedAt
+
+  tramits ParlamentTramit[]
+
+  @@unique([espaiId, legislatura, numTram])
+  @@index([espaiId, legislatura, dataObertura])
+  @@index([espaiId, tipologia])
+  @@index([espaiId, propia])
+  @@index([espaiId, seguida])
+  @@index([espaiId, estat])
+  @@index([numTram])
+}
+
+/// Tràmit (esdeveniment) de la tramitació d'una iniciativa. No hi ha id al SIAP:
+/// `clau` = hash de (data, descripció, publicació, ordre d'aparició amb la mateixa clau).
+model ParlamentTramit {
+  id           String              @id @default(cuid())
+  iniciativaId String
+  iniciativa   ParlamentIniciativa @relation(fields: [iniciativaId], references: [id], onDelete: Cascade)
+  clau         String
+  ordre        Int
+  data         DateTime?
+  descripcio   String
+  /// Observacions (termini en text: "15 dies hàbils (del 21.10.2024 al 11.11.2024)")
+  observacions String?
+  terminiInici DateTime?
+  terminiFi    DateTime?
+  terminiDies  Int?
+  organ        String?
+  numSessio    String?
+  numReunio    String?
+  /// "BOPC 590 T", "DSPC-P 049", "DOGC 9467,1"
+  publicacio   String?
+  documentUrl  String?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  @@unique([iniciativaId, clau])
+  @@index([iniciativaId, ordre])
+  @@index([terminiFi])
 }

@@ -22,6 +22,12 @@ const config: Config = {
           light: "#e8f0f9",
           text: "#0f4c81",
         },
+        // Consola i navegació dels usuaris MASTER (tema "control")
+        master: {
+          DEFAULT: "#0D1B2A",
+          soft: "#17283C",
+          accent: "#E0B450",
+        },
       },
       fontFamily: {
         sans: ["var(--font-geist)", "system-ui", "sans-serif"],

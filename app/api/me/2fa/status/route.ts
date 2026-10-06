@@ -1,3 +1,4 @@
+import { esAdminOMaster } from "@/lib/roles";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -30,7 +31,7 @@ export async function GET() {
 
   return NextResponse.json({
     enabled: user?.twoFactorEnabled ?? false,
-    required: user?.role === "ADMIN",
+    required: esAdminOMaster(user?.role),
     totp: totp ? { enabledAt: totp.createdAt, lastUsedAt: totp.lastUsedAt } : null,
     passkeys,
     unusedBackupCodes,

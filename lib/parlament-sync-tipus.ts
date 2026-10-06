@@ -85,3 +85,44 @@ export function afegeixError(r: ResultatSync, missatge: string): void {
 export function estatFinal(r: ResultatSync): EstatSync {
   return r.errors.length ? "AMB_ERRORS" : "OK";
 }
+
+// ─── Configuració de l'espai (EspaiParlamentari.syncConfig) ──────────────────
+
+export const TERMINIS_AUTO = ["PROPIES_I_SEGUIDES", "PROPIES", "SEGUIDES", "CAP"] as const;
+export type TerminisAuto = (typeof TERMINIS_AUTO)[number];
+
+export const TERMINIS_AUTO_LABELS: Record<TerminisAuto, string> = {
+  PROPIES_I_SEGUIDES: "Iniciatives pròpies i seguides",
+  PROPIES: "Només les pròpies",
+  SEGUIDES: "Només les seguides",
+  CAP: "Cap (desactivat)",
+};
+
+export interface ConfigSync {
+  /** Sincronització automàtica (cron) activada */
+  auto: boolean;
+  /** De quines iniciatives es creen terminis automàtics a l'agenda */
+  terminis: TerminisAuto;
+}
+
+export function llegeixConfigSync(raw: unknown): ConfigSync {
+  const o = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  return {
+    auto: o.auto !== false,
+    terminis: (TERMINIS_AUTO as readonly string[]).includes(o.terminis as string) ? (o.terminis as TerminisAuto) : "PROPIES_I_SEGUIDES",
+  };
+}
+
+/** Cert si cal crear terminis automàtics per a una iniciativa amb aquesta configuració. */
+export function volTerminis(cfg: Pick<ConfigSync, "terminis">, ini: { propia: boolean; seguida: boolean }): boolean {
+  switch (cfg.terminis) {
+    case "PROPIES_I_SEGUIDES":
+      return ini.propia || ini.seguida;
+    case "PROPIES":
+      return ini.propia;
+    case "SEGUIDES":
+      return ini.seguida;
+    default:
+      return false;
+  }
+}

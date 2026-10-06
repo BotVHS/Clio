@@ -1,3 +1,4 @@
+import { esAdminOMaster } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -36,7 +37,7 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
   const potEditar = permGeneral && permTerritori;
   return NextResponse.json({
     ...org,
-    isAdmin: user.role === "ADMIN",
+    isAdmin: esAdminOMaster(user.role),
     permisos: { editar: potEditar, eliminar: potEliminar && permTerritori, compartir: potCompartir && permTerritori },
   });
 }
@@ -71,7 +72,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     return errorResponse("Aquest organigrama només el poden editar els responsables del seu territori", "FORBIDDEN", 403);
   }
   // Activar/desactivar la restricció territorial només ho pot fer un ADMIN
-  if ("restringitTerritori" in meta && user.role !== "ADMIN") delete (meta as Record<string, unknown>).restringitTerritori;
+  if ("restringitTerritori" in meta && !esAdminOMaster(user.role)) delete (meta as Record<string, unknown>).restringitTerritori;
   if (revisio !== undefined && revisio !== actual.revisio) {
     return NextResponse.json(
       {

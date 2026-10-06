@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { PermisosUserList } from "@/components/admin/PermisosUserList";
+import { rolVisiblePer } from "@/lib/roles";
 
 /**
  * Pàgina de control total de permisos: llista d'usuaris.
@@ -29,7 +30,10 @@ export default async function PermisosPage() {
         </p>
       </div>
 
-      <PermisosUserList users={users} currentUserId={session.user.id} />
+      <PermisosUserList
+        users={users.map((u) => ({ ...u, role: rolVisiblePer(u.role, !!session.user.master) }))}
+        currentUserId={session.user.id}
+      />
     </div>
   );
 }

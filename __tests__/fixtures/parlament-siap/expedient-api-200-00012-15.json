@@ -1,0 +1,33 @@
+{
+  "meta": {
+     "date": "06102026015817"
+     ,"version": "v1"
+}, "links": {
+    "self": "https://www.parlament.cat/api/siapcerca/v1/expedient?num_expedient=200-00012%2F15"
+},
+ "data":
+{
+"expedients":[
+{
+"legislatura":15
+,"num_expedient":"200-00012\/15"
+,"titol_tramitacio":"Projecte de llei de canvi d\u0027adscripci\u00F3 comarcal i veguerial del municipi d\u0027Aiguafreda"
+,"codi_tipologia":"200"
+,"data_obertura":"2025-02-21T00:00:00Z"
+,"proponents_llarg":"Pres. Gralitat. (Govern de la Generalitat)"
+,"codi_situacio_expedient":"CP"
+,"codi_cloenda_politica":"11"
+,"data_cloenda":"2025-07-23T00:00:00Z"
+,"descriptors":"entitat territorial|ordenaci\u00F3 del territori|organitzaci\u00F3 administrativa|planificaci\u00F3 regional|modificaci\u00F3 de la llei"
+,"titol_definitiu":"Llei 7\/2025, de 30 de juliol, de canvi d\u0027adscripci\u00F3 comarcal i veguerial del municipi d\u0027Aiguafreda"
+,"codi_procediment":"L"
+,"num_expedient_definitiu":"L0007\/2025"
+,"data_promulgacio_llei":"2025-07-30T00:00:00Z"
+,"codi_tipologia_finalitzacio":"LLEI"
+,"num_entrada":"24990"
+,"proponents_breu":"Pres. Gralitat. (Govern)"
+}
+]
+}
+
+}

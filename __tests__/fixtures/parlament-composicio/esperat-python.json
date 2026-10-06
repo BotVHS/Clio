@@ -1,0 +1,223 @@
+{
+ "grups": [
+  {
+   "codi": "31",
+   "nom": "Grup Parlamentari Socialistes i Units per Avançar",
+   "sigles": "PSC-Units",
+   "color": "#e73b39",
+   "tipus": "GRUP",
+   "grupPareCodi": null,
+   "nDiputats": 42,
+   "carrecs": [
+    {
+     "carrec": "President",
+     "diputatCodi": "1602",
+     "nom": "Ferran Pedret i Santos"
+    },
+    {
+     "carrec": "Portaveu",
+     "diputatCodi": "2256",
+     "nom": "Elena Díaz Torrevejano"
+    },
+    {
+     "carrec": "Portaveu adjunta",
+     "diputatCodi": "2532",
+     "nom": "Sara Jaurrieta Guarner"
+    },
+    {
+     "carrec": "Portaveu adjunt",
+     "diputatCodi": "2252",
+     "nom": "Jordi Riba Colom"
+    }
+   ],
+   "url": "https://www.parlament.cat/web/composicio/grups-parlamentaris/grup-parlamentari/index.html?p_codi=31&p_legislatura=15",
+   "dataConstitucio": null,
+   "email": "gppsc-units@parlament.cat",
+   "logo": "https://www.parlament.cat/document/composicio/188822296.jpg",
+   "partits": [
+    {
+     "nom": "Partit dels Socialistes de Catalunya",
+     "web": "http://www.socialistes.cat",
+     "xarxes": [
+      {
+       "text": "Facebook Partit dels Socialistes de Catalunya",
+       "url": "https://www.facebook.com/PSC"
+      },
+      {
+       "text": "Twitter @socialistes_cat",
+       "url": "https://twitter.com/socialistes_cat"
+      },
+      {
+       "text": "Canal Youtube PSC",
+       "url": "https://www.youtube.com/user/psctv"
+      },
+      {
+       "text": "Instagram socialistes_cat",
+       "url": "https://www.instagram.com/socialistes_cat/"
+      },
+      {
+       "text": "Telegram Canal PSC",
+       "url": "https://telegram.me/canalPSC"
+      }
+     ]
+    },
+    {
+     "nom": "Units per Avançar",
+     "web": "http://www.unitsperavancar.cat",
+     "xarxes": [
+      {
+       "text": "Facebook Units per Avançar",
+       "url": "https://www.facebook.com/unitsperavancar/"
+      },
+      {
+       "text": "Twitter @UnitsCat",
+       "url": "https://twitter.com/UnitsCat"
+      },
+      {
+       "text": "Canal Youtube Units per Avançar",
+       "url": "https://www.youtube.com/channel/UCfe_TECJhB2mQQ7USRa86jg"
+      },
+      {
+       "text": "Instagram Units per Avançar",
+       "url": "https://www.instagram.com/unitsperavancar/"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "codi": "52",
+   "nom": "Grup Mixt",
+   "sigles": "Mixt",
+   "color": "#1e3a8a",
+   "tipus": "MIXT",
+   "grupPareCodi": null,
+   "nDiputats": 2,
+   "carrecs": [
+    {
+     "carrec": "Presidenta-portaveu",
+     "diputatCodi": "2510",
+     "nom": "Sílvia Orriols Serra"
+    }
+   ],
+   "url": "https://www.parlament.cat/web/composicio/grups-parlamentaris/grup-parlamentari/index.html?p_codi=52&p_legislatura=15",
+   "dataConstitucio": null,
+   "email": "grupparlamentariAC@parlament.cat",
+   "logo": null,
+   "partits": null
+  }
+ ],
+ "diputats": [
+  {
+   "codi": "1602",
+   "nom": "Ferran",
+   "cognoms": "Pedret i Santos",
+   "nomComplet": "Ferran Pedret i Santos",
+   "tractament": "I. Sr.",
+   "grupCodi": "31",
+   "circumscripcio": "Barcelona",
+   "partit": "Partit dels Socialistes de Catalunya (PSC-PSOE)",
+   "llistaElectoral": "Partit dels Socialistes de Catalunya (PSC-PSOE)",
+   "carrecGrup": "President",
+   "carrecs": [
+    {
+     "organ": "Diputació Permanent",
+     "carrec": "Membre",
+     "desde": "2024-07-30",
+     "fins": null,
+     "url": "https://www.parlament.cat/web/composicio/diputacio-permanent/index.html"
+    },
+    {
+     "organ": "Ponència: Projecte de llei de memòria democràtica de Catalunya",
+     "carrec": "Relator",
+     "desde": "2025-04-03",
+     "fins": null,
+     "url": "https://www.parlament.cat/web/composicio/comissions/ponencies/index.html?p_tipus=PON&p_codi=1321",
+     "context": "Comissió de Justícia i Qualitat Democràtica (CJQD)"
+    },
+    {
+     "organ": "Comissió d'Afers Institucionals (CAI)",
+     "carrec": "Membre",
+     "desde": "2024-09-12",
+     "fins": null,
+     "url": "https://www.parlament.cat/web/composicio/comissions/informacio-comissio/index.html?p_codi=474"
+    },
+    {
+     "organ": "Comissió del Reglament (CR)",
+     "carrec": "Membre",
+     "desde": "2024-07-17",
+     "fins": null,
+     "url": "https://www.parlament.cat/web/composicio/comissions/informacio-comissio/index.html?p_codi=63"
+    },
+    {
+     "organ": "Comissió de l'Estatut dels Diputats (CED)",
+     "carrec": "Membre",
+     "desde": "2024-07-17",
+     "fins": "2024-09-17",
+     "url": "https://www.parlament.cat/web/composicio/comissions/informacio-comissio/index.html?p_codi=65"
+    },
+    {
+     "organ": "Portaveus dels grups parlamentaris en la Comissió de l'Estatut dels Diputats",
+     "carrec": "Portaveu",
+     "desde": "2024-07-17",
+     "fins": "2024-09-17",
+     "url": "https://www.parlament.cat/web/composicio/comissions/portaveus/index.html?p_tipus=REP&p_codi=65",
+     "context": "Comissió de l'Estatut dels Diputats (CED)"
+    }
+   ],
+   "periodesGrup": [
+    {
+     "carrec": "Membre",
+     "desde": "2024-06-10",
+     "fins": "2024-08-19"
+    },
+    {
+     "carrec": "President",
+     "desde": "2024-08-19",
+     "fins": null
+    }
+   ],
+   "dataAlta": "2024-06-10",
+   "dataBaixa": null,
+   "email": "ferran.pedret@parlament.cat",
+   "web": "http://ferranpedret.wordpress.com",
+   "xarxes": {
+    "x": "https://twitter.com/ferranpedret"
+   },
+   "foto": "https://www.parlament.cat/apl/gimg/imatgeweb?p_mida=B&p_id=831006",
+   "adreca": "ALTRES PARC DE LA CIUTADELLA S/N, 08003 BARCELONA",
+   "altresEnllacos": null,
+   "legislatures": [
+    "XV (2024-actualitat)",
+    "XIII-XIV (2021-2024)",
+    "XII (2018-2020)",
+    "XI (2015-2017)",
+    "X (2012-2015)"
+   ],
+   "biografia": "Nascut a Barcelona (Barcelonès) el 1979. Viu a Barcelona. Llicenciat en dret per la Universitat Autònoma de Barcelona. Postgrau en estrangeria a la Universitat de Barcelona. Màster de dret del treball i la seguretat social a l'Institut d'Educació Contínua de la Universitat Pompeu Fabra. Advocat. S'ha dedicat a l'exercici lliure de l'advocacia, especialment en l'àmbit del dret laboral i de l'estrangeria. També ha treballat, en règim interí, a l'Administració local, com a secretari general a l'Ajuntament de Cervelló i com a tècnic d'administració especial a l'Ajuntament de Sant Sadurní d'Anoia.",
+   "biografiaSeccions": [
+    {
+     "titol": "Naixement i residència",
+     "text": "Nascut a Barcelona (Barcelonès) el 1979. Viu a Barcelona."
+    },
+    {
+     "titol": "Formació i activitat professional",
+     "text": "Llicenciat en dret per la Universitat Autònoma de Barcelona. Postgrau en estrangeria a la Universitat de Barcelona. Màster de dret del treball i la seguretat social a l'Institut d'Educació Contínua de la Universitat Pompeu Fabra. Advocat. S'ha dedicat a l'exercici lliure de l'advocacia, especialment en l'àmbit del dret laboral i de l'estrangeria. També ha treballat, en règim interí, a l'Administració local, com a secretari general a l'Ajuntament de Cervelló i com a tècnic d'administració especial a l'Ajuntament de Sant Sadurní d'Anoia."
+    },
+    {
+     "titol": "Trajectòria política i institucional",
+     "text": "Afiliat a la Joventut Socialista de Catalunya (JSC) l'any 1993. Hi va desenvolupar diverses responsabilitats orgàniques (cap de retribuïda), entre les quals la de primer secretari de la JSC-Barcelona. Afiliat al Partit dels Socialistes de Catalunya (PSC) des del 1997. Hi ha desenvolupat diverses responsabilitats orgàniques (cap de retribuïda), com la de primer secretari del PSC-Barcelona (fins al 2024) i actualment la de secretari d'àrea de millora de l'autogovern i d'acció federal. Diputat de la X, l'XI, la XII i la XIII-XIV legislatures. Durant la XIII-XIV legislatura ha estat secretari primer de la Mesa del Parlament i membre de les comissions d'Afers Institucionals, d'Acció Exterior, Unió Europea i Cooperació, de Justícia i del Reglament, entre d'altres."
+    },
+    {
+     "titol": "Activitat cívica i cultural",
+     "text": "És autor de Quan succeeix l'inesperat. El 15M i l'esquerra (2011), Nosaltres, els federalistes. Catalunya a la cruïlla (2012) i Sortir de l'atzucac. Reflexions des del socialisme (2016), i ha coordinat l'obra col·lectiva El futur és federal, de la qual ha escrit un dels articles. Col·legiat de l'Il·lustre Col·legi d'Advocats de Barcelona, actualment com a no exercent. Afiliat al sindicat Unió General de Treballadors (UGT), i antic afiliat a l'Avalot-Joves de la UGT de Catalunya. Va ser membre de l'Associació de Joves Estudiants de Catalunya. Soci de l'Agència de les Nacions Unides per als Refugiats Palestins, de l'Associació Catalana de Juristes Demòcrates, del Banc dels Aliments, d'Alianza por la Solidaridad, d'Homes Igualitaris, de la Fundació Rafael Campalans, de l'Associació de Veïns i Veïnes de la Dreta de l'Eixample, de l'Ateneu Popular Cerdà i de l'associació Memòria Socialista."
+    }
+   ],
+   "dataActualitzacioDades": "2024-07-19",
+   "altresFiliacio": null,
+   "url": "https://www.parlament.cat/web/composicio/diputats-fitxa/index.html?p_codi=1602"
+  }
+ ],
+ "nGrups": 8,
+ "nDiputats": 135
+}

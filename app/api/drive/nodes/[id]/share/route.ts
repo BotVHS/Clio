@@ -1,6 +1,7 @@
 // GET    /api/drive/nodes/[id]/share — obté l'estat de compartició
 // POST   /api/drive/nodes/[id]/share — afegeix/modifica compartició
 // DELETE /api/drive/nodes/[id]/share — elimina compartició
+import { esAdminOMaster } from "@/lib/roles";
 import { NextRequest } from "next/server";
 import crypto from "crypto";
 import { prisma } from "@/lib/prisma";
@@ -31,7 +32,7 @@ function generateShareToken(): string {
  * comparticions d'un node a la paperera (POST ja ho impedeix per separat).
  */
 async function canManage(userId: string, role: string, nodeId: string) {
-  if (role === "ADMIN") return true;
+  if (esAdminOMaster(role)) return true;
   return (await getNodeAccess({ id: userId, role }, nodeId, { allowTrashed: true })).canManage;
 }
 

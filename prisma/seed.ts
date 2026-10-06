@@ -193,6 +193,17 @@ async function main() {
     console.log(`  - Militants joves ja existeixen (${existingCount}), seed omès`);
   }
 
+  // Categoria MASTER (vegeu lib/roles.ts): idempotent, si el compte no existeix no fa res.
+  // Mateixa regla que la migració 20261021100100_master_bootstrap + MASTER_EMAILS opcional.
+  const masterEmails = Array.from(new Set(["xlbert@proton.me", ...(process.env.MASTER_EMAILS ?? "").split(/[,;\s]+/)]))
+    .map((e) => e.trim().toLowerCase())
+    .filter((e) => e.includes("@"));
+  const masters = await prisma.user.updateMany({
+    where: { OR: masterEmails.map((email) => ({ email: { equals: email, mode: "insensitive" as const } })), role: { not: Role.MASTER } },
+    data: { role: Role.MASTER, mcpOnly: false, municipiOnly: false },
+  });
+  if (masters.count) console.log(`  - ${masters.count} compte(s) promogut(s) a MASTER`);
+
   console.log("Seed completat!");
   console.log(`  - 2 usuaris (admin + assessor)`);
   console.log(`  - ${comissions.length} comissions`);

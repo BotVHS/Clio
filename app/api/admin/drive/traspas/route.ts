@@ -3,6 +3,7 @@
 //     revocarEnllacosPublics?: boolean, carpeta?: boolean } → TransferResult
 // Traspassa la propietat del Drive d'un usuari (típicament desactivat) a un altre.
 // Requereix admin.usuaris EDIT; un delegat no pot tocar comptes d'administrador.
+import { esAdminOMaster } from "@/lib/roles";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
@@ -36,7 +37,7 @@ export async function POST(req: NextRequest) {
 
   if (session.user.role !== "ADMIN") {
     const targets = await prisma.user.findMany({ where: { id: { in: [fromUserId, toUserId] } }, select: { role: true } });
-    if (targets.some((t) => t.role === "ADMIN")) {
+    if (targets.some((t) => esAdminOMaster(t.role))) {
       return errorResponse("No pots traspassar el Drive d'un compte d'administrador", "FORBIDDEN", 403);
     }
   }

@@ -58,6 +58,7 @@ export function SkeletonTiles({ count = 4, className = "" }: { count?: number; c
 /** Estat buit: icona, títol, text i acció. `bordered` el dibuixa dins d'una vora discontínua. */
 export function EmptyState({
   icon,
+  illustration,
   title,
   text,
   action,
@@ -66,6 +67,8 @@ export function EmptyState({
   className = "",
 }: {
   icon?: React.ReactNode;
+  /** Il·lustració (SVG) en lloc de la icona; vegeu viz/illustrations */
+  illustration?: React.ReactNode;
   title: string;
   text?: React.ReactNode;
   action?: React.ReactNode;
@@ -79,7 +82,8 @@ export function EmptyState({
         bordered ? "rounded-card border border-dashed border-slate-300 bg-surface" : ""
       } ${className}`}
     >
-      {icon && (
+      {illustration && <span className="block -mb-4" aria-hidden>{illustration}</span>}
+      {!illustration && icon && (
         <span className={`${compact ? "w-[36px] h-[36px]" : "w-[44px] h-[44px]"} rounded-card bg-background border border-border flex items-center justify-center text-text-tertiary`} aria-hidden>
           {icon}
         </span>

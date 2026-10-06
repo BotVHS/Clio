@@ -1,3 +1,4 @@
+import { esAdminOMaster } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import { compare } from "bcryptjs";
 import { auth } from "@/lib/auth";
@@ -32,7 +33,7 @@ export async function POST(req: NextRequest) {
   await audit({
     userId: session.user.id, userEmail: session.user.email, action: "TWO_FACTOR_DISABLED",
     resource: "User", resourceId: session.user.id,
-    details: user.role === "ADMIN" ? { warning: "ADMIN sense 2FA — obligatori, es mostrarà l'avís en tornar a entrar" } : undefined,
+    details: esAdminOMaster(user.role) ? { warning: "ADMIN sense 2FA — obligatori, es mostrarà l'avís en tornar a entrar" } : undefined,
     ipAddress: getClientIp(req), userAgent: getUserAgent(req), outcome: "SUCCESS", severity: "WARN",
   }).catch(() => null);
 

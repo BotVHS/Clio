@@ -18,12 +18,14 @@ import { prisma } from "./prisma";
 import { errorResponse } from "./api-utils";
 import { audit } from "./audit-logger";
 import { hasPermission } from "./permissions";
+import { esAdminOMaster, esMaster } from "./roles";
 import {
   canEnterParlament,
   canParlament,
   permisosEfectiusParlament,
   type ParlamentPermisos,
   type PermLevel,
+  fullParlamentPermisos,
 } from "./parlament-espai-permissions";
 
 export { canParlament, canEnterParlament, canAssignRolParlament as canAssignRol } from "./parlament-espai-permissions";

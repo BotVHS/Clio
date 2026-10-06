@@ -169,7 +169,7 @@ export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         token.role = (user as any).role;
         token.sid = user.sessionRecordId;
-        token.mcpOnly = (user as any).mcpOnly ?? false;
+        token.mcpOnly = user.mcpOnly ?? false;
         token.municipiOnly = user.municipiOnly ?? false;
         token.loginAt = Math.floor(Date.now() / 1000);
         return token;

@@ -12,6 +12,7 @@ const ROUTE_LABELS: Record<string, string> = {
   "/cerca-ia":  "Cerca IA",
   "/admin":     "Administració",
   "/logs":      "Auditoria",
+  "/master":    "Consola Master",
 };
 
 function getPageLabel(pathname: string): string {
@@ -42,17 +43,24 @@ function UserAvatar({ name }: { name?: string | null }) {
 interface DesktopHeaderProps {
   userName?: string | null;
   userRole?: string | null;
+  /** Usuari MASTER (no impersonant) */
+  isMaster?: boolean;
 }
 
-export function DesktopHeader({ userName, userRole }: DesktopHeaderProps) {
+export function DesktopHeader({ userName, userRole, isMaster }: DesktopHeaderProps) {
   const pathname = usePathname();
   const label = getPageLabel(pathname);
   const date = formatDesktopDate();
 
   return (
-    <header className="hidden lg:flex fixed top-0 left-[220px] right-0 z-40 h-[52px] bg-surface border-b border-border items-center justify-between px-32 shadow-card">
+    <header className={`hidden lg:flex fixed top-0 left-[220px] right-0 z-40 h-[52px] bg-surface border-b items-center justify-between px-32 shadow-card ${isMaster ? "border-master-accent/60" : "border-border"}`}>
       {/* Left: page label */}
       <div className="flex items-center gap-10">
+        {isMaster && (
+          <Link href="/master" className="text-[10px] font-bold tracking-[1.5px] uppercase px-8 py-3 rounded-small bg-master text-master-accent hover:bg-master-soft transition-colors" title="Consola Master">
+            Master
+          </Link>
+        )}
         {label && (
           <span className="text-[13px] font-semibold text-text-primary">{label}</span>
         )}
@@ -81,7 +89,7 @@ export function DesktopHeader({ userName, userRole }: DesktopHeaderProps) {
           <UserAvatar name={userName} />
           <div className="hidden xl:block">
             <p className="text-[12px] font-medium text-text-primary leading-none">{userName}</p>
-            <p className="text-[10px] text-text-tertiary mt-1 leading-none capitalize">{userRole === "ADMIN" ? "Administrador" : "Assessor"}</p>
+            <p className="text-[10px] text-text-tertiary mt-1 leading-none capitalize">{isMaster ? "Master" : userRole === "ADMIN" ? "Administrador" : "Assessor"}</p>
           </div>
         </Link>
       </div>
