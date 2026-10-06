@@ -53,8 +53,8 @@ export default function InstitucionsComparativaPage() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
               {[
                 { t: "Pressupost per habitant", n: (f: FilaComparativa) => f.pressupost?.perHabitant ?? null, fmt: (v: number) => euro(v) },
-                { t: "% contractes menors", n: (f: FilaComparativa) => f.contractes.pctMenors, fmt: (v: number) => `${v}%` },
-                { t: "Concentració top 3 proveïdors", n: (f: FilaComparativa) => f.contractes.concentracioTop3, fmt: (v: number) => `${v}%` },
+                { t: "% contractes menors", n: (f: FilaComparativa) => f.contractes.pctMenors, fmt: (v: number) => `${Math.round(v)}%` },
+                { t: "Concentració top 3 proveïdors", n: (f: FilaComparativa) => f.contractes.concentracioTop3, fmt: (v: number) => `${Math.round(v)}%` },
               ].map((g) => {
                 const dades = items
                   .map((f) => ({ entitat: { key: f.id, nom: f.nom, color: f.colorPrimari, href: `/institucions/diputacions/${f.slug}/resum` }, valor: g.n(f) }))
@@ -87,11 +87,12 @@ export default function InstitucionsComparativaPage() {
                 {INDICADORS.map((ind) => {
                   const nums = items.map((f) => ind.num?.(f) ?? null);
                   const max = Math.max(...nums.map((n) => n ?? -Infinity));
+                  const totsIguals = nums.every((n) => n === nums[0]);
                   return (
                     <tr key={ind.label} className="group">
                       <th scope="row" className="text-left px-14 py-9 font-medium text-text-secondary sticky left-0 z-[1] bg-surface group-hover:bg-background border-b border-border" title={ind.ajuda}>{ind.label}</th>
                       {items.map((f, i) => {
-                        const top = nums[i] !== null && nums[i] === max && items.length > 1;
+                        const top = nums[i] !== null && nums[i] === max && items.length > 1 && !totsIguals;
                         return (
                           <td key={f.id} className={`px-12 py-9 text-right tabular-nums border-b border-border group-hover:bg-background/60 ${top ? "font-semibold text-text-primary bg-brand-light/40" : "text-text-secondary"}`}>
                             {ind.valor(f)}
