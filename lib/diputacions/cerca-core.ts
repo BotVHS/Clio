@@ -397,3 +397,35 @@ export function mereixEmbedding(d: Pick<DocInstitucio, "tipus" | "import">): boo
   if (d.tipus === "subvencio") return (d.import ?? 0) >= 6_000;
   return false;
 }
+
+/** Extracte de ~400 caràcters al voltant de la primera aparició de `q`. */
+export function extracteAl(text: string, q: string, mida = 400): string {
+  if (!text) return "";
+  const net = text.replace(/\s+/g, " ");
+  const i = q ? net.toLowerCase().indexOf(q.toLowerCase()) : -1;
+  if (i < 0) return net.slice(0, mida) + (net.length > mida ? "…" : "");
+  const ini = Math.max(0, i - Math.floor(mida / 2));
+  return (ini > 0 ? "…" : "") + net.slice(ini, ini + mida) + (ini + mida < net.length ? "…" : "");
+}
+
+/** Document d'acta per al recurs Postgres (un sol resultat amb extracte). */
+export function docActaFallback(
+  inst: InstitucioRef,
+  a: { id: string; titol: string | null; organ: string; tipusDocument: string; data: Date; resum: string | null; pdfUrl: string | null; textExtret: string | null },
+  q: string
+): DocInstitucio {
+  return {
+    ...buit,
+    id: idDoc("act", a.id, "0"),
+    ...base(inst, "acta", a.id),
+    titol: a.titol || `Acta — ${a.organ}`,
+    text: extracteAl(a.textExtret || a.resum || "", q),
+    data: unix(a.data),
+    any: any(a.data),
+    organ: a.organ,
+    categoria: a.tipusDocument === "ORDRE_DIA" ? "Ordre del dia" : "Acta",
+    urlFont: a.pdfUrl,
+    fragment: 0,
+    ruta: rutaInstitucio(inst.slug, "actes", `/${a.id}`),
+  };
+}
