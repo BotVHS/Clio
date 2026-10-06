@@ -14,10 +14,13 @@ import {
   esperaIndexCanal,
   estratsPendents,
   ordenaCua,
+  presidentEnData,
+  resolPresidencia,
+  reutilitzaIdsTorns,
   sessioDeVideoPerData,
   urlAcordsSessio,
 } from "@/lib/parlament-sessions-historic-core";
-import { parseAcordsSessio, parsePaginaVideoCanal, urlAcords } from "@/lib/parlament-sessions-core";
+import { parseAcordsSessio, parsePaginaVideoCanal, segmentaTranscripcio, urlAcords } from "@/lib/parlament-sessions-core";
 import { parseApexPage, parseApexReport } from "@/lib/parlament-siap-core";
 import { documentsDeInforme } from "@/lib/parlament-siap";
 
@@ -130,5 +133,39 @@ describe("Acords de les sessions", () => {
     // Les mocions, al Ple d'aquells dies (el Ple de juliol va començar el 21/7)
     expect(m.get("ple-23-7")?.length).toBeGreaterThanOrEqual(6);
     expect(m.get("ple-23-7")?.[0].text).toBe("S'aprova la Moció 221/XV.");
+  });
+});
+
+describe("Torns: el DSPC substitueix la transcripció en brut", () => {
+  const brut = ["El president", "Bon dia. Comença la sessió.", "Sílvia Orriols Serra", "Gràcies, president.", "El president", "Té la paraula el diputat.", "Joan Garcia Puig", "Moltes gràcies."].join("\n");
+  const dspc = ["El president", "Bon dia, comença la sessió.", "Sílvia Orriols Serra", "Gràcies, senyor president.", "El president", "Té la paraula el senyor Garcia.", "Joan Garcia Puig", "Moltes gràcies, president.", "El president", "S'aixeca la sessió."].join("\n");
+  const noms = ["Sílvia Orriols Serra", "Joan Garcia Puig"];
+
+  it("conserva l'id dels torns que es corresponen (mateix orador en ordre) i en crea de nous per als que sobren", () => {
+    const vells = segmentaTranscripcio(brut, noms).map((t, i) => ({ ...t, id: `t${i}` }));
+    expect(vells).toHaveLength(4);
+    const nous = segmentaTranscripcio(dspc, noms);
+    expect(reutilitzaIdsTorns(vells, nous)).toEqual(["t0", "t1", "t2", "t3", null]);
+    // Un torn de més al mig no desplaça la resta
+    const ambExtra = [nous[0], { orador: "Pere Roig", nom: "Pere Roig", carrec: null }, ...nous.slice(1)];
+    expect(reutilitzaIdsTorns(vells, ambExtra)).toEqual(["t0", null, "t1", "t2", "t3", null]);
+  });
+
+  it("resol «El president» / «La presidenta» a qui presidia l'òrgan aquell dia", () => {
+    const presidents = [
+      { nom: "Anna Puig Soler", diputatCodi: "100", desde: new Date("2024-06-10"), fins: new Date("2025-12-31") },
+      { nom: "Josep Rull i Andreu", diputatCodi: "200", desde: new Date("2026-01-01"), fins: null },
+    ];
+    const p = presidentEnData(presidents, new Date("2026-09-29"));
+    expect(p?.nom).toBe("Josep Rull i Andreu");
+    expect(presidentEnData(presidents, new Date("2025-03-01"))?.diputatCodi).toBe("100");
+    const [t] = segmentaTranscripcio("La presidenta\nBon dia.", []);
+    expect(resolPresidencia(t, p)).toMatchObject({ nom: "Josep Rull i Andreu", diputatCodi: "200" });
+    // Ni els vicepresidents ni el president de la Generalitat
+    const [v] = segmentaTranscripcio("El vicepresident primer\nBon dia.", []);
+    expect(resolPresidencia(v, p).nom).toBeNull();
+    const [g] = segmentaTranscripcio("El president de la Generalitat\nBon dia.", []);
+    expect(resolPresidencia(g, p).nom).toBeNull();
+    expect(resolPresidencia(t, null).nom).toBeNull();
   });
 });

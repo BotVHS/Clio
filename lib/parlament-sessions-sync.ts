@@ -58,6 +58,7 @@ import {
   tipusSessio,
   trobaGrup,
   trobaPerNom,
+  treuTractament,
   urlAcords,
   urlAgendaSessions,
   urlComissio,
@@ -102,8 +103,12 @@ import {
   horaLocal,
   ordenaCua,
   sessioDeVideoPerData,
+  presidentEnData,
+  resolPresidencia,
+  reutilitzaIdsTorns,
   urlAcordsSessio,
   type CandidataSessio,
+  type PresidenciaOrgan,
   type DocAcordSiap,
   type DspcSessions,
   type SessioSiap,
@@ -1285,17 +1290,36 @@ async function textDocument(espaiId: string, legislatura: string, url: string, t
   return { text: pagines.join("\n\n---\n\n"), url: urlNet };
 }
 
+/** Presidents (amb dates) de cada òrgan de la legislatura, per codi d'òrgan. */
+async function presidenciesOrgans(espaiId: string, leg: string): Promise<Map<string, PresidenciaOrgan[]>> {
+  const ms = await prisma.parlamentOrganMembre.findMany({
+    where: { carrec: "PRESIDENT", organ: { espaiId, legislatura: leg } },
+    select: { nom: true, diputatCodi: true, desde: true, fins: true, organ: { select: { codi: true } } },
+  });
+  const m = new Map<string, PresidenciaOrgan[]>();
+  for (const x of ms) m.set(x.organ.codi, [...(m.get(x.organ.codi) ?? []), { nom: treuTractament(x.nom), diputatCodi: x.diputatCodi || null, desde: x.desde, fins: x.fins }]);
+  return m;
+}
+
 /**
  * Fase 7: text de les sessions partit per torns de paraula (Ple i comissions)
  * i resultats de votació. DSPC (versió definitiva) si n'hi ha; si no, la
  * transcripció en brut. Quan arriba un DSPC nou es torna a fer.
  */
-async function faseTorns(ctx: ContextSync, leg: string, pres: Pressupost, r: ResultatSync, det: Record<string, number>) {
+export async function faseTorns(ctx: ContextSync, leg: string, pres: Pressupost, r: ResultatSync, det: Record<string, number>) {
   const ara = new Date();
   const files = await prisma.parlamentSessio.findMany({
-    where: { espaiId: ctx.espaiId, legislatura: leg, votacionsAt: null, OR: [{ dspc: { not: Prisma.AnyNull } }, { transcripcions: { not: Prisma.AnyNull } }] },
+    where: {
+      espaiId: ctx.espaiId,
+      legislatura: leg,
+      OR: [
+        { votacionsAt: null, OR: [{ dspc: { not: Prisma.AnyNull } }, { transcripcions: { not: Prisma.AnyNull } }] },
+        // Text provisional (transcripció en brut) d'una sessió que ja té el DSPC: es refà des del DSPC
+        { tornsFont: "TRANSCRIPCIO_BRUT", dspc: { not: Prisma.AnyNull } },
+      ],
+    },
     orderBy: { data: "desc" },
-    select: { id: true, numSessio: true, organCodi: true, organNom: true, data: true, dspc: true, transcripcions: true, syncInfo: true },
+    select: { id: true, numSessio: true, organId: true, organCodi: true, organNom: true, data: true, dspc: true, transcripcions: true, syncInfo: true },
   });
   const pendents = files.filter((s) => calIntentar(llegeixSyncInfo(s.syncInfo).torns, ara));
   det.tornsPendents = pendents.length;
@@ -1307,6 +1331,8 @@ async function faseTorns(ctx: ContextSync, leg: string, pres: Pressupost, r: Res
     prisma.parlamentIntervencioGovern.findMany({ where: { espaiId: ctx.espaiId, legislatura: leg }, select: { nom: true }, distinct: ["nom"] }),
   ]);
   const perCodi = [...dips, ...cataleg.filter((c) => !dips.some((d) => d.codi === c.codi))];
+  // Presidència de cada òrgan («El president» / «La presidenta»): al Ple, la del Parlament (Mesa, 53)
+  const presidencies = await presidenciesOrgans(ctx.espaiId, leg);
   let fets = 0;
   let torns = 0;
   let votacions = 0;
@@ -1320,6 +1346,7 @@ async function faseTorns(ctx: ContextSync, leg: string, pres: Pressupost, r: Res
     try {
       const oradors = await prisma.parlamentIntervencioVideo.findMany({ where: { video: { sessioId: s.id } }, select: { orador: true }, distinct: ["orador"] });
       const noms = [...perCodi.map((x) => x.nomComplet), ...oradors.map((x) => x.orador), ...govern.map((x) => x.nom)];
+      const president = presidentEnData(presidencies.get(s.organCodi === "46" || s.organCodi === "147" ? "53" : s.organCodi) ?? [], s.data);
       const nous: Prisma.ParlamentTornTranscripcioCreateManyInput[] = [];
       const vots: Array<VotacioText & { font: string; document: string }> = [];
       let urlsCanviades = false;
@@ -1332,7 +1359,8 @@ async function faseTorns(ctx: ContextSync, leg: string, pres: Pressupost, r: Res
         }
         const text = doc.text;
         vots.push(...extreuVotacions(text).map((v) => ({ ...v, font, document: d.url })));
-        for (const t of segmentaTranscripcio(text, noms)) {
+        for (const t0 of segmentaTranscripcio(text, noms)) {
+          const t = resolPresidencia(t0, president);
           nous.push({
             sessioId: s.id,
             font,
@@ -1341,22 +1369,36 @@ async function faseTorns(ctx: ContextSync, leg: string, pres: Pressupost, r: Res
             orador: t.orador.slice(0, 300),
             nom: t.nom,
             carrec: t.carrec,
-            diputatCodi: t.nom ? trobaPerNom(t.nom, perCodi)?.codi ?? null : null,
+            diputatCodi: t.diputatCodi ?? (t.nom ? trobaPerNom(t.nom, perCodi)?.codi ?? null : null),
             text: t.text,
             pagina: t.pagina,
-            raw: { orador: t.orador, nom: t.nom, carrec: t.carrec, pagina: t.pagina, ordre: t.ordre },
+            raw: { orador: t.orador, nom: t.nom, carrec: t.carrec, pagina: t.pagina, ordre: t.ordre, ...(t !== t0 && { presidencia: true }) },
           });
         }
       }
       if (!nous.length) throw new Error(`no s'ha reconegut cap torn de paraula a ${docs.length} documents (${font})`);
+      // Substitució conservant els id dels torns que es corresponen (enllaços del visor i fragments del cercador)
+      const vells = await prisma.parlamentTornTranscripcio.findMany({ where: { sessioId: s.id }, orderBy: [{ document: "asc" }, { ordre: "asc" }], select: { id: true, orador: true, nom: true, carrec: true } });
+      const ids = reutilitzaIdsTorns(vells, nous.map((t) => ({ orador: t.orador, nom: t.nom ?? null, carrec: t.carrec ?? null })));
+      const reusats = ids.filter((x): x is string => !!x);
       await prisma.$transaction([
-        prisma.parlamentTornTranscripcio.deleteMany({ where: { sessioId: s.id } }),
-        prisma.parlamentTornTranscripcio.createMany({ data: nous, skipDuplicates: true }),
+        prisma.parlamentTornTranscripcio.deleteMany({ where: { sessioId: s.id, id: { notIn: reusats } } }),
+        // Ordres temporals negatius per no topar amb l'índex únic (sessioId, document, ordre) en reordenar
+        ...(reusats.length ? [prisma.$executeRaw`UPDATE "ParlamentTornTranscripcio" SET "ordre" = -1 - "ordre" WHERE "id" IN (${Prisma.join(reusats)})`] : []),
+        ...nous.flatMap((t, i) => {
+          const id = ids[i];
+          if (!id) return [];
+          const { sessioId: _s, ...dades } = t;
+          void _s;
+          return [prisma.parlamentTornTranscripcio.update({ where: { id }, data: dades })];
+        }),
+        prisma.parlamentTornTranscripcio.createMany({ data: nous.filter((_, i) => !ids[i]), skipDuplicates: true }),
         prisma.parlamentSessio.update({
           where: { id: s.id },
           data: {
             votacions: vots as unknown as Prisma.InputJsonValue,
             votacionsAt: ara,
+            tornsFont: font === "DSPC" ? "DSPC" : "TRANSCRIPCIO_BRUT",
             syncInfo: anotaFase(s.syncInfo, "torns", { ok: true, font }, ara) as Prisma.InputJsonValue,
             // La fitxa HTML de la transcripció es substitueix per l'URL del PDF
             ...(urlsCanviades && font === "TRANSCRIPCIO" && { transcripcions: docs as unknown as Prisma.InputJsonValue }),

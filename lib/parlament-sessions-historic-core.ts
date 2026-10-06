@@ -459,3 +459,72 @@ export function assignaAcordsSiap(docs: DocAcordSiap[], sessions: SessioPerAcord
   }
   return out;
 }
+
+// ─── Torns de paraula: substitució transcripció → DSPC i presidència ────────
+
+type TornClau = { orador: string; nom: string | null; carrec: string | null };
+
+/** Clau d'orador d'un torn (nom propi si n'hi ha; si no, l'encapçalament normalitzat). */
+export function clauOradorTorn(t: TornClau): string {
+  const k = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+  return t.nom ? k(t.nom) : k(t.orador);
+}
+
+/**
+ * Quan el text d'una sessió es torna a partir (p. ex. el DSPC substitueix la
+ * transcripció en brut), reaprofita l'id dels torns antics que corresponen als
+ * nous: alineació seqüencial pel mateix orador dins d'una finestra. Així els
+ * enllaços del visor (#torn-<id>) i els fragments del cercador (torn:<id>)
+ * sobreviuen. Retorna, per a cada torn nou, l'id antic o null.
+ */
+export function reutilitzaIdsTorns(vells: Array<TornClau & { id: string }>, nous: TornClau[], finestra = 15): Array<string | null> {
+  const claus = vells.map(clauOradorTorn);
+  const usats = new Set<number>();
+  const out: Array<string | null> = [];
+  let j = 0;
+  for (const t of nous) {
+    const k = clauOradorTorn(t);
+    let trobat: number | null = null;
+    for (let x = j; x < Math.min(vells.length, j + finestra); x++) {
+      if (!usats.has(x) && claus[x] === k) {
+        trobat = x;
+        break;
+      }
+    }
+    if (trobat === null) {
+      out.push(null);
+      continue;
+    }
+    usats.add(trobat);
+    out.push(vells[trobat].id);
+    j = trobat + 1;
+  }
+  return out;
+}
+
+export interface PresidenciaOrgan {
+  nom: string;
+  diputatCodi: string | null;
+  desde: Date | null;
+  fins: Date | null;
+}
+
+/** Qui presidia l'òrgan en una data (el càrrec vigent aquell dia; si no se sap, el darrer conegut). */
+export function presidentEnData(presidents: PresidenciaOrgan[], data: Date): PresidenciaOrgan | null {
+  const t = data.getTime();
+  const vigent = presidents.filter((p) => (!p.desde || p.desde.getTime() <= t) && (!p.fins || p.fins.getTime() >= t));
+  if (vigent.length === 1) return vigent[0];
+  if (vigent.length > 1) return null;
+  return presidents.length === 1 ? presidents[0] : null;
+}
+
+/**
+ * Resol els encapçalaments genèrics «El president» / «La presidenta» a la
+ * persona que presideix (al Ple, el president del Parlament; a les comissions,
+ * el president de l'òrgan). Els vicepresidents i els càrrecs del Govern («El
+ * president de la Generalitat») no es toquen.
+ */
+export function resolPresidencia<T extends TornClau>(t: T, president: PresidenciaOrgan | null): T & { diputatCodi?: string | null } {
+  if (t.nom || !president || !/^president(a)?$/.test((t.carrec ?? "").trim())) return t;
+  return { ...t, nom: president.nom, diputatCodi: president.diputatCodi };
+}

@@ -3952,6 +3952,8 @@ model ParlamentSessio {
   /// D'on surten els acords: WEB (pàgina «Acords de les sessions», completa) o SIAP (resolucions i mocions aprovades, parcial)
   acordsFont     String?
   votacionsAt    DateTime?
+  /// D'on surt el text partit per torns: DSPC (definitiu) o TRANSCRIPCIO_BRUT (provisional, «pendent de verificació»)
+  tornsFont      String?
   /// Darrera vegada que la sessió ha aparegut a l'agenda (per detectar suspensions)
   agendaVistaAt  DateTime?
   /// Fonts d'on s'ha llegit la sessió: SIAP (cerca de sessions), WEB (sessions tingudes), AGENDA, DSPC
