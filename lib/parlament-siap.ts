@@ -39,6 +39,7 @@ import {
   type FitxaExpedient,
   type TramitExpedient,
 } from "./parlament-siap-core";
+import { arxiuActiu, esIgnorable } from "./parlament-raw-core";
 
 const DEFAULT_UA =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 Clio-sync/1.0";
@@ -112,6 +113,24 @@ export interface PeticioOpts {
 }
 
 /**
+ * Arxiu en brut (lib/parlament-raw.ts): en desa una còpia en segon pla de cada
+ * resposta correcta, sense consumir l'original ni bloquejar-ne la lectura.
+ */
+export function arxivaCopia(url: string, opts: Pick<PeticioOpts, "method" | "body">, res: Response): void {
+  if (!arxiuActiu() || esIgnorable(res.headers.get("content-type"), url)) return;
+  let copia: Response;
+  try {
+    copia = res.clone();
+  } catch {
+    return;
+  }
+  const p = { url, metode: opts.method ?? "GET", body: opts.body ?? null };
+  void import("./parlament-raw")
+    .then((m) => m.arxivaResposta(p, copia))
+    .catch(() => copia.body?.cancel().catch(() => null));
+}
+
+/**
  * Petició HTTP amb cua global, reintents i temps màxim. Retorna la Response
  * (ja comprovada: 2xx). Els 4xx (excepte 408/429) no es reintenten.
  */
@@ -140,7 +159,10 @@ export async function siapFetch(url: string, opts: PeticioOpts = {}): Promise<Re
           signal,
         });
       }, opts.signal);
-      if (res.ok) return res;
+      if (res.ok) {
+        arxivaCopia(url, opts, res);
+        return res;
+      }
       darrerError = new SiapHttpError(res.status, url);
       if (res.status < 500 && res.status !== 408 && res.status !== 429) throw darrerError;
       await res.body?.cancel().catch(() => null);

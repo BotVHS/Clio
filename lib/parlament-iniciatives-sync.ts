@@ -94,7 +94,7 @@ export async function desaPaginaLlistat(ce: ContextEspai, files: ExpedientLlista
   if (!files.length) return { noves: 0, conegudes: 0 };
   const existents = await prisma.parlamentIniciativa.findMany({
     where: { espaiId: ce.espaiId, legislatura: ce.legislatura, numTram: { in: files.map((f) => f.numTram) } },
-    select: { id: true, numTram: true, titol: true, organ: true, proponents: true, dataObertura: true, propia: true, proponentsGrups: true },
+    select: { id: true, numTram: true, titol: true, organ: true, proponents: true, dataObertura: true, propia: true, proponentsGrups: true, raw: true },
   });
   const perTram = new Map(existents.map((e) => [e.numTram, e]));
   const noves: Prisma.ParlamentIniciativaCreateManyInput[] = [];
@@ -115,13 +115,14 @@ export async function desaPaginaLlistat(ce: ContextEspai, files: ExpedientLlista
         organ: f.comissio,
         url: urlFitxaExpedient(f.numTram),
         ...prop,
+        raw: ambRaw(null, "llistat", f),
       });
       continue;
     }
     conegudes++;
     const canvis = canvisFilaLlistat(e, f, prop);
     if (canvis) {
-      await prisma.parlamentIniciativa.update({ where: { id: e.id }, data: canvis });
+      await prisma.parlamentIniciativa.update({ where: { id: e.id }, data: { ...canvis, raw: ambRaw(e.raw, "llistat", f) } });
       r.actualitzats++;
     }
   }
@@ -227,7 +228,7 @@ export async function enriqueixApi(ce: ContextEspai, ini: { id: string; numTram:
   const prop = e.proponentsBreu || e.proponentsLlarg ? proponentsDe(ce, e.proponentsBreu ?? e.proponentsLlarg) : null;
   const actual = await prisma.parlamentIniciativa.findUniqueOrThrow({
     where: { id: ini.id },
-    select: { situacio: true, situacioCodi: true, cloenda: true, cloendaCodi: true },
+    select: { situacio: true, situacioCodi: true, cloenda: true, cloendaCodi: true, raw: true },
   });
   // Etiqueta: la coneguda pel codi; si no, la de la fitxa (APEX) mentre el codi no canviï; si no, el codi
   const etiqueta = (codi: string | null, mapa: Record<string, string>, antic: string | null, codiAntic: string | null) =>
@@ -255,6 +256,7 @@ export async function enriqueixApi(ce: ContextEspai, ini: { id: string; numTram:
       numEntrada: e.numEntrada,
       estat: estatIniciativa({ situacio, situacioCodi: e.situacioCodi, cloenda, cloendaCodi: e.cloendaCodi, dataCloenda, detallAt: ara }),
       detallAt: ara,
+      raw: ambRaw(actual.raw, "api", e.raw ?? e),
     },
   });
   return true;
@@ -274,7 +276,7 @@ export async function actualitzaTramits(
 ): Promise<{ nous: number; canviat: boolean; terminis: number }> {
   const ini = await prisma.parlamentIniciativa.findUniqueOrThrow({
     where: { id: iniciativaId },
-    select: { id: true, espaiId: true, numTram: true, titol: true, tipologia: true, tramitsHash: true, propia: true, seguida: true, seguidaPerId: true, situacioCodi: true, cloendaCodi: true, dataCloenda: true, situacio: true, cloenda: true },
+    select: { id: true, espaiId: true, raw: true, numTram: true, titol: true, tipologia: true, tramitsHash: true, propia: true, seguida: true, seguidaPerId: true, situacioCodi: true, cloendaCodi: true, dataCloenda: true, situacio: true, cloenda: true },
   });
   if (ini.espaiId !== espaiId) throw new Error("Iniciativa d'un altre espai");
   const { fitxa, tramits } = await fitxaExpedient(ini.numTram, { signal: opts.signal });
@@ -312,6 +314,7 @@ export async function actualitzaTramits(
       data: {
         tramitsAt: ara,
         tramitsHash: hash,
+        ...(fitxa && { raw: ambRaw(ini.raw, "fitxa", fitxa) }),
         ...(canviat && { publicacions: publicacionsDeTramits(tramits) as unknown as Prisma.InputJsonValue }),
         ...(fitxa && {
           ...(fitxa.tipologiaNom && { tipologiaNom: fitxa.tipologiaNom }),
@@ -348,7 +351,17 @@ function dadesTramit(t: TramitExpedient) {
     numReunio: t.numReunio,
     publicacio: t.publicacio?.text ?? null,
     documentUrl: t.document?.url ?? null,
+    raw: t as unknown as Prisma.InputJsonValue,
   };
+}
+
+/**
+ * Registre font complet d'una iniciativa: { llistat, api, fitxa } amb la darrera
+ * versió de cada font (cap camp del Parlament es perd encara que no el fem servir).
+ */
+function ambRaw(actual: Prisma.JsonValue | null | undefined, clau: "llistat" | "api" | "fitxa", valor: unknown): Prisma.InputJsonValue {
+  const base = actual && typeof actual === "object" && !Array.isArray(actual) ? (actual as Record<string, unknown>) : {};
+  return JSON.parse(JSON.stringify({ ...base, [clau]: valor, [`${clau}At`]: new Date().toISOString() })) as Prisma.InputJsonValue;
 }
 
 /**

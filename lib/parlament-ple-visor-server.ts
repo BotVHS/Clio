@@ -112,7 +112,8 @@ export async function carregaPleVisor(espai: EspaiParlamentari, sessioId: string
       const fi = it.fiSeg ?? it.offsetSeg + (it.duradaSeg ?? 0);
       f.duradaSeg = Math.max(f.duradaSeg ?? 0, fi);
       segments.push({
-        id: it.id,
+        // Estable entre sincronitzacions: identificador de l'estrat del Canal
+        id: `e${it.estratId}`,
         fontId: f.id,
         iniciSeg: it.offsetSeg,
         fiSeg: fi,

@@ -8,91 +8,91 @@ datasource db {
 }
 
 model User {
-  id                     String                 @id @default(cuid())
-  email                  String                 @unique
-  name                   String
-  passwordHash           String
-  role                   Role                   @default(ASSESSOR)
-  active                 Boolean                @default(true)
+  id                      String                    @id @default(cuid())
+  email                   String                    @unique
+  name                    String
+  passwordHash            String
+  role                    Role                      @default(ASSESSOR)
+  active                  Boolean                   @default(true)
   /// Compte restringit a l'accés extern per IA (MCP): sense accés al panell
   /// normal, només a /compte/* (clau MCP, seguretat) i a l'API MCP. Els
   /// permisos granulars de domini (intervencions, coneixement...) segueixen
   /// aplicant-se igual a les eines MCP — aquest camp només tanca la UI web.
-  mcpOnly                Boolean                @default(false)
+  mcpOnly                 Boolean                   @default(false)
   /// Compte exclusiu d'un o més espais municipals (vegeu EspaiMunicipal): sense
   /// accés a Clio, només a /municipi/* i /api/municipi/*. L'accés concret a cada
   /// municipi el donen les files de MunicipiMembre.
-  municipiOnly           Boolean                @default(false)
-  createdAt              DateTime               @default(now())
+  municipiOnly            Boolean                   @default(false)
+  createdAt               DateTime                  @default(now())
   /// A.8.5 — instant del darrer canvi de contrasenya. Els JWT emesos abans
   /// d'aquesta marca es consideren invàlids (tanca totes les sessions actives).
-  passwordChangedAt      DateTime?
+  passwordChangedAt       DateTime?
   /// A.8.5 — segon factor d'autenticació actiu (TOTP i/o almenys una passkey confirmada).
   /// Denormalitzat a User perquè la revalidació de sessió (cada 60s) no hagi de fer JOIN.
-  twoFactorEnabled       Boolean                @default(false)
-  twoFactorCredentials   TwoFactorCredential[]
-  twoFactorBackupCodes   TwoFactorBackupCode[]
-  trustedDevices         TrustedDevice[]
-  passwordResetTokens    PasswordResetToken[]
-  sessions               UserSession[]
-  intervencions          Intervencio[]
-  cercaIAQueries         CercaIAQuery[]
-  modulePermissions      UserModulePermission[]
-  permissions            UserPermission[]
-  driveNodes             DriveNode[]
-  driveNodesBloquejats   DriveNode[]            @relation("DriveNodeBloqueig")
-  driveComentaris        DriveComentari[]
-  driveQuota             DriveQuota?
-  driveShares            DriveShare[]
-  driveStars             DriveStar[]
-  driveEnllacos          DriveEnllac[]
-  grupMembres            GrupMembre[]
-  termesMonitoratge      TermeMonitoratge[]
-  alertesNoticia         AlertaNoticia[]
-  joventResponsable      JoventResponsable?
-  propostesResolucio     PropostaResolucio[]
-  municipiDecrets        MunicipiDecret[]
-  municipiMembres        MunicipiMembre[]       @relation("MunicipiMembreUsuari")
-  municipiTasquesCreades MunicipiTasca[]          @relation("MunicipiTascaCreador")
-  municipiAssignacions   MunicipiTascaAssignat[]
-  municipiSubtasques     MunicipiSubtasca[]
-  municipiComentaris     MunicipiTascaComentari[]
-  municipiActivitats     MunicipiTascaActivitat[] @relation("MunicipiActivitatActor")
-  municipiAvisos         MunicipiTascaActivitat[] @relation("MunicipiActivitatUsuari")
-  municipiPlens          MunicipiPle[]
-  municipiPropostesIA    MunicipiAnalisiProposta[] @relation("MunicipiPropostaAutor")
-  municipiPropostesRev   MunicipiAnalisiProposta[] @relation("MunicipiPropostaRevisor")
-  parlamentMembres       ParlamentMembre[]         @relation("ParlamentMembreUsuari")
-  parlamentTasquesCreades ParlamentTasca[]         @relation("ParlamentTascaCreador")
-  parlamentAssignacions  ParlamentTascaAssignat[]  @relation("ParlamentTascaAssignatUsuari")
-  parlamentSubtasques    ParlamentSubtasca[]       @relation("ParlamentSubtascaAssignat")
-  parlamentComentaris    ParlamentTascaComentari[] @relation("ParlamentComentariAutor")
-  parlamentActivitats    ParlamentTascaActivitat[] @relation("ParlamentActivitatActor")
-  parlamentAvisos        ParlamentTascaActivitat[] @relation("ParlamentActivitatUsuari")
-  mcpApiKeys             McpApiKey[]
-  documentsConeixement   DocumentConeixement[]
-  mcpOAuthCodes          McpOAuthCode[]
-  mcpOAuthTokens         McpOAuthToken[]
-  diputacioCarrecs       DiputacioCarrec[]
-  diputacioAgendaEntries DiputacioAgendaEntry[]
-  diputacioIAQueries     DiputacioIAQuery[]
-  notificacions          Notificacio[]          @relation("NotificacioDestinatari")
-  notificacionsActor     Notificacio[]          @relation("NotificacioActor")
-  comunicatsAprovats     DriveComunicat[]       @relation("DriveComunicatAprovador")
-  driveVigilancies       DriveVigilancia[]
-  terminisCreats         TerminiParlamentari[]
-  terminiRecordatoris    TerminiRecordatori[]
-  driveTasquesAssignades DriveTasca[]           @relation("DriveTascaAssignat")
-  driveTasquesCreades    DriveTasca[]           @relation("DriveTascaCreador")
-  organigramesCreats     Organigrama[]          @relation("OrganigramaCreador")
-  organigramesEditats    Organigrama[]          @relation("OrganigramaEditor")
-  organigramaVersions    OrganigramaVersio[]
-  organigramaComentaris  OrganigramaComentari[]
-  driveAdaptacions       DriveAdaptacio[]
-  driveColleccions       DriveColleccio[]
-  driveEspaisCreats      DriveEspai[]           @relation("DriveEspaiCreador")
-  lecturesCreades        LecturaObligatoria[]
-  confirmacionsLectura   ConfirmacioLectura[]
+  twoFactorEnabled        Boolean                   @default(false)
+  twoFactorCredentials    TwoFactorCredential[]
+  twoFactorBackupCodes    TwoFactorBackupCode[]
+  trustedDevices          TrustedDevice[]
+  passwordResetTokens     PasswordResetToken[]
+  sessions                UserSession[]
+  intervencions           Intervencio[]
+  cercaIAQueries          CercaIAQuery[]
+  modulePermissions       UserModulePermission[]
+  permissions             UserPermission[]
+  driveNodes              DriveNode[]
+  driveNodesBloquejats    DriveNode[]               @relation("DriveNodeBloqueig")
+  driveComentaris         DriveComentari[]
+  driveQuota              DriveQuota?
+  driveShares             DriveShare[]
+  driveStars              DriveStar[]
+  driveEnllacos           DriveEnllac[]
+  grupMembres             GrupMembre[]
+  termesMonitoratge       TermeMonitoratge[]
+  alertesNoticia          AlertaNoticia[]
+  joventResponsable       JoventResponsable?
+  propostesResolucio      PropostaResolucio[]
+  municipiDecrets         MunicipiDecret[]
+  municipiMembres         MunicipiMembre[]          @relation("MunicipiMembreUsuari")
+  municipiTasquesCreades  MunicipiTasca[]           @relation("MunicipiTascaCreador")
+  municipiAssignacions    MunicipiTascaAssignat[]
+  municipiSubtasques      MunicipiSubtasca[]
+  municipiComentaris      MunicipiTascaComentari[]
+  municipiActivitats      MunicipiTascaActivitat[]  @relation("MunicipiActivitatActor")
+  municipiAvisos          MunicipiTascaActivitat[]  @relation("MunicipiActivitatUsuari")
+  municipiPlens           MunicipiPle[]
+  municipiPropostesIA     MunicipiAnalisiProposta[] @relation("MunicipiPropostaAutor")
+  municipiPropostesRev    MunicipiAnalisiProposta[] @relation("MunicipiPropostaRevisor")
+  parlamentMembres        ParlamentMembre[]         @relation("ParlamentMembreUsuari")
+  parlamentTasquesCreades ParlamentTasca[]          @relation("ParlamentTascaCreador")
+  parlamentAssignacions   ParlamentTascaAssignat[]  @relation("ParlamentTascaAssignatUsuari")
+  parlamentSubtasques     ParlamentSubtasca[]       @relation("ParlamentSubtascaAssignat")
+  parlamentComentaris     ParlamentTascaComentari[] @relation("ParlamentComentariAutor")
+  parlamentActivitats     ParlamentTascaActivitat[] @relation("ParlamentActivitatActor")
+  parlamentAvisos         ParlamentTascaActivitat[] @relation("ParlamentActivitatUsuari")
+  mcpApiKeys              McpApiKey[]
+  documentsConeixement    DocumentConeixement[]
+  mcpOAuthCodes           McpOAuthCode[]
+  mcpOAuthTokens          McpOAuthToken[]
+  diputacioCarrecs        DiputacioCarrec[]
+  diputacioAgendaEntries  DiputacioAgendaEntry[]
+  diputacioIAQueries      DiputacioIAQuery[]
+  notificacions           Notificacio[]             @relation("NotificacioDestinatari")
+  notificacionsActor      Notificacio[]             @relation("NotificacioActor")
+  comunicatsAprovats      DriveComunicat[]          @relation("DriveComunicatAprovador")
+  driveVigilancies        DriveVigilancia[]
+  terminisCreats          TerminiParlamentari[]
+  terminiRecordatoris     TerminiRecordatori[]
+  driveTasquesAssignades  DriveTasca[]              @relation("DriveTascaAssignat")
+  driveTasquesCreades     DriveTasca[]              @relation("DriveTascaCreador")
+  organigramesCreats      Organigrama[]             @relation("OrganigramaCreador")
+  organigramesEditats     Organigrama[]             @relation("OrganigramaEditor")
+  organigramaVersions     OrganigramaVersio[]
+  organigramaComentaris   OrganigramaComentari[]
+  driveAdaptacions        DriveAdaptacio[]
+  driveColleccions        DriveColleccio[]
+  driveEspaisCreats       DriveEspai[]              @relation("DriveEspaiCreador")
+  lecturesCreades         LecturaObligatoria[]
+  confirmacionsLectura    ConfirmacioLectura[]
 }
 
 // ─── Claus API per a l'accés MCP (Model Context Protocol) ───────────────────
@@ -181,20 +181,20 @@ model McpOAuthToken {
 // i és la font de veritat que consulta lib/auth.ts a cada revalidació de sessió).
 
 model UserSession {
-  id            String    @id @default(cuid())
-  userId        String
-  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  userAgent     String?
-  ipAddress     String?
-  createdAt     DateTime  @default(now())
-  lastSeenAt    DateTime  @default(now())
-  revokedAt     DateTime?
-  revokedReason String?
+  id                   String    @id @default(cuid())
+  userId               String
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent            String?
+  ipAddress            String?
+  createdAt            DateTime  @default(now())
+  lastSeenAt           DateTime  @default(now())
+  revokedAt            DateTime?
+  revokedReason        String?
   /// Impersonació activa d'aquest login (només MASTER): usuari que s'està veient.
   /// És l'estat autoritatiu; el JWT en porta una còpia — vegeu lib/impersonacio.ts.
-  impersonantUserId     String?
-  impersonacioIniciAt   DateTime?
-  impersonacioExpiraAt  DateTime?
+  impersonantUserId    String?
+  impersonacioIniciAt  DateTime?
+  impersonacioExpiraAt DateTime?
 
   @@index([userId])
   @@index([revokedAt])
@@ -419,10 +419,10 @@ enum Role {
 }
 
 model Comissio {
-  id            String        @id @default(cuid())
-  nom           String        @unique
+  id            String                @id @default(cuid())
+  nom           String                @unique
   color         String
-  createdAt     DateTime      @default(now())
+  createdAt     DateTime              @default(now())
   intervencions Intervencio[]
   driveTramits  DriveTramit[]
   terminis      TerminiParlamentari[]
@@ -552,22 +552,22 @@ enum PropostaEstat {
 // espai té els seus propis rols amb permisos (lib/municipi-permissions.ts).
 
 model EspaiMunicipal {
-  id         String   @id @default(cuid())
+  id                    String   @id @default(cuid())
   /// Identificador per a l'URL: {slug}.domini o /municipi/{slug}
-  slug       String   @unique
-  nom        String
-  descripcio String?
-  actiu      Boolean  @default(true)
+  slug                  String   @unique
+  nom                   String
+  descripcio            String?
+  actiu                 Boolean  @default(true)
   /// Model d'IA per als decrets i les fitxes dels regidors (Configuració):
   /// AUTO (RunPod si està configurat; si no, el general) | RUNPOD | ANTHROPIC | DEEPSEEK | OLLAMA
-  iaProveidor String  @default("AUTO")
+  iaProveidor           String   @default("AUTO")
   /// Model d'IA per a les fitxes dels regidors (anàlisi de personalitat): mateixos valors
   /// més RUNPOD_QUALITAT (segon endpoint amb un model més gran)
-  iaProveidorPerfils String @default("AUTO")
+  iaProveidorPerfils    String   @default("AUTO")
   /// Model d'IA del preparador de plens (informe i xat): mateixos valors
-  iaProveidorPreparacio String @default("AUTO")
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  iaProveidorPreparacio String   @default("AUTO")
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
 
   rols     MunicipiRol[]
   membres  MunicipiMembre[]
@@ -576,10 +576,10 @@ model EspaiMunicipal {
   sprints  MunicipiSprint[]
   tasques  MunicipiTasca[]
 
-  activitats MunicipiTascaActivitat[]
-  plens      MunicipiPle[]
-  grups      MunicipiGrup[]
-  regidors   MunicipiRegidor[]
+  activitats     MunicipiTascaActivitat[]
+  plens          MunicipiPle[]
+  grups          MunicipiGrup[]
+  regidors       MunicipiRegidor[]
   fragmentsPlens MunicipiPleFragment[]
   propostesIA    MunicipiAnalisiProposta[]
   compromisos    MunicipiCompromis[]
@@ -669,21 +669,21 @@ model MunicipiColumna {
 }
 
 model MunicipiSprint {
-  id        String              @id @default(cuid())
-  espaiId   String
-  espai     EspaiMunicipal      @relation(fields: [espaiId], references: [id], onDelete: Cascade)
-  nom       String
-  objectiu  String?
-  dataInici DateTime?
-  dataFi    DateTime?
-  estat     MunicipiSprintEstat @default(PLANIFICAT)
-  iniciatAt DateTime?
-  tancatAt  DateTime?
+  id                  String              @id @default(cuid())
+  espaiId             String
+  espai               EspaiMunicipal      @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  nom                 String
+  objectiu            String?
+  dataInici           DateTime?
+  dataFi              DateTime?
+  estat               MunicipiSprintEstat @default(PLANIFICAT)
+  iniciatAt           DateTime?
+  tancatAt            DateTime?
   /// Abast del sprint en tancar-lo (les pendents se'n van, però compten per a la velocitat)
   targetesCompromeses Int?
   puntsCompromesos    Int?
-  createdAt DateTime            @default(now())
-  updatedAt DateTime            @updatedAt
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
 
   tasques MunicipiTasca[]
 
@@ -814,7 +814,7 @@ model MunicipiDecret {
   estructura  Json?
   processedAt DateTime?
 
-  fitxerNom String?
+  fitxerNom     String?
   /// Empremta SHA-256 del text normalitzat (o dels bytes, si no té text) per
   /// detectar duplicats en importar (lib/municipi-decrets-duplicats.ts)
   contingutHash String?
@@ -834,19 +834,19 @@ model MunicipiDecret {
 
   /// Anàlisi IA profunda (model propi a RunPod, lib/municipi-decrets-ia.ts):
   /// categoria, imports, beneficiaris, fets, alertes, rellevància política...
-  ia        Json?
+  ia          Json?
   /// null (mai encuat) | PENDENT | PROCESSANT | COMPLETAT | ERROR
-  iaEstat   String?
-  iaError   String?
+  iaEstat     String?
+  iaError     String?
   /// Model que l'ha generat (p. ex. Qwen/Qwen3.8-27B-FP8)
-  iaModel   String?
-  iaAt      DateTime?
+  iaModel     String?
+  iaAt        DateTime?
   /// Camps desnormalitzats de `ia` per filtrar i agregar ràpid
   categoria   String?
   importTotal Float?
   /// 1 (rutinari) … 5 (molt rellevant políticament)
   rellevancia Int?
-  numAlertes  Int      @default(0)
+  numAlertes  Int       @default(0)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1196,13 +1196,13 @@ model XarxaSocialCredencial {
   emailEnc       String?
   /// Xifrat. Telegram: token del bot (BotFather).
   tokenEnc       String?
-  actiu          Boolean   @default(false)
+  actiu          Boolean               @default(false)
   verificatOk    Boolean?
   verificatError String?
   verificatAt    DateTime?
   /// ID de l'usuari que ha desat les credencials per última vegada
   actualitzatPer String?
-  updatedAt      DateTime  @updatedAt
+  updatedAt      DateTime              @updatedAt
 }
 
 // ─── Drive / Arxius ───────────────────────────────────────────────────────────
@@ -1256,17 +1256,17 @@ model DriveNode {
   eliminatAt DateTime?
 
   // IA
-  textExtret     String?
-  resumIA        String?
-  paraulesClauIA String[]
-  embedding      Json?
-  processatIA    DriveProcessingEstat @default(NO_PROCESSAT)
-  processatIAAt  DateTime?
-  modelIA        String?
-  color          String? // color de carpeta (hex, e.g. "#f59e0b")
+  textExtret         String?
+  resumIA            String?
+  paraulesClauIA     String[]
+  embedding          Json?
+  processatIA        DriveProcessingEstat @default(NO_PROCESSAT)
+  processatIAAt      DateTime?
+  modelIA            String?
+  color              String? // color de carpeta (hex, e.g. "#f59e0b")
   /// Etiquetes suggerides per la IA (paraules clau mapejades a les etiquetes ja
   /// usades a l'espai de treball), pendents d'acceptar o rebutjar.
-  tagsSuggerits      String[] @default([])
+  tagsSuggerits      String[]             @default([])
   /// Carpeta suggerida per la IA (fitxers pujats a l'arrel privada o a
   /// "Safata"/"Inbox"). Sense FK: l'accés es valida en llegir-la i en moure-hi.
   carpetaSuggeridaId String?
@@ -1280,7 +1280,7 @@ model DriveNode {
   /// Bloqueig d'edició al navegador (vegeu lib/drive-lock-core.ts): qui l'edita
   /// i fins quan (TTL curt renovat per heartbeat). Caducat = lliure.
   bloquejatPerId String?
-  bloquejatPer   User?     @relation("DriveNodeBloqueig", fields: [bloquejatPerId], references: [id], onDelete: SetNull)
+  bloquejatPer   User?       @relation("DriveNodeBloqueig", fields: [bloquejatPerId], references: [id], onDelete: SetNull)
   bloquejatFins  DateTime?
   /// Estat del document (flux de revisió). null = sense estat.
   estat          DriveEstat?
@@ -1288,22 +1288,32 @@ model DriveNode {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  versions   DriveVersion[]
-  comentaris DriveComentari[]
-  shares     DriveShare[]
-  stars      DriveStar[]
-  chunks     DriveChunk[]
-  enllacos   DriveEnllac[]
-  comunicat  DriveComunicat?
+  versions                DriveVersion[]
+  comentaris              DriveComentari[]
+  shares                  DriveShare[]
+  stars                   DriveStar[]
+  chunks                  DriveChunk[]
+  enllacos                DriveEnllac[]
+  comunicat               DriveComunicat?
   /// Dades personals detectades (lib/pii-detector): tipus + recomptes + mostres emmascarades, MAI valors en clar
-  dadesPersonals Json?
+  dadesPersonals          Json?
   /// Marca d'aigua dinàmica en servir-ne els bytes (s'hereta als descendents). Vegeu lib/drive-watermark-server.ts
-  marcaAigua Boolean @default(false)
+  marcaAigua              Boolean                       @default(false)
   /// Fitxa IA (tipus, autor, data, punts clau, entitats i coincidències amb Clio): lib/drive-fitxa.ts
-  fitxaIA    Json?
+  fitxaIA                 Json?
   vigilanciaCoincidencies DriveVigilanciaCoincidencia[]
-  analisisCompromisos DriveAnalisiCompromisos[]
-  tasques    DriveTasca[]
+  analisisCompromisos     DriveAnalisiCompromisos[]
+  tasques                 DriveTasca[]
+  politicaRetencio        DrivePoliticaRetencio?
+  /// Etiqueta de confidencialitat (null = hereta; efectiva = la més alta del node i avantpassats; per defecte INTERN). Vegeu lib/drive-classificacio.ts
+  classificacio           Classificacio?
+  /// Plantilla de document (lib/drive-plantilles.ts): apareix a "Nou des de plantilla"
+  esPlantilla             Boolean                       @default(false)
+  tramit                  DriveTramit?
+  terminiDocuments        TerminiDocument[]
+  adaptacions             DriveAdaptacio[]
+  espai                   DriveEspai?
+  lecturesObligatories    LecturaObligatoria[]
 
   // Els antics índexs simples [ownerId], [parentId] i [esCompartit] queden
   // coberts pel prefix esquerre dels compostos; [estelat] ja no es consulta
@@ -1316,16 +1326,6 @@ model DriveNode {
   @@index([processatIA])
   @@index([updatedAt(sort: Desc)])
   @@index([sha256])
-  politicaRetencio DrivePoliticaRetencio?
-  /// Etiqueta de confidencialitat (null = hereta; efectiva = la més alta del node i avantpassats; per defecte INTERN). Vegeu lib/drive-classificacio.ts
-  classificacio Classificacio?
-  /// Plantilla de document (lib/drive-plantilles.ts): apareix a "Nou des de plantilla"
-  esPlantilla Boolean @default(false)
-  tramit      DriveTramit?
-  terminiDocuments TerminiDocument[]
-  adaptacions DriveAdaptacio[]
-  espai       DriveEspai?
-  lecturesObligatories LecturaObligatoria[]
 }
 
 /// Fragment (chunk) del text extret d'un fitxer Drive amb el seu embedding,
@@ -1388,20 +1388,20 @@ model DriveEnllac {
 }
 
 model DriveVersion {
-  id         String    @id @default(cuid())
-  nodeId     String
-  node       DriveNode @relation(fields: [nodeId], references: [id], onDelete: Cascade)
-  versio     Int
-  rutaFisica String
-  mida       BigInt
-  creatPer   String
-  createdAt  DateTime  @default(now())
-
-  @@index([nodeId])
+  id                String    @id @default(cuid())
+  nodeId            String
+  node              DriveNode @relation(fields: [nodeId], references: [id], onDelete: Cascade)
+  versio            Int
+  rutaFisica        String
+  mida              BigInt
+  creatPer          String
+  createdAt         DateTime  @default(now())
   /// Xifratge en repòs de la còpia de la versió (mateix format que DriveNode; null = en clar)
   encryptedFileKey  String?
   encryptionIV      String?
   encryptionAuthTag String?
+
+  @@index([nodeId])
 }
 
 model DriveComentari {
@@ -1431,14 +1431,14 @@ model DriveQuota {
 // ─── Drive: Grups d'usuaris ───────────────────────────────────────────────────
 
 model Grup {
-  id         String       @id @default(cuid())
-  nom        String       @unique
-  descripcio String?
-  color      String?
-  createdAt  DateTime     @default(now())
-  membres    GrupMembre[]
-  shares     DriveShare[]
-  driveEspais DriveEspai[]
+  id                   String               @id @default(cuid())
+  nom                  String               @unique
+  descripcio           String?
+  color                String?
+  createdAt            DateTime             @default(now())
+  membres              GrupMembre[]
+  shares               DriveShare[]
+  driveEspais          DriveEspai[]
   lecturesObligatories LecturaObligatoria[]
 }
 
@@ -1488,12 +1488,12 @@ model DriveShare {
   maxBytes     BigInt? // bytes totals acceptats (null = sense límit propi; la quota s'aplica igualment)
   maxFitxers   Int? // fitxers totals acceptats
   passwordHash String? // bcrypt; null = sense contrasenya
-  usos         Int     @default(0) // fitxers rebuts
-  bytesRebuts  BigInt  @default(0)
+  usos         Int                    @default(0) // fitxers rebuts
+  bytesRebuts  BigInt                 @default(0)
   missatge     String? // text que veu qui puja
   actiuDes     DateTime? // embargament: l'enllaç no és accessible fins aquesta data
-  kitPremsa    Boolean @default(false) // kit de premsa: pàgina pública amb portada
-  demanaMitja  Boolean @default(false) // demana el mitjà abans de descarregar
+  kitPremsa    Boolean                @default(false) // kit de premsa: pàgina pública amb portada
+  demanaMitja  Boolean                @default(false) // demana el mitjà abans de descarregar
   descarregues DriveShareDescarrega[]
 
   @@unique([nodeId, userId])
@@ -2031,20 +2031,20 @@ enum NotificacioTipus {
 }
 
 model Notificacio {
-  id        String           @id @default(cuid())
-  userId    String
-  user      User             @relation("NotificacioDestinatari", fields: [userId], references: [id], onDelete: Cascade)
-  tipus     NotificacioTipus
-  titol     String
-  cos       String?
+  id            String           @id @default(cuid())
+  userId        String
+  user          User             @relation("NotificacioDestinatari", fields: [userId], references: [id], onDelete: Cascade)
+  tipus         NotificacioTipus
+  titol         String
+  cos           String?
   /// Ruta interna on porta la notificació (p. ex. /arxius?obrir=<id>)
-  url       String?
+  url           String?
   /// Id de l'entitat relacionada (node del Drive, comentari...)
-  entitatId String?
-  actorId   String?
-  actor     User?            @relation("NotificacioActor", fields: [actorId], references: [id], onDelete: SetNull)
-  llegida   Boolean          @default(false)
-  createdAt DateTime         @default(now())
+  entitatId     String?
+  actorId       String?
+  actor         User?            @relation("NotificacioActor", fields: [actorId], references: [id], onDelete: SetNull)
+  llegida       Boolean          @default(false)
+  createdAt     DateTime         @default(now())
   /// Ajornada ("snooze") a la safata "Per a mi" fins a aquest instant
   posposadaFins DateTime?
 
@@ -2067,34 +2067,34 @@ enum OrganigramaAmbit {
 }
 
 model Organigrama {
-  id          String              @id @default(cuid())
-  nom         String
-  descripcio  String?
-  ambit       OrganigramaAmbit    @default(NACIONAL)
+  id                  String                 @id @default(cuid())
+  nom                 String
+  descripcio          String?
+  ambit               OrganigramaAmbit       @default(NACIONAL)
   /// Territori lliure (comarca, municipi, vegueria...) per filtrar
-  territori   String?
-  dades       Json
+  territori           String?
+  dades               Json
   /// Miniatura PNG (data URL) generada al client en desar
-  miniatura   String?
+  miniatura           String?
   /// Comptador de revisions: es fa servir per detectar edicions concurrents
-  revisio     Int                 @default(1)
-  arxivat     Boolean             @default(false)
+  revisio             Int                    @default(1)
+  arxivat             Boolean                @default(false)
   /// Enllaç públic de només lectura (token aleatori, caduca obligatòriament)
-  shareToken       String?        @unique
-  shareExpiresAt   DateTime?
+  shareToken          String?                @unique
+  shareExpiresAt      DateTime?
   /// Amaga email, telèfon i notes a l'enllaç públic
-  shareOcultaDades Boolean        @default(true)
+  shareOcultaDades    Boolean                @default(true)
   /// Si és cert, només ADMIN o els responsables (Jovent) del territori de
   /// l'organigrama poden editar-lo (encara que tinguin el permís "organigrama" EDIT)
-  restringitTerritori Boolean     @default(false)
-  creatPerId  String?
-  creatPer    User?               @relation("OrganigramaCreador", fields: [creatPerId], references: [id], onDelete: SetNull)
-  editatPerId String?
-  editatPer   User?               @relation("OrganigramaEditor", fields: [editatPerId], references: [id], onDelete: SetNull)
-  createdAt   DateTime            @default(now())
-  updatedAt   DateTime            @updatedAt
-  versions    OrganigramaVersio[]
-  comentaris  OrganigramaComentari[]
+  restringitTerritori Boolean                @default(false)
+  creatPerId          String?
+  creatPer            User?                  @relation("OrganigramaCreador", fields: [creatPerId], references: [id], onDelete: SetNull)
+  editatPerId         String?
+  editatPer           User?                  @relation("OrganigramaEditor", fields: [editatPerId], references: [id], onDelete: SetNull)
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+  versions            OrganigramaVersio[]
+  comentaris          OrganigramaComentari[]
 
   @@index([arxivat, updatedAt])
   @@index([ambit])
@@ -2714,25 +2714,25 @@ model MunicipiPle {
   runpodJobId String?
 
   /// PleTranscripcio (lib/municipi-plens.ts)
-  transcripcio Json?
+  transcripcio     Json?
   /// Noms assignats als parlants: { "SPEAKER_00": "Alcaldessa" }
-  parlants     Json?
+  parlants         Json?
   /// Parlant de la diarització → regidor: { "SPEAKER_00": "<regidorId>" }
   parlantsRegidors Json?
   /// Correccions per segment (índex → regidorId): tenen prioritat sobre parlantsRegidors
   segmentsRegidors Json?
   /// Anàlisi amb IA del ple (futur: votacions, acords, temes...) — PleAnalisiIA a lib/municipi-grups.ts
-  analisi      Json?
-  analisiAt    DateTime?
+  analisi          Json?
+  analisiAt        DateTime?
   /// Transcripcions anteriors (mai no es perden en tornar a transcriure)
-  arxiu        MunicipiPleArxiu[]
-  fragments    MunicipiPleFragment[]
-  propostesIA  MunicipiAnalisiProposta[]
-  compromisos  MunicipiCompromis[]
+  arxiu            MunicipiPleArxiu[]
+  fragments        MunicipiPleFragment[]
+  propostesIA      MunicipiAnalisiProposta[]
+  compromisos      MunicipiCompromis[]
   /// Actes i altres documents adjunts al ple
-  documents    MunicipiPleDocument[]
-  numParlants  Int?
-  numSegments  Int?
+  documents        MunicipiPleDocument[]
+  numParlants      Int?
+  numSegments      Int?
 
   iniciatAt   DateTime?
   completatAt DateTime?
@@ -2764,24 +2764,24 @@ model MunicipiPleArxiu {
 /// Document adjunt a un ple (acta oficial, ordre del dia...). El fitxer viu a
 /// DRIVE_ROOT_PATH/plens/<espaiId>/documents i el text extret serveix per a la IA (MCP).
 model MunicipiPleDocument {
-  id       String      @id @default(cuid())
-  pleId    String
-  ple      MunicipiPle @relation(fields: [pleId], references: [id], onDelete: Cascade)
-  espaiId  String
+  id        String      @id @default(cuid())
+  pleId     String
+  ple       MunicipiPle @relation(fields: [pleId], references: [id], onDelete: Cascade)
+  espaiId   String
   /// ACTA | ORDRE_DIA | ALTRE
-  tipus    String      @default("ACTA")
-  nom      String
-  mimeType String
-  mida     Int
+  tipus     String      @default("ACTA")
+  nom       String
+  mimeType  String
+  mida      Int
   /// Ruta relativa a DRIVE_ROOT_PATH
-  path     String
+  path      String
   /// Text extret (null si no se n'ha pogut extreure, p. ex. PDF escanejat)
-  text     String?
+  text      String?
   /// Caràcters del text extret (0 = sense text)
-  caracters Int        @default(0)
-  pagines  Int?
-  autorId  String?
-  createdAt DateTime   @default(now())
+  caracters Int         @default(0)
+  pagines   Int?
+  autorId   String?
+  createdAt DateTime    @default(now())
 
   @@index([pleId, createdAt])
   @@index([espaiId])
@@ -2816,44 +2816,44 @@ model MunicipiGrup {
 /// Membre del consistori (alcalde/ssa, tinents, regidors) o altres parlants habituals
 /// dels plens (secretari/ària, interventor/a...).
 model MunicipiRegidor {
-  id          String         @id @default(cuid())
-  espaiId     String
-  espai       EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
-  grupId      String?
-  grup        MunicipiGrup?  @relation(fields: [grupId], references: [id], onDelete: SetNull)
-  nom         String
+  id            String                      @id @default(cuid())
+  espaiId       String
+  espai         EspaiMunicipal              @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  grupId        String?
+  grup          MunicipiGrup?               @relation(fields: [grupId], references: [id], onDelete: SetNull)
+  nom           String
   /// ALCALDE | TINENT | REGIDOR | ALTRES
-  rol         String         @default("REGIDOR")
+  rol           String                      @default("REGIDOR")
   /// Text lliure: "Primera tinenta d'alcalde", "Regidor d'Hisenda"...
-  carrec      String?
-  portaveu    Boolean        @default(false)
-  delegacions String?
-  foto        String?
-  email       String?
-  actiu       Boolean        @default(true)
-  ordre       Int            @default(0)
+  carrec        String?
+  portaveu      Boolean                     @default(false)
+  delegacions   String?
+  foto          String?
+  email         String?
+  actiu         Boolean                     @default(true)
+  ordre         Int                         @default(0)
   /// Situació actual de no adscrit (ha deixat el grup però conserva l'acta)
-  noAdscrit   Boolean        @default(false)
+  noAdscrit     Boolean                     @default(false)
   /// És dels nostres (p. ex. regidor/a no adscrit/a o independent del nostre espai
   /// polític): l'anàlisi IA hi orienta oportunitats, vulnerabilitats i argumentari
-  propi       Boolean        @default(false)
+  propi         Boolean                     @default(false)
   /// Presa de possessió de l'acta (null = des de l'inici del mandat)
-  dataAlta    DateTime?
+  dataAlta      DateTime?
   /// Renúncia / baixa de l'acta (null = encara és regidor/a)
-  dataBaixa   DateTime?
-  motiuBaixa  String?
+  dataBaixa     DateTime?
+  motiuBaixa    String?
   /// Regidor/a a qui substitueix (qui li va deixar l'acta)
   substitueixId String?
-  substitueix   MunicipiRegidor?  @relation("MunicipiRegidorRelleu", fields: [substitueixId], references: [id], onDelete: SetNull)
-  substituts    MunicipiRegidor[] @relation("MunicipiRegidorRelleu")
+  substitueix   MunicipiRegidor?            @relation("MunicipiRegidorRelleu", fields: [substitueixId], references: [id], onDelete: SetNull)
+  substituts    MunicipiRegidor[]           @relation("MunicipiRegidorRelleu")
   /// Historial de pertinença a grups (canvis de grup, pas a no adscrit)
-  adscripcions MunicipiRegidorAdscripcio[]
+  adscripcions  MunicipiRegidorAdscripcio[]
   /// Documents adjunts per l'administració (currículum, notícies...) per a la fitxa i la IA
-  documents   MunicipiRegidorDocument[]
+  documents     MunicipiRegidorDocument[]
   /// Anàlisis de perfil/personalitat amb IA (historial; la darrera COMPLETAT és la vigent)
-  perfilsIA   MunicipiRegidorPerfil[]
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  perfilsIA     MunicipiRegidorPerfil[]
+  createdAt     DateTime                    @default(now())
+  updatedAt     DateTime                    @updatedAt
 
   @@index([espaiId])
   @@index([grupId])
@@ -2913,32 +2913,32 @@ model MunicipiPleFragment {
 /// Anàlisi IA enviada per una eina externa (MCP), en QUARANTENA fins que un
 /// administrador l'accepta o la rebutja (lib/municipi-plens-ia.ts).
 model MunicipiAnalisiProposta {
-  id          String         @id @default(cuid())
-  espaiId     String
-  espai       EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  id           String         @id @default(cuid())
+  espaiId      String
+  espai        EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
   /// PLE | MULTI | SEGUIMENT
-  fase        String
-  pleId       String?
-  ple         MunicipiPle?   @relation(fields: [pleId], references: [id], onDelete: Cascade)
-  contingut   Json
+  fase         String
+  pleId        String?
+  ple          MunicipiPle?   @relation(fields: [pleId], references: [id], onDelete: Cascade)
+  contingut    Json
   /// PENDENT | ACCEPTADA | REBUTJADA | SUBSTITUIDA
-  estat       String         @default("PENDENT")
+  estat        String         @default("PENDENT")
   /// Model d'IA declarat per l'eina (informatiu)
-  model       String?
-  notes       String?
+  model        String?
+  notes        String?
   /// Avisos de validació (ids desconeguts...)
-  avisos      Json?
+  avisos       Json?
   /// MCP | MANUAL
-  origen      String         @default("MCP")
-  autorId     String?
-  autor       User?          @relation("MunicipiPropostaAutor", fields: [autorId], references: [id], onDelete: SetNull)
+  origen       String         @default("MCP")
+  autorId      String?
+  autor        User?          @relation("MunicipiPropostaAutor", fields: [autorId], references: [id], onDelete: SetNull)
   revisatPerId String?
-  revisatPer  User?          @relation("MunicipiPropostaRevisor", fields: [revisatPerId], references: [id], onDelete: SetNull)
-  revisatAt   DateTime?
-  motiuRebuig String?
+  revisatPer   User?          @relation("MunicipiPropostaRevisor", fields: [revisatPerId], references: [id], onDelete: SetNull)
+  revisatAt    DateTime?
+  motiuRebuig  String?
   /// MULTI: indicadors calculats per Clio (lib/municipi-plens-multi-calc.ts) congelats en acceptar-la
-  calculat    Json?
-  createdAt   DateTime       @default(now())
+  calculat     Json?
+  createdAt    DateTime       @default(now())
 
   @@index([espaiId, estat, createdAt])
   @@index([espaiId, fase, estat, revisatAt])
@@ -3034,40 +3034,40 @@ model MunicipiRegidorPerfil {
 // cercar, analitzar amb IA i seleccionar per preparar el ple.
 
 model MunicipiJunta {
-  id      String         @id @default(cuid())
-  espaiId String
-  espai   EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  id                String         @id @default(cuid())
+  espaiId           String
+  espai             EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
   /// Expedient de la sessió: JGL/2026/33
-  numero  String?
+  numero            String?
   /// Data de celebració
-  data    DateTime
+  data              DateTime
   /// Ordinària | Extraordinària | Extraordinària urgent
   tipusConvocatoria String?
-  durada  String?
-  lloc    String?
+  durada            String?
+  lloc              String?
   /// [{ nom, carrec, grup }]
-  assistents Json?
-  excusats   Json?
+  assistents        Json?
+  excusats          Json?
   /// Text íntegre extret de l'acta
-  text      String?
-  fitxerNom String?
+  text              String?
+  fitxerNom         String?
   /// Ruta relativa a DRIVE_ROOT_PATH (fitxer original)
-  path      String?
-  mida      Int?
-  pagines   Int?
-  contingutHash String?
-  numAcords Int      @default(0)
-  importTotal Float?
+  path              String?
+  mida              Int?
+  pagines           Int?
+  contingutHash     String?
+  numAcords         Int            @default(0)
+  importTotal       Float?
   /// Resum IA de la sessió
-  resum     String?
+  resum             String?
   /// null | PENDENT | PROCESSANT | COMPLETAT | ERROR
-  iaEstat   String?
-  iaError   String?
-  iaModel   String?
-  iaAt      DateTime?
-  autorId   String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  iaEstat           String?
+  iaError           String?
+  iaModel           String?
+  iaAt              DateTime?
+  autorId           String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
 
   acords MunicipiJuntaAcord[]
 
@@ -3076,38 +3076,38 @@ model MunicipiJunta {
 }
 
 model MunicipiJuntaAcord {
-  id      String         @id @default(cuid())
-  juntaId String
-  junta   MunicipiJunta  @relation(fields: [juntaId], references: [id], onDelete: Cascade)
-  espaiId String
-  espai   EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
-  ordre   Int
+  id             String         @id @default(cuid())
+  juntaId        String
+  junta          MunicipiJunta  @relation(fields: [juntaId], references: [id], onDelete: Cascade)
+  espaiId        String
+  espai          EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  ordre          Int
   /// A | B | C | D... (apartat de l'acta) i el seu títol
-  seccio      String?
-  seccioTitol String?
+  seccio         String?
+  seccioTitol    String?
   /// Número d'expedient: 9075/2026
-  expedient String?
-  titol     String
+  expedient      String?
+  titol          String
   /// Favorable | Desfavorable | Retirat...
-  resultat      String?
-  tipusVotacio  String?
-  tipusMajoria  String?
+  resultat       String?
+  tipusVotacio   String?
+  tipusMajoria   String?
   /// { aFavor, enContra, abstencions, absents }
-  vots      Json?
+  vots           Json?
   /// Text de l'acord (fets, fonaments i resolució)
-  text      String
-  resolucio String?
-  importTotal Float?
-  beneficiaris String[]
+  text           String
+  resolucio      String?
+  importTotal    Float?
+  beneficiaris   String[]
   /// Anàlisi IA (lib/municipi-juntes.ts AnalisiAcordIA)
-  categoria   String?
-  resum       String?
-  rellevancia Int?
-  ia          Json?
+  categoria      String?
+  resum          String?
+  rellevancia    Int?
+  ia             Json?
   embedding      Json?
   embeddingModel String?
   embeddingAt    DateTime?
-  createdAt DateTime @default(now())
+  createdAt      DateTime       @default(now())
 
   @@index([juntaId, ordre])
   @@index([espaiId, categoria])
@@ -3120,36 +3120,36 @@ model MunicipiJuntaAcord {
 // generat amb la IA de l'espai o enviat per MCP.
 
 model MunicipiPreparacio {
-  id       String         @id @default(cuid())
-  espaiId  String
-  espai    EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
-  titol    String
-  dataPle  DateTime?
+  id               String         @id @default(cuid())
+  espaiId          String
+  espai            EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  titol            String
+  dataPle          DateTime?
   /// ESBORRANY | PREPARAT | TANCAT
-  estat    String         @default("ESBORRANY")
+  estat            String         @default("ESBORRANY")
   /// Ordre del dia (un punt per línia)
-  ordreDia String?
+  ordreDia         String?
   /// Instruccions / objectius de l'equip per a la IA
-  notes    String?
-  decretIds   String[]
-  juntaIds    String[]
-  acordIds    String[]
-  compromisIds String[]
+  notes            String?
+  decretIds        String[]
+  juntaIds         String[]
+  acordIds         String[]
+  compromisIds     String[]
   /// Ple ja celebrat vinculat (si n'hi ha)
-  pleId    String?
+  pleId            String?
   /// Generació de l'informe a l'app: null | PENDENT | PROCESSANT | COMPLETAT | ERROR
-  informeEstat String?
-  informeError String?
-  informeFase  String?
+  informeEstat     String?
+  informeError     String?
+  informeFase      String?
   /// Conclusions del ple celebrat: null | PENDENT | PROCESSANT | COMPLETAT | ERROR
   conclusionsEstat String?
   conclusionsError String?
   conclusionsFase  String?
   /// Notes / impressions de l'equip sobre el ple celebrat (per a la IA)
   conclusionsNotes String?
-  autorId  String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  autorId          String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
 
   documents   MunicipiPreparacioDocument[]
   informes    MunicipiPreparacioInforme[]
@@ -3160,26 +3160,26 @@ model MunicipiPreparacio {
 }
 
 model MunicipiPreparacioDocument {
-  id            String             @id @default(cuid())
-  preparacioId  String
-  preparacio    MunicipiPreparacio @relation(fields: [preparacioId], references: [id], onDelete: Cascade)
-  espaiId       String
+  id           String             @id @default(cuid())
+  preparacioId String
+  preparacio   MunicipiPreparacio @relation(fields: [preparacioId], references: [id], onDelete: Cascade)
+  espaiId      String
   /// PREPARACIO (dossier de preparació) | CONCLUSIONS (material del ple celebrat)
-  fase          String             @default("PREPARACIO")
+  fase         String             @default("PREPARACIO")
   /// PREPARACIO: ORDRE_DIA | MOCIO | PROPOSTA | INFORME | ALTRE
   /// CONCLUSIONS: ACTA | TRANSCRIPCIO | VOTACIONS | NOTES | PREMSA | ALTRE
-  tipus         String             @default("MOCIO")
-  nom           String
+  tipus        String             @default("MOCIO")
+  nom          String
   /// Grup municipal que la presenta (mocions)
-  grupId        String?
-  mimeType      String?
-  mida          Int?
-  path          String?
-  text          String?
-  caracters     Int                @default(0)
-  pagines       Int?
-  autorId       String?
-  createdAt     DateTime           @default(now())
+  grupId       String?
+  mimeType     String?
+  mida         Int?
+  path         String?
+  text         String?
+  caracters    Int                @default(0)
+  pagines      Int?
+  autorId      String?
+  createdAt    DateTime           @default(now())
 
   @@index([preparacioId])
   @@index([preparacioId, fase])
@@ -3278,6 +3278,10 @@ model EspaiParlamentari {
   sessions            ParlamentSessio[]
   sessioVideos        ParlamentSessioVideo[]
   intervencionsGovern ParlamentIntervencioGovern[]
+  // Arxiu de documents, índex de cerca i cerques desades (lib/parlament-documents.ts, lib/parlament-cerca-*.ts)
+  documentsParlament  ParlamentDocument[]
+  chunksCerca         ParlamentChunk[]
+  cerquesDesades      ParlamentCercaDesada[]
 }
 
 model ParlamentRol {
@@ -3587,6 +3591,8 @@ model ParlamentGrup {
   carrecs         Json?
   /// Nombre de diputats declarat al fitxer (informatiu)
   nDiputats       Int?
+  /// Registre font complet tal com l'ha llegit l'analitzador (no es perd cap camp)
+  raw             Json?
   notes           String?
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
@@ -3627,6 +3633,8 @@ model ParlamentDiputat {
   biografia      String?
   url            String?
   notes          String?
+  /// Registre font complet tal com l'ha llegit l'analitzador (no es perd cap camp)
+  raw            Json?
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 
@@ -3712,15 +3720,20 @@ model ParlamentIniciativa {
   seguidaPerId       String?
   seguidaAt          DateTime?
   notes              String?
+  /// Registre font complet tal com l'ha llegit l'analitzador (no es perd cap camp)
+  raw                Json?
   /// Darrera consulta de la fitxa (API JSON) i dels tràmits (APEX)
   detallAt           DateTime?
   tramitsAt          DateTime?
   /// Hash dels tràmits (detecta canvis)
   tramitsHash        String?
+  /// Darrera cerca de vídeos al Canal Parlament per número d'expedient (lib/parlament-videos-iniciatives.ts)
+  videosAt           DateTime?
   createdAt          DateTime          @default(now())
   updatedAt          DateTime          @updatedAt
 
   tramits ParlamentTramit[]
+  videos  ParlamentIniciativaVideo[]
 
   @@unique([espaiId, legislatura, numTram])
   @@index([espaiId, legislatura, dataObertura])
@@ -3752,6 +3765,8 @@ model ParlamentTramit {
   /// "BOPC 590 T", "DSPC-P 049", "DOGC 9467,1"
   publicacio   String?
   documentUrl  String?
+  /// Registre font complet tal com l'ha llegit l'analitzador (no es perd cap camp)
+  raw          Json?
   createdAt    DateTime            @default(now())
   updatedAt    DateTime            @updatedAt
 
@@ -3821,6 +3836,8 @@ model ParlamentOrgan {
   /// Darrera lectura de la composició i de les sessions tingudes
   composicioAt    DateTime?
   sessionsAt      DateTime?
+  /// Registre font complet tal com l'ha llegit l'analitzador (no es perd cap camp)
+  raw             Json?
   createdAt       DateTime            @default(now())
   updatedAt       DateTime            @updatedAt
 
@@ -3846,6 +3863,8 @@ model ParlamentOrganMembre {
   desde       DateTime?
   fins        DateTime?
   actiu       Boolean              @default(true)
+  /// Registre font complet tal com l'ha llegit l'analitzador (no es perd cap camp)
+  raw         Json?
   createdAt   DateTime             @default(now())
   updatedAt   DateTime             @updatedAt
 
@@ -3895,6 +3914,8 @@ model ParlamentSessio {
   votacionsAt    DateTime?
   /// Darrera vegada que la sessió ha aparegut a l'agenda (per detectar suspensions)
   agendaVistaAt  DateTime?
+  /// Registre font complet tal com l'ha llegit l'analitzador (no es perd cap camp)
+  raw            Json?
   createdAt      DateTime             @default(now())
   updatedAt      DateTime             @updatedAt
 
@@ -3924,6 +3945,8 @@ model ParlamentPuntOrdre {
   nota       String?
   /// Documents de referència: [{ etiqueta, text: "BOPC, 272, 8", url }]
   refs       Json?
+  /// Registre font complet tal com l'ha llegit l'analitzador (no es perd cap camp)
+  raw        Json?
   createdAt  DateTime        @default(now())
   updatedAt  DateTime        @updatedAt
 
@@ -3948,6 +3971,8 @@ model ParlamentAcordSessio {
   votsAbstencio Int?
   /// { favor: [grups], contra: [...], abstencio: [...] } quan el text els detalla
   votsGrups     Json?
+  /// Registre font complet tal com l'ha llegit l'analitzador (no es perd cap camp)
+  raw           Json?
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
 
@@ -3978,6 +4003,8 @@ model ParlamentSessioVideo {
   /// Punts de l'ordre del dia dins del vídeo (Canal, regio_pods): [{ podId, fragmentId, titol, numTram, iniciSeg, fiSeg, hora }]
   puntsVideo Json?
   estratsAt  DateTime?
+  /// Registre font complet tal com l'ha llegit l'analitzador (no es perd cap camp)
+  raw        Json?
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
 
@@ -4012,6 +4039,8 @@ model ParlamentIntervencioVideo {
   grupCodi    String?
   urlHls      String?
   keyframe    String?
+  /// Registre font complet tal com l'ha llegit l'analitzador (no es perd cap camp)
+  raw         Json?
   createdAt   DateTime             @default(now())
 
   @@unique([videoId, estratId])
@@ -4038,6 +4067,8 @@ model ParlamentIntervencioGovern {
   urlTranscripcio String?
   urlVideo        String?
   videoId         String?
+  /// Registre font complet tal com l'ha llegit l'analitzador (no es perd cap camp)
+  raw             Json?
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
 
@@ -4064,8 +4095,305 @@ model ParlamentTornTranscripcio {
   diputatCodi String?
   text        String
   pagina      Int?
+  /// Registre font complet tal com l'ha llegit l'analitzador (no es perd cap camp)
+  raw         Json?
   createdAt   DateTime        @default(now())
 
   @@unique([sessioId, document, ordre])
   @@index([sessioId, ordre])
+}
+
+// ─── Catàlegs i historial de composició (API JSON /api/siap/v1) ──────────────
+// Dades públiques comunes a tots els espais (sense espaiId), escrites per les
+// fonts «composicio» i «adscripcions» (lib/parlament-siap-api.ts; analitzadors
+// purs a lib/parlament-siap-api-core.ts). Claus estables = codis del Parlament.
+// `raw` desa el registre font complet tal com l'ha llegit l'analitzador.
+
+/// Persona del catàleg del Parlament (/api/siap/v1/parlamentaris): diputats de totes les legislatures i personal.
+model ParlamentParlamentari {
+  /// codi_parlamentari (= p_codi de la fitxa web)
+  codi                String   @id
+  nom                 String?
+  cognoms             String?
+  nomComplet          String
+  /// Clau de cerca per nom (minúscules, sense accents ni signes)
+  clauNom             String
+  /// Legislatures amb alguna pertinença (composicions)
+  legislatures        Int[]    @default([])
+  /// Legislatures com a diputat/da (Ple)
+  legislaturesDiputat Int[]    @default([])
+  /// Només hi consta com a personal (lletrat, gestor, funcionari…)
+  personal            Boolean  @default(false)
+  raw                 Json?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([clauNom])
+}
+
+/// Òrgan o entitat (/api/siap/v1/entitats): grups, comissions, ponències, meses, circumscripcions…
+model ParlamentEntitat {
+  /// codi_entitat (= p_codi d'òrgan a /web)
+  codi         String   @id
+  descripcio   String
+  descCurta    String?
+  /// PON, COM, MCO, REP, COG, GP, CP, GT, EPX, IG, SCO, CIR, JUP, GOV, MEP, PRG, SEN, PLE, PRP, DIP, MDP
+  tipus        String?
+  legislatures Int[]    @default([])
+  raw          Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([tipus])
+}
+
+/// Càrrec (/api/siap/v1/carrecs)
+model ParlamentCarrecSiap {
+  codi       String   @id
+  descripcio String
+  descCurta  String?
+  raw        Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+/// Tipologia d'expedient (/api/siap/v1/tipus_expedients): prefix del número de tramitació
+model ParlamentTipusExpedient {
+  tipologia      String   @id
+  textPredefinit String?
+  raw            Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+/// Diccionari de codis opacs del SIAP (situació, cloenda, procediment…) après creuant l'API i la fitxa.
+model ParlamentCodiSiap {
+  id        String   @id @default(cuid())
+  /// SITUACIO | CLOENDA | PROCEDIMENT
+  tipus     String
+  codi      String
+  text      String
+  /// Nombre d'expedients on s'ha vist la parella codi-text
+  mostres   Int      @default(0)
+  raw       Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tipus, codi])
+}
+
+/// Pertinença d'una persona a una entitat amb un càrrec i dates (composicions de l'API +
+/// cercador d'adscripcions del SIAP amb els motius d'alta i baixa i el personal adscrit).
+model ParlamentAdscripcio {
+  id           String    @id @default(cuid())
+  /// "a:<persona>:<entitat>:<carrec>:<aaaa-mm-dd>" (API) o "c:<hash>" (només cercador)
+  clau         String    @unique
+  personaCodi  String?
+  personaNom   String?
+  tractament   String?
+  entitatCodi  String?
+  entitatNom   String?
+  entitatTipus String?
+  carrecCodi   String?
+  carrec       String?
+  legislatura  Int?
+  dataAlta     DateTime?
+  dataBaixa    DateTime?
+  /// Nomenament, Designació, Substitució, Adscripció, Elecció, Reingrés, Canvi de càrrec…
+  motiuAlta    String?
+  /// Dissolució de l'òrgan, Canvi de càrrec, Baixa, Renúncia…
+  motiuBaixa   String?
+  /// Personal (lletrats, gestors, funcionaris, gabinets), no càrrec de representació
+  personal     Boolean   @default(false)
+  deApi        Boolean   @default(false)
+  deCerca      Boolean   @default(false)
+  /// { api?: registre de /composicions, cerca?: fila del cercador d'adscripcions }
+  raw          Json?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([personaCodi])
+  @@index([entitatCodi])
+  @@index([legislatura, entitatTipus])
+}
+
+/// Vídeo del Canal Parlament relacionat amb una iniciativa (cercador del Canal per número d'expedient).
+/// Si el vídeo també és a ParlamentSessioVideo (font «canal»), s'hi enllaça per (espaiId, videoId).
+model ParlamentIniciativaVideo {
+  id            String              @id @default(cuid())
+  iniciativaId  String
+  iniciativa    ParlamentIniciativa @relation(fields: [iniciativaId], references: [id], onDelete: Cascade)
+  /// P15_ID_VIDEO i P15_ID_AGRUPACIO
+  videoId       String
+  agrupacio     String?
+  titol         String
+  /// Agrupació/categoria del Canal («Plens», «Comissions»…)
+  categoria     String?
+  descripcio    String?
+  data          DateTime?
+  duradaSeg     Int?
+  signes        Boolean             @default(false)
+  keyframe      String?
+  urlHls        String?
+  urlAudio      String?
+  /// Reproductor de Watchity: wctMediaItem (VOD) o wctWatchit (emissió)
+  watchityId    String?
+  watchityTipus String?
+  /// Rang del punt de l'ordre del dia de la iniciativa dins del vídeo (si el Canal l'indexa)
+  iniciSeg      Int?
+  fiSeg         Int?
+  paginaAt      DateTime?
+  raw           Json?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  @@unique([iniciativaId, videoId])
+  @@index([videoId])
+}
+
+// ─── Arxiu en brut, documents i cerca del Parlament ─────────────────────────
+// Tot el que es descarrega de parlament.cat (i d'altres fonts del Parlament)
+// passa per la cua de lib/parlament-siap.ts i se'n desa una còpia en brut
+// (lib/parlament-raw.ts). Els documents (BOPC, DSPC, transcripcions) se'n
+// extreu el text per pàgina (lib/parlament-documents.ts) i tot el contingut de
+// l'espai es fragmenta, s'embeddeix i s'indexa a Meilisearch (lib/parlament-cerca-*.ts).
+
+/// Resposta en brut d'una petició a parlament.cat (independent de l'espai).
+/// Una fila per (urlClau, sha256): si el contingut no canvia només s'actualitza
+/// `vistAt` i `vegades`; si canvia, se'n crea una de nova (historial de canvis).
+model ParlamentFontRaw {
+  id          String   @id @default(cuid())
+  url         String
+  /// sha256 de la petició normalitzada (mètode + URL sense paràmetres volàtils + cos estable)
+  urlClau     String
+  metode      String   @default("GET")
+  /// Cos de la petició (POST), retallat i sense secrets de sessió
+  peticio     String?
+  /// Font deduïda de l'URL: siap-api, siap-apex, siap-document, canal, web, socrata, altre
+  font        String
+  /// Clau opcional de l'objecte (numTram, id_document, p_codi...)
+  clau        String?
+  status      Int
+  contentType String?
+  sha256      String
+  mida        Int
+  /// Cos comprimit (gzip) quan és petit (JSON/HTML); null si és a disc
+  cos         Bytes?
+  /// Camí relatiu a DRIVE_ROOT_PATH (parlament-raw/<yyyy>/<mm>/<sha>.gz) quan és gran o binari
+  fitxer      String?
+  /// Primera vegada que s'ha obtingut aquest contingut per aquesta petició
+  fetchedAt   DateTime @default(now())
+  /// Darrera vegada que s'ha tornat a obtenir idèntic
+  vistAt      DateTime @default(now())
+  vegades     Int      @default(1)
+
+  @@unique([urlClau, sha256])
+  @@index([font, fetchedAt])
+  @@index([urlClau, fetchedAt])
+  @@index([sha256])
+  @@index([clau])
+  @@index([fetchedAt])
+}
+
+/// Document del Parlament (BOPC, DSPC, transcripció...) referenciat per
+/// iniciatives o sessions d'un espai, amb el text extret per pàgina.
+model ParlamentDocument {
+  id          String            @id @default(cuid())
+  espaiId     String
+  espai       EspaiParlamentari @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  legislatura String?
+  /// BOPC | DSPC | TRANSCRIPCIO | DOGC | ALTRE
+  tipus       String
+  /// "DSPC-P", "DSPC-C"... quan es coneix
+  serie       String?
+  numero      String?
+  titol       String?
+  data        DateTime?
+  /// URL de descàrrega (sense #page)
+  url         String
+  idDocument  String?
+  /// Fila de l'arxiu en brut amb el PDF (ParlamentFontRaw.id)
+  rawId       String?
+  sha256      String?
+  mida        Int?
+  pagines     Int?
+  /// Text per pàgina (índex 0 = pàgina 1): ["...", "..."]
+  textPagines Json?
+  /// Nombre de caràcters de text extret
+  caracters   Int?
+  /// Qui el referencia: [{ tipus: "iniciativa"|"tramit"|"sessio"|"punt", id, numTram?, pagina?, text? }]
+  refs        Json?
+  /// PENDENT | OK | SENSE_TEXT | ERROR
+  estat       String            @default("PENDENT")
+  error       String?
+  intents     Int               @default(0)
+  extretAt    DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@unique([espaiId, url])
+  @@index([espaiId, tipus, data])
+  @@index([espaiId, estat])
+}
+
+/// Fragment indexable del contingut d'un espai (cerca híbrida). `hashText`
+/// decideix si cal tornar a calcular l'embedding; `hash` (text + metadades) si
+/// cal tornar a pujar el document a Meilisearch.
+model ParlamentChunk {
+  id             String            @id @default(cuid())
+  espaiId        String
+  espai          EspaiParlamentari @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  /// Objecte d'origen: "iniciativa:<id>", "document:<id>", "sessio:<id>"...
+  origen         String
+  ordre          Int
+  /// INICIATIVA | TRAMIT | DOCUMENT | SESSIO | PUNT | ACORD | TORN | INTERVENCIO_VIDEO | INTERVENCIO_GOVERN | VIDEO | DIPUTAT | GRUP | ORGAN
+  tipus          String
+  /// Àrea de permisos: INICIATIVES | PLENS | COMISSIONS | COMPOSICIO
+  area           String
+  titol          String
+  text           String
+  legislatura    String?
+  data           DateTime?
+  /// Codi o sigla de l'òrgan
+  organ          String?
+  tipologia      String?
+  numTram        String?
+  grupCodi       String?
+  diputatCodi    String?
+  /// Enllaç intern (ruta de l'espai, amb ?t= o #page=) i extern
+  ruta           String?
+  url            String?
+  /// Metadades addicionals (ids, pàgina, segons, orador...)
+  meta           Json?
+  hashText       String
+  hash           String
+  embedding      Json?
+  embeddingModel String?
+  embeddedAt     DateTime?
+  /// Hash pujat a Meilisearch (null = pendent)
+  hashIndexat    String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@unique([espaiId, origen, ordre])
+  @@index([espaiId, tipus])
+  @@index([espaiId, area])
+  @@index([espaiId, hashText])
+  @@index([espaiId, numTram])
+}
+
+/// Cerca desada d'un membre dins d'un espai.
+model ParlamentCercaDesada {
+  id        String            @id @default(cuid())
+  espaiId   String
+  espai     EspaiParlamentari @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  userId    String
+  nom       String
+  q         String
+  /// hibrid | semantic | text
+  mode      String            @default("hibrid")
+  filtres   Json?
+  createdAt DateTime          @default(now())
+
+  @@index([espaiId, userId])
 }

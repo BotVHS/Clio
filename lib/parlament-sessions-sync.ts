@@ -90,6 +90,12 @@ function comprovaAbort(signal?: AbortSignal) {
 
 const dataUtc = (iso: string | null) => (iso ? new Date(`${iso}T00:00:00.000Z`) : null);
 
+/** Afegeix (o substitueix) la clau `font` al registre font acumulat d'una fila. */
+function rawAmb(previ: unknown, font: string, dades: unknown): Prisma.InputJsonValue {
+  const base = previ && typeof previ === "object" && !Array.isArray(previ) ? (previ as Record<string, unknown>) : {};
+  return JSON.parse(JSON.stringify({ ...base, [font]: dades })) as Prisma.InputJsonValue;
+}
+
 // ─── Òrgans ───────────────────────────────────────────────────────────────────
 
 type OrganMin = { id: string; codi: string; nom: string; sigla: string | null; tipus: OrganTipus };
@@ -132,12 +138,12 @@ export async function executaOrgans(ctx: ContextSync): Promise<ResultatSync> {
   const ara = new Date();
 
   // 1. Òrgans fixos, comissions per tipus i tots els òrgans amb sessions
-  const llista = new Map<string, { nom: string; sigla: string | null; tipus: OrganTipus; ambits?: string | null; finalitzada?: boolean; url: string | null }>();
-  for (const f of ORGANS_FIXOS) llista.set(f.codi, { nom: f.nom, sigla: null, tipus: f.tipus, url: f.url });
+  const llista = new Map<string, { nom: string; sigla: string | null; tipus: OrganTipus; ambits?: string | null; finalitzada?: boolean; url: string | null; font: Record<string, unknown> }>();
+  for (const f of ORGANS_FIXOS) llista.set(f.codi, { nom: f.nom, sigla: null, tipus: f.tipus, url: f.url, font: { fix: f } });
   try {
     log("Llista de comissions…");
     for (const c of parseLlistaComissions(await getHtml(URL_COMISSIONS, signal))) {
-      llista.set(c.codi, { nom: c.nom, sigla: c.sigla, tipus: c.tipus, ambits: c.ambits, finalitzada: c.finalitzada, url: urlComissio(c.codi, legislatura) });
+      llista.set(c.codi, { nom: c.nom, sigla: c.sigla, tipus: c.tipus, ambits: c.ambits, finalitzada: c.finalitzada, url: urlComissio(c.codi, legislatura), font: { comissions: c } });
     }
   } catch (e) {
     afegeixError(r, `Llista de comissions: ${missatge(e)}`);
@@ -148,16 +154,19 @@ export async function executaOrgans(ctx: ContextSync): Promise<ResultatSync> {
       const prev = llista.get(o.codi);
       if (prev) {
         if (!prev.sigla && o.sigla) prev.sigla = o.sigla;
+        prev.font.organsLegislatura = o;
         continue;
       }
-      llista.set(o.codi, { nom: o.nom, sigla: o.sigla, tipus: o.tipus, url: null });
+      llista.set(o.codi, { nom: o.nom, sigla: o.sigla, tipus: o.tipus, url: null, font: { organsLegislatura: o } });
     }
   } catch (e) {
     afegeixError(r, `Òrgans de la legislatura: ${missatge(e)}`);
   }
   if (llista.size <= ORGANS_FIXOS.length) throw new Error("No s'ha pogut llegir cap llista d'òrgans de parlament.cat");
 
-  const existents = new Map((await organsEspai(espaiId, legislatura)).map((o) => [o.codi, o]));
+  const existents = new Map(
+    (await prisma.parlamentOrgan.findMany({ where: { espaiId, legislatura }, select: { codi: true, raw: true } })).map((o) => [o.codi, o])
+  );
   for (const [codi, o] of Array.from(llista.entries())) {
     const data = {
       nom: o.nom,
@@ -166,6 +175,7 @@ export async function executaOrgans(ctx: ContextSync): Promise<ResultatSync> {
       ...(o.url && { url: o.url }),
       ...(o.ambits !== undefined && { ambits: o.ambits }),
       ...(o.finalitzada !== undefined && { finalitzada: o.finalitzada }),
+      raw: rawAmb(existents.get(codi)?.raw, "llistes", o.font),
     };
     await prisma.parlamentOrgan.upsert({
       where: { espaiId_legislatura_codi: { espaiId, legislatura, codi } },
@@ -202,8 +212,8 @@ export async function executaOrgans(ctx: ContextSync): Promise<ResultatSync> {
       for (const m of comp.membres) {
         await prisma.parlamentOrganMembre.upsert({
           where: { organId_diputatCodi_carrec: { organId: organ.id, diputatCodi: m.codi, carrec: m.carrec } },
-          create: { organId: organ.id, diputatCodi: m.codi, nom: m.nom, grupNom: m.grupNom, carrec: m.carrec, carrecText: m.carrecText, desde: ara },
-          update: { nom: m.nom, grupNom: m.grupNom, carrecText: m.carrecText, actiu: true, fins: null },
+          create: { organId: organ.id, diputatCodi: m.codi, nom: m.nom, grupNom: m.grupNom, carrec: m.carrec, carrecText: m.carrecText, desde: ara, raw: m as unknown as Prisma.InputJsonValue },
+          update: { nom: m.nom, grupNom: m.grupNom, carrecText: m.carrecText, actiu: true, fins: null, raw: m as unknown as Prisma.InputJsonValue },
         });
         vistos.push(`${m.codi}|${m.carrec}`);
       }
@@ -214,6 +224,7 @@ export async function executaOrgans(ctx: ContextSync): Promise<ResultatSync> {
         where: { id: organ.id },
         data: {
           composicioAt: ara,
+          raw: rawAmb(organ.raw, "composicio", { titol: comp.titol, sigla: comp.sigla, ambits: comp.ambits, dataConstitucio: comp.dataConstitucio, ponencies: comp.ponencies, nMembres: comp.membres.length }),
           ...(comp.ambits && { ambits: comp.ambits }),
           ...(comp.dataConstitucio && { dataConstitucio: dataUtc(comp.dataConstitucio) }),
           ...(comp.ponencies.length && { ponencies: comp.ponencies as unknown as Prisma.InputJsonValue }),
@@ -241,6 +252,8 @@ interface DadesSessio {
   dataIso: string;
   hora?: string | null;
   extra?: Omit<Prisma.ParlamentSessioUncheckedUpdateInput, "id" | "espaiId">;
+  /** Registre font (es desa a raw[font]) */
+  raw?: { font: string; dades: unknown };
 }
 
 /**
@@ -249,8 +262,8 @@ interface DadesSessio {
  * no surten a «Sessions tingudes»).
  */
 async function desaSessio(espaiId: string, legislatura: string, d: DadesSessio): Promise<{ id: string; creada: boolean }> {
-  const select = { id: true, numSessio: true, pOd0: true } as const;
-  let existent: { id: string; numSessio: string | null; pOd0: string | null } | null = null;
+  const select = { id: true, numSessio: true, pOd0: true, raw: true } as const;
+  let existent: { id: string; numSessio: string | null; pOd0: string | null; raw: Prisma.JsonValue } | null = null;
   if (d.pOd0) existent = await prisma.parlamentSessio.findUnique({ where: { espaiId_pOd0: { espaiId, pOd0: d.pOd0 } }, select });
   if (!existent && d.numSessio) {
     existent = await prisma.parlamentSessio.findFirst({ where: { espaiId, legislatura, organCodi: d.organCodi, numSessio: d.numSessio }, select });
@@ -281,6 +294,7 @@ async function desaSessio(espaiId: string, legislatura: string, d: DadesSessio):
     ...(d.numSessio && { numSessio: d.numSessio }),
     ...(d.pOd0 && { pOd0: d.pOd0 }),
     ...d.extra,
+    ...(d.raw && { raw: rawAmb(existent?.raw, d.raw.font, d.raw.dades) }),
   };
   if (existent) {
     await prisma.parlamentSessio.update({ where: { id: existent.id }, data: base });
@@ -344,6 +358,7 @@ export async function executaAgenda(ctx: ContextSync): Promise<ResultatSync> {
         agendaVistaAt: ara,
         ...(futur && { estat: "CONVOCADA" as const }),
       },
+      raw: { font: "agenda", dades: e },
     });
     vistes.push(id);
     if (creada) r.creats++;
@@ -378,7 +393,7 @@ export async function executaAgenda(ctx: ContextSync): Promise<ResultatSync> {
     },
     orderBy: { data: "asc" },
     take: MAX_ORDRES_DIA,
-    select: { id: true, pOd0: true, organNom: true },
+    select: { id: true, pOd0: true, organNom: true, raw: true },
   });
   let punts = 0;
   for (const s of perLlegir) {
@@ -398,9 +413,13 @@ export async function executaAgenda(ctx: ContextSync): Promise<ResultatSync> {
             tramit: p.tramit,
             nota: p.nota,
             refs: p.refs.length ? (p.refs as unknown as Prisma.InputJsonValue) : undefined,
+            raw: p as unknown as Prisma.InputJsonValue,
           })),
         }),
-        prisma.parlamentSessio.update({ where: { id: s.id }, data: { ordreDiaAt: ara, ...(od.lloc && { lloc: od.lloc }) } }),
+        prisma.parlamentSessio.update({
+          where: { id: s.id },
+          data: { ordreDiaAt: ara, ...(od.lloc && { lloc: od.lloc }), raw: rawAmb(s.raw, "ordreDia", { organNom: od.organNom, dataIso: od.dataIso, hora: od.hora, lloc: od.lloc, caracter: od.caracter, nPunts: od.punts.length }) },
+        }),
       ]);
       punts += od.punts.length;
     } catch (e) {
@@ -470,6 +489,7 @@ export async function executaSessions(ctx: ContextSync): Promise<ResultatSync> {
               urlAcords: s.urlAcords ?? urlAcords(organ.codi, legislatura, s.num),
               ...(s.caracter && { caracter: `Sessió ${s.caracter}`, tipus: tipusSessio(s.caracter) }),
             },
+            raw: { font: "sessionsTingudes", dades: s },
           });
           tingudes++;
           if (creada) r.creats++;
@@ -532,6 +552,7 @@ export async function executaSessions(ctx: ContextSync): Promise<ResultatSync> {
             votsContra: a.vots?.contra ?? null,
             votsAbstencio: a.vots?.abstencio ?? null,
             votsGrups: a.vots?.grups ? (a.vots.grups as unknown as Prisma.InputJsonValue) : undefined,
+            raw: a as unknown as Prisma.InputJsonValue,
           })),
           skipDuplicates: true,
         }),
@@ -665,6 +686,7 @@ export async function executaSessions(ctx: ContextSync): Promise<ResultatSync> {
             diputatCodi: t.nom ? trobaPerNom(t.nom, dips)?.codi ?? null : null,
             text: t.text,
             pagina: t.pagina,
+            raw: { orador: t.orador, nom: t.nom, carrec: t.carrec, pagina: t.pagina, ordre: t.ordre },
           });
         }
       }
@@ -785,7 +807,8 @@ export async function executaCanal(ctx: ContextSync): Promise<ResultatSync> {
           signes: v.signes,
           ...(sessioId && { sessioId }),
         };
-        const prev = await prisma.parlamentSessioVideo.findUnique({ where: { espaiId_videoId: { espaiId, videoId: v.videoId } }, select: { id: true } });
+        const prev = await prisma.parlamentSessioVideo.findUnique({ where: { espaiId_videoId: { espaiId, videoId: v.videoId } }, select: { id: true, raw: true } });
+        Object.assign(data, { raw: rawAmb(prev?.raw, "llista", v) });
         await prisma.parlamentSessioVideo.upsert({
           where: { espaiId_videoId: { espaiId, videoId: v.videoId } },
           create: { espaiId, videoId: v.videoId, ...data },
@@ -862,12 +885,13 @@ export async function executaCanal(ctx: ContextSync): Promise<ResultatSync> {
             grupCodi: trobaGrup(it.grup, grups)?.codi ?? null,
             urlHls: it.urlHls,
             keyframe: it.keyframe,
+            raw: it as unknown as Prisma.InputJsonValue,
           })),
           skipDuplicates: true,
         }),
         prisma.parlamentSessioVideo.update({
           where: { id: v.id },
-          data: { estratsAt: ara, urlHls: pag.urlVideo, urlAudio: pag.urlAudio, numEstrats: pag.numEstrats, puntsVideo: puntsVideo as unknown as Prisma.InputJsonValue },
+          data: { estratsAt: ara, urlHls: pag.urlVideo, urlAudio: pag.urlAudio, numEstrats: pag.numEstrats, puntsVideo: puntsVideo as unknown as Prisma.InputJsonValue, raw: rawAmb(v.raw, "pagina", pag) },
         }),
       ]);
       intervencions += items.length;
@@ -909,6 +933,7 @@ export async function executaIntervencionsGovern(ctx: ContextSync): Promise<Resu
       urlTranscripcio: f.urlTranscripcio,
       urlVideo: f.urlVideo,
       videoId: f.videoId,
+      raw: f.font as Prisma.InputJsonValue,
     };
     try {
       await prisma.parlamentIntervencioGovern.upsert({

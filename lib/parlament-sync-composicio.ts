@@ -1,15 +1,19 @@
 /**
- * Font de sincronització «composicio»: grups parlamentaris i diputats des de
- * parlament.cat. NOMÉS servidor.
+ * Font de sincronització «composicio»: grups parlamentaris i diputats. NOMÉS servidor.
  *
- * Mateix recorregut que scripts/parlament-composicio.py (port a
- * lib/parlament-composicio-web.ts) i mateix desament que la importació manual
- * (parseComposicioJson + importarComposicio, upsert per codi extern).
+ * Font principal: l'API JSON del Parlament (`/api/siap/v1`: parlamentaris,
+ * entitats, càrrecs, composicions i tipus d'expedient; 5 peticions). Desa els
+ * catàlegs globals i l'historial complet de pertinences (lib/parlament-siap-api.ts)
+ * i en munta els grups i diputats de la legislatura (grup de cada diputat amb
+ * dates i càrrecs, altes i baixes, substitucions) amb el mateix desament que la
+ * importació manual (parseComposicioJson + importarComposicio).
  *
- * Per no fer ~150 peticions cada dia, les fitxes individuals (filiació, càrrecs,
- * contacte, biografia) es descarreguen per torns: cada dia la setena part dels
- * diputats (per codi) més els nous; la resta conserva les dades desades i
- * s'actualitza amb el que diuen les pàgines de grup (grup i càrrec al grup).
+ * L'API no porta foto, contacte, xarxes, partit ni biografia: es continuen
+ * llegint de les fitxes HTML individuals, per torns (cada dia la setena part
+ * dels diputats per codi, més els nous); la resta conserva les dades desades.
+ *
+ * Si l'API falla o retorna dades incompletes, es fa el recorregut antic per les
+ * pàgines HTML (executaComposicioWeb, port de scripts/parlament-composicio.py).
  */
 
 import { prisma } from "./prisma";
@@ -35,6 +39,8 @@ import {
   type MembreGrup,
 } from "./parlament-composicio-web";
 import { afegeixError, resultatBuit, type ContextSync, type FontSync, type ResultatSync } from "./parlament-sync-tipus";
+import { aprenCodisSiap, sincronitzaCatalegs } from "./parlament-siap-api";
+import { composicioDesDeApi } from "./parlament-siap-api-core";
 
 async function getHtml(url: string, signal?: AbortSignal): Promise<string> {
   const res = await siapFetch(url, { signal, headers: { Accept: "text/html" } });
@@ -52,7 +58,11 @@ const dia = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
 
 type CarrecJson = { organ?: string | null; carrec?: string; desde?: string | null; fins?: string | null };
 
-export async function executaComposicio(ctx: ContextSync, opts: { totesLesFitxes?: boolean } = {}): Promise<ResultatSync> {
+/**
+ * Recorregut antic per les pàgines HTML (grups, Ple i fitxes). Només com a
+ * alternativa si l'API JSON del Parlament no respon o retorna dades incompletes.
+ */
+export async function executaComposicioWeb(ctx: ContextSync, opts: { totesLesFitxes?: boolean } = {}): Promise<ResultatSync> {
   const r = resultatBuit();
   const { signal, log, legislatura } = ctx;
   const espai = await prisma.espaiParlamentari.findUniqueOrThrow({
@@ -171,11 +181,116 @@ export async function executaComposicio(ctx: ContextSync, opts: { totesLesFitxes
   return r;
 }
 
+/** Composició des de l'API JSON (principal) amb les dades personals de les fitxes HTML. */
+export async function executaComposicio(ctx: ContextSync, opts: { totesLesFitxes?: boolean } = {}): Promise<ResultatSync> {
+  const r = resultatBuit();
+  const { signal, log, legislatura } = ctx;
+  let api: Awaited<ReturnType<typeof sincronitzaCatalegs>>;
+  let comp: ReturnType<typeof composicioDesDeApi>;
+  try {
+    api = await sincronitzaCatalegs(ctx, r);
+    comp = composicioDesDeApi(api.composicions, api.cat, Number(legislatura));
+    if (comp.diputats.filter((d) => !d.dataBaixa).length < 100 || comp.grups.length < 2) {
+      throw new Error(`l'API només dona ${comp.diputats.length} diputats i ${comp.grups.length} grups per a la legislatura ${legislatura}`);
+    }
+  } catch (e) {
+    if (signal?.aborted) throw e;
+    afegeixError(r, `API del Parlament no disponible (${e instanceof Error ? e.message : String(e)}): es llegeixen les pàgines HTML`);
+    log("API no disponible: recorregut per les pàgines HTML…");
+    const web = await executaComposicioWeb(ctx, opts);
+    return { ...web, errors: [...r.errors, ...web.errors].slice(0, 50), detalls: { ...web.detalls, font: "html" } };
+  }
+
+  const espai = await prisma.espaiParlamentari.findUniqueOrThrow({ where: { id: ctx.espaiId }, select: { id: true, legislatura: true, grupPropi: true } });
+  const desats = new Map(
+    (
+      await prisma.parlamentDiputat.findMany({
+        where: { espaiId: espai.id, legislatura },
+        select: { codi: true, partit: true, dataAlta: true, email: true, web: true, xarxes: true, foto: true, biografia: true, circumscripcio: true },
+      })
+    ).map((d) => [d.codi, d])
+  );
+
+  const torn = new Date().getUTCDay();
+  let fitxes = 0;
+  const diputats: Array<Record<string, unknown>> = [];
+  for (const d of comp.diputats) {
+    const desat = desats.get(d.codi);
+    // Els que ja han plegat no es tornen a consultar (la fitxa no canvia)
+    const cal = opts.totesLesFitxes || !desat || (!d.dataBaixa && tornFitxa(d.codi) === torn % 7);
+    let extra: { partit: string | null; email: string | null; web: string | null; xarxes: Record<string, string>; foto: string | null; biografia: string | null; circumscripcio: string | null } | null = null;
+    if (cal) {
+      try {
+        const fx = parseFitxa(await getHtml(urlFitxa(d.codi), signal), d.codi);
+        fitxes++;
+        if (fitxes % 20 === 0) log(`  ${fitxes} fitxes…`);
+        extra = { partit: fx.partit ?? fx.llistaElectoral, email: fx.email, web: fx.web, xarxes: fx.xarxes, foto: fx.foto, biografia: fx.biografia, circumscripcio: fx.circumscripcio };
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        afegeixError(r, `Fitxa del diputat ${d.codi}: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
+    if (!extra && desat) {
+      extra = {
+        partit: desat.partit, email: desat.email, web: desat.web, foto: desat.foto, biografia: desat.biografia, circumscripcio: desat.circumscripcio,
+        xarxes: (desat.xarxes && typeof desat.xarxes === "object" && !Array.isArray(desat.xarxes) ? desat.xarxes : {}) as Record<string, string>,
+      };
+    }
+    diputats.push({
+      codi: d.codi,
+      nom: d.nom ?? splitNom(d.nomComplet).nom,
+      cognoms: d.cognoms ?? splitNom(d.nomComplet).cognoms,
+      nomComplet: d.nomComplet,
+      grupCodi: d.grupCodi,
+      circumscripcio: d.circumscripcio ?? extra?.circumscripcio ?? null,
+      partit: extra?.partit ?? null,
+      carrecGrup: d.carrecGrup,
+      carrecs: d.carrecs,
+      dataAlta: d.dataAlta ?? dia(desat?.dataAlta ?? null),
+      dataBaixa: d.dataBaixa,
+      email: extra?.email ?? null,
+      web: extra?.web ?? null,
+      xarxes: extra?.xarxes ?? {},
+      foto: extra?.foto ?? null,
+      biografia: extra?.biografia ?? null,
+      url: d.url,
+    });
+  }
+
+  const parsed = parseComposicioJson({ versio: 1, legislatura: Number(legislatura), font: "parlament.cat/api/siap", generatAt: new Date().toISOString(), grups: comp.grups, diputats });
+  for (const e of parsed.errors) afegeixError(r, e);
+  // L'API ja porta les baixes amb data; els que no hi surten (cas estrany) també es donen de baixa
+  const resum = await importarComposicio(espai, parsed, { marcarBaixes: true });
+  for (const e of resum.errors.filter((x) => !parsed.errors.includes(x))) afegeixError(r, e);
+  try {
+    const codis = await aprenCodisSiap();
+    api.detalls.codisApresos = codis;
+  } catch (e) {
+    afegeixError(r, `Diccionari de codis: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  r.creats = resum.grupsCreats + resum.diputatsCreats;
+  r.actualitzats = resum.grupsActualitzats + resum.diputatsActualitzats;
+  const actius = comp.diputats.filter((d) => !d.dataBaixa).length;
+  r.detalls = {
+    font: "api",
+    grups: comp.grups.length,
+    diputats: comp.diputats.length,
+    diputatsActius: actius,
+    fitxesDescarregades: fitxes,
+    baixes: resum.diputatsDonatsDeBaixa,
+    ...api.detalls,
+    avisos: resum.avisos.slice(0, 10),
+  };
+  log(`Composició (API): ${comp.grups.length} grups, ${actius} diputats actius de ${comp.diputats.length} (${fitxes} fitxes descarregades)`);
+  return r;
+}
+
 export const FONT_COMPOSICIO: FontSync = {
   clau: "composicio",
   titol: "Composició",
-  descripcio: "Grups parlamentaris i diputats (pàgines de composició de parlament.cat). Les fitxes individuals s'actualitzen per torns setmanals.",
+  descripcio:
+    "Grups parlamentaris, diputats i historial complet de pertinences (grups, comissions, ponències, Mesa…) amb dates i càrrecs, des de l'API JSON del Parlament, més els catàlegs de persones, òrgans, càrrecs i tipologies. Foto, contacte i biografia de les fitxes web, per torns setmanals.",
   cadencia: "DIARIA",
-  tempsMaxim: 20 * 60_000,
+  tempsMaxim: 25 * 60_000,
   executa: (ctx) => executaComposicio(ctx),
 };

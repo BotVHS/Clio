@@ -407,6 +407,8 @@ export interface ExpedientApi {
   dataPromulgacio: string | null;
   tipologiaFinalitzacio: string | null;
   numEntrada: string | null;
+  /** Registre complet de l'API tal com ha arribat (no es perd cap camp) */
+  raw?: Record<string, unknown>;
 }
 
 const str = (v: unknown): string | null => (v === null || v === undefined || v === "" ? null : String(v).trim() || null);
@@ -441,6 +443,7 @@ export function parseExpedientApi(json: unknown): ExpedientApi | null {
     dataPromulgacio: dataIso(str(e.data_promulgacio_llei)),
     tipologiaFinalitzacio: str(e.codi_tipologia_finalitzacio),
     numEntrada: str(e.num_entrada),
+    raw: e,
   };
 }
 

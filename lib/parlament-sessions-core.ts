@@ -1037,6 +1037,8 @@ export interface IntervencioGovernObert {
   urlVideo: string | null;
   videoId: string | null;
   agrupacio: string | null;
+  /** Fila original del dataset */
+  font: Record<string, unknown>;
 }
 
 /** Files del dataset obert «Intervencions del Govern al Parlament». */
@@ -1072,6 +1074,7 @@ export function parseIntervencionsGovern(json: unknown): IntervencioGovernObert[
       urlVideo,
       videoId: v?.[1] ?? null,
       agrupacio: v?.[2] ?? null,
+      font: r,
     });
   }
   return out;

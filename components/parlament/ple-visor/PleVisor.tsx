@@ -15,7 +15,7 @@
  *   temps es poden recórrer igualment) amb enllaç al Canal Parlament.
  */
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Check, ChevronDown, ExternalLink, FileText, Keyboard, Link2, ListOrdered, Pause, Play, RotateCcw, RotateCw, SlidersHorizontal, Users, Video, VideoOff,
 } from "lucide-react";
@@ -161,23 +161,24 @@ export function PleVisor({
       const tt = Math.max(0, t);
       setTemps(tt);
       if (opts.segueix !== false) setSaltNonce((n) => n + 1);
-      if (fId !== fontId) {
+      if (fId !== fontId || !playerRef.current) {
+        // El reproductor encara no existeix (o canvia de font): s'aplica quan es munti
         pendent.current = { t: tt, play };
-        setFontId(fId);
+        if (fId !== fontId) setFontId(fId);
         return;
       }
-      playerRef.current?.seek(tt, play);
+      playerRef.current.seek(tt, play);
     },
     [fontId],
   );
 
-  // Salt pendent després de canviar de font
+  // Salt pendent després de canviar de font o quan el reproductor ja és a punt
   useEffect(() => {
     const p = pendent.current;
-    if (!p) return;
+    if (!p || !playerRef.current) return;
     pendent.current = null;
-    playerRef.current?.seek(p.t, p.play);
-  }, [fontId]);
+    playerRef.current.seek(p.t, p.play);
+  }, [fontId, reproduibleNav]);
 
   const saltaSeg = useCallback(
     (s: VisorSegment) => {
@@ -327,6 +328,16 @@ export function PleVisor({
     return () => window.removeEventListener("keydown", onKey);
   }, [lectura, toggle, nudge]);
 
+  // Cada pestanya conserva la seva posició de desplaçament (comparteixen contenidor)
+  const scrollPerTab = useRef<Partial<Record<Tab, number>>>({});
+  const tabAnterior = useRef<Tab>(tab);
+  useLayoutEffect(() => {
+    const box = llistaRef.current;
+    if (!box || tabAnterior.current === tab) return;
+    tabAnterior.current = tab;
+    box.scrollTop = scrollPerTab.current[tab] ?? 0;
+  }, [tab]);
+
   // ── Opcions de filtre ──
   const grupsOpc = useMemo(() => {
     const m = new Map<string, { key: string; label: string; color: string; propi: boolean; n: number }>();
@@ -458,7 +469,7 @@ export function PleVisor({
   return (
     <div className={`flex flex-col gap-12 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(360px,420px)] lg:gap-16 lg:items-start ${className}`}>
       {/* ── Columna del vídeo ── */}
-      <div className="contents lg:block lg:space-y-12 lg:[@media(min-height:720px)]:sticky lg:top-[68px] min-w-0">
+      <div className="contents lg:block lg:space-y-12 min-w-0">
         <div ref={stickyRef} className={`${lectura ? "" : "sticky top-[52px]"} lg:static z-20 -mx-16 sm:mx-0`}>
           <div className="bg-surface sm:rounded-card border-y sm:border border-border shadow-card-md overflow-hidden">
             {lectura ? (
@@ -651,12 +662,12 @@ export function PleVisor({
                 tabIndex={on ? 0 : -1}
                 disabled={t.disabled}
                 onClick={() => setTab(t.key)}
-                className={`relative flex-1 inline-flex items-center justify-center gap-6 h-[44px] px-8 text-[13px] whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50 disabled:opacity-40 disabled:cursor-not-allowed ${
+                className={`relative flex-1 inline-flex items-center justify-center gap-5 h-[44px] px-6 sm:px-8 text-[12.5px] sm:text-[13px] whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50 disabled:opacity-40 disabled:cursor-not-allowed ${
                   on ? "text-text-primary font-semibold" : "text-text-secondary hover:text-text-primary font-medium"
                 }`}
                 title={t.disabled ? (t.key === "transcripcio" ? "Aquesta sessió encara no té transcripció" : "Encara no hi ha intervencions") : undefined}
               >
-                {t.icon}
+                <span className="hidden min-[420px]:inline-flex">{t.icon}</span>
                 {t.label}
                 {t.count > 0 && <span className="text-[11px] font-medium tabular-nums text-text-tertiary">{t.count}</span>}
                 {on && <span className="absolute left-8 right-8 bottom-0 h-[2px] rounded-full bg-brand" aria-hidden />}
@@ -665,7 +676,7 @@ export function PleVisor({
           })}
         </div>
 
-        <div ref={llistaRef} className="relative lg:flex-1 lg:overflow-y-auto overscroll-contain">
+        <div ref={llistaRef} onScroll={(e) => (scrollPerTab.current[tabAnterior.current] = e.currentTarget.scrollTop)} className="relative lg:flex-1 lg:overflow-y-auto overscroll-contain">
           <div id={`${uid}-panel-ordre`} role="tabpanel" aria-labelledby={`${uid}-tab-ordre`} hidden={tab !== "ordre"}>
             <PanellOrdre
               punts={punts}

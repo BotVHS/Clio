@@ -101,8 +101,9 @@ export const Reproductor = forwardRef<
               if (p.play) void v.play().catch(() => null);
             }
           }}
-          onTimeUpdate={(e) => onTime(e.currentTarget.currentTime)}
-          onSeeked={(e) => onTime(e.currentTarget.currentTime)}
+          // Mentre hi ha un salt pendent, el temps 0 de la càrrega no ha de trepitjar la posició demanada
+          onTimeUpdate={(e) => !pendent.current && onTime(e.currentTarget.currentTime)}
+          onSeeked={(e) => !pendent.current && onTime(e.currentTarget.currentTime)}
           onPlay={() => onPlaying(true)}
           onPause={() => onPlaying(false)}
           onEnded={() => onPlaying(false)}

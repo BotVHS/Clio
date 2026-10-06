@@ -101,6 +101,11 @@ export interface VisorPunt {
 
 /** Intervenció (segment del vídeo) amb l'orador i, si n'hi ha, el text. */
 export interface VisorSegment {
+  /**
+   * Identificador estable entre sincronitzacions: "e" + id de l'estrat del Canal
+   * (clau natural a BD: ParlamentIntervencioVideo (videoId, estratId)). Per enllaçar
+   * des de la cerca: visor de la sessió amb ?t=<iniciSeg>&font=<fontId> o ?segment=<id>.
+   */
   id: string;
   fontId: string;
   iniciSeg: number;
