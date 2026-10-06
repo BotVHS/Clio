@@ -12,7 +12,7 @@ import {
   parseComposicioOrgan, parseIntervencionsCanal, parseIntervencionsGovern, parseLlistaComissions, parseLlistaVideosCanal,
   parseOrdreDia, parseOrgansLegislatura, parsePaginaVideoCanal, parseSessionsTingudes, parseTranscripcionsComissions,
   parseTranscripcionsPle, parseVotsText, refDspc, resultatDeText, sessioPerData, sessionsDeDspc, tipusSessio, treuTractament,
-  trobaGrup, trobaPerNom,
+  trobaGrup, trobaPerNom, parsePuntsVideoCanal, segmentaTranscripcio, alineaTorns,
 } from "@/lib/parlament-sessions-core";
 
 const DIR = path.join(__dirname, "fixtures", "parlament-sessions");
@@ -261,5 +261,44 @@ describe("Utilitats", () => {
     const grups = [{ nom: "Grup Parlamentari de VOX en Cataluña", sigles: "VOX" }, { nom: "Grup Mixt", sigles: "Mixt" }];
     expect(trobaGrup("Grup Parlamentari de VOX en Cataluña", grups)?.sigles).toBe("VOX");
     expect(trobaGrup("Mesa del Parlament", grups)).toBeNull();
+  });
+});
+
+describe("Visor: punts del vídeo, torns i alineació", () => {
+  it("punts de l'ordre del dia amb rang de temps (Canal, regio_pods)", () => {
+    const p = parsePuntsVideoCanal(utf8("canal-pods-17565437.html"));
+    expect(p).toHaveLength(10);
+    expect(p[0]).toMatchObject({ fragmentId: "17565438", numTram: "300-00346/15", iniciSeg: 4, fiSeg: 1911, hora: "09:00" });
+    expect(p[0].titol).toBe("Interpel·lació al Govern sobre el greu deteriorament de les infraestructures a Catalunya");
+    expect(p.at(-1)?.fragmentId).toBe("17571140");
+  });
+
+  it("parteix la transcripció en torns per orador", () => {
+    const noms = ["Mònica Sales de la Cruz", "Jordi Albert i Caballero", "Alejandro Fernández Álvarez"];
+    const t = segmentaTranscripcio(utf8("transcripcio-ple-52-extracte.txt"), noms);
+    expect(t[0]).toMatchObject({ orador: "El president", carrec: "president", nom: null, pagina: 3 });
+    expect(t[0].text).toMatch(/^Molt bon dia\. Comença la sessió/);
+    expect(t[1]).toMatchObject({ nom: "Salvador Illa Roca", carrec: "president de la generalitat" });
+    expect(t.find((x) => x.nom === "Mònica Sales de la Cruz")?.text).toMatch(/^Gràcies, president\./);
+    // Sense capçaleres de pàgina dins del text
+    expect(t.some((x) => /TRANSCRIPCIÓ EN BRUT/.test(x.text))).toBe(false);
+    expect(t.every((x) => x.text.length > 0)).toBe(true);
+  });
+
+  it("alinea intervencions del vídeo i torns per orador, en ordre", () => {
+    const torns = [
+      { nom: null, orador: "El president", carrec: "president" },
+      { nom: "Salvador Illa Roca", orador: "El president de la Generalitat (Salvador Illa Roca)", carrec: "president de la generalitat" },
+      { nom: null, orador: "El president", carrec: "president" },
+      { nom: "Mònica Sales de la Cruz", orador: "Mònica Sales de la Cruz", carrec: null },
+    ];
+    const vid = [
+      { orador: "Josep Rull i Andreu", grup: "Mesa del Parlament" },
+      { orador: "Salvador Illa Roca", grup: "Presidència de la Generalitat" },
+      { orador: "Josep Rull i Andreu", grup: "Mesa del Parlament" },
+      { orador: "Algú altre", grup: null },
+      { orador: "Mònica Sales de la Cruz", grup: "Grup Parlamentari de Junts" },
+    ];
+    expect(alineaTorns(vid, torns)).toEqual([0, 1, 2, null, 3]);
   });
 });

@@ -14,17 +14,13 @@ export async function GET(req: NextRequest, { params }: Params) {
   if (!perm.ok) return perm.response;
   const sp = req.nextUrl.searchParams;
   const dies = parseInt(sp.get("dies") ?? "", 10);
+  // Àmbit: només les sessions dels òrgans permesos (Ple: plens; resta: comissions; o l'agenda), filtrat a la consulta
   const dades = await carregaAgenda(perm.access.espai, {
     desde: sp.get("desde"),
     dies: Number.isFinite(dies) ? dies : undefined,
     nostres: sp.get("nostres") === "1",
     legislatura: sp.get("legislatura"),
+    permetOrgan: (codi, sigla) => potSobreOrgan(perm.access, [codi === "46" ? "plens.veure" : "comissions.veure", "agenda.veure"], [codi, sigla]),
   });
-  // Àmbit: només les sessions dels òrgans permesos (Ple: plens; resta: comissions; o l'agenda)
-  return NextResponse.json({
-    ...dades,
-    sessions: dades.sessions.filter((s) =>
-      potSobreOrgan(perm.access, [s.organCodi === "46" ? "plens.veure" : "comissions.veure", "agenda.veure"], [s.organCodi, s.organSigla])
-    ),
-  });
+  return NextResponse.json(dades);
 }

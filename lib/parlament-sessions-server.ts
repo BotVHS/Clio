@@ -91,6 +91,18 @@ function sessioLlista(s: SessioLlistaRow, ctx: Context) {
   };
 }
 
+/**
+ * Codis d'òrgan que passen el filtre d'àmbit (null = sense filtre). Inclou el
+ * Ple (46) i els òrgans creats a partir de l'agenda.
+ */
+async function organsPermesos(espaiId: string, legislatura: string, permet?: (codi: string, sigla: string | null) => boolean): Promise<string[] | null> {
+  if (!permet) return null;
+  const organs = await prisma.parlamentOrgan.findMany({ where: { espaiId, legislatura }, select: { codi: true, sigla: true } });
+  const codis = new Set(organs.filter((o) => permet(o.codi, o.sigla)).map((o) => o.codi));
+  if (permet("46", null)) codis.add("46");
+  return Array.from(codis);
+}
+
 // ─── Agenda ───────────────────────────────────────────────────────────────────
 
 export type AgendaDTO = Awaited<ReturnType<typeof carregaAgenda>>;
@@ -100,8 +112,12 @@ export type ComissionsDTO = Awaited<ReturnType<typeof carregaComissions>>;
 export type OrganDTO = NonNullable<Awaited<ReturnType<typeof carregaOrgan>>>;
 export type SessioFilaDTO = ReturnType<typeof sessioLlista>;
 
-export async function carregaAgenda(espai: EspaiParlamentari, o: { desde?: string | null; dies?: number; nostres?: boolean; legislatura?: string | null }) {
+export async function carregaAgenda(
+  espai: EspaiParlamentari,
+  o: { desde?: string | null; dies?: number; nostres?: boolean; legislatura?: string | null; permetOrgan?: (codi: string, sigla: string | null) => boolean }
+) {
   const ctx = await context(espai, o.legislatura);
+  const permesos = await organsPermesos(espai.id, ctx.legislatura, o.permetOrgan);
   const avui = dataLocalIso(new Date());
   const desde = o.desde && /^\d{4}-\d{2}-\d{2}$/.test(o.desde) ? o.desde : avui;
   const dies = Math.max(1, Math.min(62, o.dies ?? 14));
@@ -112,6 +128,7 @@ export async function carregaAgenda(espai: EspaiParlamentari, o: { desde?: strin
       legislatura: ctx.legislatura,
       data: { gte: instantMadrid(desde), lt: instantMadrid(fins) },
       ...(o.nostres && { organId: { in: Array.from(ctx.organsNostres) } }),
+      ...(permesos && { organCodi: { in: permesos } }),
     },
     orderBy: [{ data: "asc" }, { organNom: "asc" }],
     take: 500,
@@ -147,9 +164,20 @@ export async function carregaAgenda(espai: EspaiParlamentari, o: { desde?: strin
 
 export async function carregaSessions(
   espai: EspaiParlamentari,
-  o: { ambit: "ple" | "comissions"; organCodi?: string | null; estat?: string | null; pagina?: number; perPagina?: number; nostres?: boolean; legislatura?: string | null }
+  o: {
+    ambit: "ple" | "comissions";
+    organCodi?: string | null;
+    estat?: string | null;
+    pagina?: number;
+    perPagina?: number;
+    nostres?: boolean;
+    legislatura?: string | null;
+    /** Àmbit de permisos: òrgans (codi, sigla) que l'usuari pot veure. S'aplica abans de paginar. */
+    permetOrgan?: (codi: string, sigla: string | null) => boolean;
+  }
 ) {
   const ctx = await context(espai, o.legislatura);
+  const permesos = await organsPermesos(espai.id, ctx.legislatura, o.permetOrgan);
   const perPagina = Math.max(5, Math.min(100, o.perPagina ?? 30));
   const pagina = Math.max(1, o.pagina ?? 1);
   const where: Prisma.ParlamentSessioWhereInput = {
@@ -162,6 +190,7 @@ export async function carregaSessions(
         : { organ: { tipus: { in: TIPUS_COMISSIO } } }),
     ...(o.estat === "CONVOCADA" || o.estat === "CELEBRADA" || o.estat === "SUSPESA" ? { estat: o.estat } : {}),
     ...(o.nostres && { organId: { in: Array.from(ctx.organsNostres) } }),
+    ...(permesos && { AND: [{ organCodi: { in: permesos } }] }),
   };
   const [total, files, properes] = await Promise.all([
     prisma.parlamentSessio.count({ where }),

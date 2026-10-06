@@ -19,6 +19,8 @@ export async function GET(req: NextRequest, { params }: Params) {
     const fora = await denegaForaAmbit(perm, "comissions.veure", { organ });
     if (fora) return fora;
   }
+  // Àmbit: només les sessions dels òrgans permesos (filtrat a la consulta, abans de paginar)
+  const accio = ambit === "ple" ? "plens.veure" : "comissions.veure";
   const dades = await carregaSessions(perm.access.espai, {
     ambit,
     organCodi: organ && /^\d{1,6}$/.test(organ) ? organ : null,
@@ -26,9 +28,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     pagina: Number.isFinite(pagina) ? pagina : 1,
     nostres: sp.get("nostres") === "1",
     legislatura: sp.get("legislatura"),
+    permetOrgan: (codi, sigla) => potSobreOrgan(perm.access, [accio], [codi, sigla]),
   });
-  // Àmbit: només les sessions dels òrgans permesos
-  const accio = ambit === "ple" ? "plens.veure" : "comissions.veure";
-  const dins = (s: { organCodi: string; organSigla: string | null }) => potSobreOrgan(perm.access, [accio], [s.organCodi, s.organSigla]);
-  return NextResponse.json({ ...dades, properes: dades.properes.filter(dins), sessions: dades.sessions.filter(dins) });
+  return NextResponse.json(dades);
 }
