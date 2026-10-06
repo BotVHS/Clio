@@ -1461,12 +1461,14 @@ function paginacioHtml(html: string): { actual: number; total: number } {
 }
 
 async function desaOrdreDia(s: { id: string; raw: Prisma.JsonValue; syncInfo?: Prisma.JsonValue }, od: ReturnType<typeof parseOrdreDia>, ara: Date) {
+  const ordreUnic = new Set(od.punts.map((p) => p.ordre)).size === od.punts.length;
   await prisma.$transaction([
     prisma.parlamentPuntOrdre.deleteMany({ where: { sessioId: s.id } }),
     prisma.parlamentPuntOrdre.createMany({
-      data: od.punts.map((p) => ({
+      data: od.punts.map((p, i) => ({
         sessioId: s.id,
-        ordre: p.ordre,
+        // (sessioId, ordre) és únic: si l'ordre del dia repeteix números (subpunts, punts sense número), es renumera
+        ordre: ordreUnic ? p.ordre : i + 1,
         titol: p.titol.slice(0, 2000),
         numTrams: p.numTrams,
         proponents: p.proponents,
