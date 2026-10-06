@@ -10,8 +10,8 @@
 import Link from "next/link";
 import { useMemo } from "react";
 import {
-  ArrowRight, Armchair, CalendarDays, ClipboardList, Gavel, KanbanSquare, Landmark, Route,
-  Search, Upload, Users, UsersRound, type LucideIcon,
+  ArrowRight, Armchair, ClipboardList, Gavel, KanbanSquare, Landmark, Route,
+  Search, Upload, Users, type LucideIcon,
 } from "lucide-react";
 import { PARLAMENT_CARRECS, PARLAMENT_CARREC_LABELS, PARLAMENT_FEATURE_MAP } from "@/lib/parlament-espai-permissions";
 import { legislaturaRomana } from "@/lib/parlament-composicio";
@@ -21,13 +21,12 @@ import { calculaSectors } from "./composicio/tipus";
 import { Hemicicle, LlegendaEscons } from "./composicio/Hemicicle";
 import { useComposicio, useEspaiResum } from "./useParlamentDades";
 import { SincronitzacionsCard } from "./sincronitzacio/SincronitzacionsCard";
+import { AgendaInici } from "./sessions/AgendaInici";
 import {
-  ErrorState, ProperamentBadge, SectionCard, SectionLabel, StatGrid, StatTile, StatusBadge,
+  ErrorState, SectionCard, SectionLabel, StatGrid, StatTile, StatusBadge,
 } from "./ui";
 
 const PROPERAMENT: Array<{ key: string; icon: LucideIcon }> = [
-  { key: "plens", icon: Landmark },
-  { key: "comissions", icon: UsersRound },
   { key: "tramitacio", icon: Route },
   { key: "govern", icon: Gavel },
   { key: "preparacio", icon: ClipboardList },
@@ -175,27 +174,7 @@ export function ParlamentInici() {
 
         {/* Columna lateral */}
         <div className="space-y-16 min-w-0">
-          <SectionCard title="Agenda parlamentària" icon={<CalendarDays size={15} />} actions={<ProperamentBadge />}>
-            <ul className="space-y-10" aria-label="Exemple de l'agenda (properament)">
-              {[
-                { dia: "Dimarts", titol: "Sessió plenària", meta: "Ordre del dia i intervencions del grup" },
-                { dia: "Dijous", titol: "Comissions", meta: "Compareixences i sessions informatives" },
-              ].map((e) => (
-                <li key={e.titol} className="flex items-start gap-12">
-                  <span className="w-[44px] shrink-0 rounded-small border border-dashed border-slate-300 py-4 text-center text-[10px] font-semibold uppercase tracking-[0.5px] text-text-tertiary">
-                    {e.dia.slice(0, 3)}
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-[13px] font-medium text-text-secondary">{e.titol}</span>
-                    <span className="block text-[12px] text-text-tertiary">{e.meta}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <p className="text-[12px] text-text-secondary mt-12 pt-12 border-t border-border">
-              Els plens i les comissions de la setmana, amb la preparació del grup, apareixeran aquí.
-            </p>
-          </SectionCard>
+          <AgendaInici />
 
           <SincronitzacionsCard />
         </div>

@@ -22,7 +22,7 @@
 
 import * as cheerio from "cheerio";
 import { normalitzaTram } from "./parlament-siap-core";
-import { TIPUS_COMISSIO, type OrganCarrec, type OrganTipus, type ResultatAcord } from "./parlament-sessions-labels";
+import type { OrganCarrec, OrganTipus, ResultatAcord } from "./parlament-sessions-labels";
 
 export * from "./parlament-sessions-labels";
 
