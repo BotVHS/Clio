@@ -322,6 +322,41 @@ export function chunksVideo(v: VideoFont): ChunkNou[] {
   return out;
 }
 
+/** Intervenció de la transcripció amb IA d'un vídeo (WhisperX, lib/parlament-transcripcio-ia.ts), ja amb l'orador resolt. */
+export interface IntervencioIaFont {
+  /** Segon d'inici dins de l'HLS del vídeo */
+  iniciSeg: number;
+  orador: string;
+  diputatCodi: string | null;
+  confianca: number;
+  text: string;
+}
+
+/** Fragments de la transcripció amb IA d'un vídeo: un (o més, si és llarga) per intervenció. */
+export function chunksTranscripcioIa(
+  t: { id: string; video: Pick<VideoFont, "videoId" | "titol" | "organNom" | "data" | "urlHls" | "sessio"> },
+  intervencions: IntervencioIaFont[]
+): ChunkNou[] {
+  const v = t.video;
+  const { area, organ } = v.sessio ? areaSessio(v.sessio.organCodi, v.sessio.organTipus) : { area: "PLENS" as AreaChunk, organ: null };
+  const out: ChunkNou[] = [];
+  for (const i of intervencions) {
+    const seg = Math.floor(i.iniciSeg);
+    out.push(
+      ...trossos(
+        base(`videoia:${t.id}`, "INTERVENCIO_VIDEO", area, `${i.orador} · ${v.titol}`, {
+          legislatura: v.sessio?.legislatura ?? null, data: v.data, organ, diputatCodi: i.diputatCodi, url: v.urlHls,
+          ruta: v.sessio ? rutaSessio({ id: v.sessio.id, organCodi: v.sessio.organCodi }, `?t=${seg}&v=${encodeURIComponent(v.videoId)}`) : null,
+          meta: { videoId: v.videoId, transcripcioId: t.id, orador: i.orador, organNom: v.organNom, segons: seg, sessioId: v.sessio?.id ?? null, font: "WHISPERX", confianca: i.confianca },
+        }),
+        `${i.orador}: ${i.text}`,
+        out.length
+      )
+    );
+  }
+  return out;
+}
+
 export interface IntervencioGovernFont {
   id: string;
   legislatura: string;

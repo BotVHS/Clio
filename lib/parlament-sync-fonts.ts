@@ -19,6 +19,7 @@ import { FONT_ADSCRIPCIONS } from "./parlament-siap-api";
 import { FONT_VIDEOS_INICIATIVES } from "./parlament-videos-iniciatives";
 import { FONT_DOCUMENTS } from "./parlament-documents";
 import { FONT_CERCA_INDEX } from "./parlament-cerca-index";
+import { FONT_TRANSCRIPCIO_IA } from "./parlament-transcripcio-ia";
 
 export const FONTS_SYNC: FontSync[] = [
   // Composició i catàlegs (API JSON) abans de tot: la resta en fa servir els codis
@@ -30,6 +31,8 @@ export const FONTS_SYNC: FontSync[] = [
   ...FONTS_SESSIONS,
   // Vídeos del Canal per iniciativa (aprofita els vídeos de sessions ja desats)
   FONT_VIDEOS_INICIATIVES,
+  // Vídeos sense torns del Canal: transcripció i diarització amb IA (WhisperX a RunPod, en segon pla)
+  FONT_TRANSCRIPCIO_IA,
   // Text dels documents citats (BOPC, DSPC, transcripcions) i, al final de tot,
   // l'índex de cerca incremental (fragments + embeddings + Meilisearch)
   FONT_DOCUMENTS,

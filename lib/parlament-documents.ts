@@ -3,23 +3,26 @@
  * que citen les iniciatives i les sessions sincronitzades, en descarrega el PDF
  * i n'extreu el text per pàgina (ParlamentDocument). NOMÉS servidor.
  *
- * Bon veí: les descàrregues passen per la cua de lib/parlament-siap.ts (una
- * petició alhora, pausa mínima, reintents) i, si una altra font ja havia
- * descarregat el PDF, es reutilitza la còpia de l'arxiu en brut sense tornar-lo
- * a demanar. Cada execució en processa com a molt PARLAMENT_DOCS_PER_EXECUCIO
- * (40); els errors es reintenten fins a 3 vegades en execucions posteriors.
+ * Bon veí: les descàrregues passen pel pool de lib/parlament-siap.ts (concurrent
+ * per canal, adaptatiu, reintents) i, si una altra font ja havia descarregat el
+ * PDF, es reutilitza la còpia de l'arxiu en brut sense tornar-lo a demanar. Es
+ * processen PARLAMENT_CONCURRENCIA_PDF (3) documents alhora. Cada execució
+ * incremental en processa com a molt PARLAMENT_DOCS_PER_EXECUCIO (40); en mode
+ * BACKFILL (càrrega completa) tots els pendents fins que s'acaba el temps. Els
+ * errors es reintenten fins a 3 vegades en execucions posteriors.
  */
 
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
-import { siapFetch, textResposta } from "./parlament-siap";
+import { concurrenciaPdf, siapFetch, textResposta } from "./parlament-siap";
 import { rawDeUrl, esperaArxiu } from "./parlament-raw";
 import { sha256 } from "./parlament-raw-core";
 import { extractPdfPageTexts } from "./pdf-extract";
 import { actualitzaContingut } from "./parlament-contingut-server";
 import { esFitxaTranscripcio, pdfDeFitxaTranscripcio, percentatge } from "./parlament-sessions-historic-core";
 import { fusionaRefs, prioritatDocument, referenciesDocuments } from "./parlament-documents-core";
-import { afegeixError, registraFallada, resultatBuit, type SalutDades, type ContextSync, type FontSync, type ResultatSync } from "./parlament-sync-tipus";
+import { afegeixError, registraFallada, resultatBuit, tempsEsgotat, type SalutDades, type ContextSync, type FontSync, type ResultatSync } from "./parlament-sync-tipus";
+import { perCadaConcurrent } from "./parlament-pool-core";
 
 const MAX_INTENTS = 3;
 const MAX_PAGINES = 600;
@@ -143,9 +146,9 @@ export const FONT_DOCUMENTS: FontSync = {
       take: 2000,
     });
     pendents.sort((a, b) => prioritatDocument(a.tipus) - prioritatDocument(b.tipus) || (b.data?.getTime() ?? 0) - (a.data?.getTime() ?? 0));
-    const lot = pendents.slice(0, perExecucio());
+    const lot = ctx.mode === "BACKFILL" || ctx.mode === "HISTORIC" ? pendents : pendents.slice(0, perExecucio());
     const comptes = { OK: 0, SENSE_TEXT: 0, ERROR: 0 };
-    for (const d of lot) {
+    const fets = await perCadaConcurrent(lot, concurrenciaPdf(), async (d) => {
       if (ctx.signal?.aborted) throw ctx.signal.reason instanceof Error ? ctx.signal.reason : new Error("Cancel·lada");
       const estat = await processaDocument(d.id, ctx.signal);
       comptes[estat]++;
@@ -154,8 +157,9 @@ export const FONT_DOCUMENTS: FontSync = {
         registraFallada(r, `Document ${d.tipus} ${d.url.slice(-60)}`, e?.error ?? "error desconegut", d.tipus);
       }
       else r.actualitzats++;
-    }
-    ctx.log(`Processats ${lot.length}: ${comptes.OK} amb text, ${comptes.SENSE_TEXT} sense text, ${comptes.ERROR} errors; pendents ${Math.max(0, pendents.length - lot.length)}`);
+    }, () => tempsEsgotat(ctx));
+    const processats = comptes.OK + comptes.SENSE_TEXT + comptes.ERROR;
+    ctx.log(`Processats ${processats} de ${fets} començats: ${comptes.OK} amb text, ${comptes.SENSE_TEXT} sense text, ${comptes.ERROR} errors; pendents ${Math.max(0, pendents.length - processats)}`);
     // Contingut de les iniciatives (extracte i cos) a partir dels BOPC extrets
     let contingut = { revisades: 0, ambExtracte: 0 };
     try {
@@ -164,8 +168,8 @@ export const FONT_DOCUMENTS: FontSync = {
     } catch (e) {
       afegeixError(r, `Contingut d'iniciatives: ${e instanceof Error ? e.message : String(e)}`);
     }
-    r.pendents = Math.max(0, pendents.length - lot.length);
-    r.detalls = { referenciats: reg.total, processats: lot.length, ...comptes, pendents: Math.max(0, pendents.length - lot.length), contingut };
+    r.pendents = Math.max(0, pendents.length - processats);
+    r.detalls = { referenciats: reg.total, processats, ...comptes, pendents: r.pendents, contingut };
     return r;
   },
 };

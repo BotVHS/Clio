@@ -21,7 +21,8 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { esGrupPropi } from "./parlament-composicio";
-import { cercaExpedients, expedientApi, fitxaExpedient } from "./parlament-siap";
+import { cercaExpedients, concurrenciaCanal, expedientApi, fitxaExpedient } from "./parlament-siap";
+import { perCadaConcurrent } from "./parlament-pool-core";
 import { codisSiap } from "./parlament-siap-api";
 import { dataUtc, tipologiaDeTram, urlFitxaExpedient, type ExpedientLlista, type TramitExpedient } from "./parlament-siap-core";
 import {
@@ -188,7 +189,9 @@ export async function sincronitzaLlistat(ctx: ContextSync, ce: ContextEspai, r: 
   // 1) Incremental: de la més recent enrere fins a zona coneguda
   let offset = 0;
   let fiIncremental = 0;
-  for (let p = 0; p < o.maxPaginesIncremental; p++) {
+  // Primera càrrega (cap iniciativa desada): directament la represa, que llegeix les pàgines en paral·lel
+  const maxIncremental = !tall && o.maxPaginesBackfill > 0 ? 0 : o.maxPaginesIncremental;
+  for (let p = 0; p < maxIncremental; p++) {
     const files = await cercaExpedients({ legislatura: ce.legislatura, offset, limit, ordenacio: "DATA_OBERTURA_DESC", signal: ctx.signal });
     const { noves } = await desaPaginaLlistat(ce, files, r);
     ctx.log(`Llistat (recents) offset ${offset}: ${files.length} files, ${noves} noves`);
@@ -204,13 +207,20 @@ export async function sincronitzaLlistat(ctx: ContextSync, ce: ContextEspai, r: 
   const estat = await estatEscombrat(ce.espaiId, ce.legislatura);
   if (estat.backfillComplet || o.maxPaginesBackfill <= 0) return estat;
   let bo = Math.max(estat.backfillOffset, fiIncremental - 20, 0);
-  for (let p = 0; p < o.maxPaginesBackfill; p++) {
-    const files = await cercaExpedients({ legislatura: ce.legislatura, offset: bo, limit, ordenacio: "DATA_OBERTURA_DESC", signal: ctx.signal });
-    const { noves } = await desaPaginaLlistat(ce, files, r);
-    ctx.log(`Càrrega inicial offset ${bo}: ${files.length} files, ${noves} noves`);
-    if (files.length < limit) return { backfillOffset: bo + files.length, backfillComplet: true };
-    // Les noves que entren pel davant desplacen la llista: es retrocedeix una mica per no saltar-ne cap
-    bo += limit - 20;
+  // Les noves que entren pel davant desplacen la llista: cada pàgina se solapa 20 files amb
+  // l'anterior per no saltar-ne cap. Les pàgines es demanen en paral·lel per tandes.
+  const pas = limit - 20;
+  const tanda = Math.max(1, Math.min(4, concurrenciaCanal("ext")));
+  for (let p = 0; p < o.maxPaginesBackfill; p += tanda) {
+    const offsets = Array.from({ length: Math.min(tanda, o.maxPaginesBackfill - p) }, (_, i) => bo + i * pas);
+    const pagines = await Promise.all(offsets.map((off) => cercaExpedients({ legislatura: ce.legislatura, offset: off, limit, ordenacio: "DATA_OBERTURA_DESC", signal: ctx.signal })));
+    for (let i = 0; i < pagines.length; i++) {
+      const files = pagines[i];
+      const { noves } = await desaPaginaLlistat(ce, files, r);
+      ctx.log(`Càrrega inicial offset ${offsets[i]}: ${files.length} files, ${noves} noves`);
+      if (files.length < limit) return { backfillOffset: offsets[i] + files.length, backfillComplet: true };
+    }
+    bo += offsets.length * pas;
   }
   return { backfillOffset: bo, backfillComplet: false };
 }
@@ -493,7 +503,8 @@ export async function executaIniciatives(ctx: ContextSync, o: OpcionsSyncIniciat
   }
 
   let api = 0;
-  for (const ini of await pendentsApi(ce.espaiId, ce.legislatura, o.maxApi)) {
+  const atura = () => !!ctx.limitAt && Date.now() >= ctx.limitAt;
+  await perCadaConcurrent(await pendentsApi(ce.espaiId, ce.legislatura, o.maxApi), concurrenciaCanal("api"), async (ini) => {
     try {
       await enriqueixApi(ce, ini, ctx.signal);
       api++;
@@ -501,13 +512,13 @@ export async function executaIniciatives(ctx: ContextSync, o: OpcionsSyncIniciat
       if (ctx.signal?.aborted) throw e;
       afegeixError(r, `${ini.numTram} (API): ${e instanceof Error ? e.message : String(e)}`);
     }
-  }
+  }, atura);
   if (api) ctx.log(`Detall (API JSON): ${api} iniciatives`);
 
   let tramitsNous = 0;
   let terminis = 0;
   let consultades = 0;
-  for (const ini of await pendentsTramits(ce.espaiId, ce.legislatura, o.maxTramits, o.tramitsCadaMs)) {
+  await perCadaConcurrent(await pendentsTramits(ce.espaiId, ce.legislatura, o.maxTramits, o.tramitsCadaMs), concurrenciaCanal("ext"), async (ini) => {
     try {
       const t = await actualitzaTramits(ce.espaiId, ini.id, { signal: ctx.signal });
       consultades++;
@@ -518,7 +529,7 @@ export async function executaIniciatives(ctx: ContextSync, o: OpcionsSyncIniciat
       if (ctx.signal?.aborted) throw e;
       afegeixError(r, `${ini.numTram} (tràmits): ${e instanceof Error ? e.message : String(e)}`);
     }
-  }
+  }, atura);
   if (consultades) ctx.log(`Tràmits: ${consultades} iniciatives consultades, ${tramitsNous} tràmits nous, ${terminis} terminis creats o actualitzats`);
 
   // Si s'ha canviat el grup propi a Composició, es recalcula «propia» a tot el radar

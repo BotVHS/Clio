@@ -9,12 +9,19 @@
  * JSON pública `/api/siapcerca/v1/expedient`.
  *
  * Bon veí (robots.txt desaconsella /ext; vegeu l'inventari de fonts):
- *  - Una sola petició alhora a tot el procés i com a mínim PARLAMENT_SYNC_INTERVAL_MS
- *    (1.200 ms per defecte) entre peticions; sense paral·lelisme.
- *  - Reintents amb backoff exponencial i jitter per a errors de xarxa, 429 i 5xx
- *    (respectant Retry-After), temps màxim per petició i User-Agent identificable
- *    (PARLAMENT_USER_AGENT).
- *  - Prioritza l'API JSON (permesa) i limita l'APEX a consultes incrementals petites.
+ *  - Pool concurrent per canal (lib/parlament-pool-core.ts): www/ext i web/www3
+ *    (PARLAMENT_CONCURRENCIA, 6), API JSON (PARLAMENT_CONCURRENCIA_API, 8),
+ *    mèdia (PARLAMENT_CONCURRENCIA_MEDIA, 4), amb un sostre global
+ *    (PARLAMENT_CONCURRENCIA_TOTAL, 10) i una pausa mínima entre sortides de
+ *    cada canal (PARLAMENT_ESPAIAT_MS, 100 ms). Control adaptatiu: els 429,
+ *    502/503/504 i els temps d'espera divideixen el límit del canal per dos i
+ *    alenteixen les sortides (respectant Retry-After); es recupera a poc a poc.
+ *    PARLAMENT_CONCURRENCIA=1 torna al comportament antic (una petició alhora
+ *    espaiada PARLAMENT_SYNC_INTERVAL_MS).
+ *  - Reintents amb backoff exponencial i jitter per a errors de xarxa, 429 i 5xx,
+ *    temps màxim per petició, User-Agent identificable (PARLAMENT_USER_AGENT) i
+ *    circuit per família d'URL (vegeu més avall).
+ *  - Prioritza l'API JSON (permesa) i les exportacions en bloc.
  *
  * Els analitzadors purs són a lib/parlament-siap-core.ts.
  */
@@ -40,6 +47,7 @@ import {
   type TramitExpedient,
 } from "./parlament-siap-core";
 import { arxiuActiu, esIgnorable } from "./parlament-raw-core";
+import { PoolPeticions, canalDeUrl, configPool, esSaturacio, paginesConcurrents, retryAfterMs, type EstatCanal } from "./parlament-pool-core";
 
 const DEFAULT_UA =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 Clio-sync/1.0";
@@ -48,18 +56,27 @@ export function siapUserAgent(): string {
   return process.env.PARLAMENT_USER_AGENT?.trim() || DEFAULT_UA;
 }
 
-function intervalMs(): number {
-  const n = parseInt(process.env.PARLAMENT_SYNC_INTERVAL_MS ?? "", 10);
-  return Number.isFinite(n) && n >= 200 ? n : 1200;
-}
-
 const TIMEOUT_MS = 45_000;
 const MAX_REINTENTS = 4;
 
-// ─── Cua global (una petició alhora, amb pausa mínima) ───────────────────────
+// ─── Pool de peticions (concurrent per canal, adaptatiu) ─────────────────────
 
-let cua: Promise<unknown> = Promise.resolve();
-let darreraPeticio = 0;
+let pool: PoolPeticions | null = null;
+
+function poolPeticions(): PoolPeticions {
+  pool ??= new PoolPeticions({ ...configPool(process.env) });
+  return pool;
+}
+
+/** Estat del pool (límits adaptatius, peticions per minut…) per a la salut i el progrés. */
+export function estatPool(): EstatCanal[] {
+  return pool?.estat() ?? [];
+}
+
+/** Només proves: torna a crear el pool amb la configuració actual de l'entorn. */
+export function reiniciaPool(): void {
+  pool = null;
+}
 
 function espera(ms: number, signal?: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -81,22 +98,6 @@ function abortError(signal?: AbortSignal): Error {
   return r instanceof Error ? r : new Error("Sincronització cancel·lada");
 }
 
-/** Executa `fn` en exclusiva respectant l'interval mínim entre peticions. */
-function enCua<T>(fn: () => Promise<T>, signal?: AbortSignal): Promise<T> {
-  const run = async () => {
-    const wait = darreraPeticio + intervalMs() - Date.now();
-    if (wait > 0) await espera(wait, signal);
-    try {
-      return await fn();
-    } finally {
-      darreraPeticio = Date.now();
-    }
-  };
-  const p = cua.then(run, run);
-  cua = p.catch(() => undefined);
-  return p;
-}
-
 export class SiapHttpError extends Error {
   constructor(public status: number, public url: string, message?: string) {
     super(message ?? `parlament.cat ha respost ${status} (${url.replace(SIAP_BASE, "")})`);
@@ -110,6 +111,8 @@ export interface PeticioOpts {
   signal?: AbortSignal;
   /** Temps màxim (ms) d'aquesta petició */
   timeout?: number;
+  /** "alta": petició interactiva (passa davant de la càrrega de l'històric) */
+  prioritat?: "alta" | "normal";
 }
 
 /**
@@ -179,7 +182,7 @@ function missatgeXarxa(e: unknown): string {
 }
 
 /**
- * Petició HTTP amb cua global, reintents i temps màxim. Retorna la Response
+ * Petició HTTP amb el pool concurrent per canal, reintents i temps màxim. Retorna la Response
  * (ja comprovada: 2xx). Els 4xx (excepte 408/429) no es reintenten. Les
  * famílies d'URL que no responen es posen en pausa (CircuitObertError).
  */
@@ -198,21 +201,34 @@ export async function siapFetch(url: string, opts: PeticioOpts = {}): Promise<Re
       await espera(Math.max(base, retry) + Math.floor(Math.random() * 1_000), opts.signal);
     }
     try {
-      const res = await enCua(async () => {
-        const timeout = AbortSignal.timeout(opts.timeout ?? TIMEOUT_MS);
-        const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
-        return fetch(url, {
-          method: opts.method ?? "GET",
-          headers: {
-            "User-Agent": siapUserAgent(),
-            "Accept-Language": "ca,es;q=0.8",
-            ...opts.headers,
-          },
-          body: opts.body,
-          redirect: "follow",
-          signal,
-        });
-      }, opts.signal);
+      const res = await poolPeticions().executa(
+        canalDeUrl(url),
+        async (informa) => {
+          const timeout = AbortSignal.timeout(opts.timeout ?? TIMEOUT_MS);
+          const signal = opts.signal ? AbortSignal.any([opts.signal, timeout]) : timeout;
+          try {
+            const r = await fetch(url, {
+              method: opts.method ?? "GET",
+              headers: {
+                "User-Agent": siapUserAgent(),
+                "Accept-Language": "ca,es;q=0.8",
+                ...opts.headers,
+              },
+              body: opts.body,
+              redirect: "follow",
+              signal,
+            });
+            if (esSaturacio(r.status)) informa("SATURAT", retryAfterMs(r.headers.get("retry-after")));
+            else informa(r.ok || r.status < 500 ? "OK" : "ERROR");
+            return r;
+          } catch (e) {
+            // Xarxa o temps d'espera: el servidor no dona l'abast
+            if (!opts.signal?.aborted) informa("SATURAT");
+            throw e;
+          }
+        },
+        { signal: opts.signal, prioritat: opts.prioritat }
+      );
       if (res.ok) {
         circuits.delete(familia);
         arxivaCopia(url, opts, res);
@@ -221,6 +237,7 @@ export async function siapFetch(url: string, opts: PeticioOpts = {}): Promise<Re
       darrerError = new SiapHttpError(res.status, url);
       if (res.status < 500 && res.status !== 408 && res.status !== 429) {
         circuits.delete(familia);
+        await res.body?.cancel().catch(() => null);
         throw darrerError;
       }
       await res.body?.cancel().catch(() => null);
@@ -504,7 +521,8 @@ export async function cercaDocuments(o: {
 
 /**
  * Totes les pàgines del cercador de documents d'un tipus (el servidor en
- * retorna com a molt 100 per pàgina encara que se'n demanin 500).
+ * retorna com a molt 100 per pàgina encara que se'n demanin 500). Les pàgines
+ * es demanen en paral·lel per tandes (cada una obre la seva sessió APEX).
  */
 export async function cercaDocumentsTots(o: {
   tipus: TipusDocumentSiap;
@@ -513,16 +531,30 @@ export async function cercaDocumentsTots(o: {
   signal?: AbortSignal;
   onPagina?: (offset: number, n: number) => void;
 }): Promise<{ docs: DocumentSiap[]; complet: boolean }> {
-  const docs: DocumentSiap[] = [];
-  const max = o.maxPagines ?? 200;
-  for (let p = 0, offset = 0; p < max; p++) {
-    const pag = await cercaDocuments({ tipus: o.tipus, legislatura: o.legislatura, offset, limit: 100, signal: o.signal });
-    o.onPagina?.(offset, pag.length);
-    docs.push(...pag);
-    offset += pag.length;
-    if (pag.length === 0 || pag.length < 100) return { docs, complet: true };
-  }
-  return { docs, complet: false };
+  const r = await paginesConcurrents(
+    async (offset) => {
+      const pag = await cercaDocuments({ tipus: o.tipus, legislatura: o.legislatura, offset, limit: 100, signal: o.signal });
+      o.onPagina?.(offset, pag.length);
+      return pag;
+    },
+    { mida: 100, n: concurrenciaCanal("ext"), maxPagines: o.maxPagines ?? 200 }
+  );
+  return { docs: r.files, complet: r.complet };
+}
+
+/**
+ * Documents (PDF) que es descarreguen i s'analitzen alhora: l'extracció de text
+ * és feina de CPU, per això el límit és més baix que el de les pàgines
+ * (PARLAMENT_CONCURRENCIA_PDF, 3).
+ */
+export function concurrenciaPdf(): number {
+  const n = parseInt(process.env.PARLAMENT_CONCURRENCIA_PDF ?? "", 10);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 16) : 3;
+}
+
+/** Treballadors recomanats per a una cua que fa peticions a aquest canal (el límit màxim del canal). */
+export function concurrenciaCanal(canal: string): number {
+  return configPool(process.env).config(canal).max;
 }
 
 export type OrdenacioSessions = "DATA_DESC" | "DATA_ASC";

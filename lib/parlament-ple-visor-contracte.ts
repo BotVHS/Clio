@@ -48,6 +48,12 @@ export interface VisorFontVideo {
   dia: string;
   /** Emissió amb llengua de signes */
   signes: boolean;
+  /**
+   * D'on surten els segments d'aquesta font: CANAL (estrats del Canal Parlament) o
+   * WHISPERX (transcripció i diarització amb IA de l'àudio, lib/parlament-transcripcio-ia.ts).
+   * null/absent: sense segments.
+   */
+  tornsFont?: "CANAL" | "WHISPERX" | null;
 }
 
 export interface VisorGrup {
@@ -126,12 +132,18 @@ export interface VisorSegment {
   torns: number[];
   /**
    * Text alineat amb el vídeo a nivell de frase o paraula (segons relatius a la font).
-   * El Canal Parlament no publica subtítols i les transcripcions no porten marques de
-   * temps: de moment no s'omple mai.
-   * TODO: transcriure/alinear l'àudio HLS del Canal (urlAudio) reutilitzant el pipeline
-   * WhisperX de RunPod de Municipi (lib/municipi-plens-pipeline.ts) i omplir aquest camp.
+   * El Canal Parlament no publica subtítols: només s'omple als segments de la
+   * transcripció amb IA (font WHISPERX: frases de Whisper i, si el worker les envia, paraules).
    */
   alineacio?: Array<{ iniciSeg: number; fiSeg: number; text: string; paraules?: Array<{ iniciSeg: number; fiSeg: number; text: string }> }>;
+  /** D'on surt el segment: CANAL (estrat; per defecte) o WHISPERX (id "w<transcripcioId>-<n>") */
+  font?: "CANAL" | "WHISPERX";
+  /** WHISPERX: confiança de l'atribució de l'orador (0-1; 1 = correcció manual) */
+  confianca?: number;
+  /** WHISPERX: com s'ha atribuït l'orador (TEXT del DSPC, MENCIO «té la paraula», PRESIDENCIA, MANUAL) */
+  metodeOrador?: "TEXT" | "MENCIO" | "PRESIDENCIA" | "MANUAL" | null;
+  /** WHISPERX: etiqueta de la diarització («SPEAKER_03») i transcripció, per corregir l'orador */
+  parlantIa?: { transcripcioId: string; speaker: string | null };
 }
 
 /** Torn de paraula de la transcripció o del DSPC. */
@@ -166,6 +178,10 @@ export interface VisorCobertura {
   segmentsAmbText: number;
   /** DSPC (oficial), TRANSCRIPCIO (en brut) o null si no n'hi ha */
   fontText: "DSPC" | "TRANSCRIPCIO" | null;
+  /** D'on surten els segments: CANAL, WHISPERX, MIXT (fonts diferents) o null (cap segment) */
+  tornsFont?: "CANAL" | "WHISPERX" | "MIXT" | null;
+  /** Segments de la transcripció amb IA */
+  segmentsIa?: number;
 }
 
 export interface PleVisorDTO {
@@ -191,4 +207,6 @@ export interface PleVisorDTO {
   /** Documents de text d'on surten els torns */
   documents: Array<{ url: string; titol: string; font: "DSPC" | "TRANSCRIPCIO" }>;
   cobertura: VisorCobertura;
+  /** Estat de la transcripció amb IA dels vídeos sense torns del Canal (una entrada per vídeo que en té) */
+  transcripcioIa?: Array<{ id: string; videoId: string; fontId: string; estat: string; progres: number; fase: string | null; error: string | null; model: string | null; completatAt: string | null }>;
 }

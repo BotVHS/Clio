@@ -18,7 +18,8 @@
 
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
-import { siapFetch } from "./parlament-siap";
+import { concurrenciaCanal, siapFetch } from "./parlament-siap";
+import { perCadaConcurrent } from "./parlament-pool-core";
 import { parseComposicioJson } from "./parlament-composicio";
 import { importarComposicio } from "./parlament-composicio-server";
 import {
@@ -282,14 +283,27 @@ export async function executaComposicio(ctx: ContextSync, opts: { totesLesFitxes
   const diputats: Array<Record<string, unknown>> = [];
   /** Fitxa HTML completa de cada diputat llegit en aquesta execució (es desa a raw.fitxa) */
   const fitxesRaw = new Map<string, unknown>();
+  // Els que ja han plegat no es tornen a consultar (la fitxa no canvia)
+  const calFitxa = (d: (typeof comp.diputats)[number]) => opts.totesLesFitxes || !desats.get(d.codi) || (!d.dataBaixa && tornFitxa(d.codi) === torn % 7);
+  // Les fitxes es descarreguen en paral·lel (pool de lib/parlament-siap.ts); després es processen en ordre
+  const fitxesLlegides = new Map<string, ReturnType<typeof parseFitxa> | Error>();
+  await perCadaConcurrent(comp.diputats.filter(calFitxa), concurrenciaCanal("web"), async (d) => {
+    try {
+      fitxesLlegides.set(d.codi, parseFitxa(await getHtml(urlFitxa(d.codi), signal), d.codi));
+    } catch (e) {
+      if (signal?.aborted) throw e;
+      fitxesLlegides.set(d.codi, e instanceof Error ? e : new Error(String(e)));
+    }
+  });
   for (const d of comp.diputats) {
     const desat = desats.get(d.codi);
-    // Els que ja han plegat no es tornen a consultar (la fitxa no canvia)
-    const cal = opts.totesLesFitxes || !desat || (!d.dataBaixa && tornFitxa(d.codi) === torn % 7);
+    const cal = calFitxa(d);
     let extra: { partit: string | null; email: string | null; web: string | null; xarxes: Record<string, string>; foto: string | null; biografia: string | null; circumscripcio: string | null } | null = null;
     if (cal) {
       try {
-        const fx = parseFitxa(await getHtml(urlFitxa(d.codi), signal), d.codi);
+        const fx = fitxesLlegides.get(d.codi);
+        if (!fx) throw new Error("fitxa no llegida");
+        if (fx instanceof Error) throw fx;
         fitxes++;
         fitxesRaw.set(d.codi, fx);
         if (fitxes % 20 === 0) log(`  ${fitxes} fitxes…`);

@@ -11,12 +11,13 @@
  * de la iniciativa); si no, per a les pròpies i seguides es llegeix la pàgina
  * del vídeo (HLS, àudio i reproductor de Watchity).
  *
- * Totes les peticions passen per siapFetch (cua global).
+ * Totes les peticions passen per siapFetch (pool concurrent); les cerques es
+ * reparteixen entre diversos treballadors, cadascun amb la seva sessió APEX.
  */
 
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
-import { siapFetch, textResposta } from "./parlament-siap";
+import { concurrenciaCanal, siapFetch, textResposta } from "./parlament-siap";
 import { SIAP_BASE, apexItemValue, apexRegionHtml, parseApexPage } from "./parlament-siap-core";
 import { parsePaginaVideoCanal } from "./parlament-sessions-core";
 import {
@@ -29,7 +30,8 @@ import {
   type ReproductorWatchity,
   type VideoCercaCanal,
 } from "./parlament-siap-api-core";
-import { afegeixError, resultatBuit, type ContextSync, type FontSync, type ResultatSync } from "./parlament-sync-tipus";
+import { afegeixError, resultatBuit, tempsEsgotat, type ContextSync, type FontSync, type ResultatSync } from "./parlament-sync-tipus";
+import { perCadaConcurrent } from "./parlament-pool-core";
 
 const json = (v: unknown): Prisma.InputJsonValue => v as Prisma.InputJsonValue;
 const DIA = 24 * 3_600_000;
@@ -153,14 +155,16 @@ export async function executaVideosIniciatives(ctx: ContextSync, opts: { maxCerq
     ).map((v) => [v.videoId, v])
   );
 
-  let s: SessioApex | null = null;
+  // Sessions APEX lliures (cada treballador en fa servir una alhora; se'n reutilitzen)
+  const lliures: SessioApex[] = [];
   let cerques = 0;
   let ambVideo = 0;
   let videosNous = 0;
   let pagines = 0;
-  for (const ini of cua) {
+  await perCadaConcurrent(cua, concurrenciaCanal("ext"), async (ini) => {
     if (signal?.aborted) throw new Error("Sincronització cancel·lada");
     let videos: VideoCercaCanal[];
+    let s: SessioApex | null = lliures.pop() ?? null;
     try {
       s ??= await obreCercaCanal(signal);
       try {
@@ -171,11 +175,11 @@ export async function executaVideosIniciatives(ctx: ContextSync, opts: { maxCerq
         s = await obreCercaCanal(signal);
         videos = await cercaVideosExpedient(s, ini.numTram, signal);
       }
+      lliures.push(s);
     } catch (e) {
       if (signal?.aborted) throw e;
       afegeixError(r, `Vídeos de ${ini.numTram}: ${e instanceof Error ? e.message : String(e)}`);
-      s = null;
-      continue;
+      return;
     }
     cerques++;
     if (cerques % 20 === 0) log(`  ${cerques} cerques…`);
@@ -237,7 +241,7 @@ export async function executaVideosIniciatives(ctx: ContextSync, opts: { maxCerq
     const sobrers = Array.from(existents.keys()).filter((k) => !vistos.has(k));
     if (sobrers.length && videos.length) await prisma.parlamentIniciativaVideo.deleteMany({ where: { iniciativaId: ini.id, videoId: { in: sobrers } } });
     await prisma.parlamentIniciativa.update({ where: { id: ini.id }, data: { videosAt: new Date() } });
-  }
+  }, () => tempsEsgotat(ctx));
   const pendents = await prisma.parlamentIniciativa.count({ where: { ...base, videosAt: null } });
   r.detalls = { cerques, ambVideo, videosNous, paginesVideo: pagines, pendents };
   log(`Vídeos: ${cerques} cerques, ${ambVideo} iniciatives amb vídeo (${videosNous} vídeos nous); en queden ${pendents} per consultar`);
@@ -251,7 +255,8 @@ export const FONT_VIDEOS_INICIATIVES: FontSync = {
     "Cercador del Canal Parlament per número d'expedient: enllaça a cada iniciativa els vídeos dels plens i comissions on es tracta (primer les pròpies i seguides; la resta, progressivament).",
   cadencia: "DIARIA",
   tempsMaxim: 25 * 60_000,
-  executa: (ctx) => executaVideosIniciatives(ctx),
+  // En la càrrega completa (BACKFILL) es consulten moltes més iniciatives per execució (en paral·lel, limitat pel temps)
+  executa: (ctx) => executaVideosIniciatives(ctx, ctx.mode === "BACKFILL" ? { maxCerques: 3000 } : {}),
 };
 
 // ─── Lectura per a la fitxa de la iniciativa ─────────────────────────────────

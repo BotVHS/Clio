@@ -90,5 +90,12 @@ export async function POST(req: NextRequest) {
     outcome: "SUCCESS", severity: "WARN", ipAddress, userAgent,
   });
 
+  // Espai nou amb legislatura: càrrega completa de tota la legislatura en segon pla
+  if (espai.legislatura) {
+    void import("@/lib/parlament-sync-carrega")
+      .then((m) => m.iniciaCarrega(espai.id, { disparadaPer: session.user.id, motiu: "ESPAI_NOU" }))
+      .catch(() => null);
+  }
+
   return NextResponse.json(espai, { status: 201 });
 }

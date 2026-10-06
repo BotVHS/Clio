@@ -11,7 +11,10 @@
  *   disparadaPer = "CRON" o id d'usuari).
  * - Programació (registerParlamentSyncCron, des d'instrumentation-node.ts):
  *   HORARIA cada hora de 7 a 23 h, DIARIA a les 04:40; espais actius amb
- *   syncConfig.auto != false; sempre en sèrie (mai dues fonts alhora).
+ *   syncConfig.auto != false; en sèrie. Si hi ha històric pendent, el cron
+ *   horari llança la «càrrega completa» (lib/parlament-sync-carrega.ts), que
+ *   corre contínuament amb els carrils independents en paral·lel fins que les
+ *   cues queden buides; mentre corre, el cron no toca aquell espai.
  */
 
 import { Prisma } from "@prisma/client";
@@ -111,7 +114,8 @@ export async function llancaSync(
     throw e;
   }
 
-  const mode: ModeSync = opts.mode && (opts.mode === "INCREMENTAL" || font.historic) ? opts.mode : "INCREMENTAL";
+  // HISTORIC (reinicia cursors) només per a les fonts que en tenen; BACKFILL (càrrega completa) per a totes
+  const mode: ModeSync = opts.mode && (opts.mode !== "HISTORIC" || font.historic) ? opts.mode : "INCREMENTAL";
   const maxMs = tempsMaxim(font, mode);
   const ctrl = new AbortController();
   const timeout = setTimeout(() => ctrl.abort(new Error(`Temps màxim superat (${Math.round(maxMs / 60_000)} min)`)), maxMs);
@@ -339,16 +343,23 @@ export async function executaCadencia(cadencia: CadenciaSync): Promise<{ execuci
   });
   let execucions = 0;
   let errors = 0;
-  // Cada hora també es continua la càrrega de l'històric de les fonts diàries que en tenen de pendent
+  // Cada hora es comprova si alguna font diària té històric pendent: si és així, es llança
+  // (o es continua) la càrrega completa, que corre contínuament fins que les cues són buides
   const ambHistoric = cadencia === "HORARIA" ? FONTS_SYNC.filter((f) => f.cadencia === "DIARIA" && f.historic && f.salut) : [];
+  const carrega = await import("./parlament-sync-carrega");
   for (const e of espais) {
     if (!llegeixConfigSync(e.syncConfig).auto) continue;
+    // Amb una càrrega completa en curs, aquesta ja fa totes les fonts
+    if (carrega.carregaActiva(e.id)) continue;
     const llista: Array<{ f: FontSync; mode: ModeSync }> = fonts.map((f) => ({ f, mode: "INCREMENTAL" as ModeSync }));
     const leg = normalitzaLegislatura(e.legislatura);
     for (const f of ambHistoric) {
       if (!leg) break;
       const s = await f.salut!(e.id, leg).catch(() => null);
-      if (s && s.historicComplet === false) llista.push({ f, mode: "BACKFILL" });
+      if (s && s.historicComplet === false) {
+        await carrega.iniciaCarrega(e.id, { disparadaPer: "CRON", motiu: "REPRESA" }).catch(() => null);
+        break;
+      }
     }
     for (const { f, mode } of llista) {
       try {
@@ -371,9 +382,14 @@ type Cron = { schedule: (expr: string, fn: () => void | Promise<void>) => unknow
 /** Registra les sincronitzacions programades (HORARIA i DIARIA). */
 export function registerParlamentSyncCron(cron: Cron): void {
   // Les execucions EN_CURS d'abans del reinici ja no corren enlloc
+  // i les càrregues completes que eren actives es reprenen (des dels cursors de cada font)
   tancaPenjades({ totes: true })
     .then((n) => n && logger.warn({ n }, "[parlament-sync] Execucions interrompudes pel reinici tancades"))
-    .catch(() => null);
+    .catch(() => null)
+    .then(() => import("./parlament-sync-carrega"))
+    .then((m) => m.reprenCarregues())
+    .then((n) => n && logger.info({ n }, "[parlament-sync] Càrregues completes represes"))
+    .catch((err) => logger.warn({ err: String(err) }, "[parlament-sync] No s'han pogut reprendre les càrregues"));
 
   let horariaEnMarxa = false;
   let diariaEnMarxa = false;

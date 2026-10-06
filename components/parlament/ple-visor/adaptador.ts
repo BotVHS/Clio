@@ -49,7 +49,8 @@ export function dtoAVisor(dto: PleVisorDTO, titol?: string, hrefTram?: (numTram:
       inici: s.iniciSeg,
       fi: Math.max(s.fiSeg, s.iniciSeg + 1),
       oradorClau: s.orador,
-      actuacio: s.tipus,
+      // Segments de la transcripció amb IA (WhisperX): sense tipus del Canal
+      actuacio: s.tipus ?? (s.font === "WHISPERX" ? "Transcripció IA" : null),
       punt: s.punt !== null ? String(s.punt) : null,
       text: s.text,
     })),
@@ -71,6 +72,8 @@ export function dtoAVisor(dto: PleVisorDTO, titol?: string, hrefTram?: (numTram:
     })),
     transcripcio: doc
       ? { label: doc.font === "DSPC" ? `DSPC · ${doc.titol}` : doc.titol, href: doc.url, provisional: doc.font === "TRANSCRIPCIO" }
-      : null,
+      : dto.cobertura.segmentsIa
+        ? { label: "Transcripció automàtica (WhisperX)", href: null, provisional: true }
+        : null,
   };
 }

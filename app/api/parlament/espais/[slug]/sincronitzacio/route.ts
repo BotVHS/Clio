@@ -6,6 +6,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { requireParlamentApi } from "@/lib/parlament-espai-access";
 import { auditParlament, canvisConfig } from "@/lib/parlament-espai-audit";
 import { estatFonts, historialSync, llancaSync } from "@/lib/parlament-sync";
+import { aturaCarrega, estatCarrega, iniciaCarrega } from "@/lib/parlament-sync-carrega";
 import { fontSync } from "@/lib/parlament-sync-fonts";
 import { TERMINIS_AUTO, llegeixConfigSync } from "@/lib/parlament-sync-tipus";
 
@@ -22,17 +23,22 @@ export async function GET(req: NextRequest, { params }: Params) {
   const espai = perm.access.espai;
   const sp = req.nextUrl.searchParams;
   const font = sp.get("font");
-  const [fonts, historial] = await Promise.all([
+  const [fonts, historial, carrega] = await Promise.all([
     estatFonts(espai.id),
     historialSync(espai.id, { font: font && fontSync(font) ? font : null, limit: parseInt(sp.get("limit") ?? "30", 10) || 30 }),
+    estatCarrega(espai.id).catch(() => null),
   ]);
-  return NextResponse.json({ legislatura: espai.legislatura, config: llegeixConfigSync(espai.syncConfig), fonts, historial });
+  return NextResponse.json({ legislatura: espai.legislatura, config: llegeixConfigSync(espai.syncConfig), fonts, historial, carrega });
 }
 
 const postSchema = z.object({
-  font: z.string().min(1).max(64),
-  /** "historic" = «Recarrega l'històric» (reinicia els cursors i recorre tota la legislatura) */
-  mode: z.enum(["incremental", "historic"]).optional(),
+  font: z.string().min(1).max(64).optional(),
+  /**
+   * "historic" = «Recarrega l'històric» (reinicia els cursors i recorre tota la legislatura);
+   * "carrega" = «Càrrega completa» (totes les fonts, en paral·lel i contínuament, fins que les cues són buides);
+   * "atura-carrega" = atura la càrrega completa en curs.
+   */
+  mode: z.enum(["incremental", "historic", "carrega", "atura-carrega"]).optional(),
 });
 
 /**
@@ -44,13 +50,30 @@ export async function POST(req: NextRequest, { params }: Params) {
   const perm = await requireParlamentApi(params.slug, "sincronitzacio.executar");
   if (!perm.ok) return perm.response;
   const parsed = postSchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success || !fontSync(parsed.data.font)) return errorResponse("Font de sincronització desconeguda", "VALIDATION_ERROR", 400);
+  if (!parsed.success) return errorResponse("Dades invàlides", "VALIDATION_ERROR", 400);
   const espai = perm.access.espai;
+  if (parsed.data.mode === "carrega") {
+    const c = await iniciaCarrega(espai.id, { disparadaPer: perm.session.user.id, motiu: "MANUAL" });
+    if (!c.ok) {
+      return errorResponse(c.motiu === "SENSE_LEGISLATURA" ? "Configura la legislatura de l'espai abans de sincronitzar" : "Espai no trobat", "VALIDATION_ERROR", 400);
+    }
+    if (c.jaEnCurs) return NextResponse.json({ error: "La càrrega completa ja està en curs", code: "EN_CURS" }, { status: 409 });
+    await auditParlament(perm, req, { action: "PARLAMENT_SYNC_CARREGA", resource: "EspaiParlamentari", resourceId: espai.id, details: { mode: "CARREGA" } });
+    return NextResponse.json({ ok: true }, { status: 202 });
+  }
+  if (parsed.data.mode === "atura-carrega") {
+    const ok = await aturaCarrega(espai.id);
+    if (!ok) return errorResponse("No hi ha cap càrrega completa en curs", "NOT_FOUND", 404);
+    await auditParlament(perm, req, { action: "PARLAMENT_SYNC_CARREGA_ATURA", resource: "EspaiParlamentari", resourceId: espai.id, details: { mode: "CARREGA" } });
+    return NextResponse.json({ ok: true });
+  }
+  if (!parsed.data.font || !fontSync(parsed.data.font)) return errorResponse("Font de sincronització desconeguda", "VALIDATION_ERROR", 400);
   const historic = parsed.data.mode === "historic";
   if (historic && !fontSync(parsed.data.font)?.historic) {
     return errorResponse("Aquesta font no té càrrega de l'històric", "VALIDATION_ERROR", 400);
   }
-  const r = await llancaSync(espai.id, parsed.data.font, { disparadaPer: perm.session.user.id, mode: historic ? "HISTORIC" : "INCREMENTAL" });
+  const font = parsed.data.font;
+  const r = await llancaSync(espai.id, font, { disparadaPer: perm.session.user.id, mode: historic ? "HISTORIC" : "INCREMENTAL" });
   if (!r.ok) {
     const missatges = {
       EN_CURS: "Aquesta font ja s'està sincronitzant",
@@ -63,7 +86,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   r.promesa.catch(() => null);
   await auditParlament(perm, req, {
     action: historic ? "PARLAMENT_SYNC_HISTORIC" : "PARLAMENT_SYNC_RUN", resource: "ParlamentSincronitzacio", resourceId: r.id,
-    details: { font: parsed.data.font, mode: historic ? "HISTORIC" : "INCREMENTAL" },
+    details: { font, mode: historic ? "HISTORIC" : "INCREMENTAL" },
   });
   return NextResponse.json({ ok: true, id: r.id }, { status: 202 });
 }
