@@ -590,19 +590,28 @@ export interface Proponent {
   organ: string | null;
 }
 
-/** Separa el text de proponents en persones/òrgans. */
+/**
+ * Separa el text de proponents en persones/òrgans: «Nom (GP X)» porta l'òrgan;
+ * els trossos sense parèntesi («Grup Parlamentari de Junts») van sense òrgan.
+ * Les comes dins dels noms de comissió poden partir el nom (només per mostrar).
+ */
 export function parseProponents(text: string | null | undefined): Proponent[] {
   const t = (text ?? "").replace(/\s+/g, " ").trim();
   if (!t) return [];
   const out: Proponent[] = [];
-  const re = /([^,;()]+?)\s*\(([^()]+)\)/g;
+  const solts = (tros: string) => {
+    for (const p of tros.split(/\s*[,;]\s*/)) {
+      const nom = p.trim();
+      if (nom) out.push({ nom, organ: null });
+    }
+  };
   let last = 0;
-  for (const m of Array.from(t.matchAll(re))) {
-    out.push({ nom: m[1].replace(/^[\s,;]+|\s+$/g, "").replace(/^i\s+/, ""), organ: m[2].trim() });
+  for (const m of Array.from(t.matchAll(/([^,;()]+?)\s*\(([^()]+)\)/g))) {
+    solts(t.slice(last, m.index ?? 0));
+    out.push({ nom: m[1].trim(), organ: m[2].trim() });
     last = (m.index ?? 0) + m[0].length;
   }
-  const resta = t.slice(last).replace(/^[\s,;]+/, "").trim();
-  if (resta) for (const p of resta.split(/\s*[,;]\s*/)) if (p) out.push({ nom: p, organ: null });
+  solts(t.slice(last));
   return out;
 }
 
