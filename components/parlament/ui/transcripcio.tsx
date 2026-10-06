@@ -93,6 +93,7 @@ export function fasesTranscripcio(
 
 export const METODES_IDENTIFICACIO: Record<string, string> = {
   TEXT: "Coincidència amb el DSPC",
+  CANAL: "Canal Parlament (torns per orador)",
   MENCIO: "Menció «té la paraula»",
   PRESIDENCIA: "Presidència de la sessió",
   VEU: "Empremta de veu",
@@ -554,7 +555,7 @@ export type EstatTranscripcioPropia = "crua" | "corregida" | "revisada" | "en-cu
  */
 export function TranscripcioOrigen({
   font,
-  estat = "corregida",
+  estat,
   model,
   className = "",
 }: {
@@ -572,17 +573,19 @@ export function TranscripcioOrigen({
       </span>
     );
   }
-  const e = {
+  const ESTATS_ORIGEN = {
     crua: { label: "Sense corregir", cls: "text-amber-800" },
     corregida: { label: "Corregida amb Qwen", cls: "text-violet-700" },
     revisada: { label: "Revisada per l'equip", cls: "text-emerald-700" },
     "en-curs": { label: "Processant…", cls: "text-indigo-700" },
-  }[estat];
+  } as const;
+  const e = estat ? ESTATS_ORIGEN[estat] : null;
   return (
     <span title={model ?? undefined} className={`inline-flex items-center gap-5 h-[22px] px-8 rounded-pill border border-violet-200 bg-violet-50 text-[11px] font-semibold text-violet-800 whitespace-nowrap max-w-full min-w-0 ${className}`}>
       <Sparkles size={11} className="shrink-0" aria-hidden />
       <span className="truncate">
-        Transcripció pròpia <span className={`font-medium ${e.cls}`}>· {e.label}</span>
+        Transcripció pròpia
+        {e && <span className={`font-medium ${e.cls}`}> · {e.label}</span>}
       </span>
     </span>
   );

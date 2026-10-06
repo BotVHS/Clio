@@ -45,10 +45,12 @@ export function SeverityBadge({ valor, size = "sm", className = "" }: { valor: S
 
 // ─── Estats de revisió ────────────────────────────────────────────────────────
 
-export type EstatAlerta = "NOVA" | "REVISANT" | "CONFIRMADA" | "DESCARTADA";
+export type EstatAlerta = "NOVA" | "DESTACADA" | "REVISADA" | "REVISANT" | "CONFIRMADA" | "DESCARTADA";
 
 export const ESTATS_ALERTA: Record<EstatAlerta, { label: string; cls: string }> = {
   NOVA: { label: "Nova", cls: "text-brand bg-brand-light border-brand/20" },
+  DESTACADA: { label: "Destacada", cls: "text-amber-800 bg-amber-50 border-amber-200" },
+  REVISADA: { label: "Revisada", cls: "text-emerald-800 bg-emerald-50 border-emerald-200" },
   REVISANT: { label: "En revisió", cls: "text-indigo-700 bg-indigo-50 border-indigo-200" },
   CONFIRMADA: { label: "Confirmada", cls: "text-red-700 bg-red-50 border-red-200" },
   DESCARTADA: { label: "Descartada", cls: "text-slate-600 bg-slate-50 border-slate-200" },
@@ -70,7 +72,7 @@ export interface AlertaView {
   /** Dades que sostenen l'alerta (3-4 com a màxim) */
   evidencies?: Array<{ label: string; value: React.ReactNode; href?: string | null }>;
   font?: { label: string; href?: string | null } | null;
-  estat?: EstatAlerta;
+  estat?: EstatAlerta | string;
   /** Generada o redactada per IA */
   ia?: boolean;
   href?: string | null;
@@ -114,10 +116,11 @@ export function AlertCard({
           <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
             <SeverityBadge valor={sev} size="xs" />
             {alerta.categoria && <span className="text-[11px] font-medium text-text-secondary">{alerta.categoria}</span>}
-            {alerta.estat && alerta.estat !== "NOVA" && (
-              <span className={`inline-flex items-center h-[18px] px-6 rounded-pill border text-[10px] font-semibold ${ESTATS_ALERTA[alerta.estat].cls}`}>{ESTATS_ALERTA[alerta.estat].label}</span>
+            {alerta.estat && alerta.estat in ESTATS_ALERTA && (
+              <span className={`inline-flex items-center h-[18px] px-6 rounded-pill border text-[10px] font-semibold ${ESTATS_ALERTA[alerta.estat as EstatAlerta].cls}`}>
+                {ESTATS_ALERTA[alerta.estat as EstatAlerta].label}
+              </span>
             )}
-            {alerta.estat === "NOVA" && <span className="inline-flex items-center h-[18px] px-6 rounded-pill border text-[10px] font-semibold text-brand bg-brand-light border-brand/20">Nova</span>}
             {alerta.ia && (
               <span className="inline-flex items-center gap-3 text-[10.5px] font-medium text-violet-700" title="Detectada o redactada amb IA: verifica-la amb la font">
                 <Sparkles size={10} aria-hidden /> IA

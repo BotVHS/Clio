@@ -11,7 +11,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { PleVisorDTO } from "@/lib/parlament-ple-visor-contracte";
-import { ErrorState, OficialToggle } from "../ui";
+import { ErrorState, OficialToggle, TranscripcioOrigen } from "../ui";
 import { VizEmptyState } from "../ui/viz";
 import { dtoAVisor } from "./adaptador";
 import { PleVisor, PleVisorSkeleton } from "./PleVisor";
@@ -66,9 +66,14 @@ export function PleVisorSessio({
   }
   const toggle = q.data?.iaDisponible && q.data.oficialDisponible;
   if (!toggle) return <PleVisor ple={ple} cambra={cambra} className={className} />;
+  const corregida = !!q.data?.fonts.some((f) => f.tornsFont === "WHISPERX_QWEN") || !!q.data?.transcripcioIa?.some((t) => (t.revisioVersio ?? 0) > 0);
+  const model = q.data?.transcripcioIa?.find((t) => t.model)?.model ?? null;
   return (
     <div className={`space-y-8 ${className}`}>
-      <OficialToggle value={oficial} onChange={setOficial} disponible={!!q.data?.oficialDisponible} compact />
+      <div className="flex flex-wrap items-center gap-x-12 gap-y-8 rounded-card border border-border bg-surface shadow-card px-12 py-8 min-w-0">
+        <TranscripcioOrigen font={oficial ? "oficial" : "propia"} estat={oficial ? undefined : corregida ? "corregida" : "crua"} model={model} />
+        <OficialToggle value={oficial} onChange={setOficial} disponible={!!q.data?.oficialDisponible} compact className="ml-auto" />
+      </div>
       <PleVisor ple={ple} cambra={cambra} />
     </div>
   );

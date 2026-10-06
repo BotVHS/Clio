@@ -355,3 +355,26 @@ export function InstitucioCard({
     </Link>
   );
 }
+
+// ─── Tasques de fons ──────────────────────────────────────────────────────────
+
+/** Estat d'una tasca d'Institucions (EN_CURS, OK, ERROR, CANCELLADA...) → estat genèric de <JobPanel>. */
+export function jobEstatTasca(estat: string | null | undefined): "idle" | "queued" | "running" | "done" | "partial" | "error" | "cancelled" {
+  switch ((estat ?? "").toUpperCase()) {
+    case "PENDENT":
+      return "queued";
+    case "EN_CURS":
+      return "running";
+    case "OK":
+      return "done";
+    case "AMB_ERRORS":
+    case "PARCIAL":
+      return "partial";
+    case "ERROR":
+      return "error";
+    case "CANCELLADA":
+      return "cancelled";
+    default:
+      return "idle";
+  }
+}

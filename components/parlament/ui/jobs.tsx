@@ -143,6 +143,7 @@ export function JobProgress({
   label,
   eta,
   compact,
+  percentatge,
   className = "",
 }: {
   estat: JobEstat;
@@ -157,6 +158,8 @@ export function JobProgress({
   /** Segons restants estimats */
   eta?: number | null;
   compact?: boolean;
+  /** `fet` ja és un percentatge (0-100): no es mostra «x de y» */
+  percentatge?: boolean;
   className?: string;
 }) {
   const indeterminat = total === null || total === 0;
@@ -170,7 +173,7 @@ export function JobProgress({
             {indeterminat ? "—" : `${Math.floor(pct)}%`}
           </span>
           <span className="text-[12px] text-text-secondary tabular-nums truncate">
-            {indeterminat ? (fet ? `${formatNum(fet)} ${unitat ?? ""}` : "Calculant…") : `${formatNum(fet)} de ${formatNum(total)}${unitat ? ` ${unitat}` : ""}`}
+            {percentatge ? "" : indeterminat ? (fet ? `${formatNum(fet)} ${unitat ?? ""}` : "Calculant…") : `${formatNum(fet)} de ${formatNum(total)}${unitat ? ` ${unitat}` : ""}`}
           </span>
           {eta != null && eta > 0 && estat === "running" && (
             <span className="ml-auto text-[11px] text-text-tertiary whitespace-nowrap tabular-nums">≈ {formatDurada(eta)} restants</span>
