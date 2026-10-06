@@ -5,8 +5,8 @@ import { NoPermission } from "@/components/parlament/ui";
 import { RolEditor } from "@/components/parlament/permisos/RolEditor";
 
 export default function ParlamentRolEditorPage({ params }: { params: { id: string } }) {
-  const { can } = useParlament();
-  if (!can("rols")) {
+  const { pot } = useParlament();
+  if (!pot("rols.veure")) {
     return <NoPermission>El teu rol no permet veure els rols d&apos;aquest espai.</NoPermission>;
   }
   return (

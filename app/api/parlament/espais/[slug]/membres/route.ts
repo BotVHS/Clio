@@ -15,6 +15,7 @@ import {
   assignacioSchema,
   carregaMembresAmbUsuari,
   dataSchema,
+  dataFinsSchema,
   resumAssignacions,
   respostaEscalada,
   vigenciaValida,
@@ -58,7 +59,7 @@ const bodySchema = z
     carrec: z.enum(PARLAMENT_CARRECS).default("ALTRE"),
     ambit: ambitSchema,
     validDesde: dataSchema,
-    validFins: dataSchema,
+    validFins: dataFinsSchema,
   })
   .refine((b) => !!b.rols?.length || !!b.rolId, { message: "Cal almenys un rol" });
 

@@ -10,7 +10,8 @@ import type { ParlamentAuditActor } from "@/lib/parlament-espai-audit";
 import { ACCIO_PER_CLAU, FUNCIONALITAT_PER_CLAU, type Ambit, type NivellPermis } from "@/lib/parlament-permisos-contracte";
 import { potAtorgarOverride, potGestionarMembre } from "@/lib/parlament-permisos-motor";
 import { accionsDeMembre, type MembreMotorRow } from "@/lib/parlament-permisos-db";
-import { ambitSchema, dataSchema, nivellSchema, respostaEscalada, vigenciaValida } from "@/lib/parlament-permisos-rutes";
+import { ambitSchema, dataSchema,
+  dataFinsSchema, nivellSchema, respostaEscalada, vigenciaValida } from "@/lib/parlament-permisos-rutes";
 
 export const overrideSchema = z.object({
   clau: z.string().min(1).max(80),
@@ -18,7 +19,7 @@ export const overrideSchema = z.object({
   nivell: nivellSchema.nullable().optional(),
   ambit: ambitSchema,
   validDesde: dataSchema,
-  validFins: dataSchema,
+  validFins: dataFinsSchema,
   motiu: z.string().trim().max(300).nullable().optional(),
 });
 

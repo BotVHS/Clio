@@ -23,14 +23,26 @@ export const ambitSchema = z
   .optional()
   .transform((a) => (a === undefined ? undefined : (normalitzaAmbit(a) as Ambit | null)));
 
-export const dataSchema = z
-  .string()
-  .trim()
-  .max(40)
-  .refine((s) => !Number.isNaN(new Date(s).getTime()), "Data invàlida")
-  .nullable()
-  .optional()
-  .transform((s) => (s === undefined ? undefined : s === null || s === "" ? null : new Date(s)));
+function esquemaData(fiDelDia: boolean) {
+  return z
+    .string()
+    .trim()
+    .max(40)
+    .refine((s) => s === "" || !Number.isNaN(new Date(s).getTime()), "Data invàlida")
+    .nullable()
+    .optional()
+    .transform((s) => {
+      if (s === undefined) return undefined;
+      if (s === null || s === "") return null;
+      // Una data sense hora com a final de vigència inclou tot aquell dia
+      if (fiDelDia && /^\d{4}-\d{2}-\d{2}$/.test(s)) return new Date(`${s}T23:59:59.999Z`);
+      return new Date(s);
+    });
+}
+
+export const dataSchema = esquemaData(false);
+/** Final de vigència: "2026-12-31" inclou tot el dia 31 */
+export const dataFinsSchema = esquemaData(true);
 
 export const colorSchema = z.enum(COLORS_ROL as unknown as [string, ...string[]]).nullable().optional();
 
@@ -40,7 +52,7 @@ export const assignacioSchema = z.object({
   rolId: z.string().min(1).max(64),
   ambit: ambitSchema,
   validDesde: dataSchema,
-  validFins: dataSchema,
+  validFins: dataFinsSchema,
 });
 
 export type AssignacioParsed = z.infer<typeof assignacioSchema>;

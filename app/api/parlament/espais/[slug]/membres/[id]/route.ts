@@ -12,6 +12,7 @@ import {
   assignacioSchema,
   carregaMembreAmbUsuari,
   dataSchema,
+  dataFinsSchema,
   resumAssignacions,
   respostaEscalada,
   vigenciaValida,
@@ -38,7 +39,7 @@ const patchSchema = z
     carrec: z.enum(PARLAMENT_CARRECS).optional(),
     ambit: ambitSchema,
     validDesde: dataSchema,
-    validFins: dataSchema,
+    validFins: dataFinsSchema,
     suspes: z.boolean().optional(),
     suspesMotiu: z.string().trim().max(300).nullable().optional(),
   })

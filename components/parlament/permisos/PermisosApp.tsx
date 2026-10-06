@@ -429,7 +429,8 @@ function Equip({ cat, setParams }: { cat: CatalegResponse; setParams: SetParams 
 // ─── Veure com ───────────────────────────────────────────────────────────────
 
 function VeureCom({ cat, membres, labels, rolIds, membreId, setParams }: { cat: CatalegResponse; membres: MembresListResponse | null; labels: AmbitLabels; rolIds: string[]; membreId: string; setParams: SetParams }) {
-  const { apiBase, nom: nomEspai } = useParlament();
+  const { apiBase, basePath, nom: nomEspai, iniciaPrevisualitzacio } = useParlament();
+  const router = useRouter();
   const u = urls(apiBase);
   const rols = useCarrega<RolsListResponse>(u.rols);
   const actiu = rolIds.length > 0 || !!membreId;
@@ -467,6 +468,21 @@ function VeureCom({ cat, membres, labels, rolIds, membreId, setParams }: { cat: 
         subject={res.dades?.etiqueta.replace(/^(Rol|Membre)\s+/, "") ?? "…"}
         onExit={() => setParams({ rol: null, membre: null })}
       />
+      {res.dades && res.dades.efectius.entrar && (
+        <div className="flex justify-end">
+          <a
+            href={basePath}
+            onClick={(e) => {
+              e.preventDefault();
+              iniciaPrevisualitzacio({ etiqueta: res.dades!.etiqueta, efectius: res.dades!.efectius });
+              router.push(basePath);
+            }}
+            className="inline-flex items-center gap-6 h-[32px] px-12 rounded-small border border-border bg-surface text-[13px] font-semibold text-text-primary hover:bg-slate-50"
+          >
+            Navega per l&apos;espai amb aquests permisos
+          </a>
+        </div>
+      )}
       {res.estat === "error" && !res.dades ? (
         <LoadError error={res.error} onRetry={res.recarrega} what="la previsualització" />
       ) : !res.dades ? (

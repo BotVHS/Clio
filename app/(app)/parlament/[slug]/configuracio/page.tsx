@@ -5,13 +5,13 @@ import { NoPermission } from "@/components/parlament/ui";
 import { ConfiguracioPanel } from "@/components/parlament/configuracio/ConfiguracioPanel";
 
 export default function ParlamentConfiguracioPage() {
-  const { apiBase, can } = useParlament();
+  const { apiBase, can, pot } = useParlament();
   if (!can("configuracio")) {
     return <NoPermission>El teu rol no permet veure la configuració d&apos;aquest espai.</NoPermission>;
   }
   return (
     <div className="max-w-[760px]">
-      <ConfiguracioPanel apiBase={apiBase} canEdit={can("configuracio", "EDIT")} />
+      <ConfiguracioPanel apiBase={apiBase} canEdit={pot("configuracio.editar")} />
     </div>
   );
 }

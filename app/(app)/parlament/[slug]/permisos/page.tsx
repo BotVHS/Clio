@@ -6,8 +6,8 @@ import { NoPermission, SkeletonRows } from "@/components/parlament/ui";
 import { PermisosApp } from "@/components/parlament/permisos/PermisosApp";
 
 export default function ParlamentPermisosPage() {
-  const { can } = useParlament();
-  if (!can("rols") && !can("membres", "EDIT")) {
+  const { pot } = useParlament();
+  if (!pot("rols.veure") && !pot("membres.excepcions")) {
     return <NoPermission>El teu rol no permet consultar els permisos dels membres d&apos;aquest espai.</NoPermission>;
   }
   return (

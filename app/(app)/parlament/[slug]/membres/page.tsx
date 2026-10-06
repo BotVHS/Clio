@@ -5,8 +5,8 @@ import { NoPermission } from "@/components/parlament/ui";
 import { MembresApp } from "@/components/parlament/permisos/MembresApp";
 
 export default function ParlamentMembresPage() {
-  const { can } = useParlament();
-  if (!can("membres")) {
+  const { pot } = useParlament();
+  if (!pot("membres.veure")) {
     return <NoPermission>El teu rol no permet veure els membres d&apos;aquest espai.</NoPermission>;
   }
   return (

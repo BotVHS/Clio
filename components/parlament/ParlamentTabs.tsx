@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import {
-  Armchair, CalendarDays, ClipboardList, FileText, Gavel, Home, KanbanSquare, Landmark, RefreshCw, Route, ScrollText, Search, Settings, ShieldCheck, Users, UsersRound,
+  Armchair, CalendarDays, ClipboardList, FileText, Gavel, Home, KanbanSquare, Landmark, KeyRound, RefreshCw, Route, ScrollText, Search, Settings, ShieldCheck, Users, UsersRound,
 } from "lucide-react";
 import { useParlament } from "./ParlamentContext";
 import { TabNav, type TabItem } from "./ui";
@@ -14,7 +14,7 @@ import { TabNav, type TabItem } from "./ui";
  * a qui ja hi té permís, perquè es vegi el que vindrà.
  */
 export function ParlamentTabs() {
-  const { basePath, can } = useParlament();
+  const { basePath, can, pot } = useParlament();
   const pathname = usePathname();
   const current = pathname.startsWith(basePath) ? pathname.slice(basePath.length) || "/" : pathname;
 
@@ -37,10 +37,11 @@ export function ParlamentTabs() {
     ...(can("composicio") ? [tab("/composicio", "Composició", Armchair, "treball")] : []),
     ...(can("iniciatives") ? [tab("/iniciatives", "Iniciatives", FileText, "treball")] : []),
     ...(can("membres") ? [tab("/membres", "Membres", Users, "admin")] : []),
-    ...(can("rols", "EDIT") ? [tab("/rols", "Rols", ShieldCheck, "admin")] : []),
+    ...(pot("rols.veure") ? [tab("/rols", "Rols", ShieldCheck, "admin")] : []),
+    ...(pot("rols.veure") || pot("membres.excepcions") ? [tab("/permisos", "Permisos", KeyRound, "admin")] : []),
     ...(can("configuracio") ? [tab("/configuracio", "Configuració", Settings, "admin")] : []),
     ...(can("sincronitzacio") ? [tab("/sincronitzacio", "Sincronització", RefreshCw, "admin")] : []),
-    ...(can("auditoria") || can("rols", "EDIT") ? [tab("/auditoria", "Auditoria", ScrollText, "admin")] : []),
+    ...(pot("auditoria.veure") || pot("rols.editar") ? [tab("/auditoria", "Auditoria", ScrollText, "admin")] : []),
     ...(can("tramitacio") ? [tab("/tramitacio", "Tramitació", Route, "properament", true)] : []),
     ...(can("govern") ? [tab("/govern", "Govern", Gavel, "properament", true)] : []),
     ...(can("preparacio") ? [tab("/preparacio", "Preparació", ClipboardList, "properament", true)] : []),
