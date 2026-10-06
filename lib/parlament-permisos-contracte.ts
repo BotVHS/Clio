@@ -378,6 +378,7 @@ export const PERMISOS_CATALEG: AreaDef[] = [
           acc("configuracio", "activar", "Activar / desactivar", G, "Activar o desactivar l'espai", "Power"),
           acc("configuracio", "indexar", "Índex de cerca", G, "Generar els embeddings i reindexar el cercador", "DatabaseZap"),
           acc("configuracio", "dades_brutes", "Dades brutes", G, "Consultar i descarregar l'arxiu en brut de parlament.cat", "Archive"),
+          acc("configuracio", "transcripcio_ia", "Transcripció amb IA", G, "Transcriure tots els plens i comissions amb IA (WhisperX), corregir i identificar parlants amb Qwen i triar la versió vigent", "AudioLines"),
         ],
       },
       {

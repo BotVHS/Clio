@@ -24,6 +24,15 @@ export { CardList, CardListItem, DataTable, ResultCount, SortTh, THead, Td, Th, 
 export { FilterBar, FilterChip, FilterSelect, SegmentedControl, TabNav, type TabItem } from "./navigation";
 export { ConfirmDialog, Drawer, Stepper, useFocusTrap } from "./overlays";
 export { PersonAvatar, inicials } from "./avatar";
+export {
+  CapMeter, CostSummary, JOB_ESTATS, JobPanel, JobPhases, JobProgress, JobQueueSummary, JobRow, JobStatusBadge, formatCost,
+  type CapView, type CostView, type FaseJob, type FaseJobEstat, type JobEstat, type JobView,
+} from "./jobs";
+export {
+  ConfidenceChip, CorrectionDiff, FASES_TRANSCRIPCIO, METODES_IDENTIFICACIO, OficialToggle, SpeakerLabeller, TranscripcioOrigen,
+  deTrosDiff, diffParaules, fasesTranscripcio, jobEstatTranscripcio, toConfianca,
+  type DiffOp, type EstatTranscripcioPropia, type FaseTranscripcioKey, type ParlantView, type PersonaOpcio,
+} from "./transcripcio";
 
 // Controls existents del mòdul (una sola font de veritat)
 export {

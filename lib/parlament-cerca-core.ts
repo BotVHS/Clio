@@ -234,6 +234,26 @@ export interface FiltresCerca {
   fins?: string | null;
   /** Restringeix a aquestes iniciatives (només pròpies / seguides) */
   numTrams?: string[] | null;
+  /**
+   * Inclou la transcripció oficial del Parlament (torns del DSPC/transcripció i
+   * documents DSPC). Per defecte no: la cerca fa servir la transcripció pròpia
+   * (WhisperX / Qwen) i l'oficial queda «aparcada».
+   */
+  inclouOficial?: boolean;
+}
+
+/** Valor de `fontText` dels fragments de la transcripció oficial del Parlament. */
+export const FONT_TEXT_OFICIAL = "OFICIAL";
+
+/**
+ * Font del text d'un fragment: OFICIAL (torns del DSPC/transcripció, documents
+ * DSPC o transcripció), IA (transcripció pròpia) o null (la resta de contingut).
+ */
+export function fontTextChunk(tipus: string, origen: string, meta: Record<string, unknown> | null | undefined): "OFICIAL" | "IA" | null {
+  if (tipus === "TORN") return FONT_TEXT_OFICIAL;
+  if (tipus === "DOCUMENT" && (meta?.tipusDocument === "DSPC" || meta?.tipusDocument === "TRANSCRIPCIO")) return FONT_TEXT_OFICIAL;
+  if (origen.startsWith("videoia:")) return "IA";
+  return null;
 }
 
 export type ModeCerca = "hibrid" | "semantic" | "text";
@@ -277,6 +297,7 @@ export function filtreMeili(espaiId: string, restriccions: RestriccioArea[], f: 
   if (f.organs?.length) and.push(`organ IN ${llista(f.organs)}`);
   if (f.tipologies?.length) and.push(`tipologia IN ${llista(f.tipologies)}`);
   if (f.numTrams) and.push(f.numTrams.length ? `numTram IN ${llista(f.numTrams)}` : "numTram IN [\"\u0000\"]");
+  if (!f.inclouOficial) and.push(`NOT fontText = ${q(FONT_TEXT_OFICIAL)}`);
   const d = f.desde ? dataTs(f.desde, false) : null;
   const h = f.fins ? dataTs(f.fins, true) : null;
   if (d !== null) and.push(`data >= ${d}`);
@@ -303,6 +324,11 @@ export function wherePrisma(espaiId: string, restriccions: RestriccioArea[], f: 
   if (f.organs?.length) and.push({ organ: { in: f.organs } });
   if (f.tipologies?.length) and.push({ tipologia: { in: f.tipologies } });
   if (f.numTrams) and.push({ numTram: { in: f.numTrams } });
+  if (!f.inclouOficial) {
+    // Transcripció oficial aparcada: fora els torns i els documents DSPC/transcripció
+    and.push({ NOT: { tipus: "TORN" } });
+    for (const td of ["DSPC", "TRANSCRIPCIO"]) and.push({ NOT: { AND: [{ tipus: "DOCUMENT" }, { meta: { path: ["tipusDocument"], equals: td } }] } });
+  }
   const d = f.desde ? dataTs(f.desde, false) : null;
   const h = f.fins ? dataTs(f.fins, true) : null;
   if (d !== null || h !== null) and.push({ data: { ...(d !== null ? { gte: new Date(d * 1000) } : {}), ...(h !== null ? { lte: new Date(h * 1000) } : {}) } });
@@ -319,6 +345,8 @@ export interface ChunkFiltrable {
   diputatCodi: string | null;
   numTram: string | null;
   data: Date | null;
+  /** fontTextChunk() del fragment */
+  fontText?: string | null;
 }
 
 /** Mateixa lògica en memòria (puntuació semàntica sobre vectors carregats). */
@@ -339,6 +367,7 @@ export function encaixaChunk(c: ChunkFiltrable, restriccions: RestriccioArea[], 
   if (f.organs?.length && (!c.organ || !f.organs.includes(c.organ))) return false;
   if (f.tipologies?.length && (!c.tipologia || !f.tipologies.includes(c.tipologia))) return false;
   if (f.numTrams && (!c.numTram || !f.numTrams.includes(c.numTram))) return false;
+  if (!f.inclouOficial && c.fontText === FONT_TEXT_OFICIAL) return false;
   const d = f.desde ? dataTs(f.desde, false) : null;
   const h = f.fins ? dataTs(f.fins, true) : null;
   if (d !== null || h !== null) {
@@ -465,7 +494,7 @@ export const INDEX_CERCA = "parlament_chunks";
 export const EMBEDDER = "parlament";
 
 export const ATRIBUTS_FILTRABLES = [
-  "espaiId", "tipus", "area", "legislatura", "organ", "tipologia", "numTram", "grupCodi", "diputatCodi", "data", "origen",
+  "espaiId", "tipus", "area", "legislatura", "organ", "tipologia", "numTram", "grupCodi", "diputatCodi", "data", "origen", "fontText",
 ];
 export const ATRIBUTS_CERCABLES = ["titol", "text", "numTram", "orador", "grupNom", "organNom"];
 export const ATRIBUTS_ORDENABLES = ["data"];
@@ -492,6 +521,8 @@ export interface DocumentIndex {
   url: string | null;
   pagina: number | null;
   segons: number | null;
+  /** OFICIAL | IA | null (fontTextChunk) */
+  fontText: string | null;
   _vectors?: Record<string, number[] | null>;
 }
 
@@ -526,6 +557,7 @@ export function aDocumentIndex(
     url: c.url,
     pagina: num(m.pagina),
     segons: num(m.segons),
+    fontText: fontTextChunk(c.tipus, c.origen, m),
     ...(ambVectors ? { _vectors: { [EMBEDDER]: vector && vector.length ? vector : null } } : {}),
   };
 }

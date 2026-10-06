@@ -117,6 +117,10 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   PARLAMENT_CERCA_DESADA_DELETE: "Cerca desada eliminada",
   PARLAMENT_TRANSCRIPCIO_IA_RUN: "Transcripció amb IA de vídeos llançada",
   PARLAMENT_TRANSCRIPCIO_IA_PARLANT: "Parlant de la transcripció amb IA corregit",
+  PARLAMENT_TRANSCRIPCIO_IA_CAMPANYA: "Campanya de transcripció amb IA (plens o comissions) engegada, pausada o cancel·lada",
+  PARLAMENT_TRANSCRIPCIO_IA_REVISIO: "Correcció i identificació de parlants amb Qwen llançada",
+  PARLAMENT_TRANSCRIPCIO_IA_REVISIO_APLICA: "Revisió amb Qwen de la transcripció aplicada o descartada",
+  PARLAMENT_TRANSCRIPCIO_IA_VERSIO: "Versió de la transcripció amb IA restaurada",
   PARLAMENT_DADES_BRUTES_VIEW: "Consulta de les dades brutes de parlament.cat",
   PARLAMENT_DADES_BRUTES_DOWNLOAD: "Descàrrega d'un element de les dades brutes",
 

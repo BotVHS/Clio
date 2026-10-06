@@ -51,9 +51,11 @@ interface Estat {
   desde: string;
   fins: string;
   nomes: "" | "propies" | "seguides";
+  /** "1": inclou la transcripció oficial del Parlament (per defecte, només la pròpia) */
+  oficial: "" | "1";
 }
 
-const BUIT: Estat = { q: "", mode: "hibrid", tipus: [], legislatura: "", grup: "", diputat: "", organ: "", tipologia: "", desde: "", fins: "", nomes: "" };
+const BUIT: Estat = { q: "", mode: "hibrid", tipus: [], legislatura: "", grup: "", diputat: "", organ: "", tipologia: "", desde: "", fins: "", nomes: "", oficial: "" };
 
 function deParams(sp: URLSearchParams): Estat {
   const mode = sp.get("mode");
@@ -70,6 +72,7 @@ function deParams(sp: URLSearchParams): Estat {
     desde: sp.get("desde") ?? "",
     fins: sp.get("fins") ?? "",
     nomes: nomes === "propies" || nomes === "seguides" ? nomes : "",
+    oficial: sp.get("oficial") === "1" ? "1" : "",
   };
 }
 
@@ -78,12 +81,12 @@ function aParams(e: Estat): URLSearchParams {
   if (e.q) p.set("q", e.q);
   if (e.mode !== "hibrid") p.set("mode", e.mode);
   if (e.tipus.length) p.set("tipus", e.tipus.join(","));
-  for (const k of ["legislatura", "grup", "diputat", "organ", "tipologia", "desde", "fins", "nomes"] as const) if (e[k]) p.set(k, e[k]);
+  for (const k of ["legislatura", "grup", "diputat", "organ", "tipologia", "desde", "fins", "nomes", "oficial"] as const) if (e[k]) p.set(k, e[k]);
   return p;
 }
 
 const filtresActius = (e: Estat) =>
-  e.tipus.length + (e.legislatura ? 1 : 0) + (e.grup ? 1 : 0) + (e.diputat ? 1 : 0) + (e.organ ? 1 : 0) + (e.tipologia ? 1 : 0) + (e.desde ? 1 : 0) + (e.fins ? 1 : 0) + (e.nomes ? 1 : 0);
+  e.tipus.length + (e.legislatura ? 1 : 0) + (e.grup ? 1 : 0) + (e.diputat ? 1 : 0) + (e.organ ? 1 : 0) + (e.tipologia ? 1 : 0) + (e.desde ? 1 : 0) + (e.fins ? 1 : 0) + (e.nomes ? 1 : 0) + (e.oficial ? 1 : 0);
 
 function Ressaltat({ text }: { text: string }) {
   return (
@@ -267,6 +270,7 @@ export function CercaApp() {
       tipus: (Array.isArray(f.tipus) ? f.tipus : []).filter((t): t is TipusChunk => (TIPUS_CHUNK as readonly string[]).includes(t)),
       legislatura: s("legislatura"), grup: s("grup"), diputat: s("diputat"), organ: s("organ"), tipologia: s("tipologia"), desde: s("desde"), fins: s("fins"),
       nomes: s("nomes") === "propies" || s("nomes") === "seguides" ? (s("nomes") as "propies" | "seguides") : "",
+      oficial: s("oficial") === "1" ? "1" : "",
     };
     setText(nou.q);
     setEstat(nou);
@@ -309,6 +313,10 @@ export function CercaApp() {
           <option value="">Tot el contingut</option>
           <option value="propies">Només iniciatives pròpies</option>
           <option value="seguides">Només iniciatives seguides</option>
+        </FilterSelect>
+        <FilterSelect label="Transcripció" value={estat.oficial} onChange={(v) => actualitza({ oficial: v === "1" ? "1" : "" })} active={!!estat.oficial}>
+          <option value="">Només la transcripció pròpia (IA)</option>
+          <option value="1">Inclou també l&apos;oficial del Parlament</option>
         </FilterSelect>
         <FilterSelect label="Legislatura" value={estat.legislatura} onChange={(v) => actualitza({ legislatura: v })} active={!!estat.legislatura}>
           <option value="">Totes les legislatures</option>

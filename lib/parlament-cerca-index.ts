@@ -39,7 +39,8 @@ import {
   chunksVideo,
   type ContextDocument,
 } from "./parlament-cerca-construccio";
-import { llegeixAtribucio, llegeixCorreccions, nomParlantIa, tornsPerVisor, type TranscripcioIa } from "./parlament-transcripcio-ia-core";
+import { llegeixAtribucio, llegeixCorreccions, nomParlantIa, tornsPerVisor } from "./parlament-transcripcio-ia-core";
+import { entradaTranscripcio } from "./parlament-transcripcio-revisio-core";
 import { configuraIndex, esborraDocuments, esborraEspai, meiliDisponible, oblidaConfiguracio, pujaDocuments } from "./parlament-cerca-meili";
 import { resultatBuit, afegeixError, type ContextSync, type FontSync, type ResultatSync } from "./parlament-sync-tipus";
 
@@ -275,7 +276,9 @@ const FONTS_ORIGEN: FontOrigen[] = [
     },
   },
   {
-    // Transcripció amb IA (WhisperX) dels vídeos sense torns del Canal (lib/parlament-transcripcio-ia.ts)
+    // Transcripció pròpia (WhisperX i, si s'ha aplicat, la revisió amb Qwen) de tots els vídeos que en tenen:
+    // font principal del cercador (lib/parlament-transcripcio-ia.ts, lib/parlament-transcripcio-revisio.ts).
+    // Incremental: es reconstrueix quan canvia la fila (transcripció, atribució, correccions o revisió).
     prefix: "videoia",
     async ids(espaiId) {
       const rows = await prisma.parlamentTranscripcioIa.findMany({ where: { espaiId, estat: "COMPLETAT" }, select: { id: true, updatedAt: true } });
@@ -285,7 +288,7 @@ const FONTS_ORIGEN: FontOrigen[] = [
       const rows = await prisma.parlamentTranscripcioIa.findMany({
         where: { espaiId, id: { in: ids }, estat: "COMPLETAT" },
         select: {
-          id: true, transcripcio: true, atribucio: true, parlantsManual: true,
+          id: true, transcripcio: true, atribucio: true, parlantsManual: true, revisio: true,
           video: { select: { videoId: true, titol: true, organNom: true, data: true, urlHls: true, sessio: { select: { id: true, legislatura: true, organCodi: true, organ: { select: { tipus: true } } } } } },
         },
       });
@@ -295,9 +298,10 @@ const FONTS_ORIGEN: FontOrigen[] = [
       return agrupa(
         ids,
         rows.map((r) => {
-          const t = r.transcripcio as unknown as TranscripcioIa | null;
-          const ints = Array.isArray(t?.segments)
-            ? tornsPerVisor(t!, llegeixAtribucio(r.atribucio), llegeixCorreccions(r.parlantsManual), new Map()).map((x) => ({
+          const e = entradaTranscripcio({ transcripcio: r.transcripcio, atribucio: llegeixAtribucio(r.atribucio), revisio: r.revisio });
+          const t = e.transcripcio;
+          const ints = t
+            ? tornsPerVisor(t, e.atribucio, llegeixCorreccions(r.parlantsManual), new Map(), 4, e.segmentsParlant).map((x) => ({
                 iniciSeg: x.iniciSeg,
                 orador: x.nom ?? (x.codi ? noms.get(x.codi) : null) ?? nomParlantIa(x.speaker),
                 diputatCodi: x.codi,
@@ -306,7 +310,7 @@ const FONTS_ORIGEN: FontOrigen[] = [
               }))
             : [];
           const s = r.video.sessio;
-          return [r.id, chunksTranscripcioIa({ id: r.id, video: { ...r.video, sessio: s ? { id: s.id, legislatura: s.legislatura, organCodi: s.organCodi, organTipus: s.organ?.tipus ?? null } : null } }, ints)];
+          return [r.id, chunksTranscripcioIa({ id: r.id, font: e.font, video: { ...r.video, sessio: s ? { id: s.id, legislatura: s.legislatura, organCodi: s.organCodi, organTipus: s.organ?.tipus ?? null } : null } }, ints)];
         })
       );
     },

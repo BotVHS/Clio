@@ -1,111 +1,207 @@
 /**
- * Scraper de retribucions dels càrrecs electes. Girona, Lleida i Tarragona
- * comparteixen la mateixa plantilla (Consorci AOC, seu-e.cat) amb una taula
- * HTML de columnes: nom / grup polític / govern-oposició / càrrec / règim de
- * dedicació / retribució anual bruta / indemnització per assistències.
- * Barcelona té web pròpia — s'aplica el mateix parser genèric per si la
- * pàgina exposa una taula equivalent; si no en troba cap, retorna 0 files
- * (fallada silenciosa, no trenca el sync de la resta de datasets).
+ * Scraper de retribucions de càrrecs electes (i personal eventual quan la
+ * pàgina el publica). Verificat en viu (2026-10) amb fixtures a
+ * __tests__/fixtures/institucions/retribucions-*.html:
+ *
+ *  - Girona/Tarragona/Lleida (plantilla seu-e.cat de l'AOC): taules HTML amb la
+ *    capçalera en qualsevol fila (sovint hi ha una fila de títol abans), noms en
+ *    una o dues columnes (Nom + Cognoms) i imports en format català.
+ *  - Barcelona (diba.cat/web/ladiputacio/retribucions-electes): taules
+ *    «Càrrec | Electes | Codi retributiu» (noms separats per <br>, amb el % de
+ *    dedicació parcial entre parèntesis) + taula de codis amb la retribució
+ *    bruta MENSUAL → s'estima l'anual × 14 pagues (es desa a `notes`).
  */
 
 import * as cheerio from "cheerio";
-
-export interface DiputacioRetribucioURL {
-  slug: string;
-  url: string;
-}
-
-export const RETRIBUCIONS_URLS: DiputacioRetribucioURL[] = [
-  { slug: "barcelona", url: "https://transparencia.diba.cat/ca/retribucions-membres-electes" },
-  {
-    slug: "girona",
-    url: "https://seu-e.cat/ca/web/ddgi/govern-obert-i-transparencia/informacio-institucional-i-organitzativa/organitzacio-politica-i-retribucions/retribucions-alts-carrecs-207",
-  },
-  {
-    slug: "lleida",
-    url: "https://seu-e.cat/ca/web/diputaciolleida/govern-obert-i-transparencia/informacio-institucional-i-organitzativa/organitzacio-politica-i-retribucions/alts-carrecs-personal-directiu-i-carrecs-eventuals",
-  },
-  {
-    slug: "tarragona",
-    url: "https://www.seu-e.cat/ca/web/dipta/govern-obert-i-transparencia/informacio-institucional-i-organitzativa/organitzacio-politica-i-retribucions/retribucions-alts-carrecs-198",
-  },
-];
+import type { AnyNode, Element } from "domhandler";
+import { fetchText } from "./http";
 
 export interface RetribucioRow {
   nom: string;
+  tipus: "ELECTE" | "EVENTUAL";
   grupPolitic: string | null;
   carrec: string | null;
   regimDedicacio: string | null;
+  dedicacioPct: number | null;
   importAnualBrut: number | null;
   dietaPerSessio: number | null;
+  notes: string | null;
 }
 
-function parseImport(text: string): number | null {
-  const cleaned = text.replace(/[^\d,.\-]/g, "").trim();
-  if (!cleaned || cleaned === "-" || cleaned === "—") return null;
-  // Format català: milers amb punt, decimals amb coma → 93.810,42 → 93810.42
-  const normalized = cleaned.replace(/\./g, "").replace(",", ".");
-  const n = Number(normalized);
-  return Number.isFinite(n) ? n : null;
+/** Import en format català: "93.810,42 €", "76.476.49 €" (errada de la font), "75.500 €". */
+export function parseImport(text: string): number | null {
+  const m = text.replace(/\s/g, "").match(/-?\d[\d.,]*/);
+  if (!m) return null;
+  let s = m[0];
+  if (s.includes(",")) {
+    s = s.replace(/\./g, "").replace(",", ".");
+  } else {
+    const parts = s.split(".");
+    // "76.476.49": l'últim grup de 2 xifres són decimals; "75.500": milers
+    if (parts.length > 1 && parts[parts.length - 1].length === 2) s = parts.slice(0, -1).join("") + "." + parts[parts.length - 1];
+    else s = parts.join("");
+  }
+  const n = Number(s);
+  return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-function headerIndex(headers: string[], ...patterns: string[]): number {
-  return headers.findIndex((h) => patterns.some((p) => h.includes(p)));
+function netejaCel(text: string): string {
+  return text.replace(/ /g, " ").replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
 }
 
-/** Descarrega i parseja la taula de retribucions d'una única URL. */
-export async function scrapeRetribucionsUrl(url: string): Promise<RetribucioRow[]> {
-  const res = await fetch(url, {
-    signal: AbortSignal.timeout(30_000),
-    headers: { "User-Agent": "Mozilla/5.0 (compatible; ClioBot/1.0)" },
+function celText($: cheerio.CheerioAPI, el: AnyNode): string {
+  const c = $(el).clone();
+  c.find("br").replaceWith("\n");
+  c.find("p, li, div").each((_, p) => {
+    $(p).append("\n");
   });
-  if (!res.ok) throw new Error(`HTTP ${res.status} a ${url}`);
-  const html = await res.text();
+  return netejaCel(c.text());
+}
+
+function filesTaula($: cheerio.CheerioAPI, table: Element): string[][] {
+  // Només files i cel·les pròpies (hi ha taules niuades de maquetació)
+  return $(table)
+    .find("tr")
+    .filter((_, tr) => $(tr).closest("table").get(0) === table)
+    .map((_, tr) => [$(tr).children("th, td").map((__, td) => celText($, td)).get()])
+    .get() as string[][];
+}
+
+const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+
+function idx(headers: string[], test: (h: string) => boolean): number {
+  return headers.findIndex((h) => test(norm(h)));
+}
+
+function pctDe(text: string): number | null {
+  const m = text.match(/(\d{1,3})\s*%/);
+  return m ? Number(m[1]) : null;
+}
+
+/** Parser genèric (plantilla AOC seu-e.cat i similars). */
+export function parseRetribucionsGeneric(html: string): RetribucioRow[] {
   const $ = cheerio.load(html);
-
-  const rows: RetribucioRow[] = [];
-
+  const out: RetribucioRow[] = [];
   $("table").each((_, table) => {
-    const $table = $(table);
-    const headerCells = $table
-      .find("thead th, thead td, tr:first-child th")
-      .map((__, el) => $(el).text().trim().toLowerCase())
-      .get();
-    if (headerCells.length === 0) return;
+    const files = filesTaula($, table as Element);
+    let titol = "";
+    let hIdx = -1;
+    for (let i = 0; i < Math.min(files.length, 6); i++) {
+      const f = files[i].map(norm);
+      const teImport = f.some((h) => /retribu|import brut|bruta anual|assignaci/.test(h));
+      const teNom = f.some((h) => /^nom\b|diputat|electe|denominaci|regidor/.test(h) && !/nomenament/.test(h));
+      if (teImport && teNom && files[i].length >= 2) {
+        hIdx = i;
+        break;
+      }
+      if (files[i].filter(Boolean).length === 1) titol = files[i].filter(Boolean)[0];
+    }
+    if (hIdx < 0) return;
+    const h = files[hIdx];
+    const iNom = idx(h, (x) => (/^nom\b|diputat|electe|denominaci|regidor/.test(x)) && !/nomenament/.test(x));
+    const iCognoms = idx(h, (x) => /^cognoms?\b/.test(x));
+    const iImport = idx(h, (x) => /retribu|import brut|bruta anual|assignaci/.test(x) && !/assistenc/.test(x));
+    const iGrup = idx(h, (x) => /grup/.test(x));
+    const iCarrec = idx(h, (x) => /carrec/.test(x) && !/diputat/.test(x));
+    const iDedic = idx(h, (x) => /dedicaci/.test(x));
+    const iDieta = idx(h, (x) => /indemnitz|assistenc|dieta/.test(x));
+    const eventual = /eventual/.test(norm(titol)) || /denominaci/.test(norm(h[iNom] ?? ""));
+    const dedicTitol = /exclusiva/.test(norm(titol)) ? "exclusiva" : /parcial/.test(norm(titol)) ? "parcial" : null;
 
-    const idxNom = headerIndex(headerCells, "diputat", "regidor", "nom", "relació de diputats", "relació de regidors");
-    const idxRetribucio = headerIndex(headerCells, "retribu");
-    // Si la taula no té ni nom ni retribució identificables, no és la que busquem.
-    if (idxNom === -1 || idxRetribucio === -1) return;
-
-    const idxGrup = headerIndex(headerCells, "grup");
-    const idxCarrec = headerIndex(headerCells, "càrrec", "carrec");
-    const idxDedicacio = headerIndex(headerCells, "dedicació", "dedicacio");
-    const idxDieta = headerIndex(headerCells, "indemnitza", "assist", "dieta");
-
-    const bodyRows = $table.find("tbody tr").length
-      ? $table.find("tbody tr")
-      : $table.find("tr").slice(1);
-
-    bodyRows.each((__, tr) => {
-      const cells = $(tr)
-        .find("td")
-        .map((___, td) => $(td).text().trim())
-        .get();
-      if (cells.length === 0) return;
-      const nom = cells[idxNom];
-      if (!nom) return;
-
-      rows.push({
-        nom,
-        grupPolitic: idxGrup >= 0 ? cells[idxGrup] || null : null,
-        carrec: idxCarrec >= 0 ? cells[idxCarrec] || null : null,
-        regimDedicacio: idxDedicacio >= 0 ? cells[idxDedicacio] || null : null,
-        importAnualBrut: idxRetribucio >= 0 ? parseImport(cells[idxRetribucio] ?? "") : null,
-        dietaPerSessio: idxDieta >= 0 ? parseImport(cells[idxDieta] ?? "") : null,
+    for (const cells of files.slice(hIdx + 1)) {
+      if (cells.length < 2) continue;
+      let nom = (cells[iNom] ?? "").replace(/\n/g, " ").trim();
+      if (iCognoms >= 0 && cells[iCognoms]) nom = `${nom} ${cells[iCognoms].replace(/\n/g, " ")}`.trim();
+      if (!nom || /^total/i.test(nom)) continue;
+      const imp = iImport >= 0 ? parseImport(cells[iImport] ?? "") : null;
+      const regim = iDedic >= 0 ? (cells[iDedic] || null) : dedicTitol;
+      out.push({
+        nom: nom.slice(0, 200),
+        tipus: eventual ? "EVENTUAL" : "ELECTE",
+        grupPolitic: iGrup >= 0 ? cells[iGrup] || null : null,
+        carrec: iCarrec >= 0 ? (cells[iCarrec] || "").replace(/\n/g, " · ") || null : eventual ? nom : null,
+        regimDedicacio: regim,
+        dedicacioPct: pctDe(titol) ?? pctDe(regim ?? "") ?? (regim && /exclusiva/i.test(regim) ? 100 : null),
+        importAnualBrut: imp,
+        dietaPerSessio: iDieta >= 0 ? parseImport(cells[iDieta] ?? "") : null,
+        notes: null,
       });
-    });
+    }
   });
+  return dedup(out);
+}
 
-  return rows;
+/** Parser específic de diba.cat (codis retributius amb imports mensuals). */
+export function parseRetribucionsDiba(html: string): RetribucioRow[] {
+  const $ = cheerio.load(html);
+  const taules = $("table").toArray().map((t) => filesTaula($, t as Element));
+
+  // Codi → { pct → mensual }
+  const codis = new Map<string, Map<number, number>>();
+  for (const files of taules) {
+    const h = (files[0] ?? []).map(norm);
+    if (!(h.some((x) => /codi retributiu/.test(x)) && h.some((x) => /mensual/.test(x)))) continue;
+    for (const f of files.slice(1)) {
+      const codi = (f[0] ?? "").trim();
+      if (!/^[A-Z]\d/.test(codi)) continue;
+      const m = new Map<number, number>();
+      for (const linia of (f[1] ?? "").split("\n")) {
+        const imp = parseImport(linia);
+        if (imp) m.set(pctDe(linia) ?? 100, imp);
+      }
+      codis.set(codi, m);
+    }
+  }
+
+  const out: RetribucioRow[] = [];
+  for (const files of taules) {
+    const h = (files[0] ?? []).map(norm);
+    const iCarrec = h.findIndex((x) => /carrec/.test(x));
+    const iElectes = h.findIndex((x) => /electes/.test(x));
+    if (iCarrec < 0 || iElectes < 0) continue;
+    const iCodi = h.findIndex((x) => /codi retributiu/.test(x));
+    for (const f of files.slice(1)) {
+      const carrec = (f[iCarrec] ?? "").replace(/\n/g, " ").trim();
+      const codi = iCodi >= 0 ? (f[iCodi] ?? "").trim() : "";
+      for (const linia of (f[iElectes] ?? "").split("\n")) {
+        const nom = linia.replace(/\(\s*\d{1,3}\s*%\s*\)/, "").trim();
+        if (!nom || nom.length < 4) continue;
+        const pct = pctDe(linia) ?? (codi ? 100 : null);
+        const mensuals = codis.get(codi);
+        const mensual = mensuals ? mensuals.get(pct ?? 100) ?? (mensuals.size === 1 ? Array.from(mensuals.values())[0] : null) : null;
+        out.push({
+          nom: nom.slice(0, 200),
+          tipus: "ELECTE",
+          grupPolitic: null,
+          carrec: carrec.slice(0, 300) || null,
+          regimDedicacio: codi ? (pct && pct < 100 ? `parcial (${pct}%)` : "exclusiva") : "sense dedicació",
+          dedicacioPct: codi ? pct : null,
+          importAnualBrut: mensual ? Math.round(mensual * 14 * 100) / 100 : null,
+          dietaPerSessio: null,
+          notes: mensual ? `Codi ${codi}: ${mensual.toLocaleString("ca-ES")} € bruts mensuals × 14 pagues (estimació)` : codi ? `Codi ${codi}` : null,
+        });
+      }
+    }
+  }
+  return dedup(out);
+}
+
+function dedup(rows: RetribucioRow[]): RetribucioRow[] {
+  const vist = new Map<string, RetribucioRow>();
+  for (const r of rows) {
+    const k = norm(r.nom);
+    const prev = vist.get(k);
+    if (!prev || (r.importAnualBrut ?? 0) > (prev.importAnualBrut ?? 0)) vist.set(k, r);
+  }
+  return Array.from(vist.values());
+}
+
+export function parseRetribucions(html: string, url: string): RetribucioRow[] {
+  if (/diba\.cat/.test(url) && /codi retributiu/i.test(html)) return parseRetribucionsDiba(html);
+  return parseRetribucionsGeneric(html);
+}
+
+/** Descarrega i parseja una URL de retribucions. */
+export async function scrapeRetribucionsUrl(url: string): Promise<RetribucioRow[]> {
+  return parseRetribucions(await fetchText(url), url);
 }

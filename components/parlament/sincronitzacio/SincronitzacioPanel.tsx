@@ -78,7 +78,7 @@ function durada(ms: number | null): string {
 }
 
 export function SincronitzacioPanel() {
-  const { apiBase, can } = useParlament();
+  const { apiBase, can, pot } = useParlament();
   const qc = useQueryClient();
   const { success: toastSuccess, error: toastError } = useToast();
   const potEditar = can("sincronitzacio", "EDIT");
@@ -185,7 +185,7 @@ export function SincronitzacioPanel() {
             }}
           />
 
-          <TranscripcioIaPanel apiBase={apiBase} potExecutar={potEditar} />
+          <TranscripcioIaPanel apiBase={apiBase} potExecutar={potEditar} potGestionar={pot("configuracio.transcripcio_ia")} />
 
           <SectionCard title="Configuració" icon={<CalendarClock size={15} />} description="Afecta totes les fonts d'aquest espai.">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-16">

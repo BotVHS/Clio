@@ -12,6 +12,7 @@ import { alineaTorns, clauNomPersona, dataLocalIso, trobaGrup, trobaPerNom, urlC
 import {
   CLAU_PRESIDENCIA, clauTorn, llegeixAtribucio, llegeixCorreccions, nomParlantIa, tornsPerVisor, type TranscripcioIa,
 } from "./parlament-transcripcio-ia-core";
+import { entradaTranscripcio, fontPrincipalVideo } from "./parlament-transcripcio-revisio-core";
 import {
   PLE_VISOR_VERSIO, type PleVisorDTO, type VisorFontVideo, type VisorGrup, type VisorOrador, type VisorPunt, type VisorSegment, type VisorTorn,
 } from "./parlament-ple-visor-contracte";
@@ -34,12 +35,18 @@ function rellotge(base: string | null, segons: number): string | null {
   return base ? restaRellotge(base, -segons) : null;
 }
 
-function tornsFontCobertura(fonts: VisorFontVideo[]): "CANAL" | "WHISPERX" | "MIXT" | null {
-  const set = new Set(fonts.map((f) => f.tornsFont).filter((x): x is "CANAL" | "WHISPERX" => !!x));
+function tornsFontCobertura(fonts: VisorFontVideo[]): "CANAL" | "WHISPERX" | "WHISPERX_QWEN" | "MIXT" | null {
+  const set = new Set(fonts.map((f) => f.tornsFont).filter((x): x is "CANAL" | "WHISPERX" | "WHISPERX_QWEN" => !!x));
   return set.size > 1 ? "MIXT" : set.size === 1 ? Array.from(set)[0] : null;
 }
 
-export async function carregaPleVisor(espai: EspaiParlamentari, sessioId: string): Promise<PleVisorDTO | null> {
+/**
+ * `oficial`: «Mostra la transcripció oficial» (intervencions del Canal i torns
+ * del DSPC/transcripció del Parlament). Per defecte, els vídeos amb
+ * transcripció pròpia completada en fan servir els segments (WhisperX / Qwen).
+ */
+export async function carregaPleVisor(espai: EspaiParlamentari, sessioId: string, opts: { oficial?: boolean } = {}): Promise<PleVisorDTO | null> {
+  const oficial = !!opts.oficial;
   const s = await prisma.parlamentSessio.findFirst({
     where: { id: sessioId, espaiId: espai.id },
     include: {
@@ -49,7 +56,9 @@ export async function carregaPleVisor(espai: EspaiParlamentari, sessioId: string
         orderBy: { data: "asc" },
         include: {
           intervencions: { orderBy: { ordre: "asc" } },
-          transcripcioIa: { select: { id: true, estat: true, progres: true, fase: true, error: true, model: true, completatAt: true, transcripcio: true, atribucio: true, parlantsManual: true } },
+          transcripcioIa: {
+            select: { id: true, estat: true, progres: true, fase: true, error: true, model: true, completatAt: true, transcripcio: true, atribucio: true, parlantsManual: true, revisio: true, revisioVersio: true, revisioEstat: true },
+          },
         },
       },
       torns: { orderBy: [{ document: "asc" }, { ordre: "asc" }] },
@@ -102,11 +111,13 @@ export async function carregaPleVisor(espai: EspaiParlamentari, sessioId: string
   const fonts: VisorFontVideo[] = [];
   const segments: VisorSegment[] = [];
   const fontPerFragment = new Map<string, string>();
-  /** Vídeos sense estrats del Canal amb transcripció amb IA completada → font del vídeo */
+  /** Vídeos amb la transcripció pròpia com a font dels segments → font del vídeo */
   const ambIa: Array<{ v: (typeof videos)[number]; f: VisorFontVideo }> = [];
   for (const v of videos) {
     const perUrl = new Map<string, VisorFontVideo>();
-    for (const it of v.intervencions) {
+    const iaCompletada = v.transcripcioIa?.estat === "COMPLETAT" && !!v.transcripcioIa.transcripcio;
+    const principal = fontPrincipalVideo({ iaCompletada, nIntervencionsCanal: v.intervencions.length }, oficial);
+    for (const it of principal === "CANAL" ? v.intervencions : []) {
       const url = it.urlHls ?? v.urlHls;
       const k = it.fragmentId ?? url ?? v.id;
       let f = perUrl.get(k);
@@ -146,15 +157,15 @@ export async function carregaPleVisor(espai: EspaiParlamentari, sessioId: string
         torns: [],
       });
     }
-    if (v.intervencions.length === 0) {
-      // Vídeo sense intervencions indexades: font igualment reproduïble
+    if (principal !== "CANAL") {
+      // Transcripció pròpia o vídeo sense intervencions indexades: font del vídeo sencer
       const f: VisorFontVideo = {
         id: `v${v.videoId}`, videoId: v.videoId, agrupacio: v.agrupacio, titol: v.titol, tipus: "hls", url: v.urlHls, urlAudio: v.urlAudio,
         urlCanal: urlCanalVideo(v.videoId, v.agrupacio), horaInici: null, offsetIniciSeg: 0, duradaSeg: v.duradaSeg, dia: dataLocalIso(v.data), signes: v.signes,
       };
       fonts.push(f);
-      if (v.transcripcioIa?.estat === "COMPLETAT" && v.transcripcioIa.transcripcio) {
-        f.tornsFont = "WHISPERX";
+      if (principal === "IA") {
+        f.tornsFont = (v.transcripcioIa?.revisioVersio ?? 0) > 0 ? "WHISPERX_QWEN" : "WHISPERX";
         ambIa.push({ v, f });
         // Punts del Canal d'un sol fragment: el fragment és el vídeo sencer
         const frags = new Set((Array.isArray(v.puntsVideo) ? (v.puntsVideo as unknown as PuntVideoJson[]) : []).map((p) => p.fragmentId));
@@ -238,9 +249,11 @@ export async function carregaPleVisor(espai: EspaiParlamentari, sessioId: string
     );
     for (const { v, f } of ambIa) {
       const ia = v.transcripcioIa!;
-      const t = ia.transcripcio as unknown as TranscripcioIa;
-      if (!Array.isArray(t?.segments)) continue;
-      for (const tv of tornsPerVisor(t, llegeixAtribucio(ia.atribucio), llegeixCorreccions(ia.parlantsManual), oficials)) {
+      // Versió vigent: la revisada amb Qwen si n'hi ha; si no, la crua de WhisperX
+      const e = entradaTranscripcio({ transcripcio: ia.transcripcio, atribucio: llegeixAtribucio(ia.atribucio), revisio: ia.revisio });
+      const t: TranscripcioIa | null = e.transcripcio;
+      if (!t || !Array.isArray(t.segments)) continue;
+      for (const tv of tornsPerVisor(t, e.atribucio, llegeixCorreccions(ia.parlantsManual), oficials, 4, e.segmentsParlant)) {
         let clauOrador: string;
         if (tv.clau === CLAU_PRESIDENCIA) {
           clauOrador = orador(presidencia?.nomComplet ?? tv.nom ?? "Presidència", s.organCodi === "46" ? "Mesa del Parlament" : null, presidencia?.codi ?? tv.codi);
@@ -265,7 +278,7 @@ export async function carregaPleVisor(espai: EspaiParlamentari, sessioId: string
           text: tv.text,
           torns: tv.torns.map((id) => indexTorn.get(id)).filter((x): x is number => x !== undefined),
           alineacio: tv.alineacio,
-          font: "WHISPERX",
+          font: e.font,
           confianca: tv.confianca,
           metodeOrador: tv.metode,
           parlantIa: { transcripcioId: ia.id, speaker: tv.speaker },
@@ -416,7 +429,13 @@ export async function carregaPleVisor(espai: EspaiParlamentari, sessioId: string
       .map((v) => {
         const t = v.transcripcioIa!;
         const f = fonts.find((x) => x.videoId === v.videoId && x.id === `v${v.videoId}`) ?? fonts.find((x) => x.videoId === v.videoId);
-        return { id: t.id, videoId: v.videoId, fontId: f?.id ?? `v${v.videoId}`, estat: t.estat, progres: t.progres, fase: t.fase, error: t.error, model: t.model, completatAt: t.completatAt?.toISOString() ?? null };
+        return {
+          id: t.id, videoId: v.videoId, fontId: f?.id ?? `v${v.videoId}`, estat: t.estat, progres: t.progres, fase: t.fase, error: t.error, model: t.model,
+          completatAt: t.completatAt?.toISOString() ?? null, revisioVersio: t.revisioVersio, revisioEstat: t.revisioEstat,
+        };
       }),
+    fontPrincipal: !oficial && ambIa.length ? "IA" : "OFICIAL",
+    iaDisponible: videos.some((v) => v.transcripcioIa?.estat === "COMPLETAT" && !!v.transcripcioIa.transcripcio),
+    oficialDisponible: videos.some((v) => v.intervencions.length > 0) || s.torns.length > 0,
   };
 }

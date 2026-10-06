@@ -1829,9 +1829,26 @@ model Diputacio {
   urlTransparencia String?
   urlDadesObertes  String?
   urlPscp          String?
+  /// DIPUTACIO | CONSELL_COMARCAL | AREA_METROPOLITANA | COMARCA (vegeu lib/diputacions/cataleg.ts)
+  tipus            String   @default("DIPUTACIO")
+  /// Si es sincronitza automàticament (cron i «Sincronitza tot»)
+  actiu            Boolean  @default(true)
+  provincia        String?
+  comarca          String?
+  /// Nom tal com apareix al RAISC (entitat_oo_aa_o_departament_1); per defecte = nom
+  nomRaisc         String?
+  /// Configuració específica de fonts (URLs d'actes, retribucions...) — sobreescriu el catàleg
+  config           Json?
+  ordre            Int      @default(100)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
+  subvencions  DiputacioSubvencio[]
+  convenis     DiputacioConveni[]
+  deutes       DiputacioDeute[]
+  alertes      InstitucioAlerta[]
+  fonts        InstitucioFontEstat[]
+  chunks       InstitucioChunk[]
   carrecs      DiputacioCarrec[]
   retribucions DiputacioRetribucio[]
   pressupostos DiputacioPressupost[]
@@ -1879,6 +1896,11 @@ model DiputacioRetribucio {
   regimDedicacio  String?
   importAnualBrut Decimal?
   dietaPerSessio  Decimal?
+  /// ELECTE | EVENTUAL | DIRECTIU
+  tipus           String    @default("ELECTE")
+  dedicacioPct    Int?
+  /// Com s'ha calculat l'import (p. ex. «mensual × 14»)
+  notes           String?
   fontUrl         String?
   syncedAt        DateTime  @default(now())
 
@@ -1897,29 +1919,134 @@ model DiputacioPressupost {
   classificacioCodi  String?
   concepte           String?
   import             Decimal
+  /// APROVAT (pressupost inicial) | LIQUIDAT (obligacions/drets reconeguts)
+  fase               String    @default("APROVAT")
+  /// D (despeses) | I (ingressos)
+  tipusPartida       String    @default("D")
+  /// 1 = capítol / grup de programa (els totals es calculen només amb nivell 1)
+  nivell             Int?
+  /// Liquidació: crèdits definitius / previsions
+  importPrevist      Decimal?
+  /// Liquidació: pagaments / cobraments
+  importPagat        Decimal?
+  /// Clau de deduplicació: fase|any|D/I|tipus|codi
+  clau               String?
   fontUrl            String?
   syncedAt           DateTime  @default(now())
 
+  @@unique([diputacioId, clau])
   @@index([diputacioId, anyExercici])
 }
 
 /// Licitacions/contractes adjudicats — sincronitzat automàticament (PSCP via
 /// dataset obert AOC).
 model DiputacioLicitacio {
-  id                String    @id @default(cuid())
-  diputacioId       String
-  diputacio         Diputacio @relation(fields: [diputacioId], references: [id], onDelete: Cascade)
-  expedient         String?
-  objecte           String
-  adjudicatari      String?
-  importAdjudicacio Decimal?
-  dataPublicacio    DateTime?
-  dataAdjudicacio   DateTime?
-  estat             String?
-  url               String?
-  syncedAt          DateTime  @default(now())
+  id                  String    @id @default(cuid())
+  diputacioId         String
+  diputacio           Diputacio @relation(fields: [diputacioId], references: [id], onDelete: Cascade)
+  expedient           String?
+  objecte             String
+  adjudicatari        String?
+  importAdjudicacio   Decimal?
+  dataPublicacio      DateTime?
+  dataAdjudicacio     DateTime?
+  estat               String?
+  url                 String?
+  /// Identificador estable a la font (PSCP: codi expedient + lot + fase; RPC: expedient + lot)
+  externalId          String?
+  /// PSCP (Plataforma de contractació) | RPC (Registre públic de contractes, inclou menors)
+  font                String    @default("PSCP")
+  /// Òrgan contractant concret (organismes autònoms, consorcis...)
+  organ               String?
+  tipusContracte      String?
+  procediment         String?
+  nifAdjudicatari     String?
+  importSenseIva      Decimal?
+  pressupostLicitacio Decimal?
+  valorEstimat        Decimal?
+  ofertesRebudes      Int?
+  codiCpv             String?
+  lot                 String?
+  dataFormalitzacio   DateTime?
+  durada              String?
+  /// Registre original de la font (dades brutes)
+  raw                 Json?
+  resumIa             String?
+  indexatAt           DateTime?
+  syncedAt            DateTime  @default(now())
 
+  @@unique([diputacioId, externalId])
   @@index([diputacioId, dataPublicacio])
+  @@index([diputacioId, dataAdjudicacio])
+  @@index([diputacioId, adjudicatari])
+  @@index([nifAdjudicatari])
+}
+
+/// Subvencions i ajuts concedits (RAISC — Socrata s9xt-n979).
+model DiputacioSubvencio {
+  id               String    @id @default(cuid())
+  diputacioId      String
+  diputacio        Diputacio @relation(fields: [diputacioId], references: [id], onDelete: Cascade)
+  externalId       String
+  organ            String?
+  convocatoria     String?
+  objecte          String?
+  beneficiari      String?
+  nifBeneficiari   String?
+  tipusBeneficiari String?
+  import           Decimal?
+  dataConcessio    DateTime?
+  any              Int?
+  finalitat        String?
+  instrument       String?
+  codiBdns         String?
+  codiRaisc        String?
+  basesUrl         String?
+  raw              Json?
+  indexatAt        DateTime?
+  syncedAt         DateTime  @default(now())
+
+  @@unique([diputacioId, externalId])
+  @@index([diputacioId, dataConcessio])
+  @@index([diputacioId, beneficiari])
+  @@index([nifBeneficiari])
+}
+
+/// Convenis registrats (Registre de convenis de col·laboració — Socrata exh2-diuf).
+model DiputacioConveni {
+  id            String    @id @default(cuid())
+  diputacioId   String
+  diputacio     Diputacio @relation(fields: [diputacioId], references: [id], onDelete: Cascade)
+  externalId    String
+  titol         String
+  objecte       String?
+  materia       String?
+  seccio        String?
+  signants      String?
+  dataSignatura DateTime?
+  dataVigencia  DateTime?
+  vigent        Boolean?
+  aportacio     Decimal?
+  pdfUrl        String?
+  raw           Json?
+  indexatAt     DateTime?
+  syncedAt      DateTime  @default(now())
+
+  @@unique([diputacioId, externalId])
+  @@index([diputacioId, dataSignatura])
+}
+
+/// Deute viu per any (Socrata c9ag-cye6).
+model DiputacioDeute {
+  id          String    @id @default(cuid())
+  diputacioId String
+  diputacio   Diputacio @relation(fields: [diputacioId], references: [id], onDelete: Cascade)
+  any         Int
+  deuteViu    Decimal
+  cens        Int?
+  syncedAt    DateTime  @default(now())
+
+  @@unique([diputacioId, any])
 }
 
 /// Actes de Ple/Junta de Govern — metadades sincronitzades automàticament on
@@ -1938,6 +2065,17 @@ model DiputacioActa {
   embedding      Json?
   embeddingModel String?
   embeddingAt    DateTime?
+  /// ACTA | ORDRE_DIA
+  tipusDocument  String    @default("ACTA")
+  /// Pàgina de la font (fitxa del document, anunci...)
+  paginaUrl      String?
+  /// Error d'extracció de text (PDF massa gran, escanejat...)
+  textError      String?
+  /// Anàlisi IA: { resum, acords[], temes[], alertes[] }
+  iaAnalisi      Json?
+  iaModel        String?
+  iaAt           DateTime?
+  indexatAt      DateTime?
   syncedAt       DateTime  @default(now())
 
   @@index([diputacioId, data])
@@ -1955,6 +2093,8 @@ model DiputacioAgendaEntry {
   activitat   String
   lloc        String?
   font        String // AUTO | MANUAL
+  url         String?
+  descripcio  String?
   /// Identificador de l'esdeveniment a la font externa (dedup en sincronitzacions AUTO, null si és MANUAL)
   externalId  String?
   autorId     String?
@@ -1974,10 +2114,150 @@ model DiputacioSyncLog {
   itemsCreats       Int        @default(0)
   itemsActualitzats Int        @default(0)
   error             String?
+  /// INCREMENTAL | COMPLET
+  mode              String?
+  /// Detall (pàgines llegides, cursor, avisos...)
+  detall            Json?
   startedAt         DateTime   @default(now())
   finishedAt        DateTime?
 
   @@index([diputacioId, dataset])
+}
+
+/// Salut i cursor de cada font per institució (sync incremental).
+model InstitucioFontEstat {
+  id                String    @id @default(cuid())
+  diputacioId       String
+  diputacio         Diputacio @relation(fields: [diputacioId], references: [id], onDelete: Cascade)
+  dataset           String
+  /// Marca d'aigua de l'incremental (data ISO, pàgina...)
+  cursor            String?
+  ultimIntent       DateTime?
+  ultimOk           DateTime?
+  ultimError        String?
+  errorsConsecutius Int       @default(0)
+  registres         Int       @default(0)
+  backfillComplet   Boolean   @default(false)
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([diputacioId, dataset])
+}
+
+/// Alertes («red flags») detectades per regles deterministes i/o IA. Són
+/// indicis per revisar, mai acusacions (vegeu lib/diputacions/alertes.ts).
+model InstitucioAlerta {
+  id           String    @id @default(cuid())
+  diputacioId  String
+  diputacio    Diputacio @relation(fields: [diputacioId], references: [id], onDelete: Cascade)
+  /// FRAGMENTACIO | MENOR_LLINDAR | ADJUDICATARI_RECURRENT | LICITADOR_UNIC | SENSE_PUBLICITAT | INCREMENT_RETRIBUCIO | DESPESA_TEMATICA | CONCENTRACIO_SUBVENCIONS | DESVIACIO_PRESSUPOST | ACTA_IA
+  regla        String
+  /// ALTA | MITJANA | BAIXA
+  severitat    String
+  titol        String
+  descripcio   String
+  import       Decimal?
+  data         DateTime?
+  /// Empresa, beneficiari o persona implicada
+  entitat      String?
+  /// [{ tipus, id }] registres implicats (deep links)
+  refs         Json?
+  dades        Json?
+  /// Hash estable per no duplicar l'alerta a cada execució
+  clau         String    @unique
+  /// NOVA | DESTACADA | REVISADA | DESCARTADA
+  estat        String    @default("NOVA")
+  redaccioIa   String?
+  iaAt         DateTime?
+  revisatPerId String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([diputacioId, estat])
+  @@index([regla])
+  @@index([createdAt])
+}
+
+/// Fragments indexats per a la cerca universal (text + embedding), amb hash
+/// per reaprofitar embeddings entre reindexacions.
+model InstitucioChunk {
+  id             String    @id
+  diputacioId    String
+  diputacio      Diputacio @relation(fields: [diputacioId], references: [id], onDelete: Cascade)
+  tipus          String
+  refId          String
+  hash           String
+  embedding      Json?
+  embeddingModel String?
+  embeddingAt    DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  @@index([diputacioId, tipus])
+  @@index([refId])
+}
+
+/// Tasques de fons de la Configuració d'Institucions (sync, IA, embeddings, reindex).
+model InstitucionsTasca {
+  id          String    @id @default(cuid())
+  /// SYNC | SYNC_COMPLET | ANALISI_IA | ALERTES | EMBEDDINGS | REINDEX | TOT
+  tipus       String
+  /// EN_CURS | OK | ERROR | CANCELLADA
+  estat       String    @default("EN_CURS")
+  params      Json?
+  fase        String?
+  total       Int       @default(0)
+  fet         Int       @default(0)
+  errors      Int       @default(0)
+  missatge    String?
+  /// Darrers errors/avisos (llista curta)
+  log         Json?
+  resultat    Json?
+  userId      String?
+  startedAt   DateTime  @default(now())
+  heartbeatAt DateTime  @default(now())
+  finishedAt  DateTime?
+
+  @@index([tipus, startedAt])
+  @@index([estat])
+}
+
+/// Configuració global del mòdul (fila única id = "global").
+model InstitucionsConfig {
+  id                   String   @id @default("global")
+  /// AUTO | RUNPOD | RUNPOD_QUALITAT | ANTHROPIC | DEEPSEEK | OLLAMA
+  iaProveidor          String   @default("AUTO")
+  limitIaDiari         Int      @default(300)
+  limitEmbeddingsDiari Int      @default(20000)
+  /// Analitza automàticament (IA) les actes noves després del sync nocturn
+  autoAnalisi          Boolean  @default(false)
+  /// Llindar del contracte menor (serveis/subministraments), en euros sense IVA
+  llindarMenor         Int      @default(15000)
+  /// Llindar del contracte menor d'obres
+  llindarMenorObres    Int      @default(40000)
+  /// Categories temàtiques de despesa: [{ id, label, paraules[] }]
+  categoriesTematiques Json?
+  updatedById          String?
+  updatedAt            DateTime @updatedAt
+}
+
+/// Consum diari (límits de IA i embeddings).
+model InstitucionsUsDiari {
+  dia   String
+  tipus String
+  n     Int    @default(0)
+
+  @@id([dia, tipus])
+}
+
+/// Cerques desades de la cerca universal d'Institucions.
+model InstitucionsCercaGuardada {
+  id        String   @id @default(cuid())
+  userId    String
+  nom       String
+  q         String
+  filtres   Json?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }
 
 /// "Detector de patrons" — patrons detectats automàticament a partir de dades
@@ -3284,6 +3564,7 @@ model EspaiParlamentari {
   chunksCerca         ParlamentChunk[]
   cerquesDesades      ParlamentCercaDesada[]
   transcripcionsIa    ParlamentTranscripcioIa[]
+  campanyesIa         ParlamentTranscripcioIaCampanya[]
 }
 
 model ParlamentRol {
@@ -4114,8 +4395,71 @@ model ParlamentTranscripcioIa {
   createdAt        DateTime             @default(now())
   updatedAt        DateTime             @updatedAt
 
+  // ── Revisió amb Qwen («Corregir i identificar parlants», lib/parlament-transcripcio-revisio.ts) ──
+  /// null | PENDENT | EN_CURS | PROPOSTA | APLICADA | ERROR | CANCELLAT
+  revisioEstat         String?
+  revisioProgres       Int       @default(0)
+  revisioFase          String?
+  revisioError         String?
+  /// Aplica la proposta en acabar (revisió en bloc) en lloc de deixar-la per revisar
+  revisioAuto          Boolean   @default(false)
+  revisioDisparadaPer  String?
+  revisioBloquejatFins DateTime?
+  /// Proposta pendent de revisar (PropostaRevisio, lib/parlament-transcripcio-revisio-core.ts)
+  revisioProposta      Json?
+  /// Versió revisada vigent (RevisioAplicada): la transcripció crua de WhisperX (`transcripcio`) no es toca mai
+  revisio              Json?
+  /// Número de la versió vigent (0 = la crua de WhisperX)
+  revisioVersio        Int       @default(0)
+  revisioAt            DateTime?
+
+  versions ParlamentTranscripcioIaVersio[]
+
   @@index([espaiId, estat])
   @@index([estat, enviatAt])
+  @@index([espaiId, revisioEstat])
+}
+
+/// Versions aplicades d'una transcripció amb IA (historial; la vigent és ParlamentTranscripcioIa.revisio).
+model ParlamentTranscripcioIaVersio {
+  id               String                  @id @default(cuid())
+  transcripcioIaId String
+  transcripcioIa   ParlamentTranscripcioIa @relation(fields: [transcripcioIaId], references: [id], onDelete: Cascade)
+  versio           Int
+  /// WHISPERX (crua) | WHISPERX_QWEN (revisada amb Qwen) | MANUAL
+  origen           String
+  transcripcio     Json
+  /// Parlant de la diarització → persona ({ codi, nom, confianca, metode })
+  parlants         Json?
+  /// Atribucions per segment ({ "12": { codi, nom } })
+  segmentsParlant  Json?
+  model            String?
+  resum            Json?
+  creatPer         String?
+  motiu            String?
+  createdAt        DateTime                @default(now())
+
+  @@unique([transcripcioIaId, versio])
+}
+
+/// Campanya «Transcriu tots els plens / totes les comissions amb IA» (Configuració → Sincronització).
+model ParlamentTranscripcioIaCampanya {
+  id          String            @id @default(cuid())
+  espaiId     String
+  espai       EspaiParlamentari @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  /// PLE | COMISSIONS
+  ambit       String
+  /// ACTIVA | PAUSADA | CANCELLADA | COMPLETADA
+  estat       String            @default("ACTIVA")
+  /// Límit d'hores d'àudio cada 24 h per a aquesta campanya (null: PARLAMENT_IA_MAX_HORES_DIA)
+  maxHoresDia Int?
+  /// En acabar cada transcripció, la corregeix i n'identifica els parlants amb Qwen (aplicació automàtica)
+  revisaQwen  Boolean           @default(false)
+  creadaPer   String?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+
+  @@unique([espaiId, ambit])
 }
 
 /// Intervenció dins d'un vídeo del Canal (estrat), amb la marca de temps.
