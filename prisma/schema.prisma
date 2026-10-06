@@ -3901,6 +3901,7 @@ model ParlamentSessio {
   punts  ParlamentPuntOrdre[]
   acords ParlamentAcordSessio[]
   videos ParlamentSessioVideo[]
+  torns  ParlamentTornTranscripcio[]
 
   @@unique([espaiId, pOd0])
   @@index([espaiId, legislatura, organCodi, numSessio])
@@ -4041,4 +4042,28 @@ model ParlamentIntervencioGovern {
   @@unique([espaiId, clau])
   @@index([espaiId, data])
   @@index([numTram])
+}
+
+/// Torn de paraula de la transcripció en brut o del DSPC d'una sessió (text partit per orador).
+model ParlamentTornTranscripcio {
+  id          String          @id @default(cuid())
+  sessioId    String
+  sessio      ParlamentSessio @relation(fields: [sessioId], references: [id], onDelete: Cascade)
+  /// DSPC | TRANSCRIPCIO
+  font        String
+  /// URL del PDF d'origen
+  document    String
+  ordre       Int
+  /// Encapçalament tal com surt ("El president", "Sílvia Orriols Serra")
+  orador      String
+  /// Nom propi quan es pot deduir
+  nom         String?
+  carrec      String?
+  diputatCodi String?
+  text        String
+  pagina      Int?
+  createdAt   DateTime        @default(now())
+
+  @@unique([sessioId, document, ordre])
+  @@index([sessioId, ordre])
 }

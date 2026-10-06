@@ -1132,3 +1132,148 @@ export function trobaGrup<T extends { nom: string; sigles: string | null }>(nom:
     null
   );
 }
+
+// ─── Canal: punts de l'ordre del dia dins del vídeo (regió `regio_pods`) ─────
+
+export interface PuntVideoCanal {
+  podId: string;
+  fragmentId: string;
+  /** Títol del punt tal com el dona el Canal (acaba amb el tram entre parèntesis) */
+  titol: string;
+  numTram: string | null;
+  /** Segons d'inici i de fi dins de l'HLS del fragment */
+  iniciSeg: number;
+  fiSeg: number | null;
+  /** Hora de rellotge ("09:31") */
+  hora: string | null;
+}
+
+/** Punts de l'ordre del dia d'un vídeo amb el tram i el rang de temps (inici/fi) dins del fragment. */
+export function parsePuntsVideoCanal(html: string): PuntVideoCanal[] {
+  const out: PuntVideoCanal[] = [];
+  for (const raw of itemsMediaList(html)) {
+    const it = desentitats(raw).replace(/\\u([0-9a-fA-F]{4})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
+    const m = it.match(/posicionar_agrupacio_pod\('(\d+)',\s*(\d+),\s*'([\s\S]*?)',\s*'(\d*)',\s*'(\d*)'\)/);
+    if (!m) continue;
+    const titol = netejaText(m[3]);
+    const hora = horaDeText(raw.match(/MediaList-title">([^<]*)/)?.[1] ?? "");
+    if (out.some((o) => o.podId === m[2])) continue;
+    out.push({
+      podId: m[2],
+      fragmentId: m[1],
+      titol: netejaText(titol.replace(/\s*\(\d{3}-\d{5}\/\d{2}\)\s*$/, "")),
+      numTram: tramsDeText(titol).pop() ?? null,
+      iniciSeg: parseInt(m[4] || "0", 10),
+      fiSeg: m[5] ? parseInt(m[5], 10) : null,
+      hora,
+    });
+  }
+  return out;
+}
+
+// ─── Transcripció / DSPC: torns de paraula ───────────────────────────────────
+
+export interface TornTranscripcio {
+  ordre: number;
+  /** Nom de l'orador tal com surt ("El president", "Sílvia Orriols Serra") */
+  orador: string;
+  /** Nom propi quan es pot deduir ("El president de la Generalitat (Salvador Illa Roca)" → "Salvador Illa Roca") */
+  nom: string | null;
+  /** Càrrec quan l'encapçalament és un càrrec ("president", "consellera de Salut") */
+  carrec: string | null;
+  text: string;
+  /** Pàgina del PDF on comença (1-based, segons els separadors de pàgina) */
+  pagina: number | null;
+}
+
+const CAPCALERES_PAGINA = [
+  /^TRANSCRIPCIÓ EN BRUT$/,
+  /^Ple del Parlament$/,
+  /^Sessió núm\. [\d.]+ \/ .+$/,
+  /^Diari de Sessions del Parlament de Catalunya$/,
+  /^DSPC-[PCD] \d+$/,
+  /^Sèrie [PCD] - Núm\. \d+$/i,
+  /^\d{1,4}$/,
+];
+
+const CARREC_RE = /^(?:El|La)\s+((?:vice)?president[a]?(?:\s+(?:primer|primera|segon|segona))?|secretari[a]?\s+(?:primer|primera|segon|segona|tercer|tercera|quart|quarta)|president[a]? de la Generalitat|conseller[a]?\s+(?:de\s+|d['’])[A-ZÀ-Ú][^()]{0,90}|(?:vice)?president[a]? del Govern)(?:\s*\(([^)]+)\))?$/;
+
+/**
+ * Parteix el text d'una transcripció en brut o d'un DSPC en torns de paraula.
+ * Un torn comença amb una línia sola que és l'orador: un càrrec («El president»,
+ * «La consellera de Salut (Nom)») o un nom conegut (diputats i oradors del vídeo).
+ * Es descarten les capçaleres de pàgina i el preàmbul anterior al primer orador.
+ */
+export function segmentaTranscripcio(textBrut: string, nomsConeguts: string[]): TornTranscripcio[] {
+  const noms = new Map<string, string>();
+  for (const n of nomsConeguts) {
+    const k = clauNomPersona(n);
+    if (k.split(" ").length >= 2) noms.set(k, treuTractament(n));
+  }
+  const torns: TornTranscripcio[] = [];
+  let actual: TornTranscripcio | null = null;
+  let pagina = 1;
+  for (const brut of textBrut.replace(/\r/g, "").split("\n")) {
+    const linia = brut.replace(/\t+/g, " ").replace(/ꞏ/g, "·").replace(/\s+/g, " ").trim();
+    if (linia === "---") {
+      pagina++;
+      continue;
+    }
+    if (!linia || CAPCALERES_PAGINA.some((r) => r.test(linia))) continue;
+    let orador: { orador: string; nom: string | null; carrec: string | null } | null = null;
+    if (linia.length <= 140 && !/[.:;,]$/.test(linia)) {
+      const c = linia.match(CARREC_RE);
+      if (c) orador = { orador: linia, nom: c[2] ? treuTractament(c[2]) : null, carrec: c[1].toLowerCase() };
+      else {
+        const k = clauNomPersona(linia);
+        if (noms.has(k)) orador = { orador: linia, nom: noms.get(k)!, carrec: null };
+      }
+    }
+    if (orador) {
+      if (actual) torns.push(actual);
+      actual = { ordre: torns.length, ...orador, text: "", pagina };
+      continue;
+    }
+    if (!actual) continue;
+    // Uneix línies (i síl·labes partides a final de línia)
+    if (actual.text.endsWith("-") && /^[a-zà-ÿ]/.test(linia)) actual.text = actual.text.slice(0, -1) + linia;
+    else actual.text = actual.text ? `${actual.text}\n${linia}` : linia;
+  }
+  if (actual) torns.push(actual);
+  return torns
+    .map((t) => ({ ...t, text: t.text.replace(/([^.!?:»)])\n(?=[a-zà-ÿ(«])/g, "$1 ").trim() }))
+    .filter((t) => t.text.length > 0)
+    .map((t, i) => ({ ...t, ordre: i }));
+}
+
+/**
+ * Alinea seqüencialment les intervencions del vídeo amb els torns de la
+ * transcripció (mateix orador, en ordre): retorna, per a cada intervenció,
+ * l'índex del torn o null. Els torns «El president/La presidenta» casen amb
+ * les intervencions de la Mesa.
+ */
+export function alineaTorns(
+  intervencions: Array<{ orador: string; grup: string | null }>,
+  torns: Array<{ nom: string | null; orador: string; carrec: string | null }>,
+  finestra = 12
+): Array<number | null> {
+  const clauTorn = (t: { nom: string | null; orador: string; carrec: string | null }) =>
+    t.nom ? clauNomPersona(t.nom) : /^president[a]?$|^vicepresident/.test(t.carrec ?? "") ? "__mesa" : clauNomPersona(t.orador);
+  const claus = torns.map(clauTorn);
+  const out: Array<number | null> = [];
+  let j = 0;
+  for (const it of intervencions) {
+    const mesa = /^Mesa del Parlament$/i.test(it.grup ?? "");
+    const k = clauNomPersona(it.orador);
+    let trobat: number | null = null;
+    for (let x = j; x < Math.min(claus.length, j + finestra); x++) {
+      if (claus[x] === k || (mesa && claus[x] === "__mesa")) {
+        trobat = x;
+        break;
+      }
+    }
+    out.push(trobat);
+    if (trobat !== null) j = trobat + 1;
+  }
+  return out;
+}
