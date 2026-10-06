@@ -50,7 +50,7 @@ export function dtoAVisor(dto: PleVisorDTO, titol?: string, hrefTram?: (numTram:
       fi: Math.max(s.fiSeg, s.iniciSeg + 1),
       oradorClau: s.orador,
       // Segments de la transcripció amb IA (WhisperX): sense tipus del Canal
-      actuacio: s.tipus ?? (s.font === "WHISPERX" ? "Transcripció IA" : null),
+      actuacio: s.tipus ?? (s.font === "WHISPERX_QWEN" ? "Transcripció pròpia (Qwen)" : s.font === "WHISPERX" ? "Transcripció pròpia" : null),
       punt: s.punt !== null ? String(s.punt) : null,
       text: s.text,
     })),
@@ -70,7 +70,9 @@ export function dtoAVisor(dto: PleVisorDTO, titol?: string, hrefTram?: (numTram:
       href: hrefTram && p.numTrams[0] ? hrefTram(p.numTrams[0]) : null,
       propi: esPropi(p.proponents, grupPropi),
     })),
-    transcripcio: doc
+    transcripcio: dto.fontPrincipal === "IA" && dto.cobertura.segmentsIa
+      ? { label: dto.cobertura.tornsFont === "WHISPERX_QWEN" ? "Transcripció pròpia (WhisperX + Qwen)" : "Transcripció pròpia (WhisperX)", href: null, provisional: dto.cobertura.tornsFont !== "WHISPERX_QWEN" }
+      : doc
       ? { label: doc.font === "DSPC" ? `DSPC · ${doc.titol}` : doc.titol, href: doc.url, provisional: doc.font === "TRANSCRIPCIO" }
       : dto.cobertura.segmentsIa
         ? { label: "Transcripció automàtica (WhisperX)", href: null, provisional: true }

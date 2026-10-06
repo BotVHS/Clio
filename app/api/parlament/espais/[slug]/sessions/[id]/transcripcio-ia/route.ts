@@ -125,6 +125,8 @@ export async function POST(req: NextRequest, { params }: Params) {
     const { transcripcioId } = d;
     const t = await prisma.parlamentTranscripcioIa.findFirst({ where: { id: transcripcioId, espaiId: perm.access.espai.id, video: { sessioId: s.id } }, select: { id: true } });
     if (!t || !(await cancella(t.id))) return errorResponse("No es pot cancel·lar", "VALIDATION_ERROR", 409);
+    // Cancel·lada a mà: una campanya no la tornarà a agafar
+    await prisma.parlamentTranscripcioIa.update({ where: { id: t.id }, data: { origen: "MANUAL" } }).catch(() => null);
     return NextResponse.json({ ok: true });
   }
   const r = await encuaSessio(perm.access.espai.id, s.id, { disparadaPer: perm.session.user.id, forca: d.forca });

@@ -3,13 +3,15 @@
 /**
  * Visor connectat a l'API: GET {apiBase}/sessions/{id}/visor (PleVisorDTO).
  * Cobreix carregant (esquelet), error (amb «Torna-ho a provar») i sessió
- * sense cap dada de vídeo ni d'ordre del dia.
+ * sense cap dada de vídeo ni d'ordre del dia. La transcripció pròpia (WhisperX /
+ * Qwen) és la principal; «Mostra la transcripció oficial» (?oficial=1) mostra
+ * la del Parlament (Canal + DSPC), aparcada.
  */
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { PleVisorDTO } from "@/lib/parlament-ple-visor-contracte";
-import { ErrorState } from "../ui";
+import { ErrorState, OficialToggle } from "../ui";
 import { VizEmptyState } from "../ui/viz";
 import { dtoAVisor } from "./adaptador";
 import { PleVisor, PleVisorSkeleton } from "./PleVisor";
@@ -20,12 +22,12 @@ async function getVisor(url: string): Promise<PleVisorDTO> {
   return r.json();
 }
 
-export function usePleVisor(apiBase: string, sessioId: string, enabled = true) {
+export function usePleVisor(apiBase: string, sessioId: string, enabled = true, oficial = false) {
   return useQuery({
-    queryKey: ["parlament-ple-visor", apiBase, sessioId],
+    queryKey: ["parlament-ple-visor", apiBase, sessioId, oficial ? "oficial" : "propia"],
     enabled,
     staleTime: 60_000,
-    queryFn: () => getVisor(`${apiBase}/sessions/${encodeURIComponent(sessioId)}/visor`),
+    queryFn: () => getVisor(`${apiBase}/sessions/${encodeURIComponent(sessioId)}/visor${oficial ? "?oficial=1" : ""}`),
   });
 }
 
@@ -46,7 +48,8 @@ export function PleVisorSessio({
   hrefTram?: (numTram: string) => string;
   className?: string;
 }) {
-  const q = usePleVisor(apiBase, sessioId);
+  const [oficial, setOficial] = useState(false);
+  const q = usePleVisor(apiBase, sessioId, true, oficial);
   const ple = useMemo(() => (q.data ? dtoAVisor(q.data, titol, hrefTram) : null), [q.data, titol, hrefTram]);
   if (q.isLoading) return <PleVisorSkeleton />;
   if (q.isError) return <ErrorState title="No s'ha pogut carregar el visor de la sessió" message={(q.error as Error)?.message} onRetry={() => void q.refetch()} className={className} />;
@@ -61,5 +64,12 @@ export function PleVisorSessio({
       />
     );
   }
-  return <PleVisor ple={ple} cambra={cambra} className={className} />;
+  const toggle = q.data?.iaDisponible && q.data.oficialDisponible;
+  if (!toggle) return <PleVisor ple={ple} cambra={cambra} className={className} />;
+  return (
+    <div className={`space-y-8 ${className}`}>
+      <OficialToggle value={oficial} onChange={setOficial} disponible={!!q.data?.oficialDisponible} compact />
+      <PleVisor ple={ple} cambra={cambra} />
+    </div>
+  );
 }

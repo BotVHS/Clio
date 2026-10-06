@@ -1,5 +1,7 @@
 /**
- * Transcripció amb IA dels vídeos del Canal Parlament sense torns del Canal. NOMÉS servidor.
+ * Transcripció pròpia amb IA dels vídeos del Canal Parlament. NOMÉS servidor.
+ * És la font principal del visor i del cercador (la del Parlament queda
+ * «aparcada»: visor amb ?oficial=1, cercador amb oficial=1).
  *
  * Equivalent parlamentari del pipeline dels plens municipals
  * (lib/municipi-plens-pipeline.ts), amb el mateix worker de RunPod
@@ -16,8 +18,17 @@
  * la lectura dels quals ha esgotat els reintents), sense les còpies en llengua
  * de signes; primer el Ple, després els òrgans amb iniciatives pròpies o
  * seguides i la resta, del més nou al més antic; dins del límit d'hores d'àudio
- * diàries (PARLAMENT_IA_MAX_HORES_DIA). També a mà: «Transcriu amb IA» a la
- * sessió i «Transcriu en bloc» a Configuració → Sincronització.
+ * diàries (PARLAMENT_IA_MAX_HORES_DIA). També a mà: «Transcriu amb IA» / «Refés»
+ * a la sessió (tots els vídeos, també els que tenen torns del Canal) i, a
+ * Configuració → Sincronització / IA, «Transcriu en bloc» i les campanyes
+ * «Transcriu tots els plens / totes les comissions amb IA» (ParlamentTranscripcioIaCampanya:
+ * tots els vídeos de l'àmbit, del més nou al més antic, pausa/cancel·lació i
+ * límit diari propi; opcionalment, revisió automàtica amb Qwen en acabar).
+ *
+ * Atribució dels parlants: rangs de temps de les intervencions del Canal (quan
+ * es poden situar dins de l'àudio), text oficial alineat, mencions «té la
+ * paraula», presidència i composició; correcció manual per veu; i la revisió
+ * amb Qwen (lib/parlament-transcripcio-revisio.ts).
  *
  * Concurrència: cua en memòria (PARLAMENT_IA_CONCURRENCIA) + bloqueig a la BD
  * (`bloquejatFins`) perquè dos processos no tractin el mateix vídeo. Els
@@ -704,8 +715,8 @@ type VideoCampanya = {
   transcripcioIa: { id: string; estat: string; intents: number; updatedAt: Date; origen: string; audioSeg: number | null; revisioVersio: number } | null;
 };
 
-/** Vídeos de l'espai d'un àmbit (Ple o comissions). */
-async function videosAmbit(espaiId: string, ambit: AmbitCampanya): Promise<VideoCampanya[]> {
+/** Vídeos de l'espai d'un àmbit (Ple o comissions); sense àmbit, tots. */
+async function videosAmbit(espaiId: string, ambit: AmbitCampanya | null): Promise<VideoCampanya[]> {
   const rows = await prisma.parlamentSessioVideo.findMany({
     where: { espaiId },
     select: {
@@ -714,8 +725,11 @@ async function videosAmbit(espaiId: string, ambit: AmbitCampanya): Promise<Video
       transcripcioIa: { select: { id: true, estat: true, intents: true, updatedAt: true, origen: true, audioSeg: true, revisioVersio: true } },
     },
   });
-  return rows.filter((r) => ambitVideo({ organCodi: r.sessio?.organCodi ?? null, agrupacio: r.agrupacio, organNom: r.organNom }) === ambit);
+  return ambit ? rows.filter((r) => ambitDe(r) === ambit) : rows;
 }
+
+const ambitDe = (r: { agrupacio: string; organNom: string | null; sessio: { organCodi: string } | null }) =>
+  ambitVideo({ organCodi: r.sessio?.organCodi ?? null, agrupacio: r.agrupacio, organNom: r.organNom });
 
 /** Encua el lot següent d'una campanya activa (del més nou al més antic, dins del límit d'hores). */
 export async function encuaCampanya(espaiId: string, ambit: AmbitCampanya, ara = new Date()): Promise<{ encuats: number; candidats: number; restantHores: number }> {
@@ -791,11 +805,11 @@ export interface CampanyaDTO {
 
 /** Estat de les dues campanyes de l'espai (amb el recompte de vídeos de cada àmbit). */
 export async function estatCampanyes(espaiId: string): Promise<CampanyaDTO[]> {
-  const camps = await prisma.parlamentTranscripcioIaCampanya.findMany({ where: { espaiId } });
+  const [camps, tots] = await Promise.all([prisma.parlamentTranscripcioIaCampanya.findMany({ where: { espaiId } }), videosAmbit(espaiId, null)]);
   const out: CampanyaDTO[] = [];
   for (const ambit of ["PLE", "COMISSIONS"] as const) {
     const c = camps.find((x) => x.ambit === ambit);
-    const vids = await videosAmbit(espaiId, ambit);
+    const vids = tots.filter((v) => ambitDe(v) === ambit);
     out.push({
       ambit,
       estat: c?.estat ?? null,

@@ -84,13 +84,15 @@ export function parseRetribucionsGeneric(html: string): RetribucioRow[] {
   const out: RetribucioRow[] = [];
   $("table").each((_, table) => {
     const files = filesTaula($, table as Element);
-    let titol = "";
+    // Títol de la taula: <caption> o l'element just anterior (si és curt)
+    const anterior = $(table).prev().text().replace(/\s+/g, " ").trim();
+    let titol = $(table).children("caption").text().replace(/\s+/g, " ").trim() || (anterior.length <= 200 ? anterior : "");
     let hIdx = -1;
     for (let i = 0; i < Math.min(files.length, 6); i++) {
       const f = files[i].map(norm);
-      const teImport = f.some((h) => /retribu|import brut|bruta anual|assignaci/.test(h));
-      const teNom = f.some((h) => /^nom\b|diputat|electe|denominaci|regidor/.test(h) && !/nomenament/.test(h));
-      if (teImport && teNom && files[i].length >= 2) {
+      const cImport = f.findIndex((h) => /retribu|import brut|bruta anual|assignaci/.test(h));
+      const cNom = f.findIndex((h, j) => j !== cImport && /^nom\b|diputat|electe|denominaci|regidor/.test(h) && !/nomenament/.test(h));
+      if (cImport >= 0 && cNom >= 0 && f.filter(Boolean).length >= 2) {
         hIdx = i;
         break;
       }
