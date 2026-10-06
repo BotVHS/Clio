@@ -270,13 +270,15 @@ export async function executaOrgans(ctx: ContextSync): Promise<ResultatSync> {
       OR: [{ composicioAt: null }, { composicioAt: { lt: new Date(ara.getTime() - REFRESC_COMPOSICIO) } }],
     },
     orderBy: [{ composicioAt: { sort: "asc", nulls: "first" } }, { codi: "asc" }],
-    take: MAX_COMPOSICIONS * 2,
+    take: MAX_COMPOSICIONS * 4,
   });
   const pendents = pendentsTots
     .filter((o) => !coberts.has(o.codi) || !o.composicioAt || o.composicioAt.getTime() < ara.getTime() - 5 * REFRESC_COMPOSICIO)
-    .slice(0, MAX_COMPOSICIONS);
+    .slice(0, ctx.mode === "BACKFILL" ? MAX_COMPOSICIONS * 2 : MAX_COMPOSICIONS);
   let membres = membresApi;
-  for (const organ of pendents) {
+  let circuitObert = false;
+  // Les pàgines dels òrgans es llegeixen en paral·lel (pool de lib/parlament-siap.ts)
+  await perCadaConcurrent(pendents, concurrenciaCanal("web"), async (organ) => {
     comprovaAbort(signal);
     try {
       log(`Composició: ${organ.sigla ?? organ.nom}…`);
@@ -284,7 +286,7 @@ export async function executaOrgans(ctx: ContextSync): Promise<ResultatSync> {
       const perApi = coberts.has(organ.codi);
       if (comp.membres.length === 0 && !perApi) {
         afegeixError(r, `${organ.nom}: la pàgina no té membres (format canviat?)`);
-        continue;
+        return;
       }
       const vistos: string[] = [];
       for (const m of perApi ? [] : comp.membres) {
@@ -313,9 +315,9 @@ export async function executaOrgans(ctx: ContextSync): Promise<ResultatSync> {
     } catch (e) {
       if (signal?.aborted) throw e;
       registraFallada(r, `Composició de ${organ.nom}`, e, "WEB");
-      if (e instanceof CircuitObertError) break;
+      if (e instanceof CircuitObertError) circuitObert = true;
     }
-  }
+  }, () => circuitObert);
   r.detalls = { organs: llista.size, composicions: pendents.length, composicionsApi: coberts.size, membres };
   return r;
 }

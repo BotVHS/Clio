@@ -168,7 +168,7 @@ export function calculaProgres(mostres: MostraProgres[], ara = Date.now(), fines
   if (!p || d.t - p.t < 60_000) return { pendents: d.pendents, fets: d.fets, percent, ritme: null, eta: null };
   const minuts = (d.t - p.t) / 60_000;
   const ritme = Math.max(0, (d.fets - p.fets) / minuts);
-  const eta = ritme > 0 && d.pendents > 0 ? new Date(ara + (d.pendents / ritme) * 60_000).toISOString() : d.pendents === 0 ? new Date(ara).toISOString() : null;
+  const eta = total === 0 ? null : ritme > 0 && d.pendents > 0 ? new Date(ara + (d.pendents / ritme) * 60_000).toISOString() : d.pendents === 0 ? new Date(ara).toISOString() : null;
   return { pendents: d.pendents, fets: d.fets, percent, ritme: Math.round(ritme * 10) / 10, eta };
 }
 
