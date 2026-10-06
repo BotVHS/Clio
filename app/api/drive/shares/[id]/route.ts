@@ -1,6 +1,7 @@
 // PATCH  /api/drive/shares/[id] — canvia la caducitat {expiresAt: ISO futur | null}
 // DELETE /api/drive/shares/[id] — revoca la compartició
 // Només el propietari del node o un admin (mateix criteri que nodes/[id]/share).
+import { esAdminOMaster } from "@/lib/roles";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
@@ -20,7 +21,7 @@ async function loadManageable(shareId: string, userId: string, role: string) {
   });
   if (!share) return { error: errorResponse("No trobat", "NOT_FOUND", 404) } as const;
   // Regla única (lib/drive-access): canManage (propietari o admin), també a la paperera
-  if (role !== "ADMIN" && !(await getNodeAccess({ id: userId, role }, share.nodeId, { allowTrashed: true })).canManage) {
+  if (!esAdminOMaster(role) && !(await getNodeAccess({ id: userId, role }, share.nodeId, { allowTrashed: true })).canManage) {
     // No es revela l'existència de comparticions alienes
     return { error: errorResponse("No trobat", "NOT_FOUND", 404) } as const;
   }

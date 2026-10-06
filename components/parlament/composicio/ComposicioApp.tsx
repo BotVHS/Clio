@@ -1,28 +1,36 @@
 "use client";
 
 /**
- * Composició del Parlament: hemicicle i barra d'escons per grup, targetes dels
- * grups, taula filtrable de diputats i fitxa lateral. Amb permís d'edició:
+ * Composició del Parlament: indicadors, hemicicle amb la línia de majoria,
+ * llegenda i barra d'escons, targetes dels grups, taula ordenable de diputats
+ * (llista de targetes a mòbil) i fitxa lateral. Amb permís d'edició:
  * importar (JSON/CSV), marcar grups propis o de govern, color i notes, i
  * esborrar la composició.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
-  Armchair, ExternalLink, Globe, Landmark, Mail, MoreHorizontal, Star, Trash2, Upload, UserRound, Users, X,
+  Armchair, ExternalLink, Landmark, MoreHorizontal, Star, Trash2, Upload, Users,
 } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 import { GRUP_TIPUS_LABELS, CIRCUMSCRIPCIONS, legislaturaRomana, senseAccents } from "@/lib/parlament-composicio";
 import { useParlament } from "../ParlamentContext";
-import { ActionButton, BodyPortal, EmptyState, IconButton, MenuItem, MenuLabel, Modal, Popover, SearchInput, fieldCls, textareaCls } from "../tauler/ui";
-import { BarraEscons, Hemicicle, type SectorHemicicle } from "./Hemicicle";
+import {
+  ActionButton, CardList, CardListItem, ConfirmDialog, DataTable, EmptyState, FilterBar, FilterChip, FilterSelect, GrupChip,
+  IconButton, MenuItem, MenuLabel, PersonAvatar, Popover, ResultCount, SearchInput, SectionCard, SectionHeader, SegmentedControl,
+  SkeletonRows, SkeletonTiles, SortTh, StatGrid, StatTile, StatusBadge, THead, Td, Th, Tr, useSort,
+} from "../ui";
+import { BarraEscons, Hemicicle, LlegendaEscons } from "./Hemicicle";
+import { DiputatDrawer } from "./DiputatDrawer";
 import { ImportarComposicioDialog } from "./ImportarComposicioDialog";
 import {
-  XARXA_LABELS, colorGrup, etiquetaGrup, formatData, inicialsDiputat, textSobre, urlFitxaDiputat, urlXarxa,
+  COLOR_SENSE_GRUP, calculaSectors, colorsGrups, etiquetaGrup, formatData,
   type ComposicioData, type DiputatRow, type GrupRow,
 } from "./tipus";
 
 type Estat = "actius" | "baixes" | "tots";
+type SortKey = "nom" | "grup" | "circ" | "carrec" | "estat";
 
 async function jsonOrThrow<T>(res: Response, fallback: string): Promise<T> {
   const data = await res.json().catch(() => ({}));
@@ -33,6 +41,7 @@ async function jsonOrThrow<T>(res: Response, fallback: string): Promise<T> {
 export function ComposicioApp() {
   const { apiBase, can, legislatura: legislaturaEspai, grupPropi } = useParlament();
   const canEdit = can("composicio", "EDIT");
+  const qc = useQueryClient();
   const { success: toastSuccess, error: toastError } = useToast();
 
   const [legislatura, setLegislatura] = useState<string | null>(null);
@@ -51,7 +60,10 @@ export function ComposicioApp() {
   const load = useCallback(async () => {
     try {
       const q = legislatura ? `?legislatura=${encodeURIComponent(legislatura)}` : "";
-      setData(await jsonOrThrow<ComposicioData>(await fetch(`${apiBase}/composicio${q}`), "Error carregant la composició"));
+      const d = await jsonOrThrow<ComposicioData>(await fetch(`${apiBase}/composicio${q}`), "Error carregant la composició");
+      setData(d);
+      // La capçalera de l'espai i l'Inici llegeixen la composició vigent d'aquesta cache
+      if (!legislatura) qc.setQueryData(["parlament-composicio", apiBase], d);
     } catch (e) {
       toastError(e instanceof Error ? e.message : "Error carregant la composició");
       setData((prev) => prev ?? { legislatura: null, legislatures: [], grups: [], diputats: [] });
@@ -63,27 +75,8 @@ export function ComposicioApp() {
   }, [load]);
 
   const grupsPerId = useMemo(() => new Map((data?.grups ?? []).map((g) => [g.id, g])), [data]);
-
-  /** Escons actius per grup (o nDiputats si encara no hi ha diputats importats). */
-  const sectors: SectorHemicicle[] = useMemo(() => {
-    if (!data) return [];
-    const compte = new Map<string, number>();
-    for (const d of data.diputats) if (d.actiu && d.grupId) compte.set(d.grupId, (compte.get(d.grupId) ?? 0) + 1);
-    const senseDiputats = data.diputats.length === 0;
-    const out = data.grups
-      .filter((g) => g.tipus !== "SUBGRUP" || senseDiputats)
-      .map((g, i) => {
-        // Els subgrups compten dins del grup pare (Grup Mixt)
-        let escons = senseDiputats ? g.nDiputats ?? 0 : compte.get(g.id) ?? 0;
-        if (!senseDiputats) for (const sub of data.grups) if (sub.grupPareId === g.id) escons += compte.get(sub.id) ?? 0;
-        return { key: g.id, label: etiquetaGrup(g), nom: g.nom, color: colorGrup(g, i), escons, propi: g.propi };
-      })
-      .filter((s) => s.escons > 0)
-      .sort((a, b) => b.escons - a.escons);
-    const senseGrup = data.diputats.filter((d) => d.actiu && !d.grupId).length;
-    if (senseGrup) out.push({ key: "__sense", label: "Sense grup", nom: "Sense grup", color: "#94a3b8", escons: senseGrup, propi: false });
-    return out;
-  }, [data]);
+  const colors = useMemo(() => colorsGrups(data?.grups ?? []), [data]);
+  const sectors = useMemo(() => (data ? calculaSectors(data) : []), [data]);
   const totalEscons = sectors.reduce((a, s) => a + s.escons, 0);
 
   const circumscripcions = useMemo(() => {
@@ -112,6 +105,18 @@ export function ComposicioApp() {
       return true;
     });
   }, [data, cerca, grupFiltre, circ, estat, nomesPropis, grupsPerId]);
+
+  const { sorted, sort, toggle } = useSort<DiputatRow, SortKey>(
+    filtrats,
+    {
+      nom: (d) => d.cognoms || d.nomComplet,
+      grup: (d) => (d.grupId ? etiquetaGrup(grupsPerId.get(d.grupId)) : null),
+      circ: (d) => d.circumscripcio,
+      carrec: (d) => d.carrecGrup,
+      estat: (d) => (d.actiu ? 0 : 1),
+    },
+    { key: "nom", dir: "asc" }
+  );
 
   async function patch(body: Record<string, unknown>, ok?: string) {
     try {
@@ -144,11 +149,10 @@ export function ComposicioApp() {
 
   if (!data) {
     return (
-      <div className="space-y-12" aria-busy="true">
-        <div className="h-[220px] rounded-card bg-slate-100 animate-pulse" />
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-12">
-          {[1, 2, 3, 4].map((i) => <div key={i} className="h-[84px] rounded-card bg-slate-100 animate-pulse" />)}
-        </div>
+      <div className="space-y-16" aria-busy="true" aria-label="Carregant la composició">
+        <SkeletonTiles />
+        <div className="h-[320px] rounded-card border border-border bg-surface animate-pulse motion-reduce:animate-none" />
+        <SkeletonRows rows={5} />
       </div>
     );
   }
@@ -168,7 +172,6 @@ export function ComposicioApp() {
     return (
       <div className="max-w-3xl space-y-12">
         <EmptyState
-          className="border border-dashed border-border rounded-card bg-surface"
           icon={<Armchair size={20} />}
           title="Encara no hi ha cap composició importada"
           text={
@@ -176,7 +179,7 @@ export function ComposicioApp() {
               ? "Importa els grups parlamentaris i els diputats de la legislatura des d'un fitxer JSON o CSV. Pots descarregar-ne les plantilles des del mateix diàleg."
               : "Quan algú amb permís d'edició importi la composició (grups i diputats), la veuràs aquí."
           }
-          action={canEdit ? <ActionButton onClick={() => setImportar(true)}><Upload size={14} /> Importar composició</ActionButton> : undefined}
+          action={canEdit ? <ActionButton onClick={() => setImportar(true)}><Upload size={14} /> Importar la composició</ActionButton> : undefined}
         />
         {dialog}
       </div>
@@ -184,95 +187,123 @@ export function ComposicioApp() {
   }
 
   const actius = data.diputats.filter((d) => d.actiu).length;
-  const propis = data.diputats.filter((d) => d.actiu && d.propi).length;
   const baixes = data.diputats.length - actius;
+  const propis = data.diputats.filter((d) => d.actiu && d.propi).length;
+  const nGrups = data.grups.filter((g) => g.tipus !== "SUBGRUP").length;
+  const majoria = Math.floor(totalEscons / 2) + 1;
+  const sectorPropi = sectors.find((s) => s.propi) ?? null;
+  const escGovern = sectors.filter((s) => grupsPerId.get(s.key)?.govern).reduce((a, s) => a + s.escons, 0);
   const grupsVisibles = [...data.grups].sort((a, b) => {
     const ea = sectors.find((s) => s.key === a.id)?.escons ?? 0;
     const eb = sectors.find((s) => s.key === b.id)?.escons ?? 0;
     return eb - ea || a.nom.localeCompare(b.nom);
   });
   const diputatObert = obert ? data.diputats.find((d) => d.id === obert) ?? null : null;
+  const filtresActius = !!(cerca || grupFiltre || circ || estat !== "actius" || nomesPropis);
+  const netejaFiltres = () => { setCerca(""); setGrupFiltre(null); setCirc(""); setEstat("actius"); setNomesPropis(false); };
+  const colorDe = (d: DiputatRow) => (d.grupId ? colors.get(d.grupId) ?? COLOR_SENSE_GRUP : COLOR_SENSE_GRUP);
 
   return (
-    <div className="space-y-16 max-w-6xl">
-      {/* Capçalera */}
-      <div className="flex flex-wrap items-end justify-between gap-12">
-        <div>
-          <h2 className="text-[15px] font-bold text-text-primary flex items-center gap-8">
+    <div className="space-y-24 max-w-[1200px]">
+      <SectionHeader
+        title={
+          <>
             Composició del Parlament
-            {data.legislatura && (
-              <span className="text-[11px] font-semibold px-8 py-[2px] rounded-pill bg-slate-200/80 text-text-secondary">{legislaturaRomana(data.legislatura)} legislatura</span>
-            )}
-          </h2>
-          <p className="text-[12px] text-text-secondary mt-2">
-            {actius} diputats actius en {data.grups.filter((g) => g.tipus !== "SUBGRUP").length} grups
+            {data.legislatura && <StatusBadge tone="brand" size="xs">{legislaturaRomana(data.legislatura)} legislatura</StatusBadge>}
+          </>
+        }
+        description={
+          <>
+            {actius} diputats actius en {nGrups} grups
             {baixes > 0 && ` · ${baixes} baixes`}
             {propis > 0 && ` · ${propis} del grup propi`}
-          </p>
-        </div>
-        <div className="flex items-center gap-8">
-          {data.legislatures.length > 1 && (
-            <select
-              value={data.legislatura ?? ""}
-              onChange={(e) => setLegislatura(e.target.value)}
-              aria-label="Legislatura"
-              className={`${fieldCls} !w-auto h-[32px] text-[12px] font-medium cursor-pointer`}
-            >
-              {data.legislatures.map((l) => <option key={l} value={l}>{legislaturaRomana(l)} legislatura</option>)}
-            </select>
-          )}
-          {canEdit && (
-            <>
-              <ActionButton size="bar" onClick={() => setImportar(true)}><Upload size={14} /> Importar</ActionButton>
-              <Popover
-                align="right"
-                width={220}
-                trigger={(_, toggle) => (
-                  <IconButton label="Més accions" onClick={toggle} size={32}><MoreHorizontal size={16} /></IconButton>
-                )}
-              >
-                {(close) => (
-                  <MenuItem tone="danger" onClick={() => { close(); setEsborrar(true); }}>
-                    <Trash2 size={14} /> Esborrar la composició
-                  </MenuItem>
-                )}
-              </Popover>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* Hemicicle + resum */}
-      <div className="grid gap-16 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-start">
-        <div className="rounded-card border border-border bg-surface shadow-card p-16 space-y-12">
-          <Hemicicle sectors={sectors} total={totalEscons} onSelect={setGrupFiltre} seleccionat={grupFiltre} />
-          <BarraEscons sectors={sectors} total={totalEscons} onSelect={setGrupFiltre} seleccionat={grupFiltre} />
-          <ul className="flex flex-wrap gap-x-12 gap-y-6">
-            {sectors.map((s) => (
-              <li key={s.key}>
-                <button
-                  type="button"
-                  onClick={() => setGrupFiltre(grupFiltre === s.key ? null : s.key)}
-                  className={`inline-flex items-center gap-6 text-[12px] transition-opacity ${grupFiltre && grupFiltre !== s.key ? "opacity-40" : ""}`}
+          </>
+        }
+        actions={
+          <>
+            {data.legislatures.length > 1 && (
+              <FilterSelect label="Legislatura" value={data.legislatura ?? ""} onChange={(v) => setLegislatura(v)}>
+                {data.legislatures.map((l) => <option key={l} value={l}>{legislaturaRomana(l)} legislatura</option>)}
+              </FilterSelect>
+            )}
+            {canEdit && (
+              <>
+                <ActionButton size="bar" onClick={() => setImportar(true)}><Upload size={14} /> Importar</ActionButton>
+                <Popover
+                  align="right"
+                  width={230}
+                  trigger={(open, t) => (
+                    <IconButton label="Més accions" onClick={t} size={32} aria-expanded={open} aria-haspopup="menu" className="border border-border bg-surface">
+                      <MoreHorizontal size={16} />
+                    </IconButton>
+                  )}
                 >
-                  <span className="w-[10px] h-[10px] rounded-full" style={{ background: s.color }} />
-                  <span className="font-semibold text-text-primary">{s.label}</span>
-                  <span className="text-text-secondary tabular-nums">{s.escons}</span>
-                  {s.propi && <Star size={11} className="text-amber-500 fill-amber-400" aria-label="Grup propi" />}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
+                  {(close) => (
+                    <MenuItem tone="danger" onClick={() => { close(); setEsborrar(true); }}>
+                      <Trash2 size={14} /> Esborrar la composició
+                    </MenuItem>
+                  )}
+                </Popover>
+              </>
+            )}
+          </>
+        }
+      />
 
-        {/* Targetes dels grups */}
-        <div className="grid gap-8 sm:grid-cols-2">
-          {grupsVisibles.map((g, i) => (
+      {/* Indicadors */}
+      <StatGrid>
+        <StatTile label="Escons" value={totalEscons} detail={`Majoria absoluta: ${majoria}`} icon={<Armchair size={14} />} />
+        <StatTile label="Grups parlamentaris" value={nGrups} detail={data.grups.length > nGrups ? `${data.grups.length - nGrups} subgrups` : "Inclou el Grup Mixt"} icon={<Users size={14} />} />
+        <StatTile
+          label={sectorPropi ? `Grup propi · ${sectorPropi.label}` : "Grup propi"}
+          value={sectorPropi ? sectorPropi.escons : "—"}
+          unit={sectorPropi ? "escons" : undefined}
+          accent={sectorPropi?.color}
+          icon={<Star size={14} />}
+          detail={
+            sectorPropi
+              ? `${((sectorPropi.escons / Math.max(1, totalEscons)) * 100).toLocaleString("ca-ES", { maximumFractionDigits: 1 })} % de la cambra`
+              : canEdit ? "Marca'l des de la targeta del grup" : grupPropi ?? "Sense marcar"
+          }
+        />
+        <StatTile
+          label="Suport al Govern"
+          value={escGovern || "—"}
+          unit={escGovern ? "escons" : undefined}
+          tone={escGovern ? (escGovern >= majoria ? "success" : "warning") : "default"}
+          icon={<Landmark size={14} />}
+          detail={escGovern ? (escGovern >= majoria ? "Majoria absoluta" : `Falten ${majoria - escGovern} per a la majoria`) : "Cap grup marcat com a govern"}
+        />
+      </StatGrid>
+
+      {/* Hemicicle + llegenda */}
+      <SectionCard title="Distribució d'escons" description="Passa per sobre d'un grup o selecciona'l per filtrar els diputats." id="distribucio">
+        <div className="grid grid-cols-1 gap-x-32 gap-y-16 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] items-center">
+          <div className="space-y-8 min-w-0">
+            <Hemicicle sectors={sectors} total={totalEscons} onSelect={setGrupFiltre} seleccionat={grupFiltre} />
+            <BarraEscons sectors={sectors} total={totalEscons} onSelect={setGrupFiltre} seleccionat={grupFiltre} />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center justify-between px-8 pb-6 text-[11px] font-medium text-text-tertiary">
+              <span>Grup</span>
+              <span>Escons · %</span>
+            </div>
+            <LlegendaEscons sectors={sectors} total={totalEscons} onSelect={setGrupFiltre} seleccionat={grupFiltre} />
+          </div>
+        </div>
+      </SectionCard>
+
+      {/* Grups */}
+      <section className="space-y-12" aria-labelledby="grups-titol">
+        <SectionHeader id="grups-titol" title="Grups parlamentaris" count={data.grups.length} as="h3" />
+        <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 xl:grid-cols-4">
+          {grupsVisibles.map((g) => (
             <GrupCard
               key={g.id}
               grup={g}
-              color={colorGrup(g, i)}
+              color={colors.get(g.id) ?? COLOR_SENSE_GRUP}
               escons={sectors.find((s) => s.key === g.id)?.escons ?? data.diputats.filter((d) => d.actiu && d.grupId === g.id).length}
+              total={totalEscons}
               pare={g.grupPareId ? grupsPerId.get(g.grupPareId) ?? null : null}
               seleccionat={grupFiltre === g.id}
               onSelect={() => setGrupFiltre(grupFiltre === g.id ? null : g.id)}
@@ -281,126 +312,166 @@ export function ComposicioApp() {
             />
           ))}
         </div>
-      </div>
+      </section>
 
       {/* Diputats */}
-      <section className="space-y-10">
-        <div className="flex flex-wrap items-center gap-8">
-          <h3 className="text-[14px] font-bold text-text-primary mr-4">Diputats</h3>
+      <section className="space-y-12" aria-labelledby="diputats-titol">
+        <SectionHeader
+          id="diputats-titol"
+          as="h3"
+          title="Diputats"
+          actions={<ResultCount shown={filtrats.length} total={data.diputats.length} noun="diputats" />}
+        />
+        <FilterBar
+          right={filtresActius ? <ActionButton size="sm" variant="ghost" onClick={netejaFiltres}>Treure els filtres</ActionButton> : undefined}
+        >
           <SearchInput
             value={cerca}
             onChange={(e) => setCerca(e.target.value)}
             placeholder="Cerca per nom, partit o codi"
             aria-label="Cerca diputats"
-            wrapperClassName="w-full sm:w-[240px]"
+            wrapperClassName="w-full sm:w-[260px]"
           />
-          <select value={grupFiltre ?? ""} onChange={(e) => setGrupFiltre(e.target.value || null)} aria-label="Grup" className={`${fieldCls} !w-auto h-[32px] text-[12px] cursor-pointer`}>
+          <FilterSelect label="Grup" value={grupFiltre ?? ""} onChange={(v) => setGrupFiltre(v || null)} active={!!grupFiltre} className="flex-1 sm:flex-none min-w-[140px]">
             <option value="">Tots els grups</option>
             {data.grups.map((g) => <option key={g.id} value={g.id}>{g.tipus === "SUBGRUP" ? "↳ " : ""}{etiquetaGrup(g)}</option>)}
             {sectors.some((s) => s.key === "__sense") && <option value="__sense">Sense grup</option>}
-          </select>
+          </FilterSelect>
           {circumscripcions.length > 0 && (
-            <select value={circ} onChange={(e) => setCirc(e.target.value)} aria-label="Circumscripció" className={`${fieldCls} !w-auto h-[32px] text-[12px] cursor-pointer`}>
+            <FilterSelect label="Circumscripció" value={circ} onChange={setCirc} active={!!circ} className="flex-1 sm:flex-none min-w-[150px]">
               <option value="">Totes les circumscripcions</option>
               {circumscripcions.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
+            </FilterSelect>
           )}
-          <select value={estat} onChange={(e) => setEstat(e.target.value as Estat)} aria-label="Estat" className={`${fieldCls} !w-auto h-[32px] text-[12px] cursor-pointer`}>
-            <option value="actius">Actius</option>
-            <option value="baixes">Baixes</option>
-            <option value="tots">Tots</option>
-          </select>
+          <SegmentedControl<Estat>
+            label="Estat"
+            value={estat}
+            onChange={setEstat}
+            size="sm"
+            options={[
+              { value: "actius", label: "Actius", count: actius },
+              ...(baixes > 0 ? [{ value: "baixes" as const, label: "Baixes", count: baixes }] : []),
+              { value: "tots", label: "Tots" },
+            ]}
+          />
           {propis > 0 && (
-            <label className="inline-flex items-center gap-6 text-[12px] text-text-secondary cursor-pointer select-none">
-              <input type="checkbox" checked={nomesPropis} onChange={(e) => setNomesPropis(e.target.checked)} className="accent-brand" />
-              Només el grup propi
-            </label>
+            <FilterChip active={nomesPropis} onClick={() => setNomesPropis((v) => !v)}>
+              <Star size={12} className={nomesPropis ? "fill-current" : ""} aria-hidden /> Grup propi
+            </FilterChip>
           )}
-          <span className="ml-auto text-[12px] text-text-tertiary tabular-nums">{filtrats.length} de {data.diputats.length}</span>
-        </div>
+        </FilterBar>
 
         {filtrats.length === 0 ? (
-          <EmptyState compact className="border border-dashed border-border rounded-card bg-surface" icon={<Users size={16} />} title="Cap diputat amb aquests filtres" />
+          <EmptyState
+            compact
+            icon={<Users size={16} />}
+            title="Cap diputat amb aquests filtres"
+            text="Prova amb una altra cerca o treu els filtres."
+            action={<ActionButton size="sm" variant="secondary" onClick={netejaFiltres}>Treure els filtres</ActionButton>}
+          />
         ) : (
-          <div className="overflow-x-auto rounded-card border border-border bg-surface shadow-card">
-            <table className="w-full text-[13px]">
-              <thead className="bg-background text-[11px] uppercase tracking-[0.5px] text-text-secondary">
-                <tr>
-                  <th className="text-left font-semibold px-14 py-8">Diputat/da</th>
-                  <th className="text-left font-semibold px-10 py-8">Grup</th>
-                  <th className="text-left font-semibold px-10 py-8 hidden md:table-cell">Circumscripció</th>
-                  <th className="text-left font-semibold px-10 py-8 hidden lg:table-cell">Càrrec al grup</th>
-                  <th className="text-left font-semibold px-10 py-8 hidden sm:table-cell">Estat</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {filtrats.map((d) => {
-                  const g = d.grupId ? grupsPerId.get(d.grupId) ?? null : null;
-                  const color = colorGrup(g, data.grups.indexOf(g as GrupRow));
-                  return (
-                    <tr
-                      key={d.id}
-                      onClick={() => setObert(d.id)}
-                      onKeyDown={(e) => e.key === "Enter" && setObert(d.id)}
-                      tabIndex={0}
-                      className={`cursor-pointer hover:bg-slate-50/80 focus:bg-slate-50 outline-none transition-colors ${d.actiu ? "" : "opacity-60"}`}
-                    >
-                      <td className="px-14 py-8">
-                        <span className="flex items-center gap-10">
-                          <Foto diputat={d} color={color} size={30} />
-                          <span className="min-w-0">
-                            <span className="font-semibold text-text-primary flex items-center gap-5">
-                              {d.nomComplet}
-                              {d.propi && <Star size={11} className="text-amber-500 fill-amber-400 shrink-0" aria-label="Grup propi" />}
+          <>
+            {/* Escriptori: taula ordenable amb capçalera fixa */}
+            <div className="hidden md:block">
+              <DataTable maxHeight="min(70vh, 720px)" label="Diputats">
+                <THead>
+                  <tr>
+                    <SortTh label="Diputat/da" sortKey="nom" sort={sort} onSort={toggle} />
+                    <SortTh label="Grup" sortKey="grup" sort={sort} onSort={toggle} />
+                    <SortTh label="Circumscripció" sortKey="circ" sort={sort} onSort={toggle} />
+                    <SortTh label="Càrrec al grup" sortKey="carrec" sort={sort} onSort={toggle} className="hidden lg:table-cell" />
+                    <SortTh label="Estat" sortKey="estat" sort={sort} onSort={toggle} />
+                    <Th className="w-[1%]"><span className="sr-only">Obrir</span></Th>
+                  </tr>
+                </THead>
+                <tbody>
+                  {sorted.map((d) => {
+                    const g = d.grupId ? grupsPerId.get(d.grupId) ?? null : null;
+                    const color = colorDe(d);
+                    return (
+                      <Tr key={d.id} onActivate={() => setObert(d.id)} selected={obert === d.id} muted={!d.actiu} label={`Obrir la fitxa de ${d.nomComplet}`}>
+                        <Td>
+                          <span className="flex items-center gap-10 min-w-0">
+                            <PersonAvatar nom={d.nomComplet} foto={d.foto} color={color} size={32} />
+                            <span className="min-w-0">
+                              <span className="flex items-center gap-5 font-semibold text-text-primary">
+                                <span className="truncate">{d.nomComplet}</span>
+                                {d.propi && <Star size={11} className="text-amber-500 fill-amber-400 shrink-0" aria-label="Grup propi" />}
+                              </span>
+                              {d.partit && <span className="block text-[12px] text-text-secondary truncate max-w-[300px]">{d.partit}</span>}
                             </span>
-                            {d.partit && <span className="block text-[11px] text-text-secondary truncate max-w-[260px]">{d.partit}</span>}
                           </span>
+                        </Td>
+                        <Td>{g ? <GrupChip label={etiquetaGrup(g)} color={color} title={g.nom} propi={g.propi} /> : <span className="text-[12px] text-text-tertiary">Sense grup</span>}</Td>
+                        <Td className="text-text-secondary whitespace-nowrap">{d.circumscripcio ?? <span className="text-text-tertiary">—</span>}</Td>
+                        <Td className="text-text-secondary hidden lg:table-cell">{d.carrecGrup ?? <span className="text-text-tertiary">—</span>}</Td>
+                        <Td><EstatDiputat diputat={d} /></Td>
+                        <Td align="right">
+                          <span className="text-[12px] font-medium text-brand opacity-0 group-hover/row:opacity-100 group-focus-visible/row:opacity-100 transition-opacity whitespace-nowrap" aria-hidden>
+                            Fitxa →
+                          </span>
+                        </Td>
+                      </Tr>
+                    );
+                  })}
+                </tbody>
+              </DataTable>
+            </div>
+
+            {/* Mòbil: llista de targetes */}
+            <CardList label="Diputats" className="md:hidden">
+              {sorted.map((d) => {
+                const g = d.grupId ? grupsPerId.get(d.grupId) ?? null : null;
+                const color = colorDe(d);
+                return (
+                  <CardListItem key={d.id} onActivate={() => setObert(d.id)} muted={!d.actiu} label={`Obrir la fitxa de ${d.nomComplet}`}>
+                    <span className="flex items-center gap-12">
+                      <PersonAvatar nom={d.nomComplet} foto={d.foto} color={color} size={40} />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-5 text-[14px] font-semibold text-text-primary">
+                          <span className="truncate">{d.nomComplet}</span>
+                          {d.propi && <Star size={11} className="text-amber-500 fill-amber-400 shrink-0" aria-label="Grup propi" />}
                         </span>
-                      </td>
-                      <td className="px-10 py-8"><GrupChip grup={g} color={color} /></td>
-                      <td className="px-10 py-8 text-text-secondary hidden md:table-cell">{d.circumscripcio ?? "—"}</td>
-                      <td className="px-10 py-8 text-text-secondary hidden lg:table-cell">{d.carrecGrup ?? "—"}</td>
-                      <td className="px-10 py-8 hidden sm:table-cell">
-                        {d.actiu ? (
-                          <span className="text-[11px] font-semibold text-emerald-700">Actiu</span>
-                        ) : (
-                          <span className="text-[11px] font-semibold text-text-tertiary">Baixa{d.dataBaixa && ` · ${formatData(d.dataBaixa)}`}</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                        <span className="flex flex-wrap items-center gap-x-8 gap-y-4 mt-4">
+                          {g ? <GrupChip label={etiquetaGrup(g)} color={color} size="xs" /> : <span className="text-[11px] text-text-tertiary">Sense grup</span>}
+                          {d.circumscripcio && <span className="text-[12px] text-text-secondary">{d.circumscripcio}</span>}
+                          {!d.actiu && <EstatDiputat diputat={d} />}
+                        </span>
+                        {d.carrecGrup && <span className="block text-[12px] text-text-secondary mt-3 truncate">{d.carrecGrup}</span>}
+                      </span>
+                    </span>
+                  </CardListItem>
+                );
+              })}
+            </CardList>
+          </>
         )}
       </section>
 
-      {diputatObert && (
-        <DiputatDrawer
-          diputat={diputatObert}
-          grup={diputatObert.grupId ? grupsPerId.get(diputatObert.grupId) ?? null : null}
-          canEdit={canEdit}
-          grupPropiEspai={grupPropi}
-          onClose={() => setObert(null)}
-          onPatch={(body, ok) => patch({ tipus: "diputat", id: diputatObert.id, ...body }, ok)}
-        />
-      )}
+      <DiputatDrawer
+        diputat={diputatObert}
+        grup={diputatObert?.grupId ? grupsPerId.get(diputatObert.grupId) ?? null : null}
+        color={diputatObert ? colorDe(diputatObert) : COLOR_SENSE_GRUP}
+        canEdit={canEdit}
+        grupPropiEspai={grupPropi}
+        onClose={() => setObert(null)}
+        onPatch={(body, ok) => (diputatObert ? patch({ tipus: "diputat", id: diputatObert.id, ...body }, ok) : Promise.resolve())}
+      />
 
       {dialog}
 
-      <Modal open={esborrar} onClose={() => setEsborrar(false)} title="Esborrar la composició" width={460}>
-        <div className="space-y-14">
-          <p className="text-[13px] text-text-secondary leading-relaxed">
-            S&apos;esborraran tots els grups i diputats{data.legislatura ? ` de la ${legislaturaRomana(data.legislatura)} legislatura` : ""} d&apos;aquest espai,
-            incloses les marques de grup propi, de govern, els colors i les notes. Es pot tornar a importar en qualsevol moment.
-          </p>
-          <div className="flex justify-end gap-8">
-            <ActionButton variant="ghost" onClick={() => setEsborrar(false)}>Cancel·lar</ActionButton>
-            <ActionButton variant="danger" loading={esborrant} onClick={esborraTot}><Trash2 size={14} /> Esborrar</ActionButton>
-          </div>
-        </div>
-      </Modal>
+      <ConfirmDialog
+        open={esborrar}
+        onClose={() => setEsborrar(false)}
+        onConfirm={esborraTot}
+        loading={esborrant}
+        title="Esborrar la composició"
+        confirmLabel="Esborrar"
+        confirmIcon={<Trash2 size={14} />}
+      >
+        S&apos;esborraran tots els grups i diputats{data.legislatura ? ` de la ${legislaturaRomana(data.legislatura)} legislatura` : ""} d&apos;aquest espai,
+        incloses les marques de grup propi, de govern, els colors i les notes. Es pot tornar a importar en qualsevol moment.
+      </ConfirmDialog>
     </div>
   );
 }
@@ -422,49 +493,23 @@ function legislaturaRomanaANum(l: string): string {
 
 // ─── Peces ───────────────────────────────────────────────────────────────────
 
-function GrupChip({ grup, color }: { grup: GrupRow | null; color: string }) {
-  if (!grup) return <span className="text-[12px] text-text-tertiary">Sense grup</span>;
-  return (
-    <span className="inline-flex items-center gap-5 px-7 h-[22px] rounded-pill text-[11px] font-semibold whitespace-nowrap" style={{ background: color, color: textSobre(color) }} title={grup.nom}>
-      {etiquetaGrup(grup)}
-    </span>
-  );
-}
-
-function Foto({ diputat, color, size }: { diputat: DiputatRow; color: string; size: number }) {
-  const [error, setError] = useState(false);
-  if (diputat.foto && !error) {
-    return (
-      // eslint-disable-next-line @next/next/no-img-element
-      <img
-        src={diputat.foto}
-        alt=""
-        width={size}
-        height={size}
-        loading="lazy"
-        referrerPolicy="no-referrer"
-        onError={() => setError(true)}
-        className="rounded-full object-cover shrink-0 bg-slate-100"
-        style={{ width: size, height: size, boxShadow: `0 0 0 2px ${color}` }}
-      />
-    );
-  }
-  return (
-    <span
-      className="inline-flex items-center justify-center rounded-full font-semibold shrink-0 select-none"
-      style={{ width: size, height: size, background: color, color: textSobre(color), fontSize: Math.max(9, Math.round(size * 0.38)) }}
-    >
-      {inicialsDiputat(diputat.nomComplet)}
-    </span>
+function EstatDiputat({ diputat: d }: { diputat: DiputatRow }) {
+  return d.actiu ? (
+    <StatusBadge tone="success" dot size="xs">Actiu</StatusBadge>
+  ) : (
+    <StatusBadge tone="neutral" size="xs" title={d.dataBaixa ? `Baixa el ${formatData(d.dataBaixa)}` : undefined}>
+      Baixa{d.dataBaixa && ` · ${formatData(d.dataBaixa)}`}
+    </StatusBadge>
   );
 }
 
 function GrupCard({
-  grup, color, escons, pare, seleccionat, onSelect, canEdit, onPatch,
+  grup, color, escons, total, pare, seleccionat, onSelect, canEdit, onPatch,
 }: {
   grup: GrupRow;
   color: string;
   escons: number;
+  total: number;
   pare: GrupRow | null;
   seleccionat: boolean;
   onSelect: () => void;
@@ -472,36 +517,31 @@ function GrupCard({
   onPatch: (body: Record<string, unknown>, ok?: string) => void;
 }) {
   const portaveu = grup.carrecs?.find((c) => /portaveu/i.test(c.carrec) && !/adjunt/i.test(c.carrec));
+  const percent = total > 0 ? (escons / total) * 100 : 0;
   return (
-    <div
-      className={`relative rounded-card border bg-surface shadow-card transition-all ${seleccionat ? "border-brand ring-2 ring-brand/20" : "border-border hover:border-slate-300"}`}
+    <article
+      className={`relative min-w-0 flex flex-col rounded-card border bg-surface shadow-card transition-[border-color,box-shadow] motion-reduce:transition-none ${
+        seleccionat ? "border-brand ring-2 ring-brand/15" : "border-border hover:border-slate-300 hover:shadow-card-md"
+      }`}
     >
-      <span className="absolute inset-y-0 left-0 w-[4px] rounded-l-card" style={{ background: color }} aria-hidden />
-      <div className="flex items-start gap-8 pl-14 pr-6 py-10">
-        <button type="button" onClick={onSelect} className="flex-1 min-w-0 text-left" aria-pressed={seleccionat}>
-          <p className="text-[13px] font-bold text-text-primary flex items-center gap-6">
-            <span className="truncate">{etiquetaGrup(grup)}</span>
+      <div className="flex items-start gap-6 pl-14 pr-6 pt-12">
+        <button type="button" onClick={onSelect} className="flex-1 min-w-0 text-left rounded-small" aria-pressed={seleccionat} aria-label={`Filtrar pels diputats de ${grup.nom}`}>
+          <span className="flex items-center gap-6">
+            <span className="w-[10px] h-[10px] rounded-[3px] shrink-0" style={{ background: color }} aria-hidden />
+            <span className="text-[14px] font-semibold text-text-primary truncate">{etiquetaGrup(grup)}</span>
             {grup.propi && <Star size={12} className="text-amber-500 fill-amber-400 shrink-0" aria-label="Grup propi" />}
-          </p>
-          <p className="text-[11px] text-text-secondary truncate" title={grup.nom}>{grup.nom}</p>
-          <div className="flex flex-wrap items-center gap-5 mt-6">
-            <span className="text-[18px] font-bold text-text-primary tabular-nums leading-none">{escons}</span>
-            <span className="text-[11px] text-text-tertiary mr-4">escons</span>
-            {grup.tipus !== "GRUP" && (
-              <span className="text-[10px] font-semibold px-6 py-[1px] rounded-pill border border-border bg-background text-text-secondary">
-                {GRUP_TIPUS_LABELS[grup.tipus]}{pare && ` de ${etiquetaGrup(pare)}`}
-              </span>
-            )}
-            {grup.govern && <span className="text-[10px] font-semibold px-6 py-[1px] rounded-pill border border-emerald-200 bg-emerald-50 text-emerald-700">Govern</span>}
-            {grup.propi && <span className="text-[10px] font-semibold px-6 py-[1px] rounded-pill border border-amber-200 bg-amber-50 text-amber-800">Propi</span>}
-          </div>
-          {portaveu?.nom && <p className="text-[11px] text-text-secondary mt-5 truncate">Portaveu: {portaveu.nom}</p>}
+          </span>
+          <span className="block text-[12px] text-text-secondary truncate mt-2" title={grup.nom}>{grup.nom}</span>
         </button>
         {canEdit && (
           <Popover
             align="right"
-            width={230}
-            trigger={(_, toggle) => <IconButton label={`Opcions de ${etiquetaGrup(grup)}`} onClick={toggle} size={26}><MoreHorizontal size={14} /></IconButton>}
+            width={240}
+            trigger={(open, toggle) => (
+              <IconButton label={`Opcions de ${etiquetaGrup(grup)}`} onClick={toggle} size={32} aria-expanded={open} aria-haspopup="menu">
+                <MoreHorizontal size={15} />
+              </IconButton>
+            )}
           >
             {(close) => (
               <div className="space-y-2">
@@ -532,170 +572,28 @@ function GrupCard({
           </Popover>
         )}
       </div>
-    </div>
-  );
-}
-
-function DiputatDrawer({
-  diputat: d, grup, canEdit, grupPropiEspai, onClose, onPatch,
-}: {
-  diputat: DiputatRow;
-  grup: GrupRow | null;
-  canEdit: boolean;
-  grupPropiEspai: string | null;
-  onClose: () => void;
-  onPatch: (body: Record<string, unknown>, ok?: string) => Promise<void>;
-}) {
-  const [notes, setNotes] = useState(d.notes ?? "");
-  const [desant, setDesant] = useState(false);
-  useEffect(() => setNotes(d.notes ?? ""), [d.id, d.notes]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
-  const color = colorGrup(grup);
-  const fitxa = urlFitxaDiputat(d);
-  const xarxes = Object.entries(d.xarxes ?? {}).filter(([, v]) => !!v) as Array<[string, string]>;
-  const carrecs = d.carrecs ?? [];
-
-  return (
-    <BodyPortal>
-      <div className="fixed inset-0 z-[150] bg-slate-900/30" onMouseDown={onClose} aria-hidden />
-      <aside
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Fitxa de ${d.nomComplet}`}
-        className="fixed inset-y-0 right-0 z-[151] w-full max-w-[440px] bg-surface shadow-2xl border-l border-border overflow-y-auto overscroll-contain"
-      >
-        <div className="relative px-20 pt-20 pb-16 border-b border-border" style={{ background: `linear-gradient(135deg, ${color}22, transparent 70%)` }}>
-          <IconButton label="Tancar" onClick={onClose} className="absolute top-12 right-12"><X size={16} /></IconButton>
-          <div className="flex items-center gap-14">
-            <Foto diputat={d} color={color} size={72} />
-            <div className="min-w-0">
-              <h2 className="text-[17px] font-bold text-text-primary leading-snug">{d.nomComplet}</h2>
-              <div className="flex flex-wrap items-center gap-6 mt-5">
-                <GrupChip grup={grup} color={color} />
-                {d.propi && <span className="text-[10px] font-semibold px-6 py-[1px] rounded-pill border border-amber-200 bg-amber-50 text-amber-800">Grup propi</span>}
-                {!d.actiu && <span className="text-[10px] font-semibold px-6 py-[1px] rounded-pill border border-border bg-background text-text-secondary">Baixa</span>}
-              </div>
-              {d.carrecGrup && <p className="text-[12px] text-text-secondary mt-4">{d.carrecGrup}{grup ? ` · ${etiquetaGrup(grup)}` : ""}</p>}
-            </div>
+      <div className="px-14 pt-10 pb-12 mt-auto space-y-8">
+        <div className="flex items-baseline gap-6">
+          <span className="text-[24px] font-semibold tracking-[-0.5px] text-text-primary tabular-nums leading-none">{escons}</span>
+          <span className="text-[12px] text-text-tertiary">escons</span>
+          <span className="ml-auto text-[12px] text-text-secondary tabular-nums">{percent.toLocaleString("ca-ES", { maximumFractionDigits: 1 })} %</span>
+        </div>
+        <span className="block h-[4px] rounded-full bg-slate-100 overflow-hidden" aria-hidden>
+          <span className="block h-full rounded-full" style={{ width: `${percent}%`, background: color }} />
+        </span>
+        {(grup.tipus !== "GRUP" || grup.govern || grup.propi) && (
+          <div className="flex flex-wrap items-center gap-4">
+            {grup.tipus !== "GRUP" && <StatusBadge size="xs">{GRUP_TIPUS_LABELS[grup.tipus]}{pare && ` de ${etiquetaGrup(pare)}`}</StatusBadge>}
+            {grup.govern && <StatusBadge size="xs" tone="success">Govern</StatusBadge>}
+            {grup.propi && <StatusBadge size="xs" tone="warning">Grup propi</StatusBadge>}
           </div>
-        </div>
-
-        <div className="px-20 py-16 space-y-18">
-          <dl className="grid grid-cols-2 gap-x-12 gap-y-10 text-[12px]">
-            <Dada label="Circumscripció" valor={d.circumscripcio} />
-            <Dada label="Candidatura / partit" valor={d.partit} />
-            <Dada label="Alta" valor={formatData(d.dataAlta)} />
-            <Dada label="Baixa" valor={formatData(d.dataBaixa)} />
-            <Dada label="Codi" valor={d.codi} />
-            {grup && <Dada label="Grup" valor={grup.nom} />}
-          </dl>
-
-          {(d.email || d.web || xarxes.length > 0 || fitxa) && (
-            <div className="space-y-6">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.6px] text-text-secondary">Contacte i xarxes</p>
-              <div className="flex flex-wrap gap-6">
-                {fitxa && <Enllac href={fitxa} icon={<Landmark size={13} />}>Fitxa a parlament.cat</Enllac>}
-                {d.email && <Enllac href={`mailto:${d.email}`} icon={<Mail size={13} />}>{d.email}</Enllac>}
-                {d.web && <Enllac href={d.web} icon={<Globe size={13} />}>Web</Enllac>}
-                {xarxes.map(([k, v]) => <Enllac key={k} href={urlXarxa(k, v)} icon={<ExternalLink size={13} />}>{XARXA_LABELS[k] ?? k}</Enllac>)}
-              </div>
-            </div>
-          )}
-
-          {carrecs.length > 0 && (
-            <div className="space-y-6">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.6px] text-text-secondary">Càrrecs ({carrecs.length})</p>
-              <ul className="divide-y divide-border rounded-small border border-border">
-                {carrecs.map((c, i) => (
-                  <li key={i} className="px-10 py-7 text-[12px]">
-                    <p className="font-semibold text-text-primary">{c.carrec}</p>
-                    {c.organ && <p className="text-text-secondary">{c.organ}</p>}
-                    {(c.desde || c.fins) && (
-                      <p className="text-[11px] text-text-tertiary">{[formatData(c.desde ?? null) ?? "…", formatData(c.fins ?? null) ?? "actualitat"].join(" – ")}</p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {d.biografia && (
-            <div className="space-y-6">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.6px] text-text-secondary">Biografia</p>
-              <p className="text-[12px] text-text-primary leading-relaxed whitespace-pre-line">{d.biografia}</p>
-            </div>
-          )}
-
-          {canEdit ? (
-            <div className="space-y-10 pt-4 border-t border-border">
-              <label className="flex items-start gap-8 text-[12px] cursor-pointer select-none pt-12">
-                <input
-                  type="checkbox"
-                  checked={d.propi}
-                  onChange={(e) => onPatch({ propi: e.target.checked }, e.target.checked ? "Marcat com a diputat del grup propi" : "Desmarcat del grup propi")}
-                  className="mt-[2px] accent-brand"
-                />
-                <span>
-                  <span className="font-semibold text-text-primary">Diputat/da del grup propi</span>
-                  {grupPropiEspai && <span className="block text-text-secondary">Grup propi de l&apos;espai: {grupPropiEspai}</span>}
-                </span>
-              </label>
-              <label className="block">
-                <span className="block text-[11px] font-semibold uppercase tracking-[0.6px] text-text-secondary mb-5">Notes internes</span>
-                <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={4} maxLength={5000} className={textareaCls} placeholder="Només visibles dins de l'espai" />
-              </label>
-              <div className="flex justify-end">
-                <ActionButton
-                  size="sm"
-                  disabled={notes === (d.notes ?? "")}
-                  loading={desant}
-                  onClick={async () => { setDesant(true); await onPatch({ notes }, "Notes desades"); setDesant(false); }}
-                >
-                  Desar les notes
-                </ActionButton>
-              </div>
-            </div>
-          ) : (
-            d.notes && (
-              <div className="space-y-6">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.6px] text-text-secondary">Notes internes</p>
-                <p className="text-[12px] text-text-primary whitespace-pre-line">{d.notes}</p>
-              </div>
-            )
-          )}
-          {!d.foto && !d.biografia && carrecs.length === 0 && !canEdit && (
-            <p className="flex items-center gap-6 text-[12px] text-text-tertiary"><UserRound size={13} /> Sense més dades a la composició importada.</p>
-          )}
-        </div>
-      </aside>
-    </BodyPortal>
-  );
-}
-
-function Dada({ label, valor }: { label: string; valor: string | null | undefined }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-[10px] font-bold uppercase tracking-[0.6px] text-text-tertiary">{label}</dt>
-      <dd className="text-text-primary truncate" title={valor ?? undefined}>{valor || "—"}</dd>
-    </div>
-  );
-}
-
-function Enllac({ href, icon, children }: { href: string; icon: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <a
-      href={href}
-      target={href.startsWith("mailto:") ? undefined : "_blank"}
-      rel="noopener noreferrer"
-      className="inline-flex items-center gap-5 h-[28px] px-10 rounded-pill border border-border bg-surface text-[12px] font-medium text-text-primary hover:border-slate-300 hover:bg-slate-50 transition-colors max-w-full"
-    >
-      {icon}
-      <span className="truncate">{children}</span>
-    </a>
+        )}
+        {portaveu?.nom && (
+          <p className="text-[12px] text-text-secondary truncate">
+            <span className="text-text-tertiary">Portaveu · </span>{portaveu.nom}
+          </p>
+        )}
+      </div>
+    </article>
   );
 }

@@ -14,6 +14,7 @@ interface ListUser {
 }
 
 const ROLE_LABELS: Record<string, string> = {
+  MASTER: "Master",
   ADMIN: "Admin",
   ASSESSOR: "Assessor",
   COLLABORADOR: "Col·laborador",
@@ -54,7 +55,7 @@ export function PermisosUserList({
           <p className="text-[13px] text-text-tertiary italic">Cap usuari coincideix amb la cerca.</p>
         )}
         {filtered.map((user) => {
-          const isAdmin = user.role === "ADMIN";
+          const isAdmin = user.role === "ADMIN" || user.role === "MASTER";
           const isMe = user.id === currentUserId;
           const restrictable = !isAdmin;
 

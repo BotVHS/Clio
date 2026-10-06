@@ -5,6 +5,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { getEffectivePermissions } from "@/lib/permissions";
+import { rolVisiblePer } from "@/lib/roles";
 
 export async function GET(req: NextRequest) {
   const session = await auth();
@@ -36,7 +37,9 @@ export async function GET(req: NextRequest) {
       orderBy: { createdAt: "asc" },
     });
     await audit({ userId: session.user.id, userEmail: session.user.email, action: "USER_LIST", resource: "User", outcome: "SUCCESS", severity: "INFO", ipAddress: getClientIp(req), userAgent: getUserAgent(req) });
-    return NextResponse.json(users);
+    // La categoria MASTER només la veuen els MASTER (als altres, es mostra com a ADMIN)
+    const veuMaster = !!session.user.master;
+    return NextResponse.json(users.map((u) => ({ ...u, role: rolVisiblePer(u.role, veuMaster) })));
   } catch (error) {
     logger.error({ error }, "Error fetching users");
     await audit({ userId: session.user.id, userEmail: session.user.email, action: "USER_LIST", resource: "User", outcome: "ERROR", severity: "ERROR", ipAddress: getClientIp(req), userAgent: getUserAgent(req) });

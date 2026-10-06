@@ -13,6 +13,9 @@ import type { PDFParse as PDFParseClass } from "pdf-parse";
 /** Derive a stable local filename from a PDF URL (strips #fragment). */
 function pdfFilename(url: string): string {
   const clean = url.split("#")[0];
+  // Format actual del Parlament: /api/siapcerca/v1/document?id_document=<id>
+  const apiId = clean.match(/[?&]id_document=(\d+)/)?.[1];
+  if (apiId) return `siap-${apiId}.pdf`;
   // path loaded dynamically to avoid webpack bundling issues
   return clean.split("/").pop() ?? "document.pdf";
 }

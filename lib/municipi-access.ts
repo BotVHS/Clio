@@ -7,6 +7,7 @@
  * Excepció acotada: els administradors de Clio (rol ADMIN, compte no exclusiu)
  * poden GESTIONAR qualsevol espai (usuaris, rols i permisos) des de /admin,
  * però no en veuen el contingut (decrets) si no s'hi afegeixen com a membres.
+ * Els MASTER (vegeu lib/roles.ts) hi tenen accés complet sense ser-ne membres.
  */
 
 import type { Session } from "next-auth";
@@ -17,8 +18,10 @@ import { errorResponse } from "./api-utils";
 import { audit } from "./audit-logger";
 import { hasPermission } from "./permissions";
 import { rolPermisos } from "./municipi-db";
+import { esAdminOMaster, esMaster } from "./roles";
 import {
   emptyMunicipiPermisos,
+  fullMunicipiPermisos,
   municipiLevelAtLeast,
   municipiSlugFromHost,
   parseMunicipiBaseHosts,
@@ -45,7 +48,12 @@ export interface MunicipiAccess {
 
 /** Administrador de Clio de ple dret (mai un compte exclusiu de municipi). */
 export function isClioAdmin(user: MunicipiUserLike): boolean {
-  return user.role === "ADMIN" && !user.municipiOnly;
+  return esAdminOMaster(user.role) && !user.municipiOnly;
+}
+
+/** MASTER (compte no exclusiu): accés complet a tots els espais, encara que no en sigui membre. */
+export function isMasterMunicipi(user: MunicipiUserLike): boolean {
+  return esMaster(user.role) && !user.municipiOnly;
 }
 
 /**
@@ -67,6 +75,8 @@ export async function getMunicipiAccess(user: MunicipiUserLike, slug: string): P
     // Gestió sempre; el contingut només si n'és membre
     permisos = { ...permisos, membres: "EDIT", permisos: "EDIT", auditoria: "VIEW" };
   }
+  // MASTER: tot, al nivell màxim (també el contingut, sense ser-ne membre)
+  if (isMasterMunicipi(user)) permisos = fullMunicipiPermisos();
 
   return {
     espai,

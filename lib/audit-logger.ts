@@ -18,6 +18,7 @@ import { prisma } from "./prisma";
 import { generateLogSignature } from "./audit-log-integrity";
 import type { LogOutcome, LogSeverity } from "@prisma/client";
 import type { NextRequest } from "next/server";
+import { contextImpersonacio } from "./impersonacio-context";
 
 // ─── Accions normalitzades ────────────────────────────────────────────────────
 // Format: RECURS_VERB. Tota operació rellevant per a la seguretat ha de tenir
@@ -71,6 +72,9 @@ export type AuditAction =
   | "USER_DEACTIVATED"
   | "USER_MCP_ONLY_ENABLED"
   | "USER_MCP_ONLY_DISABLED"
+  // ── MASTER: impersonació (lib/impersonacio-server.ts) ──────────────────────
+  | "MASTER_IMPERSONACIO_INICI"
+  | "MASTER_IMPERSONACIO_FI"
   // ── Permisos ───────────────────────────────────────────────────────────────
   | "MODULE_ACCESS_DENIED"
   | "USER_PERMISSIONS_UPDATE"
@@ -185,6 +189,12 @@ export type AuditAction =
   | "PARLAMENT_COMPOSICIO_IMPORT"
   | "PARLAMENT_COMPOSICIO_UPDATE"
   | "PARLAMENT_COMPOSICIO_DELETE"
+  | "PARLAMENT_SYNC_RUN"
+  | "PARLAMENT_SYNC_CANCEL"
+  | "PARLAMENT_SYNC_CONFIG_UPDATE"
+  | "PARLAMENT_INICIATIVA_SEGUIR"
+  | "PARLAMENT_INICIATIVA_UPDATE"
+  | "PARLAMENT_INICIATIVA_REFRESH"
   | "MUNICIPI_ACCESS_DENIED"
   | "ESPAI_MUNICIPAL_CREATE"
   | "ESPAI_MUNICIPAL_UPDATE"
@@ -511,6 +521,14 @@ export async function audit(params: AuditLogParams): Promise<void> {
     const severity = params.severity ?? "INFO";
     const timestamp = new Date();
 
+    // Impersonació (MASTER): tota acció feta mentre es veu Clio com un altre
+    // usuari porta l'id del MASTER real als detalls (vegeu lib/impersonacio-context.ts)
+    let details = params.details ?? null;
+    const imp = await contextImpersonacio();
+    if (imp && imp.impersonatorId !== params.userId && !(details && "impersonatorId" in details)) {
+      details = { ...(details ?? {}), impersonatorId: imp.impersonatorId, impersonat: true };
+    }
+
     const created = await prisma.auditLog.create({
       data: {
         timestamp,
@@ -520,14 +538,14 @@ export async function audit(params: AuditLogParams): Promise<void> {
         action: params.action,
         resource: params.resource,
         resourceId: params.resourceId ?? null,
-        details: params.details
-          ? (sanitizeDetails(params.details) as import("@prisma/client").Prisma.InputJsonValue)
+        details: details
+          ? (sanitizeDetails(details) as import("@prisma/client").Prisma.InputJsonValue)
           : undefined,
         ipAddress: params.ipAddress ?? null,
         userAgent: params.userAgent ?? null,
         outcome,
         severity,
-        espaiId: resolveAuditEspaiId(params),
+        espaiId: resolveAuditEspaiId({ espaiId: params.espaiId, details }),
       },
       select: { id: true },
     });

@@ -1,3 +1,4 @@
+import { esAdminOMaster, ROLS_ADMIN } from "@/lib/roles";
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft, UserCircle } from "lucide-react";
@@ -27,10 +28,10 @@ export default async function PermisosUsuariPage({
   if (!user) notFound();
 
   // Els admins no es poden restringir: torna a la llista
-  if (user.role === "ADMIN") redirect("/admin/permisos");
+  if (esAdminOMaster(user.role)) redirect("/admin/permisos");
 
   const otherUsers = await prisma.user.findMany({
-    where: { id: { not: user.id }, role: { not: "ADMIN" }, municipiOnly: false },
+    where: { id: { not: user.id }, role: { notIn: [...ROLS_ADMIN] }, municipiOnly: false },
     orderBy: { name: "asc" },
     select: { id: true, name: true, email: true, role: true, active: true },
   });

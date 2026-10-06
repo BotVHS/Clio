@@ -159,6 +159,13 @@ export async function registerNode() {
   // Recordatoris de terminis parlamentaris (72 h, 24 h i el mateix dia)
   (await import("@/lib/terminis")).registerTerminisCron(cron);
 
+  // Mòdul Parlament: fonts de sincronització amb parlament.cat (lib/parlament-sync-fonts.ts)
+  try {
+    (await import("@/lib/parlament-sync")).registerParlamentSyncCron(cron);
+  } catch (e) {
+    console.warn("[startup] Sincronització del mòdul Parlament no disponible:", (e as Error).message);
+  }
+
   // Alertes d'accés anòmal (cada 5 min) i retenció de carpetes (diària)
   (await import("@/lib/anomaly-detector")).registerAnomalyCron(cron);
   (await import("@/lib/drive-retencio")).registerRetencioCron(cron);

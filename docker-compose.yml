@@ -96,6 +96,12 @@ services:
       NEXTAUTH_URL: "http://192.168.1.50:3638"
       NEXTAUTH_SECRET: "9fdff13eac5d509dd63c42e37ba2b28e502b136e530914e99a735039c1003e3b"
       NEXT_PUBLIC_APP_URL: "http://192.168.1.50:3638"
+      # Subdominis dels espais municipals ({slug}.<domini>) i dominis públics addicionals
+      MUNICIPI_BASE_HOSTS: "${MUNICIPI_BASE_HOSTS:-localhost}"
+      CLIO_TRUSTED_HOSTS: "${CLIO_TRUSTED_HOSTS:-}"
+      # Comptes que passen a ser MASTER en iniciar sessió (aquest compose fa `db push`, no
+      # executa les migracions SQL; la de bootstrap fa el mateix) — vegeu lib/roles.ts
+      MASTER_EMAILS: "${MASTER_EMAILS:-xlbert@proton.me}"
       ANTHROPIC_API_KEY: ""
       ANTHROPIC_MODEL: "claude-sonnet-4-6"
       CRON_SECRET: "6a3a1fe117142b4234e4f2b7a8ad0a3f0458062c66423d7c40b580091307a78f"

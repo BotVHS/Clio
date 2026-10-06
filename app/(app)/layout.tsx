@@ -16,6 +16,7 @@ import { MainContentWrapper } from "@/components/ui/MainContentWrapper";
 import { InterventionPreviewProvider } from "@/contexts/InterventionPreviewContext";
 import { McpOnlyTopBar } from "@/components/ui/McpOnlyTopBar";
 import { MunicipiOnlyTopBar } from "@/components/municipi/MunicipiOnlyTopBar";
+import { ImpersonacioBanner } from "@/components/master/ImpersonacioBanner";
 
 export default async function AppLayout({
   children,
@@ -27,12 +28,19 @@ export default async function AppLayout({
     redirect("/login");
   }
 
+  // Impersonació (MASTER): avís persistent a totes les pàgines — vegeu lib/impersonacio.ts
+  const imp = session.user.impersonador;
+  const bannerImpersonacio = imp ? (
+    <ImpersonacioBanner nom={session.user.name} email={session.user.email} masterNom={imp.name} expiraAt={imp.expiraAt} />
+  ) : null;
+
   // Comptes "només MCP": sense sidenav ni navegació normal — el middleware ja
   // restringeix la navegació a /compte/*, aquí només amaguem la interfície.
   if (session.user.mcpOnly) {
     return (
       <ToastProvider>
         <div className="min-h-screen">
+          {bannerImpersonacio}
           <McpOnlyTopBar />
           <main className="px-16 py-24 lg:px-40 lg:py-40">
             <ErrorBoundary>{children}</ErrorBoundary>
@@ -50,6 +58,7 @@ export default async function AppLayout({
     return (
       <ToastProvider>
         <div className="min-h-screen">
+          {bannerImpersonacio}
           <MunicipiOnlyTopBar userName={session.user.name} />
           <main className="px-16 py-24 lg:px-40 lg:py-32">
             <ErrorBoundary>{children}</ErrorBoundary>
@@ -79,15 +88,17 @@ export default async function AppLayout({
     <ToastProvider>
       <InterventionPreviewProvider>
         <div className="min-h-screen">
+          {bannerImpersonacio}
           <SideNav
             userName={session.user.name}
             userRole={session.user.role}
             userEmail={session.user.email}
             visibleModules={visibleModulesList}
             hasJovent={hasJovent}
+            isMaster={!!session.user.master}
           />
           <TopBar userName={session.user.name} />
-          <DesktopHeader userName={session.user.name} userRole={session.user.role} />
+          <DesktopHeader userName={session.user.name} userRole={session.user.role} isMaster={!!session.user.master} />
           <MainContentWrapper>
             <ErrorBoundary>{children}</ErrorBoundary>
           </MainContentWrapper>

@@ -6,6 +6,7 @@
  * nivell efectiu és VIEW o superior.
  */
 
+import { esAdminOMaster } from "./roles";
 import type { Role } from "@prisma/client";
 import { getEffectivePermissions, hasPermission } from "./permissions";
 import { SECTION_KEYS, type PermLevel } from "./permissions-catalog";
@@ -18,7 +19,7 @@ export async function getUserVisibleModules(
   userId: string,
   role: Role
 ): Promise<Set<string>> {
-  if (role === "ADMIN") return new Set(SECTION_KEYS);
+  if (esAdminOMaster(role)) return new Set(SECTION_KEYS);
 
   const effective = await getEffectivePermissions(userId, role);
   return new Set(SECTION_KEYS.filter((k) => effective[k] !== "NONE"));

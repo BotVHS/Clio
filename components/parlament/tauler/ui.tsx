@@ -8,7 +8,7 @@
 
 import { forwardRef, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import {
   AlertTriangle, ArrowDown, ArrowUp, Bug, CalendarClock, Check, ChevronsUp, FlaskConical,
   Lightbulb, Loader2, Minus, Search, SquareCheckBig, X,
@@ -246,10 +246,11 @@ export function Modal({
 
   return (
     <BodyPortal>
+    <MotionConfig reducedMotion="user">
     <AnimatePresence>
       {open && (
         <motion.div
-          className="fixed inset-0 z-[200] flex items-center justify-center p-16 bg-slate-900/40 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center p-0 sm:p-16 bg-slate-900/40"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -260,7 +261,7 @@ export function Modal({
             aria-modal="true"
             aria-labelledby={titleId}
             aria-describedby={subtitle ? subId : undefined}
-            className="w-full bg-surface rounded-[16px] shadow-2xl border border-border max-h-[90vh] overflow-y-auto overscroll-contain"
+            className="w-full bg-surface rounded-t-[16px] sm:rounded-[16px] shadow-2xl border border-border max-h-[92vh] sm:max-h-[90vh] overflow-y-auto overscroll-contain"
             style={{ maxWidth: width }}
             initial={{ opacity: 0, y: 12, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -281,6 +282,7 @@ export function Modal({
         </motion.div>
       )}
     </AnimatePresence>
+    </MotionConfig>
     </BodyPortal>
   );
 }
@@ -322,6 +324,7 @@ export function Popover({
   return (
     <div ref={ref} className={block ? "relative block w-full min-w-0" : "relative inline-block"}>
       {trigger(open, () => setOpen((o) => !o))}
+      <MotionConfig reducedMotion="user">
       <AnimatePresence>
         {open && (
           <motion.div
@@ -338,6 +341,7 @@ export function Popover({
           </motion.div>
         )}
       </AnimatePresence>
+      </MotionConfig>
     </div>
   );
 }
@@ -582,9 +586,9 @@ export function EmptyState({
 // ─── Capçaleres de pàgina ────────────────────────────────────────────────────
 
 /**
- * Banda de capçalera fosca comuna (selector d'espais, tauler sense
- * sprint). Les icones es passen com a element perquè també la puguin fer servir
- * components de servidor.
+ * Capçalera destacada comuna (selector d'espais, tauler sense sprint): targeta
+ * clara i sòbria amb icona de marca. Les icones es passen com a element perquè
+ * també la puguin fer servir components de servidor.
  */
 export function HeroCard({
   icon,
@@ -605,15 +609,13 @@ export function HeroCard({
   className?: string;
 }) {
   return (
-    <div className={`relative overflow-hidden rounded-[16px] bg-gradient-to-br from-slate-600 via-slate-700 to-slate-900 px-20 sm:px-24 py-20 shadow-card-md ${className}`}>
-      <div className="absolute -top-16 -right-16 w-[180px] h-[180px] rounded-full bg-white/[0.06] pointer-events-none" />
-      <div className="absolute -bottom-20 left-[35%] w-[120px] h-[120px] rounded-full bg-white/[0.04] pointer-events-none" />
-      <div className="relative flex flex-wrap items-center gap-x-16 gap-y-12">
-        <span className="w-[44px] h-[44px] rounded-card bg-white/15 ring-1 ring-inset ring-white/10 flex items-center justify-center text-white shrink-0">{icon}</span>
+    <div className={`rounded-card border border-border bg-surface shadow-card px-16 sm:px-20 py-16 ${className}`}>
+      <div className="flex flex-wrap items-center gap-x-16 gap-y-12">
+        <span className="w-[40px] h-[40px] rounded-card bg-brand-light text-brand flex items-center justify-center shrink-0" aria-hidden>{icon}</span>
         <div className="flex-1 min-w-[180px]">
-          {eyebrow && <p className="text-[10px] font-bold uppercase tracking-[1.5px] text-white/60">{eyebrow}</p>}
-          <Titol className="text-[20px] font-bold text-white leading-tight">{title}</Titol>
-          {subtitle && <p className="text-[12px] text-white/75 mt-3 leading-relaxed">{subtitle}</p>}
+          {eyebrow && <p className="text-[10px] font-bold uppercase tracking-[1.5px] text-text-secondary">{eyebrow}</p>}
+          <Titol className="text-[17px] font-semibold text-text-primary leading-tight mt-2">{title}</Titol>
+          {subtitle && <p className="text-[13px] text-text-secondary mt-3 leading-relaxed">{subtitle}</p>}
         </div>
         {right}
       </div>

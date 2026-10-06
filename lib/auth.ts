@@ -10,6 +10,9 @@ import { decryptTotpSecret, verifyTotpCode, consumeBackupCode } from "./two-fact
 import { getCookieFromHeader, verifyTrustedDevice, REMEMBER_DEVICE_COOKIE } from "./trusted-device";
 import type { Role } from "@prisma/client";
 import { authConfig } from "./auth.config";
+import { esEmailMasterBootstrap } from "./roles";
+import { sincronitzaImpersonacio, type ImpersonacioToken } from "./impersonacio";
+import { resolImpersonacioDb, tancaImpersonacio } from "./impersonacio-server";
 
 // La forma de `Session.user` (incl. sessionId/twoFactorEnabled) ja es declara a
 // auth.config.ts — no es pot redeclarar aquí amb un tipus diferent (TS2717).
@@ -34,6 +37,11 @@ declare module "@auth/core/jwt" {
     municipiOnly?: boolean;
     /** Timestamp (ms) de l'última revalidació del token contra la BD */
     revalidatedAt?: number;
+    /**
+     * Impersonació activa (només MASTER). Còpia de l'estat autoritatiu de la BD
+     * (UserSession.impersonantUserId...), revalidada a cada refresc — vegeu lib/impersonacio.ts.
+     */
+    imp?: ImpersonacioToken;
     /**
      * Instant (s) del login. A diferència d'`iat`, que Auth.js renova cada cop
      * que torna a codificar la cookie, aquest valor no canvia mai: és el que
@@ -102,7 +110,15 @@ async function createUserSession(userId: string, request: Request): Promise<stri
  * canvi de rol). Es guarda el resultat en memòria del procés durant 60 s.
  */
 const REVALIDACIO_MS = 60_000;
-type Revalidacio = { at: number; role: Role; twoFactorEnabled: boolean; mcpOnly: boolean; municipiOnly: boolean };
+type Revalidacio = {
+  at: number;
+  role: Role;
+  twoFactorEnabled: boolean;
+  mcpOnly: boolean;
+  municipiOnly: boolean;
+  /** Impersonació vigent segons la BD (null = cap) */
+  imp: ImpersonacioToken | null;
+};
 const revalidacions = new Map<string, Revalidacio>();
 /** Últim canvi de rol auditat per sessió (evita una fila d'auditoria per petició). */
 const rolAuditat = new Map<string, Role>();
@@ -116,7 +132,34 @@ function recordaRevalidacio(key: string, r: Revalidacio): void {
   revalidacions.set(key, r);
 }
 
-export const { handlers, signIn, signOut, auth } = NextAuth({
+/** Oblida la revalidació en memòria d'una sessió (p. ex. en iniciar/acabar una impersonació). */
+export function oblidaRevalidacio(sid: string | null | undefined): void {
+  if (sid) revalidacions.delete(sid);
+}
+
+/**
+ * Bootstrap opcional de MASTER per variable d'entorn (MASTER_EMAILS, separats per
+ * comes): en iniciar sessió, un compte de la llista que encara no és MASTER ho
+ * passa a ser (i deixa de ser "només MCP"/"només municipi"). Auditat com a canvi de rol.
+ */
+async function aplicaBootstrapMaster<U extends { id: string; email: string; role: Role; mcpOnly: boolean; municipiOnly: boolean }>(
+  user: U
+): Promise<U> {
+  if (user.role === "MASTER" || !esEmailMasterBootstrap(user.email, process.env.MASTER_EMAILS)) return user;
+  try {
+    await prisma.user.update({ where: { id: user.id }, data: { role: "MASTER", mcpOnly: false, municipiOnly: false } });
+    await audit({
+      userId: user.id, userEmail: user.email, action: "USER_ROLE_CHANGE", resource: "User", resourceId: user.id,
+      details: { from: user.role, to: "MASTER", via: "MASTER_EMAILS" }, outcome: "SUCCESS", severity: "CRITICAL",
+    }).catch(() => null);
+    return { ...user, role: "MASTER" as Role, mcpOnly: false, municipiOnly: false };
+  } catch (e) {
+    console.error("[auth] No s'ha pogut aplicar MASTER_EMAILS:", e);
+    return user;
+  }
+}
+
+export const { handlers, signIn, signOut, auth, unstable_update } = NextAuth({
   ...authConfig,
   callbacks: {
     ...authConfig.callbacks,
@@ -126,7 +169,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         token.role = (user as any).role;
         token.sid = user.sessionRecordId;
-        token.mcpOnly = (user as any).mcpOnly ?? false;
+        token.mcpOnly = user.mcpOnly ?? false;
         token.municipiOnly = user.municipiOnly ?? false;
         token.loginAt = Math.floor(Date.now() / 1000);
         return token;
@@ -154,11 +197,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
         const now = Date.now();
         const cache = revalidacions.get(token.sid);
-        if (cache && now - cache.at < REVALIDACIO_MS) {
+        // Una impersonació caducada força la revalidació (per tancar-la i auditar-la)
+        const impCaducada = !!cache?.imp && cache.imp.expiraAt <= now;
+        if (cache && now - cache.at < REVALIDACIO_MS && !impCaducada) {
           token.role = cache.role;
           token.twoFactorEnabled = cache.twoFactorEnabled;
           token.mcpOnly = cache.mcpOnly;
           token.municipiOnly = cache.municipiOnly;
+          token.imp = sincronitzaImpersonacio(token.imp, cache.imp, trigger === "update") ?? undefined;
           return token;
         }
 
@@ -168,7 +214,10 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
               where: { id: token.id as string },
               select: { active: true, role: true, passwordChangedAt: true, twoFactorEnabled: true, mcpOnly: true, municipiOnly: true },
             }),
-            prisma.userSession.findUnique({ where: { id: token.sid }, select: { revokedAt: true } }),
+            prisma.userSession.findUnique({
+              where: { id: token.sid },
+              select: { revokedAt: true, impersonantUserId: true, impersonacioIniciAt: true, impersonacioExpiraAt: true },
+            }),
           ]);
 
           // Contrasenya canviada després del login → sessió invalidada. Es compara
@@ -235,10 +284,22 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             }).catch(() => null);
           }
 
+          // Impersonació (MASTER): l'estat de la BD és l'autoritatiu. Només s'aplica
+          // si el token ja la portava (o en un refresc explícit, trigger "update",
+          // que és el que fa l'endpoint d'inici) — vegeu lib/impersonacio.ts.
+          const impDb = await resolImpersonacioDb({
+            sid: token.sid,
+            realUserId: token.id as string,
+            realRole: current.role,
+            record: sessionRecord,
+            now,
+          });
+
           token.role = current.role;
           token.twoFactorEnabled = current.twoFactorEnabled;
           token.mcpOnly = current.mcpOnly;
           token.municipiOnly = current.municipiOnly;
+          token.imp = sincronitzaImpersonacio(token.imp, impDb, trigger === "update") ?? undefined;
           token.revalidatedAt = now;
           recordaRevalidacio(token.sid, {
             at: now,
@@ -246,6 +307,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
             twoFactorEnabled: current.twoFactorEnabled,
             mcpOnly: current.mcpOnly,
             municipiOnly: current.municipiOnly,
+            imp: impDb,
           });
 
           // best-effort — no bloqueja la resposta si falla
@@ -259,12 +321,20 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
       return token;
     },
+  },
+  // Auth.js v5: el tancament de sessió és un *event* (no un callback); com a
+  // callback no s'executava mai i la UserSession quedava viva fins a caducar.
+  events: {
     // Revoca la UserSession concreta d'aquest login (no afecta altres sessions actives).
-    async signOut({ token }) {
+    async signOut(message) {
+      const token = "token" in message ? message.token : null;
       if (token?.sid) {
         await prisma.userSession
           .update({ where: { id: token.sid }, data: { revokedAt: new Date(), revokedReason: "LOGOUT" } })
           .catch(() => null);
+
+        // Impersonació oberta en tancar sessió: es tanca i s'audita
+        await tancaImpersonacio({ sid: token.sid, realUserId: token.id as string, motiu: "LOGOUT" }).catch(() => null);
 
         await audit({
           userId: token.id as string,
@@ -275,7 +345,6 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           severity: "INFO",
         }).catch(() => null);
       }
-      return true;
     },
   },
   providers: [
@@ -380,13 +449,14 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
           clearFailedAttempts(email);
           const sessionRecordId = await createUserSession(user.id, request);
+          const u2 = await aplicaBootstrapMaster(user);
           await audit({
             userId: user.id, userEmail: user.email, action: "TWO_FACTOR_LOGIN_SUCCESS",
             resource: "User", resourceId: user.id, details: { method: factorMethod },
             outcome: "SUCCESS", severity: "INFO",
           }).catch(() => null);
 
-          return { id: user.id, email: user.email, name: user.name, role: user.role, sessionRecordId, mcpOnly: user.mcpOnly, municipiOnly: user.municipiOnly };
+          return { id: user.id, email: user.email, name: user.name, role: u2.role, sessionRecordId, mcpOnly: u2.mcpOnly, municipiOnly: u2.municipiOnly };
         }
 
         // ─── Pas 1 (o login sense 2FA): email + contrasenya ──────────────────────
@@ -443,12 +513,13 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
 
         clearFailedAttempts(email);
         const sessionRecordId = await createUserSession(user.id, request);
+        const u2 = await aplicaBootstrapMaster(user);
         await audit({
           userId: user.id, userEmail: user.email, action: "AUTH_LOGIN", resource: "User",
           resourceId: user.id, outcome: "SUCCESS", severity: "INFO",
         }).catch(() => null);
 
-        return { id: user.id, email: user.email, name: user.name, role: user.role, sessionRecordId, mcpOnly: user.mcpOnly, municipiOnly: user.municipiOnly };
+        return { id: user.id, email: user.email, name: user.name, role: u2.role, sessionRecordId, mcpOnly: u2.mcpOnly, municipiOnly: u2.municipiOnly };
       },
     }),
   ],

@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { municipiSlugFromHost, parseMunicipiBaseHosts } from "@/lib/municipi-permissions";
 import { hostPublic, hostsDeConfianca, parseHostsExtra } from "@/lib/host-allowlist";
+import { accioBloquejadaEnImpersonacio, RUTA_IMPERSONACIO } from "@/lib/impersonacio";
 
 // ─── SEC-005: CSRF protection per a endpoints API de canvi d'estat ────────────
 function verifyCsrf(request: NextRequest): boolean {
@@ -127,7 +128,9 @@ const FRAMEABLE_PATHS: RegExp[] = [
 export default auth(function middleware(req) {
   const { nextUrl } = req;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const session = (req as any).auth as { user?: { mcpOnly?: boolean; municipiOnly?: boolean } } | null;
+  const session = (req as any).auth as {
+    user?: { mcpOnly?: boolean; municipiOnly?: boolean; master?: boolean; impersonador?: { id: string } | null };
+  } | null;
 
   // CSRF check
   if (!verifyCsrf(req)) {
@@ -207,6 +210,32 @@ export default auth(function middleware(req) {
   }
 
   const municipiOnly = !!session?.user?.municipiOnly;
+  const impersonant = !!session?.user?.impersonador;
+
+  // Impersonació (MASTER): accions sensibles bloquejades (credencials, 2FA, claus
+  // MCP, rols, tornar a impersonar...). La cookie sempre reflecteix la impersonació
+  // que veu el servidor (vegeu lib/impersonacio.ts), així que aquest és el punt central.
+  if (impersonant && accioBloquejadaEnImpersonacio(req.method, pathname)) {
+    const response = new NextResponse(
+      JSON.stringify({ error: "Acció no permesa mentre impersones un usuari", code: "IMPERSONATION_FORBIDDEN" }),
+      { status: 403, headers: { "Content-Type": "application/json" } }
+    );
+    addSecurityHeaders(response, frameable);
+    return response;
+  }
+
+  // Sortir de la impersonació ha de funcionar encara que l'usuari impersonat
+  // sigui un compte restringit (només MCP o només municipi)
+  if (impersonant && pathname === RUTA_IMPERSONACIO) {
+    return pass();
+  }
+
+  // Consola Master: només MASTER real (no mentre impersona)
+  if ((pathname === "/master" || pathname.startsWith("/master/")) && !session?.user?.master) {
+    const response = NextResponse.redirect(publicUrl(req, "/"));
+    addSecurityHeaders(response, frameable);
+    return response;
+  }
 
   if (session?.user && isLoginPage) {
     return NextResponse.redirect(

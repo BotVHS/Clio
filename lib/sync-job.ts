@@ -3,6 +3,7 @@
  * Used by both the admin API routes and the automatic scheduler.
  */
 
+import { ROLS_ADMIN } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
 import { indexIntervencio } from "@/lib/meilisearch";
 import { TipusIntervencio, TipusSessio } from "@prisma/client";
@@ -226,7 +227,7 @@ export async function runSyncJob(
 ): Promise<SyncJobResult[]> {
   // Find an admin user to use as autor (required FK)
   const admin = await prisma.user.findFirst({
-    where: { role: "ADMIN" },
+    where: { role: { in: [...ROLS_ADMIN] } },
     select: { id: true },
   });
   if (!admin) throw new Error("No admin user found");

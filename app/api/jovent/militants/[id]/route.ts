@@ -1,3 +1,4 @@
+import { esAdminOMaster } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -8,7 +9,7 @@ import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { checkPermission } from "@/lib/api-permissions";
 
 async function getResponsable(userId: string, role: string) {
-  if (role === "ADMIN") return { rol: "ASSESSOR_GENERAL", territori: null };
+  if (esAdminOMaster(role)) return { rol: "ASSESSOR_GENERAL", territori: null };
   return prisma.joventResponsable.findUnique({ where: { userId } });
 }
 

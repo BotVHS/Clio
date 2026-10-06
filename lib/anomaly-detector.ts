@@ -14,6 +14,7 @@
  * Desactivable amb ANOMALY_DETECTION_ENABLED=false.
  */
 
+import { ROLS_ADMIN } from "./roles";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { audit } from "./audit-logger";
@@ -179,7 +180,7 @@ export async function runAnomalyDetection(now = new Date()): Promise<AnomalyRunR
     userIds.length
       ? prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true, email: true } })
       : Promise.resolve([]),
-    prisma.user.findMany({ where: { role: "ADMIN", active: true }, select: { id: true } }),
+    prisma.user.findMany({ where: { role: { in: [...ROLS_ADMIN] }, active: true }, select: { id: true } }),
   ]);
   const userById = new Map(users.map((u) => [u.id, u]));
 

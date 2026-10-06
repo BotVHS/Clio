@@ -4,6 +4,7 @@
  */
 import type { NextAuthConfig } from "next-auth";
 import type { Role } from "@prisma/client";
+import { usuariEfectiu } from "./impersonacio";
 
 declare module "next-auth" {
   interface Session {
@@ -20,6 +21,16 @@ declare module "next-auth" {
       mcpOnly?: boolean;
       /** Compte exclusiu de municipis: sense Clio, només /municipi/* i /api/municipi/* */
       municipiOnly?: boolean;
+      /**
+       * Usuari MASTER real (no impersonant). A la sessió un MASTER té `role: "ADMIN"`
+       * (superconjunt, vegeu lib/roles.ts); aquest flag el distingeix.
+       */
+      master?: boolean;
+      /**
+       * Impersonació activa: session.user és l'usuari EFECTIU (impersonat) i aquí
+       * hi ha el MASTER real. Vegeu lib/impersonacio.ts.
+       */
+      impersonador?: { id: string; name: string; email: string; expiraAt: number } | null;
     };
   }
 }
@@ -43,18 +54,22 @@ export const authConfig: NextAuthConfig = {
       return token;
     },
     async session({ session, token }) {
+      // Usuari efectiu: el real (MASTER normalitzat a ADMIN + flag `master`) o,
+      // amb una impersonació vigent, l'usuari impersonat — vegeu lib/impersonacio.ts.
+      // Aquest callback també corre al middleware (Edge): ha de ser pur.
+      const u = usuariEfectiu(token);
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (session.user as any).id = token.id;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (session.user as any).role = token.role;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (session.user as any).sessionId = token.sid;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (session.user as any).twoFactorEnabled = token.twoFactorEnabled;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (session.user as any).mcpOnly = token.mcpOnly ?? false;
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (session.user as any).municipiOnly = token.municipiOnly ?? false;
+      const su = session.user as any;
+      su.id = u.id;
+      su.role = u.role;
+      su.name = u.name || su.name;
+      su.email = u.email || su.email;
+      su.sessionId = token.sid;
+      su.twoFactorEnabled = u.twoFactorEnabled;
+      su.mcpOnly = u.mcpOnly;
+      su.municipiOnly = u.municipiOnly;
+      su.master = u.master;
+      su.impersonador = u.impersonador;
       return session;
     },
   },

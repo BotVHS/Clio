@@ -186,6 +186,23 @@ token) queda auditat amb les accions `MCP_OAUTH_*`.
   data límit, persones assignades, subtasques i comentaris), backlog amb planificació de sprints
   per arrossegar i deixar anar, carrils per persona o prioritat, filtres i informes (burndown,
   velocitat i càrrega per persona). Permisos propis al rol: `tauler` i `tauler.sprints`.
+- **Categoria MASTER i impersonació**: per sobre d'ADMIN hi ha la categoria `MASTER`
+  (`lib/roles.ts`): accés a tot (mòduls, administració, tots els espais municipals i parlamentaris
+  encara que no en sigui membre, MCP), navegació amb tema "control" i **Consola Master** (`/master`:
+  usuaris amb cerca, rol, darrer accés i estat; xifres del sistema; auditoria recent). A la sessió un
+  MASTER es presenta com `role: "ADMIN"` + `session.user.master = true`, de manera que tota
+  comprovació d'admin existent el deixa passar; quan el rol ve de la BD cal `esAdminOMaster()`.
+  Només un MASTER pot concedir/retirar MASTER o modificar un compte MASTER (els admins el veuen com
+  a "Admin"). Assignació: la migració `20261021100100_master_bootstrap` fa MASTER
+  `xlbert@proton.me` (idempotent; si l'usuari no existeix no fa res) i, opcionalment,
+  `MASTER_EMAILS` (llista separada per comes a `.env`) promou aquests comptes en iniciar sessió
+  (auditat com a `USER_ROLE_CHANGE`). Des de la consola, un MASTER pot **impersonar** qualsevol
+  usuari no MASTER per veure Clio exactament com ell: l'estat es desa a la `UserSession` del MASTER
+  i al JWT (revalidat contra la BD), totes les comprovacions usen l'usuari efectiu, un avís
+  persistent "Estàs veient Clio com a …" permet sortir-ne, caduca als 60 minuts, s'audita
+  (`MASTER_IMPERSONACIO_INICI`/`_FI`, i cada acció feta porta `impersonatorId` als detalls) i
+  bloqueja les accions sensibles (contrasenya, 2FA, claus/grants MCP, rols i membres, alta
+  d'usuaris, tornar a impersonar) — vegeu `lib/impersonacio.ts`.
 
 ## Estructura del projecte
 

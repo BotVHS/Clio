@@ -40,7 +40,7 @@ function jsonRpcError(status: number, message: string, headers?: Record<string, 
   );
 }
 
-function buildServer(user: { id: string; email: string; name: string; role: "ADMIN" | "ASSESSOR" | "COLLABORADOR" }, apiKeyId: string) {
+function buildServer(user: { id: string; email: string; name: string; role: "MASTER" | "ADMIN" | "ASSESSOR" | "COLLABORADOR" }, apiKeyId: string) {
   const server = new McpServer({ name: "clio-corpus", version: "1.0.0" });
 
   server.registerTool(
@@ -194,7 +194,7 @@ function buildServer(user: { id: string; email: string; name: string; role: "ADM
   return server;
 }
 
-type McpUser = { id: string; email: string; name: string; role: "ADMIN" | "ASSESSOR" | "COLLABORADOR" };
+type McpUser = { id: string; email: string; name: string; role: "MASTER" | "ADMIN" | "ASSESSOR" | "COLLABORADOR" };
 
 /** Resposta JSON d'una eina (o error llegible per a la IA). */
 async function eina(apiKeyId: string, fn: () => Promise<unknown>) {

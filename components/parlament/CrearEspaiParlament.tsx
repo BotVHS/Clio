@@ -47,13 +47,9 @@ export function CrearEspaiParlament() {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-6 h-[32px] text-[12px] font-semibold text-white px-12 rounded-small bg-white/10 hover:bg-white/20 ring-1 ring-inset ring-white/15 transition-colors"
-      >
-        <Plus size={13} /> Nou espai
-      </button>
+      <ActionButton size="bar" onClick={() => setOpen(true)}>
+        <Plus size={14} /> Nou espai
+      </ActionButton>
       <Modal
         open={open}
         onClose={() => setOpen(false)}

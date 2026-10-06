@@ -8,6 +8,7 @@
  * dins el text lliure `territori` de l'organigrama.
  */
 
+import { esAdminOMaster } from "../roles";
 import { getTerritoriFull } from "@/lib/jovent-data";
 import { prisma } from "@/lib/prisma";
 import type { Role } from "@prisma/client";
@@ -19,7 +20,7 @@ export async function potEditarPerTerritori(
   role: Role,
   organigrama: { restringitTerritori: boolean; territori: string | null },
 ): Promise<boolean> {
-  if (!organigrama.restringitTerritori || role === "ADMIN") return true;
+  if (!organigrama.restringitTerritori || esAdminOMaster(role)) return true;
 
   const resp = await prisma.joventResponsable.findUnique({ where: { userId }, select: { territori: true } });
   if (!resp || !resp.territori) return true; // sense responsable Jovent o assessor general: no es restringeix

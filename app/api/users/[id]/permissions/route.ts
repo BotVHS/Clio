@@ -1,3 +1,4 @@
+import { esAdminOMaster } from "@/lib/roles";
 import { NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
@@ -38,7 +39,7 @@ export async function GET(
   return Response.json({
     stored: Object.fromEntries(storedRows.map((p) => [p.key, p.level])),
     effective,
-    isAdmin: user.role === "ADMIN",
+    isAdmin: esAdminOMaster(user.role),
   });
 }
 
@@ -64,7 +65,7 @@ export async function PUT(
   const user = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true } });
   if (!user) return errorResponse("Usuari no trobat", "NOT_FOUND", 404);
 
-  if (user.role === "ADMIN") {
+  if (esAdminOMaster(user.role)) {
     return errorResponse("Els admins sempre tenen accés total", "FORBIDDEN", 403);
   }
 
@@ -90,7 +91,7 @@ export async function PUT(
       select: { id: true, role: true },
     });
     if (!source) return errorResponse("Usuari d'origen no trobat", "NOT_FOUND", 404);
-    if (source.role === "ADMIN") {
+    if (esAdminOMaster(source.role)) {
       return errorResponse("No es poden copiar permisos d'un admin", "VALIDATION_ERROR", 400);
     }
     await copyUserPermissions(source.id, id);

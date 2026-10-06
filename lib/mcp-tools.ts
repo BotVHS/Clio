@@ -12,6 +12,7 @@
  *  3. Escriu una entrada d'auditoria (MCP_TOOL_CALL) sense contingut sensible.
  */
 
+import { esAdminOMaster } from "./roles";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { generateEmbedding } from "./embeddings";
@@ -502,7 +503,7 @@ export async function cercaArxius(
   if (query.length > 500) throw new McpToolError("La consulta és massa llarga (màx. 500 caràcters).", "BAD_INPUT");
   const limit = Math.min(Math.max(input.limit ?? DEFAULT_LIMIT, 1), MAX_LIMIT);
   const carpetaId = input.carpetaId?.trim() || undefined;
-  const isAdmin = user.role === "ADMIN";
+  const isAdmin = esAdminOMaster(user.role);
 
   if (carpetaId) {
     const folder = (await resolveDriveAccess(user, [carpetaId])).get(carpetaId);

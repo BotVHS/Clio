@@ -14,6 +14,7 @@
  *    També es pot adoptar una carpeta existent indicant `arrelId`.
  */
 
+import { esAdminOMaster } from "./roles";
 import path from "path";
 import { z } from "zod";
 import type { Prisma, Role } from "@prisma/client";
@@ -197,7 +198,7 @@ const toDate = (v: string | null | undefined) => (v === undefined ? undefined : 
 
 /** Crea un espai (només ADMIN: ho comprova la ruta i aquí també). */
 export async function createEspai(actor: Actor, input: EspaiCreateInput, meta: ReqMeta = {}) {
-  if (actor.role !== "ADMIN") throw new EspaiError("Només els administradors poden crear espais", "FORBIDDEN", 403);
+  if (!esAdminOMaster(actor.role)) throw new EspaiError("Només els administradors poden crear espais", "FORBIDDEN", 403);
   const nameErr = validateNodeName(input.nom.trim(), "CARPETA");
   if (nameErr) throw new EspaiError(nameErr, "VALIDATION_ERROR", 400);
   await assertRefs(input);
@@ -249,7 +250,7 @@ export async function createEspai(actor: Actor, input: EspaiCreateInput, meta: R
 }
 
 export async function updateEspai(actor: Actor, id: string, input: EspaiPatchInput, meta: ReqMeta = {}) {
-  if (actor.role !== "ADMIN") throw new EspaiError("Només els administradors poden modificar espais", "FORBIDDEN", 403);
+  if (!esAdminOMaster(actor.role)) throw new EspaiError("Només els administradors poden modificar espais", "FORBIDDEN", 403);
   const e = await prisma.driveEspai.findUnique({ where: { id }, select: { id: true, arrelId: true, grupId: true } });
   if (!e) throw new EspaiError("Espai no trobat", "NOT_FOUND", 404);
   await assertRefs(input);
