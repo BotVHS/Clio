@@ -13,6 +13,7 @@ import {
   CLAU_PRESIDENCIA, clauTorn, llegeixAtribucio, llegeixCorreccions, nomParlantIa, tornsPerVisor, type TranscripcioIa,
 } from "./parlament-transcripcio-ia-core";
 import { entradaTranscripcio, fontPrincipalVideo } from "./parlament-transcripcio-revisio-core";
+import { fitxersLocals } from "./parlament-videos-descarrega";
 import {
   PLE_VISOR_VERSIO, type PleVisorDTO, type VisorFontVideo, type VisorGrup, type VisorOrador, type VisorPunt, type VisorSegment, type VisorTorn,
 } from "./parlament-ple-visor-contracte";
@@ -392,6 +393,21 @@ export async function carregaPleVisor(espai: EspaiParlamentari, sessioId: string
   }));
 
   const llistaOradors = Array.from(oradors.values());
+  // Vídeos descarregats al Drive: la font del vídeo sencer es reprodueix des de
+  // Clio (MP4 servit amb Range, a trossos); l'HLS del Canal queda d'alternativa.
+  // Els fragments del Canal amb HLS propi (temps relatius al fragment) no canvien.
+  const locals = await fitxersLocals(videos);
+  for (const f of fonts) {
+    const v = videos.find((x) => x.videoId === f.videoId);
+    const local = v ? locals.get(v.id) : undefined;
+    if (!v || !local || !f.url || f.url !== v.urlHls) continue;
+    f.urlHls = f.url;
+    f.url = `/api/parlament/espais/${encodeURIComponent(espai.slug)}/sessions/${encodeURIComponent(s.id)}/videos/${encodeURIComponent(v.id)}`;
+    f.tipus = "mp4";
+    f.local = true;
+    f.driveNodeId = local.driveNodeId;
+  }
+
   return {
     versio: PLE_VISOR_VERSIO,
     sessio: {

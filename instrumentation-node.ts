@@ -73,6 +73,15 @@ export async function registerNode() {
     console.warn("[startup] Transcripció IA del Parlament no disponible:", (e as Error).message);
   }
 
+  // Còpia local dels vídeos del Canal Parlament al Drive: represa de les
+  // descàrregues a mitges (lib/parlament-videos-descarrega.ts).
+  try {
+    const { startVideosDescarregaWorker } = await import("@/lib/parlament-videos-descarrega");
+    startVideosDescarregaWorker();
+  } catch (e) {
+    console.warn("[startup] Descàrrega de vídeos del Parlament no disponible:", (e as Error).message);
+  }
+
   // Anàlisi IA dels decrets d'alcaldia (model propi a RunPod): worker de la
   // cua (o cua en memòria) i represa dels decrets pendents o a mitges.
   try {

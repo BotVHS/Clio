@@ -73,7 +73,7 @@ export function PanellTranscripcio({
 
   return (
     <div>
-      <div className="lg:sticky lg:top-0 z-[5] bg-surface border-b border-border px-14 sm:px-16 py-10 space-y-8">
+      <div className="bg-surface border-b border-border px-12 sm:px-16 py-10 space-y-8">
         <div className="flex items-center gap-4">
           <SearchInput
             wrapperClassName="flex-1 min-w-0"
@@ -194,7 +194,7 @@ const SegmentItem = memo(function SegmentItem({
         aria-current={actiu ? "true" : undefined}
         aria-label={`${nom}, ${hora}`}
         className={`group relative flex gap-10 sm:gap-12 px-14 sm:px-16 py-12 border-b border-border/70 cursor-pointer scroll-mt-[340px] lg:scroll-mt-[120px] transition-colors motion-reduce:transition-none ${
-          destacat ? "bg-amber-50 ring-2 ring-inset ring-amber-300" : actiu ? "bg-brand-light/70" : "hover:bg-background/70"
+          destacat ? "bg-amber-50 ring-2 ring-inset ring-amber-300" : actiu ? "bg-brand-light/60" : "hover:bg-background/70"
         }`}
       >
         {actiu && <span className="absolute left-0 top-0 bottom-0 w-[3px] bg-brand" aria-hidden />}

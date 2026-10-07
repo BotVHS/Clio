@@ -32,10 +32,20 @@ export interface VisorFontVideo {
   videoId: string;
   agrupacio: string;
   titol: string;
-  /** Sempre "hls" (application/vnd.apple.mpegurl): natiu a Safari/iOS; a la resta cal hls.js */
-  tipus: "hls";
-  /** URL .m3u8 per a <video> (null si el Canal encara no l'ha publicat) */
+  /**
+   * "hls" (application/vnd.apple.mpegurl: natiu a Safari/iOS; a la resta cal hls.js)
+   * o "mp4" quan el vídeo ja s'ha descarregat al Drive (còpia local servida amb
+   * Range: el navegador en va demanant trossos a mesura que es reprodueix).
+   */
+  tipus: "hls" | "mp4";
+  /** URL per a <video>: .m3u8 del Canal o la còpia local (null si el Canal encara no l'ha publicat) */
   url: string | null;
+  /** Còpia local descarregada (lib/parlament-videos-descarrega.ts): `url` apunta a Clio */
+  local?: boolean;
+  /** HLS original del Canal quan `url` és la còpia local (alternativa si el fitxer falla) */
+  urlHls?: string | null;
+  /** Fitxer del vídeo al Drive (DriveNode) quan s'ha descarregat */
+  driveNodeId?: string | null;
   /** Només àudio (HLS), si n'hi ha */
   urlAudio: string | null;
   /** Pàgina del vídeo al Canal Parlament (alternativa si no es pot reproduir) */

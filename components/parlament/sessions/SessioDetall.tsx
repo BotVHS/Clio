@@ -11,15 +11,16 @@
  */
 
 import { useCallback, useMemo } from "react";
-import { ExternalLink, FileText, Gavel, ListOrdered, MapPin, Scale, Users, Video, Vote } from "lucide-react";
+import Link from "next/link";
+import { ArrowLeft, ExternalLink, FileText, Gavel, ListOrdered, MapPin, Scale, Users, Video, Vote } from "lucide-react";
 import { RESULTAT_ACORD_LABELS, SESSIO_ESTAT_LABELS, type ResultatAcord, type SessioEstat } from "@/lib/parlament-sessions-labels";
 import { useParlament } from "../ParlamentContext";
-import { ErrorState, NoPermission, PageHeader, SectionCard, SkeletonRows, StatusBadge, type Breadcrumb, type Tone } from "../ui";
+import { ErrorState, NoPermission, SectionCard, StatusBadge, type Tone } from "../ui";
 import {
-  HiSomMarker, OrdreDiaList, SessioDocuments, SessioResum, SkeletonOrdreDia, TramPill, VizEmptyState, VoteBar,
+  HiSomMarker, OrdreDiaList, SessioResum, TramPill, VizEmptyState, VoteBar,
   type PuntOrdreView,
 } from "../ui/viz";
-import { PleVisorSessio } from "../ple-visor";
+import { PleVisorSessio, PleVisorSkeleton } from "../ple-visor";
 import { TranscripcioIaSessio } from "../ple-visor/TranscripcioIa";
 import { AnalisiSessio } from "../analisi/AnalisiSessio";
 import { temaDeTitol } from "../ui/contingut/cos";
@@ -36,62 +37,27 @@ function resultatViz(r: string | null | undefined): string | null {
   return r;
 }
 
-
 export function SessioDetall({ id, organCodi }: { id: string; organCodi?: string }) {
   const { apiBase, basePath, can } = useParlament();
   const q = useSessio(apiBase, id);
 
   if (q.isError) return <ErrorState title="No s'ha pogut carregar la sessió" message={(q.error as Error)?.message} onRetry={() => q.refetch()} />;
-  if (q.isLoading || !q.data) {
-    return (
-      <div className="max-w-[1200px] space-y-16" aria-busy="true">
-        <SkeletonRows rows={2} avatar={false} />
-        <SkeletonOrdreDia />
-      </div>
-    );
-  }
+  if (q.isLoading || !q.data) return <SessioSkeleton />;
   const d = q.data;
   const s = d.sessio;
   if (organCodi && s.organCodi !== organCodi) return <NoPermission>Aquesta sessió no pertany a l&apos;òrgan indicat.</NoPermission>;
 
   const esPle = s.organCodi === "46";
-  const breadcrumb: Breadcrumb[] = esPle
-    ? [{ label: "Plens", href: `${basePath}/plens` }, { label: s.numSessio ? `Sessió ${s.numSessio}` : "Sessió" }]
-    : [
-        { label: "Comissions", href: can("comissions") ? `${basePath}/comissions` : undefined },
-        { label: s.organSigla ?? s.organNom, href: can("comissions") ? `${basePath}/comissions/${s.organCodi}` : undefined },
-        { label: s.numSessio ? `Sessió ${s.numSessio}` : "Sessió" },
-      ];
+  const torna = esPle
+    ? { href: `${basePath}/plens`, label: "Tots els plens" }
+    : can("comissions")
+      ? { href: `${basePath}/comissions/${s.organCodi}`, label: s.organSigla ?? s.organNom }
+      : null;
 
   return (
     <div className="max-w-[1200px] space-y-16">
-      <PageHeader
-        breadcrumb={breadcrumb}
-        icon={esPle ? <Scale size={20} /> : <Users size={20} />}
-        eyebrow={s.organNom}
-        title={s.numSessio ? `Sessió núm. ${s.numSessio}${s.caracter ? ` · ${s.caracter.replace(/^Sessió\s+/i, "")}` : ""}` : s.caracter ?? "Sessió convocada"}
-        subtitle={
-          <span className="inline-flex flex-wrap items-center gap-x-10 gap-y-2">
-            <span className="first-letter:uppercase">{dataHoraText(s.data, s.hora, s.horaText)}</span>
-            {s.lloc && (
-              <span className="inline-flex items-center gap-4">
-                <MapPin size={12} aria-hidden className="text-text-tertiary" /> {s.lloc}
-              </span>
-            )}
-            {s.condicio && <span className="text-amber-800">{s.condicio}</span>}
-          </span>
-        }
-        meta={
-          <>
-            <StatusBadge tone={ESTAT_TONE[s.estat as SessioEstat]} dot>
-              {SESSIO_ESTAT_LABELS[s.estat as SessioEstat]}
-            </StatusBadge>
-            {s.nostre && <HiSomMarker grup={d.grupPropi} size="sm" />}
-          </>
-        }
-      />
-
-      <Documents d={d} />
+      {torna && <TornaEnllac href={torna.href} label={torna.label} />}
+      <Capcalera d={d} esPle={esPle} />
 
       <VisorSessio d={d} apiBase={apiBase} basePath={basePath} esPle={esPle} />
 
@@ -110,40 +76,151 @@ export function SessioDetall({ id, organCodi }: { id: string; organCodi?: string
   );
 }
 
-// ─── Documents ────────────────────────────────────────────────────────────────
+function TornaEnllac({ href, label }: { href: string; label: string }) {
+  return (
+    <Link
+      href={href}
+      className="inline-flex items-center gap-6 h-[32px] -ml-6 px-6 max-w-full rounded-small text-[13px] font-medium text-text-secondary hover:text-text-primary hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+    >
+      <ArrowLeft size={14} aria-hidden className="shrink-0" /> <span className="truncate">{label}</span>
+    </Link>
+  );
+}
 
+function SessioSkeleton() {
+  return (
+    <div className="max-w-[1200px] space-y-16" aria-busy="true" aria-label="Carregant la sessió">
+      <div className="h-[20px] w-[120px] rounded bg-border animate-pulse motion-reduce:animate-none" />
+      <div className="bg-surface border border-border rounded-card shadow-card p-14 sm:p-16 flex gap-14">
+        <div className="hidden sm:block w-[56px] h-[56px] rounded-small bg-slate-100 animate-pulse motion-reduce:animate-none shrink-0" />
+        <div className="flex-1 space-y-10">
+          <div className="h-[20px] w-[160px] rounded-pill bg-slate-100 animate-pulse motion-reduce:animate-none" />
+          <div className="h-[20px] w-[60%] rounded bg-slate-200 animate-pulse motion-reduce:animate-none" />
+          <div className="h-[12px] w-[40%] rounded bg-slate-100 animate-pulse motion-reduce:animate-none" />
+          <div className="flex gap-6 pt-2">
+            {[110, 130, 100].map((w) => (
+              <div key={w} className="h-[32px] rounded-small bg-slate-100 animate-pulse motion-reduce:animate-none" style={{ width: w }} />
+            ))}
+          </div>
+        </div>
+      </div>
+      <PleVisorSkeleton />
+    </div>
+  );
+}
+
+// ─── Capçalera ────────────────────────────────────────────────────────────────
+
+const BOTO_DOC =
+  "inline-flex items-center gap-5 h-[32px] px-10 rounded-small border border-border bg-surface shadow-sm text-[12px] font-semibold text-text-primary whitespace-nowrap hover:border-slate-300 hover:bg-slate-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40";
+
+function Capcalera({ d, esPle }: { d: SessioDTO; esPle: boolean }) {
+  const s = d.sessio;
+  const titol = s.numSessio ? `Sessió núm. ${s.numSessio}${s.caracter ? ` · ${s.caracter.replace(/^Sessió\s+/i, "")}` : ""}` : s.caracter ?? "Sessió convocada";
+  return (
+    <header className="bg-surface border border-border rounded-card shadow-card p-14 sm:p-16">
+      <div className="flex gap-14">
+        <span className="hidden sm:flex w-[56px] h-[56px] rounded-small bg-brand-light text-brand items-center justify-center shrink-0" aria-hidden>
+          {esPle ? <Scale size={24} /> : <Users size={24} />}
+        </span>
+        <div className="flex-1 min-w-0 space-y-8">
+          <div className="flex flex-wrap items-center gap-6">
+            <StatusBadge tone={ESTAT_TONE[s.estat as SessioEstat]} dot>
+              {SESSIO_ESTAT_LABELS[s.estat as SessioEstat]}
+            </StatusBadge>
+            <span className="inline-flex items-center gap-4 h-[22px] px-8 rounded-pill border border-border bg-background text-[11px] font-medium text-text-secondary max-w-full">
+              {esPle ? <Scale size={11} aria-hidden className="shrink-0" /> : <Users size={11} aria-hidden className="shrink-0" />}
+              <span className="truncate">{s.organNom}</span>
+            </span>
+            {s.nostre && <HiSomMarker grup={d.grupPropi} size="sm" />}
+          </div>
+
+          <h1 className="text-[18px] sm:text-[20px] font-bold tracking-[-0.3px] text-text-primary leading-tight break-words">{titol}</h1>
+
+          <p className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[12px] text-text-secondary">
+            <span className="first-letter:uppercase">{dataHoraText(s.data, s.hora, s.horaText)}</span>
+            {s.lloc && (
+              <>
+                <span aria-hidden className="text-text-tertiary">·</span>
+                <span className="inline-flex items-center gap-4">
+                  <MapPin size={12} aria-hidden className="text-text-tertiary" /> {s.lloc}
+                </span>
+              </>
+            )}
+            {s.condicio && (
+              <>
+                <span aria-hidden className="text-text-tertiary">·</span>
+                <span className="text-amber-800 font-medium">{s.condicio}</span>
+              </>
+            )}
+          </p>
+
+          <Documents d={d} />
+        </div>
+      </div>
+    </header>
+  );
+}
+
+/** Documents i enllaços de la sessió, com a fila de botons dins la capçalera. */
 function Documents({ d }: { d: SessioDTO }) {
   const s = d.sessio;
   const dspc = s.dspc[0];
-  const link = "inline-flex items-center gap-6 h-[32px] px-10 rounded-small border border-border bg-surface text-[12px] font-semibold text-text-primary hover:border-slate-300 hover:shadow-card transition-[border-color,box-shadow]";
   const video = d.videos[0];
+  const videoUrl = video ? `https://www.parlament.cat/ext/f?p=700:15:0:::15:P15_ID_VIDEO,P15_ID_AGRUPACIO:${video.videoId},${video.agrupacio}` : null;
+  const dspcLabel = dspc ? `DSPC-${dspc.serie} ${dspc.numero}${dspc.parts?.length ? ` (${dspc.parts.join(", ")})` : ""}` : null;
+  const hiHaAlgun =
+    !!s.urlOrdreDia || !!s.urlPrevisio || (!!s.urlAcords && s.estat === "CELEBRADA") || s.dspc.length > 0 || s.estat === "CELEBRADA" || s.transcripcions.length > 0 || !!videoUrl;
+  if (!hiHaAlgun) return null;
   return (
-    <div className="flex flex-wrap gap-6">
+    <div className="flex flex-wrap items-center gap-6 pt-2">
       {s.urlOrdreDia && (
-        <a href={s.urlOrdreDia} target="_blank" rel="noreferrer" className={link}>
+        <a href={s.urlOrdreDia} target="_blank" rel="noreferrer" className={BOTO_DOC}>
           <ListOrdered size={13} className="text-text-tertiary" aria-hidden /> Ordre del dia <ExternalLink size={11} className="text-text-tertiary" aria-hidden />
         </a>
       )}
       {s.urlPrevisio && (
-        <a href={s.urlPrevisio} target="_blank" rel="noreferrer" className={link}>
+        <a href={s.urlPrevisio} target="_blank" rel="noreferrer" className={BOTO_DOC}>
           <FileText size={13} className="text-text-tertiary" aria-hidden /> Previsió horària (PDF)
         </a>
       )}
       {s.urlAcords && s.estat === "CELEBRADA" && (
-        <a href={s.urlAcords} target="_blank" rel="noreferrer" className={link}>
+        <a href={s.urlAcords} target="_blank" rel="noreferrer" className={BOTO_DOC}>
           <Gavel size={13} className="text-text-tertiary" aria-hidden /> Acords a parlament.cat <ExternalLink size={11} className="text-text-tertiary" aria-hidden />
         </a>
       )}
+      {dspc ? (
+        <a href={dspc.url} target="_blank" rel="noreferrer" className={BOTO_DOC}>
+          <FileText size={13} className="text-violet-600" aria-hidden /> {dspcLabel}
+        </a>
+      ) : (
+        s.estat === "CELEBRADA" && (
+          <span className={`${BOTO_DOC} text-text-secondary shadow-none hover:bg-surface hover:border-border cursor-default`}>
+            <FileText size={13} className="text-text-tertiary" aria-hidden /> Diari de Sessions <span className="text-[10.5px] font-medium text-text-tertiary">(pendent)</span>
+          </span>
+        )
+      )}
       {s.dspc.slice(1).map((x) => (
-        <a key={x.url} href={x.url} target="_blank" rel="noreferrer" className={link}>
+        <a key={x.url} href={x.url} target="_blank" rel="noreferrer" className={BOTO_DOC}>
           <FileText size={13} className="text-violet-600" aria-hidden /> DSPC-{x.serie} {x.numero}
         </a>
       ))}
-      <SessioDocuments
-        dspc={dspc ? { label: `DSPC-${dspc.serie} ${dspc.numero}${dspc.parts?.length ? ` (${dspc.parts.join(", ")})` : ""}`, href: dspc.url } : s.estat === "CELEBRADA" ? { label: "Diari de Sessions" } : null}
-        transcripcions={s.transcripcions.map((t) => ({ label: `${t.titol ?? "Transcripció"}${t.part ? ` · ${t.part}` : ""}`, href: t.url, provisional: true }))}
-        videoUrl={video ? `https://www.parlament.cat/ext/f?p=700:15:0:::15:P15_ID_VIDEO,P15_ID_AGRUPACIO:${video.videoId},${video.agrupacio}` : null}
-      />
+      {s.transcripcions.map((t) => (
+        <a key={t.url} href={t.url} target="_blank" rel="noreferrer" className={BOTO_DOC}>
+          <FileText size={13} className="text-text-tertiary" aria-hidden /> {`${t.titol ?? "Transcripció"}${t.part ? ` · ${t.part}` : ""}`}
+          <span className="text-[10px] font-semibold px-5 h-[16px] inline-flex items-center rounded-[4px] bg-amber-50 text-amber-800 border border-amber-200">En brut</span>
+        </a>
+      ))}
+      {videoUrl && (
+        <a
+          href={videoUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-5 h-[32px] px-10 rounded-small text-[12px] font-semibold text-text-secondary whitespace-nowrap hover:text-text-primary hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+        >
+          <Video size={13} className="text-red-600" aria-hidden /> Obre al Canal Parlament <ExternalLink size={11} className="text-text-tertiary" aria-hidden />
+        </a>
+      )}
     </div>
   );
 }
@@ -292,13 +369,10 @@ function VisorSessio({ d, apiBase, basePath, esPle }: { d: SessioDTO; apiBase: s
   const hrefTram = useCallback((t: string) => hrefIniciativa(basePath, t), [basePath]);
   if (d.videos.length === 0 && s.estat !== "CELEBRADA") return null;
   return (
-    <section aria-labelledby="sessio-visor-titol" className="space-y-10">
-      <div className="flex flex-wrap items-baseline gap-x-10 gap-y-2">
-        <h2 id="sessio-visor-titol" className="flex items-center gap-8 text-[15px] font-semibold text-text-primary">
-          <Video size={15} className="text-text-tertiary" aria-hidden /> Vídeo i transcripció
-        </h2>
-        <p className="text-[12px] text-text-secondary">Clica un punt, una intervenció o la línia de temps per anar a aquell moment.</p>
-      </div>
+    <section aria-labelledby="sessio-visor-titol" className="space-y-12">
+      <h2 id="sessio-visor-titol" className="sr-only">
+        Vídeo i transcripció
+      </h2>
       <PleVisorSessio apiBase={apiBase} sessioId={s.id} cambra={esPle ? { total: 135, majoria: 68 } : undefined} hrefTram={hrefTram} />
       <TranscripcioIaSessio apiBase={apiBase} sessioId={s.id} />
     </section>

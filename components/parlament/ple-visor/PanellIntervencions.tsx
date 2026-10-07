@@ -53,7 +53,7 @@ export function PanellIntervencions({
   const [obert, setObert] = useState<VisorSegment | null>(null);
   return (
     <div>
-      <div className="lg:sticky lg:top-0 z-[5] bg-surface border-b border-border px-14 sm:px-16 py-10">{filtres}</div>
+      <div className="bg-surface border-b border-border px-12 sm:px-16 py-10">{filtres}</div>
       {resum.length === 0 ? (
         <VizEmptyState cas="video" compact bordered={false} title="Cap intervenció amb aquests filtres" action={buitAccio} />
       ) : (
