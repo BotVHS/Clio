@@ -15,9 +15,9 @@
  *   temps es poden recórrer igualment) amb enllaç al Canal Parlament.
  */
 
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
-  Check, ChevronDown, ExternalLink, FileText, Keyboard, Link2, ListOrdered, Pause, Play, RotateCcw, RotateCw, SlidersHorizontal, Users, Video, VideoOff,
+  Check, ChevronDown, ExternalLink, FileText, HardDrive, Keyboard, Link2, ListOrdered, Pause, Play, RotateCcw, RotateCw, SlidersHorizontal, Users, Video, VideoOff,
 } from "lucide-react";
 import { FilterSelect, IconButton, Popover, SegmentedControl } from "../ui";
 import { VideoTimeline } from "../ui/viz";
@@ -63,7 +63,13 @@ export function PleVisor({
   const ambText = useMemo(() => hiHaTranscripcio(segs), [segs]);
 
   const [fontId, setFontId] = useState<string>(ple.fonts[0]?.id ?? segs[0]?.fontId ?? "");
-  const font = fonts.get(fontId);
+  // Còpia local (Drive) que no es pot reproduir → HLS del Canal com a alternativa
+  const [alternatives, setAlternatives] = useState<Set<string>>(new Set());
+  const fontBase = fonts.get(fontId);
+  const font = useMemo(
+    () => (fontBase && alternatives.has(fontBase.id) && fontBase.urlAlternativa ? { ...fontBase, url: fontBase.urlAlternativa, tipus: "hls" as const, local: false } : fontBase),
+    [fontBase, alternatives],
+  );
   const [temps, setTemps] = useState(0);
   const [reproduint, setReproduint] = useState(false);
   const [durades, setDurades] = useState<Record<string, number>>({});
@@ -132,27 +138,28 @@ export function PleVisor({
     [punts],
   );
 
-  // ── Desplaçament dins del panell (escriptori) o de la pàgina (mòbil) ──
-  const desplaca = useCallback((id: string) => {
-    requestAnimationFrame(() => {
-      const el = document.getElementById(id);
-      const box = llistaRef.current;
-      if (!el) return;
-      const behavior: ScrollBehavior = prefereixMenysMoviment() ? "auto" : "smooth";
-      const ov = box ? getComputedStyle(box).overflowY : "visible";
-      if (box && (ov === "auto" || ov === "scroll")) {
-        // Escriptori: el panell té scroll propi; la pàgina no es mou
-        if (box.scrollHeight <= box.clientHeight + 1) return;
-        const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - box.clientHeight * 0.28;
-        box.scrollTo({ top: Math.max(0, top), behavior });
-        return;
-      }
-      // Mòbil: scroll de la pàgina, deixant lloc per al vídeo enganxat
-      const st = stickyRef.current;
-      const sota = st && getComputedStyle(st).position === "sticky" ? st.getBoundingClientRect().bottom : 60;
-      window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - sota - 8), behavior });
-    });
+  // ── Desplaçament de la pàgina: el contingut flueix amb el scroll de la finestra ──
+  // Es deixa lloc per a la capçalera de l'app (escriptori) o per al vídeo enganxat (mòbil).
+  const margeSuperior = useCallback(() => {
+    const st = stickyRef.current;
+    if (st && getComputedStyle(st).position === "sticky") return st.getBoundingClientRect().bottom;
+    return window.matchMedia("(min-width: 1024px)").matches ? 68 : 60;
   }, []);
+  const desplaca = useCallback(
+    (id: string) => {
+      requestAnimationFrame(() => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const behavior: ScrollBehavior = prefereixMenysMoviment() ? "auto" : "smooth";
+        const dalt = margeSuperior();
+        const lloc = window.innerHeight - dalt;
+        // Escriptori: la fila queda a una cinquena part de l'espai visible; mòbil: just sota el vídeo
+        const aire = window.matchMedia("(min-width: 1024px)").matches ? Math.min(lloc * 0.2, 160) : 8;
+        window.scrollTo({ top: Math.max(0, el.getBoundingClientRect().top + window.scrollY - dalt - aire), behavior });
+      });
+    },
+    [margeSuperior],
+  );
 
   // ── Salts ──
   const salta = useCallback(
@@ -211,7 +218,7 @@ export function PleVisor({
     else if (tab === "ordre" && puntActualOrdre) desplaca(`visor-punt-${puntActualOrdre}`);
   }, [segActiuId, puntActualOrdre, segueix, reproduint, saltNonce, tab, cercaActiva, visibles, desplaca]);
 
-  // Desplaçament manual mentre es reprodueix → deixa de seguir
+  // Desplaçament manual sobre el contingut mentre es reprodueix → deixa de seguir
   useEffect(() => {
     const box = llistaRef.current;
     if (!box) return;
@@ -327,16 +334,6 @@ export function PleVisor({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [lectura, toggle, nudge]);
-
-  // Cada pestanya conserva la seva posició de desplaçament (comparteixen contenidor)
-  const scrollPerTab = useRef<Partial<Record<Tab, number>>>({});
-  const tabAnterior = useRef<Tab>(tab);
-  useLayoutEffect(() => {
-    const box = llistaRef.current;
-    if (!box || tabAnterior.current === tab) return;
-    tabAnterior.current = tab;
-    box.scrollTop = scrollPerTab.current[tab] ?? 0;
-  }, [tab]);
 
   // ── Opcions de filtre ──
   const grupsOpc = useMemo(() => {
@@ -454,8 +451,17 @@ export function PleVisor({
     const i = tabsActius.findIndex((t) => t.key === tab);
     const n = tabsActius.length;
     const next = e.key === "Home" ? 0 : e.key === "End" ? n - 1 : (i + (e.key === "ArrowRight" ? 1 : -1) + n) % n;
-    setTab(tabsActius[next].key);
+    canviaTab(tabsActius[next].key);
     requestAnimationFrame(() => document.getElementById(`${uid}-tab-${tabsActius[next].key}`)?.focus());
+  }
+  /** Canvia de pestanya; si ja s'ha baixat més enllà de l'inici del contingut, hi torna. */
+  function canviaTab(k: Tab) {
+    setTab(k);
+    const col = llistaRef.current;
+    if (!col) return;
+    const dalt = margeSuperior();
+    const top = col.getBoundingClientRect().top;
+    if (top < dalt) window.scrollTo({ top: Math.max(0, top + window.scrollY - dalt - 8), behavior: "auto" });
   }
 
   const puntsAmbTemps = useMemo(() => punts.filter((p) => p.iniciR !== null && p.fontIdR), [punts]);
@@ -466,11 +472,20 @@ export function PleVisor({
   const canal = font?.canalUrl ?? ple.canalUrl ?? null;
   const tornaVisible = !segueix && reproduint && !!segActiu && tab === "transcripcio";
 
+  const tabActiu = tabs.find((t) => t.key === tab) ?? tabs[0];
+  const recompte =
+    tab === "ordre"
+      ? `${punts.length} ${punts.length === 1 ? "punt" : "punts"}`
+      : `${visibles.length}${filtreActiu ? ` de ${segs.length}` : ""} ${(filtreActiu ? segs.length : visibles.length) === 1 ? "intervenció" : "intervencions"}`;
+  const velocitatText = `${String(velocitat).replace(".", ",")}×`;
+
   return (
-    <div className={`flex flex-col gap-12 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(360px,420px)] lg:gap-16 lg:items-start ${className}`}>
-      {/* ── Columna del vídeo ── */}
-      <div className="contents lg:block lg:space-y-12 min-w-0">
-        <div ref={stickyRef} className={`${lectura ? "" : "sticky top-[52px]"} lg:static z-20 -mx-16 sm:mx-0`}>
+    <div className={`flex flex-col gap-12 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-x-20 lg:items-start ${className}`}>
+      {/* ── Columna lateral: vídeo enganxat (a dalt a mòbil; a la dreta a escriptori), línia de temps i punt en curs ── */}
+      <div
+        className="contents lg:flex lg:flex-col lg:gap-12 lg:col-start-2 lg:row-start-1 lg:sticky lg:top-[68px] lg:max-h-[calc(100vh-84px)] min-w-0"
+      >
+        <div ref={stickyRef} className={`${lectura ? "" : "sticky top-[52px]"} lg:static z-20 -mx-16 sm:mx-0 lg:shrink-0`}>
           <div className="bg-surface sm:rounded-card border-y sm:border border-border shadow-card-md overflow-hidden">
             {lectura ? (
               <ModeLectura teFont={!!font?.url} canal={canal} temps={temps} amagat={videoAmagat} />
@@ -484,7 +499,10 @@ export function PleVisor({
                     onTime={setTemps}
                     onPlaying={setReproduint}
                     onDurada={(d) => setDurades((m) => (m[fontId] === d ? m : { ...m, [fontId]: d }))}
-                    onNoReproduible={() => setErrors((e) => new Set(e).add(fontId))}
+                    onNoReproduible={() => {
+                      if (font.local && font.urlAlternativa && !alternatives.has(fontId)) setAlternatives((a) => new Set(a).add(fontId));
+                      else setErrors((e) => new Set(e).add(fontId));
+                    }}
                   />
                 ) : (
                   <div className="aspect-video w-full bg-slate-900 animate-pulse motion-reduce:animate-none" aria-hidden />
@@ -492,8 +510,8 @@ export function PleVisor({
               </div>
             )}
 
-            {/* Barra: qui parla + controls */}
-            <div className="flex flex-col sm:flex-row sm:items-center gap-x-10 gap-y-6 px-10 sm:px-12 py-8">
+            {/* Barra d'estat: qui parla i minut */}
+            <div className="flex items-center gap-8 px-10 sm:px-12 pt-8 pb-4 min-h-[44px]">
               <div className="flex items-center gap-8 min-w-0 flex-1" aria-live="polite" aria-atomic="true">
                 {segActiu ? (
                   <>
@@ -514,169 +532,206 @@ export function PleVisor({
                   </p>
                 )}
               </div>
-              <div className="flex items-center gap-2 sm:gap-4 shrink-0">
-                <span className="tabular-nums text-[12px] text-text-secondary mr-6 whitespace-nowrap">
-                  <span className="font-semibold text-text-primary">{formatT(temps)}</span>
-                  {durada > 0 && <span className="hidden sm:inline"> / {formatT(durada)}</span>}
-                </span>
-                <IconButton label={`Enrere ${SALT} segons (J)`} onClick={() => nudge(-SALT)} size={32}>
-                  <RotateCcw size={15} />
-                </IconButton>
-                {!lectura && (
-                  <button
-                    type="button"
-                    onClick={toggle}
-                    aria-label={reproduint ? "Pausa (K)" : "Reprodueix (K)"}
-                    title={reproduint ? "Pausa (K)" : "Reprodueix (K)"}
-                    className="w-[34px] h-[34px] rounded-full bg-brand text-white inline-flex items-center justify-center hover:bg-brand-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand"
-                  >
-                    {reproduint ? <Pause size={14} className="fill-white" aria-hidden /> : <Play size={14} className="fill-white ml-[2px]" aria-hidden />}
-                  </button>
-                )}
-                <IconButton label={`Endavant ${SALT} segons (L)`} onClick={() => nudge(SALT)} size={32}>
-                  <RotateCw size={15} />
-                </IconButton>
-                {!lectura && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const v = VELOCITATS[(VELOCITATS.indexOf(velocitat) + 1) % VELOCITATS.length];
-                      setVelocitat(v);
-                      playerRef.current?.setRate(v);
-                    }}
-                    aria-label={`Velocitat de reproducció: ${String(velocitat).replace(".", ",")}×`}
-                    title="Velocitat de reproducció"
-                    className="hidden sm:inline-flex items-center justify-center h-[32px] min-w-[40px] px-6 rounded-small text-[12px] font-semibold tabular-nums text-text-secondary hover:bg-background hover:text-text-primary"
-                  >
-                    {String(velocitat).replace(".", ",")}×
-                  </button>
-                )}
-                <IconButton label="Copia l'enllaç a aquest moment" onClick={() => void copia(fontId, temps)} size={32}>
-                  {avis.startsWith("Enllaç") ? <Check size={15} className="text-emerald-600" /> : <Link2 size={15} />}
-                </IconButton>
+              <span className="tabular-nums text-[12px] text-text-secondary whitespace-nowrap shrink-0">
+                <span className="font-semibold text-text-primary">{formatT(temps)}</span>
+                {durada > 0 && <span className="hidden min-[400px]:inline"> / {formatT(durada)}</span>}
+              </span>
+            </div>
+
+            {/* Controls */}
+            <div className="flex items-center gap-2 sm:gap-4 px-6 sm:px-8 pb-6">
+              <IconButton label={`Enrere ${SALT} segons (J)`} onClick={() => nudge(-SALT)} size={32}>
+                <RotateCcw size={15} />
+              </IconButton>
+              {!lectura && (
                 <button
                   type="button"
-                  role="switch"
-                  aria-checked={segueix}
-                  onClick={() => setSegueix((v) => !v)}
-                  className="inline-flex items-center gap-6 h-[32px] px-6 rounded-small text-[12px] font-medium text-text-secondary hover:text-text-primary whitespace-nowrap"
+                  onClick={toggle}
+                  aria-label={reproduint ? "Pausa (K)" : "Reprodueix (K)"}
+                  title={reproduint ? "Pausa (K)" : "Reprodueix (K)"}
+                  className="w-[34px] h-[34px] rounded-full bg-brand text-white inline-flex items-center justify-center shrink-0 hover:bg-brand-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-brand"
                 >
-                  <span className={`relative w-[26px] h-[16px] rounded-full transition-colors motion-reduce:transition-none ${segueix ? "bg-brand" : "bg-slate-300"}`} aria-hidden>
-                    <span className={`absolute top-[2px] w-[12px] h-[12px] rounded-full bg-white shadow-card transition-[left] motion-reduce:transition-none ${segueix ? "left-[12px]" : "left-[2px]"}`} />
-                  </span>
-                  <span className="min-[420px]:hidden">Segueix</span>
-                  <span className="hidden min-[420px]:inline">Segueix el vídeo</span>
+                  {reproduint ? <Pause size={14} className="fill-white" aria-hidden /> : <Play size={14} className="fill-white ml-[2px]" aria-hidden />}
                 </button>
-                <span className="hidden lg:inline-flex">
-                  <Popover
-                    align="right"
-                    width={260}
-                    trigger={(open, t) => (
-                      <IconButton label="Dreceres de teclat" onClick={t} aria-expanded={open} size={32}>
-                        <Keyboard size={15} />
-                      </IconButton>
-                    )}
-                  >
-                    {() => <Dreceres />}
-                  </Popover>
+              )}
+              <IconButton label={`Endavant ${SALT} segons (L)`} onClick={() => nudge(SALT)} size={32}>
+                <RotateCw size={15} />
+              </IconButton>
+              {!lectura && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const v = VELOCITATS[(VELOCITATS.indexOf(velocitat) + 1) % VELOCITATS.length];
+                    setVelocitat(v);
+                    playerRef.current?.setRate(v);
+                  }}
+                  aria-label={`Velocitat de reproducció: ${velocitatText}`}
+                  title="Velocitat de reproducció"
+                  className="hidden min-[400px]:inline-flex items-center justify-center h-[32px] min-w-[38px] px-6 rounded-small text-[12px] font-semibold tabular-nums text-text-secondary hover:bg-background hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                >
+                  {velocitatText}
+                </button>
+              )}
+              <IconButton label="Copia l'enllaç a aquest moment" onClick={() => void copia(fontId, temps)} size={32}>
+                {avis.startsWith("Enllaç") ? <Check size={15} className="text-emerald-600" /> : <Link2 size={15} />}
+              </IconButton>
+              <span className="hidden lg:inline-flex">
+                <Popover
+                  align="right"
+                  width={260}
+                  trigger={(open, t) => (
+                    <IconButton label="Dreceres de teclat" onClick={t} aria-expanded={open} size={32}>
+                      <Keyboard size={15} />
+                    </IconButton>
+                  )}
+                >
+                  {() => <Dreceres />}
+                </Popover>
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={segueix}
+                onClick={() => setSegueix((v) => !v)}
+                className="ml-auto inline-flex items-center gap-6 h-[32px] px-6 rounded-small text-[12px] font-medium text-text-secondary hover:text-text-primary whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+              >
+                <span className={`relative w-[26px] h-[16px] rounded-full transition-colors motion-reduce:transition-none ${segueix ? "bg-brand" : "bg-slate-300"}`} aria-hidden>
+                  <span className={`absolute top-[2px] w-[12px] h-[12px] rounded-full bg-white shadow-card transition-[left] motion-reduce:transition-none ${segueix ? "left-[12px]" : "left-[2px]"}`} />
                 </span>
-                {!lectura && (
-                  <IconButton label={videoAmagat ? "Mostra el vídeo" : "Amaga el vídeo"} onClick={() => setVideoAmagat((v) => !v)} size={32} className="lg:hidden">
-                    {videoAmagat ? <Video size={15} /> : <VideoOff size={15} />}
-                  </IconButton>
+                <span className="min-[420px]:hidden">Segueix</span>
+                <span className="hidden min-[420px]:inline">Segueix el vídeo</span>
+              </button>
+              {!lectura && (
+                <IconButton label={videoAmagat ? "Mostra el vídeo" : "Amaga el vídeo"} onClick={() => setVideoAmagat((v) => !v)} size={32} className="lg:hidden">
+                  {videoAmagat ? <Video size={15} /> : <VideoOff size={15} />}
+                </IconButton>
+              )}
+            </div>
+
+            {/* Còpia local del vídeo al Drive */}
+            {font?.local && (
+              <div className="flex items-center px-10 sm:px-12 py-6 border-t border-border">
+                {font.driveHref ? (
+                  <a
+                    href={font.driveHref}
+                    className="inline-flex items-center gap-5 min-h-[24px] text-[11px] font-medium text-text-secondary hover:text-brand underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 rounded-[4px]"
+                    title="Obre el fitxer al Drive"
+                  >
+                    <HardDrive size={12} className="text-text-tertiary" aria-hidden /> Vídeo desat al Drive
+                  </a>
+                ) : (
+                  <span className="inline-flex items-center gap-5 min-h-[24px] text-[11px] font-medium text-text-secondary">
+                    <HardDrive size={12} className="text-text-tertiary" aria-hidden /> Vídeo desat al Drive
+                  </span>
                 )}
               </div>
-            </div>
+            )}
           </div>
         </div>
 
-        {/* Línia de temps */}
-        <section aria-labelledby={`${uid}-lt`} className="bg-surface rounded-card border border-border shadow-card px-14 sm:px-16 py-12 min-w-0">
-          <div className="flex flex-wrap items-center gap-8 mb-10">
-            <h3 id={`${uid}-lt`} className="text-[11px] font-bold uppercase tracking-[1.5px] text-text-secondary mr-auto">
-              Línia de temps
-            </h3>
-            {ple.fonts.length > 1 && (
-              <SegmentedControl
-                size="sm"
-                label="Fragment del vídeo"
-                value={fontId}
-                onChange={(v) => {
-                  setFontId(v);
-                  setTemps(0);
-                  setReproduint(false);
-                }}
-                options={ple.fonts.map((f) => ({ value: f.id, label: f.horaInici ? `${f.titol} · ${f.horaInici.slice(0, 5)}` : f.titol }))}
-              />
-            )}
-            {canal && (
-              <a href={canal} target="_blank" rel="noreferrer" className="inline-flex items-center gap-4 h-[28px] text-[12px] font-medium text-brand hover:underline underline-offset-2">
-                Canal Parlament <ExternalLink size={11} aria-hidden />
-              </a>
-            )}
-          </div>
-          <VideoTimeline
-            key={fontId}
-            intervencions={intervencionsFont}
-            durada={durada || undefined}
-            current={temps}
-            onSeek={(s, it) => {
-              salta(fontId, s);
-              if (it) setDestacatSeg(it.id);
-            }}
-            horaInici={font?.horaInici}
-            punts={marques}
-          />
-        </section>
+        <div className="space-y-12 min-w-0 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:-mx-4 lg:px-4 lg:pb-4">
+          {/* Línia de temps */}
+          <section aria-labelledby={`${uid}-lt`} className="bg-surface rounded-card border border-border shadow-card px-12 sm:px-14 py-12 min-w-0">
+            <div className="flex flex-wrap items-center gap-8 mb-10">
+              <h3 id={`${uid}-lt`} className="text-[11px] font-bold uppercase tracking-[1.5px] text-text-secondary mr-auto">
+                Línia de temps
+              </h3>
+              {canal && (
+                <a href={canal} target="_blank" rel="noreferrer" className="inline-flex items-center gap-4 h-[28px] text-[12px] font-medium text-brand hover:underline underline-offset-2">
+                  Canal Parlament <ExternalLink size={11} aria-hidden />
+                </a>
+              )}
+              {ple.fonts.length > 1 && (
+                <SegmentedControl
+                  size="sm"
+                  label="Fragment del vídeo"
+                  value={fontId}
+                  onChange={(v) => {
+                    setFontId(v);
+                    setTemps(0);
+                    setReproduint(false);
+                  }}
+                  options={ple.fonts.map((f) => ({ value: f.id, label: f.horaInici ? `${f.titol} · ${f.horaInici.slice(0, 5)}` : f.titol }))}
+                  className="max-w-full overflow-x-auto hide-scrollbar"
+                />
+              )}
+            </div>
+            <VideoTimeline
+              key={fontId}
+              intervencions={intervencionsFont}
+              durada={durada || undefined}
+              current={temps}
+              onSeek={(s, it) => {
+                salta(fontId, s);
+                if (it) setDestacatSeg(it.id);
+              }}
+              horaInici={font?.horaInici}
+              punts={marques}
+            />
+          </section>
 
-        {puntCard && (
-          <PuntEnCurs
-            className="hidden lg:block"
-            punt={puntCard}
-            enCurs={!!puntActual}
-            anterior={iCard > 0 ? puntsAmbTemps[iCard - 1] : null}
-            seguent={iCard >= 0 && iCard < puntsAmbTemps.length - 1 ? puntsAmbTemps[iCard + 1] : null}
-            oradors={oradorsPerPunt.get(puntCard.clau) ?? []}
-            onSalta={saltaPunt}
-            cambra={cambra}
-          />
-        )}
+          {puntCard && (
+            <PuntEnCurs
+              className="hidden lg:block"
+              punt={puntCard}
+              enCurs={!!puntActual}
+              anterior={iCard > 0 ? puntsAmbTemps[iCard - 1] : null}
+              seguent={iCard >= 0 && iCard < puntsAmbTemps.length - 1 ? puntsAmbTemps[iCard + 1] : null}
+              oradors={oradorsPerPunt.get(puntCard.clau) ?? []}
+              onSalta={saltaPunt}
+              cambra={cambra}
+            />
+          )}
+        </div>
       </div>
 
-      {/* ── Panell lateral amb pestanyes ── */}
-      <section
-        aria-label="Contingut de la sessió"
-        className="relative bg-surface rounded-card border border-border shadow-card min-w-0 flex flex-col lg:sticky lg:top-[68px] lg:h-[calc(100vh-88px)] lg:max-h-[900px] lg:min-h-[480px]"
-      >
-        <div role="tablist" aria-label="Vistes de la sessió" onKeyDown={onTabKey} className="flex items-stretch px-4 border-b border-border overflow-x-auto hide-scrollbar shrink-0">
-          {tabs.map((t) => {
-            const on = tab === t.key;
-            return (
-              <button
-                key={t.key}
-                id={`${uid}-tab-${t.key}`}
-                type="button"
-                role="tab"
-                aria-selected={on}
-                aria-controls={`${uid}-panel-${t.key}`}
-                tabIndex={on ? 0 : -1}
-                disabled={t.disabled}
-                onClick={() => setTab(t.key)}
-                className={`relative flex-1 inline-flex items-center justify-center gap-5 h-[44px] px-6 sm:px-8 text-[12.5px] sm:text-[13px] whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand/50 disabled:opacity-40 disabled:cursor-not-allowed ${
-                  on ? "text-text-primary font-semibold" : "text-text-secondary hover:text-text-primary font-medium"
-                }`}
-                title={t.disabled ? (t.key === "transcripcio" ? "Aquesta sessió encara no té transcripció" : "Encara no hi ha intervencions") : undefined}
-              >
-                <span className="hidden min-[420px]:inline-flex">{t.icon}</span>
-                {t.label}
-                {t.count > 0 && <span className="text-[11px] font-medium tabular-nums text-text-tertiary">{t.count}</span>}
-                {on && <span className="absolute left-8 right-8 bottom-0 h-[2px] rounded-full bg-brand" aria-hidden />}
-              </button>
-            );
-          })}
+      {/* ── Columna principal: pestanyes i contingut, amb el scroll de la pàgina ── */}
+      <div ref={llistaRef} className="lg:col-start-1 lg:row-start-1 min-w-0 space-y-12">
+        <div className="flex flex-wrap items-center gap-x-10 gap-y-6">
+          <div
+            role="tablist"
+            aria-label="Vistes de la sessió"
+            onKeyDown={onTabKey}
+            className="flex w-full sm:w-auto sm:inline-flex p-2 rounded-small bg-slate-100 border border-border overflow-x-auto hide-scrollbar"
+          >
+            {tabs.map((t) => {
+              const on = tab === t.key;
+              return (
+                <button
+                  key={t.key}
+                  id={`${uid}-tab-${t.key}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  aria-controls={`${uid}-panel-${t.key}`}
+                  tabIndex={on ? 0 : -1}
+                  disabled={t.disabled}
+                  onClick={() => canviaTab(t.key)}
+                  title={t.disabled ? (t.key === "transcripcio" ? "Aquesta sessió encara no té transcripció" : "Encara no hi ha intervencions") : undefined}
+                  className={`flex-1 sm:flex-none inline-flex items-center justify-center gap-6 h-[32px] px-10 sm:px-12 rounded-[6px] text-[12px] whitespace-nowrap transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-40 disabled:cursor-not-allowed ${
+                    on ? "bg-surface text-text-primary font-semibold shadow-card" : "text-text-secondary hover:text-text-primary font-medium"
+                  }`}
+                >
+                  <span className={`hidden min-[420px]:inline-flex ${on ? "text-brand" : ""}`}>{t.icon}</span>
+                  {t.label}
+                  {t.count > 0 && <span className="hidden sm:inline text-[11px] font-medium tabular-nums text-text-tertiary">{t.count}</span>}
+                </button>
+              );
+            })}
+          </div>
+          <span className="hidden sm:inline text-[11px] text-text-tertiary">Clica un punt, una intervenció o la línia de temps per anar a aquell moment</span>
         </div>
 
-        <div ref={llistaRef} onScroll={(e) => (scrollPerTab.current[tabAnterior.current] = e.currentTarget.scrollTop)} className="relative lg:flex-1 lg:overflow-y-auto overscroll-contain">
+        <section aria-labelledby={`${uid}-contingut-titol`} className="relative min-w-0 bg-surface border border-border rounded-card shadow-card">
+          <div className="flex flex-wrap items-center gap-8 px-12 sm:px-16 py-10 border-b border-border">
+            <h3 id={`${uid}-contingut-titol`} className="text-[11px] font-bold uppercase tracking-[1.5px] text-text-secondary mr-auto">
+              {tabActiu.label} <span className="tabular-nums font-semibold normal-case tracking-normal text-text-tertiary">· {recompte}</span>
+            </h3>
+            {tab !== "ordre" && ple.transcripcio?.provisional && (
+              <span className="inline-flex items-center h-[20px] px-6 rounded-pill border border-amber-200 bg-amber-50 text-[10.5px] font-semibold text-amber-800">Versió provisional</span>
+            )}
+          </div>
+
           <div id={`${uid}-panel-ordre`} role="tabpanel" aria-labelledby={`${uid}-tab-ordre`} hidden={tab !== "ordre"}>
             <PanellOrdre
               punts={punts}
@@ -710,7 +765,7 @@ export function PleVisor({
                 desplaca={desplaca}
               />
               {ple.transcripcio && (
-                <p className="px-14 sm:px-16 py-12 text-[11.5px] text-text-tertiary">
+                <p className="px-12 sm:px-16 py-12 text-[11.5px] text-text-tertiary">
                   Font:{" "}
                   {ple.transcripcio.href ? (
                     <a href={ple.transcripcio.href} target="_blank" rel="noreferrer" className="font-medium text-text-secondary underline underline-offset-2 hover:text-text-primary">
@@ -740,23 +795,24 @@ export function PleVisor({
               />
             </div>
           )}
-        </div>
 
-        {tornaVisible && (
-          <div className="absolute left-0 right-0 bottom-12 flex justify-center pointer-events-none z-10 max-lg:fixed max-lg:bottom-[80px]">
-            <button
-              type="button"
-              onClick={() => {
-                setSegueix(true);
-                if (segActiu) desplaca(`visor-seg-${segActiu.id}`);
-              }}
-              className="pointer-events-auto inline-flex items-center gap-6 h-[34px] px-14 rounded-pill bg-text-primary text-white text-[12px] font-semibold shadow-card-hover hover:bg-slate-700"
-            >
-              <Play size={11} className="fill-white" aria-hidden /> Torna al moment actual
-            </button>
-          </div>
-        )}
-      </section>
+          {/* «Torna al moment actual»: enganxat a la part de baix de la pantalla mentre es llegeix la transcripció */}
+          {tornaVisible && (
+            <div className="sticky bottom-[80px] lg:bottom-16 z-10 h-0 flex justify-center pointer-events-none">
+              <button
+                type="button"
+                onClick={() => {
+                  setSegueix(true);
+                  if (segActiu) desplaca(`visor-seg-${segActiu.id}`);
+                }}
+                className="pointer-events-auto -translate-y-[calc(100%+12px)] inline-flex items-center gap-6 h-[34px] px-14 rounded-pill bg-text-primary text-white text-[12px] font-semibold shadow-card-hover hover:bg-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/50 focus-visible:ring-offset-2"
+              >
+                <Play size={11} className="fill-white" aria-hidden /> Torna al moment actual
+              </button>
+            </div>
+          )}
+        </section>
+      </div>
 
       <p className="sr-only" aria-live="polite">
         {avis}
@@ -774,7 +830,7 @@ export function PleVisor({
 function ModeLectura({ teFont, canal, temps, amagat }: { teFont: boolean; canal: string | null; temps: number; amagat: boolean }) {
   if (amagat) return null;
   return (
-    <div className="relative bg-slate-900 text-white px-16 sm:px-20 py-18 sm:py-24 flex flex-col sm:flex-row sm:items-center gap-12">
+    <div className="relative bg-slate-900 text-white px-16 py-18 flex flex-col gap-12">
       <span className="w-[40px] h-[40px] rounded-full bg-white/10 inline-flex items-center justify-center shrink-0" aria-hidden>
         <VideoOff size={18} className="text-white/80" />
       </span>
@@ -798,7 +854,7 @@ function ModeLectura({ teFont, canal, temps, amagat }: { teFont: boolean; canal:
           href={canal}
           target="_blank"
           rel="noreferrer"
-          className="self-start sm:self-center inline-flex items-center gap-6 h-[34px] px-12 rounded-small bg-white text-text-primary text-[12.5px] font-semibold hover:bg-slate-100 whitespace-nowrap"
+          className="self-start inline-flex items-center gap-6 h-[34px] px-12 rounded-small bg-white text-text-primary text-[12.5px] font-semibold hover:bg-slate-100 whitespace-nowrap"
         >
           Veure al Canal Parlament <ExternalLink size={12} aria-hidden />
         </a>
@@ -836,28 +892,44 @@ function Dreceres() {
   );
 }
 
-/** Esquelet del visor mentre es carreguen les dades. */
+/** Esquelet del visor mentre es carreguen les dades (mateixa disposició: contingut a l'esquerra, vídeo a la dreta). */
 export function PleVisorSkeleton() {
+  const pols = "animate-pulse motion-reduce:animate-none";
   return (
-    <div className="flex flex-col gap-12 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(360px,420px)] lg:gap-16" aria-busy="true" aria-label="Carregant el visor de la sessió">
-      <div className="space-y-12">
-        <div className="aspect-video rounded-card bg-slate-200 animate-pulse motion-reduce:animate-none" />
-        <div className="h-[150px] rounded-card bg-surface border border-border p-16 space-y-10">
-          <div className="h-[10px] w-[120px] rounded bg-slate-200 animate-pulse motion-reduce:animate-none" />
-          <div className="h-[40px] rounded-small bg-slate-100 animate-pulse motion-reduce:animate-none" />
+    <div className="flex flex-col gap-12 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-x-20 lg:items-start" aria-busy="true" aria-label="Carregant el visor de la sessió">
+      <div className="space-y-12 lg:col-start-2 lg:row-start-1">
+        <div className="-mx-16 sm:mx-0 bg-surface sm:rounded-card border-y sm:border border-border shadow-card-md overflow-hidden">
+          <div className={`aspect-video bg-slate-200 ${pols}`} />
+          <div className="flex items-center gap-8 px-12 py-10">
+            <div className={`w-[28px] h-[28px] rounded-full bg-slate-200 ${pols}`} />
+            <div className={`h-[10px] flex-1 rounded bg-slate-100 ${pols}`} />
+            <div className={`h-[10px] w-[48px] rounded bg-slate-100 ${pols}`} />
+          </div>
+        </div>
+        <div className="rounded-card bg-surface border border-border shadow-card p-14 space-y-10">
+          <div className={`h-[10px] w-[110px] rounded bg-slate-200 ${pols}`} />
+          <div className={`h-[40px] rounded-small bg-slate-100 ${pols}`} />
         </div>
       </div>
-      <div className="rounded-card bg-surface border border-border p-16 space-y-16">
-        {Array.from({ length: 5 }, (_, i) => (
-          <div key={i} className="flex gap-10">
-            <div className="w-[36px] h-[36px] rounded-full bg-slate-200 animate-pulse motion-reduce:animate-none shrink-0" />
-            <div className="flex-1 space-y-6">
-              <div className="h-[10px] w-[40%] rounded bg-slate-200 animate-pulse motion-reduce:animate-none" />
-              <div className="h-[10px] w-[90%] rounded bg-slate-100 animate-pulse motion-reduce:animate-none" />
-              <div className="h-[10px] w-[75%] rounded bg-slate-100 animate-pulse motion-reduce:animate-none" />
-            </div>
+      <div className="space-y-12 min-w-0 lg:col-start-1 lg:row-start-1">
+        <div className={`h-[38px] w-full sm:w-[340px] rounded-small bg-slate-100 border border-border ${pols}`} />
+        <div className="rounded-card bg-surface border border-border shadow-card">
+          <div className="px-16 py-12 border-b border-border">
+            <div className={`h-[10px] w-[160px] rounded bg-slate-200 ${pols}`} />
           </div>
-        ))}
+          <div className="divide-y divide-border/70">
+            {Array.from({ length: 5 }, (_, i) => (
+              <div key={i} className="flex gap-12 px-16 py-12">
+                <div className={`w-[36px] h-[36px] rounded-full bg-slate-200 shrink-0 ${pols}`} />
+                <div className="flex-1 space-y-6">
+                  <div className={`h-[10px] w-[40%] rounded bg-slate-200 ${pols}`} />
+                  <div className={`h-[10px] w-[90%] rounded bg-slate-100 ${pols}`} />
+                  <div className={`h-[10px] w-[75%] rounded bg-slate-100 ${pols}`} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );

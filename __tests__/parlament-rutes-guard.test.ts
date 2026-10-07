@@ -22,7 +22,7 @@ function rutes(dir: string): string[] {
 
 /** Cos de cada handler HTTP exportat (fins al següent export o final). */
 function handlers(src: string): Array<{ metode: string; cos: string }> {
-  const re = /export\s+async\s+function\s+(GET|POST|PUT|PATCH|DELETE)\s*\(/g;
+  const re = /export\s+async\s+function\s+(GET|HEAD|POST|PUT|PATCH|DELETE)\s*\(/g;
   const idx: Array<{ metode: string; i: number }> = [];
   let m: RegExpExecArray | null;
   while ((m = re.exec(src))) idx.push({ metode: m[1], i: m.index });

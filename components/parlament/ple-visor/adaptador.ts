@@ -32,6 +32,9 @@ export function dtoAVisor(dto: PleVisorDTO, titol?: string, hrefTram?: (numTram:
       horaInici: f.horaInici,
       canalUrl: f.urlCanal,
       offsetInici: f.offsetIniciSeg,
+      local: !!f.local,
+      urlAlternativa: f.local ? f.urlHls ?? null : null,
+      driveHref: f.driveNodeId ? `/arxius?obrir=${encodeURIComponent(f.driveNodeId)}` : null,
     })),
     oradors: dto.oradors.map((o) => ({
       clau: o.clau,

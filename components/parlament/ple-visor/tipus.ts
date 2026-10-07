@@ -25,6 +25,12 @@ export interface VisorFont {
   canalUrl?: string | null;
   /** Segon on comença la sessió (el visor s'hi situa en obrir-se) */
   offsetInici?: number | null;
+  /** Còpia descarregada al Drive (MP4 servit per trossos des de Clio) */
+  local?: boolean;
+  /** HLS del Canal per si la còpia local no es pot reproduir */
+  urlAlternativa?: string | null;
+  /** Fitxer al Drive (/arxius?obrir=...) quan s'ha descarregat */
+  driveHref?: string | null;
 }
 
 /** Persona que intervé (diputat, membre del Govern, Mesa, compareixent). */

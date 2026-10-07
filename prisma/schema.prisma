@@ -4348,6 +4348,23 @@ model ParlamentSessioVideo {
   syncInfo   Json?
   /// Registre font complet tal com l'ha llegit l'analitzador (no es perd cap camp)
   raw        Json?
+
+  /// Còpia local del vídeo (MP4) descarregada al Drive (lib/parlament-videos-descarrega.ts):
+  /// camí relatiu a DRIVE_ROOT_PATH (drive/parlament/Plens/<any>/<mes>/... o
+  /// drive/parlament/Comissions/<comissió>/<any>/<mes>/...)
+  fitxerPath      String?
+  fitxerMida      BigInt?
+  /// PENDENT | DESCARREGANT | COMPLETAT | ERROR | OMES
+  fitxerEstat     String?
+  fitxerProgres   Int?
+  fitxerError     String?
+  fitxerIntents   Int       @default(0)
+  fitxerAt        DateTime?
+  /// Bloqueig del procés que el descarrega (evita dues descàrregues alhora)
+  fitxerBloquejat DateTime?
+  /// Fitxer al Drive (DriveNode, Espai Comú › Parlament); sense FK
+  driveNodeId     String?
+
   createdAt  DateTime          @default(now())
   updatedAt  DateTime          @updatedAt
 
@@ -4358,6 +4375,8 @@ model ParlamentSessioVideo {
   @@unique([espaiId, videoId])
   @@index([sessioId])
   @@index([espaiId, data])
+  @@index([videoId])
+  @@index([espaiId, fitxerEstat])
 }
 
 /// Transcripció amb IA (WhisperX + diarització a RunPod) de l'àudio d'un vídeo del Canal
