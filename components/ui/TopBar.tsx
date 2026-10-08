@@ -24,7 +24,7 @@ export function TopBar({ userName, isMaster, impersonacio }: TopBarProps) {
   }
 
   return (
-    <header className="lg:hidden fixed top-0 left-0 right-0 z-40 bg-brand h-[48px] flex items-center justify-between gap-10 px-16">
+    <header className="lg:hidden print:!hidden fixed top-0 left-0 right-0 z-40 bg-brand h-[48px] flex items-center justify-between gap-10 px-16">
       {impersonacio ? (
         <ImpersonacioMobil info={impersonacio} />
       ) : (

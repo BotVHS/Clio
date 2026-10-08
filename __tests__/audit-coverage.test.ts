@@ -140,6 +140,14 @@ describe("Auditoria — espais municipals (cobertura per handler)", () => {
     "app/api/municipi/[slug]/tauler/avisos/route.ts#POST": "estat de lectura personal",
   };
 
+  /**
+   * El Programa electoral audita a la capa de servei (lib/programa/servei.ts →
+   * auditPrograma, compartida amb l'MCP): les rutes només hi deleguen amb
+   * ambActor(). Que el servei audita cada mutació es comprova a part.
+   */
+  const PROGRAMA_PREFIX = "app/api/municipi/[slug]/programa/";
+  const auditadaPelServei = (id: string, body: string) => id.startsWith(PROGRAMA_PREFIX) && /ambActor\(/.test(body);
+
   function handlers(src: string): Array<{ method: string; body: string }> {
     const re = /export async function (GET|POST|PUT|PATCH|DELETE)\b/g;
     const marks = Array.from(src.matchAll(re)).map((m) => ({ method: m[1], index: m.index ?? 0 }));
@@ -161,6 +169,7 @@ describe("Auditoria — espais municipals (cobertura per handler)", () => {
   it("cada mutació de /api/municipi deixa rastre d'auditoria", () => {
     const sense = mutacions
       .filter((m) => !EXEMPCIONS[m.id])
+      .filter((m) => !auditadaPelServei(m.id, m.body))
       .filter((m) => !/audit\(|auditMunicipi\(/.test(m.body))
       .map((m) => m.id);
     expect(sense, `Mutacions municipals sense auditoria: ${sense.join(", ")}`).toEqual([]);
@@ -172,8 +181,24 @@ describe("Auditoria — espais municipals (cobertura per handler)", () => {
       return /Content-Disposition/.test(src);
     });
     const sense = descarregues
-      .filter((f) => !/audit\(|auditMunicipi\(/.test(fs.readFileSync(f, "utf-8")))
+      .filter((f) => !/audit\(|auditMunicipi\(|registrarDescarregaFitxer\(/.test(fs.readFileSync(f, "utf-8")))
       .map((f) => path.relative(ROOT, f));
     expect(sense, `Descàrregues sense auditoria: ${sense.join(", ")}`).toEqual([]);
+  });
+
+  it("el servei del Programa electoral audita totes les mutacions", () => {
+    const src = fs.readFileSync(path.join(ROOT, "lib", "programa", "servei.ts"), "utf-8");
+    const fns = Array.from(src.matchAll(/export async function (\w+)/g)).map((m) => ({ nom: m[1], index: m.index ?? 0 }));
+    // Delegació a funcions que ja auditen (els lots i les conversions creen elements amb crearElement)
+    const DELEGA: Record<string, RegExp> = { crearElementsLot: /crearElement\(/, convertirAMesura: /crearElement\(/ };
+    // Desament intern de resultats (IA, extracció de text): l'acció ja s'ha auditat (registrarIA, pujada)
+    const INTERNES = new Set(["desarAnalisiPunt", "desarAnalisiPrograma", "desarTextExtret"]);
+    const sense = fns
+      .map((f, i) => ({ ...f, body: src.slice(f.index, fns[i + 1]?.index ?? src.length) }))
+      .filter((f) => /^(crear|actualitzar|eliminar|canviar|ordenar|desar|restaurar|votar|convertir|fusionar|registrar)/.test(f.nom))
+      .filter((f) => !INTERNES.has(f.nom))
+      .filter((f) => !/auditPrograma\(/.test(f.body) && !(DELEGA[f.nom]?.test(f.body) ?? false))
+      .map((f) => f.nom);
+    expect(sense, `Mutacions del programa sense auditoria: ${sense.join(", ")}`).toEqual([]);
   });
 });

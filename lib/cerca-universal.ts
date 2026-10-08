@@ -1,7 +1,8 @@
 /**
  * Cerca universal — un únic camp de cerca semàntica sobre totes les fonts que
  * ja tenen embedding a l'esquema (Intervencions, Propostes de Resolució,
- * Decrets Municipals, Base de Coneixement, Drive), respectant els permisos
+ * Decrets Municipals, Base de Coneixement, Drive) i els punts dels programes
+ * electorals dels espais municipals de l'usuari, respectant els permisos
  * granulars de l'usuari (lib/permissions.ts) i, per al Drive, el mateix filtre
  * d'accés que ja fa servir lib/drive-search.ts (re-comprovat a la BD). El Drive
  * combina a més cerca full-text (Meilisearch) perquè títols i números exactes
@@ -26,7 +27,7 @@ import type { Role } from "@prisma/client";
 
 const SEARCH_CACHE_TTL_SECONDS = 120;
 
-export type UniversalHitType = "intervencio" | "proposta_resolucio" | "municipi_decret" | "coneixement" | "drive" | "post_social";
+export type UniversalHitType = "intervencio" | "proposta_resolucio" | "municipi_decret" | "programa_punt" | "coneixement" | "drive" | "post_social";
 
 export interface UniversalHit {
   type: UniversalHitType;
@@ -112,6 +113,50 @@ async function searchMunicipi(userId: string, _role: Role, queryEmbedding: numbe
       snippet: truncate(r.resum),
       date: r.data.toISOString(),
       url: `/municipi/${slugById.get(r.espaiId)}/decrets/${r.id}`,
+      score,
+    }));
+}
+
+/**
+ * Punts dels programes electorals: només dels espais municipals on l'usuari és
+ * membre amb el permís `programa` (≥ VIEW), com els decrets. Semàntica si el
+ * punt té embedding i, si no, coincidència literal al títol, resum o missatge.
+ */
+async function searchProgramaPunts(userId: string, query: string, queryEmbedding: number[]): Promise<UniversalHit[]> {
+  const espais = await espaisAmbPermis(userId, "programa", "VIEW");
+  if (espais.length === 0) return [];
+  const slugById = new Map(espais.map((e) => [e.id, e.slug]));
+  const rows = await prisma.programaPunt.findMany({
+    where: { programa: { espaiId: { in: espais.map((e) => e.id) } }, estat: { not: "DESCARTAT" } },
+    select: {
+      id: true, programaId: true, codi: true, titol: true, resum: true, missatgeClau: true, updatedAt: true, embedding: true,
+      programa: { select: { espaiId: true, eleccioAny: true } },
+    },
+    take: 5000,
+  });
+  const termes = query.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/\s+/).filter((t) => t.length >= 3);
+  const literal = (text: string): number => {
+    if (!termes.length) return 0;
+    const t = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    return termes.filter((x) => t.includes(x)).length / termes.length;
+  };
+  return rows
+    .map((r) => {
+      const v = r.embedding;
+      const sem = Array.isArray(v) && v.length && typeof v[0] === "number" ? cosineSimilarity(queryEmbedding, v as number[]) : 0;
+      const lit = literal(`${r.codi ?? ""} ${r.titol} ${r.resum ?? ""} ${r.missatgeClau ?? ""}`);
+      return { r, score: Math.max(sem, lit > 0 ? 0.3 + 0.4 * lit : 0) };
+    })
+    .filter((x) => x.score > MIN_SCORE)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, PER_SOURCE_LIMIT)
+    .map(({ r, score }) => ({
+      type: "programa_punt" as const,
+      id: r.id,
+      title: `${r.codi ? `${r.codi}. ` : ""}${r.titol} (programa ${r.programa.eleccioAny})`,
+      snippet: truncate(r.resum ?? r.missatgeClau),
+      date: r.updatedAt.toISOString(),
+      url: `/municipi/${slugById.get(r.programa.espaiId)}/programa/${r.programaId}/punts/${r.id}`,
       score,
     }));
 }
@@ -231,6 +276,7 @@ export async function runUniversalSearch(
       searchIntervencions(userId, role, queryEmbedding),
       searchPropostes(userId, role, queryEmbedding),
       searchMunicipi(userId, role, queryEmbedding),
+      searchProgramaPunts(userId, trimmed, queryEmbedding),
       searchConeixement(userId, role, queryEmbedding),
       searchPostSocial(userId, role, queryEmbedding),
       searchDrive(userId, role, trimmed),

@@ -16,7 +16,7 @@ export function MunicipiOnlyTopBar({ userName }: { userName: string }) {
   }
 
   return (
-    <header className="sticky top-0 z-40 bg-gradient-to-r from-slate-700 to-slate-900 h-[52px] flex items-center justify-between px-16 lg:px-40">
+    <header className="print:!hidden sticky top-0 z-40 bg-gradient-to-r from-slate-700 to-slate-900 h-[52px] flex items-center justify-between px-16 lg:px-40">
       <Link href="/municipi" className="flex items-center gap-10">
         <div className="w-[28px] h-[28px] rounded-small bg-white/15 flex items-center justify-center">
           <Landmark size={15} className="text-white" />

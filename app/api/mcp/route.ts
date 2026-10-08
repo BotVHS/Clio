@@ -12,8 +12,10 @@
  * Totes les eines són de lectura excepte `enviar_analisi` (només administradors
  * de Clio), que deixa una anàlisi IA d'un ple en QUARANTENA pendent de revisió
  * humana (lib/mcp-municipis.ts), les de preparació (enviar_preparacio,
- * enviar_conclusions) i `parlament_enviar_analisi` (permís «Analitzar amb IA»
- * de l'espai parlamentari; lib/mcp-parlament.ts). Els espais municipals de l'usuari s'exposen
+ * enviar_conclusions), `parlament_enviar_analisi` (permís «Analitzar amb IA»
+ * de l'espai parlamentari; lib/mcp-parlament.ts) i les d'escriptura del
+ * Programa electoral (permís `programa` EDIT a l'espai; lib/mcp-tools-programa.ts).
+ * Els espais municipals de l'usuari s'exposen
  * també com a recursos `clio://municipi/{slug}`.
  */
 
@@ -26,6 +28,8 @@ import {
   cercaIntervencions, cercaBaseConeixement, obtenirDocument, llistarTemes, cercaArxius, llistarCarpeta, McpToolError,
 } from "@/lib/mcp-tools";
 import { getPublicOrigin } from "@/lib/api-utils";
+import { getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { registrarEinesPrograma, type ContextMcpPrograma } from "@/lib/mcp-tools-programa";
 import {
   llistarMunicipis, obtenirMunicipi, obtenirPle, obtenirAnalisis, cercaPlensMcp, llistarCompromisos, llistarDecrets, obtenirDecret, enviarAnalisi,
   obtenirDocumentPle,
@@ -45,7 +49,11 @@ function jsonRpcError(status: number, message: string, headers?: Record<string, 
   );
 }
 
-function buildServer(user: { id: string; email: string; name: string; role: "MASTER" | "ADMIN" | "ASSESSOR" | "COLLABORADOR" }, apiKeyId: string) {
+function buildServer(
+  user: { id: string; email: string; name: string; role: "MASTER" | "ADMIN" | "ASSESSOR" | "COLLABORADOR" },
+  apiKeyId: string,
+  peticio: Pick<ContextMcpPrograma, "origin" | "ipAddress" | "userAgent">
+) {
   const server = new McpServer({ name: "clio-corpus", version: "1.0.0" });
 
   server.registerTool(
@@ -195,6 +203,9 @@ function buildServer(user: { id: string; email: string; name: string; role: "MAS
   );
 
   registrarMunicipis(server, user, apiKeyId);
+  // Programa electoral dels espais municipals: cada eina rep `slug` i
+  // comprova a cada crida que l'usuari n'és membre amb el permís `programa`.
+  registrarEinesPrograma(server, { user, apiKeyId, ...peticio });
   registrarParlament(server, user, apiKeyId);
 
   return server;
@@ -264,7 +275,7 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string) 
     "llistar_municipis",
     {
       title: "Llistar els meus municipis",
-      description: "Llista els espais municipals on l'usuari és membre, amb els seus permisos (plens, decrets) i el nombre de plens transcrits. Fes-la servir primer per obtenir el `slug` del municipi.",
+      description: "Llista els espais municipals on l'usuari és membre, amb els seus permisos (plens, decrets, juntes, preparació, programa electoral) i el nombre de plens transcrits. Fes-la servir primer per obtenir el `slug` del municipi (paràmetre `slug` de totes les eines del municipi, incloses les del programa electoral: llistar_programes, obtenir_punt...).",
       inputSchema: {},
     },
     async () => eina(apiKeyId, () => llistarMunicipis(user, apiKeyId))
@@ -623,7 +634,11 @@ async function handle(req: NextRequest): Promise<Response> {
     );
   }
 
-  const server = buildServer(auth.user, auth.apiKeyId);
+  const server = buildServer(auth.user, auth.apiKeyId, {
+    origin: getPublicOrigin(req),
+    ipAddress: getClientIp(req),
+    userAgent: getUserAgent(req),
+  });
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   await server.connect(transport);
   return transport.handleRequest(req);

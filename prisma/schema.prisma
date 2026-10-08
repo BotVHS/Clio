@@ -93,6 +93,10 @@ model User {
   driveEspaisCreats       DriveEspai[]              @relation("DriveEspaiCreador")
   lecturesCreades         LecturaObligatoria[]
   confirmacionsLectura    ConfirmacioLectura[]
+  puntsPrograma           ProgramaPunt[]            @relation("ProgramaPuntResponsable")
+  elementsPrograma        ProgramaElement[]         @relation("ProgramaElementAutor")
+  tasquesPrograma         ProgramaElement[]         @relation("ProgramaElementAssignat")
+  comentarisPrograma      ProgramaComentari[]       @relation("ProgramaComentariAutor")
 }
 
 // ─── Claus API per a l'accés MCP (Model Context Protocol) ───────────────────
@@ -586,6 +590,7 @@ model EspaiMunicipal {
   juntes         MunicipiJunta[]
   juntaAcords    MunicipiJuntaAcord[]
   preparacions   MunicipiPreparacio[]
+  programes      ProgramaElectoral[]
 }
 
 model MunicipiRol {
@@ -4979,4 +4984,312 @@ model ParlamentCercaDesada {
   createdAt DateTime          @default(now())
 
   @@index([espaiId, userId])
+}
+
+// ─── Municipi: Programa Electoral ─────────────────────────────────────────────
+// Un ProgramaElectoral per espai municipal i eleccions, organitzat en eixos i
+// punts. Tot el material de treball
+// d'un punt (idees, actes, mesures, notícies, argumentari...) és un
+// ProgramaElement genèric (tipus + dades JSON validades a lib/programa/tipus.ts).
+// Accés: membres de l'espai amb els permisos programa* del seu rol (lib/municipi-permissions.ts,
+// lib/programa/acces.ts).
+
+enum ProgramaEstat {
+  EN_PREPARACIO
+  EN_REVISIO
+  APROVAT
+  PUBLICAT
+  ARXIVAT
+}
+
+enum ProgramaPuntEstat {
+  ESBORRANY
+  EN_DESENVOLUPAMENT
+  EN_REVISIO
+  APROVAT
+  DESCARTAT
+}
+
+enum PrioritatPrograma {
+  ALTA
+  MITJANA
+  BAIXA
+}
+
+enum TipusElementPrograma {
+  IDEA
+  ACTA
+  DEMANDA
+  DADA
+  OBJECTIU
+  INDICADOR
+  MESURA
+  ENTITAT
+  NOTICIA
+  POSICIO_RIVAL
+  VINCLE
+  RISC
+  ARGUMENT
+  MISSATGE
+  TASCA
+  NOTA
+}
+
+/// Estat genèric; cada tipus en defineix l'etiqueta (lib/programa/tipus.ts).
+/// ACCEPTAT = validat (p.ex. una MESURA ACCEPTAT entra al document definitiu).
+enum ProgramaElementEstat {
+  PENDENT
+  EN_CURS
+  ACCEPTAT
+  DESCARTAT
+}
+
+enum OrigenPrograma {
+  MANUAL
+  IA
+  MCP
+  IMPORTAT
+  PLANTILLA
+}
+
+model ProgramaElectoral {
+  id                String        @id @default(cuid())
+  espaiId           String
+  espai             EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  eleccioAny        Int
+  titol             String
+  /// Lema general de la candidatura
+  lema              String?
+  estat             ProgramaEstat @default(EN_PREPARACIO)
+  dataEleccions     DateTime?
+  capLlistaNom      String?
+  /// Carta del cap de llista / pròleg del document complet (Markdown)
+  textIntroduccio   String?
+  /// Resum executiu (Markdown)
+  resumExecutiu     String?
+  /// { poblacio, alcalde, partitGovern, composicioPle, pressupostTotal, notes }
+  dadesMunicipi     Json?
+  /// { transversals[], partitsRivals[], barris[], coordinadorPotAprovar, document{...} }
+  configuracio      Json?
+  /// Darrera anàlisi de qualitat/coherència IA del programa
+  analisiIA         Json?
+  analisiIAAt       DateTime?
+  aprovatAt         DateTime?
+  aprovatPer        String?
+  publicatAt        DateTime?
+  creatPer          String
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  eixos     ProgramaEix[]
+  punts     ProgramaPunt[]
+  elements  ProgramaElement[]
+  activitat ProgramaActivitat[]
+
+  @@unique([espaiId, eleccioAny])
+  @@index([estat])
+}
+
+model ProgramaEix {
+  id         String            @id @default(cuid())
+  programaId String
+  programa   ProgramaElectoral @relation(fields: [programaId], references: [id], onDelete: Cascade)
+  nom        String
+  /// Introducció de l'eix al document complet (Markdown)
+  descripcio String?
+  /// Color hex (#RRGGBB)
+  color      String?
+  ordre      Int               @default(0)
+  createdAt  DateTime          @default(now())
+  updatedAt  DateTime          @updatedAt
+
+  punts ProgramaPunt[]
+
+  @@index([programaId, ordre])
+}
+
+model ProgramaPunt {
+  id              String            @id @default(cuid())
+  programaId      String
+  programa        ProgramaElectoral @relation(fields: [programaId], references: [id], onDelete: Cascade)
+  eixId           String?
+  eix             ProgramaEix?      @relation(fields: [eixId], references: [id], onDelete: SetNull)
+  /// Codi manual opcional; si és null es numera "ordreEix.ordrePunt" en temps de render
+  codi            String?
+  titol           String
+  /// Una frase que resumeix el punt
+  resum           String?
+  estat           ProgramaPuntEstat @default(ESBORRANY)
+  prioritat       PrioritatPrograma @default(MITJANA)
+  responsableId   String?
+  responsable     User?             @relation("ProgramaPuntResponsable", fields: [responsableId], references: [id], onDelete: SetNull)
+  dataLimit       DateTime?
+  ordre           Int               @default(0)
+
+  // ─── Fitxa (Markdown) ───
+  diagnosi        String?
+  problema        String?
+  missatgeClau    String?
+  /// Àmbits competencials municipals (lib/programa/constants.ts)
+  ambits          String[]          @default([])
+  transversals    String[]          @default([])
+  /// ODS 1-17
+  ods             Int[]             @default([])
+
+  // ─── Document definitiu ───
+  textDefinitiu   String?
+  textDefinitiuAt DateTime?
+  /// Número de la ProgramaVersio vigent (0 = sense text)
+  versioDefinitiu Int               @default(0)
+  aprovatAt       DateTime?
+  aprovatPer      String?
+
+  // ─── Qualitat, IA i cerca ───
+  /// 0-100, checklist determinista (lib/programa/completesa.ts), desnormalitzat per al tauler
+  completesa      Int               @default(0)
+  /// Resultats IA per operació: { buits:{...,generatAt}, pluja:{...} }
+  analisiIA       Json?
+  embedding       Json?
+  embeddingModel  String?
+  embeddingAt     DateTime?
+
+  /// Bloqueig optimista de la fitxa (409 CONFLICTE si no coincideix)
+  versio          Int               @default(1)
+  origen          OrigenPrograma    @default(MANUAL)
+  creatPer        String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  elements   ProgramaElement[]
+  comentaris ProgramaComentari[]
+  versions   ProgramaVersio[]
+
+  @@index([programaId, estat])
+  @@index([programaId, eixId, ordre])
+  @@index([responsableId])
+}
+
+model ProgramaElement {
+  id           String               @id @default(cuid())
+  programaId   String
+  programa     ProgramaElectoral    @relation(fields: [programaId], references: [id], onDelete: Cascade)
+  /// null = element de programa (ENTITAT, ACTA, safata d'IDEA, NOTA)
+  puntId       String?
+  punt         ProgramaPunt?        @relation(fields: [puntId], references: [id], onDelete: Cascade)
+  /// Punts relacionats d'un element de programa (una acta/entitat afecta diversos punts)
+  puntIds      String[]             @default([])
+  tipus        TipusElementPrograma
+  titol        String
+  /// Cos en Markdown
+  contingut    String?
+  /// Camps propis del tipus, validats amb Zod (lib/programa/tipus.ts)
+  dades        Json?
+  estat        ProgramaElementEstat @default(PENDENT)
+  prioritat    PrioritatPrograma?
+  ordre        Int                  @default(0)
+  /// Data del fet (reunió, publicació, recollida)
+  data         DateTime?
+  assignatId   String?
+  assignat     User?                @relation("ProgramaElementAssignat", fields: [assignatId], references: [id], onDelete: SetNull)
+  dataLimit    DateTime?
+  /// Pluja d'idees: ids dels usuaris que l'han votat
+  votants      String[]             @default([])
+  /// Traçabilitat: idea → mesura, acta → demanda/tasca
+  parentId     String?
+  parent       ProgramaElement?     @relation("ProgramaElementDerivat", fields: [parentId], references: [id], onDelete: SetNull)
+  derivats     ProgramaElement[]    @relation("ProgramaElementDerivat")
+  /// noticia | municipi_decret | intervencio | proposta_resolucio | document_coneixement | post_social | drive_node
+  vincleTipus  String?
+  vincleId     String?
+  /// Adjunt (actes PDF/DOCX/imatge), via lib/drive-storage.ts
+  fitxerNom    String?
+  fitxerMime   String?
+  fitxerMida   Int?
+  rutaFisica   String?
+  /// Text extret de l'adjunt
+  textExtret   String?
+  /// Exclòs de la IA, l'MCP i les exportacions per defecte
+  confidencial Boolean              @default(false)
+  origen       OrigenPrograma       @default(MANUAL)
+  /// "MCP · clau 'Portàtil'", "IA · suggerir_mesures"...
+  origenDetall String?
+  /// Idempotència per a reintents de clients MCP
+  clientRef    String?
+  autorId      String?
+  autor        User?                @relation("ProgramaElementAutor", fields: [autorId], references: [id], onDelete: SetNull)
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  comentaris ProgramaComentari[]
+
+  @@unique([programaId, clientRef])
+  @@index([puntId, tipus, estat])
+  @@index([programaId, tipus, estat])
+  @@index([assignatId])
+  @@index([parentId])
+  @@index([vincleTipus, vincleId])
+}
+
+model ProgramaComentari {
+  id        String           @id @default(cuid())
+  puntId    String
+  punt      ProgramaPunt     @relation(fields: [puntId], references: [id], onDelete: Cascade)
+  elementId String?
+  element   ProgramaElement? @relation(fields: [elementId], references: [id], onDelete: Cascade)
+  autorId   String?
+  autor     User?            @relation("ProgramaComentariAutor", fields: [autorId], references: [id], onDelete: SetNull)
+  text      String
+  /// Retorn de revisió (cap de llista/coordinació) associat a un canvi d'estat
+  esRevisio Boolean          @default(false)
+  resolt    Boolean          @default(false)
+  resoltPer String?
+  resoltAt  DateTime?
+  origen    OrigenPrograma   @default(MANUAL)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@index([puntId, createdAt])
+  @@index([elementId])
+}
+
+model ProgramaVersio {
+  id        String         @id @default(cuid())
+  puntId    String
+  punt      ProgramaPunt   @relation(fields: [puntId], references: [id], onDelete: Cascade)
+  numero    Int
+  /// Text definitiu complet (Markdown)
+  text      String
+  /// Fotografia de la fitxa i dels elements acceptats (registre de l'aprovació)
+  snapshot  Json?
+  /// "Edició manual" | "Redactat per IA" | "Aprovat pel cap de llista" | "Restaurat de la v3"
+  motiu     String?
+  origen    OrigenPrograma @default(MANUAL)
+  autorId   String?
+  autorNom  String?
+  createdAt DateTime       @default(now())
+
+  @@unique([puntId, numero])
+}
+
+/// Historial visible per l'equip (patró JoventHistorial). Independent de l'AuditLog
+/// (seguretat, sanititzat): aquí hi ha títols i resums de canvis de contingut.
+model ProgramaActivitat {
+  id         String            @id @default(cuid())
+  programaId String
+  programa   ProgramaElectoral @relation(fields: [programaId], references: [id], onDelete: Cascade)
+  /// Sense FK: l'historial sobreviu a l'eliminació del punt/element
+  puntId     String?
+  elementId  String?
+  /// PUNT_CREAT | PUNT_ACTUALITZAT | ESTAT_CANVIAT | ELEMENT_AFEGIT | ELEMENT_ACTUALITZAT | ...
+  accio      String
+  detalls    Json?
+  via        OrigenPrograma    @default(MANUAL)
+  usuariId   String?
+  usuariNom  String?
+  /// Client MCP o clau que ha fet l'acció
+  clientNom  String?
+  createdAt  DateTime          @default(now())
+
+  @@index([programaId, createdAt(sort: Desc)])
+  @@index([puntId, createdAt(sort: Desc)])
 }

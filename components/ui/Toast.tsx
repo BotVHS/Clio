@@ -54,7 +54,12 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={{ toast, success, error }}>
       {children}
-      <div className="fixed bottom-20 left-1/2 -translate-x-1/2 flex flex-col gap-8 z-50 lg:bottom-8 lg:left-auto lg:right-20 lg:translate-x-0 pointer-events-none">
+      {/* Per sobre dels modals (z-[300]); regió viva única: els errors, a més, com a alerta */}
+      <div
+        role="status"
+        aria-live="polite"
+        className="fixed bottom-20 left-1/2 -translate-x-1/2 flex flex-col gap-8 z-[350] lg:bottom-8 lg:left-auto lg:right-20 lg:translate-x-0 pointer-events-none print:hidden"
+      >
         {toasts.map((t) => (
           <ToastItem key={t.id} toast={t} onDismiss={dismiss} />
         ))}
@@ -86,7 +91,7 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: (id: string)
 
   return (
     <div
-      role={toast.type === "error" ? "alert" : "status"}
+      role={toast.type === "error" ? "alert" : undefined}
       className={`pointer-events-auto flex items-center gap-8 px-14 py-10 rounded-card border shadow-sm text-[13px] font-medium transition-all duration-200 ${bg[toast.type]} ${visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}
     >
       {icons[toast.type]}

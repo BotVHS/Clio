@@ -57,7 +57,7 @@ export default async function MunicipiEspaiLayout({
     >
       {/* Sense amplada màxima: el tauler kanban ocupa tota l'amplada; cada pàgina limita la seva */}
       <div className="space-y-16">
-        <div className="flex items-center gap-12">
+        <div className="flex items-center gap-12 print:hidden">
           <div className="w-[40px] h-[40px] rounded-card bg-gradient-to-br from-slate-600 to-slate-900 shadow-card flex items-center justify-center shrink-0">
             <Landmark size={18} className="text-white" />
           </div>
@@ -84,7 +84,7 @@ export default async function MunicipiEspaiLayout({
           )}
         </div>
         {!access.espai.actiu && (
-          <p className="flex items-center gap-8 text-[12px] px-12 py-10 rounded-card border border-amber-200 bg-amber-50 text-amber-800" role="status">
+          <p className="flex items-center gap-8 text-[12px] px-12 py-10 rounded-card border border-amber-200 bg-amber-50 text-amber-800 print:hidden" role="status">
             <Lock size={13} className="shrink-0" />
             Aquest municipi està desactivat: els seus membres no hi poden entrar.
           </p>

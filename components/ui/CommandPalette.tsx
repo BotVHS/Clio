@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Search, Mic, FileText, Landmark, BookOpen, FolderOpen, Loader2, Share2 } from "lucide-react";
+import { Search, Mic, FileText, Landmark, BookOpen, FolderOpen, Loader2, Share2, Flag } from "lucide-react";
 import type { UniversalHit, UniversalHitType } from "@/lib/cerca-universal";
 import { useDrivePaletteItems, type PaletteItem } from "./useDrivePaletteItems";
 
@@ -10,6 +10,7 @@ const TYPE_META: Record<UniversalHitType, { label: string; icon: typeof Search }
   intervencio: { label: "Intervenció", icon: Mic },
   proposta_resolucio: { label: "Proposta de Resolució", icon: FileText },
   municipi_decret: { label: "Municipi", icon: Landmark },
+  programa_punt: { label: "Programa", icon: Flag },
   coneixement: { label: "Base de Coneixement", icon: BookOpen },
   drive: { label: "Arxius", icon: FolderOpen },
   post_social: { label: "Xarxes Socials", icon: Share2 },

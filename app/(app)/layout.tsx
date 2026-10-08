@@ -77,7 +77,7 @@ export default async function AppLayout({
           ) : (
             <MunicipiOnlyTopBar userName={session.user.name} />
           )}
-          <main className="px-16 py-24 lg:px-40 lg:py-32">
+          <main className="px-16 py-24 lg:px-40 lg:py-32 print:!p-0">
             <ErrorBoundary>{children}</ErrorBoundary>
           </main>
         </div>

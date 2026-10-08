@@ -63,7 +63,7 @@ function BottomNavClassica({ userRole, userEmail, visibleModules, hasJovent }: B
   ];
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 bg-brand border-t border-brand-hover lg:hidden">
+    <nav className="fixed bottom-0 left-0 right-0 z-50 bg-brand border-t border-brand-hover lg:hidden print:!hidden">
       <div className="flex items-center justify-around h-[56px] max-w-lg mx-auto">
         {items.map(({ href, icon: Icon, label }) => {
           const isActive = href === "/" ? pathname === "/" : pathname.startsWith(href);

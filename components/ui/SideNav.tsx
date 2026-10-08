@@ -54,7 +54,7 @@ export function SideNav({ userName, userRole, userEmail, visibleModules, hasJove
   );
 
   return (
-    <aside className={`hidden lg:flex fixed left-0 top-0 h-screen w-[220px] flex-col z-50 ${isMaster ? "bg-master border-r border-master-accent/30" : "bg-brand"}`}>
+    <aside className={`hidden lg:flex print:!hidden fixed left-0 top-0 h-screen w-[220px] flex-col z-50 ${isMaster ? "bg-master border-r border-master-accent/30" : "bg-brand"}`}>
       {/* Logo */}
       <div className="px-20 pt-24 pb-20 border-b border-white/10">
         <p className="text-[9px] font-bold tracking-[2px] uppercase text-white/40 mb-8">Aliança Catalana</p>

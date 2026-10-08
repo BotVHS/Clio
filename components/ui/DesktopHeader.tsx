@@ -81,7 +81,7 @@ export function DesktopHeader({ userName, userRole, isMaster, impersonacio }: De
   const date = formatDesktopDate();
 
   return (
-    <header className={`hidden lg:flex fixed top-0 left-[220px] right-0 z-40 h-[52px] bg-surface border-b items-center justify-between gap-20 px-32 shadow-card ${impersonacio ? "border-amber-500" : isMaster ? "border-master-accent/60" : "border-border"}`}>
+    <header className={`hidden lg:flex print:!hidden fixed top-0 left-[220px] right-0 z-40 h-[52px] bg-surface border-b items-center justify-between gap-20 px-32 shadow-card ${impersonacio ? "border-amber-500" : isMaster ? "border-master-accent/60" : "border-border"}`}>
       {/* Left: avís d'impersonació (si n'hi ha) + page label */}
       <div className="flex items-center gap-10 min-w-0">
         {impersonacio && <ImpersonacioDesktop info={impersonacio} />}

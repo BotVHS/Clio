@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ScrollText, Users, Settings, KanbanSquare, Mic, Search, ClipboardList, Gavel } from "lucide-react";
+import { ScrollText, Users, Settings, KanbanSquare, Mic, Search, ClipboardList, Gavel, Flag } from "lucide-react";
 import { useMunicipi } from "./MunicipiContext";
 
 /** Pestanyes de l'espai municipal, segons els permisos del rol de l'usuari. */
@@ -23,6 +23,7 @@ export function MunicipiTabs() {
   const tabs = [
     ...(potCercar ? [{ href: "/cerca", label: "Cerca", icon: Search }] : []),
     ...(can("preparacio") ? [{ href: "/preparacio", label: "Preparar el ple", icon: ClipboardList }] : []),
+    ...(can("programa") ? [{ href: "/programa", label: "Programa electoral", icon: Flag }] : []),
     ...(can("plens") ? [{ href: "/plens", label: "Plens", icon: Mic }] : []),
     ...(can("decrets") ? [{ href: "/decrets", label: "Decrets", icon: ScrollText }] : []),
     ...(can("juntes") ? [{ href: "/juntes", label: "Junta de Govern", icon: Gavel }] : []),
@@ -34,7 +35,7 @@ export function MunicipiTabs() {
   if (tabs.length <= 1) return null;
 
   return (
-    <nav className="flex items-end gap-0 border-b border-border overflow-x-auto hide-scrollbar -mx-16 px-16 sm:mx-0 sm:px-0" aria-label="Seccions del municipi">
+    <nav className="flex items-end gap-0 border-b border-border overflow-x-auto hide-scrollbar -mx-16 px-16 sm:mx-0 sm:px-0 print:hidden" aria-label="Seccions del municipi">
       {tabs.map(({ href, label, icon: Icon }) => {
         const active = current === href || current.startsWith(`${href}/`);
         return (
