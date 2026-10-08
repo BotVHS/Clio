@@ -20,6 +20,10 @@ ENV DATABASE_URL="postgresql://build:build@localhost:5432/build"
 ENV NEXTAUTH_SECRET="build-time-secret-placeholder"
 ENV NEXTAUTH_URL="http://localhost:3000"
 
+# El build de Next (webpack) supera el heap per defecte de Node en un projecte
+# d'aquesta mida i avorta amb SIGABRT: s'amplia el límit només en aquesta etapa.
+ENV NODE_OPTIONS="--max-old-space-size=4096"
+
 # Runs: npx prisma generate + next build
 RUN npm run build
 

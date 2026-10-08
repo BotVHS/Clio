@@ -5,7 +5,7 @@
  */
 
 import { useState, type ReactNode } from "react";
-import * as Icons from "lucide-react";
+import { iconaPerNom as iconaDelCataleg } from "../icones";
 import { AlertCircle, Check, Copy, Lock, MoreHorizontal, Pencil, RefreshCw, Sparkles, Trash2, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -18,7 +18,7 @@ import type { CrearElementBody } from "@/lib/hooks-programa";
 import { missatgeError, usePuntCtx } from "./PuntContext";
 
 export function iconaPerNom(nom: string): LucideIcon {
-  return ((Icons as unknown as Record<string, LucideIcon>)[nom] ?? Icons.Sparkles) as LucideIcon;
+  return iconaDelCataleg(nom, Sparkles);
 }
 
 // ─── Estats de càrrega / error ───────────────────────────────────────────────

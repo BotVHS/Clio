@@ -10,7 +10,7 @@
 
 import { useEffect, useId, useMemo, useRef, type ReactNode } from "react";
 import MarkdownIt from "markdown-it";
-import * as Icons from "lucide-react";
+import { iconaPerNom } from "./icones";
 import {
   CheckCircle, ClipboardCheck, Hammer, PencilLine, XCircle, Flame, CircleAlert, CircleDot, X, Sparkles, Plug, Bot,
   type LucideIcon,
@@ -56,7 +56,7 @@ export const CHIP = "inline-flex items-center gap-4 text-[10px] font-semibold px
 
 /** Icona lucide pel nom (catàleg de tipus). */
 export function IconaTipus({ tipus, size = 14, className = "" }: { tipus: TipusElementT; size?: number; className?: string }) {
-  const I = ((Icons as unknown as Record<string, LucideIcon>)[TIPUS_CATALEG[tipus].icona] ?? Icons.Circle) as LucideIcon;
+  const I = iconaPerNom(TIPUS_CATALEG[tipus].icona);
   return <I size={size} className={className} aria-hidden />;
 }
 
