@@ -380,6 +380,8 @@ export interface Dossier {
   transversal: { propostaId: string; acceptadaAt: string | null; nota: string; contingut: unknown } | null;
   posicionamentPartit: Array<{ tema: string; fonts: HitCorpus[] }>;
   senseCorpus: boolean;
+  /** Mocions PRÒPIES preparades per a aquest ple (preparador de mocions) */
+  mocionsPropies: Array<{ id: string; titol: string; tipus: string; estat: string; acords: string[]; probabilitatAprovacio: number | null }>;
 }
 
 export function retalla(t: string | null | undefined, n: number): { text: string; retallat: boolean } {
@@ -404,7 +406,7 @@ export async function construirDossier(espaiId: string, id: string, acces: Acces
     },
   });
   if (!p) return null;
-  const [grups, regidors, decrets, acords, compromisos, transversal] = await Promise.all([
+  const [grups, regidors, decrets, acords, compromisos, transversal, mocionsPropies] = await Promise.all([
     prisma.municipiGrup.findMany({ where: { espaiId, actiu: true }, orderBy: { ordre: "asc" }, select: { id: true, nom: true, sigles: true, govern: true, propi: true } }),
     prisma.municipiRegidor.findMany({ where: { espaiId, actiu: true, dataBaixa: null }, orderBy: { ordre: "asc" }, select: { id: true, nom: true, grupId: true, rol: true, carrec: true, delegacions: true, propi: true, portaveu: true } }),
     p.decretIds.length
@@ -417,6 +419,11 @@ export async function construirDossier(espaiId: string, id: string, acces: Acces
     obtenirAcords(espaiId, p.acordIds),
     compromisosEspai(espaiId),
     transversalVigent(espaiId),
+    prisma.municipiMocio.findMany({
+      where: { espaiId, preparacioId: id, estat: { notIn: ["DESCARTADA", "RETIRADA"] } },
+      orderBy: { createdAt: "asc" },
+      select: { id: true, titol: true, tipus: true, estat: true, acords: true, analisi: true },
+    }),
   ]);
 
   const perDoc = Math.max(8_000, Math.floor(160_000 / Math.max(1, p.documents.length)));
@@ -438,7 +445,7 @@ export async function construirDossier(espaiId: string, id: string, acces: Acces
       partit: "Aliança Catalana",
       grupPropiIds: grups.filter((g) => g.propi).map((g) => g.id),
       regidorsPropisIds: regidors.filter((r) => r.propi).map((r) => r.id),
-      nota: "Som el grup municipal d'Aliança Catalana (grups amb propi=true) i/o els regidors amb propi=true. Les recomanacions de vot, l'argumentari i les oportunitats són per a NOSALTRES.",
+      nota: "Som el grup municipal d'Aliança Catalana (grups amb propi=true) i/o els regidors amb propi=true. Les recomanacions de vot, l'argumentari i les oportunitats són per a NOSALTRES. A 'mocionsPropies' hi ha les mocions que NOSALTRES portem a aquest ple (preparador de mocions): tingues-les en compte a l'estratègia.",
     },
     grups,
     regidors,
@@ -471,6 +478,10 @@ export async function construirDossier(espaiId: string, id: string, acces: Acces
       : null,
     posicionamentPartit: posicionament,
     senseCorpus: !acces.intervencions && !acces.coneixement,
+    mocionsPropies: mocionsPropies.map((m) => {
+      const prob = (m.analisi as { probabilitatAprovacio?: unknown } | null)?.probabilitatAprovacio;
+      return { id: m.id, titol: m.titol, tipus: m.tipus, estat: m.estat, acords: m.acords, probabilitatAprovacio: typeof prob === "number" ? prob : null };
+    }),
   };
 }
 
@@ -495,6 +506,7 @@ export function idsDossier(d: Dossier): Set<string> {
     if (Array.isArray(pleIds)) for (const p of pleIds) if (typeof p === "string") ids.add(p);
   }
   for (const t of d.posicionamentPartit) for (const f of t.fonts) ids.add(f.id);
+  for (const m of d.mocionsPropies ?? []) ids.add(m.id);
   return ids;
 }
 

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ScrollText, Users, Settings, KanbanSquare, Mic, Search, ClipboardList, Gavel, Flag } from "lucide-react";
+import { ScrollText, Users, Settings, KanbanSquare, Mic, Search, ClipboardList, Gavel, Flag, BookOpen } from "lucide-react";
 import { useMunicipi } from "./MunicipiContext";
 
 /** Pestanyes de l'espai municipal, segons els permisos del rol de l'usuari. */
@@ -24,6 +24,7 @@ export function MunicipiTabs() {
     ...(potCercar ? [{ href: "/cerca", label: "Cerca", icon: Search }] : []),
     ...(can("preparacio") ? [{ href: "/preparacio", label: "Preparar el ple", icon: ClipboardList }] : []),
     ...(can("programa") ? [{ href: "/programa", label: "Programa electoral", icon: Flag }] : []),
+    ...(can("coneixement") ? [{ href: "/coneixement", label: "Base de Coneixement", icon: BookOpen }] : []),
     ...(can("plens") ? [{ href: "/plens", label: "Plens", icon: Mic }] : []),
     ...(can("decrets") ? [{ href: "/decrets", label: "Decrets", icon: ScrollText }] : []),
     ...(can("juntes") ? [{ href: "/juntes", label: "Junta de Govern", icon: Gavel }] : []),

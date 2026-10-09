@@ -138,7 +138,19 @@ export const MUNICIPI_PERMISSION_CATALOG: MunicipiPermGroup[] = [
       {
         key: "preparacio",
         label: "Preparar el ple",
-        description: "Veure els projectes de preparació del ple i el seu informe (Editar: crear-ne, adjuntar-hi documents, generar l'informe amb IA i fer servir el xat)",
+        description: "Veure els projectes de preparació del ple, el seu informe i les mocions en preparació (Editar: crear-ne, adjuntar-hi documents, generar l'informe amb IA, fer servir el xat i redactar i analitzar mocions amb IA)",
+        levels: ["NONE", "VIEW", "EDIT"],
+      },
+    ],
+  },
+  {
+    key: "coneixement",
+    label: "Base de Coneixement",
+    features: [
+      {
+        key: "coneixement",
+        label: "Base de Coneixement",
+        description: "Veure els textos de referència i l'arxiu de mocions del municipi (Editar: afegir-ne, editar-ne les metadades i eliminar-ne)",
         levels: ["NONE", "VIEW", "EDIT"],
       },
     ],
@@ -292,6 +304,7 @@ export const DEFAULT_MUNICIPI_ROLS: Array<{ nom: string; descripcio: string; sis
       juntes: "EDIT",
       "juntes.eliminar": "NONE",
       preparacio: "EDIT",
+      coneixement: "EDIT",
       programa: "EDIT",
       "programa.aprovar": "NONE",
       "programa.gestionar": "NONE",
@@ -319,6 +332,7 @@ export const DEFAULT_MUNICIPI_ROLS: Array<{ nom: string; descripcio: string; sis
       juntes: "VIEW",
       "juntes.eliminar": "NONE",
       preparacio: "VIEW",
+      coneixement: "VIEW",
       programa: "VIEW",
       "programa.aprovar": "NONE",
       "programa.gestionar": "NONE",

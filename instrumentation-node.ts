@@ -107,6 +107,14 @@ export async function registerNode() {
     console.warn("[startup] Cua d'anàlisi IA de les juntes no disponible:", (e as Error).message);
   }
 
+  // Preparador de mocions: les operacions d'IA a mitges queden en error
+  try {
+    const { netejarIAMocionsOrfes } = await import("@/lib/municipi-mocions-server");
+    await netejarIAMocionsOrfes();
+  } catch (e) {
+    console.warn("[startup] Neteja de les operacions IA de mocions no disponible:", (e as Error).message);
+  }
+
   const cron = await import("node-cron");
 
   // Esborra l'àudio dels plens processats fa més de PLENS_AUDIO_RETENCIO_DIES (cada dia a les 03:45)

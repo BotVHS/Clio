@@ -305,6 +305,7 @@ export function Confirmacio({
   text,
   accio,
   loading,
+  variant = "danger",
 }: {
   open: boolean;
   onClose: () => void;
@@ -313,6 +314,8 @@ export function Confirmacio({
   text: React.ReactNode;
   accio: string;
   loading?: boolean;
+  /** "primary" per a confirmacions no destructives */
+  variant?: "danger" | "primary";
 }) {
   return (
     <Modal open={open} onClose={onClose} title={titol} width={440}>
@@ -321,7 +324,7 @@ export function Confirmacio({
         <ActionButton variant="secondary" onClick={onClose}>
           Cancel·la
         </ActionButton>
-        <ActionButton variant="danger" onClick={onConfirm} loading={loading}>
+        <ActionButton variant={variant} onClick={onConfirm} loading={loading}>
           {accio}
         </ActionButton>
       </div>
