@@ -303,6 +303,8 @@ export const MUNICIPI_AUDIT_CATEGORIES: AuditCategory[] = [
   { id: "regidors", label: "Grups i regidors", prefixes: ["MUNICIPI_GRUP_", "MUNICIPI_REGIDOR_"] },
   { id: "juntes", label: "Junta de Govern", prefixes: ["MUNICIPI_JUNTA_"] },
   { id: "preparacio", label: "Preparació del ple", prefixes: ["MUNICIPI_PREPARACIO_"] },
+  { id: "mocions", label: "Mocions en preparació", prefixes: ["MUNICIPI_MOCIO_"] },
+  { id: "coneixement", label: "Base de Coneixement", prefixes: ["MUNICIPI_CONEIXEMENT_"] },
   { id: "programa", label: "Programa electoral", prefixes: ["MUNICIPI_PROGRAMA_"] },
   { id: "tauler", label: "Tauler", prefixes: ["MUNICIPI_SPRINT_", "MUNICIPI_TASCA_", "MUNICIPI_SUBTASCA_", "MUNICIPI_COLUMNES_", "MUNICIPI_COMENTARI_"] },
   { id: "cerca", label: "Cerques", prefixes: ["MUNICIPI_CERCA"] },

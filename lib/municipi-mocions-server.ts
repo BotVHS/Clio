@@ -88,9 +88,11 @@ export interface AccesMocio {
   fonts: FontCerca[];
   /** Pot veure el programa electoral */
   programa: boolean;
+  /** Pot veure la Base de Coneixement del municipi (permís `coneixement`) */
+  coneixement: boolean;
 }
 
-export const SENSE_ACCES_EXTRA: AccesMocio = { corpus: { intervencions: false, coneixement: false }, fonts: [], programa: false };
+export const SENSE_ACCES_EXTRA: AccesMocio = { corpus: { intervencions: false, coneixement: false }, fonts: [], programa: false, coneixement: false };
 
 const enLlista = <T extends string>(llista: readonly T[], v: unknown, defecte: T): T => ((llista as readonly string[]).includes(String(v)) ? (v as T) : defecte);
 const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
@@ -632,7 +634,7 @@ export async function suggeriments(espaiId: string, id: string, acces: AccesMoci
   if (!m) return null;
   const q = consultaMocio(m);
   const [hits, municipal] = await Promise.all([
-    cercaConeixement(espaiId, q, { limit: 24 }),
+    acces.coneixement ? cercaConeixement(espaiId, q, { limit: 24 }) : Promise.resolve([]),
     acces.fonts.length ? cercaUniversalMunicipi(espaiId, q, { fonts: new Set(acces.fonts), limit: 12 }).catch(() => ({ hits: [] })) : Promise.resolve({ hits: [] }),
   ]);
   return {
@@ -694,12 +696,12 @@ export async function construirDossierMocio(espaiId: string, id: string, acces: 
     obtenirConfig(espaiId),
     prisma.municipiGrup.findMany({ where: { espaiId, actiu: true }, orderBy: { ordre: "asc" }, select: { id: true, nom: true, sigles: true, govern: true, propi: true, _count: { select: { regidors: { where: { actiu: true, dataBaixa: null } } } } } }),
     prisma.municipiRegidor.findMany({ where: { espaiId, propi: true, actiu: true, dataBaixa: null }, orderBy: { ordre: "asc" }, select: { id: true, nom: true, carrec: true, portaveu: true } }),
-    m.contextTextIds.length ? prisma.municipiConeixementText.findMany({ where: { espaiId, id: { in: m.contextTextIds } }, select: { id: true, titol: true, tipus: true, tema: true, font: true, text: true } }) : [],
-    m.contextMocioIds.length
+    acces.coneixement && m.contextTextIds.length ? prisma.municipiConeixementText.findMany({ where: { espaiId, id: { in: m.contextTextIds } }, select: { id: true, titol: true, tipus: true, tema: true, font: true, text: true } }) : [],
+    acces.coneixement && m.contextMocioIds.length
       ? prisma.municipiMocioArxiu.findMany({ where: { espaiId, id: { in: m.contextMocioIds } }, select: { id: true, titol: true, presentant: true, dataPle: true, resultat: true, votacio: true, esmenes: true, resumDebat: true, text: true } })
       : [],
-    cercaConeixement(espaiId, q, { limit: 16, excloure: new Set([...m.contextTextIds, ...m.contextMocioIds]) }),
-    prisma.municipiMocioArxiu.findMany({ where: { espaiId, votacio: { not: Prisma.DbNull } }, select: { votacio: true }, take: 2000, orderBy: { dataPle: "desc" } }),
+    acces.coneixement ? cercaConeixement(espaiId, q, { limit: 16, excloure: new Set([...m.contextTextIds, ...m.contextMocioIds]) }) : Promise.resolve([]),
+    !acces.coneixement ? Promise.resolve([]) : prisma.municipiMocioArxiu.findMany({ where: { espaiId, votacio: { not: Prisma.DbNull } }, select: { votacio: true }, take: 2000, orderBy: { dataPle: "desc" } }),
     m.preparacioId ? prisma.municipiPreparacio.findFirst({ where: { id: m.preparacioId, espaiId }, select: { id: true, titol: true, dataPle: true, ordreDia: true } }) : null,
     acces.fonts.length ? cercaUniversalMunicipi(espaiId, q, { fonts: new Set(acces.fonts), limit: 15 }).catch(() => ({ hits: [] })) : Promise.resolve({ hits: [] }),
     acces.programa ? programaRelacionat(espaiId, q) : Promise.resolve([]),

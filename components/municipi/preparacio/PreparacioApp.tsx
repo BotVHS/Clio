@@ -30,6 +30,7 @@ import { Capcalera } from "./Capcalera";
 import { Materials } from "./Materials";
 import { InformeVista } from "./informe/InformeVista";
 import { XatPreparacio } from "./XatPreparacio";
+import { MocionsPle } from "@/components/municipi/mocions/MocionsPle";
 import { RefsProvider, Segmentat, tempsRelatiu, useConstrueixRefs } from "./ui";
 
 type Vista = "materials" | "informe" | "xat";
@@ -140,6 +141,8 @@ export function PreparacioApp({ id }: { id: string }) {
         />
 
         <EstatGeneracio enCurs={enCurs} fase={fase} error={errorInforme} p={p} potEditar={potEditar} onReintenta={llancaGeneracio} reintentant={genera.isPending} />
+
+        <MocionsPle preparacioId={p.id} potEditar={potEditar} />
 
         <Segmentat<Vista>
           label="Seccions del projecte"

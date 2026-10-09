@@ -16,6 +16,7 @@ export function accesMocioEspai(access: MunicipiAccess, corpus: AccesCorpus): Ac
     corpus,
     fonts: FONTS_CERCA.filter((f) => canMunicipi(access, FONT_CERCA_INFO[f].permis, "VIEW")),
     programa: canMunicipi(access, "programa", "VIEW"),
+    coneixement: canMunicipi(access, "coneixement", "VIEW"),
   };
 }
 
