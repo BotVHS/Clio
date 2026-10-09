@@ -591,6 +591,11 @@ model EspaiMunicipal {
   juntaAcords    MunicipiJuntaAcord[]
   preparacions   MunicipiPreparacio[]
   programes      ProgramaElectoral[]
+
+  coneixementTextos MunicipiConeixementText[]
+  mocionsArxiu      MunicipiMocioArxiu[]
+  mocions           MunicipiMocio[]
+  mocioConfig       MunicipiMocioConfig?
 }
 
 model MunicipiRol {
@@ -3517,6 +3522,204 @@ model MunicipiPreparacioMissatge {
   createdAt    DateTime           @default(now())
 
   @@index([preparacioId, createdAt])
+}
+
+// ─── Base de Coneixement del municipi i preparador de mocions ─────────────────
+// Contractes: lib/municipi-coneixement-api.ts i lib/municipi-mocions-api.ts.
+// Servei compartit per l'API i l'MCP: lib/municipi-coneixement-server.ts i
+// lib/municipi-mocions-server.ts.
+
+/// Text de referència de la Base de Coneixement d'un espai municipal.
+model MunicipiConeixementText {
+  id         String         @id @default(cuid())
+  espaiId    String
+  espai      EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  titol      String
+  /// TIPUS_TEXT_CONEIXEMENT
+  tipus      String         @default("ALTRE")
+  tema       String?
+  etiquetes  String[]
+  descripcio String?
+  font       String?
+  data       DateTime?
+  text       String         @default("")
+  caracters  Int            @default(0)
+  pagines    Int?
+  nomFitxer  String?
+  mimeType   String?
+  mida       Int?
+  path       String?
+  /// APP | MCP
+  origen     String         @default("APP")
+  autorId    String?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@index([espaiId, updatedAt])
+}
+
+/// Moció arxivada a la Base de Coneixement (de qualsevol grup o municipi).
+model MunicipiMocioArxiu {
+  id               String         @id @default(cuid())
+  espaiId          String
+  espai            EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  titol            String
+  /// TIPUS_MOCIO
+  tipus            String         @default("ORDINARIA")
+  presentant       String
+  grupId           String?
+  signants         String?
+  adherits         String[]
+  dataPresentacio  DateTime?
+  dataPle          DateTime?
+  tema             String?
+  etiquetes        String[]
+  /// ORIGENS_MOCIO
+  origen           String         @default("ALTRE_GRUP")
+  municipiOrigen   String?
+  /// RESULTATS_MOCIO
+  resultat         String         @default("DESCONEGUT")
+  /// VotGrup[]
+  votacio          Json?
+  votacioPerPunts  Boolean        @default(false)
+  /// EsmenaMocio[]
+  esmenes          Json?
+  resumDebat       String?
+  /// Record<grup, posició>
+  posicionsGrups   Json?
+  /// COMPLIMENTS_MOCIO
+  compliment       String         @default("NO_APLICA")
+  seguiment        String?
+  resum            String?
+  acords           String[]
+  enllac           String?
+  pleId            String?
+  notes            String?
+  text             String         @default("")
+  caracters        Int            @default(0)
+  pagines          Int?
+  nomFitxer        String?
+  mimeType         String?
+  mida             Int?
+  path             String?
+  mocioPreparadaId String?
+  /// APP | MCP
+  origenRegistre   String         @default("APP")
+  autorId          String?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@index([espaiId, dataPle])
+  @@index([espaiId, updatedAt])
+}
+
+/// Moció NOSTRA en preparació (Preparar el ple → Mocions).
+model MunicipiMocio {
+  id                   String         @id @default(cuid())
+  espaiId              String
+  espai                EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  /// Projecte de preparació del ple vinculat (opcional)
+  preparacioId         String?
+  titol                String
+  tipus                String         @default("ORDINARIA")
+  /// ESTATS_MOCIO
+  estat                String         @default("IDEA")
+  objectiu             String?
+  instruccions         String?
+  justificacioUrgencia String?
+  tema                 String?
+  ambits               String[]
+  etiquetes            String[]
+  signants             String?
+  grupsConjunts        String[]
+  numeroRegistre       String?
+  dataPle              DateTime?
+  dataLimit            DateTime?
+  dataPresentacio      DateTime?
+  exposicioMotius      String         @default("")
+  acords               String[]
+  trasllats            String[]
+  resultat             String?
+  votacio              Json?
+  esmenesRebudes       Json?
+  notesDebat           String?
+  contextTextIds       String[]
+  contextMocioIds      String[]
+  analisi              Json?
+  analisiAt            DateTime?
+  argumentari          Json?
+  argumentariAt        DateTime?
+  comunicacio          Json?
+  comunicacioAt        DateTime?
+  esmenesPrevistes     Json?
+  esmenesPrevistesAt   DateTime?
+  /// null | PROCESSANT | COMPLETAT | ERROR
+  iaEstat              String?
+  iaOperacio           String?
+  iaFase               String?
+  iaError              String?
+  mocioArxiuId         String?
+  autorId              String?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  versions MunicipiMocioVersio[]
+  adjunts  MunicipiMocioAdjunt[]
+
+  @@index([espaiId, updatedAt])
+  @@index([preparacioId])
+}
+
+model MunicipiMocioVersio {
+  id              String        @id @default(cuid())
+  mocioId         String
+  mocio           MunicipiMocio @relation(fields: [mocioId], references: [id], onDelete: Cascade)
+  numero          Int
+  titol           String
+  exposicioMotius String
+  acords          String[]
+  trasllats       String[]
+  /// MANUAL | IA | MCP | RESTAURADA
+  origen          String        @default("MANUAL")
+  nota            String?
+  model           String?
+  autorId         String?
+  createdAt       DateTime      @default(now())
+
+  @@unique([mocioId, numero])
+}
+
+model MunicipiMocioAdjunt {
+  id        String        @id @default(cuid())
+  mocioId   String
+  mocio     MunicipiMocio @relation(fields: [mocioId], references: [id], onDelete: Cascade)
+  espaiId   String
+  nom       String
+  tipus     String        @default("CONTEXT")
+  text      String        @default("")
+  caracters Int           @default(0)
+  mimeType  String?
+  mida      Int?
+  path      String?
+  autorId   String?
+  createdAt DateTime      @default(now())
+
+  @@index([mocioId])
+}
+
+/// Paràmetres del ROM per a les mocions (un per espai).
+model MunicipiMocioConfig {
+  espaiId            String         @id
+  espai              EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  nomOficial         String?
+  diesPresentacio    Int            @default(7)
+  horesEsmenes       Int            @default(24)
+  limitPerGrup       Int?
+  minutsIntervencio  Int            @default(5)
+  formulaPresentacio String?
+  trasllatsHabituals String[]
+  notesRom           String?
+  updatedAt          DateTime       @updatedAt
 }
 
 // ─── Mòdul Parlament: espais del grup parlamentari ────────────────────────────

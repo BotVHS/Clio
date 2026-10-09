@@ -14,7 +14,9 @@
  * humana (lib/mcp-municipis.ts), les de preparació (enviar_preparacio,
  * enviar_conclusions), `parlament_enviar_analisi` (permís «Analitzar amb IA»
  * de l'espai parlamentari; lib/mcp-parlament.ts) i les d'escriptura del
- * Programa electoral (permís `programa` EDIT a l'espai; lib/mcp-tools-programa.ts).
+ * Programa electoral (permís `programa` EDIT a l'espai; lib/mcp-tools-programa.ts)
+ * i les de la Base de Coneixement del municipi i del preparador de mocions
+ * (permisos `coneixement` i `preparacio` EDIT; lib/mcp-tools-mocions.ts).
  * Els espais municipals de l'usuari s'exposen
  * també com a recursos `clio://municipi/{slug}`.
  */
@@ -30,6 +32,7 @@ import {
 import { getPublicOrigin } from "@/lib/api-utils";
 import { getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { registrarEinesPrograma, type ContextMcpPrograma } from "@/lib/mcp-tools-programa";
+import { registrarEinesMocions } from "@/lib/mcp-tools-mocions";
 import {
   llistarMunicipis, obtenirMunicipi, obtenirPle, obtenirAnalisis, cercaPlensMcp, llistarCompromisos, llistarDecrets, obtenirDecret, enviarAnalisi,
   obtenirDocumentPle,
@@ -206,6 +209,9 @@ function buildServer(
   // Programa electoral dels espais municipals: cada eina rep `slug` i
   // comprova a cada crida que l'usuari n'és membre amb el permís `programa`.
   registrarEinesPrograma(server, { user, apiKeyId, ...peticio });
+  // Base de Coneixement del municipi i preparador de mocions (permisos
+  // `coneixement` i `preparacio` de l'espai, comprovats a cada crida).
+  registrarEinesMocions(server, { user, apiKeyId, ...peticio });
   registrarParlament(server, user, apiKeyId);
 
   return server;
