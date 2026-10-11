@@ -1,0 +1,377 @@
+"use client";
+
+/**
+ * Visor: capçalera (format, avisos, guies, pantalla completa), llenç del
+ * compositor + capa de gràfics (DOM), nanses de transformació, guies de zona
+ * segura i edició de text en línia (doble clic). A mòbil: gestos de dos dits
+ * per moure, escalar i girar el clip seleccionat.
+ */
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AlertTriangle, ChevronDown, Grid2x2, Maximize2, Minimize2 } from "lucide-react";
+import { actualitzaClip, canviaPropietat } from "@/lib/altaveu/accions-edicio";
+import { FORMATS, FORMAT_LIST, type FormatClip } from "@/lib/altaveu/base";
+import { trobaClip } from "@/lib/altaveu/edicio";
+import { CapaGrafics } from "../../motor/CapaGrafics";
+import { useEditor, useEscena, useEstatReproductor } from "../EditorContext";
+import { BotoIcona, FOCUS, ItemMenu, Menu, SeparadorMenu } from "../ui";
+import { GuiesSegures, Nanses, mouTransform } from "./Nanses";
+
+const NOMS_FORMAT: Record<FormatClip, string> = { "9:16": "Vertical · Reels, TikTok, Shorts", "1:1": "Quadrat", "4:5": "Feed d'Instagram", "16:9": "Horitzontal · YouTube, X, web" };
+
+/** Menú de format compacte `9:16 ▾` (el format actiu del visor i els que s'exporten) */
+export function SelectorFormat({ compacte }: { compacte?: boolean }) {
+  const { format, setFormat, e, ed } = useEditor();
+  const [obert, setObert] = useState(false);
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={obert}
+        onClick={() => setObert((o) => !o)}
+        title="Format"
+        className={`${compacte ? "h-32 px-8" : "h-24 px-6"} inline-flex items-center gap-4 rounded-[4px] font-mono text-[12px] text-studio-text hover:bg-studio-4 ${FOCUS}`}
+      >
+        {format}
+        <ChevronDown size={10} className="text-studio-text-3" aria-hidden />
+      </button>
+      {obert && (
+        <Menu onTanca={() => setObert(false)} className={`${compacte ? "top-[36px] right-0" : "top-[28px] left-0"} w-[240px]`} label="Format">
+          {FORMAT_LIST.map((f) => (
+            <ItemMenu
+              key={f}
+              actiu={f === format}
+              onClick={() => {
+                setFormat(f);
+                setObert(false);
+              }}
+            >
+              <span className="font-mono">{f}</span>
+              <span className="ml-8 text-studio-text-3">{f === e.formatPrincipal ? "principal" : e.formats.includes(f) ? "s'exporta" : ""}</span>
+            </ItemMenu>
+          ))}
+          <SeparadorMenu />
+          <div className="px-10 py-4 text-[11px] text-studio-text-3">S&apos;exporta en</div>
+          {FORMAT_LIST.map((f) => {
+            const on = e.formats.includes(f);
+            return (
+              <button
+                key={f}
+                type="button"
+                role="menuitemcheckbox"
+                aria-checked={on}
+                disabled={f === e.formatPrincipal}
+                title={NOMS_FORMAT[f]}
+                onClick={() =>
+                  ed.canvia(on ? "Treu un format" : "Afegeix un format", (x) => ({ ...x, formats: on ? x.formats.filter((y) => y !== f) : [...x.formats, f] }))
+                }
+                className={`w-full h-28 px-10 flex items-center gap-8 text-left text-[12px] text-studio-text hover:bg-studio-4 disabled:opacity-50 ${FOCUS}`}
+              >
+                <span className={`w-12 h-12 rounded-[2px] border flex items-center justify-center ${on ? "bg-accent border-accent" : "border-studio-line-strong"}`} aria-hidden>
+                  {on && <span className="w-6 h-6 bg-white rounded-[1px]" />}
+                </span>
+                <span className="font-mono">{f}</span>
+              </button>
+            );
+          })}
+        </Menu>
+      )}
+    </div>
+  );
+}
+
+/** Resolució d'origen més baixa dels clips visibles al format (avís «es veurà borrós») */
+function useResolucioBaixa(): number | null {
+  const { e, metes } = useEditor();
+  let min: number | null = null;
+  for (const p of e.pistes) {
+    if (p.tipus !== "video" || !p.principal) continue;
+    for (const c of p.clips) {
+      if (!("recursId" in c) || !c.recursId) continue;
+      const m = metes.get(c.recursId);
+      if (!m || !m.amplada) continue;
+      const curt = Math.min(m.amplada, m.alcada);
+      if (curt < 720 && (min == null || curt < min)) min = curt;
+    }
+  }
+  return min;
+}
+
+export function Visor({ mobil, children }: { mobil?: boolean; children?: React.ReactNode }) {
+  const c = useEditor();
+  const { rep, format, e, ed, seleccio, selecciona, editable } = c;
+  const escena = useEscena(rep);
+  const estat = useEstatReproductor(rep);
+  const escenari = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [mida, setMida] = useState({ w: 0, h: 0 });
+  const [guies, setGuies] = useState(false);
+  const [completa, setCompleta] = useState(false);
+  const [editaText, setEditaText] = useState<string | null>(null);
+  const resBaixa = useResolucioBaixa();
+  const F = FORMATS[format];
+
+  // Mida del quadre (encaixat a l'escenari)
+  useLayoutEffect(() => {
+    const el = escenari.current;
+    if (!el) return;
+    const calc = () => {
+      const marge = mobil ? 8 : 24;
+      const aw = Math.max(40, el.clientWidth - marge * 2);
+      const ah = Math.max(40, el.clientHeight - marge * 2);
+      const r = F.w / F.h;
+      const w = Math.min(aw, ah * r);
+      setMida({ w: Math.floor(w), h: Math.floor(w / r) });
+    };
+    calc();
+    const ro = new ResizeObserver(calc);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [F.w, F.h, mobil]);
+
+  // Llenç: resolució = mida × min(dpr, 1,5)
+  useEffect(() => {
+    const cv = canvas.current;
+    if (!cv || !mida.w) return;
+    const dpr = Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 1.5);
+    cv.width = Math.max(2, Math.round(mida.w * dpr));
+    cv.height = Math.max(2, Math.round(mida.h * dpr));
+    rep.setCanvas(cv);
+    rep.invalida();
+  }, [mida, rep]);
+
+  useEffect(() => () => rep.setCanvas(null), [rep]);
+
+  useEffect(() => {
+    const on = (ev: Event) => setEditaText((ev as CustomEvent<string>).detail);
+    window.addEventListener("altaveu:edita-text", on);
+    return () => window.removeEventListener("altaveu:edita-text", on);
+  }, []);
+
+  useEffect(() => {
+    const on = () => setCompleta(!!document.fullscreenElement);
+    document.addEventListener("fullscreenchange", on);
+    return () => document.removeEventListener("fullscreenchange", on);
+  }, []);
+
+  const k = mida.w / F.w;
+
+  // Clic al quadre: selecciona la superposició de dalt de tot sota el punter (o la principal)
+  const seleccionaAlPunt = useCallback(
+    (ev: React.PointerEvent) => {
+      if (!escena || !frame.current) return;
+      const r = frame.current.getBoundingClientRect();
+      const x = (ev.clientX - r.left) / k;
+      const y = (ev.clientY - r.top) / k;
+      const capes = [...escena.superposicions].reverse();
+      if (escena.principal.tipus === "simple") capes.push(escena.principal.capa);
+      for (const cp of capes) {
+        const d = cp.desti;
+        const a = (-d.rotacio * Math.PI) / 180;
+        const lx = (x - d.cx) * Math.cos(a) - (y - d.cy) * Math.sin(a);
+        const ly = (x - d.cx) * Math.sin(a) + (y - d.cy) * Math.cos(a);
+        if (Math.abs(lx) <= d.w / 2 && Math.abs(ly) <= d.h / 2) {
+          selecciona([cp.clipId], ev.shiftKey ? "alterna" : "substitueix");
+          return;
+        }
+      }
+      selecciona([]);
+    },
+    [escena, k, selecciona],
+  );
+
+  // Gestos de dos dits (mòbil): moure, escalar i girar la selecció
+  const punters = useRef(new Map<number, { x: number; y: number }>());
+  const gest2 = useRef<null | { d0: number; a0: number; c0: { x: number; y: number }; base: { x: number; y: number; escala: number; rotacio: number }; snapshot: typeof e; tRel: number; id: string }>(null);
+  const onPointerDown = (ev: React.PointerEvent) => {
+    punters.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (punters.current.size === 2 && seleccio.length === 1 && editable) {
+      const f = trobaClip(e, seleccio[0]);
+      if (!f || !("transform" in f.clip) || f.clip.tipus === "retol") return;
+      const [p1, p2] = Array.from(punters.current.values());
+      const tr = f.clip.transform as { x: number; y: number; escala: number; rotacio: number };
+      gest2.current = {
+        d0: Math.hypot(p2.x - p1.x, p2.y - p1.y),
+        a0: Math.atan2(p2.y - p1.y, p2.x - p1.x),
+        c0: { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 },
+        base: { x: tr.x, y: tr.y, escala: tr.escala, rotacio: tr.rotacio },
+        snapshot: e,
+        tRel: Math.max(0, rep.t - f.clip.inici),
+        id: f.clip.id,
+      };
+    } else if (punters.current.size === 1 && ev.target === frame.current) seleccionaAlPunt(ev);
+  };
+  const onPointerMove = (ev: React.PointerEvent) => {
+    if (!punters.current.has(ev.pointerId)) return;
+    punters.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    const g = gest2.current;
+    if (!g || punters.current.size < 2) return;
+    const [p1, p2] = Array.from(punters.current.values());
+    const d = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    const a = Math.atan2(p2.y - p1.y, p2.x - p1.x);
+    const cx = (p1.x + p2.x) / 2;
+    const cy = (p1.y + p2.y) / 2;
+    const v = {
+      x: Math.round((g.base.x + (cx - g.c0.x) / (F.w * k)) * 1000) / 1000,
+      y: Math.round((g.base.y + (cy - g.c0.y) / (F.h * k)) * 1000) / 1000,
+      escala: Math.round(Math.min(8, Math.max(0.05, g.base.escala * (d / Math.max(1, g.d0)))) * 1000) / 1000,
+      rotacio: Math.round((g.base.rotacio + ((a - g.a0) * 180) / Math.PI) * 10) / 10,
+    };
+    ed.canvia("Transforma", () => mouTransform(g.snapshot, g.id, v, g.tRel, format), `gest:${g.id}`);
+  };
+  const onPointerUp = (ev: React.PointerEvent) => {
+    punters.current.delete(ev.pointerId);
+    if (gest2.current && punters.current.size < 2) {
+      gest2.current = null;
+      ed.tancaGrup();
+    }
+  };
+
+  // Subtítols: arrossegar en vertical canvia la posició del format
+  const arrSub = useRef<{ y0: number; v0: number } | null>(null);
+  const onSubtitol = editable
+    ? (ev: React.PointerEvent) => {
+        ev.stopPropagation();
+        (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
+        const v0 = e.subtitols.posicioY[format] ?? 0.7;
+        arrSub.current = { y0: ev.clientY, v0 };
+        const el = ev.currentTarget as HTMLElement;
+        const mou = (m: PointerEvent) => {
+          if (!arrSub.current) return;
+          const y = Math.min(0.95, Math.max(0.05, arrSub.current.v0 + (m.clientY - arrSub.current.y0) / (F.h * k)));
+          ed.canvia("Posició dels subtítols", (x) => ({ ...x, subtitols: { ...x.subtitols, posicioY: { ...x.subtitols.posicioY, [format]: Math.round(y * 1000) / 1000 } } }), "subtitols:y");
+        };
+        const fi = () => {
+          arrSub.current = null;
+          ed.tancaGrup();
+          el.removeEventListener("pointermove", mou);
+          el.removeEventListener("pointerup", fi);
+        };
+        el.addEventListener("pointermove", mou);
+        el.addEventListener("pointerup", fi);
+      }
+    : undefined;
+
+  const textEditat = editaText ? trobaClip(e, editaText)?.clip : null;
+
+  return (
+    <section aria-label="Visor" className="flex-1 min-w-0 min-h-0 flex flex-col bg-studio-0">
+      {!mobil && (
+        <div className="h-28 px-8 flex items-center gap-6 border-b border-studio-line bg-studio-1 shrink-0">
+          <SelectorFormat />
+          <div className="flex-1" />
+          {estat.aproximada && <span className="font-mono text-[11px] text-studio-text-3" title="Sense WebGL2: els efectes i les transicions són aproximats">Aproximada</span>}
+          {estat.simplificat && <span className="font-mono text-[11px] text-studio-text-3" title="Hi ha més capes de vídeo de les que es poden descodificar alhora">Capes simplificades</span>}
+          {estat.audioReserva && <span className="font-mono text-[11px] text-studio-text-3" title="Aquest navegador no permet el ducking a la previsualització">Àudio simplificat</span>}
+          {resBaixa != null && (
+            <span className="inline-flex items-center gap-4 font-mono text-[11px] text-studio-text-2" title="Resolució d'origen baixa: es veurà borrós">
+              <AlertTriangle size={12} className="text-warn" aria-hidden />
+              {resBaixa} px
+            </span>
+          )}
+          <BotoIcona icona={Grid2x2} label="Guies de zona segura" commuta actiu={guies} onClick={() => setGuies((g) => !g)} />
+          <BotoIcona
+            icona={completa ? Minimize2 : Maximize2}
+            label={completa ? "Surt de la pantalla completa" : "Pantalla completa"}
+            onClick={() => {
+              if (document.fullscreenElement) document.exitFullscreen().catch(() => undefined);
+              else escenari.current?.parentElement?.requestFullscreen?.().catch(() => undefined);
+            }}
+          />
+        </div>
+      )}
+      <div ref={escenari} className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden">
+        <div
+          ref={frame}
+          className="relative outline outline-1 outline-black touch-none select-none"
+          style={{ width: mida.w, height: mida.h }}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+        >
+          <canvas ref={canvas} className="absolute inset-0 w-full h-full pointer-events-none" aria-label="Previsualització" role="img" />
+          <div className="absolute inset-0 overflow-hidden pointer-events-none">
+            <CapaGrafics
+              escena={escena}
+              edicio={e}
+              k={k}
+              seleccionat={seleccio[0] ?? null}
+              onPointerDown={
+                editable
+                  ? (id, ev) => {
+                      ev.stopPropagation();
+                      selecciona([id], ev.shiftKey ? "alterna" : "substitueix");
+                    }
+                  : undefined
+              }
+              onDoubleClick={(id) => setEditaText(id)}
+              onSubtitolPointerDown={onSubtitol}
+            />
+          </div>
+          {(guies || (mobil && seleccio.length > 0)) && <GuiesSegures format={format} />}
+          <Nanses escena={escena} k={k} frame={frame} />
+          {textEditat && textEditat.tipus === "text" && (
+            <EditorTextEnLinia
+              valor={textEditat.text}
+              onDesa={(v) => {
+                ed.canvia("Edita el text", (x) => actualitzaClip(x, textEditat.id, (cc) => {
+                  if (cc.tipus === "text") cc.text = v;
+                }));
+                setEditaText(null);
+              }}
+              onCancela={() => setEditaText(null)}
+            />
+          )}
+          {children}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function EditorTextEnLinia({ valor, onDesa, onCancela }: { valor: string; onDesa: (v: string) => void; onCancela: () => void }) {
+  const [v, setV] = useState(valor);
+  return (
+    <div className="absolute inset-x-12 top-1/2 -translate-y-1/2 z-20">
+      <textarea
+        autoFocus
+        aria-label="Text"
+        value={v}
+        onChange={(ev) => setV(ev.target.value)}
+        onBlur={() => onDesa(v)}
+        onKeyDown={(ev) => {
+          ev.stopPropagation();
+          if (ev.key === "Escape") onCancela();
+          else if (ev.key === "Enter" && !ev.shiftKey) {
+            ev.preventDefault();
+            onDesa(v);
+          }
+        }}
+        rows={3}
+        className="w-full p-8 text-[15px] leading-[1.4] bg-studio-1/95 text-studio-text border border-accent rounded-[4px] outline-none resize-none"
+      />
+    </div>
+  );
+}
+
+/** Canvia una propietat (auto-key) del clip seleccionat des de fora del visor */
+export function useCanviaPropietat() {
+  const { ed, rep } = useEditor();
+  return useCallback(
+    (clipId: string, prop: string, v: number, etiqueta: string, clau?: string) => {
+      ed.canvia(
+        etiqueta,
+        (x) => {
+          const f = trobaClip(x, clipId);
+          if (!f) return x;
+          return canviaPropietat(x, clipId, prop, v, Math.max(0, rep.t - f.clip.inici));
+        },
+        clau,
+      );
+    },
+    [ed, rep],
+  );
+}

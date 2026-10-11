@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * Menú contextual d'una intervenció de la transcripció (docs/altaveu/disseny.md §14).
+ * Menú contextual d'una intervenció de la transcripció (docs/altaveu/disseny.md §14,
+ * revisio-ui.md §3.5): plens municipals i del Parlament.
  * Dues presentacions amb el mateix contingut:
  *  - "popover": menú flotant a la posició del cursor (escriptori), sense sortir de la pantalla.
  *  - "sheet": full inferior (mòbil, mantenir premut) amb el parlant i un extracte a dalt.
@@ -9,6 +10,7 @@
  */
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
 import { BodyPortal } from "@/components/municipi/tauler/ui";
 
@@ -17,8 +19,10 @@ export interface ItemMenuContextual {
   label: string;
   icon: React.ElementType;
   onClick: () => void;
-  /** Acció principal: text de marca a l'escriptori, botó ample al full inferior */
+  /** Primer ítem: al full inferior va en pes mitjà (mai en color de marca) */
   destacat?: boolean;
+  /** Submenú (p. ex. «Copia l'enllaç ▸»): es desplega dins del menú */
+  fills?: Array<Omit<ItemMenuContextual, "fills">>;
   /** Lletra de drecera (es mostra a la dreta i s'activa amb la tecla) */
   drecera?: string;
   disabled?: boolean;
@@ -112,9 +116,9 @@ export function MenuContextual({
     return () => cancelAnimationFrame(id);
   }, []);
 
-  const tots = grups.flat();
+  const tots = grups.flat().flatMap((x) => [x, ...(x.fills ?? [])]);
 
-  function run(it: ItemMenuContextual) {
+  function run(it: Omit<ItemMenuContextual, "fills">) {
     if (it.disabled) return;
     onClose();
     it.onClick();
@@ -148,43 +152,45 @@ export function MenuContextual({
     }
   }
 
-  const iconSize = isSheet ? 20 : 16;
+  const iconSize = isSheet ? 20 : 14;
   const focusCls = "focus:outline-none focus-visible:bg-background focus:bg-background";
+  const [obert, setObert] = useState<string | null>(null);
 
-  function renderItem(it: ItemMenuContextual) {
+  function renderItem(it: ItemMenuContextual, nivell = 0): React.ReactNode {
     const Icon = it.icon;
-    if (it.destacat && isSheet) {
-      return (
-        <div key={it.key} className="px-16 pt-8 pb-6">
-          <button
-            type="button"
-            role="menuitem"
-            disabled={it.disabled}
-            onClick={() => run(it)}
-            className="w-full h-[48px] flex items-center justify-center gap-10 rounded-card bg-brand text-white text-[15px] font-semibold active:bg-brand-hover disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-2"
-          >
-            <Icon size={20} aria-hidden />
-            {it.label}
-          </button>
-        </div>
-      );
-    }
-    return (
+    const teFills = !!it.fills?.length;
+    const expandit = teFills && obert === it.key;
+    const fila = (
       <button
         key={it.key}
         type="button"
         role="menuitem"
         disabled={it.disabled}
         aria-keyshortcuts={it.drecera}
-        onClick={() => run(it)}
-        className={`w-full flex items-center text-left transition-colors motion-reduce:transition-none disabled:opacity-40 ${focusCls} ${
-          isSheet ? "gap-16 px-20 min-h-[52px] text-[15px]" : "gap-12 px-12 min-h-[34px] text-[13px]"
-        } ${it.destacat ? "text-brand font-semibold hover:bg-brand-light" : "text-text-primary hover:bg-background active:bg-background"}`}
+        aria-haspopup={teFills ? "menu" : undefined}
+        aria-expanded={teFills ? expandit : undefined}
+        onClick={() => (teFills ? setObert(expandit ? null : it.key) : run(it))}
+        onKeyDown={(e) => {
+          if (!teFills || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
+          e.preventDefault();
+          setObert(e.key === "ArrowRight" ? it.key : null);
+        }}
+        className={`w-full flex items-center text-left text-text-primary transition-colors motion-reduce:transition-none disabled:opacity-40 hover:bg-background active:bg-background ${focusCls} ${
+          isSheet ? "gap-16 px-20 h-[48px] text-[15px]" : "gap-10 px-10 h-[28px] text-[13px]"
+        } ${it.destacat && isSheet ? "font-medium" : ""} ${nivell ? (isSheet ? "pl-[56px]" : "pl-[34px]") : ""}`}
       >
-        <Icon size={iconSize} aria-hidden className={`shrink-0 ${it.destacat ? "text-brand" : "text-text-secondary"}`} />
+        {!nivell && <Icon size={iconSize} strokeWidth={1.75} aria-hidden className="shrink-0 text-text-tertiary" />}
         <span className="flex-1 min-w-0 truncate">{it.label}</span>
-        {it.drecera && !isSheet && <kbd className="ml-16 shrink-0 text-[11px] font-sans text-text-tertiary uppercase">{it.drecera}</kbd>}
+        {teFills && <ChevronRight size={isSheet ? 16 : 12} aria-hidden className={`shrink-0 text-text-tertiary transition-transform ${expandit ? "rotate-90" : ""}`} />}
+        {it.drecera && !isSheet && <kbd className="ml-12 shrink-0 font-mono text-[11px] text-text-tertiary uppercase">{it.drecera}</kbd>}
       </button>
+    );
+    if (!teFills) return fila;
+    return (
+      <div key={it.key} role="none">
+        {fila}
+        {expandit && <div role="menu" aria-label={it.label}>{it.fills!.map((f) => renderItem(f as ItemMenuContextual, 1))}</div>}
+      </div>
     );
   }
 
@@ -216,7 +222,7 @@ export function MenuContextual({
             initial={{ y: reduce ? 0 : "100%" }}
             animate={{ y: 0 }}
             transition={reduce ? { duration: 0 } : { type: "spring", damping: 32, stiffness: 380 }}
-            className="relative bg-surface rounded-t-[20px] shadow-2xl max-h-[85vh] overflow-y-auto overscroll-contain pb-[max(12px,env(safe-area-inset-bottom))]"
+            className="relative bg-surface rounded-t-[16px] shadow-card-md max-h-[85vh] overflow-y-auto overscroll-contain pb-[max(12px,env(safe-area-inset-bottom))]"
           >
             <div className="flex justify-center pt-10 pb-4" aria-hidden>
               <span className="w-[40px] h-[4px] rounded-full bg-[#D5DDE7]" />
@@ -227,7 +233,7 @@ export function MenuContextual({
               <button
                 type="button"
                 onClick={onClose}
-                className="w-full h-[48px] rounded-card text-[15px] font-medium text-text-secondary hover:bg-background active:bg-background focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                className="w-full h-[48px] rounded-small text-[15px] text-text-secondary hover:bg-background active:bg-background focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
               >
                 Cancel·la
               </button>
@@ -250,9 +256,9 @@ export function MenuContextual({
         initial={{ opacity: 0, scale: reduce ? 1 : 0.97 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: reduce ? 0 : 0.1, ease: "easeOut" }}
-        className="bg-surface border border-border rounded-card shadow-[0_10px_38px_-10px_rgba(13,27,42,0.25),0_4px_12px_-4px_rgba(13,27,42,0.10)] py-6 w-[300px] max-w-[calc(100vw-16px)] origin-top-left"
+        className="bg-surface border border-border rounded-small shadow-card-md py-4 w-[260px] max-w-[calc(100vw-16px)] origin-top-left"
       >
-        <div className="px-12 pt-4 pb-8 mb-4 border-b border-border">{capcalera}</div>
+        <div className="px-10 pt-2 pb-6 mb-4 border-b border-border">{capcalera}</div>
         {cos}
       </motion.div>
     </BodyPortal>

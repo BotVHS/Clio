@@ -162,7 +162,7 @@ export function BibliotecaMitjans() {
 
       {/* Filtres */}
       <div className="flex flex-wrap items-center gap-8">
-        <SearchInput value={q} onChange={setQ} placeholder="Cerca mitjans" className="w-full sm:w-[240px]" />
+        <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cerca mitjans" className="w-full sm:w-[240px]" />
         <select value={origen} onChange={(e) => setOrigen(e.target.value)} aria-label="Origen" className={selectCls}>
           <option value="">Tots els orígens</option>
           {ORIGENS.map((o) => (
@@ -210,7 +210,7 @@ export function BibliotecaMitjans() {
         ) : !recursos.length ? (
           <div className="px-12 py-16">
             <p className="text-[13px] font-medium text-text-primary">{qd || origen || us || tipus !== "tots" ? "Cap mitjà amb aquests filtres." : "Encara no hi ha mitjans."}</p>
-            {!qd && pot.crear && <p className="mt-2 text-[12px] text-text-secondary">Puja vídeos, àudios o imatges, o importa'ls d&apos;un ple, del Parlament o del Drive.</p>}
+            {!qd && pot.crear && <p className="mt-2 text-[12px] text-text-secondary">Puja vídeos, àudios o imatges, o importa&apos;ls d&apos;un ple, del Parlament o del Drive.</p>}
           </div>
         ) : (
           <ul className="divide-y divide-border">

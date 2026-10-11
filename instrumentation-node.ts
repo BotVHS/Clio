@@ -64,8 +64,8 @@ export async function registerNode() {
     console.warn("[startup] Cua de plens no disponible:", (e as Error).message);
   }
 
-  // Altaveu v2: cua de preparació de recursos i render amb ffmpeg (lib/altaveu/cua.ts).
-  // Fase 0: cua mínima en memòria; el paquet B hi afegeix BullMQ, la represa i els crons.
+  // Altaveu v2: cua de preparació de recursos i render amb ffmpeg (lib/altaveu/cua.ts):
+  // worker BullMQ «altaveu» (o cues en memòria sense Redis) i represa de les feines a mitges.
   try {
     const { startAltaveuWorker } = await import("@/lib/altaveu/cua");
     startAltaveuWorker();
@@ -136,8 +136,19 @@ export async function registerNode() {
       console.error("[cron] Error netejant l'àudio dels plens:", err);
     }
   });
-  // Altaveu: la neteja (retenció de recursos i exportacions, temporals orfes) la
-  // reintrodueix el paquet B a lib/altaveu/cua.ts (docs/altaveu/v2-pla.md §9.1).
+  // Altaveu: retenció de recursos (usatAt) i exportacions, previsualitzacions,
+  // temporals i directoris orfes (cada dia a les 03:50; lib/altaveu/cua.ts).
+  cron.schedule("50 3 * * *", async () => {
+    try {
+      const { netejarAltaveu } = await import("@/lib/altaveu/cua");
+      const r = await netejarAltaveu();
+      if (r.arxivats || r.exportacions || r.esborrades || r.orfes) {
+        console.log(`[cron] Altaveu: ${r.arxivats} recursos arxivats, ${r.exportacions} fitxers d'exportació esborrats, ${r.esborrades} exportacions eliminades, ${r.orfes} temporals/orfes`);
+      }
+    } catch (err) {
+      console.error("[cron] Error netejant Altaveu:", err);
+    }
+  });
   const { runSyncJob } = await import("@/lib/sync-job");
 
   // "1 0,12 * * *" → minute 1 of hours 0 and 12 every day

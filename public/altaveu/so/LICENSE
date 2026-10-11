@@ -1,0 +1,11 @@
+Biblioteca de so d'Altaveu (public/altaveu/so)
+==============================================
+
+Tots els fitxers d'aquesta carpeta (musica-*.m4a, efecte-*.m4a) s'han generat
+sintèticament amb ffmpeg (fonts lavfi: sine, aevalsrc, anoisesrc) per a Clio,
+sense mostres de tercers, i es dediquen al domini públic:
+
+CC0 1.0 Universal — https://creativecommons.org/publicdomain/zero/1.0/
+
+Es poden fer servir, modificar i publicar sense atribució. Es carreguen com a
+recursos BIBLIOTECA globals (lib/altaveu/fonts/index.ts: sembraBiblioteca).

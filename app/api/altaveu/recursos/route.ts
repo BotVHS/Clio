@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { audit, type AuditAction } from "@/lib/audit-logger";
+import { audit } from "@/lib/audit-logger";
 import { ID_RE, parseAmbit, type CrearRecursResponse, type LlistaRecursosResponse } from "@/lib/altaveu/api";
 import { filtreRecursosVisibles, requireAltaveuApi, requireProjecte } from "@/lib/altaveu/acces";
 import { posicionsCua } from "@/lib/altaveu/cua";
@@ -113,7 +113,7 @@ export async function POST(req: NextRequest) {
     if (!reutilitzat) {
       await audit(
         auditAltaveuParams(r.session, req, {
-          action: "ALTAVEU_RECURS_CREATE" as AuditAction,
+          action: "ALTAVEU_RECURS_CREATE",
           resource: "VideoRecurs",
           resourceId: recurs.id,
           espaiId: recurs.espaiMunicipalId,

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { audit, type AuditAction } from "@/lib/audit-logger";
+import { audit } from "@/lib/audit-logger";
 import { requireAltaveuApi } from "@/lib/altaveu/acces";
 import type { CrearRecursResponse } from "@/lib/altaveu/api";
 import { encuarPreparacio, posicionsCua } from "@/lib/altaveu/cua";
@@ -21,7 +21,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     if (!reutilitzat) {
       await audit(
         auditAltaveuParams(r.session, req, {
-          action: "ALTAVEU_RECURS_CREATE" as AuditAction,
+          action: "ALTAVEU_RECURS_CREATE",
           resource: "VideoRecurs",
           resourceId: recurs.id,
           espaiId: recurs.espaiMunicipalId,

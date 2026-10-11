@@ -57,7 +57,7 @@ export function mouTransform(e: EdicioV2, id: string, canvis: Partial<Record<"x"
 const IMANT_PX = 6;
 
 export function Nanses({ escena, k, frame }: { escena: Escena | null; k: number; frame: React.RefObject<HTMLDivElement> }) {
-  const { e, ed, seleccio, format, rep, editable } = useEditor();
+  const { e, ed, seleccio, format, rep, editable, metes } = useEditor();
   const id = seleccio.length === 1 ? seleccio[0] : null;
   const [domCaixa, setDomCaixa] = useState<Caixa | null>(null);
   const [guies, setGuies] = useState<{ v: number | null; h: number | null; arrossegant: boolean }>({ v: null, h: null, arrossegant: false });
@@ -92,9 +92,10 @@ export function Nanses({ escena, k, frame }: { escena: Escena | null; k: number;
   const esPrincipal = f!.pista.tipus === "video" && f!.pista.principal && !("ajust" in clip && clip.ajust);
   const encaix = esPrincipal && "encaix" in clip ? (clip.encaix?.[format] ?? ENQUADRE_DEFECTE) : null;
   const reenquadra = !!encaix && encaix.mode === "retall" && capa?.font.tipus !== "color";
-  const teTransform = "transform" in clip && clip.tipus !== "retol";
-  const potEscalar = reenquadra || (teTransform && clip.tipus !== "color");
-  const potRotar = teTransform && !reenquadra && clip.tipus !== "color";
+  const tipusClip: string = clip.tipus;
+  const teTransform = tipusClip !== "retol" && tipusClip !== "color";
+  const potEscalar = reenquadra || teTransform;
+  const potRotar = teTransform && !reenquadra;
 
   const inicia = (mode: "mou" | "escala" | "rota", ev: React.PointerEvent) => {
     ev.stopPropagation();
@@ -132,14 +133,11 @@ export function Nanses({ escena, k, frame }: { escena: Escena | null; k: number;
     if (g.mode === "mou") {
       if (reenquadra) {
         const cap = capa!;
-        const srcW = cap.origen.w;
-        const kSrc = srcW / (W * k);
-        const meta = "recursId" in clip && clip.recursId ? rep.escena && null : null;
-        void meta;
-        const sw = cap.origen.w / Math.max(0.0001, 1 / Math.max(1, g.valors.zoom));
-        const cx = Math.min(1, Math.max(0, g.valors.cx - (dx * kSrc) / Math.max(1, sw)));
-        const shH = cap.origen.h / Math.max(0.0001, 1 / Math.max(1, g.valors.zoom));
-        const cy = Math.min(1, Math.max(0, g.valors.cy - (dy * (cap.origen.h / (H * k))) / Math.max(1, shH)));
+        const meta = "recursId" in clip && clip.recursId ? metes.get(clip.recursId) : null;
+        const sw = meta?.amplada || cap.origen.w;
+        const sh = meta?.alcada || cap.origen.h;
+        const cx = Math.min(1, Math.max(0, g.valors.cx - ((dx / (W * k)) * cap.origen.w) / sw));
+        const cy = Math.min(1, Math.max(0, g.valors.cy - ((dy / (H * k)) * cap.origen.h) / sh));
         ed.canvia(
           "Reenquadra",
           () =>

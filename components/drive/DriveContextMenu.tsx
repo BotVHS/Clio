@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Download, Pencil, Trash2, Star, RefreshCw, Info, Share2, FolderInput, Palette, Copy, RotateCcw, CheckSquare, FolderOpen } from "lucide-react";
+import { Download, Pencil, Trash2, Star, RefreshCw, Info, Share2, FolderInput, Palette, Copy, RotateCcw, CheckSquare, FolderOpen, Clapperboard, ListPlus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useToast } from "@/components/ui/Toast";
+import { afegeixDriveAMitjans, esMitjaAltaveu, obreDriveAAltaveu, usePotAltaveuDrive } from "@/components/altaveu/mitjans/entradaDrive";
 import { motion } from "framer-motion";
 import type { DriveNode } from "./DriveCard";
 import { DriveTypeTile } from "./DriveIcon";
@@ -71,6 +74,10 @@ export function DriveContextMenu({
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: y, left: x });
   const inTrash = !!onRestore;
   const isSheet = variant === "sheet";
+  // Altaveu: vídeos, àudios i imatges (docs/altaveu/v2-pla.md §11.4)
+  const router = useRouter();
+  const { success: toastOk, error: toastError } = useToast();
+  const potAltaveu = usePotAltaveuDrive() && esMitjaAltaveu(node);
 
   // Tanca amb clic fora, Esc, scroll o redimensionament
   useEffect(() => {
@@ -328,6 +335,27 @@ export function DriveContextMenu({
     [
       node.tipus === "FITXER" && onReprocessIA && { key: "ia", label: "Reprocessar IA", icon: RefreshCw, onClick: onReprocessIA },
     ],
+    potAltaveu ? [
+      {
+        key: "altaveu-obre",
+        label: "Obre a Altaveu",
+        icon: Clapperboard,
+        onClick: () => {
+          obreDriveAAltaveu(node.id, node.nom).then((ruta) => router.push(ruta), (e: Error) => toastError(e.message || "No s'ha pogut obrir a Altaveu"));
+        },
+      },
+      {
+        key: "altaveu-mitjans",
+        label: "Afegeix als mitjans d'Altaveu",
+        icon: ListPlus,
+        onClick: () => {
+          afegeixDriveAMitjans(node.id).then(
+            (r) => toastOk(r.reutilitzat ? "Ja era als mitjans d'Altaveu" : "Afegit als mitjans d'Altaveu", { action: { label: "Obre", onClick: () => router.push("/altaveu/mitjans") } }),
+            (e: Error) => toastError(e.message || "No s'ha pogut afegir"),
+          );
+        },
+      },
+    ] : [],
     onPdfTool ? pdfToolEntries(node).map((e) => ({ key: `pdf-${e.mode}`, label: e.label, icon: e.icon, onClick: () => onPdfTool(e.mode) })) : [],
     [
       onDelete && { key: "delete", label: "Moure a la paperera", icon: Trash2, onClick: onDelete, danger: true, shortcut: "Supr" },

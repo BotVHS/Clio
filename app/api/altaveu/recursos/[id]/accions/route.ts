@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { audit, type AuditAction } from "@/lib/audit-logger";
+import { audit } from "@/lib/audit-logger";
 import { requireRecurs } from "@/lib/altaveu/acces";
 import { abortar, encuarPreparacio, posicionsCua } from "@/lib/altaveu/cua";
 import { demanaAmpliacio } from "@/lib/altaveu/fonts";
@@ -68,7 +68,7 @@ export async function POST(req: NextRequest, { params }: Params) {
 
   await audit(
     auditAltaveuParams(g.session, req, {
-      action: "ALTAVEU_RECURS_ACCIO" as AuditAction,
+      action: "ALTAVEU_RECURS_ACCIO",
       resource: "VideoRecurs",
       resourceId: recurs.id,
       espaiId: recurs.espaiMunicipalId,

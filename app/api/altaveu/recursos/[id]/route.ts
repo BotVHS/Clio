@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { audit, type AuditAction } from "@/lib/audit-logger";
+import { audit } from "@/lib/audit-logger";
 import { removeDir } from "@/lib/drive-storage";
 import { potEliminarRecurs, requireRecurs, visibilitatsPermeses } from "@/lib/altaveu/acces";
 import { abortar, posicionsCua } from "@/lib/altaveu/cua";
@@ -44,7 +44,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     data: { ...(d.nom ? { nom: d.nom } : {}), ...(d.visibilitat ? { visibilitat: d.visibilitat } : {}) },
     include: RECURS_INCLUDE,
   });
-  await audit(auditAltaveuParams(g.session, req, { action: "ALTAVEU_RECURS_UPDATE" as AuditAction, resource: "VideoRecurs", resourceId: row.id, espaiId: row.espaiMunicipalId, details: d }));
+  await audit(auditAltaveuParams(g.session, req, { action: "ALTAVEU_RECURS_UPDATE", resource: "VideoRecurs", resourceId: row.id, espaiId: row.espaiMunicipalId, details: d }));
   return NextResponse.json({ recurs: recursDetall(row, await posicionsCua()) });
 }
 
@@ -62,6 +62,6 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: "Es fa servir en algun projecte", code: "EN_US" }, { status: 409 });
   }
   await removeDir(dirRecurs(params.id)).catch(() => null);
-  await audit(auditAltaveuParams(g.session, req, { action: "ALTAVEU_RECURS_DELETE" as AuditAction, resource: "VideoRecurs", resourceId: params.id, espaiId: g.recurs.espaiMunicipalId, details: { origen: g.recurs.origenTipus } }));
+  await audit(auditAltaveuParams(g.session, req, { action: "ALTAVEU_RECURS_DELETE", resource: "VideoRecurs", resourceId: params.id, espaiId: g.recurs.espaiMunicipalId, details: { origen: g.recurs.origenTipus } }));
   return new Response(null, { status: 204 });
 }

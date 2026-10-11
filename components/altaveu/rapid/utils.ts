@@ -9,13 +9,13 @@ import {
   FORMAT_LIST,
   MARGE_INTERVENCIO,
   paraulesProporcionals,
-  type ClipDetall,
-  type ExportResum,
   type FormatClip,
   type ParaulaTemps,
   type PlantillaSubtitolsId,
   type SegmentContext,
-} from "@/lib/altaveu";
+} from "@/lib/altaveu/base";
+import type { PresetExportId } from "@/lib/altaveu/cataleg";
+import type { ExportResum, ProjecteDetall } from "@/lib/altaveu/api";
 
 // ─── Tipus d'entrada ──────────────────────────────────────────────────────────
 
@@ -38,6 +38,8 @@ export interface TornClip {
 
 /** Context del ple que necessita el modal. */
 export interface PleClipContext {
+  /** Espai municipal del ple */
+  slug: string;
   pleId: string;
   youtubeId: string;
   /** Títol llegible del ple («Ple ordinari de març 2026») */
@@ -305,54 +307,60 @@ export function vibra(ms: number) {
 
 // ─── Progrés de l'exportació ──────────────────────────────────────────────────
 
-export const PASSOS_EXPORT = ["Descarregant", "Preparant", "Renderitzant", "Llest"] as const;
+/** Preset d'exportació per defecte de cada format al modal ràpid. */
+export function presetPerFormat(f: FormatClip): PresetExportId {
+  return f === "9:16" ? "instagram-reel" : f === "4:5" ? "instagram-feed" : f === "16:9" ? "youtube" : "web";
+}
 
 export interface EstatExportRapid {
-  /** 0-3 (índex de PASSOS_EXPORT); 4 = tot fet */
-  pas: number;
-  pct: number;
-  fase: string;
   estat: "curs" | "llest" | "error";
+  /** Text curt per al peu: «Descarregant 46 %», «Exportant 9:16 · 62 %», «A la cua» */
+  text: string;
+  /** 0-100; null si encara no hi ha progrés real */
+  pct: number | null;
   error: string | null;
   exportacio: ExportResum | null;
-  /** Encara no hi ha progrés real (a la cua) */
-  indeterminat: boolean;
 }
 
-/** Deriva el pas, el percentatge i la fase llegible a partir del detall del clip. */
-export function estatExport(clip: Pick<ClipDetall, "estat" | "progres" | "fase" | "error" | "posicioCua" | "exportacions">, format: FormatClip): EstatExportRapid {
-  const exp = clip.exportacions.find((e) => e.format === format) ?? null;
-  const pct = (v: number) => Math.max(0, Math.min(100, Math.round(v || 0)));
-  if (clip.estat === "ERROR" || clip.estat === "CANCELLAT") {
-    return { pas: 0, pct: pct(clip.progres), fase: clip.estat === "CANCELLAT" ? "Cancel·lat" : "No s'ha pogut preparar el vídeo", estat: "error", error: clip.error, exportacio: exp, indeterminat: false };
+/**
+ * Estat del flux «Exporta» del modal a partir del detall del projecte (V2):
+ * primer la preparació dels mitjans (descàrrega del tros), després l'exportació
+ * del format triat.
+ */
+export function estatExport(p: Pick<ProjecteDetall, "recursos" | "darreraExportacio">, format: FormatClip, exportacions: ExportResum[] = []): EstatExportRapid {
+  const exp = exportacions.find((e) => e.format === format && e.tipus === "FINAL") ?? (p.darreraExportacio?.format === format ? p.darreraExportacio : null);
+  const pct = (v: number | null | undefined) => Math.max(0, Math.min(100, Math.round(v || 0)));
+  const errorRecurs = p.recursos.find((r) => r.estat === "ERROR" || r.estat === "CANCELLAT");
+  if (errorRecurs) return { estat: "error", text: "No s'ha pogut preparar el vídeo", pct: null, error: errorRecurs.error, exportacio: exp };
+  if (exp?.estat === "ERROR" || exp?.estat === "CANCELLAT") return { estat: "error", text: `No s'ha pogut exportar el ${format}`, pct: null, error: exp.error, exportacio: exp };
+  if (exp?.estat === "COMPLETAT") return { estat: "llest", text: "Exportat", pct: 100, error: null, exportacio: exp };
+  const prep = p.recursos.find((r) => r.estat !== "LLEST");
+  if (prep) {
+    if (prep.estat === "PENDENT") return { estat: "curs", text: prep.posicioCua ? `A la cua · ${prep.posicioCua}a` : "A la cua", pct: null, error: null, exportacio: exp };
+    const verb = prep.estat === "DESCARREGANT" ? "Descarregant" : prep.estat === "AMPLIANT" ? "Ampliant" : "Preparant";
+    return { estat: "curs", text: verb, pct: pct(prep.progres), error: null, exportacio: exp };
   }
-  if (exp?.estat === "ERROR" || exp?.estat === "CANCELLAT") {
-    return { pas: 2, pct: pct(exp.progres), fase: `No s'ha pogut renderitzar el ${format}`, estat: "error", error: exp.error, exportacio: exp, indeterminat: false };
-  }
-  if (exp?.estat === "COMPLETAT") {
-    return { pas: 4, pct: 100, fase: "Llest", estat: "llest", error: null, exportacio: exp, indeterminat: false };
-  }
-  if (clip.estat === "PENDENT") {
-    const fase = clip.posicioCua ? `A la cua · posició ${clip.posicioCua}` : "A la cua";
-    return { pas: 0, pct: 0, fase, estat: "curs", error: null, exportacio: exp, indeterminat: true };
-  }
-  if (clip.estat === "DESCARREGANT") {
-    return { pas: 0, pct: pct(clip.progres), fase: clip.fase || "Descarregant el tros del vídeo", estat: "curs", error: null, exportacio: exp, indeterminat: false };
-  }
-  if (clip.estat === "PREPARANT" || clip.estat === "AMPLIANT") {
-    return { pas: 1, pct: pct(clip.progres), fase: clip.fase || "Preparant el vídeo", estat: "curs", error: null, exportacio: exp, indeterminat: false };
-  }
-  // LLEST (o ARXIVAT): exportació pendent o renderitzant
-  if (exp?.estat === "RENDERITZANT") {
-    return { pas: 2, pct: pct(exp.progres), fase: exp.fase || `Renderitzant ${format}`, estat: "curs", error: null, exportacio: exp, indeterminat: false };
-  }
-  return { pas: 2, pct: 0, fase: "Esperant torn per renderitzar", estat: "curs", error: null, exportacio: exp, indeterminat: true };
+  if (exp?.estat === "RENDERITZANT") return { estat: "curs", text: `Exportant ${format}`, pct: pct(exp.progres), error: null, exportacio: exp };
+  return { estat: "curs", text: exp?.posicioCua ? `A la cua · ${exp.posicioCua}a` : "A la cua", pct: null, error: null, exportacio: exp };
 }
 
-/** «fa 12 s», «fa 2 min» */
-export function faTemps(ms: number): string {
-  const s = Math.max(0, Math.round(ms / 1000));
-  if (s < 60) return `fa ${s} s`;
-  const m = Math.round(s / 60);
-  return `fa ${m} min`;
+/**
+ * Ruta de l'editor d'un projecte des d'un espai municipal (§3.6): comptes de
+ * Clio al domini principal → secció global; `municipiOnly` o subdomini → muntatge acotat.
+ */
+export function rutaEditorDesDeMunicipi(basePath: string, clioUser: boolean, projecteId: string): string {
+  return clioUser && basePath ? `/altaveu/p/${projecteId}` : `${basePath}/altaveu/p/${projecteId}`;
+}
+
+/** Ruta de la llista d'Altaveu des d'un espai municipal. */
+export function rutaAltaveuDesDeMunicipi(basePath: string, clioUser: boolean, slug: string): string {
+  return clioUser && basePath ? `/altaveu?ambit=mun:${encodeURIComponent(slug)}` : `${basePath}/altaveu`;
+}
+
+/** Temps dins del clip: «0:05,4» (coma decimal, una xifra). */
+export function tc(s: number): string {
+  const t = Math.max(0, Math.round(s * 10) / 10);
+  const m = Math.floor(t / 60);
+  const sec = (t - m * 60).toFixed(1).padStart(4, "0").replace(".", ",");
+  return `${m}:${sec}`;
 }

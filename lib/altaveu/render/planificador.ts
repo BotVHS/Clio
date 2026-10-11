@@ -16,11 +16,10 @@
  */
 
 import { ENQUADRE_DEFECTE, FORMATS, escalaFormat, type FormatClip, type Rect } from "../base";
-import { EFECTES, TRANSICIONS, type TransicioId } from "../cataleg";
-import { normalitzaEdicio, pistaPrincipal, recursDeClip, transformDefecte, audioDeClipDefecte, type ClipAdhesiu, type ClipAudio, type ClipVideo, type ClipVisual, type EdicioV2, type MarcaV2, type Pista, type PistaAudio, type PistaVideo } from "../edicio";
+import { ADHESIU_MIDA_BASE, EFECTES, TRANSICIONS, type TransicioId } from "../cataleg";
+import { normalitzaEdicio, pistaPrincipal, recursDeClip, transformDefecte, audioDeClipDefecte, type ClipAdhesiu, type ClipAudio, type ClipVideo, type ClipVisual, type EdicioV2, type MarcaV2, type Pista, type PistaAudio } from "../edicio";
 import { ADHESIU_EMOJI_PX, COLOR_RANURA, LOGO_MIDA_BASE, geometriaCapa, type RecursMeta } from "../escena";
-import { ADHESIU_MIDA_BASE } from "../cataleg";
-import { clipActiu, duradaClip, duradaProjecte, fiClip, pistaAudible } from "../temps";
+import { duradaClip, duradaProjecte, fiClip, pistaAudible } from "../temps";
 import { generarAssV2, teGraficsAss } from "./ass";
 
 // ─── Límits (§9.4, configurables per entorn) ──────────────────────────────────
@@ -517,10 +516,3 @@ export function planificaRender(edicioEntrada: EdicioV2, recursos: Map<string, R
 export function transicionsPrincipal(g: GrafRender): Array<{ tipus: TransicioId; durada: number; offset: number; audio: "acrossfade" | "tall" }> {
   return g.principal.filter((s) => s.transicio).map((s) => ({ ...s.transicio!, audio: TRANSICIONS[s.transicio!.tipus].audio }));
 }
-
-/** Clips actius a l'instant t (útil per a diagnòstics). */
-export function clipsActius(e: EdicioV2, t: number): string[] {
-  return e.pistes.flatMap((p) => (p.clips as Array<ClipVisual | ClipAudio | ClipAdhesiu>).filter((c) => clipActiu(c as never, t)).map((c) => c.id));
-}
-
-export type { PistaVideo };

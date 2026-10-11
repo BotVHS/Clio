@@ -14,7 +14,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle, Archive, ArrowLeft, ArrowRight, Ban, CalendarDays, Check, ChevronDown, ChevronUp, Clapperboard, Clock, Copy, Cpu, Download, FileDown, FileText,
   Hourglass, Languages, Link2, ListChecks, ListOrdered, ListPlus, Loader2, Megaphone, MoreHorizontal, PenLine, Pencil, Play, RefreshCw, RotateCcw, Sparkles, Subtitles,
-  TextQuote, UserCheck, UserPlus, Users, Video, VideoOff, X, Youtube,
+  FolderPlus, TextQuote, UserCheck, UserPlus, Users, Video, VideoOff, X, Youtube,
 } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { useToast } from "@/components/ui/Toast";
@@ -54,14 +54,16 @@ import type { AnalisiPle } from "@/lib/municipi-plens-ia";
 import { McpGuia } from "./ia/McpGuia";
 import { PleDocuments } from "./PleDocuments";
 import { useLongPress } from "@/components/drive/useLongPress";
-import { AltaveuApiError, useAltaveuMutacions } from "@/components/municipi/altaveu/useAltaveu";
-import { MenuContextual, type ItemMenuContextual } from "@/components/municipi/altaveu/rapid/TornContextMenu";
-import { ClipRapidModal } from "@/components/municipi/altaveu/rapid/ClipRapidModal";
+import { AltaveuApiError, altaveuFetch } from "@/components/altaveu/useAltaveu";
+import { MenuContextual, type ItemMenuContextual } from "@/components/altaveu/rapid/TornContextMenu";
+import { ClipRapidModal } from "@/components/altaveu/rapid/ClipRapidModal";
+import { AfegeixAProjecte } from "@/components/altaveu/rapid/AfegeixAProjecte";
 import {
-  colorHexParlant, durClip, hms, llegeixFormat, plantillaPerDefecte, tallPerDefecte, tempsDeSeleccio,
+  colorHexParlant, durClip, hms, llegeixFormat, plantillaPerDefecte, rutaAltaveuDesDeMunicipi, rutaEditorDesDeMunicipi, tallPerDefecte, tempsDeSeleccio,
   type OrigenRapid, type PleClipContext, type TornClip,
-} from "@/components/municipi/altaveu/rapid/utils";
-import { MARGE_INTERVENCIO, enllacYoutube, type SegmentContext } from "@/lib/altaveu";
+} from "@/components/altaveu/rapid/utils";
+import type { CrearProjecteInput, CrearProjecteResponse } from "@/lib/altaveu/api";
+import { MARGE_INTERVENCIO, enllacYoutube, type SegmentContext } from "@/lib/altaveu/base";
 
 export function PleVisor({ id }: { id: string }) {
   const { basePath } = useMunicipi();
@@ -976,10 +978,17 @@ function Transcripcio({ ple, index, dataRef, grupsCarregats }: { ple: PleDetall;
   const barraBottom = clioUser ? "bottom-[68px] lg:bottom-16" : "bottom-12";
 
   // ── Menú contextual de les intervencions i Altaveu ──
-  const { basePath } = useMunicipi();
+  const { basePath, slug } = useMunicipi();
   const router = useRouter();
   const potAltaveu = can("altaveu", "EDIT") && !!ple.youtubeId;
-  const { crear: crearClip, crearLot } = useAltaveuMutacions();
+  const [enviantAltaveu, setEnviantAltaveu] = useState(false);
+  const [afegirA, setAfegirA] = useState<Array<{ inici: number; fi: number }> | null>(null);
+  const obreAltaveu = useCallback(() => router.push(rutaAltaveuDesDeMunicipi(basePath, clioUser, slug)), [router, basePath, clioUser, slug]);
+  const obreProjecte = useCallback((id: string) => router.push(rutaEditorDesDeMunicipi(basePath, clioUser, id)), [router, basePath, clioUser]);
+  const creaProjectes = useCallback(
+    (input: CrearProjecteInput) => altaveuFetch<CrearProjecteResponse>("/api/altaveu/projectes", { method: "POST", body: JSON.stringify({ espaiSlug: slug, ...input }) }),
+    [slug],
+  );
   const [menu, setMenu] = useState<{ idx: number; x: number; y: number; variant: "popover" | "sheet"; seleccio: string | null } | null>(null);
   const [rapid, setRapid] = useState<OrigenRapid | null>(null);
   const onMenu = useCallback((idx: number, x: number, y: number, variant: "popover" | "sheet", seleccio: string | null) => {
@@ -1024,73 +1033,71 @@ function Transcripcio({ ple, index, dataRef, grupsCarregats }: { ple: PleDetall;
     return p ? titolPeriode(p) : ple.titol || `Vídeo ${ple.youtubeId}`;
   }, [ple]);
   const ctxClip = useMemo<PleClipContext>(
-    () => ({ pleId: ple.id, youtubeId: ple.youtubeId, titol: titolPle, durada: duradaPle, segments: segmentsCtx, torns: tornsClip }),
-    [ple.id, ple.youtubeId, titolPle, duradaPle, segmentsCtx, tornsClip],
+    () => ({ slug, pleId: ple.id, youtubeId: ple.youtubeId, titol: titolPle, durada: duradaPle, segments: segmentsCtx, torns: tornsClip }),
+    [slug, ple.id, ple.youtubeId, titolPle, duradaPle, segmentsCtx, tornsClip],
   );
-
-  function avatarDe(idx: number, size: number) {
-    const torn = torns[idx];
-    const r = torn.regidorId ? index.regidorPerId.get(torn.regidorId) : undefined;
-    return r ? (
-      <AvatarRegidor regidor={r} grup={grupDelRegidor(r, index, dataRef)} size={size} />
-    ) : (
-      <AvatarParlant speaker={torn.speaker} nom={nomParlant(torn.speaker, ple.parlants)} size={size} />
-    );
-  }
 
   function missatgeAltaveu(e: unknown): string {
     if (e instanceof AltaveuApiError && e.status === 403) return "No tens permís per crear clips d'Altaveu.";
     return e instanceof Error && e.message ? e.message : "No s'ha pogut enviar a Altaveu";
   }
 
-  function enviaACua(idx: number) {
+  /** Tall per defecte d'un torn (±10 s; les intervencions molt llargues, el primer minut). */
+  function tallTorn(idx: number) {
     const tc = tornsClip[idx];
-    const f = llegeixFormat();
-    const tl = tallPerDefecte(tc.start, tc.end, duradaPle);
-    crearClip.mutate(
-      {
-        pleId: ple.id,
-        origen: { tipus: "TORN", inici: tc.start, fi: tc.end, ref: String(idx) },
-        inici: tl.inici,
-        fi: tl.fi,
-        regidorId: tc.regidorId,
-        format: f,
-        plantilla: plantillaPerDefecte(f),
-        subtitols: true,
-      },
-      {
-        onSuccess: () => toastOk("Afegit a la cua d'Altaveu", { action: { label: "Obre", onClick: () => router.push(`${basePath}/altaveu`) } }),
-        onError: (e) => toastError(missatgeAltaveu(e)),
-      },
-    );
+    return tallPerDefecte(tc.start, tc.end, duradaPle);
   }
 
-  async function enviaSeleccioAltaveu() {
-    const triats = Array.from(seleccio).filter((i) => torns[i]).sort((a, b) => a - b);
-    if (!triats.length) return;
-    const contigus = triats.length > 1 && triats.every((v, i) => i === 0 || v === triats[i - 1] + 1);
+  /** «Afegeix a la cua»: projecte nou amb els valors per defecte, sense obrir-lo. */
+  async function enviaACua(idx: number) {
+    const tc = tornsClip[idx];
     const f = llegeixFormat();
+    const tl = tallTorn(idx);
     try {
-      const r = await crearLot.mutateAsync({
-        pleId: ple.id,
-        // Mateix marge que el menú (±10 s): a cada torn, o als extrems si és un sol clip
-        torns: triats.map((i, k) => ({
-          inici: !contigus || k === 0 ? Math.max(0, torns[i].start - MARGE_INTERVENCIO) : torns[i].start,
-          fi: !contigus || k === triats.length - 1 ? Math.min(duradaPle || torns[i].end + MARGE_INTERVENCIO, torns[i].end + MARGE_INTERVENCIO) : torns[i].end,
-          regidorId: tornsClip[i].regidorId,
-          ref: String(i),
-        })),
-        mode: contigus ? "un-sol-clip" : "un-per-torn",
-        format: f,
-        plantilla: plantillaPerDefecte(f),
+      const { projecte } = await creaProjectes({
+        formatPrincipal: f,
+        des: {
+          pleMunicipal: { slug, pleId: ple.id, inici: tl.inici, fi: tl.fi, origen: { tipus: "TORN", ref: String(idx) }, regidorId: tc.regidorId },
+          plantillaSubtitols: plantillaPerDefecte(f),
+        },
       });
-      const n = r.clips?.length ?? (contigus ? 1 : triats.length);
-      toastOk(n === 1 ? "Clip afegit a la cua d'Altaveu" : `${n} clips afegits a la cua d'Altaveu`, {
-        action: { label: "Obre", onClick: () => router.push(`${basePath}/altaveu`) },
+      toastOk("Afegit a la cua", { action: { label: "Obre", onClick: () => obreProjecte(projecte.id) } });
+    } catch (e) {
+      toastError(missatgeAltaveu(e));
+    }
+  }
+
+  /** Selecció: torns seguits → un sol projecte; separats → un per torn; «replica» amb dos torns → pantalla dividida. */
+  async function enviaSeleccioAltaveu(mode?: "replica-dividida") {
+    const triats = Array.from(seleccio).filter((i) => torns[i]).sort((a, b) => a - b);
+    if (!triats.length || enviantAltaveu) return;
+    const contigus = triats.length > 1 && triats.every((v, i) => i === 0 || v === triats[i - 1] + 1);
+    const f = mode === "replica-dividida" ? "9:16" : llegeixFormat();
+    setEnviantAltaveu(true);
+    try {
+      const r = await creaProjectes({
+        formatPrincipal: f,
+        des: {
+          // Mateix marge que el menú (±10 s): a cada torn, o als extrems si és un sol projecte
+          torns: triats.map((i, k) => ({
+            slug,
+            pleId: ple.id,
+            inici: mode || !contigus || k === 0 ? Math.max(0, torns[i].start - MARGE_INTERVENCIO) : torns[i].start,
+            fi: mode || !contigus || k === triats.length - 1 ? Math.min(duradaPle || torns[i].end + MARGE_INTERVENCIO, torns[i].end + MARGE_INTERVENCIO) : torns[i].end,
+            regidorId: tornsClip[i].regidorId,
+            ref: String(i),
+          })),
+          mode: mode ?? (contigus ? "un-sol-projecte" : "un-per-torn"),
+        },
       });
+      const n = 1 + (r.altres?.length ?? 0);
+      if (mode) obreProjecte(r.projecte.id);
+      else toastOk(n === 1 ? "Afegit a la cua" : `${n} projectes afegits a la cua`, { action: { label: "Obre", onClick: () => (n === 1 ? obreProjecte(r.projecte.id) : obreAltaveu()) } });
       surtSeleccio();
     } catch (e) {
       toastError(missatgeAltaveu(e));
+    } finally {
+      setEnviantAltaveu(false);
     }
   }
 
@@ -1112,29 +1119,41 @@ function Transcripcio({ ple, index, dataRef, grupsCarregats }: { ple: PleDetall;
         ? [
             {
               key: "clip",
-              label: sel ? "Genera clip d'aquest fragment…" : "Genera clip per a xarxes…",
+              label: sel ? "Crea un clip del fragment…" : "Crea un clip…",
               icon: Clapperboard,
               destacat: true,
               drecera: "C",
               onClick: () => setRapid({ torn: tc, seleccio: sel ? { ...sel, text } : null }),
             },
-            { key: "cua", label: "Envia a la cua d'Altaveu", icon: ListPlus, onClick: () => enviaACua(idx) },
+            { key: "cua", label: "Afegeix a la cua", icon: ListPlus, onClick: () => void enviaACua(idx) },
+            {
+              key: "projecte",
+              label: "Afegeix al projecte…",
+              icon: FolderPlus,
+              onClick: () => setAfegirA([sel ? { inici: Math.max(0, sel.inici - 0.15), fi: sel.fi + 0.15 } : tallTorn(idx)]),
+            },
           ]
         : [],
+      [{ key: "play", label: "Reprodueix des d'aquí", icon: Play, onClick: () => salta(sel?.inici ?? tc.start) }],
       [
-        { key: "play", label: "Reprodueix des d'aquí", icon: Play, onClick: () => salta(sel?.inici ?? tc.start) },
         { key: "text", label: sel ? "Copia la selecció" : "Copia el text", icon: Copy, onClick: () => copia(text, "Text copiat") },
         { key: "cita", label: "Copia com a cita", icon: TextQuote, onClick: () => copia(cita, "Cita copiada") },
-        { key: "enllac", label: "Copia l'enllaç a aquest moment", icon: Link2, onClick: () => copia(enllac, "Enllaç copiat") },
-        ...(ple.youtubeId
-          ? [{ key: "yt", label: "Copia l'enllaç de YouTube al moment", icon: Youtube, onClick: () => copia(enllacYoutube(ple.youtubeId, sel?.inici ?? tc.start), "Enllaç de YouTube copiat") }]
-          : []),
+        {
+          key: "enllac",
+          label: "Copia l'enllaç",
+          icon: Link2,
+          onClick: () => undefined,
+          fills: [
+            { key: "enllac-clio", label: "Al ple a Clio", icon: Link2, onClick: () => copia(enllac, "Enllaç copiat") },
+            ...(ple.youtubeId ? [{ key: "yt", label: "A YouTube", icon: Youtube, onClick: () => copia(enllacYoutube(ple.youtubeId, sel?.inici ?? tc.start), "Enllaç de YouTube copiat") }] : []),
+          ],
+        },
       ],
       potEditar
         ? [
             {
               key: "sel",
-              label: "Selecciona aquest torn",
+              label: "Selecciona el torn",
               icon: ListChecks,
               onClick: () => {
                 setModeSeleccio(true);
@@ -1155,16 +1174,11 @@ function Transcripcio({ ple, index, dataRef, grupsCarregats }: { ple: PleDetall;
     const sheet = variant === "sheet";
     return (
       <div className="min-w-0">
-        <div className="flex items-center gap-10 min-w-0">
-          {avatarDe(idx, sheet ? 40 : 24)}
-          <div className="min-w-0">
-            <p className={`${sheet ? "text-[15px]" : "text-[12px]"} font-semibold text-text-primary truncate`}>
-              {tc.nom}
-              {tc.subtitol && <span className="font-normal text-text-tertiary"> · {tc.subtitol}</span>}
-            </p>
-            <p className={`${sheet ? "text-[12px]" : "text-[11px]"} text-text-tertiary tabular-nums`}>{sel ? `Selecció · ${nParaules} ${nParaules === 1 ? "paraula" : "paraules"}` : meta}</p>
-          </div>
-        </div>
+        <p className={`${sheet ? "text-[15px]" : "text-[12px]"} font-medium text-text-primary truncate`}>
+          {tc.nom}
+          {tc.subtitol && <span className="font-normal text-text-tertiary"> · {tc.subtitol.split(" · ")[0]}</span>}
+        </p>
+        <p className={`${sheet ? "text-[12px]" : "text-[11px]"} font-mono tabular-nums text-text-tertiary`}>{sel ? `Selecció · ${nParaules} ${nParaules === 1 ? "paraula" : "paraules"}` : meta}</p>
         {sheet && <p className="mt-8 text-[13px] text-text-secondary leading-snug line-clamp-2">{sel ? seleccio : tc.text}</p>}
       </div>
     );
@@ -1420,7 +1434,16 @@ function Transcripcio({ ple, index, dataRef, grupsCarregats }: { ple: PleDetall;
           />
         )}
         {rapid && (
-          <ClipRapidModal ctx={ctxClip} origen={rapid} avatar={torns[rapid.torn.idx] ? avatarDe(rapid.torn.idx, 20) : undefined} onClose={() => setRapid(null)} />
+          <ClipRapidModal ctx={ctxClip} origen={rapid} onClose={() => setRapid(null)} />
+        )}
+        {afegirA && (
+          <AfegeixAProjecte
+            slug={slug}
+            pleId={ple.id}
+            talls={afegirA}
+            onClose={() => setAfegirA(null)}
+            onFet={(p) => toastOk(`Afegit a «${p.titol}»`, { action: { label: "Obre", onClick: () => obreProjecte(p.id) } })}
+          />
         )}
 
         {/* Barra d'accions de la selecció */}
@@ -1435,20 +1458,38 @@ function Transcripcio({ ple, index, dataRef, grupsCarregats }: { ple: PleDetall;
                 {seleccio.size} {seleccio.size === 1 ? "torn seleccionat" : "torns seleccionats"}
               </span>
               <div className="flex flex-wrap items-center justify-end gap-6 ml-auto">
+                {potAltaveu && seleccio.size === 2 && (
+                  <button
+                    type="button"
+                    onClick={() => void enviaSeleccioAltaveu("replica-dividida")}
+                    disabled={enviantAltaveu}
+                    title="Els dos torns en pantalla dividida (9:16)"
+                    className="inline-flex items-center gap-6 h-[32px] px-12 rounded-small bg-white/10 text-white text-[13px] font-semibold ring-1 ring-inset ring-white/20 hover:bg-white/15 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                  >
+                    Rèplica dividida
+                  </button>
+                )}
                 {potAltaveu && (
                   <button
                     type="button"
-                    onClick={enviaSeleccioAltaveu}
-                    disabled={crearLot.isPending}
-                    title={
-                      seleccio.size > 1
-                        ? "Torns seguits: un sol clip. Torns separats: un clip per torn."
-                        : "Crea un clip d'aquest torn a la cua d'Altaveu"
-                    }
+                    onClick={() => setAfegirA(Array.from(seleccio).filter((i) => torns[i]).sort((a, b) => a - b).map((i) => tallTorn(i)))}
+                    disabled={enviantAltaveu}
+                    title="Afegeix els torns al final d'un projecte existent"
                     className="inline-flex items-center gap-6 h-[32px] px-12 rounded-small bg-white/10 text-white text-[13px] font-semibold ring-1 ring-inset ring-white/20 hover:bg-white/15 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
                   >
-                    {crearLot.isPending ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden /> : <Megaphone size={14} aria-hidden />}
-                    Envia a Altaveu
+                    Afegeix al projecte…
+                  </button>
+                )}
+                {potAltaveu && (
+                  <button
+                    type="button"
+                    onClick={() => void enviaSeleccioAltaveu()}
+                    disabled={enviantAltaveu}
+                    title={seleccio.size > 1 ? "Torns seguits: un sol projecte. Torns separats: un projecte per torn." : "Crea un clip d'aquest torn a la cua d'Altaveu"}
+                    className="inline-flex items-center gap-6 h-[32px] px-12 rounded-small bg-white/10 text-white text-[13px] font-semibold ring-1 ring-inset ring-white/20 hover:bg-white/15 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                  >
+                    {enviantAltaveu ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden /> : <Megaphone size={14} aria-hidden />}
+                    {seleccio.size > 1 ? `Envia ${seleccio.size} torns` : "Envia a Altaveu"}
                   </button>
                 )}
                 <Popover

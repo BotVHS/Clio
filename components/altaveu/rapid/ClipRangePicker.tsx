@@ -8,9 +8,8 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { textSobre } from "@/components/municipi/plens/regidors-ui";
 import { hms, imanta, limita, pasRegle, tempsEnParaules, vibra, type ObjectiuIman, type Tall, type TornClip } from "./utils";
-import { DURADA_MAX, DURADA_MIN } from "@/lib/altaveu";
+import { DURADA_MAX, DURADA_MIN } from "@/lib/altaveu/base";
 
 type Manec = "inici" | "fi";
 
@@ -175,7 +174,7 @@ export function ClipRangePicker({
         style={{ left: `${pct(t)}%` }}
       >
         <span
-          className={`relative h-full w-[10px] rounded-[4px] bg-amber-400 shadow-sm flex items-center justify-center transition-transform motion-reduce:transition-none group-focus-visible/manec:ring-2 group-focus-visible/manec:ring-brand group-focus-visible/manec:ring-offset-1 ${
+          className={`relative h-full w-[8px] rounded-[2px] bg-trim flex items-center justify-center transition-transform motion-reduce:transition-none group-focus-visible/manec:ring-2 group-focus-visible/manec:ring-brand group-focus-visible/manec:ring-offset-1 ${
             on ? "scale-x-125" : ""
           }`}
           aria-hidden
@@ -207,7 +206,7 @@ export function ClipRangePicker({
 
       <div
         ref={trackRef}
-        className={`relative h-[44px] [@media(pointer:coarse)]:h-[52px] rounded-small bg-slate-100 touch-none ${disabled ? "" : "cursor-pointer"}`}
+        className={`relative h-[36px] [@media(pointer:coarse)]:h-[48px] rounded-small bg-slate-100 touch-none ${disabled ? "" : "cursor-pointer"}`}
         onPointerDown={onTrackDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
@@ -222,34 +221,34 @@ export function ClipRangePicker({
             return (
               <div
                 key={b.idx}
-                className="absolute top-[6px] bottom-[6px] rounded-[4px] overflow-hidden flex items-center px-4 border-r border-white/60"
-                style={{ left: `${pct(a)}%`, width: `${w}%`, backgroundColor: b.color, color: textSobre(b.color) }}
+                className={`absolute top-[4px] bottom-[4px] rounded-[2px] overflow-hidden flex items-center px-4 border-r border-white ${b.start === intervencio.start ? "bg-slate-300" : "bg-slate-200"}`}
+                style={{ left: `${pct(a)}%`, width: `${w}%`, boxShadow: `inset 0 3px 0 ${b.color}` }}
                 title={`${b.nom} · ${hms(b.start)}`}
               >
-                <span className="text-[10px] font-semibold truncate">{b.nom}</span>
+                <span className="text-[10px] font-medium text-text-secondary truncate">{b.nom}</span>
               </div>
             );
           })}
           {/* Fora del tall: atenuat */}
-          <div className="absolute inset-y-0 left-0 bg-white/60" style={{ width: `${Math.max(0, pct(tall.inici))}%` }} />
-          <div className="absolute inset-y-0 right-0 bg-white/60" style={{ width: `${Math.max(0, 100 - pct(tall.fi))}%` }} />
+          <div className="absolute inset-y-0 left-0 bg-slate-100/60" style={{ width: `${Math.max(0, pct(tall.inici))}%` }} />
+          <div className="absolute inset-y-0 right-0 bg-slate-100/60" style={{ width: `${Math.max(0, 100 - pct(tall.fi))}%` }} />
         </div>
 
         {/* Intervenció d'origen */}
         {[intervencio.start, intervencio.end].map((t, i) =>
           t >= finestra.inici && t <= finestra.fi ? (
-            <span key={i} className="absolute -top-[2px] -bottom-[2px] border-l-2 border-dashed border-brand/60 pointer-events-none" style={{ left: `${pct(t)}%` }} aria-hidden />
+            <span key={i} className="absolute -top-[2px] -bottom-[2px] border-l border-text-tertiary pointer-events-none" style={{ left: `${pct(t)}%` }} title={i ? "Final de la intervenció" : "Inici de la intervenció"} aria-hidden />
           ) : null,
         )}
 
         {/* Tall */}
         <div
-          className="absolute inset-y-0 ring-2 ring-inset ring-amber-400 rounded-[6px] pointer-events-none"
+          className="absolute top-0 h-px bg-trim pointer-events-none"
           style={{ left: `${pct(tall.inici)}%`, width: `${pct(tall.fi) - pct(tall.inici)}%` }}
           aria-hidden
         />
 
-        {snapT != null && <span className="absolute -top-4 -bottom-4 w-px bg-sky-400 pointer-events-none" style={{ left: `${pct(snapT)}%` }} aria-hidden />}
+        {snapT != null && <span className="absolute -top-4 -bottom-4 w-px bg-brand pointer-events-none" style={{ left: `${pct(snapT)}%` }} aria-hidden />}
 
         {/* Capçal */}
         {capcalVisible && (
@@ -262,13 +261,6 @@ export function ClipRangePicker({
         {manec("fi")}
       </div>
 
-      <div className="relative h-[16px] mt-2 text-[10px] font-semibold text-brand/80" aria-hidden>
-        {intervencio.start >= finestra.inici && intervencio.start <= finestra.fi && (
-          <span className="absolute top-0 pl-4 whitespace-nowrap" style={{ left: `${pct(intervencio.start)}%` }}>
-            Intervenció
-          </span>
-        )}
-      </div>
     </div>
   );
 }

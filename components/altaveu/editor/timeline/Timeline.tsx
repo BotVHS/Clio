@@ -1,0 +1,916 @@
+"use client";
+
+/**
+ * Línia de temps multipista (docs/altaveu/v2-pla.md §11.1, revisio-ui.md §3.1):
+ *   - barra d'eines d'icones (selecció, talla, roll, slip · ripple, imantació ·
+ *     divideix, elimina, marcador · zoom);
+ *   - capçaleres de pista de 120 px (ull, cadenat, mut/solo, gravar, ducking);
+ *   - regle mono amb marcadors, capçal d'1 px i línia d'imantació d'accent;
+ *   - pistes: V1 principal magnètica, superposicions, gràfics, subtítols i àudio;
+ *   - arrossegar clips (també entre pistes), retallar vores, roll, slip, tallar;
+ *   - carrils de fotogrames clau (Alt+clic), corbes de volum i de ducking;
+ *   - deixar-hi mitjans, gràfics, efectes i transicions des dels panells.
+ */
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeftRight,
+  Bookmark,
+  Eye,
+  EyeOff,
+  Headphones,
+  Lock,
+  Magnet,
+  Maximize2,
+  Mic,
+  MousePointer2,
+  Scissors,
+  SquareSplitHorizontal,
+  Trash2,
+  Unlock,
+  Volume2,
+  VolumeX,
+  ZoomIn,
+  ZoomOut,
+  MoveHorizontal,
+  Columns2,
+  Diamond,
+  ChevronDown,
+} from "lucide-react";
+import {
+  divideixClip,
+  imanta,
+  imantaBloc,
+  mouClip,
+  mouKeyframe,
+  posaKeyframe,
+  puntsImantacio,
+  retallaClip,
+  rollEdicio,
+  slipClip,
+  treuKeyframe,
+  actualitzaPista,
+  actualitzaEdicio,
+  esCompatible,
+} from "@/lib/altaveu/accions-edicio";
+import { pistaPrincipal, trobaClip, type Clip, type EdicioV2, type Pista } from "@/lib/altaveu/edicio";
+import { corbaDucking, duradaClip, fiClip, liniesALaLiniaDeTemps } from "@/lib/altaveu/temps";
+import type { DragRecurs } from "../../mitjans/tipus";
+import { useEditor, type Eina } from "../EditorContext";
+import { alFotograma, formatTC } from "../format";
+import { MIME_EFECTE, MIME_GRAFIC, MIME_RECURS, MIME_TRANSICIO, useOperacions, type DragGrafic } from "../operacions";
+import { BotoIcona, FOCUS, ItemMenu, Lliscador, Menu, SeparadorMenu } from "../ui";
+import { CorbaDucking, CorbaVolum, Miniatures, OnaClip } from "./Blocs";
+import { ALT_REGLE, AMPLE_CAPCALERA, alcadaPista, etiquetesPistes, nomClip, nomPropietat, pasRegle } from "./util";
+
+type Fila =
+  | { tipus: "pista"; pista: Pista; h: number; top: number }
+  | { tipus: "carril"; pista: Pista; clip: Clip; prop: string; h: number; top: number }
+  | { tipus: "subtitols"; h: number; top: number }
+  | { tipus: "nova"; h: number; top: number };
+
+const ALT_CARRIL = 18;
+const ALT_SUBTITOLS = 20;
+const ALT_NOVA = 28;
+const ZONA_VORA = 6;
+const PPS_MIN = 4;
+const PPS_MAX = 600;
+
+const EINES_ICONES: Record<Eina, typeof MousePointer2> = { seleccio: MousePointer2, tall: Scissors, roll: Columns2, slip: MoveHorizontal };
+const NOMS_EINA: Record<Eina, string> = { seleccio: "Selecció", tall: "Talla", roll: "Roll", slip: "Slip" };
+const TECLA_EINA: Record<Eina, string> = { seleccio: "V", tall: "B", roll: "N", slip: "Y" };
+
+/** Color del cos d'un bloc (to apagat, revisio-ui §2.2) */
+function fonsBloc(c: Clip): string {
+  switch (c.tipus) {
+    case "audio":
+      return c.audio.rol === "musica" ? "#1F2A26" : c.audio.rol === "veu" ? "#22282F" : "#2A2622";
+    case "text":
+      return "#2F4440";
+    case "retol":
+    case "adhesiu":
+      return "#3A3550";
+    case "color":
+      return "#2B2B2B";
+    default:
+      return "#262626";
+  }
+}
+
+export function Timeline({ alcada }: { alcada?: number }) {
+  const c = useEditor();
+  const { e, ed, rep, seleccio, selecciona, eina, setEina, imantacio, setImantacio, ripple, setRipple, recursos, limits, editable, carrils, alternaCarrils, avisa } = c;
+  const ops = useOperacions();
+  const scroll = useRef<HTMLDivElement>(null);
+  const contingut = useRef<HTMLDivElement>(null);
+  const capcal = useRef<HTMLDivElement>(null);
+  const [pps, setPps] = useState(40);
+  const [ample, setAmple] = useState(800);
+  const [imantat, setImantat] = useState<number | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; clipId: string } | null>(null);
+  const [desti, setDesti] = useState<{ y: number; h: number; t: number; tipus: "pista" | "tall" } | null>(null);
+  const [menuDucking, setMenuDucking] = useState<string | null>(null);
+  const ajustat = useRef(false);
+  const durada = rep.durada;
+  const etiquetes = useMemo(() => etiquetesPistes(e), [e]);
+  const principal = pistaPrincipal(e);
+  const linies = useMemo(() => (e.subtitols.activat ? liniesALaLiniaDeTemps(e) : []), [e]);
+  const corba = useMemo(() => corbaDucking(e, c.metes), [e, c.metes]);
+
+  // Files (de dalt a baix): gràfics i superposicions, V1, subtítols, àudio, zona de pista nova
+  const files = useMemo(() => {
+    const out: Fila[] = [];
+    let top = ALT_REGLE;
+    const afegeixPista = (p: Pista) => {
+      const h = alcadaPista(p);
+      out.push({ tipus: "pista", pista: p, h, top });
+      top += h;
+      for (const cl of p.clips as Clip[]) {
+        if (!carrils.has(cl.id)) continue;
+        for (const prop of Object.keys(cl.keyframes ?? {})) {
+          out.push({ tipus: "carril", pista: p, clip: cl, prop, h: ALT_CARRIL, top });
+          top += ALT_CARRIL;
+        }
+      }
+    };
+    const visuals = e.pistes.filter((p) => p.tipus !== "audio").reverse();
+    for (const p of visuals) {
+      afegeixPista(p);
+      if (p.tipus === "video" && p.principal && (e.subtitols.linies.length || e.subtitols.activat)) {
+        out.push({ tipus: "subtitols", h: ALT_SUBTITOLS, top });
+        top += ALT_SUBTITOLS;
+      }
+    }
+    for (const p of e.pistes) if (p.tipus === "audio") afegeixPista(p);
+    out.push({ tipus: "nova", h: ALT_NOVA, top });
+    top += ALT_NOVA;
+    return { files: out, alt: top };
+  }, [e, carrils]);
+
+  // Ample visible i ajust inicial del zoom
+  useLayoutEffect(() => {
+    const el = scroll.current;
+    if (!el) return;
+    const calc = () => setAmple(el.clientWidth - AMPLE_CAPCALERA);
+    calc();
+    const ro = new ResizeObserver(calc);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const ajusta = useCallback(() => {
+    const d = Math.max(1, rep.durada);
+    setPps(Math.min(PPS_MAX, Math.max(PPS_MIN, (ample - 40) / d)));
+    if (scroll.current) scroll.current.scrollLeft = 0;
+  }, [ample, rep]);
+  useEffect(() => {
+    if (!ajustat.current && ample > 100 && durada > 0) {
+      ajustat.current = true;
+      ajusta();
+    }
+  }, [ample, durada, ajusta]);
+
+  const xDe = useCallback((t: number) => t * pps, [pps]);
+  const amplaContingut = Math.max(ample, (durada + 10) * pps);
+
+  // Capçal: actualització directa del DOM (sense re-render per fotograma)
+  useEffect(() => {
+    return rep.subscriu((t) => {
+      const x = t * pps;
+      if (capcal.current) capcal.current.style.transform = `translateX(${x}px)`;
+      const sc = scroll.current;
+      if (sc && rep.estatActual.reproduint) {
+        const vis0 = sc.scrollLeft;
+        const vis1 = vis0 + sc.clientWidth - AMPLE_CAPCALERA;
+        if (x < vis0 || x > vis1 - 24) sc.scrollLeft = Math.max(0, x - 40);
+      }
+    });
+  }, [rep, pps]);
+
+  // Zoom amb Ctrl/⌘ + roda al voltant del punter
+  useEffect(() => {
+    const el = scroll.current;
+    if (!el) return;
+    const onWheel = (ev: WheelEvent) => {
+      if (!(ev.ctrlKey || ev.metaKey)) return;
+      ev.preventDefault();
+      const r = el.getBoundingClientRect();
+      const xv = ev.clientX - r.left - AMPLE_CAPCALERA;
+      const t = (el.scrollLeft + xv) / pps;
+      const nou = Math.min(PPS_MAX, Math.max(PPS_MIN, pps * Math.exp(-ev.deltaY * 0.002)));
+      setPps(nou);
+      requestAnimationFrame(() => {
+        el.scrollLeft = Math.max(0, t * nou - xv);
+      });
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, [pps]);
+
+  // ─── Coordenades del punter ───────────────────────────────────────────────
+
+  const tDelPunter = useCallback(
+    (clientX: number) => {
+      const r = contingut.current?.getBoundingClientRect();
+      if (!r) return 0;
+      return Math.max(0, (clientX - r.left - AMPLE_CAPCALERA) / pps);
+    },
+    [pps],
+  );
+  const filaDelPunter = useCallback(
+    (clientY: number): Fila | null => {
+      const r = contingut.current?.getBoundingClientRect();
+      if (!r) return null;
+      const y = clientY - r.top;
+      return files.files.find((f) => y >= f.top && y < f.top + f.h) ?? (y >= files.alt - ALT_NOVA ? files.files[files.files.length - 1] : null);
+    },
+    [files],
+  );
+  const fps = e.fps || 30;
+  const tol = 8 / pps;
+
+  // ─── Arrossegar clips ─────────────────────────────────────────────────────
+
+  const gest = useRef<null | {
+    mode: "mou" | "vora" | "roll" | "slip" | "kf";
+    id: string;
+    costat?: "inici" | "fi";
+    x0: number;
+    y0: number;
+    snapshot: EdicioV2;
+    t0: number;
+    dur: number;
+    actiu: boolean;
+    punts: number[];
+    prop?: string;
+    kfT?: number;
+  }>(null);
+
+  const iniciaGest = (ev: React.PointerEvent, g: NonNullable<typeof gest.current>) => {
+    ev.stopPropagation();
+    (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
+    gest.current = g;
+  };
+
+  const onBlocDown = (ev: React.PointerEvent, cl: Clip, p: Pista) => {
+    if (ev.button !== 0) return;
+    if (ev.altKey) {
+      ev.stopPropagation();
+      if (Object.keys(cl.keyframes ?? {}).length) alternaCarrils(cl.id);
+      else if (cl.tipus === "audio" || cl.tipus === "video") {
+        // Alt+clic a un clip amb àudio: afegeix un punt de volum
+        const t = tDelPunter(ev.clientX) - cl.inici;
+        ed.canvia("Punt de volum", (x) => posaKeyframe(x, cl.id, "volum", t));
+      }
+      return;
+    }
+    if (ev.shiftKey || ev.metaKey || ev.ctrlKey) selecciona([cl.id], "alterna");
+    else if (!seleccio.includes(cl.id)) selecciona([cl.id]);
+    if (!editable || p.bloquejada) return;
+    if (eina === "tall") {
+      ev.stopPropagation();
+      let t = alFotograma(tDelPunter(ev.clientX), fps);
+      if (imantacio) t = imanta(t, [rep.t], tol).t;
+      ed.canvia("Talla", (x) => divideixClip(x, cl.id, t).e);
+      ed.tancaGrup();
+      return;
+    }
+    const punts = imantacio ? puntsImantacio(e, { excloure: new Set([cl.id]), capcal: rep.t }) : [];
+    iniciaGest(ev, { mode: eina === "slip" ? "slip" : "mou", id: cl.id, x0: ev.clientX, y0: ev.clientY, snapshot: e, t0: cl.inici, dur: duradaClip(cl), actiu: false, punts });
+  };
+
+  const onVoraDown = (ev: React.PointerEvent, cl: Clip, p: Pista, costat: "inici" | "fi") => {
+    if (ev.button !== 0 || !editable || p.bloquejada) return;
+    if (!seleccio.includes(cl.id)) selecciona([cl.id]);
+    const punts = imantacio ? puntsImantacio(e, { excloure: new Set([cl.id]), capcal: rep.t }) : [];
+    if (eina === "roll" || ev.altKey) {
+      // Roll al tall: el clip A és el de l'esquerra
+      const clips = p.clips as Clip[];
+      const i = clips.indexOf(cl);
+      const a = costat === "fi" ? cl : clips[i - 1];
+      if (a) {
+        iniciaGest(ev, { mode: "roll", id: a.id, x0: ev.clientX, y0: ev.clientY, snapshot: e, t0: fiClip(a), dur: 0, actiu: false, punts });
+        return;
+      }
+    }
+    iniciaGest(ev, { mode: "vora", id: cl.id, costat, x0: ev.clientX, y0: ev.clientY, snapshot: e, t0: costat === "inici" ? cl.inici : fiClip(cl), dur: duradaClip(cl), actiu: false, punts });
+  };
+
+  const onMove = (ev: React.PointerEvent) => {
+    const g = gest.current;
+    if (!g) return;
+    const dx = ev.clientX - g.x0;
+    if (!g.actiu && Math.abs(dx) < 3 && Math.abs(ev.clientY - g.y0) < 3) return;
+    g.actiu = true;
+    const dt = dx / pps;
+    if (g.mode === "mou") {
+      let t = Math.max(0, g.t0 + dt);
+      let punt: number | null = null;
+      if (imantacio) {
+        const r = imantaBloc(t, t + g.dur, g.punts, tol);
+        t += r.delta;
+        punt = r.punt;
+      }
+      t = alFotograma(t, fps);
+      setImantat(punt);
+      const fila = filaDelPunter(ev.clientY);
+      const cl = trobaClip(g.snapshot, g.id)?.clip;
+      let pistaId: string | null = trobaClip(g.snapshot, g.id)?.pista.id ?? null;
+      if (fila?.tipus === "pista" && cl && esCompatible(fila.pista, cl) && !fila.pista.bloquejada) pistaId = fila.pista.id;
+      else if (fila?.tipus === "nova") pistaId = null;
+      ed.canvia("Mou el clip", () => mouClip(g.snapshot, g.id, { pistaId, t }), `mou:${g.id}`);
+    } else if (g.mode === "vora") {
+      let t = g.t0 + dt;
+      let punt: number | null = null;
+      if (imantacio) {
+        const r = imanta(t, g.punts, tol);
+        t = r.t;
+        punt = r.punt;
+      }
+      t = alFotograma(t, fps);
+      setImantat(punt);
+      ed.canvia("Retalla", () => retallaClip(g.snapshot, g.id, g.costat!, t, { ripple, limits }), `vora:${g.id}:${g.costat}`);
+    } else if (g.mode === "roll") {
+      let t = g.t0 + dt;
+      let punt: number | null = null;
+      if (imantacio) {
+        const r = imanta(t, g.punts, tol);
+        t = r.t;
+        punt = r.punt;
+      }
+      setImantat(punt);
+      ed.canvia("Roll", () => rollEdicio(g.snapshot, g.id, alFotograma(t, fps) - g.t0, { limits }), `roll:${g.id}`);
+    } else if (g.mode === "slip") {
+      const cl = trobaClip(g.snapshot, g.id)?.clip;
+      const vel = cl && "velocitat" in cl ? cl.velocitat || 1 : 1;
+      ed.canvia("Slip", () => slipClip(g.snapshot, g.id, -dt * vel, { limits }), `slip:${g.id}`);
+    } else if (g.mode === "kf" && g.prop != null && g.kfT != null) {
+      const cl = trobaClip(g.snapshot, g.id)?.clip;
+      if (!cl) return;
+      const tA = alFotograma(Math.min(duradaClip(cl), Math.max(0, g.kfT + dt)), fps);
+      ed.canvia("Mou el fotograma clau", () => mouKeyframe(g.snapshot, g.id, g.prop!, g.kfT!, tA), `kf:${g.id}:${g.prop}`);
+    }
+  };
+
+  const onUp = () => {
+    const g = gest.current;
+    gest.current = null;
+    setImantat(null);
+    if (!g) return;
+    ed.tancaGrup();
+    if (!g.actiu && g.mode === "kf" && g.kfT != null) {
+      const cl = trobaClip(e, g.id)?.clip;
+      if (cl) rep.seek(cl.inici + g.kfT);
+    }
+  };
+
+  // ─── Regle: scrub ─────────────────────────────────────────────────────────
+
+  const regleArr = useRef(false);
+  const onRegleDown = (ev: React.PointerEvent) => {
+    (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);
+    regleArr.current = true;
+    if (rep.estatActual.reproduint) rep.pausa();
+    rep.seek(alFotograma(tDelPunter(ev.clientX), fps));
+  };
+  const onRegleMove = (ev: React.PointerEvent) => {
+    if (!regleArr.current) return;
+    let t = tDelPunter(ev.clientX);
+    if (imantacio) {
+      const r = imanta(t, puntsImantacio(e), tol);
+      t = r.t;
+      setImantat(r.punt);
+    }
+    rep.seek(alFotograma(t, fps));
+  };
+  const onRegleUp = () => {
+    regleArr.current = false;
+    setImantat(null);
+  };
+
+  // ─── Deixar-hi coses (Mitjans, galeries) ──────────────────────────────────
+
+  const tipusDrag = (dt: DataTransfer) => Array.from(dt.types);
+  const onDragOver = (ev: React.DragEvent) => {
+    const tipus = tipusDrag(ev.dataTransfer);
+    if (![MIME_RECURS, MIME_GRAFIC, MIME_EFECTE, MIME_TRANSICIO].some((m) => tipus.includes(m)) || !editable) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = "copy";
+    const t = tDelPunter(ev.clientX);
+    if (tipus.includes(MIME_TRANSICIO) && principal) {
+      const fila = files.files.find((f) => f.tipus === "pista" && f.pista === principal)!;
+      let millor = 0;
+      let d = Infinity;
+      for (let i = 0; i < principal.clips.length - 1; i++) {
+        const tt = fiClip(principal.clips[i]);
+        if (Math.abs(tt - t) < d) {
+          d = Math.abs(tt - t);
+          millor = tt;
+        }
+      }
+      setDesti({ y: fila.top, h: fila.h, t: millor, tipus: "tall" });
+      return;
+    }
+    const fila = filaDelPunter(ev.clientY);
+    if (fila) setDesti({ y: fila.top, h: fila.h, t: imantacio ? imanta(t, puntsImantacio(e, { capcal: rep.t }), tol).t : t, tipus: "pista" });
+  };
+  const onDrop = async (ev: React.DragEvent) => {
+    const d = desti;
+    setDesti(null);
+    if (!editable) return;
+    ev.preventDefault();
+    const t = d?.t ?? tDelPunter(ev.clientX);
+    const fila = filaDelPunter(ev.clientY);
+    const dt = ev.dataTransfer;
+    try {
+      if (dt.types.includes(MIME_TRANSICIO)) {
+        const { tipus } = JSON.parse(dt.getData(MIME_TRANSICIO));
+        const a = principal?.clips.find((x) => Math.abs(fiClip(x) - t) < 0.01);
+        ops.aplicaTransicio(tipus, a?.id);
+        return;
+      }
+      if (dt.types.includes(MIME_EFECTE)) {
+        const { efecte } = JSON.parse(dt.getData(MIME_EFECTE));
+        const cl = fila?.tipus === "pista" ? (fila.pista.clips as Clip[]).find((x) => t >= x.inici && t < fiClip(x)) : null;
+        if (cl) ops.aplicaEfecte(efecte, cl.id);
+        else avisa("Deixa l'efecte sobre un clip");
+        return;
+      }
+      if (dt.types.includes(MIME_GRAFIC)) {
+        const g = JSON.parse(dt.getData(MIME_GRAFIC)) as DragGrafic;
+        const pistaId = fila?.tipus === "pista" && fila.pista.tipus === "grafics" ? fila.pista.id : null;
+        const dd = { pistaId: pistaId ?? e.pistes.filter((p) => p.tipus === "grafics").at(-1)?.id ?? null, t };
+        if (g.tipus === "text") ops.afegeixText(g.preset, dd);
+        else if (g.tipus === "adhesiu") ops.afegeixAdhesiu(g.emoji, dd);
+        else ops.afegeixRetol(g, dd);
+        return;
+      }
+      if (dt.types.includes(MIME_RECURS)) {
+        let drag = JSON.parse(dt.getData(MIME_RECURS)) as DragRecurs;
+        if (!drag.recursId && drag.crear) {
+          avisa("Preparant el mitjà…");
+          const r = await c.dades.creaRecurs({ origen: drag.crear, projecteId: c.projecte.id });
+          c.afegeixRecurs(r.recurs);
+          drag = { ...drag, recursId: r.recurs.id };
+        }
+        const tipusPista = drag.tipus === "AUDIO" ? "audio" : "video";
+        let pistaId: string | null = null;
+        if (fila?.tipus === "pista" && fila.pista.tipus === tipusPista && !fila.pista.bloquejada) pistaId = fila.pista.id;
+        else if (fila?.tipus !== "nova" && tipusPista === "video" && fila?.tipus === "pista" && fila.pista.tipus !== "video") pistaId = null;
+        else if (fila?.tipus !== "nova" && !pistaId) pistaId = tipusPista === "video" ? (principal?.id ?? null) : null;
+        ops.insereixRecurs(drag, { pistaId, t });
+      }
+    } catch (err) {
+      avisa(err instanceof Error ? err.message : "No s'ha pogut afegir", "error");
+    }
+  };
+
+  // ─── Render ───────────────────────────────────────────────────────────────
+
+  const { major, menor } = pasRegle(pps);
+  const marques: Array<{ t: number; major: boolean }> = [];
+  const vis0 = (scroll.current?.scrollLeft ?? 0) / pps;
+  for (let t = 0; t <= durada + 10 && marques.length < 2000; t += menor) {
+    const tt = Math.round(t * 1000) / 1000;
+    if (tt < vis0 - major * 2 && marques.length) continue;
+    marques.push({ t: tt, major: Math.abs(tt / major - Math.round(tt / major)) < 1e-6 });
+  }
+
+  return (
+    <section aria-label="Línia de temps" className="flex flex-col min-h-0 bg-studio-1" style={alcada ? { height: alcada } : undefined}>
+      {/* Barra d'eines */}
+      <div className="h-28 px-8 flex items-center gap-2 border-b border-studio-line shrink-0" role="toolbar" aria-label="Eines de la línia de temps">
+        {(Object.keys(EINES_ICONES) as Eina[]).map((id) => (
+          <BotoIcona key={id} icona={EINES_ICONES[id]} label={NOMS_EINA[id]} drecera={TECLA_EINA[id]} commuta actiu={eina === id} onClick={() => setEina(id)} />
+        ))}
+        <span className="w-1 h-16 bg-studio-line mx-6" aria-hidden />
+        <BotoIcona icona={ArrowLeftRight} label="Ripple a les pistes lliures" commuta actiu={ripple} onClick={() => setRipple(!ripple)} />
+        <BotoIcona icona={Magnet} label="Imantació" drecera="S" commuta actiu={imantacio} onClick={() => setImantacio(!imantacio)} />
+        <span className="w-1 h-16 bg-studio-line mx-6" aria-hidden />
+        <BotoIcona icona={SquareSplitHorizontal} label="Divideix al capçal" drecera="Ctrl+K" disabled={!editable} onClick={() => ops.divideix()} />
+        <BotoIcona icona={Trash2} label="Elimina" drecera="Supr" disabled={!editable || !seleccio.length} onClick={() => ops.elimina()} />
+        <BotoIcona icona={Bookmark} label="Afegeix un marcador" drecera="M" disabled={!editable} onClick={() => ops.marcador()} />
+        <div className="flex-1" />
+        <BotoIcona icona={ZoomOut} label="Allunya" drecera="−" onClick={() => setPps((p) => Math.max(PPS_MIN, p / 1.4))} />
+        <input
+          type="range"
+          aria-label="Zoom de la línia de temps"
+          min={Math.log(PPS_MIN)}
+          max={Math.log(PPS_MAX)}
+          step={0.01}
+          value={Math.log(pps)}
+          onChange={(ev) => setPps(Math.exp(Number(ev.target.value)))}
+          className="w-[80px] h-16 accent-accent cursor-pointer"
+        />
+        <BotoIcona icona={ZoomIn} label="Apropa" drecera="+" onClick={() => setPps((p) => Math.min(PPS_MAX, p * 1.4))} />
+        <BotoIcona icona={Maximize2} label="Ajusta a la finestra" drecera="Maj+Z" onClick={ajusta} />
+      </div>
+
+      <div ref={scroll} className="relative flex-1 min-h-0 overflow-auto" onDragLeave={() => setDesti(null)}>
+        <div
+          ref={contingut}
+          className="relative"
+          style={{ width: AMPLE_CAPCALERA + amplaContingut, height: files.alt }}
+          onDragOver={onDragOver}
+          onDrop={onDrop}
+          onPointerDown={(ev) => {
+            if (ev.target === ev.currentTarget) selecciona([]);
+          }}
+        >
+          {/* Regle */}
+          <div className="sticky top-0 z-30 flex" style={{ height: ALT_REGLE }}>
+            <div className="sticky left-0 z-10 shrink-0 bg-studio-2 border-b border-r border-studio-line" style={{ width: AMPLE_CAPCALERA }}>
+              <span className="block px-8 pt-3 font-mono text-[10px] text-studio-text-3" aria-hidden>
+                {e.fps} fps
+              </span>
+            </div>
+            <div
+              className="relative flex-1 bg-studio-1 border-b border-studio-line cursor-text touch-none"
+              onPointerDown={onRegleDown}
+              onPointerMove={onRegleMove}
+              onPointerUp={onRegleUp}
+              aria-label="Regle: arrossega per moure el capçal"
+            >
+              {marques.map((m) => (
+                <span key={m.t} className="absolute bottom-0" style={{ left: xDe(m.t) }} aria-hidden>
+                  <span className={`absolute bottom-0 w-1 ${m.major ? "h-[8px] bg-studio-line-strong" : "h-[4px] bg-studio-line"}`} />
+                  {m.major && <span className="absolute bottom-[7px] left-[3px] font-mono text-[10px] text-studio-text-3 whitespace-nowrap">{formatTC(m.t, major < 1 ? 1 : 0)}</span>}
+                </span>
+              ))}
+              {e.marcadors.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  title={`${m.nom}${m.tipus === "capitol" ? " · capítol" : ""}`}
+                  aria-label={`Marcador ${m.nom}`}
+                  onPointerDown={(ev) => ev.stopPropagation()}
+                  onClick={() => rep.seek(m.t)}
+                  className={`absolute top-0 -ml-4 w-8 h-8 ${FOCUS}`}
+                  style={{ left: xDe(m.t) }}
+                >
+                  <span className="block w-8 h-8 rotate-45 scale-75" style={{ background: m.color }} />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Files */}
+          {files.files.map((f) => {
+            if (f.tipus === "nova")
+              return (
+                <div key="nova" className="absolute left-0 right-0 flex" style={{ top: f.top, height: f.h }}>
+                  <div className="sticky left-0 z-10 shrink-0 bg-studio-2 border-r border-studio-line" style={{ width: AMPLE_CAPCALERA }} />
+                  <div className="flex-1 flex items-center pl-8 text-[11px] text-studio-mute select-none">{desti && desti.y === f.top ? "Pista nova" : ""}</div>
+                </div>
+              );
+            if (f.tipus === "subtitols")
+              return (
+                <div key="subs" className="absolute left-0 right-0 flex border-b border-studio-line" style={{ top: f.top, height: f.h }}>
+                  <div className="sticky left-0 z-10 shrink-0 bg-studio-2 border-r border-studio-line flex items-center px-8" style={{ width: AMPLE_CAPCALERA }}>
+                    <span className="text-[11px] text-studio-text-2 truncate">Subtítols</span>
+                  </div>
+                  <div className="relative flex-1">
+                    {linies.map((l) => {
+                      const w = (l.fi - l.inici) * pps;
+                      return (
+                        <button
+                          key={l.id + l.inici}
+                          type="button"
+                          onClick={() => {
+                            rep.seek(l.inici);
+                            c.selecciona([]);
+                            c.setPestanya("subtitols");
+                          }}
+                          title={l.text}
+                          className={`absolute top-2 bottom-2 rounded-[2px] bg-[#2E2E2E] hover:bg-studio-4 overflow-hidden text-left px-3 ${FOCUS}`}
+                          style={{ left: xDe(l.inici), width: Math.max(2, w - 1) }}
+                        >
+                          {w >= 48 && <span className="block text-[10px] leading-[14px] text-studio-text-2 truncate">{l.text.replace(/\n/g, " ")}</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            if (f.tipus === "carril") {
+              const kfs = f.clip.keyframes?.[f.prop] ?? [];
+              return (
+                <div key={`k:${f.clip.id}:${f.prop}`} className="absolute left-0 right-0 flex border-b border-studio-line/60" style={{ top: f.top, height: f.h }}>
+                  <div className="sticky left-0 z-10 shrink-0 bg-studio-1 border-r border-studio-line flex items-center pl-16 pr-4" style={{ width: AMPLE_CAPCALERA }}>
+                    <span className="text-[10px] text-studio-text-3 truncate" title={nomPropietat(f.prop, f.clip)}>
+                      {nomPropietat(f.prop, f.clip)}
+                    </span>
+                  </div>
+                  <div className="relative flex-1">
+                    <div className="absolute top-1/2 h-1 bg-studio-line" style={{ left: xDe(f.clip.inici), width: duradaClip(f.clip) * pps }} aria-hidden />
+                    {kfs.map((k) => (
+                      <button
+                        key={k.t}
+                        type="button"
+                        aria-label={`Fotograma clau a ${formatTC(f.clip.inici + k.t)}`}
+                        title="Arrossega per moure · doble clic per treure"
+                        className={`absolute top-1/2 -mt-5 -ml-5 w-10 h-10 flex items-center justify-center text-accent touch-none ${FOCUS}`}
+                        style={{ left: xDe(f.clip.inici + k.t) }}
+                        onPointerDown={(ev) => {
+                          if (!editable) return;
+                          iniciaGest(ev, { mode: "kf", id: f.clip.id, prop: f.prop, kfT: k.t, x0: ev.clientX, y0: ev.clientY, snapshot: e, t0: 0, dur: 0, actiu: false, punts: [] });
+                        }}
+                        onPointerMove={onMove}
+                        onPointerUp={onUp}
+                        onDoubleClick={() => ed.canvia("Treu el fotograma clau", (x) => treuKeyframe(x, f.clip.id, f.prop, k.t))}
+                      >
+                        <Diamond size={9} className="fill-current" aria-hidden />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            }
+            const p = f.pista;
+            const esPrincipal = p.tipus === "video" && p.principal;
+            const clips = p.clips as Clip[];
+            return (
+              <div key={p.id} className={`absolute left-0 right-0 flex border-b border-studio-line ${p.oculta ? "opacity-50" : ""}`} style={{ top: f.top, height: f.h }}>
+                <CapcaleraPista pista={p} etiqueta={etiquetes.get(p.id) ?? ""} menuDucking={menuDucking === p.id} setMenuDucking={(v) => setMenuDucking(v ? p.id : null)} />
+                <div className={`relative flex-1 ${esPrincipal ? "bg-studio-0/40" : ""}`}>
+                  {clips.map((cl) => {
+                    const x = xDe(cl.inici);
+                    const d = duradaClip(cl);
+                    const w = Math.max(2, d * pps);
+                    const sel = seleccio.includes(cl.id);
+                    const recurs = "recursId" in cl && cl.recursId ? recursos.get(cl.recursId) : undefined;
+                    const nom = nomClip(cl, recursos);
+                    const kfTemps = Array.from(new Set(Object.values(cl.keyframes ?? {}).flatMap((l) => l.map((k) => k.t))));
+                    const h = f.h - 4;
+                    const preparant = recurs && recurs.estat !== "LLEST";
+                    return (
+                      <div
+                        key={cl.id}
+                        role="button"
+                        tabIndex={0}
+                        aria-pressed={sel}
+                        aria-label={`${nom}, ${formatTC(cl.inici)} a ${formatTC(cl.inici + d)}`}
+                        onPointerDown={(ev) => onBlocDown(ev, cl, p)}
+                        onPointerMove={onMove}
+                        onPointerUp={onUp}
+                        onPointerCancel={onUp}
+                        onContextMenu={(ev) => {
+                          ev.preventDefault();
+                          if (!seleccio.includes(cl.id)) selecciona([cl.id]);
+                          const r = contingut.current!.getBoundingClientRect();
+                          setMenu({ x: ev.clientX - r.left, y: ev.clientY - r.top, clipId: cl.id });
+                        }}
+                        onKeyDown={(ev) => {
+                          if (ev.key === "Enter" || ev.key === " ") {
+                            ev.preventDefault();
+                            selecciona([cl.id], ev.shiftKey ? "alterna" : "substitueix");
+                          }
+                        }}
+                        className={`group absolute top-2 rounded-[2px] overflow-hidden touch-none ${FOCUS} ${sel ? "ring-1 ring-accent z-[2]" : "ring-1 ring-black/30"} ${
+                          eina === "tall" ? "cursor-crosshair" : eina === "slip" ? "cursor-ew-resize" : p.bloquejada ? "cursor-not-allowed" : "cursor-grab active:cursor-grabbing"
+                        }`}
+                        style={{ left: x, width: w, height: h, background: cl.tipus === "color" ? cl.color : fonsBloc(cl) }}
+                      >
+                        {recurs && (cl.tipus === "video" || cl.tipus === "fotograma") && (
+                          <Miniatures recurs={recurs} entrada={cl.tipus === "video" ? cl.entrada : cl.tRecurs} velocitat={cl.tipus === "video" ? cl.velocitat : 1} durada={d} pps={pps} h={h} fix={cl.tipus === "fotograma" ? cl.tRecurs : undefined} />
+                        )}
+                        {recurs && cl.tipus === "imatge" && recurs.urls["proxy-imatge"] && !recurs.urls["proxy-imatge"].startsWith("sintetic:") && (
+                          <div className="absolute inset-0 opacity-80 bg-repeat-x" style={{ backgroundImage: `url("${recurs.urls["proxy-imatge"]}")`, backgroundSize: `auto ${h}px` }} aria-hidden />
+                        )}
+                        {recurs && cl.tipus === "audio" && <OnaClip recurs={recurs} clip={cl} ample={w} h={h} color={cl.audio.rol === "musica" ? "#7FA597" : cl.audio.rol === "veu" ? "#8DA2B8" : "#B39C7F"} />}
+                        {recurs && cl.tipus === "video" && !esPrincipal && <span className="absolute inset-x-0 bottom-0 h-1 bg-black/40" aria-hidden />}
+                        {cl.tipus === "audio" && p.tipus === "audio" && p.rol === "musica" && e.ducking.activat && <CorbaDucking corba={corba} inici={cl.inici} durada={d} pps={pps} h={h} />}
+                        {(cl.tipus === "audio" || (cl.tipus === "video" && sel)) && (cl.keyframes?.volum?.length || sel) ? (
+                          <CorbaVolum
+                            kfs={cl.keyframes?.volum}
+                            base={cl.audio.volum}
+                            durada={d}
+                            pps={pps}
+                            h={h}
+                            editable={editable && sel}
+                            onMou={(de, a) => {
+                              ed.canvia(
+                                "Volum",
+                                (x) => {
+                                  let y = x;
+                                  if (Math.abs(de.t - a.t) > 1e-3) y = mouKeyframe(y, cl.id, "volum", de.t, a.t);
+                                  return posaKeyframe(y, cl.id, "volum", a.t, a.v);
+                                },
+                                `vol:${cl.id}`,
+                              );
+                            }}
+                            onFinal={() => ed.tancaGrup()}
+                          />
+                        ) : null}
+                        {cl.tipus === "adhesiu" && cl.emoji && <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[13px] leading-none" aria-hidden>{cl.emoji}</span>}
+                        {w > 28 && (
+                          <span
+                            className={`absolute top-2 left-4 max-w-[calc(100%-8px)] truncate text-[10px] leading-[14px] ${
+                              cl.tipus === "video" || cl.tipus === "fotograma" || cl.tipus === "imatge" ? "px-3 rounded-[2px] bg-black/55 text-studio-text" : "text-studio-text"
+                            } ${cl.tipus === "adhesiu" ? "left-[22px]" : ""}`}
+                          >
+                            {preparant ? `${nom} · preparant` : nom}
+                            {"velocitat" in cl && cl.velocitat !== 1 ? <span className="font-mono text-studio-text-3"> {String(cl.velocitat).replace(".", ",")}×</span> : null}
+                          </span>
+                        )}
+                        {"recursId" in cl && cl.ranura && !cl.recursId && <span className="absolute inset-0 border border-dashed border-studio-text-3/60 rounded-[2px]" aria-hidden />}
+                        {kfTemps.map((t) => (
+                          <span key={t} className="absolute bottom-1 -ml-3 w-6 h-6 rotate-45 bg-accent/90 pointer-events-none" style={{ left: t * pps }} aria-hidden />
+                        ))}
+                        {sel && <span className="absolute inset-x-0 top-0 h-1 bg-trim pointer-events-none" aria-hidden />}
+                        {editable && !p.bloquejada && w > 14 && (
+                          <>
+                            <span
+                              className={`absolute inset-y-0 left-0 w-[8px] cursor-ew-resize ${sel ? "bg-trim" : "group-hover:bg-trim/60"}`}
+                              onPointerDown={(ev) => onVoraDown(ev, cl, p, "inici")}
+                              onPointerMove={onMove}
+                              onPointerUp={onUp}
+                              aria-hidden
+                            />
+                            <span
+                              className={`absolute inset-y-0 right-0 w-[8px] cursor-ew-resize ${sel ? "bg-trim" : "group-hover:bg-trim/60"}`}
+                              onPointerDown={(ev) => onVoraDown(ev, cl, p, "fi")}
+                              onPointerMove={onMove}
+                              onPointerUp={onUp}
+                              aria-hidden
+                            />
+                          </>
+                        )}
+                      </div>
+                    );
+                  })}
+                  {esPrincipal &&
+                    e.transicions.map((tr) => {
+                      const b = clips.find((x) => x.id === tr.clipB);
+                      if (!b) return null;
+                      const sel = c.transicioSel === tr.id;
+                      const w = Math.max(14, tr.durada * pps);
+                      return (
+                        <button
+                          key={tr.id}
+                          type="button"
+                          aria-label={`Transició ${tr.tipus}, ${String(tr.durada).replace(".", ",")} s`}
+                          title="Transició · doble clic per editar"
+                          onPointerDown={(ev) => ev.stopPropagation()}
+                          onClick={() => {
+                            c.seleccionaTransicio(tr.id);
+                          }}
+                          onDoubleClick={() => {
+                            c.seleccionaTransicio(tr.id);
+                            c.setPestanya("transicio");
+                          }}
+                          className={`absolute z-[3] top-1/2 -translate-y-1/2 h-16 rounded-[2px] flex items-center justify-center ${FOCUS} ${sel ? "bg-accent text-white" : "bg-studio-4/95 text-studio-text-2 hover:text-studio-text"}`}
+                          style={{ left: xDe(b.inici + tr.durada / 2) - w / 2, width: w }}
+                        >
+                          <ArrowLeftRight size={10} aria-hidden />
+                        </button>
+                      );
+                    })}
+                </div>
+              </div>
+            );
+          })}
+
+          {/* Destí d'arrossegament */}
+          {desti && (
+            <div
+              className={`absolute z-20 pointer-events-none ${desti.tipus === "tall" ? "w-2 -ml-1 bg-accent" : "h-0 border-t border-accent"}`}
+              style={desti.tipus === "tall" ? { left: AMPLE_CAPCALERA + xDe(desti.t), top: desti.y, height: desti.h } : { left: AMPLE_CAPCALERA + xDe(desti.t), top: desti.y + desti.h / 2, width: 48 }}
+              aria-hidden
+            />
+          )}
+
+          {/* Imantació */}
+          {imantat != null && <div className="absolute top-0 bottom-0 w-1 bg-accent z-40 pointer-events-none" style={{ left: AMPLE_CAPCALERA + xDe(imantat) }} aria-hidden />}
+
+          {/* Capçal */}
+          <div ref={capcal} className="absolute top-0 bottom-0 z-40 pointer-events-none" style={{ left: AMPLE_CAPCALERA, transform: `translateX(${rep.t * pps}px)` }} aria-hidden>
+            <span className="absolute top-0 -left-4 w-[9px] h-[9px] bg-[#F2F2F2]" style={{ clipPath: "polygon(0 0, 100% 0, 100% 55%, 50% 100%, 0 55%)" }} />
+            <span className="absolute top-0 bottom-0 left-0 w-1 bg-[#F2F2F2]" />
+          </div>
+
+          {menu && (
+            <div className="absolute z-50" style={{ left: menu.x, top: menu.y }}>
+              <MenuClip clipId={menu.clipId} onTanca={() => setMenu(null)} />
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function MenuClip({ clipId, onTanca }: { clipId: string; onTanca: () => void }) {
+  const c = useEditor();
+  const ops = useOperacions();
+  const f = trobaClip(c.e, clipId);
+  if (!f) return null;
+  const fes = (fn: () => void) => () => {
+    fn();
+    onTanca();
+  };
+  return (
+    <Menu onTanca={onTanca} label="Accions del clip" className="left-0 top-0">
+      <ItemMenu onClick={fes(() => ops.divideix())} drecera="Ctrl+K">
+        Divideix al capçal
+      </ItemMenu>
+      <ItemMenu onClick={fes(() => ops.duplica([clipId]))} drecera="Ctrl+D">
+        Duplica
+      </ItemMenu>
+      {f.clip.tipus === "video" && <ItemMenu onClick={fes(() => ops.congela())}>Congela el fotograma</ItemMenu>}
+      <ItemMenu onClick={fes(() => c.alternaCarrils(clipId))} disabled={!Object.keys(f.clip.keyframes ?? {}).length} drecera="Alt+clic">
+        Carrils de fotogrames clau
+      </ItemMenu>
+      <ItemMenu onClick={fes(() => ops.mouDePista(1))} drecera="Alt+↑">
+        Mou a la pista de sobre
+      </ItemMenu>
+      <ItemMenu onClick={fes(() => ops.mouDePista(-1))} drecera="Alt+↓">
+        Mou a la pista de sota
+      </ItemMenu>
+      <SeparadorMenu />
+      <ItemMenu perill onClick={fes(() => ops.elimina([clipId]))} drecera="Supr">
+        Elimina
+      </ItemMenu>
+    </Menu>
+  );
+}
+
+function CapcaleraPista({ pista: p, etiqueta, menuDucking, setMenuDucking }: { pista: Pista; etiqueta: string; menuDucking: boolean; setMenuDucking: (v: boolean) => void }) {
+  const { ed, e, editable, obreGravacio } = useEditor();
+  const canvia = (etiq: string, fn: (x: Pista) => void) => ed.canvia(etiq, (x) => actualitzaPista(x, p.id, fn));
+  const esPrincipal = p.tipus === "video" && p.principal;
+  const mini = "w-20 h-20 inline-flex items-center justify-center rounded-[4px] hover:bg-studio-4";
+  const visible = (actiu: boolean) => (actiu ? "text-accent opacity-100" : "text-studio-text-3 opacity-0 group-hover/cap:opacity-100 focus-visible:opacity-100");
+  return (
+    <div className="group/cap sticky left-0 z-10 shrink-0 bg-studio-2 border-r border-studio-line flex items-center gap-4 pl-8 pr-4" style={{ width: AMPLE_CAPCALERA }}>
+      <span className="font-mono text-[10px] text-studio-text-3 w-[18px] shrink-0">{etiqueta}</span>
+      <span className="flex-1 min-w-0 text-[11px] text-studio-text-2 truncate" title={p.nom}>
+        {esPrincipal ? "Principal" : p.nom}
+      </span>
+      <div className="flex items-center shrink-0">
+        {p.tipus === "audio" && p.rol === "veu" && editable && (
+          <button type="button" title="Grava veu en off" aria-label="Grava veu en off" onClick={() => obreGravacio(p.id)} className={`${mini} ${FOCUS} text-studio-text-3 opacity-0 group-hover/cap:opacity-100 focus-visible:opacity-100 hover:text-danger`}>
+            <Mic size={12} aria-hidden />
+          </button>
+        )}
+        {p.tipus === "audio" && p.rol === "musica" && (
+          <div className="relative">
+            <button
+              type="button"
+              title={`Ducking ${e.ducking.activat ? `${e.ducking.reduccio} dB` : "desactivat"}`}
+              aria-label="Ducking"
+              aria-haspopup="menu"
+              aria-expanded={menuDucking}
+              onClick={() => setMenuDucking(!menuDucking)}
+              className={`h-20 px-2 inline-flex items-center gap-1 rounded-[4px] hover:bg-studio-4 font-mono text-[10px] ${FOCUS} ${e.ducking.activat ? "text-accent" : "text-studio-text-3"}`}
+            >
+              {e.ducking.activat ? e.ducking.reduccio : "—"}
+              <ChevronDown size={8} aria-hidden />
+            </button>
+            {menuDucking && (
+              <Menu onTanca={() => setMenuDucking(false)} className="left-0 top-[22px] w-[220px] p-8" label="Ducking">
+                <label className="flex items-center justify-between text-[11px] text-studio-text-2 mb-6">
+                  Ducking automàtic
+                  <input
+                    type="checkbox"
+                    className="accent-accent"
+                    checked={e.ducking.activat}
+                    onChange={(ev) => ed.canvia("Ducking", (x) => actualitzaEdicio(x, (y) => (y.ducking.activat = ev.target.checked)))}
+                  />
+                </label>
+                <Lliscador
+                  label="Reducció"
+                  min={-30}
+                  max={0}
+                  pas={1}
+                  decimals={0}
+                  unitat="dB"
+                  valor={e.ducking.reduccio}
+                  onChange={(v) => ed.canvia("Ducking", (x) => actualitzaEdicio(x, (y) => (y.ducking.reduccio = v)), "ducking")}
+                  onFinal={() => ed.tancaGrup()}
+                />
+              </Menu>
+            )}
+          </div>
+        )}
+        {p.tipus === "audio" && (
+          <>
+            <button type="button" aria-pressed={!!p.solo} title="Solo" aria-label="Solo" onClick={() => canvia("Solo", (x) => ((x as typeof p).solo = !p.solo))} className={`${mini} ${FOCUS} ${visible(!!p.solo)}`}>
+              <Headphones size={12} aria-hidden />
+            </button>
+            <button type="button" aria-pressed={!!p.silenciada} title={p.silenciada ? "Activa el so" : "Silencia"} aria-label="Silencia la pista" onClick={() => canvia("Silencia la pista", (x) => ((x as typeof p).silenciada = !p.silenciada))} className={`${mini} ${FOCUS} ${visible(!!p.silenciada)}`}>
+              {p.silenciada ? <VolumeX size={12} aria-hidden /> : <Volume2 size={12} aria-hidden />}
+            </button>
+          </>
+        )}
+        {p.tipus !== "audio" && (
+          <button type="button" aria-pressed={!!p.oculta} title={p.oculta ? "Mostra" : "Amaga"} aria-label={p.oculta ? "Mostra la pista" : "Amaga la pista"} onClick={() => canvia(p.oculta ? "Mostra la pista" : "Amaga la pista", (x) => (x.oculta = !p.oculta))} className={`${mini} ${FOCUS} ${visible(!!p.oculta)}`}>
+            {p.oculta ? <EyeOff size={12} aria-hidden /> : <Eye size={12} aria-hidden />}
+          </button>
+        )}
+        <button type="button" aria-pressed={!!p.bloquejada} title={p.bloquejada ? "Desbloqueja" : "Bloqueja"} aria-label={p.bloquejada ? "Desbloqueja la pista" : "Bloqueja la pista"} onClick={() => canvia(p.bloquejada ? "Desbloqueja la pista" : "Bloqueja la pista", (x) => (x.bloquejada = !p.bloquejada))} className={`${mini} ${FOCUS} ${visible(!!p.bloquejada)}`}>
+          {p.bloquejada ? <Lock size={12} aria-hidden /> : <Unlock size={12} aria-hidden />}
+        </button>
+      </div>
+    </div>
+  );
+}

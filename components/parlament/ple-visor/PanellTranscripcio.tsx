@@ -28,6 +28,7 @@ export function PanellTranscripcio({
   onCopia,
   onCercaActiva,
   desplaca,
+  onMenu,
 }: {
   segments: VisorSegment[];
   oradors: Map<string, VisorOrador>;
@@ -42,6 +43,8 @@ export function PanellTranscripcio({
   onCopia: (s: VisorSegment) => void;
   onCercaActiva: (activa: boolean) => void;
   desplaca: (id: string) => void;
+  /** Menú contextual (clic dret) d'una intervenció: accions d'Altaveu */
+  onMenu?: (s: VisorSegment, e: React.MouseEvent) => void;
 }) {
   const [cerca, setCerca] = useState("");
   const [actual, setActual] = useState(0);
@@ -131,6 +134,7 @@ export function PanellTranscripcio({
                 matchActual={m && actual >= m.base && actual < m.base + m.pos.length ? actual : -1}
                 onSalta={onSalta}
                 onCopia={onCopia}
+                onMenu={onMenu}
               />
             );
           })}
@@ -154,6 +158,7 @@ const SegmentItem = memo(function SegmentItem({
   matchActual,
   onSalta,
   onCopia,
+  onMenu,
 }: {
   s: VisorSegment;
   orador: VisorOrador | undefined;
@@ -168,6 +173,7 @@ const SegmentItem = memo(function SegmentItem({
   matchActual: number;
   onSalta: (s: VisorSegment) => void;
   onCopia: (s: VisorSegment) => void;
+  onMenu?: (s: VisorSegment, e: React.MouseEvent) => void;
 }) {
   const nom = orador?.nom ?? s.oradorClau;
   const hora = etiquetaTemps(font, s.inici, rellotge);
@@ -191,6 +197,7 @@ const SegmentItem = memo(function SegmentItem({
       <article
         id={`visor-seg-${s.id}`}
         onClick={onClick}
+        onContextMenu={onMenu ? (e) => onMenu(s, e) : undefined}
         aria-current={actiu ? "true" : undefined}
         aria-label={`${nom}, ${hora}`}
         className={`group relative flex gap-10 sm:gap-12 px-14 sm:px-16 py-12 border-b border-border/70 cursor-pointer scroll-mt-[340px] lg:scroll-mt-[120px] transition-colors motion-reduce:transition-none ${

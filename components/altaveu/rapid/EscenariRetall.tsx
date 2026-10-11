@@ -11,8 +11,8 @@
  */
 
 import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, MoveHorizontal, Play, VideoOff } from "lucide-react";
-import { FORMATS, geometriaRetall, type FormatClip } from "@/lib/altaveu";
+import { Loader2, Play, VideoOff } from "lucide-react";
+import { FORMATS, geometriaRetall, type FormatClip } from "@/lib/altaveu/base";
 import { YoutubePlayer, type YoutubePlayerHandle } from "@/components/municipi/plens/YoutubePlayer";
 import { limita, vibra } from "./utils";
 
@@ -161,7 +161,7 @@ export const EscenariRetall = forwardRef<YoutubePlayerHandle, Props>(function Es
   return (
     <div
       ref={stageRef}
-      className={`relative overflow-hidden bg-slate-950 rounded-card ${vistaResultat ? "mx-auto h-[46dvh] max-h-[560px] max-w-full" : "w-full aspect-video"} ${congelat ? "opacity-60" : ""} ${className}`}
+      className={`relative overflow-hidden bg-slate-950 rounded-small ${vistaResultat ? "mx-auto h-[46dvh] max-h-[560px] max-w-full" : "w-full aspect-video"} ${congelat ? "opacity-60" : ""} ${className}`}
       style={vistaResultat ? { aspectRatio: `${FORMATS[format].w} / ${FORMATS[format].h}` } : undefined}
     >
       {/* Vídeo sencer (escalat i desplaçat en vista resultat) */}
@@ -195,29 +195,30 @@ export const EscenariRetall = forwardRef<YoutubePlayerHandle, Props>(function Es
       >
         {retall && !vistaResultat && (
           <>
-            <div className={`absolute inset-y-0 left-0 bg-slate-950/70 ${transicio}`} style={{ width: `${g.left * 100}%` }} aria-hidden />
-            <div className={`absolute inset-y-0 right-0 bg-slate-950/70 ${transicio}`} style={{ width: `${(1 - g.left - g.width) * 100}%` }} aria-hidden />
+            <div className={`absolute inset-y-0 left-0 bg-black/60 ${transicio}`} style={{ width: `${g.left * 100}%` }} aria-hidden />
+            <div className={`absolute inset-y-0 right-0 bg-black/60 ${transicio}`} style={{ width: `${(1 - g.left - g.width) * 100}%` }} aria-hidden />
             <div
               {...sliderProps}
-              className={`absolute inset-y-0 ring-2 ring-inset ring-white shadow-[0_0_0_1px_rgba(0,0,0,0.4)] outline-none focus-visible:ring-sky-400 ${transicio}`}
+              className={`absolute inset-y-0 ring-1 ring-inset ring-white/90 outline-none focus-visible:ring-2 focus-visible:ring-accent ${transicio}`}
               style={{ left: `${g.left * 100}%`, width: `${g.width * 100}%` }}
             >
-              <span className="absolute inset-y-0 left-1/3 border-l border-white/25" aria-hidden />
-              <span className="absolute inset-y-0 left-2/3 border-l border-white/25" aria-hidden />
-              <span className="absolute inset-x-0 top-1/3 border-t border-white/25" aria-hidden />
-              <span className="absolute inset-x-0 top-2/3 border-t border-white/25" aria-hidden />
+              {arrossegant && (
+                <>
+                  <span className="absolute inset-y-0 left-1/3 border-l border-white/25" aria-hidden />
+                  <span className="absolute inset-y-0 left-2/3 border-l border-white/25" aria-hidden />
+                  <span className="absolute inset-x-0 top-1/3 border-t border-white/25" aria-hidden />
+                  <span className="absolute inset-x-0 top-2/3 border-t border-white/25" aria-hidden />
+                </>
+              )}
               {capes(g.width * mida.w, mida.h)}
-              <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[32px] h-[32px] rounded-full bg-white/90 text-slate-950 shadow flex items-center justify-center" aria-hidden>
-                <MoveHorizontal size={16} />
-              </span>
             </div>
           </>
         )}
         {(vistaResultat || !retall) && capes(mida.w, mida.h)}
-        {imantat && arrossegant && !vistaResultat && <span className="absolute inset-y-0 left-1/2 w-px bg-sky-400" aria-hidden />}
+        {imantat && arrossegant && !vistaResultat && <span className="absolute inset-y-0 left-1/2 w-px bg-accent" aria-hidden />}
         {vistaResultat && (
-          <span className="absolute left-8 top-8 h-[22px] px-8 inline-flex items-center rounded-pill bg-black/60 text-white text-[11px] font-semibold" aria-hidden>
-            Resultat · {FORMATS[format].curt}
+          <span className="absolute left-8 top-8 font-mono text-[11px] text-white/80" aria-hidden>
+            {FORMATS[format].curt}
           </span>
         )}
       </div>
@@ -242,8 +243,7 @@ export const EscenariRetall = forwardRef<YoutubePlayerHandle, Props>(function Es
       {estatVideo === "error" && (
         <div className="absolute inset-0 z-20 bg-slate-900 flex flex-col items-center justify-center gap-6 px-16 text-center" role="status">
           <VideoOff size={20} className="text-slate-400" aria-hidden />
-          <p className="text-[12px] text-slate-300">No es pot previsualitzar el vídeo aquí.</p>
-          <p className="text-[11px] text-slate-400">Pots ajustar el tall amb la transcripció i exportar igualment.</p>
+          <p className="text-[12px] text-slate-300">No es pot previsualitzar el vídeo</p>
         </div>
       )}
     </div>

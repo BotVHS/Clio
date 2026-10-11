@@ -78,7 +78,7 @@ export const fontYoutube: FontRecursos<InputYoutube> = {
     if (!ctx.globalYoutube) throw new ErrorFont("No tens permís per importar vídeos de YouTube", 403, "FORBIDDEN");
     const cfg = configRecursos();
     let inici: number | null = input.inici ?? null;
-    let fi: number | null = input.fi ?? null;
+    const fi: number | null = input.fi ?? null;
     if ((inici == null) !== (fi == null)) throw new ErrorFont("Cal indicar l'entrada i la sortida", 400, "VALIDATION_ERROR");
     if (inici != null && fi != null) {
       inici = Math.max(0, inici);

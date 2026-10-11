@@ -111,7 +111,7 @@ function TextClip({ c, estat, format, k, it }: { c: ClipText; estat: EstatGrafic
       data-clip={c.id}
       onPointerDown={interactiu ? (e) => it.onPointerDown!(c.id, e) : undefined}
       onDoubleClick={it.onDoubleClick ? () => it.onDoubleClick!(c.id) : undefined}
-      className={`absolute ${interactiu ? "cursor-move touch-none" : "pointer-events-none"}`}
+      className={`absolute ${interactiu ? "cursor-move touch-none pointer-events-auto" : "pointer-events-none"}`}
       style={{
         left: `${x * 100}%`,
         top: `${y * 100}%`,
@@ -140,7 +140,7 @@ function RetolClip({ r, estat, format, k, it }: { r: ClipRetol; estat: EstatGraf
     <div
       data-clip={r.id}
       onPointerDown={interactiu ? (e) => it.onPointerDown!(r.id, e) : undefined}
-      className={`absolute flex items-stretch ${interactiu ? "cursor-move touch-none" : "pointer-events-none"}`}
+      className={`absolute flex items-stretch ${interactiu ? "cursor-move touch-none pointer-events-auto" : "pointer-events-none"}`}
       style={{ left: `${pos.x * 100}%`, bottom: `${(1 - pos.y) * 100}%`, fontFamily: familiaFont("inter"), whiteSpace: "pre", opacity: estat.opacitat }}
     >
       <span style={{ width: cfg.barra * px, background: r.color, flexShrink: 0 }} />
@@ -198,7 +198,7 @@ export const CapaGrafics = memo(function CapaGrafics({
         <div
           data-clip="subtitols"
           onPointerDown={onSubtitolPointerDown}
-          className={`absolute ${onSubtitolPointerDown ? "cursor-move touch-none" : "pointer-events-none"}`}
+          className={`absolute ${onSubtitolPointerDown ? "cursor-move touch-none pointer-events-auto" : "pointer-events-none"}`}
           style={{ ...posicioBloc(s.estil.alineacio, format, s.posicioY[format] ?? plantilla.posicioY), whiteSpace: "pre", ...estilTextCss(s.estil, k * escalaFormat(format)) }}
         >
           <TextEstilitzat

@@ -19,7 +19,7 @@ import {
   type FormatClip,
   type LiniaSubtitol,
   type PlantillaSubtitolsId,
-} from "@/lib/altaveu";
+} from "@/lib/altaveu/base";
 
 function rgba(hex: string, a: number): string {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex);

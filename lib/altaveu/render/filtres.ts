@@ -17,9 +17,9 @@
 
 import { FORMATS } from "../base";
 import { EFECTES, TRANSICIONS, paramsAmbDefectes, type PropAnimacio, type TransicioId } from "../cataleg";
-import type { ClipAdhesiu, ClipAudio, ClipVideo, ClipVisual, EdicioV2, EfecteAplicat, Keyframes, Mascara, Transform } from "../edicio";
+import type { ClipAdhesiu, ClipVisual, EdicioV2, EfecteAplicat, Keyframes, Mascara, Transform } from "../edicio";
 import { capaDeClip, estatAnimacio } from "../escena";
-import { avaluaCorba, corbaDucking, valorAnimat } from "../temps";
+import { corbaDucking, valorAnimat } from "../temps";
 import { EFECTES_FFMPEG, colorFfmpeg, escapaCamiFiltre, necessitaAlfa, type CtxEfecte } from "./efectes-ffmpeg";
 import { esAnimat, exprAnimacio, exprContinua, exprKeyframes, exprTrams, n, producte, q, suma, t3, varTemps, type TramExpr } from "./expressions";
 import type { CapaPla, EntornRender, GrafRender, PartAudio } from "./planificador";
@@ -812,4 +812,3 @@ export function argsRender(gr: GrafRender, f: ResultatFiltre, op: OpcionsSortida
   return args;
 }
 
-export type { ClipAudio, ClipVideo };
