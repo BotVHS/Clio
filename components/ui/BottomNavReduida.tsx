@@ -11,7 +11,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
-  Building2, CalendarDays, CircleUser, FileText, Gauge, HardDrive, Home, Landmark, LayoutGrid,
+  Building2, CalendarDays, CircleUser, Clapperboard, FileText, Gauge, HardDrive, Home, Landmark, LayoutGrid,
   Library, Network, Newspaper, Pin, ScrollText, Search, Share2, ShieldCheck, Users, Vote, X,
   type LucideIcon,
 } from "lucide-react";
@@ -47,6 +47,7 @@ const CATALEG: ItemNav[] = [
   { href: "/arxius",         icon: HardDrive,    label: "Arxius",                  curt: "Arxius",      grup: "Coneixement i arxius", module: "drive" },
   { href: "/organigrama",    icon: Network,      label: "Organigrama",             curt: "Organigrama", grup: "Coneixement i arxius", module: "organigrama" },
   { href: "/xarxes-socials", icon: Share2,       label: "Xarxes Socials",          curt: "Xarxes",      grup: "Comunicació",          module: "xarxes-socials" },
+  { href: "/altaveu",        icon: Clapperboard, label: "Altaveu",                 curt: "Altaveu",     grup: "Comunicació",          module: "altaveu" },
   { href: "/xarxes-socials/premsa", icon: Newspaper, label: "Premsa",              curt: "Premsa",      grup: "Comunicació",          module: "premsa", prefixos: ["/premsa"] },
   { href: "/jovent",         icon: Users,        label: "Jovent",                  curt: "Jovent",      grup: "Comunicació",          module: null },
   { href: "/master",         icon: Gauge,        label: "Consola Master",          curt: "Master",      grup: "Administració",        module: null },

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { usaMenuMobilReduit } from "@/lib/navegacio-mobil";
 import { BottomNavReduida } from "./BottomNavReduida";
-import { Home, ShieldCheck, ScrollText, Share2, HardDrive, FileText, Users, Landmark, Building2, Vote } from "lucide-react";
+import { Home, ShieldCheck, ScrollText, Share2, HardDrive, FileText, Users, Landmark, Building2, Vote, Clapperboard } from "lucide-react";
 
 const LOGS_OWNER_EMAIL = "xlbert@proton.me";
 
@@ -16,6 +16,7 @@ const navItems = [
   { href: "/institucions",   icon: Building2, label: "Instit.", module: "institucions"  },
   { href: "/arxius",         icon: HardDrive, label: "Arxius", module: "drive"          },
   { href: "/xarxes-socials", icon: Share2,    label: "RRSS",   module: "xarxes-socials" },
+  { href: "/altaveu",        icon: Clapperboard, label: "Altaveu", module: "altaveu"      },
 ];
 
 interface BottomNavProps {

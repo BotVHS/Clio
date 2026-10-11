@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getUserVisibleModules } from "@/lib/module-permissions";
 import { prisma } from "@/lib/prisma";
+import { espaisAmbPermis } from "@/lib/municipi-access";
 import { BottomNav } from "@/components/ui/BottomNav";
 import { SideNav } from "@/components/ui/SideNav";
 import { TopBar } from "@/components/ui/TopBar";
@@ -85,11 +86,12 @@ export default async function AppLayout({
     );
   }
 
-  const [visibleModules, joventResponsable, espaisMunicipals, espaisParlament] = await Promise.all([
+  const [visibleModules, joventResponsable, espaisMunicipals, espaisParlament, espaisAltaveu] = await Promise.all([
     getUserVisibleModules(session.user.id, session.user.role),
     prisma.joventResponsable.findUnique({ where: { userId: session.user.id }, select: { id: true } }),
     prisma.municipiMembre.count({ where: { userId: session.user.id, espai: { actiu: true } } }),
     prisma.parlamentMembre.count({ where: { userId: session.user.id, espai: { actiu: true } } }),
+    espaisAmbPermis(session.user.id, "altaveu", "VIEW").catch(() => []),
   ]);
   // Municipis: fora del catàleg global de permisos — el mòdul només es mostra a
   // qui és membre d'algun espai municipal (i als admins, que els gestionen)
@@ -97,6 +99,9 @@ export default async function AppLayout({
   // Parlament: permís global «parlament» (admins i delegats, ja inclòs a
   // visibleModules) o ser membre d'algun espai parlamentari actiu
   if (espaisParlament > 0) visibleModules.add("parlament");
+  // Altaveu: permís global «altaveu» o ser membre d'algun espai municipal actiu
+  // amb el permís municipal `altaveu ≥ VIEW` (hi veu els projectes d'aquells espais)
+  if (espaisAltaveu.length > 0) visibleModules.add("altaveu");
   const visibleModulesList = Array.from(visibleModules);
   const hasJovent =
     (!!joventResponsable && visibleModules.has("jovent")) || session.user.role === "ADMIN";

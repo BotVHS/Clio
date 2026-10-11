@@ -22,6 +22,28 @@ const config: Config = {
           light: "#e8f0f9",
           text: "#0f4c81",
         },
+        // Editor d'Altaveu («estudi» v2, docs/altaveu/revisio-ui.md §2.2): grisos neutres + un sol accent
+        studio: {
+          0: "#141414",
+          1: "#1B1B1B",
+          2: "#232323",
+          3: "#2B2B2B",
+          4: "#343434",
+          line: "#2E2E2E",
+          "line-strong": "#3D3D3D",
+          text: "#E6E6E6",
+          "text-2": "#A3A3A3",
+          "text-3": "#858585",
+          mute: "#5C5C5C",
+        },
+        accent: {
+          DEFAULT: "#4C8BD9",
+          fill: "#2F6DB5",
+          "fill-hover": "#3A7BC4",
+        },
+        trim: "#E2B93B",
+        danger: "#E5484D",
+        warn: "#D9A23A",
         // Consola i navegació dels usuaris MASTER (tema "control")
         master: {
           DEFAULT: "#0D1B2A",
@@ -31,6 +53,7 @@ const config: Config = {
       },
       fontFamily: {
         sans: ["var(--font-geist)", "system-ui", "sans-serif"],
+        mono: ["var(--font-geist-mono)", "ui-monospace", "SFMono-Regular", "monospace"],
       },
       fontSize: {
         "page-title": [
