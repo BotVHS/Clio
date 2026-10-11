@@ -22,7 +22,7 @@ export function Minimapa({ c, pps }: CtxFilaTimeline) {
   const arrel = useRef<HTMLDivElement>(null);
   const cv = useRef<HTMLCanvasElement>(null);
   const t = useTemps(c.rep, 15);
-  const [vista, setVista] = useState({ x0: 0, w: 1, ample: 300, scroll: null as HTMLElement | null });
+  const [vista, setVista] = useState({ x0: 0, w: 1, ample: 300, capcalera: 0, scroll: null as HTMLElement | null });
   const D = Math.max(1, c.rep.durada);
 
   // Ancoratge: contenidor amb desplaçament i amplada visible
@@ -32,8 +32,9 @@ export function Minimapa({ c, pps }: CtxFilaTimeline) {
     let sc: HTMLElement | null = el.parentElement;
     while (sc && !/(auto|scroll)/.test(getComputedStyle(sc).overflowX)) sc = sc.parentElement;
     if (!sc) return;
-    const capcalera = el.parentElement?.offsetLeft ?? 0;
-    const actualitza = () => setVista({ x0: sc!.scrollLeft, w: Math.max(1, sc!.clientWidth - capcalera), ample: Math.max(60, sc!.clientWidth - capcalera - 4), scroll: sc });
+    // La fila és [capçalera fixa | contingut]: el contingut comença a offsetLeft
+    const capcalera = el.parentElement?.parentElement?.offsetLeft ?? 0;
+    const actualitza = () => setVista({ x0: sc!.scrollLeft, w: Math.max(1, sc!.clientWidth - capcalera), ample: Math.max(60, sc!.clientWidth - capcalera - 4), capcalera, scroll: sc });
     actualitza();
     sc.addEventListener("scroll", actualitza, { passive: true });
     const ro = new ResizeObserver(actualitza);
@@ -88,7 +89,7 @@ export function Minimapa({ c, pps }: CtxFilaTimeline) {
   };
 
   return (
-    <div className="sticky left-0 top-0 h-full" style={{ width: vista.ample + 4 }}>
+    <div className="sticky top-0 h-full" style={{ left: vista.capcalera, width: vista.ample + 4 }}>
       <div
         ref={arrel}
         role="slider"
