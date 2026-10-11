@@ -123,7 +123,7 @@ export function SelectorQualitat({ compacte }: { compacte?: boolean }) {
             >
               <span className="flex flex-col items-start">
                 <span>{m.nom}</span>
-                <span className="text-[11px] text-studio-text-3">{m.descripcio}</span>
+                <span className="text-[11px] leading-[14px] text-studio-text-3 whitespace-normal">{m.descripcio}</span>
               </span>
             </ItemMenu>
           ))}

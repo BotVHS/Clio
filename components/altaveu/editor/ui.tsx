@@ -578,7 +578,7 @@ export function ItemMenu({ children, onClick, actiu, drecera, disabled, perill }
       role="menuitem"
       onClick={onClick}
       disabled={disabled}
-      className={`w-full h-28 px-10 flex items-center gap-8 text-left text-[12px] ${FOCUS} disabled:opacity-35 ${perill ? "text-danger" : actiu ? "text-accent" : "text-studio-text"} hover:bg-studio-4`}
+      className={`w-full min-h-28 py-4 px-10 flex items-center gap-8 text-left text-[12px] ${FOCUS} disabled:opacity-35 ${perill ? "text-danger" : actiu ? "text-accent" : "text-studio-text"} hover:bg-studio-4`}
     >
       <span className="flex-1 truncate">{children}</span>
       {drecera && <span className="font-mono text-[10px] text-studio-text-3">{drecera}</span>}

@@ -214,11 +214,23 @@ export function TimelineMobil({
   };
   useEffect(() => () => window.cancelAnimationFrame(raf.current), []);
 
+  const empassaClic = () => {
+    const bloqueja = (ev: MouseEvent) => {
+      ev.stopPropagation();
+      ev.preventDefault();
+    };
+    window.addEventListener("click", bloqueja, { capture: true, once: true });
+    window.setTimeout(() => window.removeEventListener("click", bloqueja, { capture: true }), 450);
+  };
+
   const acabaArrossegament = (final: "toc" | "menu" | "arrossegat" | "res", a: Arrossegament) => {
     window.clearTimeout(a.timer);
     arr.current = null;
     setPremut(null);
     setGuia(null);
+    // Després d'una pressió llarga, el navegador encara envia un «click» sintètic al mateix
+    // punt: el menú (o el full) que acaba d'aparèixer-hi a sota no l'ha de rebre
+    if (final === "menu" || final === "arrossegat") empassaClic();
     if (final === "arrossegat") ed.tancaGrup();
     else if (final === "toc") {
       if (multi) selecciona([a.clipId], "alterna");
