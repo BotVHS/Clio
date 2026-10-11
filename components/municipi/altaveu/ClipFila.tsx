@@ -207,11 +207,13 @@ export function ClipFila({ clip, potEditar }: { clip: ClipResum; potEditar: bool
         {clip.estat === "CANCELLAT" && <p className="text-[12px] text-text-tertiary">La preparació es va cancel·lar.</p>}
         {clip.estat === "ARXIVAT" && <p className="text-[12px] text-text-tertiary">El vídeo d&apos;origen s&apos;ha esborrat per espai. L&apos;edició es conserva: restaura&apos;l per continuar.</p>}
 
-        <div className="flex items-center gap-6 mt-auto pt-2">
-          <ClipEstatBadge estat={e.estat} className="sm:hidden" />
-          <span className="flex-1" />
-          {principal}
-          <MenuAccions label={`Accions de ${titol}`} titol={titol} items={menu} size={32} />
+        {/* flex-wrap: a 390 px la insígnia d'error + «Torna-ho a provar» + menú no hi cabien en una línia */}
+        <div className="flex flex-wrap items-center justify-end gap-6 mt-auto pt-2">
+          <ClipEstatBadge estat={e.estat} className="sm:hidden mr-auto" />
+          <div className="flex items-center gap-6 ml-auto">
+            {principal}
+            <MenuAccions label={`Accions de ${titol}`} titol={titol} items={menu} size={32} />
+          </div>
         </div>
       </div>
 

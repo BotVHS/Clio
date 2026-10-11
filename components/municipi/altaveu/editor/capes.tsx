@@ -48,7 +48,8 @@ export function estilTextCss(estil: EstilText, px: number): React.CSSProperties 
   return {
     fontFamily: familiaFont(estil.font),
     fontWeight: f.pes,
-    fontSize: estil.mida * px * (f.factorAss || 1),
+    // `mida` és la «em» (CSS); factorAss només s'aplica a l'ASS (Fontsize = ascender + descender)
+    fontSize: estil.mida * px,
     lineHeight: "normal",
     color: estil.color,
     textTransform: estil.majuscules ? "uppercase" : undefined,

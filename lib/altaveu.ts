@@ -751,6 +751,9 @@ export function retolsAutomatics(segments: SegmentContext[], trams: Pick<Tram, "
     const r = regidors.find((x) => x.id === s.regidorId);
     if (!r) continue;
     const t0 = Math.max(inici, s.start);
+    // El rètol anterior s'acaba quan apareix el nou (mai no se'n veuen dos alhora)
+    const prev = out[out.length - 1];
+    if (prev && prev.fi > t0 + 0.3) prev.fi = arrodoneix(Math.max(prev.inici + 0.5, t0 + 0.2));
     out.push({
       id: nouId("r"),
       inici: arrodoneix(t0 + 0.3),
