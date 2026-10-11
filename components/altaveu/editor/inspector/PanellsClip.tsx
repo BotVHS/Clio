@@ -245,6 +245,13 @@ function FilaEfecte({ clip, ef, audio, primer, ultim }: { clip: Clip; ef: Efecte
                   <CampColor label={p.nom} valor={String(v)} onChange={(nv) => ed.canvia(p.nom, (x) => canviaEfecte(x, clip.id, ef.id, { params: { [p.id]: nv } }), `fx:${ef.id}:${p.id}`)} />
                 </Fila>
               );
+            // v3 (P2): corbes i actius (LUT pròpia) s'editen a la pestanya «Color»
+            if (p.tipus === "corba" || p.tipus === "actiu" || p.tipus === "text")
+              return (
+                <Fila key={p.id} etiqueta={p.nom}>
+                  <span className="text-[11px] text-studio-text-3">a la pestanya Color</span>
+                </Fila>
+              );
             return (
               <Fila key={p.id} etiqueta={p.nom}>
                 <Interruptor label={p.nom} actiu={!!v} onChange={(nv) => ed.canvia(p.nom, (x) => canviaEfecte(x, clip.id, ef.id, { params: { [p.id]: nv } }))} />
@@ -387,7 +394,8 @@ export function PanellMascares({ clip }: { clip: Clip }) {
     );
   return (
     <>
-      {(clip.mascares ?? []).map((m, i) => (
+      {/* v3 (P2): les màscares Bézier i els qualificadors s'editen a la pestanya «Color» */}
+      {(clip.mascares ?? []).filter((m) => m.forma === "rectangle" || m.forma === "el·lipse").map((m, i) => (
         <Seccio
           key={m.id}
           titol={`Màscara ${i + 1}`}

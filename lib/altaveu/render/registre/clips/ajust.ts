@@ -10,7 +10,7 @@
 import type { ClipAjust } from "../../../edicio";
 import { exprMascara } from "../../filtres";
 import { n, t3, varTemps } from "../../expressions";
-import { aplicaMascaraV3, type ApiMascares } from "../mascares";
+import { aplicaMascaraV3, efecteLimitat, type ApiMascares } from "../mascares";
 import type { ImplClipRender } from "../tipus";
 
 export const clipAjust: ImplClipRender = {
@@ -22,7 +22,7 @@ export const clipAjust: ImplClipRender = {
     const { g, base, capa, gr } = ctx;
     const mascares = clip.mascares ?? [];
     const actius = clip.efectes.filter((x) => x.actiu);
-    const globals = actius.filter((x) => !x.mascaraId || !mascares.some((m) => m.id === x.mascaraId));
+    const globals = actius.filter((x) => !efecteLimitat(x, mascares));
     const limitats = actius.filter((x) => !globals.includes(x));
     if ((!globals.length && !limitats.length) || clip.opacitat <= 0.001) return base;
     const o = g.etiqueta("ao");
@@ -56,8 +56,9 @@ export const clipAjust: ImplClipRender = {
           fx = b;
           continue;
         }
+        // Com a la previsualització: només màscares «alfa» i les que limiten correccions
         const efs = limitats.filter((x) => x.mascaraId === m.id);
-        if (m.efecte === "limita" && !efs.length) continue;
+        if (!efs.length) continue;
         fx = aplicaMascaraV3(api, fx, m, { alfa: false, fons: "#000000", k: gr.k, efectes: (ent) => ctx.efectes(ent, efs, clip.keyframes) });
       }
     }

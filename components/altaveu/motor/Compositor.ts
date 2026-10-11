@@ -397,7 +397,7 @@ export class Compositor {
       return;
     }
     // v3 (P2, B8/B9): els efectes limitats a una màscara s'apliquen a l'etapa de màscares (tot el quadre)
-    const limitats = efectes.filter((x) => !!x.mascaraId && capa.mascares.some((m) => m.id === x.mascaraId));
+    const limitats = efectes.filter((x) => !!x.mascaraId && capa.mascares.some((m) => m.id === x.mascaraId && esMascaraV3(m)));
     if (limitats.length) efectes = efectes.filter((x) => !limitats.includes(x));
 
     if (capa.font.tipus === "color") {
@@ -415,12 +415,17 @@ export class Compositor {
       this.copia(desti.tex, 1);
       let fx = this.aplicaEfectes(copia, efectes, s, op.fotograma);
       // v3 (P2): màscares de la capa d'ajust (efectes limitats i àrea «alfa»)
-      for (const m of capa.mascares) if (m.efecte === "alfa" || limitats.some((x) => x.mascaraId === m.id)) fx = this.mascaraV3(capa, m, fx, limitats, res, s, op);
+      let copiaViva = true;
+      for (const m of capa.mascares)
+        if (m.efecte === "alfa" || limitats.some((x) => x.mascaraId === m.id)) {
+          if (fx === copia) copiaViva = false; // mascaraV3 allibera el buffer d'entrada
+          fx = this.mascaraV3(capa, m, fx, limitats, res, s, op);
+        }
       this.objectiu(desti);
       this.barreja(true);
       this.copia(fx.tex, capa.opacitat);
       if (fx !== copia) this.allibera(fx);
-      this.allibera(copia);
+      if (copiaViva) this.allibera(copia);
       return;
     }
     // v3: capes del registre (Canvas 2D → textura); seqüència niada (P3): escena recursiva en un FBO
@@ -581,7 +586,7 @@ export class Compositor {
         gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
         gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, dm.w, dm.h, 0, gl.RED, gl.UNSIGNED_BYTE, dm.dades);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, dm.w, dm.h, 0, gl.RED, gl.UNSIGNED_BYTE, dm.dades());
         gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
         e.clau = dm.clau;
       }

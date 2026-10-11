@@ -48,6 +48,9 @@ export function RodaColor({ nom, rgb, onChange, onFinal, disabled }: { nom: stri
         role="slider"
         tabIndex={disabled ? -1 : 0}
         aria-label={`${nom}: balanç de color`}
+        aria-valuenow={Math.round(Math.hypot(vx, vy) * 100)}
+        aria-valuemin={0}
+        aria-valuemax={100}
         aria-valuetext={`R ${rgb[0].toFixed(2)}, G ${rgb[1].toFixed(2)}, B ${rgb[2].toFixed(2)}`}
         className={`relative w-[84px] h-[84px] rounded-full touch-none ${disabled ? "opacity-50" : "cursor-crosshair"} ${FOCUS}`}
         style={{ background: fons }}

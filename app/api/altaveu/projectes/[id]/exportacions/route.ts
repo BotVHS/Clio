@@ -11,6 +11,7 @@ import { auditAltaveuParams, EXPORT_INCLUDE } from "@/lib/altaveu/db";
 import { posicionsCua } from "@/lib/altaveu/cua";
 import { altaveuConfig, espaiLliureGb } from "@/lib/altaveu/render/feina";
 import { comprovaAprovacioExport } from "@/lib/altaveu/colaboracio/exportacio";
+import { marcaLot } from "@/lib/altaveu/render/lots";
 import { PROJECTE_EXPORT_SELECT, comprovaRecursos, contextProjecte, crearExportacions, quotaDiaria, resumExport, resumsDe } from "@/lib/altaveu/render/exportacions";
 
 type Params = { params: { id: string } };
@@ -40,6 +41,8 @@ const schema = z.object({
     .max(8),
   /** v3 (C10, P3): exporta una altra seqüència (null o absent = la principal) */
   sequenciaId: z.string().min(1).max(64).nullable().optional(),
+  /** v3 (F10, P6): totes les sortides formen un lot (VideoExport.lotId) */
+  lot: z.boolean().optional(),
 });
 
 /**
@@ -83,6 +86,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     enEspera = sortides;
   } else {
     ids = await crearExportacions(p, r.session.user.id, sortides, "FINAL", d.sequenciaId ?? null);
+    if (d.lot) await marcaLot(ids);
   }
 
   await audit(

@@ -318,7 +318,8 @@ function SeccioMascares({ clip }: { clip: Clip }) {
   const estat = useEstatColor();
   const mascares = ("mascares" in clip ? clip.mascares ?? [] : []).filter((m) => m.forma === "bezier" || m.forma === "qualificador");
   const efectes = ("efectes" in clip ? clip.efectes ?? [] : []).filter((x) => defEfecte(x.efecte) && defEfecte(x.efecte)!.categoria !== "audio");
-  const totes = "mascares" in clip ? clip.mascares ?? [] : [];
+  // Només les màscares v3 (Bézier, qualificador) poden limitar correccions
+  const totes = mascares;
   const canvia = (m: Mascara, canvi: Partial<Mascara>, clau?: string) => ed.canvia("Màscara", (x) => canviaMascara(x, clip.id, m.id, canvi), clau ? `p2m:${m.id}:${clau}` : undefined);
   const afegeix = (forma: "bezier" | "qualificador") => {
     let nou: string | null = null;
@@ -425,7 +426,7 @@ function SeccioMascares({ clip }: { clip: Clip }) {
               <Seleccio
                 label={`Abast de ${defEfecte(x.efecte)!.nom}`}
                 valor={x.mascaraId && totes.some((m) => m.id === x.mascaraId) ? x.mascaraId : "__tot"}
-                opcions={[{ id: "__tot", nom: "Tot el clip" }, ...totes.map((m, i) => ({ id: m.id, nom: m.forma === "bezier" ? `Bézier ${i + 1}` : m.forma === "qualificador" ? `Qualificador ${i + 1}` : `Màscara ${i + 1}` }))]}
+                opcions={[{ id: "__tot", nom: "Tot el clip" }, ...totes.map((m, i) => ({ id: m.id, nom: m.forma === "bezier" ? `Bézier ${i + 1}` : `Qualificador ${i + 1}` }))]}
                 onChange={(v) => ed.canvia("Abast de l'efecte", (y) => limitaEfecteAMascara(y, clip.id, x.id, v === "__tot" ? null : v))}
               />
             </Fila>

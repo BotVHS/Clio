@@ -212,8 +212,9 @@ describe("registres del render", () => {
     expect(implClip(forma)?.mode).toBe("font");
     expect(implClip((e.pistes.at(-1) as PistaVideo).clips[0])?.mode).toBe("composicio");
     expect(implClip({ ...(E.pistes[0] as PistaVideo).clips[0], tipus: "sequencia", sequenciaId: "q" } as never)?.mode).toBe("prerender");
-    // Els efectes de fase «3» encara no tenen render
-    expect(EFECTES["corbes-rgb"].fase).toBe("3");
+    // P2 ha implementat els efectes de color (abans de fase «3»): ara tenen render
+    expect(EFECTES["corbes-rgb"].fase).toBe("mvp");
+    expect(implEfecteVideo("corbes-rgb")).toBeTruthy();
   });
 
   it("forma i capa d'ajust al graf, sense tocar el planificador", () => {

@@ -48,6 +48,8 @@ let resolUrl: ResolUrl = () => null;
 /** L'editor hi posa com es resol l'URL d'un recurs (proxy o original) */
 export function configuraUrlsRecursos(f: ResolUrl): void {
   resolUrl = f;
+  // Els recursos que encara no tenien URL (o fallaven) es tornen a provar
+  for (const [id, e] of Array.from(imatges.entries())) if (e === "error") imatges.delete(id);
   avisa();
 }
 
@@ -67,7 +69,13 @@ function imatge(recursId: string): ImatgePintable | null {
   const im = new Image();
   im.decoding = "async";
   im.onload = () => avisa();
-  im.onerror = () => imatges.set(recursId, "error");
+  im.onerror = () => {
+    imatges.set(recursId, "error");
+    // Potser encara s'està preparant: es torna a provar més tard
+    setTimeout(() => {
+      if (imatges.get(recursId) === "error") imatges.delete(recursId);
+    }, 10_000);
+  };
   im.src = url;
   imatges.set(recursId, im);
   return null;

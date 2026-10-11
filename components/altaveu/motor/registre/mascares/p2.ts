@@ -27,7 +27,7 @@ export const REDUCCIO_MASCARA_PREVIEW = 8;
 export const clipsPreviewP2 = new Map<string, { inici: number; keyframes?: Keyframes; ext?: Record<string, unknown> }>();
 
 /** Dades de la textura d'una màscara geomètrica a l'instant `t` de la línia de temps (o null: qualificador) */
-export function dadesMascaraPreview(clipId: string, m: Mascara, t: number, Wref: number, Href: number): { clau: string; w: number; h: number; dades: Uint8Array } | null {
+export function dadesMascaraPreview(clipId: string, m: Mascara, t: number, Wref: number, Href: number): { clau: string; w: number; h: number; dades: () => Uint8Array } | null {
   if (m.forma === "qualificador") return null;
   const info = clipsPreviewP2.get(clipId);
   const mm = info?.keyframes && m.forma === "bezier" ? mascaraAvaluada(m, info.keyframes, t - info.inici) : m;
@@ -35,8 +35,8 @@ export function dadesMascaraPreview(clipId: string, m: Mascara, t: number, Wref:
   const w = Math.max(2, Math.ceil(Wref / REDUCCIO_MASCARA_PREVIEW / 2) * 2);
   const h = Math.max(2, Math.ceil(Href / REDUCCIO_MASCARA_PREVIEW / 2) * 2);
   const clau = JSON.stringify([mm.forma, mm.cx, mm.cy, mm.w, mm.h, mm.rotacio, mm.ploma, mm.invertida, mm.punts, exp, w, h]);
-  const dades = rasteritzaMascara(mm, w, h, Wref, Href, exp);
-  return dades ? { clau, w, h, dades } : null;
+  // La rasterització (CPU, 1/8 de la sortida) només es fa quan la clau canvia
+  return { clau, w, h, dades: () => rasteritzaMascara(mm, w, h, Wref, Href, exp) ?? new Uint8Array(w * h) };
 }
 
 /** Mode del shader: 0 processat (limita, difuminat) · 1 pixelat · 2 negre · 3 color · 4 alfa */

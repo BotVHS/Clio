@@ -62,7 +62,7 @@ export { esMascaraV3 };
 
 /** Efectes del clip limitats a una màscara EXISTENT (s'apliquen a l'etapa de màscares, en coordenades de sortida) */
 export function efecteLimitat(ef: { mascaraId?: string | null; actiu: boolean }, mascares: Mascara[] | undefined): boolean {
-  return !!ef.mascaraId && !!mascares?.some((m) => m.id === ef.mascaraId);
+  return !!ef.mascaraId && !!mascares?.some((m) => m.id === ef.mascaraId && esMascaraV3(m));
 }
 
 /**

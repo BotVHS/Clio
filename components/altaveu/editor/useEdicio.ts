@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ErrorAmpliar, ProjecteDetall } from "@/lib/altaveu/api";
 import { normalitzaEdicio, type Clip, type Edicio } from "@/lib/altaveu/edicio";
 import { AltaveuApiError, type FontDades } from "./dades";
+import { desaEsborranyLocal, esborraEsborranyLocal, llegeixEsborranyLocal } from "./flux/magatzemLocal";
 
 const HISTORIAL_MAX = 150;
 const DEBOUNCE_MS = 900;
@@ -96,13 +97,20 @@ export function useEdicio(p: ProjecteDetall, dades: FontDades, editable: boolean
   useEffect(() => {
     try {
       const raw = localStorage.getItem(clauEsborrany(p.id));
-      if (!raw) return;
-      const d = JSON.parse(raw) as Esborrany;
-      if (d.revisio === p.revisio && JSON.stringify(d.edicio) !== JSON.stringify(p.edicio)) setEsborrany(d);
-      else localStorage.removeItem(clauEsborrany(p.id));
+      if (raw) {
+        const d = JSON.parse(raw) as Esborrany;
+        if (d.revisio === p.revisio && JSON.stringify(d.edicio) !== JSON.stringify(p.edicio)) setEsborrany(d);
+        else localStorage.removeItem(clauEsborrany(p.id));
+        return;
+      }
     } catch {
       /* sense localStorage */
     }
+    // v3 (F8, P6): còpia a IndexedDB (edicions grans, sense connexió, navegador tancat)
+    void llegeixEsborranyLocal(p.id).then((d) => {
+      if (d && d.revisio === p.revisio && JSON.stringify(d.edicio) !== JSON.stringify(p.edicio)) setEsborrany(d);
+      else if (d) esborraEsborranyLocal(p.id);
+    });
     // Només en obrir
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -139,6 +147,7 @@ export function useEdicio(p: ProjecteDetall, dades: FontDades, editable: boolean
           } catch {
             /* res */
           }
+          esborraEsborranyLocal(p.id);
         }
         return r.revisio;
       } catch (err) {
@@ -192,11 +201,13 @@ export function useEdicio(p: ProjecteDetall, dades: FontDades, editable: boolean
     }
     if (!editable || !pendent()) return;
     if (!conflicte.current) setEstatDesat((s) => (s === "desant" ? s : "pendent"));
+    const local: Esborrany = { revisio: revRef.current, edicio: edicioPerDesar(st.e), titol, ts: Date.now() };
     try {
-      localStorage.setItem(clauEsborrany(p.id), JSON.stringify({ revisio: revRef.current, edicio: edicioPerDesar(st.e), titol, ts: Date.now() } satisfies Esborrany));
+      localStorage.setItem(clauEsborrany(p.id), JSON.stringify(local));
     } catch {
       /* quota */
     }
+    desaEsborranyLocal(p.id, local);
     if (!conflicte.current) programa();
   }, [st.e, titol, p.id, pendent, programa, editable]);
 
@@ -294,6 +305,7 @@ export function useEdicio(p: ProjecteDetall, dades: FontDades, editable: boolean
     } catch {
       /* res */
     }
+    esborraEsborranyLocal(pd.id);
   }, []);
 
   const sobreescriu = useCallback(
@@ -321,6 +333,7 @@ export function useEdicio(p: ProjecteDetall, dades: FontDades, editable: boolean
     } catch {
       /* res */
     }
+    esborraEsborranyLocal(p.id);
   }, [p.id]);
 
   return useMemo(
