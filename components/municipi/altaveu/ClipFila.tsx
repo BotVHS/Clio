@@ -18,7 +18,7 @@ import { descarregaUrl } from "./compartir";
 /** Fila/targeta d'un clip a la cua (docs/altaveu/disseny.md §4.1-4.2). */
 export function ClipFila({ clip, potEditar }: { clip: ClipResum; potEditar: boolean }) {
   const { basePath } = useMunicipi();
-  const { accio, eliminar } = useAltaveuMutacions();
+  const { accio, eliminar, eliminarExport } = useAltaveuMutacions();
   const { success: toastOk, error: toastError } = useToast();
   const [confirma, setConfirma] = useState(false);
   const e = estatClip(clip);
@@ -30,6 +30,17 @@ export function ClipFila({ clip, potEditar }: { clip: ClipResum; potEditar: bool
   const vertical = clip.formatActiu !== "16:9";
   const pleData = clip.ple.dataPle ? formatDataPle(clip.ple.dataPle, { month: "long", year: "numeric" }) : null;
   const pleNom = clip.ple.titol || (pleData ? `Ple de ${pleData}` : "Ple");
+
+  /** Cancel·la la preparació del clip o els renders en curs */
+  async function cancella() {
+    try {
+      if (e.estat === "RENDERITZANT") await Promise.all(e.renders.map((x) => eliminarExport.mutateAsync({ id: clip.id, expId: x.id })));
+      else await accio.mutateAsync({ id: clip.id, accio: "cancellar" });
+      toastOk("Feina cancel·lada");
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : "No s'ha pogut cancel·lar");
+    }
+  }
 
   async function fesAccio(a: "reintentar" | "cancellar" | "restaurar" | "duplicar", ok: string) {
     try {
@@ -71,7 +82,7 @@ export function ClipFila({ clip, potEditar }: { clip: ClipResum; potEditar: bool
       icon: <Copy size={14} />,
       onSelect: async () => ((await copiaText(enllacYoutube(clip.ple.youtubeId, clip.tallInici))) ? toastOk("Enllaç copiat") : toastError("No s'ha pogut copiar")),
     },
-    ...(potEditar && e.actiu ? [{ id: "cancel", label: "Cancel·la", icon: <Ban size={14} />, onSelect: () => fesAccio("cancellar", "Feina cancel·lada") }] : []),
+    ...(potEditar && e.actiu ? [{ id: "cancel", label: "Cancel·la", icon: <Ban size={14} />, onSelect: cancella }] : []),
     ...(potEditar && clip.estat === "ARXIVAT" ? [{ id: "rest", label: "Restaura", hint: "Torna a descarregar el vídeo", icon: <Archive size={14} />, onSelect: () => fesAccio("restaurar", "Restaurant el clip") }] : []),
     ...(potEditar ? [{ id: "del", label: "Elimina", icon: <Trash2 size={14} />, tone: "danger" as const, separat: true, onSelect: () => setConfirma(true) }] : []),
   ];
@@ -101,6 +112,12 @@ export function ClipFila({ clip, potEditar }: { clip: ClipResum; potEditar: bool
       >
         <Download size={13} aria-hidden /> Descarrega
       </MenuAccions>
+    );
+  } else if (e.actiu && potEditar) {
+    principal = (
+      <ActionButton variant="ghost" size="sm" className="h-[32px] sm:h-[28px]" loading={accio.isPending || eliminarExport.isPending} onClick={cancella}>
+        <Ban size={13} aria-hidden /> Cancel·la
+      </ActionButton>
     );
   } else if ((e.estat === "ERROR" || e.estat === "ERROR_EXPORT") && potEditar) {
     principal = (

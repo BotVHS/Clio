@@ -16,7 +16,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { Tram } from "@/lib/altaveu";
 
 export interface Player {
-  videoRef: React.RefObject<HTMLVideoElement>;
+  /** Ref de callback per al <video> */
+  videoRef: (el: HTMLVideoElement | null) => void;
+  getVideo: () => HTMLVideoElement | null;
   getT: () => number;
   subscribe: (fn: () => void) => () => void;
   playing: boolean;
@@ -40,7 +42,13 @@ export interface Player {
 }
 
 export function usePlayer(op: { trams: Tram[]; fontInici: number | null; proxyUrl: string | null; fps: number | null; tInicial: number }): Player {
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const vRef = useRef<HTMLVideoElement | null>(null);
+  const [videoEl, setVideoEl] = useState<HTMLVideoElement | null>(null);
+  const videoRef = useCallback((el: HTMLVideoElement | null) => {
+    vRef.current = el;
+    setVideoEl(el);
+  }, []);
+  const getVideo = useCallback(() => vRef.current, []);
   const tRef = useRef(op.tInicial);
   const listeners = useRef(new Set<() => void>());
   const tramsRef = useRef(op.trams);
@@ -75,7 +83,7 @@ export function usePlayer(op: { trams: Tram[]; fontInici: number | null; proxyUr
   const getT = useCallback(() => tRef.current, []);
 
   const posaVideo = useCallback((t: number, rapid = false) => {
-    const v = videoRef.current;
+    const v = vRef.current;
     const fi = fontIniciRef.current;
     if (!v || fi == null || !teVideoRef.current) return;
     const tf = Math.max(0, Math.min(t - fi, (v.duration || Infinity) - 0.01));
@@ -125,13 +133,13 @@ export function usePlayer(op: { trams: Tram[]; fontInici: number | null; proxyUr
     setPlaying(false);
     if (raf.current) cancelAnimationFrame(raf.current);
     raf.current = null;
-    videoRef.current?.pause();
+    vRef.current?.pause();
   }, []);
 
   const tick = useCallback(() => {
     if (!playingRef.current) return;
     const ara = performance.now();
-    const v = videoRef.current;
+    const v = vRef.current;
     let t: number;
     if (teVideoRef.current && v && fontIniciRef.current != null) {
       t = v.currentTime + fontIniciRef.current;
@@ -171,7 +179,7 @@ export function usePlayer(op: { trams: Tram[]; fontInici: number | null; proxyUr
     playingRef.current = true;
     setPlaying(true);
     ultimTick.current = performance.now();
-    const v = videoRef.current;
+    const v = vRef.current;
     if (teVideoRef.current && v) {
       v.playbackRate = rateRef.current;
       v.play().catch(() => {
@@ -189,16 +197,16 @@ export function usePlayer(op: { trams: Tram[]; fontInici: number | null; proxyUr
   const setRate = useCallback((r: number) => {
     rateRef.current = r;
     setRateState(r);
-    if (videoRef.current) videoRef.current.playbackRate = r;
+    if (vRef.current) vRef.current.playbackRate = r;
   }, []);
 
   const setVolumDb = useCallback((db: number) => {
-    if (videoRef.current) videoRef.current.volume = Math.max(0, Math.min(1, 10 ** (db / 20)));
+    if (vRef.current) vRef.current.volume = Math.max(0, Math.min(1, 10 ** (db / 20)));
   }, []);
 
   // Esdeveniments del <video>
   useEffect(() => {
-    const v = videoRef.current;
+    const v = videoEl;
     if (!v || !op.proxyUrl) return;
     setCarregant(true);
     setErrorVideo(null);
@@ -225,7 +233,7 @@ export function usePlayer(op: { trams: Tram[]; fontInici: number | null; proxyUr
       v.removeEventListener("canplay", onPlaying);
       v.removeEventListener("error", onError);
     };
-  }, [op.proxyUrl, posaVideo]);
+  }, [videoEl, op.proxyUrl, posaVideo]);
 
   useEffect(() => () => {
     if (raf.current) cancelAnimationFrame(raf.current);
@@ -241,6 +249,7 @@ export function usePlayer(op: { trams: Tram[]; fontInici: number | null; proxyUr
   return useMemo(
     () => ({
       videoRef,
+      getVideo,
       getT,
       subscribe,
       playing,
@@ -259,7 +268,7 @@ export function usePlayer(op: { trams: Tram[]; fontInici: number | null; proxyUr
       errorVideo,
       setVolumDb,
     }),
-    [getT, subscribe, playing, play, pause, toggle, seek, seekRel, rate, setRate, loop, op.fps, teVideo, carregant, errorVideo, setVolumDb],
+    [videoRef, getVideo, getT, subscribe, playing, play, pause, toggle, seek, seekRel, rate, setRate, loop, op.fps, teVideo, carregant, errorVideo, setVolumDb],
   );
 }
 

@@ -8,7 +8,7 @@
 
 import { memo, useEffect, useRef, useState } from "react";
 import type { ClipFont, Tram } from "@/lib/altaveu";
-import { formatTC, formatPle } from "../util";
+import { ambVersio, formatTC, formatPle } from "../util";
 
 export interface Geo {
   D0: number;
@@ -63,6 +63,7 @@ export const Regle = memo(function Regle({ g, h, origen, compacte }: { g: Geo; h
 export const PistaSprite = memo(function PistaSprite({ g, font, top, h }: { g: Geo; font: ClipFont; top: number; h: number }) {
   const m = font.spriteMeta;
   if (!font.spriteUrl || !m || !m.n) return null;
+  const urlSprite = ambVersio(font.spriteUrl, font);
   const esc = h / m.ch;
   const tw = m.cw * esc;
   const xm0 = Math.max(xDe(g, font.inici), g.vx0 - tw);
@@ -87,7 +88,7 @@ export const PistaSprite = memo(function PistaSprite({ g, font, top, h }: { g: G
             left: x - xDe(g, font.inici),
             width: tw,
             height: h,
-            backgroundImage: `url(${font.spriteUrl})`,
+            backgroundImage: `url(${urlSprite})`,
             backgroundSize: `${m.columnes * m.cw * esc}px ${m.files * m.ch * esc}px`,
             backgroundPosition: `${-(i % m.columnes) * m.cw * esc}px ${-Math.floor(i / m.columnes) * m.ch * esc}px`,
           }}
@@ -106,17 +107,18 @@ interface Ona {
 export function PistaOna({ g, font, trams, top, h }: { g: Geo; font: ClipFont; trams: Tram[]; top: number; h: number }) {
   const [ona, setOna] = useState<Ona | null>(null);
   const ref = useRef<HTMLCanvasElement>(null);
+  const urlOna = font.onaUrl ? ambVersio(font.onaUrl, font) : null;
   useEffect(() => {
-    if (!font.onaUrl) return;
+    if (!urlOna) return;
     let viu = true;
-    fetch(font.onaUrl, { credentials: "same-origin" })
+    fetch(urlOna, { credentials: "same-origin" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: Ona | null) => viu && d && Array.isArray(d.pics) && setOna(d))
       .catch(() => null);
     return () => {
       viu = false;
     };
-  }, [font.onaUrl]);
+  }, [urlOna]);
 
   const w = Math.max(0, g.vx1 - g.vx0);
   useEffect(() => {

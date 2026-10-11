@@ -397,3 +397,8 @@ export function paraulesDelTall(segments: SegmentContext[], trams: Tram[]) {
   const { inici, fi } = tallDe(trams);
   return paraulesDelRang(segments, inici, fi);
 }
+
+/** Afegeix una versió a una URL de media de la font (canvia en ampliar-la: evita la memòria cau). */
+export function ambVersio(url: string, font: { inici: number; fi: number }): string {
+  return `${url}${url.includes("?") ? "&" : "?"}v=${Math.round(font.inici * 10)}-${Math.round(font.fi * 10)}`;
+}

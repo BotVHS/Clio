@@ -20,8 +20,8 @@ import { TRAM_MIN, arrodoneix, nouId, tallDe, type LiniaSubtitol, type Retol, ty
 import { ESTUDI } from "../../estudi";
 import { useEditor } from "../EditorContext";
 import { useTempsDerivat } from "../usePlayer";
-import { PistaOna, PistaParlants, PistaSprite, Regle, tDe, xDe, type Geo } from "./pistes";
-import { buits, clamp, divideix, formatDelta, formatPle, formatTC, imanta, mouEntrada, mouSortida, recuperaBuit, tempsLlegible, tornsContext, vibra, type Objectiu } from "../util";
+import { PistaOna, PistaParlants, PistaSprite, Regle, xDe, type Geo } from "./pistes";
+import { avisosTall, buits, clamp, divideix, formatDelta, formatPle, formatTC, imanta, mouEntrada, mouSortida, recuperaBuit, tempsLlegible, tornsContext, vibra, type Objectiu } from "../util";
 
 const PPS_MIN = 1.5;
 const PPS_MAX = 400;
@@ -60,7 +60,7 @@ function arrossega(onMove: (ev: PointerEvent) => void, onUp: (ev: PointerEvent) 
 
 export function Timeline({ mobil }: { mobil: boolean }) {
   const c = useEditor();
-  const { clip, e, ed, player, material, vista, paraules, objectius, imantacio, setImantacio, seleccio, setSeleccio, setEina, potEditar, amplia, ampliant, ajustaToken, zoomToken, parlant } = c;
+  const { clip, e, ed, player, material, vista, paraules, objectius, imantacio, setImantacio, seleccio, setSeleccio, potEditar, amplia, ampliant, ajustaToken, zoomToken, parlant } = c;
   const scrollRef = useRef<HTMLDivElement>(null);
   const [vw, setVw] = useState(0);
   const [sl, setSl] = useState(0);
@@ -173,11 +173,11 @@ export function Timeline({ mobil }: { mobil: boolean }) {
     const el = scrollRef.current;
     if (!el || mobil) return;
     return player.subscribe(() => {
-      if (!player.playing && !drag) return;
+      if (!player.playing) return;
       const x = padL + (player.getT() - D0) * ppsRef.current;
       if (x > el.scrollLeft + el.clientWidth - 24 || x < el.scrollLeft) el.scrollLeft = Math.max(0, x - 48);
     });
-  }, [mobil, player, D0, padL, drag]);
+  }, [mobil, player, D0, padL]);
 
   const raf = useRef<number | null>(null);
   const onScroll = () => {
@@ -239,6 +239,13 @@ export function Timeline({ mobil }: { mobil: boolean }) {
     const onTe = (ev: TouchEvent) => {
       dits.current = ev.touches.length;
       if (ev.touches.length < 2) pinca = null;
+      // Un toc sense desplaçament: torna a seguir el capçal
+      if (ev.touches.length === 0) {
+        if (fiUsuari.current) window.clearTimeout(fiUsuari.current);
+        fiUsuari.current = window.setTimeout(() => {
+          if (dits.current === 0) usuari.current = false;
+        }, 250);
+      }
     };
     const onPd = (ev: PointerEvent) => {
       if (ev.pointerType === "mouse") usuari.current = true;
@@ -395,6 +402,7 @@ export function Timeline({ mobil }: { mobil: boolean }) {
   if (material.inici - D0 > 0.05) zonaND.push({ costat: "abans", a: D0, b: material.inici });
   if (D1 - material.fi > 0.05) zonaND.push({ costat: "despres", a: material.fi, b: D1 });
   const gaps = buits(e.trams);
+  const avisos = useMemo(() => avisosTall(e.trams, clip.context.segments, paraules.totes, material), [e.trams, clip.context.segments, paraules.totes, material]);
   const H = { manecVis: mobil ? 16 : 10, manecHit: mobil ? 44 : 24 };
 
   const contingut = (
@@ -571,6 +579,14 @@ export function Timeline({ mobil }: { mobil: boolean }) {
               <span className="w-[2px] h-[12px] rounded-full bg-slate-950/50" />
               {mobil && <span className="w-[2px] h-[12px] rounded-full bg-slate-950/50" />}
             </span>
+            {avisos.some((x) => x.extrem === extrem) && (
+              <span
+                className={`absolute -top-[14px] ${extrem === "entrada" ? "right-0" : "left-0"} text-amber-200`}
+                title={extrem === "entrada" ? "L'entrada talla a mitja frase" : "La sortida talla a mitja frase"}
+              >
+                <AlertTriangle size={10} aria-hidden />
+              </span>
+            )}
           </div>
         );
       })}

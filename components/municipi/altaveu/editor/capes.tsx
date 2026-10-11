@@ -25,55 +25,48 @@ import {
   type Retol,
   type TextSuperposat,
 } from "@/lib/altaveu";
+import { RETOL_BARRA, RETOL_TARGETA } from "@/lib/altaveu-ass";
 import { hexAmbAlfa, liniaActiva } from "./util";
 
-/** Marge lateral dels subtítols (fracció de l'amplada) */
+/** Marge lateral de les miniatures de plantilla (fracció de l'amplada) */
 export const MARGE_SUBTITOLS = 0.08;
-
-/** Mides de referència dels rètols (px de sortida a 1080) — mateixes al render. */
-export const RETOL_MIDES = { nom: 44, linia2: 30, farcimentV: 14, farcimentH: 22, barra: 10, radi: 8, gap: 4 } as const;
 
 export function familiaFont(id: EstilText["font"]): string {
   const f = FONTS[id];
   return `"${f.familia}", ${f.reserva}`;
 }
 
-/** Estil CSS del text a partir d'EstilText (en px de vista). */
+/**
+ * Estil CSS del text a partir d'EstilText (en px de vista), calcat de
+ * lib/altaveu-ass.ts (styleDe): amb caixa (BorderStyle 4) el fons envolta tot
+ * el bloc amb un farciment uniforme i sense contorn ni ombra; sense caixa,
+ * contorn (Outline) i ombra desplaçada (Shadow) amb el negre al 60 %.
+ */
 export function estilTextCss(estil: EstilText, px: number): React.CSSProperties {
   const f = FONTS[estil.font];
+  const c = estil.caixa;
   return {
     fontFamily: familiaFont(estil.font),
     fontWeight: f.pes,
-    fontSize: estil.mida * px,
-    lineHeight: estil.interlineat,
+    fontSize: estil.mida * px * (f.factorAss || 1),
+    lineHeight: "normal",
     color: estil.color,
     textTransform: estil.majuscules ? "uppercase" : undefined,
     textAlign: estil.alineacio === "esquerra" ? "left" : estil.alineacio === "dreta" ? "right" : "center",
-    // El contorn d'ASS (Outline) és l'amplada a cada costat; el traç CSS és centrat al contorn: ×2
-    WebkitTextStroke: estil.contorn > 0 ? `${estil.contorn * 2 * px}px ${estil.colorContorn}` : undefined,
-    paintOrder: "stroke fill",
-    textShadow: estil.ombra > 0 ? `${estil.ombra * px}px ${estil.ombra * px}px ${estil.ombra * px * 0.5}px rgba(0,0,0,0.75)` : undefined,
-    whiteSpace: "pre-wrap",
-    overflowWrap: "break-word",
+    ...(c
+      ? { background: hexAmbAlfa(c.color, c.opacitat), padding: c.farciment * px }
+      : {
+          // L'Outline d'ASS és l'amplada a cada costat; el traç CSS és centrat al contorn: ×2
+          WebkitTextStroke: estil.contorn > 0 ? `${estil.contorn * 2 * px}px ${estil.colorContorn}` : undefined,
+          paintOrder: "stroke fill",
+          textShadow: estil.ombra > 0 ? `${estil.ombra * px}px ${estil.ombra * px}px 0 rgba(0,0,0,0.6)` : undefined,
+        }),
   };
 }
 
-function caixaCss(estil: EstilText, px: number): React.CSSProperties | undefined {
-  const c = estil.caixa;
-  if (!c) return undefined;
-  return {
-    background: hexAmbAlfa(c.color, c.opacitat),
-    padding: `${c.farciment * 0.45 * px}px ${c.farciment * px}px`,
-    borderRadius: c.radi * px,
-    WebkitBoxDecorationBreak: "clone",
-    boxDecorationBreak: "clone",
-  };
-}
-
-/** Text d'un bloc amb karaoke opcional (paraula activa ressaltada). */
-export function TextEstilitzat({ text, estil, px, actiu = -1, colorText }: { text: string; estil: EstilText; px: number; actiu?: number; colorText?: string }) {
+/** Text d'un bloc amb karaoke opcional (paraula activa ressaltada). Els salts són els «\n» explícits. */
+export function TextEstilitzat({ text, estil, actiu = -1, colorText }: { text: string; estil: EstilText; px?: number; actiu?: number; colorText?: string }) {
   const linies = text.split("\n");
-  const caixa = caixaCss(estil, px);
   let idx = 0;
   return (
     <>
@@ -81,23 +74,29 @@ export function TextEstilitzat({ text, estil, px, actiu = -1, colorText }: { tex
         const words = ln.split(/(\s+)/);
         return (
           <span key={li} style={{ display: "block" }}>
-            <span style={caixa}>
-              {words.map((w, wi) => {
-                if (!w.trim()) return <span key={wi}>{w}</span>;
-                const meu = idx++;
-                const on = meu === actiu && estil.colorRessaltat;
-                return (
-                  <span key={wi} style={on ? { color: estil.colorRessaltat } : colorText ? { color: colorText } : undefined}>
-                    {w}
-                  </span>
-                );
-              })}
-            </span>
+            {words.map((w, wi) => {
+              if (!w.trim()) return <span key={wi}>{w}</span>;
+              const meu = idx++;
+              const on = meu === actiu && estil.colorRessaltat;
+              return (
+                <span key={wi} style={on ? { color: estil.colorRessaltat } : colorText ? { color: colorText } : undefined}>
+                  {w}
+                </span>
+              );
+            })}
           </span>
         );
       })}
     </>
   );
+}
+
+/** Posició d'un bloc segons l'alineació (\an4/5/6 a x i y del quadre). */
+function posicioBloc(alineacio: EstilText["alineacio"], format: FormatClip, y: number): React.CSSProperties {
+  const safe = FORMATS[format].safe;
+  if (alineacio === "esquerra") return { left: `${safe.esquerra * 100}%`, top: `${y * 100}%`, transform: "translate(0, -50%)" };
+  if (alineacio === "dreta") return { left: `${(1 - safe.dreta) * 100}%`, top: `${y * 100}%`, transform: "translate(-100%, -50%)" };
+  return { left: "50%", top: `${y * 100}%`, transform: "translate(-50%, -50%)" };
 }
 
 interface CapaProps {
@@ -122,7 +121,6 @@ export const CapaSubtitols = memo(function CapaSubtitols({
   if (!s.activat) return null;
   const l = forcaLinia ?? liniaActiva(s.linies, t);
   if (!l || (!forcaLinia && pleASortida(edicio.trams, t) == null)) return null;
-  const F = FORMATS[format];
   const px = k * escalaFormat(format);
   const plantilla = PLANTILLES_SUBTITOLS[s.plantilla];
   const y = s.posicioY[format] ?? plantilla.posicioY;
@@ -133,60 +131,45 @@ export const CapaSubtitols = memo(function CapaSubtitols({
       onPointerDown={onPointerDown}
       className={`absolute ${onPointerDown ? "cursor-grab active:cursor-grabbing touch-none" : "pointer-events-none"} ${seleccionat ? "outline outline-1 outline-sky-400 outline-offset-4" : ""}`}
       style={{
-        left: "50%",
-        top: `${y * 100}%`,
-        width: F.w * (1 - 2 * MARGE_SUBTITOLS) * k,
-        transform: "translate(-50%, -50%)",
+        ...posicioBloc(s.estil.alineacio, format, y),
+        // WrapStyle 2 al render: només hi ha els salts explícits
+        whiteSpace: "pre",
         ...estilTextCss(s.estil, px),
       }}
       data-capa="subtitols"
     >
-      <TextEstilitzat text={l.text} estil={s.estil} px={px} actiu={actiu} colorText={colorParlant} />
+      <TextEstilitzat text={l.text} estil={s.estil} actiu={actiu} colorText={colorParlant} />
     </div>
   );
 });
 
-/** Rètol (lower third). */
+/**
+ * Rètol (lower third), calcat d'eventsRetol (lib/altaveu-ass.ts): l'angle
+ * inferior esquerre a la posició, barra del color del grup a tota l'alçada i
+ * caixa amb farciment uniforme; nom en Inter 900 i segona línia en Inter 600.
+ */
 export function CapaRetol({ r, format, k, seleccionat, onPointerDown }: { r: Retol; format: FormatClip; k: number; seleccionat?: boolean; onPointerDown?: (e: React.PointerEvent) => void }) {
   const px = k * escalaFormat(format);
   const pos = r.posicio[format] ?? posicioRetolDefecte(format);
-  const M = RETOL_MIDES;
-  const targeta = r.plantilla === "targeta";
+  const cfg = r.plantilla === "targeta" ? RETOL_TARGETA : RETOL_BARRA;
+  if (!r.nom.trim() && !r.linia2?.trim()) return null;
   return (
     <div
       onPointerDown={onPointerDown}
       data-capa="retol"
-      className={`absolute ${onPointerDown ? "cursor-grab active:cursor-grabbing touch-none" : "pointer-events-none"} ${seleccionat ? "outline outline-1 outline-sky-400 outline-offset-2" : ""}`}
-      style={{ left: `${pos.x * 100}%`, bottom: `${(1 - pos.y) * 100}%`, maxWidth: `${(1 - pos.x - 0.04) * 100}%` }}
+      className={`absolute flex items-stretch ${onPointerDown ? "cursor-grab active:cursor-grabbing touch-none" : "pointer-events-none"} ${seleccionat ? "outline outline-1 outline-sky-400 outline-offset-2" : ""}`}
+      style={{ left: `${pos.x * 100}%`, bottom: `${(1 - pos.y) * 100}%`, fontFamily: familiaFont("inter"), whiteSpace: "pre" }}
     >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "stretch",
-          gap: M.farcimentH * 0.6 * px,
-          background: targeta ? "rgba(2,6,23,0.85)" : "rgba(255,255,255,0.96)",
-          borderRadius: (targeta ? 999 : M.radi) * px,
-          padding: `${M.farcimentV * px}px ${M.farcimentH * px}px`,
-          paddingLeft: targeta ? M.farcimentH * px : M.farcimentH * 0.7 * px,
-          fontFamily: familiaFont("inter"),
-        }}
-      >
-        {!targeta && <span style={{ width: M.barra * px, borderRadius: M.barra * px, background: r.color, flexShrink: 0 }} />}
-        {targeta && <span style={{ width: M.nom * 0.6 * px, height: M.nom * 0.6 * px, borderRadius: 999, background: r.color, alignSelf: "center", flexShrink: 0 }} />}
-        <span style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap: M.gap * px, minWidth: 0 }}>
-          <span style={{ fontSize: M.nom * px, fontWeight: 800, lineHeight: 1.1, color: targeta ? "#FFFFFF" : "#0D1B2A", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.nom || "Nom"}</span>
-          {r.linia2 && (
-            <span style={{ fontSize: M.linia2 * px, fontWeight: 500, lineHeight: 1.15, color: targeta ? "rgba(255,255,255,0.8)" : "#6B7A8D", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-              {r.linia2}
-            </span>
-          )}
-        </span>
-      </div>
+      <span style={{ width: cfg.barra * px, background: r.color, flexShrink: 0 }} />
+      <span style={{ display: "flex", flexDirection: "column", justifyContent: "center", padding: cfg.farciment * px, background: hexAmbAlfa(cfg.colorFons, cfg.opacitatFons) }}>
+        {r.nom.trim() && <span style={{ fontSize: cfg.midaNom * px, fontWeight: 900, lineHeight: 1, color: cfg.colorNom }}>{r.nom.trim()}</span>}
+        {r.linia2?.trim() && <span style={{ fontSize: cfg.midaLinia2 * px, fontWeight: 600, lineHeight: 1, color: cfg.colorLinia2 }}>{r.linia2.trim()}</span>}
+      </span>
     </div>
   );
 }
 
-/** Text superposat (ganxo, títol...). */
+/** Text superposat (ganxo, títol...), calcat d'eventsText (lib/altaveu-ass.ts). */
 export function CapaText({
   x,
   format,
@@ -205,14 +188,17 @@ export function CapaText({
   const F = FORMATS[format];
   const px = k * escalaFormat(format);
   const pos = x.posicio[format] ?? posicioGanxoDefecte(format);
+  // Amplada màxima: fracció de l'amplada útil (entre les zones segures)
+  const util = F.w * (1 - F.safe.esquerra - F.safe.dreta);
+  const ample = Math.max(100, x.ampladaMax * util);
   const dt = t - x.inici;
   const dtFi = x.fi - t;
   let opacitat = 1;
   let despl = 0;
   if (x.animacio !== "cap") {
-    const f = Math.max(0, Math.min(1, Math.min(dt, dtFi) / 0.3));
-    opacitat = f;
-    if (x.animacio === "puja") despl = (1 - Math.min(1, dt / 0.3)) * 24 * px;
+    // \fad(200,300) i, per a «puja», \move de +2 % de l'alçada en 250 ms
+    opacitat = Math.max(0, Math.min(1, dt / 0.2, dtFi / 0.3));
+    if (x.animacio === "puja") despl = (1 - Math.min(1, Math.max(0, dt) / 0.25)) * 0.02 * F.h * k;
   }
   return (
     <div
@@ -222,13 +208,17 @@ export function CapaText({
       style={{
         left: `${pos.x * 100}%`,
         top: `${pos.y * 100}%`,
-        width: x.ampladaMax * F.w * (1 - 2 * MARGE_SUBTITOLS) * k,
+        maxWidth: ample * k,
+        width: "max-content",
         transform: `translate(-50%, calc(-50% + ${despl}px))`,
         opacity: opacitat,
+        whiteSpace: "pre-wrap",
+        overflowWrap: "break-word",
         ...estilTextCss(x.estil, px),
+        textAlign: "center",
       }}
     >
-      <TextEstilitzat text={x.text || " "} estil={x.estil} px={px} />
+      <TextEstilitzat text={x.text || " "} estil={x.estil} />
     </div>
   );
 }
@@ -240,9 +230,9 @@ export function CapaBarra({ edicio, format, k, t }: CapaProps) {
   const s = pleASortida(edicio.trams, t);
   const d = duradaSortida(edicio.trams);
   const f = s == null || d <= 0 ? 0 : Math.max(0, Math.min(1, s / d));
-  const px = k * escalaFormat(format);
+  const g = Math.max(2, Math.round(b.gruix * escalaFormat(format)));
   return (
-    <div className="absolute left-0 pointer-events-none" style={{ [b.posicio === "dalt" ? "top" : "bottom"]: 0, height: Math.max(1, b.gruix * px), width: `${f * 100}%`, background: b.color }} />
+    <div className="absolute left-0 pointer-events-none" style={{ [b.posicio === "dalt" ? "top" : "bottom"]: 0, height: Math.max(1, g * k), width: `${f * 100}%`, background: b.color }} />
   );
 }
 

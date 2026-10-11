@@ -367,9 +367,6 @@ function CuaBuida() {
           </li>
         ))}
       </ol>
-      <p className="sr-only">
-        <MousePointerClick aria-hidden />
-      </p>
     </div>
   );
 }

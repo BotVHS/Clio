@@ -34,6 +34,8 @@ export interface EditorCtxValue {
   e: EdicioClip;
   format: FormatClip;
   player: Player;
+  /** URL del proxy amb versió (canvia en ampliar la font) */
+  proxyUrl: string | null;
   /** Material descarregat (on es pot moure el tall sense esperar) */
   material: { inici: number; fi: number };
   /** Domini de la línia de temps (material + zona no descarregada) */
@@ -67,7 +69,11 @@ export interface EditorCtxValue {
   ajustaToken: number;
   zoomTimeline: (factor: number) => void;
   zoomToken: { f: number; n: number };
+  /** Obre l'eina Exporta (Ctrl+E) */
   exporta: () => void;
+  /** Desa i encua l'exportació dels formats indicats */
+  llancaExport: (formats: FormatClip[]) => Promise<boolean>;
+  exportant: boolean;
   obreDreceres: () => void;
 }
 

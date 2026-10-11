@@ -22,7 +22,7 @@ const norm = (s: string) =>
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}·]/gu, "");
+    .replace(/[^a-z0-9ç·ñ]/g, "");
 
 type EstatParaula = "dins" | "fora" | "eliminada";
 

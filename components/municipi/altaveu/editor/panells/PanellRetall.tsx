@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { AlertTriangle, CloudDownload, Crosshair, Loader2, RotateCcw, Scissors, Trash2, Undo2 } from "lucide-react";
-import { arrodoneix, duradaSortida, nouId, tallDe } from "@/lib/altaveu";
+import { duradaSortida, nouId, tallDe } from "@/lib/altaveu";
 import { useEditor } from "../EditorContext";
 import { Avis, BotoPetit, CampNumeric, FilaInterruptor, Seccio, parseTemps } from "../controls";
-import { ajustaAFrase, avisosTall, buits, clamp, divideix, formatPle, formatTC, mouEntrada, mouSortida, recuperaBuit } from "../util";
+import { avisosTall, buits, clamp, divideix, formatPle, formatTC, recuperaBuit } from "../util";
+import { useAjustTall } from "../useAjustTall";
 import { valoracioDurada } from "../../estats";
 import { ESTUDI } from "../../estudi";
 
@@ -22,31 +23,8 @@ export function PanellRetall() {
   const forats = buits(e.trams);
   const limitPle = clip.duradaPle ?? Infinity;
 
-  const posaEntrada = (t: number, clau?: string) =>
-    ed.canvia("Mou l'entrada", (x) => ({ ...x, trams: mouEntrada(x.trams, arrodoneix(clamp(t, material.inici, material.fi))) }), clau);
-  const posaSortida = (t: number, clau?: string) =>
-    ed.canvia("Mou la sortida", (x) => ({ ...x, trams: mouSortida(x.trams, arrodoneix(clamp(t, material.inici, material.fi))) }), clau);
-
-  /** Ajust amb botons: fora del material → demana ampliar */
-  const desplaça = (extrem: "entrada" | "sortida", d: number) => {
-    const base = extrem === "entrada" ? tall.inici : tall.fi;
-    let t = base + d;
-    if (frases && Math.abs(d) >= 1) t = ajustaAFrase(clip.context.segments, paraules.totes, t, extrem === "entrada" ? "inici" : "fi", Math.min(3, Math.abs(d) / 2));
-    if (t < material.inici - 0.01 && material.inici > 0.01) {
-      amplia("abans", Math.max(30, Math.ceil(material.inici - t + 5)));
-      avisa("Recuperant material anterior…");
-    } else if (t > material.fi + 0.01 && material.fi < limitPle - 0.01) {
-      amplia("despres", Math.max(30, Math.ceil(t - material.fi + 5)));
-      avisa("Recuperant material posterior…");
-    }
-    if (extrem === "entrada") posaEntrada(t);
-    else posaSortida(t);
-  };
-
-  const necessitaAmpliar = (extrem: "entrada" | "sortida", d: number) => {
-    const t = (extrem === "entrada" ? tall.inici : tall.fi) + d;
-    return (t < material.inici - 0.01 && material.inici > 0.01) || (t > material.fi + 0.01 && material.fi < limitPle - 0.01);
-  };
+  const { posaEntrada, posaSortida, desplaca, necessitaAmpliar } = useAjustTall();
+  const desplaça = (extrem: "entrada" | "sortida", d: number) => desplaca(extrem, d, frases);
 
   const trSel = seleccio?.tipus === "tram" ? e.trams.find((x) => x.id === seleccio.id) : null;
 

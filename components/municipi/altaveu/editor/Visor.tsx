@@ -44,7 +44,7 @@ type Gest =
 
 export function Visor() {
   const c = useEditor();
-  const { clip, e, format, player, eina, vistaFont, guies, mobil, potEditar, ed, seleccio, setSeleccio, setEina } = c;
+  const { clip, e, format, player, eina, vistaFont, guies, mobil, potEditar, ed, seleccio, setSeleccio, setEina, proxyUrl } = c;
   const t = useTemps(player);
   const wrapRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -97,7 +97,7 @@ export function Visor() {
     if (enq.mode !== "difuminat" || modeFont) return;
     const sync = () => {
       const bg = bgRef.current;
-      const v = player.videoRef.current;
+      const v = player.getVideo();
       if (!bg || !v) return;
       if (Math.abs(bg.currentTime - v.currentTime) > 0.3) bg.currentTime = v.currentTime;
       if (player.playing && bg.paused) bg.play().catch(() => null);
@@ -108,7 +108,7 @@ export function Visor() {
   }, [enq.mode, modeFont, player]);
 
   // Volum de previsualització
-  useEffect(() => player.setVolumDb(e.audio.volum), [e.audio.volum, player, clip.font?.proxyUrl]);
+  useEffect(() => player.setVolumDb(e.audio.volum), [e.audio.volum, player, proxyUrl]);
 
   const limitsCentre = useCallback(
     (zoom: number) => {
@@ -233,6 +233,14 @@ export function Visor() {
     const g = gest.current;
     ptrs.current.delete(ev.pointerId);
     if (g?.tipus === "tap" && !g.mogut && performance.now() - g.t0 < 400) toc(ev.clientX);
+    // Enquadrant: doble toc (o doble clic) = centra
+    if (g?.tipus === "pan" && !g.mogut) {
+      const ara = performance.now();
+      if (ultimToc.current && ara - ultimToc.current.t < 300) {
+        ultimToc.current = null;
+        centra();
+      } else ultimToc.current = { t: ara, x: ev.clientX };
+    }
     if (g?.tipus === "capa" && !g.mogut) {
       if (g.capa === "subtitols") {
         setSeleccio({ tipus: "subtitols" });
@@ -251,6 +259,7 @@ export function Visor() {
     } else if (g?.tipus === "pinca") gest.current = null;
   };
 
+  const teFrame = fw > 0 && fh > 0;
   // Roda = zoom de l'enquadrament (cal un listener no passiu per evitar el scroll)
   useEffect(() => {
     const el = frameRef.current;
@@ -262,7 +271,7 @@ export function Visor() {
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
-  }, [enquadrant, enq.mode, enq.zoom, ed, format]);
+  }, [enquadrant, enq.mode, enq.zoom, ed, format, teFrame]);
 
   const ec = estatClip(clip);
   const preparant = !clip.font && (ec.actiu || clip.estat === "PENDENT");
@@ -272,7 +281,7 @@ export function Visor() {
 
   return (
     <div ref={wrapRef} className="relative w-full h-full min-h-0 flex items-center justify-center overflow-hidden bg-slate-950" style={{ padding: pad }}>
-      {fw > 0 && fh > 0 && (
+      {teFrame && (
         <div
           ref={frameRef}
           className={`relative overflow-hidden select-none ${ESTUDI.ombra} ring-1 ring-white/10 ${enquadrant && enq.mode === "retall" ? "cursor-grab active:cursor-grabbing touch-none" : mobil ? "touch-manipulation" : "cursor-pointer"}`}
@@ -281,7 +290,6 @@ export function Visor() {
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
-          onDoubleClick={() => enquadrant && enq.mode === "retall" && centra()}
           aria-label={enquadrant ? "Visor: arrossega per enquadrar, roda o pinça per fer zoom, doble clic per centrar" : "Visor: toca per reproduir o aturar"}
           role="application"
         >
@@ -289,10 +297,10 @@ export function Visor() {
             // eslint-disable-next-line @next/next/no-img-element
             <img src={poster} alt="" className="absolute inset-0 w-full h-full object-cover opacity-40 blur-[1px]" />
           )}
-          {clip.font && enq.mode === "difuminat" && !modeFont && (
+          {proxyUrl && enq.mode === "difuminat" && !modeFont && (
             <video
               ref={bgRef}
-              src={clip.font.proxyUrl}
+              src={proxyUrl}
               muted
               playsInline
               preload="auto"
@@ -301,10 +309,11 @@ export function Visor() {
               style={{ filter: "blur(24px) brightness(0.6)" }}
             />
           )}
-          {clip.font && (
+          {proxyUrl && (
             <video
+              key={proxyUrl}
               ref={player.videoRef}
-              src={clip.font.proxyUrl}
+              src={proxyUrl}
               playsInline
               preload="auto"
               className="absolute max-w-none pointer-events-none will-change-transform"
