@@ -21,6 +21,7 @@ import { BotoIcona, FOCUS, ItemMenu, Menu, SeparadorMenu } from "../ui";
 import { GuiesSegures, Nanses, mouTransform } from "./Nanses";
 import { CAPES_VISOR } from "../registre";
 import { usePreferencies } from "../flux/preferencies";
+import { enllacaFontsAltaveu } from "../../motor/fonts-document";
 
 const NOMS_FORMAT: Record<FormatClip, string> = { "9:16": "Vertical · Reels, TikTok, Shorts", "1:1": "Quadrat", "4:5": "Feed d'Instagram", "16:9": "Horitzontal · YouTube, X, web" };
 
@@ -159,6 +160,8 @@ export function Visor({ mobil, children }: { mobil?: boolean; children?: React.R
   }, [mida, rep, rendiment, escalaQualitat]);
 
   useEffect(() => () => rep.setCanvas(null), [rep]);
+  // Paritat amb el render: les mateixes fonts TTF que libass (public/fonts/altaveu)
+  useEffect(() => void enllacaFontsAltaveu(), []);
 
   useEffect(() => {
     const on = (ev: Event) => setEditaText((ev as CustomEvent<string>).detail);

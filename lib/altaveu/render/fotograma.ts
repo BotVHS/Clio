@@ -20,6 +20,9 @@ import { dirProjecte, marcaDe } from "../db";
 import { argsRender, construeixFiltre } from "./filtres";
 import { SELECT_RECURS_RENDER, Cancellat, entornRender, escriuAuxiliars, executa, ffmpegBin, recursMeta, recursosNecessaris } from "./feina";
 import { ErrorRender, planificaRender } from "./planificador";
+import { clipsAPrerenderitzar, preparaPrerenders } from "./prerender";
+import { preparaActiusRender } from "../grafics/actius-server";
+import { preparaRenderGl } from "./finestres-gl";
 
 /** Escala del fotograma de comprovació (540 px al costat curt): prou per comparar i ràpid. */
 export const ESCALA_FOTOGRAMA = 0.5;
@@ -44,11 +47,25 @@ export async function renderitzaFotograma(op: OpcionsFotograma): Promise<Buffer>
   try {
     const entorn = entornRender(recursos.filter((r) => r.estat === "LLEST" || r.estat === "AMPLIANT"), tmpAbs);
     const fps = edicio.fps || 30;
-    const gr = planificaRender(edicio, new Map(recursos.map((r) => [r.id, recursMeta(r)])), entorn, {
+    const escala = op.escala ?? ESCALA_FOTOGRAMA;
+    const finestra = { de: op.t, a: op.t + 1 / fps };
+    const metes = new Map(recursos.map((r) => [r.id, recursMeta(r)]));
+    // Mateixos passos previs que l'exportació (feina.ts), limitats als clips de la finestra:
+    // fonts/Lottie pujats, pre-renders (rampes, revers, seqüències niades, text ric…) i GL
+    await fs.mkdir(tmpAbs, { recursive: true });
+    const fontsDir = await preparaActiusRender(edicio, marca, tmpAbs, entorn.fontsDir);
+    if (fontsDir) entorn.fontsDir = fontsDir;
+    if (clipsAPrerenderitzar(edicio).length) {
+      const dirCache = resolvePhysicalPath(path.posix.join(dirProjecte(p.id), "cache", "prerender"));
+      const pre = await preparaPrerenders(edicio, { dirTmp: tmpAbs, format: op.format, escala, recursos: metes, entorn, signal: op.signal, dirCache, finestra });
+      entorn.prerender = (id) => pre.get(id) ?? null;
+    }
+    const edicioGl = await preparaRenderGl(edicio, metes, entorn, { format: op.format, escala, marca, dirTmp: path.join(tmpAbs, "gl"), signal: op.signal, finestra });
+    const gr = planificaRender(edicioGl, metes, entorn, {
       format: op.format,
-      escala: op.escala ?? ESCALA_FOTOGRAMA,
+      escala,
       marca,
-      finestra: { de: op.t, a: op.t + 1 / fps },
+      finestra,
       senseAudio: true,
     });
     const filtre = construeixFiltre(gr, entorn);

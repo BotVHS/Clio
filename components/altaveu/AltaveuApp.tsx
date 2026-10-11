@@ -13,10 +13,11 @@
  * filtren a l'espai (`ambit=mun:<slug>`) i la creació va amb `espaiSlug`.
  */
 
-import { createContext, useContext, useMemo } from "react";
+import { createContext, useContext, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAltaveuEstat } from "./useAltaveu";
+import { enllacaFontsAltaveu } from "./motor/fonts-document";
 
 // ─── Àmbit i rutes ────────────────────────────────────────────────────────────
 
@@ -109,6 +110,8 @@ export function AltaveuApp({ ambit, pot, children }: { ambit: AmbitAltaveu; pot:
   const valor = useMemo(() => ({ ambit, pot }), [ambit, pot]);
   const pathname = usePathname() ?? "";
   const editor = esRutaEditorAltaveu(pathname, ambit.arrel);
+  // Fonts d'Altaveu (miniatures de plantilles, marca i editor): les mateixes que el render
+  useEffect(() => void enllacaFontsAltaveu(), []);
   return (
     <Ctx.Provider value={valor}>
       {editor ? (

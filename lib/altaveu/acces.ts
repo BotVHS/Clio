@@ -373,7 +373,8 @@ export async function requireRecurs(
   let viaProjecte = false;
   if (n === "NONE" && opcions.projecteId && ID_RE.test(opcions.projecteId)) {
     const p = await prisma.videoProjecte.findFirst({
-      where: { id: opcions.projecteId, recursos: { some: { recursId: id } } },
+      // El recurs és al projecte o és el logo de la seva marca (el visor el pinta)
+      where: { id: opcions.projecteId, OR: [{ recursos: { some: { recursId: id } } }, { marca: { dades: { path: ["logoRecursId"], equals: id } } }] },
       select: SELECT_PROJECTE_ACCES,
     });
     if (p && nivellProjecte(r.ctx, p) !== "NONE") {

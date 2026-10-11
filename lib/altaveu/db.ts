@@ -547,11 +547,18 @@ export async function projecteDetall(row: ProjecteDetallRow, ctx: ContextAltaveu
     if (t) transcripcions[r.id] = t;
   }
   const membres: MembreProjecte[] = row.membres.map((m) => ({ userId: m.userId, name: m.user.name ?? "", rol: (m.rol === "LECTOR" ? "LECTOR" : "EDITOR") as RolMembre }));
+  // El logo de la marca no és a VideoProjecteRecurs (no el referencia l'edició): s'afegeix
+  // perquè el visor (escena.ts) el pugui pintar igual que l'exportació (feina.ts)
+  const logoId = row.marca ? marcaDe(row.marca.dades).logoRecursId : null;
+  const logoRow =
+    logoId && !recursosRows.some((r) => r.id === logoId)
+      ? await prisma.videoRecurs.findFirst({ where: { id: logoId, estat: "LLEST" }, include: RECURS_INCLUDE }).catch(() => null)
+      : null;
   return {
     ...resum,
     edicio,
     revisio: row.revisio,
-    recursos: recursosRows.map((r) => recursDetall(r, posicions, { projecteId: row.id })),
+    recursos: [...recursosRows, ...(logoRow ? [logoRow] : [])].map((r) => recursDetall(r, posicions, { projecteId: row.id })),
     marca: row.marca ? marcaResum(row.marca, ctx) : null,
     permisos: {
       editar: nivell === "EDIT" && nivellProjecte(ctx, acces) === "EDIT",

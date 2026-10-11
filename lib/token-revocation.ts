@@ -102,7 +102,7 @@ export async function revokeToken(
  * @param sessionId JWT 'sub' claim
  * @returns true if token is revoked, false if valid
  */
-export async function isTokenRevoked(sessionId: string | undefined): boolean {
+export async function isTokenRevoked(sessionId: string | undefined): Promise<boolean> {
   if (!sessionId) return false;
 
   await initializeCache();

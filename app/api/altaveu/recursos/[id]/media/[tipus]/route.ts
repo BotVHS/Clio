@@ -59,7 +59,9 @@ export async function GET(req: NextRequest, { params }: Params): Promise<Respons
   });
   const rel = r?.[t.camp];
   if (!r || !rel) return errorResponse("Aquest fitxer no està disponible", "NOT_FOUND", 404);
-  if ((tipus === "imatge" || tipus === "proxy-imatge") !== (r.tipus === "IMATGE")) return errorResponse("No trobat", "NOT_FOUND", 404);
+  // `imatge`/`proxy-imatge` només per a imatges i la resta (vídeo/àudio) no; el pòster
+  // (miniatura) existeix per a tots dos (prepImatge també el genera)
+  if (tipus !== "poster" && (tipus === "imatge" || tipus === "proxy-imatge") !== (r.tipus === "IMATGE")) return errorResponse("No trobat", "NOT_FOUND", 404);
   const abs = resolvePhysicalPath(rel);
   // Rendiment: les URL amb la revisió del fitxer (?v=) apunten a un contingut que no canvia mai
   const immutable = req.nextUrl.searchParams.get("v") === String(r.fitxerRevisio);

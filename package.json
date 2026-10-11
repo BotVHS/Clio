@@ -24,6 +24,7 @@
     "@dagrejs/dagre": "^1.1.8",
     "@hapi/boom": "^10.0.1",
     "@modelcontextprotocol/sdk": "^1.30.0",
+    "@napi-rs/canvas": "^0.1.80",
     "@prisma/client": "^5.22.0",
     "@react-pdf/renderer": "^4.9.0",
     "@sentry/nextjs": "^10.69.0",

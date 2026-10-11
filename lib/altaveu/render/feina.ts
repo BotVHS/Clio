@@ -24,7 +24,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../../prisma";
 import { logger } from "../../logger";
 import { notify } from "../../notificacions";
-import { ensureDir, resolvePhysicalPath } from "../../drive-storage";
+import { resolvePhysicalPath } from "../../drive-storage";
 import { parseProgresFfmpeg } from "../../parlament-transcripcio-ia-core";
 import { esFormat, type FormatClip } from "../base";
 import { PRESETS_EXPORT, codiEmoji, esPresetExportId } from "../cataleg";
@@ -38,6 +38,7 @@ import { camiManifest, finalitzaProcedencia, preparaProcedencia } from "./proced
 import { clipsAPrerenderitzar, preparaPrerenders } from "./prerender";
 import { preparaActiusRender } from "../grafics/actius-server";
 import { preparaRenderGl } from "./finestres-gl";
+import { desfesRecursosGl } from "./efectes-gl";
 import { renderitzaPerTrossos } from "./trossos";
 import { ErrorRender, planificaRender, type EntornRender } from "./planificador";
 
@@ -380,6 +381,7 @@ export async function renderitzarExport(exportId: string, opcions: OpcionsRender
       entorn.prerender = (id) => pre.get(id) ?? null;
     }
     // v3 (P6): efectes GL de la biblioteca i finestres de les transicions GL (altaveu-gl; reserva si no hi és)
+    const edicioPreGl = edicio;
     edicio = await preparaRenderGl(edicio, metes, entorn, { format, escala: previsualitzacio ? ESCALA_PREVISUALITZACIO : 1, marca, dirTmp: path.join(tmpAbs, "gl"), signal });
     const gr = planificaRender(edicio, metes, entorn, {
       format,
@@ -400,7 +402,8 @@ export async function renderitzarExport(exportId: string, opcions: OpcionsRender
     const ple = exp.projecte.ple;
     const comentari = ple ? [ple.titol, ple.dataPle?.toISOString().slice(0, 10), ple.youtubeId ? `https://youtu.be/${ple.youtubeId}` : null].filter(Boolean).join(" · ") : undefined;
     // v3 (G6, P7): procedència → metadades de l'MP4 i manifest JSON al costat
-    const proc = previsualitzacio ? null : await preparaProcedencia({ id: exp.id, projecteId: exp.projecteId, autorId: exp.autorId, format }, titol, gr).catch((err) => {
+    // Els clips amb efectes GL apunten a recursos sintètics (gl-<clip>): la procedència és la del recurs original
+    const proc = previsualitzacio ? null : await preparaProcedencia({ id: exp.id, projecteId: exp.projecteId, autorId: exp.autorId, format }, titol, { ...gr, edicio: desfesRecursosGl(gr.edicio, edicioPreGl) }).catch((err) => {
       logger.warn({ err: String(err), exportId }, "[altaveu] No s'ha pogut preparar la procedència");
       return null;
     });
@@ -445,7 +448,8 @@ export async function renderitzarExport(exportId: string, opcions: OpcionsRender
     }
 
     const exportsRel = path.posix.join(dirProjecte(exp.projecteId), "exports");
-    await ensureDir(resolvePhysicalPath(exportsRel));
+    // ensureDir crea el directori PARE del camí: cal crear exports/ mateix abans del rename
+    await fs.mkdir(resolvePhysicalPath(exportsRel), { recursive: true });
     const mp4 = path.posix.join(exportsRel, `${exportId}.mp4`);
     const jpg = path.posix.join(exportsRel, `${exportId}.jpg`);
     const srt = path.posix.join(exportsRel, `${exportId}.srt`);

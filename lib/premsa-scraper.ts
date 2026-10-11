@@ -12,7 +12,7 @@ import { generateEmbedding, getEmbeddingProvider } from "./embeddings";
 import { logger } from "./logger";
 import type { Periodic } from "@prisma/client";
 
-const PARSER_OPTS: ConstructorParameters<typeof RSSParser>[0] = {
+const PARSER_OPTS: NonNullable<ConstructorParameters<typeof RSSParser>[0]> = {
   timeout: 15_000,
   headers: {
     "User-Agent":

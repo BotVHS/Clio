@@ -26,6 +26,7 @@ import type { FitxerPrerender } from "./registre/tipus";
 import { clauFinestra, etiquetesCaptura, marcaCaptura } from "./transicions-gl";
 import { BASE_FF as BASE, INTERMEDI } from "./prerender-gl";
 import { preparaEfectesGl } from "./efectes-gl";
+import type { FinestraTemps } from "./finestra-clips";
 
 
 export interface OpcionsFinestres {
@@ -35,6 +36,8 @@ export interface OpcionsFinestres {
   recursos: Map<string, RecursMeta>;
   dirTmp: string;
   signal?: AbortSignal;
+  /** Només les transicions que toquen aquesta finestra (fotograma de comprovació) */
+  finestra?: FinestraTemps | null;
 }
 
 /** Transicions de la principal que necessiten finestra (per als tests i la UI) */
@@ -50,7 +53,8 @@ export function transicionsAmbFinestra(e: Edicio, recursos: Map<string, RecursMe
  * trobi. Retorna quantes n'ha preparat (0 = cap transició GL o reserva dins del graf).
  */
 export async function preparaFinestresGl(e: Edicio, entorn: EntornRender, op: OpcionsFinestres): Promise<number> {
-  const trs = transicionsAmbFinestra(e, op.recursos, entorn, op);
+  const fin = op.finestra;
+  const trs = transicionsAmbFinestra(e, op.recursos, entorn, op).filter((tr) => !fin || (tr.t < fin.a && tr.t + tr.durada > fin.de));
   if (!trs.length) return 0;
   await fs.mkdir(op.dirTmp, { recursive: true });
   const fets = new Map<string, FitxerPrerender>();
@@ -101,7 +105,7 @@ export async function preparaFinestresGl(e: Edicio, entorn: EntornRender, op: Op
  * Mai no fa fallar l'exportació per culpa del GL (reserves).
  */
 export async function preparaRenderGl(e: Edicio, recursos: Map<string, RecursMeta>, entorn: EntornRender, op: Omit<OpcionsFinestres, "recursos">): Promise<Edicio> {
-  const e2 = await preparaEfectesGl(e, recursos, entorn, { dirTmp: path.join(op.dirTmp, "efectes"), escala: op.escala, signal: op.signal });
+  const e2 = await preparaEfectesGl(e, recursos, entorn, { dirTmp: path.join(op.dirTmp, "efectes"), escala: op.escala, signal: op.signal, finestra: op.finestra });
   await preparaFinestresGl(e2, entorn, { ...op, recursos, dirTmp: path.join(op.dirTmp, "finestres") });
   return e2;
 }
