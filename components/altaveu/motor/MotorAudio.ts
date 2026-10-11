@@ -103,6 +103,7 @@ export class MotorAudio {
   private perElement = new WeakMap<HTMLMediaElement, NodeClip>();
   private actius = new Set<NodeClip>();
   readonly reserva: boolean;
+  private silenci = false;
 
   constructor() {
     this.reserva = typeof window === "undefined" || !(window.AudioContext || (window as unknown as { webkitAudioContext?: unknown }).webkitAudioContext) || iosAntic();
@@ -203,7 +204,7 @@ export class MotorAudio {
       const c = clips.get(clipId);
       const objectiu = reproduint && a ? a.guanyLineal : 0;
       if (!this.ctx) {
-        el.volume = Math.min(1, Math.max(0, objectiu));
+        el.volume = this.silenci ? 0 : Math.min(1, Math.max(0, objectiu));
         continue;
       }
       const n = this.node(el, a?.rol ?? (c && "audio" in c ? c.audio.rol : "veu"));
@@ -217,6 +218,12 @@ export class MotorAudio {
     }
     for (const n of Array.from(this.actius)) if (!vistos.has(n)) n.guany.gain.setTargetAtTime(0, this.ctx?.currentTime ?? 0, 0.012);
     this.actius = vistos;
+  }
+
+  /** Silencia la sortida (gravació de veu sense auriculars) */
+  setSilenci(si: boolean): void {
+    this.silenci = si;
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(si ? 0 : 1, this.ctx.currentTime, 0.01);
   }
 
   /** Silencia-ho tot (pausa) */

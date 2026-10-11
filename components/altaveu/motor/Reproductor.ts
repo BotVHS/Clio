@@ -184,6 +184,11 @@ export class Reproductor {
     this.invalida();
   }
 
+  /** Sense so (gravació de veu en off sense auriculars) */
+  setSilenci(si: boolean): void {
+    this.audio.setSilenci(si);
+  }
+
   setBucle(b: { de: number; a: number } | null): void {
     this.rellotge.bucle = b;
     this.canviaEstat({ bucle: !!b });

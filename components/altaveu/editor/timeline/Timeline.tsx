@@ -56,6 +56,7 @@ import {
 import { pistaPrincipal, trobaClip, type Clip, type EdicioV2, type Pista } from "@/lib/altaveu/edicio";
 import { corbaDucking, duradaClip, fiClip, liniesALaLiniaDeTemps } from "@/lib/altaveu/temps";
 import type { DragRecurs } from "../../mitjans/tipus";
+import { llegeixDragRecurs, resolDragRecurs } from "../../mitjans/api";
 import { useEditor, type Eina } from "../EditorContext";
 import { alFotograma, formatTC } from "../format";
 import { MIME_EFECTE, MIME_GRAFIC, MIME_RECURS, MIME_TRANSICIO, useOperacions, type DragGrafic } from "../operacions";
@@ -445,12 +446,13 @@ export function Timeline({ alcada }: { alcada?: number }) {
         return;
       }
       if (dt.types.includes(MIME_RECURS)) {
-        let drag = JSON.parse(dt.getData(MIME_RECURS)) as DragRecurs;
-        if (!drag.recursId && drag.crear) {
-          avisa("Preparant el mitjà…");
-          const r = await c.dades.creaRecurs({ origen: drag.crear, projecteId: c.projecte.id });
+        let drag = llegeixDragRecurs(dt) as DragRecurs | null;
+        if (!drag) return;
+        if (c.dades.mode === "api" && (!drag.recursId || !recursos.has(drag.recursId))) {
+          if (!drag.recursId) avisa("Preparant el mitjà…");
+          const r = await resolDragRecurs(drag, { id: c.projecte.id, espaiSlug: c.projecte.ambit?.slug ?? null });
           c.afegeixRecurs(r.recurs);
-          drag = { ...drag, recursId: r.recurs.id };
+          drag = { ...drag, recursId: r.recurs.id, tipus: r.recurs.tipus, entrada: r.entrada ?? drag.entrada, sortida: r.sortida ?? drag.sortida, durada: r.recurs.durada, nom: drag.nom ?? r.recurs.nom };
         }
         const tipusPista = drag.tipus === "AUDIO" ? "audio" : "video";
         let pistaId: string | null = null;
