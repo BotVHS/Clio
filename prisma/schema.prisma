@@ -60,8 +60,10 @@ model User {
   municipiActivitats      MunicipiTascaActivitat[]  @relation("MunicipiActivitatActor")
   municipiAvisos          MunicipiTascaActivitat[]  @relation("MunicipiActivitatUsuari")
   municipiPlens           MunicipiPle[]
-  clipsAltaveu            MunicipiClip[]            @relation("MunicipiClipAutor")
-  exportsAltaveu          MunicipiClipExport[]      @relation("MunicipiClipExportAutor")
+  videoProjectes          VideoProjecte[]           @relation("VideoProjectePropietari")
+  videoProjecteMembres    VideoProjecteMembre[]     @relation("VideoProjecteMembre")
+  videoRecursos           VideoRecurs[]             @relation("VideoRecursPropietari")
+  videoExports            VideoExport[]             @relation("VideoExportAutor")
   municipiPropostesIA     MunicipiAnalisiProposta[] @relation("MunicipiPropostaAutor")
   municipiPropostesRev    MunicipiAnalisiProposta[] @relation("MunicipiPropostaRevisor")
   parlamentMembres        ParlamentMembre[]         @relation("ParlamentMembreUsuari")
@@ -599,7 +601,10 @@ model EspaiMunicipal {
   mocions           MunicipiMocio[]
   mocioConfig       MunicipiMocioConfig?
 
-  clips MunicipiClip[]
+  videoProjectes  VideoProjecte[]
+  videoRecursos   VideoRecurs[]
+  videoMarques    VideoMarca[]
+  videoPlantilles VideoPlantilla[]
 }
 
 model MunicipiRol {
@@ -3028,8 +3033,9 @@ model MunicipiPle {
   documents        MunicipiPleDocument[]
   numParlants      Int?
   numSegments      Int?
-  /// Clips d'Altaveu fets amb aquest ple
-  clips            MunicipiClip[]
+  /// Projectes i recursos d'Altaveu fets amb aquest ple
+  videoProjectes   VideoProjecte[]
+  videoRecursos    VideoRecurs[]
   /// Temps per paraula de la transcripció (Altaveu: subtítols karaoke i imantació)
   paraules         MunicipiPleParaules?
 
@@ -5506,127 +5512,241 @@ model ProgramaActivitat {
   @@index([puntId, createdAt(sort: Desc)])
 }
 
-// ─── Altaveu: clips de vídeo dels plens per a xarxes socials ──────────────────
-// Disseny: docs/altaveu/disseny.md · Anàlisi i arquitectura: docs/altaveu/analisi-editor.md
-// Contracte compartit client/servidor: lib/altaveu.ts
+// ─── Altaveu v2: projectes de vídeo multipista ────────────────────────────────
+// Pla: docs/altaveu/v2-pla.md (§4) · Disseny: docs/altaveu/disseny.md
+// Contracte compartit client/servidor: lib/altaveu/{base,edicio,api,cataleg}.ts
 
-/// Clip d'un ple: tros del vídeo de YouTube descarregat (font + proxy) i el projecte
-/// d'edició (`edicio`, EdicioClip a lib/altaveu.ts). Temps sempre en segons del ple.
-model MunicipiClip {
-  id       String         @id @default(cuid())
-  espaiId  String
-  espai    EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
-  pleId    String
-  ple      MunicipiPle    @relation(fields: [pleId], references: [id], onDelete: Cascade)
-  autorId  String?
-  autor    User?          @relation("MunicipiClipAutor", fields: [autorId], references: [id], onDelete: SetNull)
-  /// Darrer usuari que n'ha desat l'edició
-  editorId String?
+/// Projecte de vídeo d'Altaveu (lib/altaveu/edicio.ts: EdicioV2)
+model VideoProjecte {
+  id               String          @id @default(cuid())
+  titol            String
+  descripcio       String?
+  propietariId     String?
+  propietari       User?           @relation("VideoProjectePropietari", fields: [propietariId], references: [id], onDelete: SetNull)
+  /// Àmbit municipal (§3.5). Tots els recursos municipals del projecte són d'aquest espai.
+  espaiMunicipalId String?
+  espaiMunicipal   EspaiMunicipal? @relation(fields: [espaiMunicipalId], references: [id], onDelete: Cascade)
+  /// PRIVAT | ESPAI | ORGANITZACIO
+  visibilitat      String          @default("PRIVAT")
+  /// ESBORRANY | ARXIVAT
+  estat            String          @default("ESBORRANY")
+  /// TORN | SELECCIO | MOMENT_IA | CERCA | MANUAL | PLANTILLA | PARLAMENT | DRIVE | PUJADA | YOUTUBE
+  origenTipus      String          @default("MANUAL")
+  origenRef        String?
+  /// Filtres i nom de fitxer (projectes nascuts d'un ple municipal)
+  pleId            String?
+  ple              MunicipiPle?    @relation(fields: [pleId], references: [id], onDelete: SetNull)
+  regidorId        String?
 
-  titol String?
+  /// EdicioV2 (lib/altaveu/edicio.ts)
+  edicio          Json
+  /// Concurrència optimista: cada PATCH l'incrementa
+  revisio         Int       @default(0)
+  editorId        String?
+  editatAt        DateTime?
+  /// Desnormalitzats de l'edició (llista)
+  formatPrincipal String    @default("9:16")
+  duradaSegons    Float     @default(0)
+  posterPath      String?
+  marcaId         String?
+  marca           VideoMarca? @relation(fields: [marcaId], references: [id], onDelete: SetNull)
+  plantillaId     String?
+  /// Exportacions a encuar quan tots els recursos estiguin LLEST: [{ format, preset }]
+  exportarEnLlest Json?
+
+  membres      VideoProjecteMembre[]
+  recursos     VideoProjecteRecurs[]
+  exportacions VideoExport[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([propietariId, updatedAt])
+  @@index([espaiMunicipalId, updatedAt])
+  @@index([visibilitat, updatedAt])
+  @@index([pleId])
+}
+
+/// Usuari amb qui s'ha compartit explícitament un projecte
+model VideoProjecteMembre {
+  projecteId  String
+  projecte    VideoProjecte @relation(fields: [projecteId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User          @relation("VideoProjecteMembre", fields: [userId], references: [id], onDelete: Cascade)
+  /// EDITOR | LECTOR
+  rol         String        @default("EDITOR")
+  afegitPerId String?
+  createdAt   DateTime      @default(now())
+
+  @@id([projecteId, userId])
+  @@index([userId])
+}
+
+/// Recursos referenciats per l'edició (es recalcula a cada desat). Impedeix esborrar recursos en ús.
+model VideoProjecteRecurs {
+  projecteId String
+  projecte   VideoProjecte @relation(fields: [projecteId], references: [id], onDelete: Cascade)
+  recursId   String
+  recurs     VideoRecurs   @relation(fields: [recursId], references: [id], onDelete: Restrict)
+
+  @@id([projecteId, recursId])
+  @@index([recursId])
+}
+
+/// Mitjà preparat per editar: vídeo, àudio o imatge
+model VideoRecurs {
+  id               String          @id @default(cuid())
+  /// VIDEO | AUDIO | IMATGE
+  tipus            String
+  nom              String
+  propietariId     String?
+  propietari       User?           @relation("VideoRecursPropietari", fields: [propietariId], references: [id], onDelete: SetNull)
+  espaiMunicipalId String?
+  espaiMunicipal   EspaiMunicipal? @relation(fields: [espaiMunicipalId], references: [id], onDelete: Cascade)
+  espaiParlamentId String?
+  /// PRIVAT | ESPAI | ORGANITZACIO
+  visibilitat      String          @default("PRIVAT")
+
+  /// PLE_MUNICIPAL | PLE_PARLAMENT | DRIVE | PUJADA | YOUTUBE | GRAVACIO | BIBLIOTECA | DERIVAT
+  origenTipus   String
+  /// pleId | ParlamentSessioVideo.id | DriveNode.id | URL | recursId (DERIVAT) | clau de biblioteca
+  origenRef     String?
+  /// Interval descarregat de l'origen (temps del recurs = temps de l'origen)
+  origenInici   Float?
+  origenFi      Float?
+  /// Títol i data del ple, youtubeId, driveVersionId, atribució/llicència, regidors...
+  origenMeta    Json?
+  pleId         String?
+  ple           MunicipiPle? @relation(fields: [pleId], references: [id], onDelete: SetNull)
+  sessioVideoId String?
+  /// Deduplicació: sha1(origen + interval) o sha256 del fitxer pujat
+  hashOrigen    String?
 
   /// PENDENT | DESCARREGANT | PREPARANT | LLEST | AMPLIANT | ERROR | CANCELLAT | ARXIVAT
   estat   String  @default("PENDENT")
-  /// 0-100
   progres Int     @default(0)
   fase    String?
   error   String?
   intents Int     @default(0)
 
-  /// TORN | SELECCIO | MOMENT_IA | CERCA | MANUAL
-  origenTipus String  @default("TORN")
-  /// Interval de la intervenció d'origen (segons del ple)
-  origenInici Float
-  origenFi    Float
-  origenRef   String?
-  /// Regidor principal (filtres i nom de fitxer)
-  regidorId   String?
+  durada         Float?
+  amplada        Int?
+  alcada         Int?
+  fps            Float?
+  teVideo        Boolean   @default(false)
+  teAudio        Boolean   @default(false)
+  /// Temps del recurs que correspon al segon 0 del fitxer (= origenInici o 0)
+  fitxerOffset   Float     @default(0)
+  /// S'incrementa quan canvien els fitxers (ampliar, reemplaçar): invalida exportacions
+  fitxerRevisio  Int       @default(0)
+  /// Mezzanine (vídeo/àudio) o imatge normalitzada
+  fontPath       String?
+  /// Proxy 540p (escriptori)
+  proxyPath      String?
+  /// Proxy 360p (mòbil)
+  proxyMobilPath String?
+  spritePath     String?
+  /// SpriteMeta (lib/altaveu/base.ts)
+  spriteMeta     Json?
+  onaPath        String?
+  posterPath     String?
+  /// Canvis de pla (temps del recurs): number[]
+  plans          Json?
+  /// Intervals amb veu [[a,b],...] (temps del recurs): ducking i imantació
+  parla          Json?
+  /// SegmentContext[] en temps del recurs (amb paraules i parlants) per als subtítols
+  transcripcio   Json?
+  mida           BigInt?
+  usatAt         DateTime?
 
-  /// Desnormalitzat de edicio.trams
-  tallInici    Float
-  tallFi       Float
-  duradaSegons Float
-
-  /// Tros descarregat (segons del ple); null = encara no n'hi ha
-  fontInici   Float?
-  fontFi      Float?
-  fontPath    String?
-  proxyPath   String?
-  fontMida    Int?
-  proxyMida   Int?
-  fontAmplada Int?
-  fontAlcada  Int?
-  fontFps     Float?
-  spritePath  String?
-  /// SpriteMeta (lib/altaveu.ts)
-  spriteMeta  Json?
-  onaPath     String?
-  posterPath  String?
-  /// Canvis de pla detectats (segons del ple): number[]
-  plans       Json?
-  fontFormat  String?
-
-  /// EdicioClip versionat (lib/altaveu.ts)
-  edicio   Json
-  /// Concurrència optimista: cada PATCH l'incrementa
-  revisio  Int       @default(0)
-  editatAt DateTime?
-
-  /// Formats a exportar automàticament quan la font estigui llesta (p. ex. ["9:16"])
-  exportarEnLlest String[] @default([])
-
-  exportacions MunicipiClipExport[]
-
+  projectes VideoProjecteRecurs[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([espaiId, estat])
-  @@index([espaiId, createdAt])
-  @@index([pleId])
+  @@index([propietariId, createdAt])
+  @@index([espaiMunicipalId, createdAt])
   @@index([estat, updatedAt])
+  @@index([origenTipus, origenRef])
+  @@index([hashOrigen])
 }
 
-/// Renderització d'un clip en un format.
-model MunicipiClipExport {
-  id      String       @id @default(cuid())
-  clipId  String
-  clip    MunicipiClip @relation(fields: [clipId], references: [id], onDelete: Cascade)
-  autorId String?
-  autor   User?        @relation("MunicipiClipExportAutor", fields: [autorId], references: [id], onDelete: SetNull)
-
+/// Renderització d'un projecte en un format i preset
+model VideoExport {
+  id              String        @id @default(cuid())
+  projecteId      String
+  projecte        VideoProjecte @relation(fields: [projecteId], references: [id], onDelete: Cascade)
+  autorId         String?
+  autor           User?         @relation("VideoExportAutor", fields: [autorId], references: [id], onDelete: SetNull)
   /// "9:16" | "1:1" | "4:5" | "16:9"
-  format  String
+  format          String
+  /// Catàleg PRESETS_EXPORT (p. ex. "instagram-reel")
+  preset          String
+  /// FINAL | PREVISUALITZACIO (360p, ultrafast, no es llista a la cua)
+  tipus           String        @default("FINAL")
   /// PENDENT | RENDERITZANT | COMPLETAT | ERROR | CANCELLAT
-  estat   String  @default("PENDENT")
-  progres Int     @default(0)
-  fase    String?
-  error   String?
-  intents Int     @default(0)
+  estat           String        @default("PENDENT")
+  progres         Int           @default(0)
+  fase            String?
+  error           String?
+  intents         Int           @default(0)
+  edicioHash      String
+  edicio          Json
+  /// { [recursId]: fitxerRevisio } en el moment del render
+  recursosRevisio Json
+  path            String?
+  srtPath         String?
+  posterPath      String?
+  capitols        Json?
+  mida            Int?
+  durada          Float?
+  amplada         Int?
+  alcada          Int?
+  renderMs        Int?
+  descarregues    Int           @default(0)
+  createdAt       DateTime      @default(now())
+  completatAt     DateTime?
 
-  /// Hash de l'edició rellevant per al format: si canvia, l'exportació queda desactualitzada
-  edicioHash String
-  /// Còpia de l'edició usada
-  edicio     Json
-
-  path         String?
-  srtPath      String?
-  posterPath   String?
-  mida         Int?
-  durada       Float?
-  amplada      Int?
-  alcada       Int?
-  renderMs     Int?
-  descarregues Int     @default(0)
-
-  createdAt   DateTime  @default(now())
-  completatAt DateTime?
-
-  @@index([clipId, format])
+  @@index([projecteId, format])
   @@index([estat, createdAt])
 }
 
+/// Kit de marca (logo, colors, fonts, intro/outro, plantilla de subtítols)
+model VideoMarca {
+  id               String          @id @default(cuid())
+  nom              String
+  propietariId     String?
+  espaiMunicipalId String?
+  espaiMunicipal   EspaiMunicipal? @relation(fields: [espaiMunicipalId], references: [id], onDelete: Cascade)
+  /// Visible a tota l'organització (altaveu.marca)
+  global           Boolean         @default(false)
+  /// MarcaV2 (lib/altaveu/edicio.ts)
+  dades            Json
+  projectes        VideoProjecte[]
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([espaiMunicipalId])
+}
+
+/// Plantilla de projecte: EdicioV2 amb clips «ranura» (sense recursId)
+model VideoPlantilla {
+  id               String          @id @default(cuid())
+  nom              String
+  descripcio       String?
+  propietariId     String?
+  espaiMunicipalId String?
+  espaiMunicipal   EspaiMunicipal? @relation(fields: [espaiMunicipalId], references: [id], onDelete: Cascade)
+  global           Boolean         @default(false)
+  formatPrincipal  String
+  edicio           Json
+  posterPath       String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([espaiMunicipalId])
+}
+
 /// Temps per paraula de la transcripció d'un ple (separat de `transcripcio` perquè el
-/// visor no el descarregui). Es regenera a cada transcripció nova. ParaulesPle (lib/altaveu.ts)
+/// visor no el descarregui). Es regenera a cada transcripció nova. ParaulesPle (lib/altaveu/base.ts)
 model MunicipiPleParaules {
   pleId     String      @id
   ple       MunicipiPle @relation(fields: [pleId], references: [id], onDelete: Cascade)

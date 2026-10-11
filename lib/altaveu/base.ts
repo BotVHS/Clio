@@ -1,15 +1,13 @@
 /**
- * Altaveu — clips de vídeo dels plens per a xarxes socials. Contracte compartit
- * client/servidor (sense dependències de BD ni de Node): tipus de l'edició
- * (`MunicipiClip.edicio`), formats, plantilles, geometria del retall, generació
- * de subtítols i tipus de l'API.
+ * Altaveu — base compartida client/servidor (sense dependències de BD ni de Node):
+ * formats, fonts, estils de text, plantilles de subtítols, geometria del retall,
+ * generació de subtítols a partir de la transcripció i utilitats de presentació.
  *
- * Disseny: docs/altaveu/disseny.md · Arquitectura: docs/altaveu/analisi-editor.md
+ * Pla: docs/altaveu/v2-pla.md · Disseny: docs/altaveu/disseny.md
+ * Contracte de l'edició: ./edicio.ts (EdicioV2) · DTO de l'API: ./api.ts
  *
  * Principis (els fan servir per igual la previsualització del navegador i el
  * render amb ffmpeg, perquè el resultat sigui idèntic):
- *   - Temps en SEGONS ABSOLUTS DEL PLE (no del fitxer ni de la sortida). Ampliar
- *     la font no obliga a recalcular res.
  *   - Posicions normalitzades 0-1 del quadre de sortida.
  *   - Mides tipogràfiques en píxels de sortida sobre el costat curt del quadre
  *     (1080 px a tots els formats): vegeu escalaFormat().
@@ -112,7 +110,35 @@ export const EXPORT_ESTAT_INFO: Record<ExportEstat, { label: string; to: "slate"
   CANCELLAT: { label: "Cancel·lat", to: "slate" },
 };
 
-export type OrigenTipus = "TORN" | "SELECCIO" | "MOMENT_IA" | "CERCA" | "MANUAL";
+/** Estats d'un recurs (VideoRecurs.estat): els mateixos que els clips de la V1. */
+export type RecursEstat = ClipEstat;
+export const RECURS_ESTATS_ACTIUS: RecursEstat[] = CLIP_ESTATS_ACTIUS;
+export const RECURS_ESTAT_INFO = CLIP_ESTAT_INFO;
+export function recursActiu(estat: string): boolean {
+  return clipActiu(estat);
+}
+
+// ─── Propietat, origen i tipus (columnes String de prisma/schema.prisma) ───────
+
+/** Visibilitat d'un projecte o recurs (docs/altaveu/v2-pla.md §3.4) */
+export type VisibilitatAltaveu = "PRIVAT" | "ESPAI" | "ORGANITZACIO";
+export const VISIBILITATS: VisibilitatAltaveu[] = ["PRIVAT", "ESPAI", "ORGANITZACIO"];
+
+export type TipusRecurs = "VIDEO" | "AUDIO" | "IMATGE";
+
+/** Origen d'un recurs (VideoRecurs.origenTipus) */
+export type OrigenRecursTipus = "PLE_MUNICIPAL" | "PLE_PARLAMENT" | "DRIVE" | "PUJADA" | "YOUTUBE" | "GRAVACIO" | "BIBLIOTECA" | "DERIVAT";
+
+/** Origen d'un projecte (VideoProjecte.origenTipus) */
+export type OrigenProjecteTipus = "TORN" | "SELECCIO" | "MOMENT_IA" | "CERCA" | "MANUAL" | "PLANTILLA" | "PARLAMENT" | "DRIVE" | "PUJADA" | "YOUTUBE";
+
+export type ProjecteEstat = "ESBORRANY" | "ARXIVAT";
+
+/** FINAL | PREVISUALITZACIO (360p, ultrafast, no es llista a la cua) */
+export type ExportTipus = "FINAL" | "PREVISUALITZACIO";
+
+/** Rol d'un membre explícit d'un projecte (VideoProjecteMembre.rol) */
+export type RolMembre = "EDITOR" | "LECTOR";
 
 // ─── Fonts ────────────────────────────────────────────────────────────────────
 
@@ -144,11 +170,10 @@ export const FONTS: Record<FontId, FontInfo> = {
   atkinson: { id: "atkinson", familia: "Atkinson Hyperlegible", pes: 700, label: "Atkinson (llegibilitat)", reserva: "system-ui, sans-serif", factorAss: 1.24 },
 };
 
-// ─── Edició (MunicipiClip.edicio) ─────────────────────────────────────────────
+// ─── Intervals, enquadrament i estils ─────────────────────────────────────────
 
-export interface Tram {
-  id: string;
-  /** segons del ple */
+/** Interval de temps (segons). */
+export interface Interval {
   inici: number;
   fi: number;
 }
@@ -202,52 +227,7 @@ export interface LiniaSubtitol {
   manual?: boolean;
 }
 
-export interface Subtitols {
-  activat: boolean;
-  plantilla: PlantillaSubtitolsId;
-  estil: EstilText;
-  /** Posició vertical del centre del bloc (0 = dalt, 1 = baix), per format */
-  posicioY: Partial<Record<FormatClip, number>>;
-  maxCaractersLinia: number;
-  maxLinies: 1 | 2 | 3;
-  /** Plantilla «paraula»: paraules per grup (1-3) */
-  paraulesPerGrup?: number;
-  /** Color del text per parlant: regidorId|speaker → #rrggbb */
-  colorPerParlant?: Record<string, string>;
-  linies: LiniaSubtitol[];
-  origenTemps: "paraules" | "proporcional";
-}
-
 export type PlantillaRetol = "barra" | "targeta";
-
-export interface Retol {
-  id: string;
-  inici: number;
-  fi: number;
-  regidorId?: string | null;
-  nom: string;
-  /** «PSC · Portaveu» (grup el dia del ple + càrrec) */
-  linia2?: string;
-  /** Color del grup */
-  color: string;
-  plantilla: PlantillaRetol;
-  /** Angle inferior esquerre (normalitzat a la sortida), per format */
-  posicio: Partial<Record<FormatClip, { x: number; y: number }>>;
-}
-
-export interface TextSuperposat {
-  id: string;
-  tipus: "ganxo" | "titol" | "cita" | "lliure";
-  inici: number;
-  fi: number;
-  text: string;
-  estil: EstilText;
-  /** Centre normalitzat a la sortida, per format */
-  posicio: Partial<Record<FormatClip, { x: number; y: number }>>;
-  /** Fracció de l'amplada útil (0-1) */
-  ampladaMax: number;
-  animacio: "cap" | "fosa" | "puja";
-}
 
 export interface BarraProgres {
   activat: boolean;
@@ -257,39 +237,7 @@ export interface BarraProgres {
   gruix: number;
 }
 
-export interface AudioClip {
-  /** loudnorm −14 LUFS */
-  normalitzar: boolean;
-  /** dB (−20..+10) */
-  volum: number;
-  /** segons */
-  fosaEntrada: number;
-  fosaSortida: number;
-}
-
-export interface EdicioClipV1 {
-  versio: 1;
-  /** Trams que es conserven, ordenats i sense solapar (segons del ple) */
-  trams: Tram[];
-  formatActiu: FormatClip;
-  /** Enquadrament per format (si falta, ENQUADRE_DEFECTE) */
-  enquadres: Partial<Record<FormatClip, Enquadre>>;
-  subtitols: Subtitols;
-  retols: Retol[];
-  textos: TextSuperposat[];
-  barraProgres: BarraProgres;
-  audio: AudioClip;
-  /** Text suggerit per a la publicació (no es renderitza) */
-  publicacio?: { text: string; enllacAlMoment: boolean };
-}
-
-export type EdicioClip = EdicioClipV1;
-
 export const ENQUADRE_DEFECTE: Enquadre = { mode: "retall", cx: 0.5, cy: 0.5, zoom: 1 };
-
-export function enquadreDe(e: EdicioClip, f: FormatClip = e.formatActiu): Enquadre {
-  return e.enquadres[f] ?? (f === "16:9" ? { ...ENQUADRE_DEFECTE } : { ...ENQUADRE_DEFECTE });
-}
 
 // ─── Plantilles ───────────────────────────────────────────────────────────────
 
@@ -376,19 +324,19 @@ export const ESTIL_GANXO: EstilText = {
 /** Durada per defecte d'un rètol de parlant (s) */
 export const RETOL_DURADA = 4;
 
-// ─── Temps: ple ↔ sortida ─────────────────────────────────────────────────────
+// ─── Temps: intervals de l'origen ↔ sortida ───────────────────────────────────
 
-export function duradaSortida(trams: Pick<Tram, "inici" | "fi">[]): number {
+export function duradaSortida(trams: Interval[]): number {
   return trams.reduce((s, t) => s + Math.max(0, t.fi - t.inici), 0);
 }
 
-export function tallDe(trams: Pick<Tram, "inici" | "fi">[]): { inici: number; fi: number } {
+export function tallDe(trams: Interval[]): { inici: number; fi: number } {
   if (!trams.length) return { inici: 0, fi: 0 };
   return { inici: Math.min(...trams.map((t) => t.inici)), fi: Math.max(...trams.map((t) => t.fi)) };
 }
 
 /** Temps del ple → temps de sortida; null si cau en un buit entre trams. */
-export function pleASortida(trams: Pick<Tram, "inici" | "fi">[], t: number): number | null {
+export function pleASortida(trams: Interval[], t: number): number | null {
   let off = 0;
   for (const tr of trams) {
     if (t >= tr.inici && t <= tr.fi) return off + (t - tr.inici);
@@ -398,7 +346,7 @@ export function pleASortida(trams: Pick<Tram, "inici" | "fi">[], t: number): num
 }
 
 /** Temps de sortida → temps del ple. */
-export function sortidaAPle(trams: Pick<Tram, "inici" | "fi">[], s: number): number {
+export function sortidaAPle(trams: Interval[], s: number): number {
   let off = 0;
   for (const tr of trams) {
     const d = tr.fi - tr.inici;
@@ -413,7 +361,7 @@ export function sortidaAPle(trams: Pick<Tram, "inici" | "fi">[], s: number): num
  * Talla un interval del ple [a, b] als trams i el retorna en temps de sortida
  * (pot quedar dividit en diversos trossos si travessa un buit).
  */
-export function intervalASortida(trams: Pick<Tram, "inici" | "fi">[], a: number, b: number): Array<{ inici: number; fi: number }> {
+export function intervalASortida(trams: Interval[], a: number, b: number): Array<{ inici: number; fi: number }> {
   const out: Array<{ inici: number; fi: number }> = [];
   let off = 0;
   for (const tr of trams) {
@@ -426,9 +374,9 @@ export function intervalASortida(trams: Pick<Tram, "inici" | "fi">[], a: number,
 }
 
 /** Ordena, fusiona solapaments i descarta trams massa curts. */
-export function normalitzaTrams(trams: Tram[]): Tram[] {
+export function normalitzaTrams<T extends Interval>(trams: T[]): T[] {
   const ord = trams.filter((t) => t.fi - t.inici >= TRAM_MIN).sort((a, b) => a.inici - b.inici);
-  const out: Tram[] = [];
+  const out: T[] = [];
   for (const t of ord) {
     const last = out[out.length - 1];
     if (last && t.inici <= last.fi) last.fi = Math.max(last.fi, t.fi);
@@ -629,7 +577,7 @@ export interface OpcionsLinies {
  * llargada (maxCaractersLinia × maxLinies), si hi ha una pausa > 0,6 s, si
  * canvia el parlant o en acabar una frase.
  */
-export function generarLinies(paraules: ParaulaTemps[], trams: Pick<Tram, "inici" | "fi">[], op: OpcionsLinies): LiniaSubtitol[] {
+export function generarLinies(paraules: ParaulaTemps[], trams: Interval[], op: OpcionsLinies): LiniaSubtitol[] {
   const dins = paraules.filter((w) => trams.some((t) => (w.inici + w.fi) / 2 >= t.inici && (w.inici + w.fi) / 2 <= t.fi));
   const limit = op.paraulesPerGrup ? Infinity : op.maxCaractersLinia * op.maxLinies;
   const linies: LiniaSubtitol[] = [];
@@ -681,8 +629,6 @@ export function paraulaActiva(l: LiniaSubtitol, t: number): number {
   return -1;
 }
 
-// ─── Edició per defecte ───────────────────────────────────────────────────────
-
 export interface RegidorRetol {
   id: string;
   nom: string;
@@ -690,56 +636,14 @@ export interface RegidorRetol {
   color: string;
 }
 
-export interface OpcionsEdicio {
-  inici: number;
-  fi: number;
-  format?: FormatClip;
-  plantilla?: PlantillaSubtitolsId;
-  enquadre?: Partial<Enquadre>;
-  /** Segments del context (per generar subtítols i rètols) */
-  segments?: SegmentContext[];
-  /** Regidors coneguts (rètols automàtics) */
-  regidors?: RegidorRetol[];
-  subtitols?: boolean;
-  ganxo?: string;
-}
-
-export function subtitolsDePlantilla(id: PlantillaSubtitolsId, format: FormatClip, linies: LiniaSubtitol[] = [], origen: Subtitols["origenTemps"] = "proporcional"): Subtitols {
-  const p = PLANTILLES_SUBTITOLS[id];
-  return {
-    activat: true,
-    plantilla: id,
-    estil: { ...p.estil, caixa: p.estil.caixa ? { ...p.estil.caixa } : null },
-    posicioY: { [format]: p.posicioY },
-    maxCaractersLinia: FORMATS[format].caracters,
-    maxLinies: p.maxLinies,
-    paraulesPerGrup: p.paraulesPerGrup,
-    linies,
-    origenTemps: origen,
-  };
-}
-
-/** Regenera les línies de subtítols a partir del context (conserva les manuals si es demana). */
-export function regenerarSubtitols(e: EdicioClip, segments: SegmentContext[], conservarManuals = true): Subtitols {
-  const { inici, fi } = tallDe(e.trams);
-  const { paraules, reals } = paraulesDelRang(segments, inici, fi);
-  const noves = generarLinies(paraules, e.trams, {
-    maxCaractersLinia: e.subtitols.maxCaractersLinia,
-    maxLinies: e.subtitols.maxLinies,
-    paraulesPerGrup: e.subtitols.plantilla === "paraula" ? e.subtitols.paraulesPerGrup ?? 2 : undefined,
-  });
-  let linies = noves;
-  if (conservarManuals) {
-    const manuals = e.subtitols.linies.filter((l) => l.manual);
-    linies = [...noves.filter((n) => !manuals.some((m) => m.inici < n.fi && m.fi > n.inici)), ...manuals].sort((a, b) => a.inici - b.inici);
-  }
-  return { ...e.subtitols, linies, origenTemps: reals ? "paraules" : "proporcional" };
-}
-
-/** Rètols automàtics: un a cada canvi de parlant identificat dins el tall. */
-export function retolsAutomatics(segments: SegmentContext[], trams: Pick<Tram, "inici" | "fi">[], regidors: RegidorRetol[], format: FormatClip): Retol[] {
+/**
+ * Canvis de parlant identificat dins dels trams: un element per a cada vegada
+ * que comença a parlar un regidor conegut (base dels rètols automàtics). Temps
+ * de l'origen; cada rètol s'acaba quan n'apareix un altre (mai dos alhora).
+ */
+export function canvisDeParlant(segments: SegmentContext[], trams: Interval[], regidors: RegidorRetol[]): Array<{ inici: number; fi: number; regidor: RegidorRetol }> {
   const { inici, fi } = tallDe(trams);
-  const out: Retol[] = [];
+  const out: Array<{ inici: number; fi: number; regidor: RegidorRetol }> = [];
   let anterior: string | null = null;
   for (const s of segments) {
     if (s.end < inici || s.start > fi) continue;
@@ -751,20 +655,9 @@ export function retolsAutomatics(segments: SegmentContext[], trams: Pick<Tram, "
     const r = regidors.find((x) => x.id === s.regidorId);
     if (!r) continue;
     const t0 = Math.max(inici, s.start);
-    // El rètol anterior s'acaba quan apareix el nou (mai no se'n veuen dos alhora)
     const prev = out[out.length - 1];
     if (prev && prev.fi > t0 + 0.3) prev.fi = arrodoneix(Math.max(prev.inici + 0.5, t0 + 0.2));
-    out.push({
-      id: nouId("r"),
-      inici: arrodoneix(t0 + 0.3),
-      fi: arrodoneix(Math.min(fi, t0 + 0.3 + RETOL_DURADA)),
-      regidorId: r.id,
-      nom: r.nom,
-      linia2: r.linia2,
-      color: r.color,
-      plantilla: "barra",
-      posicio: { [format]: posicioRetolDefecte(format) },
-    });
+    out.push({ inici: arrodoneix(t0 + 0.3), fi: arrodoneix(Math.min(fi, t0 + 0.3 + RETOL_DURADA)), regidor: r });
   }
   return out;
 }
@@ -779,49 +672,12 @@ export function posicioGanxoDefecte(format: FormatClip): { x: number; y: number 
   return { x: 0.5, y: s.dalt + (format === "9:16" ? 0.06 : 0.08) };
 }
 
-export function edicioPerDefecte(op: OpcionsEdicio): EdicioClip {
-  const format = op.format ?? "9:16";
-  const trams: Tram[] = [{ id: nouId("t"), inici: arrodoneix(op.inici), fi: arrodoneix(op.fi) }];
-  const segs = op.segments ?? [];
-  const base: EdicioClip = {
-    versio: 1,
-    trams,
-    formatActiu: format,
-    enquadres: { [format]: { ...ENQUADRE_DEFECTE, ...(op.enquadre ?? {}) } },
-    subtitols: subtitolsDePlantilla(op.plantilla ?? "ressaltat", format),
-    retols: segs.length && op.regidors?.length ? retolsAutomatics(segs, trams, op.regidors, format) : [],
-    textos: op.ganxo
-      ? [
-          {
-            id: nouId("x"),
-            tipus: "ganxo",
-            inici: trams[0].inici,
-            fi: trams[0].fi,
-            text: op.ganxo,
-            estil: { ...ESTIL_GANXO, caixa: ESTIL_GANXO.caixa ? { ...ESTIL_GANXO.caixa } : null },
-            posicio: { [format]: posicioGanxoDefecte(format) },
-            ampladaMax: 0.86,
-            animacio: "fosa",
-          },
-        ]
-      : [],
-    barraProgres: { activat: false, posicio: "baix", color: "#FACC15", gruix: 10 },
-    audio: { normalitzar: true, volum: 0, fosaEntrada: 0.15, fosaSortida: 0.3 },
-  };
-  if (segs.length) base.subtitols = regenerarSubtitols(base, segs, false);
-  if (op.subtitols === false) base.subtitols.activat = false;
-  return base;
-}
-
 // ─── Validació (zod) ──────────────────────────────────────────────────────────
 
-const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
-const temps = z.number().finite().min(0).max(24 * 3600);
-const pos = z.object({ x: z.number().min(-0.5).max(1.5), y: z.number().min(-0.5).max(1.5) });
-const perFormat = <T extends z.ZodTypeAny>(t: T) => z.object({ "9:16": t.optional(), "1:1": t.optional(), "4:5": t.optional(), "16:9": t.optional() });
-const id = z.string().min(1).max(60);
+export const colorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+const color = colorSchema;
 
-const estilSchema = z.object({
+export const estilTextSchema = z.object({
   font: z.enum(["inter", "montserrat", "archivo-black", "atkinson"]),
   mida: z.number().min(12).max(240),
   color,
@@ -835,99 +691,8 @@ const estilSchema = z.object({
   interlineat: z.number().min(0.8).max(2),
 });
 
-export const edicioSchema = z.object({
-  versio: z.literal(1),
-  trams: z.array(z.object({ id, inici: temps, fi: temps })).min(1).max(50),
-  formatActiu: z.enum(["9:16", "1:1", "4:5", "16:9"]),
-  enquadres: perFormat(
-    z.object({ mode: z.enum(["retall", "encaixat", "difuminat"]), cx: z.number().min(0).max(1), cy: z.number().min(0).max(1), zoom: z.number().min(1).max(3), fons: color.optional() }),
-  ),
-  subtitols: z.object({
-    activat: z.boolean(),
-    plantilla: z.enum(["classic", "ressaltat", "paraula", "caixa", "editorial"]),
-    estil: estilSchema,
-    posicioY: perFormat(z.number().min(0).max(1)),
-    maxCaractersLinia: z.number().int().min(8).max(80),
-    maxLinies: z.union([z.literal(1), z.literal(2), z.literal(3)]),
-    paraulesPerGrup: z.number().int().min(1).max(5).optional(),
-    colorPerParlant: z.record(z.string().max(60), color).optional(),
-    linies: z
-      .array(
-        z.object({
-          id,
-          inici: temps,
-          fi: temps,
-          text: z.string().max(500),
-          paraules: z.array(z.object({ t: z.string().max(80), inici: temps, fi: temps })).max(200).optional(),
-          parlant: z.string().max(60).nullable().optional(),
-          manual: z.boolean().optional(),
-        }),
-      )
-      .max(2000),
-    origenTemps: z.enum(["paraules", "proporcional"]),
-  }),
-  retols: z
-    .array(
-      z.object({
-        id,
-        inici: temps,
-        fi: temps,
-        regidorId: z.string().max(60).nullable().optional(),
-        nom: z.string().max(120),
-        linia2: z.string().max(160).optional(),
-        color,
-        plantilla: z.enum(["barra", "targeta"]),
-        posicio: perFormat(pos),
-      }),
-    )
-    .max(100),
-  textos: z
-    .array(
-      z.object({
-        id,
-        tipus: z.enum(["ganxo", "titol", "cita", "lliure"]),
-        inici: temps,
-        fi: temps,
-        text: z.string().max(400),
-        estil: estilSchema,
-        posicio: perFormat(pos),
-        ampladaMax: z.number().min(0.1).max(1),
-        animacio: z.enum(["cap", "fosa", "puja"]),
-      }),
-    )
-    .max(50),
-  barraProgres: z.object({ activat: z.boolean(), posicio: z.enum(["dalt", "baix"]), color, gruix: z.number().min(2).max(40) }),
-  audio: z.object({ normalitzar: z.boolean(), volum: z.number().min(-20).max(10), fosaEntrada: z.number().min(0).max(5), fosaSortida: z.number().min(0).max(5) }),
-  publicacio: z.object({ text: z.string().max(3000), enllacAlMoment: z.boolean() }).optional(),
-});
-
-/** Valida i normalitza una edició guardada o rebuda; llança si no és vàlida. */
-export function migrarEdicio(raw: unknown): EdicioClip {
-  const e = edicioSchema.parse(raw) as EdicioClip;
-  return { ...e, trams: normalitzaTrams(e.trams) };
-}
-
-/**
- * Part de l'edició que afecta el render d'un format, serialitzada de forma
- * canònica (claus ordenades). El servidor en fa el hash (sha1) per saber si
- * una exportació ha quedat desactualitzada.
- */
-export function clauRender(e: EdicioClip, format: FormatClip, fontInici: number | null): string {
-  const part = {
-    trams: e.trams.map((t) => [t.inici, t.fi]),
-    enquadre: enquadreDe(e, format),
-    subtitols: e.subtitols,
-    retols: e.retols,
-    textos: e.textos,
-    barraProgres: e.barraProgres,
-    audio: e.audio,
-    fontInici,
-    format,
-  };
-  return canonic(part);
-}
-
-function canonic(v: unknown): string {
+/** Serialització canònica (claus ordenades, sense `undefined`): base dels hash de render. */
+export function canonic(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonic).join(",")}]`;
   if (v && typeof v === "object") {
     return `{${Object.keys(v as Record<string, unknown>)
@@ -979,7 +744,7 @@ export function nomFitxerExport(parts: { data?: string | null; regidor?: string 
   return `${trossos.join("-") || "clip"}.mp4`;
 }
 
-// ─── Tipus de l'API (/api/municipi/[slug]/altaveu/...) ────────────────────────
+// ─── Miniatures ───────────────────────────────────────────────────────────────
 
 export interface SpriteMeta {
   /** URL relativa servida per l'API */
@@ -992,155 +757,4 @@ export interface SpriteMeta {
   ch: number;
   /** nombre de fotogrames */
   n: number;
-}
-
-export interface ExportResum {
-  id: string;
-  format: FormatClip;
-  estat: ExportEstat;
-  progres: number;
-  fase: string | null;
-  error: string | null;
-  mida: number | null;
-  durada: number | null;
-  amplada: number | null;
-  alcada: number | null;
-  /** L'edició ha canviat des d'aquest render */
-  desactualitzada: boolean;
-  /** Reproducció inline (Range) */
-  url: string | null;
-  /** Descàrrega amb nom de fitxer */
-  descarregaUrl: string | null;
-  srtUrl: string | null;
-  posterUrl: string | null;
-  nomFitxer: string;
-  createdAt: string;
-  completatAt: string | null;
-}
-
-export interface ClipResum {
-  id: string;
-  titol: string | null;
-  estat: ClipEstat;
-  progres: number;
-  fase: string | null;
-  error: string | null;
-  /** Posició a la cua (1 = la següent) si és PENDENT */
-  posicioCua: number | null;
-  origenTipus: OrigenTipus;
-  origenInici: number;
-  origenFi: number;
-  ple: { id: string; titol: string | null; dataPle: string | null; youtubeId: string };
-  regidor: { id: string; nom: string; grup: { nom: string; sigles: string | null; color: string } | null } | null;
-  tallInici: number;
-  tallFi: number;
-  duradaSegons: number;
-  formatActiu: FormatClip;
-  posterUrl: string | null;
-  autor: { id: string; name: string } | null;
-  createdAt: string;
-  updatedAt: string;
-  exportacions: ExportResum[];
-}
-
-export interface ClipFont {
-  inici: number;
-  fi: number;
-  amplada: number;
-  alcada: number;
-  fps: number | null;
-  proxyUrl: string;
-  fontUrl: string;
-  spriteUrl: string | null;
-  spriteMeta: SpriteMeta | null;
-  /** JSON { hz: 50, pics: number[] (0-127) } */
-  onaUrl: string | null;
-}
-
-export interface ClipRegidor {
-  id: string;
-  nom: string;
-  carrec: string | null;
-  grup: { id: string; nom: string; sigles: string | null; color: string } | null;
-}
-
-export interface ClipDetall extends ClipResum {
-  edicio: EdicioClip;
-  revisio: number;
-  /** null mentre la font no està descarregada */
-  font: ClipFont | null;
-  /** Canvis de pla detectats (segons del ple) */
-  plans: number[];
-  /** Transcripció al voltant del clip (font ± marge, o tall ± marge) */
-  context: { inici: number; fi: number; segments: SegmentContext[]; paraulesReals: boolean };
-  /** Durada del ple (límit per ampliar) */
-  duradaPle: number | null;
-  regidors: ClipRegidor[];
-  exportarEnLlest: FormatClip[];
-  permisos: { editar: boolean; eliminar: boolean };
-}
-
-export interface ClipsLlistaResponse {
-  clips: ClipResum[];
-  seguent: string | null;
-  /** Feines actives (clips + exportacions): per al sondeig */
-  actius: number;
-}
-
-export interface AltaveuEstatResponse {
-  actius: number;
-  perEstat: Record<string, number>;
-}
-
-export interface CrearClipInput {
-  pleId: string;
-  origen: { tipus: OrigenTipus; inici: number; fi: number; ref?: string };
-  inici: number;
-  fi: number;
-  titol?: string;
-  regidorId?: string | null;
-  plantilla?: PlantillaSubtitolsId;
-  format?: FormatClip;
-  enquadre?: Partial<Enquadre>;
-  subtitols?: boolean;
-  ganxo?: string;
-  /** Formats a renderitzar automàticament quan la font estigui llesta */
-  exportar?: FormatClip[];
-}
-
-export interface CrearClipsLotInput {
-  pleId: string;
-  torns: Array<{ inici: number; fi: number; regidorId?: string | null; ref?: string }>;
-  mode: "un-per-torn" | "un-sol-clip";
-  plantilla?: PlantillaSubtitolsId;
-  format?: FormatClip;
-  exportar?: FormatClip[];
-}
-
-export interface DesarEdicioInput {
-  revisio: number;
-  titol?: string | null;
-  edicio?: EdicioClip;
-}
-
-export interface DesarEdicioResponse {
-  revisio: number;
-  tallInici: number;
-  tallFi: number;
-  duradaSegons: number;
-  /** Formats amb exportacions que han quedat desactualitzades */
-  exportsDesactualitzats: FormatClip[];
-}
-
-export type ClipAccio =
-  | { accio: "cancellar" }
-  | { accio: "reintentar" }
-  | { accio: "ampliar"; inici: number; fi: number }
-  | { accio: "restaurar" }
-  | { accio: "duplicar"; titol?: string }
-  | { accio: "regenerar-subtitols"; conservarManuals: boolean };
-
-export interface ExportarInput {
-  formats: FormatClip[];
-  revisio: number;
 }
