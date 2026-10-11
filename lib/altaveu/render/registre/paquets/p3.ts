@@ -5,8 +5,11 @@
  */
 
 import type { PaquetRender } from "../tipus";
+import { clipRampa } from "../clips/rampa";
+import { clipRevers } from "../clips/revers";
 import { clipSequencia } from "../clips/sequencia";
 
 export const PAQUET_P3: PaquetRender = {
-  clips: [clipSequencia],
+  // rampa abans que revers (una rampa amb revers la fa la rampa)
+  clips: [clipRampa, clipRevers, clipSequencia],
 };

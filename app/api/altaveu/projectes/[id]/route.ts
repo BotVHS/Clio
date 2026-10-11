@@ -20,6 +20,7 @@ import {
   revisionsRecursos,
   sincronitzaRecursos,
 } from "@/lib/altaveu/db";
+import { reobreSiAprovat } from "@/lib/altaveu/colaboracio/exportacio";
 
 type Params = { params: { id: string } };
 
@@ -151,6 +152,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     const u = await tx.videoProjecte.updateMany({ where: { id: actual.id, revisio: d.revisio }, data });
     if (!u.count) return false;
     if (edicio) await sincronitzaRecursos(tx, actual.id, recursIds);
+    // v3 (G2, P7): editar un projecte APROVAT el torna a ESBORRANY
+    if (edicio) await reobreSiAprovat(tx, actual.id, session.user.id, d.revisio + 1, true);
     return true;
   });
   if (!ok) {

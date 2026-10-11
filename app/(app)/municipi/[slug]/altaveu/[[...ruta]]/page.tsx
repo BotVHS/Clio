@@ -10,6 +10,7 @@ import { AltaveuApp } from "@/components/altaveu/AltaveuApp";
 import { LlistaProjectes } from "@/components/altaveu/projectes/LlistaProjectes";
 import { CuaExportacions } from "@/components/altaveu/exportacions/CuaExportacions";
 import { PantallaMarca } from "@/components/altaveu/marca/PantallaMarca";
+import { Calendari } from "@/components/altaveu/calendari/Calendari";
 import MitjansPage from "@/app/(app)/altaveu/mitjans/page";
 import EditorPage from "@/app/(app)/altaveu/p/[id]/page";
 
@@ -42,6 +43,7 @@ export default async function MunicipiAltaveuPage({ params }: { params: { slug: 
     );
   } else if (ruta.length === 1 && ruta[0] === "exportacions") pantalla = <CuaExportacions />;
   else if (ruta.length === 1 && ruta[0] === "marca") pantalla = <PantallaMarca />;
+  else if (ruta.length === 1 && ruta[0] === "calendari") pantalla = <Calendari />;
   else if (ruta.length === 1 && ruta[0] === "mitjans") pantalla = <MitjansPage />;
   else if (ruta.length === 2 && ruta[0] === "p" && ID_RE.test(ruta[1])) pantalla = <EditorPage params={{ id: ruta[1] }} />;
   else notFound();

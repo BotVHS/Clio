@@ -434,25 +434,27 @@ export function planificaRender(edicioEntrada: Edicio, recursos: Map<string, Rec
     for (const pista of e.pistes) {
       if (pista.tipus === "grafics" || !pistaAudible(e, pista)) continue;
       for (const c of pista.clips) {
-        if (c.tipus !== "video" && c.tipus !== "audio") continue;
-        if (!c.recursId || c.audio.silenciat) continue;
-        const r = recursos.get(c.recursId);
-        if (!r) continue;
-        if (c.tipus === "video" && entorn.teAudio && !entorn.teAudio(c.recursId)) continue;
+        if (c.tipus !== "video" && c.tipus !== "audio" && c.tipus !== "sequencia") continue;
+        // v3 (P3): clips pre-renderitzats (rampa, revers, seqüència niada): el fitxer ja és a temps de línia
+        const pre = implClip(c)?.mode === "prerender" ? entorn.prerender?.(c.id) ?? null : null;
+        if (c.audio.silenciat || (c.tipus === "sequencia" && !pre) || (pre && !pre.teAudio)) continue;
+        const r = c.recursId ? recursos.get(c.recursId) : undefined;
+        if (!pre && (!c.recursId || !r)) continue;
+        if (!pre && c.tipus === "video" && entorn.teAudio && !entorn.teAudio(c.recursId!)) continue;
         const durada = duradaClip(c);
         if (!dins(c.inici, c.inici + durada)) continue;
         const skip = Math.max(0, T0 - c.inici);
         const sortidaDurada = Math.min(c.inici + durada, T1) - Math.max(c.inici, T0);
         if (sortidaDurada <= 1e-3) continue;
-        const v = c.velocitat || 1;
-        const ss = c.entrada - r.fitxerOffset + skip * v;
+        const v = pre ? 1 : c.velocitat || 1;
+        const ss = pre ? skip : c.entrada - r!.fitxerOffset + skip * v;
         // El vídeo de la mateixa capa ja té una entrada: es reaprofita
         const capa = capes.find((x) => x.id === c.id) ?? principal.find((s) => s.capa?.id === c.id)?.capa;
-        const entrada = capa && capa.font.tipus === "video" ? capa.font.entrada : nouInput(["-ss", Math.max(0, ss).toFixed(3), "-t", (sortidaDurada * v + 0.2).toFixed(3)], camiDe(c.recursId));
+        const entrada = capa && capa.font.tipus === "video" ? capa.font.entrada : nouInput(["-ss", Math.max(0, ss).toFixed(3), "-t", (sortidaDurada * v + 0.2).toFixed(3)], pre ? pre.cami : camiDe(c.recursId!));
         audio.push({
           id: c.id,
           entrada,
-          clip: c,
+          clip: c as ClipVideo | ClipAudio,
           pista,
           rol: pista.tipus === "audio" ? (pista as PistaAudio).rol : c.audio.rol,
           principal: pista === pp,

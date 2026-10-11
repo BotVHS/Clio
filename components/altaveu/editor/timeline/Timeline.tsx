@@ -48,6 +48,7 @@ import {
   actualitzaEdicio,
   esCompatible,
 } from "@/lib/altaveu/accions-edicio";
+import { soloExclusiu } from "@/lib/altaveu/accions/muntatge";
 import { pistaPrincipal, trobaClip, type Clip, type Edicio, type Pista } from "@/lib/altaveu/edicio";
 import { corbaDucking, duradaClip, fiClip, liniesALaLiniaDeTemps } from "@/lib/altaveu/temps";
 import type { DragRecurs } from "../../mitjans/tipus";
@@ -918,15 +919,21 @@ function CapcaleraPista({ pista: p, etiqueta, menuDucking, setMenuDucking }: { p
             )}
           </div>
         )}
-        {p.tipus === "audio" && (
-          <>
-            <button type="button" aria-pressed={!!p.solo} title="Solo" aria-label="Solo" onClick={() => canvia("Solo", (x) => ((x as typeof p).solo = !p.solo))} className={`${mini} ${FOCUS} ${visible(!!p.solo)}`}>
-              <Headphones size={12} aria-hidden />
-            </button>
-            <button type="button" aria-pressed={!!p.silenciada} title={p.silenciada ? "Activa el so" : "Silencia"} aria-label="Silencia la pista" onClick={() => canvia("Silencia la pista", (x) => ((x as typeof p).silenciada = !p.silenciada))} className={`${mini} ${FOCUS} ${visible(!!p.silenciada)}`}>
-              {p.silenciada ? <VolumeX size={12} aria-hidden /> : <Volume2 size={12} aria-hidden />}
-            </button>
-          </>
+        {/* v3 (C9, P3): solo a totes les pistes (Alt+clic: solo exclusiu) i silenci a les de vídeo i àudio */}
+        <button
+          type="button"
+          aria-pressed={!!p.solo}
+          title="Solo (Alt+clic: només aquesta)"
+          aria-label="Solo"
+          onClick={(ev) => (ev.altKey ? ed.canvia("Solo exclusiu", (x) => soloExclusiu(x, p.id)) : canvia("Solo", (x) => (x.solo = !p.solo)))}
+          className={`${mini} ${FOCUS} ${visible(!!p.solo)}`}
+        >
+          <Headphones size={12} aria-hidden />
+        </button>
+        {p.tipus !== "grafics" && (
+          <button type="button" aria-pressed={!!p.silenciada} title={p.silenciada ? "Activa el so" : "Silencia"} aria-label="Silencia la pista" onClick={() => canvia("Silencia la pista", (x) => (x.silenciada = !p.silenciada))} className={`${mini} ${FOCUS} ${visible(!!p.silenciada)}`}>
+            {p.silenciada ? <VolumeX size={12} aria-hidden /> : <Volume2 size={12} aria-hidden />}
+          </button>
         )}
         {p.tipus !== "audio" && (
           <button type="button" aria-pressed={!!p.oculta} title={p.oculta ? "Mostra" : "Amaga"} aria-label={p.oculta ? "Mostra la pista" : "Amaga la pista"} onClick={() => canvia(p.oculta ? "Mostra la pista" : "Amaga la pista", (x) => (x.oculta = !p.oculta))} className={`${mini} ${FOCUS} ${visible(!!p.oculta)}`}>

@@ -97,6 +97,7 @@ const PESTANYES = [
   { sub: "", label: "Projectes" },
   { sub: "/mitjans", label: "Mitjans" },
   { sub: "/exportacions", label: "Exportacions" },
+  { sub: "/calendari", label: "Calendari" },
   { sub: "/marca", label: "Marca" },
 ] as const;
 

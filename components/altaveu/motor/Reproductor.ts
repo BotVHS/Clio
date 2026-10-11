@@ -14,7 +14,8 @@
 
 import type { FormatClip } from "@/lib/altaveu/base";
 import { expandeixEdicio } from "@/lib/altaveu/expansors";
-import type { Edicio, MarcaV2, ValorParam } from "@/lib/altaveu/edicio";
+import { trobaSequencia, vistaSequencia, type Edicio, type MarcaV2, type ValorParam } from "@/lib/altaveu/edicio";
+import { aplanaPerMitjans } from "@/lib/altaveu/muntatge/aplana";
 import { avaluaAudio, avaluaEscena, type CapaVisual, type Escena, type RecursMeta } from "@/lib/altaveu/escena";
 import { duradaProjecte } from "@/lib/altaveu/temps";
 import { Compositor, type FontCapa } from "./Compositor";
@@ -53,6 +54,9 @@ export class Reproductor {
   private reserva: Reserva2D | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private e: Edicio | null = null;
+  /** v3 (C4, P3): `e` amb els clips de les seqüències niades (mitjans, sincronia i àudio) */
+  private eMitjans: Edicio | null = null;
+  private vistesSeq = new Map<string, Edicio>();
   private original: Edicio | null = null;
   private recursos = new Map<string, RecursMeta>();
   private format: FormatClip = "9:16";
@@ -91,6 +95,7 @@ export class Reproductor {
     try {
       this.compositor = new Compositor(canvas);
       this.compositor.onCanvi = () => this.invalida();
+      this.compositor.resolSequencia = (id, t) => this.escenaSequencia(id, t);
     } catch {
       try {
         this.reserva = new Reserva2D(canvas);
@@ -117,6 +122,8 @@ export class Reproductor {
     const e = this.original;
     if (!e) return;
     this.e = expandeixEdicio(e, { ambit: "previsualitzacio", recursos: this.recursos, marca: this.marca });
+    this.eMitjans = aplanaPerMitjans(this.e);
+    this.vistesSeq.clear();
     this.rellotge.durada = duradaProjecte(this.e);
     this.audio.setMaster(this.e.audioMaster);
     this.invalida();
@@ -257,6 +264,18 @@ export class Reproductor {
     return { font: pintable, versio: font.versio, dinamica: font.tipus === "video" && font.enMarxa, w, h };
   };
 
+  /** v3 (C4, P3): escena d'una seqüència niada (vista expandida, memoritzada per edició) */
+  private escenaSequencia(id: string, t: number): Escena | null {
+    const e = this.e;
+    if (!e || !trobaSequencia(e, id)) return null;
+    let v = this.vistesSeq.get(id);
+    if (!v) {
+      v = expandeixEdicio(vistaSequencia(e, id), { ambit: "previsualitzacio", recursos: this.recursos });
+      this.vistesSeq.set(id, v);
+    }
+    return avaluaEscena(v, Math.max(0, t), this.format, this.recursos);
+  }
+
   private fotogramaRaf = () => {
     this.raf = 0;
     if (this.destruit || !this.e) return;
@@ -267,9 +286,10 @@ export class Reproductor {
       for (const f of this.gestor.fonts()) f.font.pause();
       this.canviaEstat({ reproduint: false });
     }
-    this.gestor.actualitza(this.e, t);
+    const em = this.eMitjans ?? this.e;
+    this.gestor.actualitza(em, t);
     const fonts = this.gestor.fonts();
-    const sinc = this.sincro.sincronitza(this.e, fonts, this.recursos, t, reproduint, this.rellotge.rate, salt);
+    const sinc = this.sincro.sincronitza(em, fonts, this.recursos, t, reproduint, this.rellotge.rate, salt);
     this.canviaEstat({ simplificat: sinc.simplificat, esperant: sinc.esperant });
     if (reproduint || this.brut || sinc.esperant) {
       const escena = avaluaEscena(this.e, t, this.format, this.recursos, { marca: this.marca });
@@ -285,7 +305,7 @@ export class Reproductor {
           this.compositor = null;
         }
       }
-      this.audio.actualitza(this.e, fonts, reproduint ? avaluaAudio(this.e, t, this.recursos) : [], reproduint);
+      this.audio.actualitza(em, fonts, reproduint ? avaluaAudio(em, t, this.recursos) : [], reproduint);
       for (const f of Array.from(this.oients)) f(t, escena);
       this.brut = false;
     }

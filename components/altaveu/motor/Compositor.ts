@@ -20,6 +20,11 @@ import { FS_COLOR, FS_GAUSS, FS_MASCARA, FS_TEXTURA, VS_CAPA, VS_PLE, fsEfecte }
 import type { ValorUniform } from "./shaders/efectes";
 import { fsTransicioAltaveu, fsTransicioGlTransitions } from "./shaders/transicions";
 import { capaPreview, efecteGlsl, transicioGlsl } from "./registre";
+import { FS_VORA, VS_VORA } from "./muntatge/vora";
+import { INDEX_FUSIO } from "@/lib/altaveu/color/fusio";
+import { esMascaraV3 } from "@/lib/altaveu/color/mascares";
+import type { Mascara } from "@/lib/altaveu/edicio";
+import { FS_FUSIO, FS_MASCARA_V3, dadesMascaraPreview, modeMascaraV3, uniformsQualificador } from "./registre/mascares/p2";
 
 /** Font pintable d'una capa amb la mida lògica (la de RecursMeta, en què s'expressa `origen`) */
 export interface FontCapa {
@@ -95,11 +100,14 @@ export class Compositor {
   private textures = new WeakMap<object, { tex: WebGLTexture; versio: number }>();
   private lliures: Fbo[] = [];
   private usats: Fbo[] = [];
-  private luts = new Map<LutId, { tex: WebGLTexture; mida: number } | "carregant" | "error">();
+  private luts = new Map<string, { tex: WebGLTexture; mida: number } | "carregant" | "error">();
   private ultima: Fbo | null = null;
   perdut = false;
   /** cridat quan acaba de carregar una LUT (per repintar) */
   onCanvi: (() => void) | null = null;
+  /** v3 (C4, P3): escena d'una seqüència niada a l'instant tSeq (la dona el Reproductor) */
+  resolSequencia: ((sequenciaId: string, tSeq: number) => Escena | null) | null = null;
+  private profunditatSeq = 0;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: true, powerPreference: "high-performance" });
@@ -158,6 +166,9 @@ export class Compositor {
       else if (v.length === 2) gl.uniform2fv(l, v);
       else if (v.length === 3) gl.uniform3fv(l, v);
       else if (v.length === 4) gl.uniform4fv(l, v);
+      // v3 (P2): arrays d'uniforms (vec4[] si la mida és múltiple de 4; si no, float[])
+      else if (v.length % 4 === 0) gl.uniform4fv(l, v);
+      else gl.uniform1fv(l, v);
     }
     let unitat = 0;
     for (const [n, t] of Object.entries(textures)) {
@@ -256,13 +267,15 @@ export class Compositor {
     } else gl.disable(gl.BLEND);
   }
 
-  private lut(id: LutId): { tex: WebGLTexture; mida: number } | null {
+  /** `id`: LUT de sistema (LUTS) o URL d'un .cube (v3, P2: LUT pròpia) */
+  private lut(id: LutId | string): { tex: WebGLTexture; mida: number } | null {
     const ja = this.luts.get(id);
     if (ja && ja !== "carregant" && ja !== "error") return ja;
     if (ja) return null;
+    const url = id in LUTS ? LUTS[id as LutId].fitxer : id.startsWith("/") ? id : null;
+    if (!url) return null;
     this.luts.set(id, "carregant");
-    const def = LUTS[id];
-    fetch(def.fitxer)
+    fetch(url)
       .then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
       .then((txt) => {
         const cub = parseCube(txt);
@@ -352,7 +365,7 @@ export class Compositor {
       let tex3d: Record<string, WebGLTexture | null> = {};
       const extra: Record<string, ValorUniform> = {};
       if (impl.lut) {
-        const l = this.lut(String(ef.params.lut ?? "calid") as LutId);
+        const l = this.lut(impl.lutFont ? impl.lutFont(ef.params) ?? "" : String(ef.params.lut ?? "calid"));
         if (!l) continue;
         tex3d = { u_lut: l.tex };
         extra.u_midaLut = l.mida;
@@ -375,8 +388,16 @@ export class Compositor {
   private capa(capa: CapaVisual, desti: Fbo, res: [number, number], resol: ResolFontCapa, op: OpcionsPinta): void {
     const s = desti.w / res[0];
     const ple = { cx: res[0] / 2, cy: res[1] / 2, w: res[0], h: res[1], rotacio: 0 };
-    let efectes: Array<{ efecte: string; params: Record<string, ValorParam> }> = capa.efectes;
+    let efectes: Array<{ efecte: string; params: Record<string, ValorParam>; mascaraId?: string | null }> = capa.efectes;
     if (op.prova && op.prova.clipId === capa.clipId) efectes = [...efectes, { efecte: op.prova.efecte, params: op.prova.params }];
+    // v3 (P2, B6): mode de fusió: la capa es pinta en un buffer transparent i es fusiona amb el que hi ha a sota
+    if (capa.fusio && capa.fusio !== "normal" && capa.font.tipus !== "ajust" && !this.enFusio) {
+      this.capaAmbFusio(capa, desti, res, resol, op);
+      return;
+    }
+    // v3 (P2, B8/B9): els efectes limitats a una màscara s'apliquen a l'etapa de màscares (tot el quadre)
+    const limitats = efectes.filter((x) => !!x.mascaraId && capa.mascares.some((m) => m.id === x.mascaraId));
+    if (limitats.length) efectes = efectes.filter((x) => !limitats.includes(x));
 
     if (capa.font.tipus === "color") {
       this.objectiu(desti);
@@ -386,12 +407,14 @@ export class Compositor {
     }
     if (capa.font.tipus === "ajust") {
       // v3 (B7): capa d'ajust: efectes sobre tot el que hi ha a sota, barrejats amb l'opacitat
-      if (!efectes.length || capa.opacitat <= 0.001) return;
+      if ((!efectes.length && !limitats.length) || capa.opacitat <= 0.001) return;
       const copia = this.fbo(desti.w, desti.h);
       this.objectiu(copia, [0, 0, 0, 1]);
       this.barreja(false);
       this.copia(desti.tex, 1);
-      const fx = this.aplicaEfectes(copia, efectes, s, op.fotograma);
+      let fx = this.aplicaEfectes(copia, efectes, s, op.fotograma);
+      // v3 (P2): màscares de la capa d'ajust (efectes limitats i àrea «alfa»)
+      for (const m of capa.mascares) if (m.efecte === "alfa" || limitats.some((x) => x.mascaraId === m.id)) fx = this.mascaraV3(capa, m, fx, limitats, res, s, op);
       this.objectiu(desti);
       this.barreja(true);
       this.copia(fx.tex, capa.opacitat);
@@ -399,9 +422,10 @@ export class Compositor {
       this.allibera(copia);
       return;
     }
-    // v3: capes del registre (Canvas 2D → textura); seqüència niada: pendent (P3)
-    const f = capa.font.tipus === "capa" ? this.fontCapaRegistre(capa, s) : capa.font.tipus === "sequencia" ? null : resol(capa);
-    const tex = f ? this.texturaDe(f) : null;
+    // v3: capes del registre (Canvas 2D → textura); seqüència niada (P3): escena recursiva en un FBO
+    const seq = capa.font.tipus === "sequencia" ? this.texturaSequencia(capa.font.sequenciaId, capa.font.tSeq, desti, resol, op) : null;
+    const f = seq ? seq.font : capa.font.tipus === "capa" ? this.fontCapaRegistre(capa, s) : capa.font.tipus === "sequencia" ? null : resol(capa);
+    const tex = seq ? seq.tex : f ? this.texturaDe(f) : null;
     if (capa.fonsColor) {
       this.objectiu(desti);
       this.barreja(true);
@@ -439,7 +463,8 @@ export class Compositor {
     if (!ambEfectes && !capa.mascares.length) {
       this.objectiu(desti);
       this.barreja(true);
-      this.quad(tex, res, capa.desti, origen, mirall, capa.opacitat);
+      if (capa.vora) this.quadVora(tex, res, capa, origen, mirall, s);
+      else this.quad(tex, res, capa.desti, origen, mirall, capa.opacitat);
       return;
     }
 
@@ -456,7 +481,8 @@ export class Compositor {
     if (!capa.mascares.length) {
       this.objectiu(desti);
       this.barreja(true);
-      this.quad(fx.tex, res, capa.desti, [0, 0, 1, 1], [0, 0], capa.opacitat);
+      if (capa.vora) this.quadVora(fx.tex, res, capa, [0, 0, 1, 1], [0, 0], s);
+      else this.quad(fx.tex, res, capa.desti, [0, 0, 1, 1], [0, 0], capa.opacitat);
       this.allibera(fx);
       return;
     }
@@ -469,6 +495,11 @@ export class Compositor {
     this.allibera(fx);
     const progM = this.programa("mascara", VS_PLE, FS_MASCARA);
     for (const m of capa.mascares) {
+      // v3 (P2): Bézier, qualificador, «limita» i «alfa»
+      if (esMascaraV3(m)) {
+        if (m.efecte !== "limita" || limitats.some((x) => x.mascaraId === m.id)) full = this.mascaraV3(capa, m, full, limitats, res, s, op);
+        continue;
+      }
       const mode = m.efecte === "difuminat" ? 0 : m.efecte === "pixelat" ? 1 : m.efecte === "negre" ? 2 : 3;
       const dif = mode === 0 ? this.gauss(full, Math.max(0.5, m.intensitat * s)) : null;
       const out = this.fbo(desti.w, desti.h);
@@ -502,6 +533,82 @@ export class Compositor {
     this.barreja(true);
     this.copia(full.tex, capa.opacitat);
     this.allibera(full);
+  }
+
+  // ─── v3 (P2): màscares v3 (B8/B9) i modes de fusió (B6) ─────────────────────
+
+  private enFusio = false;
+  private tEscena = 0;
+  private texMascares = new Map<string, { tex: WebGLTexture; clau: string }>();
+
+  /** Pinta la capa en un buffer transparent i la fusiona amb `desti` (FS_FUSIO) */
+  private capaAmbFusio(capa: CapaVisual, desti: Fbo, res: [number, number], resol: ResolFontCapa, op: OpcionsPinta): void {
+    const tmp = this.fbo(desti.w, desti.h);
+    this.objectiu(tmp, [0, 0, 0, 0]);
+    this.enFusio = true;
+    try {
+      this.capa(capa, tmp, res, resol, op);
+    } finally {
+      this.enFusio = false;
+    }
+    const base = this.fbo(desti.w, desti.h);
+    this.objectiu(base);
+    this.barreja(false);
+    this.copia(desti.tex);
+    this.objectiu(desti);
+    this.barreja(false);
+    this.usa(this.programa("p2:fusio", VS_PLE, FS_FUSIO), { u_mode: INDEX_FUSIO[capa.fusio ?? "normal"] }, { u_tex: tmp.tex, u_base: base.tex });
+    this.dibuixa();
+    this.allibera(tmp);
+    this.allibera(base);
+  }
+
+  /** Una passada de màscara v3 sobre `full` (tot el quadre); retorna el buffer nou (allibera `full`) */
+  private mascaraV3(capa: CapaVisual, m: Mascara, full: Fbo, limitats: Array<{ efecte: string; params: Record<string, ValorParam>; mascaraId?: string | null }>, res: [number, number], s: number, op: OpcionsPinta): Fbo {
+    const gl = this.gl;
+    let texM: WebGLTexture | null = null;
+    const dm = dadesMascaraPreview(capa.clipId, m, this.tEscena, res[0], res[1]);
+    if (dm) {
+      const clau = `${capa.clipId}:${m.id}`;
+      let e = this.texMascares.get(clau);
+      if (!e) {
+        e = { tex: this.nouTex(), clau: "" };
+        this.texMascares.set(clau, e);
+      }
+      if (e.clau !== dm.clau) {
+        gl.bindTexture(gl.TEXTURE_2D, e.tex);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, dm.w, dm.h, 0, gl.RED, gl.UNSIGNED_BYTE, dm.dades);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+        e.clau = dm.clau;
+      }
+      texM = e.tex;
+    }
+    let proc: Fbo | null = null;
+    if (m.efecte === "limita") {
+      const efs = limitats.filter((x) => x.mascaraId === m.id);
+      const copia = this.fbo(full.w, full.h);
+      this.objectiu(copia, [0, 0, 0, 0]);
+      this.barreja(false);
+      this.copia(full.tex);
+      proc = this.aplicaEfectes(copia, efs, s, op.fotograma);
+      if (proc !== copia) this.allibera(copia);
+    } else if (m.efecte === "difuminat") proc = this.gauss(full, Math.max(0.5, m.intensitat * s));
+    const out = this.fbo(full.w, full.h);
+    this.objectiu(out);
+    this.barreja(false);
+    const c = parseColor(m.color ?? "#000000");
+    this.usa(
+      this.programa("p2:mascara", VS_PLE, FS_MASCARA_V3),
+      { ...uniformsQualificador(m), u_res: res, u_mode: modeMascaraV3(m), u_intensitat: m.intensitat, u_colorM: [c[0], c[1], c[2]], u_invertida: m.invertida ? 1 : 0, u_texel: [1 / full.w, 1 / full.h], u_escala: s, u_fotograma: 0 },
+      { u_tex: full.tex, u_proc: (proc ?? full).tex, u_mascara: texM ?? full.tex },
+    );
+    this.dibuixa();
+    if (proc) this.allibera(proc);
+    this.allibera(full);
+    return out;
   }
 
   /** v3: programa d'una transició del registre (convenció d'Altaveu o de gl-transitions) */
@@ -542,11 +649,79 @@ export class Compositor {
     return { font: e.canvas, versio: e.versio, dinamica: false, w: capa.origen.w, h: capa.origen.h };
   }
 
+  // ─── v3 (P3): vora (C14) i seqüència niada (C4) ─────────────────────────────
+
+  /** Quad amb vora: cantonades arrodonides i marc (components/altaveu/motor/muntatge/vora.ts) */
+  private quadVora(tex: WebGLTexture, res: [number, number], capa: CapaVisual, origen: [number, number, number, number], mirall: [number, number], s: number): void {
+    const v = capa.vora!;
+    const prog = this.programa("vora", VS_VORA, FS_VORA);
+    const d = capa.desti;
+    this.usa(
+      prog,
+      {
+        u_res: res,
+        u_desti: [d.cx, d.cy, d.w, d.h],
+        u_rot: (d.rotacio * Math.PI) / 180,
+        u_origen: origen,
+        u_mirall: mirall,
+        u_gruix: Math.max(0, v.gruix),
+        u_radi: Math.max(0, v.radi),
+        u_mida: [d.w, d.h],
+        u_aa: 1 / Math.max(0.05, s),
+        u_color: parseColor(v.color),
+        u_opacitat: capa.opacitat,
+      },
+      { u_tex: tex },
+    );
+    this.dibuixa();
+  }
+
+  /**
+   * Seqüència niada: avalua'n l'escena (Reproductor → `resolSequencia`) i la
+   * pinta en un buffer de la mida del llenç; la textura resultant fa de font
+   * de la capa (origen en px de l'escena niada). Fins a 4 nivells.
+   */
+  private texturaSequencia(id: string, tSeq: number, desti: Fbo, resol: ResolFontCapa, op: OpcionsPinta): { tex: WebGLTexture; font: FontCapa } | null {
+    if (!this.resolSequencia || this.profunditatSeq >= 4) return null;
+    const esc = this.resolSequencia(id, tSeq);
+    if (!esc) return null;
+    this.profunditatSeq++;
+    try {
+      const res: [number, number] = [esc.w, esc.h];
+      const fons = parseColor(esc.fons);
+      const buf = this.fbo(desti.w, desti.h);
+      this.objectiu(buf, fons);
+      const pr = esc.principal;
+      if (pr.tipus === "simple") this.capa(pr.capa, buf, res, resol, op);
+      else if (pr.tipus === "transicio") {
+        const a = this.fbo(desti.w, desti.h);
+        this.objectiu(a, fons);
+        this.capa(pr.a, a, res, resol, op);
+        const b = this.fbo(desti.w, desti.h);
+        this.objectiu(b, fons);
+        this.capa(pr.b, b, res, resol, op);
+        this.objectiu(buf);
+        this.barreja(false);
+        const tg = transicioGlsl(pr.transicio);
+        this.usa(this.programaTransicio(pr.transicio), { ...(tg.uniforms?.(pr.params ?? {}) ?? {}), P: 1 - pr.progres, u_res: [desti.w, desti.h] }, { u_a: a.tex, u_b: b.tex });
+        this.dibuixa();
+        this.allibera(a);
+        this.allibera(b);
+      }
+      for (const c of esc.superposicions) this.capa(c, buf, res, resol, op);
+      // El buffer torna al grup quan acaba el fotograma (pinta): la textura és vàlida fins aleshores
+      return { tex: buf.tex, font: { font: this.canvas, versio: 0, dinamica: false, w: esc.w, h: esc.h } };
+    } finally {
+      this.profunditatSeq--;
+    }
+  }
+
   // ─── API ────────────────────────────────────────────────────────────────────
 
   /** Pinta l'escena al llenç */
   pinta(escena: Escena, resol: ResolFontCapa, op: OpcionsPinta): void {
     if (this.perdut) return;
+    this.tEscena = escena.t;
     const gl = this.gl;
     gl.bindVertexArray(this.vao);
     const cw = this.canvas.width;

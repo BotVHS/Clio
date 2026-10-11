@@ -15,7 +15,8 @@ const E = migrarV2aV3(fixture as unknown as EdicioV2);
 describe("registre de l'editor", () => {
   it("ids únics i elements base migrats", () => {
     for (const l of [ORDRES, PANELLS, PESTANYES_ESQUERRA, EINES_TIMELINE]) expect(new Set(l.map((x) => x.id)).size).toBe(l.length);
-    expect(PESTANYES_ESQUERRA.map((p) => p.id)).toEqual(["mitjans", "transcripcio", "grafics", "efectes", "transicions"]);
+    // Els paquets (ids «p<N>.…») hi afegeixen elements: aquí es comprova l'ordre dels base
+    expect(PESTANYES_ESQUERRA.map((p) => p.id).filter((id) => !/^p\d\./.test(id))).toEqual(["mitjans", "transcripcio", "grafics", "efectes", "transicions"]);
     expect(EINES_TIMELINE.map((x) => x.id)).toEqual(["seleccio", "tall", "roll", "slip"]);
     expect(EINES_TIMELINE.find((x) => x.id === "tall")?.clipPointerDown).toBeTypeOf("function");
   });
@@ -50,7 +51,8 @@ describe("registre de l'editor", () => {
   it("panells de l'inspector: mateix ordre que la v2 segons la selecció", () => {
     const pp = E.pistes[0] as PistaVideo;
     const base = { e: E, pista: pp, multi: false, transicio: null };
-    const ids = (s: Parameters<typeof panellsPer>[0]) => panellsPer(s).map((p) => p.id);
+    // Només els panells base (els dels paquets, «p<N>.…», s'hi afegeixen)
+    const ids = (s: Parameters<typeof panellsPer>[0]) => panellsPer(s).map((p) => p.id).filter((id) => !/^p\d\./.test(id));
     expect(ids({ ...base, clip: null, pista: null, principal: false })).toEqual(["projecte", "subtitols", "mescla", "marcadors"]);
     expect(ids({ ...base, clip: pp.clips[0], principal: true })).toEqual(["clip", "efectes", "audio", "mascares"]);
     const audio = E.pistes.find((p) => p.tipus === "audio")!;

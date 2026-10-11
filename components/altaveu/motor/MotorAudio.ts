@@ -2,8 +2,10 @@
  * Motor d'àudio de la previsualització (WebAudio, docs/altaveu/v2-pla.md §10.1).
  *
  * Graf: MediaElementAudioSourceNode (un per element) → efectes d'àudio del
- * clip (EFECTES_WEBAUDIO) → GainNode del clip → bus del rol (veu · música ·
- * efectes) → màster (DynamicsCompressor com a limitador aproximat) → sortida.
+ * clip (EFECTES_WEBAUDIO) → GainNode del clip → v3 (P4): GrafMescla
+ * (panoràmica del clip → pista: efectes, pan → bus: efectes, volum, mut/solo,
+ * pan) → màster (DynamicsCompressor com a limitador aproximat) → sortida
+ * (+ tap del mesurador de sonoritat).
  *
  * El guany de cada clip el dona `avaluaAudio` (lib/altaveu/escena.ts): volum i
  * fotogrames clau «volum», bus de la pista, foses, encadenat de transicions i la
@@ -14,11 +16,12 @@
  * sobre de 0 dB ni efectes.
  */
 
-import type { AudioMaster, Clip, Edicio, EfecteAplicat } from "@/lib/altaveu/edicio";
+import type { AudioMaster, Clip, Edicio, EfecteAplicat, Pista } from "@/lib/altaveu/edicio";
 import type { EscenaAudio } from "@/lib/altaveu/escena";
 import type { NodeEfecteAudio } from "./audio-base";
 import type { FontMedia } from "./GestorMedia";
 import { nodeAudio } from "./registre";
+import { GrafMescla } from "./audio/GrafMescla";
 
 export { EFECTES_WEBAUDIO, type ConstructorEfecteAudio, type NodeEfecteAudio } from "./audio-base";
 
@@ -42,7 +45,8 @@ export class MotorAudio {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
   private limitador: DynamicsCompressorNode | null = null;
-  private busos = new Map<EscenaAudio["rol"], GainNode>();
+  /** v3 (P4): pistes, busos i mesuradors */
+  private graf: GrafMescla | null = null;
   private perElement = new WeakMap<HTMLMediaElement, NodeClip>();
   private actius = new Set<NodeClip>();
   readonly reserva: boolean;
@@ -67,11 +71,8 @@ export class MotorAudio {
       this.limitador.release.value = 0.1;
       this.master.connect(this.limitador);
       this.limitador.connect(this.ctx.destination);
-      for (const rol of ["veu", "musica", "efectes"] as const) {
-        const g = this.ctx.createGain();
-        g.connect(this.master);
-        this.busos.set(rol, g);
-      }
+      this.graf = new GrafMescla(this.ctx, this.master);
+      this.limitador.connect(this.graf.tap);
     }
     if (this.ctx.state === "suspended") this.ctx.resume().catch(() => undefined);
     const ctx = this.ctx;
@@ -86,7 +87,10 @@ export class MotorAudio {
     if (!this.ctx || !this.master || !this.limitador) return;
     this.master.disconnect();
     if (m.limitador) this.master.connect(this.limitador);
-    else this.master.connect(this.ctx.destination);
+    else {
+      this.master.connect(this.ctx.destination);
+      if (this.graf) this.master.connect(this.graf.tap);
+    }
   }
 
   private node(el: HTMLMediaElement, rol: EscenaAudio["rol"]): NodeClip | null {
@@ -98,18 +102,14 @@ export class MotorAudio {
         const guany = this.ctx.createGain();
         guany.gain.value = 0;
         font.connect(guany);
-        guany.connect(this.busos.get(rol)!);
+        // v3: GrafMescla.encamina el connecta a la pista o al bus
         n = { element: el, font, guany, efectes: [], clauEfectes: "", rol };
         this.perElement.set(el, n);
       } catch {
         return null;
       }
     }
-    if (n.rol !== rol) {
-      n.guany.disconnect();
-      n.guany.connect(this.busos.get(rol)!);
-      n.rol = rol;
-    }
+    n.rol = rol;
     return n;
   }
 
@@ -138,7 +138,13 @@ export class MotorAudio {
   actualitza(e: Edicio, fonts: Array<{ clipId: string; font: FontMedia }>, audio: EscenaAudio[], reproduint: boolean): void {
     const perClip = new Map(audio.map((a) => [a.clipId, a]));
     const clips = new Map<string, Clip>();
-    for (const p of e.pistes) for (const c of p.clips as Clip[]) clips.set(c.id, c);
+    const pistes = new Map<string, Pista>();
+    for (const p of e.pistes)
+      for (const c of p.clips as Clip[]) {
+        clips.set(c.id, c);
+        pistes.set(c.id, p);
+      }
+    this.graf?.sincronitza(e);
     const vistos = new Set<NodeClip>();
     for (const { clipId, font } of fonts) {
       const el = font.media;
@@ -156,6 +162,7 @@ export class MotorAudio {
         continue;
       }
       if (c && (c.tipus === "video" || c.tipus === "audio")) this.cadena(n, c.audio.efectes);
+      this.graf?.encamina(n.guany, pistes.get(clipId) ?? null, n.rol, c && (c.tipus === "video" || c.tipus === "audio") ? (c.audio.pan ?? 0) : 0);
       n.guany.gain.setTargetAtTime(objectiu, this.ctx.currentTime, 0.012);
       vistos.add(n);
     }
@@ -176,6 +183,8 @@ export class MotorAudio {
   }
 
   destrueix(): void {
+    this.graf?.destrueix();
+    this.graf = null;
     this.ctx?.close().catch(() => undefined);
     this.ctx = null;
   }

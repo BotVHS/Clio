@@ -33,7 +33,10 @@ import type { RecursMeta } from "../escena";
 import { dirProjecte, hashRenderV2, marcaDe, revisionsRecursos, urlProjecte } from "../db";
 import { capitolsDe, cuesSubtitols, ffmetadata, srtV2 } from "./ass";
 import { argsRender, construeixFiltre } from "./filtres";
+import { camiInformeSonoritat, desaInformeSonoritat, mesuraPrimeraPassada } from "../audio/sonoritat-server";
+import { camiManifest, finalitzaProcedencia, preparaProcedencia } from "./procedencia";
 import { clipsAPrerenderitzar, preparaPrerenders } from "./prerender";
+import { preparaRenderGl } from "./finestres-gl";
 import { ErrorRender, planificaRender, type EntornRender } from "./planificador";
 
 export interface OpcionsRender {
@@ -289,7 +292,8 @@ async function actualitzarExport(id: string, data: Prisma.VideoExportUpdateManyM
 
 export async function esborrarFitxersExport(e: { path: string | null; srtPath: string | null; posterPath: string | null }): Promise<void> {
   await Promise.all(
-    [e.path, e.srtPath, e.posterPath].filter((x): x is string => !!x).map((rel) => fs.unlink(resolvePhysicalPath(rel)).catch(() => null)),
+    // v3 (G6): el manifest de procedència viu al costat de l'MP4 (<id>.manifest.json)
+    [e.path, e.srtPath, e.posterPath, e.path ? camiManifest(e.path) : null, e.path ? camiInformeSonoritat(e.path) : null].filter((x): x is string => !!x).map((rel) => fs.unlink(resolvePhysicalPath(rel)).catch(() => null)),
   );
 }
 
@@ -365,16 +369,22 @@ export async function renderitzarExport(exportId: string, opcions: OpcionsRender
     // v3: pre-renders dels clips del registre en mode «prerender» (seqüències niades, Lottie…)
     if (clipsAPrerenderitzar(edicio).length) {
       await fs.mkdir(tmpAbs, { recursive: true });
-      const pre = await preparaPrerenders(edicio, { dirTmp: tmpAbs, format, escala: previsualitzacio ? ESCALA_PREVISUALITZACIO : 1, recursos: metes, entorn, signal });
+      // P3: memòria cau per projecte (rampes, revers i seqüències niades es reutilitzen entre exportacions)
+      const dirCache = resolvePhysicalPath(path.posix.join(dirProjecte(exp.projecteId), "cache", "prerender"));
+      const pre = await preparaPrerenders(edicio, { dirTmp: tmpAbs, format, escala: previsualitzacio ? ESCALA_PREVISUALITZACIO : 1, recursos: metes, entorn, signal, dirCache });
       entorn.prerender = (id) => pre.get(id) ?? null;
     }
+    // v3 (P6): efectes GL de la biblioteca i finestres de les transicions GL (altaveu-gl; reserva si no hi és)
+    edicio = await preparaRenderGl(edicio, metes, entorn, { format, escala: previsualitzacio ? ESCALA_PREVISUALITZACIO : 1, marca, dirTmp: path.join(tmpAbs, "gl"), signal });
     const gr = planificaRender(edicio, metes, entorn, {
       format,
       escala: previsualitzacio ? ESCALA_PREVISUALITZACIO : 1,
       marca,
       titol,
     });
-    const filtre = construeixFiltre(gr, entorn);
+    // v3 (D9, P4): loudnorm en dues passades (la primera només mesura l'àudio)
+    const loudnorm = previsualitzacio ? null : await mesuraPrimeraPassada(gr, entorn, { bin: ffmpegBin(), dirTmp: tmpAbs, signal });
+    const filtre = construeixFiltre(gr, entorn, { loudnorm });
     const script = await escriuAuxiliars(tmpAbs, filtre);
     const capitols = previsualitzacio ? [] : capitolsDe(gr.edicio);
     let capitolsPath: string | null = null;
@@ -384,6 +394,11 @@ export async function renderitzarExport(exportId: string, opcions: OpcionsRender
     }
     const ple = exp.projecte.ple;
     const comentari = ple ? [ple.titol, ple.dataPle?.toISOString().slice(0, 10), ple.youtubeId ? `https://youtu.be/${ple.youtubeId}` : null].filter(Boolean).join(" · ") : undefined;
+    // v3 (G6, P7): procedència → metadades de l'MP4 i manifest JSON al costat
+    const proc = previsualitzacio ? null : await preparaProcedencia({ id: exp.id, projecteId: exp.projecteId, autorId: exp.autorId, format }, titol, gr).catch((err) => {
+      logger.warn({ err: String(err), exportId }, "[altaveu] No s'ha pogut preparar la procedència");
+      return null;
+    });
     const sortidaTmp = path.join(tmpAbs, "render.mp4");
     const args = argsRender(gr, filtre, {
       sortida: sortidaTmp,
@@ -393,7 +408,7 @@ export async function renderitzarExport(exportId: string, opcions: OpcionsRender
       bitrateMax: previsualitzacio ? null : preset.bitrateMax,
       audioKbps: previsualitzacio ? 96 : preset.audioKbps,
       threads: cfg.threads,
-      metadades: { titol, comentari },
+      metadades: proc ? proc.metadades : { titol, comentari },
       capitols: capitolsPath,
       filtreScript: script,
     });
@@ -430,6 +445,9 @@ export async function renderitzarExport(exportId: string, opcions: OpcionsRender
     if (teJpg) await fs.rename(path.join(tmpAbs, "poster.jpg"), resolvePhysicalPath(jpg));
     const teSrtFitxer = existsSync(path.join(tmpAbs, "subtitols.srt"));
     if (teSrtFitxer) await fs.rename(path.join(tmpAbs, "subtitols.srt"), resolvePhysicalPath(srt));
+    const procFinal = proc ? await finalitzaProcedencia(proc.manifest, mp4, resolvePhysicalPath).catch(() => null) : null;
+    // v3 (D3, P4): informe de sonoritat de l'MP4 (ebur128) al costat: <id>.sonoritat.json
+    if (!previsualitzacio) await desaInformeSonoritat(ffmpegBin(), resolvePhysicalPath(mp4), gr.edicio.audioMaster, { signal, durada: gr.durada });
 
     const ok = await actualitzarExport(exportId, {
       estat: "COMPLETAT",
@@ -448,6 +466,7 @@ export async function renderitzarExport(exportId: string, opcions: OpcionsRender
       completatAt: new Date(),
       edicioHash,
       recursosRevisio: rev,
+      ...(procFinal ?? {}),
     });
     if (!ok) {
       await esborrarFitxersExport({ path: mp4, srtPath: teSrtFitxer ? srt : null, posterPath: teJpg ? jpg : null });

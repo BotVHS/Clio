@@ -19,6 +19,7 @@ import { useExportacioMutacions, useExportacions, type ExportCua } from "../useA
 import { Barra, ConfirmaDialog, EstatPunt, MenuFila, Miniatura, PestanyesFiltre, formatDurada, formatFa, formatMida, type ItemMenu } from "./comuns";
 import { estatExport, type EstatVisual } from "./estats";
 import { descarregaUrl, useCompartirVideo } from "./compartir";
+import { DialegEnllacosRevisio } from "./EnllacosRevisio";
 
 type Filtre = "totes" | "curs" | "fetes" | "errors";
 
@@ -164,6 +165,7 @@ function FilaExportacio({ e, estat }: { e: ExportCua; estat: EstatVisual }) {
   const { success, error: toastError } = useToast();
   const comparteix = useCompartirVideo();
   const [confirma, setConfirma] = useState(false);
+  const [enllacos, setEnllacos] = useState(false);
   const preset = PRESETS_EXPORT[e.preset];
   const actiu = exportActiu(e.estat);
   const titol = titolExport(e);
@@ -199,6 +201,9 @@ function FilaExportacio({ e, estat }: { e: ExportCua; estat: EstatVisual }) {
           },
         ]
       : []),
+    // v3 (G3/G6, P7): enllaços de revisió i manifest de procedència
+    ...(e.url && e.tipus === "FINAL" ? [{ label: "Enllaç de revisió…", onClick: () => setEnllacos(true) }] : []),
+    ...(e.manifestUrl ? [{ label: "Procedència (JSON)", onClick: () => descarregaUrl(`${e.manifestUrl}?descarrega=1`, e.nomFitxer.replace(/\.mp4$/, ".procedencia.json")) }] : []),
     { label: "Obre el projecte", onClick: () => router.push(href) },
     { label: actiu ? "Cancel·la" : "Elimina", onClick: () => setConfirma(true), perill: true },
   ];
@@ -279,6 +284,7 @@ function FilaExportacio({ e, estat }: { e: ExportCua; estat: EstatVisual }) {
       </div>
 
       <span onClick={(ev) => ev.stopPropagation()}>
+        {enllacos && <DialegEnllacosRevisio exportId={e.id} titol={titol} onTanca={() => setEnllacos(false)} />}
         <ConfirmaDialog
           open={confirma}
           title={actiu ? "Vols cancel·lar aquesta exportació?" : "Vols eliminar aquesta exportació?"}

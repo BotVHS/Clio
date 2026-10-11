@@ -1,0 +1,128 @@
+Altaveu (Clio) · Biblioteca d'efectes i transicions · Llicències de tercers
+==============================================================================
+
+1. gl-transitions 1.74.0 — https://github.com/gl-transitions/gl-transitions
+
+MIT License
+
+Copyright (c) 2017-present gl-transitions contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Note: Individual transitions in the transitions/ directory may have their own
+license specified in their file header comments. When no license is specified,
+the transition is covered by this MIT license.
+
+Transicions incloses (autor · llicència · fitxer original):
+  - Remolí [bib:remoli] · Sergey Kosarevsky · MIT · gl-transitions@1.74.0/transitions/Swirl.glsl
+  - Somni [bib:somni] · mikolalysenko · MIT · gl-transitions@1.74.0/transitions/Dreamy.glsl
+  - Zoom oníric [bib:somni-zoom] · Zeh Fernando · MIT · gl-transitions@1.74.0/transitions/DreamyZoom.glsl
+  - Deformació creuada [bib:deformacio-creuada] · Eke Péter <peterekepeter@gmail.com> · MIT · gl-transitions@1.74.0/transitions/crosswarp.glsl
+  - Deformació direccional [bib:deformacio-direccional] · pschroen · MIT · gl-transitions@1.74.0/transitions/directionalwarp.glsl
+  - Ones [bib:ones] · gre · MIT · gl-transitions@1.74.0/transitions/ripple.glsl
+  - Gota d'aigua [bib:gota] · Paweł Płóciennik · MIT · gl-transitions@1.74.0/transitions/WaterDrop.glsl
+  - Transformació [bib:transformacio] · paniq · MIT · gl-transitions@1.74.0/transitions/morph.glsl
+  - Desenfocament lineal [bib:desenfocament-lineal] · gre · MIT · gl-transitions@1.74.0/transitions/LinearBlur.glsl
+  - Zoom creuat [bib:zoom-creuat] · rectalogic · MIT · gl-transitions@1.74.0/transitions/CrossZoom.glsl
+  - Cub [bib:cub] · gre · MIT · gl-transitions@1.74.0/transitions/cube.glsl
+  - Porta [bib:porta] · gre · MIT · gl-transitions@1.74.0/transitions/doorway.glsl
+  - Plec [bib:plec] · nwoeanhinnogaehr · MIT · gl-transitions@1.74.0/transitions/Fold.glsl
+  - Pàgina de llibre [bib:llibre] · hong · MIT · gl-transitions@1.74.0/transitions/BookFlip.glsl
+  - Pàgina que es corba [bib:pagina-corbada] · Hewlett-Packard · BSD-3-Clause · gl-transitions@1.74.0/transitions/InvertedPageCurl.glsl
+  - Graella que gira [bib:graella-gira] · TimDonselaar · MIT · gl-transitions@1.74.0/transitions/GridFlip.glsl
+  - Gir [bib:gir-simple] · nwoeanhinnogaehr · MIT · gl-transitions@1.74.0/transitions/SimpleFlip.glsl
+  - Intercanvi [bib:intercanvi] · gre · MIT · gl-transitions@1.74.0/transitions/swap.glsl
+  - Cor [bib:cor] · gre · MIT · gl-transitions@1.74.0/transitions/heart.glsl
+  - Estrella [bib:estrella] · Ben Lucas · MIT · gl-transitions@1.74.0/transitions/StarWipe.glsl
+  - Cortina de pics [bib:pics] · bobylito · MIT · gl-transitions@1.74.0/transitions/PolkaDotsCurtain.glsl
+  - Escombrat angular [bib:angular] · Fernando Kuteken · MIT · gl-transitions@1.74.0/transitions/angular.glsl
+  - Molinet [bib:molinet] · Mr Speaker · MIT · gl-transitions@1.74.0/transitions/pinwheel.glsl
+  - Cercles amb zoom [bib:cercles-zoom] · dycm8009 · MIT · gl-transitions@1.74.0/transitions/ZoomInCircles.glsl
+  - Hexàgons [bib:hexagons] · Fernando Kuteken · MIT · gl-transitions@1.74.0/transitions/hexagonalize.glsl
+  - Mosaic [bib:mosaic] · Xaychru · MIT · gl-transitions@1.74.0/transitions/Mosaic.glsl
+  - Ona de rajoles [bib:rajoles-ona] · numb3r23 · MIT · gl-transitions@1.74.0/transitions/TilesWave.glsl
+  - Llesques [bib:llesques] · gre · MIT · gl-transitions@1.74.0/transitions/windowslice.glsl
+  - Esprem [bib:esprem] · gre · MIT · gl-transitions@1.74.0/transitions/squeeze.glsl
+  - Fase de color [bib:fase-color] · gre · MIT · gl-transitions@1.74.0/transitions/colorphase.glsl
+  - Cremada [bib:cremada] · gre · MIT · gl-transitions@1.74.0/transitions/burn.glsl
+  - Sobreexposició [bib:sobreexposicio] · Ben Zhang · MIT · gl-transitions@1.74.0/transitions/Overexposure.glsl
+  - Fos per grisos [bib:fos-grisos-suau] · gre · MIT · gl-transitions@1.74.0/transitions/fadegrayscale.glsl
+  - Fos de to [bib:fos-hsv] · nwoeanhinnogaehr · MIT · gl-transitions@1.74.0/transitions/HSVfade.glsl
+  - Records digitals [bib:records-glitch] · Gunnar Roth · MIT · gl-transitions@1.74.0/transitions/GlitchMemories.glsl
+  - Glitch paramètric [bib:glitch-parametric] · Yoni Maltsman @friendlyspinach · MIT · gl-transitions@1.74.0/transitions/parametric_glitch.glsl
+  - Senyal perduda [bib:senyal-perduda] · mernking (gitlab.com/Godswork) · MIT · gl-transitions@1.74.0/transitions/old_tv_lost_signal.glsl
+  - Fos estàtic [bib:fos-estatic] · Ben Lucas · MIT · gl-transitions@1.74.0/transitions/StaticFade.glsl
+  - Estàtica de televisió [bib:estatica-tv] · Brandon Anzaldi · MIT · gl-transitions@1.74.0/transitions/TVStatic.glsl
+
+Avís BSD-3-Clause de gl-transitions@1.74.0/transitions/InvertedPageCurl.glsl:
+
+Copyright (c) 2010 Hewlett-Packard Development Company, L.P. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+
+   * Redistributions of source code must retain the above copyright
+     notice, this list of conditions and the following disclaimer.
+   * Redistributions in binary form must reproduce the above
+     copyright notice, this list of conditions and the following disclaimer
+     in the documentation and/or other materials provided with the
+     distribution.
+   * Neither the name of Hewlett-Packard nor the names of its
+     contributors may be used to endorse or promote products derived from
+     this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+2. glfx.js 0.0.4 — https://github.com/evanw/glfx.js (efectes estilitzats adaptats)
+
+Copyright (C) 2011 by Evan Wallace
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+3. Obra pròpia de Clio (MIT): embolcall GLSL comú, transicions v3 (ports de
+   libavfilter/vf_xfade.c, LGPL, reescrites en GLSL), glitch, gra animat i
+   l'anàlisi de flaixos.
+

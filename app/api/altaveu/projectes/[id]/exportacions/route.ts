@@ -10,6 +10,7 @@ import { requireProjecte } from "@/lib/altaveu/acces";
 import { auditAltaveuParams, EXPORT_INCLUDE } from "@/lib/altaveu/db";
 import { posicionsCua } from "@/lib/altaveu/cua";
 import { altaveuConfig, espaiLliureGb } from "@/lib/altaveu/render/feina";
+import { comprovaAprovacioExport } from "@/lib/altaveu/colaboracio/exportacio";
 import { PROJECTE_EXPORT_SELECT, comprovaRecursos, contextProjecte, crearExportacions, quotaDiaria, resumExport, resumsDe } from "@/lib/altaveu/render/exportacions";
 
 type Params = { params: { id: string } };
@@ -37,6 +38,8 @@ const schema = z.object({
     .array(z.object({ format: z.enum(["9:16", "1:1", "4:5", "16:9"]), preset: z.enum(PRESET_EXPORT_IDS) }))
     .min(1)
     .max(8),
+  /** v3 (C10, P3): exporta una altra seqüència (null o absent = la principal) */
+  sequenciaId: z.string().min(1).max(64).nullable().optional(),
 });
 
 /**
@@ -53,6 +56,9 @@ export async function POST(req: NextRequest, { params }: Params) {
   const p = await prisma.videoProjecte.findUnique({ where: { id: params.id }, select: { ...PROJECTE_EXPORT_SELECT, revisio: true, exportarEnLlest: true } });
   if (!p) return errorResponse("Projecte no trobat", "NOT_FOUND", 404);
   if (d.revisio !== p.revisio) return errorResponse("L'edició ha canviat: desa-la abans d'exportar", "CONFLICT", 409);
+  // v3 (G2, P7): l'àmbit pot exigir aprovació abans d'exportar
+  const senseAprovacio = await comprovaAprovacioExport(p, r.session, req);
+  if (senseAprovacio) return senseAprovacio;
 
   const { edicio } = contextProjecte(p);
   const estat = await comprovaRecursos(p, edicio);
@@ -76,7 +82,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     await prisma.videoProjecte.update({ where: { id: p.id }, data: { exportarEnLlest: [...actuals, ...noves] as unknown as Prisma.InputJsonValue } });
     enEspera = sortides;
   } else {
-    ids = await crearExportacions(p, r.session.user.id, sortides, "FINAL");
+    ids = await crearExportacions(p, r.session.user.id, sortides, "FINAL", d.sequenciaId ?? null);
   }
 
   await audit(

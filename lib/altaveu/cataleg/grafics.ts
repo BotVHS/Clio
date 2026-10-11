@@ -84,21 +84,45 @@ export const ANIMACIONS_V3: Record<AnimacioIdV3, AnimacioDef<AnimacioIdV3>> = {
   },
 };
 
-/** E1: animacions per lletra / paraula / línia (pendents d'implementar per P5) */
+/**
+ * E1: animacions per lletra / paraula / línia (ClipText.animLletra.id). Les
+ * avalua el pintor del text ric (lib/altaveu/capes/pintura/text-ric.ts) igual
+ * a la previsualització i al render. `base` = animació de bloc equivalent.
+ */
 export const ANIMACIONS_LLETRA: Array<{ id: string; nom: string; base: string }> = [
   { id: "onada", nom: "Onada", base: "puja" },
   { id: "apareix", nom: "Apareix", base: "fosa" },
-  { id: "pop-lletra", nom: "Pop per lletra", base: "pop" },
+  { id: "pop-lletra", nom: "Pop", base: "pop" },
   { id: "maquina", nom: "Màquina d'escriure", base: "escriu" },
+  { id: "cau", nom: "Cau", base: "baixa" },
+  { id: "gira-lletra", nom: "Gira", base: "gira" },
+  { id: "llisca-lletra", nom: "Llisca", base: "llisca-e" },
 ];
+export type AnimacioLletraId = "onada" | "apareix" | "pop-lletra" | "maquina" | "cau" | "gira-lletra" | "llisca-lletra";
 
 /** E6: formes vectorials (props de la capa «forma») */
 export const FORMES = ["rectangle", "el·lipse", "linia", "fletxa", "poligon", "estrella", "cami"] as const;
 export type FormaId = (typeof FORMES)[number];
+export const NOMS_FORMES: Record<FormaId, string> = { rectangle: "Rectangle", "el·lipse": "El·lipse", linia: "Línia", fletxa: "Fletxa", poligon: "Polígon", estrella: "Estrella", cami: "Camí" };
 
-/** E2/E10: gràfics de dades (props de la capa «grafic-dades») */
-export const GRAFICS_DADES = ["barres", "barres-h", "comptador", "votacio", "percentatge", "pastis", "rellotge", "compte-enrere"] as const;
+/** E2/E10: gràfics de dades i comptadors (props de la capa «grafic-dades») */
+export const GRAFICS_DADES = ["columnes", "barres", "donut", "pastis", "comptador", "percentatge", "votacio", "compte-enrere", "cronometre", "intervencio", "rellotge"] as const;
 export type GraficDadesId = (typeof GRAFICS_DADES)[number];
+export const NOMS_GRAFICS_DADES: Record<GraficDadesId, string> = {
+  columnes: "Columnes",
+  barres: "Barres",
+  donut: "Donut",
+  pastis: "Pastís",
+  comptador: "Comptador",
+  percentatge: "Percentatge",
+  votacio: "Votació",
+  "compte-enrere": "Compte enrere",
+  cronometre: "Cronòmetre",
+  intervencio: "Temps d'intervenció",
+  rellotge: "Rellotge",
+};
 
 /** E9: plantilles de targeta (props de la capa «targeta») */
 export const PLANTILLES_TARGETA = ["titular", "tuit", "cita-premsa", "dada"] as const;
+export type PlantillaTargetaId = (typeof PLANTILLES_TARGETA)[number];
+export const NOMS_PLANTILLES_TARGETA: Record<PlantillaTargetaId, string> = { titular: "Titular", tuit: "Publicació", "cita-premsa": "Cita de premsa", dada: "Dada" };

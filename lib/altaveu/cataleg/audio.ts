@@ -30,19 +30,36 @@ export const EFECTES_AUDIO: Record<EfecteIdAudio, EfecteDef<EfecteIdAudio>> = {
     categoria: "audio",
     aplicaA: AUDIO,
     // D1: afftdn amb perfil de soroll aprés d'un tram (inici/fi en temps del recurs) o automàtic
-    params: [n("nr", "Reducció", 0, 40, 12, { unitat: "dB" }), n("nf", "Nivell del soroll", -80, -20, -50, { unitat: "dB" }), { id: "perfil", nom: "Perfil", tipus: "opcio", defecte: "auto", opcions: [{ id: "auto", nom: "Automàtic" }, { id: "tram", nom: "D'un tram de silenci" }] }],
+    // Previsualització: aproximació (passa-alts + prestatge d'aguts); la UI marca «exportació»
+    params: [
+      n("nr", "Reducció", 0, 40, 12, { unitat: "dB" }),
+      n("nf", "Nivell del soroll", -80, -20, -50, { unitat: "dB" }),
+      { id: "perfil", nom: "Perfil", tipus: "opcio", defecte: "auto", opcions: [{ id: "auto", nom: "Automàtic" }, { id: "tram", nom: "D'un tram de silenci" }] },
+      n("tramInici", "Tram: inici", 0, 600, 0, { unitat: "s" as const }),
+      n("tramFi", "Tram: final", 0, 600, 0.5, { unitat: "s" as const }),
+    ],
     cost: 2,
     nomesRender: true,
-    fase: "3",
+    fase: "mvp",
   },
   "eq-parametric": {
     id: "eq-parametric",
     nom: "EQ paramètric",
     categoria: "audio",
     aplicaA: AUDIO,
-    params: [n("passaAlts", "Passa-alts", 20, 400, 20, { unitat: "Hz" }), ...banda(1, 120), ...banda(2, 800), ...banda(3, 3000), ...banda(4, 9000)],
+    // 6 bandes: passa-alts, 4 bandes (la 1 i la 4 poden ser prestatges) i passa-baixos (lib/altaveu/audio/biquad.ts)
+    params: [
+      n("passaAlts", "Passa-alts", 20, 400, 20, { unitat: "Hz" }),
+      ...banda(1, 120),
+      { id: "t1", nom: "Banda 1: tipus", tipus: "opcio", defecte: "campana", opcions: [{ id: "campana", nom: "Campana" }, { id: "prestatge", nom: "Prestatge" }] },
+      ...banda(2, 800),
+      ...banda(3, 3000),
+      ...banda(4, 9000),
+      { id: "t4", nom: "Banda 4: tipus", tipus: "opcio", defecte: "campana", opcions: [{ id: "campana", nom: "Campana" }, { id: "prestatge", nom: "Prestatge" }] },
+      n("passaBaixos", "Passa-baixos", 1000, 20000, 20000, { unitat: "Hz" }),
+    ],
     cost: 1,
-    fase: "3",
+    fase: "mvp",
   },
   compressor: {
     id: "compressor",
@@ -57,7 +74,7 @@ export const EFECTES_AUDIO: Record<EfecteIdAudio, EfecteDef<EfecteIdAudio>> = {
       n("guany", "Guany de compensació", 0, 24, 2, { unitat: "dB" }),
     ],
     cost: 1,
-    fase: "3",
+    fase: "mvp",
   },
   "de-esser": {
     id: "de-esser",
@@ -66,7 +83,7 @@ export const EFECTES_AUDIO: Record<EfecteIdAudio, EfecteDef<EfecteIdAudio>> = {
     aplicaA: AUDIO,
     params: [n("intensitat", "Intensitat", 0, 1, 0.5), n("f", "Freqüència", 3000, 10000, 6000, { unitat: "Hz" })],
     cost: 1,
-    fase: "3",
+    fase: "mvp",
   },
   limitador: {
     id: "limitador",
@@ -75,7 +92,7 @@ export const EFECTES_AUDIO: Record<EfecteIdAudio, EfecteDef<EfecteIdAudio>> = {
     aplicaA: AUDIO,
     params: [n("sostre", "Sostre", -12, 0, -1, { unitat: "dB" })],
     cost: 1,
-    fase: "3",
+    fase: "mvp",
   },
   "porta-soroll": {
     id: "porta-soroll",
@@ -84,24 +101,35 @@ export const EFECTES_AUDIO: Record<EfecteIdAudio, EfecteDef<EfecteIdAudio>> = {
     aplicaA: AUDIO,
     params: [n("llindar", "Llindar", -80, -10, -45, { unitat: "dB" }), n("alliberament", "Alliberament", 10, 1000, 150, { unitat: "ms" })],
     cost: 1,
-    fase: "3",
+    // WebAudio no té porta de soroll nativa: només a l'exportació (agate)
+    nomesRender: true,
+    fase: "mvp",
   },
   guany: {
     id: "guany",
     nom: "Guany",
     categoria: "audio",
     aplicaA: AUDIO,
-    params: [n("db", "Guany", -24, 24, 0, { unitat: "dB", animable: true })],
+    params: [n("db", "Guany", -24, 24, 0, { unitat: "dB" })],
     cost: 1,
-    fase: "3",
+    fase: "mvp",
   },
 };
 
-/** D9: objectius de sonoritat per plataforma (revisar a cada versió, com PRESETS_EXPORT) */
+/**
+ * D9: objectius de sonoritat per plataforma (revisar a cada versió, com
+ * PRESETS_EXPORT). Pic real màxim −1 dBTP (recomanació AES TD1008 / EBU R128).
+ */
 export const NORMALITZACIO_PLATAFORMES: Array<{ id: string; nom: string; lufs: number; picMaxim: number }> = [
-  { id: "xarxes", nom: "Xarxes socials (Instagram, TikTok, X)", lufs: -14, picMaxim: -1 },
   { id: "youtube", nom: "YouTube", lufs: -14, picMaxim: -1 },
+  { id: "instagram", nom: "Instagram", lufs: -14, picMaxim: -1 },
+  { id: "tiktok", nom: "TikTok", lufs: -14, picMaxim: -1 },
+  { id: "x", nom: "X", lufs: -16, picMaxim: -1 },
   { id: "podcast", nom: "Pòdcast", lufs: -16, picMaxim: -1 },
-  { id: "tv-ebu", nom: "Televisió (EBU R128)", lufs: -23, picMaxim: -1 },
-  { id: "web", nom: "Web", lufs: -16, picMaxim: -1.5 },
+  { id: "tv-ebu", nom: "Emissió (EBU R128)", lufs: -23, picMaxim: -1 },
 ];
+
+/** Preset de plataforma per id */
+export function plataformaNormalitzacio(id: string | null | undefined) {
+  return NORMALITZACIO_PLATAFORMES.find((p) => p.id === id) ?? null;
+}

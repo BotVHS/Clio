@@ -13,7 +13,7 @@ import { errorResponse } from "../../api-utils";
 import type { FormatClip } from "../base";
 import type { PresetExportId } from "../cataleg";
 import { edicioDe, exportResum, hashRenderV2, revisionsRecursos, EXPORT_INCLUDE, type ExportRow } from "../db";
-import { recursosDe, validaEdicio, type Edicio, type RecursValidacio } from "../edicio";
+import { SEQUENCIA_PRINCIPAL, normalitzaEdicio, recursosDe, trobaSequencia, validaEdicio, vistaSequencia, type Edicio, type RecursValidacio } from "../edicio";
 import { nivellProjecte, potEliminarProjecte, requireAltaveuApi, type ContextAltaveu, type NivellAltaveu, type ProjecteAcces } from "../acces";
 import { ID_RE, type AmbitResum, type ExportResum } from "../api";
 import { encuarRender, posicionsCua } from "../cua";
@@ -92,8 +92,12 @@ export async function requireExport(
  * projecte i les encua. Si n'hi ha una d'idèntica en curs (mateix hash,
  * format, preset i tipus), la reaprofita.
  */
-export async function crearExportacions(p: ProjecteExport, autorId: string, sortides: Array<{ format: FormatClip; preset: PresetExportId }>, tipus: "FINAL" | "PREVISUALITZACIO"): Promise<string[]> {
-  const { edicio, rev } = contextProjecte(p);
+export async function crearExportacions(p: ProjecteExport, autorId: string, sortides: Array<{ format: FormatClip; preset: PresetExportId }>, tipus: "FINAL" | "PREVISUALITZACIO", sequenciaId: string | null = null): Promise<string[]> {
+  const ctxP = contextProjecte(p);
+  const rev = ctxP.rev;
+  // v3 (C10, P3): exportar una altra seqüència = congelar-ne la vista (la feina la renderitza igual que la principal)
+  const edicio = sequenciaId && sequenciaId !== SEQUENCIA_PRINCIPAL && trobaSequencia(ctxP.edicio, sequenciaId) ? normalitzaEdicio(vistaSequencia(ctxP.edicio, sequenciaId)) : ctxP.edicio;
+  const seq = edicio === ctxP.edicio ? null : sequenciaId;
   const ids: string[] = [];
   for (const s of sortides) {
     const hash = hashRenderV2(edicio, s.format, rev);
@@ -113,6 +117,7 @@ export async function crearExportacions(p: ProjecteExport, autorId: string, sort
         edicioHash: hash,
         edicio: edicio as unknown as Prisma.InputJsonValue,
         recursosRevisio: rev,
+        ...(seq ? { sequenciaId: seq } : {}),
       },
       select: { id: true },
     });

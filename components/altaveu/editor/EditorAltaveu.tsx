@@ -21,6 +21,8 @@ import { BarraSuperior, DialegDreceres } from "./BarraSuperior";
 import { AltaveuApiError, triaDades, type FontDades } from "./dades";
 import { EditorProvider, useEditor, type EditorCtxValue, type Eina } from "./EditorContext";
 import { VeuEnOff } from "./gravacio/VeuEnOff";
+import { FranjaBloqueig } from "./colaboracio/FranjaBloqueig";
+import { useBloqueig } from "./colaboracio/useBloqueig";
 import { Inspector } from "./inspector/Inspector";
 import { EditorMobil } from "./mobil/EditorMobil";
 import { useOperacions } from "./operacions";
@@ -29,7 +31,8 @@ import { Timeline } from "./timeline/Timeline";
 import { useDreceres } from "./useDreceres";
 import { useEdicio, type EdicioApi } from "./useEdicio";
 import { DIALEGS, PESTANYES_ESQUERRA } from "./registre";
-import { SEQUENCIA_PRINCIPAL, desaVistaSequencia, normalitzaEdicio, trobaSequencia, vistaSequencia } from "@/lib/altaveu/edicio";
+import { SEQUENCIA_PRINCIPAL, normalitzaEdicio, trobaSequencia, vistaSequencia } from "@/lib/altaveu/edicio";
+import { desaVistaAmbSequencies } from "@/lib/altaveu/accions/sequencies";
 import { BotoText, FOCUS, Pestanyes, Separador } from "./ui";
 import { Transport } from "./visor/Transport";
 import { Visor } from "./visor/Visor";
@@ -134,7 +137,9 @@ function useEsMobil(): boolean {
 
 function EditorCarregat({ projecte, dades }: { projecte: ProjecteDetall; dades: FontDades }) {
   const mobil = useEsMobil();
-  const editable = projecte.permisos.editar;
+  // v3 (G4, P7): bloqueig suau; si una altra sessió edita, mode lectura
+  const bloqueig = useBloqueig(projecte.id, { actiu: dades.mode === "api", potEditar: projecte.permisos.editar });
+  const editable = projecte.permisos.editar && !bloqueig.lectura;
   const edBase = useEdicio(projecte, dades, editable);
   // v3 (C10/C4): l'editor treballa sobre la vista de la seqüència activa
   const [sequenciaActiva, setSequenciaActiva] = useState<string>(SEQUENCIA_PRINCIPAL);
@@ -328,7 +333,8 @@ function useLentSequencia(edBase: EdicioApi, id: string): EdicioApi {
           (full) => {
             const vista = vistaSequencia(full, id);
             const nova = fn(vista);
-            return nova === vista ? full : normalitzaEdicio(desaVistaSequencia(full, id, nova));
+            // v3 (P3): també conserva les seqüències, seguiments i grups creats des de la vista
+            return nova === vista ? full : normalitzaEdicio(desaVistaAmbSequencies(full, id, vista, nova));
           },
           clau,
         ),
@@ -369,7 +375,12 @@ function Disposicio({
   const [altTimeline, setAltTimeline] = useState(300);
 
   const barra = <BarraSuperior exportacions={exportacions.llista} onExporta={() => setDialeg({ id: "exporta" })} onAjuda={() => setDialeg({ id: "dreceres" })} />;
-  const avisos = <AvisosEditor />;
+  const avisos = (
+    <>
+      <FranjaBloqueig />
+      <AvisosEditor />
+    </>
+  );
 
   return (
     <>

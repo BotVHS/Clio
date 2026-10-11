@@ -20,6 +20,7 @@ import { ConfirmaDialog, EstatPunt, MenuFila, Miniatura, PestanyesFiltre, format
 import { estatProjecte, grupProjecte, type GrupProjecte } from "../exportacions/estats";
 import { NouProjecte } from "./NouProjecte";
 import { CompartirProjecte } from "./CompartirProjecte";
+import { InsigniaAprovacio } from "./InsigniaAprovacio";
 
 type Filtre = "tots" | GrupProjecte;
 
@@ -231,7 +232,10 @@ function FilaProjecte({ p }: { p: ProjecteResum }) {
           <Link href={href} onClick={(ev) => ev.stopPropagation()} className="block text-[13px] font-medium text-text-primary truncate focus-visible:outline-none focus-visible:underline">
             {p.titol}
           </Link>
-          <p className="text-[12px] text-text-tertiary truncate">{segona}</p>
+          <p className="flex items-center gap-6 text-[12px] text-text-tertiary min-w-0">
+            <InsigniaAprovacio estat={p.estat} />
+            <span className="truncate">{segona}</span>
+          </p>
         </div>
         <span className="text-[12px] text-text-secondary truncate" title={origen ?? undefined}>
           {origen ?? ""}
@@ -252,6 +256,7 @@ function FilaProjecte({ p }: { p: ProjecteResum }) {
           <p className="flex items-center gap-6 text-[12px] text-text-tertiary min-w-0">
             <span className="truncate">{[p.ambit && !ambitApp.espai ? p.ambit.nom : null, formatDurada(p.duradaSegons)].filter(Boolean).join(" · ")}</span>
             <EstatPunt estat={estat} ambBarra={false} />
+            <InsigniaAprovacio estat={p.estat} />
           </p>
         </div>
         <span onClick={(ev) => ev.stopPropagation()}>

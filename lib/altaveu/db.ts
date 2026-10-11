@@ -56,6 +56,8 @@ import {
   parseEdicioV2,
   recursosDe,
   transformDefecte,
+  trobaSequencia,
+  vistaSequencia,
   type Clip,
   type ClipAudio,
   type ClipImatge,
@@ -283,8 +285,10 @@ export function exportResum(e: ExportRow, c: ContextExport, posicions: Map<strin
   const format = formatDe(e.format);
   const completat = e.estat === "COMPLETAT" && !!e.path;
   const b = `/api/altaveu/exportacions/${encodeURIComponent(e.id)}`;
+  // v3 (C10, P3): l'exportació d'una altra seqüència es compara amb la vista d'aquesta seqüència
+  const edRef = e.sequenciaId && c.edicio && trobaSequencia(c.edicio, e.sequenciaId) ? normalitzaEdicio(vistaSequencia(c.edicio, e.sequenciaId)) : c.edicio;
   const desactualitzada =
-    !!c.edicio && !!c.recursosRevisio && (completat || exportActiu(e.estat)) && hashRenderV2(c.edicio, format, c.recursosRevisio) !== e.edicioHash;
+    !!edRef && !!c.recursosRevisio && (completat || exportActiu(e.estat)) && hashRenderV2(edRef, format, c.recursosRevisio) !== e.edicioHash;
   return {
     id: e.id,
     projecteId: e.projecteId,
@@ -307,10 +311,13 @@ export function exportResum(e: ExportRow, c: ContextExport, posicions: Map<strin
     vttUrl: completat && e.srtPath ? `${b}/srt?format=vtt` : null,
     posterUrl: completat && e.posterPath ? `${b}/poster` : null,
     capitolsUrl: completat && e.capitols ? `${b}/capitols` : null,
+    // v3 (G6, P7): manifest de procedència
+    manifestUrl: completat && (e.manifestPath || e.procedencia) ? `${b}/manifest` : null,
     nomFitxer: nomFitxerExport({ data: c.data ?? e.createdAt.toISOString(), regidor: c.regidor ?? null, titol: c.titol, format }),
     autor: usuari(e.autor),
     createdAt: e.createdAt.toISOString(),
     completatAt: iso(e.completatAt),
+    ...(e.sequenciaId ? { sequenciaId: e.sequenciaId } : {}),
   };
 }
 
@@ -452,6 +459,8 @@ export function projecteResum(
     editatAt: iso(row.editatAt),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+    // v3 (G2, P7): aprovació vigent
+    aprovacio: row.estat === "APROVAT" && row.aprovatAt ? { per: null, at: row.aprovatAt.toISOString(), revisio: row.aprovatRevisio ?? 0 } : null,
   };
 }
 

@@ -15,6 +15,7 @@
 import type { Clip, Edicio } from "@/lib/altaveu/edicio";
 import type { RecursMeta } from "@/lib/altaveu/escena";
 import { fiClip, tRecursDe } from "@/lib/altaveu/temps";
+import { velocitatInstantania } from "@/lib/altaveu/muntatge/rampa";
 import type { FontMedia } from "./GestorMedia";
 
 export interface EstatSincronia {
@@ -65,7 +66,15 @@ export class Sincronitzador {
       const actiu = t >= c.inici && t < fiClip(c);
       const tRef = actiu ? t : c.inici;
       const esperat = tRecursDe(c, tRef) - offset;
-      const velocitat = (c.velocitat || 1) * rate;
+      // v3 (C1, P3): amb rampa, la velocitat instantània de la corba
+      const velocitat = velocitatInstantania(c, tRef) * rate;
+      if (actiu && c.revers) {
+        // v3 (C2, P3): un <video> no es reprodueix enrere: es mostra a salts (l'exportació és fluida)
+        font.pause();
+        if (Math.abs(font.temps - esperat) > frame / 2) font.seek(esperat);
+        if (!font.llest && !reproduint) esperant = true;
+        continue;
+      }
       if (!actiu) {
         font.pause();
         if (Math.abs(font.temps - esperat) > frame / 2) font.seek(esperat);

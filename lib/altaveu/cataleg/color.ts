@@ -3,10 +3,10 @@
  * Propietari: paquet P2 (docs/altaveu/v3-contracte.md). cataleg.ts el fusiona
  * a EFECTES / EFECTE_IDS.
  *
- * `fase: "3"` = definit al contracte v3 però encara sense implementació: les
- * galeries no el mostren. Quan P2 n'implementi l'ffmpeg
- * (lib/altaveu/render/registre/efectes/<id>.ts) i el GLSL
- * (components/altaveu/motor/registre/efectes/<id>.ts) el passa a "mvp".
+ * Tots implementats (P2): render a lib/altaveu/render/registre/efectes/<id>.ts,
+ * previsualització a components/altaveu/motor/registre/efectes/<id>.ts i les
+ * fórmules compartides a lib/altaveu/color/** (tests numèrics a
+ * __tests__/altaveu-p2-color.test.ts).
  *
  * Paràmetres de tipus «corba»: cadena JSON `[[x,y],…]` (0..1) per canal.
  * Paràmetres de tipus «actiu»: id d'un VideoActiu (LUT pujada, B4).
@@ -59,7 +59,7 @@ export const EFECTES_COLOR: Record<EfecteIdColor, EfecteDef<EfecteIdColor>> = {
       { id: "b", nom: "Blau", tipus: "corba", defecte: CORBA_ID },
     ],
     cost: 1,
-    fase: "3",
+    fase: "mvp",
   },
   "rodes-color": {
     id: "rodes-color",
@@ -67,15 +67,16 @@ export const EFECTES_COLOR: Record<EfecteIdColor, EfecteDef<EfecteIdColor>> = {
     categoria: "color",
     aplicaA: VISUAL,
     params: [
-      ...(["lift", "gamma", "gain"] as const).flatMap((r) => [
-        n(`${r}R`, `${r} R`, -1, 1, 0, { animable: true }),
-        n(`${r}G`, `${r} G`, -1, 1, 0, { animable: true }),
-        n(`${r}B`, `${r} B`, -1, 1, 0, { animable: true }),
-        n(`${r}Y`, `${r} lluminositat`, -1, 1, 0, { animable: true }),
+      // B1: lift (ombres), gamma (mitjos), gain (llums) i offset (tot); R, G, B i lluminositat (Y). Fórmula: lib/altaveu/color/canals.ts
+      ...(["lift", "gamma", "gain", "offset"] as const).flatMap((r) => [
+        n(`${r}R`, `${r} R`, -1, 1, 0),
+        n(`${r}G`, `${r} G`, -1, 1, 0),
+        n(`${r}B`, `${r} B`, -1, 1, 0),
+        n(`${r}Y`, `${r} lluminositat`, -1, 1, 0),
       ]),
     ],
     cost: 1,
-    fase: "3",
+    fase: "mvp",
   },
   "temperatura-tint": {
     id: "temperatura-tint",
@@ -84,7 +85,7 @@ export const EFECTES_COLOR: Record<EfecteIdColor, EfecteDef<EfecteIdColor>> = {
     aplicaA: VISUAL,
     params: [n("temperatura", "Temperatura", -100, 100, 0, { animable: true }), n("tint", "Tint", -100, 100, 0, { animable: true })],
     cost: 1,
-    fase: "3",
+    fase: "mvp",
   },
   hsl: {
     id: "hsl",
@@ -97,7 +98,7 @@ export const EFECTES_COLOR: Record<EfecteIdColor, EfecteDef<EfecteIdColor>> = {
       n(`${r.id}Llum`, `${r.nom}: lluminositat`, -1, 1, 0),
     ]),
     cost: 2,
-    fase: "3",
+    fase: "mvp",
   },
   "iguala-color": {
     id: "iguala-color",
@@ -114,7 +115,7 @@ export const EFECTES_COLOR: Record<EfecteIdColor, EfecteDef<EfecteIdColor>> = {
       n("despB", "Desplaçament B", -0.5, 0.5, 0),
     ],
     cost: 1,
-    fase: "3",
+    fase: "mvp",
   },
   "lut-propia": {
     id: "lut-propia",
@@ -123,7 +124,7 @@ export const EFECTES_COLOR: Record<EfecteIdColor, EfecteDef<EfecteIdColor>> = {
     aplicaA: VISUAL,
     params: [{ id: "actiu", nom: "LUT (.cube)", tipus: "actiu", defecte: "" }, n("intensitat", "Intensitat", 0, 1, 1, { animable: true })],
     cost: 2,
-    fase: "3",
+    fase: "mvp",
   },
   "estabilitza-deshake": {
     id: "estabilitza-deshake",
@@ -133,7 +134,7 @@ export const EFECTES_COLOR: Record<EfecteIdColor, EfecteDef<EfecteIdColor>> = {
     params: [n("rx", "Marge horitzontal", 0, 64, 16, { pas: 1, unitat: "px" }), n("ry", "Marge vertical", 0, 64, 16, { pas: 1, unitat: "px" })],
     cost: 5,
     nomesRender: true,
-    fase: "3",
+    fase: "mvp",
   },
   "fusio-croma": {
     id: "fusio-croma",
@@ -147,7 +148,7 @@ export const EFECTES_COLOR: Record<EfecteIdColor, EfecteDef<EfecteIdColor>> = {
       n("despill", "Treu el reflex", 0, 1, 0.5),
     ],
     cost: 3,
-    fase: "3",
+    fase: "mvp",
   },
   perspectiva: {
     id: "perspectiva",
@@ -166,7 +167,7 @@ export const EFECTES_COLOR: Record<EfecteIdColor, EfecteDef<EfecteIdColor>> = {
       n("y3", "Baix dreta Y", -0.5, 1.5, 1),
     ],
     cost: 2,
-    fase: "3",
+    fase: "mvp",
   },
   gra: {
     id: "gra",
@@ -175,7 +176,7 @@ export const EFECTES_COLOR: Record<EfecteIdColor, EfecteDef<EfecteIdColor>> = {
     aplicaA: VISUAL,
     params: [n("quantitat", "Quantitat", 0, 1, 0.25), n("mida", "Mida", 1, 4, 1.5), { id: "color", nom: "En color", tipus: "booleà", defecte: false }],
     cost: 2,
-    fase: "3",
+    fase: "mvp",
   },
   "redueix-soroll-imatge": {
     id: "redueix-soroll-imatge",
@@ -184,16 +185,16 @@ export const EFECTES_COLOR: Record<EfecteIdColor, EfecteDef<EfecteIdColor>> = {
     aplicaA: VISUAL,
     params: [n("espacial", "Espacial", 0, 10, 4), n("temporal", "Temporal", 0, 10, 3)],
     cost: 3,
-    fase: "3",
+    fase: "mvp",
   },
   "nitidesa-avancada": {
     id: "nitidesa-avancada",
     nom: "Nitidesa (radi)",
     categoria: "estil",
     aplicaA: VISUAL,
-    params: [n("quantitat", "Quantitat", 0, 3, 0.8), n("radi", "Radi", 3, 13, 5, { pas: 2, unitat: "px" }), n("llindar", "Llindar", 0, 1, 0)],
+    params: [n("quantitat", "Quantitat", -2, 3, 0.8), n("radi", "Radi", 3, 13, 5, { pas: 2, unitat: "px" })],
     cost: 2,
-    fase: "3",
+    fase: "mvp",
   },
 };
 

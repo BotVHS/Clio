@@ -37,6 +37,8 @@ export interface EfecteGlsl {
   passades?: Array<Record<string, ValorUniform>>;
   /** necessita la textura 3D de la LUT (`u_lut`) */
   lut?: boolean;
+  /** v3 (P2, B4): URL del .cube de la LUT (si no, `params.lut` és una LUT de sistema) */
+  lutFont?: (p: Record<string, ValorParam>) => string | null;
   /** l'efecte no fa res amb aquests paràmetres (s'estalvia la passada) */
   neutre?: (p: Record<string, ValorParam>) => boolean;
 }
