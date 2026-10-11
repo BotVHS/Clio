@@ -16,8 +16,6 @@ export interface NodeEfecteAudio {
 
 export type ConstructorEfecteAudio = (ctx: BaseAudioContext, p: Record<string, ValorParam>) => NodeEfecteAudio;
 
-const num = (p: Record<string, ValorParam>, k: string, d: number) => (typeof p[k] === "number" ? (p[k] as number) : d);
-
 /**
  * Implementacions WebAudio dels efectes d'àudio previsualitzables del catàleg.
  * Cobertura verificada a __tests__/altaveu-cataleg.test.ts.

@@ -33,6 +33,7 @@ import type { RecursMeta } from "../escena";
 import { dirProjecte, hashRenderV2, marcaDe, revisionsRecursos, urlProjecte } from "../db";
 import { capitolsDe, cuesSubtitols, ffmetadata, srtV2 } from "./ass";
 import { argsRender, construeixFiltre } from "./filtres";
+import { clipsAPrerenderitzar, preparaPrerenders } from "./prerender";
 import { ErrorRender, planificaRender, type EntornRender } from "./planificador";
 
 export interface OpcionsRender {
@@ -360,7 +361,14 @@ export async function renderitzarExport(exportId: string, opcions: OpcionsRender
     const preset = esPresetExportId(exp.preset) ? PRESETS_EXPORT[exp.preset] : PRESETS_EXPORT.web;
     const titol = exp.projecte.titol || exp.projecte.ple?.titol || "Vídeo";
     const entorn = entornRender(recursos, tmpAbs, { proxy: previsualitzacio });
-    const gr = planificaRender(edicio, new Map(recursos.map((r) => [r.id, recursMeta(r)])), entorn, {
+    const metes = new Map(recursos.map((r) => [r.id, recursMeta(r)]));
+    // v3: pre-renders dels clips del registre en mode «prerender» (seqüències niades, Lottie…)
+    if (clipsAPrerenderitzar(edicio).length) {
+      await fs.mkdir(tmpAbs, { recursive: true });
+      const pre = await preparaPrerenders(edicio, { dirTmp: tmpAbs, format, escala: previsualitzacio ? ESCALA_PREVISUALITZACIO : 1, recursos: metes, entorn, signal });
+      entorn.prerender = (id) => pre.get(id) ?? null;
+    }
+    const gr = planificaRender(edicio, metes, entorn, {
       format,
       escala: previsualitzacio ? ESCALA_PREVISUALITZACIO : 1,
       marca,

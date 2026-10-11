@@ -44,14 +44,18 @@ export interface EntradaBiblioteca {
   duradaMin?: number;
   duradaMax?: number;
   audio?: "acrossfade" | "tall";
-  /** Camins de render disponibles al servidor, per ordre de preferència */
-  render: Array<"xfade-custom" | "ffmpeg" | "pixel">;
+  /**
+   * Camins de render disponibles al servidor, per ordre de preferència.
+   * «gl» = el mateix GLSL executat per CPU (proposta de docs/altaveu/biblioteca-efectes.md:
+   * renderitzador auxiliar amb Mesa llvmpipe); «pixel» = port per píxel en Node.
+   */
+  render: Array<"xfade-custom" | "ffmpeg" | "gl" | "pixel">;
   /** Expressió d'xfade custom amb el progrés de l'escena P (0→1), com TransicioDef.expr */
   xfadeExpr?: string;
   llicencia: { spdx: string; text?: string; url?: string };
   autoria: { autor: string; url?: string; font?: string; modificacions?: string };
   /** Avís de fotosensibilitat (flaixos, patrons de contrast alt que parpellegen) */
-  fotosensibilitat: { risc: "cap" | "baix" | "alt"; motiu?: string };
+  fotosensibilitat: { risc: "cap" | "baix" | "alt"; motiu?: string; analisi?: { flaixosPerSegon: number; areaMax: number; versio: string } };
   /** Cost relatiu al render (com EfecteDef.cost) */
   cost?: 1 | 2 | 3 | 5;
   fase: "mvp" | "2" | "3";

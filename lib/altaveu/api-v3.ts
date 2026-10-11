@@ -25,7 +25,7 @@
  *       GET  /api/public/altaveu/revisio/[token]                     RevisioPublica
  *       GET  /api/public/altaveu/revisio/[token]/video               (Range)
  *       POST /api/public/altaveu/revisio/[token]/comentaris         ComentariPublicInput
- *       Pàgina pública: app/(public)/altaveu/revisio/[token]/page.tsx (reprodueix l'exportació, mai l'editor)
+ *       Pàgina pública: app/share/altaveu/[token]/page.tsx (prefix públic /share/ del middleware; reprodueix l'exportació, mai l'editor)
  *   G4  POST /api/altaveu/projectes/[id]/bloqueig { sessio, allibera? } → BloqueigEstat (batec cada 30 s)
  *   G5  GET|POST /api/altaveu/calendari, PATCH|DELETE /api/altaveu/calendari/[id]
  *   G6  GET  /api/altaveu/exportacions/[id]/manifest                 ManifestProcedencia

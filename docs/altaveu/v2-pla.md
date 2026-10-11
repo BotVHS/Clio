@@ -1,6 +1,7 @@
 # Altaveu v2: editor de vídeo professional i secció global de Clio
 
 > Pla d'arquitectura i producte (sense codi de producció). Substitueix les seccions d'arquitectura de `docs/altaveu/analisi-editor.md` allà on es contradiguin. Es manté el que diu `docs/altaveu/disseny.md` sobre el «mode estudi», la tipografia i els principis visuals.
+> **v3:** el contracte per a la següent iteració (model `versio: 3`, registres i repartiment en 7 paquets) és a `docs/altaveu/v3-contracte.md`.
 > Data: 2026-10-11 · Destí: `docs/altaveu/v2-pla.md`
 
 ---

@@ -14,8 +14,7 @@
  * sobre de 0 dB ni efectes.
  */
 
-import type { EfecteId } from "@/lib/altaveu/cataleg";
-import type { AudioMaster, Clip, Edicio, EfecteAplicat, ValorParam } from "@/lib/altaveu/edicio";
+import type { AudioMaster, Clip, Edicio, EfecteAplicat } from "@/lib/altaveu/edicio";
 import type { EscenaAudio } from "@/lib/altaveu/escena";
 import type { NodeEfecteAudio } from "./audio-base";
 import type { FontMedia } from "./GestorMedia";

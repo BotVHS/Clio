@@ -59,10 +59,34 @@ export type ImplTransicioRender =
     }
   | {
       id: string;
-      /** Camí alternatiu per píxel (pendent: P6). El planificador pre-renderitza la finestra de la transició. */
+      /** Camí alternatiu per píxel en Node, fotograma a fotograma (pendent: P6). */
       cami: "pixel";
       pixel: TransicioPixel;
+    }
+  | {
+      id: string;
+      /**
+       * Camí alternatiu per lots (pendent: P6; p. ex. el renderitzador GL per
+       * CPU de docs/altaveu/biblioteca-efectes.md §4): genera un fitxer amb la
+       * FINESTRA de la transició (A i B ja compostos, durada D) que substitueix
+       * el tram solapat. El planificador el rebrà via `EntornRender.prerender`.
+       */
+      cami: "prerender";
+      prerender: (ctx: CtxPrerenderTransicio) => Promise<FitxerPrerender>;
     };
+
+export interface CtxPrerenderTransicio {
+  /** fitxers (W×H, yuv420p) amb la cua de A i el cap de B, de durada `durada` */
+  a: string;
+  b: string;
+  durada: number;
+  params: Record<string, ValorParam>;
+  w: number;
+  h: number;
+  fps: number;
+  dirTmp: string;
+  signal?: AbortSignal;
+}
 
 /** Fotograma RGBA (8 bits, premultiplicat no) per als camins per píxel */
 export interface Fotograma {

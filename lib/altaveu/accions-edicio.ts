@@ -37,7 +37,6 @@ import {
   type EfecteAplicat,
   type Interpolacio,
   type Keyframe,
-  type Marcador,
   type Pista,
   type PistaAudio,
   type TransicioRef,
