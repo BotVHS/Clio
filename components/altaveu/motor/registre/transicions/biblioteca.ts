@@ -6,7 +6,7 @@
  */
 
 import { defTransicio } from "@/lib/altaveu/cataleg";
-import { preparaCos, valorsUniforms } from "@/lib/altaveu/biblioteca/glsl";
+import { adaptaGlTransitions, preparaCos, valorsUniforms } from "@/lib/altaveu/biblioteca/glsl";
 import type { TransicioGlslReg } from "../tipus";
 
 export function resolTransicioBiblioteca(ref: string): TransicioGlslReg | null {
@@ -14,8 +14,9 @@ export function resolTransicioBiblioteca(ref: string): TransicioGlslReg | null {
   if (!b || b.tipus !== "transicio") return null;
   return {
     id: ref,
-    glsl: preparaCos(b),
-    convencio: b.convencio === "gl-transitions" ? "gl-transitions" : "altaveu",
+    // gl-transitions s'adapta a la convenció d'Altaveu sense macros (vegeu adaptaGlTransitions)
+    glsl: b.convencio === "gl-transitions" ? adaptaGlTransitions(preparaCos(b)) : preparaCos(b),
+    convencio: "altaveu",
     uniforms: (p) => valorsUniforms(b, p),
   };
 }

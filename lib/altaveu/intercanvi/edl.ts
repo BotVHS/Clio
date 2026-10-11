@@ -35,9 +35,13 @@ export function exportaEdl({ edicio: e, recursos, titol }: EntradaIntercanvi): s
   for (let i = 0; i < clips.length; i++) {
     const c = clips[i];
     if (!esMedia(c)) continue;
-    const { de, a, velocitat } = tramRecurs(c);
+    const { de, velocitat } = tramRecurs(c);
     const rec0 = c.inici;
-    const rec1 = c.inici + duradaClip(c);
+    // Si el clip acaba amb un encadenat, l'esdeveniment acaba on comença (la resta és a la línia «D» del següent)
+    const seg = clips[i + 1];
+    const trOut = seg ? e.transicions.find((t) => t.clipA === c.id && t.clipB === seg.id) : undefined;
+    const rec1 = trOut && seg && esMedia(seg) ? seg.inici : c.inici + duradaClip(c);
+    const a = de + (rec1 - rec0) * velocitat;
     const ant = i > 0 ? clips[i - 1] : null;
     const tr = ant ? e.transicions.find((t) => t.clipA === ant.id && t.clipB === c.id) : undefined;
     const r = reel(c.recursId!);

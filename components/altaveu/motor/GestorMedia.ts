@@ -16,6 +16,7 @@
 import { codiEmoji } from "@/lib/altaveu/cataleg";
 import type { Clip, Edicio } from "@/lib/altaveu/edicio";
 import { fiClip } from "@/lib/altaveu/temps";
+import { FontWebCodecs } from "./FontWebCodecs";
 
 export type TipusFont = "video" | "audio" | "imatge";
 
@@ -424,6 +425,8 @@ export class GestorMedia {
     if (!url) return null;
     if (url.startsWith("sintetic:")) return new FontSintetica(url);
     if (tipus === "imatge") return new FontImatge(url, this.op.avisa);
+    // v3 (F2, P6): scrub exacte i reproducció enrere amb WebCodecs (escriptori; si no n'hi ha, el <video>)
+    if (tipus === "video" && !this.op.mobil && FontWebCodecs.suportat()) return new FontWebCodecs(new FontElement(tipus, url, this.op.avisa), url, this.op.avisa);
     return new FontElement(tipus, url, this.op.avisa);
   }
 
