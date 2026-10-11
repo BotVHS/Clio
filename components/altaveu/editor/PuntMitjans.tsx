@@ -51,7 +51,7 @@ class Tallafocs extends Component<{ children: ReactNode; reserva: ReactNode }, {
 const ICONES = { VIDEO: Film, AUDIO: AudioLines, IMATGE: ImageIcon } as const;
 
 /** Llista mínima dels mitjans del projecte (reserva i mode de prova) */
-export function MitjansDelProjecte() {
+export function MitjansDelProjecte({ superposicio = false }: { superposicio?: boolean }) {
   const { recursos, rep } = useEditor();
   const ops = useOperacions();
   const llista = Array.from(recursos.values());
@@ -85,7 +85,7 @@ export function MitjansDelProjecte() {
                 type="button"
                 aria-label={`Afegeix ${r.nom} al capçal`}
                 title="Afegeix al capçal"
-                onClick={() => ops.insereixRecurs(drag, { pistaId: null, t: rep.t }, r.tipus === "AUDIO" ? "musica" : "veu")}
+                onClick={() => ops.insereixRecurs(drag, { pistaId: null, t: rep.t }, r.tipus === "AUDIO" ? "musica" : "veu", superposicio)}
                 className={`w-24 h-24 rounded-[4px] flex items-center justify-center text-studio-text-2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-studio-3 ${FOCUS}`}
               >
                 <Plus size={14} aria-hidden />
@@ -98,19 +98,19 @@ export function MitjansDelProjecte() {
   );
 }
 
-export function PuntMitjans() {
+export function PuntMitjans({ superposicio = false }: { superposicio?: boolean }) {
   const { dades, projecte, e, rep, afegeixRecurs } = useEditor();
   const ops = useOperacions();
-  if (dades.mode === "mock") return <MitjansDelProjecte />;
+  if (dades.mode === "mock") return <MitjansDelProjecte superposicio={superposicio} />;
   const recursIds = Array.from(new Set(e.pistes.flatMap((p) => p.clips.map((c) => ("recursId" in c ? c.recursId : null)).filter((x): x is string => !!x))));
   return (
-    <Tallafocs reserva={<MitjansDelProjecte />}>
+    <Tallafocs reserva={<MitjansDelProjecte superposicio={superposicio} />}>
       <PanellMitjansD
         className="h-full"
         projecte={{ id: projecte.id, espaiSlug: projecte.ambit?.slug ?? null, recursIds }}
         onAfegeix={(r, on) => {
           afegeixRecurs(r);
-          ops.insereixRecurs({ recursId: r.id, tipus: r.tipus, entrada: on.entrada, sortida: on.sortida, durada: r.durada, nom: r.nom }, on.lloc === "final" ? null : { pistaId: null, t: rep.t }, on.rol ?? (r.tipus === "AUDIO" ? "musica" : "veu"));
+          ops.insereixRecurs({ recursId: r.id, tipus: r.tipus, entrada: on.entrada, sortida: on.sortida, durada: r.durada, nom: r.nom }, on.lloc === "final" ? null : { pistaId: null, t: rep.t }, on.rol ?? (r.tipus === "AUDIO" ? "musica" : "veu"), superposicio);
         }}
       />
     </Tallafocs>

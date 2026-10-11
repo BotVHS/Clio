@@ -3,10 +3,8 @@
  * (`EdicioClipV1`: un sol tros de ple per clip) i tipus de l'API V1
  * (/api/municipi/[slug]/altaveu/**, ja eliminada a la Fase 0 de la v2).
  *
- * Només hi depenen la UI V1 (components/municipi/altaveu/**, PleVisor) i
- * lib/altaveu-ass.ts / lib/altaveu-ffmpeg.ts mentre els paquets A-D de
- * docs/altaveu/v2-pla.md no els substitueixin. NO s'hi ha d'afegir res: el codi
- * nou fa servir ./base, ./edicio i ./api. S'esborrarà a la integració final.
+ * Ja només la fan servir migrarV1aV2 (lib/altaveu/edicio.ts) i els tests de
+ * migració. NO s'hi ha d'afegir res: el codi nou fa servir ./base, ./edicio i ./api.
  */
 
 import { z } from "zod";

@@ -118,24 +118,17 @@ uniform float u_mode;        // 0 difuminat · 1 pixelat · 2 negre · 3 color
 uniform float u_intensitat;  // mida del bloc del pixelat (px de sortida)
 uniform vec3 u_colorM;
 uniform float u_invertida;
+// Port de valorMascara (lib/altaveu/render/filtres.ts): vora clip(d/ploma + ½)
 float alfaMascara(vec2 uv) {
-  vec2 p = vec2(uv.x, 1.0 - uv.y) * u_res;            // px de sortida, y avall
-  vec2 c = u_caixa.xy * u_res;
-  vec2 d = p - c;
-  float co = cos(-u_rot), si = sin(-u_rot);
-  d = vec2(d.x * co - d.y * si, d.x * si + d.y * co);
-  vec2 mitja = 0.5 * u_caixa.zw * u_res;
-  float ploma = max(u_ploma, 0.5);
-  float a;
-  if (u_elipse > 0.5) {
-    float r = length(d / max(mitja, vec2(1.0)));
-    float marge = ploma / max(min(mitja.x, mitja.y), 1.0);
-    a = 1.0 - smoothstep(1.0 - marge, 1.0 + marge, r);
-  } else {
-    vec2 q = abs(d) - mitja;
-    float dist = max(q.x, q.y);
-    a = 1.0 - smoothstep(-ploma, ploma, dist);
-  }
+  vec2 img = vec2(uv.x, 1.0 - uv.y);
+  float dx = (img.x - u_caixa.x) * u_res.x;
+  float dy = (img.y - u_caixa.y) * u_res.y;
+  float rx = dx * cos(u_rot) + dy * sin(u_rot);
+  float ry = dy * cos(u_rot) - dx * sin(u_rot);
+  float sa = max(u_caixa.z * u_res.x * 0.5, 0.5);
+  float sb = max(u_caixa.w * u_res.y * 0.5, 0.5);
+  float d = u_elipse > 0.5 ? (1.0 - length(vec2(rx / sa, ry / sb))) * min(sa, sb) : min(sa - abs(rx), sb - abs(ry));
+  float a = u_ploma > 0.0 ? clamp(d / u_ploma + 0.5, 0.0, 1.0) : step(0.0, d);
   return u_invertida > 0.5 ? 1.0 - a : a;
 }
 void main() {

@@ -388,7 +388,8 @@ export class Compositor {
     if (capa.fonsColor) {
       this.objectiu(desti);
       this.barreja(true);
-      this.quadColor(res, ple, capa.fonsColor, null, capa.opacitat);
+      // El fons de l'encaix no es mou ni s'esvaeix amb la capa (paritat amb el render)
+      this.quadColor(res, ple, capa.fonsColor, null, 1);
     }
     if (!f || !tex) {
       // Encara sense fotograma: silueta neutra de la capa
@@ -406,12 +407,15 @@ export class Compositor {
       this.objectiu(petit, [0, 0, 0, 1]);
       this.barreja(false);
       this.quad(tex, res, ple, [r.x / f.w, r.y / f.h, r.w / f.w, r.h / f.h], [0, 0], 1);
-      const dif = this.gauss(petit, Math.max(1, (40 * s) / 4));
+      // FONS_DIFUMINAT (render/filtres.ts): reducció ×4, gblur sigma 8 a la mida reduïda, brillantor −0,08
+      const dif = this.gauss(petit, Math.max(0.5, (8 * petit.w) / (res[0] / 4)));
       this.allibera(petit);
+      const fosc = this.aplicaEfectes(dif, [{ efecte: "ajustos", params: { brillantor: -0.08, contrast: 1, saturacio: 1, gamma: 1 } }], 1, 0);
+      if (fosc !== dif) this.allibera(dif);
       this.objectiu(desti);
       this.barreja(true);
-      this.copia(dif.tex, capa.opacitat);
-      this.allibera(dif);
+      this.copia(fosc.tex, 1);
+      this.allibera(fosc);
     }
 
     const ambEfectes = efectes.some((x) => !EFECTES_GLSL[x.efecte]?.neutre?.(x.params) && EFECTES[x.efecte]?.categoria !== "audio");

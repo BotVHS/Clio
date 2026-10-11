@@ -111,7 +111,7 @@ export function VeuEnOff({ pistaId, onTanca }: { pistaId: string | null; onTanca
       const dades8 = new Uint8Array(an.fftSize);
       an.getByteTimeDomainData(dades8);
       let mx = 0;
-      for (const v of dades8) mx = Math.max(mx, Math.abs(v - 128));
+      for (let i = 0; i < dades8.length; i++) mx = Math.max(mx, Math.abs(dades8[i] - 128));
       pics.current.push(mx / 128);
       if (pics.current.length > 240) pics.current.shift();
       const ctx = cv.getContext("2d");
@@ -182,7 +182,7 @@ export function VeuEnOff({ pistaId, onTanca }: { pistaId: string | null; onTanca
     const blob = new Blob(trossos.current, { type: r.mimeType });
     const local = `${PREFIX_LOCAL}${nouId("g")}`;
     const url = URL.createObjectURL(blob);
-    const n = e.pistes.flatMap((p) => p.clips).filter((c) => "recursId" in c && typeof c.recursId === "string").length + 1;
+    const n = e.pistes.reduce((s, p) => s + (p.tipus === "audio" ? p.clips.length : 0), 0) + 1;
     const nom = `Veu en off ${n}`;
     afegeixRecurs(recursLocal(local, durada, url, nom), url);
     const clip: ClipAudio = { id: nouId("c"), tipus: "audio", inici: t0.current, recursId: local, entrada: 0, sortida: Math.round(durada * 1000) / 1000, velocitat: 1, audio: audioDeClipDefecte("veu"), nom };

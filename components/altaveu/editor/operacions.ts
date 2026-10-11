@@ -139,7 +139,7 @@ export function useOperacions() {
         else avisa("Selecciona un clip de vídeo");
       },
       /** Insereix un recurs (arrossegat o des de Mitjans). `pistaId` null: principal o pista nova segons el tipus. */
-      insereixRecurs(d: DragRecurs, desti: { pistaId: string | null; t: number } | null, rol: "veu" | "musica" | "efectes" = "musica") {
+      insereixRecurs(d: DragRecurs, desti: { pistaId: string | null; t: number } | null, rol: "veu" | "musica" | "efectes" = "musica", superposicio = false) {
         if (!d.recursId) {
           avisa("El mitjà encara s'està preparant");
           return;
@@ -149,7 +149,8 @@ export function useOperacions() {
           ? { id: r.id, tipus: r.tipus, durada: r.durada, origenInici: r.origenInici, origenFi: r.origenFi, fitxerOffset: r.fitxerOffset, nom: d.nom ?? r.nom }
           : { id: d.recursId, tipus: d.tipus, durada: d.durada ?? null, origenInici: null, origenFi: null, fitxerOffset: 0, nom: d.nom };
         const principal = pistaPrincipal(c.e);
-        const pistaId = desti?.pistaId ?? (rp.tipus === "AUDIO" ? (c.e.pistes.find((p) => p.tipus === "audio" && p.rol === rol)?.id ?? null) : (principal?.id ?? null));
+        const sobre = superposicio && rp.tipus !== "AUDIO" ? (c.e.pistes.find((p) => p.tipus === "video" && !p.principal && !p.bloquejada)?.id ?? null) : undefined;
+        const pistaId = sobre !== undefined ? sobre : desti?.pistaId ?? (rp.tipus === "AUDIO" ? (c.e.pistes.find((p) => p.tipus === "audio" && p.rol === rol)?.id ?? null) : (principal?.id ?? null));
         const esPrincipal = !!principal && pistaId === principal.id;
         const clip = clipDeRecurs(rp, { principal: esPrincipal, entrada: d.entrada, sortida: d.sortida, rolAudio: rol });
         const tt = desti?.t ?? (esPrincipal ? Infinity : t());

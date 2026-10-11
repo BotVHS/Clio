@@ -524,7 +524,8 @@ export function PanellAnimacio({ clip }: { clip: Clip }) {
   const ops = useOperacions();
   const act = useActualitzaClip(clip.id);
   const { ed } = useEditor();
-  if (!("animEntrada" in clip) && clip.tipus !== "text" && clip.tipus !== "adhesiu" && clip.tipus !== "video" && clip.tipus !== "imatge") return <Buit>Aquest clip no admet animacions.</Buit>;
+  const tipusClip: string = clip.tipus;
+  if (!["text", "adhesiu", "video", "imatge"].includes(tipusClip)) return <Buit>Aquest clip no admet animacions.</Buit>;
   const c = clip as Clip & { animEntrada?: { id: AnimacioTextId; durada: number } | null; animSortida?: { id: AnimacioTextId; durada: number } | null; animContinua?: { id: "batec" | "flota" | null } | null };
   const d = duradaClip(clip);
   return (

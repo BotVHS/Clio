@@ -189,7 +189,7 @@ export function Visor({ mobil, children }: { mobil?: boolean; children?: React.R
     punters.current.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     if (punters.current.size === 2 && seleccio.length === 1 && editable) {
       const f = trobaClip(e, seleccio[0]);
-      if (!f || !("transform" in f.clip) || f.clip.tipus === "retol") return;
+      if (!f || !("transform" in f.clip)) return;
       const [p1, p2] = Array.from(punters.current.values());
       const tr = f.clip.transform as { x: number; y: number; escala: number; rotacio: number };
       gest2.current = {

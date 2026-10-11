@@ -73,7 +73,6 @@ type Fila =
 const ALT_CARRIL = 18;
 const ALT_SUBTITOLS = 20;
 const ALT_NOVA = 28;
-const ZONA_VORA = 6;
 const PPS_MIN = 4;
 const PPS_MAX = 600;
 
@@ -535,7 +534,7 @@ export function Timeline({ alcada }: { alcada?: number }) {
               {marques.map((m) => (
                 <span key={m.t} className="absolute bottom-0" style={{ left: xDe(m.t) }} aria-hidden>
                   <span className={`absolute bottom-0 w-1 ${m.major ? "h-[8px] bg-studio-line-strong" : "h-[4px] bg-studio-line"}`} />
-                  {m.major && <span className="absolute bottom-[7px] left-[3px] font-mono text-[10px] text-studio-text-3 whitespace-nowrap">{formatTC(m.t, major < 1 ? 1 : 0)}</span>}
+                  {m.major && <span className="absolute bottom-[7px] left-[5px] font-mono text-[10px] text-studio-text-3 whitespace-nowrap">{formatTC(m.t, major < 1 ? 1 : 0)}</span>}
                 </span>
               ))}
               {e.marcadors.map((m) => (
@@ -549,7 +548,7 @@ export function Timeline({ alcada }: { alcada?: number }) {
                   className={`absolute top-0 -ml-4 w-8 h-8 ${FOCUS}`}
                   style={{ left: xDe(m.t) }}
                 >
-                  <span className="block w-8 h-8 rotate-45 scale-75" style={{ background: m.color }} />
+                  <span className="block w-6 h-6 mx-auto rotate-45" style={{ background: m.color }} />
                 </button>
               ))}
             </div>
@@ -841,7 +840,8 @@ function CapcaleraPista({ pista: p, etiqueta, menuDucking, setMenuDucking }: { p
   const canvia = (etiq: string, fn: (x: Pista) => void) => ed.canvia(etiq, (x) => actualitzaPista(x, p.id, fn));
   const esPrincipal = p.tipus === "video" && p.principal;
   const mini = "w-20 h-20 inline-flex items-center justify-center rounded-[4px] hover:bg-studio-4";
-  const visible = (actiu: boolean) => (actiu ? "text-accent opacity-100" : "text-studio-text-3 opacity-0 group-hover/cap:opacity-100 focus-visible:opacity-100");
+  // Els controls inactius només apareixen en passar-hi el ratolí (no ocupen lloc al nom)
+  const visible = (actiu: boolean) => (actiu ? "text-accent" : "text-studio-text-3 hidden group-hover/cap:inline-flex group-focus-within/cap:inline-flex");
   return (
     <div className="group/cap sticky left-0 z-10 shrink-0 bg-studio-2 border-r border-studio-line flex items-center gap-4 pl-8 pr-4" style={{ width: AMPLE_CAPCALERA }}>
       <span className="font-mono text-[10px] text-studio-text-3 w-[18px] shrink-0">{etiqueta}</span>
@@ -850,7 +850,7 @@ function CapcaleraPista({ pista: p, etiqueta, menuDucking, setMenuDucking }: { p
       </span>
       <div className="flex items-center shrink-0">
         {p.tipus === "audio" && p.rol === "veu" && editable && (
-          <button type="button" title="Grava veu en off" aria-label="Grava veu en off" onClick={() => obreGravacio(p.id)} className={`${mini} ${FOCUS} text-studio-text-3 opacity-0 group-hover/cap:opacity-100 focus-visible:opacity-100 hover:text-danger`}>
+          <button type="button" title="Grava veu en off" aria-label="Grava veu en off" onClick={() => obreGravacio(p.id)} className={`${mini} ${FOCUS} text-studio-text-3 hidden group-hover/cap:inline-flex group-focus-within/cap:inline-flex hover:text-danger`}>
             <Mic size={12} aria-hidden />
           </button>
         )}

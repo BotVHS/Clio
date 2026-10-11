@@ -234,7 +234,7 @@ export function GaleriaGrafics() {
             title={a.nom}
             aria-label={`Adhesiu ${a.nom}`}
             draggable
-            onDragStart={(ev) => ev.dataTransfer.setData(MIME_GRAFIC, JSON.stringify({ tipus: "adhesiu", emoji: a.emoji } satisfies DragGrafic))}
+            onDragStart={(ev) => ev.dataTransfer.setData(MIME_GRAFIC, JSON.stringify({ tipus: "adhesiu", emoji: a.emoji ?? "" } satisfies DragGrafic))}
             onClick={() => ops.afegeixAdhesiu(a.emoji!)}
             className={`aspect-square rounded-[4px] flex items-center justify-center text-[20px] hover:bg-studio-4 ${FOCUS}`}
           >
