@@ -58,7 +58,8 @@ export function planTrossos(gr: Pick<GrafRender, "principal" | "durada" | "fps" 
   const limits: number[] = [];
   const prohibit: Array<[number, number]> = [];
   let t = 0;
-  for (const [i, s] of gr.principal.entries()) {
+  for (let i = 0; i < gr.principal.length; i++) {
+    const s = gr.principal[i];
     const inici = s.transicio ? s.transicio.offset : t;
     if (s.transicio) prohibit.push([s.transicio.offset - 1e-6, s.transicio.offset + s.transicio.durada + 1e-6]);
     else if (i > 0) limits.push(inici);

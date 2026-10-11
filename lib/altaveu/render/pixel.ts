@@ -79,9 +79,9 @@ function ffmpeg(): string {
   return process.env.FFMPEG_PATH || "ffmpeg";
 }
 
-function escriu(stream: NodeJS.WritableStream, buf: Uint8Array): Promise<void> {
+function escriu(stream: NodeJS.WritableStream, buf: Uint8Array | Uint8ClampedArray): Promise<void> {
   return new Promise((resolve, reject) => {
-    const ok = stream.write(buf, (err) => (err ? reject(err) : undefined));
+    const ok = stream.write(new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength), (err) => (err ? reject(err) : undefined));
     if (ok) resolve();
     else stream.once("drain", resolve);
   });
@@ -139,7 +139,7 @@ export async function transformaFotogrames(o: OpcionsTransforma): Promise<Result
   const dec = spawn(ffmpeg(), ["-hide_banner", "-nostdin", "-loglevel", "error", ...o.entrada, "-vf", `fps=${o.fps},scale=${o.w}:${o.h},setsar=1,format=rgba`, "-frames:v", String(o.n), "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1"], { stdio: ["ignore", "pipe", "ignore"] });
   const killDec = () => dec.kill("SIGKILL");
   o.signal?.addEventListener("abort", killDec, { once: true });
-  let pendent = Buffer.alloc(0);
+  let pendent: Buffer = Buffer.alloc(0);
   let i = 0;
   const cua: Buffer[] = [];
   let acabat = false;

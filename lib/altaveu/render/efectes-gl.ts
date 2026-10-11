@@ -88,7 +88,8 @@ export async function preparaEfectesGl(e: Edicio, recursos: Map<string, RecursMe
         durada = 1 / fps;
         entrada = ["-i", font];
       }
-      for (const [i, ef] of efs.entries()) {
+      for (let i = 0; i < efs.length; i++) {
+        const ef = efs[i];
         const b = entradaBiblioteca(ef.efecte)!;
         const ext = c.tipus === "imatge" ? "png" : "mkv";
         const sortida = path.join(op.dirTmp, `${c.id.replace(/[^\w-]/g, "_")}-${i}.${ext}`);

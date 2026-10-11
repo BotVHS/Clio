@@ -54,7 +54,8 @@ export async function preparaFinestresGl(e: Edicio, entorn: EntornRender, op: Op
   if (!trs.length) return 0;
   await fs.mkdir(op.dirTmp, { recursive: true });
   const fets = new Map<string, FitxerPrerender>();
-  for (const [i, tr] of trs.entries()) {
+  for (let i = 0; i < trs.length; i++) {
+    const tr = trs[i];
     if (op.signal?.aborted) break;
     const impl = implTransicio(tr.tipus);
     if (impl?.cami !== "prerender") continue;
