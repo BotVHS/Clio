@@ -7,7 +7,7 @@ import fixture from "../__fixtures__/altaveu/projecte-replica.json";
 import recursosFixture from "../__fixtures__/altaveu/recursos.json";
 import marcaFixture from "../__fixtures__/altaveu/marca.json";
 import { audioSintetic, imatgeSintetica, teFfmpeg, videoSintetic } from "../__fixtures__/altaveu/sintetic";
-import type { EdicioV2, MarcaV2 } from "@/lib/altaveu/edicio";
+import type { Clip, EdicioV2, MarcaV2 } from "@/lib/altaveu/edicio";
 import type { RecursMeta } from "@/lib/altaveu/escena";
 import { duradaProjecte } from "@/lib/altaveu/temps";
 import { argsRender, construeixFiltre } from "@/lib/altaveu/render/filtres";
@@ -78,7 +78,7 @@ describe("planificador: fixture rèplica", () => {
     recursos.set("rI", { id: "rI", tipus: "VIDEO", amplada: 1920, alcada: 1080, fps: 30, fitxerOffset: 0, origenInici: null, origenFi: null, durada: 2 });
     const m = aplicaMarcaEdicio(e, { ...MARCA, introRecursId: "rI", outroRecursId: "rI" }, recursos);
     expect(duradaProjecte(m)).toBeCloseTo(duradaProjecte(e) + 4);
-    const tx1 = m.pistes.flatMap((p) => p.clips).find((c) => c.id === "tx1")!;
+    const tx1 = m.pistes.flatMap((p) => p.clips as Clip[]).find((c) => c.id === "tx1")!;
     expect(tx1.inici).toBe(2);
     expect(m.marcadors[1].t).toBe(10);
   });

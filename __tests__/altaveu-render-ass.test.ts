@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fixture from "../__fixtures__/altaveu/projecte-replica.json";
-import type { ClipText, EdicioV2 } from "@/lib/altaveu/edicio";
+import type { Clip, ClipText, EdicioV2 } from "@/lib/altaveu/edicio";
 import { estatGrafic } from "@/lib/altaveu/escena";
 import { liniesALaLiniaDeTemps } from "@/lib/altaveu/temps";
 import {
@@ -75,7 +75,7 @@ describe("ASS v2: fixture", () => {
   });
 
   it("cada fotograma del text animat mostra exactament l'estat de l'escena (estatGrafic)", () => {
-    const tx = E.pistes.flatMap((p) => p.clips).filter((c): c is ClipText => c.tipus === "text");
+    const tx = E.pistes.flatMap((p) => p.clips as Clip[]).filter((c): c is ClipText => c.tipus === "text");
     tx.forEach((c, i) => {
       const style = `Text${i}`;
       for (let k = Math.ceil(c.inici * 30); k < Math.ceil((c.inici + c.durada) * 30 - 1e-6); k++) {
@@ -139,7 +139,7 @@ describe("ASS v2: fixture", () => {
 
   it("revela (escriu): caràcters visibles creixents i la resta transparent", () => {
     const e = clona(E);
-    const tx = e.pistes.flatMap((p) => p.clips).find((c) => c.id === "tx1") as ClipText;
+    const tx = e.pistes.flatMap((p) => p.clips as Clip[]).find((c) => c.id === "tx1") as ClipText;
     tx.animEntrada = { id: "escriu", durada: 1 };
     const t = events(generarAssV2(e, "9:16")).filter((x) => x.style === "Text0");
     expect(t[0].text).toMatch(/\{\\alpha&HFF&\}/);

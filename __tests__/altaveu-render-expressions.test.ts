@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import fixture from "../__fixtures__/altaveu/projecte-replica.json";
 import recursosFixture from "../__fixtures__/altaveu/recursos.json";
 import marcaFixture from "../__fixtures__/altaveu/marca.json";
-import type { ClipAdhesiu, ClipVisual, EdicioV2, Interpolacio, Keyframe, MarcaV2 } from "@/lib/altaveu/edicio";
+import type { Clip, ClipAdhesiu, ClipVisual, EdicioV2, Interpolacio, Keyframe, MarcaV2 } from "@/lib/altaveu/edicio";
 import { ADHESIU_EMOJI_PX, avaluaAudio, capaDeClip, type RecursMeta } from "@/lib/altaveu/escena";
 import { avaluaKeyframes } from "@/lib/altaveu/temps";
 import { TRANSICIONS } from "@/lib/altaveu/cataleg";
@@ -19,7 +19,10 @@ const RECURSOS = new Map((recursosFixture as unknown as RecursMeta[]).map((r) =>
 const ENTORN: EntornRender = { fitxer: (id) => `/media/${id}`, fitxerAdhesiu: () => "/media/emoji.png", lutsDir: "/luts", fontsDir: null, dirTmp: "/tmp/x" };
 
 function clip(id: string): { c: ClipVisual | ClipAdhesiu; pistaId: string; z: number; principal: boolean } {
-  for (const [z, p] of E.pistes.entries()) for (const c of p.clips) if (c.id === id) return { c: c as ClipVisual, pistaId: p.id, z, principal: p.tipus === "video" && p.principal };
+  for (let z = 0; z < E.pistes.length; z++) for (const c of E.pistes[z].clips as Clip[]) {
+    const p = E.pistes[z];
+    if (c.id === id) return { c: c as ClipVisual, pistaId: p.id, z, principal: p.tipus === "video" && p.principal };
+  }
   throw new Error(id);
 }
 
