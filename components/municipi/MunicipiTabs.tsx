@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ScrollText, Users, Settings, KanbanSquare, Mic, Search, ClipboardList, Gavel, Flag, BookOpen, Megaphone } from "lucide-react";
 import { useMunicipi } from "./MunicipiContext";
-import { AltaveuInsignia, hrefAltaveuMunicipi } from "@/components/altaveu/AltaveuApp";
+import { AltaveuInsignia, hrefAltaveuMunicipi } from "@/components/altaveu/pestanya";
 
 /** Pestanyes de l'espai municipal, segons els permisos del rol de l'usuari. */
 export function MunicipiTabs() {
