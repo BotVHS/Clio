@@ -121,6 +121,9 @@ export function EqGrafic({ params, onChange, onFinal, disabled }: { params: Reco
               tabIndex={disabled ? -1 : 0}
               role="slider"
               aria-label={NOM[id]}
+              aria-valuemin={20}
+              aria-valuemax={20000}
+              aria-valuenow={Math.round(p.f)}
               aria-valuetext={`${Math.round(p.f)} Hz${id === "passaAlts" || id === "passaBaixos" ? "" : `, ${r(p.g)} dB`}`}
               onPointerDown={arrossega(id)}
               onFocus={() => setSel(id)}
