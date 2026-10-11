@@ -397,6 +397,7 @@ export async function encuaExportarEnLlest(projecteId: string): Promise<string[]
         edicio: edicio as unknown as Prisma.InputJsonValue,
         recursosRevisio: rev,
         ...(seq ? { sequenciaId: seq } : {}),
+        ...(typeof s.lotId === "string" && s.lotId ? { lotId: s.lotId.slice(0, 64) } : {}),
       },
       select: { id: true },
     });

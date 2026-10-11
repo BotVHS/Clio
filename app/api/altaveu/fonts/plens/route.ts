@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { requireAltaveuApi } from "@/lib/altaveu/acces";
+import { requireAltaveuApi, potVeurePlens } from "@/lib/altaveu/acces";
 import { ID_RE, type FontPleResum } from "@/lib/altaveu/api";
 import { espaiPerSlug } from "@/lib/altaveu/db";
 import { mapaDe, tornsEfectius } from "@/lib/municipi-grups";
@@ -26,10 +26,11 @@ export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
   const slug = sp.get("slug");
   const espais = new Map(Array.from(ctx.espais.entries()).map(([id, e]) => [id, e.slug]));
-  let ids = Array.from(espais.keys());
+  // Seguretat (S12): només els espais on també es poden veure els plens (permís municipal `plens`)
+  let ids = Array.from(espais.keys()).filter((id) => potVeurePlens(ctx, id));
   if (slug) {
     const id = espaiPerSlug(ctx, slug);
-    if (!id) return errorResponse("Espai no trobat", "NOT_FOUND", 404);
+    if (!id || !potVeurePlens(ctx, id)) return errorResponse("Espai no trobat", "NOT_FOUND", 404);
     ids = [id];
   }
   if (!ids.length) return NextResponse.json({ plens: [] });

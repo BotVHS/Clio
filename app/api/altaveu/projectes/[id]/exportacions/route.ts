@@ -11,7 +11,7 @@ import { auditAltaveuParams, EXPORT_INCLUDE } from "@/lib/altaveu/db";
 import { posicionsCua } from "@/lib/altaveu/cua";
 import { altaveuConfig, espaiLliureGb } from "@/lib/altaveu/render/feina";
 import { comprovaAprovacioExport } from "@/lib/altaveu/colaboracio/exportacio";
-import { marcaLot } from "@/lib/altaveu/render/lots";
+import { marcaLot, nouLotId } from "@/lib/altaveu/render/lots";
 import { PROJECTE_EXPORT_SELECT, comprovaRecursos, contextProjecte, crearExportacions, quotaDiaria, resumExport, resumsDe } from "@/lib/altaveu/render/exportacions";
 
 type Params = { params: { id: string } };
@@ -83,7 +83,9 @@ export async function POST(req: NextRequest, { params }: Params) {
     const actuals = (Array.isArray(p.exportarEnLlest) ? p.exportarEnLlest : []) as unknown as SortidaExport[];
     // La seqüència es conserva: si no, l'exportació diferida renderitzaria la principal
     const seq = d.sequenciaId ?? null;
-    const ambSeq = sortides.map((s) => (seq ? { ...s, sequenciaId: seq } : s));
+    // …i el lot (F10): les sortides diferides comparteixen lotId quan es creïn
+    const lotId = d.lot ? nouLotId() : null;
+    const ambSeq = sortides.map((s) => ({ ...s, ...(seq ? { sequenciaId: seq } : {}), ...(lotId ? { lotId } : {}) }));
     const noves = ambSeq.filter((s) => !actuals.some((a) => a.format === s.format && a.preset === s.preset && (a.sequenciaId ?? null) === seq));
     await prisma.videoProjecte.update({ where: { id: p.id }, data: { exportarEnLlest: [...actuals, ...noves] as unknown as Prisma.InputJsonValue } });
     enEspera = ambSeq;

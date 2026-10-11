@@ -352,7 +352,7 @@ export async function renderitzarExport(exportId: string, opcions: OpcionsRender
         const actuals = Array.isArray(exp.projecte.exportarEnLlest) ? (exp.projecte.exportarEnLlest as Array<{ format: string; preset: string; sequenciaId?: string | null }>) : [];
         const seq = exp.sequenciaId ?? null;
         if (!previsualitzacio && !actuals.some((s) => s.format === exp.format && s.preset === exp.preset && (s.sequenciaId ?? null) === seq)) {
-          await prisma.videoProjecte.update({ where: { id: exp.projecteId }, data: { exportarEnLlest: [...actuals, { format: exp.format, preset: exp.preset, ...(seq ? { sequenciaId: seq } : {}) }] } });
+          await prisma.videoProjecte.update({ where: { id: exp.projecteId }, data: { exportarEnLlest: [...actuals, { format: exp.format, preset: exp.preset, ...(seq ? { sequenciaId: seq } : {}), ...(exp.lotId ? { lotId: exp.lotId } : {}) }] } });
         }
         await prisma.videoExport.deleteMany({ where: { id: exportId, estat: "PENDENT" } });
         return;

@@ -77,6 +77,8 @@ export interface SortidaExport {
   preset: PresetExportId;
   /** v3 (C10): seqüència a exportar (absent = la principal) */
   sequenciaId?: string | null;
+  /** v3 (F10): lot de les sortides demanades juntes (exportacions diferides) */
+  lotId?: string | null;
 }
 
 // ─── Exportacions ─────────────────────────────────────────────────────────────
