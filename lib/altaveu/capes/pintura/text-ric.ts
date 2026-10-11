@@ -255,22 +255,23 @@ export function disposaTextRic(ctx: Ctx2D, c: ClipText, entorn: EntornPintura, f
   // 5. Camí (E7)
   let w = textW;
   let h = textH;
-  if (c.cami) {
+  const cami = c.cami;
+  if (cami) {
     const maxMida = Math.max(...cars.map((x) => x.mida), 1);
-    const corba = Math.max(-1, Math.min(1, c.cami.corba));
+    const corba = Math.max(-1, Math.min(1, cami.corba));
     infoLinies.forEach((l, li) => {
       const gl = glifs.filter((g) => g.linia === li);
       const L = Math.max(1, l.w);
       const dy = (li - (infoLinies.length - 1) / 2) * l.h;
       for (const g of gl) {
         const sx = g.cx - (c.estil.alineacio === "esquerra" ? -textW / 2 + L / 2 : c.estil.alineacio === "dreta" ? textW / 2 - L / 2 : 0);
-        if (c.cami.tipus === "ona") {
+        if (cami.tipus === "ona") {
           const A = corba * maxMida * 0.6;
           const lambda = Math.max(L / 2, maxMida * 4);
           g.cx = sx;
           g.cy = dy + A * Math.sin((2 * Math.PI * sx) / lambda);
           g.angle = Math.atan(((A * 2 * Math.PI) / lambda) * Math.cos((2 * Math.PI * sx) / lambda));
-        } else if (c.cami.tipus === "cercle") {
+        } else if (cami.tipus === "cercle") {
           const R = Math.max(L / (2 * Math.PI * 0.92), maxMida) - li * l.h;
           const phi = sx / Math.max(1, R);
           const sgn = corba < 0 ? -1 : 1;

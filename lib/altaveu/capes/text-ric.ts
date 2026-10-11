@@ -12,7 +12,8 @@
  */
 
 import { z } from "zod";
-import type { ClipText, EstilText } from "../edicio";
+import type { EstilText } from "../base";
+import type { ClipText } from "../edicio";
 
 /** Clau d'extensió del clip amb la tipografia extra (pes i espaiat per tram) */
 export const EXT_TIPOGRAFIA = "p5.tipografia";

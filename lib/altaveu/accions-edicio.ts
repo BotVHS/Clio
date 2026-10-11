@@ -75,6 +75,10 @@ export function pistaPerClip(c: Pick<Clip, "tipus">): TipusPista {
     case "imatge":
     case "fotograma":
     case "color":
+    // v3 (C4, C11, B7): seqüències niades, multicàmera i capes d'ajust van a pistes de vídeo
+    case "sequencia":
+    case "multicam":
+    case "ajust":
       return "video";
     case "audio":
       return "audio";
