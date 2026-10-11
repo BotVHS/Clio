@@ -113,6 +113,26 @@ export const MUNICIPI_PERMISSION_CATALOG: MunicipiPermGroup[] = [
     ],
   },
   {
+    key: "altaveu",
+    label: "Altaveu (xarxes socials)",
+    features: [
+      {
+        key: "altaveu",
+        label: "Altaveu: clips i editor de vídeo",
+        description: "Veure la cua de clips dels plens i descarregar-ne els exportats (Editar: enviar talls des dels plens, editar-los a l'editor de vídeo i exportar-los)",
+        levels: ["NONE", "VIEW", "EDIT"],
+        parent: "plens",
+      },
+      {
+        key: "altaveu.eliminar",
+        label: "Eliminar clips",
+        description: "Esborrar clips de la cua i els seus fitxers de vídeo",
+        levels: ["NONE", "EDIT"],
+        parent: "altaveu",
+      },
+    ],
+  },
+  {
     key: "juntes",
     label: "Junta de Govern Local",
     features: [
@@ -316,6 +336,8 @@ export const DEFAULT_MUNICIPI_ROLS: Array<{ nom: string; descripcio: string; sis
       "plens.ia": "NONE",
       "plens.personalitat": "NONE",
       "plens.eliminar": "NONE",
+      altaveu: "EDIT",
+      "altaveu.eliminar": "NONE",
       membres: "VIEW",
       permisos: "NONE",
       auditoria: "NONE",
@@ -344,6 +366,8 @@ export const DEFAULT_MUNICIPI_ROLS: Array<{ nom: string; descripcio: string; sis
       "plens.ia": "NONE",
       "plens.personalitat": "NONE",
       "plens.eliminar": "NONE",
+      altaveu: "VIEW",
+      "altaveu.eliminar": "NONE",
       membres: "NONE",
       permisos: "NONE",
       auditoria: "NONE",
