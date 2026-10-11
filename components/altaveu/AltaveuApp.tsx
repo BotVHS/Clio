@@ -133,7 +133,7 @@ function SubPestanyes({ ambit, pathname }: { ambit: AmbitAltaveu; pathname: stri
     .reverse()
     .find((p) => p.sub && (rel === p.sub || rel.startsWith(`${p.sub}/`)))?.sub ?? "";
   return (
-    <nav aria-label="Seccions d'Altaveu" className="flex items-end border-b border-border overflow-x-auto hide-scrollbar -mx-16 px-16 sm:mx-0 sm:px-0">
+    <nav aria-label="Seccions d'Altaveu" className="flex items-end border-b border-border overflow-x-auto hide-scrollbar -mx-16 px-16 sm:mx-0 sm:px-0 [mask-image:linear-gradient(to_right,#000_calc(100%_-_24px),transparent)] sm:[mask-image:none]">
       {PESTANYES.map((p) => {
         const on = actiu === p.sub;
         return (

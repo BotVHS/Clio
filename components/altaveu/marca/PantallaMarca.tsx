@@ -82,7 +82,7 @@ function SeccioMarques() {
                   <p className="text-[13px] font-medium text-text-primary truncate">{m.nom}</p>
                   <p className="text-[12px] text-text-tertiary truncate">{[m.ambit?.nom ?? (m.global ? "Organització" : "Pròpia"), FONTS[m.dades.fontTitols]?.label].filter(Boolean).join(" · ")}</p>
                 </div>
-                <span className="font-mono tabular-nums text-[12px] text-text-tertiary text-right">{formatFa(m.updatedAt)}</span>
+                <span className="tabular-nums text-[12px] text-text-tertiary text-right whitespace-nowrap">{formatFa(m.updatedAt)}</span>
                 <MenuFila
                   items={
                     m.editable
@@ -263,7 +263,7 @@ function SeccioPlantilles() {
                   </p>
                 </div>
                 <span className="font-mono text-[12px] text-text-secondary">{p.formatPrincipal}</span>
-                <span className="font-mono tabular-nums text-[12px] text-text-tertiary text-right">{p.updatedAt ? formatFa(p.updatedAt) : ""}</span>
+                <span className="tabular-nums text-[12px] text-text-tertiary text-right whitespace-nowrap">{p.updatedAt ? formatFa(p.updatedAt) : ""}</span>
                 <MenuFila items={p.editable ? [{ label: "Elimina", onClick: () => setEliminant(p), perill: true }] : []} />
               </li>
             ))}

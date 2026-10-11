@@ -102,9 +102,9 @@ export function Calendari() {
             { id: "llista", label: "Llista" },
           ]}
         />
-        <div className="ml-auto flex items-center gap-8 pb-4">
+        <div className="ml-auto flex flex-wrap items-center gap-8 pb-4 max-w-full">
           {!ambitApp.espai && (
-            <select aria-label="Àmbit" value={ambit} onChange={(e) => setAmbit(e.target.value)} className={selectCls}>
+            <select aria-label="Àmbit" value={ambit} onChange={(e) => setAmbit(e.target.value)} className={`${selectCls} flex-1 min-w-[140px] sm:flex-none`}>
               <option value="">Tots els àmbits</option>
               <option value="meus">Els meus projectes</option>
               <option value="org">Sense municipi</option>
@@ -115,13 +115,13 @@ export function Calendari() {
               ))}
             </select>
           )}
-          <button type="button" onClick={() => mou(-1)} aria-label="Anterior" className="w-[32px] h-[32px] inline-flex items-center justify-center rounded-small border border-border hover:bg-background">
+          <button type="button" onClick={() => mou(-1)} aria-label="Anterior" className="w-[32px] h-[32px] inline-flex items-center justify-center rounded-small border border-border hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
             <ChevronLeft size={14} aria-hidden />
           </button>
-          <button type="button" onClick={() => setData(new Date())} className="h-[32px] px-10 rounded-small border border-border text-[12px] hover:bg-background">
+          <button type="button" onClick={() => setData(new Date())} className="h-[32px] px-10 rounded-small border border-border text-[12px] hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
             Avui
           </button>
-          <button type="button" onClick={() => mou(1)} aria-label="Següent" className="w-[32px] h-[32px] inline-flex items-center justify-center rounded-small border border-border hover:bg-background">
+          <button type="button" onClick={() => mou(1)} aria-label="Següent" className="w-[32px] h-[32px] inline-flex items-center justify-center rounded-small border border-border hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
             <ChevronRight size={14} aria-hidden />
           </button>
           {pot.crear && (
