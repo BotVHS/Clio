@@ -25,6 +25,7 @@ import { duradaClip, duradaProjecte, fiClip, pistaAudible, pistaVisible } from "
 import { generarAssV2, teGraficsAss } from "./ass";
 import { implClip } from "./registre";
 import type { FitxerPrerender, ImplClipRender } from "./registre/tipus";
+import { posicioLogo } from "../disposicio";
 
 // ─── Límits (§9.4, configurables per entorn) ──────────────────────────────────
 
@@ -394,7 +395,7 @@ export function planificaRender(edicioEntrada: Edicio, recursos: Map<string, Rec
     const r = recursos.get(marca.logoRecursId);
     const cami = r ? entorn.fitxer(r.id) : null;
     if (r && r.amplada && r.alcada && cami) {
-      const pos = marca.logoPosicio[format] ?? { x: 0.88, y: 0.08, escala: 1 };
+      const pos = posicioLogo(e, marca, format);
       const geo = geometriaCapa(r.amplada, r.alcada, format, { tipus: "costat", costat: LOGO_MIDA_BASE * escalaFormat(format) });
       const durSortida = r3(T1 - T0);
       const idx = nouInput(["-loop", "1", "-framerate", String(fps), "-t", (durSortida + 0.2).toFixed(3)], cami);

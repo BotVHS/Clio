@@ -49,8 +49,8 @@ describe("yt-dlp", () => {
     expect(fontsDeYtdlp(null)).toBeNull();
   });
   it("argsYtdlpSeccions amb i sense interval", () => {
-    expect(argsYtdlpSeccions("u", 10, 20, "/o.mp4")).toEqual(expect.arrayContaining(["--download-sections", "*10.000-20.000", "--force-keyframes-at-cuts"]));
-    expect(argsYtdlpSeccions("u", null, null, "/o.mp4")).not.toContain("--download-sections");
+    expect(argsYtdlpSeccions("https://www.youtube.com/watch?v=dQw4w9WgXcQ", 10, 20, "/o.mp4")).toEqual(expect.arrayContaining(["--download-sections", "*10.000-20.000", "--force-keyframes-at-cuts"]));
+    expect(argsYtdlpSeccions("https://www.youtube.com/watch?v=dQw4w9WgXcQ", null, null, "/o.mp4")).not.toContain("--download-sections");
   });
   it("missatgeErrorYtdlp en llenguatge humà", () => {
     expect(missatgeErrorYtdlp("ERROR: [youtube] x: Private video. Sign in")).toBe("Vídeo privat o eliminat a YouTube");
@@ -89,8 +89,11 @@ describe("normalització", () => {
     expect(a.filter((x) => x === "-map").length).toBe(6);
     // GOP d'1 s al mezzanine i 0,5 s als proxys
     expect(a.join(" ")).toContain("-crf 18 -g 30 -keyint_min 30");
-    expect(a.join(" ")).toContain("-crf 27 -g 15");
-    expect(a.join(" ")).toContain("-crf 30 -g 15");
+    expect(a.join(" ")).toContain("-crf 23 -g 15");
+    expect(a.join(" ")).toContain("-crf 25 -g 15");
+    // Qualitat dels proxys: sense «fastdecode» (desactivava el desbloqueig) i escalat lanczos
+    expect(a.join(" ")).not.toContain("fastdecode");
+    expect(a.join(" ")).toContain("flags=lanczos");
     expect(a.slice(-1)[0]).toBe("/m.mp4");
     expect(a.filter((x) => x === "-t").length).toBe(3);
   });

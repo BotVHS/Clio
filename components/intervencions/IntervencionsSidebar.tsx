@@ -26,7 +26,6 @@ const CERCA_ITEMS: { id: IntervencionView; label: string; icon: React.ElementTyp
 ];
 
 function NavItem({
-  id,
   label,
   icon: Icon,
   active,

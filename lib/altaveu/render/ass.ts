@@ -37,6 +37,7 @@ import type { Clip, ClipRetol, ClipText, Edicio, LiniaSubtitolV2 } from "../edic
 import { estatGrafic, type EstatGrafic } from "../escena";
 import { duradaProjecte, fiClip, liniesALaLiniaDeTemps, pistaVisible } from "../temps";
 import { fontAssActiu } from "../grafics/fonts";
+import { disposicioSubtitols, escalaRetol, intervalSubtitols } from "../disposicio";
 
 // ─── Fonts per a libass ───────────────────────────────────────────────────────
 
@@ -239,18 +240,22 @@ function eventsSubtitols(e: Edicio, format: FormatClip, fps: number): Event[] {
   const s = e.subtitols;
   if (!s.activat) return [];
   const { w: W, h: H } = FORMATS[format];
-  const safe = FORMATS[format].safe;
   const plantilla = PLANTILLES_SUBTITOLS[s.plantilla];
   const karaoke = !!plantilla?.karaoke && !!s.estil.colorRessaltat;
   const pop = s.plantilla === "paraula";
-  const y = (s.posicioY[format] ?? plantilla?.posicioY ?? 0.75) * H;
-  const x = s.estil.alineacio === "esquerra" ? safe.esquerra * W : s.estil.alineacio === "dreta" ? (1 - safe.dreta) * W : W / 2;
-  const pos = `\\an${anDe(s.estil.alineacio)}\\pos(${Math.round(x)},${Math.round(y)})`;
+  // Disposició per format (posició, mida i amplada màxima manipulades al visor: lib/altaveu/disposicio.ts)
+  const d = disposicioSubtitols(s, format);
+  const y = d.y * H;
+  const x = d.x * W;
+  // Amplada màxima: ajust automàtic (\q1) dins dels marges L/R, com els textos
+  const interval = intervalSubtitols(d, format);
+  const pos = `${interval ? "\\q1" : ""}\\an${anDe(s.estil.alineacio)}\\pos(${Math.round(x)},${Math.round(y)})`;
+  const marges = interval ? { marginL: Math.max(0, interval.esquerra), marginR: Math.max(0, W - interval.dreta) } : {};
   const out: Event[] = [];
   const ev = (a: number, b: number, text: string) => {
     const ia = limitFotograma(a, fps);
     const ib = limitFotograma(b, fps);
-    if (ib - ia > 1e-6) out.push({ layer: CAPES_ASS.subtitols, inici: ia, fi: ib, style: "Sub", text });
+    if (ib - ia > 1e-6) out.push({ layer: CAPES_ASS.subtitols, inici: ia, fi: ib, style: "Sub", text, ...marges });
   };
   for (const l of liniesALaLiniaDeTemps(e)) {
     if (!l.text.trim()) continue;
@@ -298,7 +303,9 @@ function trams<T>(a: number, b: number, fps: number, estat: (t: number) => T, cl
 
 function eventsRetol(c: ClipRetol, format: FormatClip, layer: number, fps: number): Event[] {
   const { w: W, h: H } = FORMATS[format];
-  const k = escalaFormat(format);
+  // Escala del rètol al format (manipulada al visor): multiplica totes les mides
+  const esc = escalaRetol(c, format);
+  const k = escalaFormat(format) * esc;
   const cfg = c.plantilla === "targeta" ? RETOL_TARGETA : RETOL_BARRA;
   const p = c.posicio[format] ?? posicioRetolDefecte(format);
   const fNom = r1(cfg.midaNom * k * FONTS.inter.factorAss);
@@ -322,7 +329,9 @@ function eventsRetol(c: ClipRetol, format: FormatClip, layer: number, fps: numbe
     if (op <= 0.001) continue;
     const a = op < 0.999 ? `\\1a${alfaTag(op)}\\4a${alfaTag(cfg.opacitatFons * op)}` : "";
     // \1c no toca l'alfa: el \1a del primer bloc val per a tot l'event
-    const caixa = `{\\an1\\pos(${Math.round(x0 + barra + pad)},${Math.round(y0 - pad)})${a}}${text}`;
+    // Amb escala ≠ 1 el farciment de la caixa (Outline de l'estil, BorderStyle 4) es reescriu amb \bord
+    const bord = Math.abs(esc - 1) > 1e-6 ? `\\bord${r1(pad)}` : "";
+    const caixa = `{\\an1\\pos(${Math.round(x0 + barra + pad)},${Math.round(y0 - pad)})${bord}${a}}${text}`;
     const rect = `{\\an7\\pos(${x0},${Math.round(y0 - altCaixa)})\\bord0\\shad0\\1c${colorTag(c.color)}\\1a${alfaTag(op)}\\p1}m 0 0 l ${r1(barra)} 0 l ${r1(barra)} ${r1(altCaixa)} l 0 ${r1(altCaixa)}{\\p0}`;
     out.push({ layer, inici: tr.inici, fi: tr.fi, style, text: caixa });
     out.push({ layer: layer + 1, inici: tr.inici, fi: tr.fi, style: "Dibuix", text: rect });
@@ -423,7 +432,7 @@ export function generarAssV2(e: Edicio, format: FormatClip, opts: OpcionsAss = {
   const s = e.subtitols;
 
   const styles: Style[] = [
-    styleDe("Sub", s.estil, format, anDe(s.estil.alineacio)),
+    styleDe("Sub", disposicioSubtitols(s, format).estil, format, anDe(s.estil.alineacio)),
     {
       name: "RetolBarra", font: INTER_BLACK.nom, size: r1(RETOL_BARRA.midaNom * k * FONTS.inter.factorAss),
       primary: hexAAss(RETOL_BARRA.colorNom), secondary: hexAAss(RETOL_BARRA.colorNom), outlineColour: "&HFF000000",

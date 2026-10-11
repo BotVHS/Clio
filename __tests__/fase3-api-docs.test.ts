@@ -9,7 +9,27 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { generateOpenAPISpec, generateSwaggerUI } from "../lib/api-docs";
+import { generateOpenAPISpec as generateOpenAPISpecBase, generateSwaggerUI } from "../lib/api-docs";
+import type { OpenAPISpec } from "../lib/api-docs";
+
+// `OpenAPISpec` declara paths i esquemes de seguretat com a `unknown` (són
+// objectes OpenAPI arbitraris). Per als tests en fem una vista tipada mínima.
+interface OperacioDoc {
+  summary?: string;
+  description?: string;
+  security?: unknown;
+  requestBody?: unknown;
+  responses: Record<number, unknown>;
+  parameters?: Array<{ name: string }>;
+}
+type SpecTipada = Omit<OpenAPISpec, "paths" | "components"> & {
+  paths: Record<string, Record<string, OperacioDoc>>;
+  components: {
+    schemas: Record<string, unknown>;
+    securitySchemes: Record<string, { type?: string; scheme?: string; bearerFormat?: string }>;
+  };
+};
+const generateOpenAPISpec = (): SpecTipada => generateOpenAPISpecBase() as unknown as SpecTipada;
 
 describe("FASE 3: API Documentation", () => {
   describe("OpenAPI Specification", () => {
@@ -256,7 +276,7 @@ describe("FASE 3: API Documentation", () => {
 
       // Admin endpoints should be marked
       const logsEndpoint = spec.paths["/logs"];
-      expect(logsEndpoint.get.description.toLowerCase()).toContain("admin");
+      expect((logsEndpoint.get.description ?? "").toLowerCase()).toContain("admin");
 
       console.log("✓ FASE 3: Role-based access documented");
     });
@@ -280,7 +300,7 @@ describe("FASE 3: API Documentation", () => {
 
       let allHaveDescriptions = true;
       for (const [path, methods] of Object.entries(spec.paths)) {
-        for (const [method, details] of Object.entries(methods as Record<string, any>)) {
+        for (const [method, details] of Object.entries(methods)) {
           if (typeof details === "object" && details !== null) {
             if (!details.description) {
               console.warn(
@@ -302,8 +322,8 @@ describe("FASE 3: API Documentation", () => {
       const listEndpoint = spec.paths["/drive/nodes"].get;
       expect(listEndpoint.parameters).toBeDefined();
 
-      const paramNames = listEndpoint.parameters.map(
-        (p: any) => p.name
+      const paramNames = (listEndpoint.parameters ?? []).map(
+        (p) => p.name
       );
       expect(paramNames).toContain("limit");
       expect(paramNames).toContain("page");

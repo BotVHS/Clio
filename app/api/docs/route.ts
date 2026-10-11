@@ -10,7 +10,7 @@ import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { generateOpenAPISpec, generateSwaggerUI } from "@/lib/api-docs";
 
-export async function GET(req: NextRequest) {
+export async function GET(_req: NextRequest) {
   // Check authentication
   const session = await auth();
   if (!session?.user) {

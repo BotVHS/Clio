@@ -13,10 +13,11 @@
  * filtren a l'espai (`ambit=mun:<slug>`) i la creació va amb `espaiSlug`.
  */
 
-import { createContext, useContext, useMemo } from "react";
+import { createContext, useContext, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useAltaveuEstat } from "./useAltaveu";
+import { AltaveuInsignia } from "./pestanya";
+import { enllacaFontsAltaveu } from "./motor/fonts-document";
 
 // ─── Àmbit i rutes ────────────────────────────────────────────────────────────
 
@@ -46,15 +47,7 @@ export function rutaAltaveu(ambit: AmbitAltaveu | null | undefined, sub = ""): s
   return `${arrel}${sub.startsWith("/") || sub.startsWith("?") ? "" : "/"}${sub}`;
 }
 
-/**
- * Enllaç de la pestanya «Altaveu» d'un espai (§3.6): al subdomini o per a comptes
- * `municipiOnly`, el muntatge acotat; si no, la secció global filtrada a l'espai.
- */
-export function hrefAltaveuMunicipi(slug: string, municipiOnly: boolean, esSubdomini: boolean): string {
-  if (esSubdomini) return "/altaveu";
-  if (municipiOnly) return `/municipi/${slug}/altaveu`;
-  return `/altaveu?ambit=mun:${encodeURIComponent(slug)}`;
-}
+export { hrefAltaveuMunicipi } from "./pestanya";
 
 /** Ruta relativa a l'arrel ("/", "/mitjans", "/p/abc"…). */
 export function rutaRelativaAltaveu(pathname: string, arrel: string): string {
@@ -109,6 +102,8 @@ export function AltaveuApp({ ambit, pot, children }: { ambit: AmbitAltaveu; pot:
   const valor = useMemo(() => ({ ambit, pot }), [ambit, pot]);
   const pathname = usePathname() ?? "";
   const editor = esRutaEditorAltaveu(pathname, ambit.arrel);
+  // Fonts d'Altaveu (miniatures de plantilles, marca i editor): les mateixes que el render
+  useEffect(() => void enllacaFontsAltaveu(), []);
   return (
     <Ctx.Provider value={valor}>
       {editor ? (
@@ -130,7 +125,7 @@ function SubPestanyes({ ambit, pathname }: { ambit: AmbitAltaveu; pathname: stri
     .reverse()
     .find((p) => p.sub && (rel === p.sub || rel.startsWith(`${p.sub}/`)))?.sub ?? "";
   return (
-    <nav aria-label="Seccions d'Altaveu" className="flex items-end border-b border-border overflow-x-auto hide-scrollbar -mx-16 px-16 sm:mx-0 sm:px-0">
+    <nav aria-label="Seccions d'Altaveu" className="flex items-end border-b border-border overflow-x-auto hide-scrollbar -mx-16 px-16 sm:mx-0 sm:px-0 [mask-image:linear-gradient(to_right,#000_calc(100%_-_24px),transparent)] sm:[mask-image:none]">
       {PESTANYES.map((p) => {
         const on = actiu === p.sub;
         return (
@@ -151,17 +146,4 @@ function SubPestanyes({ ambit, pathname }: { ambit: AmbitAltaveu; pathname: stri
   );
 }
 
-/**
- * Feines en curs (preparació de mitjans i exportacions): un número mono, sense
- * pastilla de color. També la fa servir la pestanya «Altaveu» del municipi.
- */
-export function AltaveuInsignia({ espaiSlug, enabled = true }: { espaiSlug?: string; enabled?: boolean }) {
-  const { data } = useAltaveuEstat({ enabled, espaiSlug });
-  const n = data?.actius ?? 0;
-  if (n <= 0) return null;
-  return (
-    <span className="font-mono tabular-nums text-[11px] text-text-tertiary" aria-label={`${n} ${n === 1 ? "feina en curs" : "feines en curs"}`} title="Feines en curs">
-      {n}
-    </span>
-  );
-}
+export { AltaveuInsignia };

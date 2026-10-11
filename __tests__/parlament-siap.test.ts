@@ -3,6 +3,7 @@
  * i el parser d'intervencions de lib/parlament-fetch.ts amb el format antic i l'actual.
  */
 
+import { decodeWindows1252 } from "@/lib/cp1252";
 import { describe, it, expect } from "vitest";
 import fs from "fs";
 import path from "path";
@@ -143,7 +144,7 @@ describe("SIAP — cercador d'expedients", () => {
   });
 
   it("CSV (Windows-1252, separador ';')", () => {
-    const text = new TextDecoder("windows-1252").decode(fs.readFileSync(path.join(FX, "cerca-expedients-export-cp1252.csv")));
+    const text = decodeWindows1252(fs.readFileSync(path.join(FX, "cerca-expedients-export-cp1252.csv")));
     const files = parseCercaExpedientsCsv(text);
     expect(files).toHaveLength(20);
     expect(files[0].numTram).toBe("317-00313/15");

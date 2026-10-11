@@ -8,8 +8,15 @@
  *     ±5 % (< 0,3 s) o amb un seek (≥ 0,3 s);
  *   - en pausa o scrub: pausa i seek si la diferència és de més de mig fotograma;
  *   - clips que encara no han començat: en pausa i posicionats a l'entrada.
- * A mòbil, màxim 2 descodificadors reproduint alhora (la resta, en pausa al
- * fotograma més proper: «capes simplificades»).
+ * A mòbil, màxim 2 descodificadors de VÍDEO reproduint alhora (la resta, en
+ * pausa al fotograma més proper: «capes simplificades»). Els `<audio>` no hi
+ * compten: abans, una música sota dues capes de vídeo quedava en pausa
+ * («es veu però no es sent»).
+ *
+ * Seeks en reproducció: mai no se n'encua un altre mentre l'element encara
+ * busca, i s'apunta una mica endavant (latència de l'últim seek): si no, un
+ * fitxer lent de buscar perseguia el capçal per sempre (fotogrames a salts i
+ * l'àudio sense arrencar mai).
  */
 
 import type { Edicio } from "@/lib/altaveu/edicio";
@@ -79,7 +86,8 @@ export class Sincronitzador {
         if (Math.abs(font.temps - esperat) > frame / 2) font.seek(esperat);
         continue;
       }
-      const potReproduir = reproduint && rate > 0 && enMarxa < this.maxReproduint;
+      const esAudio = font.tipus === "audio";
+      const potReproduir = reproduint && rate > 0 && (esAudio || enMarxa < this.maxReproduint);
       if (!potReproduir) {
         if (reproduint && rate > 0) simplificat = true;
         font.pause();
@@ -87,10 +95,13 @@ export class Sincronitzador {
         if (!font.llest) esperant = true;
         continue;
       }
-      enMarxa++;
+      if (!esAudio) enMarxa++;
       const deriva = font.temps - esperat;
-      if (salt || Math.abs(deriva) >= 0.3) {
-        font.seek(esperat);
+      if (font.cercant && !salt) {
+        // Seek en curs: deixa'l acabar (no l'encalcis a cada fotograma)
+        font.play(velocitat);
+      } else if (salt || Math.abs(deriva) >= 0.3) {
+        font.seek(esperat + (salt ? 0 : Math.min(0.5, font.latenciaSeek ?? 0) * Math.max(0, velocitat)));
         font.play(velocitat);
       } else if (Math.abs(deriva) > 1.5 * frame) {
         // Correcció suau: si va endavant, alenteix; si va endarrere, accelera

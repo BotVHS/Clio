@@ -7,17 +7,20 @@ import { audit } from "@/lib/audit-logger";
 import { generarLinies, paraulesDelRang, type SegmentContext, type VisibilitatAltaveu } from "@/lib/altaveu/base";
 import { recursosDe, totsElsClips, type Edicio, type LiniaSubtitolV2 } from "@/lib/altaveu/edicio";
 import { ID_RE } from "@/lib/altaveu/api";
-import { nivellAlMenys, nivellProjecte, potCompartir, potCrear, potGestionarMarca, requireProjecte, visibilitatsPermeses } from "@/lib/altaveu/acces";
+import { nivellAlMenys, nivellProjecte, potCompartir, potCrear, potGestionarMarca, requireProjecte, transcripcioVisible, visibilitatsPermeses } from "@/lib/altaveu/acces";
 import { posicionsCua } from "@/lib/altaveu/cua";
+import { reobreSiAprovat } from "@/lib/altaveu/colaboracio/exportacio";
 import {
   PLANTILLA_INCLUDE,
   PROJECTE_RESUM_INCLUDE,
   auditAltaveuParams,
   contextAltaveuUsuari,
+  edicioAmbRanures,
   edicioComPlantilla,
   edicioDe,
   plantillaResum,
   projecteResum,
+  recursosNoCompartibles,
   sincronitzaRecursos,
 } from "@/lib/altaveu/db";
 
@@ -121,12 +124,18 @@ export async function POST(req: NextRequest, { params }: Params) {
 
   if (a.accio === "regenerar-subtitols") {
     const e = edicioDe(row.edicio);
-    const recursos = await prisma.videoRecurs.findMany({ where: { id: { in: recursosDe(e) } }, select: { id: true, transcripcio: true } });
-    const transcripcions = new Map(recursos.map((x) => [x.id, segmentsDe(x.transcripcio)]));
+    const recursos = await prisma.videoRecurs.findMany({ where: { id: { in: recursosDe(e) } }, select: { id: true, transcripcio: true, origenTipus: true, espaiMunicipalId: true } });
+    // Seguretat (S12): sense el permís municipal `plens`, no es generen subtítols de les transcripcions dels plens
+    const transcripcions = new Map(recursos.filter((x) => transcripcioVisible(ctx, x)).map((x) => [x.id, segmentsDe(x.transcripcio)]));
     const nova = regeneraSubtitols(e, transcripcions, a.conservarManuals);
-    const u = await prisma.videoProjecte.updateMany({
-      where: { id: row.id, revisio: row.revisio },
-      data: { edicio: nova as unknown as Prisma.InputJsonValue, revisio: { increment: 1 }, editorId: session.user.id, editatAt: new Date() },
+    // Canvi d'edició: un projecte APROVAT torna a ESBORRANY (G2), com en desar
+    const u = await prisma.$transaction(async (tx) => {
+      const x = await tx.videoProjecte.updateMany({
+        where: { id: row.id, revisio: row.revisio },
+        data: { edicio: nova as unknown as Prisma.InputJsonValue, revisio: { increment: 1 }, editorId: session.user.id, editatAt: new Date() },
+      });
+      if (x.count) await reobreSiAprovat(tx, row.id, session.user.id, row.revisio + 1, true);
+      return x;
     });
     if (!u.count) return NextResponse.json({ codi: "CONFLICTE", revisio: row.revisio, error: "Algú altre ha desat aquest projecte", code: "CONFLICT" }, { status: 409 });
     await audit(auditAltaveuParams(session, req, { ...base, action: "ALTAVEU_PROJECTE_SUBTITOLS", details: { linies: nova.subtitols.linies.length, conservarManuals: a.conservarManuals } }));
@@ -135,7 +144,15 @@ export async function POST(req: NextRequest, { params }: Params) {
 
   if (a.accio === "desar-plantilla") {
     const global = !!a.global;
-    const edicio = edicioComPlantilla(edicioDe(row.edicio), a.clips);
+    let edicio = edicioComPlantilla(edicioDe(row.edicio), a.clips);
+    // Seguretat (S11): els mitjans que l'usuari no pot compartir (d'altres usuaris o que només veu a
+    // través del projecte) es converteixen en ranures; si en queda algun en un altre lloc, 422
+    const noCompartibles = await recursosNoCompartibles(ctx, recursosDe(edicio), global);
+    if (noCompartibles.length) {
+      edicio = edicioAmbRanures(edicio, noCompartibles);
+      const queden = recursosDe(edicio).filter((x) => noCompartibles.includes(x));
+      if (queden.length) return NextResponse.json({ codi: "RECURSOS_ALIENS", error: "La plantilla conté mitjans d'altres persones: converteix-los en ranures", code: "RECURSOS_ALIENS" }, { status: 422 });
+    }
     // Una plantilla global no pot contenir recursos amb àmbit (les ranures buides sí)
     const restants = recursosDe(edicio);
     if (global) {

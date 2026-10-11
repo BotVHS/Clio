@@ -130,9 +130,8 @@ export function GrupsPanel() {
   function handleMemberSearchChange(grupId: string, val: string) {
     setMemberSearch((s) => ({ ...s, [grupId]: val }));
     if (memberDebounce[grupId]) clearTimeout(memberDebounce[grupId]);
-    const t = setTimeout(async () => {
+    const t = setTimeout(() => {
       if (!val.trim()) { setMemberResults((r) => ({ ...r, [grupId]: [] })); return; }
-      const res = await fetch(`/api/admin/grups`);
       // Search from allUsers (already loaded)
       const q = val.toLowerCase();
       const grup = grups.find((g) => g.id === grupId);

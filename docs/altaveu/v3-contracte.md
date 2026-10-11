@@ -63,6 +63,9 @@ Per què no `EdicioV3 { sequencies[], sequenciaPrincipal }`: l'escena, el planif
 | `MarcaV2` | `fontsActius?`, `paleta?` | E11 |
 | `EdicioV3` | `nomPrincipal?`, `sequencies?`, `seguiments?`, `grups?`, `busos?`, `camps?`, `correccions?`, `transparencia?`, `ext?` | C10, C4, C11, C5, C9, D6, E4, A4, A8 |
 | límits | `LIMITS_EDICIO_V3 = { sequencies: 12, angles: 6 }` | |
+| `SubtitolsV2` | `disposicio?: { [format]: { x?, mida?, ampladaMax? } }` | P8: ancoratge X (segons l'alineació), mida de la font i amplada màxima (`\q1` + marges L/R al render) per format. Font única: `lib/altaveu/disposicio.ts` (`disposicioSubtitols`, `intervalSubtitols`) per a `render/ass.ts` i `motor/CapaGrafics.tsx` |
+| `ClipRetol` | `escala?: { [format]: number }` (0,3..4) | P8: multiplica totes les mides del rètol (`escalaRetol`) |
+| `EdicioV3.marca` | `logoPosicio?: { [format]: { x, y, escala } }` | P8: posició del logo a l'edició (si falta, la del kit de marca: `posicioLogo`, escena i planificador) |
 
 `temps.ts` també té `pistaVisible(e, p)` (solo i ocult de les pistes visuals, C9), que fan servir escena, planificador i ASS.
 
@@ -291,6 +294,17 @@ Llegenda: **R** = `lib/altaveu/render/registre/<tipus>/<id>.ts` (+ `paquets/pN.t
 | G4 | API bloqueig (`BLOQUEIG`) · `editor/colaboracio/useBloqueig.ts` + franja d'avís i mode lectura (l'editor ja té `editable`: la lent posa `editable = false` si un altre té el bloqueig; coordinat a `EditorAltaveu`) |
 | G5 | API calendari · pàgina `/altaveu/calendari` (`components/altaveu/calendari/**`, pestanya nova a la secció: coordinat amb `AltaveuApp`) |
 | G6 | `lib/altaveu/render/procedencia.ts` (manifest des de l'edició expandida i els recursos) · `-metadata comment` (`comentariProcedencia`) i escriure `manifest.json` a `feina.ts` (coordinat) · API manifest |
+
+### P8 · Manipulació directa al visor
+
+| Peça | Fitxers |
+|---|---|
+| Lògica pura (geometria de nanses, imantació, escala → mida de font, aplicació al model amb les regles de fotogrames clau de l'inspector, camps numèrics, indicador) | `lib/altaveu/accions/transformacio.ts` (tests: `__tests__/altaveu-visor-transformacio.test.ts`) |
+| Disposició compartida visor ↔ render (subtítols, rètols, logo) | `lib/altaveu/disposicio.ts` |
+| Capa del visor `p8.transforma` (ordre 10): selecció per clic/toc de qualsevol element, caixa amb nanses a cantonades i vores (Maj: proporció/llibertat segons el tipus; Alt: des del centre), rotació (Maj: 15°), guies i imantació (Ctrl/⌘ la desactiva), fletxes (Maj ×10), pinça de dos dits, indicador de valors. Edició transitòria durant el gest (`rep.setEdicio` + `edicioTransitoria`), un sol `ed.canvia` en deixar anar | `components/altaveu/editor/visor/transformacio/{CapaTransformacio.tsx,estat.ts}` |
+| Pestanya d'inspector `p8.disposicio` (camps equivalents; també dins de «Subtítols») | `components/altaveu/editor/visor/transformacio/PanellDisposicio.tsx`, `editor/registre/paquets/p8.ts` |
+
+Regles: escalar un text o els subtítols canvia la **mida de la font** (i l'amplada màxima en la mateixa proporció); les vores laterals canvien només l'amplada màxima. Si l'escala d'un text està animada, es crea/actualitza el fotograma clau d'escala. x/y/escala/rotació segueixen `canviaPropietat` (animada → fotograma clau al capçal; si no, `transformPerFormat` del format si n'hi ha, o el valor base). Les màscares es manipulen amb la capa `p2.mascara`.
 
 ---
 

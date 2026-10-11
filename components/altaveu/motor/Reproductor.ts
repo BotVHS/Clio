@@ -30,7 +30,9 @@ import { MotorAudio } from "./MotorAudio";
 import { Rellotge } from "./Rellotge";
 import { Reserva2D } from "./Reserva2D";
 import { Sincronitzador } from "./Sincronitzador";
-import { ControlQualitat, esDispositiuFeble, infoDispositiu, type NivellQualitat } from "./Qualitat";
+import { ControlQualitat, type ModeQualitat, type NivellQualitat } from "./Qualitat";
+import { mostraAvisBloqueig, type EstatAudio } from "./audio/estat-audio";
+import type { DiagnosiAudio } from "./MotorAudio";
 import { configuraRendimentAuto } from "@/lib/altaveu/expansors/rendiment";
 import type { SpriteMeta } from "@/lib/altaveu/base";
 
@@ -47,6 +49,10 @@ export interface EstatReproductor {
   esperant: boolean;
   /** Rendiment: la previsualització s'ha rebaixat (resolució o efectes) perquè es perdien fotogrames */
   qualitatReduida: boolean;
+  /** El navegador no deixa sonar l'àudio (cal un toc o un clic: «Toca per activar el so») */
+  audioBloquejat: boolean;
+  /** Estat de l'àudio (diagnosi) */
+  audio: EstatAudio;
 }
 
 export interface OpcionsReproductor {
@@ -54,6 +60,8 @@ export interface OpcionsReproductor {
   mobil: boolean;
   /** Sprite de miniatures d'un recurs (substitut immediat durant l'scrub) */
   sprite?: (recursId: string) => { url: string; meta: SpriteMeta } | null;
+  /** Mode de qualitat inicial (preferències) */
+  qualitat?: ModeQualitat;
 }
 
 type Oient = (t: number, escena: Escena | null) => void;
@@ -87,21 +95,98 @@ export class Reproductor {
   readonly qualitat: ControlQualitat;
   private rafAnterior = 0;
   private sprites = new Map<string, { img: HTMLImageElement; llesta: boolean }>();
+  /** Font de temps del rellotge que s'està fent servir (AudioContext o performance.now) */
+  private fontTemps: (() => number) | null = null;
+  private desDeBloqueig = 0;
   private substituts = new Map<string, { canvas: HTMLCanvasElement; idx: number; versio: number }>();
 
   constructor(private op: OpcionsReproductor) {
-    this.gestor = new GestorMedia({ resolUrl: op.resolUrl, mobil: op.mobil, avisa: () => this.invalida() });
+    this.gestor = new GestorMedia({
+      resolUrl: op.resolUrl,
+      mobil: op.mobil,
+      avisa: () => this.invalida(),
+      audio: { bloquejat: (el) => this.audio.marcaBloquejat(el), alliberat: (el) => this.audio.oblida(el) },
+    });
+    this.audio.onElementPerdut = (el) => this.gestor.recrea(el);
+    this.audio.subscriuEstat(() => this.onEstatAudio());
     this.sincro = new Sincronitzador(op.mobil ? 2 : 6);
-    this.estat = { reproduint: false, rate: 1, bucle: false, aproximada: false, simplificat: false, audioReserva: this.audio.reserva, esperant: false, qualitatReduida: false };
-    this.qualitat = new ControlQualitat({ feble: op.mobil || esDispositiuFeble(infoDispositiu()) });
+    this.estat = {
+      reproduint: false,
+      rate: 1,
+      bucle: false,
+      aproximada: false,
+      simplificat: false,
+      audioReserva: this.audio.reserva,
+      esperant: false,
+      qualitatReduida: false,
+      audioBloquejat: false,
+      audio: this.audio.estat,
+    };
+    this.qualitat = new ControlQualitat({ mode: op.qualitat ?? "auto" });
     this.qualitat.subscriu((n) => this.aplicaQualitat(n));
     configuraRendimentAuto(this.qualitat.actual.simplifica);
-    if (typeof document !== "undefined") document.addEventListener("visibilitychange", this.onVisibilitat);
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", this.onVisibilitat);
+      // Qualsevol gest a la pàgina desbloqueja l'àudio (política d'autoplay, iOS):
+      // en fase de captura, abans que cap component aturi la propagació
+      for (const ev of ["pointerdown", "touchend", "keydown", "click"] as const) document.addEventListener(ev, this.onGest, { capture: true, passive: true });
+    }
+    if (typeof window !== "undefined") window.addEventListener("pageshow", this.onVisibilitat);
+    if (typeof window !== "undefined" && process.env.NODE_ENV !== "production") {
+      (window as unknown as { __altaveuAudio?: () => DiagnosiAudio }).__altaveuAudio = () => this.diagnosiAudio();
+    }
   }
 
   private onVisibilitat = () => {
     if (document.visibilityState === "hidden") this.pausa();
+    // iOS: en tornar de segon pla el context queda «interrupted»/suspès; es prova de reprendre
+    // (si cal un gest, l'indicador «Toca per activar el so» ho demana)
+    else this.audio.repren();
   };
+
+  /** Gest de l'usuari: crea/reprèn l'AudioContext i desmuta els elements bloquejats */
+  private onGest = () => {
+    if (this.destruit) return;
+    if (this.audio.estat === "actiu" || (this.audio.estat === "reserva" && !this.estat.audioBloquejat)) return;
+    // Sense reproduir no cal crear el context (es crea al play, que també és un gest)
+    if (this.audio.estat === "inactiu" && !this.rellotge.enMarxa) return;
+    this.audio.desbloqueja();
+    this.invalida();
+  };
+
+  /** Torna a carregar els mitjans (ha canviat la tria de proxy: mode rendiment, qualitat) */
+  recarregaMitjans(): void {
+    this.gestor.recarrega();
+  }
+
+  /** Toca per activar el so (botó del visor) */
+  desbloquejaAudio(): void {
+    this.audio.desbloqueja();
+    this.invalida();
+  }
+
+  private onEstatAudio(): void {
+    const a = this.audio.estat;
+    if (a !== "bloquejat") this.desDeBloqueig = 0;
+    else if (!this.desDeBloqueig) this.desDeBloqueig = typeof performance !== "undefined" ? performance.now() : Date.now();
+    this.canviaEstat({ audio: a, audioBloquejat: a === "bloquejat" && this.estat.audioBloquejat });
+    this.invalida();
+  }
+
+  /** Diagnosi de l'àudio (mode desenvolupament: `window.__altaveuAudio()` a la consola) */
+  diagnosiAudio(): DiagnosiAudio & { reproduint: boolean; t: number } {
+    return { ...this.audio.diagnosi(), reproduint: this.rellotge.enMarxa, t: this.rellotge.t() };
+  }
+
+  /** Mode de qualitat de la previsualització (selector del visor) */
+  setModeQualitat(m: ModeQualitat): void {
+    if (m === this.qualitat.mode) return;
+    this.qualitat.setMode(m);
+    // La tria de fitxer (proxy 360p/540p o font) depèn del mode: es recarreguen els mitjans
+    this.gestor.recarrega();
+    this.canviaEstat({ qualitatReduida: this.qualitat.reduida });
+    this.invalida();
+  }
 
   // ─── Configuració ───────────────────────────────────────────────────────────
 
@@ -160,9 +245,17 @@ export class Reproductor {
     this.invalida();
   }
 
+  private nivellFitxer = 0;
+
   private aplicaQualitat(n: NivellQualitat): void {
     configuraRendimentAuto(n.simplifica);
-    this.canviaEstat({ qualitatReduida: this.qualitat.nivell > 0 });
+    // Auto: a partir del nivell 2 la reproducció passa al proxy (resolUrl ho consulta)
+    const fitxer = this.qualitat.mode === "auto" && this.qualitat.nivell >= 2 ? 1 : 0;
+    if (fitxer !== this.nivellFitxer) {
+      this.nivellFitxer = fitxer;
+      this.gestor.recarrega();
+    }
+    this.canviaEstat({ qualitatReduida: this.qualitat.reduida });
     this.reexpandeix();
   }
 
@@ -190,8 +283,11 @@ export class Reproductor {
   reprodueix(): void {
     this.qualitat.reinicia();
     this.rafAnterior = 0;
-    const font = this.audio.activa();
-    if (font) this.rellotge.setFont(font);
+    // Dins del gest (botó, espai, toc): crea o reprèn l'AudioContext i desmuta
+    this.audio.activa();
+    this.actualitzaFontTemps();
+    // El fotograma d'alta qualitat de la pausa no cal mentre es reprodueix
+    this.gestor.alliberaAltes();
     this.rellotge.play();
     this.canviaEstat({ reproduint: true });
     this.invalida();
@@ -212,7 +308,19 @@ export class Reproductor {
 
   seek(t: number): void {
     this.rellotge.seek(t);
+    this.qualitat.reinicia();
     this.invalida();
+  }
+
+  /**
+   * Rellotge: el temps de l'AudioContext només mentre SONA (suspès, no avança i
+   * el vídeo s'aturaria); si no, performance.now(). Sense salts en canviar.
+   */
+  private actualitzaFontTemps(): void {
+    const f = this.audio.fontTemps();
+    if (!!f === !!this.fontTemps) return;
+    this.fontTemps = f;
+    this.rellotge.setFont(f);
   }
 
   /** Avança o retrocedeix n fotogrames (en pausa) */
@@ -291,6 +399,13 @@ export class Reproductor {
       // del sprite de miniatures fa de substitut immediat fins que arriba
       if (!this.rellotge.enMarxa) {
         const esperat = f.tRecurs - (r?.fitxerOffset ?? 0);
+        // Qualitat: en pausa, el fotograma del fitxer de més resolució (font o proxy gran)
+        const hd = this.qualitat.mode === "mitja" || this.qualitat.mode === "baixa" ? null : this.gestor.alta(capa.clipId, f.recursId);
+        if (hd && !hd.error) {
+          if (Math.abs(hd.temps - esperat) > 0.001) hd.seek(esperat);
+          const pin = hd.pintable;
+          if (pin && hd.llest && Math.abs(hd.temps - esperat) < 0.5 / (this.e?.fps || 30)) return { font: pin, versio: hd.versio, dinamica: false, w, h };
+        }
         const lluny = !font || !font.pintable || (!font.llest && Math.abs(font.temps - esperat) > 0.5);
         if (lluny) {
           const sub = this.substitut(f.recursId, f.tRecurs);
@@ -358,11 +473,18 @@ export class Reproductor {
   private fotogramaRaf = (ara: number = performance.now()) => {
     this.raf = 0;
     if (this.destruit || !this.e) return;
+    this.actualitzaFontTemps();
     const { t, salt, acabat } = this.rellotge.tic();
     const reproduint = this.rellotge.enMarxa;
-    // Escalat adaptatiu: interval entre fotogrames consecutius de reproducció
-    if (reproduint && this.rafAnterior) this.qualitat.registra(ara - this.rafAnterior, ara);
+    // Escalat adaptatiu: interval entre fotogrames consecutius de reproducció fluida
+    // (no compten els salts, l'espera de dades ni la pestanya amagada)
+    const visible = typeof document === "undefined" || document.visibilityState !== "hidden";
+    if (salt || this.estat.esperant || !visible) this.qualitat.reinicia();
+    else if (reproduint && this.rafAnterior) this.qualitat.registra(ara - this.rafAnterior, ara);
     this.rafAnterior = reproduint ? ara : 0;
+    // «Toca per activar el so»: reproduint amb l'àudio bloquejat una estona
+    const bloquejat = mostraAvisBloqueig(this.audio.estat, reproduint, this.desDeBloqueig ? ara - this.desDeBloqueig : 0);
+    if (bloquejat !== this.estat.audioBloquejat) this.canviaEstat({ audioBloquejat: bloquejat });
     if (acabat) {
       this.audio.silencia();
       for (const f of this.gestor.fonts()) f.font.pause();
@@ -405,6 +527,8 @@ export class Reproductor {
     this.destruit = true;
     if (this.raf) window.cancelAnimationFrame(this.raf);
     document.removeEventListener("visibilitychange", this.onVisibilitat);
+    for (const ev of ["pointerdown", "touchend", "keydown", "click"] as const) document.removeEventListener(ev, this.onGest, { capture: true });
+    window.removeEventListener("pageshow", this.onVisibilitat);
     this.gestor.allibera();
     this.compositor?.destrueix();
     this.audio.destrueix();

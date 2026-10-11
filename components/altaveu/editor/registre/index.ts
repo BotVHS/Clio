@@ -12,11 +12,12 @@ import { PAQUET_EDITOR_P4 } from "./paquets/p4";
 import { PAQUET_EDITOR_P5 } from "./paquets/p5";
 import { PAQUET_EDITOR_P6 } from "./paquets/p6";
 import { PAQUET_EDITOR_P7 } from "./paquets/p7";
+import { PAQUET_EDITOR_P8 } from "./paquets/p8";
 import type { AccioMenuClip, CapaVisor, DialegReg, EinaTimeline, FilaTimeline, OrdreReg, PaquetEditor, PanellInspector, PestanyaEsquerra, SeleccioInspector } from "./tipus";
 
 export type * from "./tipus";
 
-const PAQUETS: PaquetEditor[] = [PAQUET_EDITOR_BASE, PAQUET_EDITOR_P1, PAQUET_EDITOR_P2, PAQUET_EDITOR_P3, PAQUET_EDITOR_P4, PAQUET_EDITOR_P5, PAQUET_EDITOR_P6, PAQUET_EDITOR_P7];
+const PAQUETS: PaquetEditor[] = [PAQUET_EDITOR_BASE, PAQUET_EDITOR_P1, PAQUET_EDITOR_P2, PAQUET_EDITOR_P3, PAQUET_EDITOR_P4, PAQUET_EDITOR_P5, PAQUET_EDITOR_P6, PAQUET_EDITOR_P7, PAQUET_EDITOR_P8];
 
 function uneix<T extends { id: string }>(clau: keyof PaquetEditor): T[] {
   const m = new Map<string, T>();

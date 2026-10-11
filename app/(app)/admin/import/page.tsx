@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Card } from "@/components/ui/Card";
@@ -160,11 +160,11 @@ export default function ImportPage() {
   const [showErrors, setShowErrors] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  // Redirect non-admins
-  if (authSession && authSession.user.role !== "ADMIN") {
-    router.replace("/");
-    return null;
-  }
+  // Redirect non-admins (efecte; el retorn anticipat va després de tots els hooks)
+  const noAdmin = !!authSession && authSession.user.role !== "ADMIN";
+  useEffect(() => {
+    if (noAdmin) router.replace("/");
+  }, [noAdmin, router]);
 
   function handleFileSelect(selected: File) {
     setFile(selected);
@@ -212,6 +212,8 @@ export default function ImportPage() {
   }
 
   const previewHeaders = preview.length > 0 ? Object.keys(preview[0]) : [];
+
+  if (noAdmin) return null;
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-6 space-y-6">

@@ -62,9 +62,8 @@ function extractHiddenField(html: string, name: string): string {
 }
 
 function extractCookie(res: Response): string {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const all: string[] = typeof (res.headers as any).getSetCookie === "function"
-    ? (res.headers as any).getSetCookie() as string[]
+  const all: string[] = typeof res.headers.getSetCookie === "function"
+    ? res.headers.getSetCookie()
     : (res.headers.get("set-cookie") ?? "").split(/,(?=\s*\w+=)/).map((s: string) => s.trim());
   const ora = all.find((c) => c.startsWith("ORA_WWV_APP_"));
   return ora ? ora.split(";")[0].trim() : "";

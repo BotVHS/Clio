@@ -73,7 +73,7 @@ function fileIcon(mimetype: string | null) {
 
 export default function DashboardPage() {
   const { data: session } = useSession();
-  const { data: intervencionsData, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = useIntervencions();
+  const { data: intervencionsData, isLoading } = useIntervencions();
   const allIntervencions = intervencionsData?.pages?.flatMap((p) => p.items) || [];
   const [dashData, setDashData]     = useState<DashboardData | null>(null);
   const [dashLoading, setDashLoading] = useState(true);

@@ -8,7 +8,7 @@
  */
 
 import { useState } from "react";
-import { AudioLines, Image as ImageIcon, Plus, Video } from "lucide-react";
+import { AudioLines, Image as ImageIcon, Plus, RotateCw, Video } from "lucide-react";
 import type { RecursResum } from "@/lib/altaveu/api";
 import { recursActiu, type TipusRecurs } from "@/lib/altaveu/base";
 import { PUNT } from "../exportacions/estats";
@@ -171,8 +171,14 @@ export function EstatRecurs({ r, tema, onReintenta }: { r: Pick<RecursResum, "es
       {e.nivell === "curs" && e.progres != null && <span className="font-mono tabular-nums shrink-0">{Math.round(e.progres)} %</span>}
       {e.error && <span className={`truncate ${e.nivell === "error" ? t.error : ""}`}>{e.error}</span>}
       {e.nivell === "error" && onReintenta && (
-        <button type="button" onClick={(ev) => (ev.stopPropagation(), onReintenta())} className={`shrink-0 font-medium ${tema === "fosc" ? "text-accent" : "text-brand"} hover:underline`}>
-          Torna-ho a provar
+        <button
+          type="button"
+          aria-label="Torna-ho a provar"
+          title="Torna-ho a provar"
+          onClick={(ev) => (ev.stopPropagation(), onReintenta())}
+          className={`shrink-0 w-[22px] h-[22px] -my-4 inline-flex items-center justify-center rounded-[4px] ${tema === "fosc" ? "text-accent hover:bg-studio-4 focus-visible:ring-accent" : "text-brand hover:bg-brand-light focus-visible:ring-brand/40"} focus-visible:outline-none focus-visible:ring-2 [@media(pointer:coarse)]:w-[32px] [@media(pointer:coarse)]:h-[32px]`}
+        >
+          <RotateCw size={12} aria-hidden />
         </button>
       )}
     </span>

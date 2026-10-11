@@ -72,7 +72,7 @@ function SeccioMarques() {
         ) : (
           <ul className="divide-y divide-border">
             {marques.map((m) => (
-              <li key={m.id} className="grid grid-cols-[56px_minmax(0,1fr)_auto_32px] items-center gap-12 h-[48px] px-12">
+              <li key={m.id} className="grid grid-cols-[56px_minmax(0,1fr)_56px_32px] items-center gap-12 h-[48px] px-12">
                 <span className="flex gap-2" aria-hidden>
                   {[m.dades.colors.primari, m.dades.colors.secundari, m.dades.colors.text].map((c, i) => (
                     <span key={i} className="w-[14px] h-[14px] rounded-[2px] border border-black/10" style={{ background: c }} />
@@ -82,7 +82,7 @@ function SeccioMarques() {
                   <p className="text-[13px] font-medium text-text-primary truncate">{m.nom}</p>
                   <p className="text-[12px] text-text-tertiary truncate">{[m.ambit?.nom ?? (m.global ? "Organització" : "Pròpia"), FONTS[m.dades.fontTitols]?.label].filter(Boolean).join(" · ")}</p>
                 </div>
-                <span className="font-mono tabular-nums text-[12px] text-text-tertiary">{formatFa(m.updatedAt)}</span>
+                <span className="tabular-nums text-[12px] text-text-tertiary text-right whitespace-nowrap">{formatFa(m.updatedAt)}</span>
                 <MenuFila
                   items={
                     m.editable
@@ -253,7 +253,7 @@ function SeccioPlantilles() {
         ) : (
           <ul className="divide-y divide-border">
             {plantilles.map((p) => (
-              <li key={p.id} className="grid grid-cols-[minmax(0,1fr)_64px_auto_32px] items-center gap-12 min-h-[48px] py-6 px-12">
+              <li key={p.id} className="grid grid-cols-[minmax(0,1fr)_64px_56px_32px] items-center gap-12 min-h-[48px] py-6 px-12">
                 <div className="min-w-0">
                   <p className="text-[13px] font-medium text-text-primary truncate" title={p.descripcio ?? undefined}>
                     {p.nom}
@@ -263,7 +263,7 @@ function SeccioPlantilles() {
                   </p>
                 </div>
                 <span className="font-mono text-[12px] text-text-secondary">{p.formatPrincipal}</span>
-                <span className="font-mono tabular-nums text-[12px] text-text-tertiary">{p.updatedAt ? formatFa(p.updatedAt) : ""}</span>
+                <span className="tabular-nums text-[12px] text-text-tertiary text-right whitespace-nowrap">{p.updatedAt ? formatFa(p.updatedAt) : ""}</span>
                 <MenuFila items={p.editable ? [{ label: "Elimina", onClick: () => setEliminant(p), perill: true }] : []} />
               </li>
             ))}

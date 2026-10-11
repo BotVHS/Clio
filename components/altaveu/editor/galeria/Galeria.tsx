@@ -57,9 +57,10 @@ function Tessela({
     <button
       type="button"
       onClick={onClick}
-      onPointerEnter={onEnter}
-      onPointerLeave={onLeave}
-      onFocus={onEnter}
+      // Previsualització només amb ratolí o focus de teclat: al tàctil quedava enganxada
+      onPointerEnter={(ev) => ev.pointerType === "mouse" && onEnter?.()}
+      onPointerLeave={(ev) => ev.pointerType === "mouse" && onLeave?.()}
+      onFocus={(ev) => ev.currentTarget.matches(":focus-visible") && onEnter?.()}
       onBlur={onLeave}
       title={title ?? nom}
       draggable={!!drag}
@@ -142,8 +143,8 @@ function MiniaturaTransicio({ id, dep }: { id: TransicioId; dep: unknown }) {
       height={h}
       className="absolute inset-0 w-full h-full"
       aria-hidden
-      onPointerEnter={() => {
-        if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+      onPointerEnter={(ev) => {
+        if (ev.pointerType !== "mouse" || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
         const t0 = performance.now();
         const pas = () => {
           pinta(((performance.now() - t0) / 1200) % 1);

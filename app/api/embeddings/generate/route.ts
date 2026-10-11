@@ -80,7 +80,7 @@ export async function POST(req: NextRequest) {
 }
 
 // Retorna estadístiques d'embedding (quantes fetes, quantes pendents)
-export async function GET(req: NextRequest) {
+export async function GET(_req: NextRequest) {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
   if (session.user.role !== "ADMIN" && !(await hasPermission(session.user.id, session.user.role, "admin.sistema", "EDIT"))) return errorResponse("No autoritzat", "FORBIDDEN", 403);

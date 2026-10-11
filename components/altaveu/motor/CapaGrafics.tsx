@@ -18,6 +18,8 @@ import type { Escena, EstatGrafic } from "@/lib/altaveu/escena";
 import { esTextRic } from "@/lib/altaveu/capes/text-ric";
 import { familiaEstil } from "./registre/capes/entorn";
 import { TextRicPreview } from "./registre/capes/text-ric";
+// Disposició per format (posició, mida i amplada) compartida amb el render ASS
+import { disposicioSubtitols, escalaRetol, intervalSubtitols } from "@/lib/altaveu/disposicio";
 
 /**
  * Estil dels rètols (ha de coincidir amb el render: lib/altaveu/render/ass.ts,
@@ -136,7 +138,7 @@ function TextClip({ c, estat, format, k, it, t }: { c: ClipText; estat: EstatGra
 }
 
 function RetolClip({ r, estat, format, k, it }: { r: ClipRetol; estat: EstatGrafic; format: FormatClip; k: number; it: Interaccio }) {
-  const px = k * escalaFormat(format);
+  const px = k * escalaFormat(format) * escalaRetol(r, format);
   const pos = r.posicio[format] ?? posicioRetolDefecte(format);
   const cfg = r.plantilla === "targeta" ? RETOL_TARGETA : RETOL_BARRA;
   if (!r.nom.trim() && !r.linia2?.trim()) return null;
@@ -157,11 +159,10 @@ function RetolClip({ r, estat, format, k, it }: { r: ClipRetol; estat: EstatGraf
   );
 }
 
-function posicioBloc(alineacio: EstilText["alineacio"], format: FormatClip, y: number): React.CSSProperties {
-  const safe = FORMATS[format].safe;
-  if (alineacio === "esquerra") return { left: `${safe.esquerra * 100}%`, top: `${y * 100}%`, transform: "translate(0, -50%)" };
-  if (alineacio === "dreta") return { left: `${(1 - safe.dreta) * 100}%`, top: `${y * 100}%`, transform: "translate(-100%, -50%)" };
-  return { left: "50%", top: `${y * 100}%`, transform: "translate(-50%, -50%)" };
+/** Bloc de subtítols ancorat a (x, y) segons l'alineació (= \an4/5/6 + \pos del render ASS) */
+function posicioBloc(alineacio: EstilText["alineacio"], x: number, y: number): React.CSSProperties {
+  const tx = alineacio === "esquerra" ? "0" : alineacio === "dreta" ? "-100%" : "-50%";
+  return { left: `${x * 100}%`, top: `${y * 100}%`, transform: `translate(${tx}, -50%)` };
 }
 
 // ─── Firmes (rendiment) ───────────────────────────────────────────────────────
@@ -220,6 +221,8 @@ export const CapaGrafics = memo(function CapaGrafics({
   const s = edicio.subtitols;
   const sub = escena.subtitol;
   const plantilla = PLANTILLES_SUBTITOLS[s.plantilla];
+  const disp = disposicioSubtitols(s, format);
+  const interval = intervalSubtitols(disp, format);
   const b = edicio.barraProgres;
   const gruix = Math.max(2, Math.round(b.gruix * escalaFormat(format)));
   return (
@@ -236,11 +239,16 @@ export const CapaGrafics = memo(function CapaGrafics({
           data-clip="subtitols"
           onPointerDown={onSubtitolPointerDown}
           className={`absolute ${onSubtitolPointerDown ? "cursor-move touch-none pointer-events-auto" : "pointer-events-none"}`}
-          style={{ ...posicioBloc(s.estil.alineacio, format, s.posicioY[format] ?? plantilla.posicioY), whiteSpace: "pre", ...estilTextCss(s.estil, k * escalaFormat(format)) }}
+          style={{
+            ...posicioBloc(s.estil.alineacio, disp.x, disp.y),
+            // Amb amplada màxima: ajust automàtic als espais (\q1 entre marges al render)
+            ...(interval ? { whiteSpace: "pre-wrap", width: "max-content", maxWidth: (interval.dreta - interval.esquerra) * k } : { whiteSpace: "pre" }),
+            ...estilTextCss(disp.estil, k * escalaFormat(format)),
+          }}
         >
           <TextEstilitzat
             text={sub.linia.text}
-            estil={s.estil}
+            estil={disp.estil}
             actiu={plantilla.karaoke ? sub.paraulaActiva : -1}
             colorText={sub.linia.parlant ? s.colorPerParlant?.[sub.linia.parlant] : undefined}
           />

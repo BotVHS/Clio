@@ -8,19 +8,21 @@
  */
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ChevronDown, Grid2x2, Maximize2, Minimize2 } from "lucide-react";
+import { AlertTriangle, ChevronDown, Grid2x2, Maximize2, Minimize2, Volume2 } from "lucide-react";
 import { actualitzaClip, canviaPropietat } from "@/lib/altaveu/accions-edicio";
 import { FORMATS, FORMAT_LIST, type FormatClip } from "@/lib/altaveu/base";
 import { trobaClip } from "@/lib/altaveu/edicio";
 import { CapaGrafics, firmaGrafics } from "../../motor/CapaGrafics";
-import { MAX_PIXELS_LLENC, MAX_PIXELS_LLENC_FEBLE, esDispositiuFeble, infoDispositiu } from "../../motor/Qualitat";
+import { MAX_PIXELS_LLENC, MAX_PIXELS_LLENC_FEBLE, MODES_QUALITAT, esDispositiuFeble, infoDispositiu, midaLlenc, type ModeQualitat } from "../../motor/Qualitat";
 import { useEditor, useEscena, useEstatReproductor } from "../EditorContext";
 import type { Edicio } from "@/lib/altaveu/edicio";
 import type { Escena } from "@/lib/altaveu/escena";
 import { BotoIcona, FOCUS, ItemMenu, Menu, SeparadorMenu } from "../ui";
 import { GuiesSegures, Nanses, mouTransform } from "./Nanses";
+import { edicioTransitoria, useMagatzem } from "./transformacio/estat";
 import { CAPES_VISOR } from "../registre";
-import { usePreferencies } from "../flux/preferencies";
+import { desaPreferencies, usePreferencies } from "../flux/preferencies";
+import { enllacaFontsAltaveu } from "../../motor/fonts-document";
 
 const NOMS_FORMAT: Record<FormatClip, string> = { "9:16": "Vertical · Reels, TikTok, Shorts", "1:1": "Quadrat", "4:5": "Feed d'Instagram", "16:9": "Horitzontal · YouTube, X, web" };
 
@@ -86,6 +88,114 @@ export function SelectorFormat({ compacte }: { compacte?: boolean }) {
   );
 }
 
+/** Selector de qualitat de la previsualització (Auto / Completa / Mitja / Baixa), desat a les preferències */
+export function SelectorQualitat({ compacte }: { compacte?: boolean }) {
+  const { rep } = useEditor();
+  const prefs = usePreferencies();
+  const estat = useEstatReproductor(rep);
+  const mode: ModeQualitat = prefs.qualitatPrevisualitzacio ?? "auto";
+  const [obert, setObert] = useState(false);
+  const nom = MODES_QUALITAT.find((m) => m.id === mode)?.nom ?? "Auto";
+  return (
+    <div className="relative">
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={obert}
+        onClick={() => setObert((o) => !o)}
+        title={estat.qualitatReduida ? "Qualitat de la previsualització: rebaixada automàticament perquè es perdien fotogrames" : "Qualitat de la previsualització"}
+        className={`${compacte ? "h-40 px-10 bg-studio-1/90 border border-studio-line-strong" : "h-24 px-6"} inline-flex items-center gap-4 rounded-[4px] font-mono text-[11px] ${estat.qualitatReduida || prefs.modeRendiment ? "text-warn" : "text-studio-text-2"} hover:bg-studio-4 ${FOCUS}`}
+      >
+        {nom}
+        {estat.qualitatReduida && mode === "auto" ? "↓" : ""}
+        <ChevronDown size={10} className="text-studio-text-3" aria-hidden />
+      </button>
+      {obert && (
+        <Menu onTanca={() => setObert(false)} className={`${compacte ? "top-[44px] left-0 max-w-[calc(100vw-16px)]" : "top-[28px] right-0"} w-[280px]`} label="Qualitat de la previsualització">
+          {MODES_QUALITAT.map((m) => (
+            <ItemMenu
+              key={m.id}
+              actiu={m.id === mode}
+              onClick={() => {
+                desaPreferencies({ qualitatPrevisualitzacio: m.id });
+                setObert(false);
+              }}
+            >
+              <span className="flex flex-col items-start">
+                <span>{m.nom}</span>
+                <span className="text-[11px] leading-[14px] text-studio-text-3 whitespace-normal">{m.descripcio}</span>
+              </span>
+            </ItemMenu>
+          ))}
+          <SeparadorMenu />
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={prefs.modeRendiment}
+            onClick={() => desaPreferencies({ modeRendiment: !prefs.modeRendiment })}
+            className={`w-full min-h-28 px-10 py-4 flex items-center gap-8 text-left text-[12px] text-studio-text hover:bg-studio-4 ${FOCUS}`}
+          >
+            <span className={`w-12 h-12 shrink-0 rounded-[2px] border flex items-center justify-center ${prefs.modeRendiment ? "bg-accent border-accent" : "border-studio-line-strong"}`} aria-hidden>
+              {prefs.modeRendiment && <span className="w-6 h-6 bg-white rounded-[1px]" />}
+            </span>
+            <span>
+              Mode rendiment
+              <span className="block text-[11px] text-studio-text-3">Proxy de 360p, llenç reduït i sense efectes cars (només a la previsualització)</span>
+            </span>
+          </button>
+        </Menu>
+      )}
+    </div>
+  );
+}
+
+/** «Toca per activar el so»: el navegador ha bloquejat l'àudio (autoplay, iOS en tornar de segon pla) */
+function AvisAudioBloquejat({ mobil }: { mobil?: boolean }) {
+  const { rep } = useEditor();
+  const estat = useEstatReproductor(rep);
+  if (!estat.audioBloquejat) return null;
+  return (
+    <button
+      type="button"
+      onClick={(ev) => {
+        ev.stopPropagation();
+        rep.desbloquejaAudio();
+      }}
+      onPointerDown={(ev) => ev.stopPropagation()}
+      className={`absolute z-30 left-1/2 -translate-x-1/2 ${mobil ? "bottom-12 h-40" : "bottom-16 h-32"} px-12 inline-flex items-center gap-8 rounded-full bg-black/75 text-white text-[13px] shadow-lg ${FOCUS}`}
+    >
+      <Volume2 size={16} aria-hidden />
+      {mobil ? "Toca per activar el so" : "Fes clic per activar el so"}
+    </button>
+  );
+}
+
+/** Diagnosi de l'àudio (només en desenvolupament): estat del context i dels elements */
+function DiagnosiAudio() {
+  const { rep } = useEditor();
+  const estat = useEstatReproductor(rep);
+  const [d, setD] = useState<ReturnType<typeof rep.diagnosiAudio> | null>(null);
+  useEffect(() => {
+    if (!estat.reproduint) return;
+    const id = window.setInterval(() => setD(rep.diagnosiAudio()), 500);
+    return () => window.clearInterval(id);
+  }, [rep, estat.reproduint]);
+  if (process.env.NODE_ENV === "production") return null;
+  const so = d && d.picMaster != null && d.picMaster > -90;
+  return (
+    <span
+      className="font-mono text-[10px] text-studio-text-3"
+      title={d ? JSON.stringify(d, null, 1) : "window.__altaveuAudio() a la consola"}
+      data-testid="diagnosi-audio"
+      data-estat={estat.audio}
+      data-pic={d?.picMaster ?? ""}
+    >
+      àudio:{estat.audio}
+      {d ? ` · ${d.elements.filter((x) => !x.paused).length}/${d.elements.length} el · ${so ? `${Math.round(d.picMaster!)} dB` : "silenci"}` : ""}
+    </span>
+  );
+}
+
 /** Resolució d'origen més baixa dels clips visibles al format (avís «es veurà borrós») */
 function useResolucioBaixa(): number | null {
   const { e, metes } = useEditor();
@@ -137,28 +247,38 @@ export function Visor({ mobil, children }: { mobil?: boolean; children?: React.R
     return () => ro.disconnect();
   }, [F.w, F.h, mobil]);
 
-  // Llenç: resolució = mida × min(dpr, 1,5) × escala adaptativa, amb un màxim de píxels
-  const rendiment = usePreferencies().modeRendiment;
+  // Llenç: resolució = mida VISIBLE × dpr (fins a 2×) × escala de qualitat, amb un màxim de píxels
+  // (docs/altaveu/rendiment.md, «Qualitat»)
+  const prefs = usePreferencies();
+  const rendiment = prefs.modeRendiment && (prefs.qualitatPrevisualitzacio ?? "auto") === "auto";
   const [escalaQualitat, setEscalaQualitat] = useState(() => rep.qualitat.actual.escala);
-  useEffect(() => rep.qualitat.subscriu((n) => setEscalaQualitat(n.escala)), [rep]);
+  useEffect(() => {
+    setEscalaQualitat(rep.qualitat.actual.escala);
+    return rep.qualitat.subscriu((n) => setEscalaQualitat(n.escala));
+  }, [rep]);
+  const [dprActual, setDprActual] = useState(() => (typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1));
+  useEffect(() => {
+    // El DPR canvia en moure la finestra a una altra pantalla o fer zoom del navegador
+    const mq = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    const on = () => setDprActual(window.devicePixelRatio || 1);
+    mq.addEventListener?.("change", on);
+    return () => mq.removeEventListener?.("change", on);
+  }, [dprActual]);
   useEffect(() => {
     const cv = canvas.current;
     if (!cv || !mida.w) return;
-    // v3 (F13, P6): en mode rendiment el llenç es fa a 0,6× (menys píxels per compondre)
-    let dpr = rendiment ? 0.6 : Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 1.5) * escalaQualitat;
-    // Rendiment: mai més píxels que un 1080p (0,9 MP en dispositius febles) per a la previsualització
+    // v3 (F13, P6): en mode rendiment el llenç es fa a 0,6× de la mida CSS (menys píxels per compondre)
     const max = esDispositiuFeble(infoDispositiu()) ? MAX_PIXELS_LLENC_FEBLE : MAX_PIXELS_LLENC;
-    const px = mida.w * dpr * mida.h * dpr;
-    if (px > max) dpr *= Math.sqrt(max / px);
-    const w = Math.max(2, Math.round(mida.w * dpr));
-    const h = Math.max(2, Math.round(mida.h * dpr));
+    const { w, h } = rendiment ? midaLlenc(mida.w, mida.h, 1, 0.6, max) : midaLlenc(mida.w, mida.h, dprActual, escalaQualitat, max);
     if (cv.width !== w) cv.width = w;
     if (cv.height !== h) cv.height = h;
     rep.setCanvas(cv);
     rep.invalida();
-  }, [mida, rep, rendiment, escalaQualitat]);
+  }, [mida, rep, rendiment, escalaQualitat, dprActual]);
 
   useEffect(() => () => rep.setCanvas(null), [rep]);
+  // Paritat amb el render: les mateixes fonts TTF que libass (public/fonts/altaveu)
+  useEffect(() => void enllacaFontsAltaveu(), []);
 
   useEffect(() => {
     const on = (ev: Event) => setEditaText((ev as CustomEvent<string>).detail);
@@ -291,11 +411,8 @@ export function Visor({ mobil, children }: { mobil?: boolean; children?: React.R
           <div className="flex-1" />
           {estat.aproximada && <span className="font-mono text-[11px] text-studio-text-3" title="Sense WebGL2: els efectes i les transicions són aproximats">Aproximada</span>}
           {estat.simplificat && <span className="font-mono text-[11px] text-studio-text-3" title="Hi ha més capes de vídeo de les que es poden descodificar alhora">Capes simplificades</span>}
-          {estat.qualitatReduida && !rendiment && (
-            <span className="font-mono text-[11px] text-studio-text-3" title="Es perdien fotogrames: la previsualització s'ha rebaixat automàticament (l'exportació no canvia)">
-              Qualitat adaptada
-            </span>
-          )}
+          <DiagnosiAudio />
+          <SelectorQualitat />
           {estat.audioReserva && <span className="font-mono text-[11px] text-studio-text-3" title="Aquest navegador no permet el ducking a la previsualització">Àudio simplificat</span>}
           {resBaixa != null && (
             <span className="inline-flex items-center gap-4 font-mono text-[11px] text-studio-text-2" title="Resolució d'origen baixa: es veurà borrós">
@@ -317,7 +434,7 @@ export function Visor({ mobil, children }: { mobil?: boolean; children?: React.R
       <div ref={escenari} className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden">
         <div
           ref={frame}
-          className="relative outline outline-1 outline-black touch-none select-none"
+          className="relative bg-black outline outline-1 outline-black touch-none select-none"
           style={{ width: mida.w, height: mida.h }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
@@ -338,7 +455,7 @@ export function Visor({ mobil, children }: { mobil?: boolean; children?: React.R
             />
           </div>
           {(guies || (mobil && seleccio.length > 0)) && <GuiesSegures format={format} />}
-          <CapesEscena capa="nanses" edicio={e} k={k} frame={frame} />
+          {/* Manipulació directa (caixa, nanses, pinça): capa del registre «p8.transforma» */}
           {/* v3: capes del visor del registre (scopes, camins de moviment, seguiment…) */}
           {CAPES_VISOR.filter((x) => x.visible(c)).map((x) => {
             const C = x.Component;
@@ -357,6 +474,7 @@ export function Visor({ mobil, children }: { mobil?: boolean; children?: React.R
             />
           )}
           {children}
+          <AvisAudioBloquejat mobil={mobil} />
         </div>
       </div>
     </section>
@@ -446,11 +564,13 @@ const CapesEscena = memo(function CapesEscena({
     [capa, sel],
   );
   const escena = useEscena(rep, firma);
+  // Edició provisional mentre s'arrossega al visor (subtítols): sense re-renderitzar l'editor
+  const transitoria = useMagatzem(edicioTransitoria);
   if (capa === "nanses") return <Nanses escena={escena} k={k} frame={frame} />;
   return (
     <CapaGrafics
       escena={escena}
-      edicio={edicio}
+      edicio={transitoria ?? edicio}
       k={k}
       seleccionat={seleccionat}
       onPointerDown={onPointerDown}

@@ -46,6 +46,8 @@ export interface RetentionStats {
   deletedSince: Date | null;
   cutoffDate: Date;
   totalDeleted: number;
+  /** Dies de retenció aplicats per calcular `cutoffDate`. */
+  retentionDays: number;
 }
 
 /**
@@ -78,6 +80,7 @@ export async function cleanupOldLogs(
       deletedSince: lastCleanupAt,
       cutoffDate,
       totalDeleted: totalDeletedCount,
+      retentionDays,
     };
   } catch (e) {
     console.error("[LogRetention] Failed to cleanup old logs:", e);
@@ -87,6 +90,7 @@ export async function cleanupOldLogs(
       deletedSince: lastCleanupAt,
       cutoffDate: new Date(),
       totalDeleted: totalDeletedCount,
+      retentionDays,
     };
   }
 }
@@ -103,6 +107,7 @@ export function getRetentionStats(): RetentionStats {
     deletedSince: lastCleanupAt,
     cutoffDate,
     totalDeleted: totalDeletedCount,
+    retentionDays: DEFAULT_RETENTION_DAYS,
   };
 }
 

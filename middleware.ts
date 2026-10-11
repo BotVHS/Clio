@@ -167,6 +167,12 @@ export default auth(function middleware(req) {
       response = NextResponse.next();
     }
     addSecurityHeaders(response, frameable);
+    // Revisió pública d'Altaveu (G3): el token va a l'URL; no s'ha d'enviar mai com a Referer ni indexar
+    if (pathname.startsWith("/share/altaveu/")) {
+      response.headers.set("Referrer-Policy", "no-referrer");
+      response.headers.set("X-Robots-Tag", "noindex, nofollow");
+      response.headers.set("Cache-Control", "private, no-store");
+    }
     return response;
   };
 

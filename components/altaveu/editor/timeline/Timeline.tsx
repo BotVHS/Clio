@@ -1141,7 +1141,8 @@ function RegleLlenc({ scroll, pps, durada }: { scroll: React.RefObject<HTMLDivEl
       const x0 = el.scrollLeft;
       const tIni = Math.max(0, Math.floor(x0 / pps / menor) * menor);
       const tFi = Math.min(durada + 10, (x0 + W) / pps + menor);
-      ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+      // Geist Mono (la mateixa que la resta de codis de temps), no la mono del sistema
+      ctx.font = `10px ${getComputedStyle(cv).getPropertyValue("--font-geist-mono").trim() || "ui-monospace"}, ui-monospace, SFMono-Regular, Menlo, monospace`;
       ctx.textBaseline = "alphabetic";
       for (let i = 0, t = tIni; t <= tFi && i < 4000; i++, t = tIni + i * menor) {
         const tt = Math.round(t * 1000) / 1000;
@@ -1159,6 +1160,7 @@ function RegleLlenc({ scroll, pps, durada }: { scroll: React.RefObject<HTMLDivEl
       if (!raf) raf = requestAnimationFrame(pinta);
     };
     pinta();
+    void document.fonts?.ready.then(programa);
     el.addEventListener("scroll", programa, { passive: true });
     const ro = new ResizeObserver(programa);
     ro.observe(el);

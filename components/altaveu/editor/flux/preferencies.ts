@@ -17,7 +17,7 @@ export type Preferencies = PreferenciesEditor & { biblioteca: PreferenciesBiblio
 export type EspaiTreball = Preferencies["espais"][number];
 
 const CLAU = "altaveu:v3:preferencies";
-export const PREFERENCIES_DEFECTE: Preferencies = { dreceres: {}, espais: [], espaiActiu: null, modeRendiment: false, biblioteca: { favorits: [], recents: [] } };
+export const PREFERENCIES_DEFECTE: Preferencies = { dreceres: {}, espais: [], espaiActiu: null, modeRendiment: false, qualitatPrevisualitzacio: "auto", biblioteca: { favorits: [], recents: [] } };
 
 function llegeixCau(): Preferencies {
   try {
@@ -76,6 +76,11 @@ export function preferencies(): Preferencies {
 /** F13: mode rendiment (proxys de 360p, resolució reduïda, efectes simplificats) */
 export function modeRendiment(): boolean {
   return preferencies().modeRendiment;
+}
+
+/** Qualitat de la previsualització (Auto / Completa / Mitja / Baixa) */
+export function qualitatPrevisualitzacio(): Preferencies["qualitatPrevisualitzacio"] {
+  return preferencies().qualitatPrevisualitzacio ?? "auto";
 }
 
 /** Desa un canvi parcial (immediat en local; al servidor amb un retard de 600 ms) */

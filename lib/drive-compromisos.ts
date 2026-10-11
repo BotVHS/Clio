@@ -169,10 +169,6 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T, i: number
   return out;
 }
 
-function topK<T extends { score: number }>(arr: T[], k: number): T[] {
-  return arr.filter((x) => x.score >= MIN_SCORE).sort((a, b) => b.score - a.score).slice(0, k);
-}
-
 async function desaProgres(id: string, p: CompromisosProgres["progres"]): Promise<void> {
   await prisma.driveAnalisiCompromisos
     .update({ where: { id }, data: { resultat: { progres: p } as unknown as Prisma.InputJsonValue } })

@@ -7,7 +7,7 @@ import { logger } from "@/lib/logger";
 import { MONTHS_CA } from "@/lib/jovent-data";
 
 // GET /api/jovent/dashboard — aggregated stats for the current user's scope
-export async function GET(req: NextRequest) {
+export async function GET(_req: NextRequest) {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
 

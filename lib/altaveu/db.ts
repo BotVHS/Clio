@@ -54,7 +54,9 @@ import {
   normalitzaEdicio,
   nouClipVideo,
   parseEdicioV2,
+  recursDeClip,
   recursosDe,
+  SEQUENCIA_PRINCIPAL,
   transformDefecte,
   trobaSequencia,
   vistaSequencia,
@@ -81,8 +83,9 @@ import type {
   SortidaExport,
   UsuariResum,
 } from "./api";
-import { contextAltaveu, nivellProjecte, potCompartir, potEliminarProjecte, potGestionarMarca, type ContextAltaveu, type ProjecteAcces } from "./acces";
+import { contextAltaveu, filtreProjectesVisibles, filtreRecursosVisibles, nivellProjecte, transcripcioVisible, potCompartir, potEliminarProjecte, potGestionarMarca, type ContextAltaveu, type ProjecteAcces } from "./acces";
 import { encuarRender, posicionsCua } from "./cua";
+import { exportPermesaPerAprovacio } from "./colaboracio/regles";
 import { carregarConsistori, dataPleDe, regidorsContext, regidorsRetol, segmentsContext } from "./fonts/ple-municipal";
 
 // ─── Utilitats ────────────────────────────────────────────────────────────────
@@ -345,20 +348,44 @@ export function revisionsRecursos(edicio: Edicio, recursos: Array<{ id: string; 
 export async function encuaExportarEnLlest(projecteId: string): Promise<string[]> {
   const p = await prisma.videoProjecte.findUnique({
     where: { id: projecteId },
-    select: { id: true, edicio: true, formatPrincipal: true, exportarEnLlest: true, propietariId: true, editorId: true, recursos: { select: { recurs: { select: { id: true, estat: true, fitxerRevisio: true } } } } },
+    select: {
+      id: true,
+      edicio: true,
+      formatPrincipal: true,
+      exportarEnLlest: true,
+      propietariId: true,
+      editorId: true,
+      espaiMunicipalId: true,
+      estat: true,
+      revisio: true,
+      aprovatRevisio: true,
+      propostaEstat: true,
+      recursos: { select: { recurs: { select: { id: true, estat: true, fitxerRevisio: true } } } },
+    },
   });
   if (!p) return [];
   const sortides = sortidesDe(p.exportarEnLlest);
   if (!sortides.length) return [];
   const recursos = p.recursos.map((x) => x.recurs);
   if (recursos.some((r) => r.estat !== "LLEST")) return [];
+  // Seguretat (revisio-seguretat S2): les exportacions diferides passen pel mateix control G2 que
+  // POST /exportacions (una proposta MCP pendent o un projecte sense aprovar no s'exporten).
+  // La llista es conserva: s'exportarà quan l'usuari ho torni a demanar un cop aprovat.
+  if (p.propostaEstat === "PENDENT") return [];
+  const cfg = p.espaiMunicipalId
+    ? await prisma.videoConfiguracio.findUnique({ where: { espaiMunicipalId: p.espaiMunicipalId }, select: { exigirAprovacio: true } })
+    : await prisma.videoConfiguracio.findFirst({ where: { ambit: "ORGANITZACIO", espaiMunicipalId: null }, select: { exigirAprovacio: true } });
+  if (!exportPermesaPerAprovacio(!!cfg?.exigirAprovacio, p)) return [];
   // Reclama la llista (evita duplicats si dos recursos acaben alhora)
   const r = await prisma.videoProjecte.updateMany({ where: { id: p.id, exportarEnLlest: { equals: p.exportarEnLlest as Prisma.InputJsonValue } }, data: { exportarEnLlest: [] } });
   if (!r.count) return [];
-  const edicio = edicioDe(p.edicio, formatDe(p.formatPrincipal));
-  const rev = revisionsRecursos(edicio, recursos);
+  const edicioP = edicioDe(p.edicio, formatDe(p.formatPrincipal));
+  const rev = revisionsRecursos(edicioP, recursos);
   const ids: string[] = [];
   for (const s of sortides) {
+    // v3 (C10): una sortida d'una altra seqüència congela la vista d'aquesta seqüència (com crearExportacions)
+    const seq = s.sequenciaId && s.sequenciaId !== SEQUENCIA_PRINCIPAL && trobaSequencia(edicioP, s.sequenciaId) ? s.sequenciaId : null;
+    const edicio = seq ? normalitzaEdicio(vistaSequencia(edicioP, seq)) : edicioP;
     const e = await prisma.videoExport.create({
       data: {
         projecteId: p.id,
@@ -369,11 +396,14 @@ export async function encuaExportarEnLlest(projecteId: string): Promise<string[]
         edicioHash: hashRenderV2(edicio, s.format, rev),
         edicio: edicio as unknown as Prisma.InputJsonValue,
         recursosRevisio: rev,
+        ...(seq ? { sequenciaId: seq } : {}),
+        ...(typeof s.lotId === "string" && s.lotId ? { lotId: s.lotId.slice(0, 64) } : {}),
       },
       select: { id: true },
     });
     ids.push(e.id);
-    await encuarRender(e.id, 1).catch(() => null);
+    // intent 0 = el de VideoExport.intents: la represa (recuperarAltaveu) busca el job `exp-<id>-<intents>`
+    await encuarRender(e.id, 0).catch(() => null);
   }
   return ids;
 }
@@ -543,15 +573,27 @@ export async function projecteDetall(row: ProjecteDetallRow, ctx: ContextAltaveu
   }
   const transcripcions: NonNullable<ProjecteDetall["transcripcions"]> = {};
   for (const r of recursosRows) {
+    // Seguretat (S12): sense el permís municipal `plens`, cap transcripció de ple
+    if (!transcripcioVisible(ctx, r)) continue;
     const t = transcripcioDe(r.transcripcio);
     if (t) transcripcions[r.id] = t;
   }
   const membres: MembreProjecte[] = row.membres.map((m) => ({ userId: m.userId, name: m.user.name ?? "", rol: (m.rol === "LECTOR" ? "LECTOR" : "EDITOR") as RolMembre }));
+  // El logo de la marca no és a VideoProjecteRecurs (no el referencia l'edició): s'afegeix
+  // perquè el visor (escena.ts) el pugui pintar igual que l'exportació (feina.ts)
+  const logoId = row.marca ? marcaDe(row.marca.dades).logoRecursId : null;
+  const logoRow =
+    logoId && !recursosRows.some((r) => r.id === logoId)
+      ? // Seguretat (S13): només una imatge sense àmbit o del mateix espai que el projecte
+        await prisma.videoRecurs
+          .findFirst({ where: { id: logoId, estat: "LLEST", tipus: "IMATGE", OR: [{ espaiMunicipalId: null }, ...(row.espaiMunicipalId ? [{ espaiMunicipalId: row.espaiMunicipalId }] : [])] }, include: RECURS_INCLUDE })
+          .catch(() => null)
+      : null;
   return {
     ...resum,
     edicio,
     revisio: row.revisio,
-    recursos: recursosRows.map((r) => recursDetall(r, posicions, { projecteId: row.id })),
+    recursos: [...recursosRows, ...(logoRow ? [logoRow] : [])].map((r) => recursDetall(r, posicions, { projecteId: row.id })),
     marca: row.marca ? marcaResum(row.marca, ctx) : null,
     permisos: {
       editar: nivell === "EDIT" && nivellProjecte(ctx, acces) === "EDIT",
@@ -863,7 +905,76 @@ function errorJson(message: string, code: string, status: number): Response {
  * Valida l'edició d'una plantilla: zod + recursos visibles i, si és global,
  * cap recurs amb àmbit municipal (§3.5, regla 5).
  */
-export async function validaEdicioPlantilla(ctx: ContextAltaveu, raw: unknown, espaiId: string | null, global: boolean): Promise<{ ok: true; edicio: Edicio } | { ok: false; response: Response }> {
+/**
+ * Seguretat (revisio-seguretat S11): recursos d'una edició que no es poden desar
+ * en una plantilla. Plantilla global: tot el que no és de l'usuari (ni de la
+ * biblioteca lliure). Plantilla personal o d'un espai: el que l'usuari no veu per
+ * ell mateix (els que només veu a través del projecte, p. ex. privats d'un altre membre).
+ */
+export async function recursosNoCompartibles(ctx: ContextAltaveu, ids: string[], global: boolean): Promise<string[]> {
+  if (!ids.length) return [];
+  const permesos = global
+    ? await prisma.videoRecurs.findMany({ where: { id: { in: ids }, OR: [{ propietariId: ctx.userId }, { origenTipus: "BIBLIOTECA" }] }, select: { id: true } })
+    : await prisma.videoRecurs.findMany({ where: { AND: [{ id: { in: ids } }, filtreRecursosVisibles(ctx)] }, select: { id: true } });
+  const ok = new Set(permesos.map((r) => r.id));
+  return ids.filter((id) => !ok.has(id));
+}
+
+/** Converteix en ranures buides els clips (vídeo, àudio, imatge) que fan servir algun dels recursos indicats. */
+export function edicioAmbRanures(e: Edicio, recursIds: string[]): Edicio {
+  if (!recursIds.length) return e;
+  const treure = new Set(recursIds);
+  const copia = JSON.parse(JSON.stringify(e)) as Edicio;
+  const totes = [copia.pistes, ...(copia.sequencies ?? []).map((q) => q.pistes)];
+  let n = 0;
+  for (const pistes of totes) for (const p of pistes) for (const c of p.clips as Clip[]) {
+    const m = /^ranura-(\d+)$/.exec((c as { ranura?: string | null }).ranura ?? "");
+    if (m) n = Math.max(n, Number(m[1]));
+  }
+  const clipsTrets = new Set<string>();
+  for (const pistes of totes) {
+    for (const p of pistes) {
+      for (const c of p.clips as Clip[]) {
+        if (c.tipus !== "video" && c.tipus !== "audio" && c.tipus !== "imatge") continue;
+        const r = recursDeClip(c);
+        if (!r || !treure.has(r)) continue;
+        n++;
+        const x = c as { ranura?: string | null; nom?: string | null; recursId: string | null };
+        x.ranura = x.ranura || `ranura-${n}`;
+        if (!x.nom) x.nom = `Ranura ${n}`;
+        x.recursId = null;
+        clipsTrets.add(c.id);
+      }
+    }
+  }
+  copia.subtitols.linies = copia.subtitols.linies.filter((l) => !l.clipId || !clipsTrets.has(l.clipId));
+  return copia;
+}
+
+/**
+ * Seguretat (revisio-seguretat S13): el logo d'una marca (`dades.logoRecursId`)
+ * es pot llegir a través de qualsevol projecte que faci servir la marca
+ * (`requireRecurs(..., { projecteId })`). Per això, en desar la marca, ha de ser
+ * una imatge que l'usuari pot veure i de l'àmbit de la marca (sense àmbit, o del
+ * mateix espai si la marca és d'un espai). Es conserva el logo que ja tenia.
+ */
+export async function validaLogoMarca(ctx: ContextAltaveu, dades: { logoRecursId?: string | null } | null | undefined, espaiId: string | null, anterior: string | null = null): Promise<string | null> {
+  const id = dades?.logoRecursId ?? null;
+  if (!id || id === anterior) return null;
+  const ok = await prisma.videoRecurs.count({
+    where: { AND: [{ id, tipus: "IMATGE" }, filtreRecursosVisibles(ctx), { OR: [{ espaiMunicipalId: null }, ...(espaiId ? [{ espaiMunicipalId: espaiId }] : [])] }] },
+  });
+  return ok ? null : "El logo ha de ser una imatge teva o d'aquest espai";
+}
+
+export async function validaEdicioPlantilla(
+  ctx: ContextAltaveu,
+  raw: unknown,
+  espaiId: string | null,
+  global: boolean,
+  /** Recursos que ja eren a la plantilla desada (es poden conservar encara que l'editor no els vegi) */
+  jaPresents: string[] = [],
+): Promise<{ ok: true; edicio: Edicio } | { ok: false; response: Response }> {
   let edicio: Edicio;
   try {
     edicio = parseEdicioV2(raw);
@@ -875,6 +986,17 @@ export async function validaEdicioPlantilla(ctx: ContextAltaveu, raw: unknown, e
   if (ids.length) {
     const rows = await prisma.videoRecurs.findMany({ where: { id: { in: ids } }, select: { id: true, espaiMunicipalId: true } });
     if (rows.length !== ids.length) return { ok: false, response: errorJson("Un dels mitjans no existeix", "VALIDATION_ERROR", 422) };
+    // Seguretat (revisio-seguretat S1): només mitjans que l'usuari pot veure (per ells mateixos o dins
+    // d'un projecte visible) o que ja eren a la plantilla; si no, una plantilla pròpia servia per
+    // enganxar recursos aliens a un projecte nou i llegir-los a través seu (IDOR).
+    const presents = new Set(jaPresents);
+    const nous = ids.filter((id) => !presents.has(id));
+    if (nous.length) {
+      const visibles = await prisma.videoRecurs.count({
+        where: { id: { in: nous }, OR: [filtreRecursosVisibles(ctx), { projectes: { some: { projecte: filtreProjectesVisibles(ctx) } } }] },
+      });
+      if (visibles !== new Set(nous).size) return { ok: false, response: errorJson("Un dels mitjans no existeix", "VALIDATION_ERROR", 422) };
+    }
     const aliens = rows.filter((x) => x.espaiMunicipalId && (global || x.espaiMunicipalId !== espaiId || !ctx.espais.has(x.espaiMunicipalId)));
     if (aliens.length) {
       return { ok: false, response: Response.json({ codi: "AMBIT_INCOMPATIBLE", error: "La plantilla conté mitjans d'un municipi: converteix-los en ranures", code: "AMBIT_INCOMPATIBLE" }, { status: 422 }) };

@@ -15,6 +15,9 @@ export function hashKey(input: string): string {
 export async function getOrSetCache<T>(key: string, ttlSeconds: number, fn: () => Promise<T>): Promise<T> {
   const redis = getRedis();
   if (!redis) return fn();
+  // Redis configurat però caigut o reconnectant: cada ordre esperaria el seu
+  // reintent (~0,5-1 s per lectura i escriptura). Es calcula en directe.
+  if (redis.status !== "ready") return fn();
 
   try {
     const cached = await redis.get(key);

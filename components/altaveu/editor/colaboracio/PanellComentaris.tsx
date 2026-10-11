@@ -62,7 +62,7 @@ export function PanellComentaris() {
     <div className="flex flex-col min-h-0">
       <div className="px-10 py-8 space-y-6 border-b border-studio-line">
         <div className="flex items-center gap-6 text-[11px] text-studio-text-2">
-          <span>a</span>
+          <span>{rangInici != null ? "Tram" : "Capçal"}</span>
           <span className="font-mono tabular-nums text-studio-text">{rangInici != null ? `${formatTC(Math.min(rangInici, t))}–${formatTC(Math.max(rangInici, t))}` : formatTC(t)}</span>
           <button
             type="button"
@@ -163,15 +163,15 @@ function Comentari({ cm, onSalta }: { cm: ComentariResum; onSalta?: () => void }
   const esAutor = !!cm.autor && cm.autor.id === meu;
   return (
     <div className="space-y-2">
-      <p className="flex items-baseline gap-6 text-[11px]">
-        <span className="font-medium text-studio-text truncate">{nom}</span>
+      <p className="flex items-baseline gap-6 text-[11px] whitespace-nowrap">
+        <span className="min-w-0 font-medium text-studio-text truncate" title={nom}>{nom}</span>
         {onSalta && (
-          <button type="button" onClick={onSalta} title="Ves a aquest moment" className={`font-mono tabular-nums text-studio-text-3 hover:text-accent ${FOCUS}`}>
+          <button type="button" onClick={onSalta} title="Ves a aquest moment" className={`shrink-0 font-mono tabular-nums text-studio-text-3 hover:text-accent ${FOCUS}`}>
             {cm.tFi != null ? `${formatTC(cm.t)}–${formatTC(cm.tFi)}` : formatTC(cm.t)}
           </button>
         )}
-        {cm.exportId && <span className="text-studio-text-3">· exportació</span>}
-        <span className="ml-auto text-studio-mute">{new Date(cm.createdAt).toLocaleString("ca-ES", { dateStyle: "short", timeStyle: "short" })}</span>
+        {cm.exportId && <span className="shrink-0 text-studio-text-3">· exportació</span>}
+        <span className="ml-auto shrink-0 text-studio-text-3">{new Date(cm.createdAt).toLocaleString("ca-ES", { dateStyle: "short", timeStyle: "short" })}</span>
       </p>
       {editant ? (
         <CampComentari
@@ -198,7 +198,7 @@ function Comentari({ cm, onSalta }: { cm: ComentariResum; onSalta?: () => void }
       {cm.editable && !editant && (
         <div className="flex gap-4">
           {esAutor && (
-            <button type="button" onClick={() => setEditant(true)} className={`text-[11px] text-studio-mute hover:text-studio-text ${FOCUS}`}>
+            <button type="button" onClick={() => setEditant(true)} className={`text-[11px] text-studio-text-3 hover:text-studio-text ${FOCUS}`}>
               Edita
             </button>
           )}
@@ -207,7 +207,7 @@ function Comentari({ cm, onSalta }: { cm: ComentariResum; onSalta?: () => void }
             onClick={() => {
               if (window.confirm("Vols eliminar aquest comentari i les respostes?")) mut.elimina.mutate(cm.id);
             }}
-            className={`text-[11px] text-studio-mute hover:text-danger ${FOCUS}`}
+            className={`text-[11px] text-studio-text-3 hover:text-danger ${FOCUS}`}
           >
             Elimina
           </button>

@@ -173,7 +173,7 @@ export function BibliotecaMitjans() {
       {/* Filtres */}
       <div className="flex flex-wrap items-center gap-8">
         <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cerca mitjans" className="w-full sm:w-[240px]" />
-        <select value={origen} onChange={(e) => setOrigen(e.target.value)} aria-label="Origen" className={selectCls}>
+        <select value={origen} onChange={(e) => setOrigen(e.target.value)} aria-label="Origen" className={`${selectCls} flex-1 min-w-[132px] sm:flex-none`}>
           <option value="">Tots els orígens</option>
           {ORIGENS.map((o) => (
             <option key={o} value={o}>
@@ -181,14 +181,14 @@ export function BibliotecaMitjans() {
             </option>
           ))}
         </select>
-        <select value={us} onChange={(e) => setUs(e.target.value as typeof us)} aria-label="Ús" className={selectCls}>
+        <select value={us} onChange={(e) => setUs(e.target.value as typeof us)} aria-label="Ús" className={`${selectCls} flex-1 min-w-[132px] sm:flex-none`}>
           <option value="">Usats i sense usar</option>
           <option value="usats">En algun projecte</option>
           <option value="lliures">Sense usar</option>
         </select>
         {!espaiSlug && (
-          <select value={ambit} onChange={(e) => setAmbit(e.target.value)} aria-label="Àmbit" className={selectCls}>
-            <option value="">Tots</option>
+          <select value={ambit} onChange={(e) => setAmbit(e.target.value)} aria-label="Àmbit" className={`${selectCls} flex-1 min-w-[132px] sm:flex-none`}>
+            <option value="">Tots els àmbits</option>
             <option value="meus">Els meus</option>
             <option value="organitzacio">Organització</option>
           </select>

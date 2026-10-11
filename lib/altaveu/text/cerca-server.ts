@@ -2,14 +2,14 @@
  * Altaveu v3 · P1 (A6) — cerca per paraula dita a tots els mitjans
  * accessibles amb transcripció (`VideoRecurs.transcripcio`). NOMÉS servidor.
  *
- * Accés: només recursos visibles per l'usuari (`filtreRecursosVisibles`) i,
+ * Accés: només recursos visibles per l'usuari (`filtreRecursosVisibles`; sense `plens`, cap ple: `filtreTranscripcionsVisibles`) i,
  * si es cerca des d'un projecte, del mateix àmbit (mateix espai municipal o
  * sense espai), perquè el resultat es pugui inserir sense trencar l'àmbit.
  */
 
 import { Prisma } from "@prisma/client";
 import { prisma } from "../../prisma";
-import { filtreRecursosVisibles, type ContextAltaveu } from "../acces";
+import { filtreRecursosVisibles, filtreTranscripcionsVisibles, type ContextAltaveu } from "../acces";
 import type { SegmentContext } from "../base";
 import type { CercaParaulaResponse, CercaParaulaResultat } from "../api";
 import { cercaEnSegments, patroPrefiltre, termesConsulta } from "./cerca";
@@ -29,6 +29,8 @@ export async function cercaParaula(ctx: ContextAltaveu, q: string, op: OpcionsCe
   const where: Prisma.VideoRecursWhereInput = {
     AND: [
       filtreRecursosVisibles(ctx),
+      // Seguretat (S12): sense `plens` a l'espai, cap transcripció dels seus plens
+      filtreTranscripcionsVisibles(ctx),
       { transcripcio: { not: Prisma.DbNull } },
       { estat: { not: "ARXIVAT" } },
       ...(op.espaiMunicipalId !== undefined ? [{ OR: [{ espaiMunicipalId: null }, ...(op.espaiMunicipalId ? [{ espaiMunicipalId: op.espaiMunicipalId }] : [])] }] : []),

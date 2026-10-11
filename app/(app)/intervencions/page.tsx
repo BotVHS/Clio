@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import {
   Search, SlidersHorizontal, Sparkles, X, ChevronLeft, ChevronRight,
   Brain, Zap, FileText, Loader2, History, Trash2, ChevronDown, ChevronUp,
-  Info, Menu, FileCheck, Clock, CheckCircle, XCircle, Plus, TrendingUp,
+  Info, Menu, FileCheck, Clock, CheckCircle, XCircle, 
   CalendarDays, MessageSquareText, Layers,
 } from "lucide-react";
 import { IntervencionsSidebar, type IntervencionView } from "@/components/intervencions/IntervencionsSidebar";
@@ -13,7 +13,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { CardSkeleton } from "@/components/ui/Skeleton";
 import { PreviewableLink } from "@/components/ui/PreviewableLink";
-import { useCerca, useComissions, useIntervencions, useIntervencionsByMonth, usePropostesResolucio, useDeletePropostaResolucio, useActivitatStats } from "@/lib/hooks";
+import { useCerca, useComissions, useIntervencions, useIntervencionsByMonth, usePropostesResolucio, useActivitatStats } from "@/lib/hooks";
 import type { SearchResult, IntervencioWithRelations, PropostaResolucioListItem } from "@/lib/types";
 import Link from "next/link";
 

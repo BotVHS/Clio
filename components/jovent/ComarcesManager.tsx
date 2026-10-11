@@ -95,7 +95,7 @@ export function ComarcesManager({ isAdmin, comarques, sinonimsMunicipi }: Props)
         <div>
           <h1 style={{ fontSize: 22, fontWeight: 700, margin: 0 }}>Comarques i municipis</h1>
           <p style={{ fontSize: 13, color: "var(--text-secondary,#6B7A8D)", margin: "4px 0 0" }}>
-            {comarques.length} comarques · Gestiona el catàleg i els sinònims d'importació
+            {comarques.length} comarques · Gestiona el catàleg i els sinònims d&apos;importació
           </p>
         </div>
         <div style={{ display: "flex", gap: 4, background: "var(--background,#F5F7FA)", borderRadius: 8, padding: 4, border: "1px solid var(--border,#E8EDF3)" }}>
@@ -152,7 +152,7 @@ export function ComarcesManager({ isAdmin, comarques, sinonimsMunicipi }: Props)
                     <div style={{ padding: "0 16px 12px 40px", display: "flex", flexDirection: "column", gap: 6 }}>
                       {c.sinonims.length > 0 && (
                         <div style={{ marginBottom: 8 }}>
-                          <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "1px", textTransform: "uppercase", color: "#8B5CF6", marginBottom: 6 }}>Sinònims d'importació</div>
+                          <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "1px", textTransform: "uppercase", color: "#8B5CF6", marginBottom: 6 }}>Sinònims d&apos;importació</div>
                           <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                             {c.sinonims.map((s) => (
                               <div key={s.id} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 10px", background: "#F5F3FF", border: "1px solid #DDD6FE", borderRadius: 20, fontSize: 11, color: "#5B21B6" }}>

@@ -23,9 +23,9 @@ export function Transport({ onComprovacio, onExacta, compacte }: { onComprovacio
   const mida = compacte ? 40 : 28;
   return (
     <div className={`${compacte ? "h-44 px-6" : "h-36 px-10"} bg-studio-1 border-t border-studio-line flex items-center gap-8 shrink-0`}>
-      <div className="flex-1 min-w-0 flex items-baseline gap-4" aria-live="off">
+      <div className="flex-1 min-w-0 flex items-baseline gap-4 whitespace-nowrap overflow-hidden" aria-live="off">
         <CodiTemps rep={rep} />
-        {!compacte && <span className="font-mono tabular-nums text-[13px] text-studio-text-3">/ {formatTC(durada)}</span>}
+        {!compacte && <span className="font-mono tabular-nums text-[13px] text-studio-text-3 hidden min-[1180px]:inline">/ {formatTC(durada)}</span>}
       </div>
       <div className="flex items-center gap-2">
         {!compacte && <BotoIcona icona={ChevronFirst} label="Ves a l'inici" drecera="Inici" mida={28} onClick={() => rep.seek(0)} />}

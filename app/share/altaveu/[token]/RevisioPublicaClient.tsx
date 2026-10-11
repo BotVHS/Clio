@@ -108,22 +108,27 @@ export function RevisioPublicaClient({ token, inicial }: { token: string; inicia
   };
 
   const vertical = dades.format === "9:16" || dades.format === "4:5";
+  const [rw, rh] = (RATIO[dades.format] ?? "9 / 16").split("/").map(Number);
+  const ampleVideo = `min(100%, calc(78vh * ${rw / rh}))`;
 
   return (
     <main className="min-h-screen bg-background text-text-primary">
       <header className="h-[48px] px-16 flex items-center gap-12 border-b border-border bg-surface">
-        <span className="text-[13px] font-semibold">Revisió de vídeo</span>
-        <span className="text-[12px] text-text-tertiary truncate">{dades.titol}</span>
-        <span className="ml-auto font-mono tabular-nums text-[11px] text-text-tertiary" title="Data de caducitat de l'enllaç">
+        <span className="text-[13px] font-semibold whitespace-nowrap">Revisió de vídeo</span>
+        <span className="min-w-0 text-[12px] text-text-tertiary truncate">{dades.titol}</span>
+        <span className="ml-auto shrink-0 font-mono tabular-nums text-[11px] text-text-tertiary" title="Data de caducitat de l'enllaç">
           fins al {new Date(dades.caducaAt).toLocaleDateString("ca-ES")}
         </span>
       </header>
+      {/* La franja de comentaris ha de tenir l'amplada del vídeo (abans sobresortia pels costats) */}
       <div className={`max-w-[1120px] mx-auto p-16 gap-16 ${vertical ? "grid lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]" : "grid lg:grid-cols-[minmax(0,1fr)_360px]"}`}>
         <section aria-label="Vídeo" className="space-y-8">
-          <div className="bg-black rounded-[6px] overflow-hidden mx-auto" style={{ aspectRatio: RATIO[dades.format] ?? "9 / 16", maxHeight: "78vh" }}>
+          <div className="bg-black rounded-[6px] overflow-hidden mx-auto" style={{ aspectRatio: RATIO[dades.format] ?? "9 / 16", maxHeight: "78vh", width: ampleVideo }}>
             <video ref={video} src={dades.videoUrl} poster={dades.posterUrl ?? undefined} controls playsInline preload="metadata" className="w-full h-full object-contain" onTimeUpdate={(e) => setT(e.currentTarget.currentTime)} />
           </div>
-          <MarquesComentaris fils={fils} durada={dades.durada} onSalta={salta} />
+          <div className="mx-auto" style={{ width: ampleVideo }}>
+            <MarquesComentaris fils={fils} durada={dades.durada} onSalta={salta} />
+          </div>
           {dades.procedencia && <Procedencia p={dades.procedencia} />}
         </section>
 
@@ -142,7 +147,7 @@ export function RevisioPublicaClient({ token, inicial }: { token: string; inicia
                   </div>
                 ))}
                 {dades.permetComentaris && (
-                  <button type="button" onClick={() => setRespostaA(f)} className="text-[12px] text-text-tertiary hover:text-text-primary">
+                  <button type="button" onClick={() => setRespostaA(f)} className="text-[12px] text-text-secondary hover:text-text-primary">
                     Respon
                   </button>
                 )}
@@ -154,25 +159,25 @@ export function RevisioPublicaClient({ token, inicial }: { token: string; inicia
               {respostaA ? (
                 <p className="text-[12px] text-text-secondary flex items-center gap-8">
                   Responent a {respostaA.nom} · <span className="font-mono tabular-nums">{tc(respostaA.t)}</span>
-                  <button type="button" onClick={() => setRespostaA(null)} className="ml-auto text-text-tertiary hover:text-text-primary">
+                  <button type="button" onClick={() => setRespostaA(null)} className="ml-auto text-text-secondary hover:text-text-primary">
                     Cancel·la
                   </button>
                 </p>
               ) : (
                 <p className="text-[12px] text-text-secondary flex items-center gap-8">
                   A <span className="font-mono tabular-nums text-text-primary">{rangInici != null ? `${tc(rangInici)}–${tc(t)}` : tc(t)}</span>
-                  <button type="button" onClick={() => setRangInici(rangInici == null ? t : null)} className="ml-auto text-text-tertiary hover:text-text-primary" title="Marca l'inici d'un tram i atura't al final">
+                  <button type="button" onClick={() => setRangInici(rangInici == null ? t : null)} className="ml-auto text-text-secondary hover:text-text-primary" title="Marca l'inici d'un tram i atura't al final">
                     {rangInici == null ? "Comença un tram" : "Sense tram"}
                   </button>
                 </p>
               )}
               <label className="block">
                 <span className="sr-only">El teu nom</span>
-                <input value={nom} onChange={(e) => setNom(e.target.value)} maxLength={80} required placeholder="El teu nom" className="w-full h-[32px] px-8 rounded-small border border-border bg-background text-[13px]" />
+                <input value={nom} onChange={(e) => setNom(e.target.value)} maxLength={80} required placeholder="El teu nom" className="w-full h-[32px] px-8 rounded-small border border-border bg-background text-[13px] focus:outline-none focus:border-brand/60 focus:ring-2 focus:ring-brand/20" />
               </label>
               <label className="block">
                 <span className="sr-only">Comentari</span>
-                <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} required rows={3} placeholder="Escriu el comentari" className="w-full px-8 py-6 rounded-small border border-border bg-background text-[13px] resize-y" />
+                <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={2000} required rows={3} placeholder="Escriu el comentari" className="w-full px-8 py-6 rounded-small border border-border bg-background text-[13px] resize-y focus:outline-none focus:border-brand/60 focus:ring-2 focus:ring-brand/20" />
               </label>
               {/* Parany per a robots: invisible per a les persones */}
               <input value={web} onChange={(e) => setWeb(e.target.value)} name="web" tabIndex={-1} autoComplete="off" aria-hidden className="hidden" />
@@ -181,7 +186,7 @@ export function RevisioPublicaClient({ token, inicial }: { token: string; inicia
                   {error}
                 </p>
               )}
-              <button type="submit" disabled={enviant || !nom.trim() || !text.trim()} className="h-[32px] px-12 rounded-small bg-brand text-white text-[13px] font-medium disabled:opacity-50">
+              <button type="submit" disabled={enviant || !nom.trim() || !text.trim()} className="h-[32px] px-12 rounded-small bg-brand hover:bg-brand-hover text-white text-[13px] font-medium disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 focus-visible:ring-offset-1">
                 {enviant ? "Enviant…" : "Envia"}
               </button>
             </form>
@@ -221,6 +226,7 @@ function MarquesComentaris({ fils, durada, onSalta }: { fils: Array<Comentari>; 
           type="button"
           onClick={() => onSalta(f.t)}
           title={`${f.nom}: ${f.text.slice(0, 80)}`}
+          aria-label={`Comentari de ${f.nom} a ${tc(f.t)}`}
           className="absolute top-0 h-full bg-brand/70 hover:bg-brand rounded-[1px]"
           style={{ left: `${(f.t / durada) * 100}%`, width: f.tFi != null ? `${Math.max(0.5, ((f.tFi - f.t) / durada) * 100)}%` : 3 }}
         />

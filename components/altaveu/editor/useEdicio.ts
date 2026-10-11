@@ -132,8 +132,12 @@ export function useEdicio(p: ProjecteDetall, dades: FontDades, editable: boolean
 
   const desa = useCallback(async (): Promise<number> => {
     if (conflicte.current) throw new Error("Conflicte d'edició");
-    if (enCurs.current) {
+    // Bucle (no un sol await): si dues crides esperaven el mateix desat (autodesat + exportar),
+    // la primera que es reprèn n'engega un de nou i la segona l'ha d'esperar; si no, totes dues
+    // enviaven la mateixa `revisio` i la segona rebia un 409 (conflicte fals)
+    while (enCurs.current) {
       await enCurs.current.catch(() => null);
+      if (conflicte.current) throw new Error("Conflicte d'edició");
       if (!pendent()) return revRef.current;
     }
     if (!pendent()) return revRef.current;

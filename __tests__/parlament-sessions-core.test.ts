@@ -4,6 +4,7 @@
  * (octubre de 2026) a __tests__/fixtures/parlament-sessions/.
  */
 
+import { decodeWindows1252 } from "@/lib/cp1252";
 import { describe, expect, it } from "vitest";
 import fs from "fs";
 import path from "path";
@@ -17,7 +18,7 @@ import {
 
 const DIR = path.join(__dirname, "fixtures", "parlament-sessions");
 /** Pàgines /web (ISO-8859-1) */
-const web = (f: string) => new TextDecoder("windows-1252").decode(fs.readFileSync(path.join(DIR, f)));
+const web = (f: string) => decodeWindows1252(fs.readFileSync(path.join(DIR, f)));
 /** Respostes APEX / JSON (UTF-8) */
 const utf8 = (f: string) => fs.readFileSync(path.join(DIR, f), "utf8");
 

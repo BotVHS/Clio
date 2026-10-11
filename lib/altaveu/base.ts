@@ -463,6 +463,20 @@ export interface SegmentContext {
   paraules?: Array<[number, number, string]> | null;
 }
 
+/**
+ * Nom visible del parlant d'un segment: el regidor identificat (pel context del
+ * projecte); si no, el `speaker` llevat de les etiquetes crues de diarització
+ * («SPEAKER_04» → «Parlant 4»).
+ */
+export function nomParlant(s: Pick<SegmentContext, "speaker" | "regidorId">, regidors: ReadonlyArray<{ id: string; nom: string }>): string {
+  const r = s.regidorId ? regidors.find((x) => x.id === s.regidorId) : undefined;
+  if (r?.nom) return r.nom;
+  const sp = s.speaker?.trim();
+  if (!sp) return "Parlant";
+  const m = /^SPEAKER_(\d+)$/i.exec(sp);
+  return m ? `Parlant ${Number(m[1])}` : sp;
+}
+
 /** Temps per paraula del ple sencer (MunicipiPleParaules.dades). */
 export interface ParaulesPle {
   versio: 1;

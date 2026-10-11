@@ -75,6 +75,12 @@ export class FontWebCodecs implements FontMedia {
   get perQuadre(): boolean {
     return !this.exacte && !!this.base.perQuadre;
   }
+  get cercant(): boolean {
+    return !this.exacte && !!this.base.cercant;
+  }
+  get latenciaSeek(): number {
+    return this.base.latenciaSeek ?? 0;
+  }
 
   seek(t: number): void {
     this.objectiu = Math.max(0, t);

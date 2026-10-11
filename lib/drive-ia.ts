@@ -15,7 +15,7 @@ import { logger } from "./logger";
 import { generateEmbedding } from "./embeddings";
 import crypto from "crypto";
 import fs from "fs/promises";
-import { readFile, writeFile, deleteFile, resolvePhysicalPath } from "./drive-storage";
+import { writeFile, deleteFile, resolvePhysicalPath } from "./drive-storage";
 import { indexDriveNode } from "./drive-search";
 import { indexNodeChunksSafe } from "./drive-chunks-index";
 import { generarSuggerimentsIA } from "./drive-suggeriments";

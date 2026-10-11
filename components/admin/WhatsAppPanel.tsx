@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
-  MessageCircle, QrCode, Power, PowerOff, Loader2, CheckCircle2, XCircle, Clock,
-  Plus, Trash2, Edit2, Send, ArrowDown, ArrowUp, AlertTriangle, RefreshCw, Phone,
+  MessageCircle, QrCode, Power, PowerOff, Loader2, CheckCircle2, XCircle,
+  Plus, Trash2, ArrowDown, ArrowUp, AlertTriangle, RefreshCw, Phone,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";

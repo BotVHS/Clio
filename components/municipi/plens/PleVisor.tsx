@@ -10,6 +10,7 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle, Archive, ArrowLeft, ArrowRight, Ban, CalendarDays, Check, ChevronDown, ChevronUp, Clapperboard, Clock, Copy, Cpu, Download, FileDown, FileText,
@@ -56,14 +57,16 @@ import { PleDocuments } from "./PleDocuments";
 import { useLongPress } from "@/components/drive/useLongPress";
 import { AltaveuApiError, altaveuFetch } from "@/components/altaveu/useAltaveu";
 import { MenuContextual, type ItemMenuContextual } from "@/components/altaveu/rapid/TornContextMenu";
-import { ClipRapidModal } from "@/components/altaveu/rapid/ClipRapidModal";
-import { AfegeixAProjecte } from "@/components/altaveu/rapid/AfegeixAProjecte";
 import {
   colorHexParlant, durClip, hms, llegeixFormat, plantillaPerDefecte, rutaAltaveuDesDeMunicipi, rutaEditorDesDeMunicipi, tallPerDefecte, tempsDeSeleccio,
   type OrigenRapid, type PleClipContext, type TornClip,
 } from "@/components/altaveu/rapid/utils";
 import type { CrearProjecteInput, CrearProjecteResponse } from "@/lib/altaveu/api";
 import { MARGE_INTERVENCIO, enllacYoutube, type SegmentContext } from "@/lib/altaveu/base";
+
+// Modals d'Altaveu: només es carreguen quan s'obren (no engreixen el visor dels plens)
+const ClipRapidModal = dynamic(() => import("@/components/altaveu/rapid/ClipRapidModal").then((m) => m.ClipRapidModal), { ssr: false });
+const AfegeixAProjecte = dynamic(() => import("@/components/altaveu/rapid/AfegeixAProjecte").then((m) => m.AfegeixAProjecte), { ssr: false });
 
 export function PleVisor({ id }: { id: string }) {
   const { basePath } = useMunicipi();

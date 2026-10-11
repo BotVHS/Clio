@@ -42,9 +42,6 @@ export function JoventTabs({ isAdmin, territori, rol }: JoventTabsProps) {
     >
       <div className="jv-tabs-scroll" style={{ display: "flex", alignItems: "center", gap: 2, flex: 1 }}>
         {visible.map((tab) => {
-          const isActive = tab.exact ? pathname === tab.href : pathname.startsWith(tab.href) && tab.href !== "/jovent";
-          const exactMatch = tab.exact && pathname === tab.href;
-          const active = isActive || exactMatch || (!tab.exact && pathname.startsWith(tab.href));
           const finalActive = tab.exact ? pathname === tab.href : pathname.startsWith(tab.href);
 
           return (

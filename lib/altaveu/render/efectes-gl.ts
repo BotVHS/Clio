@@ -20,6 +20,7 @@ import type { Clip, Edicio, EfecteAplicat } from "../edicio";
 import type { RecursMeta } from "../escena";
 import { glDisponible, renderitzaEfecteGl, timeoutGlMs } from "./gl";
 import type { EntornRender } from "./planificador";
+import { clipDinsFinestra, type FinestraTemps } from "./finestra-clips";
 
 export const PREFIX_RECURS_GL = "gl-";
 
@@ -42,11 +43,29 @@ function recorre(e: Edicio, f: (c: Clip) => Clip): Edicio {
   return { ...e, pistes: pistes(e.pistes), ...(e.sequencies ? { sequencies: e.sequencies.map((s) => ({ ...s, pistes: pistes(s.pistes) })) } : {}) };
 }
 
+/**
+ * Inversa del re-apuntament (per a la procedència, G6): els clips que apunten a
+ * un recurs sintètic `gl-<clip>` tornen a apuntar al recurs original del clip
+ * (segons l'edició d'abans de `preparaEfectesGl`). Els temps no canvien: el clip
+ * sintètic conserva entrada/sortida en temps del recurs original.
+ */
+export function desfesRecursosGl(e: Edicio, original: Edicio): Edicio {
+  const mapa = new Map<string, string>();
+  const visita = (ps: Edicio["pistes"]) =>
+    ps.forEach((p) => (p.clips as Clip[]).forEach((c) => (c.tipus === "video" || c.tipus === "imatge") && c.recursId && mapa.set(`${PREFIX_RECURS_GL}${c.id}`, c.recursId)));
+  visita(original.pistes);
+  original.sequencies?.forEach((s) => visita(s.pistes));
+  if (!mapa.size) return e;
+  return recorre(e, (c) => ((c.tipus === "video" || c.tipus === "imatge") && c.recursId && mapa.has(c.recursId) ? ({ ...c, recursId: mapa.get(c.recursId)! } as Clip) : c));
+}
+
 export interface OpcionsEfectesGl {
   dirTmp: string;
   /** escala de la sortida (previsualització 1/3): el fitxer intermedi es fa a aquesta mida */
   escala: number;
   signal?: AbortSignal;
+  /** Només els clips que toquen aquesta finestra (fotograma de comprovació) */
+  finestra?: FinestraTemps | null;
 }
 
 /**
@@ -55,7 +74,8 @@ export interface OpcionsEfectesGl {
  */
 export async function preparaEfectesGl(e: Edicio, recursos: Map<string, RecursMeta>, entorn: EntornRender, op: OpcionsEfectesGl): Promise<Edicio> {
   const clips: Clip[] = [];
-  const visita = (ps: Edicio["pistes"]) => ps.forEach((p) => (p.clips as Clip[]).forEach((c) => efectesGlDe(c).length && clips.push(c)));
+  const dins = op.finestra ? clipDinsFinestra(e, op.finestra) : () => true;
+  const visita = (ps: Edicio["pistes"]) => ps.forEach((p) => (p.clips as Clip[]).forEach((c) => efectesGlDe(c).length && dins(c) && clips.push(c)));
   visita(e.pistes);
   e.sequencies?.forEach((s) => visita(s.pistes));
   if (!clips.length) return e;

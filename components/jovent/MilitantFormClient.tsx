@@ -43,7 +43,7 @@ function todayISO() {
 
 /* ─────────────────────────────────────────────────────────────── */
 
-export function MilitantFormClient({ militant, userRol, userTerritori, userName }: Props) {
+export function MilitantFormClient({ militant, userRol, userTerritori }: Props) {
   const router   = useRouter();
   const isEdit   = !!militant;
   const pageTitle = isEdit ? "Editar militant" : "Nou militant";

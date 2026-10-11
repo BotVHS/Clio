@@ -115,7 +115,13 @@ export class Compositor {
   readonly gl: WebGL2RenderingContext;
   private vao: WebGLVertexArrayObject;
   private programes = new Map<string, Programa>();
-  private textures = new WeakMap<object, { tex: WebGLTexture; versio: number; w: number; h: number }>();
+  private textures = new WeakMap<object, { tex: WebGLTexture; versio: number; w: number; h: number; mip?: boolean }>();
+  /**
+   * Textures dels VideoFrame (WebCodecs, mode exacte): cada fotograma és un objecte nou i,
+   * amb la clau per objecte, es creava una textura per fotograma que no s'esborrava mai
+   * (fuga de memòria de vídeo en fer scrub). Es reutilitza una textura per capa (clip).
+   */
+  private texturesFrame = new Map<string, { tex: WebGLTexture; versio: number; w: number; h: number; mip?: boolean }>();
   private lliures: Fbo[] = [];
   private usats: Fbo[] = [];
   private luts = new Map<string, { tex: WebGLTexture; mida: number } | "carregant" | "error">();
@@ -131,6 +137,16 @@ export class Compositor {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: true, powerPreference: "high-performance" });
     if (!gl) throw new Error("WebGL2 no disponible");
     this.gl = gl;
+    // Color (docs/altaveu/rendiment.md, «Qualitat»): tot el pipeline treballa amb valors sRGB
+    // codificats (com el render d'ffmpeg); ni la pujada ni la sortida fan conversions de gamma
+    const glc = gl as WebGL2RenderingContext & { drawingBufferColorSpace?: string; unpackColorSpace?: string };
+    try {
+      if ("drawingBufferColorSpace" in glc) glc.drawingBufferColorSpace = "srgb";
+      if ("unpackColorSpace" in glc) glc.unpackColorSpace = "srgb";
+    } catch {
+      /* navegadors sense gestió de color al llenç */
+    }
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
     const vao = gl.createVertexArray();
     const vbo = gl.createBuffer();
     if (!vao || !vbo) throw new Error("WebGL2 no disponible");
@@ -218,13 +234,15 @@ export class Compositor {
     return t;
   }
 
-  private texturaDe(f: FontCapa): WebGLTexture | null {
+  private texturaDe(f: FontCapa, clauCapa?: string): WebGLTexture | null {
     const gl = this.gl;
     const clau = f.font as unknown as object;
-    let e = this.textures.get(clau);
+    const esFrame = !!clauCapa && typeof VideoFrame !== "undefined" && f.font instanceof VideoFrame;
+    let e = esFrame ? this.texturesFrame.get(clauCapa!) : this.textures.get(clau);
     if (!e) {
       e = { tex: this.nouTex(), versio: -1, w: 0, h: 0 };
-      this.textures.set(clau, e);
+      if (esFrame) this.texturesFrame.set(clauCapa!, e);
+      else this.textures.set(clau, e);
     }
     if (f.dinamica || e.versio !== f.versio) {
       gl.bindTexture(gl.TEXTURE_2D, e.tex);
@@ -238,6 +256,14 @@ export class Compositor {
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, f.font);
           e.w = w;
           e.h = h;
+        }
+        // Escalat a la baixa (font de 1080p en un visor petit): mipmaps + filtre trilineal,
+        // si no el LINEAR sol mostreja 4 texels i apareixen dents de serra i parpelleig
+        const mip = !!w && !!h && (w > this.canvas.width * 1.4 || h > this.canvas.height * 1.4);
+        if (mip) gl.generateMipmap(gl.TEXTURE_2D);
+        if (mip !== !!e.mip) {
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+          e.mip = mip;
         }
         e.versio = f.versio;
       } catch {
@@ -457,7 +483,7 @@ export class Compositor {
     // v3: capes del registre (Canvas 2D → textura); seqüència niada (P3): escena recursiva en un FBO
     const seq = capa.font.tipus === "sequencia" ? this.texturaSequencia(capa.font.sequenciaId, capa.font.tSeq, desti, resol, op) : null;
     const f = seq ? seq.font : capa.font.tipus === "capa" ? this.fontCapaRegistre(capa, s) : capa.font.tipus === "sequencia" ? null : resol(capa);
-    const tex = seq ? seq.tex : f ? this.texturaDe(f) : null;
+    const tex = seq ? seq.tex : f ? this.texturaDe(f, capa.clipId) : null;
     if (capa.fonsColor) {
       this.objectiu(desti);
       this.barreja(true);
@@ -876,6 +902,8 @@ export class Compositor {
       gl.deleteTexture(f.tex);
     }
     for (const p of Array.from(this.programes.values())) gl.deleteProgram(p.p);
+    this.texturesFrame.forEach((e) => gl.deleteTexture(e.tex));
+    this.texturesFrame.clear();
     this.lliures = [];
     this.usats = [];
     this.ultima = null;

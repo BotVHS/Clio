@@ -5,6 +5,9 @@ import { TrendingUp, BarChart3, Activity, Map, Download, FileSpreadsheet, Users,
 import { LineChart, BarChart, HBarList } from "./Charts";
 import { ACTIVITAT_LABELS, ACTIVITAT_COLORS, POTENCIAL_LABELS } from "@/lib/jovent-data";
 
+/** jspdf-autotable deixa la posició final de la darrera taula al document */
+type DocAmbTaula = { lastAutoTable: { finalY: number } };
+
 // ─── Data types ───────────────────────────────────────────────────────────────
 
 interface InformesData {
@@ -402,7 +405,7 @@ async function generatePDF(
           3: { textColor: hexToRgb(ACCENT) },
         },
       });
-      y = (doc as any).lastAutoTable.finalY + 8;
+      y = (doc as unknown as DocAmbTaula).lastAutoTable.finalY + 8;
     }
 
     // Territory table (for "comparativa" or "mapa")
@@ -425,7 +428,7 @@ async function generatePDF(
         alternateRowStyles: { fillColor: hexToRgb(LIGHT_BG) },
         styles: { fontSize: 9, cellPadding: 3 },
       });
-      y = (doc as any).lastAutoTable.finalY + 8;
+      y = (doc as unknown as DocAmbTaula).lastAutoTable.finalY + 8;
     }
 
     // Schematic territory map (assessor comparativa/mapa)
@@ -448,7 +451,7 @@ async function generatePDF(
         alternateRowStyles: { fillColor: hexToRgb(LIGHT_BG) },
         styles: { fontSize: 9, cellPadding: 3 },
       });
-      y = (doc as any).lastAutoTable.finalY + 8;
+      y = (doc as unknown as DocAmbTaula).lastAutoTable.finalY + 8;
     }
 
     // Age distribution
@@ -475,7 +478,7 @@ async function generatePDF(
         alternateRowStyles: { fillColor: hexToRgb(LIGHT_BG) },
         styles: { fontSize: 9, cellPadding: 3 },
       });
-      y = (doc as any).lastAutoTable.finalY + 8;
+      y = (doc as unknown as DocAmbTaula).lastAutoTable.finalY + 8;
     }
 
   } else {
@@ -504,7 +507,7 @@ async function generatePDF(
           3: { textColor: hexToRgb(ACCENT) },
         },
       });
-      y = (doc as any).lastAutoTable.finalY + 8;
+      y = (doc as unknown as DocAmbTaula).lastAutoTable.finalY + 8;
     }
 
     // Activity table
@@ -525,7 +528,7 @@ async function generatePDF(
         alternateRowStyles: { fillColor: hexToRgb(LIGHT_BG) },
         styles: { fontSize: 9, cellPadding: 3 },
       });
-      y = (doc as any).lastAutoTable.finalY + 8;
+      y = (doc as unknown as DocAmbTaula).lastAutoTable.finalY + 8;
     }
 
     // Age distribution
@@ -569,7 +572,7 @@ async function generatePDF(
         styles: { fontSize: 9, cellPadding: 3 },
         columnStyles: { 0: { fontStyle: "bold" } },
       });
-      y = (doc as any).lastAutoTable.finalY + 8;
+      y = (doc as unknown as DocAmbTaula).lastAutoTable.finalY + 8;
     }
 
     // Top comarques (for cap territorial scope)
@@ -585,7 +588,7 @@ async function generatePDF(
         alternateRowStyles: { fillColor: hexToRgb(LIGHT_BG) },
         styles: { fontSize: 9, cellPadding: 3 },
       });
-      y = (doc as any).lastAutoTable.finalY + 8;
+      y = (doc as unknown as DocAmbTaula).lastAutoTable.finalY + 8;
     }
   }
 
@@ -605,7 +608,7 @@ async function generatePDF(
 async function exportExcel(
   data: InformesData,
   evo: InformesData["evolution"],
-  territoriNom: string,
+  _territoriNom: string,
 ) {
   const { utils, writeFile } = await import("xlsx");
   const wb = utils.book_new();
@@ -658,7 +661,7 @@ async function exportExcel(
 
 // ─── Component ─────────────────────────────────────────────────────────────────
 
-export function Informes({ data, userName, userTerritoriNom, userTerritoriId, isAssessor, objectiu }: Props) {
+export function Informes({ data, userName, userTerritoriNom, isAssessor, objectiu }: Props) {
   const defaultTipus: TipusInforme = isAssessor ? "evolucio" : "seccio";
   const [tipus,      setTipus]      = useState<TipusInforme>(defaultTipus);
   const [periode,    setPeriode]    = useState<Periode>("12m");
@@ -849,7 +852,7 @@ export function Informes({ data, userName, userTerritoriNom, userTerritoriId, is
               label, value: data.byActivitat[k] ?? 0, color: ACTIVITAT_COLORS[k],
             }))} />
             <div style={{ marginTop: 16, padding: 14, background: "var(--background,#F5F7FA)", borderRadius: 8, display: "inline-block" }}>
-              <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: "1.2px", textTransform: "uppercase", color: "var(--text-tertiary,#9AAABB)", marginBottom: 4 }}>Índex d'activitat</div>
+              <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: "1.2px", textTransform: "uppercase", color: "var(--text-tertiary,#9AAABB)", marginBottom: 4 }}>Índex d&apos;activitat</div>
               <div style={{ fontSize: 26, fontWeight: 700, color: "var(--brand,#0F4C81)" }}>{indicador} <span style={{ fontSize: 14, color: "var(--text-tertiary,#9AAABB)" }}>/ 5</span></div>
             </div>
             {data.byEdat && (

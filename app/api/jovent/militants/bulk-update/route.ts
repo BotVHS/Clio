@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
     });
 
     return NextResponse.json({ updated });
-  } catch (error) {
+  } catch {
     return errorResponse("Error en l'actualització massiva", "SERVER_ERROR", 500);
   }
 }

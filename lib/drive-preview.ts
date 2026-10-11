@@ -21,6 +21,7 @@ import crypto from "crypto";
 import { decryptFile, decryptFileKey } from "@/lib/file-encryption";
 import { resolvePhysicalPath } from "@/lib/drive-storage";
 import { trustedMimeType } from "@/lib/drive-file-types";
+import { decodeWindows1252 } from "./cp1252";
 
 // ─── Límits ──────────────────────────────────────────────────────────────────
 
@@ -239,7 +240,7 @@ export function decodeText(buf: Buffer, truncated = false): { text: string; enco
     return { text: new TextDecoder("utf-8", { fatal: true }).decode(body), encoding: "utf-8" };
   } catch {
     try {
-      return { text: new TextDecoder("windows-1252").decode(body), encoding: "windows-1252" };
+      return { text: decodeWindows1252(body), encoding: "windows-1252" };
     } catch {
       return { text: body.toString("latin1"), encoding: "latin1" };
     }

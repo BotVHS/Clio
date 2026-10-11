@@ -99,7 +99,7 @@ export function LlistaProjectes() {
             </label>
           ) : (
             <select aria-label="Àmbit" value={ambit} onChange={(ev) => setAmbit(ev.target.value)} className={`${selectCls} sm:w-[170px]`}>
-              <option value="">Tots</option>
+              <option value="">Tots els àmbits</option>
               <option value="meus">Els meus</option>
               <option value="compartits">Compartits amb mi</option>
               <option value="organitzacio">Organització</option>

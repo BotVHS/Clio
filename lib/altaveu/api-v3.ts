@@ -255,6 +255,8 @@ export const preferenciesEditorSchema = z.object({
   espaiActiu: z.string().max(40).nullable().optional(),
   /** F13: forçar proxys (360p) i qualitat reduïda */
   modeRendiment: z.boolean().default(false),
+  /** Qualitat de la previsualització (selector del visor; docs/altaveu/rendiment.md) */
+  qualitatPrevisualitzacio: z.enum(["auto", "completa", "mitja", "baixa"]).default("auto"),
 });
 export type PreferenciesEditor = z.infer<typeof preferenciesEditorSchema>;
 

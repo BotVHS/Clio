@@ -7,7 +7,7 @@
  */
 
 import { useState } from "react";
-import { MoreHorizontal } from "lucide-react";
+import { MoreHorizontal, RotateCw } from "lucide-react";
 import { ActionButton, Modal, Popover } from "@/components/municipi/tauler/ui";
 import { PUNT, TEXT, type EstatVisual } from "./estats";
 
@@ -106,8 +106,15 @@ export function EstatPunt({ estat, ambBarra = true, onReintenta }: { estat: Esta
         </span>
       )}
       {estat.nivell === "error" && onReintenta && (
-        <button type="button" onClick={(ev) => (ev.stopPropagation(), onReintenta())} className="shrink-0 font-medium text-brand hover:underline">
-          Torna-ho a provar
+        // Icona: el text «Torna-ho a provar» deixava el motiu de l'error en «N…» (també és al menú ···)
+        <button
+          type="button"
+          aria-label="Torna-ho a provar"
+          title="Torna-ho a provar"
+          onClick={(ev) => (ev.stopPropagation(), onReintenta())}
+          className="shrink-0 w-[24px] h-[24px] -my-4 inline-flex items-center justify-center rounded-[4px] text-brand hover:bg-brand-light focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 [@media(pointer:coarse)]:w-[32px] [@media(pointer:coarse)]:h-[32px]"
+        >
+          <RotateCw size={13} aria-hidden />
         </button>
       )}
     </span>

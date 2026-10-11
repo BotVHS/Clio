@@ -287,11 +287,15 @@ export function GaleriaBiblioteca() {
                   setActiu(i);
                   aplica(el);
                 }}
-                onPointerEnter={() => {
+                // Només amb ratolí: al tàctil el «hover» quedava enganxat i la prova
+                // tenyia totes les miniatures (docs/altaveu/bugs-captures.md)
+                onPointerEnter={(ev) => {
+                  if (ev.pointerType !== "mouse") return;
                   setHover(el.ref);
                   prova(el);
                 }}
-                onPointerLeave={() => {
+                onPointerLeave={(ev) => {
+                  if (ev.pointerType !== "mouse") return;
                   setHover(null);
                   prova(null);
                 }}

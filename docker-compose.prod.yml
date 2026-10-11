@@ -16,6 +16,8 @@ services:
       # Subdominis dels espais municipals ({slug}.<domini>) i dominis públics addicionals
       - MUNICIPI_BASE_HOSTS=${MUNICIPI_BASE_HOSTS:-localhost}
       - CLIO_TRUSTED_HOSTS=${CLIO_TRUSTED_HOSTS:-}
+      # IP del client per als límits de freqüència: nginx fixa X-Real-IP (lib/rate-limit.ts, ipClientLimit)
+      - CLIO_PROXY_CONFIANCA=${CLIO_PROXY_CONFIANCA:-x-real-ip}
       # Comptes que reben el rol MASTER en iniciar sessió (separats per comes)
       - MASTER_EMAILS=${MASTER_EMAILS:-xlbert@proton.me}
       - GLITCHTIP_DSN=${GLITCHTIP_DSN:-}

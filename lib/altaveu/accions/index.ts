@@ -15,3 +15,4 @@ export * from "./audio";
 export * from "./grafics";
 export * from "./flux";
 export * from "./colaboracio";
+export * from "./transformacio";

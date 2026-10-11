@@ -11,7 +11,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Search, Waves } from "lucide-react";
 import { clipDeRecurs, insereixClip, retallaClip } from "@/lib/altaveu/accions-edicio";
-import { paraulesProporcionals } from "@/lib/altaveu/base";
+import { nomParlant, paraulesProporcionals } from "@/lib/altaveu/base";
 import { pistaPrincipal, trobaClip, type ClipAudio, type ClipVideo } from "@/lib/altaveu/edicio";
 import { fiClip, tLiniaDe } from "@/lib/altaveu/temps";
 import { useEditor, useTemps } from "./EditorContext";
@@ -114,7 +114,7 @@ export function TranscripcioSync() {
             <div key={s.idx}>
               <div className="flex items-center gap-6 mb-2">
                 <span className="w-2 h-12 rounded-[1px]" style={{ background: projecte.context.regidors.find((r) => r.id === s.regidorId)?.grup?.color ?? "#5C5C5C" }} aria-hidden />
-                <span className="text-[11px] font-medium text-studio-text-2">{s.speaker ?? "Parlant"}</span>
+                <span className="text-[11px] font-medium text-studio-text-2">{nomParlant(s, projecte.context.regidors)}</span>
                 <button type="button" onClick={() => rep.seek(tLiniaDe(clip, s.start))} className={`font-mono text-[10px] text-studio-text-3 hover:text-studio-text ${FOCUS}`}>
                   {formatOrigen(s.start)}
                 </button>

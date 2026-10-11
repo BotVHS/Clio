@@ -4,7 +4,7 @@ import { runPremsaScraping, scrapePeriodicRSS } from "@/lib/premsa-scraper";
 import { processPendingNoticies } from "@/lib/premsa-analisi";
 import { prisma } from "@/lib/prisma";
 import { logger } from "@/lib/logger";
-import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { audit } from "@/lib/audit-logger";
 
 /**
  * POST /api/premsa/cron

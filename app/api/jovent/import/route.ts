@@ -504,7 +504,7 @@ export async function POST(req: NextRequest) {
 }
 
 // GET /api/jovent/import — import history
-export async function GET(req: NextRequest) {
+export async function GET(_req: NextRequest) {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
 

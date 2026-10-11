@@ -27,6 +27,7 @@ import { planificaRender, type EntornRender } from "./planificador";
 import { implClip } from "./registre";
 import { ambCache, executaFfmpeg, podaCache, posaDirCache, retemporitza } from "./registre/clips/retemps";
 import type { CtxPrerender, FitxerPrerender } from "./registre/tipus";
+import { clipDinsFinestra, type FinestraTemps } from "./finestra-clips";
 
 export interface OpcionsPrerender {
   dirTmp: string;
@@ -38,6 +39,8 @@ export interface OpcionsPrerender {
   renderitzaSequencia?: CtxPrerender["renderitzaSequencia"];
   /** v3 (P3): directori de memòria cau dels pre-renders (per projecte); sense, no n'hi ha */
   dirCache?: string | null;
+  /** Només els clips que toquen aquesta finestra de la línia de temps (fotograma de comprovació) */
+  finestra?: FinestraTemps | null;
 }
 
 /** Clips de l'edició (ja expandida per al render) que cal pre-renderitzar. */
@@ -81,7 +84,9 @@ export async function preparaPrerenders(e0: Edicio, op: OpcionsPrerender): Promi
   const ctx: CtxPrerender = { dirTmp: op.dirTmp, format: op.format, fps: e.fps || 30, escala: op.escala, edicio: e, recursos: op.recursos, entorn: entornIntern, signal: op.signal, renderitzaSequencia: op.renderitzaSequencia };
   ctx.renderitzaSequencia ??= renderitzadorSequencies(ctx);
   posaDirCache(ctx, op.dirCache);
+  const dins = op.finestra ? clipDinsFinestra(e, op.finestra) : null;
   for (const c of ordrePrerender(e)) {
+    if (dins && !dins(c)) continue;
     const impl = implClip(c);
     if (impl?.mode !== "prerender" || !impl.prerender) continue;
     if (op.signal?.aborted) break;

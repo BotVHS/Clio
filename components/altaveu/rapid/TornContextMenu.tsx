@@ -9,7 +9,7 @@
  * Teclat: ↑/↓/Inici/Fi, Intro, Esc i Tab tanquen; lletra de drecera (p. ex. C).
  */
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
 import { BodyPortal } from "@/components/municipi/tauler/ui";
@@ -26,6 +26,20 @@ export interface ItemMenuContextual {
   /** Lletra de drecera (es mostra a la dreta i s'activa amb la tecla) */
   drecera?: string;
   disabled?: boolean;
+}
+
+/**
+ * Posició (top/left) d'un menú de mida w×h obert al punt (x, y) perquè no surti
+ * de la finestra vw×vh (marge m): s'obre cap a l'esquerra/amunt si no hi cap.
+ */
+export function posicioMenu(x: number, y: number, width: number, height: number, vw: number, vh: number, m = 8): { top: number; left: number } {
+  let left = x;
+  let top = y;
+  if (left + width > vw - m) left = Math.max(m, x - width);
+  if (top + height > vh - m) top = Math.max(m, Math.min(y - height, vh - height - m));
+  left = Math.max(m, Math.min(left, vw - width - m));
+  top = Math.max(m, top);
+  return { top, left };
 }
 
 export function MenuContextual({
@@ -46,7 +60,13 @@ export function MenuContextual({
   grups: ItemMenuContextual[][];
   onClose: () => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDivElement | null>(null);
+  // BodyPortal munta el contingut en un efecte posterior: cal saber QUAN existeix el node
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  const refNode = useCallback((n: HTMLDivElement | null) => {
+    ref.current = n;
+    setNode(n);
+  }, []);
   const isSheet = variant === "sheet";
   const [pos, setPos] = useState({ top: y, left: x });
   const reduce = useReducedMotion();
@@ -94,21 +114,21 @@ export function MenuContextual({
   }, [isSheet]);
 
   // Posició dins la pantalla
+  // (es recalcula quan el node existeix i cada cop que canvia de mida, p. ex. en obrir un
+  // submenú; offsetWidth/Height no inclouen l'escala de l'animació d'entrada)
   useLayoutEffect(() => {
-    const el = ref.current;
+    const el = node;
     if (!el || isSheet) return;
-    const m = 8;
-    const { width, height } = el.getBoundingClientRect();
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    let left = x;
-    let top = y;
-    if (left + width > vw - m) left = Math.max(m, x - width);
-    if (top + height > vh - m) top = Math.max(m, Math.min(y - height, vh - height - m));
-    left = Math.max(m, Math.min(left, vw - width - m));
-    top = Math.max(m, top);
-    setPos({ top, left });
-  }, [x, y, isSheet]);
+    const calc = () => {
+      const p = posicioMenu(x, y, el.offsetWidth, el.offsetHeight, window.innerWidth, window.innerHeight);
+      setPos((a) => (a.top === p.top && a.left === p.left ? a : p));
+    };
+    calc();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(calc);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [node, x, y, isSheet]);
 
   // Focus al primer ítem
   useEffect(() => {
@@ -215,7 +235,7 @@ export function MenuContextual({
             transition={{ duration: reduce ? 0 : 0.15 }}
           />
           <motion.div
-            ref={ref}
+            ref={refNode}
             role="menu"
             aria-label={label}
             onKeyDown={onKeyDown}
@@ -247,7 +267,7 @@ export function MenuContextual({
   return (
     <BodyPortal>
       <motion.div
-        ref={ref}
+        ref={refNode}
         role="menu"
         aria-label={label}
         onKeyDown={onKeyDown}
