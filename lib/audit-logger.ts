@@ -372,6 +372,14 @@ export type AuditAction =
   | "ALTAVEU_ACTIU_CREATE"
   | "ALTAVEU_ACTIU_UPDATE"
   | "ALTAVEU_ACTIU_DELETE"
+  // Altaveu · MCP (lib/mcp-tools-altaveu.ts): escriptures fetes per un client MCP i revisió de propostes
+  | "ALTAVEU_MCP_PROJECTE_CREATE"
+  | "ALTAVEU_MCP_EDICIO"
+  | "ALTAVEU_MCP_RECURS_CREATE"
+  | "ALTAVEU_MCP_EXPORT"
+  | "ALTAVEU_MCP_PROPOSTA"
+  | "ALTAVEU_PROPOSTA_ACCEPT"
+  | "ALTAVEU_PROPOSTA_DISCARD"
   // ── Institucions / Diputacions ──────────────────────────────────────────────
   | "INSTITUCIONS_SYNC_RUN"
   | "INSTITUCIONS_TASCA_LLANCADA"

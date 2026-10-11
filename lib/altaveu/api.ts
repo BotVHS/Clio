@@ -271,6 +271,18 @@ export interface ProjecteResum {
   bloqueig?: { usuari: UsuariResum; fins: string } | null;
   /** v3 (G1): comentaris sense resoldre */
   comentarisOberts?: number;
+  /** MCP: proposta de vídeo d'un client MCP (lib/altaveu/mcp/propostes.ts) */
+  proposta?: PropostaResum | null;
+}
+
+/** MCP: resum d'una proposta de vídeo (llista de projectes) */
+export interface PropostaResum {
+  estat: "PENDENT" | "ACCEPTADA" | "DESCARTADA";
+  justificacio: string;
+  public: string | null;
+  xarxes: string[];
+  textPublicacio: string | null;
+  creadaAt: string | null;
 }
 
 export interface RegidorContext {

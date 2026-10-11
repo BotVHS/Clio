@@ -131,7 +131,7 @@ export type TipusRecurs = "VIDEO" | "AUDIO" | "IMATGE";
 export type OrigenRecursTipus = "PLE_MUNICIPAL" | "PLE_PARLAMENT" | "DRIVE" | "PUJADA" | "YOUTUBE" | "GRAVACIO" | "BIBLIOTECA" | "DERIVAT" | "ARXIU_EXTERN";
 
 /** Origen d'un projecte (VideoProjecte.origenTipus) */
-export type OrigenProjecteTipus = "TORN" | "SELECCIO" | "MOMENT_IA" | "CERCA" | "MANUAL" | "PLANTILLA" | "PARLAMENT" | "DRIVE" | "PUJADA" | "YOUTUBE";
+export type OrigenProjecteTipus = "TORN" | "SELECCIO" | "MOMENT_IA" | "CERCA" | "MANUAL" | "PLANTILLA" | "PARLAMENT" | "DRIVE" | "PUJADA" | "YOUTUBE" | "MCP";
 
 /** v3 (G2): flux d'aprovació ESBORRANY → EN_REVISIO → APROVAT (o CANVIS_DEMANATS → ESBORRANY) */
 export type ProjecteEstat = "ESBORRANY" | "EN_REVISIO" | "CANVIS_DEMANATS" | "APROVAT" | "ARXIVAT";

@@ -32,7 +32,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-const ORIGENS_PROJECTE: [OrigenProjecteTipus, ...OrigenProjecteTipus[]] = ["TORN", "SELECCIO", "MOMENT_IA", "CERCA", "MANUAL", "PLANTILLA", "PARLAMENT", "DRIVE", "PUJADA", "YOUTUBE"];
+const ORIGENS_PROJECTE: [OrigenProjecteTipus, ...OrigenProjecteTipus[]] = ["TORN", "SELECCIO", "MOMENT_IA", "CERCA", "MANUAL", "PLANTILLA", "PARLAMENT", "DRIVE", "PUJADA", "YOUTUBE", "MCP"];
 const formatSchema = z.enum(FORMAT_LIST as [FormatClip, ...FormatClip[]]);
 const visibilitatSchema = z.enum(["PRIVAT", "ESPAI", "ORGANITZACIO"]);
 const id = z.string().regex(ID_RE);
@@ -40,9 +40,11 @@ const slug = z.string().regex(/^[a-z0-9-]{1,80}$/);
 const temps = z.number().finite().min(0).max(24 * 3600);
 
 /**
- * GET /api/altaveu/projectes?ambit=meus|compartits|organitzacio|mun:<slug>&estat=&origen=&q=&meus=1&cursor=&limit=
+ * GET /api/altaveu/projectes?ambit=meus|compartits|organitzacio|mun:<slug>&estat=&origen=&q=&meus=1&proposta=pendents&cursor=&limit=
  * Projectes visibles per l'usuari (lib/altaveu/acces.ts). `meus=1` (extensió
- * opcional d'A) limita als propis dins d'un àmbit municipal.
+ * opcional d'A) limita als propis dins d'un àmbit municipal. Sense `estat`,
+ * tots els no arxivats (també els que són en revisió, G2). `proposta=pendents`:
+ * només les propostes MCP pendents de revisar.
  */
 export async function GET(req: NextRequest) {
   const r = await requireAltaveuApi("VIEW");
@@ -51,7 +53,7 @@ export async function GET(req: NextRequest) {
   const sp = req.nextUrl.searchParams;
 
   const ambit = parseAmbit(sp.get("ambit"));
-  const estat = sp.get("estat") === "ARXIVAT" ? "ARXIVAT" : "ESBORRANY";
+  const estat: Prisma.VideoProjecteWhereInput["estat"] = sp.get("estat") === "ARXIVAT" ? "ARXIVAT" : { not: "ARXIVAT" };
   const origen = sp.get("origen");
   const q = (sp.get("q") ?? "").trim().slice(0, 120);
   const cursor = sp.get("cursor");
@@ -68,6 +70,7 @@ export async function GET(req: NextRequest) {
   }
   if (sp.get("meus") === "1") and.push({ propietariId: ctx.userId });
   if (origen && (ORIGENS_PROJECTE as string[]).includes(origen)) and.push({ origenTipus: origen });
+  if (sp.get("proposta") === "pendents") and.push({ propostaEstat: "PENDENT" });
   if (q) and.push({ OR: [{ titol: { contains: q, mode: "insensitive" } }, { descripcio: { contains: q, mode: "insensitive" } }] });
 
   const rows = await prisma.videoProjecte.findMany({

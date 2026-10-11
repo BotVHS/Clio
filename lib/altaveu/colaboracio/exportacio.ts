@@ -2,6 +2,7 @@
  * Altaveu v3 · G2 — punt d'extensió de les rutes compartides (NOMÉS servidor):
  *  - `comprovaAprovacioExport`: a la creació d'exportacions FINAL, si l'àmbit
  *    exigeix aprovació (VideoConfiguracio), cal APROVAT a la revisió actual;
+ *    una proposta MCP pendent (propostaEstat = PENDENT) no s'exporta mai;
  *  - `reobreSiAprovat`: desar l'edició d'un projecte APROVAT el torna a ESBORRANY
  *    (amb una entrada REOBRE a l'historial).
  */
@@ -23,8 +24,21 @@ export async function comprovaAprovacioExport(
 ): Promise<Response | null> {
   const [config, row] = await Promise.all([
     configuracioDe(p.espaiMunicipalId),
-    prisma.videoProjecte.findUnique({ where: { id: p.id }, select: { estat: true, aprovatRevisio: true, revisio: true } }),
+    prisma.videoProjecte.findUnique({ where: { id: p.id }, select: { estat: true, aprovatRevisio: true, revisio: true, propostaEstat: true } }),
   ]);
+  // MCP: una proposta pendent no s'exporta fins que una persona l'accepta
+  if (row?.propostaEstat === "PENDENT") {
+    await audit(
+      auditAltaveuParams(session, req, {
+        action: "ALTAVEU_EXPORT_BLOQUEJADA",
+        resource: "VideoProjecte",
+        resourceId: p.id,
+        espaiId: p.espaiMunicipalId,
+        details: { motiu: "PROPOSTA_PENDENT", revisio: row.revisio },
+      }),
+    );
+    return NextResponse.json({ error: "Aquest projecte és una proposta: cal acceptar-la abans d'exportar-lo", code: "PROPOSTA_PENDENT", estat: row.estat }, { status: 409 });
+  }
   if (!row || exportPermesaPerAprovacio(config.exigirAprovacio, row)) return null;
   await audit(
     auditAltaveuParams(session, req, {

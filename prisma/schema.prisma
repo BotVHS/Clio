@@ -5571,6 +5571,10 @@ model VideoProjecte {
   bloqueigUsuariId String?
   bloqueigSessio   String?
   bloqueigFins     DateTime?
+  /// MCP: proposta de vídeo d'un client MCP (PENDENT | ACCEPTADA | DESCARTADA); null = projecte normal
+  propostaEstat    String?
+  /// MCP: dades de la proposta (lib/altaveu/mcp/propostes.ts: justificació, públic, xarxes, text de publicació, trams)
+  proposta         Json?
 
   versions     VideoProjecteVersio[]
   comentaris   VideoComentari[]
@@ -5583,6 +5587,7 @@ model VideoProjecte {
   @@index([espaiMunicipalId, updatedAt])
   @@index([visibilitat, updatedAt])
   @@index([pleId])
+  @@index([propostaEstat])
 }
 
 /// Usuari amb qui s'ha compartit explícitament un projecte

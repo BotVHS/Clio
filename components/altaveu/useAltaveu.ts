@@ -222,7 +222,17 @@ export function useProjecteMutacions() {
     },
   });
 
-  return { crear, desar, accio, eliminar, membres };
+  /** MCP: accepta (passa a esborrany) o descarta (s'arxiva) una proposta de vídeo */
+  const proposta = useMutation({
+    mutationFn: ({ id, ...body }: { id: string; accio: "accepta" | "descarta"; motiu?: string }) =>
+      altaveuFetch<{ id: string; estat: ProjecteEstat; proposta: ProjecteResum["proposta"] }>(`/api/altaveu/projectes/${encodeURIComponent(id)}/proposta`, { method: "POST", body: JSON.stringify(body) }),
+    onSuccess: (_r, { id }) => {
+      qc.invalidateQueries({ queryKey: claus.projecte(id) });
+      refresca();
+    },
+  });
+
+  return { crear, desar, accio, eliminar, membres, proposta };
 }
 
 export function useMembres(id: string | null) {

@@ -461,6 +461,23 @@ export function projecteResum(
     updatedAt: row.updatedAt.toISOString(),
     // v3 (G2, P7): aprovació vigent
     aprovacio: row.estat === "APROVAT" && row.aprovatAt ? { per: null, at: row.aprovatAt.toISOString(), revisio: row.aprovatRevisio ?? 0 } : null,
+    // MCP: proposta de vídeo
+    proposta: propostaResum(row.propostaEstat, row.proposta),
+  };
+}
+
+/** MCP: resum de la proposta d'un projecte (null si no ho és) */
+export function propostaResum(estat: string | null, raw: unknown): ProjecteResum["proposta"] {
+  if (estat !== "PENDENT" && estat !== "ACCEPTADA" && estat !== "DESCARTADA") return null;
+  const d = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const s = (v: unknown) => (typeof v === "string" && v ? v : null);
+  return {
+    estat,
+    justificacio: s(d.justificacio) ?? "",
+    public: s(d.public),
+    xarxes: Array.isArray(d.xarxes) ? d.xarxes.filter((x): x is string => typeof x === "string") : [],
+    textPublicacio: s(d.textPublicacio),
+    creadaAt: s(d.creadaAt),
   };
 }
 

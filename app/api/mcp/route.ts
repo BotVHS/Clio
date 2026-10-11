@@ -16,7 +16,9 @@
  * de l'espai parlamentari; lib/mcp-parlament.ts) i les d'escriptura del
  * Programa electoral (permís `programa` EDIT a l'espai; lib/mcp-tools-programa.ts)
  * i les de la Base de Coneixement del municipi i del preparador de mocions
- * (permisos `coneixement` i `preparacio` EDIT; lib/mcp-tools-mocions.ts).
+ * (permisos `coneixement` i `preparacio` EDIT; lib/mcp-tools-mocions.ts) i les
+ * d'Altaveu (editar, exportar i proposar vídeos; permís `altaveu` EDIT;
+ * lib/mcp-tools-altaveu.ts).
  * Els espais municipals de l'usuari s'exposen
  * també com a recursos `clio://municipi/{slug}`.
  */
@@ -33,6 +35,7 @@ import { getPublicOrigin } from "@/lib/api-utils";
 import { getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { registrarEinesPrograma, type ContextMcpPrograma } from "@/lib/mcp-tools-programa";
 import { registrarEinesMocions } from "@/lib/mcp-tools-mocions";
+import { registrarEinesAltaveu } from "@/lib/mcp-tools-altaveu";
 import {
   llistarMunicipis, obtenirMunicipi, obtenirPle, obtenirAnalisis, cercaPlensMcp, llistarCompromisos, llistarDecrets, obtenirDecret, enviarAnalisi,
   obtenirDocumentPle,
@@ -213,6 +216,9 @@ function buildServer(
   // `coneixement` i `preparacio` de l'espai, comprovats a cada crida).
   registrarEinesMocions(server, { user, apiKeyId, ...peticio });
   registrarParlament(server, user, apiKeyId);
+  // Altaveu (editor de vídeo): lectura, edició, exportació i propostes de vídeos
+  // (permís `altaveu` global o de l'espai, comprovat a cada crida).
+  registrarEinesAltaveu(server, { user, apiKeyId, ...peticio });
 
   return server;
 }

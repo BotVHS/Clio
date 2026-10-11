@@ -21,8 +21,10 @@ import { estatProjecte, grupProjecte, type GrupProjecte } from "../exportacions/
 import { NouProjecte } from "./NouProjecte";
 import { CompartirProjecte } from "./CompartirProjecte";
 import { InsigniaAprovacio } from "./InsigniaAprovacio";
+import { InsigniaProposta, esPropostaPendent } from "./InsigniaProposta";
 
-type Filtre = "tots" | GrupProjecte;
+/** «propostes»: propostes de vídeo d'un client MCP pendents de revisar */
+type Filtre = "tots" | GrupProjecte | "propostes";
 
 const selectCls = "h-[32px] max-w-full rounded-small border border-border bg-surface px-8 text-[12px] text-text-primary hover:border-slate-300 focus:outline-none focus:border-brand/60";
 
@@ -53,11 +55,14 @@ export function LlistaProjectes() {
   const projectes = useMemo(() => data?.projectes ?? [], [data]);
   const amb = useMemo(() => projectes.map((p) => ({ p, e: estatProjecte(p) })), [projectes]);
   const compte = useMemo(() => {
-    const c: Record<Filtre, number> = { tots: amb.length, editar: 0, curs: 0, exportats: 0, error: 0 };
-    for (const x of amb) c[grupProjecte(x.e)]++;
+    const c: Record<Filtre, number> = { tots: amb.length, editar: 0, curs: 0, exportats: 0, error: 0, propostes: 0 };
+    for (const x of amb) {
+      c[grupProjecte(x.e)]++;
+      if (esPropostaPendent(x.p)) c.propostes++;
+    }
     return c;
   }, [amb]);
-  const visibles = amb.filter((x) => filtre === "tots" || grupProjecte(x.e) === filtre);
+  const visibles = amb.filter((x) => filtre === "tots" || (filtre === "propostes" ? esPropostaPendent(x.p) : grupProjecte(x.e) === filtre));
 
   // Municipis per al filtre d'àmbit (els dels projectes carregats + el de l'URL)
   const municipis = useMemo(() => {
@@ -82,6 +87,7 @@ export function LlistaProjectes() {
             { id: "curs", label: "En curs", n: compte.curs },
             { id: "exportats", label: "Exportats", n: compte.exportats },
             { id: "error", label: "Errors", n: compte.error, error: true },
+            ...(compte.propostes || filtre === "propostes" ? [{ id: "propostes" as const, label: "Propostes (MCP)", n: compte.propostes }] : []),
           ]}
         />
         <div className="ml-auto flex flex-wrap items-center gap-8 pb-4">
@@ -197,7 +203,7 @@ function FilaProjecte({ p }: { p: ProjecteResum }) {
   const router = useRouter();
   const ruta = useRutaAltaveu();
   const ambitApp = useAmbitAltaveu();
-  const { accio, eliminar } = useProjecteMutacions();
+  const { accio, eliminar, proposta } = useProjecteMutacions();
   const { success, error: toastError } = useToast();
   const [confirma, setConfirma] = useState(false);
   const [compartir, setCompartir] = useState(false);
@@ -216,8 +222,18 @@ function FilaProjecte({ p }: { p: ProjecteResum }) {
       toastError(err instanceof Error ? err.message : "No s'ha pogut fer");
     }
   };
+  const pendent = esPropostaPendent(p);
+  const resolProposta = async (a: "accepta" | "descarta") => {
+    try {
+      await proposta.mutateAsync({ id: p.id, accio: a });
+      success(a === "accepta" ? "Proposta acceptada: ja és un esborrany" : "Proposta descartada i arxivada");
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : "No s'ha pogut fer");
+    }
+  };
   const items: ItemMenu[] = [
     { label: "Obre", onClick: () => router.push(href) },
+    ...(pendent && editor ? [{ label: "Accepta la proposta", onClick: () => resolProposta("accepta") }, { label: "Descarta la proposta", onClick: () => resolProposta("descarta") }] : []),
     ...(propi ? [{ label: "Comparteix…", onClick: () => setCompartir(true) }] : []),
     { label: "Duplica", onClick: () => fer("duplicar", "Projecte duplicat") },
     ...(editor ? [p.estat === "ARXIVAT" ? { label: "Restaura", onClick: () => fer("restaurar", "Projecte restaurat") } : { label: "Arxiva", onClick: () => fer("arxivar", "Projecte arxivat") }] : []),
@@ -233,6 +249,7 @@ function FilaProjecte({ p }: { p: ProjecteResum }) {
             {p.titol}
           </Link>
           <p className="flex items-center gap-6 text-[12px] text-text-tertiary min-w-0">
+            <InsigniaProposta p={p} />
             <InsigniaAprovacio estat={p.estat} />
             <span className="truncate">{segona}</span>
           </p>
@@ -256,6 +273,7 @@ function FilaProjecte({ p }: { p: ProjecteResum }) {
           <p className="flex items-center gap-6 text-[12px] text-text-tertiary min-w-0">
             <span className="truncate">{[p.ambit && !ambitApp.espai ? p.ambit.nom : null, formatDurada(p.duradaSegons)].filter(Boolean).join(" · ")}</span>
             <EstatPunt estat={estat} ambBarra={false} />
+            <InsigniaProposta p={p} />
             <InsigniaAprovacio estat={p.estat} />
           </p>
         </div>
