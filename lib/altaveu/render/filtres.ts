@@ -16,15 +16,16 @@
  */
 
 import { FORMATS } from "../base";
-import { EFECTES, TRANSICIONS, paramsAmbDefectes, type PropAnimacio, type TransicioId } from "../cataleg";
-import type { ClipAdhesiu, ClipVisual, EdicioV2, EfecteAplicat, Keyframes, Mascara, Transform } from "../edicio";
+import { defEfecte, defTransicio, paramsAmbDefectes, type PropAnimacio } from "../cataleg";
+import type { ClipAdhesiu, ClipCapa, ClipVisual, Edicio, EfecteAplicat, Keyframes, Mascara, Transform } from "../edicio";
 import { capaDeClip, estatAnimacio } from "../escena";
 import { corbaDucking, valorAnimat } from "../temps";
-import { EFECTES_FFMPEG, colorFfmpeg, escapaCamiFiltre, necessitaAlfa, type CtxEfecte } from "./efectes-ffmpeg";
+import { EFECTES_FFMPEG, colorFfmpeg, escapaCamiFiltre, type CtxEfecte } from "./efectes-ffmpeg";
 import { esAnimat, exprAnimacio, exprContinua, exprKeyframes, exprTrams, n, producte, q, suma, t3, varTemps, type TramExpr } from "./expressions";
 import type { CapaPla, EntornRender, GrafRender, PartAudio } from "./planificador";
 import { fitxerSendcmd, ordresMostrejades, type OrdreSendcmd } from "./sendcmd";
-import { TRANSICIONS_FFMPEG } from "./transicions-ffmpeg";
+import { efecteAmbAlfa, implEfecteAudio, implEfecteVideo, implTransicio } from "./registre";
+import { ErrorRender } from "./planificador";
 
 // ─── Constants compartides amb la previsualització (paquet C) ─────────────────
 
@@ -141,11 +142,11 @@ export interface ExprTransform {
  * transformació per format + fotogrames clau, i (superposicions) animacions
  * d'entrada, sortida i contínues.
  */
-export function exprTransformCapa(c: ClipVisual | ClipAdhesiu, format: keyof typeof FORMATS, principal: boolean, durada: number, tVar: string): ExprTransform {
+export function exprTransformCapa(c: ClipVisual | ClipAdhesiu | ClipCapa, format: keyof typeof FORMATS, principal: boolean, durada: number, tVar: string): ExprTransform {
   const { w: W, h: H } = FORMATS[format];
   const kf: Keyframes | undefined = c.keyframes;
   const pf = (("transformPerFormat" in c ? c.transformPerFormat : undefined)?.[format] ?? {}) as Partial<Pick<Transform, "x" | "y" | "escala">>;
-  if (c.tipus === "color") {
+  if (c.tipus === "color" || c.tipus === "ajust") {
     return { cx: n(W / 2), cy: n(H / 2), s: "1", rot: "0", op: kf?.opacitat ? `clip(${exprKeyframes(kf.opacitat, 1, tVar)},0,1)` : "1" };
   }
   const t = c.transform;
@@ -154,11 +155,11 @@ export function exprTransformCapa(c: ClipVisual | ClipAdhesiu, format: keyof typ
   const s = exprKeyframes(kf?.escala, pf.escala ?? t.escala, tVar);
   const rot = exprKeyframes(kf?.rotacio, t.rotacio, tVar);
   const opBase = kf?.opacitat ? `clip(${exprKeyframes(kf.opacitat, t.opacitat, tVar)},0,1)` : n(Math.min(1, Math.max(0, t.opacitat)));
-  const animat = !principal && (c.tipus === "video" || c.tipus === "imatge" || c.tipus === "adhesiu");
+  const animat = !principal && (c.tipus === "video" || c.tipus === "imatge" || c.tipus === "adhesiu" || c.tipus === "capa" || c.tipus === "sequencia");
   if (!animat) return { cx: producte(n(W), x), cy: producte(n(H), y), s, rot, op: opBase };
   const ent = "animEntrada" in c ? c.animEntrada : undefined;
   const sor = "animSortida" in c ? c.animSortida : undefined;
-  const cont = c.tipus === "adhesiu" ? c.animContinua?.id ?? null : null;
+  const cont = c.tipus === "adhesiu" || c.tipus === "capa" ? c.animContinua?.id ?? null : null;
   const a = (prop: PropAnimacio, sortida: boolean) => exprAnimacio(sortida ? sor : ent, prop, durada, sortida, tVar);
   return {
     cx: producte(n(W), suma(x, a("dx", false), a("dx", true))),
@@ -208,6 +209,11 @@ export function exprMascara(m: Mascara, kf: Keyframes | undefined, tVar: string,
   return parts.join(";");
 }
 
+/** Màscares que el render base sap fer (v2): rectangle/el·lipse amb difuminat, pixelat, negre o color */
+export function esMascaraV2(m: Mascara): boolean {
+  return (m.forma === "rectangle" || m.forma === "el·lipse") && m.efecte !== "limita" && m.efecte !== "alfa";
+}
+
 function mascaraAnimada(m: Mascara, kf: Keyframes | undefined): boolean {
   return (["cx", "cy", "w", "h", "rotacio"] as const).some((p) => esAnimat(kf?.[`mask:${m.id}:${p}`]));
 }
@@ -226,7 +232,8 @@ function aplicaMascares(
   const fmt = alfa ? "yuva420p" : "yuv420p";
   const mw = parellAmunt(gr.W / MASCARA_REDUCCIO);
   const mh = parellAmunt(gr.H / MASCARA_REDUCCIO);
-  for (const m of c.mascares) {
+  // v3: les formes «bezier»/«qualificador» i els efectes «limita»/«alfa» són de P2 (registre); aquí només les v2
+  for (const m of c.mascares.filter(esMascaraV2)) {
     const expr = exprMascara(m, c.keyframes, tVarT, gr.Wref, gr.Href);
     const geq = `geq=lum='${expr}':cb='${expr}':cr='${expr}'${alfa ? `:a='${expr}'` : ""}`;
     const mk = g.etiqueta("mk");
@@ -241,7 +248,7 @@ function aplicaMascares(
     g.afegeix(`[${cur}]split=2[${o}][${cc}]`);
     let efecte: string;
     if (m.efecte === "difuminat") {
-      efecte = EFECTES_FFMPEG.desenfocament({ sigma: Math.max(0.5, m.intensitat) }, { ent: cc, sort: fx, id: g.etiqueta("md"), w: gr.W, h: gr.H, k: gr.k, lutsDir, anim: {}, ordre: () => "gblur" });
+      efecte = EFECTES_FFMPEG.desenfocament!({ sigma: Math.max(0.5, m.intensitat) }, { ent: cc, sort: fx, id: g.etiqueta("md"), w: gr.W, h: gr.H, k: gr.k, lutsDir, anim: {}, ordre: () => "gblur" });
     } else if (m.efecte === "pixelat") {
       const b = Math.max(2, Math.round(Math.max(2, m.intensitat) * gr.k));
       efecte = `[${cc}]pixelize=w=${b}:h=${b}[${fx}]`;
@@ -271,6 +278,8 @@ function fontCapa(ctx: Ctx, capa: CapaPla, entrada?: string): Cadena {
   const ref = (i: number) => (entrada ? `[${entrada}]` : `[${i}:v]`);
   const F = gr.fps;
   const f = capa.font;
+  if (f.tipus === "registre") return new Cadena(g, "").f(f.filtre);
+  if (f.tipus === "composicio") throw new Error("Una capa de composició no té font");
   if (f.tipus === "color") {
     const d = t3(capa.sortidaDurada + 0.1);
     if (f.color2) {
@@ -301,7 +310,7 @@ function fontCapa(ctx: Ctx, capa: CapaPla, entrada?: string): Cadena {
 
 /** crop amb fraccions de la font (val igual per al mezzanine i per al proxy) */
 function filtreCrop(capa: CapaPla): string | null {
-  if (capa.font.tipus === "color") return null;
+  if (capa.font.tipus === "color" || capa.font.tipus === "registre" || capa.font.tipus === "composicio") return null;
   const o = capa.geo.origen;
   const fx = o.x / capa.sw;
   const fy = o.y / capa.sh;
@@ -312,37 +321,45 @@ function filtreCrop(capa: CapaPla): string | null {
 }
 
 function miralls(clip: CapaPla["clip"]): string[] {
-  if (!clip || clip.tipus === "color") return [];
+  if (!clip || clip.tipus === "color" || clip.tipus === "ajust") return [];
   const t = clip.transform;
+  if (!t) return [];
   return [t.mirallH ? "hflip" : "", t.mirallV ? "vflip" : ""].filter(Boolean);
 }
 
-/** Efectes del clip (amb paràmetres animats) aplicats a la cadena. */
-function aplicaEfectes(ctx: Ctx, cad: Cadena, capa: CapaPla, w: number, h: number, ordres: OrdreSendcmd[]): void {
-  const c = capa.clip;
-  if (!c || c.tipus === "color" || c.tipus === "adhesiu") return;
-  const tipus = c.tipus;
-  const tVar = varTemps("t", capa.skip);
-  c.efectes.forEach((ef: EfecteAplicat) => {
-    const def = EFECTES[ef.efecte];
-    if (!ef.actiu || !def || !def.aplicaA.includes(tipus)) return;
+/**
+ * Aplica una llista d'efectes (registre del render) a una cadena. `tVar` és
+ * l'expressió del temps relatiu a l'inici del clip a la cadena; `tRelDe(τ)` el
+ * mateix temps per a un instant τ de la cadena (per als sendcmd mostrejats de
+ * 0 a `duradaMostreig`).
+ */
+function aplicaLlistaEfectes(
+  ctx: Ctx,
+  cad: Cadena,
+  o: { efectes: EfecteAplicat[]; keyframes?: Keyframes; tipus: string; idBase: string; w: number; h: number; tVar: string; tRelDe: (tau: number) => number; duradaMostreig: number },
+  ordres: OrdreSendcmd[],
+): void {
+  o.efectes.forEach((ef: EfecteAplicat) => {
+    const def = defEfecte(ef.efecte);
+    const impl = implEfecteVideo(ef.efecte);
+    if (!ef.actiu || !def || !impl || !(def.aplicaA as string[]).includes(o.tipus)) return;
     const params = paramsAmbDefectes(ef.efecte, ef.params);
     const anim: Record<string, string> = {};
     const maxim: Record<string, number> = {};
-    const kfDe = (pid: string) => c.keyframes?.[`fx:${ef.id}:${pid}`];
+    const kfDe = (pid: string) => o.keyframes?.[`fx:${ef.id}:${pid}`];
     for (const p of def.params) {
       const kfs = kfDe(p.id);
       if (typeof params[p.id] !== "number" || !esAnimat(kfs)) continue;
-      anim[p.id] = exprKeyframes(kfs, params[p.id] as number, tVar);
+      anim[p.id] = exprKeyframes(kfs, params[p.id] as number, o.tVar);
       maxim[p.id] = Math.max(...kfs!.map((x) => x.v));
     }
-    const id = ctx.g.etiqueta(`e${capa.id.replace(/[^A-Za-z0-9]/g, "").slice(0, 12)}`);
+    const id = ctx.g.etiqueta(`e${o.idBase.replace(/[^A-Za-z0-9]/g, "").slice(0, 12)}`);
     const ctxEf: CtxEfecte = {
       ent: "",
       sort: "",
       id,
-      w,
-      h,
+      w: o.w,
+      h: o.h,
       k: ctx.gr.k,
       lutsDir: ctx.entorn.lutsDir,
       anim,
@@ -352,18 +369,46 @@ function aplicaEfectes(ctx: Ctx, cad: Cadena, capa: CapaPla, w: number, h: numbe
         const base = params[param] as number;
         ordres.push(
           ...ordresMostrejades({
-            durada: capa.sortidaDurada,
+            durada: o.duradaMostreig,
             fps: ctx.gr.fps,
             objectiu,
             ordre: opcio,
-            valor: (tau) => valor(valorAnimat(c.keyframes, `fx:${ef.id}:${param}`, tau + capa.skip, base)),
+            valor: (tau) => valor(valorAnimat(o.keyframes, `fx:${ef.id}:${param}`, o.tRelDe(tau), base)),
           }),
         );
         return objectiu;
       },
     };
-    cad.frag((ent, sort) => EFECTES_FFMPEG[ef.efecte](params, { ...ctxEf, ent: ent.replace(/^\[|\]$/g, ""), sort }));
+    cad.frag((ent, sort) => impl.ffmpeg(params, { ...ctxEf, ent: ent.replace(/^\[|\]$/g, ""), sort }));
   });
+}
+
+/** Efectes del clip (amb paràmetres animats) aplicats a la cadena. */
+function aplicaEfectes(ctx: Ctx, cad: Cadena, capa: CapaPla, w: number, h: number, ordres: OrdreSendcmd[]): void {
+  const c = capa.clip;
+  if (!c || c.tipus === "color" || c.tipus === "adhesiu" || c.tipus === "ajust" || !("efectes" in c) || !c.efectes) return;
+  aplicaLlistaEfectes(ctx, cad, { efectes: c.efectes, keyframes: c.keyframes, tipus: c.tipus === "capa" ? "imatge" : c.tipus === "sequencia" || c.tipus === "multicam" ? "video" : c.tipus, idBase: capa.id, w, h, tVar: varTemps("t", capa.skip), tRelDe: (tau) => tau + capa.skip, duradaMostreig: capa.sortidaDurada }, ordres);
+}
+
+/**
+ * v3: efectes sobre una etiqueta del quadre complet (W×H) per a les
+ * implementacions «composicio» (capa d'ajust): el temps de la cadena és el de
+ * sortida, així que tRel = t + T0 − inici.
+ */
+function efectesSobreQuadre(ctx: Ctx, capa: CapaPla, ent: string, efectes: EfecteAplicat[], keyframes: Keyframes | undefined): string {
+  const ordres: OrdreSendcmd[] = [];
+  const cad = new Cadena(ctx.g, `[${ent}]`);
+  const indexSendcmd = ctx.g.etiqueta("sc");
+  const camiSendcmd = `${ctx.entorn.dirTmp.replace(/\/+$/, "")}/sendcmd-${indexSendcmd}.txt`;
+  const off = ctx.gr.T0 - capa.inici;
+  aplicaLlistaEfectes(ctx, cad, { efectes, keyframes, tipus: "video", idBase: capa.id, w: ctx.gr.W, h: ctx.gr.H, tVar: varTemps("t", off), tRelDe: (tau) => tau + off, duradaMostreig: ctx.gr.durada }, ordres);
+  if (!ordres.length) return cad.tanca("aj");
+  ctx.aux.push({ cami: camiSendcmd, contingut: fitxerSendcmd(ordres) });
+  // El sendcmd ha d'anar abans dels filtres que reben ordres: cadena nova amb el sendcmd al davant
+  const sortida = cad.tanca("aj");
+  const i = ctx.g.stmts.findIndex((st) => st.startsWith(`[${ent}]`));
+  if (i >= 0) ctx.g.stmts[i] = ctx.g.stmts[i].replace(`[${ent}]`, `[${ent}]sendcmd=f=${escapaCamiFiltre(camiSendcmd)},`);
+  return sortida;
 }
 
 /** Desenfocament de les animacions «difumina-entra» (estat.difuminat), per sendcmd. */
@@ -404,7 +449,7 @@ function ompleQuadre(gr: GrafRender, capa: CapaPla): boolean {
   if (parell(capa.geo.w * gr.k) !== gr.W || parell(capa.geo.h * gr.k) !== gr.H) return false;
   if (Math.abs(m0.cx - gr.Wref / 2) > 0.5 || Math.abs(m0.cy - gr.Href / 2) > 0.5) return false;
   const c = capa.clip;
-  return !(c && "efectes" in c && c.efectes.some((x) => x.actiu && necessitaAlfa(x.efecte)));
+  return !(c && "efectes" in c && c.efectes?.some((x) => x.actiu && efecteAmbAlfa(x.efecte)));
 }
 
 /**
@@ -441,7 +486,7 @@ function construeixCapa(ctx: Ctx, capa: CapaPla, tVarLocal: string, tVarOverlay:
   // Escala estàtica (o màxima, si és animada) amb lanczos
   const w0 = escAnim ? wMax : parell(wBase * m0.s);
   const h0 = escAnim ? hMax : parell(hBase * m0.s);
-  if (capa.font.tipus !== "color" || w0 !== gr.W || h0 !== gr.H) cad.f(`scale=${w0}:${h0}:flags=lanczos`);
+  if ((capa.font.tipus !== "color" && capa.font.tipus !== "registre") || w0 !== gr.W || h0 !== gr.H) cad.f(`scale=${w0}:${h0}:flags=lanczos`);
   cad.f("setsar=1");
   aplicaEfectes(ctx, cad, capa, w0, h0, ordres);
   aplicaDifuminatAnimacio(ctx, cad, capa, ordres);
@@ -449,7 +494,7 @@ function construeixCapa(ctx: Ctx, capa: CapaPla, tVarLocal: string, tVarOverlay:
   let wCaixa = w0;
   let hCaixa = h0;
   const c = capa.clip;
-  const ambCroma = !!c && "efectes" in c && c.efectes.some((x) => x.actiu && necessitaAlfa(x.efecte));
+  const ambCroma = !!c && "efectes" in c && !!c.efectes?.some((x) => x.actiu && efecteAmbAlfa(x.efecte));
   const alfa = !capa.principal || rotAnim || opAnim || Math.abs(m0.rot) > 0.01 || m0.op < 0.999 || escAnim || posAnim || ambCroma;
   if (alfa) cad.f("format=yuva420p");
   if (escAnim && ex) {
@@ -508,7 +553,7 @@ function construeixCapa(ctx: Ctx, capa: CapaPla, tVarLocal: string, tVarOverlay:
 /** Segment de la pista principal: quadre complet (W×H), yuv420p, durada exacta. */
 function segmentPrincipal(ctx: Ctx, capa: CapaPla, durada: number): string {
   const { g, gr } = ctx;
-  const e: EdicioV2 = gr.edicio;
+  const e: Edicio = gr.edicio;
   const tLocal = varTemps("t", capa.skip);
   let cur: string;
   if (ompleQuadre(gr, capa)) {
@@ -518,7 +563,7 @@ function segmentPrincipal(ctx: Ctx, capa: CapaPla, durada: number): string {
     // Fons: difuminat (de la mateixa font), bandes de color o color del projecte
     let fons: string;
     let entrada: string | undefined;
-    if (capa.geo.fonsDifuminat && capa.font.tipus !== "color") {
+    if (capa.geo.fonsDifuminat && (capa.font.tipus === "video" || capa.font.tipus === "imatge" || capa.font.tipus === "fotograma")) {
       // La mateixa entrada alimenta el contingut i el fons: split
       const a = g.etiqueta("sp");
       const b = g.etiqueta("sp");
@@ -547,7 +592,7 @@ function segmentPrincipal(ctx: Ctx, capa: CapaPla, durada: number): string {
     g.afegeix(`[${fons}][${capaC.etiqueta}]overlay=x=${q(capaC.x)}:y=${q(capaC.y)}:eval=${capaC.estatica ? "init" : "frame"}:format=auto[${cur}]`);
   }
   const clip = capa.clip;
-  if (clip && "mascares" in clip && clip.mascares.length) cur = aplicaMascares(g, cur, clip, gr, durada, varTemps("T", capa.skip), false, ctx.entorn.lutsDir);
+  if (clip && "mascares" in clip && clip.mascares?.length) cur = aplicaMascares(g, cur, { mascares: clip.mascares, keyframes: clip.keyframes }, gr, durada, varTemps("T", capa.skip), false, ctx.entorn.lutsDir);
   const sort = g.etiqueta("p");
   g.afegeix(`[${cur}]fps=${gr.fps},format=yuv420p,setsar=1,tpad=stop_mode=clone:stop_duration=${t3(durada + 1)},trim=duration=${t3(durada)},setpts=PTS-STARTPTS,settb=AVTB[${sort}]`);
   return sort;
@@ -566,19 +611,19 @@ function superposa(ctx: Ctx, base: string, capa: CapaPla): string {
   // A l'overlay el temps és el de sortida: tRel = t + T0 − inici
   const tOverlay = varTemps("t", gr.T0 - capa.inici);
   const clip = capa.clip;
-  const ambMascares = !!clip && "mascares" in clip && clip.mascares.length > 0;
+  const ambMascares = !!clip && "mascares" in clip && (clip.mascares ?? []).filter(esMascaraV2).length > 0;
   const capaC = construeixCapa(ctx, capa, tLocal, ambMascares ? tLocal : tOverlay);
   let cur = capaC.etiqueta;
   let x = capaC.x;
   let y = capaC.y;
   let estatica = capaC.estatica;
-  if (ambMascares && clip && "mascares" in clip) {
+  if (ambMascares && clip && "mascares" in clip && clip.mascares) {
     // Llenç transparent de tot el quadre: les màscares són en coordenades de sortida
     const llenc = g.etiqueta("ll");
     g.afegeix(`color=c=black@0:s=${gr.W}x${gr.H}:r=${gr.fps}:d=${t3(capa.sortidaDurada + 0.1)},format=yuva420p[${llenc}]`);
     const sobre = g.etiqueta("ls");
     g.afegeix(`[${llenc}][${cur}]overlay=x=${q(x)}:y=${q(y)}:eval=${estatica ? "init" : "frame"}:format=auto[${sobre}]`);
-    cur = aplicaMascares(g, sobre, clip, gr, capa.sortidaDurada, varTemps("T", capa.skip), true, ctx.entorn.lutsDir);
+    cur = aplicaMascares(g, sobre, { mascares: clip.mascares, keyframes: clip.keyframes }, gr, capa.sortidaDurada, varTemps("T", capa.skip), true, ctx.entorn.lutsDir);
     x = "0";
     y = "0";
     estatica = true;
@@ -597,7 +642,7 @@ function superposa(ctx: Ctx, base: string, capa: CapaPla): string {
  * clip), igual que `avaluaAudio`: dB (fotogrames clau «volum» + bus de la pista
  * + ducking per a la música) → lineal (≤ −60 dB = 0) × foses × transició.
  */
-export function exprGuany(e: EdicioV2, part: Pick<PartAudio, "clip" | "pista" | "rol" | "principal" | "inici" | "durada">, recursos: Map<string, { parla?: Array<[number, number]> | null }>, tVar: string): string {
+export function exprGuany(e: Edicio, part: Pick<PartAudio, "clip" | "pista" | "rol" | "principal" | "inici" | "durada">, recursos: Map<string, { parla?: Array<[number, number]> | null }>, tVar: string): string {
   const c = part.clip;
   // Temps de la línia de temps = temps relatiu al clip + inici
   const tLinia = part.inici ? `(${tVar}+${n(part.inici)})` : tVar;
@@ -623,7 +668,7 @@ export function exprGuany(e: EdicioV2, part: Pick<PartAudio, "clip" | "pista" | 
     const ant = pp.clips[i - 1];
     const trS = seg ? e.transicions.find((x) => x.clipA === c.id && x.clipB === seg.id) : undefined;
     const trE = ant ? e.transicions.find((x) => x.clipA === ant.id && x.clipB === c.id) : undefined;
-    const tall = (tipus: TransicioId) => TRANSICIONS[tipus]?.audio === "tall";
+    const tall = (tipus: string) => defTransicio(tipus)?.audio === "tall";
     if (trS && seg && trS.durada > 0) {
       // A partir de l'inici del següent (temps relatiu: seg.inici − inici)
       const a = seg.inici - part.inici;
@@ -664,10 +709,11 @@ function partAudio(ctx: Ctx, part: PartAudio): string {
   const cad = new Cadena(g, `[${part.entrada}:a]`).f("asetpts=PTS-STARTPTS", ...cadenaAtempo(part.velocitat), "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo");
   const c = part.clip;
   c.audio.efectes.forEach((ef) => {
-    const def = EFECTES[ef.efecte];
-    if (!ef.actiu || !def || !def.aplicaA.includes("audio")) return;
+    const def = defEfecte(ef.efecte);
+    const impl = implEfecteAudio(ef.efecte);
+    if (!ef.actiu || !def || !impl || !def.aplicaA.includes("audio")) return;
     const params = paramsAmbDefectes(ef.efecte, ef.params);
-    cad.frag((ent, sort) => EFECTES_FFMPEG[ef.efecte](params, { ent: ent.replace(/^\[|\]$/g, ""), sort, id: g.etiqueta("ae"), w: 0, h: 0, k: 1, lutsDir: "", anim: {}, ordre: (f) => f }));
+    cad.frag((ent, sort) => impl.ffmpeg(params, { ent: ent.replace(/^\[|\]$/g, ""), sort, id: g.etiqueta("ae"), sr: 48000, anim: {} }));
   });
   cad.f(
     guany === "1" ? null : `volume=${q(guany)}${esConstantNum(guany) ? "" : ":eval=frame"}`,
@@ -694,7 +740,7 @@ export function construeixFiltre(gr: GrafRender, entorn: EntornRender): Resultat
   const ctx: Ctx = { g, gr, entorn, aux: [] };
 
   // ── Pista principal ──
-  const segs = gr.principal.map((s) => ({ s, etiqueta: s.capa ? segmentPrincipal(ctx, s.capa, s.durada) : segmentBuit(ctx, s.durada) }));
+  const segs = gr.principal.map((s) => ({ s, etiqueta: s.capa && s.capa.font.tipus !== "composicio" ? segmentPrincipal(ctx, s.capa, s.durada) : segmentBuit(ctx, s.durada) }));
   let cur: string | null = null;
   let pendents: string[] = [];
   const flush = () => {
@@ -711,7 +757,10 @@ export function construeixFiltre(gr: GrafRender, entorn: EntornRender): Resultat
     if (s.transicio && (pendents.length || cur)) {
       flush();
       const sort = g.etiqueta("xf");
-      g.afegeix(`[${cur}][${etiqueta}]${TRANSICIONS_FFMPEG[s.transicio.tipus].filtre(s.transicio.durada, s.transicio.offset)}[${sort}]`);
+      const impl = implTransicio(s.transicio.tipus);
+      if (!impl) throw new ErrorRender(`Transició desconeguda: ${s.transicio.tipus}`, "RECURS");
+      if (impl.cami !== "xfade") throw new ErrorRender(`La transició ${s.transicio.tipus} encara no es pot renderitzar al servidor`, "RECURS");
+      g.afegeix(`[${cur}][${etiqueta}]${impl.filtre(s.transicio.durada, s.transicio.offset, s.transicio.params)}[${sort}]`);
       cur = sort;
     } else {
       if (cur && !pendents.length) pendents.push(cur);
@@ -722,7 +771,12 @@ export function construeixFiltre(gr: GrafRender, entorn: EntornRender): Resultat
   let base = cur as unknown as string;
 
   // ── Superposicions, adhesius i logo ──
-  for (const capa of gr.capes) base = superposa(ctx, base, capa);
+  for (const capa of gr.capes) {
+    if (capa.font.tipus === "composicio" && capa.impl?.composa && capa.clip) {
+      // v3: implementació «composicio» del registre (capa d'ajust…)
+      base = capa.impl.composa(capa.clip, { g, base, gr, capa, entorn, efectes: (ent, efs, kfs) => efectesSobreQuadre(ctx, capa, ent, efs, kfs) });
+    } else base = superposa(ctx, base, capa);
+  }
 
   // ── Gràfics (ASS) i finestra ──
   const fin: string[] = [];

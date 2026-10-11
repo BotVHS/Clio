@@ -15,69 +15,13 @@
  */
 
 import type { EfecteId } from "@/lib/altaveu/cataleg";
-import type { AudioMaster, Clip, EdicioV2, EfecteAplicat, ValorParam } from "@/lib/altaveu/edicio";
+import type { AudioMaster, Clip, Edicio, EfecteAplicat, ValorParam } from "@/lib/altaveu/edicio";
 import type { EscenaAudio } from "@/lib/altaveu/escena";
+import type { NodeEfecteAudio } from "./audio-base";
 import type { FontMedia } from "./GestorMedia";
+import { nodeAudio } from "./registre";
 
-export interface NodeEfecteAudio {
-  entrada: AudioNode;
-  sortida: AudioNode;
-  actualitza: (p: Record<string, ValorParam>) => void;
-  desconnecta: () => void;
-}
-
-export type ConstructorEfecteAudio = (ctx: BaseAudioContext, p: Record<string, ValorParam>) => NodeEfecteAudio;
-
-const num = (p: Record<string, ValorParam>, k: string, d: number) => (typeof p[k] === "number" ? (p[k] as number) : d);
-
-/**
- * Implementacions WebAudio dels efectes d'àudio previsualitzables del catàleg.
- * Cobertura verificada a __tests__/altaveu-cataleg.test.ts.
- */
-export const EFECTES_WEBAUDIO: Partial<Record<EfecteId, ConstructorEfecteAudio>> = {
-  // highpass=f=F
-  "passa-alts": (ctx, p) => {
-    const f = ctx.createBiquadFilter();
-    f.type = "highpass";
-    f.frequency.value = num(p, "f", 80);
-    f.Q.value = Math.SQRT1_2;
-    return {
-      entrada: f,
-      sortida: f,
-      actualitza: (q) => f.frequency.setTargetAtTime(num(q, "f", 80), ctx.currentTime, 0.02),
-      desconnecta: () => f.disconnect(),
-    };
-  },
-  // highpass=80, equalizer=f=3000:t=q:w=1:g=3, acompressor=threshold=-20dB:ratio=3 (aproximat)
-  "veu-clara": (ctx) => {
-    const hp = ctx.createBiquadFilter();
-    hp.type = "highpass";
-    hp.frequency.value = 80;
-    const eq = ctx.createBiquadFilter();
-    eq.type = "peaking";
-    eq.frequency.value = 3000;
-    eq.Q.value = 1;
-    eq.gain.value = 3;
-    const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -20;
-    comp.ratio.value = 3;
-    comp.attack.value = 0.02;
-    comp.release.value = 0.25;
-    comp.knee.value = 6;
-    hp.connect(eq);
-    eq.connect(comp);
-    return {
-      entrada: hp,
-      sortida: comp,
-      actualitza: () => undefined,
-      desconnecta: () => {
-        hp.disconnect();
-        eq.disconnect();
-        comp.disconnect();
-      },
-    };
-  },
-};
+export { EFECTES_WEBAUDIO, type ConstructorEfecteAudio, type NodeEfecteAudio } from "./audio-base";
 
 interface NodeClip {
   element: HTMLMediaElement;
@@ -172,12 +116,12 @@ export class MotorAudio {
 
   private cadena(n: NodeClip, efectes: EfecteAplicat[]): void {
     const ctx = this.ctx!;
-    const actius = efectes.filter((x) => x.actiu && EFECTES_WEBAUDIO[x.efecte]);
+    const actius = efectes.filter((x) => x.actiu && nodeAudio(x.efecte));
     const clau = actius.map((x) => `${x.id}:${x.efecte}`).join("|");
     if (clau !== n.clauEfectes) {
       n.font.disconnect();
       for (const ef of n.efectes) ef.desconnecta();
-      n.efectes = actius.map((x) => EFECTES_WEBAUDIO[x.efecte]!(ctx, x.params));
+      n.efectes = actius.map((x) => nodeAudio(x.efecte)!.crea(ctx, x.params));
       let anterior: AudioNode = n.font;
       for (const ef of n.efectes) {
         anterior.connect(ef.entrada);
@@ -192,7 +136,7 @@ export class MotorAudio {
    * Aplica els guanys del fotograma. `fonts`: clip → font; `audio`: resultat
    * d'avaluaAudio al capçal. Els clips sense entrada queden a guany 0.
    */
-  actualitza(e: EdicioV2, fonts: Array<{ clipId: string; font: FontMedia }>, audio: EscenaAudio[], reproduint: boolean): void {
+  actualitza(e: Edicio, fonts: Array<{ clipId: string; font: FontMedia }>, audio: EscenaAudio[], reproduint: boolean): void {
     const perClip = new Map(audio.map((a) => [a.clipId, a]));
     const clips = new Map<string, Clip>();
     for (const p of e.pistes) for (const c of p.clips as Clip[]) clips.set(c.id, c);

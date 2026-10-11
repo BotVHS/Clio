@@ -43,6 +43,8 @@ export interface EspaiAltaveu {
   eliminar: boolean;
   /** municipal `altaveu.marca` */
   marca: boolean;
+  /** v3 (G2): municipal `altaveu.aprovar` */
+  aprovar?: boolean;
 }
 
 export interface ContextAltaveu {
@@ -55,6 +57,8 @@ export interface ContextAltaveu {
   globalYoutube: boolean;
   globalEliminar: boolean;
   globalMarca: boolean;
+  /** v3 (G2): global `altaveu.aprovar` */
+  globalAprovar?: boolean;
   /** Global `drive.exportar ≥ VIEW` (importar des del Drive) */
   globalDriveExportar: boolean;
   /** espaiId → permisos municipals d'Altaveu (només espais actius on el nivell ≥ VIEW; MASTER: tots) */
@@ -98,7 +102,7 @@ export function construeixContext(
   for (const e of espais) {
     const n = nivell(e.permisos.altaveu);
     if (n === "NONE") continue;
-    mapa.set(e.id, { slug: e.slug, nivell: n, eliminar: e.permisos["altaveu.eliminar"] === "EDIT", marca: e.permisos["altaveu.marca"] === "EDIT" });
+    mapa.set(e.id, { slug: e.slug, nivell: n, eliminar: e.permisos["altaveu.eliminar"] === "EDIT", marca: e.permisos["altaveu.marca"] === "EDIT", aprovar: e.permisos["altaveu.aprovar"] === "EDIT" });
   }
   const global = g("altaveu");
   return {
@@ -110,6 +114,7 @@ export function construeixContext(
     globalYoutube: global !== "NONE" && g("altaveu.youtube") === "EDIT",
     globalEliminar: global !== "NONE" && g("altaveu.eliminar") === "EDIT",
     globalMarca: global !== "NONE" && g("altaveu.marca") === "EDIT",
+    globalAprovar: global !== "NONE" && g("altaveu.aprovar") === "EDIT",
     globalDriveExportar: nivellAlMenys(g("drive.exportar"), "VIEW"),
     espais: mapa,
   };
@@ -205,6 +210,17 @@ export function potCompartir(ctx: ContextAltaveu, p: ProjecteAcces): boolean {
 export function visibilitatsPermeses(ctx: ContextAltaveu, espaiMunicipalId: string | null): VisibilitatAltaveu[] {
   if (espaiMunicipalId) return ["PRIVAT", "ESPAI"];
   return ctx.globalOrganitzacio === "EDIT" && ctx.global === "EDIT" ? ["PRIVAT", "ORGANITZACIO"] : ["PRIVAT"];
+}
+
+/**
+ * v3 (G2): aprovar o demanar canvis a un projecte en revisió: cal poder-lo veure
+ * i `altaveu.aprovar` (municipal si té àmbit, global si no). Qui l'ha enviat a
+ * revisió també el pot aprovar si té el permís (la UI n'avisa).
+ */
+export function potAprovar(ctx: ContextAltaveu, p: ProjecteAcces): boolean {
+  if (nivellProjecte(ctx, p) === "NONE") return false;
+  if (p.espaiMunicipalId) return !!ctx.espais.get(p.espaiMunicipalId)?.aprovar;
+  return !!ctx.globalAprovar;
 }
 
 /** Gestionar marques i plantilles: globals amb `altaveu.marca` global; d'un espai amb `altaveu.marca` municipal. */

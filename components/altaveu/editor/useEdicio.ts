@@ -11,7 +11,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ErrorAmpliar, ProjecteDetall } from "@/lib/altaveu/api";
-import { normalitzaEdicio, type Clip, type EdicioV2 } from "@/lib/altaveu/edicio";
+import { normalitzaEdicio, type Clip, type Edicio } from "@/lib/altaveu/edicio";
 import { AltaveuApiError, type FontDades } from "./dades";
 
 const HISTORIAL_MAX = 150;
@@ -20,7 +20,7 @@ const DEBOUNCE_MS = 900;
 const AGRUPA_MS = 1200;
 
 interface Pas {
-  e: EdicioV2;
+  e: Edicio;
   etiqueta: string;
 }
 
@@ -28,7 +28,7 @@ export type EstatDesat = "desat" | "pendent" | "desant" | "offline" | "error" | 
 
 interface Esborrany {
   revisio: number;
-  edicio: EdicioV2;
+  edicio: Edicio;
   titol?: string | null;
   ts: number;
 }
@@ -38,17 +38,17 @@ const clauEsborrany = (id: string) => `altaveu:v2:esborrany:${id}`;
 export const PREFIX_LOCAL = "local:";
 
 /** Treu els clips provisionals (recursos locals) abans d'enviar l'edició */
-export function edicioPerDesar(e: EdicioV2): EdicioV2 {
+export function edicioPerDesar(e: Edicio): Edicio {
   const local = (c: Clip) => "recursId" in c && typeof c.recursId === "string" && c.recursId.startsWith(PREFIX_LOCAL);
   if (!e.pistes.some((p) => (p.clips as Clip[]).some(local))) return e;
-  return normalitzaEdicio({ ...e, pistes: e.pistes.map((p) => ({ ...p, clips: (p.clips as Clip[]).filter((c) => !local(c)) })) as EdicioV2["pistes"] });
+  return normalitzaEdicio({ ...e, pistes: e.pistes.map((p) => ({ ...p, clips: (p.clips as Clip[]).filter((c) => !local(c)) })) as Edicio["pistes"] });
 }
 
 export interface EdicioApi {
-  edicio: EdicioV2;
+  edicio: Edicio;
   titol: string;
   /** Aplica un canvi. `clau`: els canvis seguits amb la mateixa clau es fusionen (arrossegar, lliscadors). */
-  canvia: (etiqueta: string, fn: (e: EdicioV2) => EdicioV2, clau?: string) => void;
+  canvia: (etiqueta: string, fn: (e: Edicio) => Edicio, clau?: string) => void;
   /** Tanca l'agrupació en curs (en deixar anar un gest) */
   tancaGrup: () => void;
   setTitol: (t: string) => void;
@@ -74,7 +74,7 @@ export interface EdicioApi {
 }
 
 export function useEdicio(p: ProjecteDetall, dades: FontDades, editable: boolean): EdicioApi {
-  const [st, setSt] = useState<{ e: EdicioV2; past: Pas[]; future: Pas[] }>(() => ({ e: p.edicio, past: [], future: [] }));
+  const [st, setSt] = useState<{ e: Edicio; past: Pas[]; future: Pas[] }>(() => ({ e: p.edicio, past: [], future: [] }));
   const [titol, setTitolState] = useState(p.titol ?? "");
   const [estatDesat, setEstatDesat] = useState<EstatDesat>("desat");
   const [errorDesat, setErrorDesat] = useState<string | null>(null);
@@ -85,7 +85,7 @@ export function useEdicio(p: ProjecteDetall, dades: FontDades, editable: boolean
   eRef.current = st.e;
   const titolRef = useRef(titol);
   titolRef.current = titol;
-  const desatRef = useRef<{ e: EdicioV2; titol: string }>({ e: p.edicio, titol: p.titol ?? "" });
+  const desatRef = useRef<{ e: Edicio; titol: string }>({ e: p.edicio, titol: p.titol ?? "" });
   const enCurs = useRef<Promise<number> | null>(null);
   const timer = useRef<number | null>(null);
   const conflicte = useRef(false);
@@ -229,7 +229,7 @@ export function useEdicio(p: ProjecteDetall, dades: FontDades, editable: boolean
   );
 
   const canvia = useCallback(
-    (etiqueta: string, fn: (e: EdicioV2) => EdicioV2, clau?: string) => {
+    (etiqueta: string, fn: (e: Edicio) => Edicio, clau?: string) => {
       if (!editable) return;
       const ara = Date.now();
       const fusiona = !!clau && ultimaClau.current.clau === clau && ara - ultimaClau.current.ts < AGRUPA_MS;

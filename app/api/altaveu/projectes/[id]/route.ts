@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit } from "@/lib/audit-logger";
 import { esFormat, exportActiu, type FormatClip, type VisibilitatAltaveu } from "@/lib/altaveu/base";
-import { parseEdicioV2, recursosDe, validaEdicio, type EdicioV2, type RecursValidacio } from "@/lib/altaveu/edicio";
+import { parseEdicioV2, recursosDe, validaEdicio, type Edicio, type RecursValidacio } from "@/lib/altaveu/edicio";
 import { duradaProjecte } from "@/lib/altaveu/temps";
 import { ID_RE, type ConflicteRevisio, type DesarProjecteResponse } from "@/lib/altaveu/api";
 import { filtreRecursosVisibles, potCompartir, potEliminarProjecte, requireProjecte, visibilitatsPermeses } from "@/lib/altaveu/acces";
@@ -105,7 +105,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     data.marcaId = d.marcaId;
   }
 
-  let edicio: EdicioV2 | null = null;
+  let edicio: Edicio | null = null;
   let recursIds: string[] = [];
   let revisions: Record<string, number> = {};
   if (d.edicio !== undefined) {

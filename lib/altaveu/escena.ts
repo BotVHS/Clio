@@ -14,9 +14,10 @@
  */
 
 import { ENQUADRE_DEFECTE, FORMATS, escalaFormat, geometriaEncaixat, geometriaRetall, paraulaActiva, type FormatClip, type Rect, type TipusRecurs } from "./base";
-import { ADHESIU_MIDA_BASE, ANIMACIONS, ANIMACIONS_CONTINUES, EFECTES, TRANSICIONS, paramsAmbDefectes, type EfecteId, type PropAnimacio, type TransicioId } from "./cataleg";
-import { pistaPrincipal, type Animacio, type Clip, type ClipAdhesiu, type ClipRetol, type ClipText, type ClipVisual, type EdicioV2, type EfecteAplicat, type Keyframes, type LiniaSubtitolV2, type MarcaV2, type Mascara, type PistaVideo, type Transform, type ValorParam } from "./edicio";
-import { avaluaCorba, avaluaKeyframes, clipActiu, corbaDucking, dbALineal, duradaClip, duradaProjecte, liniesALaLiniaDeTemps, pistaAudible, tRecursDe, valorAnimat } from "./temps";
+import { ADHESIU_MIDA_BASE, ANIMACIONS, ANIMACIONS_CONTINUES, defEfecte, defTransicio, paramsAmbDefectes, type PropAnimacio } from "./cataleg";
+import { midaCapa } from "./capes";
+import { pistaPrincipal, type Animacio, type Clip, type ClipAdhesiu, type ClipCapa, type ClipRetol, type ClipText, type ClipVisual, type Edicio, type EfecteAplicat, type EfecteRef, type Keyframes, type LiniaSubtitolV2, type MarcaV2, type Mascara, type ModeFusio, type PistaVideo, type Transform, type TransicioRef, type ValorParam, type Vora } from "./edicio";
+import { avaluaCorba, avaluaKeyframes, clipActiu, corbaDucking, dbALineal, duradaClip, duradaProjecte, liniesALaLiniaDeTemps, pistaAudible, pistaVisible, tRecursDe, valorAnimat } from "./temps";
 
 export interface RecursMeta {
   id: string;
@@ -41,7 +42,13 @@ export interface CapaVisual {
     | { tipus: "imatge"; recursId: string }
     | { tipus: "fotograma"; recursId: string; tRecurs: number }
     | { tipus: "color"; color: string; color2?: string | null }
-    | { tipus: "adhesiu"; emoji: string };
+    | { tipus: "adhesiu"; emoji: string }
+    /** v3: capa del registre de capes (la pinta components/altaveu/motor/registre/capes) */
+    | { tipus: "capa"; capa: string; clip: ClipCapa; tRel: number }
+    /** v3 (B7): capa d'ajust: aplica `efectes` (i `mascares`) a tot el que té a sota */
+    | { tipus: "ajust" }
+    /** v3 (C4): seqüència niada a l'instant tSeq de la seqüència (el compositor l'avalua recursivament) */
+    | { tipus: "sequencia"; sequenciaId: string; tSeq: number };
   /** retall en píxels de la font */
   origen: Rect;
   /** destí en píxels de sortida (abans de la rotació; la rotació és al voltant del centre) */
@@ -53,16 +60,20 @@ export interface CapaVisual {
   fonsDifuminat?: { rect: Rect };
   /** encaix «encaixat»: color de les bandes */
   fonsColor?: string;
-  /** amb fotogrames clau i valors per defecte ja avaluats */
-  efectes: Array<{ efecte: EfecteId; params: Record<string, ValorParam> }>;
+  /** amb fotogrames clau i valors per defecte ja avaluats (v3: també `bib:<id>`) */
+  efectes: Array<{ efecte: EfecteRef; params: Record<string, ValorParam>; mascaraId?: string | null }>;
   /** ja avaluades (fotogrames clau `mask:*`) */
   mascares: Array<Mascara>;
+  /** v3 (B6) */
+  fusio?: ModeFusio;
+  /** v3 (C14), amb "vora:gruix" i "vora:radi" avaluats; px de sortida */
+  vora?: Vora;
 }
 
 export type Principal =
   | { tipus: "buit" }
   | { tipus: "simple"; capa: CapaVisual }
-  | { tipus: "transicio"; a: CapaVisual; b: CapaVisual; transicio: TransicioId; progres: number; params?: Record<string, ValorParam> };
+  | { tipus: "transicio"; a: CapaVisual; b: CapaVisual; transicio: TransicioRef; progres: number; params?: Record<string, ValorParam> };
 
 /**
  * Estat d'animació d'un gràfic: opacitat, escala i rotació són valors FINALS
@@ -230,14 +241,14 @@ export function geometriaCapa(
 function efectesAvaluats(efectes: EfecteAplicat[], tipus: "video" | "imatge" | "fotograma", kfs: Keyframes | undefined, tRel: number): CapaVisual["efectes"] {
   const out: CapaVisual["efectes"] = [];
   for (const ef of efectes) {
-    const def = EFECTES[ef.efecte];
+    const def = defEfecte(ef.efecte);
     if (!ef.actiu || !def || !def.aplicaA.includes(tipus)) continue;
     const params = paramsAmbDefectes(ef.efecte, ef.params);
     for (const p of def.params) {
       const v = params[p.id];
       if (typeof v === "number") params[p.id] = valorAnimat(kfs, `fx:${ef.id}:${p.id}`, tRel, v);
     }
-    out.push({ efecte: ef.efecte, params });
+    out.push(ef.mascaraId ? { efecte: ef.efecte, params, mascaraId: ef.mascaraId } : { efecte: ef.efecte, params });
   }
   return out;
 }
@@ -273,16 +284,57 @@ const TRANSFORM_NEUTRA: Transform = { x: 0.5, y: 0.5, escala: 1, rotacio: 0, opa
  * pista principal els clips fan servir l'encaix del format (llevat que tinguin
  * `ajust`); a les superposicions, l'ajust (per defecte «contenir»).
  */
-export function capaDeClip(c: ClipVisual | ClipAdhesiu, pistaId: string, z: number, t: number, format: FormatClip, recursos: Map<string, RecursMeta>, principal: boolean): CapaVisual | null {
+export function capaDeClip(c: ClipVisual | ClipAdhesiu | ClipCapa, pistaId: string, z: number, t: number, format: FormatClip, recursos: Map<string, RecursMeta>, principal: boolean): CapaVisual | null {
   const { w: W, h: H } = FORMATS[format];
   const tRel = t - c.inici;
   const dur = duradaClip(c);
+  // v3: capa d'ajust i capes del registre
+  if (c.tipus === "ajust") {
+    return {
+      clipId: c.id,
+      pistaId,
+      z,
+      font: { tipus: "ajust" },
+      origen: { x: 0, y: 0, w: W, h: H },
+      desti: { cx: W / 2, cy: H / 2, w: W, h: H, rotacio: 0 },
+      opacitat: Math.min(1, Math.max(0, valorAnimat(c.keyframes, "opacitat", tRel, c.opacitat))),
+      mirallH: false,
+      mirallV: false,
+      efectes: efectesAvaluats(c.efectes, "video", c.keyframes, tRel),
+      mascares: mascaresAvaluades(c.mascares, c.keyframes, tRel),
+    };
+  }
+  if (c.tipus === "capa") {
+    const m = midaCapa(c.capa, c.props, format);
+    const k = escalaFormat(format);
+    const tv = transformAvaluada(c, format, tRel);
+    const capa: CapaVisual = {
+      clipId: c.id,
+      pistaId,
+      z,
+      font: { tipus: "capa", capa: c.capa, clip: c, tRel },
+      origen: { x: 0, y: 0, w: m.w, h: m.h },
+      desti: { cx: tv.x * W, cy: tv.y * H, w: m.w * k * tv.escala, h: m.h * k * tv.escala, rotacio: tv.rotacio },
+      opacitat: tv.opacitat,
+      mirallH: c.transform.mirallH,
+      mirallV: c.transform.mirallV,
+      efectes: efectesAvaluats(c.efectes ?? [], "imatge", c.keyframes, tRel),
+      mascares: mascaresAvaluades(c.mascares ?? [], c.keyframes, tRel),
+      ...extresV3(c, tRel, format),
+    };
+    if (!principal) aplicaEstat(capa, estatAnimacio(c, tRel, dur), W, H);
+    return capa;
+  }
 
   let font: CapaVisual["font"];
   let sw: number;
   let sh: number;
   const recurs = "recursId" in c && c.recursId ? recursos.get(c.recursId) : undefined;
-  if (c.tipus === "color") {
+  if (c.tipus === "sequencia") {
+    font = { tipus: "sequencia", sequenciaId: c.sequenciaId, tSeq: tRecursDe(c, t) };
+    sw = W;
+    sh = H;
+  } else if (c.tipus === "color") {
     font = { tipus: "color", color: c.color, color2: c.color2 ?? null };
     sw = W;
     sh = H;
@@ -296,7 +348,7 @@ export function capaDeClip(c: ClipVisual | ClipAdhesiu, pistaId: string, z: numb
     font = { tipus: "color", color: COLOR_RANURA };
     sw = W;
     sh = H;
-  } else if (c.tipus === "video") {
+  } else if (c.tipus === "video" || c.tipus === "multicam") {
     font = { tipus: "video", recursId: recurs.id, tRecurs: tRecursDe(c, t) };
     sw = recurs.amplada;
     sh = recurs.alcada;
@@ -311,6 +363,7 @@ export function capaDeClip(c: ClipVisual | ClipAdhesiu, pistaId: string, z: numb
   }
 
   const transform: Transform = c.tipus === "color" ? TRANSFORM_NEUTRA : c.transform;
+  const tipusEfectes: "video" | "imatge" | "fotograma" = c.tipus === "sequencia" || c.tipus === "multicam" ? "video" : c.tipus === "color" || c.tipus === "adhesiu" ? "imatge" : c.tipus;
   const tv = c.tipus === "color" ? { ...TRANSFORM_NEUTRA, opacitat: valorAnimat(c.keyframes, "opacitat", tRel, 1) } : transformAvaluada(c as ClipVisual & { transform: Transform }, format, tRel);
 
   let geo: ReturnType<typeof geometriaCapa>;
@@ -332,19 +385,31 @@ export function capaDeClip(c: ClipVisual | ClipAdhesiu, pistaId: string, z: numb
     opacitat: tv.opacitat,
     mirallH: transform.mirallH,
     mirallV: transform.mirallV,
-    efectes: c.tipus === "color" || c.tipus === "adhesiu" ? [] : efectesAvaluats(c.efectes, c.tipus, c.keyframes, tRel),
+    efectes: c.tipus === "color" || c.tipus === "adhesiu" ? [] : efectesAvaluats(c.efectes, tipusEfectes, c.keyframes, tRel),
     mascares: c.tipus === "color" || c.tipus === "adhesiu" ? [] : mascaresAvaluades(c.mascares, c.keyframes, tRel),
+    ...(c.tipus === "color" || c.tipus === "adhesiu" ? {} : extresV3(c, tRel, format)),
   };
   if (geo.fonsDifuminat) capa.fonsDifuminat = geo.fonsDifuminat;
   if (geo.fonsColor) capa.fonsColor = geo.fonsColor;
-  if (!principal && (c.tipus === "video" || c.tipus === "imatge" || c.tipus === "adhesiu")) aplicaEstat(capa, estatAnimacio(c, tRel, dur), W, H);
+  if (!principal && (c.tipus === "video" || c.tipus === "imatge" || c.tipus === "adhesiu" || c.tipus === "sequencia" || c.tipus === "multicam")) aplicaEstat(capa, estatAnimacio(c, tRel, dur), W, H);
   return capa;
+}
+
+/** v3: fusió (B6) i vora (C14, px de sortida, animable) d'una capa */
+function extresV3(c: { fusio?: ModeFusio; vora?: Vora | null; keyframes?: Keyframes }, tRel: number, format: FormatClip): Pick<CapaVisual, "fusio" | "vora"> {
+  const out: Pick<CapaVisual, "fusio" | "vora"> = {};
+  if (c.fusio && c.fusio !== "normal") out.fusio = c.fusio;
+  if (c.vora) {
+    const k = escalaFormat(format);
+    out.vora = { color: c.vora.color, gruix: valorAnimat(c.keyframes, "vora:gruix", tRel, c.vora.gruix) * k, radi: valorAnimat(c.keyframes, "vora:radi", tRel, c.vora.radi) * k };
+  }
+  return out;
 }
 
 // ─── Escena ───────────────────────────────────────────────────────────────────
 
-function avaluaPrincipal(e: EdicioV2, pista: PistaVideo, z: number, t: number, format: FormatClip, recursos: Map<string, RecursMeta>): Principal {
-  if (pista.oculta) return { tipus: "buit" };
+function avaluaPrincipal(e: Edicio, pista: PistaVideo, z: number, t: number, format: FormatClip, recursos: Map<string, RecursMeta>): Principal {
+  if (!pistaVisible(e, pista)) return { tipus: "buit" };
   const clips = pista.clips;
   const i = clips.findIndex((c) => clipActiu(c, t));
   if (i < 0) return { tipus: "buit" };
@@ -362,7 +427,7 @@ function avaluaPrincipal(e: EdicioV2, pista: PistaVideo, z: number, t: number, f
   return capaA ? { tipus: "simple", capa: capaA } : { tipus: "buit" };
 }
 
-function subtitolA(e: EdicioV2, t: number): Escena["subtitol"] {
+function subtitolA(e: Edicio, t: number): Escena["subtitol"] {
   if (!e.subtitols.activat) return null;
   const linies = liniesALaLiniaDeTemps(e);
   // Darrera línia amb inici ≤ t (cerca binària) i, cap enrere, la primera que encara no ha acabat
@@ -384,7 +449,7 @@ function subtitolA(e: EdicioV2, t: number): Escena["subtitol"] {
 }
 
 /** Què es veu a l'instant t (segons de la línia de temps) en un format. */
-export function avaluaEscena(e: EdicioV2, t: number, format: FormatClip, recursos: Map<string, RecursMeta>, opcions: OpcionsEscena = {}): Escena {
+export function avaluaEscena(e: Edicio, t: number, format: FormatClip, recursos: Map<string, RecursMeta>, opcions: OpcionsEscena = {}): Escena {
   const { w: W, h: H } = FORMATS[format];
   const principalPista = pistaPrincipal(e);
   let principal: Principal = { tipus: "buit" };
@@ -392,7 +457,7 @@ export function avaluaEscena(e: EdicioV2, t: number, format: FormatClip, recurso
   const grafics: Escena["grafics"] = [];
 
   e.pistes.forEach((pista, z) => {
-    if (pista.tipus === "audio" || pista.oculta) return;
+    if (pista.tipus === "audio" || (pista !== principalPista && !pistaVisible(e, pista))) return;
     if (pista === principalPista) {
       principal = avaluaPrincipal(e, pista, z, t, format, recursos);
       return;
@@ -402,7 +467,7 @@ export function avaluaEscena(e: EdicioV2, t: number, format: FormatClip, recurso
       if (c.tipus === "text" || c.tipus === "retol") {
         grafics.push({ clip: c, estat: estatGrafic(c, t, format) });
       } else if (c.tipus !== "audio") {
-        const capa = capaDeClip(c as ClipVisual | ClipAdhesiu, pista.id, z, t, format, recursos, false);
+        const capa = capaDeClip(c as ClipVisual | ClipAdhesiu | ClipCapa, pista.id, z, t, format, recursos, false);
         if (capa) superposicions.push(capa);
       }
     }
@@ -486,7 +551,7 @@ export interface EscenaAudio {
  * dB, × foses d'entrada/sortida (lineals, com afade) × encadenat de la
  * transició de la principal (acrossfade lineal, o tall a la meitat).
  */
-export function avaluaAudio(e: EdicioV2, t: number, recursos: Map<string, RecursMeta>): EscenaAudio[] {
+export function avaluaAudio(e: Edicio, t: number, recursos: Map<string, RecursMeta>): EscenaAudio[] {
   const out: EscenaAudio[] = [];
   const principal = pistaPrincipal(e);
   let corba: ReturnType<typeof corbaDucking> | null = null;
@@ -513,11 +578,11 @@ export function avaluaAudio(e: EdicioV2, t: number, recursos: Map<string, Recurs
         const trEntrada = ant ? e.transicions.find((x) => x.clipA === ant.id && x.clipB === c.id) : undefined;
         if (trSortida && seg && t >= seg.inici && trSortida.durada > 0) {
           const p = Math.min(1, (t - seg.inici) / trSortida.durada);
-          factor *= TRANSICIONS[trSortida.tipus]?.audio === "tall" ? (p < 0.5 ? 1 : 0) : 1 - p;
+          factor *= defTransicio(trSortida.tipus)?.audio === "tall" ? (p < 0.5 ? 1 : 0) : 1 - p;
         }
         if (trEntrada && trEntrada.durada > 0 && tRel < trEntrada.durada) {
           const p = Math.max(0, tRel / trEntrada.durada);
-          factor *= TRANSICIONS[trEntrada.tipus]?.audio === "tall" ? (p < 0.5 ? 0 : 1) : p;
+          factor *= defTransicio(trEntrada.tipus)?.audio === "tall" ? (p < 0.5 ? 0 : 1) : p;
         }
         if (factor === 0 && (trSortida || trEntrada)) return;
       }

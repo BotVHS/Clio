@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fixture from "../__fixtures__/altaveu/projecte-replica.json";
-import type { Clip, ClipText, EdicioV2 } from "@/lib/altaveu/edicio";
+import type { Clip, ClipText, Edicio } from "@/lib/altaveu/edicio";
 import { estatGrafic } from "@/lib/altaveu/escena";
 import { liniesALaLiniaDeTemps } from "@/lib/altaveu/temps";
 import {
@@ -19,7 +19,7 @@ import {
   vttV2,
 } from "@/lib/altaveu/render/ass";
 
-const E = fixture as unknown as EdicioV2;
+const E = fixture as unknown as Edicio;
 const clona = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 
 /** Temps ASS «H:MM:SS.cc» → segons */

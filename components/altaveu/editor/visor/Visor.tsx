@@ -16,6 +16,7 @@ import { CapaGrafics } from "../../motor/CapaGrafics";
 import { useEditor, useEscena, useEstatReproductor } from "../EditorContext";
 import { BotoIcona, FOCUS, ItemMenu, Menu, SeparadorMenu } from "../ui";
 import { GuiesSegures, Nanses, mouTransform } from "./Nanses";
+import { CAPES_VISOR } from "../registre";
 
 const NOMS_FORMAT: Record<FormatClip, string> = { "9:16": "Vertical · Reels, TikTok, Shorts", "1:1": "Quadrat", "4:5": "Feed d'Instagram", "16:9": "Horitzontal · YouTube, X, web" };
 
@@ -313,6 +314,11 @@ export function Visor({ mobil, children }: { mobil?: boolean; children?: React.R
           </div>
           {(guies || (mobil && seleccio.length > 0)) && <GuiesSegures format={format} />}
           <Nanses escena={escena} k={k} frame={frame} />
+          {/* v3: capes del visor del registre (scopes, camins de moviment, seguiment…) */}
+          {CAPES_VISOR.filter((x) => x.visible(c)).map((x) => {
+            const C = x.Component;
+            return <C key={x.id} k={k} w={F.w} h={F.h} />;
+          })}
           {textEditat && textEditat.tipus === "text" && (
             <EditorTextEnLinia
               valor={textEditat.text}

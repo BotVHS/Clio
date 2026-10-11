@@ -242,6 +242,14 @@ export const PERMISSION_CATALOG: PermissionGroup[] = [
         kind: "action",
         defaultLevel: "NONE",
       },
+      {
+        key: "altaveu.aprovar",
+        label: "Aprovar vídeos",
+        description: "Aprovar o demanar canvis als projectes d'Altaveu en revisió (flux d'aprovació) dels projectes sense àmbit municipal",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+        defaultLevel: "NONE",
+      },
     ],
   },
   {

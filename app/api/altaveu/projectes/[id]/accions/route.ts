@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit } from "@/lib/audit-logger";
 import { generarLinies, paraulesDelRang, type SegmentContext, type VisibilitatAltaveu } from "@/lib/altaveu/base";
-import { recursosDe, totsElsClips, type EdicioV2, type LiniaSubtitolV2 } from "@/lib/altaveu/edicio";
+import { recursosDe, totsElsClips, type Edicio, type LiniaSubtitolV2 } from "@/lib/altaveu/edicio";
 import { ID_RE } from "@/lib/altaveu/api";
 import { nivellAlMenys, nivellProjecte, potCompartir, potCrear, potGestionarMarca, requireProjecte, visibilitatsPermeses } from "@/lib/altaveu/acces";
 import { posicionsCua } from "@/lib/altaveu/cua";
@@ -40,7 +40,7 @@ function segmentsDe(raw: unknown): SegmentContext[] {
 }
 
 /** Regenera els subtítols lligats als clips de vídeo a partir de la transcripció dels recursos. */
-function regeneraSubtitols(e: EdicioV2, transcripcions: Map<string, SegmentContext[]>, conservarManuals: boolean): EdicioV2 {
+function regeneraSubtitols(e: Edicio, transcripcions: Map<string, SegmentContext[]>, conservarManuals: boolean): Edicio {
   const noves: LiniaSubtitolV2[] = [];
   for (const { clip } of totsElsClips(e)) {
     if (clip.tipus !== "video" || !clip.recursId) continue;

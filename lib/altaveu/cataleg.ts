@@ -15,10 +15,20 @@
 
 import { FORMATS, type FormatClip } from "./base";
 import type { Interpolacio, Transform, ValorParam } from "./edicio";
+import { EFECTES_AUDIO, EFECTE_IDS_AUDIO } from "./cataleg/audio";
+import { entradaBiblioteca, esRefBiblioteca, type EntradaBiblioteca } from "./cataleg/biblioteca";
+import { EFECTES_COLOR, EFECTE_IDS_COLOR } from "./cataleg/color";
+import { ANIMACIONS_V3, ANIMACIO_IDS_V3 } from "./cataleg/grafics";
+import { TRANSICIONS_V3, TRANSICIO_IDS_V3 } from "./cataleg/transicions";
 
 // ─── Ids ──────────────────────────────────────────────────────────────────────
+//
+// v3: les llistes es componen de la base (v2) i de les ampliacions per paquet
+// (lib/altaveu/cataleg/{color,audio,grafics,transicions}.ts). Cada paquet edita
+// NOMÉS el seu fitxer. Les entrades amb `fase: "3"` són al contracte però
+// encara sense implementació (les galeries no les mostren).
 
-export const EFECTE_IDS = [
+const EFECTE_IDS_BASE = [
   // vídeo i imatge
   "ajustos",
   "temperatura",
@@ -38,9 +48,10 @@ export const EFECTE_IDS = [
   "veu-clara",
   "redueix-soroll",
 ] as const;
+export const EFECTE_IDS = [...EFECTE_IDS_BASE, ...EFECTE_IDS_COLOR, ...EFECTE_IDS_AUDIO] as const;
 export type EfecteId = (typeof EFECTE_IDS)[number];
 
-export const TRANSICIO_IDS = [
+const TRANSICIO_IDS_BASE = [
   "fos",
   "fos-negre",
   "fos-blanc",
@@ -59,15 +70,17 @@ export const TRANSICIO_IDS = [
   "pixelat",
   "glitch",
 ] as const;
+export const TRANSICIO_IDS = [...TRANSICIO_IDS_BASE, ...TRANSICIO_IDS_V3] as const;
 export type TransicioId = (typeof TRANSICIO_IDS)[number];
 
-export const ANIMACIO_IDS = ["fosa", "puja", "baixa", "pop", "zoom", "llisca-e", "escriu", "difumina-entra"] as const;
+const ANIMACIO_IDS_BASE = ["fosa", "puja", "baixa", "pop", "zoom", "llisca-e", "escriu", "difumina-entra"] as const;
+export const ANIMACIO_IDS = [...ANIMACIO_IDS_BASE, ...ANIMACIO_IDS_V3] as const;
 export type AnimacioTextId = (typeof ANIMACIO_IDS)[number];
 
 export const ANIMACIO_CONTINUA_IDS = ["batec", "flota"] as const;
 export type AnimacioContinuaId = (typeof ANIMACIO_CONTINUA_IDS)[number];
 
-export const INTERPOLACIO_IDS = ["lineal", "suau", "entrada", "sortida", "constant"] as const;
+export const INTERPOLACIO_IDS = ["lineal", "suau", "entrada", "sortida", "constant", "bezier"] as const;
 export type InterpolacioId = (typeof INTERPOLACIO_IDS)[number];
 
 export const LUT_IDS = ["calid", "fred", "cinema", "noticiari", "vintage"] as const;
@@ -111,13 +124,21 @@ export function esAnimacioId(v: unknown): v is AnimacioTextId {
 export function esPresetExportId(v: unknown): v is PresetExportId {
   return esDe(PRESET_EXPORT_IDS, v);
 }
+/** v3: id del catàleg o `bib:<id>` d'un efecte existent a la biblioteca */
+export function esEfecteRef(v: unknown): boolean {
+  return esEfecteId(v) || (esRefBiblioteca(v) && entradaBiblioteca(v)?.tipus === "efecte");
+}
+export function esTransicioRef(v: unknown): boolean {
+  return esTransicioId(v) || (esRefBiblioteca(v) && entradaBiblioteca(v)?.tipus === "transicio");
+}
 
 // ─── Efectes ──────────────────────────────────────────────────────────────────
 
 export interface ParamDef {
   id: string;
   nom: string;
-  tipus: "numero" | "color" | "opcio" | "booleà" | "lut";
+  /** v3: «corba» (JSON `[[x,y],…]`), «actiu» (id de VideoActiu), «text» */
+  tipus: "numero" | "color" | "opcio" | "booleà" | "lut" | "corba" | "actiu" | "text";
   min?: number;
   max?: number;
   pas?: number;
@@ -125,11 +146,11 @@ export interface ParamDef {
   opcions?: Array<{ id: string; nom: string }>;
   /** Es pot animar amb fotogrames clau (`fx:${instancia}:${param}`); només numèrics */
   animable?: boolean;
-  unitat?: "%" | "px" | "°" | "dB" | "K" | "s" | "×" | "Hz";
+  unitat?: "%" | "px" | "°" | "dB" | "K" | "s" | "×" | "Hz" | "ms" | "LUFS";
 }
 
-export interface EfecteDef {
-  id: EfecteId;
+export interface EfecteDef<I extends string = EfecteId> {
+  id: I;
   nom: string;
   categoria: "color" | "estil" | "desenfocament" | "geometria" | "temps" | "audio";
   aplicaA: Array<"video" | "imatge" | "fotograma" | "audio">;
@@ -140,7 +161,10 @@ export interface EfecteDef {
   cssReserva?: (p: Record<string, ValorParam>) => string;
   /** Només s'aplica a l'exportació (sense previsualització): la UI n'avisa */
   nomesRender?: boolean;
-  fase: "mvp" | "2";
+  /** "3": al contracte v3, pendent d'implementar (amagat a les galeries) */
+  fase: "mvp" | "2" | "3";
+  /** v3: entrada de la biblioteca (`bib:<id>`) */
+  biblioteca?: EntradaBiblioteca;
 }
 
 const VISUAL: EfecteDef["aplicaA"] = ["video", "imatge", "fotograma"];
@@ -159,7 +183,7 @@ export const LUTS: Record<LutId, { id: LutId; nom: string; fitxer: string; minia
  * (transformació + fotogrames clau), `velocitat` (ClipMedia.velocitat),
  * `congela` (ClipFotograma) i `censura` (Mascara amb fotogrames clau `mask:*`).
  */
-export const EFECTES: Record<EfecteId, EfecteDef> = {
+const EFECTES_BASE: Record<(typeof EFECTE_IDS_BASE)[number], EfecteDef<(typeof EFECTE_IDS_BASE)[number]>> = {
   ajustos: {
     id: "ajustos",
     nom: "Ajustos bàsics",
@@ -350,17 +374,30 @@ export const EFECTES: Record<EfecteId, EfecteDef> = {
   },
 };
 
+export const EFECTES: Record<EfecteId, EfecteDef> = { ...EFECTES_BASE, ...EFECTES_COLOR, ...EFECTES_AUDIO };
+
+/**
+ * v3: definició d'un efecte per referència (id del catàleg o `bib:<id>`), o
+ * undefined. FES-LA SERVIR en lloc de `EFECTES[id]` per a valors d'una edició.
+ */
+export function defEfecte(ref: string): EfecteDef<string> | undefined {
+  if (esEfecteId(ref)) return EFECTES[ref];
+  const b = entradaBiblioteca(ref);
+  if (!b || b.tipus !== "efecte") return undefined;
+  return { id: ref, nom: b.nom, categoria: "estil", aplicaA: ["video", "imatge", "fotograma"], params: b.uniforms, cost: b.cost ?? 2, fase: b.fase, biblioteca: b };
+}
+
 /** Paràmetres d'un efecte amb els valors per defecte del catàleg omplerts. */
-export function paramsAmbDefectes(id: EfecteId, params: Record<string, ValorParam> | undefined): Record<string, ValorParam> {
+export function paramsAmbDefectes(id: string, params: Record<string, ValorParam> | undefined): Record<string, ValorParam> {
   const out: Record<string, ValorParam> = {};
-  for (const p of EFECTES[id].params) out[p.id] = params && params[p.id] !== undefined ? params[p.id] : p.defecte;
+  for (const p of defEfecte(id)?.params ?? []) out[p.id] = params && params[p.id] !== undefined ? params[p.id] : p.defecte;
   return out;
 }
 
 // ─── Transicions (pista principal: xfade + acrossfade) ────────────────────────
 
-export interface TransicioDef {
-  id: TransicioId;
+export interface TransicioDef<I extends string = TransicioId> {
+  id: I;
   nom: string;
   /** Nom de la transició d'xfade (ffmpeg ≥ 6.1) o "custom" */
   xfade: string;
@@ -370,10 +407,15 @@ export interface TransicioDef {
   duradaMin: number;
   duradaMax: number;
   audio: "acrossfade" | "tall";
-  fase: "mvp" | "2";
+  fase: "mvp" | "2" | "3";
+  /** v3: paràmetres editables (biblioteca) */
+  params?: ParamDef[];
+  /** v3: entrada de la biblioteca (`bib:<id>`) */
+  biblioteca?: EntradaBiblioteca;
 }
 
-const tr = (id: TransicioId, nom: string, xfade: string, extra: Partial<TransicioDef> = {}): TransicioDef => ({
+type TransicioIdBase = (typeof TRANSICIO_IDS_BASE)[number];
+const tr = (id: TransicioIdBase, nom: string, xfade: string, extra: Partial<TransicioDef<TransicioIdBase>> = {}): TransicioDef<TransicioIdBase> => ({
   id,
   nom,
   xfade,
@@ -390,7 +432,7 @@ const tr = (id: TransicioId, nom: string, xfade: string, extra: Partial<Transici
  * transicions i els filtres pixelize, colortemperature i rgbashift. Cal
  * confirmar-ho a la imatge Alpine de producció (B) abans de la integració.
  */
-export const TRANSICIONS: Record<TransicioId, TransicioDef> = {
+const TRANSICIONS_BASE: Record<TransicioIdBase, TransicioDef<TransicioIdBase>> = {
   fos: tr("fos", "Fos encadenat", "fade"),
   "fos-negre": tr("fos-negre", "Fos a negre", "fadeblack"),
   "fos-blanc": tr("fos-blanc", "Fos a blanc (flaix)", "fadewhite", { duradaDefecte: 0.3 }),
@@ -415,12 +457,34 @@ export const TRANSICIONS: Record<TransicioId, TransicioDef> = {
   }),
 };
 
+export const TRANSICIONS: Record<TransicioId, TransicioDef> = { ...TRANSICIONS_BASE, ...TRANSICIONS_V3 };
+
+/** v3: definició d'una transició per referència (id del catàleg o `bib:<id>`), o undefined. */
+export function defTransicio(ref: string): TransicioDef<string> | undefined {
+  if (esTransicioId(ref)) return TRANSICIONS[ref];
+  const b = entradaBiblioteca(ref);
+  if (!b || b.tipus !== "transicio") return undefined;
+  return {
+    id: ref,
+    nom: b.nom,
+    xfade: b.xfadeExpr ? "custom" : "biblioteca",
+    expr: b.xfadeExpr,
+    duradaDefecte: b.duradaDefecte ?? 0.5,
+    duradaMin: b.duradaMin ?? 0.1,
+    duradaMax: b.duradaMax ?? 2,
+    audio: b.audio ?? "acrossfade",
+    fase: b.fase,
+    params: b.uniforms,
+    biblioteca: b,
+  };
+}
+
 // ─── Animacions d'entrada/sortida i continues ─────────────────────────────────
 
 export type PropAnimacio = "opacitat" | "escala" | "dx" | "dy" | "rotacio" | "revela" | "difuminat";
 
-export interface AnimacioDef {
-  id: AnimacioTextId;
+export interface AnimacioDef<I extends string = AnimacioTextId> {
+  id: I;
   nom: string;
   /**
    * p = 0..1 dins la durada de l'animació d'entrada (la sortida és la inversa:
@@ -434,7 +498,7 @@ export interface AnimacioDef {
   fase: "mvp" | "2";
 }
 
-export const ANIMACIONS: Record<AnimacioTextId, AnimacioDef> = {
+const ANIMACIONS_BASE: Record<(typeof ANIMACIO_IDS_BASE)[number], AnimacioDef<(typeof ANIMACIO_IDS_BASE)[number]>> = {
   fosa: {
     id: "fosa",
     nom: "Fosa",
@@ -515,6 +579,8 @@ export const ANIMACIONS: Record<AnimacioTextId, AnimacioDef> = {
   },
 };
 
+export const ANIMACIONS: Record<AnimacioTextId, AnimacioDef> = { ...ANIMACIONS_BASE, ...ANIMACIONS_V3 };
+
 /** Animacions continues: `prop` += amplitud · sin(2π · tRel / periode) (escala: multiplicativa, 1 + …) */
 export const ANIMACIONS_CONTINUES: Record<AnimacioContinuaId, { id: AnimacioContinuaId; nom: string; prop: "escala" | "dy"; amplitud: number; periode: number }> = {
   batec: { id: "batec", nom: "Batec", prop: "escala", amplitud: 0.04, periode: 0.9 },
@@ -527,6 +593,7 @@ export const INTERPOLACIONS: Record<InterpolacioId, { id: InterpolacioId; nom: s
   entrada: { id: "entrada", nom: "Acceleració" },
   sortida: { id: "sortida", nom: "Desacceleració" },
   constant: { id: "constant", nom: "Constant (salt)" },
+  bezier: { id: "bezier", nom: "Corba personalitzada" },
 };
 
 // ─── Presets d'exportació ─────────────────────────────────────────────────────
@@ -792,7 +859,7 @@ export const SONS: SoDef[] = [
 // ─── Plantilles de sistema ────────────────────────────────────────────────────
 
 /**
- * Metadades de les plantilles de sistema. L'EdicioV2 de cada una (amb ranures)
+ * Metadades de les plantilles de sistema. L'Edicio de cada una (amb ranures)
  * la construeix `edicioDePlantillaSistema(id, format)` a lib/altaveu/edicio.ts
  * (aquí no, per no importar edicio.ts en temps d'execució).
  */

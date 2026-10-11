@@ -14,7 +14,7 @@
  */
 
 import { codiEmoji } from "@/lib/altaveu/cataleg";
-import type { Clip, EdicioV2 } from "@/lib/altaveu/edicio";
+import type { Clip, Edicio } from "@/lib/altaveu/edicio";
 import { fiClip } from "@/lib/altaveu/temps";
 
 export type TipusFont = "video" | "audio" | "imatge";
@@ -462,7 +462,7 @@ export class GestorMedia {
    * Crea les fonts dels clips actius i dels que comencen aviat i allibera les
    * llunyanes. Els clips de fotograma congelat fan servir un vídeo propi en pausa.
    */
-  actualitza(e: EdicioV2, t: number): void {
+  actualitza(e: Edicio, t: number): void {
     const necessaris: Array<{ clip: Clip; recursId: string; tipus: "video" | "audio"; prioritat: number }> = [];
     for (const p of e.pistes) {
       if (p.oculta && p.tipus !== "audio") continue;

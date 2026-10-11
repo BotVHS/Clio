@@ -64,7 +64,12 @@ export function kelvinARgb(k: number): [number, number, number] {
   return [c(r), c(g), c(b)];
 }
 
-export const EFECTES_GLSL: Record<EfecteId, EfecteGlsl> = {
+/**
+ * Implementacions BASE (v2). v3: els efectes nous van al registre
+ * (components/altaveu/motor/registre/**); el Compositor els busca amb
+ * `efecteGlsl(id)`, que també cerca en aquest mapa.
+ */
+export const EFECTES_GLSL: Partial<Record<EfecteId, EfecteGlsl>> = {
   // vf_eq: Y' = contrast·(Y − 0,5) + 0,5 + brightness; Y'' = Y'^(1/gamma); crominància × saturation
   ajustos: {
     glsl: `
@@ -154,24 +159,7 @@ vec4 efecte(vec2 uv) {
     passades: [{ u_dir: [1, 0] }, { u_dir: [0, 1] }],
     neutre: (p) => n(p, "sigma", 8) <= 0.01,
   },
-  // vf_vignette (mode forward): factor = cos⁴(angle · d/dmax), 0 fora del radi
-  vinyeta: {
-    glsl: `
-uniform float u_angle;
-uniform vec2 u_centre;
-vec4 efecte(vec2 uv) {
-  vec4 c = mostra(uv);
-  vec2 mida = 1.0 / u_texel;
-  vec2 p = vec2(uv.x, 1.0 - uv.y) * mida;
-  vec2 c0 = u_centre * mida;
-  float dmax = length(mida * 0.5);
-  float d = length(p - c0) / dmax;
-  float f = 0.0;
-  if (d <= 1.0) { float k = cos(u_angle * d); f = (k * k) * (k * k); }
-  return premul(desp(c) * f, c.a);
-}`,
-    uniforms: (p) => ({ u_angle: n(p, "angle", Math.PI / 5), u_centre: [n(p, "x0", 0.5), n(p, "y0", 0.5)] }),
-  },
+  // vinyeta: migrat al registre (components/altaveu/motor/registre/efectes/vinyeta.ts)
   // unsharp=5:5:Q → in + Q·(in − mitjana 5×5)
   nitidesa: {
     glsl: `
@@ -264,5 +252,5 @@ vec4 efecte(vec2 uv) {
 
 /** Fragment shader complet d'un efecte */
 export function fsDeEfecte(id: EfecteId): string {
-  return fsEfecte(EFECTES_GLSL[id].glsl);
+  return fsEfecte(EFECTES_GLSL[id]?.glsl ?? "vec4 efecte(vec2 uv) { return mostra(uv); }");
 }

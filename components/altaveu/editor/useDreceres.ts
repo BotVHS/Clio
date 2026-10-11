@@ -1,17 +1,18 @@
 "use client";
 
 /**
- * Dreceres de teclat de l'editor (V1 + v2-pla.md §11.1). Desactivades quan el
- * focus és en un camp de text o hi ha un diàleg modal obert.
+ * Dreceres de teclat de l'editor. v3: el dispatcher busca l'ordre al registre
+ * (components/altaveu/editor/registre: ORDRES); cada funció hi afegeix les
+ * seves ordres en fitxers propis. Desactivades quan el focus és en un camp de
+ * text (llevat de les ordres `enCamps`) o hi ha un diàleg modal obert.
  */
 
-import { useEffect, useRef } from "react";
-import { retallaClip } from "@/lib/altaveu/accions-edicio";
-import { trobaClip } from "@/lib/altaveu/edicio";
-import { fiClip } from "@/lib/altaveu/temps";
+import { useEffect, useMemo, useRef } from "react";
+import { ORDRES, comboDe, taulaDreceres } from "./registre";
 import type { EditorCtxValue } from "./EditorContext";
 import type { Operacions } from "./operacions";
 
+/** Llista per al diàleg d'ajuda (agrupada a mà, com a la v2) */
 export const DRECERES: Array<{ tecles: string; accio: string }> = [
   { tecles: "Espai · K", accio: "Reprodueix o pausa" },
   { tecles: "J · L", accio: "Enrere 1 s · reprodueix (més ràpid si es repeteix)" },
@@ -31,10 +32,15 @@ export const DRECERES: Array<{ tecles: string; accio: string }> = [
   { tecles: "Esc", accio: "Treu la selecció" },
 ];
 
-export function useDreceres(c: EditorCtxValue, ops: Operacions, opcions: { onAjuda: () => void }) {
-  const ref = useRef({ c, ops, opcions });
-  ref.current = { c, ops, opcions };
-  const l = useRef({ n: 0, ts: 0 });
+/** Ordres dels paquets v3 amb drecera (s'afegeixen a l'ajuda) */
+export const DRECERES_V3 = ORDRES.filter((o) => !o.id.match(/^(edicio|reproduccio|eina|eines|seleccio|ajuda)\./) && o.drecera);
+
+export function useDreceres(c: EditorCtxValue, ops: Operacions, personalitzades?: Record<string, string[]>) {
+  const ref = useRef({ c, ops });
+  ref.current = { c, ops };
+  const taula = useMemo(() => taulaDreceres(personalitzades), [personalitzades]);
+  const taulaRef = useRef(taula);
+  taulaRef.current = taula;
 
   useEffect(() => {
     const enCamp = (el: EventTarget | null) => {
@@ -45,148 +51,22 @@ export function useDreceres(c: EditorCtxValue, ops: Operacions, opcions: { onAju
     const modalObert = () => !!document.querySelector('[role="dialog"][aria-modal="true"]');
 
     const onKey = (ev: KeyboardEvent) => {
-      const { c, ops, opcions } = ref.current;
+      const { c, ops } = ref.current;
       if (modalObert()) return;
+      const t = taulaRef.current;
+      // Amb Maj: primer la combinació exacta; per als caràcters que ja la porten («?»), sense Maj
+      let o = t.get(comboDe(ev));
+      if (!o && ev.shiftKey && ev.key.length === 1 && !/[a-z]/i.test(ev.key)) o = t.get(comboDe(ev, false));
+      if (!o) return;
       const tecla = ev.key.length === 1 ? ev.key.toLowerCase() : ev.key;
-      if (enCamp(ev.target) && !(tecla === " " && (ev.target as HTMLElement).getAttribute("role") === "spinbutton")) return;
-      const mod = ev.ctrlKey || ev.metaKey;
-      const { rep, ed, seleccio } = c;
-      const fet = () => {
-        ev.preventDefault();
-        ev.stopPropagation();
-      };
-      const fps = c.e.fps || 30;
-
-      if (mod && tecla === "z") {
-        fet();
-        const et = ev.shiftKey ? ed.refes() : ed.desfes();
-        if (et) c.avisa(`${ev.shiftKey ? "Refet" : "Desfet"}: ${et}`);
-        return;
-      }
-      if (mod && tecla === "y") {
-        fet();
-        const et = ed.refes();
-        if (et) c.avisa(`Refet: ${et}`);
-        return;
-      }
-      if (mod && tecla === "k") {
-        fet();
-        ops.divideix();
-        return;
-      }
-      if (mod && tecla === "d") {
-        fet();
-        ops.duplica();
-        return;
-      }
-      if (mod) return;
-
-      if (ev.altKey && (tecla === "ArrowUp" || tecla === "ArrowDown")) {
-        fet();
-        ops.mouDePista(tecla === "ArrowUp" ? 1 : -1);
-        return;
-      }
-      if (ev.altKey && tecla === "k") {
-        fet();
-        ops.keyframesAlCapcal();
-        return;
-      }
-      switch (tecla) {
-        case " ":
-        case "k":
-          fet();
-          rep.alterna();
-          return;
-        case "l": {
-          fet();
-          const ara = performance.now();
-          l.current = ara - l.current.ts < 800 ? { n: Math.min(3, l.current.n + 1), ts: ara } : { n: 1, ts: ara };
-          rep.setRate([1, 1, 1.5, 2][l.current.n]);
-          if (!rep.estatActual.reproduint) rep.reprodueix();
-          return;
-        }
-        case "j":
-          fet();
-          rep.seek(Math.max(0, rep.t - 1));
-          return;
-        case "ArrowLeft":
-          fet();
-          if (ev.shiftKey) rep.seek(Math.max(0, rep.t - 1));
-          else rep.pas(-1);
-          return;
-        case "ArrowRight":
-          fet();
-          if (ev.shiftKey) rep.seek(rep.t + 1);
-          else rep.pas(1);
-          return;
-        case "Home":
-          fet();
-          rep.seek(0);
-          return;
-        case "End":
-          fet();
-          rep.seek(rep.durada);
-          return;
-        case "i":
-          fet();
-          rep.setBucle({ de: rep.t, a: Math.max(rep.t + 0.5, rep.estatActual.bucle ? rep.durada : rep.durada) });
-          c.avisa("Inici del bucle");
-          return;
-        case "o":
-          fet();
-          rep.setBucle({ de: 0, a: Math.max(0.5, rep.t) });
-          c.avisa("Final del bucle");
-          return;
-        case "v":
-          fet();
-          c.setEina("seleccio");
-          return;
-        case "b":
-          fet();
-          c.setEina("tall");
-          return;
-        case "n":
-          fet();
-          c.setEina("roll");
-          return;
-        case "y":
-          fet();
-          c.setEina("slip");
-          return;
-        case "s":
-          fet();
-          c.setImantacio(!c.imantacio);
-          return;
-        case "m":
-          fet();
-          ops.marcador();
-          return;
-        case "q":
-        case "w": {
-          fet();
-          const id = seleccio[0];
-          const f = id ? trobaClip(c.e, id) : null;
-          if (!f) return;
-          const t = Math.round(rep.t * fps) / fps;
-          if (t <= f.clip.inici || t >= fiClip(f.clip)) return;
-          ed.canvia(tecla === "q" ? "Retalla l'inici" : "Retalla el final", (x) => retallaClip(x, id, tecla === "q" ? "inici" : "fi", t, { ripple: true, limits: c.limits }));
-          return;
-        }
-        case "Delete":
-        case "Backspace":
-          if (!seleccio.length) return;
-          fet();
-          ops.elimina(seleccio, ev.shiftKey ? false : c.ripple);
-          return;
-        case "Escape":
-          c.selecciona([]);
-          c.seleccionaTransicio(null);
-          return;
-        case "?":
-          fet();
-          opcions.onAjuda();
-          return;
-      }
+      if (enCamp(ev.target) && !o.enCamps && !(tecla === " " && (ev.target as HTMLElement).getAttribute("role") === "spinbutton")) return;
+      const ctx = { c, ops, ev };
+      if (o.edita && !c.editable) return;
+      if (o.disponible && !o.disponible(ctx)) return;
+      const r = o.executa(ctx);
+      if (r === false) return;
+      ev.preventDefault();
+      ev.stopPropagation();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

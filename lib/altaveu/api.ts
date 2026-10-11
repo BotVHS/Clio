@@ -25,7 +25,7 @@ import type {
   VisibilitatAltaveu,
 } from "./base";
 import type { AdhesiuDef, AnimacioDef, DisposicioDef, EfecteDef, LutId, PresetExport, PresetExportId, SoDef, TransicioDef } from "./cataleg";
-import type { EdicioV2, MarcaV2 } from "./edicio";
+import type { Edicio, MarcaV2 } from "./edicio";
 import type { RecursMeta } from "./escena";
 
 /** Ids de Prisma (cuid) i similars */
@@ -109,6 +109,12 @@ export interface ExportResum {
   autor: UsuariResum | null;
   createdAt: string;
   completatAt: string | null;
+  /** v3 (C10): seqüència exportada (null = principal) */
+  sequenciaId?: string | null;
+  /** v3 (F10) */
+  lotId?: string | null;
+  /** v3 (G6): manifest de procedència descarregable */
+  manifestUrl?: string | null;
 }
 
 // ─── Recursos ─────────────────────────────────────────────────────────────────
@@ -259,6 +265,12 @@ export interface ProjecteResum {
   editatAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** v3 (G2): aprovació vigent */
+  aprovacio?: { per: UsuariResum | null; at: string; revisio: number } | null;
+  /** v3 (G4): qui l'està editant ara */
+  bloqueig?: { usuari: UsuariResum; fins: string } | null;
+  /** v3 (G1): comentaris sense resoldre */
+  comentarisOberts?: number;
 }
 
 export interface RegidorContext {
@@ -292,7 +304,7 @@ export interface MembreProjecte {
 }
 
 export interface ProjecteDetall extends ProjecteResum {
-  edicio: EdicioV2;
+  edicio: Edicio;
   revisio: number;
   recursos: RecursDetall[];
   marca: MarcaResum | null;
@@ -358,7 +370,7 @@ export interface DesarProjecteInput {
   revisio: number;
   titol?: string;
   descripcio?: string | null;
-  edicio?: EdicioV2;
+  edicio?: Edicio;
   visibilitat?: VisibilitatAltaveu;
   marcaId?: string | null;
 }
@@ -495,7 +507,7 @@ export interface PlantillaResum {
   updatedAt: string | null;
 }
 export interface PlantillaDetall extends PlantillaResum {
-  edicio: EdicioV2;
+  edicio: Edicio;
 }
 export interface PlantillesResponse {
   plantilles: PlantillaResum[];
@@ -506,7 +518,7 @@ export interface PlantillaInput {
   espaiSlug?: string | null;
   global?: boolean;
   formatPrincipal: FormatClip;
-  edicio: EdicioV2;
+  edicio: Edicio;
 }
 
 export interface AltaveuEstatResponse {
@@ -517,3 +529,6 @@ export interface AltaveuEstatResponse {
 
 /** Font tipogràfica: reexportat per comoditat de la UI */
 export type { FontId };
+
+// ─── v3 (contracte v3: docs/altaveu/v3-contracte.md) ──────────────────────────
+export * from "./api-v3";

@@ -11,7 +11,7 @@ import recursosFixture from "@/__fixtures__/altaveu/recursos.json";
 import marcaFixture from "@/__fixtures__/altaveu/marca.json";
 import type { ProjecteDetall, RecursDetall } from "@/lib/altaveu/api";
 import type { SegmentContext, SpriteMeta } from "@/lib/altaveu/base";
-import { normalitzaEdicio, type EdicioV2, type MarcaV2 } from "@/lib/altaveu/edicio";
+import { normalitzaEdicio, type Edicio, type MarcaV2 } from "@/lib/altaveu/edicio";
 import type { RecursMeta } from "@/lib/altaveu/escena";
 import { FontSintetica } from "../motor/GestorMedia";
 import { AltaveuApiError, type FontDades, type Ona } from "./dades";
@@ -79,7 +79,7 @@ function recursDetall(r: RecursMeta & { parla?: Array<[number, number]> | null }
 }
 
 /** Transcripció sintètica a partir de les línies de subtítol de la fixture (temps del recurs) */
-function transcripcions(e: EdicioV2): ProjecteDetall["transcripcions"] {
+function transcripcions(e: Edicio): ProjecteDetall["transcripcions"] {
   const perRecurs: Record<string, { segments: SegmentContext[]; paraulesReals: boolean }> = {};
   const clips = new Map<string, string>();
   for (const p of e.pistes) for (const c of p.clips) if ("recursId" in c && c.recursId) clips.set(c.id, c.recursId);
@@ -101,7 +101,7 @@ function transcripcions(e: EdicioV2): ProjecteDetall["transcripcions"] {
   return perRecurs;
 }
 
-let memoria: { e: EdicioV2; revisio: number; titol: string } | null = null;
+let memoria: { e: Edicio; revisio: number; titol: string } | null = null;
 
 export function dadesMock(): FontDades {
   const metes = recursosFixture as unknown as Array<RecursMeta & { parla?: Array<[number, number]> | null }>;
@@ -110,7 +110,7 @@ export function dadesMock(): FontDades {
   const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
   const projecte = (): ProjecteDetall => {
-    const e = memoria?.e ?? normalitzaEdicio(edicioFixture as unknown as EdicioV2);
+    const e = memoria?.e ?? normalitzaEdicio(edicioFixture as unknown as Edicio);
     const ara = new Date().toISOString();
     return {
       id: "mock",

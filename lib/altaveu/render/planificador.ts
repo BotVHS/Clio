@@ -1,7 +1,7 @@
 /**
  * Altaveu v2 — planificador del render (docs/altaveu/v2-pla.md §9.2). PUR.
  *
- *   EdicioV2 + format + RecursMeta  →  GrafRender
+ *   Edicio + format + RecursMeta  →  GrafRender
  *
  * Decideix QUÈ es renderitza (entrades d'ffmpeg, segments de la pista
  * principal i transicions, capes de superposició, logo, parts d'àudio, ASS) i
@@ -16,11 +16,15 @@
  */
 
 import { ENQUADRE_DEFECTE, FORMATS, escalaFormat, type FormatClip, type Rect } from "../base";
-import { ADHESIU_MIDA_BASE, EFECTES, TRANSICIONS, type TransicioId } from "../cataleg";
-import { normalitzaEdicio, pistaPrincipal, recursDeClip, transformDefecte, audioDeClipDefecte, type ClipAdhesiu, type ClipAudio, type ClipVideo, type ClipVisual, type EdicioV2, type MarcaV2, type Pista, type PistaAudio } from "../edicio";
+import { ADHESIU_MIDA_BASE, defEfecte, defTransicio } from "../cataleg";
+import { midaCapa } from "../capes";
+import { pistaPrincipal, recursDeClip, type ClipAdhesiu, type ClipAudio, type ClipCapa, type ClipVideo, type ClipVisual, type Edicio, type MarcaV2, type Pista, type PistaAudio, type TransicioRef } from "../edicio";
+import { expandeixEdicio } from "../expansors";
 import { ADHESIU_EMOJI_PX, COLOR_RANURA, LOGO_MIDA_BASE, geometriaCapa, type RecursMeta } from "../escena";
-import { duradaClip, duradaProjecte, fiClip, pistaAudible } from "../temps";
+import { duradaClip, duradaProjecte, fiClip, pistaAudible, pistaVisible } from "../temps";
 import { generarAssV2, teGraficsAss } from "./ass";
+import { implClip } from "./registre";
+import type { FitxerPrerender, ImplClipRender } from "./registre/tipus";
 
 // ─── Límits (§9.4, configurables per entorn) ──────────────────────────────────
 
@@ -72,6 +76,8 @@ export interface EntornRender {
   fontsDir: string | null;
   /** Directori temporal on es desaran els fitxers auxiliars (ASS, sendcmd, ffmetadata) */
   dirTmp: string;
+  /** v3: fitxer pre-renderitzat d'un clip del registre en mode «prerender» (feina.ts: preparaPrerenders) */
+  prerender?: (clipId: string) => FitxerPrerender | null;
 }
 
 export interface OpcionsPla {
@@ -100,7 +106,11 @@ export type FontCapa =
   | { tipus: "video"; entrada: number; velocitat: number }
   | { tipus: "imatge"; entrada: number }
   | { tipus: "fotograma"; entrada: number }
-  | { tipus: "color"; color: string; color2?: string | null };
+  | { tipus: "color"; color: string; color2?: string | null }
+  /** v3: capa generada per una implementació del registre (mode «font»): cadena de filtres sense entrada */
+  | { tipus: "registre"; filtre: string }
+  /** v3: implementació del registre en mode «composicio» (transforma la composició de sota) */
+  | { tipus: "composicio" };
 
 export interface GeoCapa {
   /** Retall de la font (px de la font) */
@@ -116,7 +126,9 @@ export interface GeoCapa {
 export interface CapaPla {
   id: string;
   /** null = logo de la marca */
-  clip: ClipVisual | ClipAdhesiu | null;
+  clip: ClipVisual | ClipAdhesiu | ClipCapa | null;
+  /** v3: implementació del registre que la gestiona (si no, codi base) */
+  impl?: ImplClipRender;
   pistaId: string;
   z: number;
   principal: boolean;
@@ -142,7 +154,7 @@ export interface SegmentPrincipal {
   /** Durada a la sortida (segment buit = color de fons) */
   durada: number;
   /** Transició amb el segment anterior */
-  transicio?: { tipus: TransicioId; durada: number; offset: number };
+  transicio?: { tipus: TransicioRef; durada: number; offset: number; params?: Record<string, number | string | boolean> };
 }
 
 export interface PartAudio {
@@ -171,7 +183,7 @@ export interface GrafRender {
   k: number;
   fps: number;
   /** Edició efectiva (amb intro/outro de la marca) */
-  edicio: EdicioV2;
+  edicio: Edicio;
   recursos: Map<string, RecursMeta>;
   /** Primer instant de la línia de temps que es renderitza i durada renderitzada */
   T0: number;
@@ -190,63 +202,22 @@ export interface GrafRender {
 
 // ─── Marca: intro i outro ─────────────────────────────────────────────────────
 
-/**
- * Edició efectiva amb la intro i l'outro de la marca (si `edicio.marca` ho
- * demana i el recurs existeix): la intro s'insereix al principi de la pista
- * principal (i tota la resta es desplaça la seva durada) i l'outro, al final.
- * Pur: la previsualització (C) ha de fer servir aquesta mateixa funció.
- */
-export function aplicaMarcaEdicio(entrada: EdicioV2, marca: MarcaV2 | null | undefined, recursos: Map<string, RecursMeta>): EdicioV2 {
-  const intro = entrada.marca.intro && marca?.introRecursId ? recursos.get(marca.introRecursId) : undefined;
-  const outro = entrada.marca.outro && marca?.outroRecursId ? recursos.get(marca.outroRecursId) : undefined;
-  const valid = (r: RecursMeta | undefined) => !!r && r.tipus === "VIDEO" && !!r.durada && r.durada > 0.05;
-  if (!valid(intro) && !valid(outro)) return entrada;
-  const e = JSON.parse(JSON.stringify(entrada)) as EdicioV2;
-  const principal = pistaPrincipal(e);
-  if (!principal) return entrada;
-  const clipMarca = (r: RecursMeta, id: string): ClipVideo => ({
-    id,
-    tipus: "video",
-    inici: 0,
-    nom: id === "marca-intro" ? "Intro" : "Outro",
-    recursId: r.id,
-    entrada: r.fitxerOffset,
-    sortida: Math.round((r.fitxerOffset + (r.durada ?? 0)) * 1000) / 1000,
-    velocitat: 1,
-    transform: transformDefecte(),
-    encaix: { [e.formatPrincipal]: { ...ENQUADRE_DEFECTE } },
-    efectes: [],
-    mascares: [],
-    audio: { ...audioDeClipDefecte("efectes"), fosaEntrada: 0, fosaSortida: 0 },
-  });
-  if (valid(intro)) {
-    const c = clipMarca(intro!, "marca-intro");
-    const d = duradaClip(c);
-    for (const p of e.pistes) {
-      if (p === principal) continue;
-      for (const x of p.clips) x.inici = Math.round((x.inici + d) * 1000) / 1000;
-    }
-    for (const l of e.subtitols.linies) {
-      if (l.clipId) continue;
-      l.inici += d;
-      l.fi += d;
-      l.paraules = l.paraules?.map((w) => ({ ...w, inici: w.inici + d, fi: w.fi + d }));
-    }
-    e.marcadors = e.marcadors.map((m) => ({ ...m, t: m.t + d }));
-    if (e.ducking.ajustos) e.ducking.ajustos = e.ducking.ajustos.map((a) => ({ ...a, t: a.t + d }));
-    principal.clips.unshift(c);
-  }
-  if (valid(outro)) principal.clips.push(clipMarca(outro!, "marca-outro"));
-  return normalitzaEdicio(e);
-}
+/** v3: ara és l'expansor «marca» (lib/altaveu/expansors/marca.ts); es reexporta per compatibilitat. */
+export { aplicaMarcaEdicio } from "../expansors";
 
 // ─── Geometria ────────────────────────────────────────────────────────────────
 
 /** Geometria base d'un clip (la mateixa elecció de mode que `capaDeClip` a escena.ts). */
-export function geoDeClip(c: ClipVisual | ClipAdhesiu, format: FormatClip, sw: number, sh: number, principal: boolean): GeoCapa {
+export function geoDeClip(c: ClipVisual | ClipAdhesiu | ClipCapa, format: FormatClip, sw: number, sh: number, principal: boolean): GeoCapa {
   const { w: W, h: H } = FORMATS[format];
-  if (c.tipus === "color") return { origen: { x: 0, y: 0, w: W, h: H }, w: W, h: H };
+  if (c.tipus === "color" || c.tipus === "ajust") return { origen: { x: 0, y: 0, w: W, h: H }, w: W, h: H };
   if (c.tipus === "adhesiu") return geometriaCapa(sw, sh, format, { tipus: "costat", costat: ADHESIU_MIDA_BASE * escalaFormat(format) }, c.transform.retall);
+  if (c.tipus === "capa") {
+    // Mida natural del registre de capes (px de referència) a escala 1
+    const m = midaCapa(c.capa, c.props, format);
+    const k = escalaFormat(format);
+    return { origen: { x: 0, y: 0, w: sw, h: sh }, w: m.w * k, h: m.h * k };
+  }
   const ajust = c.tipus === "fotograma" ? undefined : c.ajust;
   if (principal && !ajust) return geometriaCapa(sw, sh, format, { tipus: "encaix", encaix: c.encaix?.[format] ?? ENQUADRE_DEFECTE }, c.transform.retall);
   return geometriaCapa(sw, sh, format, { tipus: "ajust", ajust: ajust ?? "contenir" }, c.transform.retall);
@@ -259,7 +230,7 @@ function r3(x: number): number {
 }
 
 /** Finestra efectiva: s'amplia perquè no talli cap transició de la pista principal. */
-function finestraEfectiva(e: EdicioV2, f: { de: number; a: number }): { T0: number; T1: number } {
+function finestraEfectiva(e: Edicio, f: { de: number; a: number }): { T0: number; T1: number } {
   let T0 = f.de;
   let T1 = f.a;
   const p = pistaPrincipal(e);
@@ -281,14 +252,14 @@ function finestraEfectiva(e: EdicioV2, f: { de: number; a: number }): { T0: numb
  * Planifica el render d'una edició en un format. Llança ErrorRender si supera
  * els límits (§9.4) o si falta el fitxer d'algun recurs.
  */
-export function planificaRender(edicioEntrada: EdicioV2, recursos: Map<string, RecursMeta>, entorn: EntornRender, op: OpcionsPla): GrafRender {
+export function planificaRender(edicioEntrada: Edicio, recursos: Map<string, RecursMeta>, entorn: EntornRender, op: OpcionsPla): GrafRender {
   const limits = limitsRender();
   const format = op.format;
   const { w: Wref, h: Href } = FORMATS[format];
   const k = op.escala && op.escala > 0 && op.escala <= 1 ? op.escala : 1;
   const W = Math.max(2, Math.round((Wref * k) / 2) * 2);
   const H = Math.max(2, Math.round((Href * k) / 2) * 2);
-  const e = aplicaMarcaEdicio(edicioEntrada, op.marca, recursos);
+  const e = expandeixEdicio(edicioEntrada, { ambit: "render", recursos, marca: op.marca });
   const fps = e.fps || 30;
   const D = duradaProjecte(e);
   if (D <= 0.01) throw new ErrorRender("El projecte és buit: no hi ha res a renderitzar", "BUIT");
@@ -317,7 +288,7 @@ export function planificaRender(edicioEntrada: EdicioV2, recursos: Map<string, R
   };
 
   /** Capa visual d'un clip dins de la finestra (o null si no es pot dibuixar). */
-  const capaDe = (c: ClipVisual | ClipAdhesiu, pista: { id: string }, z: number, principal: boolean): CapaPla | null => {
+  const capaDe = (c: ClipVisual | ClipAdhesiu | ClipCapa, pista: { id: string }, z: number, principal: boolean): CapaPla | null => {
     const inici = c.inici;
     const durada = duradaClip(c);
     const fi = inici + durada;
@@ -327,6 +298,22 @@ export function planificaRender(edicioEntrada: EdicioV2, recursos: Map<string, R
     if (sortidaDurada <= 1e-6) return null;
     const base = { id: c.id, clip: c, pistaId: pista.id, z, principal, inici, durada, skip: r3(skip), sortidaInici: r3(sortidaInici), sortidaDurada: r3(sortidaDurada) };
     const marge = 0.2;
+    // v3: tipus de clip del registre (lib/altaveu/render/registre)
+    const impl = implClip(c);
+    if (impl) {
+      if (impl.mode === "composicio") return { ...base, impl, font: { tipus: "composicio" }, sw: Wref, sh: Href, geo: { origen: { x: 0, y: 0, w: Wref, h: Href }, w: Wref, h: Href } };
+      if (impl.mode === "font" && impl.font) {
+        const f = impl.font(c, { format, fps, k, durada: sortidaDurada, skip, entorn });
+        return { ...base, impl, font: { tipus: "registre", filtre: f.filtre }, sw: f.w, sh: f.h, geo: geoDeClip(c, format, f.w, f.h, principal) };
+      }
+      const pre = entorn.prerender?.(c.id);
+      if (!pre) throw new ErrorRender(`El clip ${c.nom ?? c.id} s'ha de pre-renderitzar i no s'ha preparat`, "RECURS");
+      const idx = pre.durada > 0.05 && !/\.(png|jpe?g|webp)$/i.test(pre.cami) ? nouInput(["-ss", skip.toFixed(3), "-t", (sortidaDurada + marge).toFixed(3)], pre.cami) : nouInput(["-loop", "1", "-framerate", String(fps), "-t", (sortidaDurada + marge).toFixed(3)], pre.cami);
+      const geo = c.tipus === "capa" ? geoDeClip(c, format, pre.amplada, pre.alcada, principal) : principal && !("ajust" in c && c.ajust) ? geometriaCapa(pre.amplada, pre.alcada, format, { tipus: "encaix", encaix: ("encaix" in c ? c.encaix?.[format] : undefined) ?? ENQUADRE_DEFECTE }) : geometriaCapa(pre.amplada, pre.alcada, format, { tipus: "ajust", ajust: ("ajust" in c ? c.ajust : undefined) ?? "contenir" });
+      return { ...base, impl, font: { tipus: "video", entrada: idx, velocitat: 1 }, sw: pre.amplada, sh: pre.alcada, geo };
+    }
+    // Tipus v3 sense implementació registrada: no es dibuixen
+    if (c.tipus === "capa" || c.tipus === "ajust" || c.tipus === "sequencia" || c.tipus === "multicam") return null;
     if (c.tipus === "color") {
       return { ...base, font: { tipus: "color", color: c.color, color2: c.color2 ?? null }, sw: Wref, sh: Href, geo: geoDeClip(c, format, Wref, Href, principal) };
     }
@@ -362,7 +349,7 @@ export function planificaRender(edicioEntrada: EdicioV2, recursos: Map<string, R
   const pp = pistaPrincipal(e);
   const principal: SegmentPrincipal[] = [];
   let finsA = T0;
-  if (pp && !pp.oculta) {
+  if (pp && pistaVisible(e, pp)) {
     const z = e.pistes.indexOf(pp);
     let anterior: ClipVisual | null = null;
     for (const c of pp.clips) {
@@ -374,7 +361,7 @@ export function planificaRender(edicioEntrada: EdicioV2, recursos: Map<string, R
       const capa = capaDe(c, pp, z, true);
       const tr = anterior ? e.transicions.find((x) => x.clipA === anterior!.id && x.clipB === c.id) : undefined;
       const seg: SegmentPrincipal = { capa, durada: capa ? capa.sortidaDurada : r3(Math.min(fi, T1) - Math.max(c.inici, T0)) };
-      if (tr && principal.length && c.inici >= T0 - 1e-6) seg.transicio = { tipus: tr.tipus, durada: tr.durada, offset: r3(c.inici - T0) };
+      if (tr && principal.length && c.inici >= T0 - 1e-6) seg.transicio = { tipus: tr.tipus, durada: tr.durada, offset: r3(c.inici - T0), ...(tr.params ? { params: tr.params } : {}) };
       principal.push(seg);
       finsA = Math.max(finsA, Math.min(fi, T1));
       anterior = c;
@@ -385,15 +372,17 @@ export function planificaRender(edicioEntrada: EdicioV2, recursos: Map<string, R
   // ── Superposicions i adhesius (ordre de pistes = z) ──
   const capes: CapaPla[] = [];
   e.pistes.forEach((pista, z) => {
-    if (pista === pp || pista.oculta) return;
+    if (pista === pp || !pistaVisible(e, pista)) return;
     if (pista.tipus === "video") {
       for (const c of pista.clips) if (dins(c.inici, fiClip(c))) {
         const capa = capaDe(c, pista, z, false);
         if (capa) capes.push(capa);
       }
     } else if (pista.tipus === "grafics") {
-      for (const c of pista.clips) if (c.tipus === "adhesiu" && dins(c.inici, fiClip(c))) {
-        const capa = capaDe(c, pista, z, false);
+      // adhesius i capes del registre (els textos i rètols van a l'ASS, llevat que un registre els reclami)
+      for (const c of pista.clips) if ((c.tipus === "adhesiu" || c.tipus === "capa" || (c.tipus === "text" && implClip(c))) && dins(c.inici, fiClip(c))) {
+        // Un ClipText reclamat per un registre es tracta com una capa (transformació del text)
+        const capa = capaDe(c as ClipVisual | ClipAdhesiu | ClipCapa, pista, z, false);
         if (capa) capes.push(capa);
       }
     }
@@ -478,15 +467,19 @@ export function planificaRender(edicioEntrada: EdicioV2, recursos: Map<string, R
     }
   }
 
+  /** v3: els textos reclamats per una implementació del registre no van a l'ASS */
+  const ometAss = (c: Parameters<typeof implClip>[0]) => c.tipus === "text" && !!implClip(c);
+
   if (entrades.length > limits.entrades) throw new ErrorRender(`El render necessita ${entrades.length} fonts i el màxim és ${limits.entrades}`, "ENTRADES");
 
   // ── Cost ──
   let cost = 0;
   for (const c of [...principal.map((s) => s.capa), ...capes]) {
     if (!c?.clip || !("efectes" in c.clip)) continue;
-    const efs = (c.clip.efectes ?? []).filter((x) => x.actiu && EFECTES[x.efecte]);
-    cost += efs.reduce((s, x) => s + EFECTES[x.efecte].cost, 0) * c.sortidaDurada;
-    if ("mascares" in c.clip) cost += c.clip.mascares.length * 3 * c.sortidaDurada;
+    const efs = (c.clip.efectes ?? []).filter((x) => x.actiu && defEfecte(x.efecte));
+    cost += efs.reduce((s, x) => s + (defEfecte(x.efecte)?.cost ?? 1), 0) * c.sortidaDurada;
+    if ("mascares" in c.clip) cost += (c.clip.mascares?.length ?? 0) * 3 * c.sortidaDurada;
+    if (c.impl?.cost) cost += c.impl.cost(c.clip) * c.sortidaDurada;
   }
   if (cost > limits.cost) throw new ErrorRender(`Els efectes són massa costosos per a aquesta durada (${Math.round(cost)} de ${limits.cost}): treu-ne algun o escurça el vídeo`, "COST");
 
@@ -507,12 +500,12 @@ export function planificaRender(edicioEntrada: EdicioV2, recursos: Map<string, R
     principal,
     capes,
     audio,
-    ass: teGraficsAss(e) ? generarAssV2(e, format, { titol: op.titol }) : null,
+    ass: teGraficsAss(e, ometAss) ? generarAssV2(e, format, { titol: op.titol, ometClip: ometAss }) : null,
     cost: Math.round(cost),
   };
 }
 
 /** Transicions de la pista principal que comencen dins de la sortida (per als tests i la UI). */
-export function transicionsPrincipal(g: GrafRender): Array<{ tipus: TransicioId; durada: number; offset: number; audio: "acrossfade" | "tall" }> {
-  return g.principal.filter((s) => s.transicio).map((s) => ({ ...s.transicio!, audio: TRANSICIONS[s.transicio!.tipus].audio }));
+export function transicionsPrincipal(g: GrafRender): Array<{ tipus: TransicioRef; durada: number; offset: number; audio: "acrossfade" | "tall" }> {
+  return g.principal.filter((s) => s.transicio).map((s) => ({ tipus: s.transicio!.tipus, durada: s.transicio!.durada, offset: s.transicio!.offset, audio: defTransicio(s.transicio!.tipus)?.audio ?? "acrossfade" }));
 }

@@ -23,7 +23,8 @@ export interface TransicioGlsl {
 
 const t = (glsl: string): TransicioGlsl => ({ glsl });
 
-export const TRANSICIONS_GLSL: Record<TransicioId, TransicioGlsl> = {
+/** Implementacions BASE (v2). v3: les noves van al registre (components/altaveu/motor/registre/**). */
+export const TRANSICIONS_GLSL: Partial<Record<TransicioId, TransicioGlsl>> = {
   fos: t(`vec4 transicio(vec2 uv) { return mix(B(uv), A(uv), P); }`),
   "fos-negre": t(`
 vec4 transicio(vec2 uv) {
@@ -140,6 +141,11 @@ vec4 transicio(vec2 uv) {
 
 /** Fragment shader complet d'una transició */
 export function fsDeTransicio(id: TransicioId): string {
+  return fsTransicioAltaveu(TRANSICIONS_GLSL[id]?.glsl ?? TRANSICIONS_GLSL.fos!.glsl);
+}
+
+/** Fragment shader complet a partir d'un cos amb la convenció d'Altaveu (`vec4 transicio(vec2 uv)`, A, B, P) */
+export function fsTransicioAltaveu(cos: string): string {
   return `${FS_CAP}
 uniform sampler2D u_a;
 uniform sampler2D u_b;
@@ -148,6 +154,25 @@ uniform vec2 u_res;
 vec4 A(vec2 uv) { return texture(u_a, uv); }
 vec4 B(vec2 uv) { return texture(u_b, uv); }
 vec2 pImg(vec2 uv) { return vec2(uv.x, 1.0 - uv.y); }
-${TRANSICIONS_GLSL[id].glsl}
+${cos}
 void main() { o_color = transicio(v_uv); }`;
+}
+
+/**
+ * v3: fragment shader d'una transició amb la convenció de gl-transitions
+ * (`vec4 transition(vec2 uv)`, getFromColor, getToColor, progress 0→1, ratio).
+ * Els uniforms de l'entrada es declaren al seu propi cos.
+ */
+export function fsTransicioGlTransitions(cos: string): string {
+  return `${FS_CAP}
+uniform sampler2D u_a;
+uniform sampler2D u_b;
+uniform float P;
+uniform vec2 u_res;
+vec4 getFromColor(vec2 uv) { return texture(u_a, uv); }
+vec4 getToColor(vec2 uv) { return texture(u_b, uv); }
+#define progress (1.0 - P)
+#define ratio (u_res.x / u_res.y)
+${cos}
+void main() { o_color = transition(v_uv); }`;
 }

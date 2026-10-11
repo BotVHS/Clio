@@ -6,7 +6,7 @@
  *
  * Model:
  *   - PlayResX/PlayResY = resolució de referència del format (FORMATS) → px.
- *   - Temps de la LÍNIA DE TEMPS (EdicioV2). Els subtítols lligats a clips es
+ *   - Temps de la LÍNIA DE TEMPS (Edicio). Els subtítols lligats a clips es
  *     projecten amb `liniesALaLiniaDeTemps` (temps.ts).
  *   - Les animacions (entrada, sortida, contínues i fotogrames clau) NO es
  *     tradueixen a \t/\move aproximats: es MOSTREGEN a cada fotograma amb
@@ -33,9 +33,9 @@ import {
   type FontId,
   type FormatClip,
 } from "../base";
-import type { ClipRetol, ClipText, EdicioV2, LiniaSubtitolV2 } from "../edicio";
+import type { Clip, ClipRetol, ClipText, Edicio, LiniaSubtitolV2 } from "../edicio";
 import { estatGrafic, type EstatGrafic } from "../escena";
-import { duradaProjecte, fiClip, liniesALaLiniaDeTemps } from "../temps";
+import { duradaProjecte, fiClip, liniesALaLiniaDeTemps, pistaVisible } from "../temps";
 
 // ─── Fonts per a libass ───────────────────────────────────────────────────────
 
@@ -232,7 +232,7 @@ function textAmbActiva(mots: string[][], activa: number, color: string, pop: boo
     .join("\\N");
 }
 
-function eventsSubtitols(e: EdicioV2, format: FormatClip, fps: number): Event[] {
+function eventsSubtitols(e: Edicio, format: FormatClip, fps: number): Event[] {
   const s = e.subtitols;
   if (!s.activat) return [];
   const { w: W, h: H } = FORMATS[format];
@@ -391,7 +391,7 @@ function eventsText(c: ClipText, format: FormatClip, style: string, layer: numbe
 
 // ─── Barra de progrés ─────────────────────────────────────────────────────────
 
-function eventsBarra(e: EdicioV2, format: FormatClip): Event[] {
+function eventsBarra(e: Edicio, format: FormatClip): Event[] {
   const b = e.barraProgres;
   if (!b.activat) return [];
   const { w: W, h: H } = FORMATS[format];
@@ -408,10 +408,12 @@ function eventsBarra(e: EdicioV2, format: FormatClip): Event[] {
 
 export interface OpcionsAss {
   titol?: string;
+  /** v3: clips que pinta un altre camí (registre del render): no surten a l'ASS */
+  ometClip?: (c: Clip) => boolean;
 }
 
 /** Fitxer ASS complet d'una edició en un format (temps de la línia de temps). */
-export function generarAssV2(e: EdicioV2, format: FormatClip, opts: OpcionsAss = {}): string {
+export function generarAssV2(e: Edicio, format: FormatClip, opts: OpcionsAss = {}): string {
   const { w: W, h: H } = FORMATS[format];
   const k = escalaFormat(format);
   const fps = e.fps || 30;
@@ -441,8 +443,9 @@ export function generarAssV2(e: EdicioV2, format: FormatClip, opts: OpcionsAss =
     if (pista.tipus !== "grafics") continue;
     const capa = CAPES_ASS.grafics + iPista * CAPES_ASS.perPista;
     iPista++;
-    if (pista.oculta) continue;
+    if (!pistaVisible(e, pista)) continue;
     for (const c of pista.clips) {
+      if (opts.ometClip?.(c)) continue;
       if (c.tipus === "text") {
         const nom = `Text${nText++}`;
         styles.push(styleDe(nom, c.estil, format, 5));
@@ -478,16 +481,16 @@ export function generarAssV2(e: EdicioV2, format: FormatClip, opts: OpcionsAss =
 }
 
 /** L'edició té algun gràfic que cal pintar amb libass (si no, no cal el filtre ass). */
-export function teGraficsAss(e: EdicioV2): boolean {
+export function teGraficsAss(e: Edicio, ometClip?: (c: Clip) => boolean): boolean {
   if (e.barraProgres.activat && duradaProjecte(e) > 0) return true;
   if (e.subtitols.activat && liniesALaLiniaDeTemps(e).some((l) => l.text.trim())) return true;
-  return e.pistes.some((p) => p.tipus === "grafics" && !p.oculta && p.clips.some((c) => c.tipus === "text" || c.tipus === "retol"));
+  return e.pistes.some((p) => p.tipus === "grafics" && pistaVisible(e, p) && p.clips.some((c) => (c.tipus === "text" || c.tipus === "retol") && !ometClip?.(c)));
 }
 
 // ─── Subtítols tancats (.srt / .vtt) ──────────────────────────────────────────
 
 /** Cues de subtítols a la línia de temps (ordenades, sense solapaments). */
-export function cuesSubtitols(e: EdicioV2): Array<{ inici: number; fi: number; text: string }> {
+export function cuesSubtitols(e: Edicio): Array<{ inici: number; fi: number; text: string }> {
   const out: Array<{ inici: number; fi: number; text: string }> = [];
   for (const l of liniesALaLiniaDeTemps(e)) {
     const text = senseEmojis(l.text).split("\n").map((f) => f.trim()).filter(Boolean).join("\n");
@@ -507,14 +510,14 @@ function tempsSrt(s: number, sep: "," | "."): string {
 }
 
 /** Subtítols .srt de l'edició (temps de la línia de temps). */
-export function srtV2(e: EdicioV2): string {
+export function srtV2(e: Edicio): string {
   return cuesSubtitols(e)
     .map((c, i) => `${i + 1}\n${tempsSrt(c.inici, ",")} --> ${tempsSrt(c.fi, ",")}\n${c.text}\n`)
     .join("\n");
 }
 
 /** Subtítols WebVTT de l'edició. */
-export function vttV2(e: EdicioV2): string {
+export function vttV2(e: Edicio): string {
   const cues = cuesSubtitols(e).map((c) => `${tempsSrt(c.inici, ".")} --> ${tempsSrt(c.fi, ".")}\n${c.text.replace(/-->/g, "->")}\n`);
   return `WEBVTT\n\n${cues.join("\n")}`;
 }
@@ -543,7 +546,7 @@ export interface Capitol {
 }
 
 /** Capítols (marcadors «capitol») ordenats, dins de la durada. */
-export function capitolsDe(e: EdicioV2): Capitol[] {
+export function capitolsDe(e: Edicio): Capitol[] {
   const D = duradaProjecte(e);
   return e.marcadors
     .filter((m) => m.tipus === "capitol" && m.t < D)

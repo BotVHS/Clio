@@ -14,7 +14,7 @@ import { Mic, Square, X } from "lucide-react";
 import { insereixClip } from "@/lib/altaveu/accions-edicio";
 import type { RecursDetall } from "@/lib/altaveu/api";
 import { nouId } from "@/lib/altaveu/base";
-import { audioDeClipDefecte, type ClipAudio, type EdicioV2 } from "@/lib/altaveu/edicio";
+import { audioDeClipDefecte, type ClipAudio, type Edicio } from "@/lib/altaveu/edicio";
 import { useEditor } from "../EditorContext";
 import { formatTC } from "../format";
 import { PREFIX_LOCAL } from "../useEdicio";
@@ -72,10 +72,10 @@ export function recursLocal(id: string, durada: number, blobUrl: string, nom: st
   };
 }
 
-function substitueixRecurs(e: EdicioV2, de: string, a: string): EdicioV2 {
+function substitueixRecurs(e: Edicio, de: string, a: string): Edicio {
   return {
     ...e,
-    pistes: e.pistes.map((p) => ({ ...p, clips: p.clips.map((c) => ("recursId" in c && c.recursId === de ? { ...c, recursId: a } : c)) })) as EdicioV2["pistes"],
+    pistes: e.pistes.map((p) => ({ ...p, clips: p.clips.map((c) => ("recursId" in c && c.recursId === de ? { ...c, recursId: a } : c)) })) as Edicio["pistes"],
   };
 }
 

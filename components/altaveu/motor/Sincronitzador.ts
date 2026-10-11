@@ -12,7 +12,7 @@
  * fotograma més proper: «capes simplificades»).
  */
 
-import type { Clip, EdicioV2 } from "@/lib/altaveu/edicio";
+import type { Clip, Edicio } from "@/lib/altaveu/edicio";
 import type { RecursMeta } from "@/lib/altaveu/escena";
 import { fiClip, tRecursDe } from "@/lib/altaveu/temps";
 import type { FontMedia } from "./GestorMedia";
@@ -28,7 +28,7 @@ export class Sincronitzador {
   constructor(private maxReproduint: number) {}
 
   sincronitza(
-    e: EdicioV2,
+    e: Edicio,
     fonts: Array<{ clipId: string; recursId: string; font: FontMedia }>,
     recursos: Map<string, RecursMeta>,
     t: number,

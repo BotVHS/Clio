@@ -6,7 +6,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { audit } from "@/lib/audit-logger";
 import { FORMAT_LIST, PLANTILLA_SUBTITOLS_LIST, type FormatClip, type OrigenProjecteTipus, type PlantillaSubtitolsId, type VisibilitatAltaveu } from "@/lib/altaveu/base";
 import { PRESET_EXPORT_IDS } from "@/lib/altaveu/cataleg";
-import { edicioPerDefecte, edicioDePlantillaSistema, recursosDe, type EdicioV2 } from "@/lib/altaveu/edicio";
+import { edicioPerDefecte, edicioDePlantillaSistema, recursosDe, type Edicio } from "@/lib/altaveu/edicio";
 import { duradaProjecte } from "@/lib/altaveu/temps";
 import { ID_RE, parseAmbit, type CrearProjecteResponse, type LlistaProjectesResponse, type ProjecteResum } from "@/lib/altaveu/api";
 import { comprovaAmbit, filtreProjectesVisibles, filtreRecursosVisibles, potCrear, requireAltaveuApi, visibilitatsPermeses, type ContextAltaveu } from "@/lib/altaveu/acces";
@@ -136,7 +136,7 @@ function errorDeRecurs(err: unknown): ErrorCreacio {
 
 interface Pla {
   titol: string;
-  edicio: EdicioV2;
+  edicio: Edicio;
   origenTipus: OrigenProjecteTipus;
   origenRef?: string | null;
   pleId?: string | null;
@@ -150,7 +150,7 @@ async function plaPle(
   t: { slug: string; pleId: string; inici: number; fi: number; regidorId?: string | null },
   format: FormatClip,
   extra: { ganxo?: string; plantilla?: string },
-): Promise<{ edicio: EdicioV2; recursId: string; espaiId: string; titolPle: string | null; regidor: string | null; inici: number; fi: number }> {
+): Promise<{ edicio: Edicio; recursId: string; espaiId: string; titolPle: string | null; regidor: string | null; inici: number; fi: number }> {
   const espaiId = espaiPerSlug(ctx, t.slug);
   if (!espaiId || !potCrear(ctx, espaiId)) throw new ErrorCreacio("Ple no trobat", 404, "NOT_FOUND");
   if (t.fi - t.inici < 1) throw new ErrorCreacio("El tall és massa curt", 422, "INVALID_INTERVAL");

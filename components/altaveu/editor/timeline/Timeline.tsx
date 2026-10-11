@@ -23,8 +23,6 @@ import {
   Magnet,
   Maximize2,
   Mic,
-  MousePointer2,
-  Scissors,
   SquareSplitHorizontal,
   Trash2,
   Unlock,
@@ -32,13 +30,10 @@ import {
   VolumeX,
   ZoomIn,
   ZoomOut,
-  MoveHorizontal,
-  Columns2,
   Diamond,
   ChevronDown,
 } from "lucide-react";
 import {
-  divideixClip,
   imanta,
   imantaBloc,
   mouClip,
@@ -53,11 +48,12 @@ import {
   actualitzaEdicio,
   esCompatible,
 } from "@/lib/altaveu/accions-edicio";
-import { pistaPrincipal, trobaClip, type Clip, type EdicioV2, type Pista } from "@/lib/altaveu/edicio";
+import { pistaPrincipal, trobaClip, type Clip, type Edicio, type Pista } from "@/lib/altaveu/edicio";
 import { corbaDucking, duradaClip, fiClip, liniesALaLiniaDeTemps } from "@/lib/altaveu/temps";
 import type { DragRecurs } from "../../mitjans/tipus";
 import { llegeixDragRecurs, resolDragRecurs } from "../../mitjans/api";
-import { useEditor, type Eina } from "../EditorContext";
+import { useEditor } from "../EditorContext";
+import { EINES_TIMELINE, FILES_TIMELINE, MENU_CLIP, eina as einaReg, type FilaTimeline } from "../registre";
 import { alFotograma, formatTC } from "../format";
 import { MIME_EFECTE, MIME_GRAFIC, MIME_RECURS, MIME_TRANSICIO, useOperacions, type DragGrafic } from "../operacions";
 import { BotoIcona, FOCUS, ItemMenu, Lliscador, Menu, SeparadorMenu } from "../ui";
@@ -68,6 +64,7 @@ type Fila =
   | { tipus: "pista"; pista: Pista; h: number; top: number }
   | { tipus: "carril"; pista: Pista; clip: Clip; prop: string; h: number; top: number }
   | { tipus: "subtitols"; h: number; top: number }
+  | { tipus: "especial"; fila: FilaTimeline; h: number; top: number }
   | { tipus: "nova"; h: number; top: number };
 
 const ALT_CARRIL = 18;
@@ -76,9 +73,7 @@ const ALT_NOVA = 28;
 const PPS_MIN = 4;
 const PPS_MAX = 600;
 
-const EINES_ICONES: Record<Eina, typeof MousePointer2> = { seleccio: MousePointer2, tall: Scissors, roll: Columns2, slip: MoveHorizontal };
-const NOMS_EINA: Record<Eina, string> = { seleccio: "Selecció", tall: "Talla", roll: "Roll", slip: "Slip" };
-const TECLA_EINA: Record<Eina, string> = { seleccio: "V", tall: "B", roll: "N", slip: "Y" };
+// v3: eines, files especials i accions del menú de clip del registre (components/altaveu/editor/registre)
 
 /** Color del cos d'un bloc (to apagat, revisio-ui §2.2) */
 function fonsBloc(c: Clip): string {
@@ -121,6 +116,15 @@ export function Timeline({ alcada }: { alcada?: number }) {
   const files = useMemo(() => {
     const out: Fila[] = [];
     let top = ALT_REGLE;
+    // v3: files especials del registre
+    const especials = (posicio: FilaTimeline["posicio"]) => {
+      for (const fila of FILES_TIMELINE) {
+        if (fila.posicio !== posicio || !fila.visible(c)) continue;
+        out.push({ tipus: "especial", fila, h: fila.alcada, top });
+        top += fila.alcada;
+      }
+    };
+    especials("dalt");
     const afegeixPista = (p: Pista) => {
       const h = alcadaPista(p);
       out.push({ tipus: "pista", pista: p, h, top });
@@ -140,12 +144,14 @@ export function Timeline({ alcada }: { alcada?: number }) {
         out.push({ tipus: "subtitols", h: ALT_SUBTITOLS, top });
         top += ALT_SUBTITOLS;
       }
+      if (p.tipus === "video" && p.principal) especials("sota-principal");
     }
     for (const p of e.pistes) if (p.tipus === "audio") afegeixPista(p);
+    especials("baix");
     out.push({ tipus: "nova", h: ALT_NOVA, top });
     top += ALT_NOVA;
     return { files: out, alt: top };
-  }, [e, carrils]);
+  }, [e, carrils, c]);
 
   // Ample visible i ajust inicial del zoom
   useLayoutEffect(() => {
@@ -236,7 +242,7 @@ export function Timeline({ alcada }: { alcada?: number }) {
     costat?: "inici" | "fi";
     x0: number;
     y0: number;
-    snapshot: EdicioV2;
+    snapshot: Edicio;
     t0: number;
     dur: number;
     actiu: boolean;
@@ -266,13 +272,12 @@ export function Timeline({ alcada }: { alcada?: number }) {
     if (ev.shiftKey || ev.metaKey || ev.ctrlKey) selecciona([cl.id], "alterna");
     else if (!seleccio.includes(cl.id)) selecciona([cl.id]);
     if (!editable || p.bloquejada) return;
-    if (eina === "tall") {
-      ev.stopPropagation();
+    // v3: eines del registre amb gest propi («tall» és l'exemple base)
+    const er = einaReg(eina);
+    if (er?.clipPointerDown) {
       let t = alFotograma(tDelPunter(ev.clientX), fps);
       if (imantacio) t = imanta(t, [rep.t], tol).t;
-      ed.canvia("Talla", (x) => divideixClip(x, cl.id, t).e);
-      ed.tancaGrup();
-      return;
+      if (er.clipPointerDown({ c, ev, clip: cl, pista: p, t })) return;
     }
     const punts = imantacio ? puntsImantacio(e, { excloure: new Set([cl.id]), capcal: rep.t }) : [];
     iniciaGest(ev, { mode: eina === "slip" ? "slip" : "mou", id: cl.id, x0: ev.clientX, y0: ev.clientY, snapshot: e, t0: cl.inici, dur: duradaClip(cl), actiu: false, punts });
@@ -480,8 +485,8 @@ export function Timeline({ alcada }: { alcada?: number }) {
     <section aria-label="Línia de temps" className="flex flex-col min-h-0 bg-studio-1" style={alcada ? { height: alcada } : undefined}>
       {/* Barra d'eines */}
       <div className="h-28 px-8 flex items-center gap-2 border-b border-studio-line shrink-0" role="toolbar" aria-label="Eines de la línia de temps">
-        {(Object.keys(EINES_ICONES) as Eina[]).map((id) => (
-          <BotoIcona key={id} icona={EINES_ICONES[id]} label={NOMS_EINA[id]} drecera={TECLA_EINA[id]} commuta actiu={eina === id} onClick={() => setEina(id)} />
+        {EINES_TIMELINE.map((x) => (
+          <BotoIcona key={x.id} icona={x.icona} label={x.nom} drecera={x.tecla} commuta actiu={eina === x.id} onClick={() => setEina(x.id)} />
         ))}
         <span className="w-1 h-16 bg-studio-line mx-6" aria-hidden />
         <BotoIcona icona={ArrowLeftRight} label="Ripple a les pistes lliures" commuta actiu={ripple} onClick={() => setRipple(!ripple)} />
@@ -563,6 +568,19 @@ export function Timeline({ alcada }: { alcada?: number }) {
                   <div className="flex-1 flex items-center pl-8 text-[11px] text-studio-mute select-none">{desti && desti.y === f.top ? "Pista nova" : ""}</div>
                 </div>
               );
+            if (f.tipus === "especial") {
+              const Fila = f.fila.Component;
+              return (
+                <div key={`esp:${f.fila.id}`} className="absolute left-0 right-0 flex border-b border-studio-line" style={{ top: f.top, height: f.h }}>
+                  <div className="sticky left-0 z-10 shrink-0 bg-studio-2 border-r border-studio-line flex items-center px-8" style={{ width: AMPLE_CAPCALERA }}>
+                    <span className="text-[11px] text-studio-text-2 truncate">{f.fila.nom}</span>
+                  </div>
+                  <div className="relative flex-1">
+                    <Fila c={c} pps={pps} ample={ample} />
+                  </div>
+                </div>
+              );
+            }
             if (f.tipus === "subtitols")
               return (
                 <div key="subs" className="absolute left-0 right-0 flex border-b border-studio-line" style={{ top: f.top, height: f.h }}>
@@ -667,7 +685,7 @@ export function Timeline({ alcada }: { alcada?: number }) {
                           }
                         }}
                         className={`group absolute top-2 rounded-[2px] overflow-hidden touch-none ${FOCUS} ${sel ? "ring-1 ring-accent z-[2]" : "ring-1 ring-black/30"} ${
-                          eina === "tall" ? "cursor-crosshair" : eina === "slip" ? "cursor-ew-resize" : p.bloquejada ? "cursor-not-allowed" : "cursor-grab active:cursor-grabbing"
+                          einaReg(eina)?.cursor ? einaReg(eina)!.cursor : p.bloquejada ? "cursor-not-allowed" : "cursor-grab active:cursor-grabbing"
                         }`}
                         style={{ left: x, width: w, height: h, background: cl.tipus === "color" ? cl.color : fonsBloc(cl) }}
                       >
@@ -827,6 +845,12 @@ function MenuClip({ clipId, onTanca }: { clipId: string; onTanca: () => void }) 
       <ItemMenu onClick={fes(() => ops.mouDePista(-1))} drecera="Alt+↓">
         Mou a la pista de sota
       </ItemMenu>
+      {/* v3: accions del registre (menú de clip) */}
+      {MENU_CLIP.filter((a) => a.disponible(f.clip, c)).map((a) => (
+        <ItemMenu key={a.id} perill={a.perill} drecera={a.drecera} onClick={fes(() => a.executa(f.clip, c, ops))}>
+          {a.nom}
+        </ItemMenu>
+      ))}
       <SeparadorMenu />
       <ItemMenu perill onClick={fes(() => ops.elimina([clipId]))} drecera="Supr">
         Elimina

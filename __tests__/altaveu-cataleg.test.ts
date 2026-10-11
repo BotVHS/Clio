@@ -155,24 +155,46 @@ describe("catàleg: cobertura de les implementacions", () => {
   it.todo("cada transició té shader (components/altaveu/motor/shaders/transicions.ts: TRANSICIONS_GLSL) — paquet C");
   it.todo("cada efecte d'àudio previsualitzable té WebAudio (components/altaveu/motor/MotorAudio.ts: EFECTES_WEBAUDIO) — paquet C");
 
-  it.skipIf(!existeix("lib/altaveu/render/efectes-ffmpeg"))("ffmpeg: efectes", async () => {
-    const m = (await import("@/lib/altaveu/render/efectes-ffmpeg" as string)) as { EFECTES_FFMPEG: Record<string, unknown> };
-    for (const id of [...MVP_VISUALS, ...MVP_AUDIO]) expect(typeof m.EFECTES_FFMPEG[id], id).toBe("function");
+  it("ffmpeg: efectes (registre del render, v3)", async () => {
+    const m = await import("@/lib/altaveu/render/registre");
+    for (const id of MVP_VISUALS) expect(typeof m.implEfecteVideo(id)?.ffmpeg, id).toBe("function");
+    for (const id of MVP_AUDIO) expect(typeof m.implEfecteAudio(id)?.ffmpeg, id).toBe("function");
+    // Tot el que no és fase "3" té render
+    expect(m.efectesSenseRender()).toEqual([]);
   });
   it.skipIf(!existeix("lib/altaveu/render/transicions-ffmpeg"))("ffmpeg: transicions", async () => {
     const m = (await import("@/lib/altaveu/render/transicions-ffmpeg" as string)) as { TRANSICIONS_FFMPEG: Record<string, unknown> };
     for (const id of MVP_TRANSICIONS) expect(m.TRANSICIONS_FFMPEG[id], id).toBeTruthy();
   });
-  it.skipIf(!existeix("components/altaveu/motor/shaders/efectes"))("GLSL: efectes", async () => {
-    const m = (await import("@/components/altaveu/motor/shaders/efectes" as string)) as { EFECTES_GLSL: Record<string, { glsl: string }> };
-    for (const id of MVP_VISUALS.filter((x) => !EFECTES[x].nomesRender)) expect(m.EFECTES_GLSL[id]?.glsl, id).toBeTruthy();
+  // v3: les implementacions es busquen als registres del motor (components/altaveu/motor/registre)
+  it("GLSL: efectes (registre del motor)", async () => {
+    const m = await import("@/components/altaveu/motor/registre");
+    for (const id of MVP_VISUALS.filter((x) => !EFECTES[x].nomesRender)) expect(m.efecteGlsl(id)?.glsl, id).toBeTruthy();
   });
-  it.skipIf(!existeix("components/altaveu/motor/shaders/transicions"))("GLSL: transicions", async () => {
-    const m = (await import("@/components/altaveu/motor/shaders/transicions" as string)) as { TRANSICIONS_GLSL: Record<string, unknown> };
-    for (const id of MVP_TRANSICIONS) expect(m.TRANSICIONS_GLSL[id], id).toBeTruthy();
+  it("GLSL: transicions (registre del motor)", async () => {
+    const m = await import("@/components/altaveu/motor/registre");
+    for (const id of MVP_TRANSICIONS) expect(m.teTransicioGlsl(id), id).toBe(true);
   });
-  it.skipIf(!existeix("components/altaveu/motor/MotorAudio"))("WebAudio: efectes d'àudio", async () => {
-    const m = (await import("@/components/altaveu/motor/MotorAudio" as string)) as { EFECTES_WEBAUDIO: Record<string, unknown> };
-    for (const id of MVP_AUDIO.filter((x) => !EFECTES[x].nomesRender)) expect(m.EFECTES_WEBAUDIO[id], id).toBeTruthy();
+  it("WebAudio: efectes d'àudio (registre del motor)", async () => {
+    const m = await import("@/components/altaveu/motor/registre");
+    for (const id of MVP_AUDIO.filter((x) => !EFECTES[x].nomesRender)) expect(m.nodeAudio(id), id).toBeTruthy();
+  });
+  it("v3: tot efecte o transició que no és fase «3» té render i previsualització", async () => {
+    const r = await import("@/lib/altaveu/render/registre");
+    const m = await import("@/components/altaveu/motor/registre");
+    for (const id of EFECTE_IDS.filter((x) => EFECTES[x].fase !== "3")) {
+      const def = EFECTES[id];
+      if (def.categoria === "audio") {
+        expect(r.implEfecteAudio(id), id).toBeTruthy();
+        if (!def.nomesRender) expect(m.nodeAudio(id), id).toBeTruthy();
+      } else {
+        expect(r.implEfecteVideo(id), id).toBeTruthy();
+        if (!def.nomesRender) expect(m.efecteGlsl(id), id).toBeTruthy();
+      }
+    }
+    for (const id of TRANSICIO_IDS.filter((x) => TRANSICIONS[x].fase !== "3")) {
+      expect(r.implTransicio(id), id).toBeTruthy();
+      expect(m.teTransicioGlsl(id), id).toBe(true);
+    }
   });
 });

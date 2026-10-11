@@ -13,12 +13,13 @@
  * fixa el Visor). Tot amb alfa premultiplicat.
  */
 
-import { EFECTES, LUTS, type EfecteId, type LutId, type TransicioId } from "@/lib/altaveu/cataleg";
+import { LUTS, defEfecte, type LutId } from "@/lib/altaveu/cataleg";
 import type { ValorParam } from "@/lib/altaveu/edicio";
 import type { CapaVisual, Escena } from "@/lib/altaveu/escena";
-import { FS_COLOR, FS_GAUSS, FS_MASCARA, FS_TEXTURA, VS_CAPA, VS_PLE } from "./shaders/comuns";
-import { EFECTES_GLSL, fsDeEfecte, type ValorUniform } from "./shaders/efectes";
-import { fsDeTransicio } from "./shaders/transicions";
+import { FS_COLOR, FS_GAUSS, FS_MASCARA, FS_TEXTURA, VS_CAPA, VS_PLE, fsEfecte } from "./shaders/comuns";
+import type { ValorUniform } from "./shaders/efectes";
+import { fsTransicioAltaveu, fsTransicioGlTransitions } from "./shaders/transicions";
+import { capaPreview, efecteGlsl, transicioGlsl } from "./registre";
 
 /** Font pintable d'una capa amb la mida lògica (la de RecursMeta, en què s'expressa `origen`) */
 export interface FontCapa {
@@ -36,7 +37,7 @@ export type ResolFontCapa = (capa: CapaVisual) => FontCapa | null;
 export interface OpcionsPinta {
   fotograma: number;
   /** efecte que es prova temporalment (galeria: hover) sobre una capa */
-  prova?: { clipId: string; efecte: EfecteId; params: Record<string, ValorParam> } | null;
+  prova?: { clipId: string; efecte: string; params: Record<string, ValorParam> } | null;
 }
 
 interface Fbo {
@@ -341,12 +342,12 @@ export class Compositor {
   }
 
   /** Aplica la cadena d'efectes (ping-pong). Retorna el buffer resultant (pot ser el mateix). */
-  aplicaEfectes(src: Fbo, efectes: Array<{ efecte: EfecteId; params: Record<string, ValorParam> }>, escala: number, fotograma: number): Fbo {
+  aplicaEfectes(src: Fbo, efectes: Array<{ efecte: string; params: Record<string, ValorParam> }>, escala: number, fotograma: number): Fbo {
     let cur = src;
     this.barreja(false);
     for (const ef of efectes) {
-      const impl = EFECTES_GLSL[ef.efecte];
-      const def = EFECTES[ef.efecte];
+      const impl = efecteGlsl(ef.efecte);
+      const def = defEfecte(ef.efecte);
       if (!impl || !def || def.categoria === "audio" || impl.neutre?.(ef.params)) continue;
       let tex3d: Record<string, WebGLTexture | null> = {};
       const extra: Record<string, ValorUniform> = {};
@@ -356,7 +357,7 @@ export class Compositor {
         tex3d = { u_lut: l.tex };
         extra.u_midaLut = l.mida;
       }
-      const prog = this.programa(`fx:${ef.efecte}`, VS_PLE, fsDeEfecte(ef.efecte));
+      const prog = this.programa(`fx:${ef.efecte}`, VS_PLE, fsEfecte(impl.glsl));
       const base = impl.uniforms(ef.params, { escala, w: cur.w, h: cur.h, fotograma });
       for (const passada of impl.passades ?? [{}]) {
         const out = this.fbo(cur.w, cur.h);
@@ -374,7 +375,7 @@ export class Compositor {
   private capa(capa: CapaVisual, desti: Fbo, res: [number, number], resol: ResolFontCapa, op: OpcionsPinta): void {
     const s = desti.w / res[0];
     const ple = { cx: res[0] / 2, cy: res[1] / 2, w: res[0], h: res[1], rotacio: 0 };
-    let efectes = capa.efectes;
+    let efectes: Array<{ efecte: string; params: Record<string, ValorParam> }> = capa.efectes;
     if (op.prova && op.prova.clipId === capa.clipId) efectes = [...efectes, { efecte: op.prova.efecte, params: op.prova.params }];
 
     if (capa.font.tipus === "color") {
@@ -383,7 +384,23 @@ export class Compositor {
       this.quadColor(res, capa.desti, capa.font.color, capa.font.color2, capa.opacitat);
       return;
     }
-    const f = resol(capa);
+    if (capa.font.tipus === "ajust") {
+      // v3 (B7): capa d'ajust: efectes sobre tot el que hi ha a sota, barrejats amb l'opacitat
+      if (!efectes.length || capa.opacitat <= 0.001) return;
+      const copia = this.fbo(desti.w, desti.h);
+      this.objectiu(copia, [0, 0, 0, 1]);
+      this.barreja(false);
+      this.copia(desti.tex, 1);
+      const fx = this.aplicaEfectes(copia, efectes, s, op.fotograma);
+      this.objectiu(desti);
+      this.barreja(true);
+      this.copia(fx.tex, capa.opacitat);
+      if (fx !== copia) this.allibera(fx);
+      this.allibera(copia);
+      return;
+    }
+    // v3: capes del registre (Canvas 2D → textura); seqüència niada: pendent (P3)
+    const f = capa.font.tipus === "capa" ? this.fontCapaRegistre(capa, s) : capa.font.tipus === "sequencia" ? null : resol(capa);
     const tex = f ? this.texturaDe(f) : null;
     if (capa.fonsColor) {
       this.objectiu(desti);
@@ -418,7 +435,7 @@ export class Compositor {
       this.allibera(fosc);
     }
 
-    const ambEfectes = efectes.some((x) => !EFECTES_GLSL[x.efecte]?.neutre?.(x.params) && EFECTES[x.efecte]?.categoria !== "audio");
+    const ambEfectes = efectes.some((x) => !!efecteGlsl(x.efecte) && !efecteGlsl(x.efecte)?.neutre?.(x.params) && defEfecte(x.efecte)?.categoria !== "audio");
     if (!ambEfectes && !capa.mascares.length) {
       this.objectiu(desti);
       this.barreja(true);
@@ -487,6 +504,44 @@ export class Compositor {
     this.allibera(full);
   }
 
+  /** v3: programa d'una transició del registre (convenció d'Altaveu o de gl-transitions) */
+  private programaTransicio(ref: string): Programa {
+    const tg = transicioGlsl(ref);
+    return this.programa(`tr:${tg.id}`, VS_PLE, tg.convencio === "gl-transitions" ? fsTransicioGlTransitions(tg.glsl) : fsTransicioAltaveu(tg.glsl));
+  }
+
+  private canvasCapes = new Map<string, { canvas: HTMLCanvasElement | OffscreenCanvas; clau: string; versio: number }>();
+
+  /** v3: font d'una capa del registre de capes: es pinta en un Canvas 2D (mida natural × escala del llenç) */
+  private fontCapaRegistre(capa: CapaVisual, s: number): FontCapa | null {
+    if (capa.font.tipus !== "capa") return null;
+    const reg = capaPreview(capa.font.capa);
+    if (!reg) return null;
+    const clip = capa.font.clip;
+    const escala = Math.min(4, Math.max(0.1, s * (capa.origen.w > 0 ? capa.desti.w / capa.origen.w : 1)));
+    const w = Math.min(4096, Math.max(2, Math.round(capa.origen.w * escala)));
+    const h = Math.min(4096, Math.max(2, Math.round(capa.origen.h * escala)));
+    const dinamica = !!reg.dinamica?.(clip);
+    const clau = `${w}x${h}|${JSON.stringify(clip.props)}${dinamica ? `|${capa.font.tRel.toFixed(3)}` : ""}`;
+    let e = this.canvasCapes.get(clip.id);
+    if (!e) {
+      const canvas = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h });
+      e = { canvas, clau: "", versio: 0 };
+      this.canvasCapes.set(clip.id, e);
+    }
+    if (e.clau !== clau) {
+      if (e.canvas.width !== w) e.canvas.width = w;
+      if (e.canvas.height !== h) e.canvas.height = h;
+      const ctx = e.canvas.getContext("2d") as CanvasRenderingContext2D | null;
+      if (!ctx) return null;
+      ctx.clearRect(0, 0, w, h);
+      reg.pinta(ctx, clip, { tRel: capa.font.tRel, w, h, escala: w / Math.max(1, capa.origen.w) });
+      e.clau = clau;
+      e.versio++;
+    }
+    return { font: e.canvas, versio: e.versio, dinamica: false, w: capa.origen.w, h: capa.origen.h };
+  }
+
   // ─── API ────────────────────────────────────────────────────────────────────
 
   /** Pinta l'escena al llenç */
@@ -512,8 +567,9 @@ export class Compositor {
       this.capa(pr.b, b, res, resol, op);
       this.objectiu(esc);
       this.barreja(false);
-      const prog = this.programa(`tr:${pr.transicio}`, VS_PLE, fsDeTransicio(pr.transicio as TransicioId));
-      this.usa(prog, { P: 1 - pr.progres, u_res: [cw, ch] }, { u_a: a.tex, u_b: b.tex });
+      const tg = transicioGlsl(pr.transicio);
+      const prog = this.programaTransicio(pr.transicio);
+      this.usa(prog, { ...(tg.uniforms?.(pr.params ?? {}) ?? {}), P: 1 - pr.progres, u_res: [cw, ch] }, { u_a: a.tex, u_b: b.tex });
       this.dibuixa();
       this.allibera(a);
       this.allibera(b);
@@ -543,7 +599,7 @@ export class Compositor {
    * Miniatura d'un efecte o d'una transició sobre l'últim fotograma (galeria).
    * Escriu els píxels en un canvas 2D de destí.
    */
-  miniatura(desti: HTMLCanvasElement, quin: { efecte: EfecteId; params: Record<string, ValorParam> } | { transicio: TransicioId; p: number }, escalaSortida: number): boolean {
+  miniatura(desti: HTMLCanvasElement, quin: { efecte: string; params: Record<string, ValorParam> } | { transicio: string; p: number }, escalaSortida: number): boolean {
     if (this.perdut || !this.ultima) return false;
     const gl = this.gl;
     gl.bindVertexArray(this.vao);
@@ -560,8 +616,9 @@ export class Compositor {
       this.objectiu(neg, [0.17, 0.17, 0.17, 1]);
       const out = this.fbo(w, h);
       this.objectiu(out);
-      const prog = this.programa(`tr:${quin.transicio}`, VS_PLE, fsDeTransicio(quin.transicio));
-      this.usa(prog, { P: 1 - quin.p, u_res: [w, h] }, { u_a: base.tex, u_b: neg.tex });
+      const tg = transicioGlsl(quin.transicio);
+      const prog = this.programaTransicio(quin.transicio);
+      this.usa(prog, { ...(tg.uniforms?.({}) ?? {}), P: 1 - quin.p, u_res: [w, h] }, { u_a: base.tex, u_b: neg.tex });
       this.dibuixa();
       this.allibera(neg);
       res = out;

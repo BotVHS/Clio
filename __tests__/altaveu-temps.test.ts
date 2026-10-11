@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fixture from "../__fixtures__/altaveu/projecte-replica.json";
 import recursosFixture from "../__fixtures__/altaveu/recursos.json";
-import type { ClipAudio, ClipVideo, EdicioV2, PistaAudio, PistaVideo } from "@/lib/altaveu/edicio";
+import type { ClipAudio, ClipVideo, Edicio, PistaAudio, PistaVideo } from "@/lib/altaveu/edicio";
 import {
   avaluaCorba,
   avaluaKeyframes,
@@ -17,10 +17,10 @@ import {
   tRecursDe,
 } from "@/lib/altaveu/temps";
 
-const E = fixture as unknown as EdicioV2;
+const E = fixture as unknown as Edicio;
 const clona = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 const RECURSOS = new Map((recursosFixture as Array<{ id: string; parla?: Array<[number, number]> | null }>).map((r) => [r.id, r]));
-const principal = (e: EdicioV2) => (e.pistes[0] as PistaVideo).clips;
+const principal = (e: Edicio) => (e.pistes[0] as PistaVideo).clips;
 
 describe("durades", () => {
   it("duradaClip, fiClip i duradaProjecte", () => {

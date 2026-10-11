@@ -3,55 +3,27 @@
 /**
  * Inspector (320 px): pestanyes de text segons la selecció (revisio-ui §3.1),
  * sense rail d'icones ni capçaleres duplicades.
+ *
+ * v3: les pestanyes són els PANELLS del registre de l'editor
+ * (components/altaveu/editor/registre: panellsPer). Els base conserven l'ordre
+ * v2 per tipus de clip; cada funció nova hi afegeix els seus panells.
  */
 
 import { trobaClip, type Clip } from "@/lib/altaveu/edicio";
 import { useEditor } from "../EditorContext";
+import { PANELLS, panellsPer, type SeleccioInspector } from "../registre";
+import { pestanyesBase } from "../registre/base/panells";
 import { Pestanyes } from "../ui";
-import { PanellAnimacio, PanellAudio, PanellClip, PanellEfectes, PanellMascares, PanellRetol, PanellSeleccio, PanellText, PanellTransicio } from "./PanellsClip";
-import { PanellMarcadors, PanellMescla, PanellProjecte, PanellSubtitols } from "./PanellsProjecte";
 
-export type IdPestanya = "clip" | "efectes" | "audio" | "mascares" | "animacio" | "text" | "retol" | "transicio" | "seleccio" | "projecte" | "subtitols" | "mescla" | "marcadors";
+/** Id d'una pestanya (panell del registre) */
+export type IdPestanya = string;
 
-const NOMS: Record<IdPestanya, string> = {
-  clip: "Clip",
-  efectes: "Efectes",
-  audio: "Àudio",
-  mascares: "Màscares",
-  animacio: "Animació",
-  text: "Text",
-  retol: "Rètol",
-  transicio: "Transició",
-  seleccio: "Selecció",
-  projecte: "Projecte",
-  subtitols: "Subtítols",
-  mescla: "Mescla",
-  marcadors: "Marcadors",
-};
+/** Noms de les pestanyes (tots els panells del registre) */
+const NOMS: Record<string, string> = Object.fromEntries(PANELLS.map((p) => [p.id, p.nom]));
 
-/** Pestanyes disponibles per a la selecció actual */
+/** @deprecated v2: pestanyes base d'una selecció (ara, `panellsPer` del registre) */
 export function pestanyesPer(clip: Clip | null, principal: boolean, multi: boolean, transicio: boolean): IdPestanya[] {
-  if (transicio) return ["transicio"];
-  if (multi) return ["seleccio"];
-  if (!clip) return ["projecte", "subtitols", "mescla", "marcadors"];
-  switch (clip.tipus) {
-    case "video":
-      return principal ? ["clip", "efectes", "audio", "mascares"] : ["clip", "efectes", "audio", "mascares", "animacio"];
-    case "imatge":
-      return principal ? ["clip", "efectes", "mascares"] : ["clip", "efectes", "mascares", "animacio"];
-    case "fotograma":
-      return ["clip", "efectes", "mascares"];
-    case "color":
-      return ["clip"];
-    case "audio":
-      return ["audio", "clip"];
-    case "text":
-      return ["text", "animacio", "clip"];
-    case "retol":
-      return ["retol", "clip"];
-    case "adhesiu":
-      return ["clip", "animacio"];
-  }
+  return pestanyesBase(clip, principal, multi, transicio);
 }
 
 export function useSeleccioInspector() {
@@ -59,51 +31,35 @@ export function useSeleccioInspector() {
   const f = seleccio.length === 1 ? trobaClip(e, seleccio[0]) : null;
   const clip = f?.clip ?? null;
   const principal = !!f && f.pista.tipus === "video" && f.pista.principal;
-  const disponibles = pestanyesPer(clip, principal, seleccio.length > 1, !!transicioSel && e.transicions.some((t) => t.id === transicioSel));
-  const activa: IdPestanya = pestanya && (disponibles as string[]).includes(pestanya) ? (pestanya as IdPestanya) : disponibles[0];
-  return { clip, disponibles, activa };
+  const sel: SeleccioInspector = {
+    e,
+    clip,
+    pista: f?.pista ?? null,
+    principal,
+    multi: seleccio.length > 1,
+    transicio: transicioSel && e.transicions.some((t) => t.id === transicioSel) ? transicioSel : null,
+  };
+  const panells = panellsPer(sel);
+  const disponibles = panells.map((p) => p.id);
+  const activa: IdPestanya = pestanya && disponibles.includes(pestanya) ? pestanya : disponibles[0];
+  return { clip, sel, panells, disponibles, activa };
 }
 
-export function ContingutPestanya({ id, clip }: { id: IdPestanya; clip: Clip | null }) {
-  const { transicioSel } = useEditor();
-  switch (id) {
-    case "clip":
-      return clip ? <PanellClip clip={clip} /> : null;
-    case "efectes":
-      return clip ? <PanellEfectes clip={clip} /> : null;
-    case "audio":
-      return clip && (clip.tipus === "video" || clip.tipus === "audio") ? <PanellAudio clip={clip} /> : null;
-    case "mascares":
-      return clip ? <PanellMascares clip={clip} /> : null;
-    case "animacio":
-      return clip ? <PanellAnimacio clip={clip} /> : null;
-    case "text":
-      return clip?.tipus === "text" ? <PanellText clip={clip} /> : null;
-    case "retol":
-      return clip?.tipus === "retol" ? <PanellRetol clip={clip} /> : null;
-    case "transicio":
-      return transicioSel ? <PanellTransicio id={transicioSel} /> : null;
-    case "seleccio":
-      return <PanellSeleccio />;
-    case "projecte":
-      return <PanellProjecte />;
-    case "subtitols":
-      return <PanellSubtitols />;
-    case "mescla":
-      return <PanellMescla />;
-    case "marcadors":
-      return <PanellMarcadors />;
-  }
+export function ContingutPestanya({ id, sel }: { id: IdPestanya; sel: SeleccioInspector }) {
+  const p = PANELLS.find((x) => x.id === id);
+  if (!p) return null;
+  const C = p.Component;
+  return <C sel={sel} />;
 }
 
 export function Inspector() {
   const { setPestanya } = useEditor();
-  const { clip, disponibles, activa } = useSeleccioInspector();
+  const { sel, panells, activa } = useSeleccioInspector();
   return (
     <aside aria-label="Inspector" className="h-full flex flex-col bg-studio-1 min-w-0">
-      <Pestanyes label="Inspector" valor={activa} opcions={disponibles.map((id) => ({ id, nom: NOMS[id] }))} onChange={(id) => setPestanya(id)} />
+      <Pestanyes label="Inspector" valor={activa} opcions={panells.map((p) => ({ id: p.id, nom: p.nom }))} onChange={(id) => setPestanya(id)} />
       <div role="tabpanel" aria-label={NOMS[activa]} className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
-        <ContingutPestanya id={activa} clip={clip} />
+        {activa && <ContingutPestanya id={activa} sel={sel} />}
       </div>
     </aside>
   );

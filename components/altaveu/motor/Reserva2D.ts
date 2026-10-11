@@ -5,7 +5,7 @@
  * aproximades. La UI mostra «Previsualització aproximada».
  */
 
-import { EFECTES } from "@/lib/altaveu/cataleg";
+import { defEfecte } from "@/lib/altaveu/cataleg";
 import type { CapaVisual, Escena } from "@/lib/altaveu/escena";
 import type { ResolFontCapa } from "./Compositor";
 
@@ -50,7 +50,7 @@ export class Reserva2D {
       return;
     }
     const filtres = c.efectes
-      .map((e) => EFECTES[e.efecte]?.cssReserva?.(e.params))
+      .map((e) => defEfecte(e.efecte)?.cssReserva?.(e.params))
       .filter(Boolean)
       .join(" ");
     if (filtres) ctx.filter = filtres;

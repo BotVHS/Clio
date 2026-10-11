@@ -27,6 +27,7 @@ import {
   canvisDeParlant,
   colorSchema,
   estilTextSchema,
+  fontRefSchema,
   generarLinies,
   intervalASortida,
   nouId,
@@ -46,12 +47,12 @@ import {
   type TipusRecurs,
 } from "./base";
 import {
-  ANIMACIO_IDS,
   DISPOSICIONS,
-  EFECTE_IDS,
   INTERPOLACIO_IDS,
-  TRANSICIONS,
-  TRANSICIO_IDS,
+  defTransicio,
+  esAnimacioId,
+  esEfecteRef,
+  esTransicioRef,
   transformPerCaixa,
   type AnimacioTextId,
   type EfecteId,
@@ -59,12 +60,20 @@ import {
   type TransicioId,
 } from "./cataleg";
 import { duradaClip, duradaProjecte, fiClip } from "./temps";
+import { recursosDeCapa, validaPropsCapa } from "./capes";
+import { extensionsQueAfectenRender, validaExtensio } from "./extensions";
 
 export type Segons = number;
 export type ValorParam = number | string | boolean;
 
 /** Durada màxima del projecte (s): ALTAVEU_MAX_DURADA (el servidor la pot rebaixar per entorn) */
 export const ALTAVEU_MAX_DURADA = DURADA_MAX;
+
+/** v3: límits addicionals */
+export const LIMITS_EDICIO_V3 = {
+  sequencies: 12,
+  angles: 6,
+} as const;
 
 export const LIMITS_EDICIO = {
   pistesVideo: 10,
@@ -81,8 +90,11 @@ export const LIMITS_EDICIO = {
 
 // ─── Fotogrames clau ──────────────────────────────────────────────────────────
 
-/** = InterpolacioId (lib/altaveu/cataleg.ts) */
-export type Interpolacio = "lineal" | "suau" | "entrada" | "sortida" | "constant";
+/** = InterpolacioId (lib/altaveu/cataleg.ts). «bezier» (v3, C6): corba de `Keyframe.bezier`. */
+export type Interpolacio = "lineal" | "suau" | "entrada" | "sortida" | "constant" | "bezier";
+
+/** Punts de control d'una corba de Bézier cúbica (x1, y1, x2, y2) com a CSS cubic-bezier; x dins [0, 1]. */
+export type CorbaBezier = [number, number, number, number];
 
 export interface Keyframe {
   /** segons relatius a l'inici del clip a la línia de temps */
@@ -90,6 +102,8 @@ export interface Keyframe {
   v: number;
   /** interpolació cap al fotograma SEGÜENT */
   interp: Interpolacio;
+  /** v3 (C6): punts de control si `interp === "bezier"` (si falta, equival a «suau») */
+  bezier?: CorbaBezier;
 }
 
 /**
@@ -98,6 +112,9 @@ export interface Keyframe {
  *   àudio:       "volum" (dB)
  *   efectes:     `fx:${efecteInstanciaId}:${paramId}` (només paràmetres numèrics amb animable=true)
  *   màscares:    `mask:${mascaraId}:${"cx"|"cy"|"w"|"h"|"rotacio"}`
+ *                v3 (B9): `mask:${mascaraId}:p${i}x` | `p${i}y` (punts de la Bézier), `mask:${id}:ploma`
+ *   v3:          "vora:gruix" | "vora:radi" (C14), "velocitat" NO (les rampes són `ClipMedia.rampa`)
+ *                `ext:${clau}:${prop}` per a propietats de capes del registre (lib/altaveu/capes)
  */
 export type PropAnimable = string;
 /** Cada llista ordenada per t, ≥ 1 element */
@@ -136,9 +153,28 @@ export interface Encaix {
 /** Superposicions: com es dimensiona la base abans de la transformació */
 export type Ajust = "contenir" | "cobrir" | "original";
 
+/** v3 (B9): punt d'una màscara Bézier (normalitzat a la SORTIDA) amb nanses relatives opcionals */
+export interface PuntBezier {
+  x: number;
+  y: number;
+  /** nansa d'entrada i de sortida (desplaçament normalitzat respecte del punt); sense nanses = vèrtex */
+  ent?: [number, number] | null;
+  sor?: [number, number] | null;
+}
+
+/** v3 (B8): qualificador HSL (màscara de color). Rangs en [0, 1] (to: 0 = vermell, circular). */
+export interface QualificadorHsl {
+  to: [number, number];
+  saturacio: [number, number];
+  lluminositat: [number, number];
+  /** suavitat de les vores del rang (0..0.5) */
+  suavitat: number;
+}
+
 export interface Mascara {
   id: string;
-  forma: "rectangle" | "el·lipse";
+  /** v3: «bezier» (B9, `punts`) i «qualificador» (B8, `qualificador`; ignora cx/cy/w/h) */
+  forma: "rectangle" | "el·lipse" | "bezier" | "qualificador";
   /** normalitzats a la SORTIDA */
   cx: number;
   cy: number;
@@ -147,19 +183,70 @@ export interface Mascara {
   rotacio: number;
   /** px de sortida de vora suau */
   ploma: number;
-  efecte: "difuminat" | "pixelat" | "negre" | "color";
+  /**
+   * v3: «limita» = la màscara no fa res per si sola; només delimita els efectes
+   * que hi apunten (`EfecteAplicat.mascaraId`, B8/B9). «alfa» = retalla el clip
+   * (fora de la màscara és transparent, B9).
+   */
+  efecte: "difuminat" | "pixelat" | "negre" | "color" | "limita" | "alfa";
   /** sigma (difuminat) o mida del bloc (pixelat) */
   intensitat: number;
   color?: string;
   invertida: boolean;
+  /** v3 (B9) */
+  punts?: PuntBezier[];
+  tancada?: boolean;
+  /** v3 (B8) */
+  qualificador?: QualificadorHsl;
 }
+
+/**
+ * v3: referència a un efecte o transició: un id del catàleg o una entrada de la
+ * biblioteca pròpia (`bib:<id>`, lib/altaveu/cataleg/biblioteca.ts).
+ */
+export type EfecteRef = EfecteId | `bib:${string}`;
+export type TransicioRef = TransicioId | `bib:${string}`;
 
 export interface EfecteAplicat {
   /** id d'instància (clau per als fotogrames clau fx:…) */
   id: string;
-  efecte: EfecteId;
+  efecte: EfecteRef;
   params: Record<string, ValorParam>;
   actiu: boolean;
+  /** v3 (B8/B9): l'efecte només s'aplica dins d'aquesta màscara del clip */
+  mascaraId?: string | null;
+}
+
+/** v3 (B6): modes de fusió d'una capa amb el que té a sota (ffmpeg `blend`, GLSL equivalent) */
+export const MODES_FUSIO = ["normal", "multiplica", "pantalla", "superposa", "aclareix", "enfosqueix", "diferencia", "suma", "llum-suau", "llum-forta"] as const;
+export type ModeFusio = (typeof MODES_FUSIO)[number];
+
+/** v3 (C14): vora d'una capa (pantalla dividida). Animable: "vora:gruix", "vora:radi". */
+export interface Vora {
+  /** px de referència (costat curt 1080) */
+  gruix: number;
+  color: string;
+  /** radi de les cantonades, px de referència */
+  radi: number;
+}
+
+/** v3 (C1): punt d'una rampa de velocitat; `p` = posició dins del tram del recurs (0 = entrada, 1 = sortida). */
+export interface PuntRampa {
+  p: number;
+  /** velocitat 0.1..10 en aquest punt (interpolació lineal entre punts) */
+  v: number;
+}
+
+/** v3: camps comuns de les capes visuals (vídeo, imatge, fotograma, seqüència, multicàmera, capa) */
+export interface ExtraVisualV3 {
+  /** B6 */
+  fusio?: ModeFusio;
+  /** C14 */
+  vora?: Vora | null;
+  /** C5: la posició segueix un seguiment manual de l'edició (EdicioV3.seguiments) */
+  seguiment?: { seguimentId: string; dx: number; dy: number; escala?: boolean } | null;
+  /** C7: interpolació espacial de x/y (camí de moviment) */
+  cami?: "lineal" | "corba";
 }
 
 // ─── Clips ────────────────────────────────────────────────────────────────────
@@ -169,21 +256,33 @@ interface ClipBase {
   /** inici a la línia de temps (derivat a la pista principal) */
   inici: Segons;
   nom?: string;
-  /** clips enllaçats (vídeo + àudio separat): es mouen i es tallen junts */
+  /** clips enllaçats (vídeo + àudio separat, C8): es mouen i es tallen junts */
   grupId?: string | null;
+  /** v3 (C9): grup d'usuari (EdicioV3.grups) */
+  agrupacioId?: string | null;
   /** Plantilles: espai buit que l'usuari omple («Rèplica», «Logo»...) */
   ranura?: string | null;
   keyframes?: Keyframes;
+  /** v3 (F7/F6): etiqueta de color del clip a la línia de temps */
+  etiquetaColor?: string | null;
+  /** v3: dades d'extensions per clau de registre (lib/altaveu/extensions.ts) */
+  ext?: Record<string, unknown>;
 }
 
 interface ClipMedia extends ClipBase {
-  /** null només si `ranura` */
+  /** null només si `ranura` (o seqüència/multicàmera, que no tenen recurs propi) */
   recursId: string | null;
   /** temps del recurs */
   entrada: Segons;
   sortida: Segons;
-  /** 0.25..4 (constant per clip; rampes: Fase 2) */
+  /** 0.25..4 (constant per clip; si hi ha `rampa`, és ignorada) */
   velocitat: number;
+  /** v3 (C2): reprodueix el tram del recurs al revés */
+  revers?: boolean;
+  /** v3 (C1): rampa de velocitat (≥ 2 punts ordenats per p, de 0 a 1) */
+  rampa?: PuntRampa[] | null;
+  /** v3 (C1): com es conserva el to de l'àudio quan la velocitat no és 1 */
+  to?: "atempo" | "rubberband" | "cap";
 }
 
 export interface AudioDeClip {
@@ -196,11 +295,13 @@ export interface AudioDeClip {
   rol: "veu" | "musica" | "efectes";
   /** filtres d'àudio del catàleg */
   efectes: EfecteAplicat[];
+  /** v3 (D6): panoràmica −1 (esquerra) .. 1 (dreta); animable "pan" */
+  pan?: number;
 }
 
 export type Animacio = { id: AnimacioTextId; durada: Segons } | null;
 
-export interface ClipVideo extends ClipMedia {
+export interface ClipVideo extends ClipMedia, ExtraVisualV3 {
   tipus: "video";
   transform: Transform;
   transformPerFormat?: Partial<Record<FormatClip, Partial<Pick<Transform, "x" | "y" | "escala">>>>;
@@ -222,7 +323,7 @@ export interface KenBurns {
   interp: Interpolacio;
 }
 
-export interface ClipImatge extends ClipBase {
+export interface ClipImatge extends ClipBase, ExtraVisualV3 {
   tipus: "imatge";
   recursId: string | null;
   durada: Segons;
@@ -239,7 +340,7 @@ export interface ClipImatge extends ClipBase {
 }
 
 /** Congelar fotograma: un instant d'un vídeo mostrat com a imatge */
-export interface ClipFotograma extends ClipBase {
+export interface ClipFotograma extends ClipBase, ExtraVisualV3 {
   tipus: "fotograma";
   recursId: string;
   tRecurs: Segons;
@@ -261,6 +362,10 @@ export interface ClipColor extends ClipBase {
 export interface ClipAudio extends ClipMedia {
   tipus: "audio";
   audio: AudioDeClip;
+  /** v3 (D10): preses alternatives (gravacions); la vigent és la del clip */
+  preses?: Array<{ id: string; recursId: string; entrada: Segons; sortida: Segons; nom: string }>;
+  /** v3 (D8): tempo de la música per ajustar per compassos */
+  tempo?: { bpm: number; compas: number; primerTemps: Segons } | null;
 }
 
 export type FuncioText = "ganxo" | "titol" | "cita" | "lliure" | "capitol";
@@ -279,6 +384,25 @@ export interface ClipText extends ClipBase {
   animEntrada: Animacio;
   animSortida: Animacio;
   animContinua?: { id: "batec" | "flota" | null } | null;
+  /** v3 (E1): estils per tram de caràcters [inici, fi) sobre `text` */
+  trams?: Array<{ inici: number; fi: number; estil: Partial<EstilText> }>;
+  /** v3 (E1): degradat, contorns múltiples i ombres */
+  estilRic?: EstilRic | null;
+  /** v3 (E1): animació per lletra/paraula (catàleg ANIMACIONS_LLETRA) */
+  animLletra?: { id: string; unitat: "lletra" | "paraula" | "linia"; retard: Segons; durada: Segons } | null;
+  /** v3 (E7): text sobre un camí */
+  cami?: { tipus: "arc" | "cercle" | "ona"; corba: number } | null;
+  /** v3 (E7): el farciment del text és un vídeo/imatge (text amb màscara de vídeo) */
+  farcimentRecurs?: { recursId: string; entrada: Segons } | null;
+  /** v3 (E4): camp editable de plantilla que omple aquest text */
+  campId?: string | null;
+}
+
+/** v3 (E1) */
+export interface EstilRic {
+  degradat?: { colors: string[]; angle: number } | null;
+  contorns?: Array<{ color: string; gruix: number }>;
+  ombres?: Array<{ color: string; dx: number; dy: number; difuminat: number; opacitat: number }>;
 }
 
 export interface ClipRetol extends ClipBase {
@@ -306,10 +430,77 @@ export interface ClipAdhesiu extends ClipBase {
   animContinua?: ClipText["animContinua"];
 }
 
-export type ClipVisual = ClipVideo | ClipImatge | ClipFotograma | ClipColor;
-export type ClipGrafic = ClipText | ClipRetol | ClipAdhesiu;
+// ─── v3: tipus de clip nous ───────────────────────────────────────────────────
+
+/** Propietats visuals de ClipVideo reutilitzades per seqüències niades i multicàmera */
+type VisualDeVideo = Pick<ClipVideo, "transform" | "transformPerFormat" | "encaix" | "ajust" | "efectes" | "mascares" | "audio" | "animEntrada" | "animSortida">;
+
+/**
+ * v3 (C4): seqüència niada (compound clip). `entrada/sortida` són temps de la
+ * seqüència niada (EdicioV3.sequencies[sequenciaId]). Al render es
+ * pre-renderitza (registre de clips: lib/altaveu/render/registre/clips/sequencia.ts).
+ */
+export interface ClipSequencia extends ClipMedia, ExtraVisualV3, VisualDeVideo {
+  tipus: "sequencia";
+  sequenciaId: string;
+}
+
+/**
+ * v3 (C11): tram d'una seqüència multicàmera amb l'angle actiu. `entrada/sortida`
+ * són temps del rellotge comú de la multicàmera; l'expansor «multicam» el
+ * converteix en un ClipVideo de l'angle (recurs + offset) abans d'avaluar.
+ */
+export interface ClipMulticam extends ClipMedia, ExtraVisualV3, VisualDeVideo {
+  tipus: "multicam";
+  sequenciaId: string;
+  angle: string;
+}
+
+/** v3 (B7): capa d'ajust: aplica els seus efectes (i màscares) a tot el que té a sota mentre dura. */
+export interface ClipAjust extends ClipBase {
+  tipus: "ajust";
+  durada: Segons;
+  /** opacitat de l'ajust 0..1 (barreja amb l'original; animable "opacitat") */
+  opacitat: number;
+  efectes: EfecteAplicat[];
+  mascares: Mascara[];
+}
+
+/**
+ * v3: capa gràfica genèrica del registre de capes (lib/altaveu/capes/**):
+ * forma (E6), gràfic de dades (E2), Lottie (E3), document (E8), targeta de
+ * titular/tuit (E9), comptador/rellotge (E10)... `props` el valida el registre.
+ */
+export interface ClipCapa extends ClipBase, ExtraVisualV3 {
+  tipus: "capa";
+  /** id del tipus de capa (registre) */
+  capa: string;
+  durada: Segons;
+  transform: Transform;
+  transformPerFormat?: ClipVideo["transformPerFormat"];
+  props: Record<string, unknown>;
+  efectes?: EfecteAplicat[];
+  mascares?: Mascara[];
+  animEntrada?: Animacio;
+  animSortida?: Animacio;
+  animContinua?: ClipText["animContinua"];
+  /** E4 */
+  campId?: string | null;
+}
+
+export type ClipVisual = ClipVideo | ClipImatge | ClipFotograma | ClipColor | ClipSequencia | ClipMulticam | ClipAjust;
+export type ClipGrafic = ClipText | ClipRetol | ClipAdhesiu | ClipCapa;
 export type Clip = ClipVisual | ClipAudio | ClipGrafic;
 export type ClipAmbMedia = ClipVideo | ClipAudio;
+/** Clips amb entrada/sortida (durada = tram / velocitat) */
+export type ClipAmbTram = ClipVideo | ClipAudio | ClipSequencia | ClipMulticam;
+/** Clips v2 «clàssics» de vídeo (els que l'escena i el planificador saben dibuixar directament) */
+export type ClipVisualV2 = ClipVideo | ClipImatge | ClipFotograma | ClipColor;
+export type ClipGraficV2 = ClipText | ClipRetol | ClipAdhesiu;
+
+export function esClipAmbTram(c: Pick<Clip, "tipus">): c is ClipAmbTram {
+  return c.tipus === "video" || c.tipus === "audio" || c.tipus === "sequencia" || c.tipus === "multicam";
+}
 
 // ─── Pistes ───────────────────────────────────────────────────────────────────
 
@@ -318,6 +509,15 @@ interface PistaBase {
   nom: string;
   oculta?: boolean;
   bloquejada?: boolean;
+  /** v3 (C9): totes les pistes es poden silenciar i fer solo (abans només les d'àudio) */
+  silenciada?: boolean;
+  solo?: boolean;
+  /** v3: pista especial del registre de l'editor (components/altaveu/editor/registre/pistes) */
+  especial?: string | null;
+  /** v3: color de la capçalera */
+  color?: string | null;
+  /** v3: dades d'extensions */
+  ext?: Record<string, unknown>;
 }
 export interface PistaVideo extends PistaBase {
   tipus: "video";
@@ -330,9 +530,15 @@ export interface PistaAudio extends PistaBase {
   rol: "veu" | "musica" | "efectes";
   /** dB del bus de la pista */
   volum: number;
-  silenciada?: boolean;
-  solo?: boolean;
   clips: ClipAudio[];
+  /** v3 (D6): panoràmica −1..1 */
+  pan?: number;
+  /** v3 (D6): bus de sortida (EdicioV3.busos); sense bus = bus del rol */
+  busId?: string | null;
+  /** v3 (D2): efectes de la pista (EQ, compressor, de-esser, limitador...) després dels clips */
+  efectes?: EfecteAplicat[];
+  /** v3 (D7): fosos creuats automàtics entre clips que es toquen (s; 0 = cap) */
+  fosCreuat?: Segons;
 }
 export interface PistaGrafics extends PistaBase {
   tipus: "grafics";
@@ -346,7 +552,8 @@ export interface Transicio {
   /** clip de sortida; el d'entrada és el següent de la pista principal */
   clipA: string;
   clipB: string;
-  tipus: TransicioId;
+  /** v3: també `bib:<id>` (biblioteca pròpia) */
+  tipus: TransicioRef;
   /** segons; B comença `durada` abans que acabi A (solapament) */
   durada: Segons;
   params?: Record<string, ValorParam>;
@@ -401,8 +608,13 @@ export interface Ducking {
 
 export interface AudioMaster {
   normalitzar: boolean;
-  lufs: -14 | -16 | -23;
+  /** objectiu integrat (LUFS). v3 (D9): −30..−8 (abans només −14 | −16 | −23) */
+  lufs: number;
   limitador: boolean;
+  /** v3 (D9): pic real màxim (dBTP), defecte −1.5 */
+  picMaxim?: number;
+  /** v3 (D9): preset de plataforma aplicat (cataleg/audio.ts: NORMALITZACIO_PLATAFORMES) */
+  plataforma?: string | null;
 }
 
 export interface Marcador {
@@ -410,12 +622,18 @@ export interface Marcador {
   t: Segons;
   nom: string;
   color: string;
-  /** «capitol» s'exporta com a capítol de l'MP4 i com a text per a YouTube */
-  tipus: "nota" | "capitol";
+  /** «capitol» s'exporta com a capítol de l'MP4 i com a text per a YouTube; v3: «ritme» (D5), «pla» (C12), «avis» (A8) */
+  tipus: "nota" | "capitol" | "ritme" | "pla" | "avis";
+  /** v3 (F6): nota llarga i durada (marcador de rang) */
+  nota?: string;
+  durada?: Segons;
 }
 
 /** Kit de marca (VideoMarca.dades) */
 export interface MarcaV2 {
+  /** v3 (E11): fonts pujades del kit (ids de VideoActiu FONT) i paleta ampliada */
+  fontsActius?: string[];
+  paleta?: string[];
   logoRecursId?: string | null;
   logoPosicio: Partial<Record<FormatClip, { x: number; y: number; escala: number }>>;
   logoOpacitat: number;
@@ -429,8 +647,17 @@ export interface MarcaV2 {
 
 // ─── Edició ───────────────────────────────────────────────────────────────────
 
-export interface EdicioV2 {
-  versio: 2;
+/**
+ * Edició v3 (CONTRACTE v3: docs/altaveu/v3-contracte.md §1).
+ *
+ * L'ARREL és la seqüència principal (pistes, transicions, subtítols, ducking,
+ * marcadors): així l'escena, el planificador i l'editor operen sempre sobre una
+ * `Edicio` que és una sola línia de temps. Les seqüències addicionals (C10),
+ * niades (C4) i multicàmera (C11) són a `sequencies` i `vistaSequencia(e, id)`
+ * en retorna una `Edicio` amb aquella seqüència a l'arrel.
+ */
+export interface EdicioV3 {
+  versio: 3;
   fps: 25 | 30;
   formatPrincipal: FormatClip;
   formats: FormatClip[];
@@ -446,21 +673,134 @@ export interface EdicioV2 {
   /** quins elements de la marca del projecte s'apliquen (el logo es renderitza com una capa més) */
   marca: { logo: boolean; intro: boolean; outro: boolean };
   publicacio?: { text: string; enllacAlMoment: boolean };
+
+  // ── v3 (tot opcional: una edició v2 migrada és vàlida tal qual) ──
+  /** Nom de la seqüència principal (C10) */
+  nomPrincipal?: string;
+  /** C4, C10, C11 */
+  sequencies?: Sequencia[];
+  /** C5: seguiments manuals assistits (punts per fotograma clau) */
+  seguiments?: Seguiment[];
+  /** C9: grups de clips */
+  grups?: GrupClips[];
+  /** D6: busos del mesclador (a més dels tres de rol) */
+  busos?: BusAudio[];
+  /** E4: camps editables d'una plantilla */
+  camps?: CampPlantilla[];
+  /** A4: correccions de la transcripció fetes des dels subtítols (per proposar al ple) */
+  correccions?: CorreccioTranscripcio[];
+  /** A8: transparència de muntatge */
+  transparencia?: { marcaTalls: boolean; avisos: boolean };
+  /** Dades d'extensions de paquets, validades pel registre (lib/altaveu/extensions.ts) */
+  ext?: Record<string, unknown>;
+}
+
+/** Edició vigent */
+export type Edicio = EdicioV3;
+
+/** Esquema anterior (versio 2), només per a `migrarV2aV3`. */
+export type EdicioV2 = Omit<EdicioV3, "versio" | "nomPrincipal" | "sequencies" | "seguiments" | "grups" | "busos" | "camps" | "correccions" | "transparencia" | "ext"> & { versio: 2 };
+
+/** Id fix de la seqüència arrel (C10) */
+export const SEQUENCIA_PRINCIPAL = "principal";
+
+/** v3 (C4/C10/C11): una línia de temps addicional */
+export interface Sequencia {
+  id: string;
+  nom: string;
+  /** linia = línia de temps independent (C10, exportable); niada = compound clip (C4); multicam = angles sincronitzats (C11) */
+  tipus: "linia" | "niada" | "multicam";
+  pistes: Pista[];
+  transicions: Transicio[];
+  subtitols?: SubtitolsV2;
+  ducking?: Ducking;
+  marcadors?: Marcador[];
+  /** multicam: angles; el rellotge comú comença a 0 */
+  angles?: AngleMulticam[];
+  /** formats propis (si no, els de l'edició) */
+  formatPrincipal?: FormatClip;
+}
+
+export interface AngleMulticam {
+  id: string;
+  nom: string;
+  recursId: string;
+  /** temps del recurs que correspon a l'instant 0 del rellotge comú (D4: sincronització per àudio) */
+  offset: Segons;
+  /** l'àudio d'aquest angle és el de referència */
+  audioMestre?: boolean;
+}
+
+export interface Seguiment {
+  id: string;
+  nom: string;
+  /** clip on s'ha fet el seguiment (temps relatiu a aquest clip) */
+  clipId: string;
+  /** punts (normalitzats a la sortida) per fotograma clau, ordenats per t */
+  punts: Array<{ t: Segons; x: number; y: number; escala?: number }>;
+}
+
+export interface GrupClips {
+  id: string;
+  nom: string;
+  clipIds: string[];
+  color?: string;
+}
+
+export interface BusAudio {
+  id: string;
+  nom: string;
+  /** dB */
+  volum: number;
+  pan?: number;
+  silenciat?: boolean;
+  solo?: boolean;
+  efectes: EfecteAplicat[];
+}
+
+export interface CampPlantilla {
+  id: string;
+  nom: string;
+  tipus: "text" | "imatge" | "video" | "color" | "numero";
+  /** on s'aplica: clip i propietat (`text`, `recursId`, `color`, `props.<clau>`) */
+  destins: Array<{ clipId: string; prop: string }>;
+  valorDefecte?: ValorParam | null;
+}
+
+export interface CorreccioTranscripcio {
+  id: string;
+  recursId: string;
+  /** temps del recurs */
+  inici: Segons;
+  fi: Segons;
+  original: string;
+  corregit: string;
+  /** estat de la proposta al ple (A4) */
+  estat: "local" | "proposada" | "acceptada" | "rebutjada";
+  propostaId?: string | null;
 }
 
 // ─── Accés a l'estructura ─────────────────────────────────────────────────────
 
-export function pistaPrincipal(e: EdicioV2): PistaVideo | null {
+export function pistaPrincipal(e: Edicio): PistaVideo | null {
   return (e.pistes.find((p) => p.tipus === "video" && p.principal) as PistaVideo | undefined) ?? null;
 }
 
-export function totsElsClips(e: EdicioV2): Array<{ clip: Clip; pista: Pista; index: number }> {
+export function totsElsClips(e: Edicio): Array<{ clip: Clip; pista: Pista; index: number }> {
   const out: Array<{ clip: Clip; pista: Pista; index: number }> = [];
   for (const pista of e.pistes) (pista.clips as Clip[]).forEach((clip, index) => out.push({ clip, pista, index }));
   return out;
 }
 
-export function trobaClip(e: EdicioV2, id: string): { clip: Clip; pista: Pista; index: number } | null {
+/** v3: clips de l'arrel i de totes les seqüències */
+export function clipsDeTotesLesSequencies(e: Edicio): Clip[] {
+  const out: Clip[] = [];
+  for (const p of e.pistes) out.push(...(p.clips as Clip[]));
+  for (const q of e.sequencies ?? []) for (const p of q.pistes) out.push(...(p.clips as Clip[]));
+  return out;
+}
+
+export function trobaClip(e: Edicio, id: string): { clip: Clip; pista: Pista; index: number } | null {
   for (const pista of e.pistes) {
     const index = (pista.clips as Clip[]).findIndex((c) => c.id === id);
     if (index >= 0) return { clip: pista.clips[index] as Clip, pista, index };
@@ -472,7 +812,7 @@ export function esClipMedia(c: Clip): c is ClipVideo | ClipAudio {
   return c.tipus === "video" || c.tipus === "audio";
 }
 
-/** Recurs que fa servir un clip (o null: color, text, rètol, emoji, ranura buida). */
+/** Recurs que fa servir un clip (o null: color, text, rètol, emoji, ranura buida, seqüència, multicàmera). */
 export function recursDeClip(c: Clip): string | null {
   switch (c.tipus) {
     case "video":
@@ -487,14 +827,86 @@ export function recursDeClip(c: Clip): string | null {
   }
 }
 
-/** Ids dels recursos referenciats per l'edició, ordenats i sense repetir (VideoProjecteRecurs). */
-export function recursosDe(e: EdicioV2): string[] {
+/**
+ * v3: tots els recursos que un clip necessita (el seu, preses, farciment de
+ * text, els de les capes del registre). Els de seqüències i angles els afegeix
+ * `recursosDe`.
+ */
+export function recursosDeClip(c: Clip): string[] {
+  const out: string[] = [];
+  const r = recursDeClip(c);
+  if (r) out.push(r);
+  if (c.tipus === "audio" && c.preses) for (const p of c.preses) out.push(p.recursId);
+  if (c.tipus === "text" && c.farcimentRecurs?.recursId) out.push(c.farcimentRecurs.recursId);
+  if (c.tipus === "capa") out.push(...recursosDeCapa(c.capa, c.props));
+  return out;
+}
+
+/** Ids dels recursos referenciats per l'edició (totes les seqüències), ordenats i sense repetir (VideoProjecteRecurs). */
+export function recursosDe(e: Edicio): string[] {
   const s = new Set<string>();
-  for (const p of e.pistes) for (const c of p.clips as Clip[]) {
-    const r = recursDeClip(c);
-    if (r) s.add(r);
+  const dePistes = (pistes: Pista[]) => {
+    for (const p of pistes) for (const c of p.clips as Clip[]) for (const r of recursosDeClip(c)) s.add(r);
+  };
+  dePistes(e.pistes);
+  for (const q of e.sequencies ?? []) {
+    dePistes(q.pistes);
+    for (const a of q.angles ?? []) s.add(a.recursId);
   }
   return Array.from(s).sort();
+}
+
+// ─── v3: seqüències ───────────────────────────────────────────────────────────
+
+/** Seqüència (o null). `SEQUENCIA_PRINCIPAL` no és a `sequencies`: és l'arrel. */
+export function trobaSequencia(e: Edicio, id: string): Sequencia | null {
+  return (e.sequencies ?? []).find((q) => q.id === id) ?? null;
+}
+
+/**
+ * Edició amb la seqüència `id` a l'arrel (per avaluar-la, renderitzar-la o
+ * editar-la amb les mateixes funcions que la principal). Comparteix fps,
+ * formats, marca i màster; si la seqüència no té subtítols, ducking o
+ * marcadors propis, en té de buits. La resta de seqüències es conserven (per a
+ * les niades dins de niades). `id === SEQUENCIA_PRINCIPAL` retorna `e`.
+ */
+export function vistaSequencia(e: Edicio, id: string): Edicio {
+  if (id === SEQUENCIA_PRINCIPAL) return e;
+  const q = trobaSequencia(e, id);
+  if (!q) throw new Error(`Seqüència inexistent: ${id}`);
+  const format = q.formatPrincipal ?? e.formatPrincipal;
+  return {
+    ...e,
+    formatPrincipal: format,
+    formats: e.formats.includes(format) ? e.formats : [format, ...e.formats],
+    pistes: q.pistes,
+    transicions: q.transicions,
+    subtitols: q.subtitols ?? { ...subtitolsV2DePlantilla(e.subtitols.plantilla, format), activat: false },
+    ducking: q.ducking ?? e.ducking,
+    marcadors: q.marcadors ?? [],
+    barraProgres: { ...e.barraProgres, activat: false },
+    marca: { logo: false, intro: false, outro: false },
+    nomPrincipal: q.nom,
+  };
+}
+
+/**
+ * Escriu a `e` el contingut de la seqüència `id` a partir d'una vista editada
+ * (inversa de `vistaSequencia`). Retorna una edició nova (no normalitzada).
+ */
+export function desaVistaSequencia(e: Edicio, id: string, vista: Edicio): Edicio {
+  if (id === SEQUENCIA_PRINCIPAL) return { ...vista, sequencies: e.sequencies, nomPrincipal: e.nomPrincipal };
+  return {
+    ...e,
+    sequencies: (e.sequencies ?? []).map((q) =>
+      q.id !== id ? q : { ...q, pistes: vista.pistes, transicions: vista.transicions, subtitols: q.subtitols || vista.subtitols.linies.length ? vista.subtitols : undefined, ducking: q.ducking ? vista.ducking : undefined, marcadors: vista.marcadors.length || q.marcadors ? vista.marcadors : undefined },
+    ),
+  };
+}
+
+/** Durada d'una seqüència (C4: límit de `sortida` d'un ClipSequencia). */
+export function duradaSequencia(e: Edicio, id: string): number {
+  return duradaProjecte(vistaSequencia(e, id));
 }
 
 // ─── Valors per defecte ───────────────────────────────────────────────────────
@@ -551,9 +963,9 @@ function pistaVideoBuida(principal: boolean, nom = principal ? "Principal" : "Su
   return { id: nouId("p"), nom, tipus: "video", principal, clips: [] };
 }
 
-function edicioBuida(format: FormatClip, fps: 25 | 30 = 30): EdicioV2 {
+function edicioBuida(format: FormatClip, fps: 25 | 30 = 30): Edicio {
   return {
-    versio: 2,
+    versio: 3,
     fps,
     formatPrincipal: format,
     formats: [format],
@@ -625,13 +1037,13 @@ export type OpcionsEdicioV2 =
       ganxo?: string;
     }
   | {
-      /** Omple les ranures d'una plantilla (EdicioV2 amb clips «ranura») */
+      /** Omple les ranures d'una plantilla (Edicio amb clips «ranura») */
       tipus: "plantilla";
-      plantilla: EdicioV2;
+      plantilla: Edicio;
       ranures: Record<string, { recursId: string; entrada?: number; sortida?: number; durada?: number }>;
     };
 
-export function edicioPerDefecte(op: OpcionsEdicioV2): EdicioV2 {
+export function edicioPerDefecte(op: OpcionsEdicioV2): Edicio {
   if (op.tipus === "buit") return edicioBuida(op.format ?? "9:16", op.fps ?? 30);
 
   if (op.tipus === "plantilla") {
@@ -709,8 +1121,8 @@ function ranuraVideo(ranura: string, durada: number, extra: Partial<ClipVideo> =
   return nouClipVideo(null, 0, durada, { ranura, nom: ranura, ...extra });
 }
 
-/** EdicioV2 (amb ranures buides) d'una plantilla de sistema. */
-export function edicioDePlantillaSistema(id: PlantillaSistemaId, format: FormatClip): EdicioV2 {
+/** Edicio (amb ranures buides) d'una plantilla de sistema. */
+export function edicioDePlantillaSistema(id: PlantillaSistemaId, format: FormatClip): Edicio {
   const e = edicioBuida(format);
   const principal = e.pistes[0] as PistaVideo;
   const text = (t: string, inici: number, durada: number, extra: Partial<ClipText> = {}) => nouClipText(t, inici, durada, format, extra);
@@ -792,7 +1204,7 @@ const r3 = (t: number) => arrodoneix(t, 3);
 const DURADA_MINIMA = 0.04;
 
 function canviaDurada(c: Clip, durada: number): void {
-  if (c.tipus === "video" || c.tipus === "audio") c.sortida = r3(c.entrada + durada * c.velocitat);
+  if (esClipAmbTram(c)) c.sortida = r3(c.entrada + durada * c.velocitat);
   else c.durada = r3(durada);
 }
 
@@ -833,8 +1245,25 @@ function expandeixKenBurns(c: ClipImatge): void {
  *   - elimina les línies de subtítol lligades a clips que ja no existeixen;
  *   - garanteix que `formatPrincipal` és dins `formats`.
  */
-export function normalitzaEdicio(entrada: EdicioV2): EdicioV2 {
-  const e = clona(entrada);
+export function normalitzaEdicio(entrada: Edicio): Edicio {
+  const e = normalitzaLinia(clona(entrada));
+  // v3: cada seqüència addicional es normalitza igual que l'arrel
+  if (e.sequencies?.length) {
+    e.sequencies = e.sequencies.map((q) => {
+      const v = normalitzaLinia(vistaSequencia({ ...e, sequencies: [q] }, q.id));
+      return { ...q, pistes: v.pistes, transicions: v.transicions, ...(q.subtitols ? { subtitols: v.subtitols } : {}), ...(q.marcadors ? { marcadors: v.marcadors } : {}) };
+    });
+  } else if (e.sequencies) delete e.sequencies;
+  // v3: grups sense clips inexistents
+  if (e.grups) {
+    const ids = new Set(clipsDeTotesLesSequencies(e).map((c) => c.id));
+    e.grups = e.grups.map((g) => ({ ...g, clipIds: g.clipIds.filter((x) => ids.has(x)) })).filter((g) => g.clipIds.length > 0);
+  }
+  return e;
+}
+
+/** Normalització d'una sola línia de temps (l'arrel d'una Edicio), in situ. */
+function normalitzaLinia(e: Edicio): Edicio {
 
   // Pistes de vídeo: una sola principal, primera de les visuals
   let principal = e.pistes.find((p) => p.tipus === "video" && p.principal) as PistaVideo | undefined;
@@ -858,7 +1287,7 @@ export function normalitzaEdicio(entrada: EdicioV2): EdicioV2 {
   for (const p of e.pistes) {
     for (const c of p.clips as Clip[]) {
       c.inici = r3(Math.max(0, c.inici));
-      if (c.tipus === "video" || c.tipus === "audio") {
+      if (esClipAmbTram(c)) {
         c.entrada = r3(c.entrada);
         c.sortida = r3(c.sortida);
       } else c.durada = r3(c.durada);
@@ -968,13 +1397,15 @@ const TOLERANCIA = 0.05;
  * l'àmbit sigui coherent. Retorna l'àmbit resultant.
  */
 export function validaEdicio(
-  e: EdicioV2,
+  e: Edicio,
   recursos: Map<string, RecursValidacio> | RecursValidacio[],
   projecteEspaiId: string | null = null,
 ): { ok: true; espaiMunicipalId: string | null; adoptaAmbit: boolean } | { ok: false; error: ErrorEdicio } {
   const mapa = recursos instanceof Map ? recursos : new Map(recursos.map((r) => [r.id, r]));
   const necessari = new Map<string, { inici: number; fi: number }>();
-  for (const { clip } of totsElsClips(e)) {
+  const clipsTots = clipsDeTotesLesSequencies(e);
+  for (const clip of clipsTots) {
+    for (const extra of recursosDeClip(clip)) if (!mapa.get(extra)) return { ok: false, error: { codi: "RECURS_INEXISTENT", recursId: extra } };
     const rid = recursDeClip(clip);
     if (!rid) continue;
     const r = mapa.get(rid);
@@ -988,6 +1419,7 @@ export function validaEdicio(
     const prev = necessari.get(rid);
     necessari.set(rid, prev ? { inici: Math.min(prev.inici, iv.inici), fi: Math.max(prev.fi, iv.fi) } : iv);
   }
+  for (const q of e.sequencies ?? []) for (const a of q.angles ?? []) if (!mapa.get(a.recursId)) return { ok: false, error: { codi: "RECURS_INEXISTENT", recursId: a.recursId } };
   for (const [rid, iv] of Array.from(necessari.entries())) {
     const disp = intervalRecurs(mapa.get(rid)!);
     if (!disp) continue;
@@ -1009,15 +1441,25 @@ export function validaEdicio(
  * formats, publicació, marcadors de nota) i inclou la revisió dels fitxers dels
  * recursos usats.
  */
-export function clauRenderV2(e: EdicioV2, format: FormatClip, recursosRevisio: Record<string, number>): string {
+export function clauRender(e0: Edicio, format: FormatClip, recursosRevisio: Record<string, number>, sequenciaId: string = SEQUENCIA_PRINCIPAL): string {
+  const e = vistaSequencia(e0, sequenciaId);
   const usats = recursosDe(e);
-  const pistes = e.pistes.map((p) => ({
-    ...p,
-    nom: undefined,
-    bloquejada: undefined,
-    clips: (p.clips as Clip[]).map((c) => ({ ...c, nom: c.tipus === "retol" ? c.nom : undefined })),
-  }));
+  const senseUi = (pistes: Pista[]) =>
+    pistes.map((p) => ({
+      ...p,
+      nom: undefined,
+      bloquejada: undefined,
+      color: undefined,
+      clips: (p.clips as Clip[]).map((c) => ({ ...c, nom: c.tipus === "retol" ? c.nom : undefined, etiquetaColor: undefined, agrupacioId: undefined })),
+    }));
+  const pistes = senseUi(e.pistes);
   const part = {
+    // v3: només si hi són (una edició v2 migrada conserva la mateixa clau)
+    sequencies: e.sequencies?.length ? e.sequencies.map((q) => ({ ...q, nom: undefined, pistes: senseUi(q.pistes) })) : undefined,
+    seguiments: e.seguiments?.length ? e.seguiments : undefined,
+    busos: e.busos?.length ? e.busos : undefined,
+    ext: extensionsQueAfectenRender(e.ext),
+    sequencia: sequenciaId === SEQUENCIA_PRINCIPAL ? undefined : sequenciaId,
     fps: e.fps,
     fons: e.fons,
     pistes,
@@ -1034,6 +1476,9 @@ export function clauRenderV2(e: EdicioV2, format: FormatClip, recursosRevisio: R
   return canonic(part);
 }
 
+/** @deprecated nom v2: `clauRender` */
+export const clauRenderV2 = clauRender;
+
 // ─── Validació (zod 4) ────────────────────────────────────────────────────────
 
 const color = colorSchema;
@@ -1045,10 +1490,15 @@ const durada = finit.min(0.001).max(24 * 3600);
 const perFormat = <T extends z.ZodType>(t: T) => z.object({ "9:16": t.optional(), "1:1": t.optional(), "4:5": t.optional(), "16:9": t.optional() });
 const interp = z.enum(INTERPOLACIO_IDS);
 const valorParam = z.union([finit, z.string().max(200), z.boolean()]);
+const ext = z.record(z.string().min(1).max(60), z.unknown()).optional();
+const parell01 = z.tuple([finit.min(0).max(1), finit.min(0).max(1)]);
 
 const keyframesSchema = z.record(
   z.string().min(1).max(120),
-  z.array(z.object({ t: finit.min(0).max(24 * 3600), v: finit, interp })).min(1).max(LIMITS_EDICIO.keyframesPerPropietat),
+  z
+    .array(z.object({ t: finit.min(0).max(24 * 3600), v: finit, interp, bezier: z.tuple([finit.min(0).max(1), finit.min(-5).max(5), finit.min(0).max(1), finit.min(-5).max(5)]).optional() }))
+    .min(1)
+    .max(LIMITS_EDICIO.keyframesPerPropietat),
 );
 
 const transformSchema = z.object({
@@ -1063,24 +1513,31 @@ const transformSchema = z.object({
 });
 const transformParcial = perFormat(z.object({ x: finit.min(-4).max(5).optional(), y: finit.min(-4).max(5).optional(), escala: finit.min(0.05).max(8).optional() }));
 const encaixSchema = z.object({ mode: z.enum(["retall", "encaixat", "difuminat"]), cx: finit.min(0).max(1), cy: finit.min(0).max(1), zoom: finit.min(1).max(3), fons: color.optional() });
+const nansa = z.tuple([finit.min(-2).max(2), finit.min(-2).max(2)]).nullable().optional();
 const mascaraSchema = z.object({
   id,
-  forma: z.enum(["rectangle", "el·lipse"]),
+  forma: z.enum(["rectangle", "el·lipse", "bezier", "qualificador"]),
   cx: finit.min(-1).max(2),
   cy: finit.min(-1).max(2),
   w: finit.min(0).max(3),
   h: finit.min(0).max(3),
   rotacio: finit.min(-3600).max(3600),
   ploma: finit.min(0).max(500),
-  efecte: z.enum(["difuminat", "pixelat", "negre", "color"]),
+  efecte: z.enum(["difuminat", "pixelat", "negre", "color", "limita", "alfa"]),
   intensitat: finit.min(0).max(500),
   color: color.optional(),
   invertida: z.boolean(),
+  punts: z.array(z.object({ x: finit.min(-1).max(2), y: finit.min(-1).max(2), ent: nansa, sor: nansa })).max(64).optional(),
+  tancada: z.boolean().optional(),
+  qualificador: z.object({ to: parell01, saturacio: parell01, lluminositat: parell01, suavitat: finit.min(0).max(0.5) }).optional(),
 });
-const efecteSchema = z.object({ id, efecte: z.enum(EFECTE_IDS), params: z.record(z.string().max(40), valorParam), actiu: z.boolean() });
+/** v3: id del catàleg o `bib:<id>` (biblioteca); el catàleg i la biblioteca són oberts (registres) */
+const efecteRef = z.string().min(1).max(80).refine((x) => esEfecteRef(x), { message: "Efecte desconegut" });
+const transicioRef = z.string().min(1).max(80).refine((x) => esTransicioRef(x), { message: "Transició desconeguda" });
+const efecteSchema = z.object({ id, efecte: efecteRef, params: z.record(z.string().max(40), valorParam), actiu: z.boolean(), mascaraId: id.nullable().optional() });
 const efectes = z.array(efecteSchema).max(20);
 const mascares = z.array(mascaraSchema).max(10);
-const anim = z.object({ id: z.enum(ANIMACIO_IDS), durada: finit.min(0).max(10) }).nullable();
+const anim = z.object({ id: z.string().min(1).max(40).refine((x) => esAnimacioId(x), { message: "Animació desconeguda" }), durada: finit.min(0).max(10) }).nullable();
 const animContinua = z.object({ id: z.enum(["batec", "flota"]).nullable() }).nullable().optional();
 const audioDeClipSchema = z.object({
   silenciat: z.boolean(),
@@ -1089,20 +1546,36 @@ const audioDeClipSchema = z.object({
   fosaSortida: finit.min(0).max(30),
   rol: z.enum(["veu", "musica", "efectes"]),
   efectes,
+  pan: finit.min(-1).max(1).optional(),
 });
 const base = {
   id,
   inici: tLinia,
   nom: z.string().max(200).optional(),
   grupId: id.nullable().optional(),
+  agrupacioId: id.nullable().optional(),
   ranura: z.string().max(60).nullable().optional(),
   keyframes: keyframesSchema.optional(),
+  etiquetaColor: color.nullable().optional(),
+  ext,
 };
-const media = { ...base, recursId: id.nullable(), entrada: tRecurs, sortida: tRecurs, velocitat: finit.min(0.25).max(4) };
-
-const clipVideoSchema = z.object({
-  ...media,
-  tipus: z.literal("video"),
+const media = {
+  ...base,
+  recursId: id.nullable(),
+  entrada: tRecurs,
+  sortida: tRecurs,
+  velocitat: finit.min(0.25).max(4),
+  revers: z.boolean().optional(),
+  rampa: z.array(z.object({ p: finit.min(0).max(1), v: finit.min(0.1).max(10) })).min(2).max(50).nullable().optional(),
+  to: z.enum(["atempo", "rubberband", "cap"]).optional(),
+};
+const extraVisual = {
+  fusio: z.enum(MODES_FUSIO).optional(),
+  vora: z.object({ gruix: finit.min(0).max(200), color, radi: finit.min(0).max(1000) }).nullable().optional(),
+  seguiment: z.object({ seguimentId: id, dx: finit.min(-2).max(2), dy: finit.min(-2).max(2), escala: z.boolean().optional() }).nullable().optional(),
+  cami: z.enum(["lineal", "corba"]).optional(),
+};
+const visualDeVideo = {
   transform: transformSchema,
   transformPerFormat: transformParcial.optional(),
   encaix: perFormat(encaixSchema).optional(),
@@ -1112,10 +1585,15 @@ const clipVideoSchema = z.object({
   audio: audioDeClipSchema,
   animEntrada: anim.optional(),
   animSortida: anim.optional(),
-});
+};
+
+const clipVideoSchema = z.object({ ...media, ...extraVisual, ...visualDeVideo, tipus: z.literal("video") });
+const clipSequenciaSchema = z.object({ ...media, ...extraVisual, ...visualDeVideo, tipus: z.literal("sequencia"), sequenciaId: id });
+const clipMulticamSchema = z.object({ ...media, ...extraVisual, ...visualDeVideo, tipus: z.literal("multicam"), sequenciaId: id, angle: id });
 const posTransf = { x: finit, y: finit, escala: finit.min(0.05).max(8) };
 const clipImatgeSchema = z.object({
   ...base,
+  ...extraVisual,
   tipus: z.literal("imatge"),
   recursId: id.nullable(),
   durada,
@@ -1129,9 +1607,24 @@ const clipImatgeSchema = z.object({
   animEntrada: anim.optional(),
   animSortida: anim.optional(),
 });
-const clipFotogramaSchema = z.object({ ...base, tipus: z.literal("fotograma"), recursId: id, tRecurs, durada, transform: transformSchema, encaix: perFormat(encaixSchema).optional(), efectes, mascares });
+const clipFotogramaSchema = z.object({ ...base, ...extraVisual, tipus: z.literal("fotograma"), recursId: id, tRecurs, durada, transform: transformSchema, encaix: perFormat(encaixSchema).optional(), efectes, mascares });
 const clipColorSchema = z.object({ ...base, tipus: z.literal("color"), durada, color, color2: color.nullable().optional() });
-const clipAudioSchema = z.object({ ...media, tipus: z.literal("audio"), audio: audioDeClipSchema });
+const clipAjustSchema = z.object({ ...base, tipus: z.literal("ajust"), durada, opacitat: finit.min(0).max(1), efectes, mascares });
+const clipAudioSchema = z.object({
+  ...media,
+  tipus: z.literal("audio"),
+  audio: audioDeClipSchema,
+  preses: z.array(z.object({ id, recursId: id, entrada: tRecurs, sortida: tRecurs, nom: z.string().max(120) })).max(30).optional(),
+  tempo: z.object({ bpm: finit.min(20).max(300), compas: z.number().int().min(1).max(16), primerTemps: finit.min(0) }).nullable().optional(),
+});
+const estilRicSchema = z
+  .object({
+    degradat: z.object({ colors: z.array(color).min(2).max(6), angle: finit.min(-360).max(360) }).nullable().optional(),
+    contorns: z.array(z.object({ color, gruix: finit.min(0).max(60) })).max(4).optional(),
+    ombres: z.array(z.object({ color, dx: finit.min(-200).max(200), dy: finit.min(-200).max(200), difuminat: finit.min(0).max(100), opacitat: finit.min(0).max(1) })).max(4).optional(),
+  })
+  .nullable()
+  .optional();
 const clipTextSchema = z.object({
   ...base,
   tipus: z.literal("text"),
@@ -1145,6 +1638,12 @@ const clipTextSchema = z.object({
   animEntrada: anim,
   animSortida: anim,
   animContinua,
+  trams: z.array(z.object({ inici: z.number().int().min(0), fi: z.number().int().min(0), estil: estilTextSchema.partial() })).max(100).optional(),
+  estilRic: estilRicSchema,
+  animLletra: z.object({ id: z.string().min(1).max(40), unitat: z.enum(["lletra", "paraula", "linia"]), retard: finit.min(0).max(2), durada: finit.min(0).max(5) }).nullable().optional(),
+  cami: z.object({ tipus: z.enum(["arc", "cercle", "ona"]), corba: finit.min(-1).max(1) }).nullable().optional(),
+  farcimentRecurs: z.object({ recursId: id, entrada: tRecurs }).nullable().optional(),
+  campId: id.nullable().optional(),
 });
 const clipRetolSchema = z.object({
   ...base,
@@ -1168,12 +1667,53 @@ const clipAdhesiuSchema = z.object({
   animSortida: anim.optional(),
   animContinua,
 });
+const clipCapaSchema = z.object({
+  ...base,
+  ...extraVisual,
+  tipus: z.literal("capa"),
+  capa: z.string().min(1).max(60),
+  durada,
+  transform: transformSchema,
+  transformPerFormat: transformParcial.optional(),
+  props: z.record(z.string().max(60), z.unknown()),
+  efectes: efectes.optional(),
+  mascares: mascares.optional(),
+  animEntrada: anim.optional(),
+  animSortida: anim.optional(),
+  animContinua,
+  campId: id.nullable().optional(),
+});
 
-const pistaBase = { id, nom: z.string().max(80), oculta: z.boolean().optional(), bloquejada: z.boolean().optional() };
+const pistaBase = {
+  id,
+  nom: z.string().max(80),
+  oculta: z.boolean().optional(),
+  bloquejada: z.boolean().optional(),
+  silenciada: z.boolean().optional(),
+  solo: z.boolean().optional(),
+  especial: z.string().max(60).nullable().optional(),
+  color: color.nullable().optional(),
+  ext,
+};
 const pistaSchema = z.discriminatedUnion("tipus", [
-  z.object({ ...pistaBase, tipus: z.literal("video"), principal: z.boolean(), clips: z.array(z.discriminatedUnion("tipus", [clipVideoSchema, clipImatgeSchema, clipFotogramaSchema, clipColorSchema])).max(LIMITS_EDICIO.clips) }),
-  z.object({ ...pistaBase, tipus: z.literal("audio"), rol: z.enum(["veu", "musica", "efectes"]), volum: finit.min(-60).max(12), silenciada: z.boolean().optional(), solo: z.boolean().optional(), clips: z.array(clipAudioSchema).max(LIMITS_EDICIO.clips) }),
-  z.object({ ...pistaBase, tipus: z.literal("grafics"), clips: z.array(z.discriminatedUnion("tipus", [clipTextSchema, clipRetolSchema, clipAdhesiuSchema])).max(LIMITS_EDICIO.clips) }),
+  z.object({
+    ...pistaBase,
+    tipus: z.literal("video"),
+    principal: z.boolean(),
+    clips: z.array(z.discriminatedUnion("tipus", [clipVideoSchema, clipImatgeSchema, clipFotogramaSchema, clipColorSchema, clipSequenciaSchema, clipMulticamSchema, clipAjustSchema])).max(LIMITS_EDICIO.clips),
+  }),
+  z.object({
+    ...pistaBase,
+    tipus: z.literal("audio"),
+    rol: z.enum(["veu", "musica", "efectes"]),
+    volum: finit.min(-60).max(12),
+    clips: z.array(clipAudioSchema).max(LIMITS_EDICIO.clips),
+    pan: finit.min(-1).max(1).optional(),
+    busId: id.nullable().optional(),
+    efectes: efectes.optional(),
+    fosCreuat: finit.min(0).max(10).optional(),
+  }),
+  z.object({ ...pistaBase, tipus: z.literal("grafics"), clips: z.array(z.discriminatedUnion("tipus", [clipTextSchema, clipRetolSchema, clipAdhesiuSchema, clipCapaSchema])).max(LIMITS_EDICIO.clips) }),
 ]);
 
 const formatSchema = z.enum(["9:16", "1:1", "4:5", "16:9"]);
@@ -1183,88 +1723,225 @@ export const marcaV2Schema = z.object({
   logoPosicio: perFormat(z.object({ x: finit.min(0).max(1), y: finit.min(0).max(1), escala: finit.min(0.05).max(8) })),
   logoOpacitat: finit.min(0).max(1),
   colors: z.object({ primari: color, secundari: color, text: color, fons: color }),
-  fontTitols: z.enum(["inter", "montserrat", "archivo-black", "atkinson"]),
-  fontText: z.enum(["inter", "montserrat", "archivo-black", "atkinson"]),
+  fontTitols: fontRefSchema,
+  fontText: fontRefSchema,
   plantillaSubtitols: z.enum(["classic", "ressaltat", "paraula", "caixa", "editorial"]),
   introRecursId: id.nullable().optional(),
   outroRecursId: id.nullable().optional(),
+  /** v3 (E11): fonts pujades (VideoActiu FONT) del kit i paleta ampliada */
+  fontsActius: z.array(id).max(20).optional(),
+  paleta: z.array(color).max(16).optional(),
 });
 
-export const edicioV2Schema = z
+const transicioSchema = z.object({ id, clipA: id, clipB: id, tipus: transicioRef, durada: finit.min(0).max(5), params: z.record(z.string().max(40), valorParam).optional() });
+const subtitolsSchema = z.object({
+  activat: z.boolean(),
+  plantilla: z.enum(["classic", "ressaltat", "paraula", "caixa", "editorial"]),
+  estil: estilTextSchema,
+  posicioY: perFormat(finit.min(0).max(1)),
+  maxCaractersLinia: z.number().int().min(8).max(80),
+  maxLinies: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  paraulesPerGrup: z.number().int().min(1).max(5).optional(),
+  colorPerParlant: z.record(z.string().max(60), color).optional(),
+  linies: z
+    .array(
+      z.object({
+        id,
+        clipId: id.nullable().optional(),
+        inici: tRecurs,
+        fi: tRecurs,
+        text: z.string().max(500),
+        paraules: z.array(z.object({ t: z.string().max(80), inici: tRecurs, fi: tRecurs })).max(200).optional(),
+        parlant: z.string().max(60).nullable().optional(),
+        manual: z.boolean().optional(),
+      }),
+    )
+    .max(LIMITS_EDICIO.liniesSubtitol),
+});
+const duckingSchema = z.object({
+  activat: z.boolean(),
+  reduccio: finit.min(-30).max(0),
+  atac: finit.min(0).max(5),
+  alliberament: finit.min(0).max(5),
+  ajustos: z.array(z.object({ t: tLinia, db: finit.min(-60).max(12) })).max(200).optional(),
+});
+const marcadorSchema = z.object({ id, t: tLinia, nom: z.string().max(120), color, tipus: z.enum(["nota", "capitol", "ritme", "pla", "avis"]), nota: z.string().max(4000).optional(), durada: finit.min(0).max(24 * 3600).optional() });
+const marcadorsSchema = z.array(marcadorSchema).max(2000);
+const transicionsSchema = z.array(transicioSchema).max(LIMITS_EDICIO.clips);
+const pistesSchema = z.array(pistaSchema).min(1).max(LIMITS_EDICIO.pistesVideo + LIMITS_EDICIO.pistesAudio + LIMITS_EDICIO.pistesGrafics);
+
+const sequenciaSchema = z.object({
+  id: id.refine((x) => x !== SEQUENCIA_PRINCIPAL, { message: "Id de seqüència reservat" }),
+  nom: z.string().max(120),
+  tipus: z.enum(["linia", "niada", "multicam"]),
+  pistes: z.array(pistaSchema).max(LIMITS_EDICIO.pistesVideo + LIMITS_EDICIO.pistesAudio + LIMITS_EDICIO.pistesGrafics),
+  transicions: transicionsSchema,
+  subtitols: subtitolsSchema.optional(),
+  ducking: duckingSchema.optional(),
+  marcadors: marcadorsSchema.optional(),
+  angles: z.array(z.object({ id, nom: z.string().max(80), recursId: id, offset: finit.min(-7 * 24 * 3600).max(7 * 24 * 3600), audioMestre: z.boolean().optional() })).max(LIMITS_EDICIO_V3.angles).optional(),
+  formatPrincipal: formatSchema.optional(),
+});
+
+const campsEdicioV2 = {
+  fps: z.union([z.literal(25), z.literal(30)]),
+  formatPrincipal: formatSchema,
+  formats: z.array(formatSchema).min(1).max(4),
+  fons: color,
+  pistes: pistesSchema,
+  transicions: transicionsSchema,
+  subtitols: subtitolsSchema,
+  ducking: duckingSchema,
+  audioMaster: z.object({
+    normalitzar: z.boolean(),
+    /** v3 (D9): qualsevol objectiu entre −30 i −8 LUFS (abans −14 | −16 | −23) */
+    lufs: finit.min(-30).max(-8),
+    limitador: z.boolean(),
+    /** v3 (D9) */
+    picMaxim: finit.min(-9).max(0).optional(),
+    plataforma: z.string().max(40).nullable().optional(),
+  }),
+  barraProgres: z.object({ activat: z.boolean(), posicio: z.enum(["dalt", "baix"]), color, gruix: finit.min(2).max(40) }),
+  marcadors: marcadorsSchema,
+  marca: z.object({ logo: z.boolean(), intro: z.boolean(), outro: z.boolean() }),
+  publicacio: z.object({ text: z.string().max(3000), enllacAlMoment: z.boolean() }).optional(),
+};
+
+/** Comprovacions creuades d'una línia de temps (arrel o seqüència). */
+function refinaLinia(e: Edicio, ctx: z.RefinementCtx, path: Array<string | number>, idsClip: Set<string>): void {
+  const n = (t: Pista["tipus"]) => e.pistes.filter((p) => p.tipus === t).length;
+  if (n("video") > LIMITS_EDICIO.pistesVideo) ctx.addIssue({ code: "custom", message: `Màxim ${LIMITS_EDICIO.pistesVideo} pistes de vídeo`, path: [...path, "pistes"] });
+  if (n("audio") > LIMITS_EDICIO.pistesAudio) ctx.addIssue({ code: "custom", message: `Màxim ${LIMITS_EDICIO.pistesAudio} pistes d'àudio`, path: [...path, "pistes"] });
+  if (n("grafics") > LIMITS_EDICIO.pistesGrafics) ctx.addIssue({ code: "custom", message: `Màxim ${LIMITS_EDICIO.pistesGrafics} pistes de gràfics`, path: [...path, "pistes"] });
+  if (e.pistes.filter((p) => p.tipus === "video" && p.principal).length > 1) ctx.addIssue({ code: "custom", message: "Només hi pot haver una pista principal", path: [...path, "pistes"] });
+  for (const { clip } of totsElsClips(e)) {
+    if (idsClip.has(clip.id)) ctx.addIssue({ code: "custom", message: `Id de clip repetit: ${clip.id}`, path: [...path, "pistes"] });
+    idsClip.add(clip.id);
+    if (esClipAmbTram(clip) && clip.sortida - clip.entrada < 0.001) ctx.addIssue({ code: "custom", message: `El clip ${clip.id} té la sortida abans de l'entrada`, path: [...path, "pistes"] });
+    if ((clip.tipus === "video" || clip.tipus === "audio" || clip.tipus === "imatge") && !clip.recursId && !clip.ranura) ctx.addIssue({ code: "custom", message: `El clip ${clip.id} no té recurs ni ranura`, path: [...path, "pistes"] });
+    if (clip.tipus === "capa") {
+      const err = validaPropsCapa(clip.capa, clip.props);
+      if (err) ctx.addIssue({ code: "custom", message: `Capa ${clip.id} (${clip.capa}): ${err}`, path: [...path, "pistes"] });
+    }
+    if (clip.ext) for (const [clau, v] of Object.entries(clip.ext)) {
+      const err = validaExtensio("clip", clau, v);
+      if (err) ctx.addIssue({ code: "custom", message: `Extensió ${clau} del clip ${clip.id}: ${err}`, path: [...path, "pistes"] });
+    }
+  }
+  for (const t of e.transicions) {
+    const def = defTransicio(t.tipus);
+    if (def && (t.durada < def.duradaMin - 1e-9 || t.durada > def.duradaMax + 1e-9)) ctx.addIssue({ code: "custom", message: `Durada de transició fora de rang (${def.duradaMin}-${def.duradaMax} s)`, path: [...path, "transicions"] });
+  }
+  if (duradaProjecte(e) > LIMITS_EDICIO.duradaMax + 1e-6) ctx.addIssue({ code: "custom", message: `La durada màxima és de ${LIMITS_EDICIO.duradaMax} s`, path: [...path, "pistes"] });
+}
+
+export const edicioV3Schema = z
   .object({
-    versio: z.literal(2),
-    fps: z.union([z.literal(25), z.literal(30)]),
-    formatPrincipal: formatSchema,
-    formats: z.array(formatSchema).min(1).max(4),
-    fons: color,
-    pistes: z.array(pistaSchema).min(1).max(LIMITS_EDICIO.pistesVideo + LIMITS_EDICIO.pistesAudio + LIMITS_EDICIO.pistesGrafics),
-    transicions: z.array(z.object({ id, clipA: id, clipB: id, tipus: z.enum(TRANSICIO_IDS), durada: finit.min(0).max(5), params: z.record(z.string().max(40), valorParam).optional() })).max(LIMITS_EDICIO.clips),
-    subtitols: z.object({
-      activat: z.boolean(),
-      plantilla: z.enum(["classic", "ressaltat", "paraula", "caixa", "editorial"]),
-      estil: estilTextSchema,
-      posicioY: perFormat(finit.min(0).max(1)),
-      maxCaractersLinia: z.number().int().min(8).max(80),
-      maxLinies: z.union([z.literal(1), z.literal(2), z.literal(3)]),
-      paraulesPerGrup: z.number().int().min(1).max(5).optional(),
-      colorPerParlant: z.record(z.string().max(60), color).optional(),
-      linies: z
-        .array(
-          z.object({
-            id,
-            clipId: id.nullable().optional(),
-            inici: tRecurs,
-            fi: tRecurs,
-            text: z.string().max(500),
-            paraules: z.array(z.object({ t: z.string().max(80), inici: tRecurs, fi: tRecurs })).max(200).optional(),
-            parlant: z.string().max(60).nullable().optional(),
-            manual: z.boolean().optional(),
-          }),
-        )
-        .max(LIMITS_EDICIO.liniesSubtitol),
-    }),
-    ducking: z.object({
-      activat: z.boolean(),
-      reduccio: finit.min(-30).max(0),
-      atac: finit.min(0).max(5),
-      alliberament: finit.min(0).max(5),
-      ajustos: z.array(z.object({ t: tLinia, db: finit.min(-60).max(12) })).max(200).optional(),
-    }),
-    audioMaster: z.object({ normalitzar: z.boolean(), lufs: z.union([z.literal(-14), z.literal(-16), z.literal(-23)]), limitador: z.boolean() }),
-    barraProgres: z.object({ activat: z.boolean(), posicio: z.enum(["dalt", "baix"]), color, gruix: finit.min(2).max(40) }),
-    marcadors: z.array(z.object({ id, t: tLinia, nom: z.string().max(120), color, tipus: z.enum(["nota", "capitol"]) })).max(200),
-    marca: z.object({ logo: z.boolean(), intro: z.boolean(), outro: z.boolean() }),
-    publicacio: z.object({ text: z.string().max(3000), enllacAlMoment: z.boolean() }).optional(),
+    versio: z.literal(3),
+    ...campsEdicioV2,
+    nomPrincipal: z.string().max(120).optional(),
+    sequencies: z.array(sequenciaSchema).max(LIMITS_EDICIO_V3.sequencies).optional(),
+    seguiments: z
+      .array(z.object({ id, nom: z.string().max(80), clipId: id, punts: z.array(z.object({ t: finit.min(0), x: finit.min(-1).max(2), y: finit.min(-1).max(2), escala: finit.min(0.05).max(8).optional() })).max(2000) }))
+      .max(20)
+      .optional(),
+    grups: z.array(z.object({ id, nom: z.string().max(80), clipIds: z.array(id).max(LIMITS_EDICIO.clips), color: color.optional() })).max(100).optional(),
+    busos: z.array(z.object({ id, nom: z.string().max(80), volum: finit.min(-60).max(12), pan: finit.min(-1).max(1).optional(), silenciat: z.boolean().optional(), solo: z.boolean().optional(), efectes })).max(8).optional(),
+    camps: z
+      .array(z.object({ id, nom: z.string().max(80), tipus: z.enum(["text", "imatge", "video", "color", "numero"]), destins: z.array(z.object({ clipId: id, prop: z.string().max(80) })).max(20), valorDefecte: valorParam.nullable().optional() }))
+      .max(50)
+      .optional(),
+    correccions: z
+      .array(z.object({ id, recursId: id, inici: tRecurs, fi: tRecurs, original: z.string().max(2000), corregit: z.string().max(2000), estat: z.enum(["local", "proposada", "acceptada", "rebutjada"]), propostaId: id.nullable().optional() }))
+      .max(2000)
+      .optional(),
+    transparencia: z.object({ marcaTalls: z.boolean(), avisos: z.boolean() }).optional(),
+    ext,
   })
   .superRefine((val, ctx) => {
-    const e = val as unknown as EdicioV2;
-    const n = (t: Pista["tipus"]) => e.pistes.filter((p) => p.tipus === t).length;
-    if (n("video") > LIMITS_EDICIO.pistesVideo) ctx.addIssue({ code: "custom", message: `Màxim ${LIMITS_EDICIO.pistesVideo} pistes de vídeo`, path: ["pistes"] });
-    if (n("audio") > LIMITS_EDICIO.pistesAudio) ctx.addIssue({ code: "custom", message: `Màxim ${LIMITS_EDICIO.pistesAudio} pistes d'àudio`, path: ["pistes"] });
-    if (n("grafics") > LIMITS_EDICIO.pistesGrafics) ctx.addIssue({ code: "custom", message: `Màxim ${LIMITS_EDICIO.pistesGrafics} pistes de gràfics`, path: ["pistes"] });
-    if (e.pistes.filter((p) => p.tipus === "video" && p.principal).length > 1) ctx.addIssue({ code: "custom", message: "Només hi pot haver una pista principal", path: ["pistes"] });
-    const clips = totsElsClips(e);
-    if (clips.length > LIMITS_EDICIO.clips) ctx.addIssue({ code: "custom", message: `Màxim ${LIMITS_EDICIO.clips} clips`, path: ["pistes"] });
+    const e = val as unknown as Edicio;
     const idsClip = new Set<string>();
-    for (const { clip } of clips) {
-      if (idsClip.has(clip.id)) ctx.addIssue({ code: "custom", message: `Id de clip repetit: ${clip.id}`, path: ["pistes"] });
-      idsClip.add(clip.id);
-      if ((clip.tipus === "video" || clip.tipus === "audio") && clip.sortida - clip.entrada < 0.001) ctx.addIssue({ code: "custom", message: `El clip ${clip.id} té la sortida abans de l'entrada`, path: ["pistes"] });
-      if ((clip.tipus === "video" || clip.tipus === "audio" || clip.tipus === "imatge") && !clip.recursId && !clip.ranura) ctx.addIssue({ code: "custom", message: `El clip ${clip.id} no té recurs ni ranura`, path: ["pistes"] });
+    refinaLinia(e, ctx, [], idsClip);
+    const idsSeq = new Set<string>();
+    (e.sequencies ?? []).forEach((q, i) => {
+      if (idsSeq.has(q.id)) ctx.addIssue({ code: "custom", message: `Id de seqüència repetit: ${q.id}`, path: ["sequencies", i] });
+      idsSeq.add(q.id);
+      refinaLinia(vistaSequencia(e, q.id), ctx, ["sequencies", i], idsClip);
+    });
+    // Referències de clips a seqüències: existents i sense cicles
+    const cicle = cicleSequencies(e);
+    if (cicle) ctx.addIssue({ code: "custom", message: `Les seqüències niades formen un cicle: ${cicle.join(" → ")}`, path: ["sequencies"] });
+    for (const c of clipsDeTotesLesSequencies(e)) {
+      if ((c.tipus === "sequencia" || c.tipus === "multicam") && !idsSeq.has(c.sequenciaId)) ctx.addIssue({ code: "custom", message: `El clip ${c.id} fa referència a una seqüència inexistent`, path: ["pistes"] });
     }
+    if (clipsDeTotesLesSequencies(e).length > LIMITS_EDICIO.clips * 2) ctx.addIssue({ code: "custom", message: `Massa clips a totes les seqüències`, path: ["sequencies"] });
     if (recursosDe(e).length > LIMITS_EDICIO.recursos) ctx.addIssue({ code: "custom", message: `Màxim ${LIMITS_EDICIO.recursos} recursos diferents`, path: ["pistes"] });
-    for (const t of e.transicions) {
-      const def = TRANSICIONS[t.tipus];
-      if (def && (t.durada < def.duradaMin - 1e-9 || t.durada > def.duradaMax + 1e-9)) ctx.addIssue({ code: "custom", message: `Durada de transició fora de rang (${def.duradaMin}-${def.duradaMax} s)`, path: ["transicions"] });
+    if (e.ext) for (const [clau, v] of Object.entries(e.ext)) {
+      const err = validaExtensio("edicio", clau, v);
+      if (err) ctx.addIssue({ code: "custom", message: `Extensió ${clau}: ${err}`, path: ["ext", clau] });
     }
-    if (duradaProjecte(e) > LIMITS_EDICIO.duradaMax + 1e-6) ctx.addIssue({ code: "custom", message: `La durada màxima és de ${LIMITS_EDICIO.duradaMax} s`, path: ["pistes"] });
     if (JSON.stringify(val).length > LIMITS_EDICIO.midaJson) ctx.addIssue({ code: "custom", message: "L'edició és massa gran", path: [] });
   });
 
-/** Valida (zod) i normalitza una edició rebuda o desada; llança si no és vàlida. */
-export function parseEdicioV2(raw: unknown): EdicioV2 {
-  return normalitzaEdicio(edicioV2Schema.parse(raw) as unknown as EdicioV2);
+/** Esquema v2 (només per validar esborranys antics abans de migrar-los). */
+export const edicioV2Schema = z.object({ versio: z.literal(2), ...campsEdicioV2 }).passthrough();
+
+/** Primer cicle de seqüències niades (ids) o null. */
+export function cicleSequencies(e: Edicio): string[] | null {
+  const fills = new Map<string, string[]>();
+  const refs = (pistes: Pista[]) => {
+    const out: string[] = [];
+    for (const p of pistes) for (const c of p.clips as Clip[]) if (c.tipus === "sequencia") out.push(c.sequenciaId);
+    return out;
+  };
+  fills.set(SEQUENCIA_PRINCIPAL, refs(e.pistes));
+  for (const q of e.sequencies ?? []) fills.set(q.id, refs(q.pistes));
+  const estat = new Map<string, 1 | 2>();
+  const cami: string[] = [];
+  const visita = (id: string): string[] | null => {
+    if (estat.get(id) === 2) return null;
+    if (estat.get(id) === 1) return [...cami.slice(cami.indexOf(id)), id];
+    estat.set(id, 1);
+    cami.push(id);
+    for (const f of fills.get(id) ?? []) {
+      const r = visita(f);
+      if (r) return r;
+    }
+    cami.pop();
+    estat.set(id, 2);
+    return null;
+  };
+  for (const id of Array.from(fills.keys())) {
+    const r = visita(id);
+    if (r) return r;
+  }
+  return null;
 }
+
+/**
+ * Migra una edició v2 a v3. El format v3 és un superconjunt: només canvia
+ * `versio` (els camps nous són opcionals). Pur.
+ */
+export function migrarV2aV3(v2: EdicioV2): Edicio {
+  const e = clona(v2) as unknown as Edicio;
+  e.versio = 3;
+  return e;
+}
+
+/**
+ * Valida (zod) i normalitza una edició rebuda o desada; llança si no és vàlida.
+ * Accepta v2 (esborranys i clients antics) i la migra a v3.
+ */
+export function parseEdicio(raw: unknown): Edicio {
+  if (raw && typeof raw === "object" && (raw as { versio?: unknown }).versio === 2) {
+    const v2 = edicioV2Schema.parse(raw) as unknown as EdicioV2;
+    return normalitzaEdicio(edicioV3Schema.parse(migrarV2aV3(v2)) as unknown as Edicio);
+  }
+  return normalitzaEdicio(edicioV3Schema.parse(raw) as unknown as Edicio);
+}
+
+/** @deprecated nom v2: `parseEdicio` (accepta v2 i v3, retorna v3) */
+export const parseEdicioV2 = parseEdicio;
 
 // ─── V1 (esborranys antics: MunicipiClip.edicio) ──────────────────────────────
 // Tipus de la V1 conservats per a migrarV1aV2. lib/altaveu/v1.ts els reexporta
@@ -1364,7 +2041,7 @@ function intervalV1(trams: Tram[], a: number, b: number): { inici: number; durad
  * rètols i textos, a pistes de gràfics (temps de sortida); les línies de
  * subtítol, al clip que les conté; l'àudio, a AudioDeClip i a audioMaster.
  */
-export function migrarV1aV2(v1: EdicioClipV1, recursId: string): EdicioV2 {
+export function migrarV1aV2(v1: EdicioClipV1, recursId: string): Edicio {
   const format = v1.formatActiu;
   const formats = [format, ...FORMAT_LIST.filter((f) => f !== format && v1.enquadres[f])];
   const e = edicioBuida(format, 30);

@@ -14,7 +14,7 @@
  * previsualització de 360p). La previsualització (paquet C) ha de fer el mateix.
  */
 
-import { EFECTES, type EfecteId, type LutId, LUTS } from "../cataleg";
+import { defEfecte, type EfecteId, type LutId, LUTS } from "../cataleg";
 import type { ValorParam } from "../edicio";
 import { n, q } from "./expressions";
 
@@ -78,7 +78,12 @@ export function matriuSepia(intensitat: number): number[] {
  */
 export const DESENFOCAMENT_REDUCCIO = { llindar: 10, factor: 4 } as const;
 
-export const EFECTES_FFMPEG: Record<EfecteId, ImplEfecte> = {
+/**
+ * Implementacions BASE (v2). v3: els efectes nous NO s'afegeixen aquí sinó al
+ * registre (lib/altaveu/render/registre/**); el codi ha de buscar-los amb
+ * `implEfecteVideo` / `implEfecteAudio` (que també cerca en aquest mapa).
+ */
+export const EFECTES_FFMPEG: Partial<Record<EfecteId, ImplEfecte>> = {
   ajustos: (p, ctx) => {
     const animat = ["brillantor", "contrast", "saturacio"].some((k) => ctx.anim[k]);
     const b = ctx.anim.brillantor ? q(ctx.anim.brillantor) : n(num(p, "brillantor", 0));
@@ -136,11 +141,7 @@ export const EFECTES_FFMPEG: Record<EfecteId, ImplEfecte> = {
     return lineal(ctx, `scale=${w}:${h}:flags=bilinear,${blur},scale=${ctx.w}:${ctx.h}:flags=bilinear`);
   },
 
-  vinyeta: (p, ctx) => {
-    const animat = !!ctx.anim.angle;
-    const a = animat ? q(`clip(${ctx.anim.angle},0,${n(Math.PI / 2)})`) : n(clamp(num(p, "angle", Math.PI / 5), 0, Math.PI / 2));
-    return lineal(ctx, `vignette=angle=${a}:x0=${q(`w*${n(num(p, "x0", 0.5))}`)}:y0=${q(`h*${n(num(p, "y0", 0.5))}`)}${animat ? ":eval=frame" : ""}`);
-  },
+  // vinyeta: migrat al registre (lib/altaveu/render/registre/efectes/vinyeta.ts)
 
   nitidesa: (p, ctx) => lineal(ctx, `unsharp=5:5:${n(clamp(num(p, "quantitat", 1), -2, 5), 3)}:5:5:0`),
 
@@ -177,17 +178,17 @@ export const EFECTES_FFMPEG: Record<EfecteId, ImplEfecte> = {
   },
 
   // ─── Àudio ────────────────────────────────────────────────────────────────
-  "passa-alts": (p, ctx) => lineal(ctx, `highpass=f=${n(clamp(num(p, "f", 80), 20, 1000), 0)}`),
+  // passa-alts: migrat al registre (lib/altaveu/render/registre/audio/passa-alts.ts)
   "veu-clara": (_p, ctx) => lineal(ctx, "highpass=f=80,equalizer=f=3000:t=q:w=1:g=3,acompressor=threshold=-20dB:ratio=3"),
   "redueix-soroll": (p, ctx) => lineal(ctx, `afftdn=nr=${n(clamp(num(p, "nr", 12), 0.01, 97), 1)}`),
 };
 
-/** Efectes que fan servir canal alfa (la capa principal s'ha de compondre sobre el fons). */
-export function necessitaAlfa(id: EfecteId): boolean {
+/** @deprecated v3: `efecteAmbAlfa` de lib/altaveu/render/registre */
+export function necessitaAlfa(id: string): boolean {
   return id === "croma";
 }
 
 /** Cost relatiu (§9.4) d'un conjunt d'efectes actius. */
-export function costEfectes(ids: EfecteId[]): number {
-  return ids.reduce((s, id) => s + (EFECTES[id]?.cost ?? 1), 0);
+export function costEfectes(ids: string[]): number {
+  return ids.reduce((s, id) => s + (defEfecte(id)?.cost ?? 1), 0);
 }

@@ -20,17 +20,16 @@ import { Reproductor } from "../motor/Reproductor";
 import { BarraSuperior, DialegDreceres } from "./BarraSuperior";
 import { AltaveuApiError, triaDades, type FontDades } from "./dades";
 import { EditorProvider, useEditor, type EditorCtxValue, type Eina } from "./EditorContext";
-import { GaleriaEfectes, GaleriaGrafics, GaleriaTransicions } from "./galeria/Galeria";
 import { VeuEnOff } from "./gravacio/VeuEnOff";
 import { Inspector } from "./inspector/Inspector";
 import { EditorMobil } from "./mobil/EditorMobil";
 import { useOperacions } from "./operacions";
-import { PuntMitjans } from "./PuntMitjans";
 import { DialegComprovacio, DialegExacta, DialegExporta, useExportacions } from "./Sortida";
 import { Timeline } from "./timeline/Timeline";
-import { TranscripcioSync } from "./TranscripcioSync";
 import { useDreceres } from "./useDreceres";
-import { useEdicio } from "./useEdicio";
+import { useEdicio, type EdicioApi } from "./useEdicio";
+import { DIALEGS, PESTANYES_ESQUERRA } from "./registre";
+import { SEQUENCIA_PRINCIPAL, desaVistaSequencia, normalitzaEdicio, trobaSequencia, vistaSequencia } from "@/lib/altaveu/edicio";
 import { BotoText, FOCUS, Pestanyes, Separador } from "./ui";
 import { Transport } from "./visor/Transport";
 import { Visor } from "./visor/Visor";
@@ -136,7 +135,10 @@ function useEsMobil(): boolean {
 function EditorCarregat({ projecte, dades }: { projecte: ProjecteDetall; dades: FontDades }) {
   const mobil = useEsMobil();
   const editable = projecte.permisos.editar;
-  const ed = useEdicio(projecte, dades, editable);
+  const edBase = useEdicio(projecte, dades, editable);
+  // v3 (C10/C4): l'editor treballa sobre la vista de la seqüència activa
+  const [sequenciaActiva, setSequenciaActiva] = useState<string>(SEQUENCIA_PRINCIPAL);
+  const ed = useLentSequencia(edBase, sequenciaActiva);
   const [extra, setExtra] = useState<Map<string, RecursDetall>>(new Map());
   const blobs = useRef(new Map<string, string>());
   const recursos = useMemo(() => {
@@ -194,7 +196,7 @@ function EditorCarregat({ projecte, dades }: { projecte: ProjecteDetall; dades: 
   const [pestanya, setPestanya] = useState<string | null>(null);
   const [avis, setAvis] = useState<{ text: string; tipus: "info" | "error"; n: number } | null>(null);
   const [gravacio, setGravacio] = useState<{ pistaId: string | null } | null>(null);
-  const [dialeg, setDialeg] = useState<null | "exporta" | "comprovacio" | "exacta" | "dreceres">(null);
+  const [dialeg, setDialeg] = useState<Dialeg | null>(null);
 
   // Motor ↔ estat
   useEffect(() => rep?.setEdicio(ed.edicio), [rep, ed.edicio]);
@@ -281,9 +283,17 @@ function EditorCarregat({ projecte, dades }: { projecte: ProjecteDetall; dades: 
         setExtra((m) => new Map(m).set(r.id, r));
       },
       obreGravacio: (pistaId) => setGravacio({ pistaId: pistaId ?? null }),
-      obreExporta: () => setDialeg("exporta"),
+      obreExporta: () => setDialeg({ id: "exporta" }),
+      dialegs: { obre: (id, props) => setDialeg({ id, props }), tanca: () => setDialeg(null) },
+      sequenciaActiva,
+      setSequenciaActiva: (id) => {
+        setSeleccio([]);
+        setTransicioSel(null);
+        setSequenciaActiva(id === SEQUENCIA_PRINCIPAL || trobaSequencia(edBase.edicio, id) ? id : SEQUENCIA_PRINCIPAL);
+      },
+      edicioCompleta: edBase.edicio,
     }),
-    [projecte, dades, ed, recursos, metes, limits, rep, format, seleccio, transicioSel, eina, ripple, imantacio, carrils, pestanya, avisa, mobil, editable],
+    [projecte, dades, ed, edBase.edicio, sequenciaActiva, recursos, metes, limits, rep, format, seleccio, transicioSel, eina, ripple, imantacio, carrils, pestanya, avisa, mobil, editable],
   );
 
   if (!valor) return <Esquelet />;
@@ -301,16 +311,35 @@ function EditorCarregat({ projecte, dades }: { projecte: ProjecteDetall; dades: 
   );
 }
 
+/**
+ * v3: lent sobre la seqüència activa. Amb la principal és la mateixa API; amb
+ * una altra, `edicio` és `vistaSequencia` i `canvia` escriu el resultat a la
+ * seqüència (desaVistaSequencia). L'historial i el desat són els de l'edició sencera.
+ */
+function useLentSequencia(edBase: EdicioApi, id: string): EdicioApi {
+  return useMemo(() => {
+    if (id === SEQUENCIA_PRINCIPAL || !trobaSequencia(edBase.edicio, id)) return edBase;
+    return {
+      ...edBase,
+      edicio: vistaSequencia(edBase.edicio, id),
+      canvia: (etiqueta, fn, clau) =>
+        edBase.canvia(
+          etiqueta,
+          (full) => {
+            const vista = vistaSequencia(full, id);
+            const nova = fn(vista);
+            return nova === vista ? full : normalitzaEdicio(desaVistaSequencia(full, id, nova));
+          },
+          clau,
+        ),
+    };
+  }, [edBase, id]);
+}
+
 // ─── Disposició ───────────────────────────────────────────────────────────────
 
-type PestanyaEsq = "mitjans" | "transcripcio" | "grafics" | "efectes" | "transicions";
-const PESTANYES_ESQ: Array<{ id: PestanyaEsq; nom: string }> = [
-  { id: "mitjans", nom: "Mitjans" },
-  { id: "transcripcio", nom: "Transcripció" },
-  { id: "grafics", nom: "Gràfics" },
-  { id: "efectes", nom: "Efectes" },
-  { id: "transicions", nom: "Transicions" },
-];
+/** Diàleg obert: base ("exporta" | "comprovacio" | "exacta" | "dreceres") o del registre (DIALEGS) */
+type Dialeg = { id: string; props?: Record<string, unknown> };
 
 function Disposicio({
   mobil,
@@ -321,8 +350,8 @@ function Disposicio({
   avis,
 }: {
   mobil: boolean;
-  dialeg: null | "exporta" | "comprovacio" | "exacta" | "dreceres";
-  setDialeg: (d: null | "exporta" | "comprovacio" | "exacta" | "dreceres") => void;
+  dialeg: Dialeg | null;
+  setDialeg: (d: Dialeg | null) => void;
   gravacio: { pistaId: string | null } | null;
   tancaGravacio: () => void;
   avis: { text: string; tipus: "info" | "error"; n: number } | null;
@@ -330,13 +359,16 @@ function Disposicio({
   const c = useEditor();
   const ops = useOperacions();
   const exportacions = useExportacions();
-  useDreceres(c, ops, { onAjuda: () => setDialeg("dreceres") });
-  const [esq, setEsq] = useState<PestanyaEsq>(c.projecte.transcripcions && Object.keys(c.projecte.transcripcions).length ? "transcripcio" : "mitjans");
+  useDreceres(c, ops);
+  const pestanyesEsq = PESTANYES_ESQUERRA.filter((p) => !p.disponible || p.disponible(c));
+  const [esq, setEsq] = useState<string>(() => (pestanyesEsq.find((p) => p.inicial?.(c)) ?? pestanyesEsq[0]).id);
+  const PestanyaEsq = (pestanyesEsq.find((p) => p.id === esq) ?? pestanyesEsq[0]).Component;
+  const DialegRegistre = dialeg ? DIALEGS.find((d) => d.id === dialeg.id)?.Component : undefined;
   const [ampleEsq, setAmpleEsq] = useState(328);
   const [ampleDreta, setAmpleDreta] = useState(320);
   const [altTimeline, setAltTimeline] = useState(300);
 
-  const barra = <BarraSuperior exportacions={exportacions.llista} onExporta={() => setDialeg("exporta")} onAjuda={() => setDialeg("dreceres")} />;
+  const barra = <BarraSuperior exportacions={exportacions.llista} onExporta={() => setDialeg({ id: "exporta" })} onAjuda={() => setDialeg({ id: "dreceres" })} />;
   const avisos = <AvisosEditor />;
 
   return (
@@ -356,19 +388,15 @@ function Disposicio({
           {avisos}
           <div className="flex-1 min-h-0 flex">
             <aside aria-label="Mitjans i galeries" className="shrink-0 flex flex-col bg-studio-1 min-h-0" style={{ width: ampleEsq }}>
-              <Pestanyes label="Panell esquerre" valor={esq} opcions={PESTANYES_ESQ} onChange={setEsq} className="gap-10" />
+              <Pestanyes label="Panell esquerre" valor={esq} opcions={pestanyesEsq.map((p) => ({ id: p.id, nom: p.nom }))} onChange={setEsq} className="gap-10" />
               <div role="tabpanel" className="flex-1 min-h-0 overflow-y-auto overscroll-contain">
-                {esq === "mitjans" && <PuntMitjans />}
-                {esq === "transcripcio" && <TranscripcioSync />}
-                {esq === "grafics" && <GaleriaGrafics />}
-                {esq === "efectes" && <GaleriaEfectes />}
-                {esq === "transicions" && <GaleriaTransicions />}
+                <PestanyaEsq />
               </div>
             </aside>
             <Separador orientacio="vertical" label="Amplada del panell esquerre" onArrossega={(d) => setAmpleEsq((w) => Math.min(480, Math.max(240, w + d)))} />
             <div className="flex-1 min-w-0 flex flex-col">
               <Visor />
-              <Transport onComprovacio={() => setDialeg("comprovacio")} onExacta={() => setDialeg("exacta")} />
+              <Transport onComprovacio={() => setDialeg({ id: "comprovacio" })} onExacta={() => setDialeg({ id: "exacta" })} />
             </div>
             <Separador orientacio="vertical" label="Amplada de l'inspector" onArrossega={(d) => setAmpleDreta((w) => Math.min(460, Math.max(280, w - d)))} />
             <div className="shrink-0 min-h-0" style={{ width: ampleDreta }}>
@@ -379,10 +407,11 @@ function Disposicio({
           <Timeline alcada={altTimeline} />
         </div>
       )}
-      {dialeg === "exporta" && <DialegExporta exportacions={exportacions} onTanca={() => setDialeg(null)} />}
-      {dialeg === "comprovacio" && <DialegComprovacio onTanca={() => setDialeg(null)} />}
-      {dialeg === "exacta" && <DialegExacta onTanca={() => setDialeg(null)} />}
-      {dialeg === "dreceres" && <DialegDreceres onTanca={() => setDialeg(null)} />}
+      {dialeg?.id === "exporta" && <DialegExporta exportacions={exportacions} onTanca={() => setDialeg(null)} />}
+      {dialeg?.id === "comprovacio" && <DialegComprovacio onTanca={() => setDialeg(null)} />}
+      {dialeg?.id === "exacta" && <DialegExacta onTanca={() => setDialeg(null)} />}
+      {dialeg?.id === "dreceres" && <DialegDreceres onTanca={() => setDialeg(null)} />}
+      {DialegRegistre && <DialegRegistre onTanca={() => setDialeg(null)} props={dialeg?.props} />}
       {gravacio && <VeuEnOff pistaId={gravacio.pistaId} onTanca={tancaGravacio} />}
       <div aria-live="polite" role="status" className="pointer-events-none fixed left-1/2 -translate-x-1/2 bottom-[72px] z-[90]">
         {avis && (

@@ -13,7 +13,7 @@ import { errorResponse } from "../../api-utils";
 import type { FormatClip } from "../base";
 import type { PresetExportId } from "../cataleg";
 import { edicioDe, exportResum, hashRenderV2, revisionsRecursos, EXPORT_INCLUDE, type ExportRow } from "../db";
-import { recursosDe, validaEdicio, type EdicioV2, type RecursValidacio } from "../edicio";
+import { recursosDe, validaEdicio, type Edicio, type RecursValidacio } from "../edicio";
 import { nivellProjecte, potEliminarProjecte, requireAltaveuApi, type ContextAltaveu, type NivellAltaveu, type ProjecteAcces } from "../acces";
 import { ID_RE, type AmbitResum, type ExportResum } from "../api";
 import { encuarRender, posicionsCua } from "../cua";
@@ -38,7 +38,7 @@ export type ProjecteExport = Prisma.VideoProjecteGetPayload<{ select: typeof PRO
 export type ExportCua = ExportResum & { projecte: { id: string; titol: string; ambit: AmbitResum | null; posterUrl: string | null } | null };
 
 /** Context (edició i revisions actuals) per saber si una exportació està desactualitzada. */
-export function contextProjecte(p: ProjecteExport): { edicio: EdicioV2; rev: Record<string, number> } {
+export function contextProjecte(p: ProjecteExport): { edicio: Edicio; rev: Record<string, number> } {
   const edicio = edicioDe(p.edicio, (p.formatPrincipal as FormatClip) ?? "9:16");
   return { edicio, rev: revisionsRecursos(edicio, p.recursos.map((x) => x.recurs)) };
 }
@@ -135,7 +135,7 @@ export async function resumsDe(ids: string[], p: ProjecteExport): Promise<Export
  * `esperant` si algun recurs encara s'està preparant (l'exportació queda a
  * exportarEnLlest).
  */
-export async function comprovaRecursos(p: ProjecteExport, edicio: EdicioV2): Promise<{ resposta: Response } | { esperant: boolean }> {
+export async function comprovaRecursos(p: ProjecteExport, edicio: Edicio): Promise<{ resposta: Response } | { esperant: boolean }> {
   const ids = recursosDe(edicio);
   const recursos = await prisma.videoRecurs.findMany({
     where: { id: { in: ids } },

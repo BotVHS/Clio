@@ -28,7 +28,7 @@ import { ensureDir, resolvePhysicalPath } from "../../drive-storage";
 import { parseProgresFfmpeg } from "../../parlament-transcripcio-ia-core";
 import { esFormat, type FormatClip } from "../base";
 import { PRESETS_EXPORT, codiEmoji, esPresetExportId } from "../cataleg";
-import { parseEdicioV2, recursosDe, type EdicioV2, type MarcaV2 } from "../edicio";
+import { parseEdicioV2, recursosDe, type Edicio, type MarcaV2 } from "../edicio";
 import type { RecursMeta } from "../escena";
 import { dirProjecte, hashRenderV2, marcaDe, revisionsRecursos, urlProjecte } from "../db";
 import { capitolsDe, cuesSubtitols, ffmetadata, srtV2 } from "./ass";
@@ -233,7 +233,7 @@ export function recursMeta(r: RecursRender): RecursMeta {
 }
 
 /** Ids dels recursos que necessita el render (edició + marca). */
-export function recursosNecessaris(e: EdicioV2, marca: MarcaV2 | null): string[] {
+export function recursosNecessaris(e: Edicio, marca: MarcaV2 | null): string[] {
   const s = new Set(recursosDe(e));
   if (marca) {
     if (e.marca.logo && marca.logoRecursId) s.add(marca.logoRecursId);
@@ -324,7 +324,7 @@ export async function renderitzarExport(exportId: string, opcions: OpcionsRender
   try {
     if (!esFormat(exp.format)) throw new ErrorRender("Format desconegut");
     const format: FormatClip = exp.format;
-    let edicio: EdicioV2;
+    let edicio: Edicio;
     try {
       edicio = parseEdicioV2(exp.edicio);
     } catch {

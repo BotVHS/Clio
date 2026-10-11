@@ -4,7 +4,7 @@
  * generació de subtítols a partir de la transcripció i utilitats de presentació.
  *
  * Pla: docs/altaveu/v2-pla.md · Disseny: docs/altaveu/disseny.md
- * Contracte de l'edició: ./edicio.ts (EdicioV2) · DTO de l'API: ./api.ts
+ * Contracte de l'edició: ./edicio.ts (Edicio) · DTO de l'API: ./api.ts
  *
  * Principis (els fan servir per igual la previsualització del navegador i el
  * render amb ffmpeg, perquè el resultat sigui idèntic):
@@ -127,12 +127,14 @@ export const VISIBILITATS: VisibilitatAltaveu[] = ["PRIVAT", "ESPAI", "ORGANITZA
 export type TipusRecurs = "VIDEO" | "AUDIO" | "IMATGE";
 
 /** Origen d'un recurs (VideoRecurs.origenTipus) */
-export type OrigenRecursTipus = "PLE_MUNICIPAL" | "PLE_PARLAMENT" | "DRIVE" | "PUJADA" | "YOUTUBE" | "GRAVACIO" | "BIBLIOTECA" | "DERIVAT";
+/** v3: ARXIU_EXTERN = recursos d'arxiu de Pexels/Pixabay (E5, API gratuïta amb clau; atribució a origenMeta) */
+export type OrigenRecursTipus = "PLE_MUNICIPAL" | "PLE_PARLAMENT" | "DRIVE" | "PUJADA" | "YOUTUBE" | "GRAVACIO" | "BIBLIOTECA" | "DERIVAT" | "ARXIU_EXTERN";
 
 /** Origen d'un projecte (VideoProjecte.origenTipus) */
 export type OrigenProjecteTipus = "TORN" | "SELECCIO" | "MOMENT_IA" | "CERCA" | "MANUAL" | "PLANTILLA" | "PARLAMENT" | "DRIVE" | "PUJADA" | "YOUTUBE";
 
-export type ProjecteEstat = "ESBORRANY" | "ARXIVAT";
+/** v3 (G2): flux d'aprovació ESBORRANY → EN_REVISIO → APROVAT (o CANVIS_DEMANATS → ESBORRANY) */
+export type ProjecteEstat = "ESBORRANY" | "EN_REVISIO" | "CANVIS_DEMANATS" | "APROVAT" | "ARXIVAT";
 
 /** FINAL | PREVISUALITZACIO (360p, ultrafast, no es llista a la cua) */
 export type ExportTipus = "FINAL" | "PREVISUALITZACIO";
@@ -194,6 +196,8 @@ export interface Enquadre {
 
 export interface EstilText {
   font: FontId;
+  /** v3 (E11): id d'una font pujada (VideoActiu FONT); `font` és la de reserva */
+  fontActiu?: string | null;
   /** px de sortida per a 1080 px d'ample */
   mida: number;
   color: string;
@@ -677,8 +681,13 @@ export function posicioGanxoDefecte(format: FormatClip): { x: number; y: number 
 export const colorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/);
 const color = colorSchema;
 
+/** Fonts incloses (els kits de marca poden afegir fonts pujades amb `EstilText.fontActiu`, v3 E11) */
+export const fontRefSchema = z.enum(["inter", "montserrat", "archivo-black", "atkinson"]);
+
 export const estilTextSchema = z.object({
-  font: z.enum(["inter", "montserrat", "archivo-black", "atkinson"]),
+  font: fontRefSchema,
+  /** v3 (E11): font pujada (VideoActiu de tipus FONT); si no es pot carregar, s'usa `font` */
+  fontActiu: z.string().min(1).max(60).nullable().optional(),
   mida: z.number().min(12).max(240),
   color,
   colorRessaltat: color.optional(),

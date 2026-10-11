@@ -4,13 +4,13 @@
  */
 
 import type { RecursDetall } from "@/lib/altaveu/api";
-import { EFECTES } from "@/lib/altaveu/cataleg";
-import type { Clip, EdicioV2, Pista } from "@/lib/altaveu/edicio";
+import { defEfecte } from "@/lib/altaveu/cataleg";
+import type { Clip, Edicio, Pista } from "@/lib/altaveu/edicio";
 
 export const AMPLE_CAPCALERA = 120;
 export const ALT_REGLE = 20;
 
-export function etiquetesPistes(e: EdicioV2): Map<string, string> {
+export function etiquetesPistes(e: Edicio): Map<string, string> {
   const out = new Map<string, string>();
   let v = 0;
   let a = 0;
@@ -46,10 +46,10 @@ export function nomPropietat(prop: string, c?: Clip): string {
   if (fixos[prop]) return fixos[prop];
   if (prop.startsWith("fx:")) {
     const [, inst, param] = prop.split(":");
-    const llista = c && "efectes" in c ? c.efectes : [];
+    const llista = c && "efectes" in c ? c.efectes ?? [] : [];
     const aud = c && (c.tipus === "video" || c.tipus === "audio") ? c.audio.efectes : [];
     const ef = [...llista, ...aud].find((x) => x.id === inst);
-    const def = ef ? EFECTES[ef.efecte] : null;
+    const def = ef ? defEfecte(ef.efecte) : null;
     const p = def?.params.find((x) => x.id === param);
     return def ? `${def.nom} · ${p?.nom ?? param}` : param;
   }

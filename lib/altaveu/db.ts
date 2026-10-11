@@ -59,7 +59,7 @@ import {
   type Clip,
   type ClipAudio,
   type ClipImatge,
-  type EdicioV2,
+  type Edicio,
   type MarcaV2,
   type PistaVideo,
 } from "./edicio";
@@ -90,12 +90,12 @@ const usuari = (u: { id: string; name: string | null } | null | undefined): Usua
 const ambitDe = (e: { id: string; slug: string; nom: string } | null | undefined): AmbitResum | null => (e ? { espaiId: e.id, slug: e.slug, nom: e.nom } : null);
 
 /** Hash (sha1) de la part de l'edició que afecta el render d'un format: és VideoExport.edicioHash. */
-export function hashRenderV2(e: EdicioV2, format: FormatClip, recursosRevisio: Record<string, number>): string {
+export function hashRenderV2(e: Edicio, format: FormatClip, recursosRevisio: Record<string, number>): string {
   return crypto.createHash("sha1").update(clauRenderV2(e, format, recursosRevisio)).digest("hex");
 }
 
-/** EdicioV2 desada (o una de buida si no és vàlida: no ha de passar mai, però no es trenca la llista). */
-export function edicioDe(raw: unknown, format: FormatClip = "9:16"): EdicioV2 {
+/** Edicio desada (o una de buida si no és vàlida: no ha de passar mai, però no es trenca la llista). */
+export function edicioDe(raw: unknown, format: FormatClip = "9:16"): Edicio {
   try {
     return parseEdicioV2(raw);
   } catch {
@@ -275,7 +275,7 @@ export interface ContextExport {
   data?: string | null;
   regidor?: string | null;
   /** Edició i revisions actuals del projecte (per saber si està desactualitzada) */
-  edicio?: EdicioV2 | null;
+  edicio?: Edicio | null;
   recursosRevisio?: Record<string, number>;
 }
 
@@ -315,7 +315,7 @@ export function exportResum(e: ExportRow, c: ContextExport, posicions: Map<strin
 }
 
 /** { recursId: fitxerRevisio } dels recursos que fa servir l'edició. */
-export function revisionsRecursos(edicio: EdicioV2, recursos: Array<{ id: string; fitxerRevisio: number }>): Record<string, number> {
+export function revisionsRecursos(edicio: Edicio, recursos: Array<{ id: string; fitxerRevisio: number }>): Record<string, number> {
   const usats = new Set(recursosDe(edicio));
   const out: Record<string, number> = {};
   for (const r of recursos) if (usats.has(r.id)) out[r.id] = r.fitxerRevisio;
@@ -417,7 +417,7 @@ export function projecteResum(
   row: ProjecteResumRow,
   ctx: ContextAltaveu,
   posicions: Map<string, number>,
-  opcions: { edicio?: EdicioV2 } = {},
+  opcions: { edicio?: Edicio } = {},
 ): ProjecteResum {
   const recursos = row.recursos.map((x) => x.recurs);
   const darrera = row.exportacions[0] ?? null;
@@ -604,7 +604,7 @@ function clipImatge(recursId: string | null, durada: number, format: FormatClip)
  * la pista principal; àudios a una pista de música. Amb `plantilla`, els
  * recursos omplen les ranures en ordre (segons el tipus).
  */
-export function edicioDesDeRecursos(recursos: RecursPerEdicio[], format: FormatClip, plantilla?: EdicioV2 | null): EdicioV2 {
+export function edicioDesDeRecursos(recursos: RecursPerEdicio[], format: FormatClip, plantilla?: Edicio | null): Edicio {
   if (plantilla) {
     const ranures: Record<string, { recursId: string; entrada?: number; sortida?: number; durada?: number }> = {};
     const pendents = recursos.slice();
@@ -649,13 +649,13 @@ export function edicioDesDeRecursos(recursos: RecursPerEdicio[], format: FormatC
  * Concatena edicions d'un sol tros (p. ex. un projecte amb N torns): els clips
  * de la pista principal en ordre, les pistes lliures desplaçades i els subtítols.
  */
-export function combinaEdicions(edicions: EdicioV2[]): EdicioV2 {
+export function combinaEdicions(edicions: Edicio[]): Edicio {
   if (!edicions.length) return edicioPerDefecte({ tipus: "buit" });
-  const base = JSON.parse(JSON.stringify(edicions[0])) as EdicioV2;
+  const base = JSON.parse(JSON.stringify(edicions[0])) as Edicio;
   const principal = base.pistes.find((p): p is PistaVideo => p.tipus === "video" && p.principal)!;
   let offset = duradaProjecte(base);
   for (const e of edicions.slice(1)) {
-    const copia = JSON.parse(JSON.stringify(e)) as EdicioV2;
+    const copia = JSON.parse(JSON.stringify(e)) as Edicio;
     for (const p of copia.pistes) {
       if (p.tipus === "video" && p.principal) {
         principal.clips.push(...p.clips);
@@ -706,7 +706,7 @@ export const PLANTILLA_INCLUDE = { espaiMunicipal: { select: { id: true, slug: t
 export type PlantillaRow = Prisma.VideoPlantillaGetPayload<{ include: typeof PLANTILLA_INCLUDE }>;
 
 /** Ranures (clips sense recurs) d'una edició de plantilla. */
-export function ranuresDe(e: EdicioV2): PlantillaResum["ranures"] {
+export function ranuresDe(e: Edicio): PlantillaResum["ranures"] {
   const out: PlantillaResum["ranures"] = [];
   for (const p of e.pistes) {
     for (const c of p.clips as Clip[]) {
@@ -761,11 +761,11 @@ export function plantillaResum(row: PlantillaRow, ctx: ContextAltaveu): Plantill
 }
 
 /**
- * EdicioV2 d'una plantilla (de sistema o de la BD) que l'usuari pot veure, o
+ * Edicio d'una plantilla (de sistema o de la BD) que l'usuari pot veure, o
  * null. Les plantilles d'un espai només es poden fer servir en projectes del
  * mateix espai (o sense àmbit, que l'adopten).
  */
-export async function resolPlantilla(ctx: ContextAltaveu, id: string, format: FormatClip): Promise<{ edicio: EdicioV2; espaiMunicipalId: string | null } | null> {
+export async function resolPlantilla(ctx: ContextAltaveu, id: string, format: FormatClip): Promise<{ edicio: Edicio; espaiMunicipalId: string | null } | null> {
   const sis = plantillaSistemaDe(id);
   if (sis) return { edicio: edicioDePlantillaSistema(sis, format), espaiMunicipalId: null };
   const row = await prisma.videoPlantilla.findUnique({ where: { id } });
@@ -777,8 +777,8 @@ export async function resolPlantilla(ctx: ContextAltaveu, id: string, format: Fo
  * Converteix els clips indicats (o, si no se n'indica cap, tots els que fan
  * servir recursos) en ranures buides: «desa com a plantilla».
  */
-export function edicioComPlantilla(e: EdicioV2, clips?: string[] | null): EdicioV2 {
-  const copia = JSON.parse(JSON.stringify(e)) as EdicioV2;
+export function edicioComPlantilla(e: Edicio, clips?: string[] | null): Edicio {
+  const copia = JSON.parse(JSON.stringify(e)) as Edicio;
   const triats = clips && clips.length ? new Set(clips) : null;
   let n = 0;
   for (const p of copia.pistes) {
@@ -829,8 +829,8 @@ function errorJson(message: string, code: string, status: number): Response {
  * Valida l'edició d'una plantilla: zod + recursos visibles i, si és global,
  * cap recurs amb àmbit municipal (§3.5, regla 5).
  */
-export async function validaEdicioPlantilla(ctx: ContextAltaveu, raw: unknown, espaiId: string | null, global: boolean): Promise<{ ok: true; edicio: EdicioV2 } | { ok: false; response: Response }> {
-  let edicio: EdicioV2;
+export async function validaEdicioPlantilla(ctx: ContextAltaveu, raw: unknown, espaiId: string | null, global: boolean): Promise<{ ok: true; edicio: Edicio } | { ok: false; response: Response }> {
+  let edicio: Edicio;
   try {
     edicio = parseEdicioV2(raw);
   } catch (err) {

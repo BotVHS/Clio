@@ -11,7 +11,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeftRight, Plus } from "lucide-react";
 import { carrils, mouClip, retallaClip } from "@/lib/altaveu/accions-edicio";
-import { pistaPrincipal, type Clip, type EdicioV2, type Pista } from "@/lib/altaveu/edicio";
+import { pistaPrincipal, type Clip, type Edicio, type Pista } from "@/lib/altaveu/edicio";
 import { duradaClip, fiClip } from "@/lib/altaveu/temps";
 import { Miniatures } from "../timeline/Blocs";
 import { nomClip } from "../timeline/util";
@@ -100,7 +100,7 @@ export function TimelineMobil({ onAfegeix, onTransicio }: { onAfegeix: () => voi
   const nCarrils = Math.min(3, Math.max(1, ...capes.map((c) => c.carril + 1)));
 
   // Pressió llarga per moure una capa
-  const llarga = useRef<{ timer: number; id: string; x0: number; t0: number; snapshot: EdicioV2; pistaId: string; actiu: boolean } | null>(null);
+  const llarga = useRef<{ timer: number; id: string; x0: number; t0: number; snapshot: Edicio; pistaId: string; actiu: boolean } | null>(null);
   const capaDown = (ev: React.PointerEvent, c: Clip, p: Pista) => {
     ev.stopPropagation();
     selecciona([c.id]);
@@ -147,7 +147,7 @@ export function TimelineMobil({ onAfegeix, onTransicio }: { onAfegeix: () => voi
   };
 
   // Mànecs de retall a la principal
-  const vora = useRef<{ id: string; costat: "inici" | "fi"; x0: number; t0: number; snapshot: EdicioV2 } | null>(null);
+  const vora = useRef<{ id: string; costat: "inici" | "fi"; x0: number; t0: number; snapshot: Edicio } | null>(null);
   const voraDown = (ev: React.PointerEvent, c: Clip, costat: "inici" | "fi") => {
     ev.stopPropagation();
     (ev.currentTarget as HTMLElement).setPointerCapture(ev.pointerId);

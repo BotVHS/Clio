@@ -14,7 +14,7 @@
 import { useEffect, useRef, useState } from "react";
 import { canviaPropietat, actualitzaClip } from "@/lib/altaveu/accions-edicio";
 import { ENQUADRE_DEFECTE, FORMATS, posicioRetolDefecte, type FormatClip } from "@/lib/altaveu/base";
-import { trobaClip, type Clip, type EdicioV2 } from "@/lib/altaveu/edicio";
+import { trobaClip, type Clip, type Edicio } from "@/lib/altaveu/edicio";
 import type { CapaVisual, Escena } from "@/lib/altaveu/escena";
 import { useEditor } from "../EditorContext";
 
@@ -37,7 +37,7 @@ function capaDe(escena: Escena, id: string): CapaVisual | null {
 }
 
 /** Canvia x/y/escala/rotació respectant la sobreescriptura per format i els fotogrames clau */
-export function mouTransform(e: EdicioV2, id: string, canvis: Partial<Record<"x" | "y" | "escala" | "rotacio", number>>, tRel: number, format: FormatClip): EdicioV2 {
+export function mouTransform(e: Edicio, id: string, canvis: Partial<Record<"x" | "y" | "escala" | "rotacio", number>>, tRel: number, format: FormatClip): Edicio {
   let out = e;
   for (const [prop, v] of Object.entries(canvis) as Array<["x" | "y" | "escala" | "rotacio", number]>) {
     const f = trobaClip(out, id);
@@ -61,7 +61,7 @@ export function Nanses({ escena, k, frame }: { escena: Escena | null; k: number;
   const id = seleccio.length === 1 ? seleccio[0] : null;
   const [domCaixa, setDomCaixa] = useState<Caixa | null>(null);
   const [guies, setGuies] = useState<{ v: number | null; h: number | null; arrossegant: boolean }>({ v: null, h: null, arrossegant: false });
-  const gest = useRef<null | { mode: "mou" | "escala" | "rota"; x0: number; y0: number; c0: Caixa; valors: Record<string, number>; tRel: number; snapshot: EdicioV2 }>(null);
+  const gest = useRef<null | { mode: "mou" | "escala" | "rota"; x0: number; y0: number; c0: Caixa; valors: Record<string, number>; tRel: number; snapshot: Edicio }>(null);
 
   const f = id ? trobaClip(e, id) : null;
   const clip = f?.clip ?? null;

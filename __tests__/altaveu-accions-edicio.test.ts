@@ -38,18 +38,18 @@ import {
   carrils,
   type LimitsDe,
 } from "@/lib/altaveu/accions-edicio";
-import { edicioV2Schema, normalitzaEdicio, nouClipText, nouClipVideo, pistaPrincipal, trobaClip, type ClipVideo, type EdicioV2, type PistaVideo } from "@/lib/altaveu/edicio";
+import { edicioV2Schema, normalitzaEdicio, nouClipText, nouClipVideo, pistaPrincipal, trobaClip, type ClipVideo, type Edicio, type PistaVideo } from "@/lib/altaveu/edicio";
 import { duradaClip, duradaProjecte, fiClip, liniesALaLiniaDeTemps } from "@/lib/altaveu/temps";
 
-const base = (): EdicioV2 => normalitzaEdicio(fixture as unknown as EdicioV2);
-const clip = (e: EdicioV2, id: string) => trobaClip(e, id)!.clip;
-const vid = (e: EdicioV2, id: string) => clip(e, id) as ClipVideo;
+const base = (): Edicio => normalitzaEdicio(fixture as unknown as Edicio);
+const clip = (e: Edicio, id: string) => trobaClip(e, id)!.clip;
+const vid = (e: Edicio, id: string) => clip(e, id) as ClipVideo;
 
 /** Interval disponible dels recursos de la fixture */
 const limits: LimitsDe = (id) => ({ rA: { inici: 1820, fi: 1880 }, rB: { inici: 1000, fi: 1020 }, rC: { inici: 0, fi: 60 }, rE: { inici: 0, fi: 120 }, rF: { inici: 0, fi: 5 } })[id] ?? null;
 
 /** Invariants de la pista principal magnètica: seqüencial, sense forats, començant a 0 */
-function invariantsPrincipal(e: EdicioV2) {
+function invariantsPrincipal(e: Edicio) {
   const p = pistaPrincipal(e)!;
   let cursor = 0;
   for (const c of p.clips) {
@@ -132,7 +132,7 @@ describe("divideix", () => {
     let e = base();
     const t = 5;
     const actius = e.pistes.flatMap((p) => p.clips.filter((c) => t > c.inici && t < fiClip(c)));
-    e = { ...e, pistes: e.pistes.map((p) => (p.id === "pA2" ? { ...p, bloquejada: true } : p)) } as EdicioV2;
+    e = { ...e, pistes: e.pistes.map((p) => (p.id === "pA2" ? { ...p, bloquejada: true } : p)) } as Edicio;
     const { nous } = divideixAlCapcal(e, t);
     const bloquejats = actius.filter((c) => trobaClip(e, c.id)!.pista.bloquejada).length;
     expect(nous.length).toBe(actius.length - bloquejats);
@@ -288,7 +288,7 @@ describe("inserir, moure, eliminar", () => {
 
   it("clips enllaçats es mouen i s'eliminen junts", () => {
     let e = base();
-    e = { ...e, pistes: e.pistes.map((p) => ({ ...p, clips: (p.clips as Array<{ id: string }>).map((c) => (c.id === "cC" || c.id === "cG" ? { ...c, grupId: "g1" } : c)) })) } as EdicioV2;
+    e = { ...e, pistes: e.pistes.map((p) => ({ ...p, clips: (p.clips as Array<{ id: string }>).map((c) => (c.id === "cC" || c.id === "cG" ? { ...c, grupId: "g1" } : c)) })) } as Edicio;
     const g0 = clip(e, "cG").inici;
     const c0 = clip(e, "cC").inici;
     const e1 = mouClip(e, "cC", { pistaId: "pV2", t: c0 + 1 });
@@ -323,7 +323,7 @@ describe("transicions", () => {
     expect(id).toBeTruthy();
     expect(e.transicions.find((t) => t.id === id)?.clipB).toBe("cD");
     // La principal s'escurça la durada de la transició
-    const fiPrincipal = (x: EdicioV2) => fiClip(pistaPrincipal(x)!.clips.at(-1)!);
+    const fiPrincipal = (x: Edicio) => fiClip(pistaPrincipal(x)!.clips.at(-1)!);
     expect(fiPrincipal(e)).toBeCloseTo(fiPrincipal(e0) - e.transicions.find((t) => t.id === id)!.durada, 3);
     invariantsPrincipal(e);
     const llarga = duradaTransicio(e, id!, 100);
@@ -384,7 +384,7 @@ describe("fotogrames clau al capçal", () => {
 
   it("◆ global (mòbil): afegeix a totes les propietats i les treu al mateix capçal", () => {
     const sense = { ...base() };
-    sense.pistes = sense.pistes.map((p) => ({ ...p, clips: (p.clips as Array<{ id: string }>).map((c) => (c.id === "cC" ? { ...c, keyframes: undefined } : c)) })) as EdicioV2["pistes"];
+    sense.pistes = sense.pistes.map((p) => ({ ...p, clips: (p.clips as Array<{ id: string }>).map((c) => (c.id === "cC" ? { ...c, keyframes: undefined } : c)) })) as Edicio["pistes"];
     let e = alternaKeyframesAlCapcal(normalitzaEdicio(sense), "cC", 1);
     const props = Object.keys(clip(e, "cC").keyframes ?? {});
     expect(props).toEqual(expect.arrayContaining(["x", "y", "escala", "rotacio", "opacitat"]));

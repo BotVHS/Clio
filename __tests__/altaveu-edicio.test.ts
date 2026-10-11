@@ -8,6 +8,9 @@ import {
   edicioDePlantillaSistema,
   edicioPerDefecte,
   edicioV2Schema,
+  edicioV3Schema,
+  migrarV2aV3,
+  type EdicioV2,
   migrarV1aV2,
   normalitzaEdicio,
   parseEdicioV2,
@@ -16,7 +19,7 @@ import {
   validaEdicio,
   type ClipImatge,
   type ClipVideo,
-  type EdicioV2,
+  type Edicio,
   type PistaGrafics,
   type PistaVideo,
   type RecursValidacio,
@@ -25,7 +28,8 @@ import { edicioPerDefecte as edicioPerDefecteV1 } from "@/lib/altaveu/v1";
 import type { SegmentContext } from "@/lib/altaveu/base";
 import { duradaProjecte } from "@/lib/altaveu/temps";
 
-const E = fixture as unknown as EdicioV2;
+/** La fixture és una edició v2 desada: es migra a v3 (només canvia `versio`) */
+const E = migrarV2aV3(fixture as unknown as EdicioV2);
 const clona = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 
 const RECURSOS: RecursValidacio[] = (recursosFixture as Array<Record<string, unknown>>).map((r) => ({
@@ -38,9 +42,10 @@ const RECURSOS: RecursValidacio[] = (recursosFixture as Array<Record<string, unk
   espaiMunicipalId: (r.id as string) === "rA" || (r.id as string) === "rB" ? "espai1" : null,
 }));
 
-describe("edicioV2Schema", () => {
+describe("edicioV3Schema", () => {
   it("accepta la fixture (totes les funcions)", () => {
-    expect(() => edicioV2Schema.parse(E)).not.toThrow();
+    expect(() => edicioV3Schema.parse(E)).not.toThrow();
+    expect(() => edicioV2Schema.parse(fixture)).not.toThrow();
   });
 
   it("la fixture ja és normalitzada (normalitzaEdicio és idempotent)", () => {
@@ -52,35 +57,35 @@ describe("edicioV2Schema", () => {
   it("rebutja efectes, transicions i animacions desconeguts", () => {
     const a = clona(E);
     (a.pistes[0] as PistaVideo).clips[0] = { ...((a.pistes[0] as PistaVideo).clips[0] as ClipVideo), efectes: [{ id: "x", efecte: "inexistent" as never, params: {}, actiu: true }] };
-    expect(edicioV2Schema.safeParse(a).success).toBe(false);
+    expect(edicioV3Schema.safeParse(a).success).toBe(false);
     const b = clona(E);
     b.transicions[0].tipus = "molinet" as never;
-    expect(edicioV2Schema.safeParse(b).success).toBe(false);
+    expect(edicioV3Schema.safeParse(b).success).toBe(false);
   });
 
   it("aplica els límits: durada total, pistes principals, ids repetits, velocitat", () => {
     const llarg = clona(E);
     ((llarg.pistes[3] as { clips: Array<{ sortida: number }> }).clips[0]).sortida = 700;
-    expect(edicioV2Schema.safeParse(llarg).success).toBe(false);
+    expect(edicioV3Schema.safeParse(llarg).success).toBe(false);
 
     const dues = clona(E);
     (dues.pistes[1] as PistaVideo).principal = true;
-    expect(edicioV2Schema.safeParse(dues).success).toBe(false);
+    expect(edicioV3Schema.safeParse(dues).success).toBe(false);
 
     const rep = clona(E);
     (rep.pistes[1] as PistaVideo).clips[0].id = "cA";
-    expect(edicioV2Schema.safeParse(rep).success).toBe(false);
+    expect(edicioV3Schema.safeParse(rep).success).toBe(false);
 
     const vel = clona(E);
     ((vel.pistes[0] as PistaVideo).clips[0] as ClipVideo).velocitat = 8;
-    expect(edicioV2Schema.safeParse(vel).success).toBe(false);
+    expect(edicioV3Schema.safeParse(vel).success).toBe(false);
   });
 
   it("rebutja una edició de més de 2 MB", () => {
     const gran = clona(E);
     gran.subtitols.linies = Array.from({ length: 2900 }, (_, i) => ({ id: `g${i}`, inici: i, fi: i + 0.5, text: "x".repeat(499) }));
     gran.publicacio = { text: "y".repeat(3000), enllacAlMoment: false };
-    const r = edicioV2Schema.safeParse(gran);
+    const r = edicioV3Schema.safeParse(gran);
     expect(r.success).toBe(JSON.stringify(gran).length <= 2 * 1024 * 1024);
   });
 
@@ -218,7 +223,7 @@ const REGIDORS = [
 describe("edicioPerDefecte", () => {
   it("buit: una pista principal sense clips", () => {
     const e = edicioPerDefecte({ tipus: "buit", format: "16:9" });
-    expect(edicioV2Schema.safeParse(e).success).toBe(true);
+    expect(edicioV3Schema.safeParse(e).success).toBe(true);
     expect(e.formatPrincipal).toBe("16:9");
     expect(e.pistes).toHaveLength(1);
     expect(duradaProjecte(e)).toBe(0);
@@ -226,7 +231,7 @@ describe("edicioPerDefecte", () => {
 
   it("tros de ple: clip principal, subtítols lligats al clip, rètols i ganxo", () => {
     const e = edicioPerDefecte({ tipus: "ple", recursId: "rP", inici: 100, fi: 109, segments: SEGMENTS, regidors: REGIDORS, ganxo: "No és cert" });
-    expect(edicioV2Schema.safeParse(e).success).toBe(true);
+    expect(edicioV3Schema.safeParse(e).success).toBe(true);
     const clip = (e.pistes[0] as PistaVideo).clips[0] as ClipVideo;
     expect([clip.entrada, clip.sortida, clip.inici]).toEqual([100, 109, 0]);
     expect(e.subtitols.linies.length).toBeGreaterThan(0);
@@ -246,12 +251,12 @@ describe("edicioPerDefecte", () => {
     const princ = (e.pistes[0] as PistaVideo).clips[0] as ClipVideo;
     expect(princ.ranura).toBeNull();
     expect([princ.entrada, princ.sortida]).toEqual([1832, 1840]);
-    expect(edicioV2Schema.safeParse(e).success).toBe(true);
+    expect(edicioV3Schema.safeParse(e).success).toBe(true);
   });
 
   it.each(PLANTILLA_SISTEMA_IDS)("plantilla de sistema %s és vàlida", (id) => {
     const e = edicioDePlantillaSistema(id, "9:16");
-    const r = edicioV2Schema.safeParse(e);
+    const r = edicioV3Schema.safeParse(e);
     expect(r.success).toBe(true);
     expect(recursosDe(e)).toEqual([]);
   });
@@ -267,7 +272,7 @@ describe("migrarV1aV2", () => {
     v1.enquadres["16:9"] = { mode: "encaixat", cx: 0.5, cy: 0.5, zoom: 1, fons: "#111111" };
     v1.audio = { normalitzar: false, volum: 3, fosaEntrada: 0.2, fosaSortida: 0.4 };
     const e = migrarV1aV2(v1, "rP");
-    expect(edicioV2Schema.safeParse(e).success).toBe(true);
+    expect(edicioV3Schema.safeParse(e).success).toBe(true);
     expect(e.formats).toEqual(["9:16", "16:9"]);
     const clips = (e.pistes[0] as PistaVideo).clips as ClipVideo[];
     expect(clips.map((c) => [c.entrada, c.sortida, c.inici])).toEqual([

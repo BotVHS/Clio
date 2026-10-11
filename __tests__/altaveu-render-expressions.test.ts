@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import fixture from "../__fixtures__/altaveu/projecte-replica.json";
 import recursosFixture from "../__fixtures__/altaveu/recursos.json";
 import marcaFixture from "../__fixtures__/altaveu/marca.json";
-import type { Clip, ClipAdhesiu, ClipVisual, EdicioV2, Interpolacio, Keyframe, MarcaV2 } from "@/lib/altaveu/edicio";
+import type { Clip, ClipAdhesiu, ClipVisual, Edicio, Interpolacio, Keyframe, MarcaV2 } from "@/lib/altaveu/edicio";
 import { ADHESIU_EMOJI_PX, avaluaAudio, capaDeClip, type RecursMeta } from "@/lib/altaveu/escena";
 import { avaluaKeyframes } from "@/lib/altaveu/temps";
 import { TRANSICIONS } from "@/lib/altaveu/cataleg";
@@ -13,7 +13,7 @@ import { TRANSICIONS_FFMPEG, exprXfade } from "@/lib/altaveu/render/transicions-
 import { ordresMostrejades, fitxerSendcmd } from "@/lib/altaveu/render/sendcmd";
 import { avaluaExpr } from "./altaveu-render-avaluador";
 
-const E = fixture as unknown as EdicioV2;
+const E = fixture as unknown as Edicio;
 const MARCA = marcaFixture as unknown as MarcaV2;
 const RECURSOS = new Map((recursosFixture as unknown as RecursMeta[]).map((r) => [r.id, r]));
 const ENTORN: EntornRender = { fitxer: (id) => `/media/${id}`, fitxerAdhesiu: () => "/media/emoji.png", lutsDir: "/luts", fontsDir: null, dirTmp: "/tmp/x" };

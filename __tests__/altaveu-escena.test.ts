@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import fixture from "../__fixtures__/altaveu/projecte-replica.json";
 import recursosFixture from "../__fixtures__/altaveu/recursos.json";
 import marcaFixture from "../__fixtures__/altaveu/marca.json";
-import { edicioDePlantillaSistema, type EdicioV2, type MarcaV2 } from "@/lib/altaveu/edicio";
+import { edicioDePlantillaSistema, type Edicio, type MarcaV2 } from "@/lib/altaveu/edicio";
 import { COLOR_RANURA, avaluaAudio, avaluaEscena, estatAnimacio, geometriaCapa, type CapaVisual, type Escena, type RecursMeta } from "@/lib/altaveu/escena";
 import { dbALineal, easing } from "@/lib/altaveu/temps";
 
-const E = fixture as unknown as EdicioV2;
+const E = fixture as unknown as Edicio;
 const MARCA = marcaFixture as unknown as MarcaV2;
 const RECURSOS = new Map((recursosFixture as unknown as RecursMeta[]).map((r) => [r.id, r]));
 const clona = <T>(v: T): T => JSON.parse(JSON.stringify(v));

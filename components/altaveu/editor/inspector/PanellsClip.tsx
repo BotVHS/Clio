@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, EyeOff, Plus, Trash2 } from "lucide-react";
 import { canviaEfecte, canviaVelocitat, duradaMaxTransicio, duradaTransicio, posaTransicio, reordenaEfecte, retallaClip, slipClip, treuEfecte, treuTransicio, afegeixEfecte } from "@/lib/altaveu/accions-edicio";
 import { ENQUADRE_DEFECTE, FONTS, posicioRetolDefecte, type EstilText, type FontId } from "@/lib/altaveu/base";
-import { ANIMACIONS, ANIMACIO_IDS, DISPOSICIONS, DISPOSICIO_IDS, EFECTES, EFECTE_IDS, TRANSICIONS, TRANSICIO_IDS, type AnimacioTextId, type EfecteId, type TransicioId } from "@/lib/altaveu/cataleg";
+import { ANIMACIONS, ANIMACIO_IDS, DISPOSICIONS, DISPOSICIO_IDS, EFECTES, EFECTE_IDS, TRANSICIONS, TRANSICIO_IDS, defEfecte, defTransicio, type AnimacioTextId, type EfecteId, type TransicioId } from "@/lib/altaveu/cataleg";
 import { nouId } from "@/lib/altaveu/base";
 import { pistaPrincipal, trobaClip, type Clip, type ClipAudio, type ClipText, type ClipVideo, type EfecteAplicat, type Mascara } from "@/lib/altaveu/edicio";
 import { duradaClip } from "@/lib/altaveu/temps";
@@ -205,7 +205,7 @@ export function PanellClip({ clip }: { clip: Clip }) {
 
 function FilaEfecte({ clip, ef, audio, primer, ultim }: { clip: Clip; ef: EfecteAplicat; audio: boolean; primer: boolean; ultim: boolean }) {
   const { ed, editable } = useEditor();
-  const def = EFECTES[ef.efecte];
+  const def = defEfecte(ef.efecte);
   if (!def) return null;
   return (
     <div className="border-b border-studio-line last:border-b-0">
@@ -292,7 +292,7 @@ function MenuAfegeixEfecte({ clip, audio }: { clip: Clip; audio: boolean }) {
 export function PanellEfectes({ clip }: { clip: Clip }) {
   const { editable } = useEditor();
   if (!("efectes" in clip)) return <Buit>Aquest clip no admet efectes visuals.</Buit>;
-  const l = clip.efectes;
+  const l = clip.efectes ?? [];
   return (
     <Seccio titol={`Efectes${l.length ? ` (${l.length})` : ""}`} accio={editable ? <MenuAfegeixEfecte clip={clip} audio={false} /> : undefined}>
       {l.length ? l.map((ef, i) => <FilaEfecte key={ef.id} clip={clip} ef={ef} audio={false} primer={i === 0} ultim={i === l.length - 1} />) : <p className="text-[11px] text-studio-text-3 py-4">Cap efecte.</p>}
@@ -373,21 +373,21 @@ export function PanellMascares({ clip }: { clip: Clip }) {
   const afegeix = (forma: Mascara["forma"]) =>
     act("Afegeix una màscara", (c) => {
       if (!("mascares" in c)) return;
-      c.mascares.push({ id: nouId("m"), forma, cx: 0.5, cy: 0.4, w: 0.3, h: 0.2, rotacio: 0, ploma: 12, efecte: "difuminat", intensitat: 20, invertida: false });
+      (c.mascares ??= []).push({ id: nouId("m"), forma, cx: 0.5, cy: 0.4, w: 0.3, h: 0.2, rotacio: 0, ploma: 12, efecte: "difuminat", intensitat: 20, invertida: false });
     });
   const canvia = (m: Mascara, camp: Partial<Mascara>, clau?: string) =>
     act(
       "Màscara",
       (c) => {
         if (!("mascares" in c)) return;
-        const x = c.mascares.find((y) => y.id === m.id);
+        const x = c.mascares?.find((y) => y.id === m.id);
         if (x) Object.assign(x, camp);
       },
       clau,
     );
   return (
     <>
-      {clip.mascares.map((m, i) => (
+      {(clip.mascares ?? []).map((m, i) => (
         <Seccio
           key={m.id}
           titol={`Màscara ${i + 1}`}
@@ -399,7 +399,7 @@ export function PanellMascares({ clip }: { clip: Clip }) {
                 onClick={() =>
                   act("Treu la màscara", (c) => {
                     if (!("mascares" in c)) return;
-                    c.mascares = c.mascares.filter((x) => x.id !== m.id);
+                    c.mascares = (c.mascares ?? []).filter((x) => x.id !== m.id);
                     if (c.keyframes) for (const k of Object.keys(c.keyframes)) if (k.startsWith(`mask:${m.id}:`)) delete c.keyframes[k];
                   })
                 }
@@ -724,7 +724,8 @@ export function PanellTransicio({ id }: { id: string }) {
   const { e, ed, seleccionaTransicio, editable } = useEditor();
   const tr = e.transicions.find((t) => t.id === id);
   if (!tr) return <Buit>La transició ja no existeix.</Buit>;
-  const def = TRANSICIONS[tr.tipus];
+  const def = defTransicio(tr.tipus);
+  if (!def) return <Buit>Transició desconeguda.</Buit>;
   const max = Math.min(def.duradaMax, duradaMaxTransicio(e, tr.clipA));
   return (
     <Seccio titol="Transició">

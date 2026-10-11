@@ -10,7 +10,7 @@ import { useMemo, useState } from "react";
 import { Copy, Plus, Trash2 } from "lucide-react";
 import { actualitzaEdicio, actualitzaMarcador, afegeixMarcador, eliminaMarcador, textCapitols } from "@/lib/altaveu/accions-edicio";
 import { FORMAT_LIST, PLANTILLES_SUBTITOLS, PLANTILLA_SUBTITOLS_LIST } from "@/lib/altaveu/base";
-import type { EdicioV2 } from "@/lib/altaveu/edicio";
+import type { Edicio } from "@/lib/altaveu/edicio";
 import { liniesALaLiniaDeTemps } from "@/lib/altaveu/temps";
 import { useEditor, useTemps } from "../EditorContext";
 import { formatTC } from "../format";
@@ -19,7 +19,7 @@ import { EditorEstil } from "./PanellsClip";
 
 function useCanviaE() {
   const { ed } = useEditor();
-  return (etiqueta: string, fn: (e: EdicioV2) => void, clau?: string) => ed.canvia(etiqueta, (x) => actualitzaEdicio(x, fn), clau);
+  return (etiqueta: string, fn: (e: Edicio) => void, clau?: string) => ed.canvia(etiqueta, (x) => actualitzaEdicio(x, fn), clau);
 }
 
 export function PanellProjecte() {

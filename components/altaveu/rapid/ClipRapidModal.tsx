@@ -34,7 +34,7 @@ import {
   type PlantillaSubtitolsId,
 } from "@/lib/altaveu/base";
 import type { CrearExportacionsResponse, CrearProjecteInput, CrearProjecteResponse, DesarProjecteResponse, ExportacionsResponse, ProjecteDetall } from "@/lib/altaveu/api";
-import { pistaPrincipal, type ClipVideo, type EdicioV2 } from "@/lib/altaveu/edicio";
+import { pistaPrincipal, type ClipVideo, type Edicio } from "@/lib/altaveu/edicio";
 import { AltaveuApiError, altaveuFetch } from "@/components/altaveu/useAltaveu";
 import { CapesPreview } from "./CapesPreview";
 import { ClipRangePicker } from "./ClipRangePicker";
@@ -95,8 +95,8 @@ function teCompartirFitxers(): boolean {
 }
 
 /** Ajusta l'edició acabada de crear: enquadrament del clip principal i subtítols. */
-function ajustaEdicio(e: EdicioV2, format: FormatClip, cx: number, subtitols: boolean): EdicioV2 {
-  const nova: EdicioV2 = JSON.parse(JSON.stringify(e));
+function ajustaEdicio(e: Edicio, format: FormatClip, cx: number, subtitols: boolean): Edicio {
+  const nova: Edicio = JSON.parse(JSON.stringify(e));
   const clip = pistaPrincipal(nova)?.clips.find((c): c is ClipVideo => c.tipus === "video");
   if (clip) clip.encaix = { ...(clip.encaix ?? {}), [format]: { mode: "retall", cx: Math.round(cx * 1000) / 1000, cy: 0.5, zoom: 1 } };
   if (!subtitols && nova.subtitols) nova.subtitols.activat = false;

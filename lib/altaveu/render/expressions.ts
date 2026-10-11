@@ -17,6 +17,7 @@
 
 import { ANIMACIONS, ANIMACIONS_CONTINUES, type AnimacioContinuaId, type PropAnimacio } from "../cataleg";
 import type { Animacio, Interpolacio, Keyframe } from "../edicio";
+import { easing } from "../temps";
 
 /** Número per a una expressió o una opció d'ffmpeg: ≤ 6 decimals, sense zeros sobrers ni «-0». */
 export function n(v: number, decimals = 6): string {
@@ -51,6 +52,9 @@ export function exprEasing(interp: Interpolacio, p: string): string {
       return `(1-(1-(${p}))*(1-(${p})))`;
     case "constant":
       return `gte(${p},1)`;
+    case "bezier":
+      // No s'hi arriba: tramsKeyframes la parteix en trams lineals. Reserva: «suau».
+      return `(${p})*(${p})*(3-2*(${p}))`;
     default:
       return `(${p})`;
   }
@@ -117,6 +121,8 @@ function easingNum(interp: Interpolacio, x: number): number {
       return 1 - (1 - x) * (1 - x);
     case "constant":
       return x >= 1 ? 1 : 0;
+    case "bezier":
+      return x * x * (3 - 2 * x);
     default:
       return x;
   }
@@ -128,10 +134,23 @@ export function tramsKeyframes(kfs: Keyframe[], offset = 0): { v0: number; trams
   for (let i = 0; i < kfs.length - 1; i++) {
     const a = kfs[i];
     const b = kfs[i + 1];
+    if (a.interp === "bezier") {
+      // v3 (C6): la Bézier no té forma tancada en expressió: trams lineals mostrejats amb la corba exacta
+      let anterior = 0;
+      for (let k = 1; k <= TRAMS_BEZIER; k++) {
+        const e = easing("bezier", k / TRAMS_BEZIER, a.bezier);
+        trams.push({ a: a.t + offset + ((b.t - a.t) * (k - 1)) / TRAMS_BEZIER, b: a.t + offset + ((b.t - a.t) * k) / TRAMS_BEZIER, dv: (b.v - a.v) * (e - anterior), interp: "lineal" });
+        anterior = e;
+      }
+      continue;
+    }
     trams.push({ a: a.t + offset, b: b.t + offset, dv: b.v - a.v, interp: a.interp });
   }
   return { v0: kfs[0].v, trams };
 }
+
+/** Trams lineals per aproximar un tram de Bézier a les expressions d'ffmpeg */
+export const TRAMS_BEZIER = 12;
 
 /**
  * Expressió d'una propietat amb fotogrames clau. `tVar` és el temps RELATIU A

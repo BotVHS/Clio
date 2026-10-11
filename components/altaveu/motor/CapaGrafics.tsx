@@ -12,7 +12,7 @@
 
 import { memo } from "react";
 import { FONTS, FORMATS, PLANTILLES_SUBTITOLS, escalaFormat, posicioRetolDefecte, type EstilText, type FormatClip } from "@/lib/altaveu/base";
-import type { ClipRetol, ClipText, EdicioV2 } from "@/lib/altaveu/edicio";
+import type { ClipRetol, ClipText, Edicio } from "@/lib/altaveu/edicio";
 import type { Escena, EstatGrafic } from "@/lib/altaveu/escena";
 
 /**
@@ -170,7 +170,7 @@ export const CapaGrafics = memo(function CapaGrafics({
   onSubtitolPointerDown,
 }: {
   escena: Escena | null;
-  edicio: EdicioV2;
+  edicio: Edicio;
   k: number;
   seleccionat?: string | null;
   onPointerDown?: (clipId: string, e: React.PointerEvent) => void;

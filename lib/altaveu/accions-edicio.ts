@@ -1,5 +1,5 @@
 /**
- * Altaveu v2 — accions d'edició (reducers purs sobre EdicioV2).
+ * Altaveu v2 — accions d'edició (reducers purs sobre Edicio).
  *
  * Cada acció rep una edició i en retorna una de NOVA i normalitzada
  * (`normalitzaEdicio`), o la mateixa referència si no hi ha res a fer (així
@@ -17,27 +17,31 @@
  */
 
 import { arrodoneix, nouId, type FormatClip } from "./base";
-import { DISPOSICIONS, EFECTES, TRANSICIONS, paramsAmbDefectes, transformPerCaixa, type DisposicioId, type EfecteId, type TransicioId } from "./cataleg";
+import { DISPOSICIONS, defEfecte, defTransicio, paramsAmbDefectes, transformPerCaixa, type DisposicioId } from "./cataleg";
 import {
   LIMITS_EDICIO,
   audioDeClipDefecte,
+  esClipAmbTram,
   normalitzaEdicio,
   pistaPrincipal,
   transformDefecte,
   trobaClip,
   type Clip,
+  type ClipAmbTram,
   type ClipAudio,
   type ClipGrafic,
   type ClipImatge,
   type ClipVideo,
   type ClipVisual,
-  type EdicioV2,
+  type Edicio,
   type EfecteAplicat,
   type Interpolacio,
   type Keyframe,
   type Marcador,
   type Pista,
   type PistaAudio,
+  type TransicioRef,
+  type EfecteRef,
   type PistaGrafics,
   type PistaVideo,
   type ValorParam,
@@ -92,12 +96,13 @@ function setClips(p: Pista, clips: Clip[]): void {
   (p as { clips: Clip[] }).clips = clips;
 }
 
-function trobaPista(e: EdicioV2, id: string): Pista | null {
+function trobaPista(e: Edicio, id: string): Pista | null {
   return e.pistes.find((p) => p.id === id) ?? null;
 }
 
-function esMedia(c: Clip): c is ClipVideo | ClipAudio {
-  return c.tipus === "video" || c.tipus === "audio";
+/** Clips amb tram (entrada/sortida): vídeo, àudio i, v3, seqüència i multicàmera */
+function esMedia(c: Clip): c is ClipAmbTram {
+  return esClipAmbTram(c);
 }
 
 /** Canvia la durada d'un clip a la línia de temps (mitjans: mou la sortida). */
@@ -107,20 +112,20 @@ function posaDurada(c: Clip, d: number): void {
 }
 
 /** Clips del mateix grup (enllaçats), inclòs el mateix. */
-function delGrup(e: EdicioV2, c: Clip): Clip[] {
+function delGrup(e: Edicio, c: Clip): Clip[] {
   if (!c.grupId) return [c];
   const out: Clip[] = [];
   for (const p of e.pistes) for (const x of clipsDe(p)) if (x.grupId === c.grupId) out.push(x);
   return out;
 }
 
-function pistaDeClip(e: EdicioV2, id: string): Pista | null {
+function pistaDeClip(e: Edicio, id: string): Pista | null {
   for (const p of e.pistes) if (clipsDe(p).some((c) => c.id === id)) return p;
   return null;
 }
 
 /** Comptadors de pistes per tipus (límits de LIMITS_EDICIO) */
-function potAfegirPista(e: EdicioV2, tipus: TipusPista): boolean {
+function potAfegirPista(e: Edicio, tipus: TipusPista): boolean {
   const n = e.pistes.filter((p) => p.tipus === tipus).length;
   if (tipus === "video") return n < LIMITS_EDICIO.pistesVideo;
   if (tipus === "audio") return n < LIMITS_EDICIO.pistesAudio;
@@ -129,7 +134,7 @@ function potAfegirPista(e: EdicioV2, tipus: TipusPista): boolean {
 
 const NOMS_ROL: Record<PistaAudio["rol"], string> = { veu: "Veu", musica: "Música", efectes: "Efectes" };
 
-function novaPista(e: EdicioV2, tipus: TipusPista, opcions: { rol?: PistaAudio["rol"]; nom?: string } = {}): Pista {
+function novaPista(e: Edicio, tipus: TipusPista, opcions: { rol?: PistaAudio["rol"]; nom?: string } = {}): Pista {
   if (tipus === "video") {
     const n = e.pistes.filter((p) => p.tipus === "video").length;
     return { id: nouId("p"), nom: opcions.nom ?? `Superposició ${n}`, tipus: "video", principal: false, clips: [] } satisfies PistaVideo;
@@ -145,7 +150,7 @@ function novaPista(e: EdicioV2, tipus: TipusPista, opcions: { rol?: PistaAudio["
  * Insereix una pista nova (mutant `e`) a sobre de `despresDe` (o de l'última
  * del mateix tipus). Ordre de capes: vídeo → gràfics; l'àudio va al final.
  */
-function inserirPista(e: EdicioV2, p: Pista, despresDe?: string | null): void {
+function inserirPista(e: Edicio, p: Pista, despresDe?: string | null): void {
   let idx = -1;
   if (despresDe) idx = e.pistes.findIndex((x) => x.id === despresDe);
   if (idx < 0) {
@@ -163,7 +168,7 @@ function inserirPista(e: EdicioV2, p: Pista, despresDe?: string | null): void {
 }
 
 /** Afegeix una pista buida. Retorna l'edició i l'id (null si s'ha arribat al límit). */
-export function afegeixPista(e0: EdicioV2, tipus: TipusPista, opcions: { rol?: PistaAudio["rol"]; nom?: string; despresDe?: string | null } = {}): { e: EdicioV2; pistaId: string | null } {
+export function afegeixPista(e0: Edicio, tipus: TipusPista, opcions: { rol?: PistaAudio["rol"]; nom?: string; despresDe?: string | null } = {}): { e: Edicio; pistaId: string | null } {
   if (!potAfegirPista(e0, tipus)) return { e: e0, pistaId: null };
   const e = clona(e0);
   const p = novaPista(e, tipus, opcions);
@@ -171,7 +176,7 @@ export function afegeixPista(e0: EdicioV2, tipus: TipusPista, opcions: { rol?: P
   return { e: normalitzaEdicio(e), pistaId: p.id };
 }
 
-export function eliminaPista(e0: EdicioV2, pistaId: string): EdicioV2 {
+export function eliminaPista(e0: Edicio, pistaId: string): Edicio {
   const p = trobaPista(e0, pistaId);
   if (!p || (p.tipus === "video" && p.principal)) return e0;
   const e = clona(e0);
@@ -179,7 +184,7 @@ export function eliminaPista(e0: EdicioV2, pistaId: string): EdicioV2 {
   return normalitzaEdicio(e);
 }
 
-export function actualitzaPista(e0: EdicioV2, pistaId: string, fn: (p: Pista) => void): EdicioV2 {
+export function actualitzaPista(e0: Edicio, pistaId: string, fn: (p: Pista) => void): Edicio {
   if (!trobaPista(e0, pistaId)) return e0;
   const e = clona(e0);
   fn(trobaPista(e, pistaId)!);
@@ -196,7 +201,7 @@ function lliure(p: Pista, a: number, b: number, excloure: Set<string>): boolean 
  * lliure; si no, la compatible lliure més propera per sobre; si no, una de nova
  * just a sobre de la preferida (o null si s'ha arribat al límit de pistes).
  */
-function pistaPerCollocar(e: EdicioV2, preferida: Pista, a: number, b: number, excloure: Set<string>): Pista | null {
+function pistaPerCollocar(e: Edicio, preferida: Pista, a: number, b: number, excloure: Set<string>): Pista | null {
   if (!(preferida.tipus === "video" && preferida.principal) && lliure(preferida, a, b, excloure)) return preferida;
   const idx = e.pistes.indexOf(preferida);
   for (let i = idx + 1; i < e.pistes.length; i++) {
@@ -301,7 +306,7 @@ export function clipDeRecurs(
  * compatible lliure més propera (o una de nova). `pistaId: null` crea una
  * pista nova del tipus del clip.
  */
-export function insereixClip(e0: EdicioV2, clip: Clip, desti: { pistaId: string | null; t: number }): EdicioV2 {
+export function insereixClip(e0: Edicio, clip: Clip, desti: { pistaId: string | null; t: number }): Edicio {
   const e = clona(e0);
   const c = clona(clip);
   let pista = desti.pistaId ? trobaPista(e, desti.pistaId) : null;
@@ -328,7 +333,7 @@ export function insereixClip(e0: EdicioV2, clip: Clip, desti: { pistaId: string 
  * pista compatible i a l'instant `t` (inici). A la principal, `t` tria el punt
  * de tall on es reinsereix.
  */
-export function mouClip(e0: EdicioV2, clipId: string, desti: { pistaId: string | null; t: number }): EdicioV2 {
+export function mouClip(e0: Edicio, clipId: string, desti: { pistaId: string | null; t: number }): Edicio {
   const orig = trobaClip(e0, clipId);
   if (!orig || orig.pista.bloquejada) return e0;
   const e = clona(e0);
@@ -382,7 +387,7 @@ export function mouClip(e0: EdicioV2, clipId: string, desti: { pistaId: string |
 }
 
 /** Mou el clip a la pista compatible de sobre (+1) o de sota (−1). A dalt de tot en crea una. */
-export function mouDePista(e0: EdicioV2, clipId: string, dir: 1 | -1): EdicioV2 {
+export function mouDePista(e0: Edicio, clipId: string, dir: 1 | -1): Edicio {
   const f = trobaClip(e0, clipId);
   if (!f) return e0;
   const idx = e0.pistes.indexOf(f.pista);
@@ -395,7 +400,7 @@ export function mouDePista(e0: EdicioV2, clipId: string, dir: 1 | -1): EdicioV2 
 }
 
 /** Duplica els clips just després de l'original (a la mateixa pista si hi cap). */
-export function duplicaClips(e0: EdicioV2, ids: string[]): { e: EdicioV2; nous: string[] } {
+export function duplicaClips(e0: Edicio, ids: string[]): { e: Edicio; nous: string[] } {
   let e = e0;
   const nous: string[] = [];
   for (const id of ids) {
@@ -422,7 +427,7 @@ export function duplicaClips(e0: EdicioV2, ids: string[]): { e: EdicioV2; nous: 
  * A les lliures, `ripple` desplaça cap a l'esquerra els clips posteriors de la
  * mateixa pista.
  */
-export function eliminaClips(e0: EdicioV2, ids: string[], opcions: { ripple?: boolean } = {}): EdicioV2 {
+export function eliminaClips(e0: Edicio, ids: string[], opcions: { ripple?: boolean } = {}): Edicio {
   if (!ids.length) return e0;
   const e = clona(e0);
   const tots = new Set<string>();
@@ -463,7 +468,7 @@ function partKeyframes(kfs: Keyframe[], tRel: number): { a: Keyframe[]; b: Keyfr
 }
 
 /** Divideix un clip (i els del seu grup) a l'instant t de la línia de temps. Retorna també els ids nous. */
-export function divideixClip(e0: EdicioV2, clipId: string, t: number): { e: EdicioV2; nous: string[] } {
+export function divideixClip(e0: Edicio, clipId: string, t: number): { e: Edicio; nous: string[] } {
   const f0 = trobaClip(e0, clipId);
   if (!f0 || f0.pista.bloquejada) return { e: e0, nous: [] };
   const e = clona(e0);
@@ -531,7 +536,7 @@ export function divideixClip(e0: EdicioV2, clipId: string, t: number): { e: Edic
  * Divideix al capçal: els clips indicats o, si no n'hi ha cap, tots els de les
  * pistes visibles i no bloquejades que hi són actius.
  */
-export function divideixAlCapcal(e0: EdicioV2, t: number, ids: string[] = []): { e: EdicioV2; nous: string[] } {
+export function divideixAlCapcal(e0: Edicio, t: number, ids: string[] = []): { e: Edicio; nous: string[] } {
   const objectiu = ids.length
     ? ids
     : e0.pistes.filter((p) => !p.bloquejada && !p.oculta).flatMap((p) => clipsDe(p).filter((c) => t > c.inici + EPS && t < fiClip(c) - EPS).map((c) => c.id));
@@ -574,7 +579,7 @@ function limitsVora(c: Clip, costat: "inici" | "fi", limits: LimitsDe): { min: n
  *   - Lliures sense ripple: la vora es mou, limitada pel veí.
  *   - Lliures amb ripple: com a la principal, desplaçant els clips posteriors de la pista.
  */
-export function retallaClip(e0: EdicioV2, clipId: string, costat: "inici" | "fi", nouT: number, opcions: { ripple?: boolean; limits?: LimitsDe } = {}): EdicioV2 {
+export function retallaClip(e0: Edicio, clipId: string, costat: "inici" | "fi", nouT: number, opcions: { ripple?: boolean; limits?: LimitsDe } = {}): Edicio {
   const f0 = trobaClip(e0, clipId);
   if (!f0 || f0.pista.bloquejada) return e0;
   const limits = opcions.limits ?? senseLimits;
@@ -635,7 +640,7 @@ function seguentAdjacent(p: Pista, c: Clip): Clip | null {
  * Roll: mou el punt d'edició entre `clipAId` i el clip següent `delta` segons
  * (A s'allarga i B s'escurça, o a l'inrevés). La durada total no canvia.
  */
-export function rollEdicio(e0: EdicioV2, clipAId: string, delta: number, opcions: { limits?: LimitsDe } = {}): EdicioV2 {
+export function rollEdicio(e0: Edicio, clipAId: string, delta: number, opcions: { limits?: LimitsDe } = {}): Edicio {
   const f0 = trobaClip(e0, clipAId);
   if (!f0 || f0.pista.bloquejada) return e0;
   const limits = opcions.limits ?? senseLimits;
@@ -664,7 +669,7 @@ export function rollEdicio(e0: EdicioV2, clipAId: string, delta: number, opcions
  * moure'l a la línia de temps (entrada i sortida es mouen junts). Als
  * fotogrames congelats, mou `tRecurs`.
  */
-export function slipClip(e0: EdicioV2, clipId: string, delta: number, opcions: { limits?: LimitsDe } = {}): EdicioV2 {
+export function slipClip(e0: Edicio, clipId: string, delta: number, opcions: { limits?: LimitsDe } = {}): Edicio {
   const f0 = trobaClip(e0, clipId);
   if (!f0 || f0.pista.bloquejada) return e0;
   const c0 = f0.clip;
@@ -692,7 +697,7 @@ export function slipClip(e0: EdicioV2, clipId: string, delta: number, opcions: {
 // ─── Actualitzacions genèriques ───────────────────────────────────────────────
 
 /** Aplica `fn` a una còpia del clip (per a l'Inspector). */
-export function actualitzaClip(e0: EdicioV2, clipId: string, fn: (c: Clip) => void): EdicioV2 {
+export function actualitzaClip(e0: Edicio, clipId: string, fn: (c: Clip) => void): Edicio {
   if (!trobaClip(e0, clipId)) return e0;
   const e = clona(e0);
   fn(trobaClip(e, clipId)!.clip);
@@ -700,14 +705,14 @@ export function actualitzaClip(e0: EdicioV2, clipId: string, fn: (c: Clip) => vo
 }
 
 /** Aplica `fn` a una còpia de l'edició (canvis de projecte). */
-export function actualitzaEdicio(e0: EdicioV2, fn: (e: EdicioV2) => void): EdicioV2 {
+export function actualitzaEdicio(e0: Edicio, fn: (e: Edicio) => void): Edicio {
   const e = clona(e0);
   fn(e);
   return normalitzaEdicio(e);
 }
 
 /** Canvia la velocitat mantenint l'entrada (la durada a la línia de temps canvia). */
-export function canviaVelocitat(e0: EdicioV2, clipId: string, velocitat: number, opcions: { limits?: LimitsDe } = {}): EdicioV2 {
+export function canviaVelocitat(e0: Edicio, clipId: string, velocitat: number, opcions: { limits?: LimitsDe } = {}): Edicio {
   const f = trobaClip(e0, clipId);
   if (!f || !esMedia(f.clip)) return e0;
   const v = clamp(velocitat, 0.25, 4);
@@ -721,7 +726,7 @@ export function canviaVelocitat(e0: EdicioV2, clipId: string, velocitat: number,
 }
 
 /** Congela el fotograma del capçal: divideix el clip de vídeo i hi insereix un `fotograma` de `durada` s. */
-export function congelaFotograma(e0: EdicioV2, clipId: string, t: number, durada = 2): { e: EdicioV2; nou: string | null } {
+export function congelaFotograma(e0: Edicio, clipId: string, t: number, durada = 2): { e: Edicio; nou: string | null } {
   const f = trobaClip(e0, clipId);
   if (!f || f.clip.tipus !== "video" || !f.clip.recursId) return { e: e0, nou: null };
   const c = f.clip;
@@ -752,17 +757,21 @@ export function congelaFotograma(e0: EdicioV2, clipId: string, t: number, durada
 // ─── Efectes ──────────────────────────────────────────────────────────────────
 
 function llistaEfectes(c: Clip, audio: boolean): EfecteAplicat[] | null {
-  if (audio) return c.tipus === "video" || c.tipus === "audio" ? c.audio.efectes : null;
-  return c.tipus === "video" || c.tipus === "imatge" || c.tipus === "fotograma" ? c.efectes : null;
+  if (audio) return c.tipus === "video" || c.tipus === "audio" || c.tipus === "sequencia" || c.tipus === "multicam" ? c.audio.efectes : null;
+  if (c.tipus === "capa") return (c.efectes ??= []);
+  return c.tipus === "video" || c.tipus === "imatge" || c.tipus === "fotograma" || c.tipus === "sequencia" || c.tipus === "multicam" || c.tipus === "ajust" ? c.efectes : null;
 }
 
 /** Aplica un efecte del catàleg al clip (visual o d'àudio segons la categoria). Retorna l'id d'instància. */
-export function afegeixEfecte(e0: EdicioV2, clipId: string, efecte: EfecteId, params?: Record<string, ValorParam>): { e: EdicioV2; instancia: string | null } {
-  const def = EFECTES[efecte];
+export function afegeixEfecte(e0: Edicio, clipId: string, efecte: EfecteRef, params?: Record<string, ValorParam>): { e: Edicio; instancia: string | null } {
+  const def = defEfecte(efecte);
   const f = trobaClip(e0, clipId);
   if (!def || !f) return { e: e0, instancia: null };
   const audio = def.categoria === "audio";
-  if (!def.aplicaA.includes(audio ? "audio" : (f.clip.tipus as "video"))) return { e: e0, instancia: null };
+  // v3: seqüència/multicàmera/ajust com a vídeo; capa com a imatge
+  const t = f.clip.tipus;
+  const com = t === "sequencia" || t === "multicam" || t === "ajust" ? "video" : t === "capa" ? "imatge" : t;
+  if (!def.aplicaA.includes(audio ? "audio" : (com as "video"))) return { e: e0, instancia: null };
   const instancia = nouId("fx");
   const e = actualitzaClip(e0, clipId, (c) => {
     const l = llistaEfectes(c, audio);
@@ -771,7 +780,7 @@ export function afegeixEfecte(e0: EdicioV2, clipId: string, efecte: EfecteId, pa
   return { e, instancia };
 }
 
-export function treuEfecte(e0: EdicioV2, clipId: string, instancia: string): EdicioV2 {
+export function treuEfecte(e0: Edicio, clipId: string, instancia: string): Edicio {
   return actualitzaClip(e0, clipId, (c) => {
     for (const audio of [false, true]) {
       const l = llistaEfectes(c, audio);
@@ -783,7 +792,7 @@ export function treuEfecte(e0: EdicioV2, clipId: string, instancia: string): Edi
   });
 }
 
-export function canviaEfecte(e0: EdicioV2, clipId: string, instancia: string, canvi: { params?: Record<string, ValorParam>; actiu?: boolean }): EdicioV2 {
+export function canviaEfecte(e0: Edicio, clipId: string, instancia: string, canvi: { params?: Record<string, ValorParam>; actiu?: boolean }): Edicio {
   return actualitzaClip(e0, clipId, (c) => {
     for (const audio of [false, true]) {
       const ef = llistaEfectes(c, audio)?.find((x) => x.id === instancia);
@@ -794,7 +803,7 @@ export function canviaEfecte(e0: EdicioV2, clipId: string, instancia: string, ca
   });
 }
 
-export function reordenaEfecte(e0: EdicioV2, clipId: string, instancia: string, dir: -1 | 1): EdicioV2 {
+export function reordenaEfecte(e0: Edicio, clipId: string, instancia: string, dir: -1 | 1): Edicio {
   return actualitzaClip(e0, clipId, (c) => {
     for (const audio of [false, true]) {
       const l = llistaEfectes(c, audio);
@@ -810,7 +819,7 @@ export function reordenaEfecte(e0: EdicioV2, clipId: string, instancia: string, 
 // ─── Transicions ──────────────────────────────────────────────────────────────
 
 /** Durada màxima d'una transició entre A i B (la meitat del més curt) */
-export function duradaMaxTransicio(e: EdicioV2, clipA: string): number {
+export function duradaMaxTransicio(e: Edicio, clipA: string): number {
   const p = pistaPrincipal(e);
   if (!p) return 0;
   const i = p.clips.findIndex((c) => c.id === clipA);
@@ -821,13 +830,14 @@ export function duradaMaxTransicio(e: EdicioV2, clipA: string): number {
 }
 
 /** Posa (o substitueix) la transició al tall entre `clipA` i el següent de la principal. */
-export function posaTransicio(e0: EdicioV2, clipA: string, tipus: TransicioId, durada?: number): { e: EdicioV2; id: string | null } {
+export function posaTransicio(e0: Edicio, clipA: string, tipus: TransicioRef, durada?: number): { e: Edicio; id: string | null } {
   const p = pistaPrincipal(e0);
   if (!p) return { e: e0, id: null };
   const i = p.clips.findIndex((c) => c.id === clipA);
   const b = p.clips[i + 1];
   if (i < 0 || !b) return { e: e0, id: null };
-  const def = TRANSICIONS[tipus];
+  const def = defTransicio(tipus);
+  if (!def) return { e: e0, id: null };
   const max = Math.min(def.duradaMax, duradaMaxTransicio(e0, clipA));
   const d = r3(clamp(durada ?? e0.transicions.find((t) => t.clipA === clipA)?.durada ?? def.duradaDefecte, Math.min(def.duradaMin, max), max));
   if (!(d > 0)) return { e: e0, id: null };
@@ -839,14 +849,14 @@ export function posaTransicio(e0: EdicioV2, clipA: string, tipus: TransicioId, d
   return { e: normalitzaEdicio(e), id };
 }
 
-export function treuTransicio(e0: EdicioV2, id: string): EdicioV2 {
+export function treuTransicio(e0: Edicio, id: string): Edicio {
   if (!e0.transicions.some((t) => t.id === id)) return e0;
   const e = clona(e0);
   e.transicions = e.transicions.filter((t) => t.id !== id);
   return normalitzaEdicio(e);
 }
 
-export function duradaTransicio(e0: EdicioV2, id: string, durada: number): EdicioV2 {
+export function duradaTransicio(e0: Edicio, id: string, durada: number): Edicio {
   const t = e0.transicions.find((x) => x.id === id);
   if (!t) return e0;
   return posaTransicio(e0, t.clipA, t.tipus, durada).e;
@@ -875,7 +885,7 @@ export function valorBase(c: Clip, prop: string): number {
   }
   if (prop.startsWith("mask:")) {
     const [, id, camp] = prop.split(":");
-    const m = "mascares" in c ? c.mascares.find((x) => x.id === id) : undefined;
+    const m = "mascares" in c ? c.mascares?.find((x) => x.id === id) : undefined;
     return m ? ((m as unknown as Record<string, number>)[camp] ?? 0) : 0;
   }
   return 0;
@@ -900,7 +910,7 @@ function assignaBase(c: Clip, prop: string, v: number): void {
   }
   if (prop.startsWith("mask:")) {
     const [, id, camp] = prop.split(":");
-    const m = "mascares" in c ? c.mascares.find((x) => x.id === id) : undefined;
+    const m = "mascares" in c ? c.mascares?.find((x) => x.id === id) : undefined;
     if (m) (m as unknown as Record<string, number>)[camp] = v;
   }
 }
@@ -915,7 +925,7 @@ export function teKeyframe(c: Clip, prop: string, tRel: number, tol = TOL_KF): b
 }
 
 /** Crea o actualitza un fotograma clau (v per defecte: el valor actual al capçal). */
-export function posaKeyframe(e0: EdicioV2, clipId: string, prop: string, tRel: number, v?: number, interp?: Interpolacio): EdicioV2 {
+export function posaKeyframe(e0: Edicio, clipId: string, prop: string, tRel: number, v?: number, interp?: Interpolacio): Edicio {
   const f = trobaClip(e0, clipId);
   if (!f) return e0;
   const t = r3(clamp(tRel, 0, duradaClip(f.clip)));
@@ -938,7 +948,7 @@ export function posaKeyframe(e0: EdicioV2, clipId: string, prop: string, tRel: n
 }
 
 /** Treu el fotograma clau al capçal. Si era l'últim, la propietat deixa d'estar animada (conserva el valor). */
-export function treuKeyframe(e0: EdicioV2, clipId: string, prop: string, tRel: number): EdicioV2 {
+export function treuKeyframe(e0: Edicio, clipId: string, prop: string, tRel: number): Edicio {
   const f = trobaClip(e0, clipId);
   if (!f || !teKeyframe(f.clip, prop, tRel)) return e0;
   return actualitzaClip(e0, clipId, (c) => {
@@ -953,14 +963,14 @@ export function treuKeyframe(e0: EdicioV2, clipId: string, prop: string, tRel: n
 }
 
 /** ◆ d'una propietat al capçal: afegeix o treu el fotograma clau. */
-export function alternaKeyframe(e0: EdicioV2, clipId: string, prop: string, tRel: number): EdicioV2 {
+export function alternaKeyframe(e0: Edicio, clipId: string, prop: string, tRel: number): Edicio {
   const f = trobaClip(e0, clipId);
   if (!f) return e0;
   return teKeyframe(f.clip, prop, tRel) ? treuKeyframe(e0, clipId, prop, tRel) : posaKeyframe(e0, clipId, prop, tRel);
 }
 
 /** Activa (primer fotograma al capçal) o desactiva (fixa el valor del capçal) l'animació d'una propietat. */
-export function alternaAnimacio(e0: EdicioV2, clipId: string, prop: string, tRel: number): EdicioV2 {
+export function alternaAnimacio(e0: Edicio, clipId: string, prop: string, tRel: number): Edicio {
   const f = trobaClip(e0, clipId);
   if (!f) return e0;
   if (f.clip.keyframes?.[prop]?.length) {
@@ -977,7 +987,7 @@ export function alternaAnimacio(e0: EdicioV2, clipId: string, prop: string, tRel
  * Canvia una propietat (model CapCut): si està animada, crea o actualitza el
  * fotograma clau al capçal (auto-key); si no, canvia el valor base.
  */
-export function canviaPropietat(e0: EdicioV2, clipId: string, prop: string, v: number, tRel: number): EdicioV2 {
+export function canviaPropietat(e0: Edicio, clipId: string, prop: string, v: number, tRel: number): Edicio {
   const f = trobaClip(e0, clipId);
   if (!f) return e0;
   if (f.clip.keyframes?.[prop]?.length) return posaKeyframe(e0, clipId, prop, tRel, v);
@@ -986,7 +996,7 @@ export function canviaPropietat(e0: EdicioV2, clipId: string, prop: string, v: n
 }
 
 /** Mou un fotograma clau de tDe a tA (relatius). Si n'hi ha un a tA, el substitueix. */
-export function mouKeyframe(e0: EdicioV2, clipId: string, prop: string, tDe: number, tA: number): EdicioV2 {
+export function mouKeyframe(e0: Edicio, clipId: string, prop: string, tDe: number, tA: number): Edicio {
   const f = trobaClip(e0, clipId);
   if (!f || !teKeyframe(f.clip, prop, tDe)) return e0;
   const t = r3(clamp(tA, 0, duradaClip(f.clip)));
@@ -998,7 +1008,7 @@ export function mouKeyframe(e0: EdicioV2, clipId: string, prop: string, tDe: num
   });
 }
 
-export function interpolacioKeyframe(e0: EdicioV2, clipId: string, prop: string, tRel: number, interp: Interpolacio): EdicioV2 {
+export function interpolacioKeyframe(e0: Edicio, clipId: string, prop: string, tRel: number, interp: Interpolacio): Edicio {
   const f = trobaClip(e0, clipId);
   if (!f || !teKeyframe(f.clip, prop, tRel)) return e0;
   return actualitzaClip(e0, clipId, (c) => {
@@ -1032,7 +1042,7 @@ export function propsAnimables(c: Clip): string[] {
  * al capçal, els treu tots; si no, n'afegeix a les propietats ja animades o,
  * si no n'hi ha cap, a totes les de transformació.
  */
-export function alternaKeyframesAlCapcal(e0: EdicioV2, clipId: string, tRel: number): EdicioV2 {
+export function alternaKeyframesAlCapcal(e0: Edicio, clipId: string, tRel: number): Edicio {
   const f = trobaClip(e0, clipId);
   if (!f) return e0;
   const c = f.clip;
@@ -1051,7 +1061,7 @@ export function alternaKeyframesAlCapcal(e0: EdicioV2, clipId: string, tRel: num
 // ─── Ducking, marcadors ───────────────────────────────────────────────────────
 
 /** Ajust manual de la corba de ducking (dB que se sumen a l'instant t) */
-export function posaAjustDucking(e0: EdicioV2, t: number, db: number): EdicioV2 {
+export function posaAjustDucking(e0: Edicio, t: number, db: number): Edicio {
   return actualitzaEdicio(e0, (e) => {
     const l = (e.ducking.ajustos ?? []).filter((a) => Math.abs(a.t - t) > 0.05);
     l.push({ t: r3(Math.max(0, t)), db: Math.round(clamp(db, -30, 12) * 10) / 10 });
@@ -1059,52 +1069,15 @@ export function posaAjustDucking(e0: EdicioV2, t: number, db: number): EdicioV2 
   });
 }
 
-export function treuAjustDucking(e0: EdicioV2, t: number): EdicioV2 {
+export function treuAjustDucking(e0: Edicio, t: number): Edicio {
   if (!(e0.ducking.ajustos ?? []).some((a) => Math.abs(a.t - t) <= 0.05)) return e0;
   return actualitzaEdicio(e0, (e) => {
     e.ducking.ajustos = (e.ducking.ajustos ?? []).filter((a) => Math.abs(a.t - t) > 0.05);
   });
 }
 
-export function afegeixMarcador(e0: EdicioV2, t: number, opcions: Partial<Omit<Marcador, "id" | "t">> = {}): { e: EdicioV2; id: string } {
-  const id = nouId("m");
-  const e = actualitzaEdicio(e0, (e) => {
-    const n = e.marcadors.length + 1;
-    e.marcadors.push({ id, t: r3(Math.max(0, t)), nom: opcions.nom ?? `Marcador ${n}`, color: opcions.color ?? "#E2B93B", tipus: opcions.tipus ?? "nota" });
-  });
-  return { e, id };
-}
-
-export function actualitzaMarcador(e0: EdicioV2, id: string, canvi: Partial<Omit<Marcador, "id">>): EdicioV2 {
-  if (!e0.marcadors.some((m) => m.id === id)) return e0;
-  return actualitzaEdicio(e0, (e) => {
-    const m = e.marcadors.find((x) => x.id === id)!;
-    Object.assign(m, canvi);
-  });
-}
-
-export function eliminaMarcador(e0: EdicioV2, id: string): EdicioV2 {
-  if (!e0.marcadors.some((m) => m.id === id)) return e0;
-  return actualitzaEdicio(e0, (e) => {
-    e.marcadors = e.marcadors.filter((m) => m.id !== id);
-  });
-}
-
-/** Text de capítols per a YouTube («0:00 Títol») a partir dels marcadors de tipus capítol */
-export function textCapitols(e: EdicioV2): string {
-  const caps = e.marcadors.filter((m) => m.tipus === "capitol").sort((a, b) => a.t - b.t);
-  if (!caps.length) return "";
-  if (caps[0].t > 0.5) caps.unshift({ id: "_", t: 0, nom: "Inici", color: "", tipus: "capitol" });
-  return caps
-    .map((m) => {
-      const s = Math.floor(m.t);
-      const h = Math.floor(s / 3600);
-      const mm = Math.floor((s % 3600) / 60);
-      const ss = String(s % 60).padStart(2, "0");
-      return `${h ? `${h}:${String(mm).padStart(2, "0")}` : mm}:${ss} ${m.nom}`;
-    })
-    .join("\n");
-}
+// Marcadors: migrats a lib/altaveu/accions/marcadors.ts (exemple del patró v3); es reexporten
+export { actualitzaMarcador, afegeixMarcador, eliminaMarcador, textCapitols } from "./accions/marcadors";
 
 // ─── Disposicions (pantalla dividida, PiP) ────────────────────────────────────
 
@@ -1114,13 +1087,13 @@ export function textCapitols(e: EdicioV2): string {
  * clip rep la transformació que omple la seva caixa (`transformPerCaixa`).
  */
 export function aplicaDisposicio(
-  e0: EdicioV2,
+  e0: Edicio,
   ids: [string, string],
   disposicio: DisposicioId,
   format: FormatClip,
   midaRecurs: (recursId: string | null) => { w: number; h: number },
   opcio?: string,
-): EdicioV2 {
+): Edicio {
   const def = DISPOSICIONS[disposicio];
   const fa = trobaClip(e0, ids[0]);
   const fb = trobaClip(e0, ids[1]);
@@ -1151,7 +1124,7 @@ export function aplicaDisposicio(
 // ─── Imantació ────────────────────────────────────────────────────────────────
 
 /** Punts d'imantació: vores dels clips (excepte els exclosos), capçal, marcadors i 0. */
-export function puntsImantacio(e: EdicioV2, opcions: { excloure?: Set<string>; capcal?: number | null } = {}): number[] {
+export function puntsImantacio(e: Edicio, opcions: { excloure?: Set<string>; capcal?: number | null } = {}): number[] {
   const s = new Set<number>([0]);
   for (const p of e.pistes) for (const c of clipsDe(p)) {
     if (opcions.excloure?.has(c.id)) continue;
@@ -1204,6 +1177,6 @@ export function carrils<T extends { inici: number; fi: number }>(items: T[]): Ar
 }
 
 /** Tots els clips gràfics (per a la galeria i el mòbil) */
-export function clipsGrafics(e: EdicioV2): ClipGrafic[] {
+export function clipsGrafics(e: Edicio): ClipGrafic[] {
   return e.pistes.flatMap((p) => (p.tipus === "grafics" ? p.clips : []));
 }

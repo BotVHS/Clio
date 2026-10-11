@@ -7,7 +7,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { normalizeMunicipiPermisos } from "@/lib/municipi-permissions";
-import { edicioPerDefecte, nouClipVideo, type EdicioV2, type PistaVideo } from "@/lib/altaveu/edicio";
+import { edicioPerDefecte, nouClipVideo, type Edicio, type PistaVideo } from "@/lib/altaveu/edicio";
 
 // ─── Estat i BD falsa ─────────────────────────────────────────────────────────
 
@@ -255,14 +255,14 @@ function recurs(id: string, espaiMunicipalId: string | null) {
   });
 }
 
-function edicioAmb(recursId?: string): EdicioV2 {
+function edicioAmb(recursId?: string): Edicio {
   const e = edicioPerDefecte({ tipus: "buit" });
   if (recursId) (e.pistes[0] as PistaVideo).clips.push(nouClipVideo(recursId, 0, 10));
   return e;
 }
 
 function projecte(id: string, p: Partial<Fila> = {}) {
-  const edicio = (p.edicio as EdicioV2 | undefined) ?? edicioAmb();
+  const edicio = (p.edicio as Edicio | undefined) ?? edicioAmb();
   st.projectes.set(id, {
     id,
     titol: `Projecte ${id}`,

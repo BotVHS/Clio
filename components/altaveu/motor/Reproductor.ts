@@ -13,8 +13,8 @@
  */
 
 import type { FormatClip } from "@/lib/altaveu/base";
-import type { EfecteId, TransicioId } from "@/lib/altaveu/cataleg";
-import type { EdicioV2, MarcaV2, ValorParam } from "@/lib/altaveu/edicio";
+import { expandeixEdicio } from "@/lib/altaveu/expansors";
+import type { Edicio, MarcaV2, ValorParam } from "@/lib/altaveu/edicio";
 import { avaluaAudio, avaluaEscena, type CapaVisual, type Escena, type RecursMeta } from "@/lib/altaveu/escena";
 import { duradaProjecte } from "@/lib/altaveu/temps";
 import { Compositor, type FontCapa } from "./Compositor";
@@ -52,7 +52,8 @@ export class Reproductor {
   private compositor: Compositor | null = null;
   private reserva: Reserva2D | null = null;
   private canvas: HTMLCanvasElement | null = null;
-  private e: EdicioV2 | null = null;
+  private e: Edicio | null = null;
+  private original: Edicio | null = null;
   private recursos = new Map<string, RecursMeta>();
   private format: FormatClip = "9:16";
   private marca: MarcaV2 | null = null;
@@ -61,7 +62,7 @@ export class Reproductor {
   private fotograma = 0;
   private oients = new Set<Oient>();
   private oientsEstat = new Set<(e: EstatReproductor) => void>();
-  private prova: { clipId: string; efecte: EfecteId; params: Record<string, ValorParam> } | null = null;
+  private prova: { clipId: string; efecte: string; params: Record<string, ValorParam> } | null = null;
   private ultimaEscena: Escena | null = null;
   private estat: EstatReproductor;
   private destruit = false;
@@ -101,15 +102,23 @@ export class Reproductor {
     this.invalida();
   }
 
-  setEdicio(e: EdicioV2): void {
-    this.e = e;
-    this.rellotge.durada = duradaProjecte(e);
-    this.audio.setMaster(e.audioMaster);
-    this.invalida();
+  setEdicio(e: Edicio): void {
+    this.original = e;
+    this.reexpandeix();
   }
 
   setRecursos(r: Map<string, RecursMeta>): void {
     this.recursos = r;
+    this.reexpandeix();
+  }
+
+  /** v3: edició efectiva amb els expansors de previsualització (lib/altaveu/expansors) */
+  private reexpandeix(): void {
+    const e = this.original;
+    if (!e) return;
+    this.e = expandeixEdicio(e, { ambit: "previsualitzacio", recursos: this.recursos, marca: this.marca });
+    this.rellotge.durada = duradaProjecte(this.e);
+    this.audio.setMaster(this.e.audioMaster);
     this.invalida();
   }
 
@@ -124,7 +133,7 @@ export class Reproductor {
   }
 
   /** Efecte provisional (hover a la galeria) */
-  setProva(p: { clipId: string; efecte: EfecteId; params: Record<string, ValorParam> } | null): void {
+  setProva(p: { clipId: string; efecte: string; params: Record<string, ValorParam> } | null): void {
     this.prova = p;
     this.invalida();
   }
@@ -284,7 +293,7 @@ export class Reproductor {
   };
 
   /** Miniatura d'un efecte o d'una transició sobre el fotograma actual (galeria) */
-  miniatura(desti: HTMLCanvasElement, quin: { efecte: EfecteId; params: Record<string, ValorParam> } | { transicio: TransicioId; p: number }): boolean {
+  miniatura(desti: HTMLCanvasElement, quin: { efecte: string; params: Record<string, ValorParam> } | { transicio: string; p: number }): boolean {
     if (!this.compositor || !this.ultimaEscena) return false;
     const escala = desti.width / this.ultimaEscena.w;
     return this.compositor.miniatura(desti, quin, escala);

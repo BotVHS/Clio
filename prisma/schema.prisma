@@ -605,6 +605,11 @@ model EspaiMunicipal {
   videoRecursos   VideoRecurs[]
   videoMarques    VideoMarca[]
   videoPlantilles VideoPlantilla[]
+  /// Altaveu v3
+  videoActius       VideoActiu[]
+  videoCarpetes     VideoCarpeta[]
+  videoPublicacions VideoPublicacio[]
+  videoConfiguracio VideoConfiguracio?
 }
 
 model MunicipiRol {
@@ -5528,7 +5533,7 @@ model VideoProjecte {
   espaiMunicipal   EspaiMunicipal? @relation(fields: [espaiMunicipalId], references: [id], onDelete: Cascade)
   /// PRIVAT | ESPAI | ORGANITZACIO
   visibilitat      String          @default("PRIVAT")
-  /// ESBORRANY | ARXIVAT
+  /// ESBORRANY | ARXIVAT. v3 (G2): ESBORRANY | EN_REVISIO | CANVIS_DEMANATS | APROVAT | ARXIVAT
   estat            String          @default("ESBORRANY")
   /// TORN | SELECCIO | MOMENT_IA | CERCA | MANUAL | PLANTILLA | PARLAMENT | DRIVE | PUJADA | YOUTUBE
   origenTipus      String          @default("MANUAL")
@@ -5557,6 +5562,20 @@ model VideoProjecte {
   membres      VideoProjecteMembre[]
   recursos     VideoProjecteRecurs[]
   exportacions VideoExport[]
+
+  /// v3 (G2): darrera aprovació vigent (VideoAprovacio en té l'historial)
+  aprovatPerId     String?
+  aprovatAt        DateTime?
+  aprovatRevisio   Int?
+  /// v3 (G4): bloqueig suau d'edició (batec periòdic; expira a bloqueigFins)
+  bloqueigUsuariId String?
+  bloqueigSessio   String?
+  bloqueigFins     DateTime?
+
+  versions     VideoProjecteVersio[]
+  comentaris   VideoComentari[]
+  aprovacions  VideoAprovacio[]
+  publicacions VideoPublicacio[]
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -5659,6 +5678,9 @@ model VideoRecurs {
   usatAt         DateTime?
 
   projectes VideoProjecteRecurs[]
+  /// v3 (F7): etiquetes lliures i carpetes/col·leccions
+  etiquetes String[]             @default([])
+  carpetes  VideoCarpetaRecurs[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -5704,6 +5726,18 @@ model VideoExport {
   descarregues    Int           @default(0)
   createdAt       DateTime      @default(now())
   completatAt     DateTime?
+
+  /// v3 (C10): seqüència exportada (null = principal)
+  sequenciaId     String?
+  /// v3 (F10): exportació per lots
+  lotId           String?
+  /// v3 (G6): procedència (lib/altaveu/api.ts: Procedencia) i manifest JSON al costat del MP4
+  procedencia     Json?
+  manifestPath    String?
+
+  enllacosRevisio VideoEnllacRevisio[]
+  comentaris      VideoComentari[]
+  publicacions    VideoPublicacio[]
 
   @@index([projecteId, format])
   @@index([estat, createdAt])
@@ -5753,4 +5787,229 @@ model MunicipiPleParaules {
   dades     Json
   font      String      @default("runpod")
   createdAt DateTime    @default(now())
+}
+
+// ─── Altaveu v3 (docs/altaveu/v3-contracte.md §2) ─────────────────────────────
+
+/// F3: versions desades d'un projecte (instantànies de l'edició)
+model VideoProjecteVersio {
+  id         String        @id @default(cuid())
+  projecteId String
+  projecte   VideoProjecte @relation(fields: [projecteId], references: [id], onDelete: Cascade)
+  revisio    Int
+  /// Edicio (lib/altaveu/edicio.ts)
+  edicio     Json
+  nom        String?
+  /// automàtica (cada N minuts / abans d'una acció destructiva) o desada a mà
+  automatica Boolean       @default(true)
+  autorId    String?
+  createdAt  DateTime      @default(now())
+
+  @@index([projecteId, createdAt])
+}
+
+/// F7: carpetes i col·leccions de mitjans
+model VideoCarpeta {
+  id               String               @id @default(cuid())
+  nom              String
+  /// CARPETA (jeràrquica) | COLLECCIO (agrupació lliure)
+  tipus            String               @default("CARPETA")
+  pareId           String?
+  color            String?
+  propietariId     String?
+  espaiMunicipalId String?
+  espaiMunicipal   EspaiMunicipal?      @relation(fields: [espaiMunicipalId], references: [id], onDelete: Cascade)
+  /// PRIVAT | ESPAI | ORGANITZACIO (com VideoRecurs)
+  visibilitat      String               @default("PRIVAT")
+  recursos         VideoCarpetaRecurs[]
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  @@index([propietariId])
+  @@index([espaiMunicipalId])
+  @@index([pareId])
+}
+
+model VideoCarpetaRecurs {
+  carpetaId String
+  carpeta   VideoCarpeta @relation(fields: [carpetaId], references: [id], onDelete: Cascade)
+  recursId  String
+  recurs    VideoRecurs  @relation(fields: [recursId], references: [id], onDelete: Cascade)
+  createdAt DateTime     @default(now())
+
+  @@id([carpetaId, recursId])
+  @@index([recursId])
+}
+
+/// Actius reutilitzables que no són mitjans: LUT (B4), FONT (E11), LOTTIE (E3), PREDEFINIT_COLOR (B10), PLANTILLA_GRAFIC (E4), ATRIBUTS (B10)
+model VideoActiu {
+  id               String          @id @default(cuid())
+  /// LUT | FONT | LOTTIE | PREDEFINIT_COLOR | PLANTILLA_GRAFIC | ATRIBUTS
+  tipus            String
+  nom              String
+  propietariId     String?
+  espaiMunicipalId String?
+  espaiMunicipal   EspaiMunicipal? @relation(fields: [espaiMunicipalId], references: [id], onDelete: Cascade)
+  /// E11: font d'un kit de marca
+  marcaId          String?
+  /// Visible a tota l'organització (altaveu.marca)
+  global           Boolean         @default(false)
+  /// Fitxer (relatiu a DRIVE_ROOT_PATH, altaveu/actius/<id>/…) si n'hi ha
+  fitxerPath       String?
+  mime             String?
+  mida             Int?
+  hash             String?
+  /// Dades (predefinits, plantilles, metadades de la font o del Lottie)
+  dades            Json?
+  llicencia        String?
+  autor            String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([tipus, propietariId])
+  @@index([espaiMunicipalId, tipus])
+  @@index([marcaId])
+  @@index([hash])
+}
+
+/// G1: comentaris amb temps (i rang) sobre un projecte o una exportació (revisió externa, G3)
+model VideoComentari {
+  id          String              @id @default(cuid())
+  projecteId  String
+  projecte    VideoProjecte       @relation(fields: [projecteId], references: [id], onDelete: Cascade)
+  /// Comentari sobre una exportació concreta (pàgina de revisió pública)
+  exportId    String?
+  export      VideoExport?        @relation(fields: [exportId], references: [id], onDelete: Cascade)
+  /// Fil: comentari arrel (null = arrel)
+  pareId      String?
+  /// Autor amb compte (null si és extern)
+  autorId     String?
+  /// Revisor sense compte (G3)
+  nomExtern   String?
+  enllacId    String?
+  enllac      VideoEnllacRevisio? @relation(fields: [enllacId], references: [id], onDelete: SetNull)
+  /// Seqüència (C10; null = principal) i temps de la línia de temps (o de l'exportació)
+  sequenciaId String?
+  t           Float
+  tFi         Float?
+  text        String
+  /// userIds mencionats (notificació ALTAVEU)
+  mencions    String[]            @default([])
+  resolt      Boolean             @default(false)
+  resoltPerId String?
+  resoltAt    DateTime?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@index([projecteId, createdAt])
+  @@index([exportId])
+  @@index([pareId])
+}
+
+/// G2: registre del flux d'aprovació (qui i quan)
+model VideoAprovacio {
+  id         String        @id @default(cuid())
+  projecteId String
+  projecte   VideoProjecte @relation(fields: [projecteId], references: [id], onDelete: Cascade)
+  /// ENVIA (a revisió) | APROVA | DEMANA_CANVIS | RETIRA | REOBRE
+  accio      String
+  /// estat resultant
+  estat      String
+  autorId    String?
+  comentari  String?
+  /// revisió de l'edició sobre la qual s'ha actuat
+  revisio    Int
+  createdAt  DateTime      @default(now())
+
+  @@index([projecteId, createdAt])
+}
+
+/// G3: enllaç de revisió per a algú sense compte (només una exportació; token hash)
+model VideoEnllacRevisio {
+  id               String           @id @default(cuid())
+  exportId         String
+  export           VideoExport      @relation(fields: [exportId], references: [id], onDelete: Cascade)
+  projecteId       String
+  /// sha256 del token (el token en clar només es mostra en crear-lo)
+  tokenHash        String           @unique
+  nom              String?
+  creatPerId       String?
+  caducaAt         DateTime
+  revocatAt        DateTime?
+  permetComentaris Boolean          @default(true)
+  accessos         Int              @default(0)
+  darrerAccesAt    DateTime?
+  comentaris       VideoComentari[]
+  createdAt        DateTime         @default(now())
+
+  @@index([projecteId])
+  @@index([exportId])
+}
+
+/// G5: calendari de publicació (sense publicació automàtica a xarxes)
+model VideoPublicacio {
+  id               String          @id @default(cuid())
+  projecteId       String
+  projecte         VideoProjecte   @relation(fields: [projecteId], references: [id], onDelete: Cascade)
+  exportId         String?
+  export           VideoExport?    @relation(fields: [exportId], references: [id], onDelete: SetNull)
+  espaiMunicipalId String?
+  espaiMunicipal   EspaiMunicipal? @relation(fields: [espaiMunicipalId], references: [id], onDelete: Cascade)
+  /// PresetExportId o text lliure (instagram, x, web…)
+  xarxa            String
+  dataHora         DateTime
+  /// PLANIFICAT | PUBLICAT | CANCELLAT
+  estat            String          @default("PLANIFICAT")
+  notes            String?
+  /// URL de la publicació un cop feta (a mà)
+  url              String?
+  autorId          String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([dataHora])
+  @@index([projecteId])
+  @@index([espaiMunicipalId, dataHora])
+}
+
+/// G2 i altres opcions d'Altaveu per àmbit: ORGANITZACIO (una fila sense espai) o ESPAI
+model VideoConfiguracio {
+  id               String          @id @default(cuid())
+  /// ORGANITZACIO | ESPAI
+  ambit            String
+  espaiMunicipalId String?         @unique
+  espaiMunicipal   EspaiMunicipal? @relation(fields: [espaiMunicipalId], references: [id], onDelete: Cascade)
+  /// G2: cal APROVAT abans d'exportar (FINAL)
+  exigirAprovacio  Boolean         @default(false)
+  /// Opcions addicionals (claus amb prefix de paquet)
+  dades            Json?
+  updatedAt        DateTime        @updatedAt
+}
+
+/// F4: preferències de l'editor per usuari (dreceres personalitzades, espais de treball, mode rendiment F13)
+model VideoPreferencies {
+  userId    String   @id
+  dades     Json
+  updatedAt DateTime @updatedAt
+}
+
+/// A4: proposta de correcció de la transcripció d'un recurs (cap al ple d'origen)
+model VideoCorreccioTranscripcio {
+  id          String    @id @default(cuid())
+  recursId    String
+  projecteId  String?
+  /// Ple d'origen (MunicipiPle o sessió del Parlament) si se'n coneix
+  origenTipus String
+  origenRef   String?
+  /// CorreccioTranscripcio[] (lib/altaveu/edicio.ts)
+  correccions Json
+  /// PROPOSADA | ACCEPTADA | REBUTJADA
+  estat       String    @default("PROPOSADA")
+  autorId     String?
+  revisatPer  String?
+  revisatAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([recursId])
+  @@index([estat, createdAt])
 }

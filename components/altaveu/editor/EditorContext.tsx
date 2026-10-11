@@ -9,20 +9,15 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { RecursDetall, ProjecteDetall } from "@/lib/altaveu/api";
 import type { FormatClip } from "@/lib/altaveu/base";
 import type { LimitsDe } from "@/lib/altaveu/accions-edicio";
-import type { EdicioV2 } from "@/lib/altaveu/edicio";
+import type { Edicio } from "@/lib/altaveu/edicio";
 import type { Escena, RecursMeta } from "@/lib/altaveu/escena";
 import type { EstatReproductor, Reproductor } from "../motor/Reproductor";
 import type { FontDades } from "./dades";
 import type { EdicioApi } from "./useEdicio";
 
-export type Eina = "seleccio" | "tall" | "roll" | "slip";
-
-export const EINES: Array<{ id: Eina; nom: string; tecla: string }> = [
-  { id: "seleccio", nom: "Selecció", tecla: "V" },
-  { id: "tall", nom: "Talla", tecla: "B" },
-  { id: "roll", nom: "Roll", tecla: "N" },
-  { id: "slip", nom: "Slip", tecla: "Y" },
-];
+/** Eina activa de la línia de temps: «seleccio» | «tall» | «roll» | «slip» o una del registre (v3) */
+export type Eina = string;
+// v3: la llista d'eines és al registre (components/altaveu/editor/registre: EINES_TIMELINE)
 
 export type PestanyaInspector = string;
 
@@ -30,7 +25,7 @@ export interface EditorCtxValue {
   projecte: ProjecteDetall;
   dades: FontDades;
   ed: EdicioApi;
-  e: EdicioV2;
+  e: Edicio;
   recursos: Map<string, RecursDetall>;
   metes: Map<string, RecursMeta>;
   limits: LimitsDe;
@@ -62,6 +57,18 @@ export interface EditorCtxValue {
   obreGravacio: (pistaId?: string | null) => void;
   /** Obre el diàleg d'exportació */
   obreExporta: () => void;
+  /**
+   * v3: diàlegs (base: "exporta" | "comprovacio" | "exacta" | "dreceres"; la
+   * resta, del registre de l'editor: DIALEGS)
+   */
+  dialegs: { obre: (id: string, props?: Record<string, unknown>) => void; tanca: () => void };
+  /**
+   * v3 (C10/C4): seqüència que s'edita. `e` i `ed` ja hi apunten (vista de la
+   * seqüència); `edicioCompleta` és l'edició sencera (totes les seqüències).
+   */
+  sequenciaActiva: string;
+  setSequenciaActiva: (id: string) => void;
+  edicioCompleta: Edicio;
 }
 
 const Ctx = createContext<EditorCtxValue | null>(null);

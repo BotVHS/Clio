@@ -7,13 +7,13 @@ import fixture from "../__fixtures__/altaveu/projecte-replica.json";
 import recursosFixture from "../__fixtures__/altaveu/recursos.json";
 import marcaFixture from "../__fixtures__/altaveu/marca.json";
 import { audioSintetic, imatgeSintetica, teFfmpeg, videoSintetic } from "../__fixtures__/altaveu/sintetic";
-import type { Clip, EdicioV2, MarcaV2 } from "@/lib/altaveu/edicio";
+import type { Clip, Edicio, MarcaV2 } from "@/lib/altaveu/edicio";
 import type { RecursMeta } from "@/lib/altaveu/escena";
 import { duradaProjecte } from "@/lib/altaveu/temps";
 import { argsRender, construeixFiltre } from "@/lib/altaveu/render/filtres";
 import { ErrorRender, aplicaMarcaEdicio, planificaRender, transicionsPrincipal, type EntornRender } from "@/lib/altaveu/render/planificador";
 
-const E = fixture as unknown as EdicioV2;
+const E = fixture as unknown as Edicio;
 const MARCA = marcaFixture as unknown as MarcaV2;
 const RECURSOS = new Map((recursosFixture as unknown as RecursMeta[]).map((r) => [r.id, r]));
 const LUTS = resolve(__dirname, "..", "public", "altaveu", "luts");

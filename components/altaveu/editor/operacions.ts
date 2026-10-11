@@ -24,7 +24,7 @@ import {
 } from "@/lib/altaveu/accions-edicio";
 import { ESTIL_GANXO, FORMATS, posicioRetolDefecte, type FormatClip } from "@/lib/altaveu/base";
 import { ANIMACIONS, type DisposicioId, type EfecteId, type TransicioId } from "@/lib/altaveu/cataleg";
-import { nouClipText, pistaPrincipal, transformDefecte, trobaClip, type Clip, type ClipAdhesiu, type ClipRetol, type ClipText, type EdicioV2 } from "@/lib/altaveu/edicio";
+import { nouClipText, pistaPrincipal, transformDefecte, trobaClip, type Clip, type ClipAdhesiu, type ClipRetol, type ClipText, type Edicio } from "@/lib/altaveu/edicio";
 import { nouId } from "@/lib/altaveu/base";
 import { fiClip } from "@/lib/altaveu/temps";
 import type { DragRecurs } from "../mitjans/tipus";
@@ -73,7 +73,7 @@ export function clipTextPreset(preset: PresetText, inici: number, format: Format
   return base;
 }
 
-function pistaGraficsPer(e: EdicioV2): string | null {
+function pistaGraficsPer(e: Edicio): string | null {
   return e.pistes.filter((p) => p.tipus === "grafics" && !p.bloquejada).at(-1)?.id ?? null;
 }
 
@@ -249,7 +249,7 @@ export function useOperacions() {
             ...e,
             pistes: e.pistes.map((p) =>
               p === f.pista ? { ...p, clips: (p.clips as Clip[]).map((x) => (x.id === clipId ? { ...x, [camp]: id ? { id, durada } : null } : x)) } : p,
-            ) as EdicioV2["pistes"],
+            ) as Edicio["pistes"],
           };
         });
       },
