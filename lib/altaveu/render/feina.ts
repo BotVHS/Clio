@@ -37,6 +37,7 @@ import { camiInformeSonoritat, desaInformeSonoritat, mesuraPrimeraPassada } from
 import { camiManifest, finalitzaProcedencia, preparaProcedencia } from "./procedencia";
 import { clipsAPrerenderitzar, preparaPrerenders } from "./prerender";
 import { preparaRenderGl } from "./finestres-gl";
+import { renderitzaPerTrossos } from "./trossos";
 import { ErrorRender, planificaRender, type EntornRender } from "./planificador";
 
 export interface OpcionsRender {
@@ -414,15 +415,19 @@ export async function renderitzarExport(exportId: string, opcions: OpcionsRender
     });
     await actualitzarExport(exportId, { fase: `Renderitzant ${format} · 0%` });
     const progres = progresThrottle((pct) => actualitzarExport(exportId, { progres: Math.min(97, Math.max(1, pct)), fase: `Renderitzant ${format} · ${pct}%` }));
-    await executa(ffmpegBin(), args, {
-      signal,
-      nice: true,
-      timeoutMs: Math.round((12 * gr.durada + 60) * 1000),
-      onLine: (l) => {
-        const s = parseProgresFfmpeg(l);
-        if (s !== null) progres((s / gr.durada) * 100);
-      },
-    });
+    // v3 (F1, P6): trossos en paral·lel + concat sense recodificar (render/trossos.ts); si no s'aplica, una passada
+    const perTrossos = await renderitzaPerTrossos({ edicio, recursos: metes, entorn, pla: { format, escala: previsualitzacio ? ESCALA_PREVISUALITZACIO : 1, marca, titol }, gr, opcionsFiltre: { loudnorm }, sortida: { sortida: sortidaTmp, mode: "mp4", preset: previsualitzacio ? "ultrafast" : cfg.preset, crf: previsualitzacio ? 30 : preset.crf, bitrateMax: previsualitzacio ? null : preset.bitrateMax, audioKbps: previsualitzacio ? 96 : preset.audioKbps, metadades: proc ? proc.metadades : { titol, comentari }, capitols: capitolsPath }, dirTmp: tmpAbs, bin: ffmpegBin(), executa, parseProgres: parseProgresFfmpeg, onProgres: progres, signal });
+    if (!perTrossos) {
+      await executa(ffmpegBin(), args, {
+        signal,
+        nice: true,
+        timeoutMs: Math.round((12 * gr.durada + 60) * 1000),
+        onLine: (l) => {
+          const s = parseProgresFfmpeg(l);
+          if (s !== null) progres((s / gr.durada) * 100);
+        },
+      });
+    }
     const st = await fs.stat(sortidaTmp).catch(() => null);
     if (!st || st.size < 1000) throw new Error("ffmpeg no ha generat el vídeo");
 

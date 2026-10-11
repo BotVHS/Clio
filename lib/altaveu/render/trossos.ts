@@ -179,7 +179,7 @@ export async function renderitzaPerTrossos(o: OpcionsTrossos): Promise<boolean> 
       await o.executa(o.bin, args, { signal: o.signal, nice: true, timeoutMs: Math.round((12 * (tr.a - tr.de) + 60) * 1000), onLine: (l) => {
         const s = o.parseProgres(l);
         if (s != null) {
-          fet[i] = Math.min(tr.a - tr.de, s) * (o.gr.durada / Math.max(o.gr.durada, 1e-6));
+          fet[i] = Math.min(tr.a - tr.de, s);
           avisa();
         }
       } });
