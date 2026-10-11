@@ -246,7 +246,9 @@ function executa(bin: string, args: string[], op: OpcionsProces): Promise<{ stdo
     child.stderr.on("data", (d: Buffer) => {
       stderr = (stderr + d.toString()).slice(-4000);
     });
+    let fallat = false;
     child.on("error", (err) => {
+      fallat = true;
       clearTimeout(timer);
       op.signal.removeEventListener("abort", kill);
       if ((err as NodeJS.ErrnoException).code === "ENOENT") {
@@ -262,6 +264,8 @@ function executa(bin: string, args: string[], op: OpcionsProces): Promise<{ stdo
     child.on("close", (code) => {
       clearTimeout(timer);
       op.signal.removeEventListener("abort", kill);
+      // Si no s'ha pogut arrencar, l'event «error» ja ha resolt la promesa (o reintentat sense nice)
+      if (fallat) return;
       if (op.signal.aborted) return reject(new Cancellat());
       if (code === 0) return resolve({ stdout, buffer: op.binari ? Buffer.concat(chunks) : null });
       const linia = stderr.trim().split("\n").filter(Boolean).pop() ?? "";

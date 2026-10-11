@@ -128,8 +128,10 @@ export function escapaAss(text: string): string {
 }
 
 /** Elimina emojis (libass no pinta emojis en color). */
+// (constructor RegExp: el flag «u» en un literal no compila amb el target de tsconfig)
+const RE_EMOJI = new RegExp("[\\u{1F000}-\\u{1FAFF}\\u{2600}-\\u{27BF}\\u{FE0F}\\u{200D}]", "gu");
 function senseEmojis(t: string): string {
-  return t.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, "");
+  return t.replace(RE_EMOJI, "");
 }
 
 function majuscules(t: string, si: boolean): string {

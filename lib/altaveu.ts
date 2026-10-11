@@ -526,7 +526,7 @@ export interface ParaulaTemps {
 }
 
 function pesParaula(w: string): number {
-  const alfa = w.replace(/[^\p{L}\p{N}]/gu, "").length;
+  const alfa = w.replace(/[^0-9A-Za-z\u00C0-\u024F]/g, "").length;
   return Math.max(2, alfa) + (/[.,;:!?…]$/.test(w) ? 3 : 0);
 }
 
@@ -572,7 +572,7 @@ export function netejaText(t: string): string {
   return t
     .replace(/\bl\.l\b/gi, (m) => (m[0] === "L" ? "L·L" : "l·l"))
     .replace(/l\.l/g, "l·l")
-    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
+    .replace(/[\uD83C-\uD83E][\uDC00-\uDFFF]|[\u2600-\u27BF]/g, "")
     .replace(/\s+/g, " ")
     .trim();
 }
