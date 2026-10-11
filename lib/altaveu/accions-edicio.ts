@@ -1135,7 +1135,7 @@ export function aplicaDisposicio(
   const caixes = def.caixes(format, opcio);
   ids.forEach((id, i) => {
     const c = trobaClip(e, id)?.clip;
-    if (!c || !("transform" in c) || c.tipus === "color") return;
+    if (!c || !("transform" in c)) return;
     const mida = midaRecurs("recursId" in c ? (c.recursId as string | null) : null);
     const t = transformPerCaixa(caixes[Math.min(i, caixes.length - 1)], mida.w, mida.h, format);
     e = actualitzaClip(e, id, (x) => {

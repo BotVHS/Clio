@@ -341,6 +341,13 @@ export type AuditAction =
   | "ALTAVEU_PLANTILLA_CREATE"
   | "ALTAVEU_PLANTILLA_UPDATE"
   | "ALTAVEU_PLANTILLA_DELETE"
+  // ── Altaveu: exportacions i render (app/api/altaveu/**, paquet B) ──
+  | "ALTAVEU_EXPORT_CREATE"
+  | "ALTAVEU_EXPORT_PREVIEW"
+  | "ALTAVEU_EXPORT_CANCEL"
+  | "ALTAVEU_EXPORT_RETRY"
+  | "ALTAVEU_EXPORT_DELETE"
+  | "ALTAVEU_EXPORT_DOWNLOAD"
   // ── Institucions / Diputacions ──────────────────────────────────────────────
   | "INSTITUCIONS_SYNC_RUN"
   | "INSTITUCIONS_TASCA_LLANCADA"
