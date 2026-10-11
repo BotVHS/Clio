@@ -18,28 +18,55 @@ import { formatTC } from "../format";
 import { PropAnimable, useActualitzaClip } from "../inspector/comuns";
 import { BotoIcona, BotoText, CampNumeric, Fila, Interruptor, Lliscador, Seccio, Seleccio, Segmentat } from "../ui";
 import { CadenaEfectes, MenuAfegeixEfecteAudio } from "./CadenaEfectes";
-import { analitzaRitmeUrl } from "./ritme-client";
+import { analitzaRitmeUrl, nivellTram } from "./ritme-client";
 
 function SeccioSoroll({ clip }: { clip: ClipVideo | ClipAudio }) {
-  const { ed, rep, editable } = useEditor();
+  const { ed, rep, editable, recursos, dades, avisa } = useEditor();
   const t = useTemps(rep, 10);
-  const ef = clip.audio.efectes.find((x) => x.efecte === "redueix-soroll-fft" && x.actiu && x.params.perfil === "tram");
+  const [mesurant, setMesurant] = useState(false);
+  const ef = clip.audio.efectes.find((x) => x.efecte === "redueix-soroll-fft" && x.actiu);
   if (!ef || !editable) return null;
   const canal = { tipus: "clip" as const, id: clip.id };
   const tRel = Math.max(0, Math.round((t - clip.inici) * 1000) / 1000);
+  const a = Number(ef.params.tramInici ?? 0);
+  const b = Number(ef.params.tramFi ?? 0.5);
+  // Mesura l'RMS del tram (temps del clip → temps del fitxer) i el posa com a nivell del soroll
+  const mesura = async () => {
+    const r = clip.recursId ? recursos.get(clip.recursId) : undefined;
+    const url = r ? (dades.urlMedia(r, "font") ?? dades.urlMedia(r, "proxy")) : null;
+    if (!r || !url) return avisa("No es pot llegir l'àudio d'aquest clip", "error");
+    setMesurant(true);
+    try {
+      const v = clip.velocitat || 1;
+      const de = clip.entrada - (r.fitxerOffset ?? 0) + a * v;
+      const db = await nivellTram(url, de, de + Math.max(0.1, b - a) * v);
+      if (!Number.isFinite(db)) throw new Error("silenci");
+      ed.canvia("Nivell del soroll", (x) => actualitzaEfecteAudio(x, canal, ef.id, { params: { nf: Math.round(Math.min(-20, Math.max(-80, db))) } }));
+    } catch {
+      avisa("No s'ha pogut mesurar el soroll", "error");
+    } finally {
+      setMesurant(false);
+    }
+  };
   return (
     <Seccio titol="Perfil de soroll">
       <Fila etiqueta="Tram">
         <span className="font-mono text-[11px] text-studio-text-2">
-          {formatTC(Number(ef.params.tramInici ?? 0))} – {formatTC(Number(ef.params.tramFi ?? 0.5))}
+          {formatTC(a)} – {formatTC(b)}
         </span>
       </Fila>
       <Fila etiqueta="Al capçal">
-        <BotoText title="Inici del tram de silenci al capçal" onClick={() => ed.canvia("Tram de soroll", (x) => actualitzaEfecteAudio(x, canal, ef.id, { params: { tramInici: tRel, tramFi: Math.max(tRel + 0.2, Number(ef.params.tramFi ?? 0)) } }))}>
+        <BotoText title="Inici del tram de silenci al capçal" onClick={() => ed.canvia("Tram de soroll", (x) => actualitzaEfecteAudio(x, canal, ef.id, { params: { tramInici: tRel, tramFi: Math.max(tRel + 0.2, b) } }))}>
           Inici
         </BotoText>
-        <BotoText title="Final del tram de silenci al capçal" onClick={() => ed.canvia("Tram de soroll", (x) => actualitzaEfecteAudio(x, canal, ef.id, { params: { tramFi: Math.max(Number(ef.params.tramInici ?? 0) + 0.05, tRel) } }))}>
+        <BotoText title="Final del tram de silenci al capçal" onClick={() => ed.canvia("Tram de soroll", (x) => actualitzaEfecteAudio(x, canal, ef.id, { params: { tramFi: Math.max(a + 0.05, tRel) } }))}>
           Final
+        </BotoText>
+      </Fila>
+      <Fila etiqueta="Nivell">
+        <span className="font-mono text-[11px] text-studio-text-2">{Number(ef.params.nf ?? -50)} dB</span>
+        <BotoText onClick={mesura} disabled={mesurant} title="Mesura el soroll del tram i el fa servir com a nivell">
+          {mesurant ? "Mesurant…" : "Mesura el tram"}
         </BotoText>
       </Fila>
     </Seccio>

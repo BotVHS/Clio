@@ -25,6 +25,7 @@ import { fontParlament } from "./parlament";
 import { fontDrive } from "./drive";
 import { fontYoutube } from "./youtube";
 import { fontGravacio, fontPujada } from "./pujada";
+import { fontArxiuExtern } from "./arxiu-extern";
 
 export { ErrorFont } from "./comu";
 
@@ -155,6 +156,8 @@ const FONTS: Partial<Record<OrigenRecursTipus, FontRecursos<any>>> = {
   PUJADA: fontPujada,
   GRAVACIO: fontGravacio,
   BIBLIOTECA: fontBiblioteca,
+  // v3 (P5, E5): Pexels / Pixabay
+  ARXIU_EXTERN: fontArxiuExtern,
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

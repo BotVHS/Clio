@@ -193,12 +193,16 @@ export function paramsSoroll(p: Record<string, ValorParam>): ParamsSoroll {
 }
 
 /**
- * afftdn amb nivell. Perfil «auto»: segueix el soroll (tn=1). Perfil «tram»:
- * aprèn el perfil del tram indicat amb `asendcmd` (sample_noise start/stop).
+ * afftdn amb nivell. Perfil «auto»: soroll blanc al nivell indicat (`nf`; el
+ * seguiment automàtic `tn=1` d'ffmpeg 6 no redueix el soroll estacionari, ho
+ * comprova el test). Perfil «tram»: aprèn l'espectre del soroll del tram
+ * indicat amb `asendcmd` (sample_noise start/stop). En tots dos casos `nf` ha
+ * de ser a prop del nivell real del soroll (≈ RMS del tram de silenci en dBFS;
+ * l'editor el mesura): si queda molt per sota, afftdn gairebé no redueix res.
  */
 export function filtreAfftdn(s: ParamsSoroll, instancia: string): string {
   const base = `afftdn@${instancia}=nr=${f6(s.nr, 2)}:nf=${f6(s.nf, 2)}`;
-  if (s.perfil !== "tram" || s.tramFi - s.tramInici < 0.05) return `${base}:tn=1`;
+  if (s.perfil !== "tram" || s.tramFi - s.tramInici < 0.05) return base;
   return `asendcmd=c='${f6(s.tramInici, 3)} afftdn@${instancia} sample_noise start;${f6(s.tramFi, 3)} afftdn@${instancia} sample_noise stop',${base}`;
 }
 

@@ -42,7 +42,7 @@ function arrossega(ctx: CtxEinaClip, etiqueta: string, aplica: (e: Edicio, delta
 
 export const EINES_P3: EinaTimeline[] = [
   {
-    id: "slide",
+    id: "p3.slide",
     nom: "Slide",
     icona: ArrowLeftRight,
     tecla: "U",
@@ -57,7 +57,7 @@ export const EINES_P3: EinaTimeline[] = [
     },
   },
   {
-    id: "jl",
+    id: "p3.jl",
     nom: "Tall J/L",
     icona: AudioLines,
     tecla: "Maj+U",
@@ -75,7 +75,7 @@ export const EINES_P3: EinaTimeline[] = [
     },
   },
   {
-    id: "reemplaca",
+    id: "p3.reemplaca",
     nom: "Reemplaça amb la font",
     icona: Replace,
     ordre: 47,

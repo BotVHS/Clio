@@ -39,7 +39,7 @@ import {
   vinculaSeguiment,
 } from "@/lib/altaveu/accions/muntatge";
 import { desaVistaAmbSequencies, desniar, niaSeleccio, usosSequencia } from "@/lib/altaveu/accions/sequencies";
-import { migrarV2aV3, parseEdicio, pistaPrincipal, transformDefecte, trobaClip, trobaSequencia, vistaSequencia, type ClipAudio, type ClipSequencia, type ClipText, type ClipVideo, type Edicio, type EdicioV2, type PistaGrafics } from "@/lib/altaveu/edicio";
+import { migrarV2aV3, parseEdicio, type Clip, pistaPrincipal, transformDefecte, trobaClip, trobaSequencia, vistaSequencia, type ClipAudio, type ClipSequencia, type ClipText, type ClipVideo, type Edicio, type EdicioV2, type PistaGrafics } from "@/lib/altaveu/edicio";
 import { expandeixEdicio } from "@/lib/altaveu/expansors";
 import { aplicaCamins } from "@/lib/altaveu/expansors/cami";
 import { aplicaSeguiments } from "@/lib/altaveu/expansors/seguiment";
@@ -169,7 +169,7 @@ describe("C4 · seqüències niades", () => {
     expect(pistaPerClip({ tipus: "sequencia" })).toBe("video");
     expect(pistaPerClip({ tipus: "multicam" })).toBe("video");
     const r = niaSeleccio(E, ["cC"]);
-    const niat = r.e.pistes.flatMap((p) => p.clips).find((x) => x.tipus === "sequencia")!;
+    const niat = r.e.pistes.flatMap((p) => p.clips as Clip[]).find((x) => x.tipus === "sequencia")!;
     const e2 = mouClip(r.e, niat.id, { pistaId: pistaPrincipal(r.e)!.id, t: 0 });
     expect(pistaPrincipal(e2)!.clips.some((x) => x.id === niat.id)).toBe(true);
     const e3 = insereixClip(r.e, { ...niat, id: "copia" }, { pistaId: "pV2", t: 30 });
@@ -178,7 +178,7 @@ describe("C4 · seqüències niades", () => {
   it("edició de mitjans: els clips de la niada es traslladen a la línia de fora", () => {
     const r = niaSeleccio(E, ["cA", "cB"]);
     const pla = aplanaPerMitjans(r.e);
-    const a = pla.pistes.flatMap((p) => p.clips).find((x) => x.id === "cA") as ClipVideo;
+    const a = pla.pistes.flatMap((p) => p.clips as Clip[]).find((x) => x.id === "cA") as ClipVideo;
     expect(a).toBeTruthy();
     expect(tRecursDe(a, 2)).toBeCloseTo(tRecursDe(trobaClip(E, "cA")!.clip as ClipVideo, 2));
     expect(aplanaPerMitjans(E)).toBe(E);
@@ -248,10 +248,10 @@ describe("C8 · enllaços i talls J/L · C9 · grups i pistes", () => {
     expect(v.audio.silenciat).toBe(true);
     expect(a.grupId).toBe(v.grupId);
     const l = tallJL(E, "cA", "fi", 0.5, { limits });
-    const aA = l.pistes.flatMap((p) => p.clips).find((x) => x.tipus === "audio" && x.grupId === trobaClip(l, "cA")!.clip.grupId) as ClipAudio;
+    const aA = l.pistes.flatMap((p) => p.clips as Clip[]).find((x) => x.tipus === "audio" && x.grupId === trobaClip(l, "cA")!.clip.grupId) as ClipAudio;
     expect(fiClip(aA)).toBeCloseTo(fiClip(trobaClip(l, "cA")!.clip) + 0.5, 2);
     // el veí (cB) també té l'àudio separat; amb la fosa entre cA i cB es solapen i van a pistes diferents
-    const aB = l.pistes.flatMap((p) => p.clips).find((x) => x.tipus === "audio" && x.grupId === trobaClip(l, "cB")!.clip.grupId) as ClipAudio;
+    const aB = l.pistes.flatMap((p) => p.clips as Clip[]).find((x) => x.tipus === "audio" && x.grupId === trobaClip(l, "cB")!.clip.grupId) as ClipAudio;
     expect(aB.inici).toBeCloseTo(trobaClip(l, "cB")!.clip.inici, 2);
     valida(l);
     const d = desenllacaClips(s.e, ["cA"]);

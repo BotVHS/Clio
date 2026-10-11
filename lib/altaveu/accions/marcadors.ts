@@ -55,3 +55,17 @@ export function textCapitols(e: Edicio): string {
     })
     .join("\n");
 }
+
+/** F6: marcadors ordenats per temps (llista navegable) */
+export function marcadorsOrdenats(e: Edicio): Marcador[] {
+  return e.marcadors.slice().sort((a, b) => a.t - b.t || a.nom.localeCompare(b.nom, "ca"));
+}
+
+/** F6: marcador següent (dir 1) o anterior (dir −1) respecte de t (marge d'un fotograma) */
+export function marcadorVei(e: Edicio, t: number, dir: 1 | -1): Marcador | null {
+  const marge = 1 / (e.fps || 30) / 2;
+  const ms = marcadorsOrdenats(e);
+  if (dir > 0) return ms.find((m) => m.t > t + marge) ?? null;
+  for (let i = ms.length - 1; i >= 0; i--) if (ms[i].t < t - marge) return ms[i];
+  return null;
+}

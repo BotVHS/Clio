@@ -34,7 +34,7 @@ export const EFECTES_AUDIO: Record<EfecteIdAudio, EfecteDef<EfecteIdAudio>> = {
     params: [
       n("nr", "Reducció", 0, 40, 12, { unitat: "dB" }),
       n("nf", "Nivell del soroll", -80, -20, -50, { unitat: "dB" }),
-      { id: "perfil", nom: "Perfil", tipus: "opcio", defecte: "auto", opcions: [{ id: "auto", nom: "Automàtic" }, { id: "tram", nom: "D'un tram de silenci" }] },
+      { id: "perfil", nom: "Perfil", tipus: "opcio", defecte: "auto", opcions: [{ id: "auto", nom: "Segons el nivell" }, { id: "tram", nom: "D'un tram de silenci" }] },
       n("tramInici", "Tram: inici", 0, 600, 0, { unitat: "s" as const }),
       n("tramFi", "Tram: final", 0, 600, 0.5, { unitat: "s" as const }),
     ],

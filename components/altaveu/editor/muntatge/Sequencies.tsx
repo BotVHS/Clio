@@ -19,7 +19,7 @@ import { SEQUENCIA_PRINCIPAL, duradaSequencia, type Edicio } from "@/lib/altaveu
 import { duradaProjecte } from "@/lib/altaveu/temps";
 import { useEditor } from "../EditorContext";
 import { formatTC } from "../format";
-import type { CtxFilaTimeline, DialegReg, FilaTimeline, PestanyaEsquerra } from "../registre/tipus";
+import type { DialegReg, FilaTimeline, PestanyaEsquerra } from "../registre/tipus";
 import { Avis, BotoIcona, BotoPrimari, BotoText, CampText, CapcaleraPanell, FOCUS } from "../ui";
 import { niaSeleccionats, obreSequencia } from "./accions";
 
@@ -160,7 +160,7 @@ export const PESTANYA_SEQUENCIES: PestanyaEsquerra = {
 
 // ─── Pestanyes sobre la línia de temps ────────────────────────────────────────
 
-function FilaPestanyes(_: CtxFilaTimeline) {
+function FilaPestanyes() {
   const c = useEditor();
   const files = llistaSequencies(c.edicioCompleta);
   return (

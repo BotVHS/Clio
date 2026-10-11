@@ -44,3 +44,20 @@ export async function analitzaRitmeUrl(url: string, de: number, a: number, compa
   await new Promise((r) => setTimeout(r, 0));
   return analitzaRitme(aMono(canals), ab.sampleRate, { compas });
 }
+
+/**
+ * D1 — nivell RMS (dBFS) d'un tram del fitxer: el «nivell del soroll» que
+ * necessita afftdn (`nf`) quan el tram és silenci de fons.
+ */
+export async function nivellTram(url: string, de: number, a: number): Promise<number> {
+  const ab = await descodifica(url);
+  const i0 = Math.max(0, Math.floor(de * ab.sampleRate));
+  const i1 = Math.min(ab.length, Math.ceil(a * ab.sampleRate));
+  let s = 0;
+  let n = 0;
+  for (let ch = 0; ch < ab.numberOfChannels; ch++) {
+    const x = ab.getChannelData(ch);
+    for (let i = i0; i < i1; i++, n++) s += x[i] * x[i];
+  }
+  return n ? 10 * Math.log10(Math.max(1e-12, s / n)) : -Infinity;
+}

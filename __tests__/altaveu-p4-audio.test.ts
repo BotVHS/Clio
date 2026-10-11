@@ -90,7 +90,7 @@ describe("D2 · dinàmica i D6 · panoràmica", () => {
   it("limitador, de-esser i reducció de soroll", () => {
     expect(filtreAlimiter(-1)).toBe("alimiter=limit=0.891251:attack=5:release=50:level=disabled");
     expect(filtreDeesser({ intensitat: 0.5, f: 6500 })).toBe("deesser=i=0.5:m=0.55:f=0.5:s=o");
-    expect(filtreAfftdn(paramsSoroll({ nr: 18 }), "nr0")).toBe("afftdn@nr0=nr=18:nf=-50:tn=1");
+    expect(filtreAfftdn(paramsSoroll({ nr: 18 }), "nr0")).toBe("afftdn@nr0=nr=18:nf=-50");
     expect(filtreAfftdn(paramsSoroll({ nr: 12, perfil: "tram", tramInici: 0.2, tramFi: 1.4 }), "nr0")).toBe("asendcmd=c='0.2 afftdn@nr0 sample_noise start;1.4 afftdn@nr0 sample_noise stop',afftdn@nr0=nr=12:nf=-50");
   });
   it("panoràmica: matriu del StereoPannerNode i filtre pan", () => {

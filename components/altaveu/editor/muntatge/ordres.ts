@@ -57,7 +57,7 @@ export const ORDRES_P3: OrdreReg[] = [
   },
   { id: "p3.congela-zoom", nom: "Congela amb zoom i destacat…", grup: "Edició", edita: true, disponible: unVideo, executa: ({ c }) => c.dialegs.obre("p3.congela-zoom") },
   { id: "p3.pantalla-dividida", nom: "Pantalla dividida…", grup: "Edició", edita: true, disponible: ({ c }) => c.seleccio.length >= 2, executa: ({ c }) => c.dialegs.obre("p3.pantalla-dividida") },
-  { id: "eina.slide", nom: "Eina slide", grup: "Eines", drecera: "u", executa: ({ c }) => c.setEina("slide") },
-  { id: "eina.jl", nom: "Eina de tall J/L", grup: "Eines", drecera: "shift+u", executa: ({ c }) => c.setEina("jl") },
-  { id: "eina.reemplaca", nom: "Eina de reemplaçar", grup: "Eines", executa: ({ c }) => c.setEina("reemplaca") },
+  { id: "p3.eina-slide", nom: "Eina slide", grup: "Eines", drecera: "u", executa: ({ c }) => c.setEina("p3.slide") },
+  { id: "p3.eina-jl", nom: "Eina de tall J/L", grup: "Eines", drecera: "shift+u", executa: ({ c }) => c.setEina("p3.jl") },
+  { id: "p3.eina-reemplaca", nom: "Eina de reemplaçar", grup: "Eines", executa: ({ c }) => c.setEina("p3.reemplaca") },
 ];

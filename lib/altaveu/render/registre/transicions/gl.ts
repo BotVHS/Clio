@@ -8,6 +8,7 @@
 
 import { entradaBiblioteca, esRenderGl } from "../../../cataleg/biblioteca";
 import { fsRenderEntrada, fsRenderTransicio, valorsUniforms } from "../../../biblioteca/glsl";
+import { GLSL_GLITCH_PREVIEW } from "../../../biblioteca/glitch";
 import { prerenderTransicioGl } from "../../prerender-gl";
 import type { ImplTransicioRender } from "../tipus";
 
@@ -17,21 +18,8 @@ export function resolTransicioGl(ref: string): ImplTransicioRender | null {
   return { id: ref, cami: "prerender", prerender: (ctx) => prerenderTransicioGl({ ref, frag: fsRenderEntrada(e), uniforms: valorsUniforms(e, ctx.params), ctx }) };
 }
 
-/**
- * Glitch: la mateixa funció que l'expressió custom del catàleg
- * (TRANSICIONS.glitch.expr, amb el progrés de l'escena) en convenció
- * gl-transitions. També és el shader de la previsualització
- * (components/altaveu/motor/registre/transicions/glitch.ts).
- */
-export const GLSL_GLITCH = `
-vec4 transition(vec2 uv) {
-  vec2 px = vec2(uv.x, 1.0 - uv.y) * u_res;
-  float f = floor(px.y / 24.0);
-  float pas = floor(progress * 14.0);
-  float r = sin(f * 12.9898 + pas * 78.233) * 43758.5453;
-  r = r - floor(r);
-  return r < progress ? getToColor(uv) : getFromColor(uv);
-}`;
+/** Glitch: el mateix GLSL que la previsualització (lib/altaveu/biblioteca/glitch.ts) */
+export const GLSL_GLITCH = GLSL_GLITCH_PREVIEW;
 
 export const transicioGlitchGl: ImplTransicioRender = {
   id: "glitch",

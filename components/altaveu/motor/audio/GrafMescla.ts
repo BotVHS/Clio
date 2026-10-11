@@ -48,6 +48,10 @@ export function grafMesclaActiu(): GrafMescla | null {
   return actiu;
 }
 
+function marcaActiu(g: GrafMescla | null): void {
+  actiu = g;
+}
+
 export class GrafMescla {
   /** Punt on es connecta la sortida final (després del limitador) per mesurar-la */
   readonly tap: GainNode;
@@ -68,7 +72,7 @@ export class GrafMescla {
     this.anMaster = ctx.createAnalyser();
     this.anMaster.fftSize = 2048;
     this.tap.connect(this.anMaster);
-    actiu = this;
+    marcaActiu(this);
   }
 
   private novaTira(id: string): Tira {
@@ -216,6 +220,6 @@ export class GrafMescla {
   destrueix(): void {
     this.mesurador?.destrueix();
     this.mesurador = null;
-    if (actiu === this) actiu = null;
+    if (actiu === this) marcaActiu(null);
   }
 }

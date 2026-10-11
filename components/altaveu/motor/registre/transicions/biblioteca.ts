@@ -1,10 +1,12 @@
 /**
  * Transicions de la BIBLIOTECA (`bib:<id>`, v3) a la previsualització: el GLSL
- * de l'entrada es compila tal qual amb la seva convenció (gl-transitions o
- * Altaveu). Els paràmetres numèrics es passen com a uniforms del mateix nom.
+ * de l'entrada es compila amb el preprocés comú (lib/altaveu/biblioteca/glsl.ts:
+ * uniforms int/bool/vectors), el MATEIX cos que executa altaveu-gl al render.
+ * Els paràmetres es passen com a uniforms (sempre tots, amb el per defecte).
  */
 
 import { defTransicio } from "@/lib/altaveu/cataleg";
+import { preparaCos, valorsUniforms } from "@/lib/altaveu/biblioteca/glsl";
 import type { TransicioGlslReg } from "../tipus";
 
 export function resolTransicioBiblioteca(ref: string): TransicioGlslReg | null {
@@ -12,16 +14,8 @@ export function resolTransicioBiblioteca(ref: string): TransicioGlslReg | null {
   if (!b || b.tipus !== "transicio") return null;
   return {
     id: ref,
-    glsl: b.glsl,
+    glsl: preparaCos(b),
     convencio: b.convencio === "gl-transitions" ? "gl-transitions" : "altaveu",
-    uniforms: (p) => {
-      const out: Record<string, number> = {};
-      for (const u of b.uniforms) {
-        const v = p[u.id] ?? u.defecte;
-        if (typeof v === "number") out[u.id] = v;
-        else if (typeof v === "boolean") out[u.id] = v ? 1 : 0;
-      }
-      return out;
-    },
+    uniforms: (p) => valorsUniforms(b, p),
   };
 }

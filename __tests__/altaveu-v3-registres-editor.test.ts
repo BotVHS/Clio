@@ -17,7 +17,7 @@ describe("registre de l'editor", () => {
     for (const l of [ORDRES, PANELLS, PESTANYES_ESQUERRA, EINES_TIMELINE]) expect(new Set(l.map((x) => x.id)).size).toBe(l.length);
     // Els paquets (ids «p<N>.…») hi afegeixen elements: aquí es comprova l'ordre dels base
     expect(PESTANYES_ESQUERRA.map((p) => p.id).filter((id) => !/^p\d\./.test(id))).toEqual(["mitjans", "transcripcio", "grafics", "efectes", "transicions"]);
-    expect(EINES_TIMELINE.map((x) => x.id)).toEqual(["seleccio", "tall", "roll", "slip"]);
+    expect(EINES_TIMELINE.map((x) => x.id).filter((id) => !/^p\d\./.test(id))).toEqual(["seleccio", "tall", "roll", "slip"]);
     expect(EINES_TIMELINE.find((x) => x.id === "tall")?.clipPointerDown).toBeTypeOf("function");
   });
 
@@ -67,7 +67,7 @@ describe("registre del motor", () => {
     expect(efecteGlsl("vinyeta")?.glsl).toContain("u_angle");
     expect(nodeAudio("passa-alts")?.crea).toBeTypeOf("function");
     expect(transicioGlsl("bib:fos-lineal-exemple").convencio).toBe("gl-transitions");
-    expect(transicioGlsl("radial").id).toBe("fos"); // fase «3»: encara sense shader → fos
+    expect(transicioGlsl("no-existeix").id).toBe("fos"); // sense shader → fos (les v3 ja en tenen: P6)
     expect(capaPreview("forma")?.pinta).toBeTypeOf("function");
   });
 });
