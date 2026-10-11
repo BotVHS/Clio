@@ -9,7 +9,7 @@
  * (resolUrl) i els components sense passar props.
  */
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import type { PreferenciesEditor } from "@/lib/altaveu/api";
 import type { PreferenciesBiblioteca } from "@/lib/altaveu/biblioteca/preferencies";
 
@@ -120,4 +120,31 @@ export function desaMides(m: MidesPanells): void {
   const ja = p.espais.find((x) => x.id === id);
   const espais = ja ? p.espais.map((x) => (x.id === id ? { ...x, panells: { ...m } } : x)) : [...p.espais, { id, nom: "Personalitzat", panells: { ...m } }];
   desaPreferencies({ espais, espaiActiu: id });
+}
+
+/**
+ * Enllaça les mides dels panells de l'editor amb l'espai de treball actiu:
+ * en canviar d'espai s'apliquen; en arrossegar un separador es desen (amb retard).
+ */
+export function useEspaiTreball(mides: MidesPanells, posa: { esq: (v: number) => void; dreta: (v: number) => void; timeline: (v: number) => void }): void {
+  const p = usePreferencies();
+  const actiu = p.espaiActiu ?? null;
+  const posaRef = useRef(posa);
+  posaRef.current = posa;
+  useEffect(() => {
+    void carregaPreferencies();
+  }, []);
+  useEffect(() => {
+    const m = midesActives(preferencies());
+    posaRef.current.esq(m.esq);
+    posaRef.current.dreta(m.dreta);
+    posaRef.current.timeline(m.timeline);
+  }, [actiu, p.espais.length]);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const ara = midesActives(preferencies());
+      if (ara.esq !== mides.esq || ara.dreta !== mides.dreta || ara.timeline !== mides.timeline) desaMides(mides);
+    }, 800);
+    return () => clearTimeout(t);
+  }, [mides.esq, mides.dreta, mides.timeline]); // eslint-disable-line react-hooks/exhaustive-deps
 }

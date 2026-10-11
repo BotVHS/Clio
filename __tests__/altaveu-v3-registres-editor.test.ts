@@ -24,9 +24,10 @@ describe("registre de l'editor", () => {
   it("dreceres: les de la v2 continuen apuntant a les mateixes ordres", () => {
     const t = taulaDreceres();
     const o = (ev: Partial<KeyboardEvent>) => t.get(comboDe({ key: "", ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...ev } as KeyboardEvent))?.id;
-    expect(o({ key: "k", ctrlKey: true })).toBe("edicio.divideix");
-    expect(o({ key: "k", metaKey: true })).toBe("edicio.divideix");
-    expect(o({ key: "K", ctrlKey: true, shiftKey: true })).toBeUndefined();
+    // F9 (P6): Ctrl+K és la paleta d'ordres i «divideix» passa a Ctrl+Maj+K
+    expect(o({ key: "k", ctrlKey: true })).toBe("p6.paleta");
+    expect(o({ key: "k", metaKey: true })).toBe("p6.paleta");
+    expect(o({ key: "K", ctrlKey: true, shiftKey: true })).toBe("edicio.divideix");
     expect(o({ key: "z", ctrlKey: true })).toBe("edicio.desfes");
     expect(o({ key: "Z", ctrlKey: true, shiftKey: true })).toBe("edicio.refes");
     expect(o({ key: " " })).toBe("reproduccio.alterna");
@@ -40,9 +41,9 @@ describe("registre de l'editor", () => {
     // «?» porta Maj: el dispatcher també prova sense Maj
     expect(t.get(comboDe({ key: "?", shiftKey: true, ctrlKey: false, metaKey: false, altKey: false } as KeyboardEvent, false))?.id).toBe("ajuda.dreceres");
     // F4: personalització
-    const p = taulaDreceres({ "edicio.divideix": ["mod+shift+k"] });
-    expect(p.get("mod+shift+k")?.id).toBe("edicio.divideix");
-    expect(p.get("mod+k")).toBeUndefined();
+    const p = taulaDreceres({ "edicio.divideix": ["mod+alt+k"] });
+    expect(p.get("mod+alt+k")?.id).toBe("edicio.divideix");
+    expect(p.get("mod+shift+k")).toBeUndefined();
     expect(normalitzaDrecera("Ctrl+Shift+K")).toBe("mod+shift+k");
     expect(normalitzaDrecera(" ")).toBe(" ");
     expect(textDrecera("mod+shift+arrowleft")).toBe("Ctrl+Maj+←");

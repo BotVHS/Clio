@@ -22,6 +22,8 @@ import { expandeixEdicio } from "@/lib/altaveu/expansors";
 import { argsRender, construeixFiltre } from "@/lib/altaveu/render/filtres";
 import { planificaRender, type EntornRender } from "@/lib/altaveu/render/planificador";
 import { preparaPrerenders } from "@/lib/altaveu/render/prerender";
+import { generarAssV2 } from "@/lib/altaveu/render/ass";
+import { registraFontActiu } from "@/lib/altaveu/grafics/fonts";
 import { implClip } from "@/lib/altaveu/render/registre";
 import { llenc, napi, preparaCanvas } from "@/lib/altaveu/render/registre/clips/canvas-node";
 import { midaLlencCapa } from "@/lib/altaveu/render/registre/clips/capa-canvas";
@@ -83,6 +85,19 @@ async function renderFotograma(e: Edicio, dir: string, t: number, escala: number
   for (const a of f.auxiliars) writeFileSync(a.cami, a.contingut);
   return execFileSync("ffmpeg", argsRender(g, f, { sortida: "-", mode: "png" }), { maxBuffer: 80e6 });
 }
+
+describe("fonts pujades a l'ASS (E11)", () => {
+  it("els subtítols amb una font pujada TTF fan servir la seva família i mètriques; WOFF2 → reserva", () => {
+    const e = edicioBase();
+    e.subtitols.activat = true;
+    e.subtitols.estil = { ...e.subtitols.estil, fontActiu: "fpujada" };
+    registraFontActiu({ id: "fpujada", fitxer: resolve(__dirname, "..", "public", "fonts", "altaveu", "AtkinsonHyperlegible-Bold.ttf"), format: "ttf", familia: "Atkinson Hyperlegible", subfamilia: "Bold", pes: 700, factorAss: 1.24 });
+    const ass = generarAssV2(normalitzaEdicio(e), "9:16");
+    expect(ass).toMatch(/Style: [^,]+,Atkinson Hyperlegible,/);
+    registraFontActiu({ id: "fpujada", fitxer: "/no/existeix.woff2", format: "woff2", familia: "Una Altra", subfamilia: "", pes: 400, factorAss: 1.2 });
+    expect(generarAssV2(normalitzaEdicio(e), "9:16")).not.toContain("Una Altra");
+  });
+});
 
 describe("registre del render P5", () => {
   it("text ric, formes noves i capes P5 van per pre-render; les formes v2 continuen pel geq", () => {
@@ -148,6 +163,8 @@ describe.skipIf(!teFfmpeg())("render P5 amb ffmpeg", () => {
     for (const [id, props] of [
       ["targeta", { ...propsTargetaDe("titular"), titol: "El pressupost, aprovat", text: "Amb els vots a favor de tres grups", mitja: "Diari", entrada: 0 }],
       ["grafic-dades", { ...propsGraficDe("barres"), durAnim: 0, fons: "#202020" }],
+      ["lottie", { origen: "coleccio", ref: "no", w: 400, h: 400, velocitat: 1, bucle: false, color: null }],
+      ["forma", { ...propsFormaDe("fletxa"), w: 600, h: 140 }],
     ] as const) {
       const e = edicioBase();
       const c = capa("cp", id, props as unknown as Record<string, unknown>);

@@ -17,6 +17,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useAmbitAltaveu, usePotAltaveu } from "../AltaveuApp";
 import { useMarcaMutacions, useMarques, usePlantillaMutacions, usePlantilles } from "../useAltaveu";
 import { ConfirmaDialog, MenuFila, formatFa } from "../exportacions/comuns";
+import { FontsMarca } from "../editor/grafics/FontsMarca";
 
 export function PantallaMarca() {
   return (
@@ -192,6 +193,10 @@ function EditorMarca({ marca, onClose }: { marca: MarcaResum | null; onClose: ()
             </option>
           ))}
         </select>
+
+        {/* v3 (P5, E11): fonts pujades del kit */}
+        <span className={`${etiqueta} self-start pt-6`}>Fonts pròpies</span>
+        <FontsMarca dades={dades} onChange={setDades} espaiSlug={marca?.ambit?.slug ?? ambit.espai?.slug ?? null} marcaId={marca?.id ?? null} />
 
         <label htmlFor="marca-sub" className={etiqueta}>
           Subtítols

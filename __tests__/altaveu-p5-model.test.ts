@@ -20,7 +20,7 @@ import { segonsComptador } from "@/lib/altaveu/capes/pintura/grafic-dades";
 import { estatUnitat } from "@/lib/altaveu/capes/pintura/text-ric";
 import { esTextRic, estilDeCaracter, tipografiaDe } from "@/lib/altaveu/capes/text-ric";
 import { FORMES, GRAFICS_DADES } from "@/lib/altaveu/cataleg/grafics";
-import { edicioPerDefecte, normalitzaEdicio, nouClipText, parseEdicio, type ClipCapa, type ClipRetol, type ClipText, type Edicio, type PistaGrafics } from "@/lib/altaveu/edicio";
+import { edicioPerDefecte, normalitzaEdicio, nouClipText, parseEdicio, type Clip, type ClipCapa, type ClipRetol, type ClipText, type Edicio, type PistaGrafics } from "@/lib/altaveu/edicio";
 import { expandeixEdicio } from "@/lib/altaveu/expansors";
 import { aplicaCamps } from "@/lib/altaveu/expansors/camps";
 import { lottiesDeEdicio } from "@/lib/altaveu/grafics/actius-render";
@@ -222,7 +222,7 @@ describe("camps (E4) i plantilles de projecte (E12)", () => {
       for (const f of FORMAT_LIST) {
         const e = edicioPlantillaProjecte(p.id, f);
         expect(() => parseEdicio(e), `${p.id} ${f}`).not.toThrow();
-        const ranures = e.pistes.flatMap((x) => x.clips).filter((c) => c.ranura);
+        const ranures = e.pistes.flatMap((x) => x.clips as Clip[]).filter((c) => c.ranura);
         expect(ranures.length, p.id).toBeGreaterThan(0);
         expect(e.camps?.length, p.id).toBeGreaterThan(0);
         for (const c of e.camps ?? []) for (const d of c.destins) expect(e.pistes.some((x) => x.clips.some((y) => y.id === d.clipId)), `${p.id}:${c.nom}`).toBe(true);

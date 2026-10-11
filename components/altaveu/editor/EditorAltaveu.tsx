@@ -30,6 +30,7 @@ import { DialegComprovacio, DialegExacta, DialegExporta, useExportacions } from 
 import { Timeline } from "./timeline/Timeline";
 import { useDreceres } from "./useDreceres";
 import { useEdicio, type EdicioApi } from "./useEdicio";
+import { modeRendiment, useEspaiTreball, usePreferencies } from "./flux/preferencies";
 import { DIALEGS, PESTANYES_ESQUERRA } from "./registre";
 import { SEQUENCIA_PRINCIPAL, normalitzaEdicio, trobaSequencia, vistaSequencia } from "@/lib/altaveu/edicio";
 import { desaVistaAmbSequencies } from "@/lib/altaveu/accions/sequencies";
@@ -184,7 +185,8 @@ function EditorCarregat({ projecte, dades }: { projecte: ProjecteDetall; dades: 
         if (!rr) return null;
         if (tipus === "imatge") return dades.urlMedia(rr, "proxy-imatge") ?? dades.urlMedia(rr, "imatge");
         if (rr.tipus === "AUDIO") return dades.urlMedia(rr, "font") ?? dades.urlMedia(rr, "proxy");
-        return (mobilRef.current ? dades.urlMedia(rr, "proxy-360") : null) ?? dades.urlMedia(rr, "proxy") ?? dades.urlMedia(rr, "font");
+        // v3 (F13, P6): el mode rendiment força el proxy de 360p també a l'escriptori
+        return (mobilRef.current || modeRendiment() ? dades.urlMedia(rr, "proxy-360") : null) ?? dades.urlMedia(rr, "proxy") ?? dades.urlMedia(rr, "font");
       },
     });
     setRep(r);
@@ -365,7 +367,9 @@ function Disposicio({
   const c = useEditor();
   const ops = useOperacions();
   const exportacions = useExportacions();
-  useDreceres(c, ops);
+  // v3 (F4, P6): dreceres personalitzades de l'usuari (VideoPreferencies)
+  const prefs = usePreferencies();
+  useDreceres(c, ops, prefs.dreceres);
   const pestanyesEsq = PESTANYES_ESQUERRA.filter((p) => !p.disponible || p.disponible(c));
   const [esq, setEsq] = useState<string>(() => (pestanyesEsq.find((p) => p.inicial?.(c)) ?? pestanyesEsq[0]).id);
   const PestanyaEsq = (pestanyesEsq.find((p) => p.id === esq) ?? pestanyesEsq[0]).Component;
@@ -373,6 +377,8 @@ function Disposicio({
   const [ampleEsq, setAmpleEsq] = useState(328);
   const [ampleDreta, setAmpleDreta] = useState(320);
   const [altTimeline, setAltTimeline] = useState(300);
+  // v3 (F4, P6): les mides dels panells són de l'espai de treball actiu
+  useEspaiTreball({ esq: ampleEsq, dreta: ampleDreta, timeline: altTimeline }, { esq: setAmpleEsq, dreta: setAmpleDreta, timeline: setAltTimeline });
 
   const barra = <BarraSuperior exportacions={exportacions.llista} onExporta={() => setDialeg({ id: "exporta" })} onAjuda={() => setDialeg({ id: "dreceres" })} />;
   const avisos = (

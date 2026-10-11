@@ -72,7 +72,7 @@ export function pintaDocument(ctx: Ctx2D, p: PropsDocument, o: OpcionsPintura, e
         ctx.save();
         ctx.beginPath();
         ctx.rect(bx, by, bw, bh);
-        camiRectangle(ctx, rx, ry, rw, rh, 6 * s);
+        camiRectangle(ctx, rx, ry, rw, rh, 6 * s, false);
         ctx.fillStyle = `rgba(0,0,0,${0.55 * a})`;
         ctx.fill("evenodd");
         ctx.restore();

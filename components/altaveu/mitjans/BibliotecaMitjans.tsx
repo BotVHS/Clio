@@ -6,6 +6,7 @@
  * passar per la miniatura, filtres per tipus, origen i ús, pujada i importació
  * (Plens, Parlament, Drive, YouTube) i «Nou projecte amb aquests».
  * Direcció visual: docs/altaveu/revisio-ui.md §2.6 i §3.3.
+ * v3 (F7, P6): carpetes, col·leccions i etiquetes (./Organitzacio.tsx).
  */
 
 import { useEffect, useMemo, useState } from "react";
@@ -22,6 +23,7 @@ import { MiniaturaRecurs, durada, iniciaDrag } from "./comuns";
 import { PestanyaDrive, PestanyaParlament, PestanyaPlens } from "./PestanyesFonts";
 import { PujadaRecursos } from "./PujadaRecursos";
 import { SelectorYoutube } from "./SelectorYoutube";
+import { BarraOrganitzacio, EditorOrganitzacio, passaFiltre, useOrganitzacio, type FiltreOrganitzacio } from "./Organitzacio";
 
 type FiltreTipus = "tots" | "VIDEO" | "AUDIO" | "IMATGE";
 type Importa = "pujar" | "plens" | "parlament" | "drive" | "youtube";
@@ -58,6 +60,10 @@ export function BibliotecaMitjans() {
   const [eliminant, setEliminant] = useState<RecursResum | null>(null);
   const [reanomenant, setReanomenant] = useState<{ id: string; nom: string } | null>(null);
   const [creant, setCreant] = useState(false);
+  // v3 (F7): carpetes, col·leccions i etiquetes
+  const organitzacio = useOrganitzacio(espaiSlug);
+  const [filtreOrg, setFiltreOrg] = useState<FiltreOrganitzacio>({ carpeta: null, etiqueta: null });
+  const [organitzant, setOrganitzant] = useState<string[] | null>(null);
 
   const filtres: FiltresRecursos = {
     ambit: espaiSlug ? `mun:${espaiSlug}` : ambit || undefined,
@@ -69,7 +75,7 @@ export function BibliotecaMitjans() {
   };
   const { data, isLoading, isError, error, refetch } = useRecursos(filtres);
   const { accio, desar, eliminar } = useMutacionsRecursos();
-  const recursos = useMemo(() => data?.recursos ?? [], [data]);
+  const recursos = useMemo(() => (data?.recursos ?? []).filter((r) => passaFiltre(organitzacio.org, r.id, filtreOrg)), [data, organitzacio.org, filtreOrg]);
   const actius = recursos.filter((r) => recursActiu(r.estat));
   const pctActius = actius.length ? Math.round(actius.reduce((s, r) => s + (r.progres || 0), 0) / actius.length) : 0;
   const triats = recursos.filter((r) => seleccio.has(r.id));
@@ -112,6 +118,7 @@ export function BibliotecaMitjans() {
     const out: ItemMenu[] = [];
     if (r.estat === "LLEST" || recursActiu(r.estat)) out.push({ label: "Nou projecte", onClick: () => nouProjecte([r.id]) });
     if (r.origenTipus !== "BIBLIOTECA") out.push({ label: "Reanomena", onClick: () => setReanomenant({ id: r.id, nom: r.nom }) });
+    if (r.origenTipus !== "BIBLIOTECA" && pot.crear) out.push({ label: "Etiquetes i carpetes…", onClick: () => setOrganitzant([r.id]) });
     if (r.estat === "ERROR" || r.estat === "CANCELLAT") out.push({ label: "Torna-ho a provar", onClick: () => accio.mutate({ id: r.id, accio: "reintentar" }, { onError: (e) => toastError(missatgeError(e)) }) });
     if (recursActiu(r.estat)) out.push({ label: "Cancel·la", onClick: () => accio.mutate({ id: r.id, accio: "cancellar" }, { onError: (e) => toastError(missatgeError(e)) }) });
     if (r.estat === "ARXIVAT") out.push({ label: "Restaura", onClick: () => accio.mutate({ id: r.id, accio: "restaurar" }, { onError: (e) => toastError(missatgeError(e)) }) });
@@ -160,6 +167,9 @@ export function BibliotecaMitjans() {
         )}
       </div>
 
+      {/* v3 (F7): carpetes, col·leccions i etiquetes */}
+      <BarraOrganitzacio org={organitzacio.org} filtre={filtreOrg} onFiltre={setFiltreOrg} onCrea={organitzacio.creaCarpeta} onElimina={organitzacio.eliminaCarpeta} pot={pot.crear} />
+
       {/* Filtres */}
       <div className="flex flex-wrap items-center gap-8">
         <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cerca mitjans" className="w-full sm:w-[240px]" />
@@ -189,6 +199,11 @@ export function BibliotecaMitjans() {
             <ActionButton variant="ghost" size="bar" onClick={() => setSeleccio(new Set())}>
               Desfés la selecció
             </ActionButton>
+            {pot.crear && (
+              <ActionButton variant="secondary" size="bar" onClick={() => setOrganitzant(triats.map((r) => r.id))}>
+                Organitza
+              </ActionButton>
+            )}
             <ActionButton size="bar" loading={creant} onClick={() => nouProjecte(triats.map((r) => r.id))}>
               <Plus size={13} aria-hidden /> Nou projecte amb aquests
             </ActionButton>
@@ -221,6 +236,7 @@ export function BibliotecaMitjans() {
                 triat={seleccio.has(r.id)}
                 onCommuta={() => commuta(r.id)}
                 items={items(r)}
+                etiquetes={organitzacio.org.recursos[r.id]?.etiquetes ?? []}
                 reanomenant={reanomenant?.id === r.id ? reanomenant.nom : null}
                 onReanomena={(nom) => setReanomenant(nom === null ? null : { id: r.id, nom })}
                 onDesaNom={() => {
@@ -245,6 +261,8 @@ export function BibliotecaMitjans() {
         </div>
       </Modal>
 
+      {organitzant && <EditorOrganitzacio ids={organitzant} org={organitzacio.org} onTanca={() => setOrganitzant(null)} onDesa={organitzacio.desaRecurs} onAfegeixA={organitzacio.afegeixA} />}
+
       <ConfirmaDialog
         open={!!eliminant}
         title="Vols eliminar aquest mitjà?"
@@ -268,6 +286,7 @@ function Fila({
   triat,
   onCommuta,
   items,
+  etiquetes,
   reanomenant,
   onReanomena,
   onDesaNom,
@@ -277,6 +296,7 @@ function Fila({
   triat: boolean;
   onCommuta: () => void;
   items: ItemMenu[];
+  etiquetes: string[];
   reanomenant: string | null;
   onReanomena: (nom: string | null) => void;
   onDesaNom: () => void;
@@ -321,7 +341,10 @@ function Fila({
             {r.nom}
           </span>
         )}
-        <span className="block truncate text-[12px] text-text-tertiary">{meta}</span>
+        <span className="block truncate text-[12px] text-text-tertiary">
+          {meta}
+          {etiquetes.length > 0 && <span className="ml-6 text-brand">{etiquetes.map((t) => `#${t}`).join(" ")}</span>}
+        </span>
         {(e.nivell !== "neutre" || e.error) && (
           <span className="lg:hidden block mt-2">
             <EstatPunt estat={e} ambBarra={false} onReintenta={onReintenta} />

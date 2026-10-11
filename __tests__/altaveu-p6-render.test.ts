@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { teFfmpeg, videoSintetic } from "../__fixtures__/altaveu/sintetic";
 import { llistaBiblioteca } from "@/lib/altaveu/cataleg/biblioteca";
 import { fsRenderEntrada, fsRenderTransicio } from "@/lib/altaveu/biblioteca/glsl";
-import { edicioPerDefecte, normalitzaEdicio, nouClipVideo, type Edicio, type PistaVideo } from "@/lib/altaveu/edicio";
+import { edicioPerDefecte, normalitzaEdicio, nouClipVideo, type ClipVideo, type Edicio, type PistaVideo, type Transicio } from "@/lib/altaveu/edicio";
 import type { RecursMeta } from "@/lib/altaveu/escena";
 import { argsRender, construeixFiltre } from "@/lib/altaveu/render/filtres";
 import { preparaRenderGl, transicionsAmbFinestra } from "@/lib/altaveu/render/finestres-gl";
@@ -39,7 +39,7 @@ function edicio(durades: number[], transicions: Array<string | null>, D = 0.5): 
     return c;
   });
   (e.pistes[0] as PistaVideo).clips = clips;
-  e.transicions = transicions.flatMap((tr, i) => (tr && clips[i + 1] ? [{ id: `t${i}`, clipA: clips[i].id, clipB: clips[i + 1].id, tipus: tr, durada: D }] : []));
+  e.transicions = transicions.flatMap((tr, i) => (tr && clips[i + 1] ? [{ id: `t${i}`, clipA: clips[i].id, clipB: clips[i + 1].id, tipus: tr as Transicio["tipus"], durada: D }] : []));
   e.subtitols = { ...e.subtitols, linies: [] };
   return normalitzaEdicio(e);
 }
@@ -224,7 +224,7 @@ describe.skipIf(!FFMPEG)("integració: render amb ffmpeg", () => {
 
     it("efecte GL de la biblioteca (pixelat hexagonal) aplicat al clip", async () => {
       const e = edicio([3, 3], [null]);
-      (e.pistes[0] as PistaVideo).clips[1].efectes = [{ id: "fx1", efecte: "bib:pixelat-hexagonal", params: { mida: 24 }, actiu: true }];
+      ((e.pistes[0] as PistaVideo).clips[1] as ClipVideo).efectes = [{ id: "fx1", efecte: "bib:pixelat-hexagonal", params: { mida: 24 }, actiu: true }];
       const amb = await renderitza(normalitzaEdicio(e), "efecte");
       const sense = await renderitza(edicio([3, 3], [null]), "sense-efecte");
       expect(diferencia(fotograma(amb, 4.5), fotograma(sense, 4.5))).toBeGreaterThan(3);

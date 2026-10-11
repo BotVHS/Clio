@@ -3,8 +3,8 @@
  * dreceres que abans eren a useDreceres.ts (v2-pla.md §11.1), amb el mateix
  * comportament. Propietari: coordinació.
  *
- * Nota F9: la paleta d'ordres (P6) farà servir «mod+k»; quan s'implementi,
- * «edicio.divideix» passa a «mod+shift+k» (canvi coordinat, aquest fitxer).
+ * F9 (P6): la paleta d'ordres fa servir «mod+k» i «edicio.divideix» ha passat
+ * a «mod+shift+k» (canvi coordinat, aquest fitxer).
  */
 
 import { retallaClip } from "@/lib/altaveu/accions-edicio";
@@ -49,7 +49,7 @@ export const ORDRES_BASE: OrdreReg[] = [
     },
   },
   // ─── Edició ───
-  { id: "edicio.divideix", nom: "Divideix al capçal", grup: "Edició", drecera: "mod+k", edita: true, executa: ({ ops }) => ops.divideix() },
+  { id: "edicio.divideix", nom: "Divideix al capçal", grup: "Edició", drecera: "mod+shift+k", edita: true, executa: ({ ops }) => ops.divideix() },
   { id: "edicio.duplica", nom: "Duplica", grup: "Edició", drecera: "mod+d", edita: true, executa: ({ ops }) => ops.duplica() },
   { id: "edicio.puja-pista", nom: "Mou el clip a la pista de sobre", grup: "Edició", drecera: "alt+arrowup", edita: true, executa: ({ ops }) => ops.mouDePista(1) },
   { id: "edicio.baixa-pista", nom: "Mou el clip a la pista de sota", grup: "Edició", drecera: "alt+arrowdown", edita: true, executa: ({ ops }) => ops.mouDePista(-1) },

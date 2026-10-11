@@ -17,6 +17,7 @@ import { useEditor, useEscena, useEstatReproductor } from "../EditorContext";
 import { BotoIcona, FOCUS, ItemMenu, Menu, SeparadorMenu } from "../ui";
 import { GuiesSegures, Nanses, mouTransform } from "./Nanses";
 import { CAPES_VISOR } from "../registre";
+import { usePreferencies } from "../flux/preferencies";
 
 const NOMS_FORMAT: Record<FormatClip, string> = { "9:16": "Vertical · Reels, TikTok, Shorts", "1:1": "Quadrat", "4:5": "Feed d'Instagram", "16:9": "Horitzontal · YouTube, X, web" };
 
@@ -133,15 +134,17 @@ export function Visor({ mobil, children }: { mobil?: boolean; children?: React.R
   }, [F.w, F.h, mobil]);
 
   // Llenç: resolució = mida × min(dpr, 1,5)
+  const rendiment = usePreferencies().modeRendiment;
   useEffect(() => {
     const cv = canvas.current;
     if (!cv || !mida.w) return;
-    const dpr = Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 1.5);
+    // v3 (F13, P6): en mode rendiment el llenç es fa a 0,6× (menys píxels per compondre)
+    const dpr = rendiment ? 0.6 : Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 1.5);
     cv.width = Math.max(2, Math.round(mida.w * dpr));
     cv.height = Math.max(2, Math.round(mida.h * dpr));
     rep.setCanvas(cv);
     rep.invalida();
-  }, [mida, rep]);
+  }, [mida, rep, rendiment]);
 
   useEffect(() => () => rep.setCanvas(null), [rep]);
 

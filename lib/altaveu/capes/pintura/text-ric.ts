@@ -289,7 +289,7 @@ export function disposaTextRic(ctx: Ctx2D, c: ClipText, entorn: EntornPintura, f
             const phi = sx / R;
             const sgn = theta > 0 ? 1 : -1;
             g.cx = R * Math.sin(phi);
-            g.cy = dy - sgn * R * (1 - Math.cos(phi));
+            g.cy = dy + sgn * R * (1 - Math.cos(phi));
             g.angle = sgn * phi;
           }
         }

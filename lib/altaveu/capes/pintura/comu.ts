@@ -89,9 +89,9 @@ export const ENTORN_BASIC: EntornPintura = {
 };
 
 /** Rectangle arrodonit (sense dependre de ctx.roundRect, que no tenen tots els navegadors antics) */
-export function camiRectangle(ctx: Ctx2D, x: number, y: number, w: number, h: number, r: number): void {
+export function camiRectangle(ctx: Ctx2D, x: number, y: number, w: number, h: number, r: number, nou = true): void {
   const rr = Math.max(0, Math.min(r, w / 2, h / 2));
-  ctx.beginPath();
+  if (nou) ctx.beginPath();
   ctx.moveTo(x + rr, y);
   ctx.lineTo(x + w - rr, y);
   if (rr) ctx.arcTo(x + w, y, x + w, y + rr, rr);
