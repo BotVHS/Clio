@@ -7,7 +7,7 @@ import { audit } from "@/lib/audit-logger";
 import { generarLinies, paraulesDelRang, type SegmentContext, type VisibilitatAltaveu } from "@/lib/altaveu/base";
 import { recursosDe, totsElsClips, type Edicio, type LiniaSubtitolV2 } from "@/lib/altaveu/edicio";
 import { ID_RE } from "@/lib/altaveu/api";
-import { nivellAlMenys, nivellProjecte, potCompartir, potCrear, potGestionarMarca, requireProjecte, visibilitatsPermeses } from "@/lib/altaveu/acces";
+import { nivellAlMenys, nivellProjecte, potCompartir, potCrear, potGestionarMarca, requireProjecte, transcripcioVisible, visibilitatsPermeses } from "@/lib/altaveu/acces";
 import { posicionsCua } from "@/lib/altaveu/cua";
 import { reobreSiAprovat } from "@/lib/altaveu/colaboracio/exportacio";
 import {
@@ -124,8 +124,9 @@ export async function POST(req: NextRequest, { params }: Params) {
 
   if (a.accio === "regenerar-subtitols") {
     const e = edicioDe(row.edicio);
-    const recursos = await prisma.videoRecurs.findMany({ where: { id: { in: recursosDe(e) } }, select: { id: true, transcripcio: true } });
-    const transcripcions = new Map(recursos.map((x) => [x.id, segmentsDe(x.transcripcio)]));
+    const recursos = await prisma.videoRecurs.findMany({ where: { id: { in: recursosDe(e) } }, select: { id: true, transcripcio: true, origenTipus: true, espaiMunicipalId: true } });
+    // Seguretat (S12): sense el permís municipal `plens`, no es generen subtítols de les transcripcions dels plens
+    const transcripcions = new Map(recursos.filter((x) => transcripcioVisible(ctx, x)).map((x) => [x.id, segmentsDe(x.transcripcio)]));
     const nova = regeneraSubtitols(e, transcripcions, a.conservarManuals);
     // Canvi d'edició: un projecte APROVAT torna a ESBORRANY (G2), com en desar
     const u = await prisma.$transaction(async (tx) => {

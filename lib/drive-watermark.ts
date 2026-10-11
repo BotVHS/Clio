@@ -198,7 +198,6 @@ export async function watermarkImage(input: Buffer, mime: string, identity: Wate
   const line = buildWatermarkLine(identity);
   const marker = `${TRACE_MARKER}${identity.traceId}`;
   // Orientació EXIF aplicada abans de mesurar (fotos de mòbil)
-  let base: SharpInstance;
   let rotated: Buffer;
   try {
     rotated = await sharp(input, { limitInputPixels: 100_000_000, failOn: "error", animated: false }).rotate().toBuffer();
@@ -209,7 +208,7 @@ export async function watermarkImage(input: Buffer, mime: string, identity: Wate
   const width = meta.width ?? 0;
   const height = meta.height ?? 0;
   if (!width || !height) throw new WatermarkUnsupportedError("Imatge sense dimensions");
-  base = sharp(rotated).composite([{ input: Buffer.from(tiledOverlaySvg(width, height, line)), top: 0, left: 0 }]);
+  const base: SharpInstance = sharp(rotated).composite([{ input: Buffer.from(tiledOverlaySvg(width, height, line)), top: 0, left: 0 }]);
   const exif = { IFD0: { ImageDescription: marker, Copyright: marker } };
 
   const m = mime.toLowerCase();

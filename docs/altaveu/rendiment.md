@@ -116,9 +116,8 @@ Lectura: el fil principal deixa d'estar bloquejat (zoom: de 92 s de *long tasks*
 
 - **El Visor ja no es re-renderitza a cada fotograma**: només ho fan les capes que depenen de l'escena (`CapesEscena`: gràfics DOM i nanses), i encara només quan canvia la seva **firma** (`useEscena(rep, firma)`, `firmaGrafics`): durant la reproducció sense gràfics animats no hi ha cap render de React. Les galeries de miniatures d'efectes i transicions es refan quan el capçal s'atura (`useTempsQuiet`), no a cada fotograma. Els controls de propietat de l'inspector només se subscriuen al temps si la propietat està animada. `CapaRecursos` recorria tota l'edició a cada fotograma (437 ms de 5 s de reproducció en el perfil): ara és `useMemo`.
 - **Compositor WebGL2**: els programes ja eren en memòria cau per clau, però el codi GLSL es generava a cada fotograma per buscar-los: ara és mandrós (només la primera vegada). Textures reutilitzades amb `texSubImage2D` si la mida no canvia. Els vídeos que reprodueixen **només es pugen quan hi ha un fotograma nou** (`requestVideoFrameCallback`; `FontMedia.perQuadre`), no a cada refresc de pantalla (un vídeo de 25 fps en 60 Hz es pujava 2,4 vegades de més). Les miniatures de la galeria ja no fan `readPixels` + bucle de gir: es pinten a la cantonada del llenç i es copien amb `drawImage`, restaurant el fotograma abans de compondre.
-- **Llenç limitat**: mida visible × min(DPR, 1,5) × escala adaptativa, amb un màxim d'**1080p** de píxels (720p en dispositius febles).
-- **Escalat adaptatiu de qualitat** (`motor/Qualitat.ts`, pur i amb tests): mentre es reprodueix es mesura l'interval entre fotogrames; si > 25 % arriben tard (> 1,6 × refresc) es baixa un nivell (escala del llenç 1 → 0,8 → 0,65 → 0,5; als nivells 2-3 també es desactiven els efectes cars, com el mode rendiment F13, amb `configuraRendimentAuto`); si va sobrat 4 finestres seguides, es torna a pujar. Histèresi d'1,5 s. L'estimació del refresc no passa de 20 ms (una sobrecàrrega a 30 fps no es confon amb una pantalla de 30 Hz). El visor mostra «Qualitat adaptada» (l'exportació no canvia).
-- **Mode rendiment automàtic en dispositius febles**: `navigator.hardwareConcurrency ≤ 4` i `deviceMemory ≤ 4` (o mòbil): es comença un nivell avall i el llenç es limita a 720p.
+- **Llenç**: mida VISIBLE (px CSS) × min(DPR, 2) × escala de qualitat (`midaLlenc`), amb un màxim de **1440p** de píxels (1080p en dispositius febles). Es recalcula si canvia el DPR (zoom del navegador, una altra pantalla). Vegeu §3.7.
+- **Escalat adaptatiu** (`motor/Qualitat.ts`): vegeu §3.7 «Qualitat de la previsualització».
 - **Scrub instantani**: mentre un vídeo no té el fotograma demanat (seek en curs o font encara no creada), el Reproductor pinta la **cel·la del sprite de miniatures** com a substitut immediat; en arribar el fotograma real, el substitueix. Els seeks del `<video>` no s'encuen mentre n'hi ha un en curs (l'últim guanya en acabar). El Reproductor ja agrupava els seeks per fotograma i el descodificador WebCodecs (F2) ja guarda els 2 GOP darrers.
 - **GestorMedia / Sincronitzador**: l'índex id → clip es calcula un cop per edició (`mapaClips`, WeakMap) i no a cada fotograma.
 
@@ -133,10 +132,65 @@ Lectura: el fil principal deixa d'estar bloquejat (zoom: de 92 s de *long tasks*
 
 ### 3.6 Servidor
 
-- **Proxys** (540p i 360p): sense fotogrames B i `-tune fastdecode` (descodificació més barata en CPU febles i en WebCodecs), GOP de 0,5 s com abans. **No cal un proxy all-intra**: el pitjor seek són 15 fotogrames i el sprite cobreix l'espera.
+- **Proxys** (540p i 360p): sense fotogrames B, GOP de 0,5 s com abans. **No cal un proxy all-intra**: el pitjor seek són 15 fotogrames i el sprite cobreix l'espera. Qualitat: vegeu §3.7 (abans `-tune fastdecode` i CRF 27/30).
 - **Mitjans immutables**: les URL dels fitxers dels recursos porten la revisió (`?v=fitxerRevisio`); amb la revisió vigent, la resposta és `private, max-age=31536000, immutable` (proxys, sprites, ones, pòsters): el navegador no torna a validar (cada validació era autenticació + consulta). Sense `v` o amb una revisió vella, el comportament d'abans (ETag).
 - **Llista de projectes**: l'edició (JSON gran + validació zod) només es valida per als projectes la darrera exportació dels quals està completada o activa (és l'únic que la necessita: «desactualitzada»). Índex nou `VideoExport(projecteId, tipus, createdAt)` per a «la darrera exportació FINAL» (migració `20261113120000_altaveu_rendiment`, idempotent).
 - Ja hi era i es manté: render per trossos en paral·lel amb `-threads` repartits (`trossos.ts`), preset x264 `veryfast` configurable (`ALTAVEU_PRESET`), memòria cau de pre-renders per contingut i una sola passada de normalització (una descodificació, tres codificacions).
+
+### 3.7 Qualitat de la previsualització (oct. 2026)
+
+Queixa: «la previsualització es veu de baixa qualitat». Causes trobades i canvis:
+
+| Causa | Abans | Ara |
+|---|---|---|
+| Fitxer a mòbil | sempre el proxy de **360p** | Auto: proxy de **540p** (360p només en mode Baixa o rendiment) |
+| Fitxer a l'escriptori | proxy de 540p, escalat ×2-×3 al visor | Auto: **font** normalitzada (≤ 1080p, CRF 18); 540p si el dispositiu és feble o l'escalat ha hagut de baixar al nivell 2 |
+| Fotograma en pausa | el del proxy | **fitxer de més resolució** (`GestorMedia.alta`: un `<video>` mut de la font, fora del sincronitzador i de l'àudio; 2 a l'escriptori, 1 a mòbil), en substitució del proxy quan ja és al fotograma exacte; s'allibera en reproduir. També quan el visor es fa gran (pantalla completa) |
+| DPR del llenç | màx. 1,5 i, a mòbil, un nivell avall (0,8) i 0,9 MP: ~1,2× efectiu en un mòbil 3× | màx. **2×**, sense començar avall; 1440p (1080p febles) |
+| Escalat adaptatiu | baixava amb fotogrames a 60 Hz en pantalles de 120 Hz, en tornar d'una pausa/seek i en dispositius «febles» d'entrada | comença a **nivell 0** sempre; un fotograma és perdut si > 1,5 × refresc **i** > 20 ms; s'ignoren els 20 primers fotogrames després de play/seek, les esperes de dades, la pestanya amagada i els intervals > 250 ms; torna a pujar després de 3 finestres netes |
+| Mode rendiment automàtic | als nivells 2-3 (fàcil d'activar) | només a l'**últim** nivell (0,55×): una màquina normal no hi arriba. El selector ho indica (Auto↓, en color d'avís) i es pot fixar *Completa* |
+| Textures | `LINEAR` sense mipmaps: una font de 1080p en un visor de 400 px mostrejava 4 texels (dents de serra, parpelleig) | si la font és > 1,4× el llenç: `generateMipmap` + `LINEAR_MIPMAP_LINEAR` (trilineal); un sol filtrat fins al llenç (la còpia final és 1:1) |
+| Color | implícit | `drawingBufferColorSpace = unpackColorSpace = "srgb"`, sense conversions de gamma als shaders (valors sRGB codificats, com el render d'ffmpeg): sense gamma doble |
+| Proxys del servidor | CRF 27 (540p) / 30 (360p) i `-tune fastdecode` (**sense filtre de desbloqueig**: blocs visibles) | CRF **23 / 25**, `-tune film`, escalat **lanczos**, AAC 128/96 kbps. Els descodificadors per maquinari no noten la diferència de cost |
+
+**Selector de qualitat** (capçalera del visor; a mòbil, a la cantonada del visor), desat a les preferències (`qualitatPrevisualitzacio`, `/api/altaveu/preferencies`):
+
+- **Auto** (per defecte): màxima qualitat; baixa només amb pèrdues reals i torna a pujar.
+- **Completa**: llenç a 1× (DPR fins a 2×), font a la reproducció i en pausa, sense adaptació.
+- **Mitja**: llenç a 0,75×, proxy de 540p.
+- **Baixa**: llenç a 0,5×, proxy de 360p, sense efectes cars.
+- **Mode rendiment** (casella del mateix menú): força el 360p i el llenç a 0,6× en mode Auto.
+
+Canviar de mode recarrega els mitjans (la tria de fitxer és a `resolUrl` → `triaUrlVideo`, pura i amb tests a `__tests__/altaveu-mobil-qualitat.test.ts`). L'exportació no canvia mai.
+
+**Proxy de 720p**: no s'ha afegit. Amb la font normalitzada (≤ 1080p) a l'escriptori i el fotograma en pausa del fitxer gran, un tercer proxy només estalviaria descodificació en màquines que ja fan servir el de 540p; costaria una codificació més per recurs i un camp nou a `VideoRecurs`. Es pot reconsiderar si les mètriques d'escalat (Auto↓) ho demanen.
+
+### 3.8 Àudio: «de vegades es veu però no es sent» (oct. 2026)
+
+Causes trobades (tests a `__tests__/altaveu-audio-mut.test.ts`):
+
+1. **Volum 0 heretat** (la principal, intermitent): en pausa, abans de crear l'AudioContext, el camí de reserva posava `element.volume = 0` (guany en pausa); en fer play l'element passava per WebAudio però el volum de l'element (que multiplica abans del `MediaElementSource`) es quedava a 0. Només els elements creats abans del primer play quedaven muts. Ara, en encaminar-lo: `volume = 1` i `muted = false`; els elements nous comencen nets (`muted`, `volume`, `playbackRate`).
+2. **Rellotge lligat a un context suspès**: el rellotge feia servir `AudioContext.currentTime` encara que el context fos suspès (autoplay, iOS «interrupted»): el vídeo es quedava quiet o, amb seeks, avançava a salts sense so. Ara el rellotge només fa servir l'AudioContext mentre SONA (`statechange`), si no `performance.now()`.
+3. **Política d'autoplay**: el context es crea i es reprèn dins del gest (play, clic, espai, toc); a més, qualsevol `pointerdown`/`touchend`/`keydown`/`click` a la pàgina (captura) el reprèn si s'ha suspès; en tornar a la pestanya (`visibilitychange`, `pageshow`) es prova de reprendre. Si `play()` amb so és refusat (`NotAllowedError`), l'element continua en silenci i el visor mostra **«Toca per activar el so»** (després de 450 ms, sense parpelleig); el toc el desmuta.
+4. **Límit de descodificadors a mòbil** (2): comptava també els `<audio>`; la música sota dues capes de vídeo quedava en pausa. Ara només compten els vídeos.
+5. **Seeks que persegueixen el capçal**: si un seek trigava > 0,3 s, el sincronitzador en demanava un altre a cada fotograma i l'àudio no arrencava mai. Ara no s'encua cap seek mentre n'hi ha un en curs i s'apunta endavant la latència de l'últim.
+6. **Solo dins d'una seqüència niada**: `aplanaPerMitjans` copiava el `solo` de la pista interna a l'edició de fora i silenciava tot el projecte. Ara es tradueix en silenci de les germanes de dins.
+7. **Guanys no finits** (corbes, volum −∞, NaN): `guanySegur` els talla a [0, +24 dB]; un NaN feia petar `setTargetAtTime` dins del bucle de pintat.
+8. **Graf vell**: si l'AudioContext s'ha tancat, es torna a crear el graf i els elements connectats al vell es recreen (un element no es pot connectar a dos contextos); els elements alliberats es desconnecten (`MotorAudio.oblida`). `createMediaElementSource` una sola vegada per element.
+
+Diagnosi en desenvolupament: `window.__altaveuAudio()` (estat del context, pic del màster en dBFS, i per element: `muted`, `volume`, `paused`, `readyState`, guany) i un indicador `àudio:<estat> · n/m el · pic` a la capçalera del visor.
+
+### 3.9 Mòbil: línia de temps tàctil (oct. 2026)
+
+`editor/mobil/gestos.ts` (pur, tests a `__tests__/altaveu-mobil-gestos.test.ts`) + `TimelineMobil.tsx`, amb Pointer Events i sense hover:
+
+- Una fila per pista (≥ 44 px): visuals a dalt, principal, i **totes les pistes d'àudio** a sota amb ona i botó de silenci fix a l'esquerra.
+- Un dit: scroll natiu (`touch-action: pan-x pan-y`); si es mou > 10 px abans de 420 ms és scroll i el clip no es toca.
+- **Pressió llarga** (420 ms, vibració de 15 ms): deixar anar obre el **menú contextual** (dividir, duplicar, velocitat, volum, silenciar, efectes, enllaçar/desenllaçar, pista de sobre/sota, propietats, selecció múltiple, eliminar); moure **arrossega** el clip en el temps i entre pistes, amb auto-scroll a les vores (56 px) i imantació (12 px) al capçal, a les vores dels clips i a 0. Durant l'arrossegament `touchmove` es cancel·la (listener no passiu).
+- **Nanses de retall** de 44 px (meitat fora del clip; en clips curts no es trepitgen), `touch-action: none`.
+- **Pinça** amb dos dits: zoom (6-400 px/s), anul·la qualsevol gest d'un dit.
+- **Fulls inferiors** en lloc de la línia de temps (ja no tapen el visor, que s'encongeix).
+- **Selecció múltiple** des del menú: un toc afegeix o treu; barra amb Duplica, Enllaça, Elimina, Fet.
 
 ---
 

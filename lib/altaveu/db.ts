@@ -83,7 +83,7 @@ import type {
   SortidaExport,
   UsuariResum,
 } from "./api";
-import { contextAltaveu, filtreProjectesVisibles, filtreRecursosVisibles, nivellProjecte, potCompartir, potEliminarProjecte, potGestionarMarca, type ContextAltaveu, type ProjecteAcces } from "./acces";
+import { contextAltaveu, filtreProjectesVisibles, filtreRecursosVisibles, nivellProjecte, transcripcioVisible, potCompartir, potEliminarProjecte, potGestionarMarca, type ContextAltaveu, type ProjecteAcces } from "./acces";
 import { encuarRender, posicionsCua } from "./cua";
 import { exportPermesaPerAprovacio } from "./colaboracio/regles";
 import { carregarConsistori, dataPleDe, regidorsContext, regidorsRetol, segmentsContext } from "./fonts/ple-municipal";
@@ -573,6 +573,8 @@ export async function projecteDetall(row: ProjecteDetallRow, ctx: ContextAltaveu
   }
   const transcripcions: NonNullable<ProjecteDetall["transcripcions"]> = {};
   for (const r of recursosRows) {
+    // Seguretat (S12): sense el permís municipal `plens`, cap transcripció de ple
+    if (!transcripcioVisible(ctx, r)) continue;
     const t = transcripcioDe(r.transcripcio);
     if (t) transcripcions[r.id] = t;
   }
@@ -582,7 +584,10 @@ export async function projecteDetall(row: ProjecteDetallRow, ctx: ContextAltaveu
   const logoId = row.marca ? marcaDe(row.marca.dades).logoRecursId : null;
   const logoRow =
     logoId && !recursosRows.some((r) => r.id === logoId)
-      ? await prisma.videoRecurs.findFirst({ where: { id: logoId, estat: "LLEST" }, include: RECURS_INCLUDE }).catch(() => null)
+      ? // Seguretat (S13): només una imatge sense àmbit o del mateix espai que el projecte
+        await prisma.videoRecurs
+          .findFirst({ where: { id: logoId, estat: "LLEST", tipus: "IMATGE", OR: [{ espaiMunicipalId: null }, ...(row.espaiMunicipalId ? [{ espaiMunicipalId: row.espaiMunicipalId }] : [])] }, include: RECURS_INCLUDE })
+          .catch(() => null)
       : null;
   return {
     ...resum,
@@ -944,6 +949,22 @@ export function edicioAmbRanures(e: Edicio, recursIds: string[]): Edicio {
   }
   copia.subtitols.linies = copia.subtitols.linies.filter((l) => !l.clipId || !clipsTrets.has(l.clipId));
   return copia;
+}
+
+/**
+ * Seguretat (revisio-seguretat S13): el logo d'una marca (`dades.logoRecursId`)
+ * es pot llegir a través de qualsevol projecte que faci servir la marca
+ * (`requireRecurs(..., { projecteId })`). Per això, en desar la marca, ha de ser
+ * una imatge que l'usuari pot veure i de l'àmbit de la marca (sense àmbit, o del
+ * mateix espai si la marca és d'un espai). Es conserva el logo que ja tenia.
+ */
+export async function validaLogoMarca(ctx: ContextAltaveu, dades: { logoRecursId?: string | null } | null | undefined, espaiId: string | null, anterior: string | null = null): Promise<string | null> {
+  const id = dades?.logoRecursId ?? null;
+  if (!id || id === anterior) return null;
+  const ok = await prisma.videoRecurs.count({
+    where: { AND: [{ id, tipus: "IMATGE" }, filtreRecursosVisibles(ctx), { OR: [{ espaiMunicipalId: null }, ...(espaiId ? [{ espaiMunicipalId: espaiId }] : [])] }] },
+  });
+  return ok ? null : "El logo ha de ser una imatge teva o d'aquest espai";
 }
 
 export async function validaEdicioPlantilla(

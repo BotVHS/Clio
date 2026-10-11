@@ -159,12 +159,11 @@ async function meilisearchSearch(query: string, limit: number): Promise<any[]> {
   return result.hits;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function hybridSearch(
   searchQuery: string,
   queryEmbedding: number[] | null,
   forceMode: ForceMode = "auto"
-): Promise<{ hits: any[]; mode: string }> {
+): Promise<{ hits: Record<string, unknown>[]; mode: string }> {
 
   // ── Forced keyword-only ───────────────────────────────────────────────────
   if (forceMode === "keyword") {

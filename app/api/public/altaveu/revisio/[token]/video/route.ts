@@ -3,8 +3,7 @@
  * l'enllaç amb Range (reproducció). Revocació i caducitat es comproven a cada rang.
  */
 import { NextRequest } from "next/server";
-import { getClientIp } from "@/lib/audit-logger";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, ipClientLimit } from "@/lib/rate-limit";
 import { resolvePhysicalPath } from "@/lib/drive-storage";
 import { FileNotFoundError, serveFile } from "@/lib/drive-preview";
 import { CAPCALERES_PUBLIQUES, resolEnllac } from "@/lib/altaveu/colaboracio/revisio-publica";
@@ -18,7 +17,7 @@ function noTrobat() {
 }
 
 export async function GET(req: NextRequest, { params }: Params): Promise<Response> {
-  const rl = checkRateLimit(`altaveu-revisio-video:${getClientIp(req) ?? "?"}`, 600, 60_000);
+  const rl = checkRateLimit(`altaveu-revisio-video:${ipClientLimit(req) ?? "?"}`, 600, 60_000);
   if (!rl.allowed) return new Response("Massa peticions", { status: 429, headers: CAPCALERES_PUBLIQUES });
   const enllac = await resolEnllac(params.token);
   if (!enllac) return noTrobat();

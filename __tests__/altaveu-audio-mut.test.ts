@@ -319,7 +319,9 @@ describe("Sincronitzador: l'àudio no queda en pausa", () => {
       { clipId: "cC", recursId: "rC", font: v2 as unknown as FontMedia },
       { clipId: "cM", recursId: "rM", font: m as unknown as FontMedia },
     ];
-    s.sincronitza(E, fonts, new Map(), 4, true, 1, true);
+    // La música comença DESPRÉS dels dos vídeos (ordre de prioritat): abans quedava fora del límit
+    const e: Edicio = { ...E, pistes: E.pistes.map((p) => (p.id === "pA2" ? { ...p, clips: p.clips.map((c) => ({ ...c, inici: 3.5 })) } : p)) as Edicio["pistes"] };
+    s.sincronitza(e, fonts, new Map(), 4, true, 1, true);
     expect(v1.enMarxa && v2.enMarxa).toBe(true);
     expect(m.enMarxa).toBe(true);
   });

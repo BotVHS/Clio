@@ -404,7 +404,10 @@ export async function requireRecurs(
       where: { id: opcions.projecteId, OR: [{ recursos: { some: { recursId: id } } }, { marca: { dades: { path: ["logoRecursId"], equals: id } } }] },
       select: SELECT_PROJECTE_ACCES,
     });
-    if (p && nivellProjecte(r.ctx, p) !== "NONE") {
+    // Seguretat (S13): si només hi és com a logo de la marca, ha de ser de l'àmbit del projecte
+    // (sense àmbit o del mateix espai): mai el logo d'un altre municipi a través d'aquest projecte
+    const ambitOk = !!p && (!recurs.espaiMunicipalId || recurs.espaiMunicipalId === p.espaiMunicipalId || (await prisma.videoProjecteRecurs.count({ where: { projecteId: p.id, recursId: id } })) > 0);
+    if (p && ambitOk && nivellProjecte(r.ctx, p) !== "NONE") {
       n = "VIEW";
       viaProjecte = true;
     }

@@ -2,7 +2,6 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/Badge";
-import { Card } from "@/components/ui/Card";
 import { ExternalLink, Star, FileText, Pencil, Video } from "lucide-react";
 import Link from "next/link";
 import { BackButton } from "@/components/ui/BackButton";

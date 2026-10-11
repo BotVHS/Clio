@@ -5739,6 +5739,9 @@ model VideoExport {
   /// v3 (G6): procedència (lib/altaveu/api.ts: Procedencia) i manifest JSON al costat del MP4
   procedencia     Json?
   manifestPath    String?
+  /// Represa de la cua (lib/altaveu/cua.ts): procés que renderitza i fins quan en té el lease
+  procesId        String?
+  leaseFins       DateTime?
 
   enllacosRevisio VideoEnllacRevisio[]
   comentaris      VideoComentari[]

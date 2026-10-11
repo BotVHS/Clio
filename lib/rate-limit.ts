@@ -52,3 +52,27 @@ export function checkRateLimit(key: string, max: number, windowMs: number): Rate
   entry.count++;
   return { allowed: true, remaining: max - entry.count, resetAt: entry.resetAt };
 }
+
+/**
+ * IP del client per als límits de freqüència (revisio-seguretat S14). Les
+ * capçaleres de proxy només es fan servir si `CLIO_PROXY_CONFIANCA` ho indica:
+ *  - `x-real-ip`: la que fixa el proxy invers (nginx.conf: `X-Real-IP $remote_addr`);
+ *  - `x-forwarded-for`: l'ÚLTIMA adreça de la cadena (la que hi ha afegit el proxy
+ *    de confiança; la primera la pot escriure el client);
+ *  - sense valor (o `cap`): no se'n confia cap i es retorna null (límit comú).
+ * Els docker-compose la fixen a `x-real-ip` (Clio sempre darrere de nginx), de
+ * manera que el desplegament actual es comporta igual.
+ */
+export function ipClientLimit(req: { headers: Headers }, env: string | undefined = process.env.CLIO_PROXY_CONFIANCA): string | null {
+  const mode = (env ?? "").trim().toLowerCase();
+  const neta = (v: string | null | undefined) => {
+    const x = (v ?? "").trim();
+    return x && x.length <= 64 && /^[0-9a-fA-F:.]+$/.test(x) ? x : null;
+  };
+  if (mode === "x-real-ip") return neta(req.headers.get("x-real-ip"));
+  if (mode === "x-forwarded-for") {
+    const parts = (req.headers.get("x-forwarded-for") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    return neta(parts[parts.length - 1]);
+  }
+  return null;
+}

@@ -3,7 +3,7 @@ import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { prisma } from "@/lib/prisma";
 import { checkPermission } from "@/lib/api-permissions";
-import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { audit } from "@/lib/audit-logger";
 
 export async function GET() {
   const perm = await checkPermission("cerca-ia.historial", "VIEW");

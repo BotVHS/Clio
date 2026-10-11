@@ -21,8 +21,8 @@ import fsp from "fs/promises";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../../prisma";
 import type { FormatClip } from "../base";
-import { esClipAmbTram, recursDeClip, type Clip, type Edicio } from "../edicio";
-import { fiClip, tRecursDe } from "../temps";
+import { clipsDeTotesLesSequencies, esClipAmbTram, recursDeClip, trobaSequencia, type Clip, type Edicio } from "../edicio";
+import { fiClip, tLiniaDe, tRecursDe } from "../temps";
 import { comentariProcedencia, type ManifestProcedencia, type TrosProcedencia } from "../api-v3";
 import { avisosEdicio } from "./procedencia-avisos";
 import { avisosManipulacio } from "../text/manipulacio";
@@ -117,30 +117,48 @@ const r3 = (x: number) => Math.round(x * 1000) / 1000;
 /** Trossos de la sortida que vénen de cada recurs (ordenats per temps). */
 export function trossosProcedencia(e: Edicio, recursos: Map<string, RecursProcedencia>): TrosProcedencia[] {
   const out: TrosProcedencia[] = [];
-  for (const p of e.pistes) {
-    if (p.oculta) continue;
-    for (const c of p.clips as Clip[]) {
-      const rid = recursDeClip(c);
-      if (!rid) continue;
-      const r = recursos.get(rid);
-      if (!r) continue;
-      const inici = c.inici;
-      const fi = fiClip(c);
-      if (fi - inici < 0.001) continue;
-      let oi = 0;
-      let of = 0;
-      if (esClipAmbTram(c) && c.tipus !== "sequencia" && c.tipus !== "multicam") {
-        const a = tRecursDe(c, inici);
-        const b = tRecursDe(c, fi);
-        oi = Math.min(a, b);
-        of = Math.max(a, b);
-      } else if (c.tipus === "fotograma") {
-        oi = of = c.tRecurs;
+  /**
+   * Recorre unes pistes en temps LOCAL (de la línia o d'una seqüència niada): només el tram
+   * [a, b] és visible, i `aSortida` converteix el temps local en temps de la sortida.
+   * Les seqüències niades es recorren recursivament (abans es perdien al manifest).
+   */
+  const visita = (pistes: Edicio["pistes"], a: number, b: number, aSortida: (t: number) => number, profunditat: number) => {
+    for (const p of pistes) {
+      if (p.oculta) continue;
+      for (const c of p.clips as Clip[]) {
+        const inici = Math.max(c.inici, a);
+        const fi = Math.min(fiClip(c), b);
+        if (fi - inici < 0.001) continue;
+        if (c.tipus === "sequencia") {
+          const q = profunditat < 8 ? trobaSequencia(e, c.sequenciaId) : null;
+          if (!q) continue;
+          const sa = tRecursDe(c, inici);
+          const sb = tRecursDe(c, fi);
+          visita(q.pistes, Math.min(sa, sb), Math.max(sa, sb), (t) => aSortida(tLiniaDe(c, t)), profunditat + 1);
+          continue;
+        }
+        const rid = recursDeClip(c);
+        if (!rid) continue;
+        const r = recursos.get(rid);
+        if (!r) continue;
+        let oi = 0;
+        let of = 0;
+        if (esClipAmbTram(c) && c.tipus !== "multicam") {
+          const x = tRecursDe(c, inici);
+          const y = tRecursDe(c, fi);
+          oi = Math.min(x, y);
+          of = Math.max(x, y);
+        } else if (c.tipus === "fotograma") {
+          oi = of = c.tRecurs;
+        }
+        const si = aSortida(inici);
+        const sf = aSortida(fi);
+        const d = descripcioRecurs(r);
+        out.push({ inici: r3(Math.min(si, sf)), fi: r3(Math.max(si, sf)), recursId: r.id, origenTipus: r.origenTipus, descripcio: d.descripcio, origenInici: r3(oi), origenFi: r3(of), url: d.url });
       }
-      const d = descripcioRecurs(r);
-      out.push({ inici: r3(inici), fi: r3(fi), recursId: r.id, origenTipus: r.origenTipus, descripcio: d.descripcio, origenInici: r3(oi), origenFi: r3(of), url: d.url });
     }
-  }
+  };
+  visita(e.pistes, -Infinity, Infinity, (t) => t, 0);
   return out.sort((a, b) => a.inici - b.inici || a.fi - b.fi).slice(0, 500);
 }
 
@@ -316,7 +334,8 @@ export async function preparaProcedencia(
   gr: { edicio: Edicio; durada: number },
   avisosA8?: unknown,
 ): Promise<{ manifest: ManifestProcedencia; metadades: { titol: string; comentari: string; descripcio: string } }> {
-  const ids = Array.from(new Set(gr.edicio.pistes.flatMap((p) => (p.clips as Clip[]).map(recursDeClip)).filter((x): x is string => !!x)));
+  // També els recursos de dins de les seqüències niades (trossosProcedencia les recorre)
+  const ids = Array.from(new Set(clipsDeTotesLesSequencies(gr.edicio).map(recursDeClip).filter((x): x is string => !!x)));
   const [recursos, ctx] = await Promise.all([
     ids.length ? prisma.videoRecurs.findMany({ where: { id: { in: ids } }, select: SELECT_RECURS_PROCEDENCIA }) : Promise.resolve([] as RecursProcedencia[]),
     contextManifest(exp.projecteId, exp.autorId),

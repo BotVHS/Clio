@@ -6,8 +6,8 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { audit, getUserAgent } from "@/lib/audit-logger";
+import { checkRateLimit, ipClientLimit } from "@/lib/rate-limit";
 import { comentariPublicInputSchema } from "@/lib/altaveu/api-v3";
 import { LIMIT_COMENTARIS_PUBLICS, rangComentari, semblaSpam } from "@/lib/altaveu/colaboracio/regles";
 import { notificaProjecte } from "@/lib/altaveu/colaboracio/servidor";
@@ -22,7 +22,7 @@ function err(error: string, code: string, status: number) {
 }
 
 export async function POST(req: NextRequest, { params }: Params) {
-  const ip = getClientIp(req) ?? "?";
+  const ip = ipClientLimit(req) ?? "?";
   const L = LIMIT_COMENTARIS_PUBLICS;
   if (!checkRateLimit(`altaveu-revisio-com-ip:${ip}`, L.perIp.max, L.perIp.finestraMs).allowed) return err("Has enviat massa comentaris seguits. Espera uns minuts.", "RATE_LIMITED", 429);
   const enllac = await resolEnllac(params.token);

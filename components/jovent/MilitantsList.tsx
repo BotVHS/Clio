@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Search, ArrowDown, X, Plus, Download, Eye, Trash2, CheckSquare } from "lucide-react";
+import { Search, ArrowDown, X, Plus, Download, Eye, CheckSquare } from "lucide-react";
 import { ACTIVITAT_LABELS, ACTIVITAT_COLORS, ESTAT_LABELS, ESTAT_COLORS, POTENCIAL_LABELS } from "@/lib/jovent-data";
 import { MilitantPreviewPanel } from "./MilitantPreviewPanel";
 
@@ -174,7 +174,6 @@ export function MilitantsList({ initialMilitants, initialTotal, densidade = "com
     a.click();
     URL.revokeObjectURL(url);
   };
-  const rowPad  = densidade === "compact" ? "8px 14px" : "12px 14px";
   const avatarSz = densidade === "compact" ? 26 : 32;
 
   return (

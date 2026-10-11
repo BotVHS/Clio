@@ -9,6 +9,8 @@
 
 import { useState } from "react";
 import {
+  Check,
+  Link2,
   AudioLines,
   Captions,
   Copy,
@@ -42,10 +44,12 @@ import { PanellAnimacio, PanellAudio, PanellClip, PanellEfectes, PanellMascares,
 import { PanellProjecte, PanellSubtitols } from "../inspector/PanellsProjecte";
 import { PuntMitjans } from "../PuntMitjans";
 import { Transport } from "../visor/Transport";
-import { SelectorFormat, Visor } from "../visor/Visor";
+import { SelectorFormat, SelectorQualitat, Visor } from "../visor/Visor";
 import { FOCUS } from "../ui";
 import { FullInferior } from "./FullInferior";
 import { TimelineMobil } from "./TimelineMobil";
+import { MenuClipMobil } from "./MenuClipMobil";
+import { enllacaSeleccionats } from "../muntatge/accions";
 
 type Full =
   | "mitjans"
@@ -62,7 +66,8 @@ type Full =
   | "animacio"
   | "mascara"
   | "transicio"
-  | "edita";
+  | "edita"
+  | "menu";
 
 function Eina({ icona: Icona, nom, onClick, actiu, perill }: { icona: LucideIcon; nom: string; onClick: () => void; actiu?: boolean; perill?: boolean }) {
   return (
@@ -82,6 +87,8 @@ export function EditorMobil({ capcalera }: { capcalera: React.ReactNode }) {
   const { e, seleccio, rep, ed, editable, obreGravacio } = c;
   const ops = useOperacions();
   const [full, setFull] = useState<Full | null>(null);
+  const [menuClip, setMenuClip] = useState<string | null>(null);
+  const [multi, setMulti] = useState(false);
   const t = useTemps(rep, 10);
   const f = seleccio.length === 1 ? trobaClip(e, seleccio[0]) : null;
   const clip = f?.clip ?? null;
@@ -156,6 +163,25 @@ export function EditorMobil({ capcalera }: { capcalera: React.ReactNode }) {
         return clip ? { titol: "Animació", cos: <PanellAnimacio clip={clip} /> } : null;
       case "mascara":
         return clip ? { titol: "Màscara", cos: <PanellMascares clip={clip} /> } : null;
+      case "menu": {
+        const mc = menuClip ? trobaClip(e, menuClip)?.clip : null;
+        return mc
+          ? {
+              titol: seleccio.length > 1 ? `${seleccio.length} clips seleccionats` : "Opcions del clip",
+              cos: (
+                <MenuClipMobil
+                  clipId={mc.id}
+                  onTanca={() => setFull(null)}
+                  onObre={(p) => {
+                    if (seleccio.length !== 1) c.selecciona([mc.id]);
+                    setFull(p);
+                  }}
+                  onMulti={() => setMulti(true)}
+                />
+              ),
+            }
+          : null;
+      }
       default:
         return null;
     }
@@ -166,6 +192,9 @@ export function EditorMobil({ capcalera }: { capcalera: React.ReactNode }) {
     <div className="flex flex-col h-full">
       {capcalera}
       <Visor mobil>
+        <div className="absolute top-8 left-8 z-10">
+          <SelectorQualitat compacte />
+        </div>
         {clip && editable && (
           <button
             type="button"
@@ -192,9 +221,34 @@ export function EditorMobil({ capcalera }: { capcalera: React.ReactNode }) {
           <SelectorFormat compacte />
         </div>
       </div>
-      <TimelineMobil onAfegeix={() => setFull("mitjans")} onTransicio={() => setFull("transicio")} />
-      <nav aria-label={clip ? "Accions del clip" : "Afegeix"} className="h-[56px] flex overflow-x-auto hide-scrollbar bg-studio-2 border-t border-studio-line shrink-0">
-        {!clip ? (
+      {/* El full inferior ocupa el lloc de la línia de temps: el visor continua visible */}
+      {obert ? (
+        <FullInferior titol={obert.titol} onTanca={() => setFull(null)}>
+          {obert.cos}
+        </FullInferior>
+      ) : (
+      <>
+      <TimelineMobil
+        onAfegeix={() => setFull("mitjans")}
+        onTransicio={() => setFull("transicio")}
+        multi={multi}
+        onMenu={(id) => {
+          setMenuClip(id);
+          setFull("menu");
+        }}
+      />
+      <nav aria-label={multi ? "Selecció múltiple" : clip ? "Accions del clip" : "Afegeix"} className="h-[56px] flex overflow-x-auto hide-scrollbar bg-studio-2 border-t border-studio-line shrink-0">
+        {multi ? (
+          <>
+            <span className="shrink-0 px-12 flex items-center text-[12px] text-studio-text-2" aria-live="polite">
+              {seleccio.length} seleccionat{seleccio.length === 1 ? "" : "s"}
+            </span>
+            <Eina icona={Copy} nom="Duplica" onClick={() => ops.duplica()} />
+            <Eina icona={Link2} nom="Enllaça" onClick={() => enllacaSeleccionats(c)} />
+            <Eina icona={Trash2} nom="Elimina" perill onClick={() => ops.elimina()} />
+            <Eina icona={Check} nom="Fet" actiu onClick={() => setMulti(false)} />
+          </>
+        ) : !clip ? (
           <>
             <Eina icona={Plus} nom="Mitjans" onClick={() => setFull("mitjans")} />
             <Eina icona={Music} nom="Àudio" onClick={() => setFull("audio")} />
@@ -222,10 +276,7 @@ export function EditorMobil({ capcalera }: { capcalera: React.ReactNode }) {
           </>
         )}
       </nav>
-      {obert && (
-        <FullInferior titol={obert.titol} onTanca={() => setFull(null)}>
-          {obert.cos}
-        </FullInferior>
+      </>
       )}
     </div>
   );

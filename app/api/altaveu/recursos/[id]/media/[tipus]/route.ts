@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { resolvePhysicalPath } from "@/lib/drive-storage";
 import { FileNotFoundError, isNotModified, makeEtag, serveFile } from "@/lib/drive-preview";
-import { requireRecurs } from "@/lib/altaveu/acces";
+import { requireRecurs, transcripcioVisible } from "@/lib/altaveu/acces";
 import type { MediaTipus } from "@/lib/altaveu/api";
 
 export const dynamic = "force-dynamic";
@@ -44,6 +44,8 @@ export async function GET(req: NextRequest, { params }: Params): Promise<Respons
   if (!g.ok) return g.response;
 
   if (tipus === "transcripcio") {
+    // Seguretat (S12): la transcripció d'un ple municipal exigeix el permís municipal `plens`
+    if (!transcripcioVisible(g.ctx, g.recurs)) return errorResponse("Sense transcripció", "NOT_FOUND", 404);
     const r = await prisma.videoRecurs.findUnique({ where: { id: params.id }, select: { transcripcio: true, updatedAt: true } });
     if (!r?.transcripcio) return errorResponse("Sense transcripció", "NOT_FOUND", 404);
     const etag = makeEtag([params.id, "transcripcio", r.updatedAt.getTime()]);

@@ -30,10 +30,6 @@ const SECTION_HEAD: React.CSSProperties = {
   display: "flex", alignItems: "center", justifyContent: "space-between",
   marginBottom: 10,
 };
-const ROW: React.CSSProperties = {
-  display: "flex", alignItems: "center", gap: 8, padding: "8px 10px",
-  borderRadius: 8, background: "#F5F7FA", marginBottom: 6,
-};
 const INPUT_S: React.CSSProperties = {
   padding: "6px 10px", border: "1px solid #E8EDF3", borderRadius: 8,
   fontSize: 13, fontFamily: "inherit", outline: "none", background: "#fff",
@@ -324,7 +320,8 @@ export function ComarcaManager() {
                         style={{ ...BTN_ICON, border: "none", background: "none", color: "#9AAABB" }}
                         onClick={() => setExpanded((prev) => {
                           const next = new Set(prev);
-                          next.has(comarca.id) ? next.delete(comarca.id) : next.add(comarca.id);
+                          if (next.has(comarca.id)) next.delete(comarca.id);
+                          else next.add(comarca.id);
                           return next;
                         })}
                         title={expanded.has(comarca.id) ? "Plegar" : "Desplegar"}

@@ -40,6 +40,7 @@ import {
   nivellEntrada,
   nivellProjecte,
   nivellRecurs,
+  transcripcioVisible,
   potCrear,
   potImportar,
   visibilitatsPermeses,
@@ -288,7 +289,7 @@ async function transcripcioRecurs(r: RecursOpRow): Promise<SegmentContext[]> {
   return (await segmentsContext(ple, r.origenInici ?? 0, r.origenFi ?? Number.MAX_SAFE_INTEGER)).segments;
 }
 
-export async function contextOperacions(rows: RecursOpRow[], op: { ones?: boolean; espaiId?: string | null; dataPle?: Date | null } = {}): Promise<ContextOperacions> {
+export async function contextOperacions(rows: RecursOpRow[], op: { ones?: boolean; espaiId?: string | null; dataPle?: Date | null; ctx?: ContextAltaveu } = {}): Promise<ContextOperacions> {
   const recursos = new Map<string, RecursOperacio>();
   const transcripcions: Transcripcions = {};
   const parla: Record<string, Array<[number, number]>> = {};
@@ -306,7 +307,8 @@ export async function contextOperacions(rows: RecursOpRow[], op: { ones?: boolea
       amplada: r.amplada,
       alcada: r.alcada,
     });
-    const segs = await transcripcioRecurs(r);
+    // Seguretat (S12): sense `plens` a l'espai, la IA no rep la transcripció dels seus plens
+    const segs = op.ctx && !transcripcioVisible(op.ctx, r) ? [] : await transcripcioRecurs(r);
     if (segs.length) transcripcions[r.id] = { segments: segs, paraulesReals: segs.some((s) => !!s.paraules?.length) };
     if (Array.isArray(r.parla)) parla[r.id] = r.parla as Array<[number, number]>;
     if (op.ones && r.onaPath) {
@@ -451,7 +453,7 @@ export async function editaProjecte(
   if (input.simula && ops.some((o) => o.op === "inserir_tram_ple")) throw new ErrorAltaveuMcp("Les operacions inserir_tram_ple no es poden simular (creen mitjans)", "VALIDATION");
   const espaiCtx = row.espaiMunicipalId ?? (nous.length ? (await prisma.videoProjecte.findUnique({ where: { id: row.id }, select: { espaiMunicipalId: true } }))?.espaiMunicipalId ?? null : null);
   const rows = await recursosPerProjecte(ctx, { id: row.id, espaiMunicipalId: espaiCtx }, [...recursosDe(edicio0), ...recursosDeOperacions(ops)]);
-  const ctxOps = await contextOperacions(rows, { ones: ops.some((o) => o.op === "treure_silencis"), espaiId: espaiCtx, dataPle: row.ple?.dataPle ?? null });
+  const ctxOps = await contextOperacions(rows, { ones: ops.some((o) => o.op === "treure_silencis"), espaiId: espaiCtx, dataPle: row.ple?.dataPle ?? null, ctx });
   const r = aplicarOOError(() => aplicaOperacions(edicio0, ops, ctxOps, { sequenciaId: input.sequenciaId }));
   const val = await validaPerProjecte(ctx, { id: row.id, espaiMunicipalId: espaiCtx }, r.e);
   const avisos = avisosManipulacio(val.edicio, ctxOps.transcripcions);
@@ -481,7 +483,7 @@ export async function aplicaEdicioCompleta(p: PeticioMcp, input: { projecteId: s
   const { row } = await projecteAmbAcces(ctx, input.projecteId, "EDIT");
   if (row.revisio !== input.revisio) throw new ErrorAltaveuMcp(`La revisió no coincideix (actual ${row.revisio}): torna a llegir el projecte`, "CONFLICT", { revisio: row.revisio });
   const val = await validaPerProjecte(ctx, { id: row.id, espaiMunicipalId: row.espaiMunicipalId }, input.edicio);
-  const ctxOps = await contextOperacions(val.recursos);
+  const ctxOps = await contextOperacions(val.recursos, { ctx });
   const avisos = avisosManipulacio(val.edicio, ctxOps.transcripcions);
   const desat = await desaEdicio(p, row, input.revisio, val.edicio, val.espaiMunicipalId, val.recursos, { titol: input.titol, descripcio: input.descripcio });
   await auditaMcp(p, "ALTAVEU_MCP_EDICIO", { resourceId: row.id, espaiId: val.espaiMunicipalId, details: { revisio: desat.revisio, completa: true, avisosManipulacio: avisos.length } });
@@ -571,7 +573,7 @@ async function creaProjecte(p: PeticioMcp, ctx: ContextAltaveu, c: Creacio, oper
     const slug = c.espaiMunicipalId ? ctx.espais.get(c.espaiMunicipalId)?.slug ?? null : null;
     const { ops } = await resolTramsPle(ctx, { id: null, espaiMunicipalId: c.espaiMunicipalId, slug }, parsed.ops);
     const rows = await recursosPerProjecte(ctx, { id: null, espaiMunicipalId: c.espaiMunicipalId }, [...recursosDe(edicio), ...recursosDeOperacions(ops)]);
-    const ctxOps = await contextOperacions(rows, { ones: ops.some((o) => o.op === "treure_silencis"), espaiId: c.espaiMunicipalId });
+    const ctxOps = await contextOperacions(rows, { ones: ops.some((o) => o.op === "treure_silencis"), espaiId: c.espaiMunicipalId, ctx });
     const r = aplicarOOError(() => aplicaOperacions(edicio, ops, ctxOps));
     edicio = r.e;
     avisos = r.avisos;
@@ -607,7 +609,7 @@ async function creaProjecte(p: PeticioMcp, ctx: ContextAltaveu, c: Creacio, oper
     await sincronitzaRecursos(tx, x.id, ids);
     return x;
   });
-  const ctxOps = await contextOperacions(val.recursos);
+  const ctxOps = await contextOperacions(val.recursos, { ctx });
   const avisosM = avisosManipulacio(val.edicio, ctxOps.transcripcions);
   await auditaMcp(p, accio, { resourceId: nou.id, espaiId: espai, details: { origen: c.origenTipus, visibilitat, recursos: ids.length, operacions: operacions?.length ?? 0, ...(c.propostaEstat ? { proposta: c.propostaEstat } : {}) } });
   return { id: nou.id, resultats, avisos, avisosManipulacio: avisosM, edicio: val.edicio };
@@ -855,6 +857,8 @@ export async function transcripcioDeRecurs(ctx: ContextAltaveu, input: { recursI
     visible = row.recursos.some((x) => x.recurs.id === r.id);
   }
   if (!visible) throw noTrobat;
+  // Seguretat (S12): sense el permís municipal `plens`, cap transcripció de ple
+  if (!transcripcioVisible(ctx, r)) throw new ErrorAltaveuMcp("No tens accés als plens d'aquest municipi", "FORBIDDEN");
   const segs = (await transcripcioRecurs(r)).filter((s) => (input.inici == null || s.end >= input.inici) && (input.fi == null || s.start <= input.fi));
   let regidors = new Map<string, string>();
   if (r.espaiMunicipalId) {

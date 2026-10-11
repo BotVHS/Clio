@@ -187,7 +187,7 @@ export function Dashboard({ data, territorisNom, isAdmin }: Props) {
               <AlertTriangle size={16} color="#D97706" style={{ flexShrink: 0 }} />
               <div style={{ flex: 1 }}>
                 <span style={{ fontSize: 13, fontWeight: 700, color: "#92400E" }}>{data.superenEdat} militants actius superen els 36 anys</span>
-                <span style={{ fontSize: 12, color: "#B45309", marginLeft: 8 }}>Considera'ls per a baixa.</span>
+                <span style={{ fontSize: 12, color: "#B45309", marginLeft: 8 }}>Considera&apos;ls per a baixa.</span>
               </div>
               <button onClick={() => router.push("/jovent/militants?estat=ACTIU")} style={{ fontSize: 12, fontWeight: 600, color: "#D97706", background: "none", border: "1px solid #FED7AA", borderRadius: 6, padding: "5px 10px", cursor: "pointer" }}>
                 Revisar →

@@ -19,6 +19,7 @@ import type { Edicio } from "@/lib/altaveu/edicio";
 import type { Escena } from "@/lib/altaveu/escena";
 import { BotoIcona, FOCUS, ItemMenu, Menu, SeparadorMenu } from "../ui";
 import { GuiesSegures, Nanses, mouTransform } from "./Nanses";
+import { edicioTransitoria, useMagatzem } from "./transformacio/estat";
 import { CAPES_VISOR } from "../registre";
 import { desaPreferencies, usePreferencies } from "../flux/preferencies";
 import { enllacaFontsAltaveu } from "../../motor/fonts-document";
@@ -454,7 +455,7 @@ export function Visor({ mobil, children }: { mobil?: boolean; children?: React.R
             />
           </div>
           {(guies || (mobil && seleccio.length > 0)) && <GuiesSegures format={format} />}
-          <CapesEscena capa="nanses" edicio={e} k={k} frame={frame} />
+          {/* Manipulació directa (caixa, nanses, pinça): capa del registre «p8.transforma» */}
           {/* v3: capes del visor del registre (scopes, camins de moviment, seguiment…) */}
           {CAPES_VISOR.filter((x) => x.visible(c)).map((x) => {
             const C = x.Component;
@@ -563,11 +564,13 @@ const CapesEscena = memo(function CapesEscena({
     [capa, sel],
   );
   const escena = useEscena(rep, firma);
+  // Edició provisional mentre s'arrossega al visor (subtítols): sense re-renderitzar l'editor
+  const transitoria = useMagatzem(edicioTransitoria);
   if (capa === "nanses") return <Nanses escena={escena} k={k} frame={frame} />;
   return (
     <CapaGrafics
       escena={escena}
-      edicio={edicio}
+      edicio={transitoria ?? edicio}
       k={k}
       seleccionat={seleccionat}
       onPointerDown={onPointerDown}

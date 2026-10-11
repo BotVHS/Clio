@@ -62,7 +62,7 @@ export function PanellComentaris() {
     <div className="flex flex-col min-h-0">
       <div className="px-10 py-8 space-y-6 border-b border-studio-line">
         <div className="flex items-center gap-6 text-[11px] text-studio-text-2">
-          <span>a</span>
+          <span>{rangInici != null ? "Tram" : "Capçal"}</span>
           <span className="font-mono tabular-nums text-studio-text">{rangInici != null ? `${formatTC(Math.min(rangInici, t))}–${formatTC(Math.max(rangInici, t))}` : formatTC(t)}</span>
           <button
             type="button"

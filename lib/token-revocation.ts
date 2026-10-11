@@ -40,7 +40,7 @@ async function initializeCache(): Promise<void> {
       try {
         if (entry.sessionId && entry.details) {
           const details = typeof entry.details === "object" ? entry.details : {};
-          const expirationTime = (details as any)?.expirationTime;
+          const expirationTime = (details as { expirationTime?: string | number } | null)?.expirationTime;
           if (expirationTime) {
             const expTime = new Date(expirationTime).getTime();
             if (expTime > now.getTime()) {
@@ -139,7 +139,7 @@ export async function isTokenRevoked(sessionId: string | undefined): Promise<boo
 
     try {
       const details = typeof revocation.details === "object" ? revocation.details : {};
-      const expirationTime = (details as any)?.expirationTime;
+      const expirationTime = (details as { expirationTime?: string | number } | null)?.expirationTime;
       if (!expirationTime) {
         return false;
       }

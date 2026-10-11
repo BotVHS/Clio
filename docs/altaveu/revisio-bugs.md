@@ -2,7 +2,7 @@
 
 Abast: `lib/altaveu/**`, `components/altaveu/**`, `app/api/altaveu/**`, les rutes d'app i
 integracions. Els bugs purament visuals o de seguretat s'anoten però es deixen als agents
-corresponents. Tests de regressió: `__tests__/altaveu-bugs-captures.test.ts` (26 tests).
+corresponents. Tests de regressió: `__tests__/altaveu-bugs-captures.test.ts` (26 tests) i `__tests__/altaveu-bugs-pendents.test.ts` (6 tests).
 
 Verificació: `npx vitest run __tests__/altaveu` en verd (35 fitxers, 806 tests; una fallada
 transitòria a `altaveu-preparacio-ffmpeg` es devia a una edició en curs d'un altre agent a
@@ -43,11 +43,11 @@ manifest a `exports/`) → fotograma de comprovació (revers pre-renderitzat, lo
 | Neteja per retenció: en esborrar files d'exportació (previsualitzacions, errors) quedaven orfes el `.manifest.json` i el `.sonoritat.json` | Baixa | `lib/altaveu/cua.ts:394` | Corregit (`esborrarFitxersExport`) |
 | Fuga de memòria de vídeo: si `VideoDecoder.flush()` fallava, els `VideoFrame` ja rebuts no es tancaven | Mitjana | `components/altaveu/motor/Descodificador.ts:118` | Corregit |
 | Fuga de textures WebGL: en mode exacte (WebCodecs, scrub/pausa) cada `VideoFrame` és un objecte nou i la clau per objecte creava una textura per fotograma que no s'esborrava mai | Mitjana | `components/altaveu/motor/Compositor.ts:486` | Corregit (una textura per clip, reutilitzada i esborrada a `destrueix`) |
-| El paràmetre `lot` es perd a les exportacions diferides | Baixa | `app/api/altaveu/projectes/[id]/exportacions/route.ts:92` | Pendent (cal un camp nou a `exportarEnLlest`; impacte només a l'agrupació de la UI) |
-| `trossosProcedencia` només recorre les pistes de primer nivell: els clips de dins de seqüències niades no surten al manifest | Baixa | `lib/altaveu/render/procedencia.ts` (`trossosProcedencia`) | Pendent (cal mapar temps de la seqüència niada a la sortida; disseny) |
-| A `feina.ts` els pre-renders es fan abans dels efectes GL: un clip amb rampa/revers I efecte GL perd l'efecte GL | Baixa | `lib/altaveu/render/feina.ts` (ordre prerender → `preparaRenderGl`) | Pendent (cas rar; cal re-ordenar i provar amb altaveu-gl) |
-| `recuperarAltaveu` amb diversos processos i Redis: torna a PENDENT un render RENDERITZANT que pot estar actiu en un altre procés | Baixa | `lib/altaveu/cua.ts` (`recuperarAltaveu`) | Pendent (desplegament actual d'un sol procés) |
-| La retenció pot arxivar un recurs reproduïble (DRIVE/YouTube) que una marca fa servir de logo/intro/outro | Baixa | `lib/altaveu/cua.ts` (`netejarAltaveu` §1) | Pendent (l'exportació avisa «mitjà no disponible»; es pot restaurar) |
+| El paràmetre `lot` es perd a les exportacions diferides | Baixa | ruta `projectes/[id]/exportacions` (`nouLotId`), `lib/altaveu/db.ts` (`encuaExportarEnLlest`), `feina.ts` (re-encuat) | Corregit (`SortidaExport.lotId`; les sortides diferides es creen amb el mateix `lotId`) |
+| `trossosProcedencia` només recorria les pistes de primer nivell: els clips de dins de seqüències niades no sortien al manifest (ni se'n carregaven els recursos) | Baixa | `lib/altaveu/render/procedencia.ts` (`trossosProcedencia`, `preparaProcedencia`) | Corregit (recorregut recursiu, ≤ 8 nivells, amb el tram visible i el temps de sortida compost per `tLiniaDe`) |
+| A `feina.ts` (i al fotograma) els pre-renders es feien abans dels efectes GL: un clip amb rampa/revers I efecte GL perdia l'efecte GL | Baixa | `lib/altaveu/render/finestres-gl.ts` (`preparaRenderGl`, opció `prerenders`), `feina.ts`, `fotograma.ts` | Corregit (ordre: efectes GL → pre-renders → finestres de transició GL) |
+| `recuperarAltaveu` amb diversos processos: tornava a PENDENT (i a encuar) un render RENDERITZANT actiu en un altre procés | Mitjana | `lib/altaveu/cua.ts` (`prenLease`, `leaseAlie`, `recuperarAltaveu`), `prisma/schema.prisma` + migració `20261114120000_altaveu_lease_render` | Corregit (lease per procés `VideoExport.procesId/leaseFins` de 90 s renovat cada 30 s; la represa només toca els renders amb lease caducat o propi, i `executaRender` no duplica un render amb lease aliè). Verificat contra PostgreSQL |
+| La retenció podia arxivar un recurs reproduïble (DRIVE/YouTube) que una marca fa servir de logo/intro/outro | Baixa | `lib/altaveu/cua.ts` (`recursosDeMarques`, `netejarAltaveu` §1) | Corregit (no s'arxiven i se'n renova `usatAt`) |
 
 ## Anotat per als altres agents
 

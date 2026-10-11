@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useSession } from "next-auth/react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
@@ -239,14 +238,13 @@ function AlertaCard({ alerta, onLlegir }: { alerta: Alerta; onLlegir: (id: strin
 // ─── Pàgina principal ─────────────────────────────────────────────────────────
 
 export default function PremsaPage() {
-  const { data: session } = useSession();
   const { success: toastSuccess, error: toastError } = useToast();
 
   const [activeTab, setActiveTab] = useState<"feed" | "alertes" | "termes">("feed");
 
   // ── Feed state ──────────────────────────────────────────────────────────────
   const [noticies, setNoticies] = useState<Noticia[]>([]);
-  const [feedCursor, setFeedCursor] = useState<string | null>(null);
+  const [, setFeedCursor] = useState<string | null>(null);
   const feedCursorRef = useRef<string | null>(null);
   const [feedHasMore, setFeedHasMore] = useState(false);
   const [feedLoading, setFeedLoading] = useState(false);
@@ -255,7 +253,7 @@ export default function PremsaPage() {
 
   // ── Alertes state ───────────────────────────────────────────────────────────
   const [alertes, setAlertes] = useState<Alerta[]>([]);
-  const [alertesCursor, setAlertesCursor] = useState<string | null>(null);
+  const [, setAlertesCursor] = useState<string | null>(null);
   const alertesCursorRef = useRef<string | null>(null);
   const [alertesHasMore, setAlertesHasMore] = useState(false);
   const [alertesLoading, setAlertesLoading] = useState(false);

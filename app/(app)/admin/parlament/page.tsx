@@ -54,11 +54,11 @@ export default function ParlamentPage() {
   const { success: toastSuccess, error: toastError } = useToast();
   const { data: parlamentPersons, isLoading: personsLoading } = useParlamentPersons();
 
-  // Redirect non-admins
-  if (sessionData && sessionData.user.role !== "ADMIN") {
-    router.replace("/");
-    return null;
-  }
+  // Redirect non-admins (efecte; el retorn anticipat va després de tots els hooks)
+  const noAdmin = !!sessionData && sessionData.user.role !== "ADMIN";
+  useEffect(() => {
+    if (noAdmin) router.replace("/");
+  }, [noAdmin, router]);
 
   const [syncing, setSyncing] = useState(false);
 
@@ -297,6 +297,8 @@ export default function ParlamentPage() {
     : null;
 
   // ── Render ─────────────────────────────────────────────────────────────────
+
+  if (noAdmin) return null;
 
   return (
     <div className="space-y-16">

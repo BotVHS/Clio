@@ -160,10 +160,10 @@ describe("escalat adaptatiu de qualitat", () => {
     for (let i = 0; i < 2000; i++) q.registra(33.4, (ara += 33.4));
     expect(q.nivell).toBe(NIVELLS_QUALITAT.length - 1);
   });
-  it("dispositius febles comencen un nivell avall", () => {
+  it("tots els dispositius comencen a la màxima qualitat (només es baixa amb pèrdues mesurades)", () => {
     expect(esDispositiuFeble({ nuclis: 4, memoriaGb: 4 })).toBe(true);
     expect(esDispositiuFeble({ nuclis: 8, memoriaGb: 16 })).toBe(false);
-    expect(new ControlQualitat({ feble: true }).nivell).toBe(1);
+    expect(new ControlQualitat().nivell).toBe(0);
   });
 });
 

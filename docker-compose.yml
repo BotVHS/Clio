@@ -99,6 +99,8 @@ services:
       # Subdominis dels espais municipals ({slug}.<domini>) i dominis públics addicionals
       MUNICIPI_BASE_HOSTS: "${MUNICIPI_BASE_HOSTS:-localhost}"
       CLIO_TRUSTED_HOSTS: "${CLIO_TRUSTED_HOSTS:-}"
+      # IP del client per als límits de freqüència (x-real-ip | x-forwarded-for | cap): vegeu lib/rate-limit.ts
+      CLIO_PROXY_CONFIANCA: "${CLIO_PROXY_CONFIANCA:-x-real-ip}"
       # Comptes que passen a ser MASTER en iniciar sessió (aquest compose fa `db push`, no
       # executa les migracions SQL; la de bootstrap fa el mateix) — vegeu lib/roles.ts
       MASTER_EMAILS: "${MASTER_EMAILS:-xlbert@proton.me}"

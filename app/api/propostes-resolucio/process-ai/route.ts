@@ -11,7 +11,7 @@ import {
 } from "@/lib/propostes-grups";
 import { Prisma } from "@prisma/client";
 import type { PropostaEstat } from "@prisma/client";
-import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { audit } from "@/lib/audit-logger";
 
 const SYSTEM_PROMPT = `Ets un analitzador documental especialitzat en propostes de resolució del Parlament de Catalunya. Respon ÚNICAMENT amb un objecte JSON vàlid, sense cap text addicional ni explicació, sense fences de markdown.
 

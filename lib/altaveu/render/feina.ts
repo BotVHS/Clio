@@ -375,16 +375,17 @@ export async function renderitzarExport(exportId: string, opcions: OpcionsRender
     const fontsDirP5 = await preparaActiusRender(edicio, marca, tmpAbs, entorn.fontsDir, { espaiMunicipalId: exp.projecte.espaiMunicipalId });
     if (fontsDirP5) entorn.fontsDir = fontsDirP5;
     // v3: pre-renders dels clips del registre en mode «prerender» (seqüències niades, Lottie…)
-    if (clipsAPrerenderitzar(edicio).length) {
+    const prerenders = async (eGl: Edicio) => {
+      if (!clipsAPrerenderitzar(eGl).length) return;
       await fs.mkdir(tmpAbs, { recursive: true });
       // P3: memòria cau per projecte (rampes, revers i seqüències niades es reutilitzen entre exportacions)
       const dirCache = resolvePhysicalPath(path.posix.join(dirProjecte(exp.projecteId), "cache", "prerender"));
-      const pre = await preparaPrerenders(edicio, { dirTmp: tmpAbs, format, escala: previsualitzacio ? ESCALA_PREVISUALITZACIO : 1, recursos: metes, entorn, signal, dirCache });
+      const pre = await preparaPrerenders(eGl, { dirTmp: tmpAbs, format, escala: previsualitzacio ? ESCALA_PREVISUALITZACIO : 1, recursos: metes, entorn, signal, dirCache });
       entorn.prerender = (id) => pre.get(id) ?? null;
-    }
-    // v3 (P6): efectes GL de la biblioteca i finestres de les transicions GL (altaveu-gl; reserva si no hi és)
+    };
+    // v3 (P6): efectes GL de la biblioteca → pre-renders → finestres de les transicions GL (altaveu-gl; reserva si no hi és)
     const edicioPreGl = edicio;
-    edicio = await preparaRenderGl(edicio, metes, entorn, { format, escala: previsualitzacio ? ESCALA_PREVISUALITZACIO : 1, marca, dirTmp: path.join(tmpAbs, "gl"), signal });
+    edicio = await preparaRenderGl(edicio, metes, entorn, { format, escala: previsualitzacio ? ESCALA_PREVISUALITZACIO : 1, marca, dirTmp: path.join(tmpAbs, "gl"), signal, prerenders });
     const gr = planificaRender(edicio, metes, entorn, {
       format,
       escala: previsualitzacio ? ESCALA_PREVISUALITZACIO : 1,

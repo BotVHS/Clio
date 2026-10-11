@@ -24,7 +24,9 @@
  */
 
 import fs from "fs/promises";
+import os from "os";
 import path from "path";
+import { randomUUID } from "crypto";
 import { Queue, Worker, type Job } from "bullmq";
 import { logger } from "../logger";
 import { createQueueConnection } from "../redis";
@@ -141,11 +143,60 @@ async function executaPreparacio(recursId: string, intent: number, ampliar: { in
   }
 }
 
+// ─── Lease dels renders (represa amb diversos processos) ─────────────────────
+
+/** Identificador d'aquest procés (host:pid:aleatori): un reinici és un procés nou. */
+export const PROCES_ID = `${os.hostname()}:${process.pid}:${randomUUID().slice(0, 8)}`;
+/** Durada del lease; es renova cada LEASE_MS / 3 mentre el render és viu. */
+export const LEASE_MS = 90_000;
+
+/** El render és d'un ALTRE procés que encara en renova el lease (la represa no l'ha de tocar). */
+export function leaseAlie(e: { procesId?: string | null; leaseFins?: Date | null }, ara: Date = new Date(), proces: string = PROCES_ID): boolean {
+  return !!e.procesId && e.procesId !== proces && !!e.leaseFins && e.leaseFins.getTime() > ara.getTime();
+}
+
+/**
+ * Pren el lease d'una exportació (si és lliure, caducat o ja és nostre). Retorna una funció
+ * que l'allibera, o null si el té un altre procés viu. Sense BD (tests) no bloqueja.
+ */
+async function prenLease(exportId: string): Promise<(() => Promise<void>) | null> {
+  const fins = () => new Date(Date.now() + LEASE_MS);
+  try {
+    const r = await prisma.videoExport.updateMany({
+      where: { id: exportId, OR: [{ procesId: null }, { procesId: PROCES_ID }, { leaseFins: null }, { leaseFins: { lt: new Date() } }] },
+      data: { procesId: PROCES_ID, leaseFins: fins() },
+    });
+    if (!r.count) {
+      const e = await prisma.videoExport.findUnique({ where: { id: exportId }, select: { id: true } });
+      if (e) return null; // existeix i és d'un altre procés
+    }
+  } catch {
+    return async () => undefined;
+  }
+  const timer = setInterval(() => {
+    void prisma.videoExport.updateMany({ where: { id: exportId, procesId: PROCES_ID }, data: { leaseFins: fins() } }).catch(() => null);
+  }, Math.round(LEASE_MS / 3));
+  timer.unref?.();
+  return async () => {
+    clearInterval(timer);
+    await prisma.videoExport.updateMany({ where: { id: exportId, procesId: PROCES_ID }, data: { procesId: null, leaseFins: null } }).catch(() => null);
+  };
+}
+
 async function executaRender(exportId: string, intent: number): Promise<void> {
   const allibera = await estat().semRender.adquirir();
   try {
-    const { renderitzarExport } = await import("./render/feina");
-    await ambControl(exportId, (signal) => renderitzarExport(exportId, { signal, intent }));
+    const lease = await prenLease(exportId);
+    if (!lease) {
+      logger.info({ exportId }, "[altaveu] Render en curs en un altre procés: no es duplica");
+      return;
+    }
+    try {
+      const { renderitzarExport } = await import("./render/feina");
+      await ambControl(exportId, (signal) => renderitzarExport(exportId, { signal, intent }));
+    } finally {
+      await lease();
+    }
   } finally {
     allibera();
   }
@@ -283,7 +334,7 @@ export function startAltaveuWorker(): void {
 export async function recuperarAltaveu(): Promise<void> {
   const [recs, exps] = await Promise.all([
     prisma.videoRecurs.findMany({ where: { estat: { in: RECURS_ESTATS_ACTIUS } }, select: { id: true, intents: true }, orderBy: { createdAt: "asc" } }),
-    prisma.videoExport.findMany({ where: { estat: { in: ["PENDENT", "RENDERITZANT"] } }, select: { id: true, intents: true }, orderBy: { createdAt: "asc" } }),
+    prisma.videoExport.findMany({ where: { estat: { in: ["PENDENT", "RENDERITZANT"] } }, select: { id: true, intents: true, procesId: true, leaseFins: true }, orderBy: { createdAt: "asc" } }),
   ]);
   const q = getQueue();
   const viu = async (jobId: string) => {
@@ -295,11 +346,23 @@ export async function recuperarAltaveu(): Promise<void> {
     return false;
   };
   for (const r of recs) if (!(await viu(`prep-${r.id}-${r.intents}`))) await encuarPreparacio(r.id, r.intents);
+  const ara = new Date();
+  let alienes = 0;
   for (const e of exps) {
-    // Un render interromput torna a començar de zero
-    await prisma.videoExport.updateMany({ where: { id: e.id, estat: "RENDERITZANT" }, data: { estat: "PENDENT", progres: 0, fase: "A la cua (represa)" } });
-    if (!(await viu(`exp-${e.id}-${e.intents}`))) await encuarRender(e.id, e.intents);
+    // Un altre procés viu (lease vigent) l'està renderitzant: no es toca
+    if (leaseAlie(e, ara)) {
+      alienes++;
+      continue;
+    }
+    if (await viu(`exp-${e.id}-${e.intents}`)) continue;
+    // Un render interromput (lease caducat o d'aquest procés) torna a començar de zero
+    await prisma.videoExport.updateMany({
+      where: { id: e.id, estat: "RENDERITZANT", OR: [{ procesId: null }, { procesId: PROCES_ID }, { leaseFins: null }, { leaseFins: { lt: ara } }] },
+      data: { estat: "PENDENT", progres: 0, fase: "A la cua (represa)", procesId: null, leaseFins: null },
+    });
+    await encuarRender(e.id, e.intents);
   }
+  if (alienes) logger.info({ exportacions: alienes }, "[altaveu] Renders d'altres processos vius: no es reprenen");
   if (recs.length || exps.length) logger.info({ recursos: recs.length, exportacions: exps.length }, "[altaveu] Feines represes");
 }
 
@@ -334,6 +397,17 @@ async function esborrarExport(e: { path: string | null; srtPath: string | null; 
   await Promise.all([esborra(e.path), esborra(e.srtPath), esborra(e.posterPath)]);
 }
 
+/** Ids dels recursos que fan servir les marques (logo, intro i outro de `VideoMarca.dades`). */
+export async function recursosDeMarques(): Promise<Set<string>> {
+  const out = new Set<string>();
+  const marques = await prisma.videoMarca.findMany({ select: { dades: true } }).catch(() => [] as Array<{ dades: unknown }>);
+  for (const m of marques) {
+    const d = m.dades && typeof m.dades === "object" ? (m.dades as Record<string, unknown>) : {};
+    for (const k of ["logoRecursId", "introRecursId", "outroRecursId"]) if (typeof d[k] === "string" && d[k]) out.add(d[k] as string);
+  }
+  return out;
+}
+
 /**
  * Retenció i neteja:
  *  1. Recursos reproduïbles sense ús (usatAt) fa ALTAVEU_FONT_RETENCIO_DIES → ARXIVAT
@@ -362,8 +436,14 @@ export async function netejarAltaveu(): Promise<{ arxivats: number; exportacions
     select: { id: true, projectes: { select: { projecte: { select: { exportacions: { where: { estat: { in: ["PENDENT", "RENDERITZANT"] } }, select: { id: true } } } } } } },
     take: 500,
   });
+  // Els recursos que una marca fa servir (logo, intro, outro) són en ús encara que cap projecte
+  // no els referenciï: no s'arxiven (l'exportació els necessita) i se'n renova `usatAt`
+  const deMarca = vells.length ? await recursosDeMarques() : new Set<string>();
+  const enUsMarca = vells.filter((r) => deMarca.has(r.id)).map((r) => r.id);
+  if (enUsMarca.length) await prisma.videoRecurs.updateMany({ where: { id: { in: enUsMarca } }, data: { usatAt: new Date(ara) } }).catch(() => null);
   let arxivats = 0;
   for (const r of vells) {
+    if (deMarca.has(r.id)) continue;
     if (r.projectes.some((p) => p.projecte.exportacions.length)) continue;
     const u = await prisma.videoRecurs.updateMany({
       where: { id: r.id, estat: "LLEST" },

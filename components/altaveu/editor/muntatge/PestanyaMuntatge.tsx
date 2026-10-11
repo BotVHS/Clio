@@ -90,10 +90,10 @@ export function PestanyaMuntatge() {
         )}
         <div className="flex flex-wrap gap-4 pt-4">
           <BotoPrimari disabled={!ed || !m.font.recursId} onClick={() => editaAmbMarques(c, "insert")} title="Insereix amb ripple (,)">
-            Insereix ,
+            Insereix <span className="ml-4 font-mono opacity-60" aria-hidden>,</span>
           </BotoPrimari>
           <BotoText disabled={!ed || !m.font.recursId} onClick={() => editaAmbMarques(c, "overwrite")} title="Sobreescriu (.)">
-            Sobreescriu .
+            Sobreescriu <span className="ml-4 font-mono opacity-60" aria-hidden>.</span>
           </BotoText>
           <BotoText disabled={!ed || !sel} onClick={() => reemplacaSeleccionat(c)} title="Reemplaça el clip seleccionat amb la font (conserva la durada i els efectes)">
             Reemplaça

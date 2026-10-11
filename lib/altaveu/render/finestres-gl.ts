@@ -104,8 +104,23 @@ export async function preparaFinestresGl(e: Edicio, entorn: EntornRender, op: Op
  * finestres de les transicions GL. Retorna l'edició que s'ha de planificar.
  * Mai no fa fallar l'exportació per culpa del GL (reserves).
  */
-export async function preparaRenderGl(e: Edicio, recursos: Map<string, RecursMeta>, entorn: EntornRender, op: Omit<OpcionsFinestres, "recursos">): Promise<Edicio> {
+export async function preparaRenderGl(
+  e: Edicio,
+  recursos: Map<string, RecursMeta>,
+  entorn: EntornRender,
+  op: Omit<OpcionsFinestres, "recursos"> & {
+    /**
+     * Pre-renders (rampes, revers, seqüències niades…): s'executen DESPRÉS dels efectes GL
+     * (que re-apunten el clip al fitxer amb l'efecte) i ABANS de les finestres de transició
+     * (que capturen amb el planificador i ja els necessiten). En l'ordre invers, un clip amb
+     * rampa/revers i efecte GL perdia l'efecte: el pre-render, fet des del recurs original,
+     * tenia prioritat sobre el re-apuntament.
+     */
+    prerenders?: (e: Edicio) => Promise<void>;
+  },
+): Promise<Edicio> {
   const e2 = await preparaEfectesGl(e, recursos, entorn, { dirTmp: path.join(op.dirTmp, "efectes"), escala: op.escala, signal: op.signal, finestra: op.finestra });
+  if (op.prerenders) await op.prerenders(e2);
   await preparaFinestresGl(e2, entorn, { ...op, recursos, dirTmp: path.join(op.dirTmp, "finestres") });
   return e2;
 }

@@ -158,6 +158,8 @@ export const fontPleMunicipal: FontRecursos<InputPleMunicipal> = {
     const espai = espaiDeSlug(ctx, input.slug);
     if (!espai) throw new ErrorFont("Ple no trobat", 404, "NOT_FOUND");
     if (espai.nivell !== "EDIT") throw new ErrorFont("No tens permís per crear clips d'Altaveu en aquest espai", 403, "FORBIDDEN");
+    // Seguretat (S12): els talls de ple porten la transcripció (subtítols): cal el permís municipal `plens`
+    if (!ctx.espais.get(espai.id)?.plens) throw new ErrorFont("No tens accés als plens d'aquest municipi", 403, "FORBIDDEN");
     const ple = await prisma.municipiPle.findFirst({ where: { id: input.pleId, espaiId: espai.id }, select: SELECT_PLE });
     if (!ple) throw new ErrorFont("Ple no trobat", 404, "NOT_FOUND");
     if (!ple.youtubeUrl) throw new ErrorFont("Aquest ple no té vídeo", 409, "SENSE_VIDEO");

@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import {
   Users, Map, Mail, AlertCircle, Edit2, Trash2, UserPlus, Check, X, Globe,
-  ChevronDown, Loader2,
+  Loader2,
 } from "lucide-react";
 import { TERRITORIS } from "@/lib/jovent-data";
 
@@ -279,7 +279,7 @@ export function Permisos({ responsables: initialResponsables, isAdmin }: Props) 
           </div>
 
           {/* Responsables */}
-          {sorted.map((r, i) => {
+          {sorted.map((r) => {
             const teritoriNom = r.rol === "ASSESSOR_GENERAL" ? null : getTerritoriFull(r.territori);
             const isRevokePending = confirmRevoke === r.userId;
             return (

@@ -91,9 +91,10 @@ export async function connectWhatsApp(force = false): Promise<void> {
     // Carrega dinàmica per evitar problemes amb el build
     const baileys = await import("@whiskeysockets/baileys");
     const makeWASocket = baileys.default;
-    const { useMultiFileAuthState, fetchLatestBaileysVersion, DisconnectReason } = baileys;
+    // (Àlies: no és un hook de React, malgrat el prefix «use»)
+    const { useMultiFileAuthState: carregaEstatAuth, fetchLatestBaileysVersion, DisconnectReason } = baileys;
 
-    const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
+    const { state, saveCreds } = await carregaEstatAuth(AUTH_DIR);
     const { version } = await fetchLatestBaileysVersion();
     logger.info({ version }, "[whatsapp] Iniciant socket Baileys");
 

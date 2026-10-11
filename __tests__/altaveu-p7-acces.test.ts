@@ -40,6 +40,8 @@ vi.mock("@/lib/municipi-access", () => ({
 }));
 vi.mock("@/lib/municipi-db", () => ({ rolPermisos: (r: { permisos: unknown }) => normalizeMunicipiPermisos(r.permisos) }));
 vi.mock("@/lib/audit-logger", () => ({ audit, getClientIp: () => st.ip, getUserAgent: () => null }));
+// Seguretat (S14): els límits per IP de la revisió pública fan servir ipClientLimit (proxy de confiança)
+vi.mock("@/lib/rate-limit", async (orig) => ({ ...(await orig<typeof import("@/lib/rate-limit")>()), ipClientLimit: () => st.ip }));
 vi.mock("@/lib/notificacions", () => ({ notify }));
 vi.mock("@/lib/drive-storage", () => ({ resolvePhysicalPath: (p: string) => `/tmp/altaveu-p7-test/${p}`, ensureDir: vi.fn() }));
 vi.mock("@/lib/drive-preview", () => ({

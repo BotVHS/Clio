@@ -110,8 +110,45 @@ export function CapcaleraPanell({ titol, children }: { titol: React.ReactNode; c
 /** Pestanyes de text (subratllat d'1 px d'accent a l'activa) */
 export function Pestanyes<T extends string>({ valor, opcions, onChange, label, className = "" }: { valor: T; opcions: Array<{ id: T; nom: string }>; onChange: (v: T) => void; label: string; className?: string }) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  // Amb moltes pestanyes (panell esquerre: 12) la fila desborda: esvaïment a la vora
+  // amb contingut amagat i la pestanya activa sempre visible (abans quedava «Ef», «Co»)
+  const cont = useRef<HTMLDivElement>(null);
+  const [vores, setVores] = useState({ esq: false, dre: false });
+  const mesura = useCallback(() => {
+    const el = cont.current;
+    if (!el) return;
+    const esq = el.scrollLeft > 1;
+    const dre = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setVores((v) => (v.esq === esq && v.dre === dre ? v : { esq, dre }));
+  }, []);
+  useEffect(() => {
+    const el = cont.current;
+    if (!el) return;
+    mesura();
+    const ro = new ResizeObserver(mesura);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [mesura, opcions.length]);
+  const iActiu = opcions.findIndex((o) => o.id === valor);
+  useEffect(() => {
+    const el = cont.current;
+    const b = refs.current[iActiu];
+    if (!el || !b) return;
+    const r = b.getBoundingClientRect();
+    const c = el.getBoundingClientRect();
+    if (r.left < c.left + 20) el.scrollLeft += r.left - c.left - 28;
+    else if (r.right > c.right - 20) el.scrollLeft += r.right - c.right + 28;
+  }, [iActiu]);
+  const mascara = vores.esq || vores.dre ? `linear-gradient(to right, ${vores.esq ? "transparent 0, #000 24px" : "#000 0"}, ${vores.dre ? "#000 calc(100% - 24px), transparent 100%" : "#000 100%"})` : undefined;
   return (
-    <div role="tablist" aria-label={label} className={`h-28 flex items-stretch gap-12 px-10 border-b border-studio-line shrink-0 overflow-x-auto hide-scrollbar ${className}`}>
+    <div
+      ref={cont}
+      role="tablist"
+      aria-label={label}
+      onScroll={mesura}
+      style={mascara ? { maskImage: mascara, WebkitMaskImage: mascara } : undefined}
+      className={`h-28 flex items-stretch gap-12 px-10 border-b border-studio-line shrink-0 overflow-x-auto hide-scrollbar ${className}`}
+    >
       {opcions.map((o, i) => {
         const on = o.id === valor;
         return (

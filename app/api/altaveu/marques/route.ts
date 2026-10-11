@@ -7,7 +7,7 @@ import { audit } from "@/lib/audit-logger";
 import { marcaV2Schema } from "@/lib/altaveu/edicio";
 import { parseAmbit, type MarquesResponse } from "@/lib/altaveu/api";
 import { requireAltaveuApi } from "@/lib/altaveu/acces";
-import { auditAltaveuParams, espaiPerSlug, filtreVisiblesMarcaPlantilla, marcaResum, potEditarPlantillaOMarca } from "@/lib/altaveu/db";
+import { auditAltaveuParams, espaiPerSlug, filtreVisiblesMarcaPlantilla, marcaResum, potEditarPlantillaOMarca, validaLogoMarca } from "@/lib/altaveu/db";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +48,8 @@ export async function POST(req: NextRequest) {
   if (d.espaiSlug && !espaiId) return errorResponse("Espai no trobat", "NOT_FOUND", 404);
   const global = !espaiId && !!d.global;
   if (!potEditarPlantillaOMarca(ctx, { propietariId: ctx.userId, espaiMunicipalId: espaiId, global })) return errorResponse("No pots gestionar aquesta marca", "FORBIDDEN", 403);
+  const errLogo = await validaLogoMarca(ctx, d.dades, espaiId);
+  if (errLogo) return errorResponse(errLogo, "VALIDATION_ERROR", 422);
   const m = await prisma.videoMarca.create({
     data: { nom: d.nom, propietariId: session.user.id, espaiMunicipalId: espaiId, global, dades: d.dades as Prisma.InputJsonValue },
     include: MARCA_INCLUDE,

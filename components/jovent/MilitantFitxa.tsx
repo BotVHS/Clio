@@ -53,7 +53,7 @@ interface Props {
   userRol: string;
 }
 
-export function MilitantFitxa({ militant, userName, userRol }: Props) {
+export function MilitantFitxa({ militant }: Props) {
   const router = useRouter();
   const [tab, setTab]             = useState<"overview" | "notes" | "historial">("overview");
   const [notes, setNotes]         = useState<Nota[]>(militant.notes);

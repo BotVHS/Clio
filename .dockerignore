@@ -1,0 +1,14 @@
+# Context de build de la imatge (Dockerfile: COPY . .). Sense això s'hi copiaven
+# node_modules i .next de l'amfitrió (binaris natius de glibc sobre musl, i
+# centenars de MB), el repositori git i fitxers d'entorn amb secrets.
+node_modules
+.next
+.git
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+storage
+coverage
+tools/altaveu-gl/altaveu-gl
+npm-debug.log*

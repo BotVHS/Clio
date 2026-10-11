@@ -6,7 +6,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, ipClientLimit } from "@/lib/rate-limit";
 import { CAPCALERES_PUBLIQUES, resolEnllac, revisioPublica } from "@/lib/altaveu/colaboracio/revisio-publica";
 
 type Params = { params: { token: string } };
@@ -18,7 +18,7 @@ function noDisponible(status = 404) {
 }
 
 export async function GET(req: NextRequest, { params }: Params) {
-  const rl = checkRateLimit(`altaveu-revisio:${getClientIp(req) ?? "?"}`, 120, 60_000);
+  const rl = checkRateLimit(`altaveu-revisio:${ipClientLimit(req) ?? "?"}`, 120, 60_000);
   if (!rl.allowed) return NextResponse.json({ error: "Massa peticions", code: "RATE_LIMITED" }, { status: 429, headers: CAPCALERES_PUBLIQUES });
   const enllac = await resolEnllac(params.token);
   if (!enllac) return noDisponible();

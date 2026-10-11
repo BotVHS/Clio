@@ -55,12 +55,14 @@ export async function renderitzaFotograma(op: OpcionsFotograma): Promise<Buffer>
     await fs.mkdir(tmpAbs, { recursive: true });
     const fontsDir = await preparaActiusRender(edicio, marca, tmpAbs, entorn.fontsDir, { espaiMunicipalId: p.espaiMunicipalId });
     if (fontsDir) entorn.fontsDir = fontsDir;
-    if (clipsAPrerenderitzar(edicio).length) {
+    // Mateix ordre que feina.ts: efectes GL → pre-renders → finestres de transició GL
+    const prerenders = async (eGl: typeof edicio) => {
+      if (!clipsAPrerenderitzar(eGl).length) return;
       const dirCache = resolvePhysicalPath(path.posix.join(dirProjecte(p.id), "cache", "prerender"));
-      const pre = await preparaPrerenders(edicio, { dirTmp: tmpAbs, format: op.format, escala, recursos: metes, entorn, signal: op.signal, dirCache, finestra });
+      const pre = await preparaPrerenders(eGl, { dirTmp: tmpAbs, format: op.format, escala, recursos: metes, entorn, signal: op.signal, dirCache, finestra });
       entorn.prerender = (id) => pre.get(id) ?? null;
-    }
-    const edicioGl = await preparaRenderGl(edicio, metes, entorn, { format: op.format, escala, marca, dirTmp: path.join(tmpAbs, "gl"), signal: op.signal, finestra });
+    };
+    const edicioGl = await preparaRenderGl(edicio, metes, entorn, { format: op.format, escala, marca, dirTmp: path.join(tmpAbs, "gl"), signal: op.signal, finestra, prerenders });
     const gr = planificaRender(edicioGl, metes, entorn, {
       format: op.format,
       escala,

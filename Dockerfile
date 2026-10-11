@@ -1,5 +1,13 @@
+# Imatge base fixada (Node + versió d'Alpine): totes les etapes comparteixen la
+# mateixa musl/Mesa (el binari altaveu-gl es compila a `glbuild` i s'executa a
+# `runner`). Node 20 és fora de suport des de l'abril de 2026 i la imatge
+# node:20-alpine ja no rep actualitzacions: es fixa 20-alpine3.23 perquè el build
+# sigui reproduïble. Node 22 (LTS) passa els tests i el build de producció
+# (docs/revisio-global.md): `docker build --build-arg NODE_IMAGE=node:22-alpine3.23 .`
+ARG NODE_IMAGE=node:20-alpine3.23
+
 # ── Stage 1: Install deps ──────────────────────────────────────────────────────
-FROM node:20-alpine AS deps
+FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
 RUN apk add --no-cache libc6-compat openssl
 COPY package*.json ./
@@ -7,7 +15,7 @@ COPY prisma ./prisma
 RUN npm ci
 
 # ── Stage 2: Build ─────────────────────────────────────────────────────────────
-FROM node:20-alpine AS builder
+FROM ${NODE_IMAGE} AS builder
 WORKDIR /app
 RUN apk add --no-cache libc6-compat openssl
 COPY --from=deps /app/node_modules ./node_modules
@@ -31,13 +39,13 @@ RUN npm run build
 # altaveu-gl executa el mateix GLSL de la previsualització amb Mesa llvmpipe (EGL
 # surfaceless, GLES 3; sense GPU ni X): transicions i efectes de la biblioteca
 # (docs/altaveu/biblioteca-efectes.md §4). Mateixa base que la imatge final (musl/Mesa).
-FROM node:20-alpine AS glbuild
+FROM ${NODE_IMAGE} AS glbuild
 RUN apk add --no-cache build-base mesa-dev
 COPY tools/altaveu-gl/altaveu-gl.c /src/altaveu-gl.c
 RUN gcc -O2 -Wall -o /src/altaveu-gl /src/altaveu-gl.c -lEGL -lGLESv2
 
 # ── Stage 3: Production image ──────────────────────────────────────────────────
-FROM node:20-alpine AS runner
+FROM ${NODE_IMAGE} AS runner
 WORKDIR /app
 RUN apk add --no-cache libc6-compat openssl
 

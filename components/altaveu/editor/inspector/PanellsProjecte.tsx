@@ -16,6 +16,10 @@ import { useEditor, useTemps } from "../EditorContext";
 import { formatTC } from "../format";
 import { BotoIcona, BotoText, CampColor, CampNumeric, CampText, FOCUS, Fila, Interruptor, Lliscador, Seccio, Segmentat, Seleccio } from "../ui";
 import { EditorEstil } from "./PanellsClip";
+import { diferit } from "../registre/diferit";
+
+// Mida, posició i amplada per format (els mateixos camps que la manipulació al visor, paquet P8)
+const CampsDisposicio = diferit(() => import("../visor/transformacio/PanellDisposicio").then((m) => m.CampsDisposicio), { alcada: 96 });
 
 function useCanviaE() {
   const { ed } = useEditor();
@@ -135,6 +139,9 @@ export function PanellSubtitols() {
           <Segmentat label="Línies màximes" valor={String(s.maxLinies) as "1" | "2" | "3"} opcions={[{ id: "1", nom: "1" }, { id: "2", nom: "2" }, { id: "3", nom: "3" }]} onChange={(v) => canvia("Línies", (x) => (x.subtitols.maxLinies = Number(v) as 1 | 2 | 3))} />
         </Fila>
       </Seccio>
+      <Seccio titol={`Disposició · ${format}`} obert={false}>
+        <CampsDisposicio el={{ tipus: "subtitols" }} />
+      </Seccio>
       <Seccio titol="Estil" obert={false}>
         <EditorEstil prefix="sub" estil={s.estil} onChange={(c, clau) => canvia("Estil dels subtítols", (x) => (x.subtitols.estil = { ...x.subtitols.estil, ...c }), clau ? `subestil:${clau}` : undefined)} />
       </Seccio>
@@ -168,7 +175,7 @@ export function PanellSubtitols() {
                       }
                     });
                   }}
-                  className={`h-24 px-4 text-[12px] bg-transparent text-studio-text border border-transparent hover:border-studio-line-strong focus:border-accent rounded-[4px] outline-none`}
+                  className={`h-24 px-4 text-[12px] text-ellipsis bg-transparent text-studio-text border border-transparent hover:border-studio-line-strong focus:border-accent rounded-[4px] outline-none`}
                 />
               </li>
             );
