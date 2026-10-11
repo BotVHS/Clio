@@ -231,21 +231,3 @@ export function fsRenderEntrada(e: EntradaBiblioteca): string {
   return fsRenderTransicio(cos, e.convencio === "gl-transitions" ? "gl-transitions" : "altaveu-transicio");
 }
 
-/**
- * Adapta un cos de gl-transitions a la convenció d'Altaveu de la previsualització
- * (A, B, P, u_res) SENSE macros: `progress` i `ratio` són variables globals que
- * s'assignen abans de cridar `transition` (algunes transicions tenen funcions amb
- * un paràmetre que es diu `progress`, i un `#define` les trencaria).
- */
-export function adaptaGlTransitions(cos: string): string {
-  return `float progress;
-float ratio;
-vec4 getFromColor(vec2 uv) { return A(uv); }
-vec4 getToColor(vec2 uv) { return B(uv); }
-${cos}
-vec4 transicio(vec2 uv) {
-  progress = 1.0 - P;
-  ratio = u_res.x / u_res.y;
-  return transition(uv);
-}`;
-}

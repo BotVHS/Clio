@@ -13,7 +13,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { teFfmpeg, videoSintetic } from "../__fixtures__/altaveu/sintetic";
 import { diferenciesEdicio, textDiferencies } from "@/lib/altaveu/accions/flux";
 import { afegeixMarcador, marcadorVei, marcadorsOrdenats } from "@/lib/altaveu/accions/marcadors";
-import { edicioPerDefecte, normalitzaEdicio, nouClipVideo, type Edicio, type PistaVideo } from "@/lib/altaveu/edicio";
+import { edicioPerDefecte, normalitzaEdicio, nouClipVideo, type ClipVideo, type Edicio, type PistaVideo } from "@/lib/altaveu/edicio";
 import { expandeixEdicio } from "@/lib/altaveu/expansors";
 import { configuraRendiment, simplificaEfectes } from "@/lib/altaveu/expansors/rendiment";
 import { exportaEdl, exportaFcpxml, type RecursIntercanvi } from "@/lib/altaveu/intercanvi";
@@ -22,13 +22,14 @@ import { llistaBiblioteca } from "@/lib/altaveu/cataleg/biblioteca";
 import { preparaCos } from "@/lib/altaveu/biblioteca/glsl";
 import { analitzaMoov, gopDe, mostraA } from "@/components/altaveu/motor/demux-mp4";
 import { fsEfecte } from "@/components/altaveu/motor/shaders/comuns";
-import { fsTransicioAltaveu } from "@/components/altaveu/motor/shaders/transicions";
+import { fsTransicioAltaveu, fsTransicioGlTransitions } from "@/components/altaveu/motor/shaders/transicions";
 import { transicioGlsl } from "@/components/altaveu/motor/registre";
 import { TRANSICIONS_V3_GLSL } from "@/components/altaveu/motor/registre/transicions/v3";
 import { transicioGlitch } from "@/components/altaveu/motor/registre/transicions/glitch";
 import { puntuaOrdre } from "@/components/altaveu/editor/flux/Paleta";
 import { conflictesDreceres } from "@/components/altaveu/editor/flux/Dreceres";
 import { ORDRES, taulaDreceres } from "@/components/altaveu/editor/registre";
+import { descendents, passaFiltre, type Organitzacio } from "@/components/altaveu/mitjans/Organitzacio";
 
 function edicio(): Edicio {
   const e = edicioPerDefecte({ tipus: "buit", format: "16:9" });
@@ -47,7 +48,7 @@ describe("F3: diferències entre versions", () => {
     const a = edicio();
     const b = JSON.parse(JSON.stringify(a)) as Edicio;
     const p = b.pistes[0] as PistaVideo;
-    p.clips[0].entrada = 11;
+    (p.clips[0] as ClipVideo).entrada = 11;
     p.clips = p.clips.filter((c) => c.id !== "c");
     p.clips.push(nouClipVideo("rC", 0, 2, { id: "d", inici: 7.5 }));
     b.marcadors.push({ id: "m2", t: 4, nom: "Nou", color: "#fff", tipus: "nota" });
@@ -125,6 +126,27 @@ describe("F12: intercanvi EDL i FCPXML", () => {
   });
 });
 
+describe("F7: carpetes, col·leccions i etiquetes", () => {
+  const org: Organitzacio = {
+    carpetes: [
+      { id: "c1", nom: "Plens", tipus: "CARPETA", pareId: null, color: null, recursos: 1, editable: true },
+      { id: "c2", nom: "2026", tipus: "CARPETA", pareId: "c1", color: null, recursos: 1, editable: true },
+      { id: "k1", nom: "Millors moments", tipus: "COLLECCIO", pareId: null, color: null, recursos: 1, editable: true },
+    ],
+    recursos: { r1: { etiquetes: ["Pressupost"], carpetes: ["c2"] }, r2: { etiquetes: [], carpetes: ["k1"] } },
+    etiquetes: [{ nom: "Pressupost", n: 1 }],
+  };
+  it("una carpeta inclou les subcarpetes; les etiquetes no distingeixen majúscules", () => {
+    expect(Array.from(descendents(org.carpetes, "c1")).sort()).toEqual(["c1", "c2"]);
+    expect(passaFiltre(org, "r1", { carpeta: "c1", etiqueta: null })).toBe(true);
+    expect(passaFiltre(org, "r2", { carpeta: "c1", etiqueta: null })).toBe(false);
+    expect(passaFiltre(org, "r2", { carpeta: "k1", etiqueta: null })).toBe(true);
+    expect(passaFiltre(org, "r1", { carpeta: null, etiqueta: "pressupost" })).toBe(true);
+    expect(passaFiltre(org, "r3", { carpeta: null, etiqueta: null })).toBe(true);
+    expect(passaFiltre(org, "r3", { carpeta: "c1", etiqueta: null })).toBe(false);
+  });
+});
+
 describe("F9 i F4: paleta d'ordres i dreceres", () => {
   it("la paleta és Ctrl+K i «divideix» Ctrl+Maj+K, sense conflictes per defecte", () => {
     const t = taulaDreceres();
@@ -146,7 +168,7 @@ describe("F9 i F4: paleta d'ordres i dreceres", () => {
 describe("F13: mode rendiment", () => {
   it("l'expansor de previsualització desactiva els efectes cars només si està activat", () => {
     const e = edicio();
-    (e.pistes[0] as PistaVideo).clips[0].efectes = [
+    ((e.pistes[0] as PistaVideo).clips[0] as ClipVideo).efectes = [
       { id: "f1", efecte: "bib:semito-color", params: {}, actiu: true },
       { id: "f2", efecte: "vinyeta", params: {}, actiu: true },
     ];
@@ -216,11 +238,14 @@ describe.skipIf(!GL)("shaders de PREVISUALITZACIÓ de P6 (GLSL ES 3.00, compilad
   };
   it("transicions v3 (ports de vf_xfade.c) i glitch", () => {
     for (const t of TRANSICIONS_V3_GLSL) comprova(t.id, fsTransicioAltaveu(t.glsl), "transicio");
-    comprova("glitch", fsTransicioAltaveu(transicioGlitch.glsl), "transicio");
+    comprova("glitch", fsTransicioGlTransitions(transicioGlitch.glsl), "transicio");
   });
   it("totes les entrades de la biblioteca amb l'embolcall de l'editor", () => {
     for (const e of llistaBiblioteca()) {
-      if (e.tipus === "transicio") comprova(`p-${e.id}`, fsTransicioAltaveu(transicioGlsl(`bib:${e.id}`).glsl), "transicio");
+      if (e.tipus === "transicio") {
+        const t = transicioGlsl(`bib:${e.id}`);
+        comprova(`p-${e.id}`, t.convencio === "gl-transitions" ? fsTransicioGlTransitions(t.glsl) : fsTransicioAltaveu(t.glsl), "transicio");
+      }
       else comprova(`p-${e.id}`, fsEfecte(preparaCos(e)), "efecte");
     }
   }, 60_000);

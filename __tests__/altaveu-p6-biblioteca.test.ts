@@ -14,7 +14,7 @@ import { analitzaFlaixos, flaixosSerie, luminanciaCelles } from "@/lib/altaveu/b
 import { avisosFotosensibilitat, riscRef, teRiscAlt } from "@/lib/altaveu/biblioteca/fotosensibilitat";
 import { declaracionsUniforms, fsRenderEntrada, nomUniform, preparaCos, valorsUniforms } from "@/lib/altaveu/biblioteca/glsl";
 import { alternaFavorit, ambRecent, preferenciesBibliotecaSchema } from "@/lib/altaveu/biblioteca/preferencies";
-import { edicioPerDefecte, edicioV3Schema, normalitzaEdicio, nouClipVideo, type PistaVideo } from "@/lib/altaveu/edicio";
+import { edicioPerDefecte, edicioV3Schema, normalitzaEdicio, nouClipVideo, type ClipVideo, type PistaVideo } from "@/lib/altaveu/edicio";
 import { implEfecteVideo, implTransicio } from "@/lib/altaveu/render/registre";
 import { efecteGlsl, teTransicioGlsl, transicioGlsl } from "@/components/altaveu/motor/registre";
 
@@ -122,7 +122,7 @@ describe("registres (render i previsualització)", () => {
       const ref = `bib:${e.id}`;
       expect(implTransicio(ref)?.cami, ref).toBe("prerender");
       expect(teTransicioGlsl(ref), ref).toBe(true);
-      expect(transicioGlsl(ref).glsl).toContain(preparaCos(e));
+      expect(transicioGlsl(ref).glsl).toBe(preparaCos(e));
       expect(defTransicio(ref)?.params).toBe(e.uniforms);
     }
   });
@@ -143,14 +143,14 @@ describe("registres (render i previsualització)", () => {
       expect(implTransicio(id)?.cami).toBe("xfade");
     }
     expect(TRANSICIO_IDS.filter((x) => TRANSICIONS[x].fase === "3")).toEqual([]);
-    expect(transicioGlsl("glitch").glsl).toContain("return transition(uv);");
+    expect(transicioGlsl("glitch").convencio).toBe("gl-transitions");
     expect(implTransicio("glitch")?.cami).toBe("prerender");
   });
   it("una edició amb `bib:*` és vàlida", () => {
     const e = edicioPerDefecte({ tipus: "buit", format: "9:16" });
     (e.pistes[0] as PistaVideo).clips = [nouClipVideo("rA", 0, 4, { id: "a" }), nouClipVideo("rB", 0, 4, { id: "b", inici: 3.2 })];
     e.transicions = [{ id: "t", clipA: "a", clipB: "b", tipus: "bib:cub", durada: 0.8, params: { persp: 0.5 } }];
-    (e.pistes[0] as PistaVideo).clips[0].efectes = [{ id: "fx", efecte: "bib:semito-color", params: { mida: 6, angle: 20 }, actiu: true }];
+    ((e.pistes[0] as PistaVideo).clips[0] as ClipVideo).efectes = [{ id: "fx", efecte: "bib:semito-color", params: { mida: 6, angle: 20 }, actiu: true }];
     expect(edicioV3Schema.safeParse(normalitzaEdicio(e)).success).toBe(true);
   });
 });

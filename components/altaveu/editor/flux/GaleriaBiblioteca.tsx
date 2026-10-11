@@ -34,7 +34,7 @@ import { carregaPreferencies, desaPreferencies, usePreferencies } from "./prefer
 
 const MINI_W = 128;
 
-export function usaMovimentReduit(): boolean {
+export function useMovimentReduit(): boolean {
   const [r, setR] = useState(false);
   useEffect(() => {
     const mq = window.matchMedia?.("(prefers-reduced-motion: reduce)");
@@ -120,7 +120,7 @@ export function GaleriaBiblioteca() {
   const prefs = usePreferencies();
   const escena = useEscena(rep);
   const objectiu = useClipObjectiu();
-  const reduit = usaMovimentReduit();
+  const reduit = useMovimentReduit();
   const idCerca = useId();
   const [tipus, setTipus] = useState<"transicio" | "efecte">("transicio");
   const [q, setQ] = useState("");

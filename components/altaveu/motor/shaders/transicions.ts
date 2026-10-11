@@ -171,8 +171,13 @@ uniform float P;
 uniform vec2 u_res;
 vec4 getFromColor(vec2 uv) { return texture(u_a, uv); }
 vec4 getToColor(vec2 uv) { return texture(u_b, uv); }
-#define progress (1.0 - P)
-#define ratio (u_res.x / u_res.y)
+// v3 (P6): variables globals i no macros (hi ha transicions amb paràmetres que es diuen «progress»)
+float progress;
+float ratio;
 ${cos}
-void main() { o_color = transition(v_uv); }`;
+void main() {
+  progress = 1.0 - P;
+  ratio = u_res.x / u_res.y;
+  o_color = transition(v_uv);
+}`;
 }

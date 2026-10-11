@@ -65,7 +65,12 @@ export function descendents(carpetes: CarpetaResum[], id: string): Set<string> {
   let canvi = true;
   while (canvi) {
     canvi = false;
-    for (const c of carpetes) if (c.pareId && out.has(c.pareId) && !out.has(c.id)) (out.add(c.id), (canvi = true));
+    for (const c of carpetes) {
+      if (c.pareId && out.has(c.pareId) && !out.has(c.id)) {
+        out.add(c.id);
+        canvi = true;
+      }
+    }
   }
   return out;
 }

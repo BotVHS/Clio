@@ -6,7 +6,6 @@
  */
 
 import { GLSL_GLITCH_PREVIEW } from "@/lib/altaveu/biblioteca/glitch";
-import { adaptaGlTransitions } from "@/lib/altaveu/biblioteca/glsl";
 import type { TransicioGlslReg } from "../tipus";
 
-export const transicioGlitch: TransicioGlslReg = { id: "glitch", glsl: adaptaGlTransitions(GLSL_GLITCH_PREVIEW), convencio: "altaveu" };
+export const transicioGlitch: TransicioGlslReg = { id: "glitch", glsl: GLSL_GLITCH_PREVIEW, convencio: "gl-transitions" };

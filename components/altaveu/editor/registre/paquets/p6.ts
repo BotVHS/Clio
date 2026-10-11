@@ -22,8 +22,8 @@ import type { PaquetEditor } from "../tipus";
 
 export const PAQUET_EDITOR_P6: PaquetEditor = {
   pestanyes: [
-    { id: "biblioteca", nom: "Biblioteca", ordre: 55, Component: GaleriaBiblioteca },
-    { id: "marcadors", nom: "Marcadors", ordre: 70, Component: PestanyaMarcadors },
+    { id: "p6.biblioteca", nom: "Biblioteca", ordre: 55, Component: GaleriaBiblioteca },
+    { id: "p6.marcadors", nom: "Marcadors", ordre: 70, Component: PestanyaMarcadors },
   ],
   panells: [{ id: "p6.biblioteca", nom: "Biblioteca", ordre: 90, disponible: panellBibliotecaDisponible, Component: PanellBiblioteca }],
   ordres: [
