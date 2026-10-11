@@ -434,7 +434,7 @@ export function Visor({ mobil, children }: { mobil?: boolean; children?: React.R
       <div ref={escenari} className="relative flex-1 min-h-0 flex items-center justify-center overflow-hidden">
         <div
           ref={frame}
-          className="relative outline outline-1 outline-black touch-none select-none"
+          className="relative bg-black outline outline-1 outline-black touch-none select-none"
           style={{ width: mida.w, height: mida.h }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
