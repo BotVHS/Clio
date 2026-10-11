@@ -15,6 +15,7 @@ import { AltaveuApiError } from "./dades";
 import { useEditor } from "./EditorContext";
 import { formatDurada, formatTC } from "./format";
 import { Avis, BotoIcona, BotoPrimari, BotoText, FOCUS } from "./ui";
+import { AvisFotosensibilitatExport } from "./flux/Exportacions";
 
 const ACTIU = (x: ExportResum) => x.estat === "PENDENT" || x.estat === "RENDERITZANT";
 
@@ -97,7 +98,7 @@ function presetsPer(f: FormatClip): PresetExportId[] {
 }
 
 export function DialegExporta({ onTanca, exportacions }: { onTanca: () => void; exportacions: ReturnType<typeof useExportacions> }) {
-  const { e, ed, dades, projecte, rep, avisa } = useEditor();
+  const { e, ed, dades, projecte, rep, avisa, dialegs } = useEditor();
   const durada = rep.durada;
   const formats = FORMAT_LIST.filter((f) => e.formats.includes(f));
   const [tries, setTries] = useState<SortidaExport[]>(() => formats.map((f) => ({ format: f, preset: PRESETS_EXPORT[presetsPer(f)[0] ?? "web"].id })));
@@ -154,7 +155,14 @@ export function DialegExporta({ onTanca, exportacions }: { onTanca: () => void; 
           );
         })}
         {error && <Avis error>{error}</Avis>}
+        {/* v3 (P6): per lots (F10) i exportacions especials (F11, F12) */}
+        <div className="flex flex-wrap gap-8 pt-4">
+          <BotoText onClick={() => dialegs.obre("p6.lots")}>Per lots…</BotoText>
+          <BotoText onClick={() => dialegs.obre("p6.especials")}>Fotograma, GIF, clip mut o EDL…</BotoText>
+        </div>
       </div>
+      {/* v3 (P6): avís de fotosensibilitat (transicions o efectes amb flaixos) */}
+      <AvisFotosensibilitatExport />
       {exportacions.llista.length > 0 && (
         <div className="border-t border-studio-line">
           <h3 className="px-12 pt-8 pb-4 text-[11px] font-semibold text-studio-text-2">Exportacions</h3>
