@@ -159,11 +159,14 @@ async function meilisearchSearch(query: string, limit: number): Promise<any[]> {
   return result.hits;
 }
 
+/** Hit de Meilisearch o de la cerca semàntica: sempre amb `id`, la resta de camps varia per font. */
+type HitCerca = { id: string } & Record<string, unknown>;
+
 async function hybridSearch(
   searchQuery: string,
   queryEmbedding: number[] | null,
   forceMode: ForceMode = "auto"
-): Promise<{ hits: Record<string, unknown>[]; mode: string }> {
+): Promise<{ hits: HitCerca[]; mode: string }> {
 
   // ── Forced keyword-only ───────────────────────────────────────────────────
   if (forceMode === "keyword") {

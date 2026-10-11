@@ -211,7 +211,7 @@ export function Seccio({ titol, children, obert: obertInicial = true, accio }: {
 /** Fila de propietat: etiqueta | control */
 export function Fila({ etiqueta, children, modificat, onRestableix, htmlFor }: { etiqueta: React.ReactNode; children: React.ReactNode; modificat?: boolean; onRestableix?: () => void; htmlFor?: string }) {
   return (
-    <div className="grid grid-cols-[84px_minmax(0,1fr)] gap-x-8 items-center min-h-28">
+    <div className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-8 items-center min-h-28">
       <div className="flex items-center gap-4 min-w-0">
         {modificat && onRestableix ? (
           <button type="button" onClick={onRestableix} title="Restableix" aria-label="Restableix" className={`w-4 h-4 rounded-full bg-accent shrink-0 ${FOCUS}`} />

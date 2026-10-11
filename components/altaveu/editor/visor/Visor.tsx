@@ -104,14 +104,14 @@ export function SelectorQualitat({ compacte }: { compacte?: boolean }) {
         aria-expanded={obert}
         onClick={() => setObert((o) => !o)}
         title={estat.qualitatReduida ? "Qualitat de la previsualització: rebaixada automàticament perquè es perdien fotogrames" : "Qualitat de la previsualització"}
-        className={`${compacte ? "h-32 px-8" : "h-24 px-6"} inline-flex items-center gap-4 rounded-[4px] font-mono text-[11px] ${estat.qualitatReduida || prefs.modeRendiment ? "text-warn" : "text-studio-text-2"} hover:bg-studio-4 ${FOCUS}`}
+        className={`${compacte ? "h-40 px-10 bg-studio-1/90 border border-studio-line-strong" : "h-24 px-6"} inline-flex items-center gap-4 rounded-[4px] font-mono text-[11px] ${estat.qualitatReduida || prefs.modeRendiment ? "text-warn" : "text-studio-text-2"} hover:bg-studio-4 ${FOCUS}`}
       >
         {nom}
         {estat.qualitatReduida && mode === "auto" ? "↓" : ""}
         <ChevronDown size={10} className="text-studio-text-3" aria-hidden />
       </button>
       {obert && (
-        <Menu onTanca={() => setObert(false)} className={`${compacte ? "top-[36px] right-0" : "top-[28px] right-0"} w-[280px]`} label="Qualitat de la previsualització">
+        <Menu onTanca={() => setObert(false)} className={`${compacte ? "top-[44px] left-0 max-w-[calc(100vw-16px)]" : "top-[28px] right-0"} w-[280px]`} label="Qualitat de la previsualització">
           {MODES_QUALITAT.map((m) => (
             <ItemMenu
               key={m.id}

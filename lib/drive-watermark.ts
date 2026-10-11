@@ -186,6 +186,23 @@ export function addPngTextChunk(png: Buffer, keyword: string, text: string): Buf
   return Buffer.concat([png.subarray(0, chunkStart), len, type, data, crc, png.subarray(chunkStart)]);
 }
 
+/** Textos dels fragments tEXt d'un PNG (paraula clau i text), o [] si no és un PNG. */
+export function pngTextChunks(png: Buffer): string[] {
+  const out: string[] = [];
+  if (png.length < 8 || png.readUInt32BE(0) !== 0x89504e47) return out;
+  let pos = 8;
+  while (pos + 12 <= png.length) {
+    const len = png.readUInt32BE(pos);
+    const type = png.toString("latin1", pos + 4, pos + 8);
+    const fi = pos + 8 + len;
+    if (fi + 4 > png.length) break;
+    if (type === "tEXt") out.push(png.toString("latin1", pos + 8, fi).replace("\u0000", "\n"));
+    if (type === "IEND") break;
+    pos = fi + 4;
+  }
+  return out;
+}
+
 type SharpInstance = import("sharp").Sharp;
 
 async function loadSharp(): Promise<typeof import("sharp")> {
@@ -311,6 +328,10 @@ export async function extractTraceCandidates(buf: Buffer): Promise<{ kind: Water
     } catch {
       // metadades il·legibles
     }
+    // Fragments tEXt del PNG llegits per estructura: a la cerca en brut, el CRC que
+    // segueix el text (4 bytes aleatoris) pot començar per [A-Z2-7] i fer fallar la
+    // condició de final de l'identificador (~1 de cada 8 PNG marcats no es trobaven).
+    lists.push(findTraceIds(pngTextChunks(buf).join("\n"), "metadata", "metadata"));
   }
   // En brut només els marcadors explícits (un "#XXXX" aleatori als bytes seria soroll)
   lists.push(findTraceIds(rawScan(buf), "raw", "visible-text").filter((c) => c.source === "raw"));

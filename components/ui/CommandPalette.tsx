@@ -47,6 +47,8 @@ export function CommandPalette() {
     function onKeyDown(e: KeyboardEvent) {
       const isShortcut = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k";
       if (isShortcut) {
+        // Pantalles amb paleta pròpia (editor d'Altaveu): s'obrien totes dues superposades
+        if (document.querySelector("[data-paleta-propia]")) return;
         e.preventDefault();
         setOpen((prev) => !prev);
         return;

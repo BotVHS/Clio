@@ -180,10 +180,10 @@ function EditorCarregat({ projecte, dades }: { projecte: ProjecteDetall; dades: 
   // El reproductor es crea en un efecte (en mode estricte, React munta, desmunta i torna a muntar)
   const [rep, setRep] = useState<Reproductor | null>(null);
   useEffect(() => {
-    const r = new Reproductor({
+    const r: Reproductor = new Reproductor({
       mobil: window.matchMedia("(max-width: 1023px)").matches,
       // Tria de fitxer per qualitat (docs/altaveu/rendiment.md, «Qualitat»)
-      resolUrl: (id, tipus, qualitat) => {
+      resolUrl: (id, tipus, qualitat): string | null => {
         const b = blobs.current.get(id);
         if (b) return b;
         const rr = recursosRef.current.get(id);
@@ -428,7 +428,7 @@ function Disposicio({
           }
         />
       ) : (
-        <div className="h-full flex flex-col">
+        <div className="h-full flex flex-col" data-paleta-propia>
           {barra}
           {avisos}
           <div className="flex-1 min-h-0 flex">
