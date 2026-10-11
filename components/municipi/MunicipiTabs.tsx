@@ -3,12 +3,13 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ScrollText, Users, Settings, KanbanSquare, Mic, Search, ClipboardList, Gavel, Flag, BookOpen } from "lucide-react";
+import { ScrollText, Users, Settings, KanbanSquare, Mic, Search, ClipboardList, Gavel, Flag, BookOpen, Megaphone } from "lucide-react";
 import { useMunicipi } from "./MunicipiContext";
+import { AltaveuInsignia, hrefAltaveuMunicipi } from "@/components/altaveu/AltaveuApp";
 
 /** Pestanyes de l'espai municipal, segons els permisos del rol de l'usuari. */
 export function MunicipiTabs() {
-  const { basePath, can } = useMunicipi();
+  const { slug, basePath, can, clioUser } = useMunicipi();
   const pathname = usePathname();
   // Amb el subdomini, usePathname retorna la ruta visible (/decrets...); a l'host principal, /municipi/{slug}/...
   const current = basePath && pathname.startsWith(basePath) ? pathname.slice(basePath.length) || "/" : pathname;
@@ -26,6 +27,10 @@ export function MunicipiTabs() {
     ...(can("programa") ? [{ href: "/programa", label: "Programa electoral", icon: Flag }] : []),
     ...(can("coneixement") ? [{ href: "/coneixement", label: "Base de Coneixement", icon: BookOpen }] : []),
     ...(can("plens") ? [{ href: "/plens", label: "Plens", icon: Mic }] : []),
+    // Vídeos per a xarxes: just després de Plens (l'origen dels talls). Al domini
+    // principal (comptes de Clio) porta a la secció global filtrada a l'espai;
+    // al subdomini o per a comptes municipiOnly, al muntatge acotat de l'espai.
+    ...(can("altaveu") ? [{ href: "/altaveu", label: "Altaveu", icon: Megaphone }] : []),
     ...(can("decrets") ? [{ href: "/decrets", label: "Decrets", icon: ScrollText }] : []),
     ...(can("juntes") ? [{ href: "/juntes", label: "Junta de Govern", icon: Gavel }] : []),
     ...(can("membres") ? [{ href: "/usuaris", label: "Usuaris", icon: Users }] : []),
@@ -39,10 +44,11 @@ export function MunicipiTabs() {
     <nav className="flex items-end gap-0 border-b border-border overflow-x-auto hide-scrollbar -mx-16 px-16 sm:mx-0 sm:px-0 print:hidden" aria-label="Seccions del municipi">
       {tabs.map(({ href, label, icon: Icon }) => {
         const active = current === href || current.startsWith(`${href}/`);
+        const desti = href === "/altaveu" ? hrefAltaveuMunicipi(slug, !clioUser, !basePath) : `${basePath}${href}`;
         return (
           <Link
             key={href}
-            href={`${basePath}${href}`}
+            href={desti}
             ref={active ? activeRef : undefined}
             aria-current={active ? "page" : undefined}
             className={`flex items-center gap-6 px-12 py-10 text-[13px] whitespace-nowrap transition-colors border-b-2 -mb-px ${
@@ -51,6 +57,7 @@ export function MunicipiTabs() {
           >
             <Icon size={14} className={active ? "text-brand" : "text-text-tertiary"} />
             {label}
+            {href === "/altaveu" && <AltaveuInsignia espaiSlug={slug} />}
           </Link>
         );
       })}

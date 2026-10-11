@@ -31,6 +31,7 @@ export function PanellIntervencions({
   onSalta,
   infoPunt,
   font,
+  onMenu,
 }: {
   segments: VisorSegment[];
   oradors: Map<string, VisorOrador>;
@@ -44,6 +45,8 @@ export function PanellIntervencions({
   infoPunt?: InfoPunt;
   /** Document d'on surt la transcripció (DSPC o transcripció provisional) */
   font?: { label: string; href?: string | null } | null;
+  /** Menú contextual (clic dret) d'una intervenció: accions d'Altaveu */
+  onMenu?: (s: VisorSegment, e: React.MouseEvent) => void;
 }) {
   const resum = useMemo(() => resumPerOrador(segments, oradors), [segments, oradors]);
   const vistes = useMemo(() => aIntervencions(segments, oradors), [segments, oradors]);
@@ -91,6 +94,7 @@ export function PanellIntervencions({
                   punt={s.punt && infoPunt ? infoPunt(s.punt) : null}
                   onSalta={onSalta}
                   onObre={setObert}
+                  onMenu={onMenu}
                 />
               ))}
             </ol>
@@ -145,6 +149,7 @@ const IntervencioTarja = memo(function IntervencioTarja({
   punt,
   onSalta,
   onObre,
+  onMenu,
 }: {
   s: VisorSegment;
   orador: VisorOrador | undefined;
@@ -154,6 +159,7 @@ const IntervencioTarja = memo(function IntervencioTarja({
   punt: ReturnType<InfoPunt>;
   onSalta: (s: VisorSegment) => void;
   onObre: (s: VisorSegment) => void;
+  onMenu?: (s: VisorSegment, e: React.MouseEvent) => void;
 }) {
   const hora = etiquetaTemps(font, s.inici, rellotge);
   const nom = orador?.nom ?? s.oradorClau;
@@ -162,6 +168,7 @@ const IntervencioTarja = memo(function IntervencioTarja({
     <li
       className={`relative px-14 sm:px-16 py-12 [content-visibility:auto] [contain-intrinsic-size:auto_140px] ${actiu ? "bg-brand-light/60" : orador?.propi ? "bg-amber-50/40" : ""}`}
       aria-current={actiu ? "true" : undefined}
+      onContextMenu={onMenu ? (e) => onMenu(s, e) : undefined}
     >
       {actiu && <span className="absolute left-0 top-0 bottom-0 w-[3px] bg-brand" aria-hidden />}
       <div className="flex items-start gap-10">

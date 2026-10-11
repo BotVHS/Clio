@@ -51,7 +51,8 @@ const { auth } = NextAuth(authConfig);
 const MUNICIPI_BASE_HOSTS = parseMunicipiBaseHosts(process.env.MUNICIPI_BASE_HOSTS);
 
 /** Rutes que en un subdomini de municipi es serveixen tal qual (sense reescriure). */
-const MUNICIPI_HOST_PASSTHROUGH = ["/api/", "/acces-municipi", "/oblidat-contrasenya", "/reset-password", "/.well-known/"];
+// "/share/altaveu/": revisió pública d'un vídeo d'Altaveu (G3); l'enllaç es pot haver copiat des del subdomini
+const MUNICIPI_HOST_PASSTHROUGH = ["/api/", "/acces-municipi", "/oblidat-contrasenya", "/reset-password", "/.well-known/", "/share/altaveu/"];
 
 /** Ruta interna equivalent per a una petició a un subdomini de municipi. */
 function municipiHostPath(slug: string, pathname: string): string {
@@ -69,7 +70,9 @@ function municipiSlugFromPath(pathname: string): string | null {
 }
 
 /** Comptes exclusius de municipi: només l'espai municipal i la seva API. */
-const MUNICIPI_ONLY_ALLOWED_PREFIXES = ["/municipi", "/api/municipi/", "/api/me/password"];
+// /api/altaveu/: l'accés real el decideix lib/altaveu/acces.ts (només espais dels quals és membre);
+// la secció de pàgines /altaveu NO: els municipiOnly entren pel muntatge /municipi/{slug}/altaveu.
+const MUNICIPI_ONLY_ALLOWED_PREFIXES = ["/municipi", "/api/municipi/", "/api/altaveu/", "/api/me/password"];
 
 /** Dominis de confiança per a les URLs públiques (vegeu lib/host-allowlist.ts). */
 const HOSTS_CONFIANCA = hostsDeConfianca({

@@ -10,11 +10,11 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
-  AlertTriangle, Archive, ArrowLeft, ArrowRight, Ban, CalendarDays, Check, ChevronDown, ChevronUp, Clock, Copy, Cpu, Download, FileDown, FileText,
-  Hourglass, Languages, Link2, ListChecks, ListOrdered, Loader2, PenLine, Pencil, Play, RefreshCw, RotateCcw, Sparkles, Subtitles,
-  UserCheck, UserPlus, Users, Video, VideoOff, X, Youtube,
+  AlertTriangle, Archive, ArrowLeft, ArrowRight, Ban, CalendarDays, Check, ChevronDown, ChevronUp, Clapperboard, Clock, Copy, Cpu, Download, FileDown, FileText,
+  Hourglass, Languages, Link2, ListChecks, ListOrdered, ListPlus, Loader2, Megaphone, MoreHorizontal, PenLine, Pencil, Play, RefreshCw, RotateCcw, Sparkles, Subtitles,
+  FolderPlus, TextQuote, UserCheck, UserPlus, Users, Video, VideoOff, X, Youtube,
 } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { useToast } from "@/components/ui/Toast";
@@ -53,6 +53,17 @@ import { AnalisiPleVista } from "./ia/AnalisiPleVista";
 import type { AnalisiPle } from "@/lib/municipi-plens-ia";
 import { McpGuia } from "./ia/McpGuia";
 import { PleDocuments } from "./PleDocuments";
+import { useLongPress } from "@/components/drive/useLongPress";
+import { AltaveuApiError, altaveuFetch } from "@/components/altaveu/useAltaveu";
+import { MenuContextual, type ItemMenuContextual } from "@/components/altaveu/rapid/TornContextMenu";
+import { ClipRapidModal } from "@/components/altaveu/rapid/ClipRapidModal";
+import { AfegeixAProjecte } from "@/components/altaveu/rapid/AfegeixAProjecte";
+import {
+  colorHexParlant, durClip, hms, llegeixFormat, plantillaPerDefecte, rutaAltaveuDesDeMunicipi, rutaEditorDesDeMunicipi, tallPerDefecte, tempsDeSeleccio,
+  type OrigenRapid, type PleClipContext, type TornClip,
+} from "@/components/altaveu/rapid/utils";
+import type { CrearProjecteInput, CrearProjecteResponse } from "@/lib/altaveu/api";
+import { MARGE_INTERVENCIO, enllacYoutube, type SegmentContext } from "@/lib/altaveu/base";
 
 export function PleVisor({ id }: { id: string }) {
   const { basePath } = useMunicipi();
@@ -966,6 +977,213 @@ function Transcripcio({ ple, index, dataRef, grupsCarregats }: { ple: PleDetall;
   const regidorActiu = tornActiu?.regidorId ? index.regidorPerId.get(tornActiu.regidorId) : undefined;
   const barraBottom = clioUser ? "bottom-[68px] lg:bottom-16" : "bottom-12";
 
+  // ── Menú contextual de les intervencions i Altaveu ──
+  const { basePath, slug } = useMunicipi();
+  const router = useRouter();
+  const potAltaveu = can("altaveu", "EDIT") && !!ple.youtubeId;
+  const [enviantAltaveu, setEnviantAltaveu] = useState(false);
+  const [afegirA, setAfegirA] = useState<Array<{ inici: number; fi: number }> | null>(null);
+  const obreAltaveu = useCallback(() => router.push(rutaAltaveuDesDeMunicipi(basePath, clioUser, slug)), [router, basePath, clioUser, slug]);
+  const obreProjecte = useCallback((id: string) => router.push(rutaEditorDesDeMunicipi(basePath, clioUser, id)), [router, basePath, clioUser]);
+  const creaProjectes = useCallback(
+    (input: CrearProjecteInput) => altaveuFetch<CrearProjecteResponse>("/api/altaveu/projectes", { method: "POST", body: JSON.stringify({ espaiSlug: slug, ...input }) }),
+    [slug],
+  );
+  const [menu, setMenu] = useState<{ idx: number; x: number; y: number; variant: "popover" | "sheet"; seleccio: string | null } | null>(null);
+  const [rapid, setRapid] = useState<OrigenRapid | null>(null);
+  const onMenu = useCallback((idx: number, x: number, y: number, variant: "popover" | "sheet", seleccio: string | null) => {
+    setMenu({ idx, x, y, variant, seleccio });
+  }, []);
+
+  const duradaPle = ple.duradaSegons || (t.segments.length ? t.segments[t.segments.length - 1].end : 0);
+  const segmentsCtx = useMemo<SegmentContext[]>(
+    () =>
+      t.segments.map((s, i) => ({
+        idx: i,
+        start: s.start,
+        end: s.end,
+        text: s.text,
+        speaker: s.speaker,
+        regidorId: regidorDelSegment(i, s, ple.parlantsRegidors, ple.segmentsRegidors),
+      })),
+    [t.segments, ple.parlantsRegidors, ple.segmentsRegidors],
+  );
+  const tornsClip = useMemo<TornClip[]>(
+    () =>
+      torns.map((torn, idx) => {
+        const r = torn.regidorId ? index.regidorPerId.get(torn.regidorId) : undefined;
+        const g = grupDelRegidor(r, index, dataRef);
+        return {
+          idx,
+          start: torn.start,
+          end: torn.end,
+          text: torn.text,
+          regidorId: r ? torn.regidorId : null,
+          speaker: torn.speaker,
+          nom: r?.nom ?? nomParlant(torn.speaker, ple.parlants),
+          color: r ? colorDeGrup(g) : colorHexParlant(torn.speaker),
+          subtitol: r ? [g ? g.sigles || g.nom : null, r.carrec].filter(Boolean).join(" · ") : undefined,
+          segments: torn.segments,
+        };
+      }),
+    [torns, index, dataRef, ple.parlants],
+  );
+  const titolPle = useMemo(() => {
+    const p = periodeEfectiu(ple);
+    return p ? titolPeriode(p) : ple.titol || `Vídeo ${ple.youtubeId}`;
+  }, [ple]);
+  const ctxClip = useMemo<PleClipContext>(
+    () => ({ slug, pleId: ple.id, youtubeId: ple.youtubeId, titol: titolPle, durada: duradaPle, segments: segmentsCtx, torns: tornsClip }),
+    [slug, ple.id, ple.youtubeId, titolPle, duradaPle, segmentsCtx, tornsClip],
+  );
+
+  function missatgeAltaveu(e: unknown): string {
+    if (e instanceof AltaveuApiError && e.status === 403) return "No tens permís per crear clips d'Altaveu.";
+    return e instanceof Error && e.message ? e.message : "No s'ha pogut enviar a Altaveu";
+  }
+
+  /** Tall per defecte d'un torn (±10 s; les intervencions molt llargues, el primer minut). */
+  function tallTorn(idx: number) {
+    const tc = tornsClip[idx];
+    return tallPerDefecte(tc.start, tc.end, duradaPle);
+  }
+
+  /** «Afegeix a la cua»: projecte nou amb els valors per defecte, sense obrir-lo. */
+  async function enviaACua(idx: number) {
+    const tc = tornsClip[idx];
+    const f = llegeixFormat();
+    const tl = tallTorn(idx);
+    try {
+      const { projecte } = await creaProjectes({
+        formatPrincipal: f,
+        des: {
+          pleMunicipal: { slug, pleId: ple.id, inici: tl.inici, fi: tl.fi, origen: { tipus: "TORN", ref: String(idx) }, regidorId: tc.regidorId },
+          plantillaSubtitols: plantillaPerDefecte(f),
+        },
+      });
+      toastOk("Afegit a la cua", { action: { label: "Obre", onClick: () => obreProjecte(projecte.id) } });
+    } catch (e) {
+      toastError(missatgeAltaveu(e));
+    }
+  }
+
+  /** Selecció: torns seguits → un sol projecte; separats → un per torn; «replica» amb dos torns → pantalla dividida. */
+  async function enviaSeleccioAltaveu(mode?: "replica-dividida") {
+    const triats = Array.from(seleccio).filter((i) => torns[i]).sort((a, b) => a - b);
+    if (!triats.length || enviantAltaveu) return;
+    const contigus = triats.length > 1 && triats.every((v, i) => i === 0 || v === triats[i - 1] + 1);
+    const f = mode === "replica-dividida" ? "9:16" : llegeixFormat();
+    setEnviantAltaveu(true);
+    try {
+      const r = await creaProjectes({
+        formatPrincipal: f,
+        des: {
+          // Mateix marge que el menú (±10 s): a cada torn, o als extrems si és un sol projecte
+          torns: triats.map((i, k) => ({
+            slug,
+            pleId: ple.id,
+            inici: mode || !contigus || k === 0 ? Math.max(0, torns[i].start - MARGE_INTERVENCIO) : torns[i].start,
+            fi: mode || !contigus || k === triats.length - 1 ? Math.min(duradaPle || torns[i].end + MARGE_INTERVENCIO, torns[i].end + MARGE_INTERVENCIO) : torns[i].end,
+            regidorId: tornsClip[i].regidorId,
+            ref: String(i),
+          })),
+          mode: mode ?? (contigus ? "un-sol-projecte" : "un-per-torn"),
+        },
+      });
+      const n = 1 + (r.altres?.length ?? 0);
+      if (mode) obreProjecte(r.projecte.id);
+      else toastOk(n === 1 ? "Afegit a la cua" : `${n} projectes afegits a la cua`, { action: { label: "Obre", onClick: () => (n === 1 ? obreProjecte(r.projecte.id) : obreAltaveu()) } });
+      surtSeleccio();
+    } catch (e) {
+      toastError(missatgeAltaveu(e));
+    } finally {
+      setEnviantAltaveu(false);
+    }
+  }
+
+  async function copia(text: string, ok: string) {
+    if (await copiaText(text)) toastOk(ok);
+    else toastError("No s'ha pogut copiar");
+  }
+
+  function itemsMenu(idx: number, seleccio: string | null): ItemMenuContextual[][] {
+    const tc = tornsClip[idx];
+    const sel = seleccio ? tempsDeSeleccio(tc, segmentsCtx, seleccio) : null;
+    const text = seleccio && sel ? seleccio.trim() : tc.text;
+    const g = tc.regidorId ? grupDelRegidor(index.regidorPerId.get(tc.regidorId), index, dataRef) : null;
+    const dataText = formatDataPle(ple.dataPle);
+    const cita = `«${text}» — ${tc.nom}${g ? ` (${g.sigles || g.nom})` : ""}${dataText ? `, ple del ${dataText}` : ""}`;
+    const enllac = typeof window !== "undefined" ? `${window.location.origin}${window.location.pathname}?t=${Math.floor(sel?.inici ?? tc.start)}` : "";
+    return [
+      potAltaveu
+        ? [
+            {
+              key: "clip",
+              label: sel ? "Crea un clip del fragment…" : "Crea un clip…",
+              icon: Clapperboard,
+              destacat: true,
+              drecera: "C",
+              onClick: () => setRapid({ torn: tc, seleccio: sel ? { ...sel, text } : null }),
+            },
+            { key: "cua", label: "Afegeix a la cua", icon: ListPlus, onClick: () => void enviaACua(idx) },
+            {
+              key: "projecte",
+              label: "Afegeix al projecte…",
+              icon: FolderPlus,
+              onClick: () => setAfegirA([sel ? { inici: Math.max(0, sel.inici - 0.15), fi: sel.fi + 0.15 } : tallTorn(idx)]),
+            },
+          ]
+        : [],
+      [{ key: "play", label: "Reprodueix des d'aquí", icon: Play, onClick: () => salta(sel?.inici ?? tc.start) }],
+      [
+        { key: "text", label: sel ? "Copia la selecció" : "Copia el text", icon: Copy, onClick: () => copia(text, "Text copiat") },
+        { key: "cita", label: "Copia com a cita", icon: TextQuote, onClick: () => copia(cita, "Cita copiada") },
+        {
+          key: "enllac",
+          label: "Copia l'enllaç",
+          icon: Link2,
+          onClick: () => undefined,
+          fills: [
+            { key: "enllac-clio", label: "Al ple a Clio", icon: Link2, onClick: () => copia(enllac, "Enllaç copiat") },
+            ...(ple.youtubeId ? [{ key: "yt", label: "A YouTube", icon: Youtube, onClick: () => copia(enllacYoutube(ple.youtubeId, sel?.inici ?? tc.start), "Enllaç de YouTube copiat") }] : []),
+          ],
+        },
+      ],
+      potEditar
+        ? [
+            {
+              key: "sel",
+              label: "Selecciona el torn",
+              icon: ListChecks,
+              onClick: () => {
+                setModeSeleccio(true);
+                setSeleccio(new Set([idx]));
+                ancora.current = idx;
+              },
+            },
+          ]
+        : [],
+    ];
+  }
+
+  function capcaleraMenu(idx: number, variant: "popover" | "sheet", seleccio: string | null) {
+    const tc = tornsClip[idx];
+    const sel = seleccio ? tempsDeSeleccio(tc, segmentsCtx, seleccio) : null;
+    const nParaules = seleccio ? seleccio.trim().split(/\s+/).filter(Boolean).length : 0;
+    const meta = `${hms(tc.start)} – ${hms(tc.end)} · ${durClip(tc.end - tc.start)}`;
+    const sheet = variant === "sheet";
+    return (
+      <div className="min-w-0">
+        <p className={`${sheet ? "text-[15px]" : "text-[12px]"} font-medium text-text-primary truncate`}>
+          {tc.nom}
+          {tc.subtitol && <span className="font-normal text-text-tertiary"> · {tc.subtitol.split(" · ")[0]}</span>}
+        </p>
+        <p className={`${sheet ? "text-[12px]" : "text-[11px]"} font-mono tabular-nums text-text-tertiary`}>{sel ? `Selecció · ${nParaules} ${nParaules === 1 ? "paraula" : "paraules"}` : meta}</p>
+        {sheet && <p className="mt-8 text-[13px] text-text-secondary leading-snug line-clamp-2">{sel ? seleccio : tc.text}</p>}
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-12 lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_1fr] lg:gap-x-20 lg:gap-y-12 lg:items-start">
       {/* Reproductor: enganxat a dalt a mòbil; columna dreta a escriptori */}
@@ -1197,10 +1415,35 @@ function Transcripcio({ ple, index, dataRef, grupsCarregats }: { ple: PleDetall;
                   onSeek={salta}
                   onActiva={onActiva}
                   onCommuta={onCommuta}
+                  onMenu={onMenu}
                 />
               );
             })}
           </ol>
+        )}
+
+        {menu && torns[menu.idx] && (
+          <MenuContextual
+            x={menu.x}
+            y={menu.y}
+            variant={menu.variant}
+            label={`Accions sobre la intervenció de ${tornsClip[menu.idx].nom} a ${hms(torns[menu.idx].start)}`}
+            capcalera={capcaleraMenu(menu.idx, menu.variant, menu.seleccio)}
+            grups={itemsMenu(menu.idx, menu.seleccio)}
+            onClose={() => setMenu(null)}
+          />
+        )}
+        {rapid && (
+          <ClipRapidModal ctx={ctxClip} origen={rapid} onClose={() => setRapid(null)} />
+        )}
+        {afegirA && (
+          <AfegeixAProjecte
+            slug={slug}
+            pleId={ple.id}
+            talls={afegirA}
+            onClose={() => setAfegirA(null)}
+            onFet={(p) => toastOk(`Afegit a «${p.titol}»`, { action: { label: "Obre", onClick: () => obreProjecte(p.id) } })}
+          />
         )}
 
         {/* Barra d'accions de la selecció */}
@@ -1214,7 +1457,41 @@ function Transcripcio({ ple, index, dataRef, grupsCarregats }: { ple: PleDetall;
               <span className="text-[13px] font-semibold tabular-nums" aria-live="polite">
                 {seleccio.size} {seleccio.size === 1 ? "torn seleccionat" : "torns seleccionats"}
               </span>
-              <div className="flex items-center gap-6 ml-auto">
+              <div className="flex flex-wrap items-center justify-end gap-6 ml-auto">
+                {potAltaveu && seleccio.size === 2 && (
+                  <button
+                    type="button"
+                    onClick={() => void enviaSeleccioAltaveu("replica-dividida")}
+                    disabled={enviantAltaveu}
+                    title="Els dos torns en pantalla dividida (9:16)"
+                    className="inline-flex items-center gap-6 h-[32px] px-12 rounded-small bg-white/10 text-white text-[13px] font-semibold ring-1 ring-inset ring-white/20 hover:bg-white/15 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                  >
+                    Rèplica dividida
+                  </button>
+                )}
+                {potAltaveu && (
+                  <button
+                    type="button"
+                    onClick={() => setAfegirA(Array.from(seleccio).filter((i) => torns[i]).sort((a, b) => a - b).map((i) => tallTorn(i)))}
+                    disabled={enviantAltaveu}
+                    title="Afegeix els torns al final d'un projecte existent"
+                    className="inline-flex items-center gap-6 h-[32px] px-12 rounded-small bg-white/10 text-white text-[13px] font-semibold ring-1 ring-inset ring-white/20 hover:bg-white/15 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                  >
+                    Afegeix al projecte…
+                  </button>
+                )}
+                {potAltaveu && (
+                  <button
+                    type="button"
+                    onClick={() => void enviaSeleccioAltaveu()}
+                    disabled={enviantAltaveu}
+                    title={seleccio.size > 1 ? "Torns seguits: un sol projecte. Torns separats: un projecte per torn." : "Crea un clip d'aquest torn a la cua d'Altaveu"}
+                    className="inline-flex items-center gap-6 h-[32px] px-12 rounded-small bg-white/10 text-white text-[13px] font-semibold ring-1 ring-inset ring-white/20 hover:bg-white/15 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60"
+                  >
+                    {enviantAltaveu ? <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden /> : <Megaphone size={14} aria-hidden />}
+                    {seleccio.size > 1 ? `Envia ${seleccio.size} torns` : "Envia a Altaveu"}
+                  </button>
+                )}
                 <Popover
                   side="top"
                   align="right"
@@ -1280,6 +1557,7 @@ const TornItem = memo(function TornItem({
   onSeek,
   onActiva,
   onCommuta,
+  onMenu,
 }: {
   idx: number;
   torn: TornEfectiu;
@@ -1299,8 +1577,64 @@ const TornItem = memo(function TornItem({
   onSeek: (s: number) => void;
   onActiva: (idx: number, shift: boolean) => void;
   onCommuta: (idx: number, shift: boolean) => void;
+  /** Obre el menú contextual del torn (clic dret, mantenir premut, Maj+F10, botó ···) */
+  onMenu?: (idx: number, x: number, y: number, variant: "popover" | "sheet", seleccio: string | null) => void;
 }) {
+  const liRef = useRef<HTMLLIElement>(null);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
+  // Mantenir premut (mòbil): full inferior, amb feedback progressiu mentre es prem
+  const [prement, setPrement] = useState(false);
+  const premTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const premInici = useRef<{ x: number; y: number } | null>(null);
+  const lp = useLongPress(
+    onMenu
+      ? (p) => {
+          setPrement(false);
+          onMenu(idx, p.x, p.y, "sheet", null);
+        }
+      : undefined,
+    500,
+  );
+  const aturaPrem = () => {
+    if (premTimer.current) clearTimeout(premTimer.current);
+    premTimer.current = null;
+    premInici.current = null;
+    setPrement(false);
+  };
+  useEffect(() => () => {
+    if (premTimer.current) clearTimeout(premTimer.current);
+  }, []);
+
+  /** Text seleccionat dins d'aquest torn (per a les accions sobre la selecció) */
+  function seleccioDins(): string | null {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !liRef.current) return null;
+    const txt = sel.toString().trim();
+    if (!txt || !liRef.current.contains(sel.anchorNode) || !liRef.current.contains(sel.focusNode)) return null;
+    return txt;
+  }
+
+  function obreMenuTeclat() {
+    if (!onMenu) return;
+    const r = (menuBtnRef.current ?? liRef.current)?.getBoundingClientRect();
+    if (!r) return;
+    const tactil = window.matchMedia?.("(pointer: coarse)").matches;
+    onMenu(idx, r.left, r.bottom + 4, tactil ? "sheet" : "popover", seleccioDins());
+  }
+
+  function onContextMenu(e: React.MouseEvent<HTMLLIElement>) {
+    if (!onMenu || e.shiftKey) return; // Maj+clic dret: menú natiu del navegador
+    e.preventDefault();
+    if (lp.isRecentTouch()) return; // el gest de mantenir premut ja obre el full inferior
+    if (e.clientX === 0 && e.clientY === 0) {
+      obreMenuTeclat(); // tecla Menú: sense coordenades del ratolí
+      return;
+    }
+    onMenu(idx, e.clientX, e.clientY, "popover", seleccioDins());
+  }
+
   function onClick(e: React.MouseEvent<HTMLLIElement>) {
+    if (lp.consumeFired()) return;
     if ((e.target as HTMLElement).closest("button, a, input, label, select, textarea")) return;
     const sel = window.getSelection();
     const triantText = !!sel && !sel.isCollapsed && sel.toString().trim().length > 0 && e.currentTarget.contains(sel.anchorNode);
@@ -1314,14 +1648,44 @@ const TornItem = memo(function TornItem({
 
   return (
     <li
+      ref={liRef}
       id={`ple-torn-${idx}`}
       onClick={onClick}
+      onContextMenu={onContextMenu}
+      onKeyDown={(e) => {
+        if (onMenu && (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10"))) {
+          e.preventDefault();
+          obreMenuTeclat();
+        }
+      }}
+      onTouchStart={(e) => {
+        lp.onTouchStart(e);
+        if (!onMenu || e.touches.length !== 1) return;
+        premInici.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        if (premTimer.current) clearTimeout(premTimer.current);
+        // Petit retard: un toc o un scroll no han de pintar el feedback
+        premTimer.current = setTimeout(() => setPrement(true), 150);
+      }}
+      onTouchMove={(e) => {
+        lp.onTouchMove(e);
+        const p0 = premInici.current;
+        const t0 = e.touches[0];
+        if (p0 && t0 && Math.hypot(t0.clientX - p0.x, t0.clientY - p0.y) > 10) aturaPrem();
+      }}
+      onTouchEnd={(e) => {
+        aturaPrem();
+        lp.onTouchEnd(e);
+      }}
+      onTouchCancel={() => {
+        aturaPrem();
+        lp.onTouchCancel();
+      }}
       onMouseDown={(e) => {
         // Maj+clic en mode selecció: evita que el navegador seleccioni text
         if (modeSeleccio && e.shiftKey) e.preventDefault();
       }}
-      className={`relative flex gap-10 sm:gap-12 px-12 sm:px-16 py-12 scroll-mt-[300px] lg:scroll-mt-[90px] cursor-pointer transition-colors motion-reduce:transition-none ${
-        seleccionat ? "bg-brand-light" : actiu ? "bg-brand-light/60" : destacat ? "bg-amber-50" : "hover:bg-background/70"
+      className={`group relative flex gap-10 sm:gap-12 px-12 sm:px-16 py-12 scroll-mt-[300px] lg:scroll-mt-[90px] cursor-pointer transition-colors duration-300 motion-reduce:transition-none [-webkit-touch-callout:none] [@media(pointer:coarse)]:select-none ${
+        seleccionat ? "bg-brand-light" : actiu || prement ? "bg-brand-light/60" : destacat ? "bg-amber-50" : "hover:bg-background/70"
       } ${destacat ? "ring-2 ring-inset ring-amber-300" : ""}`}
       aria-current={actiu ? "true" : undefined}
     >
@@ -1364,6 +1728,23 @@ const TornItem = memo(function TornItem({
           >
             {formatTemps(torn.start)}
           </button>
+          {onMenu && !modeSeleccio && (
+            <button
+              ref={menuBtnRef}
+              type="button"
+              aria-haspopup="menu"
+              aria-label={`Accions sobre la intervenció de ${nom} a ${formatTemps(torn.start)}`}
+              title="Més accions (clic dret)"
+              onClick={(e) => {
+                const r = e.currentTarget.getBoundingClientRect();
+                const tactil = window.matchMedia?.("(pointer: coarse)").matches;
+                onMenu(idx, r.left, r.bottom + 4, tactil ? "sheet" : "popover", null);
+              }}
+              className="ml-auto -my-4 -mr-6 w-[28px] h-[28px] [@media(pointer:coarse)]:w-[32px] [@media(pointer:coarse)]:h-[32px] inline-flex items-center justify-center rounded-small text-text-tertiary hover:text-text-primary hover:bg-background opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(pointer:coarse)]:opacity-100 transition-opacity motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+            >
+              <MoreHorizontal size={16} aria-hidden />
+            </button>
+          )}
         </div>
         <p className="text-[14px] leading-[1.65] text-text-primary break-words">
           <TextRessaltat text={torn.text} q={q} pos={matchPos} base={matchBase} actual={matchActual} />

@@ -27,6 +27,7 @@ import {
 } from "./logica";
 import { OradorAvatar, OradorGrup } from "./Orador";
 import { PanellIntervencions } from "./PanellIntervencions";
+import { contextMenuDe, useMenuParlament } from "@/components/altaveu/rapid/MenuParlament";
 import { PanellOrdre } from "./PanellOrdre";
 import { PanellTranscripcio } from "./PanellTranscripcio";
 import { PuntEnCurs } from "./PuntEnCurs";
@@ -194,6 +195,10 @@ export function PleVisor({
     },
     [salta],
   );
+  // Menú contextual d'una intervenció: «Crea un clip…» a Altaveu (còpia local del vídeo)
+  const nomSeg = useCallback((s: VisorSegment) => oradors.get(s.oradorClau)?.nom ?? s.oradorClau, [oradors]);
+  const menuAltaveu = useMenuParlament<VisorSegment>({ fonts, nomDe: nomSeg, onSalta: saltaSeg });
+  const onMenuSeg = useCallback((s: VisorSegment, e: React.MouseEvent) => contextMenuDe(s, menuAltaveu.obre)(e), [menuAltaveu.obre]);
   const saltaPunt = useCallback(
     (p: PuntResolt) => {
       if (p.iniciR === null || !p.fontIdR) return;
@@ -763,6 +768,7 @@ export function PleVisor({
                 onCopia={copiaSeg}
                 onCercaActiva={setCercaActiva}
                 desplaca={desplaca}
+                onMenu={onMenuSeg}
               />
               {ple.transcripcio && (
                 <p className="px-12 sm:px-16 py-12 text-[11.5px] text-text-tertiary">
@@ -792,7 +798,9 @@ export function PleVisor({
                 onSalta={saltaSeg}
                 infoPunt={infoPunt}
                 font={ple.transcripcio}
+                onMenu={onMenuSeg}
               />
+              {menuAltaveu.menu}
             </div>
           )}
 

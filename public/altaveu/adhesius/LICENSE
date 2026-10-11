@@ -1,0 +1,20 @@
+Adhesius d'Altaveu (public/altaveu/adhesius)
+============================================
+
+Emoji (*.png en aquesta carpeta)
+--------------------------------
+Gràfics de Twemoji (https://github.com/jdecked/twemoji, v15.1.0),
+© Twitter, Inc. i altres col·laboradors. Llicència Creative Commons
+Attribution 4.0 International (CC-BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+
+Convertits de SVG a PNG de 160 × 160 px (fons transparent) sense cap altra
+modificació. Atribució obligatòria quan es distribueixin: "Emoji de Twemoji
+(© Twitter, Inc. i col·laboradors), CC-BY 4.0" (lib/altaveu/cataleg.ts:
+ATRIBUCIO_ADHESIUS).
+
+Formes (formes/*.png)
+---------------------
+Dibuixades per a Clio (fletxa, cercle, subratllat, «en directe") i dedicades
+al domini públic: CC0 1.0 Universal
+(https://creativecommons.org/publicdomain/zero/1.0/).

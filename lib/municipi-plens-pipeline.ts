@@ -43,6 +43,7 @@ import { cancelJob, getJobStatus, runpodPlensConfig, submitJob, RunpodError } fr
 import {
   esEstatActiu,
   esUrlPublica,
+  extreureParaules,
   normalitzarSortidaRunpod,
   parlantsDe,
   PLE_ENLLAC_HORES,
@@ -158,7 +159,7 @@ interface YtMeta {
   is_live?: boolean;
 }
 
-function ytdlpBaseArgs(): string[] {
+export function ytdlpBaseArgs(): string[] {
   const args = ["--no-playlist", "--no-warnings", "--no-colors", "--no-progress"];
   if (process.env.PLENS_YTDLP_COOKIES) args.push("--cookies", process.env.PLENS_YTDLP_COOKIES);
   if (process.env.FFMPEG_PATH) args.push("--ffmpeg-location", process.env.FFMPEG_PATH);
@@ -168,7 +169,7 @@ function ytdlpBaseArgs(): string[] {
   return args;
 }
 
-function runYtdlp(
+export function runYtdlp(
   args: string[],
   signal: AbortSignal,
   onLine?: (line: string) => void,
@@ -381,6 +382,8 @@ async function enviar(id: string, audioPath: string): Promise<string> {
       model: process.env.PLENS_WHISPER_MODEL?.trim() || "large-v3",
       language: idioma || null,
       diarize: true,
+      // Temps per paraula (Altaveu: subtítols karaoke i imantació); es desen a MunicipiPleParaules
+      words: process.env.PLENS_WORDS !== "0",
       ...(Number.isFinite(maxParlants) && maxParlants > 0 ? { max_speakers: maxParlants } : {}),
     },
     { executionTimeout: timeoutMin * 60_000, ttl: Math.min(7 * 24 * 3600_000, margeMs + 24 * 3600_000) }
@@ -533,6 +536,19 @@ async function desarResultat(id: string, output: unknown): Promise<void> {
     numParlants: parlantsDe(out.segments).length || null,
     completatAt: new Date(),
   });
+  // Temps per paraula (taula a part perquè el visor no els descarregui); els d'una
+  // transcripció anterior ja no corresponen als segments nous
+  try {
+    const paraules = extreureParaules(output);
+    if (paraules) {
+      const dades = paraules as unknown as Prisma.InputJsonValue;
+      await prisma.municipiPleParaules.upsert({ where: { pleId: id }, create: { pleId: id, dades }, update: { dades, createdAt: new Date() } });
+    } else {
+      await prisma.municipiPleParaules.deleteMany({ where: { pleId: id } });
+    }
+  } catch (err) {
+    logger.warn({ err, pleId: id }, "[plens] No s'han pogut desar els temps per paraula");
+  }
   // Índex de la Cerca Global (fragments + embeddings), en segon pla
   void import("./municipi-plens-index").then((m) => m.encuarIndexacio(id)).catch(() => null);
 }

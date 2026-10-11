@@ -181,6 +181,33 @@ token) queda auditat amb les accions `MCP_OAUTH_*`.
   «Analitzar amb IA» sobre l'òrgan; retorna els avisos de validació). Mateixos permisos que l'app
   (membre de l'espai, àmbit d'òrgan) i cada crida queda auditada (`MCP_TOOL_CALL`).
 
+### Altaveu (editor de vídeo): edició i propostes de vídeos via MCP
+
+Guia completa amb exemples: [`docs/altaveu/mcp.md`](docs/altaveu/mcp.md). Eines (`lib/mcp-tools-altaveu.ts`,
+lògica a `lib/altaveu/mcp/`):
+
+- **Lectura** (permís `altaveu` ≥ VIEW, global o de l'espai): `llistar_projectes_altaveu`,
+  `obtenir_projecte_altaveu` (resum llegible de l'edició: pistes, clips amb temps, textos, subtítols,
+  efectes, àudio, avisos de manipulació; opcionalment l'edició JSON i les paraules numerades),
+  `llistar_recursos_altaveu`, `cataleg_altaveu` (efectes, transicions, biblioteca, gràfics,
+  plantilles, presets i la guia de les operacions), `transcripcio_altaveu` (d'un mitjà o d'un rang
+  d'un ple), `cercar_paraula_altaveu` (A6), `cercar_moments_plens_altaveu` (semàntica),
+  `suggerir_clips_ple` (candidats a partir de l'anàlisi IA d'un ple, sense crear res),
+  `estat_exportacions_altaveu` (amb l'enllaç de descàrrega) i `llistar_propostes_altaveu`.
+- **Edició** (`altaveu` EDIT): `editar_projecte_altaveu` (≈75 operacions tipades que es tradueixen
+  als reducers de l'editor: clips, ripple, transicions, efectes, fotogrames clau, textos i capes,
+  subtítols, àudio, color, enquadrament, marcadors, seqüències, eliminar paraules, silencis i
+  crosses, muntatge de cites…; atòmic i amb `simula`), `aplicar_edicio_altaveu` (edició JSON
+  completa validada), `crear_projecte_altaveu`, `afegir_recurs_altaveu` (ple, Parlament, Drive,
+  YouTube, sons) i `exportar_projecte_altaveu` (respecta l'aprovació G2: si cal aprovació, no exporta).
+  Concurrència optimista amb `revisio`; mai no es barregen mitjans de dos municipis.
+- **Propostes**: `proposar_video_altaveu` crea projectes ja muntats en estat de proposta
+  (`VideoProjecte.propostaEstat = PENDENT`, origen `MCP`) que l'equip veu a Altaveu amb la insígnia
+  «Proposta (MCP)» i la pestanya *Propostes (MCP)*, i que una persona accepta (passa a esborrany) o
+  descarta (s'arxiva) — `POST /api/altaveu/projectes/[id]/proposta`. Una proposta pendent no s'exporta.
+- Auditoria: `MCP_TOOL_CALL` a cada crida i `ALTAVEU_MCP_*` (edició, creació, mitjans, exportació,
+  proposta) i `ALTAVEU_PROPOSTA_ACCEPT/DISCARD`, visibles també a l'auditoria de l'espai.
+
 ## Seguretat de compte i operacions
 
 - **Verificació en dos passos** (`/compte/seguretat`): TOTP (app d'autenticador) i/o passkeys

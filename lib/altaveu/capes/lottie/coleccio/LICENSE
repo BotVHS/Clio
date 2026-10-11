@@ -1,0 +1,18 @@
+Col·lecció d'adhesius animats d'Altaveu (Lottie / Bodymovin JSON)
+=================================================================
+
+Fitxers: fet.json, no.json, cor.json, estrella.json, fletxa.json, atencio.json,
+en-directe.json, urna.json, confeti.json
+
+Origen: obra pròpia, generada per programa per a Clio/Altaveu (2026). Només
+formes geomètriques bàsiques (cercles, rectangles, traços, una estrella i una
+corba de cor paramètrica); cap fitxer de tercers, cap marca ni logotip.
+
+Llicència: CC0 1.0 Universal (domini públic).
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Es poden copiar, modificar, distribuir i fer servir, també amb finalitats
+comercials, sense demanar permís ni citar l'autoria.
+
+Format: JSON Bodymovin estàndard (v 5.7.0), reproduïble amb lottie-web i amb el
+reproductor lleuger d'Altaveu (lib/altaveu/capes/lottie/reproductor.ts).

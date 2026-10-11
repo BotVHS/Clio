@@ -1,0 +1,756 @@
+{
+  "versio": 2,
+  "fps": 30,
+  "formatPrincipal": "9:16",
+  "formats": [
+    "9:16",
+    "16:9"
+  ],
+  "fons": "#000000",
+  "pistes": [
+    {
+      "id": "pV1",
+      "nom": "Principal",
+      "tipus": "video",
+      "principal": true,
+      "clips": [
+        {
+          "id": "cA",
+          "tipus": "video",
+          "inici": 0,
+          "nom": "Intervenció",
+          "recursId": "rA",
+          "entrada": 1832,
+          "sortida": 1840.5,
+          "velocitat": 1,
+          "transform": {
+            "x": 0.5,
+            "y": 0.5,
+            "escala": 1,
+            "rotacio": 0,
+            "opacitat": 1,
+            "retall": {
+              "dalt": 0,
+              "baix": 0,
+              "esquerra": 0,
+              "dreta": 0
+            },
+            "mirallH": false,
+            "mirallV": false
+          },
+          "encaix": {
+            "9:16": {
+              "mode": "retall",
+              "cx": 0.4,
+              "cy": 0.5,
+              "zoom": 1
+            },
+            "16:9": {
+              "mode": "retall",
+              "cx": 0.5,
+              "cy": 0.5,
+              "zoom": 1
+            }
+          },
+          "efectes": [
+            {
+              "id": "fx1",
+              "efecte": "ajustos",
+              "params": {
+                "contrast": 1.08,
+                "saturacio": 1.15
+              },
+              "actiu": true
+            }
+          ],
+          "mascares": [],
+          "audio": {
+            "silenciat": false,
+            "volum": 0,
+            "fosaEntrada": 0.05,
+            "fosaSortida": 0.1,
+            "rol": "veu",
+            "efectes": []
+          },
+          "keyframes": {
+            "fx:fx1:contrast": [
+              {
+                "t": 0,
+                "v": 1,
+                "interp": "suau"
+              },
+              {
+                "t": 2,
+                "v": 1.08,
+                "interp": "lineal"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cB",
+          "tipus": "video",
+          "inici": 8,
+          "nom": "Rèplica",
+          "recursId": "rB",
+          "entrada": 1003,
+          "sortida": 1009,
+          "velocitat": 1,
+          "transform": {
+            "x": 0.5,
+            "y": 0.5,
+            "escala": 1,
+            "rotacio": 0,
+            "opacitat": 1,
+            "retall": {
+              "dalt": 0,
+              "baix": 0,
+              "esquerra": 0,
+              "dreta": 0
+            },
+            "mirallH": false,
+            "mirallV": false
+          },
+          "encaix": {
+            "9:16": {
+              "mode": "difuminat",
+              "cx": 0.5,
+              "cy": 0.5,
+              "zoom": 1
+            },
+            "16:9": {
+              "mode": "encaixat",
+              "cx": 0.5,
+              "cy": 0.5,
+              "zoom": 1,
+              "fons": "#101010"
+            }
+          },
+          "efectes": [],
+          "mascares": [],
+          "audio": {
+            "silenciat": false,
+            "volum": 0,
+            "fosaEntrada": 0.05,
+            "fosaSortida": 0.1,
+            "rol": "veu",
+            "efectes": []
+          }
+        },
+        {
+          "id": "cD",
+          "tipus": "imatge",
+          "inici": 14,
+          "nom": "Titular",
+          "recursId": "rD",
+          "durada": 4,
+          "transform": {
+            "x": 0.5,
+            "y": 0.5,
+            "escala": 1,
+            "rotacio": 0,
+            "opacitat": 1,
+            "retall": {
+              "dalt": 0,
+              "baix": 0,
+              "esquerra": 0,
+              "dreta": 0
+            },
+            "mirallH": false,
+            "mirallV": false
+          },
+          "encaix": {
+            "9:16": {
+              "mode": "encaixat",
+              "cx": 0.5,
+              "cy": 0.5,
+              "zoom": 1,
+              "fons": "#0F172A"
+            }
+          },
+          "efectes": [
+            {
+              "id": "fx2",
+              "efecte": "lut",
+              "params": {
+                "lut": "cinema",
+                "intensitat": 0.8
+              },
+              "actiu": true
+            }
+          ],
+          "mascares": [],
+          "kenBurns": null,
+          "keyframes": {
+            "escala": [
+              {
+                "t": 0,
+                "v": 1,
+                "interp": "suau"
+              },
+              {
+                "t": 4,
+                "v": 1.15,
+                "interp": "lineal"
+              }
+            ],
+            "x": [
+              {
+                "t": 0,
+                "v": 0.5,
+                "interp": "suau"
+              },
+              {
+                "t": 4,
+                "v": 0.5,
+                "interp": "lineal"
+              }
+            ],
+            "y": [
+              {
+                "t": 0,
+                "v": 0.5,
+                "interp": "suau"
+              },
+              {
+                "t": 4,
+                "v": 0.5,
+                "interp": "lineal"
+              }
+            ]
+          }
+        },
+        {
+          "id": "cF",
+          "tipus": "fotograma",
+          "inici": 18,
+          "recursId": "rB",
+          "tRecurs": 1009,
+          "durada": 1.5,
+          "transform": {
+            "x": 0.5,
+            "y": 0.5,
+            "escala": 1,
+            "rotacio": 0,
+            "opacitat": 1,
+            "retall": {
+              "dalt": 0,
+              "baix": 0,
+              "esquerra": 0,
+              "dreta": 0
+            },
+            "mirallH": false,
+            "mirallV": false
+          },
+          "efectes": [
+            {
+              "id": "fx3",
+              "efecte": "bn",
+              "params": {
+                "intensitat": 1
+              },
+              "actiu": true
+            }
+          ],
+          "mascares": []
+        },
+        {
+          "id": "cK",
+          "tipus": "color",
+          "inici": 19.5,
+          "durada": 1,
+          "color": "#0F172A",
+          "color2": "#1E293B"
+        }
+      ]
+    },
+    {
+      "id": "pV2",
+      "nom": "Superposició",
+      "tipus": "video",
+      "principal": false,
+      "clips": [
+        {
+          "id": "cC",
+          "tipus": "video",
+          "inici": 3,
+          "nom": "Resposta",
+          "recursId": "rC",
+          "entrada": 40,
+          "sortida": 45,
+          "velocitat": 1,
+          "transform": {
+            "x": 0.72,
+            "y": 0.22,
+            "escala": 0.45,
+            "rotacio": 0,
+            "opacitat": 1,
+            "retall": {
+              "dalt": 0,
+              "baix": 0,
+              "esquerra": 0,
+              "dreta": 0
+            },
+            "mirallH": false,
+            "mirallV": false
+          },
+          "transformPerFormat": {
+            "16:9": {
+              "x": 0.8,
+              "y": 0.25,
+              "escala": 0.35
+            }
+          },
+          "ajust": "contenir",
+          "efectes": [],
+          "mascares": [
+            {
+              "id": "m1",
+              "forma": "el·lipse",
+              "cx": 0.3,
+              "cy": 0.6,
+              "w": 0.2,
+              "h": 0.15,
+              "rotacio": 0,
+              "ploma": 8,
+              "efecte": "difuminat",
+              "intensitat": 20,
+              "invertida": false
+            }
+          ],
+          "audio": {
+            "silenciat": false,
+            "volum": -6,
+            "fosaEntrada": 0.3,
+            "fosaSortida": 0.3,
+            "rol": "veu",
+            "efectes": []
+          },
+          "animEntrada": {
+            "id": "fosa",
+            "durada": 0.3
+          },
+          "animSortida": {
+            "id": "fosa",
+            "durada": 0.3
+          },
+          "keyframes": {
+            "mask:m1:cx": [
+              {
+                "t": 0,
+                "v": 0.3,
+                "interp": "lineal"
+              },
+              {
+                "t": 5,
+                "v": 0.5,
+                "interp": "lineal"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "pA1",
+      "nom": "Veu en off",
+      "tipus": "audio",
+      "rol": "veu",
+      "volum": 0,
+      "clips": [
+        {
+          "id": "cG",
+          "tipus": "audio",
+          "inici": 15,
+          "recursId": "rF",
+          "entrada": 0,
+          "sortida": 5,
+          "velocitat": 1,
+          "audio": {
+            "silenciat": false,
+            "volum": 0,
+            "fosaEntrada": 0.05,
+            "fosaSortida": 0.1,
+            "rol": "veu",
+            "efectes": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "pA2",
+      "nom": "Música",
+      "tipus": "audio",
+      "rol": "musica",
+      "volum": 0,
+      "clips": [
+        {
+          "id": "cM",
+          "tipus": "audio",
+          "inici": 0,
+          "recursId": "rE",
+          "entrada": 0,
+          "sortida": 20.5,
+          "velocitat": 1,
+          "audio": {
+            "silenciat": false,
+            "volum": -12,
+            "fosaEntrada": 1,
+            "fosaSortida": 1.5,
+            "rol": "musica",
+            "efectes": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "pT1",
+      "nom": "Rètols",
+      "tipus": "grafics",
+      "clips": [
+        {
+          "id": "rt1",
+          "tipus": "retol",
+          "inici": 0.3,
+          "durada": 4,
+          "regidorId": "reg1",
+          "nom": "Maria Puig",
+          "linia2": "PSC · Portaveu",
+          "color": "#E11D48",
+          "plantilla": "barra",
+          "posicio": {
+            "9:16": {
+              "x": 0.06,
+              "y": 0.56
+            },
+            "16:9": {
+              "x": 0.06,
+              "y": 0.9
+            }
+          }
+        },
+        {
+          "id": "rt2",
+          "tipus": "retol",
+          "inici": 8.3,
+          "durada": 4,
+          "regidorId": "reg2",
+          "nom": "Joan Serra",
+          "linia2": "Junts",
+          "color": "#0EA5E9",
+          "plantilla": "targeta",
+          "posicio": {
+            "9:16": {
+              "x": 0.06,
+              "y": 0.56
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "pT2",
+      "nom": "Text",
+      "tipus": "grafics",
+      "clips": [
+        {
+          "id": "tx1",
+          "tipus": "text",
+          "inici": 0,
+          "durada": 3,
+          "text": "Això no és cert",
+          "funcio": "ganxo",
+          "estil": {
+            "font": "archivo-black",
+            "mida": 70,
+            "color": "#000000",
+            "contorn": 0,
+            "colorContorn": "#000000",
+            "ombra": 0,
+            "caixa": {
+              "color": "#FFFFFF",
+              "opacitat": 1,
+              "farciment": 18,
+              "radi": 12
+            },
+            "majuscules": false,
+            "alineacio": "centre",
+            "interlineat": 1.15
+          },
+          "ampladaMax": 0.86,
+          "transform": {
+            "x": 0.5,
+            "y": 0.16,
+            "escala": 1,
+            "rotacio": 0,
+            "opacitat": 1
+          },
+          "animEntrada": {
+            "id": "pop",
+            "durada": 0.4
+          },
+          "animSortida": {
+            "id": "fosa",
+            "durada": 0.3
+          }
+        },
+        {
+          "id": "tx2",
+          "tipus": "text",
+          "inici": 8,
+          "durada": 2,
+          "text": "La rèplica",
+          "funcio": "capitol",
+          "estil": {
+            "font": "archivo-black",
+            "mida": 70,
+            "color": "#000000",
+            "contorn": 0,
+            "colorContorn": "#000000",
+            "ombra": 0,
+            "caixa": {
+              "color": "#FFFFFF",
+              "opacitat": 1,
+              "farciment": 18,
+              "radi": 12
+            },
+            "majuscules": false,
+            "alineacio": "centre",
+            "interlineat": 1.15
+          },
+          "ampladaMax": 0.8,
+          "transform": {
+            "x": 0.5,
+            "y": 0.3,
+            "escala": 1,
+            "rotacio": 0,
+            "opacitat": 1
+          },
+          "transformPerFormat": {
+            "16:9": {
+              "y": 0.2
+            }
+          },
+          "animEntrada": {
+            "id": "puja",
+            "durada": 0.4
+          },
+          "animSortida": null,
+          "keyframes": {
+            "rotacio": [
+              {
+                "t": 0,
+                "v": -4,
+                "interp": "sortida"
+              },
+              {
+                "t": 1,
+                "v": 0,
+                "interp": "lineal"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "pT3",
+      "nom": "Adhesius",
+      "tipus": "grafics",
+      "clips": [
+        {
+          "id": "ad1",
+          "tipus": "adhesiu",
+          "inici": 12,
+          "durada": 2,
+          "emoji": "👏",
+          "recursId": null,
+          "transform": {
+            "x": 0.8,
+            "y": 0.7,
+            "escala": 1,
+            "rotacio": 0,
+            "opacitat": 1,
+            "retall": {
+              "dalt": 0,
+              "baix": 0,
+              "esquerra": 0,
+              "dreta": 0
+            },
+            "mirallH": false,
+            "mirallV": false
+          },
+          "animEntrada": {
+            "id": "pop",
+            "durada": 0.3
+          },
+          "animSortida": null,
+          "animContinua": {
+            "id": "batec"
+          }
+        }
+      ]
+    }
+  ],
+  "transicions": [
+    {
+      "id": "t1",
+      "clipA": "cA",
+      "clipB": "cB",
+      "tipus": "fos-negre",
+      "durada": 0.5
+    }
+  ],
+  "subtitols": {
+    "activat": true,
+    "plantilla": "ressaltat",
+    "estil": {
+      "font": "montserrat",
+      "mida": 64,
+      "color": "#FFFFFF",
+      "colorRessaltat": "#FACC15",
+      "contorn": 6,
+      "colorContorn": "#000000",
+      "ombra": 0,
+      "caixa": null,
+      "majuscules": true,
+      "alineacio": "centre",
+      "interlineat": 1.1
+    },
+    "posicioY": {
+      "9:16": 0.68,
+      "16:9": 0.8
+    },
+    "maxCaractersLinia": 26,
+    "maxLinies": 2,
+    "linies": [
+      {
+        "id": "l1",
+        "clipId": "cA",
+        "inici": 1831.5,
+        "fi": 1834,
+        "text": "Això no és\ncert, senyor alcalde",
+        "paraules": [
+          {
+            "t": "Això",
+            "inici": 1831.5,
+            "fi": 1832.4
+          },
+          {
+            "t": "no",
+            "inici": 1832.4,
+            "fi": 1832.8
+          },
+          {
+            "t": "és",
+            "inici": 1832.8,
+            "fi": 1833.1
+          },
+          {
+            "t": "cert,",
+            "inici": 1833.1,
+            "fi": 1833.5
+          },
+          {
+            "t": "senyor",
+            "inici": 1833.5,
+            "fi": 1833.8
+          },
+          {
+            "t": "alcalde",
+            "inici": 1833.8,
+            "fi": 1834
+          }
+        ],
+        "parlant": "reg1"
+      },
+      {
+        "id": "l2",
+        "clipId": "cA",
+        "inici": 1834.1,
+        "fi": 1836.5,
+        "text": "i ho sap perfectament",
+        "parlant": "reg1"
+      },
+      {
+        "id": "l3",
+        "clipId": "cB",
+        "inici": 1003.5,
+        "fi": 1006,
+        "text": "Les dades són les dades",
+        "parlant": "reg2"
+      },
+      {
+        "id": "l4",
+        "clipId": "cA",
+        "inici": 1850,
+        "fi": 1852,
+        "text": "Fora del tall",
+        "parlant": "reg1"
+      },
+      {
+        "id": "l5",
+        "clipId": null,
+        "inici": 15.2,
+        "fi": 17,
+        "text": "Jutgeu vosaltres mateixos",
+        "manual": true
+      }
+    ]
+  },
+  "ducking": {
+    "activat": true,
+    "reduccio": -14,
+    "atac": 0.15,
+    "alliberament": 0.5,
+    "ajustos": [
+      {
+        "t": 19,
+        "db": -2
+      }
+    ]
+  },
+  "audioMaster": {
+    "normalitzar": true,
+    "lufs": -14,
+    "limitador": true
+  },
+  "barraProgres": {
+    "activat": true,
+    "posicio": "baix",
+    "color": "#FACC15",
+    "gruix": 10
+  },
+  "marcadors": [
+    {
+      "id": "mk1",
+      "t": 0,
+      "nom": "Intervenció",
+      "color": "#FACC15",
+      "tipus": "capitol"
+    },
+    {
+      "id": "mk2",
+      "t": 8,
+      "nom": "Rèplica",
+      "color": "#FACC15",
+      "tipus": "capitol"
+    },
+    {
+      "id": "mk3",
+      "t": 12,
+      "nom": "Revisar",
+      "color": "#94A3B8",
+      "tipus": "nota"
+    }
+  ],
+  "marca": {
+    "logo": true,
+    "intro": false,
+    "outro": false
+  },
+  "publicacio": {
+    "text": "Ple del 24 de setembre de 2026",
+    "enllacAlMoment": true
+  }
+}

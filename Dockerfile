@@ -27,6 +27,15 @@ ENV NODE_OPTIONS="--max-old-space-size=4096"
 # Runs: npx prisma generate + next build
 RUN npm run build
 
+# ── Stage 2b: Altaveu GL (renderitzador GLSL per CPU, paquet P6) ──────────────
+# altaveu-gl executa el mateix GLSL de la previsualització amb Mesa llvmpipe (EGL
+# surfaceless, GLES 3; sense GPU ni X): transicions i efectes de la biblioteca
+# (docs/altaveu/biblioteca-efectes.md §4). Mateixa base que la imatge final (musl/Mesa).
+FROM node:20-alpine AS glbuild
+RUN apk add --no-cache build-base mesa-dev
+COPY tools/altaveu-gl/altaveu-gl.c /src/altaveu-gl.c
+RUN gcc -O2 -Wall -o /src/altaveu-gl /src/altaveu-gl.c -lEGL -lGLESv2
+
 # ── Stage 3: Production image ──────────────────────────────────────────────────
 FROM node:20-alpine AS runner
 WORKDIR /app
@@ -76,6 +85,19 @@ RUN apk add --no-cache ffmpeg python3
 ADD https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp /usr/local/bin/yt-dlp
 RUN chmod 755 /usr/local/bin/yt-dlp
 ENV PLENS_YTDLP_ARGS="--js-runtimes node --remote-components ejs:github"
+
+# Altaveu (clips dels plens): fontconfig (catàleg de fonts per a libass) + fonts de
+# reserva amb cobertura àmplia. Les fonts de marca dels subtítols (Inter, Montserrat,
+# Archivo Black, Atkinson Hyperlegible; OFL) són a public/fonts/altaveu (ja es copia public/).
+RUN apk add --no-cache fontconfig ttf-dejavu font-noto
+ENV ALTAVEU_FONTS_DIR=/app/public/fonts/altaveu
+
+# Altaveu GL (P6): Mesa per CPU (llvmpipe; +~220 MB, gairebé tot llvm-libs) i el binari.
+# Si falta o falla, el render fa un fos de reserva (lib/altaveu/render/finestres-gl.ts).
+# LIBGL_ALWAYS_SOFTWARE força llvmpipe encara que el contenidor vegi /dev/dri (render determinista).
+RUN apk add --no-cache mesa-egl mesa-gles mesa-dri-gallium
+COPY --from=glbuild /src/altaveu-gl /usr/local/bin/altaveu-gl
+ENV GALLIUM_DRIVER=llvmpipe LIBGL_ALWAYS_SOFTWARE=1 MESA_SHADER_CACHE_DIR=/tmp/mesa-altaveu
 
 # PDF cache volume mount point
 RUN mkdir -p storage/pdfs

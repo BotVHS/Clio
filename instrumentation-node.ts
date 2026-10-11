@@ -64,6 +64,15 @@ export async function registerNode() {
     console.warn("[startup] Cua de plens no disponible:", (e as Error).message);
   }
 
+  // Altaveu v2: cua de preparació de recursos i render amb ffmpeg (lib/altaveu/cua.ts):
+  // worker BullMQ «altaveu» (o cues en memòria sense Redis) i represa de les feines a mitges.
+  try {
+    const { startAltaveuWorker } = await import("@/lib/altaveu/cua");
+    startAltaveuWorker();
+  } catch (e) {
+    console.warn("[startup] Cua d'Altaveu no disponible:", (e as Error).message);
+  }
+
   // Transcripció amb IA dels vídeos del Parlament sense torns del Canal (RunPod):
   // represa dels vídeos que van quedar a mitges (lib/parlament-transcripcio-ia.ts).
   try {
@@ -125,6 +134,19 @@ export async function registerNode() {
       if (n) console.log(`[cron] Plens: ${n} àudios antics esborrats`);
     } catch (err) {
       console.error("[cron] Error netejant l'àudio dels plens:", err);
+    }
+  });
+  // Altaveu: retenció de recursos (usatAt) i exportacions, previsualitzacions,
+  // temporals i directoris orfes (cada dia a les 03:50; lib/altaveu/cua.ts).
+  cron.schedule("50 3 * * *", async () => {
+    try {
+      const { netejarAltaveu } = await import("@/lib/altaveu/cua");
+      const r = await netejarAltaveu();
+      if (r.arxivats || r.exportacions || r.esborrades || r.orfes) {
+        console.log(`[cron] Altaveu: ${r.arxivats} recursos arxivats, ${r.exportacions} fitxers d'exportació esborrats, ${r.esborrades} exportacions eliminades, ${r.orfes} temporals/orfes`);
+      }
+    } catch (err) {
+      console.error("[cron] Error netejant Altaveu:", err);
     }
   });
   const { runSyncJob } = await import("@/lib/sync-job");
