@@ -86,6 +86,8 @@ export class MotorAudio {
   setMaster(m: AudioMaster): void {
     if (!this.ctx || !this.master || !this.limitador) return;
     this.master.disconnect();
+    // v3 (D9): el sostre del limitador de la previsualització segueix el pic màxim del màster
+    this.limitador.threshold.value = m.picMaxim ?? -1.5;
     if (m.limitador) this.master.connect(this.limitador);
     else {
       this.master.connect(this.ctx.destination);

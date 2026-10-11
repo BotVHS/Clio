@@ -78,6 +78,12 @@ export const fontDrive: FontRecursos<InputDrive> = {
       : null;
     if (!node?.rutaFisica || node.eliminat) throw new Error("El fitxer del Drive ja no existeix");
     const abs = resolvePhysicalPath(node.rutaFisica);
+    // v3 (P5, E8): pàgina d'un PDF (capa «document») → imatge rasteritzada
+    if ((recurs.origenMeta as { pdfPagina?: unknown } | null)?.pdfPagina) {
+      const { entradaPaginaPdf, paginaDeRecurs } = await import("../preparacio/pdf");
+      const pagina = paginaDeRecurs(recurs);
+      if (pagina) return entradaPaginaPdf(recurs, isEncrypted(node) ? await readDecrypted(abs, node, node.nom) : await fs.readFile(abs), pagina);
+    }
     if (!isEncrypted(node)) return { tipus: "fitxer", path: abs };
     // Xifrat en repòs: es desxifra a un temporal del recurs (s'esborra en acabar)
     const tmp = resolvePhysicalPath(path.posix.join(dirRecurs(recurs.id), "tmp", `drive-${Date.now()}`));

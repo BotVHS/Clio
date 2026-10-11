@@ -93,7 +93,8 @@ describe.skipIf(!ambFfmpeg)("P4 · paritat de fórmules amb ffmpeg", () => {
     // afftdn no redueix res si nf queda molt per sota del soroll real; amb un tram n'aprèn a més l'espectre
     const nivell = Math.round(rmsDb(processa(font, "atrim=start=0.1:end=1")));
     expect(nivell).toBe(-31);
-    for (const p of [{ nr: 20, nf: nivell }, { nr: 20, nf: nivell, perfil: "tram", tramInici: 0.1, tramFi: 1 }]) {
+    const casos: Array<Record<string, number | string>> = [{ nr: 20, nf: nivell }, { nr: 20, nf: nivell, perfil: "tram", tramInici: 0.1, tramFi: 1 }];
+    for (const p of casos) {
       const sort = processa(font, filtreAfftdn(paramsSoroll(p), "nr0"));
       expect(rmsDb(sort, Math.round(SR * 1.5)), JSON.stringify(p)).toBeLessThan(base - 6);
     }

@@ -8,6 +8,7 @@ import { potEliminarRecurs, requireRecurs, visibilitatsPermeses } from "@/lib/al
 import { abortar, posicionsCua } from "@/lib/altaveu/cua";
 import { dirRecurs } from "@/lib/altaveu/fonts/comu";
 import { RECURS_INCLUDE, auditAltaveuParams, recursDetall } from "@/lib/altaveu/db";
+import { assignaCarpetes, normalitzaEtiquetes } from "@/lib/altaveu/mitjans/carpetes";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,9 @@ export async function GET(req: NextRequest, { params }: Params) {
 const patchSchema = z.object({
   nom: z.string().trim().min(1).max(200).optional(),
   visibilitat: z.enum(["PRIVAT", "ESPAI", "ORGANITZACIO"]).optional(),
+  /** v3 (F7, P6): etiquetes lliures i carpetes/col·leccions (substitueixen les actuals) */
+  etiquetes: z.array(z.string().trim().min(1).max(40)).max(30).optional(),
+  carpetes: z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)).max(50).optional(),
 });
 
 /** PATCH /api/altaveu/recursos/[id] — nom i visibilitat (la visibilitat només el propietari). */
@@ -39,9 +43,14 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     if (g.recurs.propietariId !== g.ctx.userId) return errorResponse("Només el propietari pot canviar la visibilitat", "FORBIDDEN", 403);
     if (!visibilitatsPermeses(g.ctx, g.recurs.espaiMunicipalId).includes(d.visibilitat)) return errorResponse("Visibilitat no permesa", "VALIDATION_ERROR", 400);
   }
+  // v3 (F7, P6): només carpetes que l'usuari pot fer servir (lib/altaveu/mitjans/carpetes.ts)
+  if (d.carpetes) {
+    const err = await assignaCarpetes(g.ctx, params.id, d.carpetes);
+    if (err) return errorResponse(err, "VALIDATION_ERROR", 400);
+  }
   const row = await prisma.videoRecurs.update({
     where: { id: params.id },
-    data: { ...(d.nom ? { nom: d.nom } : {}), ...(d.visibilitat ? { visibilitat: d.visibilitat } : {}) },
+    data: { ...(d.nom ? { nom: d.nom } : {}), ...(d.visibilitat ? { visibilitat: d.visibilitat } : {}), ...(d.etiquetes ? { etiquetes: normalitzaEtiquetes(d.etiquetes) } : {}) },
     include: RECURS_INCLUDE,
   });
   await audit(auditAltaveuParams(g.session, req, { action: "ALTAVEU_RECURS_UPDATE", resource: "VideoRecurs", resourceId: row.id, espaiId: row.espaiMunicipalId, details: d }));
