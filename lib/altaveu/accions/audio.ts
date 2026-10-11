@@ -6,7 +6,7 @@
 import { nouId } from "../base";
 import { defEfecte, paramsAmbDefectes } from "../cataleg";
 import { plataformaNormalitzacio } from "../cataleg/audio";
-import type { BusAudio, ClipAudio, Edicio, EfecteAplicat, Marcador, Pista, PistaAudio, ValorParam } from "../edicio";
+import type { BusAudio, ClipAudio, Edicio, EfecteAplicat, EfecteRef, Marcador, Pista, PistaAudio, ValorParam } from "../edicio";
 import { trobaClip } from "../edicio";
 import { fiClip } from "../temps";
 import { planificaCompassos } from "../audio/compassos";
@@ -126,7 +126,7 @@ export function afegeixEfecteAudio(e0: Edicio, canal: CanalAudio, efecte: string
   const e = muta(e0, (e) => {
     const efs = efectesDe(e, canal, true);
     if (!efs || efs.length >= 20) return;
-    efs.push({ id, efecte, params: { ...paramsAmbDefectes(efecte, undefined), ...params }, actiu: true });
+    efs.push({ id, efecte: efecte as EfecteRef, params: { ...paramsAmbDefectes(efecte, undefined), ...params }, actiu: true });
   });
   return { e, id };
 }

@@ -18,6 +18,7 @@ import { pintorCapa } from "@/lib/altaveu/capes/pintura";
 import { propsTargetaDe } from "@/lib/altaveu/capes/targeta";
 import { edicioPerDefecte, normalitzaEdicio, nouClipText, transformDefecte, type ClipCapa, type ClipColor, type ClipText, type Edicio, type PistaGrafics, type PistaVideo } from "@/lib/altaveu/edicio";
 import type { RecursMeta } from "@/lib/altaveu/escena";
+import { expandeixEdicio } from "@/lib/altaveu/expansors";
 import { argsRender, construeixFiltre } from "@/lib/altaveu/render/filtres";
 import { planificaRender, type EntornRender } from "@/lib/altaveu/render/planificador";
 import { preparaPrerenders } from "@/lib/altaveu/render/prerender";
@@ -86,9 +87,16 @@ async function renderFotograma(e: Edicio, dir: string, t: number, escala: number
 describe("registre del render P5", () => {
   it("text ric, formes noves i capes P5 van per pre-render; les formes v2 continuen pel geq", () => {
     const e = edicioBase();
-    expect(implClip(textRic())?.id).toBe("text-ric");
-    const simple = nouClipText("Simple", 0, 2, "9:16");
-    expect(implClip(simple)).toBeUndefined();
+    // El text ric surt de l'ASS: l'expansor de render el converteix en una capa «text-ric»
+    const e2 = edicioBase();
+    (e2.pistes[1] as PistaGrafics).clips.push(textRic(), nouClipText("Simple", 5, 2, "9:16", { id: "simple" }));
+    const x = expandeixEdicio(normalitzaEdicio(e2), { ambit: "render", recursos: new Map() });
+    const [a, b] = (x.pistes[1] as PistaGrafics).clips;
+    expect(a).toMatchObject({ id: "tr1", tipus: "capa", capa: "text-ric" });
+    expect(implClip(a)?.id).toBe("capa:text-ric");
+    expect(b).toMatchObject({ id: "simple", tipus: "text" });
+    expect(implClip(b)).toBeUndefined();
+    expect(expandeixEdicio(normalitzaEdicio(e2), { ambit: "previsualitzacio", recursos: new Map() }).pistes[1]).toEqual(normalitzaEdicio(e2).pistes[1]);
     expect(implClip(capa("a", "forma", { ...propsFormaDe("rectangle") }))?.mode).toBe("font");
     expect(implClip(capa("b", "forma", { ...propsFormaDe("estrella") }))?.mode).toBe("prerender");
     expect(implClip(capa("c", "forma", { ...propsFormaDe("el·lipse"), dibuixa: { durada: 1, retard: 0, farcimentDespres: true } }))?.mode).toBe("prerender");
@@ -103,10 +111,11 @@ describe.skipIf(!teFfmpeg())("render P5 amb ffmpeg", () => {
 
   it("fotograma amb text ric, forma animada i gràfic de dades", async () => {
     const e = edicioBase();
-    const pg = e.pistes[1] as PistaGrafics;
-    pg.clips.push(textRic());
-    pg.clips.push(capa("estr", "forma", { ...propsFormaDe("estrella"), farciment: "#3FA37A", contorn: "#FFFFFF", gruix: 8, dibuixa: { durada: 1, retard: 0, farcimentDespres: true } }, { transform: { ...transformDefecte(), x: 0.25, y: 0.45, escala: 0.8 } }));
-    pg.clips.push(capa("graf", "grafic-dades", { ...propsGraficDe("columnes"), fons: null, durAnim: 0.6, retard: 0.1 }, { transform: { ...transformDefecte(), x: 0.5, y: 0.72 } }));
+    // Una pista per gràfic (els clips d'una mateixa pista no es poden encavalcar)
+    e.pistes.push({ id: "pg2", nom: "G2", tipus: "grafics", clips: [] }, { id: "pg3", nom: "G3", tipus: "grafics", clips: [] });
+    (e.pistes[1] as PistaGrafics).clips.push(textRic());
+    (e.pistes[2] as PistaGrafics).clips.push(capa("estr", "forma", { ...propsFormaDe("estrella"), farciment: "#3FA37A", contorn: "#FFFFFF", gruix: 8, dibuixa: { durada: 1, retard: 0, farcimentDespres: true } }, { transform: { ...transformDefecte(), x: 0.25, y: 0.45, escala: 0.8 } }));
+    (e.pistes[3] as PistaGrafics).clips.push(capa("graf", "grafic-dades", { ...propsGraficDe("columnes"), fons: null, durAnim: 0.6, retard: 0.1 }, { transform: { ...transformDefecte(), x: 0.5, y: 0.72 } }));
     const n = normalitzaEdicio(e);
     const sortida = await renderFotograma(n, dir, 2, 0.5);
     writeFileSync(join(dir, "p5.png"), sortida);

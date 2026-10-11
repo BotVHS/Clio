@@ -63,7 +63,7 @@ export function planificaCompassos(x: EntradaCompassos): PlaCompassos | null {
   const B = Math.floor((x.fiRecurs - s0) / L + 1e-6);
   if (B < 1) return null;
   const N = Math.max(1, Math.round(x.objectiu / L));
-  const t = Math.min(x.compassosFinal ?? 4, Math.floor(B / 2));
+  const t = Math.min(x.compassosFinal ?? 4, Math.floor(B / 2), Math.floor(N / 2));
   // Seqüència d'índexs de compàs
   const seq: number[] = [];
   if (N <= B) {

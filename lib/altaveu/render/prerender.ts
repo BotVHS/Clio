@@ -42,7 +42,8 @@ export interface OpcionsPrerender {
 
 /** Clips de l'edició (ja expandida per al render) que cal pre-renderitzar. */
 export function clipsAPrerenderitzar(e: Edicio): string[] {
-  return clipsDeTotesLesSequencies(e)
+  // P5: els expansors de render poden crear clips que cal pre-renderitzar (text ric → capa «text-ric»)
+  return clipsDeTotesLesSequencies(expandeixEdicio(e, { ambit: "render", recursos: new Map() }))
     .filter((c) => implClip(c)?.mode === "prerender")
     .map((c) => c.id);
 }

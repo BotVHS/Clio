@@ -368,6 +368,10 @@ export type AuditAction =
   | "ALTAVEU_PUBLICACIO_DELETE"
   | "ALTAVEU_MANIFEST_DOWNLOAD"
   | "ALTAVEU_EXPORT_BLOQUEJADA"
+  // v3 (B4/B10/E3/E11): actius d'Altaveu (LUTs, fonts, Lottie, predefinits)
+  | "ALTAVEU_ACTIU_CREATE"
+  | "ALTAVEU_ACTIU_UPDATE"
+  | "ALTAVEU_ACTIU_DELETE"
   // ── Institucions / Diputacions ──────────────────────────────────────────────
   | "INSTITUCIONS_SYNC_RUN"
   | "INSTITUCIONS_TASCA_LLANCADA"

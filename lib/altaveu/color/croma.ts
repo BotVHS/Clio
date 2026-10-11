@@ -40,7 +40,8 @@ export function alfaCroma(c: Rgb, p: ParamsCroma): number {
   const [ku, kv] = uvCcir(p.clau);
   const du = u - ku;
   const dv = v - kv;
-  const diff = Math.sqrt((du * du + dv * dv) / (255 * 255 * 2));
+  // vf_chromakey: distància UV normalitzada per 255 (verificat amb ffmpeg al test)
+  const diff = Math.sqrt(du * du + dv * dv) / 255;
   if (p.suavitat > 0.0001) return clamp01((diff - p.similitud) / p.suavitat);
   return diff > p.similitud ? 1 : 0;
 }
@@ -74,7 +75,7 @@ vec2 uvCcir(vec3 c) {
 }
 float alfaCroma(vec3 c) {
   vec2 d = uvCcir(c) - u_clauUV;
-  float diff = sqrt(dot(d, d) / (255.0 * 255.0 * 2.0));
+  float diff = sqrt(dot(d, d)) / 255.0;
   if (u_suavitat > 0.0001) return clamp((diff - u_similitud) / u_suavitat, 0.0, 1.0);
   return diff > u_similitud ? 1.0 : 0.0;
 }

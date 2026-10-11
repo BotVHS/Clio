@@ -257,3 +257,14 @@ export function fontsActiusDeEdicio(e: unknown, marca?: { fontsActius?: string[]
   for (const id of marca?.fontsActius ?? []) out.add(id);
   return Array.from(out).filter((x) => /^[A-Za-z0-9_-]{1,64}$/.test(x));
 }
+
+/**
+ * Font pujada utilitzable per libass (subtítols, ASS): només al servidor,
+ * amb el fitxer al fontsdir i en un format que FreeType llegeix sense Brotli
+ * (TTF/OTF). Si no, null: l'ASS fa servir la font de reserva (`EstilText.font`).
+ */
+export function fontAssActiu(id: string | null | undefined): { nom: string; pes: number; factorAss: number } | null {
+  const f = fontActiuInfo(id);
+  if (!f || !f.fitxer || f.format === "woff2") return null;
+  return { nom: f.familia, pes: f.pes, factorAss: f.factorAss };
+}

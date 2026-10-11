@@ -4,8 +4,12 @@
  */
 
 import type { PaquetMotor } from "../tipus";
+import { documentPreview } from "../capes/document";
 import { formaPreview } from "../capes/forma";
+import { graficDadesPreview } from "../capes/grafic-dades";
+import { lottiePreview } from "../capes/lottie";
+import { targetaPreview } from "../capes/targeta";
 
 export const PAQUET_MOTOR_P5: PaquetMotor = {
-  capes: [formaPreview],
+  capes: [formaPreview, graficDadesPreview, lottiePreview, documentPreview, targetaPreview],
 };

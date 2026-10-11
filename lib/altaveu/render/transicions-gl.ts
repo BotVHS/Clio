@@ -70,7 +70,8 @@ export function fragmentTransicio(g: GrafApi, entorn: EntornRender, gr: GrafRend
     g.afegeix(`[${a0}][${w}][${b1}]concat=n=3:v=1:a=0[${sort}]`);
     return sort;
   }
-  const reserva = filtreReserva(tr.tipus, D, O);
+  // En captura la sortida del graf no es fa servir: un fos barat (glitch amb xfade=custom costaria ~1,75 s/fotograma)
+  const reserva = captura ? filtreReserva("fos", D, O) : filtreReserva(tr.tipus, D, O);
   if (captura && clipB) {
     const { a, b } = etiquetesCaptura(clipB);
     const c1 = g.etiqueta("gc");

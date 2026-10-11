@@ -285,7 +285,7 @@ export function desaVistaAmbSequencies(full: Edicio, id: string, vista: Edicio, 
   const out: Edicio = { ...res };
   if (nova.sequencies !== vista.sequencies) {
     const desada = res.sequencies?.find((q) => q.id === id);
-    out.sequencies = (nova.sequencies ?? []).map((q) => (q.id === id && desada ? desada : q));
+    out.sequencies = (nova.sequencies ?? []).map((q) => (q.id === id && desada ? { ...desada, nom: q.nom } : q));
   }
   if (nova.seguiments !== vista.seguiments) out.seguiments = nova.seguiments;
   if (nova.grups !== vista.grups) out.grups = nova.grups;

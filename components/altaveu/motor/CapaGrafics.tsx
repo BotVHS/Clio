@@ -14,6 +14,10 @@ import { memo } from "react";
 import { FONTS, FORMATS, PLANTILLES_SUBTITOLS, escalaFormat, posicioRetolDefecte, type EstilText, type FormatClip } from "@/lib/altaveu/base";
 import type { ClipRetol, ClipText, Edicio } from "@/lib/altaveu/edicio";
 import type { Escena, EstatGrafic } from "@/lib/altaveu/escena";
+// v3 (P5, E1/E7/E11): text ric amb el pintor compartit amb el render i fonts pujades
+import { esTextRic } from "@/lib/altaveu/capes/text-ric";
+import { familiaEstil } from "./registre/capes/entorn";
+import { TextRicPreview } from "./registre/capes/text-ric";
 
 /**
  * Estil dels rètols (ha de coincidir amb el render: lib/altaveu/render/ass.ts,
@@ -38,7 +42,7 @@ export function estilTextCss(estil: EstilText, px: number): React.CSSProperties 
   const f = FONTS[estil.font];
   const c = estil.caixa;
   return {
-    fontFamily: familiaFont(estil.font),
+    fontFamily: estil.fontActiu ? familiaEstil(estil.font, estil.fontActiu) : familiaFont(estil.font),
     fontWeight: f.pes,
     fontSize: estil.mida * px,
     lineHeight: "normal",
@@ -97,7 +101,8 @@ interface Interaccio {
   onDoubleClick?: (clipId: string) => void;
 }
 
-function TextClip({ c, estat, format, k, it }: { c: ClipText; estat: EstatGrafic; format: FormatClip; k: number; it: Interaccio }) {
+function TextClip({ c, estat, format, k, it, t }: { c: ClipText; estat: EstatGrafic; format: FormatClip; k: number; it: Interaccio; t: number }) {
+  const ric = esTextRic(c);
   const F = FORMATS[format];
   const px = k * escalaFormat(format);
   const pf = c.transformPerFormat?.[format] ?? {};
@@ -115,17 +120,17 @@ function TextClip({ c, estat, format, k, it }: { c: ClipText; estat: EstatGrafic
       style={{
         left: `${x * 100}%`,
         top: `${y * 100}%`,
-        maxWidth: ample * k,
+        maxWidth: ric ? undefined : ample * k,
         width: "max-content",
         transform: `translate(-50%, -50%) rotate(${estat.rotacio}deg) scale(${estat.escala})`,
         opacity: estat.opacitat,
         filter: estat.difuminat ? `blur(${estat.difuminat * k}px)` : undefined,
         whiteSpace: "pre-wrap",
         overflowWrap: "break-word",
-        ...estilTextCss(c.estil, px),
+        ...(ric ? {} : estilTextCss(c.estil, px)),
       }}
     >
-      <TextEstilitzat text={c.text || " "} estil={c.estil} revela={estat.revela} />
+      {ric ? <TextRicPreview c={c} t={t} format={format} k={k} revela={estat.revela} /> : <TextEstilitzat text={c.text || " "} estil={c.estil} revela={estat.revela} />}
     </div>
   );
 }
@@ -189,7 +194,7 @@ export const CapaGrafics = memo(function CapaGrafics({
     <>
       {escena.grafics.map(({ clip, estat }) =>
         clip.tipus === "text" ? (
-          <TextClip key={clip.id} c={clip} estat={estat} format={format} k={k} it={it} />
+          <TextClip key={clip.id} c={clip} estat={estat} format={format} k={k} it={it} t={escena.t} />
         ) : (
           <RetolClip key={clip.id} r={clip} estat={estat} format={format} k={k} it={it} />
         ),

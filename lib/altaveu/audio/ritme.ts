@@ -34,6 +34,11 @@ export interface OpcionsRitme {
 const N_FFT = 1024;
 const SALT = 256;
 export const SR_RITME = 22050;
+/**
+ * El flux espectral d'un atac és màxim quan l'atac ENTRA a la finestra
+ * (≈ N − SALT/2 mostres després de l'inici del quadre): es compensa.
+ */
+const LATENCIA_S = (N_FFT - SALT / 2) / SR_RITME;
 
 /** FFT radix-2 in situ (re, im de longitud potència de 2) */
 export function fft(re: Float64Array, im: Float64Array): void {
@@ -279,9 +284,10 @@ export function analitzaRitme(mono: ArrayLike<number>, sr: number, op: OpcionsRi
   if (env.length < fps * 2) return { bpm: 0, beats: [], onsets: [], compassos: [], compas, confianca: 0 };
   const onsets = detectaOnsets(env, fps);
   const { bpm, confianca } = estimaTempo(env, fps, op);
-  const beats = seguixBeats(env, fps, bpm).map((t) => Math.round(t * 1000) / 1000);
-  const compassos = primersTemps(beats, env, fps, compas);
-  return { bpm: Math.round(bpm * 100) / 100, beats, onsets: onsets.map((t) => Math.round(t * 1000) / 1000), compassos, compas, confianca };
+  const quadres = seguixBeats(env, fps, bpm);
+  const compassos = primersTemps(quadres, env, fps, compas);
+  const temps = (ts: number[]) => ts.map((t) => Math.round((t + LATENCIA_S) * 1000) / 1000);
+  return { bpm: Math.round(bpm * 100) / 100, beats: temps(quadres), onsets: temps(onsets), compassos: temps(compassos), compas, confianca };
 }
 
 /** Barreja canals a mono */

@@ -20,6 +20,7 @@ import { FS_COLOR, FS_GAUSS, FS_MASCARA, FS_TEXTURA, VS_CAPA, VS_PLE, fsEfecte }
 import type { ValorUniform } from "./shaders/efectes";
 import { fsTransicioAltaveu, fsTransicioGlTransitions } from "./shaders/transicions";
 import { capaPreview, efecteGlsl, transicioGlsl } from "./registre";
+import { escoltaActius, versioActius } from "./registre/capes/entorn";
 import { FS_VORA, VS_VORA } from "./muntatge/vora";
 import { INDEX_FUSIO } from "@/lib/altaveu/color/fusio";
 import { esMascaraV3 } from "@/lib/altaveu/color/mascares";
@@ -618,6 +619,8 @@ export class Compositor {
   }
 
   private canvasCapes = new Map<string, { canvas: HTMLCanvasElement | OffscreenCanvas; clau: string; versio: number }>();
+  /** v3 (P5): les capes que esperen una imatge, una font o un Lottie es repinten quan arriben */
+  private desescoltaActius = escoltaActius(() => this.onCanvi?.());
 
   /** v3: font d'una capa del registre de capes: es pinta en un Canvas 2D (mida natural × escala del llenç) */
   private fontCapaRegistre(capa: CapaVisual, s: number): FontCapa | null {
@@ -629,7 +632,7 @@ export class Compositor {
     const w = Math.min(4096, Math.max(2, Math.round(capa.origen.w * escala)));
     const h = Math.min(4096, Math.max(2, Math.round(capa.origen.h * escala)));
     const dinamica = !!reg.dinamica?.(clip);
-    const clau = `${w}x${h}|${JSON.stringify(clip.props)}${dinamica ? `|${capa.font.tRel.toFixed(3)}` : ""}`;
+    const clau = `${w}x${h}|${versioActius()}|${JSON.stringify(clip.props)}${dinamica ? `|${capa.font.tRel.toFixed(3)}` : ""}`;
     let e = this.canvasCapes.get(clip.id);
     if (!e) {
       const canvas = typeof OffscreenCanvas !== "undefined" ? new OffscreenCanvas(w, h) : Object.assign(document.createElement("canvas"), { width: w, height: h });
@@ -813,6 +816,7 @@ export class Compositor {
   }
 
   destrueix(): void {
+    this.desescoltaActius();
     const gl = this.gl;
     for (const f of [...this.lliures, ...this.usats, ...(this.ultima ? [this.ultima] : [])]) {
       gl.deleteFramebuffer(f.fb);

@@ -65,10 +65,11 @@ export function encreuaClips<T extends ClipVideo | ClipAudio>(clips: T[], d: num
     const va = a.velocitat || 1;
     const vb = b.velocitat || 1;
     a.sortida = r3(a.sortida + h * va);
-    a.audio.fosaSortida = Math.max(a.audio.fosaSortida, r3(2 * h));
+    // Al punt d'unió el fos creuat substitueix les foses del clip (la suma ha de ser constant)
+    a.audio.fosaSortida = r3(2 * h);
     b.inici = r3(b.inici - h);
     b.entrada = r3(b.entrada - h * vb);
-    b.audio.fosaEntrada = Math.max(b.audio.fosaEntrada, r3(2 * h));
+    b.audio.fosaEntrada = r3(2 * h);
     b.keyframes = desplacaKeyframes(b.keyframes, h);
   }
   return out;

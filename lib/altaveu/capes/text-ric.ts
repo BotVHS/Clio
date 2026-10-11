@@ -8,12 +8,18 @@
  *   - servidor: render/registre/clips/text-ric.ts (`reclama` el clip i el
  *     treu de l'ASS; pre-render per CPU amb @napi-rs/canvas).
  * Els textos sense camps rics continuen a l'ASS com a la v2.
+ *
+ * Al render, l'expansor «text-ric» (lib/altaveu/expansors/text-ric.ts)
+ * converteix cada ClipText ric en una capa del registre `text-ric` (mateix id,
+ * mateixa posició i animacions de bloc) amb el clip original a `props.clip`:
+ * així surt de l'ASS i el planificador el tracta com qualsevol altra capa.
  * Pur i sense dependències d'edicio.ts en temps d'execució.
  */
 
 import { z } from "zod";
-import type { EstilText } from "../base";
+import { FORMATS, escalaFormat, type EstilText } from "../base";
 import type { ClipText } from "../edicio";
+import type { TipusCapa } from "./tipus";
 
 /** Clau d'extensió del clip amb la tipografia extra (pes i espaiat per tram) */
 export const EXT_TIPOGRAFIA = "p5.tipografia";
@@ -58,3 +64,21 @@ export function estilDeCaracter(c: Pick<ClipText, "estil" | "trams">, i: number)
   for (const t of c.trams ?? []) if (i >= t.inici && i < t.fi) e = { ...e, ...t.estil };
   return e;
 }
+
+/** Capa interna (només la crea l'expansor de render): llenç de la mida del quadre amb el text centrat */
+export const propsCapaTextRicSchema = z.object({ clip: z.record(z.string(), z.unknown()) });
+export type PropsCapaTextRic = { clip: ClipText };
+
+export const capaTextRic: TipusCapa<PropsCapaTextRic> = {
+  id: "text-ric",
+  nom: "Text ric",
+  funcio: "E1",
+  props: propsCapaTextRicSchema as unknown as z.ZodType<PropsCapaTextRic>,
+  defecte: () => ({ clip: {} as ClipText }),
+  duradaDefecte: 3,
+  mida: (_p, format) => ({ w: FORMATS[format].w / escalaFormat(format), h: FORMATS[format].h / escalaFormat(format) }),
+  recursos: (p) => (p.clip?.farcimentRecurs?.recursId ? [p.clip.farcimentRecurs.recursId] : []),
+  pista: "grafics",
+  galeria: false,
+  fase: "mvp",
+};

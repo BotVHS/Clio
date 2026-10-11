@@ -36,6 +36,7 @@ import { argsRender, construeixFiltre } from "./filtres";
 import { camiInformeSonoritat, desaInformeSonoritat, mesuraPrimeraPassada } from "../audio/sonoritat-server";
 import { camiManifest, finalitzaProcedencia, preparaProcedencia } from "./procedencia";
 import { clipsAPrerenderitzar, preparaPrerenders } from "./prerender";
+import { preparaActiusRender } from "../grafics/actius-server";
 import { preparaRenderGl } from "./finestres-gl";
 import { renderitzaPerTrossos } from "./trossos";
 import { ErrorRender, planificaRender, type EntornRender } from "./planificador";
@@ -367,6 +368,9 @@ export async function renderitzarExport(exportId: string, opcions: OpcionsRender
     const titol = exp.projecte.titol || exp.projecte.ple?.titol || "Vídeo";
     const entorn = entornRender(recursos, tmpAbs, { proxy: previsualitzacio });
     const metes = new Map(recursos.map((r) => [r.id, recursMeta(r)]));
+    // v3 (P5, E3/E11): fonts i Lottie pujats (pintors per CPU i fontsdir de libass)
+    const fontsDirP5 = await preparaActiusRender(edicio, marca, tmpAbs, entorn.fontsDir);
+    if (fontsDirP5) entorn.fontsDir = fontsDirP5;
     // v3: pre-renders dels clips del registre en mode «prerender» (seqüències niades, Lottie…)
     if (clipsAPrerenderitzar(edicio).length) {
       await fs.mkdir(tmpAbs, { recursive: true });

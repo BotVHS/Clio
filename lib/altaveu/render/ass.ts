@@ -36,6 +36,7 @@ import {
 import type { Clip, ClipRetol, ClipText, Edicio, LiniaSubtitolV2 } from "../edicio";
 import { estatGrafic, type EstatGrafic } from "../escena";
 import { duradaProjecte, fiClip, liniesALaLiniaDeTemps, pistaVisible } from "../temps";
+import { fontAssActiu } from "../grafics/fonts";
 
 // ─── Fonts per a libass ───────────────────────────────────────────────────────
 
@@ -184,9 +185,11 @@ const OPACITAT_OMBRA = 0.6;
 /** Estil ASS d'un EstilText (subtítols i textos). */
 function styleDe(name: string, estil: EstilText, format: FormatClip, alignment: number): Style {
   const k = escalaFormat(format);
-  const f = FONTS_ASS[estil.font] ?? FONTS_ASS.inter;
+  // v3 (P5, E11): font pujada del kit (fontsdir preparat per feina.ts); si no n'hi ha, la de reserva
+  const fa = fontAssActiu(estil.fontActiu);
+  const f = fa ?? FONTS_ASS[estil.font] ?? FONTS_ASS.inter;
   const caixa = estil.caixa;
-  const base = { name, font: f.nom, size: midaAss(estil.mida, estil.font, format), primary: hexAAss(estil.color), secondary: hexAAss(estil.color), bold: f.pes, alignment };
+  const base = { name, font: f.nom, size: fa ? r1(estil.mida * k * fa.factorAss) : midaAss(estil.mida, estil.font, format), primary: hexAAss(estil.color), secondary: hexAAss(estil.color), bold: f.pes, alignment };
   if (caixa) return { ...base, outlineColour: "&HFF000000", back: hexAAss(caixa.color, caixa.opacitat), borderStyle: 4, outline: caixa.farciment * k, shadow: 0 };
   return { ...base, outlineColour: hexAAss(estil.colorContorn), back: hexAAss("#000000", OPACITAT_OMBRA), borderStyle: 1, outline: estil.contorn * k, shadow: estil.ombra * k };
 }

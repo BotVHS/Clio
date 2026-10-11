@@ -1,14 +1,15 @@
 /**
- * Altaveu v3 (P5, E1/E7/E11) — TEXT RIC al render: `reclama` els ClipText amb
- * camps rics (lib/altaveu/capes/text-ric.ts: esTextRic), que surten de l'ASS i
- * es pre-renderitzen per CPU amb el MATEIX pintor que la previsualització
+ * Altaveu v3 (P5, E1/E7/E11) — TEXT RIC al render. L'expansor de render
+ * «text-ric» (lib/altaveu/expansors/text-ric.ts) converteix els ClipText amb
+ * camps rics en capes `text-ric` (surten de l'ASS); aquí es pre-renderitzen
+ * per CPU amb el MATEIX pintor que la previsualització
  * (lib/altaveu/capes/pintura/text-ric.ts).
  *
  * El pre-render és un llenç de la mida del quadre (× l'escala màxima de la
  * transformació, perquè no es vegi borrós en ampliar-lo) amb el bloc de text
- * centrat: el planificador el tracta com una capa «contenir» centrada a la
- * posició del text, de manera que la posició, la rotació, l'escala i les
- * animacions de bloc del ClipText s'apliquen igual que als altres gràfics.
+ * centrat: la capa fa la mida del quadre i va centrada a la posició del text,
+ * de manera que la posició, la rotació, l'escala i les animacions de bloc
+ * s'apliquen igual que als altres gràfics.
  * Amb `farcimentRecurs` (E7), els fotogrames del vídeo es llegeixen amb ffmpeg
  * i el pintor els dibuixa dins de les lletres.
  */
@@ -18,21 +19,22 @@ import path from "path";
 import { FORMATS } from "../../../base";
 import { disposaTextRic, fiAnimacioLletra, pintaTextRic, textRicDinamic } from "../../../capes/pintura/text-ric";
 import type { ImatgePintable } from "../../../capes/pintura/tipus";
-import { esTextRic } from "../../../capes/text-ric";
-import type { Clip, ClipText } from "../../../edicio";
+import type { PropsCapaTextRic } from "../../../capes/text-ric";
+import type { Clip, ClipCapa, ClipText } from "../../../edicio";
 import type { CtxPrerender, FitxerPrerender, ImplClipRender } from "../tipus";
 import { LectorFotogrames, codificaSequencia, llenc, preparaCanvas } from "./canvas-node";
 
-function escalaMaxima(c: ClipText): number {
+function escalaMaxima(c: ClipCapa | ClipText): number {
   const kfs = c.keyframes?.escala ?? [];
   const m = Math.max(c.transform.escala ?? 1, ...kfs.map((k) => k.v));
   return Math.min(2.5, Math.max(1, m));
 }
 
 export async function prerenderTextRic(c: Clip, ctx: CtxPrerender): Promise<FitxerPrerender> {
-  const clip = c as ClipText;
+  const capa = c as ClipCapa;
+  const clip = { ...(capa.props as unknown as PropsCapaTextRic).clip, inici: capa.inici, durada: capa.durada } as ClipText;
   const F = FORMATS[ctx.format];
-  const sMax = escalaMaxima(clip);
+  const sMax = escalaMaxima(capa);
   const W = Math.max(2, Math.round((F.w * ctx.escala * sMax) / 2) * 2);
   const H = Math.max(2, Math.round((F.h * ctx.escala * sMax) / 2) * 2);
   const kOut = W / F.w;
@@ -110,10 +112,10 @@ export async function prerenderTextRic(c: Clip, ctx: CtxPrerender): Promise<Fitx
 }
 
 export const clipTextRic: ImplClipRender = {
-  id: "text-ric",
-  tipus: "text",
-  reclama: (c) => c.tipus === "text" && esTextRic(c),
+  id: "capa:text-ric",
+  tipus: "capa",
+  capa: "text-ric",
   mode: "prerender",
   prerender: prerenderTextRic,
-  cost: (c) => ((c as ClipText).farcimentRecurs ? 3 : 1),
+  cost: (c) => (((c as ClipCapa).props as unknown as PropsCapaTextRic).clip?.farcimentRecurs ? 3 : 1),
 };
