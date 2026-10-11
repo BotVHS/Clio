@@ -89,8 +89,11 @@ describe("normalització", () => {
     expect(a.filter((x) => x === "-map").length).toBe(6);
     // GOP d'1 s al mezzanine i 0,5 s als proxys
     expect(a.join(" ")).toContain("-crf 18 -g 30 -keyint_min 30");
-    expect(a.join(" ")).toContain("-crf 27 -g 15");
-    expect(a.join(" ")).toContain("-crf 30 -g 15");
+    expect(a.join(" ")).toContain("-crf 23 -g 15");
+    expect(a.join(" ")).toContain("-crf 25 -g 15");
+    // Qualitat dels proxys: sense «fastdecode» (desactivava el desbloqueig) i escalat lanczos
+    expect(a.join(" ")).not.toContain("fastdecode");
+    expect(a.join(" ")).toContain("flags=lanczos");
     expect(a.slice(-1)[0]).toBe("/m.mp4");
     expect(a.filter((x) => x === "-t").length).toBe(3);
   });

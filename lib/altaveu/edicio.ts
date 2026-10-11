@@ -417,6 +417,8 @@ export interface ClipRetol extends ClipBase {
   plantilla: PlantillaRetol;
   /** Angle inferior esquerre (normalitzat a la sortida), per format */
   posicio: Partial<Record<FormatClip, { x: number; y: number }>>;
+  /** Escala per format (1 = mides de la plantilla), manipulada al visor */
+  escala?: Partial<Record<FormatClip, number>>;
 }
 
 export interface ClipAdhesiu extends ClipBase {
@@ -582,6 +584,12 @@ export interface SubtitolsV2 {
   plantilla: PlantillaSubtitolsId;
   estil: EstilText;
   posicioY: Partial<Record<FormatClip, number>>;
+  /**
+   * Disposició per format manipulada al visor (lib/altaveu/disposicio.ts):
+   * ancoratge horitzontal `x` (segons l'alineació), mida de la font i amplada
+   * màxima del bloc (fracció de l'amplada útil; amb ajust automàtic de línia).
+   */
+  disposicio?: Partial<Record<FormatClip, { x?: number; mida?: number; ampladaMax?: number }>>;
   maxCaractersLinia: number;
   maxLinies: 1 | 2 | 3;
   paraulesPerGrup?: number;
@@ -672,7 +680,13 @@ export interface EdicioV3 {
   barraProgres: BarraProgres;
   marcadors: Marcador[];
   /** quins elements de la marca del projecte s'apliquen (el logo es renderitza com una capa més) */
-  marca: { logo: boolean; intro: boolean; outro: boolean };
+  marca: {
+    logo: boolean;
+    intro: boolean;
+    outro: boolean;
+    /** posició i escala del logo per format en aquesta edició (manipulades al visor); si falta, la del kit de marca */
+    logoPosicio?: Partial<Record<FormatClip, { x: number; y: number; escala: number }>>;
+  };
   publicacio?: { text: string; enllacAlMoment: boolean };
 
   // ── v3 (tot opcional: una edició v2 migrada és vàlida tal qual) ──
@@ -1675,6 +1689,7 @@ const clipRetolSchema = z.object({
   color,
   plantilla: z.enum(["barra", "targeta"]),
   posicio: perFormat(z.object({ x: finit.min(-0.5).max(1.5), y: finit.min(-0.5).max(1.5) })),
+  escala: perFormat(finit.min(0.3).max(4)).optional(),
 });
 const clipAdhesiuSchema = z.object({
   ...base,
@@ -1759,6 +1774,7 @@ const subtitolsSchema = z.object({
   plantilla: z.enum(["classic", "ressaltat", "paraula", "caixa", "editorial"]),
   estil: estilTextSchema,
   posicioY: perFormat(finit.min(0).max(1)),
+  disposicio: perFormat(z.object({ x: finit.min(0).max(1).optional(), mida: finit.min(12).max(240).optional(), ampladaMax: finit.min(0.1).max(1).optional() })).optional(),
   maxCaractersLinia: z.number().int().min(8).max(80),
   maxLinies: z.union([z.literal(1), z.literal(2), z.literal(3)]),
   paraulesPerGrup: z.number().int().min(1).max(5).optional(),
@@ -1823,7 +1839,7 @@ const campsEdicioV2 = {
   }),
   barraProgres: z.object({ activat: z.boolean(), posicio: z.enum(["dalt", "baix"]), color, gruix: finit.min(2).max(40) }),
   marcadors: marcadorsSchema,
-  marca: z.object({ logo: z.boolean(), intro: z.boolean(), outro: z.boolean() }),
+  marca: z.object({ logo: z.boolean(), intro: z.boolean(), outro: z.boolean(), logoPosicio: perFormat(z.object({ x: finit.min(0).max(1), y: finit.min(0).max(1), escala: finit.min(0.1).max(5) })).optional() }),
   publicacio: z.object({ text: z.string().max(3000), enllacAlMoment: z.boolean() }).optional(),
 };
 

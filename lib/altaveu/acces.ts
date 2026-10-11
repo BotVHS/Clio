@@ -45,6 +45,8 @@ export interface EspaiAltaveu {
   marca: boolean;
   /** v3 (G2): municipal `altaveu.aprovar` */
   aprovar?: boolean;
+  /** Seguretat (S12): municipal `plens ≥ VIEW` (transcripcions dels plens d'aquest espai) */
+  plens?: boolean;
 }
 
 export interface ContextAltaveu {
@@ -102,7 +104,7 @@ export function construeixContext(
   for (const e of espais) {
     const n = nivell(e.permisos.altaveu);
     if (n === "NONE") continue;
-    mapa.set(e.id, { slug: e.slug, nivell: n, eliminar: e.permisos["altaveu.eliminar"] === "EDIT", marca: e.permisos["altaveu.marca"] === "EDIT", aprovar: e.permisos["altaveu.aprovar"] === "EDIT" });
+    mapa.set(e.id, { slug: e.slug, nivell: n, eliminar: e.permisos["altaveu.eliminar"] === "EDIT", marca: e.permisos["altaveu.marca"] === "EDIT", aprovar: e.permisos["altaveu.aprovar"] === "EDIT", plens: e.permisos.plens === "VIEW" || e.permisos.plens === "EDIT" });
   }
   const global = g("altaveu");
   return {
@@ -246,6 +248,31 @@ export function potImportar(ctx: ContextAltaveu, origen: OrigenRecursTipus, espa
   if (origen === "DRIVE") return ctx.globalDriveExportar;
   if (origen === "PLE_MUNICIPAL") return !!espaiMunicipalId;
   return true;
+}
+
+/**
+ * Seguretat (revisio-seguretat S12): les transcripcions dels plens municipals
+ * (i tot el que en deriva: torns, cerca per paraula, subtítols generats) només
+ * per a qui té el permís municipal `plens ≥ VIEW` a l'espai, a més d'Altaveu.
+ */
+export function potVeurePlens(ctx: ContextAltaveu, espaiMunicipalId: string | null | undefined): boolean {
+  return !!espaiMunicipalId && !!ctx.espais.get(espaiMunicipalId)?.plens;
+}
+
+/** Espais on l'usuari té Altaveu però NO pot veure els plens (per excloure'n les transcripcions). */
+export function espaisSensePlens(ctx: ContextAltaveu): string[] {
+  return Array.from(ctx.espais.entries()).filter(([, e]) => !e.plens).map(([id]) => id);
+}
+
+/** La transcripció d'aquest recurs és visible? (només restringeix els trossos de plens municipals) */
+export function transcripcioVisible(ctx: ContextAltaveu, r: { origenTipus?: string | null; espaiMunicipalId: string | null }): boolean {
+  return r.origenTipus !== "PLE_MUNICIPAL" || potVeurePlens(ctx, r.espaiMunicipalId);
+}
+
+/** Filtre Prisma: exclou els recursos de ple municipal d'espais sense `plens`. */
+export function filtreTranscripcionsVisibles(ctx: ContextAltaveu): Prisma.VideoRecursWhereInput {
+  const sense = espaisSensePlens(ctx);
+  return sense.length ? { NOT: { origenTipus: "PLE_MUNICIPAL", espaiMunicipalId: { in: sense } } } : {};
 }
 
 /** Rol d'un membre: només EDITOR o LECTOR */

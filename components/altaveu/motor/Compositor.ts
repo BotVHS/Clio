@@ -115,13 +115,13 @@ export class Compositor {
   readonly gl: WebGL2RenderingContext;
   private vao: WebGLVertexArrayObject;
   private programes = new Map<string, Programa>();
-  private textures = new WeakMap<object, { tex: WebGLTexture; versio: number; w: number; h: number }>();
+  private textures = new WeakMap<object, { tex: WebGLTexture; versio: number; w: number; h: number; mip?: boolean }>();
   /**
    * Textures dels VideoFrame (WebCodecs, mode exacte): cada fotograma és un objecte nou i,
    * amb la clau per objecte, es creava una textura per fotograma que no s'esborrava mai
    * (fuga de memòria de vídeo en fer scrub). Es reutilitza una textura per capa (clip).
    */
-  private texturesFrame = new Map<string, { tex: WebGLTexture; versio: number; w: number; h: number }>();
+  private texturesFrame = new Map<string, { tex: WebGLTexture; versio: number; w: number; h: number; mip?: boolean }>();
   private lliures: Fbo[] = [];
   private usats: Fbo[] = [];
   private luts = new Map<string, { tex: WebGLTexture; mida: number } | "carregant" | "error">();
@@ -137,6 +137,16 @@ export class Compositor {
     const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, premultipliedAlpha: true, preserveDrawingBuffer: true, powerPreference: "high-performance" });
     if (!gl) throw new Error("WebGL2 no disponible");
     this.gl = gl;
+    // Color (docs/altaveu/rendiment.md, «Qualitat»): tot el pipeline treballa amb valors sRGB
+    // codificats (com el render d'ffmpeg); ni la pujada ni la sortida fan conversions de gamma
+    const glc = gl as WebGL2RenderingContext & { drawingBufferColorSpace?: string; unpackColorSpace?: string };
+    try {
+      if ("drawingBufferColorSpace" in glc) glc.drawingBufferColorSpace = "srgb";
+      if ("unpackColorSpace" in glc) glc.unpackColorSpace = "srgb";
+    } catch {
+      /* navegadors sense gestió de color al llenç */
+    }
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.BROWSER_DEFAULT_WEBGL);
     const vao = gl.createVertexArray();
     const vbo = gl.createBuffer();
     if (!vao || !vbo) throw new Error("WebGL2 no disponible");
@@ -246,6 +256,14 @@ export class Compositor {
           gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, f.font);
           e.w = w;
           e.h = h;
+        }
+        // Escalat a la baixa (font de 1080p en un visor petit): mipmaps + filtre trilineal,
+        // si no el LINEAR sol mostreja 4 texels i apareixen dents de serra i parpelleig
+        const mip = !!w && !!h && (w > this.canvas.width * 1.4 || h > this.canvas.height * 1.4);
+        if (mip) gl.generateMipmap(gl.TEXTURE_2D);
+        if (mip !== !!e.mip) {
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+          e.mip = mip;
         }
         e.versio = f.versio;
       } catch {

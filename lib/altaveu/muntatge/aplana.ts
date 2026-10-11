@@ -71,9 +71,23 @@ export function aplanaPerMitjans(e: Edicio, prof = 0, vistes: Set<string> = new 
   if (!niats.length) return e;
   const noves: Pista[] = [];
   for (const { c, pista } of niats) {
-    for (const { pista: pi, clips } of clipsTraslladats(e, c, prof, vistes)) {
+    const traslladades = clipsTraslladats(e, c, prof, vistes);
+    // El SOLO d'una pista de dins de la seqüència només val a dins: aquí es tradueix en
+    // silenci de les germanes (si no, pistaAudible veia un solo a l'edició de fora i
+    // deixava muda TOTA la resta del projecte)
+    const soloIntern = traslladades.some(({ pista: pi }) => pi.tipus === "audio" && pi.solo);
+    for (const { pista: pi, clips } of traslladades) {
       const id = `${pi.id}~${c.id}`;
-      const base = { ...pi, id, nom: `${pi.nom} (${c.nom ?? "niada"})`, oculta: false, bloquejada: true, ...(pista.silenciada ? { silenciada: true } : {}) };
+      const mutPerSolo = soloIntern && pi.tipus === "audio" && !pi.solo;
+      const base = {
+        ...pi,
+        id,
+        nom: `${pi.nom} (${c.nom ?? "niada"})`,
+        oculta: false,
+        bloquejada: true,
+        ...(pi.tipus === "audio" ? { solo: false } : {}),
+        ...(pista.silenciada || mutPerSolo ? { silenciada: true } : {}),
+      };
       if (pi.tipus === "video") noves.push({ ...base, tipus: "video", principal: false, clips } as Pista);
       else noves.push({ ...base, clips } as Pista);
     }

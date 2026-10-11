@@ -15,10 +15,12 @@ import {
   PROJECTE_RESUM_INCLUDE,
   auditAltaveuParams,
   contextAltaveuUsuari,
+  edicioAmbRanures,
   edicioComPlantilla,
   edicioDe,
   plantillaResum,
   projecteResum,
+  recursosNoCompartibles,
   sincronitzaRecursos,
 } from "@/lib/altaveu/db";
 
@@ -141,7 +143,15 @@ export async function POST(req: NextRequest, { params }: Params) {
 
   if (a.accio === "desar-plantilla") {
     const global = !!a.global;
-    const edicio = edicioComPlantilla(edicioDe(row.edicio), a.clips);
+    let edicio = edicioComPlantilla(edicioDe(row.edicio), a.clips);
+    // Seguretat (S11): els mitjans que l'usuari no pot compartir (d'altres usuaris o que només veu a
+    // través del projecte) es converteixen en ranures; si en queda algun en un altre lloc, 422
+    const noCompartibles = await recursosNoCompartibles(ctx, recursosDe(edicio), global);
+    if (noCompartibles.length) {
+      edicio = edicioAmbRanures(edicio, noCompartibles);
+      const queden = recursosDe(edicio).filter((x) => noCompartibles.includes(x));
+      if (queden.length) return NextResponse.json({ codi: "RECURSOS_ALIENS", error: "La plantilla conté mitjans d'altres persones: converteix-los en ranures", code: "RECURSOS_ALIENS" }, { status: 422 });
+    }
     // Una plantilla global no pot contenir recursos amb àmbit (les ranures buides sí)
     const restants = recursosDe(edicio);
     if (global) {

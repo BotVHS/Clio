@@ -16,6 +16,7 @@
 import { ENQUADRE_DEFECTE, FORMATS, escalaFormat, geometriaEncaixat, geometriaRetall, paraulaActiva, type FormatClip, type Rect, type TipusRecurs } from "./base";
 import { ADHESIU_MIDA_BASE, ANIMACIONS, ANIMACIONS_CONTINUES, defEfecte, defTransicio, paramsAmbDefectes, type PropAnimacio } from "./cataleg";
 import { midaCapa } from "./capes";
+import { posicioLogo } from "./disposicio";
 import { pistaPrincipal, type Animacio, type Clip, type ClipAdhesiu, type ClipCapa, type ClipRetol, type ClipText, type ClipVisual, type Edicio, type EfecteAplicat, type EfecteRef, type Keyframes, type LiniaSubtitolV2, type MarcaV2, type Mascara, type ModeFusio, type PistaVideo, type Transform, type TransicioRef, type ValorParam, type Vora } from "./edicio";
 import { avaluaCorba, avaluaKeyframes, clipActiu, corbaDucking, dbALineal, duradaClip, duradaProjecte, liniesALaLiniaDeTemps, pistaAudible, pistaVisible, tRecursDe, valorAnimat } from "./temps";
 
@@ -479,7 +480,7 @@ export function avaluaEscena(e: Edicio, t: number, format: FormatClip, recursos:
   if (e.marca.logo && marca?.logoRecursId) {
     const r = recursos.get(marca.logoRecursId);
     if (r && r.amplada && r.alcada) {
-      const pos = marca.logoPosicio[format] ?? { x: 0.88, y: 0.08, escala: 1 };
+      const pos = posicioLogo(e, marca, format);
       const geo = geometriaCapa(r.amplada, r.alcada, format, { tipus: "costat", costat: LOGO_MIDA_BASE * escalaFormat(format) });
       logo = {
         clipId: "logo",
