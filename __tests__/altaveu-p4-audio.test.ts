@@ -315,6 +315,7 @@ describe("D6 · mescla", () => {
     // Silenci del bus de música: la música desapareix del graf
     const s = construeixFiltre(planificaRender(actualitzaBus(e, "musica", { silenciat: true }), RECURSOS, ENTORN, { format: "16:9" }), ENTORN).filtre;
     expect(s).not.toContain("acompressor");
+    expect(s).toContain("anullsink");
     expect(busAudible(actualitzaBus(e, "veu", { solo: true }), "musica")).toBe(false);
     // Pista a un bus propi i eliminació del bus
     const e2 = actualitzaPistaAudio(e, "pm", { busId: r.id! });
@@ -329,6 +330,7 @@ describe("D7 · fosos creuats", () => {
     let e = edicio();
     e = { ...e, pistes: e.pistes.map((p) => (p.id === "pm" ? { ...(p as PistaAudio), clips: [clipAudio("m1", "m", 0, 20, 24), clipAudio("m2", "m", 4, 40, 48)] } : p)) };
     expect(aplicaFososCreuats(e, { recursos: RECURSOS })).toBe(e);
+    e = { ...e, ducking: { ...e.ducking, activat: false } };
     const amb = posaFosCreuat(e, "pm", 1);
     const x = aplicaFososCreuats(amb, { recursos: RECURSOS });
     const [a, b] = (x.pistes[1] as PistaAudio).clips;

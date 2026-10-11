@@ -53,8 +53,13 @@ export function mesclaV3(g: GrafApi, e: Edicio, parts: Array<{ etiqueta: string;
   const directes: Array<{ etiqueta: string; bus: string }> = [];
   for (const { etiqueta, part } of parts) {
     const c = part.clip;
-    const l = cadena(g, etiqueta, [filtrePan(c.audio.pan)]);
     const bus = busDePista(e, part.pista, part.rol as RolAudio);
+    if (!busAudible(e, bus)) {
+      // Bus silenciat (o un altre en solo): la sortida del clip s'ha de consumir igualment
+      g.afegeix(`[${etiqueta}]anullsink`);
+      continue;
+    }
+    const l = cadena(g, etiqueta, [filtrePan(c.audio.pan)]);
     if (pistaProcessada(part.pista)) {
       const x = perPista.get(part.pista.id) ?? { pistaId: part.pista.id, etiquetes: [], bus };
       x.etiquetes.push(l);
@@ -79,7 +84,6 @@ export function mesclaV3(g: GrafApi, e: Edicio, parts: Array<{ etiqueta: string;
   }
   const sortides: string[] = [];
   for (const [busId, ls] of Array.from(perBus.entries())) {
-    if (!busAudible(e, busId)) continue;
     const b = busPerId(e, busId);
     let l = suma(g, ls);
     if (b && busActiu(b)) {
