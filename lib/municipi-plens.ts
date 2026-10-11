@@ -420,6 +420,47 @@ export function normalitzarSortidaRunpod(output: unknown): PleTranscripcio | nul
 }
 
 /**
+ * Temps per paraula de la sortida del worker (`words: true`), alineats amb els
+ * segments de normalitzarSortidaRunpod (mateix filtre de segments buits).
+ * Retorna null si el worker no n'ha enviat cap (worker antic o `words` desactivat).
+ * Format: ParaulesPle de lib/altaveu.ts → { versio: 1, segments: [[inici, fi, paraula][] | null] }.
+ */
+export function extreureParaules(output: unknown): { versio: 1; segments: Array<Array<[number, number, string]> | null> } | null {
+  if (!output || typeof output !== "object") return null;
+  const raw = (output as Record<string, unknown>).segments;
+  if (!Array.isArray(raw)) return null;
+  const segments: Array<Array<[number, number, string]> | null> = [];
+  let alguna = false;
+  for (const r of raw) {
+    if (!r || typeof r !== "object") continue;
+    const s = r as Record<string, unknown>;
+    const start = Number(s.start);
+    const end = Number(s.end);
+    const text = typeof s.text === "string" ? s.text : "";
+    // Mateix criteri que normalitzarSortidaRunpod: els índexs han de coincidir
+    if (!Number.isFinite(start) || !Number.isFinite(end) || !text.trim()) continue;
+    const ws = Array.isArray(s.words) ? s.words : null;
+    if (!ws) {
+      segments.push(null);
+      continue;
+    }
+    const out: Array<[number, number, string]> = [];
+    for (const w of ws) {
+      if (!w || typeof w !== "object") continue;
+      const o = w as Record<string, unknown>;
+      const a = Number(o.start);
+      const b = Number(o.end);
+      const t = typeof o.word === "string" ? o.word.trim() : "";
+      if (!Number.isFinite(a) || !Number.isFinite(b) || !t) continue;
+      out.push([Math.round(Math.max(0, a) * 100) / 100, Math.round(Math.max(a, b) * 100) / 100, t.slice(0, 80)]);
+    }
+    if (out.length) alguna = true;
+    segments.push(out.length ? out : null);
+  }
+  return alguna ? { versio: 1, segments } : null;
+}
+
+/**
  * Cert si l'URL és accessible des d'Internet (RunPod n'ha de poder descarregar
  * l'àudio): https/http amb un host que no sigui localhost ni una IP privada.
  */

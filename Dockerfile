@@ -77,6 +77,12 @@ ADD https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp /usr/local/
 RUN chmod 755 /usr/local/bin/yt-dlp
 ENV PLENS_YTDLP_ARGS="--js-runtimes node --remote-components ejs:github"
 
+# Altaveu (clips dels plens): fontconfig (catàleg de fonts per a libass) + fonts de
+# reserva amb cobertura àmplia. Les fonts de marca dels subtítols (Inter, Montserrat,
+# Archivo Black, Atkinson Hyperlegible; OFL) són a public/fonts/altaveu (ja es copia public/).
+RUN apk add --no-cache fontconfig ttf-dejavu font-noto
+ENV ALTAVEU_FONTS_DIR=/app/public/fonts/altaveu
+
 # PDF cache volume mount point
 RUN mkdir -p storage/pdfs
 

@@ -119,7 +119,7 @@ export type OrigenTipus = "TORN" | "SELECCIO" | "MOMENT_IA" | "CERCA" | "MANUAL"
 /**
  * Fonts dels subtítols i rètols. Han de ser les MATEIXES al navegador i a
  * libass: els fitxers TTF viuen a public/fonts/altaveu (vegeu
- * lib/altaveu-fonts.css i ALTAVEU_FONTS_DIR) amb la família indicada.
+ * public/fonts/altaveu/fonts.css i ALTAVEU_FONTS_DIR) amb la família indicada.
  * `factorAss` corregeix la diferència de mida entre CSS (font-size = em) i
  * libass (Fontsize = alçada de línia) per a cada font.
  */
@@ -137,10 +137,11 @@ export interface FontInfo {
 }
 
 export const FONTS: Record<FontId, FontInfo> = {
-  inter: { id: "inter", familia: "Inter", pes: 800, label: "Inter", reserva: "system-ui, sans-serif", factorAss: 1 },
-  montserrat: { id: "montserrat", familia: "Montserrat", pes: 900, label: "Montserrat", reserva: "system-ui, sans-serif", factorAss: 1 },
-  "archivo-black": { id: "archivo-black", familia: "Archivo Black", pes: 400, label: "Archivo Black", reserva: "Impact, sans-serif", factorAss: 1 },
-  atkinson: { id: "atkinson", familia: "Atkinson Hyperlegible", pes: 700, label: "Atkinson (llegibilitat)", reserva: "system-ui, sans-serif", factorAss: 1 },
+  // factorAss = (usWinAscent + usWinDescent) / unitsPerEm dels TTF de public/fonts/altaveu
+  inter: { id: "inter", familia: "Inter", pes: 800, label: "Inter", reserva: "system-ui, sans-serif", factorAss: 1.21 },
+  montserrat: { id: "montserrat", familia: "Montserrat", pes: 900, label: "Montserrat", reserva: "system-ui, sans-serif", factorAss: 1.562 },
+  "archivo-black": { id: "archivo-black", familia: "Archivo Black", pes: 400, label: "Archivo Black", reserva: "Impact, sans-serif", factorAss: 1.347 },
+  atkinson: { id: "atkinson", familia: "Atkinson Hyperlegible", pes: 700, label: "Atkinson (llegibilitat)", reserva: "system-ui, sans-serif", factorAss: 1.24 },
 };
 
 // ─── Edició (MunicipiClip.edicio) ─────────────────────────────────────────────

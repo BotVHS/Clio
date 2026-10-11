@@ -3,8 +3,9 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ScrollText, Users, Settings, KanbanSquare, Mic, Search, ClipboardList, Gavel, Flag, BookOpen } from "lucide-react";
+import { ScrollText, Users, Settings, KanbanSquare, Mic, Search, ClipboardList, Gavel, Flag, BookOpen, Megaphone } from "lucide-react";
 import { useMunicipi } from "./MunicipiContext";
+import { AltaveuInsignia } from "./altaveu/AltaveuSubTabs";
 
 /** Pestanyes de l'espai municipal, segons els permisos del rol de l'usuari. */
 export function MunicipiTabs() {
@@ -26,6 +27,8 @@ export function MunicipiTabs() {
     ...(can("programa") ? [{ href: "/programa", label: "Programa electoral", icon: Flag }] : []),
     ...(can("coneixement") ? [{ href: "/coneixement", label: "Base de Coneixement", icon: BookOpen }] : []),
     ...(can("plens") ? [{ href: "/plens", label: "Plens", icon: Mic }] : []),
+    // Clips dels plens per a xarxes: just després de Plens (l'origen dels clips)
+    ...(can("altaveu") ? [{ href: "/altaveu", label: "Altaveu", icon: Megaphone }] : []),
     ...(can("decrets") ? [{ href: "/decrets", label: "Decrets", icon: ScrollText }] : []),
     ...(can("juntes") ? [{ href: "/juntes", label: "Junta de Govern", icon: Gavel }] : []),
     ...(can("membres") ? [{ href: "/usuaris", label: "Usuaris", icon: Users }] : []),
@@ -51,6 +54,7 @@ export function MunicipiTabs() {
           >
             <Icon size={14} className={active ? "text-brand" : "text-text-tertiary"} />
             {label}
+            {href === "/altaveu" && <AltaveuInsignia enabled />}
           </Link>
         );
       })}

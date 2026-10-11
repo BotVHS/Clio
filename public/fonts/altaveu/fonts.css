@@ -1,0 +1,74 @@
+/*
+ * Altaveu — fonts dels subtítols, rètols i títols dels clips.
+ *
+ * Són els MATEIXOS fitxers TTF que fa servir libass en el render del servidor
+ * (ALTAVEU_FONTS_DIR → fontsdir del filtre `ass`), perquè la previsualització
+ * del navegador i el vídeo exportat coincideixin. Famílies i pesos: FONTS a
+ * lib/altaveu.ts. Totes amb llicència SIL Open Font License 1.1 (OFL-*.txt).
+ *
+ * Ús: <link rel="stylesheet" href="/fonts/altaveu/fonts.css"> (CSP font-src 'self').
+ */
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./Inter-Regular.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("./Inter-SemiBold.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url("./Inter-ExtraBold.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url("./Inter-Black.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Montserrat";
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url("./Montserrat-ExtraBold.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Montserrat";
+  font-style: normal;
+  font-weight: 900;
+  font-display: swap;
+  src: url("./Montserrat-Black.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Archivo Black";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./ArchivoBlack-Regular.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./AtkinsonHyperlegible-Regular.ttf") format("truetype");
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./AtkinsonHyperlegible-Bold.ttf") format("truetype");
+}
