@@ -55,6 +55,7 @@ import {
   nouClipVideo,
   parseEdicioV2,
   recursosDe,
+  SEQUENCIA_PRINCIPAL,
   transformDefecte,
   trobaSequencia,
   vistaSequencia,
@@ -81,8 +82,9 @@ import type {
   SortidaExport,
   UsuariResum,
 } from "./api";
-import { contextAltaveu, nivellProjecte, potCompartir, potEliminarProjecte, potGestionarMarca, type ContextAltaveu, type ProjecteAcces } from "./acces";
+import { contextAltaveu, filtreProjectesVisibles, filtreRecursosVisibles, nivellProjecte, potCompartir, potEliminarProjecte, potGestionarMarca, type ContextAltaveu, type ProjecteAcces } from "./acces";
 import { encuarRender, posicionsCua } from "./cua";
+import { exportPermesaPerAprovacio } from "./colaboracio/regles";
 import { carregarConsistori, dataPleDe, regidorsContext, regidorsRetol, segmentsContext } from "./fonts/ple-municipal";
 
 // ─── Utilitats ────────────────────────────────────────────────────────────────
@@ -345,20 +347,44 @@ export function revisionsRecursos(edicio: Edicio, recursos: Array<{ id: string; 
 export async function encuaExportarEnLlest(projecteId: string): Promise<string[]> {
   const p = await prisma.videoProjecte.findUnique({
     where: { id: projecteId },
-    select: { id: true, edicio: true, formatPrincipal: true, exportarEnLlest: true, propietariId: true, editorId: true, recursos: { select: { recurs: { select: { id: true, estat: true, fitxerRevisio: true } } } } },
+    select: {
+      id: true,
+      edicio: true,
+      formatPrincipal: true,
+      exportarEnLlest: true,
+      propietariId: true,
+      editorId: true,
+      espaiMunicipalId: true,
+      estat: true,
+      revisio: true,
+      aprovatRevisio: true,
+      propostaEstat: true,
+      recursos: { select: { recurs: { select: { id: true, estat: true, fitxerRevisio: true } } } },
+    },
   });
   if (!p) return [];
   const sortides = sortidesDe(p.exportarEnLlest);
   if (!sortides.length) return [];
   const recursos = p.recursos.map((x) => x.recurs);
   if (recursos.some((r) => r.estat !== "LLEST")) return [];
+  // Seguretat (revisio-seguretat S2): les exportacions diferides passen pel mateix control G2 que
+  // POST /exportacions (una proposta MCP pendent o un projecte sense aprovar no s'exporten).
+  // La llista es conserva: s'exportarà quan l'usuari ho torni a demanar un cop aprovat.
+  if (p.propostaEstat === "PENDENT") return [];
+  const cfg = p.espaiMunicipalId
+    ? await prisma.videoConfiguracio.findUnique({ where: { espaiMunicipalId: p.espaiMunicipalId }, select: { exigirAprovacio: true } })
+    : await prisma.videoConfiguracio.findFirst({ where: { ambit: "ORGANITZACIO", espaiMunicipalId: null }, select: { exigirAprovacio: true } });
+  if (!exportPermesaPerAprovacio(!!cfg?.exigirAprovacio, p)) return [];
   // Reclama la llista (evita duplicats si dos recursos acaben alhora)
   const r = await prisma.videoProjecte.updateMany({ where: { id: p.id, exportarEnLlest: { equals: p.exportarEnLlest as Prisma.InputJsonValue } }, data: { exportarEnLlest: [] } });
   if (!r.count) return [];
-  const edicio = edicioDe(p.edicio, formatDe(p.formatPrincipal));
-  const rev = revisionsRecursos(edicio, recursos);
+  const edicioP = edicioDe(p.edicio, formatDe(p.formatPrincipal));
+  const rev = revisionsRecursos(edicioP, recursos);
   const ids: string[] = [];
   for (const s of sortides) {
+    // v3 (C10): una sortida d'una altra seqüència congela la vista d'aquesta seqüència (com crearExportacions)
+    const seq = s.sequenciaId && s.sequenciaId !== SEQUENCIA_PRINCIPAL && trobaSequencia(edicioP, s.sequenciaId) ? s.sequenciaId : null;
+    const edicio = seq ? normalitzaEdicio(vistaSequencia(edicioP, seq)) : edicioP;
     const e = await prisma.videoExport.create({
       data: {
         projecteId: p.id,
@@ -369,11 +395,13 @@ export async function encuaExportarEnLlest(projecteId: string): Promise<string[]
         edicioHash: hashRenderV2(edicio, s.format, rev),
         edicio: edicio as unknown as Prisma.InputJsonValue,
         recursosRevisio: rev,
+        ...(seq ? { sequenciaId: seq } : {}),
       },
       select: { id: true },
     });
     ids.push(e.id);
-    await encuarRender(e.id, 1).catch(() => null);
+    // intent 0 = el de VideoExport.intents: la represa (recuperarAltaveu) busca el job `exp-<id>-<intents>`
+    await encuarRender(e.id, 0).catch(() => null);
   }
   return ids;
 }
@@ -870,7 +898,14 @@ function errorJson(message: string, code: string, status: number): Response {
  * Valida l'edició d'una plantilla: zod + recursos visibles i, si és global,
  * cap recurs amb àmbit municipal (§3.5, regla 5).
  */
-export async function validaEdicioPlantilla(ctx: ContextAltaveu, raw: unknown, espaiId: string | null, global: boolean): Promise<{ ok: true; edicio: Edicio } | { ok: false; response: Response }> {
+export async function validaEdicioPlantilla(
+  ctx: ContextAltaveu,
+  raw: unknown,
+  espaiId: string | null,
+  global: boolean,
+  /** Recursos que ja eren a la plantilla desada (es poden conservar encara que l'editor no els vegi) */
+  jaPresents: string[] = [],
+): Promise<{ ok: true; edicio: Edicio } | { ok: false; response: Response }> {
   let edicio: Edicio;
   try {
     edicio = parseEdicioV2(raw);
@@ -882,6 +917,17 @@ export async function validaEdicioPlantilla(ctx: ContextAltaveu, raw: unknown, e
   if (ids.length) {
     const rows = await prisma.videoRecurs.findMany({ where: { id: { in: ids } }, select: { id: true, espaiMunicipalId: true } });
     if (rows.length !== ids.length) return { ok: false, response: errorJson("Un dels mitjans no existeix", "VALIDATION_ERROR", 422) };
+    // Seguretat (revisio-seguretat S1): només mitjans que l'usuari pot veure (per ells mateixos o dins
+    // d'un projecte visible) o que ja eren a la plantilla; si no, una plantilla pròpia servia per
+    // enganxar recursos aliens a un projecte nou i llegir-los a través seu (IDOR).
+    const presents = new Set(jaPresents);
+    const nous = ids.filter((id) => !presents.has(id));
+    if (nous.length) {
+      const visibles = await prisma.videoRecurs.count({
+        where: { id: { in: nous }, OR: [filtreRecursosVisibles(ctx), { projectes: { some: { projecte: filtreProjectesVisibles(ctx) } } }] },
+      });
+      if (visibles !== new Set(nous).size) return { ok: false, response: errorJson("Un dels mitjans no existeix", "VALIDATION_ERROR", 422) };
+    }
     const aliens = rows.filter((x) => x.espaiMunicipalId && (global || x.espaiMunicipalId !== espaiId || !ctx.espais.has(x.espaiMunicipalId)));
     if (aliens.length) {
       return { ok: false, response: Response.json({ codi: "AMBIT_INCOMPATIBLE", error: "La plantilla conté mitjans d'un municipi: converteix-los en ranures", code: "AMBIT_INCOMPATIBLE" }, { status: 422 }) };

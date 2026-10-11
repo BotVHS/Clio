@@ -8,7 +8,7 @@ import { readFileSync } from "fs";
 import path from "path";
 import { NextRequest } from "next/server";
 import { nomParlant } from "@/lib/altaveu/base";
-import { edicioPerDefecte, nouClipVideo, type Clip, type Edicio, type PistaVideo } from "@/lib/altaveu/edicio";
+import { edicioPerDefecte, marcaV2Defecte, nouClipVideo, type Clip, type Edicio, type PistaVideo } from "@/lib/altaveu/edicio";
 import { clipDinsFinestra } from "@/lib/altaveu/render/finestra-clips";
 import { desfesRecursosGl, PREFIX_RECURS_GL } from "@/lib/altaveu/render/efectes-gl";
 import { trossosProcedencia, type RecursProcedencia } from "@/lib/altaveu/render/procedencia";
@@ -115,7 +115,7 @@ describe("bug 3 — projecteDetall inclou el logo de la marca", () => {
       propietariId: "u1", propietari: { id: "u1", name: "U" }, espaiMunicipalId: null, espaiMunicipal: null, ple: null, regidorId: null,
       membres: [], recursos: [], exportacions: [], edicio: edicioPerDefecte("9:16"), revisio: 3, editatAt: null, createdAt: d, updatedAt: d,
       aprovatAt: null, aprovatRevisio: null, propostaEstat: null, proposta: null, exportarEnLlest: [],
-      marca: { id: "m1", nom: "M", global: false, dades: { logoRecursId: "logo1" }, propietariId: "u1", espaiMunicipalId: null, updatedAt: d, espaiMunicipal: null },
+      marca: { id: "m1", nom: "M", global: false, dades: { ...marcaV2Defecte(), logoRecursId: "logo1" }, propietariId: "u1", espaiMunicipalId: null, updatedAt: d, espaiMunicipal: null },
     };
     const ctx = { userId: "u1", global: "EDIT", espais: new Map(), admin: false } as never;
     const p = await projecteDetall(row as never, ctx, "EDIT");

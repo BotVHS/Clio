@@ -49,8 +49,8 @@ describe("yt-dlp", () => {
     expect(fontsDeYtdlp(null)).toBeNull();
   });
   it("argsYtdlpSeccions amb i sense interval", () => {
-    expect(argsYtdlpSeccions("u", 10, 20, "/o.mp4")).toEqual(expect.arrayContaining(["--download-sections", "*10.000-20.000", "--force-keyframes-at-cuts"]));
-    expect(argsYtdlpSeccions("u", null, null, "/o.mp4")).not.toContain("--download-sections");
+    expect(argsYtdlpSeccions("https://www.youtube.com/watch?v=dQw4w9WgXcQ", 10, 20, "/o.mp4")).toEqual(expect.arrayContaining(["--download-sections", "*10.000-20.000", "--force-keyframes-at-cuts"]));
+    expect(argsYtdlpSeccions("https://www.youtube.com/watch?v=dQw4w9WgXcQ", null, null, "/o.mp4")).not.toContain("--download-sections");
   });
   it("missatgeErrorYtdlp en llenguatge humà", () => {
     expect(missatgeErrorYtdlp("ERROR: [youtube] x: Private video. Sign in")).toBe("Vídeo privat o eliminat a YouTube");

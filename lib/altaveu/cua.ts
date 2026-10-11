@@ -388,7 +388,11 @@ export async function netejarAltaveu(): Promise<{ arxivats: number; exportacions
     where: { OR: [{ tipus: "PREVISUALITZACIO", createdAt: { lt: limitPrev }, estat: { notIn: ["PENDENT", "RENDERITZANT"] } }, { estat: { in: ["ERROR", "CANCELLAT"] }, createdAt: { lt: limitErrors } }] },
     select: { id: true, path: true, srtPath: true, posterPath: true },
   });
-  for (const e of fora) await esborrarExport(e);
+  // (les files s'esborren: també el manifest i l'informe de sonoritat que hi ha al costat de l'MP4)
+  if (fora.length) {
+    const { esborrarFitxersExport } = await import("./render/feina");
+    for (const e of fora) await esborrarFitxersExport(e);
+  }
   if (fora.length) await prisma.videoExport.deleteMany({ where: { id: { in: fora.map((e) => e.id) } } });
 
   // 4. Temporals i orfes

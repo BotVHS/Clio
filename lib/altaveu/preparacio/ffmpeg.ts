@@ -17,9 +17,27 @@ import path from "path";
 export const SELECTOR_FORMAT_YT =
   "bv*[height<=1080][vcodec^=avc1]+ba[ext=m4a]/b[height<=1080][ext=mp4]/bv*[height<=1080]+ba/b[height<=1080]/b";
 
+/**
+ * Seguretat (revisio-seguretat S4): yt-dlp només rep URL https de YouTube i
+ * sempre després de `--` (un valor que comencés per «-» seria una opció, p. ex.
+ * `--exec`; un altre host activaria l'extractor genèric i faria SSRF).
+ */
+export function urlYoutubeSegura(url: string): string {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    throw new Error("Enllaç de YouTube no vàlid");
+  }
+  const host = u.hostname.toLowerCase();
+  const ok = u.protocol === "https:" && !u.username && !u.password && !u.port && /^(?:(?:www|m|music)\.)?(?:youtube\.com|youtube-nocookie\.com)$|^youtu\.be$/.test(host);
+  if (!ok) throw new Error("Enllaç de YouTube no vàlid");
+  return u.toString();
+}
+
 /** Arguments (després dels base) per obtenir les URL directes amb `yt-dlp -J`. */
 export function argsYtdlpInfo(url: string): string[] {
-  return ["-J", "-f", SELECTOR_FORMAT_YT, url];
+  return ["-J", "-f", SELECTOR_FORMAT_YT, "--", urlYoutubeSegura(url)];
 }
 
 /** Reserva: descàrrega del tros amb --download-sections (sense interval: el vídeo sencer). */
@@ -29,7 +47,8 @@ export function argsYtdlpSeccions(url: string, inici: number | null, fi: number 
     ...(inici !== null && fi !== null ? ["--download-sections", `*${inici.toFixed(3)}-${fi.toFixed(3)}`, "--force-keyframes-at-cuts"] : []),
     "--merge-output-format", "mp4",
     "-o", sortida,
-    url,
+    "--",
+    urlYoutubeSegura(url),
   ];
 }
 

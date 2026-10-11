@@ -178,7 +178,7 @@ export async function connectWhatsApp(force = false): Promise<void> {
     });
 
     // Handler de missatges entrants
-    sock.ev.on("messages.upsert", async (event: { messages: Array<{ key: { remoteJid?: string; fromMe?: boolean; id?: string }; message?: Record<string, unknown>; pushName?: string }>; type: string }) => {
+    sock.ev.on("messages.upsert", async (event) => {
       if (event.type !== "notify") return;
       for (const msg of event.messages) {
         try {

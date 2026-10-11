@@ -132,7 +132,8 @@ export function validaPujada(p: Pick<IniciarPujada, "nom" | "mime" | "mida" | "r
   if (p.mida > maxBytes) throw new ErrorFont(`El fitxer supera el màxim de ${Math.round(maxBytes / 1024 ** 3)} GB`, 413, "MASSA_GRAN");
   const ext = extensio(p.nom);
   const tipus = tipusDeFitxer(p.mime, p.nom);
-  if (!tipus || (ext && !EXTENSIONS_PERMESES.includes(ext) && !/^(audio|video)\/webm|audio\/mp4/.test(p.mime))) {
+  // Seguretat (S3): una extensió no admesa es rebutja sempre, encara que el MIME declarat sigui webm
+  if (!tipus || (ext && !EXTENSIONS_PERMESES.includes(ext))) {
     throw new ErrorFont("Format no admès. Vídeo (mp4, mov, webm, mkv), àudio (mp3, m4a, wav, ogg, flac) o imatge (jpg, png, webp, gif, heic)", 415, "TIPUS_NO_SUPORTAT");
   }
   if (p.rol === "GRAVACIO" && tipus !== "AUDIO") throw new ErrorFont("Una gravació ha de ser d'àudio", 415, "TIPUS_NO_SUPORTAT");

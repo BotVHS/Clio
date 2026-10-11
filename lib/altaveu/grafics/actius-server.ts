@@ -17,6 +17,7 @@ import { prisma } from "../../prisma";
 import { resolvePhysicalPath } from "../../drive-storage";
 import { analitzaLottie } from "../capes/lottie/reproductor";
 import { lottiesDeEdicio, registraLottieActiu } from "./actius-render";
+import { MAX_WOFF2_DESCOMPRIMIT } from "./actius-validacio";
 import { fontsActiusDeEdicio, registraFontActiu, validaFont, type MetadadesFont } from "./fonts";
 
 export async function preparaActiusRender(edicio: unknown, marca: { fontsActius?: string[] } | null | undefined, dirTmp: string, fontsDirBase: string | null): Promise<string | null> {
@@ -43,7 +44,7 @@ export async function preparaActiusRender(edicio: unknown, marca: { fontsActius?
     let meta = r.dades as unknown as MetadadesFont | null;
     if (!meta?.familia || !meta.format) {
       try {
-        meta = validaFont(await fs.readFile(cami), (x) => brotliDecompressSync(x));
+        meta = validaFont(await fs.readFile(cami), (x) => brotliDecompressSync(x, { maxOutputLength: MAX_WOFF2_DESCOMPRIMIT }));
       } catch {
         continue;
       }

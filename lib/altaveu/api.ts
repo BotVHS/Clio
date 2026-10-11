@@ -75,6 +75,8 @@ export interface ErrorAmbitIncompatible {
 export interface SortidaExport {
   format: FormatClip;
   preset: PresetExportId;
+  /** v3 (C10): seqüència a exportar (absent = la principal) */
+  sequenciaId?: string | null;
 }
 
 // ─── Exportacions ─────────────────────────────────────────────────────────────

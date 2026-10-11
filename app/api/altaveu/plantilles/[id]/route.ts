@@ -6,7 +6,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { audit } from "@/lib/audit-logger";
 import { esFormat, type FormatClip } from "@/lib/altaveu/base";
 import { PLANTILLES_SISTEMA } from "@/lib/altaveu/cataleg";
-import { edicioDePlantillaSistema } from "@/lib/altaveu/edicio";
+import { edicioDePlantillaSistema, recursosDe } from "@/lib/altaveu/edicio";
 import { ID_RE, type PlantillaDetall } from "@/lib/altaveu/api";
 import { requireAltaveuApi } from "@/lib/altaveu/acces";
 import {
@@ -69,7 +69,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (d.nom) data.nom = d.nom;
   if (d.descripcio !== undefined) data.descripcio = d.descripcio || null;
   if (d.edicio !== undefined) {
-    const v = await validaEdicioPlantilla(ctx, d.edicio, p.espaiMunicipalId, p.global);
+    const v = await validaEdicioPlantilla(ctx, d.edicio, p.espaiMunicipalId, p.global, recursosDe(edicioDe(p.edicio)));
     if (!v.ok) return v.response;
     data.edicio = v.edicio as unknown as Prisma.InputJsonValue;
     data.formatPrincipal = v.edicio.formatPrincipal;

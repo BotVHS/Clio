@@ -12,12 +12,14 @@ import { prisma } from "../../prisma";
 import { moveFile, removeDir, resolvePhysicalPath } from "../../drive-storage";
 import { potCrear, type ContextAltaveu } from "../acces";
 import { marcaCompletada, tancaPujada } from "../preparacio/pujades";
-import { ErrorFont, dirRecurs, extensio, nomNet, tipusDeFitxer } from "./comu";
+import { EXTENSIONS_PERMESES, ErrorFont, dirRecurs, extensio, nomNet, tipusDeFitxer } from "./comu";
 import type { EntradaPreparacio, FontRecursos } from "./index";
 
 /** Nom del fitxer original dins del directori del recurs. */
 export function nomOriginal(nom: string, mime: string): string {
-  const ext = extensio(nom) || (mime.split("/")[1] ?? "bin").split(";")[0].replace(/[^a-z0-9]/gi, "").slice(0, 5) || "bin";
+  // Seguretat (S3): només extensions admeses (una «.m3u8» faria que ffmpeg la llegís com a llista HLS)
+  const candidats = [extensio(nom), (mime.split("/")[1] ?? "").split(";")[0].replace(/[^a-z0-9]/gi, "").slice(0, 5).toLowerCase()];
+  const ext = candidats.find((x) => x && EXTENSIONS_PERMESES.includes(x)) || "bin";
   return `original.${ext}`;
 }
 

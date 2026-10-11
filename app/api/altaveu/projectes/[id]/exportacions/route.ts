@@ -81,9 +81,12 @@ export async function POST(req: NextRequest, { params }: Params) {
   let enEspera: SortidaExport[] | undefined;
   if (estat.esperant) {
     const actuals = (Array.isArray(p.exportarEnLlest) ? p.exportarEnLlest : []) as unknown as SortidaExport[];
-    const noves = sortides.filter((s) => !actuals.some((a) => a.format === s.format && a.preset === s.preset));
+    // La seqüència es conserva: si no, l'exportació diferida renderitzaria la principal
+    const seq = d.sequenciaId ?? null;
+    const ambSeq = sortides.map((s) => (seq ? { ...s, sequenciaId: seq } : s));
+    const noves = ambSeq.filter((s) => !actuals.some((a) => a.format === s.format && a.preset === s.preset && (a.sequenciaId ?? null) === seq));
     await prisma.videoProjecte.update({ where: { id: p.id }, data: { exportarEnLlest: [...actuals, ...noves] as unknown as Prisma.InputJsonValue } });
-    enEspera = sortides;
+    enEspera = ambSeq;
   } else {
     ids = await crearExportacions(p, r.session.user.id, sortides, "FINAL", d.sequenciaId ?? null);
     if (d.lot) await marcaLot(ids);

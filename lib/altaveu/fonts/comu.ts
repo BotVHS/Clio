@@ -121,6 +121,49 @@ export function tipusDeFitxer(mime: string | null | undefined, nom: string): Tip
   return null;
 }
 
+/**
+ * Seguretat (revisio-seguretat S3): signatura binària d'un fitxer multimèdia admès.
+ * Abans de passar un fitxer local a ffprobe/ffmpeg es comprova que comença com un
+ * contenidor real (MP4/MOV, Matroska/WebM, MP3, WAV, Ogg, FLAC, AAC, MPEG-TS/PS, AVI,
+ * imatges). Així una llista HLS (.m3u8) o un guió `ffconcat` pujats o importats del
+ * Drive no poden fer que ffmpeg llegeixi fitxers d'altres usuaris o URL internes.
+ */
+export function signaturaMedia(b: Uint8Array): "video" | "audio" | "imatge" | null {
+  if (b.length < 4) return null;
+  const asc = (i: number, n: number) => String.fromCharCode(...Array.from(b.subarray(i, i + n)));
+  const box = b.length >= 8 ? asc(4, 4) : "";
+  if (["ftyp", "moov", "mdat", "wide", "free", "skip", "pnot"].includes(box)) return "video";
+  if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return "video";
+  if (asc(0, 4) === "RIFF" && b.length >= 12) {
+    const f = asc(8, 4);
+    if (f === "WAVE") return "audio";
+    if (f === "AVI ") return "video";
+    if (f === "WEBP") return "imatge";
+    return null;
+  }
+  if (asc(0, 4) === "OggS" || asc(0, 4) === "fLaC" || asc(0, 3) === "ID3" || asc(0, 4) === "FORM" || asc(0, 4) === "caff") return "audio";
+  if (b[0] === 0xff && (b[1] & 0xe0) === 0xe0 && b[1] !== 0xff) return "audio"; // trama MPEG/ADTS
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "imatge";
+  if (b[0] === 0x89 && asc(1, 3) === "PNG") return "imatge";
+  if (asc(0, 4) === "GIF8") return "imatge";
+  if (b[0] === 0x47 && b.length >= 189 && b[188] === 0x47) return "video"; // MPEG-TS
+  if (b[0] === 0 && b[1] === 0 && b[2] === 1 && (b[3] === 0xba || b[3] === 0xb3)) return "video"; // MPEG-PS
+  if (b[0] === 0x30 && b[1] === 0x26 && b[2] === 0xb2 && b[3] === 0x75) return "video"; // ASF/WMV
+  return null;
+}
+
+/** Llença si el fitxer local no té una signatura multimèdia admesa (vegeu `signaturaMedia`). */
+export async function comprovaSignaturaMedia(abs: string): Promise<void> {
+  const fh = await fs.open(abs, "r");
+  try {
+    const buf = Buffer.alloc(512);
+    const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
+    if (!signaturaMedia(buf.subarray(0, bytesRead))) throw new ErrorFont("El fitxer no és un vídeo, un àudio ni una imatge reconeguda", 415, "TIPUS_NO_SUPORTAT");
+  } finally {
+    await fh.close();
+  }
+}
+
 /** Nom net per a un recurs (sense camins ni caràcters de control). */
 export function nomNet(nom: string, def = "Recurs"): string {
   const n = nom.replace(/[\\/]/g, " ").replace(/[\u0000-\u001f\u007f]/g, "").replace(/\s+/g, " ").trim();

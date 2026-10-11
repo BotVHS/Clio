@@ -25,7 +25,7 @@ import { logger } from "../../logger";
 import { resolvePhysicalPath } from "../../drive-storage";
 import { runYtdlp, ytdlpBaseArgs } from "../../municipi-plens-pipeline";
 import type { SpriteMeta, TipusRecurs } from "../base";
-import { configRecursos, dirRecurs } from "../fonts/comu";
+import { comprovaSignaturaMedia, configRecursos, dirRecurs } from "../fonts/comu";
 import { fontDe, type EntradaPreparacio } from "../fonts";
 import {
   Cancellat,
@@ -123,6 +123,8 @@ async function resolEntrada(c: Context, e: EntradaPreparacio, iv: Interval | nul
   const inici = iv?.inici ?? null;
   const durada = iv ? r3(iv.fi - iv.inici) : null;
   if (e.tipus === "fitxer") {
+    // Seguretat (S3): ni llistes HLS ni guions ffconcat (llegirien fitxers d'altri o URL internes)
+    await comprovaSignaturaMedia(e.path);
     const info = await sondeja(e.path, c.signal);
     if (!info) throw new Error("El fitxer no és un vídeo ni un àudio llegible");
     const d = durada ?? info.durada ?? null;
