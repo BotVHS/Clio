@@ -2,10 +2,15 @@
 
 /** Pestanyes BASE del panell esquerre (v2), migrades al registre (contracte v3). */
 
-import { GaleriaEfectes, GaleriaGrafics, GaleriaTransicions } from "../../galeria/Galeria";
 import { PuntMitjans } from "../../PuntMitjans";
 import { TranscripcioSync } from "../../TranscripcioSync";
 import type { PestanyaEsquerra } from "../tipus";
+import { diferit } from "../diferit";
+
+// Rendiment: carregats a demanda (no entren al tros inicial de l'editor)
+const GaleriaEfectes = diferit(() => import("../../galeria/Galeria").then((m) => m.GaleriaEfectes), { alcada: 200 });
+const GaleriaGrafics = diferit(() => import("../../galeria/Galeria").then((m) => m.GaleriaGrafics), { alcada: 200 });
+const GaleriaTransicions = diferit(() => import("../../galeria/Galeria").then((m) => m.GaleriaTransicions), { alcada: 200 });
 
 export const PESTANYES_BASE: PestanyaEsquerra[] = [
   { id: "mitjans", nom: "Mitjans", ordre: 10, Component: PuntMitjans },

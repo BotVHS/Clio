@@ -13,13 +13,16 @@
 import { createElement } from "react";
 import type { ClipCapa, ClipText } from "@/lib/altaveu/edicio";
 import { CapaRecursos } from "../../grafics/CapaRecursos";
-import { DialegDesaPlantilla } from "../../grafics/DialegDesaPlantilla";
-import { PanellCamps } from "../../grafics/PanellCamps";
 import { PanellCapa, teEditorCapa } from "../../grafics/PanellCapa";
-import { PanellTextRic } from "../../grafics/PanellTextRic";
 import { PestanyaArxiu, arxiuDisponible } from "../../grafics/PestanyaArxiu";
-import { PestanyaGrafics } from "../../grafics/PestanyaGrafics";
 import type { PaquetEditor } from "../tipus";
+import { diferit } from "../diferit";
+
+// Rendiment: carregats a demanda (no entren al tros inicial de l'editor)
+const DialegDesaPlantilla = diferit(() => import("../../grafics/DialegDesaPlantilla").then((m) => m.DialegDesaPlantilla));
+const PanellCamps = diferit(() => import("../../grafics/PanellCamps").then((m) => m.PanellCamps), { alcada: 60 });
+const PanellTextRic = diferit(() => import("../../grafics/PanellTextRic").then((m) => m.PanellTextRic), { alcada: 80 });
+const PestanyaGrafics = diferit(() => import("../../grafics/PestanyaGrafics").then((m) => m.PestanyaGrafics), { alcada: 200 });
 
 export const PAQUET_EDITOR_P5: PaquetEditor = {
   pestanyes: [

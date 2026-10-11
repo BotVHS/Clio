@@ -12,7 +12,7 @@ import {
   desaVistaSequencia,
   duckingDefecte,
   esClipAmbTram,
-  normalitzaEdicio,
+  normalitzaDesDe,
   pistaPrincipal,
   subtitolsV2DePlantilla,
   transformDefecte,
@@ -184,7 +184,7 @@ export function niaSeleccio(e0: Edicio, ids: string[], nom?: string): { e: Edici
   }
   // Grups d'usuari: els que quedaven partits es desfan
   if (e.grups) e.grups = e.grups.map((g) => ({ ...g, clipIds: g.clipIds.filter((c) => !triats.has(c)) })).filter((g) => g.clipIds.length > 1);
-  return { e: normalitzaEdicio(e), sequenciaId: seqId, clipId };
+  return { e: normalitzaDesDe(e0, e), sequenciaId: seqId, clipId };
 }
 
 /** Retalla una còpia d'un clip a l'interval [a, b] de la línia de temps (velocitat constant). */
@@ -271,7 +271,7 @@ export function desniar(e0: Edicio, clipId: string): { e: Edicio; nous: string[]
       if (a && b) e.transicions.push({ ...clona(t), id: nouId("t"), clipA: a, clipB: b });
     }
   } else e.transicions = e.transicions.filter((t) => t.clipA !== clipId && t.clipB !== clipId);
-  return { e: normalitzaEdicio(e), nous };
+  return { e: normalitzaDesDe(e0, e), nous };
 }
 
 /**

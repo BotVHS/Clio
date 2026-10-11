@@ -16,7 +16,6 @@ import { RAMPA_AUDIO_MAX, RAMPA_AUDIO_MIN, RAMPES_PREDEFINIDES, rangRampa } from
 import { duradaClip, tRecursDe, velocitatRampa } from "@/lib/altaveu/temps";
 import { useEditor, useTemps } from "../EditorContext";
 import { formatTC } from "../format";
-import type { PanellInspector } from "../registre/tipus";
 import { Avis, BotoText, CampNumeric, FOCUS, Fila, Interruptor, Seccio, Segmentat } from "../ui";
 
 const W = 248;
@@ -134,7 +133,7 @@ export function EditorCorbaVelocitat({ clip }: { clip: ClipAmbTram }) {
   );
 }
 
-function PanellVelocitat({ sel }: { sel: { clip: import("@/lib/altaveu/edicio").Clip | null } }) {
+export function PanellVelocitat({ sel }: { sel: { clip: import("@/lib/altaveu/edicio").Clip | null } }) {
   const { ed, editable, limits } = useEditor();
   const c = sel.clip;
   if (!c || !esClipAmbTram(c)) return null;
@@ -224,10 +223,3 @@ function PanellVelocitat({ sel }: { sel: { clip: import("@/lib/altaveu/edicio").
   );
 }
 
-export const PANELL_VELOCITAT: PanellInspector = {
-  id: "p3.velocitat",
-  nom: "Velocitat",
-  ordre: 25,
-  disponible: (s) => !s.multi && !!s.clip && (s.clip.tipus === "video" || s.clip.tipus === "audio" || s.clip.tipus === "sequencia"),
-  Component: PanellVelocitat,
-};

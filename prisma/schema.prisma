@@ -5746,6 +5746,8 @@ model VideoExport {
 
   @@index([projecteId, format])
   @@index([estat, createdAt])
+  // Rendiment: darrera exportació FINAL de cada projecte (llista i detall)
+  @@index([projecteId, tipus, createdAt])
 }
 
 /// Kit de marca (logo, colors, fonts, intro/outro, plantilla de subtítols)

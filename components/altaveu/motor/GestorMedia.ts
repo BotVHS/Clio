@@ -35,6 +35,12 @@ export interface FontMedia {
   readonly error: boolean;
   /** identificador estable per a la caché de textures (canvia quan canvia el fotograma) */
   readonly versio: number;
+  /**
+   * Rendiment: `versio` canvia a CADA fotograma nou també mentre es reprodueix
+   * (requestVideoFrameCallback): el compositor només puja la textura quan cal,
+   * no a cada refresc de pantalla (un vídeo de 25 fps en una pantalla de 60 Hz).
+   */
+  readonly perQuadre?: boolean;
   amplada: number;
   alcada: number;
   seek(t: number): void;
@@ -49,6 +55,8 @@ export type ResolUrl = (recursId: string, tipus: TipusFont) => string | null;
 
 // ─── Fonts reals ──────────────────────────────────────────────────────────────
 
+type VideoAmbRvfc = HTMLVideoElement & { requestVideoFrameCallback?: (cb: () => void) => number; cancelVideoFrameCallback?: (id: number) => void };
+
 class FontElement implements FontMedia {
   readonly media: HTMLMediaElement;
   error = false;
@@ -57,6 +65,9 @@ class FontElement implements FontMedia {
   alcada = 0;
   private teFotograma = false;
   private objectiu = 0;
+  private rvfc = 0;
+  private ultimQuadre = -1e9;
+  private seekPendent = false;
 
   constructor(
     readonly tipus: "video" | "audio",
@@ -84,13 +95,35 @@ class FontElement implements FontMedia {
     });
     el.addEventListener("seeked", () => {
       this.versio++;
+      // Scrub: mentre un seek estava en curs se n'ha demanat un altre; ara s'hi va (l'últim guanya)
+      if (this.seekPendent) {
+        this.seekPendent = false;
+        if (Math.abs(this.media.currentTime - this.objectiu) > 0.001) this.media.currentTime = this.objectiu;
+      }
       this.avisa();
     });
     el.addEventListener("error", () => {
       this.error = true;
       this.avisa();
     });
+    // Fotogrames nous mentre es reprodueix (si el navegador ho permet)
+    const v = el as VideoAmbRvfc;
+    if (tipus === "video" && typeof v.requestVideoFrameCallback === "function") {
+      const quadre = () => {
+        this.versio++;
+        this.ultimQuadre = performance.now();
+        this.rvfc = !v.paused ? v.requestVideoFrameCallback!(quadre) : 0;
+      };
+      el.addEventListener("play", () => {
+        if (!this.rvfc) this.rvfc = v.requestVideoFrameCallback!(quadre);
+      });
+    }
     this.media = el;
+  }
+
+  /** rVFC lliura fotogrames (si s'atura, el compositor torna a pujar a cada refresc) */
+  get perQuadre(): boolean {
+    return performance.now() - this.ultimQuadre < 120;
   }
 
   get pintable(): TexImageSource | null {
@@ -107,6 +140,12 @@ class FontElement implements FontMedia {
   }
   seek(t: number): void {
     this.objectiu = Math.max(0, t);
+    // Rendiment (scrub): no s'encua un seek nou mentre el descodificador encara busca
+    // l'anterior; en acabar («seeked») es va directament a l'últim objectiu
+    if (this.media.seeking) {
+      this.seekPendent = true;
+      return;
+    }
     if (Math.abs(this.media.currentTime - this.objectiu) > 0.001) this.media.currentTime = this.objectiu;
   }
   play(rate: number): void {
@@ -121,6 +160,9 @@ class FontElement implements FontMedia {
     if (Math.abs(this.media.playbackRate - r) > 0.001) this.media.playbackRate = r;
   }
   allibera(): void {
+    const v = this.media as VideoAmbRvfc;
+    if (this.rvfc && v.cancelVideoFrameCallback) v.cancelVideoFrameCallback(this.rvfc);
+    this.rvfc = 0;
     this.media.pause();
     this.media.removeAttribute("src");
     this.media.load();
@@ -188,6 +230,8 @@ function hashText(s: string): number {
  */
 export class FontSintetica implements FontMedia {
   readonly media = null;
+  /** `versio` canvia amb cada fotograma pintat (25 fps) */
+  readonly perQuadre = true;
   error = false;
   versio = 0;
   amplada: number;
@@ -410,6 +454,18 @@ export interface OpcionsGestor {
 const PRECARREGA = 3;
 const ALLIBERA = 10;
 
+/** Índex id → clip d'una edició (memòria cau per referència: abans es refeia a cada fotograma) */
+const mapes = new WeakMap<Edicio, Map<string, Clip>>();
+export function mapaClips(e: Edicio): Map<string, Clip> {
+  let m = mapes.get(e);
+  if (!m) {
+    m = new Map();
+    for (const p of e.pistes) for (const c of p.clips as Clip[]) m.set(c.id, c);
+    mapes.set(e, m);
+  }
+  return m;
+}
+
 export class GestorMedia {
   private perClip = new Map<string, { font: FontMedia; recursId: string }>();
   private imatges = new Map<string, FontMedia>();
@@ -495,8 +551,7 @@ export class GestorMedia {
       if (f) this.perClip.set(n.clip.id, { font: f, recursId: n.recursId });
     }
     // Allibera les que ja no calen (fora de ±10 s o eliminades)
-    const clips = new Map<string, Clip>();
-    for (const p of e.pistes) for (const c of p.clips as Clip[]) clips.set(c.id, c);
+    const clips = mapaClips(e);
     for (const [id, v] of Array.from(this.perClip.entries())) {
       if (vius.has(id)) continue;
       const c = clips.get(id);

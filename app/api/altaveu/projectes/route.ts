@@ -4,7 +4,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit } from "@/lib/audit-logger";
-import { FORMAT_LIST, PLANTILLA_SUBTITOLS_LIST, type FormatClip, type OrigenProjecteTipus, type PlantillaSubtitolsId, type VisibilitatAltaveu } from "@/lib/altaveu/base";
+import { FORMAT_LIST, PLANTILLA_SUBTITOLS_LIST, exportActiu, type FormatClip, type OrigenProjecteTipus, type PlantillaSubtitolsId, type VisibilitatAltaveu } from "@/lib/altaveu/base";
 import { PRESET_EXPORT_IDS } from "@/lib/altaveu/cataleg";
 import { edicioPerDefecte, edicioDePlantillaSistema, recursosDe, type Edicio } from "@/lib/altaveu/edicio";
 import { duradaProjecte } from "@/lib/altaveu/temps";
@@ -82,7 +82,13 @@ export async function GET(req: NextRequest) {
   });
   const posicions = await posicionsCua().catch(() => new Map<string, number>());
   const pagina = rows.slice(0, limit);
-  const projectes = pagina.map((row) => projecteResum(row, ctx, posicions, { edicio: edicioDe(row.edicio) }));
+  // Rendiment: l'edició (JSON gran, validació zod) només cal per saber si la darrera
+  // exportació ha quedat desactualitzada, i això només s'avalua si està completada o activa
+  const calEdicio = (row: (typeof pagina)[number]) => {
+    const d = row.exportacions[0];
+    return !!d && (d.estat === "COMPLETAT" || exportActiu(d.estat));
+  };
+  const projectes = pagina.map((row) => projecteResum(row, ctx, posicions, calEdicio(row) ? { edicio: edicioDe(row.edicio) } : {}));
   const body: LlistaProjectesResponse = {
     projectes,
     seguent: rows.length > limit ? pagina[pagina.length - 1].id : null,

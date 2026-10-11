@@ -8,6 +8,12 @@
 
 import { useSyncExternalStore } from "react";
 import type { AtributsClip } from "@/lib/altaveu/accions";
+import type { Clip } from "@/lib/altaveu/edicio";
+
+/** El clip admet la pestanya «Color» (aquí i no a PanellColor: el registre no ha de carregar el panell per saber-ho) */
+export function teColor(c: Clip | null): boolean {
+  return !!c && (c.tipus === "video" || c.tipus === "imatge" || c.tipus === "fotograma" || c.tipus === "sequencia" || c.tipus === "multicam" || c.tipus === "ajust" || c.tipus === "capa");
+}
 
 export interface EstatColor {
   /** panell de scopes obert al visor */

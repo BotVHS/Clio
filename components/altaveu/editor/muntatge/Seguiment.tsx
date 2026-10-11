@@ -16,7 +16,7 @@ import { creaSeguiment, eliminaSeguiment, posaPuntSeguiment, renomenaSeguiment, 
 import { trobaClip, type Edicio, type Seguiment } from "@/lib/altaveu/edicio";
 import { puntSeguiment, vincleDe, vinclesMascares } from "@/lib/altaveu/muntatge/seguiment";
 import { useEditor, useTemps, type EditorCtxValue } from "../EditorContext";
-import type { CapaVisor, PanellInspector, SeleccioInspector } from "../registre/tipus";
+import type { SeleccioInspector } from "../registre/tipus";
 import { Avis, BotoIcona, BotoText, CampText, Fila, Interruptor, Seccio, Seleccio, Segmentat } from "../ui";
 import { estatMuntatge, posaEstatMuntatge, useEstatMuntatge } from "./estat";
 
@@ -32,7 +32,7 @@ function tSeg(c: EditorCtxValue, s: Seguiment): number | null {
 
 // ─── Capa del visor ───────────────────────────────────────────────────────────
 
-function CapaSeguiment({ k, w, h }: { k: number; w: number; h: number }) {
+export function CapaSeguiment({ k, w, h }: { k: number; w: number; h: number }) {
   const c = useEditor();
   const m = useEstatMuntatge();
   const t = useTemps(c.rep, 30);
@@ -119,16 +119,10 @@ function CapaSeguiment({ k, w, h }: { k: number; w: number; h: number }) {
   );
 }
 
-export const CAPA_SEGUIMENT: CapaVisor = {
-  id: "p3.seguiment",
-  ordre: 40,
-  visible: () => !!estatMuntatge().seguimentActiu,
-  Component: CapaSeguiment,
-};
 
 // ─── Panell de l'inspector ────────────────────────────────────────────────────
 
-function PanellSeguiment({ sel }: { sel: SeleccioInspector }) {
+export function PanellSeguiment({ sel }: { sel: SeleccioInspector }) {
   const c = useEditor();
   const { ed, editable, e } = c;
   const m = useEstatMuntatge();
@@ -218,10 +212,3 @@ function PanellSeguiment({ sel }: { sel: SeleccioInspector }) {
   );
 }
 
-export const PANELL_SEGUIMENT: PanellInspector = {
-  id: "p3.seguiment",
-  nom: "Seguiment",
-  ordre: 75,
-  disponible: (s) => !s.multi && !!s.clip && s.clip.tipus !== "audio",
-  Component: PanellSeguiment,
-};

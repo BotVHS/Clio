@@ -11,9 +11,8 @@ import { trobaClip, type Clip } from "@/lib/altaveu/edicio";
 import { duradaClip, fiClip } from "@/lib/altaveu/temps";
 import type { EditorCtxValue } from "../EditorContext";
 import type { AccioMenuClip, OrdreReg } from "../registre/tipus";
-import { canviaEstatColor, estatColor } from "./estat";
+import { canviaEstatColor, estatColor, teColor } from "./estat";
 import { estadistiquesClip } from "./fotogrames";
-import { teColor } from "./PanellColor";
 
 const seleccionat = (c: EditorCtxValue): Clip | null => {
   const id = c.seleccio[0];

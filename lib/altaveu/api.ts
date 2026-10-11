@@ -24,6 +24,7 @@ import type {
   TipusRecurs,
   VisibilitatAltaveu,
 } from "./base";
+import type { OpDif } from "./estructura";
 import type { AdhesiuDef, AnimacioDef, DisposicioDef, EfecteDef, LutId, PresetExport, PresetExportId, SoDef, TransicioDef } from "./cataleg";
 import type { Edicio, MarcaV2 } from "./edicio";
 import type { RecursMeta } from "./escena";
@@ -383,6 +384,13 @@ export interface DesarProjecteInput {
   titol?: string;
   descripcio?: string | null;
   edicio?: Edicio;
+  /**
+   * Rendiment (docs/altaveu/rendiment.md): pedaç sobre l'edició desada a
+   * `revisio` en lloc de l'edició sencera. `hash` = `hashJson` del resultat
+   * esperat; si el servidor no el reprodueix respon 422 `PEDAC_INVALID` i el
+   * client torna a enviar l'edició sencera.
+   */
+  edicioPedac?: { ops: OpDif[]; hash: string };
   visibilitat?: VisibilitatAltaveu;
   marcaId?: string | null;
 }

@@ -11,10 +11,20 @@ import type { Clip, Edicio } from "../edicio";
 import type { Expansor } from "./tipus";
 
 let actiu = false;
+let auto = false;
 
 /** Activa o desactiva la simplificació (components/altaveu/editor/flux/preferencies.ts) */
 export function configuraRendiment(v: boolean): void {
   actiu = v;
+}
+
+/**
+ * Simplificació AUTOMÀTICA (escalat adaptatiu de la previsualització:
+ * components/altaveu/motor/Qualitat.ts) quan es perden fotogrames. Independent
+ * de la preferència de l'usuari.
+ */
+export function configuraRendimentAuto(v: boolean): void {
+  auto = v;
 }
 
 export function rendimentActiu(): boolean {
@@ -38,5 +48,5 @@ export const expansorRendiment: Expansor = {
   id: "rendiment",
   ambits: ["previsualitzacio"],
   ordre: 90,
-  aplica: (e) => (actiu ? simplificaEfectes(e) : e),
+  aplica: (e) => (actiu || auto ? simplificaEfectes(e) : e),
 };

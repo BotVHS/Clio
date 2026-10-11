@@ -14,6 +14,7 @@
  * sobre el costat curt de 1080 (escalaFormat).
  */
 
+import { clonaJson, comparteix } from "./estructura";
 import { z } from "zod";
 import {
   DURADA_MAX,
@@ -1195,7 +1196,7 @@ export function edicioDePlantillaSistema(id: PlantillaSistemaId, format: FormatC
 // ─── Normalització ────────────────────────────────────────────────────────────
 
 function clona<T>(v: T): T {
-  return JSON.parse(JSON.stringify(v)) as T;
+  return clonaJson(v);
 }
 
 const r3 = (t: number) => arrodoneix(t, 3);
@@ -1246,7 +1247,16 @@ function expandeixKenBurns(c: ClipImatge): void {
  *   - garanteix que `formatPrincipal` és dins `formats`.
  */
 export function normalitzaEdicio(entrada: Edicio): Edicio {
-  const e = normalitzaLinia(clona(entrada));
+  return normalitzaEdicioInSitu(clona(entrada));
+}
+
+/**
+ * Com `normalitzaEdicio` però SENSE còpia: muta i retorna `e`. Només per a una
+ * edició que el cridador acaba de copiar i que no comparteix amb ningú (els
+ * reducers: `const e = clona(e0); …; return normalitzaDesDe(e0, e)`).
+ */
+export function normalitzaEdicioInSitu(e0: Edicio): Edicio {
+  const e = normalitzaLinia(e0);
   // v3: cada seqüència addicional es normalitza igual que l'arrel
   if (e.sequencies?.length) {
     e.sequencies = e.sequencies.map((q) => {
@@ -1260,6 +1270,16 @@ export function normalitzaEdicio(entrada: Edicio): Edicio {
     e.grups = e.grups.map((g) => ({ ...g, clipIds: g.clipIds.filter((x) => ids.has(x)) })).filter((g) => g.clipIds.length > 0);
   }
   return e;
+}
+
+/**
+ * Final d'un reducer: normalitza in situ la còpia `propia` (feta de `e0`) i hi
+ * aplica compartició estructural amb `e0` (lib/altaveu/estructura.ts): els clips,
+ * pistes i línies que no han canviat conserven la referència d'`e0`, i si no ha
+ * canviat res es retorna `e0` mateix.
+ */
+export function normalitzaDesDe(e0: Edicio, propia: Edicio): Edicio {
+  return comparteix(e0, normalitzaEdicioInSitu(propia));
 }
 
 /** Normalització d'una sola línia de temps (l'arrel d'una Edicio), in situ. */

@@ -20,11 +20,9 @@ import { Reproductor } from "../motor/Reproductor";
 import { BarraSuperior, DialegDreceres } from "./BarraSuperior";
 import { AltaveuApiError, triaDades, type FontDades } from "./dades";
 import { EditorProvider, useEditor, type EditorCtxValue, type Eina } from "./EditorContext";
-import { VeuEnOff } from "./gravacio/VeuEnOff";
 import { FranjaBloqueig } from "./colaboracio/FranjaBloqueig";
 import { useBloqueig } from "./colaboracio/useBloqueig";
 import { Inspector } from "./inspector/Inspector";
-import { EditorMobil } from "./mobil/EditorMobil";
 import { useOperacions } from "./operacions";
 import { DialegComprovacio, DialegExacta, DialegExporta, useExportacions } from "./Sortida";
 import { Timeline } from "./timeline/Timeline";
@@ -35,6 +33,11 @@ import { DIALEGS, PESTANYES_ESQUERRA } from "./registre";
 import { SEQUENCIA_PRINCIPAL, normalitzaEdicio, trobaSequencia, vistaSequencia } from "@/lib/altaveu/edicio";
 import { desaVistaAmbSequencies } from "@/lib/altaveu/accions/sequencies";
 import { BotoText, FOCUS, Pestanyes, Separador } from "./ui";
+import { diferit } from "./registre/diferit";
+
+// Rendiment: la disposició de mòbil i la gravació de veu en off es carreguen a demanda
+const EditorMobil = diferit(() => import("./mobil/EditorMobil").then((m) => m.EditorMobil));
+const VeuEnOff = diferit(() => import("./gravacio/VeuEnOff").then((m) => m.VeuEnOff));
 import { Transport } from "./visor/Transport";
 import { Visor } from "./visor/Visor";
 
@@ -187,6 +190,11 @@ function EditorCarregat({ projecte, dades }: { projecte: ProjecteDetall; dades: 
         if (rr.tipus === "AUDIO") return dades.urlMedia(rr, "font") ?? dades.urlMedia(rr, "proxy");
         // v3 (F13, P6): el mode rendiment força el proxy de 360p també a l'escriptori
         return (mobilRef.current || modeRendiment() ? dades.urlMedia(rr, "proxy-360") : null) ?? dades.urlMedia(rr, "proxy") ?? dades.urlMedia(rr, "font");
+      },
+      // Scrub instantani: la miniatura del sprite mentre es descodifica el fotograma
+      sprite: (id) => {
+        const rr = recursosRef.current.get(id);
+        return rr ? dades.sprite(rr) : null;
       },
     });
     setRep(r);

@@ -6,10 +6,14 @@
 
 import { EditorMascara } from "../../color/EditorMascara";
 import { MENU_P2, ORDRES_P2 } from "../../color/ordres";
-import { PanellColor, teColor } from "../../color/PanellColor";
-import { Scopes } from "../../color/Scopes";
+import { teColor } from "../../color/estat";
 import { SincronitzaColor } from "../../color/Sincronitza";
 import type { PaquetEditor } from "../tipus";
+import { diferit } from "../diferit";
+
+// Rendiment: carregats a demanda (no entren al tros inicial de l'editor)
+const Scopes = diferit(() => import("../../color/Scopes").then((m) => m.Scopes));
+const PanellColor = diferit(() => import("../../color/PanellColor").then((m) => m.PanellColor), { alcada: 200 });
 
 export const PAQUET_EDITOR_P2: PaquetEditor = {
   // B1-B12: pestanya «Color» (després de «Efectes»: 25)

@@ -15,7 +15,7 @@ import { avaluaKeyframes, cubicBezier, duradaClip, easing } from "@/lib/altaveu/
 import { useEditor, useTemps } from "../EditorContext";
 import { formatNum } from "../format";
 import { nomPropietat } from "../timeline/util";
-import type { PanellInspector, SeleccioInspector } from "../registre/tipus";
+import type { SeleccioInspector } from "../registre/tipus";
 import { Avis, BotoText, FOCUS, Fila, Interruptor, Seccio, Seleccio } from "../ui";
 import { posaEstatMuntatge, useEstatMuntatge } from "./estat";
 
@@ -158,7 +158,7 @@ function GraficValors({ clip, prop, kfs, seleccionat, onTria }: { clip: Clip; pr
   );
 }
 
-function PanellCorbes({ sel }: { sel: SeleccioInspector }) {
+export function PanellCorbes({ sel }: { sel: SeleccioInspector }) {
   const { ed, editable, rep } = useEditor();
   const t = useTemps(rep, 10);
   const m = useEstatMuntatge();
@@ -249,10 +249,3 @@ function MiniCorba({ b }: { b: CorbaBezier }) {
   );
 }
 
-export const PANELL_CORBES: PanellInspector = {
-  id: "p3.corbes",
-  nom: "Corbes",
-  ordre: 65,
-  disponible: (s) => !s.multi && !!s.clip && !!s.clip.keyframes && Object.values(s.clip.keyframes).some((l) => l.length >= 2),
-  Component: PanellCorbes,
-};

@@ -23,6 +23,7 @@ import {
   audioDeClipDefecte,
   esClipAmbTram,
   normalitzaEdicio,
+  normalitzaDesDe,
   pistaPrincipal,
   transformDefecte,
   trobaClip,
@@ -46,6 +47,7 @@ import {
   type ValorParam,
 } from "./edicio";
 import { avaluaKeyframes, duradaClip, fiClip } from "./temps";
+import { clonaJson } from "./estructura";
 
 // ─── Constants i utilitats ────────────────────────────────────────────────────
 
@@ -58,7 +60,7 @@ const r3 = (t: number) => arrodoneix(t, 3);
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 function clona<T>(v: T): T {
-  return JSON.parse(JSON.stringify(v)) as T;
+  return clonaJson(v);
 }
 
 /** Interval disponible d'un recurs en temps del recurs (null = sense límit conegut). */
@@ -176,7 +178,7 @@ export function afegeixPista(e0: Edicio, tipus: TipusPista, opcions: { rol?: Pis
   const e = clona(e0);
   const p = novaPista(e, tipus, opcions);
   inserirPista(e, p, opcions.despresDe);
-  return { e: normalitzaEdicio(e), pistaId: p.id };
+  return { e: normalitzaDesDe(e0, e), pistaId: p.id };
 }
 
 export function eliminaPista(e0: Edicio, pistaId: string): Edicio {
@@ -184,14 +186,14 @@ export function eliminaPista(e0: Edicio, pistaId: string): Edicio {
   if (!p || (p.tipus === "video" && p.principal)) return e0;
   const e = clona(e0);
   e.pistes = e.pistes.filter((x) => x.id !== pistaId);
-  return normalitzaEdicio(e);
+  return normalitzaDesDe(e0, e);
 }
 
 export function actualitzaPista(e0: Edicio, pistaId: string, fn: (p: Pista) => void): Edicio {
   if (!trobaPista(e0, pistaId)) return e0;
   const e = clona(e0);
   fn(trobaPista(e, pistaId)!);
-  return normalitzaEdicio(e);
+  return normalitzaDesDe(e0, e);
 }
 
 /** Interval [a, b) lliure a la pista (excloent els clips indicats) */
@@ -322,13 +324,13 @@ export function insereixClip(e0: Edicio, clip: Clip, desti: { pistaId: string | 
   if (pista.tipus === "video" && pista.principal) {
     const idx = indexInsercio(pista, desti.t);
     pista.clips.splice(idx, 0, c as ClipVisual);
-    return normalitzaEdicio(e);
+    return normalitzaDesDe(e0, e);
   }
   c.inici = r3(Math.max(0, desti.t));
   const p = pistaPerCollocar(e, pista, c.inici, c.inici + duradaClip(c), new Set());
   if (!p) return e0;
   setClips(p, [...clipsDe(p), c]);
-  return normalitzaEdicio(e);
+  return normalitzaDesDe(e0, e);
 }
 
 /**
@@ -361,7 +363,7 @@ export function mouClip(e0: Edicio, clipId: string, desti: { pistaId: string | n
     if (idx === i) return e0;
     clips.splice(i, 1);
     clips.splice(idx, 0, c as ClipVisual);
-    return normalitzaEdicio(e);
+    return normalitzaDesDe(e0, e);
   }
 
   setClips(pOrig, clipsDe(pOrig).filter((x) => x !== c));
@@ -386,7 +388,7 @@ export function mouClip(e0: Edicio, clipId: string, desti: { pistaId: string | n
     const p = pistaPerCollocar(e, pg, nou, nou + duradaClip(g), new Set([g.id])) ?? pg;
     setClips(p, [...clipsDe(p), g]);
   }
-  return normalitzaEdicio(e);
+  return normalitzaDesDe(e0, e);
 }
 
 /** Mou el clip a la pista compatible de sobre (+1) o de sota (−1). A dalt de tot en crea una. */
@@ -454,7 +456,7 @@ export function eliminaClips(e0: Edicio, ids: string[], opcions: { ripple?: bool
     setClips(p, resta);
   }
   e.transicions = e.transicions.filter((t) => !tots.has(t.clipA) && !tots.has(t.clipB));
-  return normalitzaEdicio(e);
+  return normalitzaDesDe(e0, e);
 }
 
 // ─── Dividir ──────────────────────────────────────────────────────────────────
@@ -532,7 +534,7 @@ export function divideixClip(e0: Edicio, clipId: string, t: number): { e: Edicio
     }
   }
   if (!nous.length) return { e: e0, nous };
-  return { e: normalitzaEdicio(e), nous };
+  return { e: normalitzaDesDe(e0, e), nous };
 }
 
 /**
@@ -627,7 +629,7 @@ export function retallaClip(e0: Edicio, clipId: string, costat: "inici" | "fi", 
       for (const x of clips.slice(i + 1)) x.inici = r3(x.inici + delta);
     }
   }
-  return normalitzaEdicio(e);
+  return normalitzaDesDe(e0, e);
 }
 
 /** Clip adjacent (el següent) per a un roll: a la principal, el següent; a les lliures, el que comença on acaba. */
@@ -664,7 +666,7 @@ export function rollEdicio(e0: Edicio, clipAId: string, delta: number, opcions: 
   else b.durada = r3(b.durada - d);
   if (b.keyframes) for (const llista of Object.values(b.keyframes)) for (const k of llista) k.t = r3(k.t - d);
   if (!(p.tipus === "video" && p.principal)) b.inici = r3(b.inici + d);
-  return normalitzaEdicio(e);
+  return normalitzaDesDe(e0, e);
 }
 
 /**
@@ -685,7 +687,7 @@ export function slipClip(e0: Edicio, clipId: string, delta: number, opcions: { l
     const v = lim ? clamp(c.tRecurs + delta, lim.inici, lim.fi) : Math.max(0, c.tRecurs + delta);
     if (Math.abs(v - c.tRecurs) < EPS) return e0;
     c.tRecurs = r3(v);
-    return normalitzaEdicio(e);
+    return normalitzaDesDe(e0, e);
   }
   if (!esMedia(c)) return e0;
   let d = delta;
@@ -694,7 +696,7 @@ export function slipClip(e0: Edicio, clipId: string, delta: number, opcions: { l
   if (Math.abs(d) < EPS) return e0;
   c.entrada = r3(c.entrada + d);
   c.sortida = r3(c.sortida + d);
-  return normalitzaEdicio(e);
+  return normalitzaDesDe(e0, e);
 }
 
 // ─── Actualitzacions genèriques ───────────────────────────────────────────────
@@ -704,14 +706,14 @@ export function actualitzaClip(e0: Edicio, clipId: string, fn: (c: Clip) => void
   if (!trobaClip(e0, clipId)) return e0;
   const e = clona(e0);
   fn(trobaClip(e, clipId)!.clip);
-  return normalitzaEdicio(e);
+  return normalitzaDesDe(e0, e);
 }
 
 /** Aplica `fn` a una còpia de l'edició (canvis de projecte). */
 export function actualitzaEdicio(e0: Edicio, fn: (e: Edicio) => void): Edicio {
   const e = clona(e0);
   fn(e);
-  return normalitzaEdicio(e);
+  return normalitzaDesDe(e0, e);
 }
 
 /** Canvia la velocitat mantenint l'entrada (la durada a la línia de temps canvia). */
@@ -849,14 +851,14 @@ export function posaTransicio(e0: Edicio, clipA: string, tipus: TransicioRef, du
   const id = existent?.id ?? nouId("t");
   e.transicions = e.transicions.filter((t) => t.clipA !== clipA);
   e.transicions.push({ id, clipA, clipB: b.id, tipus, durada: d });
-  return { e: normalitzaEdicio(e), id };
+  return { e: normalitzaDesDe(e0, e), id };
 }
 
 export function treuTransicio(e0: Edicio, id: string): Edicio {
   if (!e0.transicions.some((t) => t.id === id)) return e0;
   const e = clona(e0);
   e.transicions = e.transicions.filter((t) => t.id !== id);
-  return normalitzaEdicio(e);
+  return normalitzaDesDe(e0, e);
 }
 
 export function duradaTransicio(e0: Edicio, id: string, durada: number): Edicio {

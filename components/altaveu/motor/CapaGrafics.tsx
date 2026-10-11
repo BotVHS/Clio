@@ -164,6 +164,38 @@ function posicioBloc(alineacio: EstilText["alineacio"], format: FormatClip, y: n
   return { left: "50%", top: `${y * 100}%`, transform: "translate(-50%, -50%)" };
 }
 
+// ─── Firmes (rendiment) ───────────────────────────────────────────────────────
+
+const idsObjecte = new WeakMap<object, number>();
+let seguentId = 1;
+/** Identitat estable d'un objecte (els clips sense canvis conserven la referència) */
+export function idObjecte(o: object): number {
+  let id = idsObjecte.get(o);
+  if (id == null) {
+    id = seguentId++;
+    idsObjecte.set(o, id);
+  }
+  return id;
+}
+
+/**
+ * Firma del que pinta `CapaGrafics` per a una escena: si no canvia, el DOM
+ * tampoc (la capa no es torna a renderitzar a cada fotograma de reproducció).
+ */
+export function firmaGrafics(escena: Escena | null): string {
+  if (!escena) return "";
+  let s = escena.format;
+  for (const { clip, estat } of escena.grafics) {
+    const e = estat as unknown as Record<string, number>;
+    s += `|${idObjecte(clip)}:${e.dx},${e.dy},${e.rotacio},${e.escala},${e.opacitat},${e.difuminat},${e.revela}`;
+    if (clip.tipus === "text" && esTextRic(clip)) s += `@${escena.t}`;
+  }
+  const sub = escena.subtitol;
+  if (sub) s += `#${sub.linia.id}:${sub.linia.inici}:${sub.paraulaActiva}:${sub.linia.parlant ?? ""}:${sub.linia.text}`;
+  if (escena.barra) s += `#${escena.barra.progres.toFixed(4)}`;
+  return s;
+}
+
 /** Totes les capes de gràfics d'una escena */
 export const CapaGrafics = memo(function CapaGrafics({
   escena,

@@ -10,6 +10,12 @@
  *
  * En pausa només es repinta quan cal (seek, canvi d'edició, fotograma nou).
  * Pausa automàtica en `visibilitychange` (mòbil).
+ *
+ * Rendiment (docs/altaveu/rendiment.md): els seeks d'un mateix fotograma
+ * s'agrupen (un sol pintat per rAF); escalat adaptatiu de qualitat
+ * (./Qualitat.ts) segons els fotogrames perduts; i, mentre un vídeo no té el
+ * fotograma demanat (scrub), la cel·la del sprite de miniatures fa de
+ * substitut immediat.
  */
 
 import type { FormatClip } from "@/lib/altaveu/base";
@@ -24,6 +30,9 @@ import { MotorAudio } from "./MotorAudio";
 import { Rellotge } from "./Rellotge";
 import { Reserva2D } from "./Reserva2D";
 import { Sincronitzador } from "./Sincronitzador";
+import { ControlQualitat, esDispositiuFeble, infoDispositiu, type NivellQualitat } from "./Qualitat";
+import { configuraRendimentAuto } from "@/lib/altaveu/expansors/rendiment";
+import type { SpriteMeta } from "@/lib/altaveu/base";
 
 export interface EstatReproductor {
   reproduint: boolean;
@@ -36,11 +45,15 @@ export interface EstatReproductor {
   /** Àudio sense WebAudio (iOS antic): sense ducking ni efectes */
   audioReserva: boolean;
   esperant: boolean;
+  /** Rendiment: la previsualització s'ha rebaixat (resolució o efectes) perquè es perdien fotogrames */
+  qualitatReduida: boolean;
 }
 
 export interface OpcionsReproductor {
   resolUrl: ResolUrl;
   mobil: boolean;
+  /** Sprite de miniatures d'un recurs (substitut immediat durant l'scrub) */
+  sprite?: (recursId: string) => { url: string; meta: SpriteMeta } | null;
 }
 
 type Oient = (t: number, escena: Escena | null) => void;
@@ -70,11 +83,19 @@ export class Reproductor {
   private ultimaEscena: Escena | null = null;
   private estat: EstatReproductor;
   private destruit = false;
+  /** Escalat adaptatiu de qualitat (el Visor n'aplica l'escala al llenç) */
+  readonly qualitat: ControlQualitat;
+  private rafAnterior = 0;
+  private sprites = new Map<string, { img: HTMLImageElement; llesta: boolean }>();
+  private substituts = new Map<string, { canvas: HTMLCanvasElement; idx: number; versio: number }>();
 
   constructor(private op: OpcionsReproductor) {
     this.gestor = new GestorMedia({ resolUrl: op.resolUrl, mobil: op.mobil, avisa: () => this.invalida() });
     this.sincro = new Sincronitzador(op.mobil ? 2 : 6);
-    this.estat = { reproduint: false, rate: 1, bucle: false, aproximada: false, simplificat: false, audioReserva: this.audio.reserva, esperant: false };
+    this.estat = { reproduint: false, rate: 1, bucle: false, aproximada: false, simplificat: false, audioReserva: this.audio.reserva, esperant: false, qualitatReduida: false };
+    this.qualitat = new ControlQualitat({ feble: op.mobil || esDispositiuFeble(infoDispositiu()) });
+    this.qualitat.subscriu((n) => this.aplicaQualitat(n));
+    configuraRendimentAuto(this.qualitat.actual.simplifica);
     if (typeof document !== "undefined") document.addEventListener("visibilitychange", this.onVisibilitat);
   }
 
@@ -139,6 +160,12 @@ export class Reproductor {
     this.invalida();
   }
 
+  private aplicaQualitat(n: NivellQualitat): void {
+    configuraRendimentAuto(n.simplifica);
+    this.canviaEstat({ qualitatReduida: this.qualitat.nivell > 0 });
+    this.reexpandeix();
+  }
+
   /** Efecte provisional (hover a la galeria) */
   setProva(p: { clipId: string; efecte: string; params: Record<string, ValorParam> } | null): void {
     this.prova = p;
@@ -161,6 +188,8 @@ export class Reproductor {
   }
 
   reprodueix(): void {
+    this.qualitat.reinicia();
+    this.rafAnterior = 0;
     const font = this.audio.activa();
     if (font) this.rellotge.setFont(font);
     this.rellotge.play();
@@ -258,11 +287,61 @@ export class Reproductor {
       const r = this.recursos.get(f.recursId);
       w = r?.amplada || font?.amplada || 1;
       h = r?.alcada || font?.alcada || 1;
+      // Scrub: si el vídeo encara no té el fotograma demanat (o no s'ha carregat), la cel·la
+      // del sprite de miniatures fa de substitut immediat fins que arriba
+      if (!this.rellotge.enMarxa) {
+        const esperat = f.tRecurs - (r?.fitxerOffset ?? 0);
+        const lluny = !font || !font.pintable || (!font.llest && Math.abs(font.temps - esperat) > 0.5);
+        if (lluny) {
+          const sub = this.substitut(f.recursId, f.tRecurs);
+          if (sub) return { font: sub.canvas, versio: sub.versio, dinamica: false, w, h };
+        }
+      }
     }
     const pintable = font?.pintable;
     if (!font || !pintable) return null;
-    return { font: pintable, versio: font.versio, dinamica: font.tipus === "video" && font.enMarxa, w, h };
+    // Amb fotogrames notificats (perQuadre) la textura només es puja quan n'hi ha un de nou
+    return { font: pintable, versio: font.versio, dinamica: font.tipus === "video" && font.enMarxa && !font.perQuadre, w, h };
   };
+
+  /** Cel·la del sprite de miniatures d'un recurs a l'instant tRecurs (canvas petit), o null */
+  private substitut(recursId: string, tRecurs: number): { canvas: HTMLCanvasElement; versio: number } | null {
+    const s = this.op.sprite?.(recursId);
+    if (!s || !s.meta.n || typeof document === "undefined") return null;
+    let sp = this.sprites.get(s.url);
+    if (!sp) {
+      const img = new Image();
+      img.decoding = "async";
+      const nou = { img, llesta: false };
+      img.onload = () => {
+        nou.llesta = true;
+        this.invalida();
+      };
+      img.src = s.url;
+      this.sprites.set(s.url, nou);
+      sp = nou;
+    }
+    if (!sp.llesta) return null;
+    const m = s.meta;
+    const off = this.recursos.get(recursId)?.fitxerOffset ?? 0;
+    const idx = Math.max(0, Math.min(m.n - 1, Math.round((tRecurs - off) / m.interval)));
+    let e = this.substituts.get(recursId);
+    if (!e) {
+      const canvas = document.createElement("canvas");
+      canvas.width = m.cw;
+      canvas.height = m.ch;
+      e = { canvas, idx: -1, versio: 0 };
+      this.substituts.set(recursId, e);
+    }
+    if (e.idx !== idx) {
+      const ctx = e.canvas.getContext("2d");
+      if (!ctx) return null;
+      ctx.drawImage(sp.img, (idx % m.columnes) * m.cw, Math.floor(idx / m.columnes) * m.ch, m.cw, m.ch, 0, 0, m.cw, m.ch);
+      e.idx = idx;
+      e.versio++;
+    }
+    return e;
+  }
 
   /** v3 (C4, P3): escena d'una seqüència niada (vista expandida, memoritzada per edició) */
   private escenaSequencia(id: string, t: number): Escena | null {
@@ -276,11 +355,14 @@ export class Reproductor {
     return avaluaEscena(v, Math.max(0, t), this.format, this.recursos);
   }
 
-  private fotogramaRaf = () => {
+  private fotogramaRaf = (ara: number = performance.now()) => {
     this.raf = 0;
     if (this.destruit || !this.e) return;
     const { t, salt, acabat } = this.rellotge.tic();
     const reproduint = this.rellotge.enMarxa;
+    // Escalat adaptatiu: interval entre fotogrames consecutius de reproducció
+    if (reproduint && this.rafAnterior) this.qualitat.registra(ara - this.rafAnterior, ara);
+    this.rafAnterior = reproduint ? ara : 0;
     if (acabat) {
       this.audio.silencia();
       for (const f of this.gestor.fonts()) f.font.pause();

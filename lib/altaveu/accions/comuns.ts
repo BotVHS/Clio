@@ -6,18 +6,23 @@
  */
 
 import { arrodoneix } from "../base";
-import { normalitzaEdicio, type Edicio } from "../edicio";
+import { normalitzaDesDe, type Edicio } from "../edicio";
+import { clonaJson } from "../estructura";
 
 export const r3 = (t: number) => arrodoneix(t, 3);
 export const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 export function clona<T>(v: T): T {
-  return JSON.parse(JSON.stringify(v)) as T;
+  return clonaJson(v);
 }
 
-/** Aplica una mutació a una còpia i la normalitza */
+/**
+ * Aplica una mutació a una còpia i la normalitza, amb compartició estructural
+ * amb `e0` (els subarbres que no canvien conserven la referència; sense canvis
+ * retorna `e0`).
+ */
 export function muta(e0: Edicio, fn: (e: Edicio) => void): Edicio {
   const e = clona(e0);
   fn(e);
-  return normalitzaEdicio(e);
+  return normalitzaDesDe(e0, e);
 }

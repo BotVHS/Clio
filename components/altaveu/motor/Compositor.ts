@@ -11,6 +11,13 @@
  *   - els fons d'encaix («encaixat» amb color, «difuminat» amb gaussià ×¼).
  * Resolució del llenç = mida a pantalla × min(devicePixelRatio, 1,5) (la
  * fixa el Visor). Tot amb alfa premultiplicat.
+ *
+ * Rendiment (docs/altaveu/rendiment.md): programes compilats en memòria cau per
+ * clau (el codi GLSL només es genera la primera vegada; canviar paràmetres només
+ * canvia uniforms), ubicacions d'uniforms en memòria cau, textures reutilitzades
+ * per font (`texSubImage2D` si la mida no canvia; els vídeos només es tornen a
+ * pujar quan hi ha un fotograma nou), grup de framebuffers i miniatures de la
+ * galeria sense `readPixels` (còpia GPU→canvas 2D amb `drawImage`).
  */
 
 import { LUTS, defEfecte, type LutId } from "@/lib/altaveu/cataleg";
@@ -94,11 +101,21 @@ export function parseCube(text: string): { mida: number; dades: Uint8Array } | n
   return { mida, dades };
 }
 
+/** Mida en píxels d'una font de textura (0 si no se sap: es fa servir texImage2D) */
+function midaFont(f: TexImageSource): [number, number] {
+  const x = f as Partial<HTMLVideoElement & VideoFrame & HTMLImageElement & HTMLCanvasElement>;
+  if (typeof x.videoWidth === "number") return [x.videoWidth, x.videoHeight ?? 0];
+  if (typeof x.displayWidth === "number") return [x.displayWidth, x.displayHeight ?? 0];
+  if (typeof x.naturalWidth === "number") return [x.naturalWidth, x.naturalHeight ?? 0];
+  if (typeof x.width === "number") return [x.width, x.height ?? 0];
+  return [0, 0];
+}
+
 export class Compositor {
   readonly gl: WebGL2RenderingContext;
   private vao: WebGLVertexArrayObject;
   private programes = new Map<string, Programa>();
-  private textures = new WeakMap<object, { tex: WebGLTexture; versio: number }>();
+  private textures = new WeakMap<object, { tex: WebGLTexture; versio: number; w: number; h: number }>();
   private lliures: Fbo[] = [];
   private usats: Fbo[] = [];
   private luts = new Map<string, { tex: WebGLTexture; mida: number } | "carregant" | "error">();
@@ -131,10 +148,12 @@ export class Compositor {
 
   // ─── Recursos GL ────────────────────────────────────────────────────────────
 
-  private programa(clau: string, vs: string, fs: string): Programa {
+  private programa(clau: string, vs: string, fsFont: string | (() => string)): Programa {
     const ja = this.programes.get(clau);
     if (ja) return ja;
     const gl = this.gl;
+    // El GLSL només es genera (i es compila) la primera vegada que es fa servir la clau
+    const fs = typeof fsFont === "function" ? fsFont() : fsFont;
     const compila = (tipus: number, src: string) => {
       const s = gl.createShader(tipus)!;
       gl.shaderSource(s, src);
@@ -204,7 +223,7 @@ export class Compositor {
     const clau = f.font as unknown as object;
     let e = this.textures.get(clau);
     if (!e) {
-      e = { tex: this.nouTex(), versio: -1 };
+      e = { tex: this.nouTex(), versio: -1, w: 0, h: 0 };
       this.textures.set(clau, e);
     }
     if (f.dinamica || e.versio !== f.versio) {
@@ -212,7 +231,14 @@ export class Compositor {
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       try {
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, f.font);
+        const [w, h] = midaFont(f.font);
+        // Mateixa mida: es reaprofita l'emmagatzematge de la textura (sense tornar-la a assignar)
+        if (w && h && w === e.w && h === e.h) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, f.font);
+        else {
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, f.font);
+          e.w = w;
+          e.h = h;
+        }
         e.versio = f.versio;
       } catch {
         return null;
@@ -371,7 +397,7 @@ export class Compositor {
         tex3d = { u_lut: l.tex };
         extra.u_midaLut = l.mida;
       }
-      const prog = this.programa(`fx:${ef.efecte}`, VS_PLE, fsEfecte(impl.glsl));
+      const prog = this.programa(`fx:${ef.efecte}`, VS_PLE, () => fsEfecte(impl.glsl));
       const base = impl.uniforms(ef.params, { escala, w: cur.w, h: cur.h, fotograma });
       for (const passada of impl.passades ?? [{}]) {
         const out = this.fbo(cur.w, cur.h);
@@ -620,7 +646,7 @@ export class Compositor {
   /** v3: programa d'una transició del registre (convenció d'Altaveu o de gl-transitions) */
   private programaTransicio(ref: string): Programa {
     const tg = transicioGlsl(ref);
-    return this.programa(`tr:${tg.id}`, VS_PLE, tg.convencio === "gl-transitions" ? fsTransicioGlTransitions(tg.glsl) : fsTransicioAltaveu(tg.glsl));
+    return this.programa(`tr:${tg.id}`, VS_PLE, () => (tg.convencio === "gl-transitions" ? fsTransicioGlTransitions(tg.glsl) : fsTransicioAltaveu(tg.glsl)));
   }
 
   private canvasCapes = new Map<string, { canvas: HTMLCanvasElement | OffscreenCanvas; clau: string; versio: number }>();
@@ -806,13 +832,35 @@ export class Compositor {
       this.allibera(neg);
       res = out;
     }
+    const ctx = desti.getContext("2d");
+    if (!ctx) {
+      this.lliures.push(...this.usats);
+      this.usats = [];
+      return false;
+    }
+    const cw = this.canvas.width;
+    const ch = this.canvas.height;
+    if (w <= cw && h <= ch && this.ultima) {
+      // Sense readPixels (sincronitza CPU i GPU): la miniatura es pinta a la cantonada del
+      // llenç, se'n copia amb drawImage (GPU→GPU si el canvas 2D és accelerat) i es restaura
+      // el fotograma de la previsualització abans que el navegador el compongui
+      this.objectiu(null);
+      gl.viewport(0, ch - h, w, h);
+      this.barreja(false);
+      this.copia(res.tex);
+      ctx.clearRect(0, 0, w, h);
+      ctx.drawImage(this.canvas, 0, 0, w, h, 0, 0, w, h);
+      this.objectiu(null);
+      this.copia(this.ultima.tex);
+      this.lliures.push(...this.usats);
+      this.usats = [];
+      return true;
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, res.fb);
     const px = new Uint8Array(w * h * 4);
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
     this.lliures.push(...this.usats);
     this.usats = [];
-    const ctx = desti.getContext("2d");
-    if (!ctx) return false;
     const img = ctx.createImageData(w, h);
     // readPixels comença per baix: es gira verticalment
     for (let y = 0; y < h; y++) img.data.set(px.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);

@@ -19,7 +19,6 @@ import { SEQUENCIA_PRINCIPAL, duradaSequencia, type Edicio } from "@/lib/altaveu
 import { duradaProjecte } from "@/lib/altaveu/temps";
 import { useEditor } from "../EditorContext";
 import { formatTC } from "../format";
-import type { DialegReg, FilaTimeline, PestanyaEsquerra } from "../registre/tipus";
 import { Avis, BotoIcona, BotoPrimari, BotoText, CampText, CapcaleraPanell, FOCUS } from "../ui";
 import { niaSeleccionats, obreSequencia } from "./accions";
 
@@ -52,7 +51,7 @@ function useCanviaSencera() {
   return (etiqueta: string, fn: (e: Edicio) => Edicio) => c.ed.canvia(etiqueta, fn);
 }
 
-function PestanyaSequencies() {
+export function PestanyaSequencies() {
   const c = useEditor();
   const canvia = useCanviaSencera();
   const [editant, setEditant] = useState<string | null>(null);
@@ -151,16 +150,10 @@ function PestanyaSequencies() {
   );
 }
 
-export const PESTANYA_SEQUENCIES: PestanyaEsquerra = {
-  id: "p3.sequencies",
-  nom: "Seqüències",
-  ordre: 70,
-  Component: PestanyaSequencies,
-};
 
 // ─── Pestanyes sobre la línia de temps ────────────────────────────────────────
 
-function FilaPestanyes() {
+export function FilaPestanyes() {
   const c = useEditor();
   const files = llistaSequencies(c.edicioCompleta);
   return (
@@ -185,19 +178,10 @@ function FilaPestanyes() {
   );
 }
 
-export const FILA_PESTANYES_SEQUENCIA: FilaTimeline = {
-  id: "p3.pestanyes-sequencia",
-  nom: "Seqüències",
-  alcada: 24,
-  posicio: "dalt",
-  ordre: 5,
-  visible: (c) => (c.edicioCompleta.sequencies?.length ?? 0) > 0,
-  Component: FilaPestanyes,
-};
 
 // ─── Diàleg: exporta una seqüència ────────────────────────────────────────────
 
-function DialegExportaSequencia({ onTanca, props }: { onTanca: () => void; props?: Record<string, unknown> }) {
+export function DialegExportaSequencia({ onTanca, props }: { onTanca: () => void; props?: Record<string, unknown> }) {
   const c = useEditor();
   const id = typeof props?.sequenciaId === "string" ? props.sequenciaId : SEQUENCIA_PRINCIPAL;
   const nom = llistaSequencies(c.edicioCompleta).find((q) => q.id === id)?.nom ?? "Seqüència";
@@ -260,4 +244,3 @@ function DialegExportaSequencia({ onTanca, props }: { onTanca: () => void; props
   );
 }
 
-export const DIALEG_EXPORTA_SEQUENCIA: DialegReg = { id: "p3.exporta-sequencia", Component: DialegExportaSequencia };

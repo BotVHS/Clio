@@ -10,11 +10,14 @@
  */
 
 import { CapaComentaris, FilaComentaris, filaComentarisVisible } from "../../colaboracio/MarquesComentaris";
-import { DialegComenta } from "../../colaboracio/DialegComenta";
 import { PANELL_COMENTARIS, PANELL_REVISIO, estatColabActual, posaEstatColab } from "../../colaboracio/estat";
-import { PanellComentaris } from "../../colaboracio/PanellComentaris";
-import { PanellRevisio } from "../../colaboracio/PanellRevisio";
 import type { PaquetEditor, SeleccioInspector } from "../tipus";
+import { diferit } from "../diferit";
+
+// Rendiment: carregats a demanda (no entren al tros inicial de l'editor)
+const DialegComenta = diferit(() => import("../../colaboracio/DialegComenta").then((m) => m.DialegComenta));
+const PanellComentaris = diferit(() => import("../../colaboracio/PanellComentaris").then((m) => m.PanellComentaris), { alcada: 80 });
+const PanellRevisio = diferit(() => import("../../colaboracio/PanellRevisio").then((m) => m.PanellRevisio), { alcada: 80 });
 
 const senseSeleccio = (s: SeleccioInspector) => !s.clip && !s.multi && !s.transicio;
 

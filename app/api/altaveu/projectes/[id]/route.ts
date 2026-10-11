@@ -7,6 +7,7 @@ import { audit } from "@/lib/audit-logger";
 import { esFormat, exportActiu, type FormatClip, type VisibilitatAltaveu } from "@/lib/altaveu/base";
 import { parseEdicioV2, recursosDe, validaEdicio, type Edicio, type RecursValidacio } from "@/lib/altaveu/edicio";
 import { duradaProjecte } from "@/lib/altaveu/temps";
+import { aplicaDif, hashJson, type OpDif } from "@/lib/altaveu/estructura";
 import { ID_RE, type ConflicteRevisio, type DesarProjecteResponse } from "@/lib/altaveu/api";
 import { filtreRecursosVisibles, potCompartir, potEliminarProjecte, requireProjecte, visibilitatsPermeses } from "@/lib/altaveu/acces";
 import { abortar } from "@/lib/altaveu/cua";
@@ -43,6 +44,8 @@ const patchSchema = z.object({
   titol: z.string().trim().min(1).max(200).optional(),
   descripcio: z.string().trim().max(2000).nullable().optional(),
   edicio: z.unknown().optional(),
+  // Rendiment: pedaç sobre l'edició desada (lib/altaveu/estructura.ts)
+  edicioPedac: z.object({ ops: z.array(z.unknown()).max(5000), hash: z.string().min(1).max(16) }).optional(),
   visibilitat: z.enum(["PRIVAT", "ESPAI", "ORGANITZACIO"]).optional(),
   marcaId: z.string().regex(ID_RE).nullable().optional(),
 });
@@ -81,10 +84,25 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       membres: { select: { userId: true, rol: true } },
       recursos: { select: { recursId: true } },
       exportacions: { where: { tipus: "FINAL" }, select: { format: true, estat: true, edicioHash: true } },
+      // Només cal l'edició desada si arriba un pedaç
+      ...(d.edicioPedac && d.edicio === undefined ? { edicio: true } : {}),
     },
   });
   if (!actual) return errorResponse("Projecte no trobat", "NOT_FOUND", 404);
   if (d.revisio !== actual.revisio) return conflicte(actual.revisio);
+
+  // Pedaç: es reconstrueix l'edició a partir de la desada i se'n comprova el hash
+  let edicioEntrada: unknown = d.edicio;
+  if (edicioEntrada === undefined && d.edicioPedac) {
+    const base = (actual as { edicio?: unknown }).edicio;
+    try {
+      const nova = aplicaDif(base, d.edicioPedac.ops as OpDif[]);
+      if (hashJson(nova) !== d.edicioPedac.hash) throw new Error("hash");
+      edicioEntrada = nova;
+    } catch {
+      return NextResponse.json({ error: "No s'ha pogut aplicar el pedaç: cal l'edició sencera", code: "PEDAC_INVALID" }, { status: 422 });
+    }
+  }
 
   const data: Prisma.VideoProjecteUncheckedUpdateManyInput = { revisio: { increment: 1 }, editorId: session.user.id, editatAt: new Date() };
   if (d.titol !== undefined) data.titol = d.titol;
@@ -109,9 +127,9 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   let edicio: Edicio | null = null;
   let recursIds: string[] = [];
   let revisions: Record<string, number> = {};
-  if (d.edicio !== undefined) {
+  if (edicioEntrada !== undefined) {
     try {
-      edicio = parseEdicioV2(d.edicio);
+      edicio = parseEdicioV2(edicioEntrada);
     } catch (err) {
       const issue = err instanceof z.ZodError ? err.issues[0] : null;
       return errorResponse(`L'edició no és vàlida${issue ? ` (${issue.path.join(".")}: ${issue.message})` : ""}`, "VALIDATION_ERROR", 400);

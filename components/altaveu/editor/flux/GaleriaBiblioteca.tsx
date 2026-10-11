@@ -26,7 +26,7 @@ import { creditEntrada } from "@/lib/altaveu/biblioteca/llicencies";
 import { paramsAmbDefectes, type EfecteId, type TransicioId } from "@/lib/altaveu/cataleg";
 import { pistaPrincipal, trobaClip } from "@/lib/altaveu/edicio";
 import { fiClip } from "@/lib/altaveu/temps";
-import { useEditor, useEscena } from "../EditorContext";
+import { useEditor, useTempsQuiet } from "../EditorContext";
 import { MIME_EFECTE, MIME_TRANSICIO, useOperacions } from "../operacions";
 import { BotoPrimari, BotoText, FOCUS } from "../ui";
 import { Dialeg } from "./Dialeg";
@@ -118,7 +118,8 @@ export function GaleriaBiblioteca() {
   const { rep, format, editable } = c;
   const ops = useOperacions();
   const prefs = usePreferencies();
-  const escena = useEscena(rep);
+  // Rendiment: només quan el capçal s'atura (no a cada fotograma de reproducció)
+  const tQuiet = useTempsQuiet(rep);
   const objectiu = useClipObjectiu();
   const reduit = useMovimentReduit();
   const idCerca = useId();
@@ -148,7 +149,7 @@ export function GaleriaBiblioteca() {
   useEffect(() => {
     const t = window.setTimeout(() => setClau((k) => k + 1), 300);
     return () => window.clearTimeout(t);
-  }, [escena?.t, format]);
+  }, [tQuiet, format]);
 
   const favorits = useMemo(() => new Set(prefs.biblioteca.favorits), [prefs.biblioteca.favorits]);
   const els = useMemo(() => elementsGaleria(tipus), [tipus]);

@@ -7,18 +7,22 @@
  */
 
 import { marcadorVei } from "@/lib/altaveu/accions/marcadors";
-import { DialegCredits } from "../../flux/Credits";
-import { DialegDreceresEditables } from "../../flux/Dreceres";
-import { DialegExportacioEspecial, DialegLots } from "../../flux/Exportacions";
-import { GaleriaBiblioteca } from "../../flux/GaleriaBiblioteca";
-import { PestanyaMarcadors } from "../../flux/Marcadors";
 import { Minimapa } from "../../flux/Minimapa";
 import { PanellBiblioteca, panellBibliotecaDisponible } from "../../flux/PanellBiblioteca";
-import { DialegPaleta } from "../../flux/Paleta";
 import { desaPreferencies, preferencies } from "../../flux/preferencies";
 import { CapaTram, SincronitzaRendiment, renderitzaTramOrdre } from "../../flux/TramRenderitzat";
 import { DialegVersions, VersionsAuto } from "../../flux/Versions";
 import type { PaquetEditor } from "../tipus";
+import { diferit } from "../diferit";
+
+// Rendiment: carregats a demanda (no entren al tros inicial de l'editor)
+const DialegCredits = diferit(() => import("../../flux/Credits").then((m) => m.DialegCredits));
+const DialegDreceresEditables = diferit(() => import("../../flux/Dreceres").then((m) => m.DialegDreceresEditables));
+const DialegExportacioEspecial = diferit(() => import("../../flux/Exportacions").then((m) => m.DialegExportacioEspecial));
+const DialegLots = diferit(() => import("../../flux/Exportacions").then((m) => m.DialegLots));
+const GaleriaBiblioteca = diferit(() => import("../../flux/GaleriaBiblioteca").then((m) => m.GaleriaBiblioteca), { alcada: 200 });
+const PestanyaMarcadors = diferit(() => import("../../flux/Marcadors").then((m) => m.PestanyaMarcadors), { alcada: 120 });
+const DialegPaleta = diferit(() => import("../../flux/Paleta").then((m) => m.DialegPaleta));
 
 export const PAQUET_EDITOR_P6: PaquetEditor = {
   pestanyes: [

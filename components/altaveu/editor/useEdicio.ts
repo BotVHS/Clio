@@ -7,16 +7,26 @@
  *
  * Els clips provisionals (gravacions encara no pujades: `recursId` «local:…»)
  * no s'envien mai al servidor.
+ *
+ * Rendiment (docs/altaveu/rendiment.md): cada pas de l'historial comparteix
+ * estructura amb l'anterior (`comparteix`), l'esborrany local es desa en temps
+ * mort (no a cada moviment del ratolí) i el desat envia un pedaç (`difEdicio`)
+ * en lloc de l'edició sencera; si el servidor no el pot aplicar, l'envia sencera.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ErrorAmpliar, ProjecteDetall } from "@/lib/altaveu/api";
 import { normalitzaEdicio, type Clip, type Edicio } from "@/lib/altaveu/edicio";
+import { comparteix, difEdicio, hashJson } from "@/lib/altaveu/estructura";
 import { AltaveuApiError, type FontDades } from "./dades";
 import { desaEsborranyLocal, esborraEsborranyLocal, llegeixEsborranyLocal } from "./flux/magatzemLocal";
 
 const HISTORIAL_MAX = 150;
 const DEBOUNCE_MS = 900;
+/** Esborrany local (localStorage/IndexedDB): com a molt un cop cada… (ms) */
+const ESBORRANY_MS = 1500;
+/** localStorage és síncron i té ~5 MB: per sobre d'aquesta mida només es fa servir IndexedDB */
+const MAX_LOCALSTORAGE = 400_000;
 /** Canvis amb la mateixa clau dins d'aquest temps es fusionen en un sol pas */
 const AGRUPA_MS = 1200;
 
@@ -90,6 +100,9 @@ export function useEdicio(p: ProjecteDetall, dades: FontDades, editable: boolean
   const enCurs = useRef<Promise<number> | null>(null);
   const timer = useRef<number | null>(null);
   const conflicte = useRef(false);
+  const pedacOk = useRef(true);
+  /** la base del pedaç (desatRef) és la que té el servidor (no després de `sobreescriu`) */
+  const baseValida = useRef(true);
   const dadesRef = useRef(dades);
   dadesRef.current = dades;
 
@@ -130,13 +143,29 @@ export function useEdicio(p: ProjecteDetall, dades: FontDades, editable: boolean
     setEstatDesat("desant");
     const pr = (async () => {
       try {
-        const r = await dadesRef.current.desa(p.id, {
-          revisio: revRef.current,
-          ...(e !== desatRef.current.e ? { edicio: edicioPerDesar(e) } : {}),
-          ...(canviaTitol ? { titol: t.trim() || "Sense títol" } : {}),
-        });
+        const titolInput = canviaTitol ? { titol: t.trim() || "Sense títol" } : {};
+        let r;
+        if (e === desatRef.current.e) r = await dadesRef.current.desa(p.id, { revisio: revRef.current, ...titolInput });
+        else {
+          const perDesar = edicioPerDesar(e);
+          // Pedaç respecte de l'última edició desada (compartició estructural: només es recorre el que ha canviat)
+          const ops = dadesRef.current.mode === "api" && pedacOk.current && baseValida.current ? difEdicio(edicioPerDesar(desatRef.current.e), perDesar, 1500) : null;
+          try {
+            r = await dadesRef.current.desa(p.id, {
+              revisio: revRef.current,
+              ...(ops ? { edicioPedac: { ops, hash: hashJson(perDesar) } } : { edicio: perDesar }),
+              ...titolInput,
+            });
+          } catch (err) {
+            if (!(ops && err instanceof AltaveuApiError && err.status === 422 && err.code === "PEDAC_INVALID")) throw err;
+            // El servidor no reprodueix el document: s'envia sencer (i es deixa d'intentar en aquesta sessió)
+            pedacOk.current = false;
+            r = await dadesRef.current.desa(p.id, { revisio: revRef.current, edicio: perDesar, ...titolInput });
+          }
+        }
         revRef.current = r.revisio;
         desatRef.current = { e, titol: t };
+        baseValida.current = true;
         setErrorDesat(null);
         setAmpliar(null);
         if (pendent()) setEstatDesat("pendent");
@@ -193,6 +222,34 @@ export function useEdicio(p: ProjecteDetall, dades: FontDades, editable: boolean
     [desa, pendent],
   );
 
+  // Esborrany local en temps mort: serialitzar 1 MB a cada moviment del ratolí bloquejava el fil principal
+  const timerEsborrany = useRef<number | null>(null);
+  const escriuEsborrany = useCallback(() => {
+    if (timerEsborrany.current != null) {
+      window.clearTimeout(timerEsborrany.current);
+      timerEsborrany.current = null;
+    }
+    if (!pendent()) return;
+    const local: Esborrany = { revisio: revRef.current, edicio: edicioPerDesar(eRef.current), titol: titolRef.current, ts: Date.now() };
+    try {
+      const txt = JSON.stringify(local);
+      if (txt.length <= MAX_LOCALSTORAGE) localStorage.setItem(clauEsborrany(p.id), txt);
+      else localStorage.removeItem(clauEsborrany(p.id));
+    } catch {
+      /* quota */
+    }
+    desaEsborranyLocal(p.id, local);
+  }, [p.id, pendent]);
+  const programaEsborrany = useCallback(() => {
+    if (timerEsborrany.current != null) window.clearTimeout(timerEsborrany.current);
+    timerEsborrany.current = window.setTimeout(() => {
+      timerEsborrany.current = null;
+      const ric = (window as Window & { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+      if (ric) ric(() => escriuEsborrany(), { timeout: 2000 });
+      else escriuEsborrany();
+    }, ESBORRANY_MS);
+  }, [escriuEsborrany]);
+
   const primer = useRef(true);
   useEffect(() => {
     if (primer.current) {
@@ -201,23 +258,20 @@ export function useEdicio(p: ProjecteDetall, dades: FontDades, editable: boolean
     }
     if (!editable || !pendent()) return;
     if (!conflicte.current) setEstatDesat((s) => (s === "desant" ? s : "pendent"));
-    const local: Esborrany = { revisio: revRef.current, edicio: edicioPerDesar(st.e), titol, ts: Date.now() };
-    try {
-      localStorage.setItem(clauEsborrany(p.id), JSON.stringify(local));
-    } catch {
-      /* quota */
-    }
-    desaEsborranyLocal(p.id, local);
+    programaEsborrany();
     if (!conflicte.current) programa();
-  }, [st.e, titol, p.id, pendent, programa, editable]);
+  }, [st.e, titol, p.id, pendent, programa, editable, programaEsborrany]);
 
   useEffect(() => {
     const onHide = () => {
-      if (document.visibilityState === "hidden" && pendent() && !conflicte.current && editable) desa().catch(() => null);
+      if (document.visibilityState !== "hidden" || !pendent() || !editable) return;
+      escriuEsborrany();
+      if (!conflicte.current) desa().catch(() => null);
     };
     const onOnline = () => pendent() && !conflicte.current && editable && programa(0);
     const onBefore = (ev: BeforeUnloadEvent) => {
       if (pendent() && editable) {
+        escriuEsborrany();
         ev.preventDefault();
         ev.returnValue = "";
       }
@@ -230,11 +284,12 @@ export function useEdicio(p: ProjecteDetall, dades: FontDades, editable: boolean
       window.removeEventListener("online", onOnline);
       window.removeEventListener("beforeunload", onBefore);
     };
-  }, [desa, pendent, programa, editable]);
+  }, [desa, pendent, programa, editable, escriuEsborrany]);
 
   useEffect(
     () => () => {
       if (timer.current) window.clearTimeout(timer.current);
+      if (timerEsborrany.current != null) window.clearTimeout(timerEsborrany.current);
     },
     [],
   );
@@ -246,7 +301,8 @@ export function useEdicio(p: ProjecteDetall, dades: FontDades, editable: boolean
       const fusiona = !!clau && ultimaClau.current.clau === clau && ara - ultimaClau.current.ts < AGRUPA_MS;
       ultimaClau.current = { clau: clau ?? null, ts: ara };
       setSt((s) => {
-        const nou = fn(s.e);
+        // Compartició estructural: els clips sense canvis conserven la referència (historial lleuger, memo)
+        const nou = comparteix(s.e, fn(s.e));
         if (nou === s.e) return s;
         const past = fusiona && s.past.length ? s.past : [...s.past, { e: s.e, etiqueta }].slice(-HISTORIAL_MAX);
         return { e: nou, past, future: [] };
@@ -312,6 +368,7 @@ export function useEdicio(p: ProjecteDetall, dades: FontDades, editable: boolean
     (revisio: number) => {
       conflicte.current = false;
       revRef.current = revisio;
+      baseValida.current = false;
       desatRef.current = { e: { ...desatRef.current.e }, titol: `${desatRef.current.titol}\u0000` };
       setEstatDesat("pendent");
       programa(0);

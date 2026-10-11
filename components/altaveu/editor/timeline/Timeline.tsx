@@ -10,9 +10,16 @@
  *   - arrossegar clips (també entre pistes), retallar vores, roll, slip, tallar;
  *   - carrils de fotogrames clau (Alt+clic), corbes de volum i de ducking;
  *   - deixar-hi mitjans, gràfics, efectes i transicions des dels panells.
+ *
+ * Rendiment (docs/altaveu/rendiment.md): virtualització horitzontal (només es
+ * renderitzen els blocs, subtítols, transicions i marcadors d'una finestra de
+ * 3 amplades de vista al voltant del scroll), blocs memoritzats (`BlocClip`,
+ * amb manegadors estables), regle en un llenç, miniatures i ona en llenços que
+ * només cobreixen el tros visible, gestos d'arrossegar agrupats a un canvi per
+ * fotograma (rAF) i capçal mogut directament al DOM.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeftRight,
   Bookmark,
@@ -50,7 +57,8 @@ import {
 } from "@/lib/altaveu/accions-edicio";
 import { soloExclusiu } from "@/lib/altaveu/accions/muntatge";
 import { pistaPrincipal, trobaClip, type Clip, type Edicio, type Pista } from "@/lib/altaveu/edicio";
-import { corbaDucking, duradaClip, fiClip, liniesALaLiniaDeTemps } from "@/lib/altaveu/temps";
+import { corbaDucking, duradaClip, fiClip, liniesALaLiniaDeTemps, type PuntCorba } from "@/lib/altaveu/temps";
+import type { RecursDetall } from "@/lib/altaveu/api";
 import type { DragRecurs } from "../../mitjans/tipus";
 import { llegeixDragRecurs, resolDragRecurs } from "../../mitjans/api";
 import { useEditor } from "../EditorContext";
@@ -58,7 +66,7 @@ import { EINES_TIMELINE, FILES_TIMELINE, MENU_CLIP, eina as einaReg, type FilaTi
 import { alFotograma, formatTC } from "../format";
 import { MIME_EFECTE, MIME_GRAFIC, MIME_RECURS, MIME_TRANSICIO, useOperacions, type DragGrafic } from "../operacions";
 import { BotoIcona, FOCUS, ItemMenu, Lliscador, Menu, SeparadorMenu } from "../ui";
-import { CorbaDucking, CorbaVolum, Miniatures, OnaClip } from "./Blocs";
+import { CorbaDucking, CorbaVolum, LlencPista, fonsBloc, pintatAlLlenc } from "./Blocs";
 import { ALT_REGLE, AMPLE_CAPCALERA, alcadaPista, etiquetesPistes, nomClip, nomPropietat, pasRegle } from "./util";
 
 type Fila =
@@ -76,23 +84,6 @@ const PPS_MAX = 600;
 
 // v3: eines, files especials i accions del menú de clip del registre (components/altaveu/editor/registre)
 
-/** Color del cos d'un bloc (to apagat, revisio-ui §2.2) */
-function fonsBloc(c: Clip): string {
-  switch (c.tipus) {
-    case "audio":
-      return c.audio.rol === "musica" ? "#1F2A26" : c.audio.rol === "veu" ? "#22282F" : "#2A2622";
-    case "text":
-      return "#2F4440";
-    case "retol":
-    case "adhesiu":
-      return "#3A3550";
-    case "color":
-      return "#2B2B2B";
-    default:
-      return "#262626";
-  }
-}
-
 export function Timeline({ alcada }: { alcada?: number }) {
   const c = useEditor();
   const { e, ed, rep, seleccio, selecciona, eina, setEina, imantacio, setImantacio, ripple, setRipple, recursos, limits, editable, carrils, alternaCarrils, avisa } = c;
@@ -102,10 +93,24 @@ export function Timeline({ alcada }: { alcada?: number }) {
   const capcal = useRef<HTMLDivElement>(null);
   const [pps, setPps] = useState(40);
   const [ample, setAmple] = useState(800);
-  const [imantat, setImantat] = useState<number | null>(null);
+  // Línia d'imantació: directament al DOM (abans, un re-render de tota la línia de temps per moviment)
+  const imantRef = useRef<HTMLDivElement>(null);
+  const ppsRef = useRef(pps);
+  ppsRef.current = pps;
+  const setImantat = useCallback((punt: number | null) => {
+    const el = imantRef.current;
+    if (!el) return;
+    if (punt == null) el.style.display = "none";
+    else {
+      el.style.display = "block";
+      el.style.left = `${AMPLE_CAPCALERA + punt * ppsRef.current}px`;
+    }
+  }, []);
   const [menu, setMenu] = useState<{ x: number; y: number; clipId: string } | null>(null);
   const [desti, setDesti] = useState<{ y: number; h: number; t: number; tipus: "pista" | "tall" } | null>(null);
   const [menuDucking, setMenuDucking] = useState<string | null>(null);
+  // Virtualització: finestra renderitzada (px de la zona de pistes), quantitzada a mitja amplada de vista
+  const [finestra, setFinestra] = useState({ x0: 0, x1: 4000 });
   const ajustat = useRef(false);
   const durada = rep.durada;
   const etiquetes = useMemo(() => etiquetesPistes(e), [e]);
@@ -179,6 +184,25 @@ export function Timeline({ alcada }: { alcada?: number }) {
   const xDe = useCallback((t: number) => t * pps, [pps]);
   const amplaContingut = Math.max(ample, (durada + 10) * pps);
 
+  // Finestra visible (es recalcula en fer scroll; només canvia en creuar un quantum)
+  const recalculaFinestra = useCallback(() => {
+    const el = scroll.current;
+    if (!el) return;
+    const W = Math.max(200, el.clientWidth - AMPLE_CAPCALERA);
+    const Q = Math.max(100, Math.round(W / 2));
+    const sl = el.scrollLeft;
+    const x0 = Math.max(0, Math.floor((sl - W) / Q) * Q);
+    const x1 = Math.ceil((sl + 2 * W) / Q) * Q;
+    setFinestra((f) => (f.x0 === x0 && f.x1 === x1 ? f : { x0, x1 }));
+  }, []);
+  useEffect(() => {
+    const el = scroll.current;
+    if (!el) return;
+    el.addEventListener("scroll", recalculaFinestra, { passive: true });
+    return () => el.removeEventListener("scroll", recalculaFinestra);
+  }, [recalculaFinestra]);
+  useEffect(() => recalculaFinestra(), [ample, pps, recalculaFinestra]);
+
   // Capçal: actualització directa del DOM (sense re-render per fotograma)
   useEffect(() => {
     return rep.subscriu((t) => {
@@ -197,20 +221,33 @@ export function Timeline({ alcada }: { alcada?: number }) {
   useEffect(() => {
     const el = scroll.current;
     if (!el) return;
+    // Els esdeveniments de la roda s'acumulen i s'apliquen un cop per fotograma (un sol re-render)
+    let delta = 0;
+    let xv = 0;
+    let raf = 0;
     const onWheel = (ev: WheelEvent) => {
       if (!(ev.ctrlKey || ev.metaKey)) return;
       ev.preventDefault();
       const r = el.getBoundingClientRect();
-      const xv = ev.clientX - r.left - AMPLE_CAPCALERA;
-      const t = (el.scrollLeft + xv) / pps;
-      const nou = Math.min(PPS_MAX, Math.max(PPS_MIN, pps * Math.exp(-ev.deltaY * 0.002)));
-      setPps(nou);
-      requestAnimationFrame(() => {
-        el.scrollLeft = Math.max(0, t * nou - xv);
+      xv = ev.clientX - r.left - AMPLE_CAPCALERA;
+      delta += ev.deltaY;
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const t = (el.scrollLeft + xv) / pps;
+        const nou = Math.min(PPS_MAX, Math.max(PPS_MIN, pps * Math.exp(-delta * 0.002)));
+        delta = 0;
+        setPps(nou);
+        requestAnimationFrame(() => {
+          el.scrollLeft = Math.max(0, t * nou - xv);
+        });
       });
     };
     el.addEventListener("wheel", onWheel, { passive: false });
-    return () => el.removeEventListener("wheel", onWheel);
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, [pps]);
 
   // ─── Coordenades del punter ───────────────────────────────────────────────
@@ -251,6 +288,24 @@ export function Timeline({ alcada }: { alcada?: number }) {
     prop?: string;
     kfT?: number;
   }>(null);
+
+  // Els canvis d'un gest s'apliquen com a molt un cop per fotograma (l'últim guanya)
+  const edRef = useRef(ed);
+  edRef.current = ed;
+  const pendentGest = useRef<{ etiqueta: string; fn: (x: Edicio) => Edicio; clau: string } | null>(null);
+  const rafGest = useRef(0);
+  const aplicaGest = useCallback(() => {
+    if (rafGest.current) cancelAnimationFrame(rafGest.current);
+    rafGest.current = 0;
+    const p = pendentGest.current;
+    pendentGest.current = null;
+    if (p) edRef.current.canvia(p.etiqueta, p.fn, p.clau);
+  }, []);
+  const canviaGest = (etiqueta: string, fn: (x: Edicio) => Edicio, clau: string) => {
+    pendentGest.current = { etiqueta, fn, clau };
+    if (!rafGest.current) rafGest.current = requestAnimationFrame(aplicaGest);
+  };
+  useEffect(() => () => cancelAnimationFrame(rafGest.current), []);
 
   const iniciaGest = (ev: React.PointerEvent, g: NonNullable<typeof gest.current>) => {
     ev.stopPropagation();
@@ -323,7 +378,7 @@ export function Timeline({ alcada }: { alcada?: number }) {
       let pistaId: string | null = trobaClip(g.snapshot, g.id)?.pista.id ?? null;
       if (fila?.tipus === "pista" && cl && esCompatible(fila.pista, cl) && !fila.pista.bloquejada) pistaId = fila.pista.id;
       else if (fila?.tipus === "nova") pistaId = null;
-      ed.canvia("Mou el clip", () => mouClip(g.snapshot, g.id, { pistaId, t }), `mou:${g.id}`);
+      canviaGest("Mou el clip", () => mouClip(g.snapshot, g.id, { pistaId, t }), `mou:${g.id}`);
     } else if (g.mode === "vora") {
       let t = g.t0 + dt;
       let punt: number | null = null;
@@ -334,7 +389,7 @@ export function Timeline({ alcada }: { alcada?: number }) {
       }
       t = alFotograma(t, fps);
       setImantat(punt);
-      ed.canvia("Retalla", () => retallaClip(g.snapshot, g.id, g.costat!, t, { ripple, limits }), `vora:${g.id}:${g.costat}`);
+      canviaGest("Retalla", () => retallaClip(g.snapshot, g.id, g.costat!, t, { ripple, limits }), `vora:${g.id}:${g.costat}`);
     } else if (g.mode === "roll") {
       let t = g.t0 + dt;
       let punt: number | null = null;
@@ -344,16 +399,16 @@ export function Timeline({ alcada }: { alcada?: number }) {
         punt = r.punt;
       }
       setImantat(punt);
-      ed.canvia("Roll", () => rollEdicio(g.snapshot, g.id, alFotograma(t, fps) - g.t0, { limits }), `roll:${g.id}`);
+      canviaGest("Roll", () => rollEdicio(g.snapshot, g.id, alFotograma(t, fps) - g.t0, { limits }), `roll:${g.id}`);
     } else if (g.mode === "slip") {
       const cl = trobaClip(g.snapshot, g.id)?.clip;
       const vel = cl && "velocitat" in cl ? cl.velocitat || 1 : 1;
-      ed.canvia("Slip", () => slipClip(g.snapshot, g.id, -dt * vel, { limits }), `slip:${g.id}`);
+      canviaGest("Slip", () => slipClip(g.snapshot, g.id, -dt * vel, { limits }), `slip:${g.id}`);
     } else if (g.mode === "kf" && g.prop != null && g.kfT != null) {
       const cl = trobaClip(g.snapshot, g.id)?.clip;
       if (!cl) return;
       const tA = alFotograma(Math.min(duradaClip(cl), Math.max(0, g.kfT + dt)), fps);
-      ed.canvia("Mou el fotograma clau", () => mouKeyframe(g.snapshot, g.id, g.prop!, g.kfT!, tA), `kf:${g.id}:${g.prop}`);
+      canviaGest("Mou el fotograma clau", () => mouKeyframe(g.snapshot, g.id, g.prop!, g.kfT!, tA), `kf:${g.id}:${g.prop}`);
     }
   };
 
@@ -362,6 +417,7 @@ export function Timeline({ alcada }: { alcada?: number }) {
     gest.current = null;
     setImantat(null);
     if (!g) return;
+    aplicaGest();
     ed.tancaGrup();
     if (!g.actiu && g.mode === "kf" && g.kfT != null) {
       const cl = trobaClip(e, g.id)?.clip;
@@ -378,18 +434,23 @@ export function Timeline({ alcada }: { alcada?: number }) {
     if (rep.estatActual.reproduint) rep.pausa();
     rep.seek(alFotograma(tDelPunter(ev.clientX), fps));
   };
+  const puntsScrub = useRef<number[] | null>(null);
   const onRegleMove = (ev: React.PointerEvent) => {
     if (!regleArr.current) return;
     let t = tDelPunter(ev.clientX);
     if (imantacio) {
-      const r = imanta(t, puntsImantacio(e), tol);
+      // Els punts d'imantació es calculen un cop per gest (no a cada moviment)
+      const punts = (puntsScrub.current ??= puntsImantacio(e));
+      const r = imanta(t, punts, tol);
       t = r.t;
       setImantat(r.punt);
     }
+    // El Reproductor ja agrupa els seeks d'un mateix fotograma (un sol pintat per rAF)
     rep.seek(alFotograma(t, fps));
   };
   const onRegleUp = () => {
     regleArr.current = false;
+    puntsScrub.current = null;
     setImantat(null);
   };
 
@@ -471,16 +532,63 @@ export function Timeline({ alcada }: { alcada?: number }) {
     }
   };
 
-  // ─── Render ───────────────────────────────────────────────────────────────
+  // ─── Manegadors estables dels blocs ───────────────────────────────────────
 
-  const { major, menor } = pasRegle(pps);
-  const marques: Array<{ t: number; major: boolean }> = [];
-  const vis0 = (scroll.current?.scrollLeft ?? 0) / pps;
-  for (let t = 0; t <= durada + 10 && marques.length < 2000; t += menor) {
-    const tt = Math.round(t * 1000) / 1000;
-    if (tt < vis0 - major * 2 && marques.length) continue;
-    marques.push({ t: tt, major: Math.abs(tt / major - Math.round(tt / major)) < 1e-6 });
-  }
+  const darrers = useRef<ManegadorsBloc>(null as unknown as ManegadorsBloc);
+  darrers.current = {
+    blocDown: (ev, clipId) => {
+      const f = trobaClip(e, clipId);
+      if (f) onBlocDown(ev, f.clip, f.pista);
+    },
+    voraDown: (ev, clipId, _pistaId, costat) => {
+      const f = trobaClip(e, clipId);
+      if (f) onVoraDown(ev, f.clip, f.pista, costat);
+    },
+    move: onMove,
+    up: onUp,
+    menu: (ev, clipId) => {
+      ev.preventDefault();
+      if (!seleccio.includes(clipId)) selecciona([clipId]);
+      const r = contingut.current!.getBoundingClientRect();
+      setMenu({ x: ev.clientX - r.left, y: ev.clientY - r.top, clipId });
+    },
+    tecla: (ev, clipId) => {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        selecciona([clipId], ev.shiftKey ? "alterna" : "substitueix");
+      }
+    },
+    volum: (clipId, de, a) =>
+      ed.canvia(
+        "Volum",
+        (x) => {
+          let y = x;
+          if (Math.abs(de.t - a.t) > 1e-3) y = mouKeyframe(y, clipId, "volum", de.t, a.t);
+          return posaKeyframe(y, clipId, "volum", a.t, a.v);
+        },
+        `vol:${clipId}`,
+      ),
+    volumFinal: () => ed.tancaGrup(),
+  };
+  const manegadors = useMemo<ManegadorsBloc>(
+    () => ({
+      blocDown: (...a) => darrers.current.blocDown(...a),
+      voraDown: (...a) => darrers.current.voraDown(...a),
+      move: (ev) => darrers.current.move(ev),
+      up: () => darrers.current.up(),
+      menu: (...a) => darrers.current.menu(...a),
+      tecla: (...a) => darrers.current.tecla(...a),
+      volum: (...a) => darrers.current.volum(...a),
+      volumFinal: () => darrers.current.volumFinal(),
+    }),
+    [],
+  );
+  const selSet = useMemo(() => new Set(seleccio), [seleccio]);
+  const alternaMenuDucking = useCallback((id: string | null) => setMenuDucking(id), []);
+  const cursorBloc = einaReg(eina)?.cursor ?? "";
+  const dinsFinestra = (t0: number, t1: number) => t1 * pps >= finestra.x0 && t0 * pps <= finestra.x1;
+
+  // ─── Render ───────────────────────────────────────────────────────────────
 
   return (
     <section aria-label="Línia de temps" className="flex flex-col min-h-0 bg-studio-1" style={alcada ? { height: alcada } : undefined}>
@@ -537,13 +645,8 @@ export function Timeline({ alcada }: { alcada?: number }) {
               onPointerUp={onRegleUp}
               aria-label="Regle: arrossega per moure el capçal"
             >
-              {marques.map((m) => (
-                <span key={m.t} className="absolute bottom-0" style={{ left: xDe(m.t) }} aria-hidden>
-                  <span className={`absolute bottom-0 w-1 ${m.major ? "h-[8px] bg-studio-line-strong" : "h-[4px] bg-studio-line"}`} />
-                  {m.major && <span className="absolute bottom-[7px] left-[5px] font-mono text-[10px] text-studio-text-3 whitespace-nowrap">{formatTC(m.t, major < 1 ? 1 : 0)}</span>}
-                </span>
-              ))}
-              {e.marcadors.map((m) => (
+              <RegleLlenc scroll={scroll} pps={pps} durada={durada} />
+              {e.marcadors.filter((m) => dinsFinestra(m.t, m.t)).map((m) => (
                 <button
                   key={m.id}
                   type="button"
@@ -590,6 +693,7 @@ export function Timeline({ alcada }: { alcada?: number }) {
                   </div>
                   <div className="relative flex-1">
                     {linies.map((l) => {
+                      if (!dinsFinestra(l.inici, l.fi)) return null;
                       const w = (l.fi - l.inici) * pps;
                       return (
                         <button
@@ -650,118 +754,40 @@ export function Timeline({ alcada }: { alcada?: number }) {
             const clips = p.clips as Clip[];
             return (
               <div key={p.id} className={`absolute left-0 right-0 flex border-b border-studio-line ${p.oculta ? "opacity-50" : ""}`} style={{ top: f.top, height: f.h }}>
-                <CapcaleraPista pista={p} etiqueta={etiquetes.get(p.id) ?? ""} menuDucking={menuDucking === p.id} setMenuDucking={(v) => setMenuDucking(v ? p.id : null)} />
+                <CapcaleraPista pista={p} etiqueta={etiquetes.get(p.id) ?? ""} menuDucking={menuDucking === p.id} setMenuDucking={alternaMenuDucking} />
                 <div className={`relative flex-1 ${esPrincipal ? "bg-studio-0/40" : ""}`}>
+                  {/* Miniatures i ones de tota la pista en un sol llenç de la mida de la vista */}
+                  {(p.tipus === "video" || p.tipus === "audio") && <LlencPista clips={clips} pps={pps} h={f.h - 4} ample={ample} recursos={recursos} scroll={scroll} />}
                   {clips.map((cl) => {
-                    const x = xDe(cl.inici);
-                    const d = duradaClip(cl);
-                    const w = Math.max(2, d * pps);
-                    const sel = seleccio.includes(cl.id);
-                    const recurs = "recursId" in cl && cl.recursId ? recursos.get(cl.recursId) : undefined;
-                    const nom = nomClip(cl, recursos);
-                    const kfTemps = Array.from(new Set(Object.values(cl.keyframes ?? {}).flatMap((l) => l.map((k) => k.t))));
-                    const h = f.h - 4;
-                    const preparant = recurs && recurs.estat !== "LLEST";
+                    const x = cl.inici * pps;
+                    const w = Math.max(2, duradaClip(cl) * pps);
+                    // Virtualització: només els blocs dins la finestra renderitzada
+                    if (x > finestra.x1 || x + w < finestra.x0) return null;
                     return (
-                      <div
+                      <BlocClip
                         key={cl.id}
-                        role="button"
-                        tabIndex={0}
-                        aria-pressed={sel}
-                        aria-label={`${nom}, ${formatTC(cl.inici)} a ${formatTC(cl.inici + d)}`}
-                        onPointerDown={(ev) => onBlocDown(ev, cl, p)}
-                        onPointerMove={onMove}
-                        onPointerUp={onUp}
-                        onPointerCancel={onUp}
-                        onContextMenu={(ev) => {
-                          ev.preventDefault();
-                          if (!seleccio.includes(cl.id)) selecciona([cl.id]);
-                          const r = contingut.current!.getBoundingClientRect();
-                          setMenu({ x: ev.clientX - r.left, y: ev.clientY - r.top, clipId: cl.id });
-                        }}
-                        onKeyDown={(ev) => {
-                          if (ev.key === "Enter" || ev.key === " ") {
-                            ev.preventDefault();
-                            selecciona([cl.id], ev.shiftKey ? "alterna" : "substitueix");
-                          }
-                        }}
-                        className={`group absolute top-2 rounded-[2px] overflow-hidden touch-none ${FOCUS} ${sel ? "ring-1 ring-accent z-[2]" : "ring-1 ring-black/30"} ${
-                          einaReg(eina)?.cursor ? einaReg(eina)!.cursor : p.bloquejada ? "cursor-not-allowed" : "cursor-grab active:cursor-grabbing"
-                        }`}
-                        style={{ left: x, width: w, height: h, background: cl.tipus === "color" ? cl.color : fonsBloc(cl) }}
-                      >
-                        {recurs && (cl.tipus === "video" || cl.tipus === "fotograma") && (
-                          <Miniatures recurs={recurs} entrada={cl.tipus === "video" ? cl.entrada : cl.tRecurs} velocitat={cl.tipus === "video" ? cl.velocitat : 1} durada={d} pps={pps} h={h} fix={cl.tipus === "fotograma" ? cl.tRecurs : undefined} />
-                        )}
-                        {recurs && cl.tipus === "imatge" && recurs.urls["proxy-imatge"] && !recurs.urls["proxy-imatge"].startsWith("sintetic:") && (
-                          <div className="absolute inset-0 opacity-80 bg-repeat-x" style={{ backgroundImage: `url("${recurs.urls["proxy-imatge"]}")`, backgroundSize: `auto ${h}px` }} aria-hidden />
-                        )}
-                        {recurs && cl.tipus === "audio" && <OnaClip recurs={recurs} clip={cl} ample={w} h={h} color={cl.audio.rol === "musica" ? "#7FA597" : cl.audio.rol === "veu" ? "#8DA2B8" : "#B39C7F"} />}
-                        {recurs && cl.tipus === "video" && !esPrincipal && <span className="absolute inset-x-0 bottom-0 h-1 bg-black/40" aria-hidden />}
-                        {cl.tipus === "audio" && p.tipus === "audio" && p.rol === "musica" && e.ducking.activat && <CorbaDucking corba={corba} inici={cl.inici} durada={d} pps={pps} h={h} />}
-                        {(cl.tipus === "audio" || (cl.tipus === "video" && sel)) && (cl.keyframes?.volum?.length || sel) ? (
-                          <CorbaVolum
-                            kfs={cl.keyframes?.volum}
-                            base={cl.audio.volum}
-                            durada={d}
-                            pps={pps}
-                            h={h}
-                            editable={editable && sel}
-                            onMou={(de, a) => {
-                              ed.canvia(
-                                "Volum",
-                                (x) => {
-                                  let y = x;
-                                  if (Math.abs(de.t - a.t) > 1e-3) y = mouKeyframe(y, cl.id, "volum", de.t, a.t);
-                                  return posaKeyframe(y, cl.id, "volum", a.t, a.v);
-                                },
-                                `vol:${cl.id}`,
-                              );
-                            }}
-                            onFinal={() => ed.tancaGrup()}
-                          />
-                        ) : null}
-                        {cl.tipus === "adhesiu" && cl.emoji && <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[13px] leading-none" aria-hidden>{cl.emoji}</span>}
-                        {w > 28 && (
-                          <span
-                            className={`absolute top-2 left-4 max-w-[calc(100%-8px)] truncate text-[10px] leading-[14px] ${
-                              cl.tipus === "video" || cl.tipus === "fotograma" || cl.tipus === "imatge" ? "px-3 rounded-[2px] bg-black/55 text-studio-text" : "text-studio-text"
-                            } ${cl.tipus === "adhesiu" ? "left-[22px]" : ""}`}
-                          >
-                            {preparant ? `${nom} · preparant` : nom}
-                            {"velocitat" in cl && cl.velocitat !== 1 ? <span className="font-mono text-studio-text-3"> {String(cl.velocitat).replace(".", ",")}×</span> : null}
-                          </span>
-                        )}
-                        {"recursId" in cl && cl.ranura && !cl.recursId && <span className="absolute inset-0 border border-dashed border-studio-text-3/60 rounded-[2px]" aria-hidden />}
-                        {kfTemps.map((t) => (
-                          <span key={t} className="absolute bottom-1 -ml-3 w-6 h-6 rotate-45 bg-accent/90 pointer-events-none" style={{ left: t * pps }} aria-hidden />
-                        ))}
-                        {sel && <span className="absolute inset-x-0 top-0 h-1 bg-trim pointer-events-none" aria-hidden />}
-                        {editable && !p.bloquejada && w > 14 && (
-                          <>
-                            <span
-                              className={`absolute inset-y-0 left-0 w-[8px] cursor-ew-resize ${sel ? "bg-trim" : "group-hover:bg-trim/60"}`}
-                              onPointerDown={(ev) => onVoraDown(ev, cl, p, "inici")}
-                              onPointerMove={onMove}
-                              onPointerUp={onUp}
-                              aria-hidden
-                            />
-                            <span
-                              className={`absolute inset-y-0 right-0 w-[8px] cursor-ew-resize ${sel ? "bg-trim" : "group-hover:bg-trim/60"}`}
-                              onPointerDown={(ev) => onVoraDown(ev, cl, p, "fi")}
-                              onPointerMove={onMove}
-                              onPointerUp={onUp}
-                              aria-hidden
-                            />
-                          </>
-                        )}
-                      </div>
+                        cl={cl}
+                        pistaId={p.id}
+                        pistaTipus={p.tipus}
+                        musica={p.tipus === "audio" && p.rol === "musica"}
+                        bloquejada={!!p.bloquejada}
+                        esPrincipal={esPrincipal}
+                        h={f.h - 4}
+                        pps={pps}
+                        sel={selSet.has(cl.id)}
+                        recursos={recursos}
+                        editable={editable}
+                        cursor={cursorBloc}
+                        corba={e.ducking.activat && p.tipus === "audio" && p.rol === "musica" ? corba : null}
+                        vis0={Math.max(0, finestra.x0 - x)}
+                        m={manegadors}
+                      />
                     );
                   })}
                   {esPrincipal &&
                     e.transicions.map((tr) => {
                       const b = clips.find((x) => x.id === tr.clipB);
-                      if (!b) return null;
+                      if (!b || !dinsFinestra(b.inici - 1, b.inici + tr.durada + 1)) return null;
                       const sel = c.transicioSel === tr.id;
                       const w = Math.max(14, tr.durada * pps);
                       return (
@@ -800,7 +826,7 @@ export function Timeline({ alcada }: { alcada?: number }) {
           )}
 
           {/* Imantació */}
-          {imantat != null && <div className="absolute top-0 bottom-0 w-1 bg-accent z-40 pointer-events-none" style={{ left: AMPLE_CAPCALERA + xDe(imantat) }} aria-hidden />}
+          <div ref={imantRef} className="absolute top-0 bottom-0 w-1 bg-accent z-40 pointer-events-none" style={{ display: "none" }} aria-hidden />
 
           {/* Capçal */}
           <div ref={capcal} className="absolute top-0 bottom-0 z-40 pointer-events-none" style={{ left: AMPLE_CAPCALERA, transform: `translateX(${rep.t * pps}px)` }} aria-hidden>
@@ -860,7 +886,18 @@ function MenuClip({ clipId, onTanca }: { clipId: string; onTanca: () => void }) 
   );
 }
 
-function CapcaleraPista({ pista: p, etiqueta, menuDucking, setMenuDucking }: { pista: Pista; etiqueta: string; menuDucking: boolean; setMenuDucking: (v: boolean) => void }) {
+const CapcaleraPista = memo(function CapcaleraPista({
+  pista: p,
+  etiqueta,
+  menuDucking,
+  setMenuDucking: posaMenu,
+}: {
+  pista: Pista;
+  etiqueta: string;
+  menuDucking: boolean;
+  setMenuDucking: (pistaId: string | null) => void;
+}) {
+  const setMenuDucking = (v: boolean) => posaMenu(v ? p.id : null);
   const { ed, e, editable, obreGravacio } = useEditor();
   const canvia = (etiq: string, fn: (x: Pista) => void) => ed.canvia(etiq, (x) => actualitzaPista(x, p.id, fn));
   const esPrincipal = p.tipus === "video" && p.principal;
@@ -946,4 +983,190 @@ function CapcaleraPista({ pista: p, etiqueta, menuDucking, setMenuDucking }: { p
       </div>
     </div>
   );
+});
+
+// ─── Bloc de clip (memoritzat) ────────────────────────────────────────────────
+
+/**
+ * Manegadors dels blocs: un objecte ESTABLE (no canvia entre renders) que
+ * delega a la versió més recent de cada funció del Timeline. Així els blocs amb
+ * `memo` només es tornen a pintar si canvien les seves dades.
+ */
+interface ManegadorsBloc {
+  blocDown: (ev: React.PointerEvent, clipId: string, pistaId: string) => void;
+  voraDown: (ev: React.PointerEvent, clipId: string, pistaId: string, costat: "inici" | "fi") => void;
+  move: (ev: React.PointerEvent) => void;
+  up: () => void;
+  menu: (ev: React.MouseEvent, clipId: string) => void;
+  tecla: (ev: React.KeyboardEvent, clipId: string) => void;
+  volum: (clipId: string, de: { t: number }, a: { t: number; v: number }) => void;
+  volumFinal: () => void;
+}
+
+const BlocClip = memo(function BlocClip({
+  cl,
+  pistaId,
+  pistaTipus,
+  musica,
+  bloquejada,
+  esPrincipal,
+  h,
+  pps,
+  sel,
+  recursos,
+  editable,
+  cursor,
+  corba,
+  vis0,
+  m,
+}: {
+  cl: Clip;
+  pistaId: string;
+  pistaTipus: Pista["tipus"];
+  musica: boolean;
+  bloquejada: boolean;
+  esPrincipal: boolean;
+  h: number;
+  pps: number;
+  sel: boolean;
+  recursos: Map<string, RecursDetall>;
+  editable: boolean;
+  cursor: string;
+  corba: PuntCorba[] | null;
+  /** px del bloc que queden a l'esquerra de la finestra renderitzada (etiqueta enganxada) */
+  vis0: number;
+  m: ManegadorsBloc;
+}) {
+  const d = duradaClip(cl);
+  const w = Math.max(2, d * pps);
+  const recurs = "recursId" in cl && cl.recursId ? recursos.get(cl.recursId) : undefined;
+  const nom = nomClip(cl, recursos);
+  const kfTemps = cl.keyframes ? Array.from(new Set(Object.values(cl.keyframes).flatMap((l) => l.map((k) => k.t)))) : [];
+  const preparant = recurs && recurs.estat !== "LLEST";
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-pressed={sel}
+      aria-label={`${nom}, ${formatTC(cl.inici)} a ${formatTC(cl.inici + d)}`}
+      onPointerDown={(ev) => m.blocDown(ev, cl.id, pistaId)}
+      onPointerMove={m.move}
+      onPointerUp={m.up}
+      onPointerCancel={m.up}
+      onContextMenu={(ev) => m.menu(ev, cl.id)}
+      onKeyDown={(ev) => m.tecla(ev, cl.id)}
+      className={`group absolute top-2 rounded-[2px] overflow-hidden touch-none ${FOCUS} ${sel ? "ring-1 ring-accent z-[2]" : "ring-1 ring-black/30"} ${cursor || (bloquejada ? "cursor-not-allowed" : "cursor-grab active:cursor-grabbing")}`}
+      // El cos dels clips de vídeo i àudio el pinta el llenç de la pista (LlencPista)
+      style={{ left: cl.inici * pps, width: w, height: h, background: pintatAlLlenc(cl, recurs) ? "transparent" : cl.tipus === "color" ? cl.color : fonsBloc(cl), contain: "layout style size" }}
+    >
+      {recurs && cl.tipus === "imatge" && recurs.urls["proxy-imatge"] && !recurs.urls["proxy-imatge"].startsWith("sintetic:") && (
+        <div className="absolute inset-0 opacity-80 bg-repeat-x" style={{ backgroundImage: `url("${recurs.urls["proxy-imatge"]}")`, backgroundSize: `auto ${h}px` }} aria-hidden />
+      )}
+      {recurs && cl.tipus === "video" && !esPrincipal && <span className="absolute inset-x-0 bottom-0 h-1 bg-black/40" aria-hidden />}
+      {cl.tipus === "audio" && pistaTipus === "audio" && musica && corba && <CorbaDucking corba={corba} inici={cl.inici} durada={d} pps={pps} h={h} />}
+      {(cl.tipus === "audio" || (cl.tipus === "video" && sel)) && (cl.keyframes?.volum?.length || sel) ? (
+        <CorbaVolum kfs={cl.keyframes?.volum} base={cl.audio.volum} durada={d} pps={pps} h={h} editable={editable && sel} onMou={(de, a) => m.volum(cl.id, de, a)} onFinal={m.volumFinal} />
+      ) : null}
+      {cl.tipus === "adhesiu" && cl.emoji && (
+        <span className="absolute left-4 top-1/2 -translate-y-1/2 text-[13px] leading-none" aria-hidden>
+          {cl.emoji}
+        </span>
+      )}
+      {w > 28 && (
+        <span
+          className={`absolute top-2 left-4 max-w-[calc(100%-8px)] truncate text-[10px] leading-[14px] ${
+            cl.tipus === "video" || cl.tipus === "fotograma" || cl.tipus === "imatge" ? "px-3 rounded-[2px] bg-black/55 text-studio-text" : "text-studio-text"
+          } ${cl.tipus === "adhesiu" ? "left-[22px]" : ""}`}
+          // Etiqueta enganxada a la vora esquerra visible quan el bloc comença fora de la vista
+          style={vis0 > 0 && vis0 < w - 40 ? { left: vis0 + 4 } : undefined}
+        >
+          {preparant ? `${nom} · preparant` : nom}
+          {"velocitat" in cl && cl.velocitat !== 1 ? <span className="font-mono text-studio-text-3"> {String(cl.velocitat).replace(".", ",")}×</span> : null}
+        </span>
+      )}
+      {"recursId" in cl && cl.ranura && !cl.recursId && <span className="absolute inset-0 border border-dashed border-studio-text-3/60 rounded-[2px]" aria-hidden />}
+      {kfTemps.map((t) => (
+        <span key={t} className="absolute bottom-1 -ml-3 w-6 h-6 rotate-45 bg-accent/90 pointer-events-none" style={{ left: t * pps }} aria-hidden />
+      ))}
+      {sel && <span className="absolute inset-x-0 top-0 h-1 bg-trim pointer-events-none" aria-hidden />}
+      {editable && !bloquejada && w > 14 && (
+        <>
+          <span
+            className={`absolute inset-y-0 left-0 w-[8px] cursor-ew-resize ${sel ? "bg-trim" : "group-hover:bg-trim/60"}`}
+            onPointerDown={(ev) => m.voraDown(ev, cl.id, pistaId, "inici")}
+            onPointerMove={m.move}
+            onPointerUp={m.up}
+            aria-hidden
+          />
+          <span
+            className={`absolute inset-y-0 right-0 w-[8px] cursor-ew-resize ${sel ? "bg-trim" : "group-hover:bg-trim/60"}`}
+            onPointerDown={(ev) => m.voraDown(ev, cl.id, pistaId, "fi")}
+            onPointerMove={m.move}
+            onPointerUp={m.up}
+            aria-hidden
+          />
+        </>
+      )}
+    </div>
+  );
+});
+
+// ─── Regle en un llenç ────────────────────────────────────────────────────────
+
+/**
+ * Marques i codis de temps del regle pintats en un llenç enganxat a la vista
+ * (sticky) que només cobreix el tros visible: abans eren fins a 2.000 elements
+ * DOM que es refeien a cada render de la línia de temps.
+ */
+function RegleLlenc({ scroll, pps, durada }: { scroll: React.RefObject<HTMLDivElement>; pps: number; durada: number }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const el = scroll.current;
+    const cv = ref.current;
+    if (!el || !cv) return;
+    let raf = 0;
+    const pinta = () => {
+      raf = 0;
+      const W = Math.max(1, el.clientWidth - AMPLE_CAPCALERA);
+      const H = ALT_REGLE;
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      if (cv.width !== Math.round(W * dpr)) cv.width = Math.round(W * dpr);
+      if (cv.height !== Math.round(H * dpr)) cv.height = Math.round(H * dpr);
+      cv.style.width = `${W}px`;
+      const ctx = cv.getContext("2d");
+      if (!ctx) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      const { major, menor } = pasRegle(pps);
+      const x0 = el.scrollLeft;
+      const tIni = Math.max(0, Math.floor(x0 / pps / menor) * menor);
+      const tFi = Math.min(durada + 10, (x0 + W) / pps + menor);
+      ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textBaseline = "alphabetic";
+      for (let i = 0, t = tIni; t <= tFi && i < 4000; i++, t = tIni + i * menor) {
+        const tt = Math.round(t * 1000) / 1000;
+        const x = Math.round(tt * pps - x0);
+        const esMajor = Math.abs(tt / major - Math.round(tt / major)) < 1e-6;
+        ctx.fillStyle = esMajor ? "#3D3D3D" : "#2E2E2E";
+        ctx.fillRect(x, H - (esMajor ? 8 : 4), 1, esMajor ? 8 : 4);
+        if (esMajor) {
+          ctx.fillStyle = "#858585";
+          ctx.fillText(formatTC(tt, major < 1 ? 1 : 0), x + 5, H - 8);
+        }
+      }
+    };
+    const programa = () => {
+      if (!raf) raf = requestAnimationFrame(pinta);
+    };
+    pinta();
+    el.addEventListener("scroll", programa, { passive: true });
+    const ro = new ResizeObserver(programa);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener("scroll", programa);
+      ro.disconnect();
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [scroll, pps, durada]);
+  return <canvas ref={ref} className="sticky block pointer-events-none" style={{ left: AMPLE_CAPCALERA, height: ALT_REGLE }} aria-hidden />;
 }

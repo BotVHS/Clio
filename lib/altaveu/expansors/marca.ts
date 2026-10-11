@@ -5,6 +5,7 @@
  * previsualització l'editor no mostra la intro ni l'outro.
  */
 
+import { clonaJson } from "../estructura";
 import { ENQUADRE_DEFECTE } from "../base";
 import { audioDeClipDefecte, normalitzaEdicio, pistaPrincipal, transformDefecte, type ClipVideo, type Edicio, type MarcaV2 } from "../edicio";
 import type { RecursMeta } from "../escena";
@@ -21,7 +22,7 @@ export function aplicaMarcaEdicio(entrada: Edicio, marca: MarcaV2 | null | undef
   const outro = entrada.marca.outro && marca?.outroRecursId ? recursos.get(marca.outroRecursId) : undefined;
   const valid = (r: RecursMeta | undefined) => !!r && r.tipus === "VIDEO" && !!r.durada && r.durada > 0.05;
   if (!valid(intro) && !valid(outro)) return entrada;
-  const e = JSON.parse(JSON.stringify(entrada)) as Edicio;
+  const e = clonaJson(entrada);
   const principal = pistaPrincipal(e);
   if (!principal) return entrada;
   const clipMarca = (r: RecursMeta, id: string): ClipVideo => ({

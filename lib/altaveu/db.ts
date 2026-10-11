@@ -184,9 +184,17 @@ export const RECURS_INCLUDE = {
 
 export type RecursRow = Prisma.VideoRecursGetPayload<{ include: typeof RECURS_INCLUDE }>;
 
-function mediaUrl(recursId: string, tipus: MediaTipus, projecteId?: string | null): string {
-  const q = projecteId ? `?projecte=${encodeURIComponent(projecteId)}` : "";
-  return `/api/altaveu/recursos/${encodeURIComponent(recursId)}/media/${tipus}${q}`;
+/**
+ * URL d'un fitxer d'un recurs. Rendiment: amb `versio` (= `fitxerRevisio`) la
+ * resposta es pot desar a la memòria cau del navegador com a immutable (vegeu
+ * la ruta media/[tipus]): els proxys, sprites i ones no es tornen a validar.
+ */
+function mediaUrl(recursId: string, tipus: MediaTipus, projecteId?: string | null, versio?: number | null): string {
+  const q = new URLSearchParams();
+  if (projecteId) q.set("projecte", projecteId);
+  if (versio != null) q.set("v", String(versio));
+  const qs = q.toString();
+  return `/api/altaveu/recursos/${encodeURIComponent(recursId)}/media/${tipus}${qs ? `?${qs}` : ""}`;
 }
 
 export function recursResum(r: RecursRow, posicions: Map<string, number>, opcions: { projecteId?: string | null } = {}): RecursResum {
@@ -205,8 +213,8 @@ export function recursResum(r: RecursRow, posicions: Map<string, number>, opcion
     durada: r.durada,
     amplada: r.amplada,
     alcada: r.alcada,
-    posterUrl: r.posterPath ? mediaUrl(r.id, "poster", pid) : null,
-    spriteUrl: r.spritePath ? mediaUrl(r.id, "sprite", pid) : null,
+    posterUrl: r.posterPath ? mediaUrl(r.id, "poster", pid, r.fitxerRevisio) : null,
+    spriteUrl: r.spritePath ? mediaUrl(r.id, "sprite", pid, r.fitxerRevisio) : null,
     ambit: ambitDe(r.espaiMunicipal),
     visibilitat: r.visibilitat as VisibilitatAltaveu,
     propietari: usuari(r.propietari),
@@ -234,16 +242,16 @@ export function recursDetall(r: RecursRow, posicions: Map<string, number>, opcio
   const pid = opcions.projecteId ?? null;
   const urls: Partial<Record<MediaTipus, string>> = {};
   if (r.tipus === "IMATGE") {
-    if (r.fontPath) urls.imatge = mediaUrl(r.id, "imatge", pid);
-    if (r.proxyPath) urls["proxy-imatge"] = mediaUrl(r.id, "proxy-imatge", pid);
+    if (r.fontPath) urls.imatge = mediaUrl(r.id, "imatge", pid, r.fitxerRevisio);
+    if (r.proxyPath) urls["proxy-imatge"] = mediaUrl(r.id, "proxy-imatge", pid, r.fitxerRevisio);
   } else {
-    if (r.fontPath) urls.font = mediaUrl(r.id, "font", pid);
-    if (r.proxyPath) urls.proxy = mediaUrl(r.id, "proxy", pid);
-    if (r.proxyMobilPath) urls["proxy-360"] = mediaUrl(r.id, "proxy-360", pid);
+    if (r.fontPath) urls.font = mediaUrl(r.id, "font", pid, r.fitxerRevisio);
+    if (r.proxyPath) urls.proxy = mediaUrl(r.id, "proxy", pid, r.fitxerRevisio);
+    if (r.proxyMobilPath) urls["proxy-360"] = mediaUrl(r.id, "proxy-360", pid, r.fitxerRevisio);
   }
-  if (r.spritePath) urls.sprite = mediaUrl(r.id, "sprite", pid);
-  if (r.onaPath) urls.ona = mediaUrl(r.id, "ona", pid);
-  if (r.posterPath) urls.poster = mediaUrl(r.id, "poster", pid);
+  if (r.spritePath) urls.sprite = mediaUrl(r.id, "sprite", pid, r.fitxerRevisio);
+  if (r.onaPath) urls.ona = mediaUrl(r.id, "ona", pid, r.fitxerRevisio);
+  if (r.posterPath) urls.poster = mediaUrl(r.id, "poster", pid, r.fitxerRevisio);
   if (r.transcripcio != null) urls.transcripcio = mediaUrl(r.id, "transcripcio", pid);
   const meta = r.origenMeta && typeof r.origenMeta === "object" && !Array.isArray(r.origenMeta) ? (r.origenMeta as Record<string, unknown>) : null;
   return {

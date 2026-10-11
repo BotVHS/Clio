@@ -40,9 +40,54 @@ export async function analitzaRitmeUrl(url: string, de: number, a: number, compa
   const i1 = Math.min(ab.length, Math.ceil(a * ab.sampleRate));
   const canals: Float32Array[] = [];
   for (let ch = 0; ch < ab.numberOfChannels; ch++) canals.push(ab.getChannelData(ch).subarray(i0, i1));
-  // Deixa respirar la UI abans del càlcul (uns centenars de ms per a uns minuts)
+  const mono = aMono(canals);
+  // Rendiment: el càlcul (uns centenars de ms per a uns minuts) va a un Web Worker
+  const w = treballador();
+  if (w) {
+    try {
+      return await enWorker(w, mono, ab.sampleRate, compas);
+    } catch {
+      /* worker no disponible: es fa aquí */
+    }
+  }
   await new Promise((r) => setTimeout(r, 0));
-  return analitzaRitme(aMono(canals), ab.sampleRate, { compas });
+  return analitzaRitme(mono, ab.sampleRate, { compas });
+}
+
+let worker: Worker | null | undefined;
+let seguent = 0;
+const pendents = new Map<number, { ok: (r: ResultatRitme) => void; ko: (e: Error) => void }>();
+
+function treballador(): Worker | null {
+  if (worker !== undefined) return worker;
+  try {
+    worker = typeof Worker === "function" ? new Worker(new URL("./ritme.worker.ts", import.meta.url)) : null;
+    worker?.addEventListener("message", (ev: MessageEvent<{ id: number; ok: boolean; resultat?: ResultatRitme; error?: string }>) => {
+      const p = pendents.get(ev.data.id);
+      if (!p) return;
+      pendents.delete(ev.data.id);
+      if (ev.data.ok && ev.data.resultat) p.ok(ev.data.resultat);
+      else p.ko(new Error(ev.data.error ?? "Error"));
+    });
+    worker?.addEventListener("error", () => {
+      pendents.forEach((p) => p.ko(new Error("worker")));
+      pendents.clear();
+      worker?.terminate();
+      worker = null;
+    });
+  } catch {
+    worker = null;
+  }
+  return worker;
+}
+
+function enWorker(w: Worker, mono: Float32Array, sr: number, compas: number): Promise<ResultatRitme> {
+  return new Promise((ok, ko) => {
+    const id = ++seguent;
+    pendents.set(id, { ok, ko });
+    // Es copia (no es transfereix): si el worker falla, el càlcul es repeteix aquí amb les mateixes dades
+    w.postMessage({ id, mono, sr, compas });
+  });
 }
 
 /**

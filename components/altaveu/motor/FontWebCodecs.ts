@@ -72,6 +72,9 @@ export class FontWebCodecs implements FontMedia {
   get versio(): number {
     return this.exacte ? 1e9 + this.v : this.base.versio;
   }
+  get perQuadre(): boolean {
+    return !this.exacte && !!this.base.perQuadre;
+  }
 
   seek(t: number): void {
     this.objectiu = Math.max(0, t);

@@ -7,13 +7,16 @@
  * per moure, escalar i girar el clip seleccionat.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ChevronDown, Grid2x2, Maximize2, Minimize2 } from "lucide-react";
 import { actualitzaClip, canviaPropietat } from "@/lib/altaveu/accions-edicio";
 import { FORMATS, FORMAT_LIST, type FormatClip } from "@/lib/altaveu/base";
 import { trobaClip } from "@/lib/altaveu/edicio";
-import { CapaGrafics } from "../../motor/CapaGrafics";
+import { CapaGrafics, firmaGrafics } from "../../motor/CapaGrafics";
+import { MAX_PIXELS_LLENC, MAX_PIXELS_LLENC_FEBLE, esDispositiuFeble, infoDispositiu } from "../../motor/Qualitat";
 import { useEditor, useEscena, useEstatReproductor } from "../EditorContext";
+import type { Edicio } from "@/lib/altaveu/edicio";
+import type { Escena } from "@/lib/altaveu/escena";
 import { BotoIcona, FOCUS, ItemMenu, Menu, SeparadorMenu } from "../ui";
 import { GuiesSegures, Nanses, mouTransform } from "./Nanses";
 import { CAPES_VISOR } from "../registre";
@@ -103,7 +106,8 @@ function useResolucioBaixa(): number | null {
 export function Visor({ mobil, children }: { mobil?: boolean; children?: React.ReactNode }) {
   const c = useEditor();
   const { rep, format, e, ed, seleccio, selecciona, editable } = c;
-  const escena = useEscena(rep);
+  // Rendiment: el visor NO es torna a renderitzar a cada fotograma; només les capes que
+  // depenen de l'escena (CapesEscena) s'hi subscriuen
   const estat = useEstatReproductor(rep);
   const escenari = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
@@ -133,18 +137,26 @@ export function Visor({ mobil, children }: { mobil?: boolean; children?: React.R
     return () => ro.disconnect();
   }, [F.w, F.h, mobil]);
 
-  // Llenç: resolució = mida × min(dpr, 1,5)
+  // Llenç: resolució = mida × min(dpr, 1,5) × escala adaptativa, amb un màxim de píxels
   const rendiment = usePreferencies().modeRendiment;
+  const [escalaQualitat, setEscalaQualitat] = useState(() => rep.qualitat.actual.escala);
+  useEffect(() => rep.qualitat.subscriu((n) => setEscalaQualitat(n.escala)), [rep]);
   useEffect(() => {
     const cv = canvas.current;
     if (!cv || !mida.w) return;
     // v3 (F13, P6): en mode rendiment el llenç es fa a 0,6× (menys píxels per compondre)
-    const dpr = rendiment ? 0.6 : Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 1.5);
-    cv.width = Math.max(2, Math.round(mida.w * dpr));
-    cv.height = Math.max(2, Math.round(mida.h * dpr));
+    let dpr = rendiment ? 0.6 : Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 1.5) * escalaQualitat;
+    // Rendiment: mai més píxels que un 1080p (0,9 MP en dispositius febles) per a la previsualització
+    const max = esDispositiuFeble(infoDispositiu()) ? MAX_PIXELS_LLENC_FEBLE : MAX_PIXELS_LLENC;
+    const px = mida.w * dpr * mida.h * dpr;
+    if (px > max) dpr *= Math.sqrt(max / px);
+    const w = Math.max(2, Math.round(mida.w * dpr));
+    const h = Math.max(2, Math.round(mida.h * dpr));
+    if (cv.width !== w) cv.width = w;
+    if (cv.height !== h) cv.height = h;
     rep.setCanvas(cv);
     rep.invalida();
-  }, [mida, rep, rendiment]);
+  }, [mida, rep, rendiment, escalaQualitat]);
 
   useEffect(() => () => rep.setCanvas(null), [rep]);
 
@@ -165,6 +177,7 @@ export function Visor({ mobil, children }: { mobil?: boolean; children?: React.R
   // Clic al quadre: selecciona la superposició de dalt de tot sota el punter (o la principal)
   const seleccionaAlPunt = useCallback(
     (ev: React.PointerEvent) => {
+      const escena = rep.escena;
       if (!escena || !frame.current) return;
       const r = frame.current.getBoundingClientRect();
       const x = (ev.clientX - r.left) / k;
@@ -183,7 +196,7 @@ export function Visor({ mobil, children }: { mobil?: boolean; children?: React.R
       }
       selecciona([]);
     },
-    [escena, k, selecciona],
+    [rep, k, selecciona],
   );
 
   // Gestos de dos dits (mòbil): moure, escalar i girar la selecció
@@ -259,6 +272,16 @@ export function Visor({ mobil, children }: { mobil?: boolean; children?: React.R
     : undefined;
 
   const textEditat = editaText ? trobaClip(e, editaText)?.clip : null;
+  const onGrafic = useMemo(
+    () =>
+      editable
+        ? (id: string, ev: React.PointerEvent) => {
+            ev.stopPropagation();
+            selecciona([id], ev.shiftKey ? "alterna" : "substitueix");
+          }
+        : undefined,
+    [editable, selecciona],
+  );
 
   return (
     <section aria-label="Visor" className="flex-1 min-w-0 min-h-0 flex flex-col bg-studio-0">
@@ -268,6 +291,11 @@ export function Visor({ mobil, children }: { mobil?: boolean; children?: React.R
           <div className="flex-1" />
           {estat.aproximada && <span className="font-mono text-[11px] text-studio-text-3" title="Sense WebGL2: els efectes i les transicions són aproximats">Aproximada</span>}
           {estat.simplificat && <span className="font-mono text-[11px] text-studio-text-3" title="Hi ha més capes de vídeo de les que es poden descodificar alhora">Capes simplificades</span>}
+          {estat.qualitatReduida && !rendiment && (
+            <span className="font-mono text-[11px] text-studio-text-3" title="Es perdien fotogrames: la previsualització s'ha rebaixat automàticament (l'exportació no canvia)">
+              Qualitat adaptada
+            </span>
+          )}
           {estat.audioReserva && <span className="font-mono text-[11px] text-studio-text-3" title="Aquest navegador no permet el ducking a la previsualització">Àudio simplificat</span>}
           {resBaixa != null && (
             <span className="inline-flex items-center gap-4 font-mono text-[11px] text-studio-text-2" title="Resolució d'origen baixa: es veurà borrós">
@@ -298,25 +326,19 @@ export function Visor({ mobil, children }: { mobil?: boolean; children?: React.R
         >
           <canvas ref={canvas} className="absolute inset-0 w-full h-full pointer-events-none" aria-label="Previsualització" role="img" />
           <div className="absolute inset-0 overflow-hidden pointer-events-none">
-            <CapaGrafics
-              escena={escena}
+            <CapesEscena
+              capa="grafics"
               edicio={e}
               k={k}
+              frame={frame}
               seleccionat={seleccio[0] ?? null}
-              onPointerDown={
-                editable
-                  ? (id, ev) => {
-                      ev.stopPropagation();
-                      selecciona([id], ev.shiftKey ? "alterna" : "substitueix");
-                    }
-                  : undefined
-              }
-              onDoubleClick={(id) => setEditaText(id)}
+              onPointerDown={onGrafic}
+              onDoubleClick={setEditaText}
               onSubtitolPointerDown={onSubtitol}
             />
           </div>
           {(guies || (mobil && seleccio.length > 0)) && <GuiesSegures format={format} />}
-          <Nanses escena={escena} k={k} frame={frame} />
+          <CapesEscena capa="nanses" edicio={e} k={k} frame={frame} />
           {/* v3: capes del visor del registre (scopes, camins de moviment, seguiment…) */}
           {CAPES_VISOR.filter((x) => x.visible(c)).map((x) => {
             const C = x.Component;
@@ -384,3 +406,56 @@ export function useCanviaPropietat() {
     [ed, rep],
   );
 }
+
+/**
+ * Capes del visor que depenen de l'escena de cada fotograma (gràfics DOM i
+ * nanses). Són les úniques que es tornen a renderitzar durant la reproducció.
+ */
+const CapesEscena = memo(function CapesEscena({
+  capa,
+  edicio,
+  k,
+  frame,
+  seleccionat,
+  onPointerDown,
+  onDoubleClick,
+  onSubtitolPointerDown,
+}: {
+  capa: "grafics" | "nanses";
+  edicio: Edicio;
+  k: number;
+  frame: React.RefObject<HTMLDivElement>;
+  seleccionat?: string | null;
+  onPointerDown?: (id: string, ev: React.PointerEvent) => void;
+  onDoubleClick?: (id: string) => void;
+  onSubtitolPointerDown?: (ev: React.PointerEvent) => void;
+}) {
+  const { rep, seleccio } = useEditor();
+  const sel = seleccio.length === 1 ? seleccio[0] : null;
+  const firma = useCallback(
+    (es: Escena | null) => {
+      if (capa === "grafics") return firmaGrafics(es);
+      if (!sel || !es) return "";
+      // Nanses: la caixa de la capa seleccionada (o, si és un gràfic, el seu estat animat)
+      const cp = es.principal.tipus === "simple" ? [es.principal.capa] : es.principal.tipus === "transicio" ? [es.principal.a, es.principal.b] : [];
+      const c = [...cp, ...es.superposicions].find((x) => x.clipId === sel);
+      if (c) return `${c.desti.cx},${c.desti.cy},${c.desti.w},${c.desti.h},${c.desti.rotacio}`;
+      const g = es.grafics.find((x) => x.clip.id === sel);
+      return g ? firmaGrafics({ ...es, grafics: [g], subtitol: null, barra: null }) : "-";
+    },
+    [capa, sel],
+  );
+  const escena = useEscena(rep, firma);
+  if (capa === "nanses") return <Nanses escena={escena} k={k} frame={frame} />;
+  return (
+    <CapaGrafics
+      escena={escena}
+      edicio={edicio}
+      k={k}
+      seleccionat={seleccionat}
+      onPointerDown={onPointerDown}
+      onDoubleClick={onDoubleClick}
+      onSubtitolPointerDown={onSubtitolPointerDown}
+    />
+  );
+});

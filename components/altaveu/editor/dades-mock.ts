@@ -4,6 +4,11 @@
  * sintètics (canvas, sense fitxers: GestorMedia «sintetic:») i desat en memòria.
  * Serveix per treballar l'editor mentre l'API d'A, B i D no hi és, i per a les
  * captures de docs/altaveu/captures/v2-editor-*.png.
+ *
+ * Banc de proves de rendiment (docs/altaveu/rendiment.md): `?mock=1&gran=1` obre
+ * el projecte sintètic gran (lib/altaveu/rendiment/fixture.ts: 20 pistes, ~390
+ * clips, 2.000 subtítols, 1 h) i `&media=<url>` fa servir aquell fitxer (p. ex.
+ * un WebM) com a proxy de tots els vídeos en lloc dels canvas sintètics.
  */
 
 import edicioFixture from "@/__fixtures__/altaveu/projecte-replica.json";
@@ -15,6 +20,14 @@ import { normalitzaEdicio, type Edicio, type MarcaV2 } from "@/lib/altaveu/edici
 import type { RecursMeta } from "@/lib/altaveu/escena";
 import { FontSintetica } from "../motor/GestorMedia";
 import { AltaveuApiError, type FontDades, type Ona } from "./dades";
+import { projecteGran } from "@/lib/altaveu/rendiment/fixture";
+
+/** Paràmetres del banc de proves (només en mode de prova) */
+function provaRendiment(): { gran: boolean; media: string | null } {
+  if (typeof window === "undefined") return { gran: false, media: null };
+  const q = new URLSearchParams(window.location.search);
+  return { gran: q.get("gran") === "1", media: q.get("media") };
+}
 
 const NOMS: Record<string, { nom: string; etiqueta: string; origen: RecursDetall["origenTipus"] }> = {
   rA: { nom: "Ple de setembre · Maria Puig", etiqueta: "Ple", origen: "PLE_MUNICIPAL" },
@@ -33,9 +46,9 @@ function specDe(r: RecursMeta): string | null {
   return null;
 }
 
-function recursDetall(r: RecursMeta & { parla?: Array<[number, number]> | null }): RecursDetall {
+function recursDetall(r: RecursMeta & { parla?: Array<[number, number]> | null }, media: string | null = null): RecursDetall {
   const n = NOMS[r.id] ?? { nom: r.id, origen: "PUJADA" as const };
-  const spec = specDe(r);
+  const spec = r.tipus === "VIDEO" && media ? media : specDe(r);
   const ara = new Date().toISOString();
   return {
     id: r.id,
@@ -104,13 +117,16 @@ function transcripcions(e: Edicio): ProjecteDetall["transcripcions"] {
 let memoria: { e: Edicio; revisio: number; titol: string } | null = null;
 
 export function dadesMock(): FontDades {
-  const metes = recursosFixture as unknown as Array<RecursMeta & { parla?: Array<[number, number]> | null }>;
-  const recursos = metes.map(recursDetall);
+  const prova = provaRendiment();
+  const gran = prova.gran ? projecteGran() : null;
+  const metes = gran ? Array.from(gran.recursos.values()) : (recursosFixture as unknown as Array<RecursMeta & { parla?: Array<[number, number]> | null }>);
+  const recursos = metes.map((m) => recursDetall(m, prova.media));
+  const ones = new Map<string, Ona | null>();
   const sprites = new Map<string, { url: string; meta: SpriteMeta } | null>();
   const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
   const projecte = (): ProjecteDetall => {
-    const e = memoria?.e ?? normalitzaEdicio(edicioFixture as unknown as Edicio);
+    const e = memoria?.e ?? gran?.e ?? normalitzaEdicio(edicioFixture as unknown as Edicio);
     const ara = new Date().toISOString();
     return {
       id: "mock",
@@ -150,10 +166,13 @@ export function dadesMock(): FontDades {
     };
   };
 
-  return {
+  const fontDades: FontDades = {
     mode: "mock",
     carrega: async () => {
       await espera(250);
+      // Banc de proves: els sprites sintètics (canvas → JPEG) es generen abans d'obrir
+      // l'editor, perquè el seu cost (exclusiu del mode de prova) no contamini les mesures
+      if (gran) for (const r of recursos) if (r.tipus === "VIDEO") fontDades.sprite(r);
       return projecte();
     },
     desa: async (_id, input) => {
@@ -193,6 +212,7 @@ export function dadesMock(): FontDades {
     urlMedia: (r, tipus) => r.urls[tipus] ?? null,
     ona: async (r): Promise<Ona | null> => {
       if (r.tipus === "IMATGE") return null;
+      if (ones.has(r.id)) return ones.get(r.id)!;
       const hz = 20;
       const durada = r.durada ?? 10;
       const n = Math.ceil(durada * hz);
@@ -212,6 +232,7 @@ export function dadesMock(): FontDades {
         else v = parla ? 30 + aleat() * 80 * (0.5 + 0.5 * Math.abs(Math.sin(i / 4.3))) : aleat() * 10;
         pics.push(Math.min(127, Math.round(v)));
       }
+      ones.set(r.id, { hz, pics });
       return { hz, pics };
     },
     sprite: (r) => {
@@ -229,7 +250,7 @@ export function dadesMock(): FontDades {
       cv.width = cw * columnes;
       cv.height = ch * files;
       const ctx = cv.getContext("2d");
-      const font = new FontSintetica(r.urls.proxy);
+      const font = new FontSintetica(r.urls.proxy.startsWith("sintetic:") ? r.urls.proxy : (specDe(r as unknown as RecursMeta) ?? "sintetic:video:x:1280x720"));
       for (let i = 0; i < nFot && ctx; i++) {
         font.seek(i * interval);
         ctx.drawImage(font.pintable as CanvasImageSource, (i % columnes) * cw, Math.floor(i / columnes) * ch, cw, ch);
@@ -239,4 +260,5 @@ export function dadesMock(): FontDades {
       return out;
     },
   };
+  return fontDades;
 }

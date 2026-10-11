@@ -261,6 +261,17 @@ export interface EntradaNormalitzacio {
 }
 
 /**
+ * Proxys per a l'editor (rendiment, docs/altaveu/rendiment.md): sense fotogrames
+ * B (un seek només descodifica cap endavant des del fotograma clau, cada 0,5 s)
+ * i `fastdecode` (sense CABAC ni filtre de desbloqueig: descodificació més
+ * barata en CPU febles i en el descodificador WebCodecs). Una mica més de
+ * bitrat a canvi d'un scrub més àgil. No cal un proxy «all-intra»: amb un GOP
+ * de 0,5 s el pitjor seek són 15 fotogrames (30 fps) i l'scrub fa servir el
+ * sprite com a substitut immediat mentre es descodifica.
+ */
+const PROXY_RAPID = ["-profile:v", "main", "-bf", "0", "-tune", "fastdecode"];
+
+/**
  * Normalització d'un vídeo en una sola passada: mezzanine H.264 High CFR
  * (≤ 1080 al costat curt, ≤ 1920 al llarg, GOP d'1 s, SAR 1, AAC 48 kHz estèreo)
  * + proxy 540p (GOP 0,5 s, CRF 27) + proxy 360p (GOP 0,5 s, CRF 30, main).
@@ -296,8 +307,8 @@ export function argsNormalitzaVideo(p: EntradaNormalitzacio & OpcionsCodificacio
     ...entrades,
     "-filter_complex", filtre,
     ...t, "-map", "[vf]", "-map", "[af]", ...x264(18, gop, ["-profile:v", "high"]), ...aac(160), ...threadsArgs(p.threads), "-movflags", "+faststart", p.sortides.font,
-    ...t, "-map", "[vp]", "-map", "[ap]", ...x264(27, gopProxy, ["-profile:v", "main"]), ...aac(96), ...threadsArgs(p.threads), "-movflags", "+faststart", p.sortides.proxy,
-    ...t, "-map", "[vm]", "-map", "[am]", ...x264(30, gopProxy, ["-profile:v", "main"]), ...aac(64), ...threadsArgs(p.threads), "-movflags", "+faststart", p.sortides.proxyMobil,
+    ...t, "-map", "[vp]", "-map", "[ap]", ...x264(27, gopProxy, PROXY_RAPID), ...aac(96), ...threadsArgs(p.threads), "-movflags", "+faststart", p.sortides.proxy,
+    ...t, "-map", "[vm]", "-map", "[am]", ...x264(30, gopProxy, PROXY_RAPID), ...aac(64), ...threadsArgs(p.threads), "-movflags", "+faststart", p.sortides.proxyMobil,
   ];
 }
 

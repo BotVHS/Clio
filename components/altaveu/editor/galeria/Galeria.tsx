@@ -12,7 +12,7 @@ import { ADHESIUS, ATRIBUCIO_ADHESIUS, EFECTES, EFECTE_IDS, TRANSICIONS, TRANSIC
 import { pistaPrincipal, trobaClip } from "@/lib/altaveu/edicio";
 import { fiClip } from "@/lib/altaveu/temps";
 import { estilTextCss } from "../../motor/CapaGrafics";
-import { useEditor, useEscena } from "../EditorContext";
+import { useEditor, useTempsQuiet } from "../EditorContext";
 import { MIME_EFECTE, MIME_GRAFIC, MIME_TRANSICIO, PRESETS_TEXT, clipTextPreset, useOperacions, type DragGrafic } from "../operacions";
 import { FOCUS } from "../ui";
 
@@ -93,7 +93,8 @@ function CanvasMiniatura({ pinta, dep }: { pinta: (cv: HTMLCanvasElement) => boo
 export function GaleriaEfectes() {
   const { rep, format } = useEditor();
   const ops = useOperacions();
-  const escena = useEscena(rep);
+  // Rendiment: només quan el capçal s'atura (no a cada fotograma de reproducció)
+  const tQuiet = useTempsQuiet(rep);
   const objectiu = useClipObjectiu();
   const { w, h } = useMidaMiniatura();
   const ids = EFECTE_IDS.filter((id) => EFECTES[id].fase === "mvp" && EFECTES[id].categoria !== "audio");
@@ -102,7 +103,7 @@ export function GaleriaEfectes() {
   useEffect(() => {
     const t = window.setTimeout(() => setClau((k) => k + 1), 250);
     return () => window.clearTimeout(t);
-  }, [escena?.t, format]);
+  }, [tQuiet, format]);
   return (
     <div className="p-10 grid grid-cols-2 gap-x-8 gap-y-10">
       {ids.map((id) => (
@@ -161,13 +162,14 @@ function MiniaturaTransicio({ id, dep }: { id: TransicioId; dep: unknown }) {
 export function GaleriaTransicions() {
   const { rep } = useEditor();
   const ops = useOperacions();
-  const escena = useEscena(rep);
+  // Rendiment: només quan el capçal s'atura (no a cada fotograma de reproducció)
+  const tQuiet = useTempsQuiet(rep);
   const { w, h } = useMidaMiniatura();
   const [clau, setClau] = useState(0);
   useEffect(() => {
     const t = window.setTimeout(() => setClau((k) => k + 1), 300);
     return () => window.clearTimeout(t);
-  }, [escena?.t]);
+  }, [tQuiet]);
   return (
     <div className="p-10 grid grid-cols-2 gap-x-8 gap-y-10">
       {TRANSICIO_IDS.filter((id) => TRANSICIONS[id].fase === "mvp").map((id) => (

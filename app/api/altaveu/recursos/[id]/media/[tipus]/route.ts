@@ -61,13 +61,16 @@ export async function GET(req: NextRequest, { params }: Params): Promise<Respons
   if (!r || !rel) return errorResponse("Aquest fitxer no està disponible", "NOT_FOUND", 404);
   if ((tipus === "imatge" || tipus === "proxy-imatge") !== (r.tipus === "IMATGE")) return errorResponse("No trobat", "NOT_FOUND", 404);
   const abs = resolvePhysicalPath(rel);
+  // Rendiment: les URL amb la revisió del fitxer (?v=) apunten a un contingut que no canvia mai
+  const immutable = req.nextUrl.searchParams.get("v") === String(r.fitxerRevisio);
+  const cache = immutable ? "private, max-age=31536000, immutable" : t.cache;
   try {
     if (tipus === "ona") {
       // JSON petit: es llegeix sencer (serveFile el serviria com a text/plain)
       const st = await fs.stat(abs).catch(() => null);
       if (!st) throw new FileNotFoundError("Fitxer no disponible");
       const etag = makeEtag([st.size, st.mtimeMs, params.id, r.fitxerRevisio]);
-      const headers = { ETag: etag, "Cache-Control": t.cache!, "X-Content-Type-Options": "nosniff" };
+      const headers = { ETag: etag, "Cache-Control": cache!, "X-Content-Type-Options": "nosniff" };
       if (isNotModified(req, etag, st.mtime)) return new Response(null, { status: 304, headers });
       return new NextResponse(await fs.readFile(abs), { headers: { ...headers, "Content-Type": "application/json; charset=utf-8" } });
     }
@@ -78,7 +81,7 @@ export async function GET(req: NextRequest, { params }: Params): Promise<Respons
       mime: t.mime ?? mimeDe(rel),
       disposition: "inline",
       etagSeed: `${params.id}-${tipus}-${r.fitxerRevisio}`,
-      ...(t.cache ? { cacheControl: t.cache } : {}),
+      ...(cache ? { cacheControl: cache } : {}),
     });
   } catch (err) {
     if (err instanceof FileNotFoundError) return errorResponse("El fitxer ja no és al servidor", "NOT_FOUND", 404);

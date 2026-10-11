@@ -6,7 +6,7 @@
  * carrega les fonts pujades del kit de marca i de l'edició (E11, @font-face).
  */
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { fontsActiusDeEdicio } from "@/lib/altaveu/grafics/fonts";
 import { carregaFontActiu, configuraUrlsRecursos } from "../../motor/registre/capes/entorn";
 import { useEditor } from "../EditorContext";
@@ -21,7 +21,9 @@ export function CapaRecursos() {
       return dades.urlMedia(r, "proxy") ?? dades.urlMedia(r, "font");
     });
   }, [recursos, dades]);
-  const clau = fontsActiusDeEdicio(edicioCompleta, projecte.marca?.dades).join(",");
+  // Rendiment: recórrer l'edició sencera només quan canvia (abans, a cada render del visor)
+  const marca = projecte.marca?.dades;
+  const clau = useMemo(() => fontsActiusDeEdicio(edicioCompleta, marca).join(","), [edicioCompleta, marca]);
   useEffect(() => {
     for (const id of clau.split(",").filter(Boolean)) carregaFontActiu(id);
   }, [clau]);

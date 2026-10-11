@@ -46,9 +46,10 @@ export function PropAnimable({
   defecte?: number;
 }) {
   const { ed, rep, editable } = useEditor();
-  const t = useTemps(rep, 15);
-  const tRel = Math.max(0, t - clip.inici);
   const animat = !!clip.keyframes?.[prop]?.length;
+  // Sense animació el valor no depèn del capçal: no cal re-renderitzar a cada fotograma
+  const t = useTemps(rep, 15, animat);
+  const tRel = Math.max(0, t - clip.inici);
   const valor = valorPropietat(clip, prop, tRel);
   const estat = !animat ? "cap" : teKeyframe(clip, prop, tRel) ? "aqui" : "animat";
   const veins = animat ? keyframesVeins(clip, tRel, prop) : { anterior: null, seguent: null };

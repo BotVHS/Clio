@@ -15,6 +15,7 @@ import {
   esClipAmbTram,
   nouClipVideo,
   normalitzaEdicio,
+  normalitzaDesDe,
   pistaPrincipal,
   totsElsClips,
   transformDefecte,
@@ -252,7 +253,7 @@ export function treuTrams(e0: Edicio, perClip: Record<string, Array<[number, num
   // De l'últim al primer: els talls posteriors no mouen els anteriors
   objectius.sort((a, b) => b.inici - a.inici);
   for (const o of objectius) treuDeClip(e, o.id, o.rel, arrossega);
-  const n = normalitzaEdicio(e);
+  const n = normalitzaDesDe(e0, e);
   return JSON.stringify(n) === JSON.stringify(e0) ? e0 : n;
 }
 

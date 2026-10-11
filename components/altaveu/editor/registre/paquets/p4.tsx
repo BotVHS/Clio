@@ -14,12 +14,15 @@
 
 import type { ClipAudio, ClipVideo } from "@/lib/altaveu/edicio";
 import { treuMarcadorsRitme } from "@/lib/altaveu/accions";
-import { PanellAudioV3 } from "../../audio/PanellAudio";
-import { PanellMesclaV3 } from "../../audio/PanellMescla";
-import { Mesclador } from "../../audio/Mesclador";
 import { FILA_VOLUM } from "../../audio/FilaVolum";
 import { pestanyesBase } from "../base/panells";
 import type { PaquetEditor } from "../tipus";
+import { diferit } from "../diferit";
+
+// Rendiment: carregats a demanda (no entren al tros inicial de l'editor)
+const PanellAudioV3 = diferit(() => import("../../audio/PanellAudio").then((m) => m.PanellAudioV3), { alcada: 160 });
+const PanellMesclaV3 = diferit(() => import("../../audio/PanellMescla").then((m) => m.PanellMesclaV3), { alcada: 160 });
+const Mesclador = diferit(() => import("../../audio/Mesclador").then((m) => m.Mesclador));
 
 export const PAQUET_EDITOR_P4: PaquetEditor = {
   panells: [

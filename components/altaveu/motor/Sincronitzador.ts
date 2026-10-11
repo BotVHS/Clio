@@ -12,11 +12,11 @@
  * fotograma més proper: «capes simplificades»).
  */
 
-import type { Clip, Edicio } from "@/lib/altaveu/edicio";
+import type { Edicio } from "@/lib/altaveu/edicio";
 import type { RecursMeta } from "@/lib/altaveu/escena";
 import { fiClip, tRecursDe } from "@/lib/altaveu/temps";
 import { velocitatInstantania } from "@/lib/altaveu/muntatge/rampa";
-import type { FontMedia } from "./GestorMedia";
+import { mapaClips, type FontMedia } from "./GestorMedia";
 
 export interface EstatSincronia {
   /** algun clip actiu encara no té el fotograma a punt (es mostra l'anterior) */
@@ -37,8 +37,7 @@ export class Sincronitzador {
     rate: number,
     salt: boolean,
   ): EstatSincronia {
-    const clips = new Map<string, Clip>();
-    for (const p of e.pistes) for (const c of p.clips as Clip[]) clips.set(c.id, c);
+    const clips = mapaClips(e);
     const fps = e.fps || 30;
     const frame = 1 / fps;
     let enMarxa = 0;

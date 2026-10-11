@@ -14,7 +14,6 @@ import { trobaClip } from "@/lib/altaveu/edicio";
 import { PLANTILLES_DIVIDIDA, caixesAmbSeparacio } from "@/lib/altaveu/muntatge/dividida";
 import { useEditor } from "../EditorContext";
 import { formatTC } from "../format";
-import type { DialegReg, PestanyaEsquerra } from "../registre/tipus";
 import { Avis, BotoPrimari, BotoText, CampColor, CampNumeric, CapcaleraPanell, FOCUS, Fila, Interruptor, Seccio, Segmentat, Seleccio } from "../ui";
 import {
   agrupaSeleccionats,
@@ -35,7 +34,7 @@ import { posaEstatMuntatge, useEstatMuntatge } from "./estat";
 
 const tc = (t: number | null) => (t == null ? "—" : formatTC(t, 2));
 
-function PestanyaMuntatge() {
+export function PestanyaMuntatge() {
   const c = useEditor();
   const m = useEstatMuntatge();
   const sel = c.seleccio.length === 1 ? trobaClip(c.e, c.seleccio[0])?.clip ?? null : null;
@@ -155,7 +154,6 @@ function PestanyaMuntatge() {
   );
 }
 
-export const PESTANYA_MUNTATGE: PestanyaEsquerra = { id: "p3.muntatge", nom: "Muntatge", ordre: 75, Component: PestanyaMuntatge };
 
 // ─── Diàlegs ──────────────────────────────────────────────────────────────────
 
@@ -170,7 +168,7 @@ function Marc({ titol, onTanca, children }: { titol: string; onTanca: () => void
   );
 }
 
-function DialegCongelaZoom({ onTanca }: { onTanca: () => void }) {
+export function DialegCongelaZoom({ onTanca }: { onTanca: () => void }) {
   const c = useEditor();
   const [durada, setDurada] = useState(3);
   const [zoom, setZoom] = useState(1.8);
@@ -232,7 +230,7 @@ function DialegCongelaZoom({ onTanca }: { onTanca: () => void }) {
   );
 }
 
-function DialegPantallaDividida({ onTanca }: { onTanca: () => void }) {
+export function DialegPantallaDividida({ onTanca }: { onTanca: () => void }) {
   const c = useEditor();
   const n = Math.min(4, c.seleccio.length);
   const disponibles = PLANTILLES_DIVIDIDA.filter((p) => p.panells === n || (n > 4 && p.panells === 4));
@@ -311,5 +309,3 @@ function DialegPantallaDividida({ onTanca }: { onTanca: () => void }) {
   );
 }
 
-export const DIALEG_CONGELA_ZOOM: DialegReg = { id: "p3.congela-zoom", Component: DialegCongelaZoom };
-export const DIALEG_PANTALLA_DIVIDIDA: DialegReg = { id: "p3.pantalla-dividida", Component: DialegPantallaDividida };

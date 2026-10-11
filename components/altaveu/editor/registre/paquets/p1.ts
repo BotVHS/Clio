@@ -7,18 +7,21 @@
  */
 
 import { pistaPrincipal, type Clip } from "@/lib/altaveu/edicio";
-import { CercaParaula } from "../../text/CercaParaula";
-import { DialegMulticam } from "../../text/DialegMulticam";
-import { DialegPlans } from "../../text/DialegPlans";
-import { DialegSilencis } from "../../text/DialegSilencis";
-import { EdicioPerText } from "../../text/EdicioPerText";
 import { FilaAvisos } from "../../text/FilaAvisos";
 import { CapaAngles, FilaAngles, ORDRES_ANGLES, PanellMulticam } from "../../text/Multicam";
-import { MuntatgeCites } from "../../text/MuntatgeCites";
-import { PanellCorreccions } from "../../text/PanellCorreccions";
 import { exportaSubtitolsClip, importaFitxerSubtitols } from "../../text/subtitols-fitxer";
 import { aLaPrincipal } from "../../text/ui-text";
 import type { PaquetEditor } from "../tipus";
+import { diferit } from "../diferit";
+
+// Rendiment: carregats a demanda (no entren al tros inicial de l'editor)
+const CercaParaula = diferit(() => import("../../text/CercaParaula").then((m) => m.CercaParaula), { alcada: 200 });
+const DialegMulticam = diferit(() => import("../../text/DialegMulticam").then((m) => m.DialegMulticam));
+const DialegPlans = diferit(() => import("../../text/DialegPlans").then((m) => m.DialegPlans));
+const DialegSilencis = diferit(() => import("../../text/DialegSilencis").then((m) => m.DialegSilencis));
+const EdicioPerText = diferit(() => import("../../text/EdicioPerText").then((m) => m.EdicioPerText), { alcada: 200 });
+const MuntatgeCites = diferit(() => import("../../text/MuntatgeCites").then((m) => m.MuntatgeCites));
+const PanellCorreccions = diferit(() => import("../../text/PanellCorreccions").then((m) => m.PanellCorreccions), { alcada: 80 });
 
 const esMedia = (c: Clip) => (c.tipus === "video" || c.tipus === "audio") && !!c.recursId;
 

@@ -47,11 +47,10 @@ import { EditorCorbes } from "./EditorCorbes";
 import { canviaEstatColor, useEstatColor } from "./estat";
 import { estadistiquesClip } from "./fotogrames";
 import { RodaColor } from "./RodaColor";
+import { teColor } from "./estat";
 
 /** Tipus de clip amb la pestanya «Color» */
-export function teColor(c: Clip | null): boolean {
-  return !!c && (c.tipus === "video" || c.tipus === "imatge" || c.tipus === "fotograma" || c.tipus === "sequencia" || c.tipus === "multicam" || c.tipus === "ajust" || c.tipus === "capa");
-}
+export { teColor };
 
 // ─── Ajudants ─────────────────────────────────────────────────────────────────
 
