@@ -48,6 +48,7 @@ import {
 } from "./parlament-siap-core";
 import { arxiuActiu, esIgnorable } from "./parlament-raw-core";
 import { PoolPeticions, canalDeUrl, configPool, esSaturacio, paginesConcurrents, retryAfterMs, type EstatCanal } from "./parlament-pool-core";
+import { decodeAmbEtiqueta, decodeWindows1252 } from "./cp1252";
 
 const DEFAULT_UA =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 Clio-sync/1.0";
@@ -284,9 +285,9 @@ export async function textResposta(res: Response, charsetPerDefecte = "utf-8"): 
     charset = head.match(/charset=["']?([\w-]+)/i)?.[1]?.toLowerCase() ?? charsetPerDefecte;
   }
   try {
-    return new TextDecoder(charset).decode(buf);
+    return decodeAmbEtiqueta(buf, charset);
   } catch {
-    return new TextDecoder("windows-1252").decode(buf);
+    return decodeWindows1252(buf);
   }
 }
 

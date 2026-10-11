@@ -41,6 +41,10 @@ export interface FontMedia {
    * no a cada refresc de pantalla (un vídeo de 25 fps en una pantalla de 60 Hz).
    */
   readonly perQuadre?: boolean;
+  /** l'element està buscant (seek en curs): no se n'ha d'encuar un altre mentre es reprodueix */
+  readonly cercant?: boolean;
+  /** durada (s) de l'últim seek: el sincronitzador hi apunta una mica endavant per no perseguir el capçal */
+  readonly latenciaSeek?: number;
   amplada: number;
   alcada: number;
   seek(t: number): void;
@@ -50,8 +54,20 @@ export interface FontMedia {
   allibera(): void;
 }
 
-/** Resol l'URL d'un recurs per a un tipus de font (proxy, àudio, imatge) */
-export type ResolUrl = (recursId: string, tipus: TipusFont) => string | null;
+/**
+ * Resol l'URL d'un recurs per a un tipus de font (proxy, àudio, imatge).
+ * `qualitat` «alta»: el fitxer de més resolució disponible (font o proxy gran)
+ * per al fotograma en pausa (docs/altaveu/rendiment.md, «Qualitat»).
+ */
+export type ResolUrl = (recursId: string, tipus: TipusFont, qualitat?: "reproduccio" | "alta") => string | null;
+
+/** Avisos d'àudio dels elements (MotorAudio): bloqueig d'autoplay i alliberament */
+export interface OientsAudioElement {
+  /** el navegador ha refusat `play()` amb so (NotAllowedError): l'element s'ha silenciat per poder continuar */
+  bloquejat?: (el: HTMLMediaElement) => void;
+  /** l'element s'ha alliberat (cal desconnectar-ne el MediaElementSource) */
+  alliberat?: (el: HTMLMediaElement) => void;
+}
 
 // ─── Fonts reals ──────────────────────────────────────────────────────────────
 
@@ -68,16 +84,26 @@ class FontElement implements FontMedia {
   private rvfc = 0;
   private ultimQuadre = -1e9;
   private seekPendent = false;
+  private iniciSeek = 0;
+  latenciaSeek = 0;
 
   constructor(
     readonly tipus: "video" | "audio",
     url: string,
     private avisa: () => void,
+    private oients: OientsAudioElement = {},
+    /** sense so (p. ex. el fotograma d'alta qualitat en pausa) */
+    readonly mut = false,
   ) {
     const el = document.createElement(tipus);
     el.crossOrigin = "use-credentials";
     el.preload = "auto";
-    el.muted = false;
+    // Àudio: estat net (un element mai no hereta silenci, volum ni velocitat d'un altre ús)
+    el.muted = mut;
+    el.defaultMuted = mut;
+    el.volume = 1;
+    el.playbackRate = 1;
+    el.defaultPlaybackRate = 1;
     if (el instanceof HTMLVideoElement) {
       el.playsInline = true;
       el.disablePictureInPicture = true;
@@ -95,6 +121,8 @@ class FontElement implements FontMedia {
     });
     el.addEventListener("seeked", () => {
       this.versio++;
+      if (this.iniciSeek) this.latenciaSeek = Math.min(1, (performance.now() - this.iniciSeek) / 1000);
+      this.iniciSeek = 0;
       // Scrub: mentre un seek estava en curs se n'ha demanat un altre; ara s'hi va (l'últim guanya)
       if (this.seekPendent) {
         this.seekPendent = false;
@@ -138,6 +166,9 @@ class FontElement implements FontMedia {
   get llest(): boolean {
     return this.media.readyState >= 2 && !this.media.seeking;
   }
+  get cercant(): boolean {
+    return this.media.seeking;
+  }
   seek(t: number): void {
     this.objectiu = Math.max(0, t);
     // Rendiment (scrub): no s'encua un seek nou mentre el descodificador encara busca
@@ -146,11 +177,24 @@ class FontElement implements FontMedia {
       this.seekPendent = true;
       return;
     }
-    if (Math.abs(this.media.currentTime - this.objectiu) > 0.001) this.media.currentTime = this.objectiu;
+    if (Math.abs(this.media.currentTime - this.objectiu) > 0.001) {
+      this.iniciSeek = performance.now();
+      this.media.currentTime = this.objectiu;
+    }
   }
   play(rate: number): void {
     this.setRate(rate);
-    if (this.media.paused) this.media.play().catch(() => undefined);
+    if (!this.media.paused) return;
+    const el = this.media;
+    el.play().catch((err: unknown) => {
+      // Política d'autoplay: sense gest de l'usuari el navegador no deixa reproduir amb so.
+      // Es continua en silenci (la imatge no es queda a salts) i el MotorAudio ho avisa
+      // («Toca per activar el so»); en el gest següent es desmuta.
+      if ((err as { name?: string } | null)?.name !== "NotAllowedError" || el.muted) return;
+      el.muted = true;
+      this.oients.bloquejat?.(el);
+      el.play().catch(() => undefined);
+    });
   }
   pause(): void {
     if (!this.media.paused) this.media.pause();
@@ -164,6 +208,7 @@ class FontElement implements FontMedia {
     if (this.rvfc && v.cancelVideoFrameCallback) v.cancelVideoFrameCallback(this.rvfc);
     this.rvfc = 0;
     this.media.pause();
+    this.oients.alliberat?.(this.media);
     this.media.removeAttribute("src");
     this.media.load();
   }
@@ -449,6 +494,8 @@ export interface OpcionsGestor {
   mobil: boolean;
   /** cridat quan una font té un fotograma nou o un error (per repintar) */
   avisa: () => void;
+  /** avisos d'àudio dels elements (MotorAudio) */
+  audio?: OientsAudioElement;
 }
 
 const PRECARREGA = 3;
@@ -470,6 +517,8 @@ export class GestorMedia {
   private perClip = new Map<string, { font: FontMedia; recursId: string }>();
   private imatges = new Map<string, FontMedia>();
   private emojis = new Map<string, FontMedia>();
+  /** Fotograma d'alta qualitat en pausa: un `<video>` mut amb el fitxer gran, per clip */
+  private altes = new Map<string, { font: FontMedia; recursId: string }>();
   private max: number;
 
   constructor(private op: OpcionsGestor) {
@@ -482,8 +531,54 @@ export class GestorMedia {
     if (url.startsWith("sintetic:")) return new FontSintetica(url);
     if (tipus === "imatge") return new FontImatge(url, this.op.avisa);
     // v3 (F2, P6): scrub exacte i reproducció enrere amb WebCodecs (escriptori; si no n'hi ha, el <video>)
-    if (tipus === "video" && !this.op.mobil && FontWebCodecs.suportat()) return new FontWebCodecs(new FontElement(tipus, url, this.op.avisa), url, this.op.avisa);
-    return new FontElement(tipus, url, this.op.avisa);
+    if (tipus === "video" && !this.op.mobil && FontWebCodecs.suportat()) return new FontWebCodecs(new FontElement(tipus, url, this.op.avisa, this.op.audio), url, this.op.avisa);
+    return new FontElement(tipus, url, this.op.avisa, this.op.audio);
+  }
+
+  /**
+   * Font d'ALTA QUALITAT d'un clip de vídeo per al fotograma en pausa (fitxer de
+   * font o proxy gran; sense so, fora del sincronitzador i de l'àudio). Null si
+   * no n'hi ha cap de millor que la de reproducció. Màxim 2 (1 a mòbil).
+   */
+  alta(clipId: string, recursId: string): FontMedia | null {
+    const ja = this.altes.get(clipId);
+    if (ja && ja.recursId === recursId) return ja.font;
+    const url = this.op.resolUrl(recursId, "video", "alta");
+    if (!url || url.startsWith("sintetic:") || url === this.op.resolUrl(recursId, "video", "reproduccio")) return null;
+    ja?.font.allibera();
+    const max = this.op.mobil ? 1 : 2;
+    while (this.altes.size >= max) {
+      const [id, v] = this.altes.entries().next().value as [string, { font: FontMedia }];
+      v.font.allibera();
+      this.altes.delete(id);
+    }
+    const f = new FontElement("video", url, this.op.avisa, {}, true);
+    this.altes.set(clipId, { font: f, recursId });
+    return f;
+  }
+
+  /** Torna a crear totes les fonts de clip (p. ex. ha canviat la tria de proxy per la qualitat) */
+  recarrega(): void {
+    this.alliberaAltes();
+    for (const v of Array.from(this.perClip.values())) v.font.allibera();
+    this.perClip.clear();
+    this.op.avisa();
+  }
+
+  /** Recrea la font que fa servir aquest element (p. ex. connectat a un AudioContext tancat) */
+  recrea(el: HTMLMediaElement): void {
+    for (const [id, v] of Array.from(this.perClip.entries()))
+      if (v.font.media === el) {
+        v.font.allibera();
+        this.perClip.delete(id);
+        this.op.avisa();
+      }
+  }
+
+  /** Allibera les fonts d'alta qualitat (en reproduir: no cal descodificar dos fitxers) */
+  alliberaAltes(): void {
+    for (const v of Array.from(this.altes.values())) v.font.allibera();
+    this.altes.clear();
   }
 
   /** Font d'un clip de vídeo o àudio (si està carregada) */
@@ -564,6 +659,7 @@ export class GestorMedia {
   }
 
   allibera(): void {
+    this.alliberaAltes();
     for (const v of Array.from(this.perClip.values())) v.font.allibera();
     for (const f of Array.from(this.imatges.values())) f.allibera();
     this.perClip.clear();

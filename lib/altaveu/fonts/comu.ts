@@ -158,7 +158,7 @@ export async function comprovaSignaturaMedia(abs: string): Promise<void> {
   try {
     const buf = Buffer.alloc(512);
     const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
-    if (!signaturaMedia(buf.subarray(0, bytesRead))) throw new ErrorFont("El fitxer no és un vídeo, un àudio ni una imatge reconeguda", 415, "TIPUS_NO_SUPORTAT");
+    if (!signaturaMedia(buf.subarray(0, bytesRead))) throw new ErrorFont("El fitxer no és un vídeo, un àudio ni una imatge llegible", 415, "TIPUS_NO_SUPORTAT");
   } finally {
     await fh.close();
   }

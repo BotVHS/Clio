@@ -117,6 +117,7 @@ import {
 } from "./parlament-sessions-historic-core";
 import { cursorsFont, desaCursor, errorCursor, llegeixCursor } from "./parlament-sync-cursor";
 import { composicioOrgansDesDeApi } from "./parlament-siap-api";
+import { decodeWindows1252 } from "./cp1252";
 
 const HORA = 3_600_000;
 const DIA = 24 * HORA;
@@ -960,7 +961,7 @@ async function faseDspc(ctx: ContextSync, leg: string, idx: IndexSessions, organ
 
 /** Text HTML d'una pàgina /web (ISO-8859-1). */
 function textLatin1(buf: Buffer): string {
-  return new TextDecoder("windows-1252").decode(buf);
+  return decodeWindows1252(buf);
 }
 
 /**

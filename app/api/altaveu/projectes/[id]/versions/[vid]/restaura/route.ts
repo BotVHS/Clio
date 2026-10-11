@@ -5,7 +5,10 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit } from "@/lib/audit-logger";
 import { requireProjecte } from "@/lib/altaveu/acces";
-import { auditAltaveuParams } from "@/lib/altaveu/db";
+import { auditAltaveuParams, sincronitzaRecursos } from "@/lib/altaveu/db";
+import { recursosDe } from "@/lib/altaveu/edicio";
+import { duradaProjecte } from "@/lib/altaveu/temps";
+import { reobreSiAprovat } from "@/lib/altaveu/colaboracio/exportacio";
 import { creaVersio, detallVersio } from "@/lib/altaveu/versions";
 
 export const dynamic = "force-dynamic";
@@ -29,10 +32,22 @@ export async function POST(req: NextRequest, { params }: Params) {
   const v = await detallVersio(params.id, params.vid);
   if (!v) return errorResponse("Versió no trobada", "NOT_FOUND", 404);
   await creaVersio(params.id, r.ctx.userId, { automatica: true });
-  const actual = await prisma.videoProjecte.findUnique({ where: { id: params.id }, select: { estat: true } });
-  // Com qualsevol canvi d'edició: un projecte APROVAT torna a ESBORRANY (G2)
-  const res = await prisma.videoProjecte.updateMany({ where: { id: params.id, revisio: parsed.data.revisio }, data: { edicio: v.edicio as unknown as Prisma.InputJsonValue, revisio: { increment: 1 }, ...(actual?.estat === "APROVAT" ? { estat: "ESBORRANY" } : {}) } });
-  if (!res.count) return errorResponse("L'edició ha canviat mentrestant", "CONFLICT", 409);
+  // Com a PATCH /projectes/[id]: VideoProjecteRecurs segons l'edició restaurada (si no, els
+  // mitjans que només hi havia a la versió no es veuen a l'editor ni s'hi accedeix pel projecte),
+  // format i durada, i un projecte APROVAT torna a ESBORRANY amb el registre d'aprovació (G2)
+  const ids = recursosDe(v.edicio);
+  const existents = ids.length ? (await prisma.videoRecurs.findMany({ where: { id: { in: ids } }, select: { id: true } })).map((x) => x.id) : [];
+  const ok = await prisma.$transaction(async (tx) => {
+    const res = await tx.videoProjecte.updateMany({
+      where: { id: params.id, revisio: parsed.data.revisio },
+      data: { edicio: v.edicio as unknown as Prisma.InputJsonValue, revisio: { increment: 1 }, formatPrincipal: v.edicio.formatPrincipal, duradaSegons: duradaProjecte(v.edicio), editorId: r.ctx.userId, editatAt: new Date() },
+    });
+    if (!res.count) return false;
+    await sincronitzaRecursos(tx, params.id, existents);
+    await reobreSiAprovat(tx, params.id, r.ctx.userId, parsed.data.revisio + 1, true);
+    return true;
+  });
+  if (!ok) return errorResponse("L'edició ha canviat mentrestant", "CONFLICT", 409);
   const p = await prisma.videoProjecte.findUnique({ where: { id: params.id }, select: { revisio: true, espaiMunicipalId: true } });
   await audit(auditAltaveuParams(r.session, req, { action: "ALTAVEU_PROJECTE_UPDATE", resource: "VideoProjecte", resourceId: params.id, espaiId: p?.espaiMunicipalId ?? null, details: { restaura: params.vid, revisio: v.revisio } }));
   return NextResponse.json({ revisio: p?.revisio ?? parsed.data.revisio + 1, edicio: v.edicio });

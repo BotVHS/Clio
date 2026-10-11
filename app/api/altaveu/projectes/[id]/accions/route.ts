@@ -9,6 +9,7 @@ import { recursosDe, totsElsClips, type Edicio, type LiniaSubtitolV2 } from "@/l
 import { ID_RE } from "@/lib/altaveu/api";
 import { nivellAlMenys, nivellProjecte, potCompartir, potCrear, potGestionarMarca, requireProjecte, visibilitatsPermeses } from "@/lib/altaveu/acces";
 import { posicionsCua } from "@/lib/altaveu/cua";
+import { reobreSiAprovat } from "@/lib/altaveu/colaboracio/exportacio";
 import {
   PLANTILLA_INCLUDE,
   PROJECTE_RESUM_INCLUDE,
@@ -124,9 +125,14 @@ export async function POST(req: NextRequest, { params }: Params) {
     const recursos = await prisma.videoRecurs.findMany({ where: { id: { in: recursosDe(e) } }, select: { id: true, transcripcio: true } });
     const transcripcions = new Map(recursos.map((x) => [x.id, segmentsDe(x.transcripcio)]));
     const nova = regeneraSubtitols(e, transcripcions, a.conservarManuals);
-    const u = await prisma.videoProjecte.updateMany({
-      where: { id: row.id, revisio: row.revisio },
-      data: { edicio: nova as unknown as Prisma.InputJsonValue, revisio: { increment: 1 }, editorId: session.user.id, editatAt: new Date() },
+    // Canvi d'edició: un projecte APROVAT torna a ESBORRANY (G2), com en desar
+    const u = await prisma.$transaction(async (tx) => {
+      const x = await tx.videoProjecte.updateMany({
+        where: { id: row.id, revisio: row.revisio },
+        data: { edicio: nova as unknown as Prisma.InputJsonValue, revisio: { increment: 1 }, editorId: session.user.id, editatAt: new Date() },
+      });
+      if (x.count) await reobreSiAprovat(tx, row.id, session.user.id, row.revisio + 1, true);
+      return x;
     });
     if (!u.count) return NextResponse.json({ codi: "CONFLICTE", revisio: row.revisio, error: "Algú altre ha desat aquest projecte", code: "CONFLICT" }, { status: 409 });
     await audit(auditAltaveuParams(session, req, { ...base, action: "ALTAVEU_PROJECTE_SUBTITOLS", details: { linies: nova.subtitols.linies.length, conservarManuals: a.conservarManuals } }));

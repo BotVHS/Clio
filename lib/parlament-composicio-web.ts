@@ -15,6 +15,7 @@
 
 import * as cheerio from "cheerio";
 import type { AnyNode, Element } from "domhandler";
+import { decodeAmbEtiqueta, decodeWindows1252 } from "./cp1252";
 
 export const COMPOSICIO_BASE = "https://www.parlament.cat";
 export const URL_GRUPS = `${COMPOSICIO_BASE}/web/composicio/grups-parlamentaris/index.html`;
@@ -465,8 +466,8 @@ export function decodeHtml(buf: Uint8Array, contentType?: string | null): string
   const head = new TextDecoder("latin1").decode(buf.subarray(0, 3000));
   const charset = (contentType?.match(/charset=([\w-]+)/i)?.[1] ?? head.match(/charset=["']?([\w-]+)/i)?.[1] ?? "iso-8859-1").toLowerCase();
   try {
-    return new TextDecoder(charset === "iso-8859-1" ? "windows-1252" : charset).decode(buf);
+    return decodeAmbEtiqueta(buf, charset);
   } catch {
-    return new TextDecoder("windows-1252").decode(buf);
+    return decodeWindows1252(buf);
   }
 }

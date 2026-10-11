@@ -18,6 +18,8 @@ const st = vi.hoisted(() => ({
   logo: null as Record<string, unknown> | null,
   findFirstArgs: [] as unknown[],
   serveFile: vi.fn(async () => new Response("img", { status: 200 })),
+  projecte: null as Record<string, unknown> | null,
+  exportsCreats: [] as Array<Record<string, unknown>>,
 }));
 
 vi.mock("@/lib/auth", () => ({ auth: vi.fn(async () => null) }));
@@ -30,6 +32,17 @@ vi.mock("@/lib/prisma", () => ({
         return st.logo;
       }),
     },
+    videoProjecte: {
+      findUnique: vi.fn(async () => st.projecte),
+      updateMany: vi.fn(async () => ({ count: 1 })),
+    },
+    videoConfiguracio: { findFirst: vi.fn(async () => null), findUnique: vi.fn(async () => null) },
+    videoExport: {
+      create: vi.fn(async (a: { data: Record<string, unknown> }) => {
+        st.exportsCreats.push(a.data);
+        return { id: `e${st.exportsCreats.length}` };
+      }),
+    },
   },
 }));
 vi.mock("@/lib/altaveu/acces", async (orig) => ({
@@ -38,7 +51,7 @@ vi.mock("@/lib/altaveu/acces", async (orig) => ({
 }));
 vi.mock("@/lib/drive-preview", async (orig) => ({ ...(await orig<typeof import("@/lib/drive-preview")>()), serveFile: st.serveFile }));
 vi.mock("@/lib/drive-storage", () => ({ resolvePhysicalPath: (r: string) => `/tmp/altaveu-test/${r}` }));
-vi.mock("@/lib/altaveu/cua", () => ({ posicionsCua: vi.fn(async () => new Map()), encuarRender: vi.fn(), abortar: vi.fn() }));
+vi.mock("@/lib/altaveu/cua", () => ({ posicionsCua: vi.fn(async () => new Map()), encuarRender: vi.fn(async () => undefined), abortar: vi.fn() }));
 vi.mock("@/lib/altaveu/fonts/ple-municipal", () => ({
   carregarConsistori: vi.fn(async () => ({ regidors: new Map(), grups: new Map() })),
   dataPleDe: vi.fn(() => null),
@@ -113,7 +126,7 @@ describe("bug 3 — projecteDetall inclou el logo de la marca", () => {
     const row = {
       id: "p1", titol: "P", descripcio: null, estat: "ESBORRANY", visibilitat: "PRIVAT", origenTipus: "BUIT", formatPrincipal: "9:16", duradaSegons: 0,
       propietariId: "u1", propietari: { id: "u1", name: "U" }, espaiMunicipalId: null, espaiMunicipal: null, ple: null, regidorId: null,
-      membres: [], recursos: [], exportacions: [], edicio: edicioPerDefecte("9:16"), revisio: 3, editatAt: null, createdAt: d, updatedAt: d,
+      membres: [], recursos: [], exportacions: [], edicio: edicioPerDefecte({ tipus: "buit", format: "9:16" }), revisio: 3, editatAt: null, createdAt: d, updatedAt: d,
       aprovatAt: null, aprovatRevisio: null, propostaEstat: null, proposta: null, exportarEnLlest: [],
       marca: { id: "m1", nom: "M", global: false, dades: { ...marcaV2Defecte(), logoRecursId: "logo1" }, propietariId: "u1", espaiMunicipalId: null, updatedAt: d, espaiMunicipal: null },
     };
@@ -199,7 +212,7 @@ function clip(id: string, inici: number, dur: number, extra: Partial<Clip> = {})
 
 describe("fotograma — els pre-renders i el GL només per als clips de la finestra", () => {
   it("clipDinsFinestra", () => {
-    const e = edicioPerDefecte("9:16");
+    const e = edicioPerDefecte({ tipus: "buit", format: "9:16" });
     (e.pistes[0] as PistaVideo).clips = [clip("a", 0, 10), clip("b", 10, 10), clip("c", 40, 5)] as never;
     const dins = clipDinsFinestra(e, { de: 12, a: 12.04 }, 0);
     expect(dins({ id: "a" })).toBe(false);
@@ -222,7 +235,7 @@ describe("fotograma — els pre-renders i el GL només per als clips de la fines
 
 describe("procedència (G6) — els clips re-apuntats a gl-<clip> conserven l'origen", () => {
   it("desfesRecursosGl torna el recurs original i el manifest el troba", () => {
-    const original: Edicio = edicioPerDefecte("9:16");
+    const original: Edicio = edicioPerDefecte({ tipus: "buit", format: "9:16" });
     (original.pistes[0] as PistaVideo).clips = [clip("k1", 0, 4, { recursId: "ple1" } as never)] as never;
     const re: Edicio = JSON.parse(JSON.stringify(original));
     ((re.pistes[0] as PistaVideo).clips[0] as { recursId: string }).recursId = `${PREFIX_RECURS_GL}k1`;
@@ -234,5 +247,61 @@ describe("procedència (G6) — els clips re-apuntats a gl-<clip> conserven l'or
     expect(t[0].recursId).toBe("ple1");
     // l'edició sense efectes GL no canvia
     expect(desfesRecursosGl(original, original)).toEqual(original);
+  });
+});
+
+// ─── Exportacions diferides (exportarEnLlest) d'una altra seqüència ──────────
+
+describe("exportarEnLlest conserva la seqüència (C10)", () => {
+  it("encuaExportarEnLlest congela la vista de la seqüència demanada", async () => {
+    const { encuaExportarEnLlest } = await import("@/lib/altaveu/db");
+    const e = edicioPerDefecte({ tipus: "buit", format: "9:16" });
+    (e.pistes[0] as PistaVideo).clips = [clip("pp", 0, 3)] as never;
+    const sb = { id: "seqB", nom: "B", tipus: "linia", transicions: [], pistes: [{ ...e.pistes[0], clips: [clip("bb", 0, 7)] }] };
+    const edicio = { ...e, sequencies: [sb] };
+    st.exportsCreats = [];
+    st.projecte = {
+      id: "p1", edicio, formatPrincipal: "9:16", propietariId: "u1", editorId: "u1", espaiMunicipalId: null, estat: "ESBORRANY", revisio: 1, aprovatRevisio: null, propostaEstat: null,
+      recursos: [{ recurs: { id: "rv", estat: "LLEST", fitxerRevisio: 1 } }],
+      exportarEnLlest: [{ format: "9:16", preset: "web" }, { format: "9:16", preset: "web", sequenciaId: "seqB" }],
+    };
+    const ids = await encuaExportarEnLlest("p1");
+    expect(ids).toHaveLength(2);
+    expect(st.exportsCreats[0].sequenciaId).toBeUndefined();
+    expect(st.exportsCreats[1].sequenciaId).toBe("seqB");
+    const ed1 = st.exportsCreats[1].edicio as Edicio;
+    expect((ed1.pistes[0] as PistaVideo).clips.map((c) => c.id)).toEqual(["bb"]);
+    expect(st.exportsCreats[0].edicioHash).not.toBe(st.exportsCreats[1].edicioHash);
+  });
+  it("la ruta POST i feina.ts desen la seqüència a exportarEnLlest", () => {
+    expect(font("app/api/altaveu/projectes/[id]/exportacions/route.ts")).toMatch(/sequenciaId: seq/);
+    expect(font("lib/altaveu/render/feina.ts")).toMatch(/sequenciaId: seq/);
+  });
+});
+
+// ─── Altres correccions de la caça sistemàtica (guardes de codi) ──────────────
+
+describe("caça sistemàtica — regressions", () => {
+  it("useEdicio espera TOTS els desats en curs abans d'enviar-ne un altre (409 fals)", () => {
+    expect(font("components/altaveu/editor/useEdicio.ts")).toMatch(/while \(enCurs\.current\)/);
+  });
+  it("Descodificador tanca els VideoFrame si la descodificació falla", () => {
+    expect(font("components/altaveu/motor/Descodificador.ts")).toMatch(/catch \(err\) \{\s*\/\/[^\n]*\n\s*gop\.forEach\(\(f\) => f\.close\(\)\)/);
+  });
+  it("Compositor reutilitza una textura per clip per als VideoFrame i les esborra", () => {
+    const s = font("components/altaveu/motor/Compositor.ts");
+    expect(s).toMatch(/texturaDe\(f, capa\.clipId\)/);
+    expect(s).toMatch(/texturesFrame\.forEach\(\(e\) => gl\.deleteTexture\(e\.tex\)\)/);
+  });
+  it("la neteja esborra el manifest i l'informe de sonoritat de les files que elimina", () => {
+    expect(font("lib/altaveu/cua.ts")).toMatch(/esborrarFitxersExport\(e\)/);
+  });
+  it("restaurar una versió sincronitza els recursos i reobre l'aprovació", () => {
+    const s = font("app/api/altaveu/projectes/[id]/versions/[vid]/restaura/route.ts");
+    expect(s).toMatch(/sincronitzaRecursos\(tx, params\.id, existents\)/);
+    expect(s).toMatch(/reobreSiAprovat\(tx/);
+  });
+  it("regenerar subtítols reobre un projecte aprovat", () => {
+    expect(font("app/api/altaveu/projectes/[id]/accions/route.ts")).toMatch(/reobreSiAprovat\(tx, row\.id/);
   });
 });

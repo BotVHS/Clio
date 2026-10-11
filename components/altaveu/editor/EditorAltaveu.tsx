@@ -28,7 +28,8 @@ import { DialegComprovacio, DialegExacta, DialegExporta, useExportacions } from 
 import { Timeline } from "./timeline/Timeline";
 import { useDreceres } from "./useDreceres";
 import { useEdicio, type EdicioApi } from "./useEdicio";
-import { modeRendiment, useEspaiTreball, usePreferencies } from "./flux/preferencies";
+import { modeRendiment, qualitatPrevisualitzacio, useEspaiTreball, usePreferencies } from "./flux/preferencies";
+import { esDispositiuFeble, infoDispositiu, triaUrlVideo } from "../motor/Qualitat";
 import { DIALEGS, PESTANYES_ESQUERRA } from "./registre";
 import { SEQUENCIA_PRINCIPAL, normalitzaEdicio, trobaSequencia, vistaSequencia } from "@/lib/altaveu/edicio";
 import { desaVistaAmbSequencies } from "@/lib/altaveu/accions/sequencies";
@@ -181,16 +182,24 @@ function EditorCarregat({ projecte, dades }: { projecte: ProjecteDetall; dades: 
   useEffect(() => {
     const r = new Reproductor({
       mobil: window.matchMedia("(max-width: 1023px)").matches,
-      resolUrl: (id, tipus) => {
+      // Tria de fitxer per qualitat (docs/altaveu/rendiment.md, «Qualitat»)
+      resolUrl: (id, tipus, qualitat) => {
         const b = blobs.current.get(id);
         if (b) return b;
         const rr = recursosRef.current.get(id);
         if (!rr) return null;
         if (tipus === "imatge") return dades.urlMedia(rr, "proxy-imatge") ?? dades.urlMedia(rr, "imatge");
         if (rr.tipus === "AUDIO") return dades.urlMedia(rr, "font") ?? dades.urlMedia(rr, "proxy");
-        // v3 (F13, P6): el mode rendiment força el proxy de 360p també a l'escriptori
-        return (mobilRef.current || modeRendiment() ? dades.urlMedia(rr, "proxy-360") : null) ?? dades.urlMedia(rr, "proxy") ?? dades.urlMedia(rr, "font");
+        return triaUrlVideo((t) => dades.urlMedia(rr, t), {
+          qualitat: qualitat ?? "reproduccio",
+          mode: qualitatPrevisualitzacio(),
+          rendiment: modeRendiment(),
+          mobil: mobilRef.current,
+          // Auto: si l'escalat ha hagut de baixar molt, el proxy de 540p en lloc de la font
+          feble: esDispositiuFeble(infoDispositiu()) || r.qualitat.nivell >= 2,
+        });
       },
+      qualitat: qualitatPrevisualitzacio(),
       // Scrub instantani: la miniatura del sprite mentre es descodifica el fotograma
       sprite: (id) => {
         const rr = recursosRef.current.get(id);
@@ -218,6 +227,17 @@ function EditorCarregat({ projecte, dades }: { projecte: ProjecteDetall; dades: 
   useEffect(() => rep?.setRecursos(metes), [rep, metes]);
   useEffect(() => rep?.setFormat(format), [rep, format]);
   useEffect(() => rep?.setMarca(projecte.marca?.dades ?? null), [rep, projecte.marca]);
+  // Qualitat de la previsualització i mode rendiment (preferències): canvien la tria de fitxer
+  const prefsQualitat = usePreferencies();
+  const modeQualitat = prefsQualitat.qualitatPrevisualitzacio ?? "auto";
+  useEffect(() => rep?.setModeQualitat(modeQualitat), [rep, modeQualitat]);
+  const rendimentPref = prefsQualitat.modeRendiment;
+  const rendimentAnterior = useRef(rendimentPref);
+  useEffect(() => {
+    if (rendimentAnterior.current === rendimentPref) return;
+    rendimentAnterior.current = rendimentPref;
+    rep?.recarregaMitjans();
+  }, [rep, rendimentPref]);
 
   // Neteja la selecció de clips que ja no existeixen
   useEffect(() => {
