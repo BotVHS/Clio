@@ -107,11 +107,17 @@ export class Descodificador {
       if (i == null || this.tancat) f.close();
       else gop.set(i, f);
     });
-    for (let i = a; i <= b; i++) {
-      const m = p.mostres[i];
-      this.dec.decode(new EncodedVideoChunk({ type: m.clau ? "key" : "delta", timestamp: Math.round(m.cts * 1e6), duration: Math.round(m.durada * 1e6), data: bytes.subarray(m.offset - de, m.offset - de + m.mida) }));
+    try {
+      for (let i = a; i <= b; i++) {
+        const m = p.mostres[i];
+        this.dec.decode(new EncodedVideoChunk({ type: m.clau ? "key" : "delta", timestamp: Math.round(m.cts * 1e6), duration: Math.round(m.durada * 1e6), data: bytes.subarray(m.offset - de, m.offset - de + m.mida) }));
+      }
+      await this.dec.flush();
+    } catch (err) {
+      // Error de descodificació: els VideoFrame ja rebuts retenen memòria de vídeo fins que es tanquen
+      gop.forEach((f) => f.close());
+      throw err;
     }
-    await this.dec.flush();
     if (this.tancat) {
       gop.forEach((f) => f.close());
       return null;

@@ -266,5 +266,8 @@ export function fontsActiusDeEdicio(e: unknown, marca?: { fontsActius?: string[]
 export function fontAssActiu(id: string | null | undefined): { nom: string; pes: number; factorAss: number } | null {
   const f = fontActiuInfo(id);
   if (!f || !f.fitxer || f.format === "woff2") return null;
+  // Seguretat (S8): el nom de família ve del fitxer pujat; amb «,», «{», «}» o «\\» trencaria la línia
+  // Style o un bloc d'override de l'ASS. En aquest cas es fa servir la font de reserva.
+  if (/[,{}\\\r\n]/.test(f.familia) || f.familia.length > 120) return null;
   return { nom: f.familia, pes: f.pes, factorAss: f.factorAss };
 }

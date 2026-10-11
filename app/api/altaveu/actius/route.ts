@@ -7,11 +7,15 @@ import { errorResponse } from "@/lib/api-utils";
 import { audit } from "@/lib/audit-logger";
 import { writeFile } from "@/lib/drive-storage";
 import { parseAmbit, type TipusActiu } from "@/lib/altaveu/api";
+import { MIDA_MAX_ACTIU } from "@/lib/altaveu/api-v3";
 import { requireAltaveuApi } from "@/lib/altaveu/acces";
 import { auditAltaveuParams, espaiPerSlug, filtreVisiblesMarcaPlantilla, potEditarPlantillaOMarca } from "@/lib/altaveu/db";
 import { AMB_FITXER, actiuResum, esTipusActiu, validaDadesActiu, validaFitxerActiu } from "@/lib/altaveu/color/actius-db";
 
 export const dynamic = "force-dynamic";
+
+/** Cos màxim d'una pujada d'actiu (el fitxer més gran admès + marge del formulari) */
+const MIDA_MAX_COS = Math.max(...Object.values(MIDA_MAX_ACTIU)) + 1024 * 1024;
 
 const INCLUDE = { espaiMunicipal: { select: { id: true, slug: true } } } satisfies Prisma.VideoActiuInclude;
 
@@ -56,6 +60,9 @@ export async function POST(req: NextRequest) {
   const { ctx, session } = r;
   let meta: unknown;
   let fitxer: File | null = null;
+  // Seguretat (revisio-seguretat S7): el formulari es llegeix sencer a memòria; es limita abans de llegir-lo
+  const midaCos = Number(req.headers.get("content-length") ?? "");
+  if (Number.isFinite(midaCos) && midaCos > MIDA_MAX_COS) return errorResponse("El fitxer és massa gran", "PAYLOAD_TOO_LARGE", 413);
   if ((req.headers.get("content-type") ?? "").includes("multipart/form-data")) {
     const fd = await req.formData().catch(() => null);
     if (!fd) return errorResponse("Formulari no vàlid", "VALIDATION_ERROR", 400);
@@ -82,6 +89,9 @@ export async function POST(req: NextRequest) {
   let fitxerInfo: { nom: string; mime: string; buf: Buffer } | null = null;
   if (AMB_FITXER.includes(tipus)) {
     if (!fitxer) return errorResponse("Falta el fitxer", "VALIDATION_ERROR", 400);
+    if (fitxer.size > MIDA_MAX_ACTIU[tipus]) return errorResponse(`El fitxer supera ${Math.round(MIDA_MAX_ACTIU[tipus] / 1024 / 1024)} MB`, "VALIDATION_ERROR", 422);
+    // Les dades lliures de l'usuari no poden créixer sense límit (les del fitxer les calcula el servidor)
+    if (JSON.stringify(dades).length > 64 * 1024) return errorResponse("Les dades són massa grans", "VALIDATION_ERROR", 422);
     const buf = Buffer.from(await fitxer.arrayBuffer());
     const v = validaFitxerActiu(tipus, buf, fitxer.name);
     if (!v.ok) return errorResponse(v.error, "VALIDATION_ERROR", 422);

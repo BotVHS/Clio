@@ -315,6 +315,7 @@ export async function renderitzarExport(exportId: string, opcions: OpcionsRender
           id: true,
           titol: true,
           exportarEnLlest: true,
+          espaiMunicipalId: true,
           espaiMunicipal: { select: { slug: true } },
           marca: { select: { dades: true } },
           ple: { select: { titol: true, dataPle: true, youtubeId: true } },
@@ -371,7 +372,7 @@ export async function renderitzarExport(exportId: string, opcions: OpcionsRender
     const entorn = entornRender(recursos, tmpAbs, { proxy: previsualitzacio });
     const metes = new Map(recursos.map((r) => [r.id, recursMeta(r)]));
     // v3 (P5, E3/E11): fonts i Lottie pujats (pintors per CPU i fontsdir de libass)
-    const fontsDirP5 = await preparaActiusRender(edicio, marca, tmpAbs, entorn.fontsDir);
+    const fontsDirP5 = await preparaActiusRender(edicio, marca, tmpAbs, entorn.fontsDir, { espaiMunicipalId: exp.projecte.espaiMunicipalId });
     if (fontsDirP5) entorn.fontsDir = fontsDirP5;
     // v3: pre-renders dels clips del registre en mode «prerender» (seqüències niades, Lottie…)
     if (clipsAPrerenderitzar(edicio).length) {

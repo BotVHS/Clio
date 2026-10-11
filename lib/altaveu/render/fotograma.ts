@@ -38,7 +38,7 @@ export interface OpcionsFotograma {
 
 /** PNG del fotograma (Buffer). Llança ErrorRender amb un missatge per a l'usuari. */
 export async function renderitzaFotograma(op: OpcionsFotograma): Promise<Buffer> {
-  const p = await prisma.videoProjecte.findUnique({ where: { id: op.projecteId }, select: { id: true, edicio: true, marca: { select: { dades: true } } } });
+  const p = await prisma.videoProjecte.findUnique({ where: { id: op.projecteId }, select: { id: true, edicio: true, espaiMunicipalId: true, marca: { select: { dades: true } } } });
   if (!p) throw new ErrorRender("Projecte no trobat");
   const edicio = parseEdicioV2(p.edicio);
   const marca = p.marca ? marcaDe(p.marca.dades) : null;
@@ -53,7 +53,7 @@ export async function renderitzaFotograma(op: OpcionsFotograma): Promise<Buffer>
     // Mateixos passos previs que l'exportació (feina.ts), limitats als clips de la finestra:
     // fonts/Lottie pujats, pre-renders (rampes, revers, seqüències niades, text ric…) i GL
     await fs.mkdir(tmpAbs, { recursive: true });
-    const fontsDir = await preparaActiusRender(edicio, marca, tmpAbs, entorn.fontsDir);
+    const fontsDir = await preparaActiusRender(edicio, marca, tmpAbs, entorn.fontsDir, { espaiMunicipalId: p.espaiMunicipalId });
     if (fontsDir) entorn.fontsDir = fontsDir;
     if (clipsAPrerenderitzar(edicio).length) {
       const dirCache = resolvePhysicalPath(path.posix.join(dirProjecte(p.id), "cache", "prerender"));

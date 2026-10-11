@@ -51,8 +51,28 @@ function str(v: unknown): string | null {
   return typeof v === "string" && v.trim() ? v.trim() : null;
 }
 
+/**
+ * Seguretat (revisio-seguretat S9): només URL http(s). Les URL del manifest es
+ * mostren com a enllaços (també a la revisió pública sense compte): un
+ * `javascript:` de les metadades seria XSS.
+ */
+export function urlSegura(u: unknown): string | null {
+  if (typeof u !== "string" || u.length > 2000) return null;
+  try {
+    const x = new URL(u.trim());
+    return x.protocol === "https:" || x.protocol === "http:" ? x.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Descripció llegible de l'origen d'un recurs (títol i data del ple, URL, autor…). */
 export function descripcioRecurs(r: RecursProcedencia): { descripcio: string; url: string | null } {
+  const d = descripcioRecursCrua(r);
+  return { descripcio: d.descripcio, url: urlSegura(d.url) };
+}
+
+function descripcioRecursCrua(r: RecursProcedencia): { descripcio: string; url: string | null } {
   const m = meta(r);
   const data = r.ple?.dataPle ? r.ple.dataPle.toISOString().slice(0, 10) : str(m.dataPle)?.slice(0, 10) ?? str(m.data)?.slice(0, 10) ?? null;
   const yt = r.ple?.youtubeId ?? str(m.youtubeId);
@@ -85,7 +105,7 @@ export function llicenciesRecursos(recursos: RecursProcedencia[]): ManifestProce
     const m = meta(r);
     const llicencia = str(m.llicencia) ?? str(m.license) ?? (r.origenTipus === "ARXIU_EXTERN" ? str(m.font) : null);
     if (!llicencia) continue;
-    out.push({ element: r.nom, llicencia, ...(str(m.autor) ? { autor: str(m.autor)! } : {}), ...(str(m.urlPagina) ?? str(m.url) ? { url: (str(m.urlPagina) ?? str(m.url))! } : {}) });
+    out.push({ element: r.nom, llicencia, ...(str(m.autor) ? { autor: str(m.autor)! } : {}), ...(urlSegura(str(m.urlPagina) ?? str(m.url)) ? { url: urlSegura(str(m.urlPagina) ?? str(m.url))! } : {}) });
   }
   return out;
 }
@@ -215,7 +235,7 @@ export interface ResumProcedenciaPublica {
 export function resumPublic(m: ManifestProcedencia): ResumProcedenciaPublica {
   const fonts = new Map<string, ResumProcedenciaPublica["fonts"][number]>();
   for (const t of m.trossos) {
-    const f = fonts.get(t.descripcio) ?? { descripcio: t.descripcio, url: t.url ?? null, moments: [] };
+    const f = fonts.get(t.descripcio) ?? { descripcio: t.descripcio, url: urlSegura(t.url), moments: [] };
     if (t.origenFi > t.origenInici && f.moments.length < 20) f.moments.push([t.origenInici, t.origenFi]);
     fonts.set(t.descripcio, f);
   }

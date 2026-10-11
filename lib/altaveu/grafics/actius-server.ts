@@ -20,12 +20,23 @@ import { lottiesDeEdicio, registraLottieActiu } from "./actius-render";
 import { MAX_WOFF2_DESCOMPRIMIT } from "./actius-validacio";
 import { fontsActiusDeEdicio, registraFontActiu, validaFont, type MetadadesFont } from "./fonts";
 
-export async function preparaActiusRender(edicio: unknown, marca: { fontsActius?: string[] } | null | undefined, dirTmp: string, fontsDirBase: string | null): Promise<string | null> {
+export async function preparaActiusRender(
+  edicio: unknown,
+  marca: { fontsActius?: string[] } | null | undefined,
+  dirTmp: string,
+  fontsDirBase: string | null,
+  /** Seguretat (revisio-seguretat S6): àmbit del projecte; mai s'usen actius d'un altre municipi */
+  ambit?: { espaiMunicipalId: string | null },
+): Promise<string | null> {
   const fontIds = fontsActiusDeEdicio(edicio, marca);
   const lottieIds = lottiesDeEdicio(edicio);
   if (!fontIds.length && !lottieIds.length) return null;
   const rows = await prisma.videoActiu.findMany({
-    where: { id: { in: [...fontIds, ...lottieIds] }, tipus: { in: ["FONT", "LOTTIE"] } },
+    where: {
+      id: { in: [...fontIds, ...lottieIds] },
+      tipus: { in: ["FONT", "LOTTIE"] },
+      ...(ambit ? { OR: [{ espaiMunicipalId: null }, ...(ambit.espaiMunicipalId ? [{ espaiMunicipalId: ambit.espaiMunicipalId }] : [])] } : {}),
+    },
     select: { id: true, tipus: true, fitxerPath: true, dades: true },
   });
   const perAss: Array<{ id: string; cami: string; ext: string }> = [];
