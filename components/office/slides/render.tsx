@@ -9,7 +9,7 @@
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { BarChart3, Network, Box, Image as ImageIcon, Sigma, Film } from "lucide-react";
 import {
-  computeNumbering,
+  computeNumbering, safeImageSrc, safeUrl,
   type DeckModel, type Fill, type ImageElement, type LineStyle, type Paragraph, type RunStyle, type ShapeProps, type SlideElement,
   type SlideModel, type TableElement, type TextBody, type TextRun, type UnsupportedElement,
 } from "@/lib/office/slides/model";
@@ -61,8 +61,9 @@ export function fillCss(f: Fill | undefined): string | undefined {
     if (f.kind === "radial") return `radial-gradient(circle at center, ${stops})`;
     return `linear-gradient(${(f.angle + 90) % 360}deg, ${stops})`;
   }
-  if (!f.src) return undefined;
-  return f.mode === "tile" ? `url("${f.src}") repeat` : `url("${f.src}") center / 100% 100% no-repeat`;
+  const src = safeImageSrc(f.src);
+  if (!src) return undefined;
+  return f.mode === "tile" ? `url("${src}") repeat` : `url("${src}") center / 100% 100% no-repeat`;
 }
 
 /** Color "representatiu" d'un emplenament (per a contrastos, miniatures…) */
@@ -192,8 +193,9 @@ function RunView({ r, ctx, inheritSize }: { r: TextRun; ctx: TextCtx; inheritSiz
     if (t) content.push(t);
   });
   const style = runCss(r, { inheritSize });
-  if (r.link && ctx.links) {
-    return <a href={r.link} target="_blank" rel="noopener noreferrer" style={style} onClick={(e) => e.stopPropagation()}>{content}</a>;
+  const href = safeUrl(r.link);
+  if (href && ctx.links) {
+    return <a href={href} target="_blank" rel="noopener noreferrer" style={style} onClick={(e) => e.stopPropagation()}>{content}</a>;
   }
   return <span style={style}>{content}</span>;
 }
@@ -309,7 +311,7 @@ function FillDefs({ id, fill, w, h }: { id: string; fill: Fill | undefined; w: n
   if (fill.type === "image" && fill.src) {
     return (
       <pattern id={id} patternUnits="userSpaceOnUse" width={w} height={h}>
-        <image href={fill.src} x="0" y="0" width={w} height={h} preserveAspectRatio="none" />
+        <image href={safeImageSrc(fill.src)} x="0" y="0" width={w} height={h} preserveAspectRatio="none" />
       </pattern>
     );
   }
@@ -441,8 +443,8 @@ export const ElementView = memo(function ElementView({ el, opts }: { el: SlideEl
               )}
             </div>
           )}
-          {el.link && opts.ctx.links && (
-            <a href={el.link} target="_blank" rel="noopener noreferrer" style={{ position: "absolute", inset: 0 }} aria-label={el.alt ?? el.name ?? "Enllaç"} />
+          {safeUrl(el.link) && opts.ctx.links && (
+            <a href={safeUrl(el.link)} target="_blank" rel="noopener noreferrer" style={{ position: "absolute", inset: 0 }} aria-label={el.alt ?? el.name ?? "Enllaç"} />
           )}
         </div>
       );
@@ -477,11 +479,11 @@ function ImageView({ el, frame, common, opts }: { el: ImageElement; frame: CSSPr
         <svg width={el.w} height={el.h} viewBox={`0 0 ${el.w} ${el.h}`} style={{ position: "absolute", inset: 0, overflow: "visible", filter: shadowFilter(el.shadow) }}>
           <defs><clipPath id={"c" + uid}>{paths.map((p, i) => <path key={i} d={p.d} />)}</clipPath></defs>
           <g clipPath={`url(#c${uid})`}>
-            <image href={el.src} x={-c.l * fw} y={-c.t * fh} width={fw} height={fh} preserveAspectRatio="none" transform={flip ? `translate(${el.flipH ? el.w : 0} ${el.flipV ? el.h : 0}) ${flip.replace(",", "")}` : undefined} />
+            <image href={safeImageSrc(el.src)} x={-c.l * fw} y={-c.t * fh} width={fw} height={fh} preserveAspectRatio="none" transform={flip ? `translate(${el.flipH ? el.w : 0} ${el.flipV ? el.h : 0}) ${flip.replace(",", "")}` : undefined} />
           </g>
           {stroke && paths.map((p, i) => <path key={i} d={p.d} fill="none" stroke={stroke.color!} strokeWidth={stroke.width} strokeDasharray={dashArray(stroke)} />)}
         </svg>
-        {el.link && opts.ctx.links && <a href={el.link} target="_blank" rel="noopener noreferrer" style={{ position: "absolute", inset: 0 }} aria-label={el.alt ?? "Enllaç"} />}
+        {safeUrl(el.link) && opts.ctx.links && <a href={safeUrl(el.link)} target="_blank" rel="noopener noreferrer" style={{ position: "absolute", inset: 0 }} aria-label={el.alt ?? "Enllaç"} />}
       </div>
     );
   }
@@ -490,14 +492,14 @@ function ImageView({ el, frame, common, opts }: { el: ImageElement; frame: CSSPr
       <div style={{ position: "absolute", inset: 0, overflow: "hidden", boxShadow: stroke ? `inset 0 0 0 ${stroke.width}px ${stroke.color}` : undefined }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={el.src}
+          src={safeImageSrc(el.src)}
           alt={el.alt ?? ""}
           draggable={false}
           style={{ position: "absolute", left: -c.l * fw, top: -c.t * fh, width: fw, height: fh, maxWidth: "none", transform: flip, userSelect: "none" }}
         />
       </div>
       {stroke && <div style={{ position: "absolute", inset: -stroke.width / 2, border: `${stroke.width}px ${stroke.dash && stroke.dash !== "solid" ? "dashed" : "solid"} ${stroke.color}`, pointerEvents: "none" }} />}
-      {el.link && opts.ctx.links && <a href={el.link} target="_blank" rel="noopener noreferrer" style={{ position: "absolute", inset: 0 }} aria-label={el.alt ?? "Enllaç"} />}
+      {safeUrl(el.link) && opts.ctx.links && <a href={safeUrl(el.link)} target="_blank" rel="noopener noreferrer" style={{ position: "absolute", inset: 0 }} aria-label={el.alt ?? "Enllaç"} />}
     </div>
   );
 }
@@ -595,7 +597,7 @@ function UnsupportedView({ el, frame, common, opts }: { el: UnsupportedElement; 
     return (
       <div {...common} style={frame}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={el.previewSrc} alt={el.label} draggable={false} style={{ width: "100%", height: "100%", objectFit: "contain", userSelect: "none" }} />
+        <img src={safeImageSrc(el.previewSrc)} alt={el.label} draggable={false} style={{ width: "100%", height: "100%", objectFit: "contain", userSelect: "none" }} />
       </div>
     );
   }

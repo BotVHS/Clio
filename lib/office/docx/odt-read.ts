@@ -10,6 +10,7 @@ import { normalizePage } from "./types";
 import { parseXml, kid, kids, find, findAll, textOf, type XEl, type XNode } from "./xml";
 import { escapeAttr, escapeHtml, sanitizeHtml } from "./html";
 import { segsToHtml, segsText, stripTaskBox, type Fmt, type Seg } from "./docx-read";
+import { Budget, DocumentTooComplexError, MAX_COLS, MAX_IMAGE_PX, MAX_REPEAT, MAX_SPAN, MAX_TABLE_DEPTH, clampInt } from "./limits";
 import { MIME_BY_EXT, bytesToBase64, cssLengthToPt, mmToPx, normalizeColor, round } from "./units";
 
 interface TProps {
@@ -63,6 +64,8 @@ export class OdtReader {
   private watermark?: string;
   private contentWidthPx = 600;
   private resolvedCache = new Map<string, { t: TProps; p: PProps }>();
+  private tableDepth = 0;
+  private budget = new Budget();
 
   constructor(private zip: JSZipType) {}
 
@@ -604,8 +607,9 @@ export class OdtReader {
     if (!src && bin) src = `data:image/png;base64,${textOf(bin).replace(/\s+/g, "")}`;
     if (!src) return;
     if (/x-emf|x-wmf|tiff/.test(src.slice(0, 30))) { this.warnings.add("imatges en format EMF/WMF/TIFF"); return; }
-    const w = Math.round((ptLen(f.attrs["svg:width"]) ?? 0) / 0.75);
-    const h = Math.round((ptLen(f.attrs["svg:height"]) ?? 0) / 0.75);
+    let w = Math.round((ptLen(f.attrs["svg:width"]) ?? 0) / 0.75);
+    let h = Math.round((ptLen(f.attrs["svg:height"]) ?? 0) / 0.75);
+    if (Math.max(w, h) > MAX_IMAGE_PX) { const k = MAX_IMAGE_PX / Math.max(w, h); w = Math.round(w * k); h = Math.round(h * k); }
     const g = this.chain(f.attrs["draw:style-name"]).reduce<OStyle["graphic"]>((acc, s) => ({ ...acc, ...(s.graphic ?? {}) }), {});
     let align = "";
     const anchor = f.attrs["text:anchor-type"];
@@ -652,11 +656,21 @@ export class OdtReader {
   }
 
   private table(t: XEl): string {
+    if (++this.tableDepth > MAX_TABLE_DEPTH) throw new DocumentTooComplexError("El document té massa taules niades");
+    try {
+      return this.tableInner(t);
+    } finally {
+      this.tableDepth--;
+    }
+  }
+
+  private tableInner(t: XEl): string {
     const cols: number[] = [];
     const addCols = (parent: XEl) => {
       for (const c of kids(parent)) {
+        if (cols.length >= MAX_COLS) return;
         if (c.name === "table:table-column") {
-          const n = Math.min(512, parseInt(c.attrs["table:number-columns-repeated"] ?? "1", 10) || 1);
+          const n = clampInt(c.attrs["table:number-columns-repeated"], 1, MAX_COLS - cols.length, 1);
           const w = this.styles.get(c.attrs["table:style-name"] ?? "")?.colWidth ?? 0;
           for (let i = 0; i < n; i++) cols.push(w);
         } else if (c.name === "table:table-columns" || c.name === "table:table-header-columns" || c.name === "table:table-column-group") addCols(c);
@@ -667,7 +681,7 @@ export class OdtReader {
     const addRows = (parent: XEl, header: boolean) => {
       for (const c of kids(parent)) {
         if (c.name === "table:table-row") {
-          const n = Math.min(200, parseInt(c.attrs["table:number-rows-repeated"] ?? "1", 10) || 1);
+          const n = clampInt(c.attrs["table:number-rows-repeated"], 1, MAX_REPEAT, 1);
           for (let i = 0; i < n; i++) rows.push({ header, el: c });
         } else if (c.name === "table:table-header-rows") addRows(c, true);
         else if (c.name === "table:table-rows" || c.name === "table:table-row-group") addRows(c, header);
@@ -681,19 +695,32 @@ export class OdtReader {
     widths = widths.map((w) => Math.max(24, Math.round(w)));
     let anyBorder = false;
     let sawBorderInfo = false;
-    const body = rows.map(({ header, el }) => {
+    // Contingut de cada cel·la i de cada fila convertit un sol cop (les repeticions reutilitzen la cadena)
+    const cellCache = new Map<XEl, string>();
+    const rowCache = new Map<string, string>();
+    const rowHtml = (el: XEl, header: boolean): string => {
+      const key = `${header ? 1 : 0}`;
+      const cached = rowCache.get(key + ":" + rowIds.get(el));
+      if (cached !== undefined) { this.budget.addCells(kids(el).length); this.budget.addChars(cached.length); return cached; }
       let col = 0;
       let cells = "";
       for (const c of kids(el)) {
-        if (c.name === "table:covered-table-cell") { col += Math.max(1, parseInt(c.attrs["table:number-columns-repeated"] ?? "1", 10) || 1); continue; }
+        if (col >= MAX_COLS) break;
+        if (c.name === "table:covered-table-cell") { col += clampInt(c.attrs["table:number-columns-repeated"], 1, MAX_REPEAT, 1); continue; }
         if (c.name !== "table:table-cell") continue;
-        const rep = Math.min(64, parseInt(c.attrs["table:number-columns-repeated"] ?? "1", 10) || 1);
-        const cs = Math.max(1, parseInt(c.attrs["table:number-columns-spanned"] ?? "1", 10) || 1);
-        const rs = Math.max(1, parseInt(c.attrs["table:number-rows-spanned"] ?? "1", 10) || 1);
+        const rep = clampInt(c.attrs["table:number-columns-repeated"], 1, MAX_REPEAT, 1);
+        const cs = clampInt(c.attrs["table:number-columns-spanned"], 1, MAX_SPAN, 1);
+        const rs = clampInt(c.attrs["table:number-rows-spanned"], 1, MAX_SPAN, 1);
         const st = this.styles.get(c.attrs["table:style-name"] ?? "")?.cell;
         if (st?.borders !== undefined) { sawBorderInfo = true; if (st.borders) anyBorder = true; }
-        for (let r = 0; r < rep; r++) {
-          const inner = this.blocks(c, { inCell: true, headerCell: header }) || "<p></p>";
+        let inner = cellCache.get(c);
+        if (inner === undefined) {
+          inner = this.blocks(c, { inCell: true, headerCell: header }) || "<p></p>";
+          cellCache.set(c, inner);
+        }
+        for (let r = 0; r < rep && col < MAX_COLS; r++) {
+          this.budget.addCells(1);
+          this.budget.addChars(inner.length);
           const tag = header ? "th" : "td";
           const w = widths.slice(col, col + cs);
           while (w.length < cs) w.push(Math.round(this.contentWidthPx / nCols));
@@ -704,8 +731,13 @@ export class OdtReader {
           col += cs;
         }
       }
-      return `<tr>${cells}</tr>`;
-    }).join("");
+      const html = `<tr>${cells}</tr>`;
+      rowCache.set(key + ":" + rowIds.get(el), html);
+      return html;
+    };
+    const rowIds = new Map<XEl, number>();
+    rows.forEach(({ el }) => { if (!rowIds.has(el)) rowIds.set(el, rowIds.size); });
+    const body = rows.map(({ header, el }) => rowHtml(el, header)).join("");
     const borders = sawBorderInfo && !anyBorder ? ' data-borders="none"' : "";
     return `<table${borders}><colgroup>${widths.map((w) => `<col style="width: ${w}px">`).join("")}</colgroup><tbody>${body}</tbody></table>`;
   }

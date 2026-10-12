@@ -520,3 +520,10 @@ export const SLIDE_MAX_PT = 4032;
 export function clampSlidePt(v: number, def: number): number {
   return Number.isFinite(v) && v > 0 ? Math.max(SLIDE_MIN_PT, Math.min(SLIDE_MAX_PT, v)) : def;
 }
+
+/** Font d'imatge segura per mostrar (data:image/… o http/https sense cometes) */
+export function safeImageSrc(u: string | undefined | null): string {
+  if (!u) return "";
+  if (/^data:image\/[a-z0-9.+-]+[;,]/i.test(u)) return u.replace(/["\\\n\r]/g, "");
+  return /^https?:\/\/[^"\\\s]+$/i.test(u) ? u : "";
+}

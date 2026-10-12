@@ -7,7 +7,7 @@ import { ChevronDown, ChevronUp, ImagePlus, Link2, Search, Replace, RectangleHor
 import { OfficeDialog, Field, fieldInput } from "@/components/office/common/dialog";
 import { fileToDataUrl } from "@/components/office/common/ribbon";
 import { btn } from "@/components/drive/preview/ui";
-import type { DeckModel, Fill, ImageElement } from "@/lib/office/slides/model";
+import { safeImageSrc, type DeckModel, type Fill, type ImageElement } from "@/lib/office/slides/model";
 import { chartToSvg, svgDataUri, type ChartData } from "@/lib/office/slides/chart-preview";
 import { fillCss } from "./render";
 
@@ -407,7 +407,7 @@ export function CropDialog({ el, onClose, onApply }: { el: ImageElement; onClose
         </div>
         <div className="relative overflow-hidden rounded-[4px] border border-border bg-[repeating-conic-gradient(#eee_0_25%,#fff_0_50%)] bg-[length:16px_16px] shrink-0" style={{ width: 220, height: 220 * ratio, borderRadius: geo === "ellipse" ? "50%" : geo === "roundRect" ? 18 : 4 }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {el.src && <img src={el.src} alt="" style={{ position: "absolute", left: -c.l * fw, top: -c.t * (220 * ratio) / Math.max(0.05, 1 - c.t - c.b), width: fw, height: (220 * ratio) / Math.max(0.05, 1 - c.t - c.b), maxWidth: "none" }} />}
+          {el.src && <img src={safeImageSrc(el.src)} alt="" style={{ position: "absolute", left: -c.l * fw, top: -c.t * (220 * ratio) / Math.max(0.05, 1 - c.t - c.b), width: fw, height: (220 * ratio) / Math.max(0.05, 1 - c.t - c.b), maxWidth: "none" }} />}
         </div>
       </div>
     </OfficeDialog>

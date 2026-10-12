@@ -7,7 +7,7 @@
 
 import type JSZipType from "jszip";
 import {
-  newId, normHex, round2,
+  newId, normHex, round2, safeUrl, clampSlidePt,
   type Fill, type ImageElement, type LineStyle, type Paragraph, type RunStyle, type ShapeElement, type SlideElement,
   type SlideModel, type TableCell, type UnsupportedElement, type TableElement, type TextBody, type TextElement, type TextRun, type TransitionType, type HAlign,
 } from "./model";
@@ -177,8 +177,8 @@ function readRuns(ctx: OdpCtx, n: XNode, base: RunStyle, out: TextRun[], link?: 
     }
     switch (c.name) {
       case "text:span": readRuns(ctx, c, { ...base, ...textStyle(ctx, c.attrs["text:style-name"]) }, out, link); break;
-      case "text:a": readRuns(ctx, c, base, out, c.attrs["xlink:href"]); break;
-      case "text:s": out.push({ text: " ".repeat(Number(c.attrs["text:c"] ?? 1)), ...base }); break;
+      case "text:a": readRuns(ctx, c, base, out, safeUrl(c.attrs["xlink:href"])); break;
+      case "text:s": out.push({ text: " ".repeat(Math.max(1, Math.min(200, Number(c.attrs["text:c"] ?? 1) || 1))), ...base }); break;
       case "text:tab": out.push({ text: "\t", ...base }); break;
       case "text:line-break": out.push({ text: "\n", ...base }); break;
       case "text:page-number": out.push({ text: textContent(c) || "1", field: "slidenum", ...base }); break;
@@ -475,7 +475,7 @@ export async function readOdp(zip: JSZipType, opts: ReadOptions): Promise<ReadRe
   const pl = firstMaster ? st.pageLayouts.get(firstMaster.attrs["style:page-layout-name"] ?? "") : [...st.pageLayouts.values()][0];
   const plp = child(pl, "style:page-layout-properties")?.attrs ?? {};
   const pw = odfLen(plp["fo:page-width"]), ph = odfLen(plp["fo:page-height"]);
-  if (pw && ph) { widthPt = round2(pw); heightPt = round2(ph); }
+  if (pw && ph) { widthPt = round2(clampSlidePt(pw, 720)); heightPt = round2(clampSlidePt(ph, 405)); }
 
   const max = opts.mode === "preview" ? opts.maxSlides ?? 300 : opts.maxSlides ?? Infinity;
   const truncated = pages.length > max;

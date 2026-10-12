@@ -19,7 +19,7 @@ import { DialegOrtografiaTextos, type TextRevisable } from "@/components/office/
 import { idiomaDesat, desaIdioma } from "@/components/office/common/ortografia/client";
 import { IDIOMES_ORTOGRAFIA, type IdiomaOrtografia } from "@/lib/office/ortografia-core";
 import {
-  clone, elementPlainText, newId, resizeDeck, round2, textBody,
+  clampSlidePt, clone, elementPlainText, newId, resizeDeck, round2, textBody,
   type DeckModel, type Fill, type LineStyle, type Shadow, type Paragraph, type RunStyle, type SlideElement, type SlideModel, type TableElement, type TextBody,
 } from "@/lib/office/slides/model";
 import {
@@ -760,7 +760,7 @@ export function SlideEditor({ nodeId, nom, format, initialDeck, warnings, onSave
     showToast(`Tema «${t.name}» aplicat a totes les diapositives`);
   }, [setDeck, showToast]);
   const applyVariant = useCallback((accents: string[]) => setDeck((d) => applyColorVariant(d, accents)), [setDeck]);
-  const setSlideSize = useCallback((w: number, h: number, mode: "fit" | "scale" | "none") => setDeck((d) => resizeDeck(d, round2(w), round2(h), mode)), [setDeck]);
+  const setSlideSize = useCallback((w: number, h: number, mode: "fit" | "scale" | "none") => setDeck((d) => resizeDeck(d, round2(clampSlidePt(w, d.widthPt)), round2(clampSlidePt(h, d.heightPt)), mode)), [setDeck]);
 
   // ─── Presentació ───────────────────────────────────────────────────────────
   const present = useCallback((from: "start" | "current", presenter = false) => {

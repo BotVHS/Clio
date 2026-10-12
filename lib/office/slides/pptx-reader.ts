@@ -10,7 +10,7 @@
 
 import type JSZipType from "jszip";
 import {
-  DEFAULT_THEME, emuToPt, newId, normHex,
+  DEFAULT_THEME, emuToPt, newId, normHex, safeUrl, clampSlidePt,
   type Animation, type AnimationType, type ArrowKind, type CustomPath, type DashType, type DeckModel, type DeckTheme, type Fill,
   type GradientStop, type ImageElement, type Insets, type LineStyle, type NumberScheme, type Paragraph, type PlaceholderType,
   type RunStyle, type Shadow, type ShapeProps, type SlideElement, type SlideModel, type TableCell, type TableElement, type TextBody,
@@ -336,7 +336,7 @@ function parseRPr(rPr: XNode | undefined, tc: TextCtx): RunStyle {
   const rid = link?.attrs["r:id"];
   if (rid && tc.rels) {
     const rel = tc.rels.get(rid);
-    if (rel?.external && rel.target) r.link = rel.target;
+    if (rel?.external && safeUrl(rel.target)) r.link = safeUrl(rel.target);
   }
   return r;
 }
@@ -664,8 +664,8 @@ export async function readPptx(zip: JSZipType, opts: ReadOptions): Promise<ReadR
   if (!pres) throw new Error("No és una presentació PPTX vàlida");
   const presRels = await pkg.rels(presPath);
   const sz = child(pres, "p:sldSz");
-  const widthPt = emuToPt(attrNum(sz, "cx") ?? 9144000);
-  const heightPt = emuToPt(attrNum(sz, "cy") ?? 6858000);
+  const widthPt = clampSlidePt(emuToPt(attrNum(sz, "cx") ?? 9144000), 720);
+  const heightPt = clampSlidePt(emuToPt(attrNum(sz, "cy") ?? 6858000), 540);
 
   const ctx: ReadCtx = {
     pkg, opts, warnings, images: [], presDefault: [], tableStyles: null, slideNo: 0,
@@ -882,13 +882,15 @@ function parseBackground(ctx: ReadCtx, bg: XNode | undefined, cc: ColorCtx, them
 
 // ─── Arbre de formes ─────────────────────────────────────────────────────────
 
-async function readTree(ctx: ReadCtx, s: SlideCtx, tree: XNode | undefined, xf: Xform, out: SlideElement[], source: "master" | "layout" | "slide", groupId?: string) {
+async function readTree(ctx: ReadCtx, s: SlideCtx, tree: XNode | undefined, xf: Xform, out: SlideElement[], source: "master" | "layout" | "slide", groupId?: string, depth = 0) {
+  // Grups molt niats (fitxer maliciós): es tallen
+  if (depth > 32) { ctx.warnings.add("Hi ha grups massa niats que no es mostren"); return; }
   for (const n of children(tree)) {
-    await readNode(ctx, s, n, xf, out, source, groupId);
+    await readNode(ctx, s, n, xf, out, source, groupId, depth);
   }
 }
 
-async function readNode(ctx: ReadCtx, s: SlideCtx, n: XNode, xf: Xform, out: SlideElement[], source: "master" | "layout" | "slide", groupId?: string) {
+async function readNode(ctx: ReadCtx, s: SlideCtx, n: XNode, xf: Xform, out: SlideElement[], source: "master" | "layout" | "slide", groupId?: string, depth = 0) {
   const inherited = source !== "slide";
   switch (n.name) {
     case "p:sp":
@@ -916,7 +918,7 @@ async function readNode(ctx: ReadCtx, s: SlideCtx, n: XNode, xf: Xform, out: Sli
     case "p:grpSp": {
       const gxf = groupXform(child(n, "p:grpSpPr"), xf);
       const gid = groupId ?? (inherited ? undefined : newId("g"));
-      await readTree(ctx, s, n, gxf, out, source, gid);
+      await readTree(ctx, s, n, gxf, out, source, gid, depth + 1);
       return;
     }
     case "p:graphicFrame": {
@@ -1098,7 +1100,7 @@ function readShape(ctx: ReadCtx, s: SlideCtx, n: XNode, xf: Xform): SlideElement
   if (cNvPr?.attrs.hidden === "1") el.hidden = true;
   if (phType) el.placeholder = PH_TYPES.has(phType as PlaceholderType) ? (phType as PlaceholderType) : "other";
   const hl = child(cNvPr, "a:hlinkClick")?.attrs["r:id"];
-  if (hl) { const r = s.rels.get(hl); if (r?.external) el.link = r.target; }
+  if (hl) { const r = s.rels.get(hl); const u = r?.external ? safeUrl(r.target) : undefined; if (u) el.link = u; }
   if (cNvPr?.attrs.id) s.spids.set(cNvPr.attrs.id, el as SlideElement);
   return el as SlideElement;
 }
@@ -1129,7 +1131,7 @@ function parseCustGeom(cust: XNode): CustomPath[] {
           const st = ((attrNum(c, "stAng") ?? 0) / 60000) * Math.PI / 180;
           const sw = ((attrNum(c, "swAng") ?? 0) / 60000) * Math.PI / 180;
           const cx = cur[0] - wR * Math.cos(st), cy = cur[1] - hR * Math.sin(st);
-          const steps = Math.max(2, Math.ceil(Math.abs(sw) / (Math.PI / 12)));
+          const steps = Math.max(2, Math.min(48, Math.ceil(Math.min(Math.abs(sw), 4 * Math.PI) / (Math.PI / 12)) || 2));
           for (let i = 1; i <= steps; i++) {
             const t = st + (sw * i) / steps;
             cur = [cx + wR * Math.cos(t), cy + hR * Math.sin(t)];
@@ -1334,7 +1336,7 @@ function readPic(ctx: ReadCtx, s: SlideCtx, n: XNode, xf: Xform): SlideElement |
   if (cNvPr?.attrs.hidden === "1") el.hidden = true;
   if (phNode) el.placeholder = "pic";
   const hl = child(cNvPr, "a:hlinkClick")?.attrs["r:id"];
-  if (hl) { const r = s.rels.get(hl); if (r?.external) el.link = r.target; }
+  if (hl) { const r = s.rels.get(hl); const u = r?.external ? safeUrl(r.target) : undefined; if (u) el.link = u; }
   if (isVideo || isAudio) el.alt = (el.alt ? el.alt + " · " : "") + (isVideo ? "Vídeo" : "Àudio");
   // SVG (extensió asvg:svgBlip)
   const svgBlip = findAll(blip, "asvg:svgBlip")[0];
@@ -1365,44 +1367,57 @@ function ext(p: string): string {
   return m ? m[1].toLowerCase() : "";
 }
 
+/** Píxels màxims d'una imatge que es descodifica (protecció contra bombes de descompressió) */
+export const MAX_IMAGE_PIXELS = 40_000_000;
+
 /** Converteix bytes d'imatge a data URI (amb reducció opcional via sharp) */
-export async function imageToDataUri(bytes: Uint8Array, extension: string, maxPx: number): Promise<{ src: string; w?: number; h?: number } | null> {
+export async function imageToDataUri(bytes: Uint8Array, extension: string, maxPx: number): Promise<{ src: string; w?: number; h?: number; pixels?: number } | null> {
   const e = extension.toLowerCase();
   if (e === "emf" || e === "wmf" || e === "wdp") return null;
-  if (e === "svg") return { src: "data:image/svg+xml;base64," + Buffer.from(bytes).toString("base64") };
+  if (e === "svg") return bytes.length <= 3_000_000 ? { src: "data:image/svg+xml;base64," + Buffer.from(bytes).toString("base64") } : null;
   const needsConvert = e === "tif" || e === "tiff" || e === "bmp";
+  let sharpLib: typeof import("sharp") | null = null;
+  try { sharpLib = (await import("sharp")).default; } catch { sharpLib = null; }
+  if (!sharpLib) {
+    const mime = MIME[e];
+    if (!mime || needsConvert || bytes.length > 4_000_000) return null;
+    return { src: `data:${mime};base64,` + Buffer.from(bytes).toString("base64") };
+  }
   try {
-    const sharp = (await import("sharp")).default;
-    const img = sharp(Buffer.from(bytes), { animated: false, limitInputPixels: 120_000_000 });
+    const img = sharpLib(Buffer.from(bytes), { animated: false, limitInputPixels: MAX_IMAGE_PIXELS });
     const meta = await img.metadata();
     const w = meta.width ?? 0, h = meta.height ?? 0;
+    const pixels = w * h;
+    if (!w || !h || pixels > MAX_IMAGE_PIXELS) return null;
     const big = Math.max(w, h) > maxPx || bytes.length > 900_000;
     if (!big && !needsConvert && (e === "png" || e === "jpg" || e === "jpeg" || e === "gif" || e === "webp")) {
-      return { src: `data:${MIME[e]};base64,` + Buffer.from(bytes).toString("base64"), w, h };
+      return { src: `data:${MIME[e]};base64,` + Buffer.from(bytes).toString("base64"), w, h, pixels };
     }
     let pipe = img.rotate();
     if (Math.max(w, h) > maxPx) pipe = pipe.resize({ width: w >= h ? maxPx : undefined, height: h > w ? maxPx : undefined, withoutEnlargement: true });
     const alpha = !!meta.hasAlpha;
     const out = alpha ? await pipe.png({ compressionLevel: 8, palette: bytes.length > 400_000 }).toBuffer() : await pipe.jpeg({ quality: 84, mozjpeg: true }).toBuffer();
-    return { src: `data:${alpha ? "image/png" : "image/jpeg"};base64,` + out.toString("base64"), w, h };
+    return { src: `data:${alpha ? "image/png" : "image/jpeg"};base64,` + out.toString("base64"), w, h, pixels };
   } catch {
-    const mime = MIME[e];
-    if (!mime || needsConvert) return null;
-    return { src: `data:${mime};base64,` + Buffer.from(bytes).toString("base64") };
+    // Format desconegut o imatge massa gran: no es mostra (no s'envia sense validar al navegador)
+    return null;
   }
 }
 
 async function loadImages(ctx: ReadCtx) {
   const maxPx = ctx.opts.mode === "preview" ? 1600 : 2000;
   const budget = ctx.opts.mode === "preview" ? 30_000_000 : 60_000_000;
+  // Píxels descodificats en total (cada imatge passa per memòria sense comprimir)
+  const pixelBudget = ctx.opts.mode === "preview" ? 300_000_000 : 600_000_000;
   let used = 0;
+  let pixelsUsed = 0;
   const cache = new Map<string, { src: string; w?: number; h?: number } | null>();
   for (const t of ctx.images) {
     const key = t.svgPath ?? t.path;
     let r = cache.get(key);
     if (r === undefined) {
       r = null;
-      if (used < budget) {
+      if (used < budget && pixelsUsed < pixelBudget) {
         if (t.svgPath) {
           const b = await ctx.pkg.bytes(t.svgPath);
           if (b) r = await imageToDataUri(b, "svg", maxPx);
@@ -1415,7 +1430,7 @@ async function loadImages(ctx: ReadCtx) {
       } else {
         ctx.warnings.add("La presentació té massa imatges: algunes no es mostren a la previsualització");
       }
-      if (r) used += r.src.length;
+      if (r) { used += r.src.length; pixelsUsed += r.pixels ?? 0; }
       cache.set(key, r);
     }
     if (r) t.set(r.src, r.w, r.h);
@@ -1685,8 +1700,8 @@ function readTable(ctx: ReadCtx, s: SlideCtx, tbl: XNode, base: { id: string; x:
       const cell: TableCell = { text };
       if (fill && fill.type !== "none") cell.fill = fill;
       if (Object.keys(borders).length) cell.borders = borders;
-      const gs = attrNum(tcN, "gridSpan"); if (gs && gs > 1) cell.gridSpan = gs;
-      const rs = attrNum(tcN, "rowSpan"); if (rs && rs > 1) cell.rowSpan = rs;
+      const gs = attrNum(tcN, "gridSpan"); if (gs && gs > 1) cell.gridSpan = Math.min(Math.floor(gs), Math.max(1, tcs.length - ci));
+      const rs = attrNum(tcN, "rowSpan"); if (rs && rs > 1) cell.rowSpan = Math.min(Math.floor(rs), Math.max(1, trs.length - ri));
       if (tcN.attrs.hMerge === "1" || tcN.attrs.vMerge === "1") cell.merged = true;
       return cell;
     });

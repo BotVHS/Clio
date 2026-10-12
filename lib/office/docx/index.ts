@@ -11,6 +11,7 @@ import { assertSafeZip } from "@/lib/zip-guard";
 import type { EditorDoc } from "./types";
 import { DEFAULT_PAGE } from "./types";
 import { readDocx } from "./docx-read";
+import { DocumentTooComplexError } from "./limits";
 import { buildDocx } from "./docx-write";
 import { readOdt } from "./odt-read";
 import { buildOdt } from "./odt-write";
@@ -21,6 +22,7 @@ import { parseXml, find, textOf } from "./xml";
 export type { EditorDoc, PageSetup, DocStyles, TextStyleDef } from "./types";
 export { renderPreviewHtml, buildPrintHtml, PREVIEW_MARKER } from "./preview";
 export { normalizeEditorDoc } from "./doc";
+export { DocumentTooComplexError } from "./limits";
 
 /** Mateixos límits que la previsualització (lib/drive-preview-content). */
 const GUARD = { maxTotalUncompressed: 200 * 1024 * 1024, maxRatio: 100, ratioMinBytes: 20 * 1024 * 1024 };
@@ -54,6 +56,8 @@ export async function docxToEditorDoc(buffer: Buffer): Promise<EditorDoc> {
   try {
     return await readDocx(zip);
   } catch (err) {
+    // Document maliciós o desmesurat: no es reintenta amb mammoth (es propaga)
+    if (err instanceof DocumentTooComplexError) throw err;
     console.warn("[office/docx] lector propi ha fallat, s'usa mammoth:", err instanceof Error ? err.message : err);
     return mammothFallback(buffer);
   }
