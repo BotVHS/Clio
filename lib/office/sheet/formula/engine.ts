@@ -65,7 +65,17 @@ export function cellScalar(cell: CellModel | undefined): Scalar {
   return v;
 }
 
+/**
+ * S'ha esgotat el pressupost de càlcul (setBudget). Hereta de RangeError perquè cap
+ * funció no l'empassi com a #VALUE!: travessa fins a qui ha fixat el pressupost.
+ */
+export class BudgetExceeded extends RangeError {
+  constructor() { super("Pressupost de càlcul esgotat"); }
+}
+
 export class FormulaEngine {
+  /** Límit de cel·les visitades i temps (servidor: el model ve del client i no és de confiança) */
+  private budget: { left: number; deadline: number } | null = null;
   private parsed = new Map<number, Parsed>();
   private values = new Map<number, Scalar>();
   private cellRev = new Map<number, Set<number>>();
@@ -260,6 +270,18 @@ export class FormulaEngine {
 
   // ─── Avaluació ────────────────────────────────────────────────────────────
 
+  /** Limita el treball de càlcul (cel·les visitades i mil·lisegons). null = sense límit. */
+  setBudget(cells: number | null, ms?: number) {
+    this.budget = cells === null ? null : { left: cells, deadline: Date.now() + (ms ?? 10_000) };
+  }
+
+  private charge(n: number) {
+    const b = this.budget;
+    if (!b) return;
+    b.left -= n;
+    if (b.left < 0 || Date.now() > b.deadline) throw new BudgetExceeded();
+  }
+
   /** Valor calculat d'una cel·la. */
   getValue(s: number, r: number, c: number): Scalar {
     const sheet = this.book.sheets[s];
@@ -300,6 +322,7 @@ export class FormulaEngine {
 
   private compute(k: number, s: number, r: number, c: number, cell: CellModel): Scalar {
     if (this.evaluating.has(k)) return ERR.CIRC;
+    this.charge(1);
     if (this.depth >= MAX_DEPTH) throw new Defer(k);
     let p = this.parsed.get(k);
     if (!p || p.src !== cell.f) { if (p) this.unregister(k); this.register(s, r, c, cell.f!); p = this.parsed.get(k)!; }
@@ -376,6 +399,7 @@ export class FormulaEngine {
     if (!sh) throw ERR.REF;
     const rows = ref.r2 - ref.r1 + 1, cols = ref.c2 - ref.c1 + 1;
     if (rows * cols > 5_000_000) throw ERR.NUM;
+    this.charge(rows * cols);
     const out: Scalar[][] = new Array(rows);
     for (let i = 0; i < rows; i++) out[i] = new Array(cols).fill(null);
     sh.each(ref.r1, ref.c1, ref.r2, ref.c2, (r, c, cell) => {
@@ -389,10 +413,14 @@ export class FormulaEngine {
     if (!isRef(x)) { cb(x, false); return; }
     const sh = this.book.sheets[x.sheet];
     if (!sh) throw ERR.REF;
+    this.charge(1);
+    let visited = 0;
     sh.each(x.r1, x.c1, x.r2, x.c2, (r, c, cell) => {
+      if (++visited >= 1024) { this.charge(visited); visited = 0; }
       const v = cell.f !== undefined ? this.getValue(x.sheet, r, c) : cellScalar(cell);
       if (v !== null) cb(v, true);
     });
+    this.charge(visited);
   }
 
   private makeCtx(s: number, r: number, c: number): Ctx {

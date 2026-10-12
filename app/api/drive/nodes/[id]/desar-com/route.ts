@@ -22,12 +22,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const perm = await checkPermission("drive", "EDIT");
   if (!perm.ok) return perm.response;
   const session = perm.session;
+  // Una còpia en un altre format és una exportació del contingut (mateix permís que descarregar)
+  const exp = await checkPermission("drive.exportar", "VIEW");
+  if (!exp.ok) return exp.response;
   const { id } = await params;
 
   const node = await prisma.driveNode.findUnique({
     where: { id },
     select: {
-      nom: true, mimetype: true, tipus: true, eliminat: true, parentId: true, esCompartit: true, rutaFisica: true,
+      nom: true, mimetype: true, tipus: true, eliminat: true, parentId: true, esCompartit: true, rutaFisica: true, marcaAigua: true,
       encryptedFileKey: true, encryptionIV: true, encryptionAuthTag: true,
     },
   });
@@ -75,6 +78,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const nomBase = typeof body.nom === "string" && body.nom.trim() ? body.nom.trim().replace(/\.[a-z0-9]{2,5}$/i, "") : (dot > 0 ? node.nom.slice(0, dot) : node.nom);
   try {
     const creat = await desaFitxerOffice({ user: session.user, target: target.value, nomBase, format, buffer });
+    // La marca d'aigua pròpia del fitxer (no heretada de la carpeta) passa a la còpia
+    if (node.marcaAigua) await prisma.driveNode.update({ where: { id: creat.id }, data: { marcaAigua: true } });
     await audit({
       userId: session.user.id,
       userEmail: session.user.email,

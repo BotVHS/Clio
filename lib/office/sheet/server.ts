@@ -9,7 +9,7 @@
 import ExcelJS from "exceljs";
 import * as XLSX from "xlsx";
 import { WorkbookData } from "./data";
-import { FormulaEngine, scalarToCell } from "./formula";
+import { FormulaEngine, BudgetExceeded, scalarToCell } from "./formula";
 import { readSheetJs, writeSheetJs } from "./io-sheetjs";
 import { readXlsx, writeXlsx, type ReadResult } from "./io-xlsx";
 import { addr, newWorkbook, type WorkbookModel } from "./model";
@@ -61,17 +61,33 @@ export async function readWorkbook(
 }
 
 /** Omple el resultat de les fórmules que no en tenen (per si el client no l'ha enviat). */
+/** Pressupost del càlcul al servidor: el model ve del client (no és de confiança) */
+const SERVER_CALC_CELLS = 20_000_000;
+const SERVER_CALC_MS = 8_000;
+
+/**
+ * Omple el resultat de les fórmules que no en tenen (per si el client no l'ha enviat).
+ * Amb pressupost limitat: si s'esgota, la resta de fórmules es desen sense resultat
+ * en memòria cau (Excel i Calc les recalculen en obrir el fitxer).
+ */
 export function fillFormulaResults(model: WorkbookModel): WorkbookModel {
   const needs = model.sheets.some((s) => Object.values(s.cells).some((c) => c.f !== undefined && (c.v === null || c.v === undefined)));
   if (!needs) return model;
   const data = new WorkbookData(model);
   const engine = new FormulaEngine(data);
+  engine.setBudget(SERVER_CALC_CELLS, SERVER_CALC_MS);
+  let exhausted = false;
   const sheets = model.sheets.map((s, si) => {
     const cells = { ...s.cells };
     data.sheets[si].rows.forEach((row, r) => row.forEach((cell, c) => {
-      if (cell.f === undefined || (cell.v !== null && cell.v !== undefined)) return;
-      const res = scalarToCell(engine.getValue(si, r, c));
-      cells[addr(r, c)] = { ...cell, v: res.v, ...(res.t ? { t: res.t } : {}) };
+      if (exhausted || cell.f === undefined || (cell.v !== null && cell.v !== undefined)) return;
+      try {
+        const res = scalarToCell(engine.getValue(si, r, c));
+        cells[addr(r, c)] = { ...cell, v: res.v, ...(res.t ? { t: res.t } : {}) };
+      } catch (e) {
+        if (!(e instanceof BudgetExceeded)) throw e;
+        exhausted = true;
+      }
     }));
     return { ...s, cells };
   });

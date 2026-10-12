@@ -92,6 +92,18 @@ export async function handlePreview(req: Request, target: PreviewTarget): Promis
 
     // ── JSON estructurat ──────────────────────────────────────────────────
     const mode = target.allowEdit && url.searchParams.get("mode") === "edit" ? "edit" : "preview";
+    // Fitxers amb marca d'aigua obligatòria: la previsualització estructurada dels documents
+    // ofimàtics (HTML, full sencer, diapositives amb imatges) és una còpia sense marca.
+    // Amb DRIVE_WATERMARK_STRICT=1 es bloqueja igual que la descàrrega (serveMaybeWatermarked);
+    // si no, es marca la resposta com a «no suportada», com els bytes sense marca.
+    const officeCat = cat === "docx" || cat === "xlsx" || cat === "pptx";
+    if (target.watermark && officeCat && mode === "preview" && process.env.DRIVE_WATERMARK_STRICT === "1") {
+      return Response.json(
+        { type: "binary", reason: "Aquest document requereix marca d'aigua i no es pot previsualitzar" },
+        { headers: { "Cache-Control": "private, no-store" } },
+      );
+    }
+    const wmHeaders: Record<string, string> = target.watermark && officeCat ? { "X-Clio-Marca-Aigua": "no-suportada" } : {};
     const fileStat = await stat(target.absPath).catch(() => null);
     if (!fileStat) throw new FileNotFoundError("Fitxer físic no trobat");
     const extra = mode === "edit" && target.editMeta ? await target.editMeta() : null;
@@ -108,7 +120,7 @@ export async function handlePreview(req: Request, target: PreviewTarget): Promis
       encryption: target.encryption,
       mode,
     });
-    return jsonWithEtag(req, extra ? { ...body, ...extra } : body, etag, target.cacheControl ? { "Cache-Control": target.cacheControl } : {});
+    return jsonWithEtag(req, extra ? { ...body, ...extra } : body, etag, { ...(target.cacheControl ? { "Cache-Control": target.cacheControl } : {}), ...wmHeaders });
   } catch (err) {
     if (err instanceof FileNotFoundError) return errorResponse("Fitxer físic no trobat", "NOT_FOUND", 404);
     if (err instanceof PreviewTooLargeError) return errorResponse(err.message, "PAYLOAD_TOO_LARGE", 413);
