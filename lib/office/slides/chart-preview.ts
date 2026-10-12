@@ -13,6 +13,10 @@ export interface ChartData {
   series: ChartSeries[];
 }
 
+/** Límits (el fitxer és de l'usuari: índexs i recomptes no són de fiar) */
+const MAX_POINTS = 2000;
+const MAX_SERIES = 40;
+
 const PALETTE = ["#4472C4", "#ED7D31", "#A5A5A5", "#FFC000", "#5B9BD5", "#70AD47", "#264478", "#9E480E"];
 
 function esc(s: string) {
@@ -40,22 +44,34 @@ export function parseChartXml(root: XNode, accent: string[] = PALETTE, resolveCo
   const title = titleNode ? findAll(titleNode, "a:t").map(textContent).join("").trim() : undefined;
   const series: ChartSeries[] = [];
   let categories: string[] = [];
-  children(chartNode, "c:ser").forEach((ser, i) => {
+  children(chartNode, "c:ser").slice(0, MAX_SERIES).forEach((ser, i) => {
     const name = textContent(find(child(ser, "c:tx") ?? undefined, "c:v")).trim() || `Sèrie ${i + 1}`;
     const valNode = child(ser, "c:val") ?? child(ser, "c:yVal");
     const pts = findAll(valNode, "c:pt");
-    const values: number[] = [];
+    const declared = Number(child(find(valNode, "c:numCache") ?? find(valNode, "c:numLit"), "c:ptCount")?.attrs.val);
+    const cap = Math.min(MAX_POINTS, Number.isFinite(declared) && declared > 0 ? declared : MAX_POINTS);
+    const vmap = new Map<number, number>();
+    let maxIdx = -1;
     for (const p of pts) {
-      const idx = Number(p.attrs.idx ?? values.length);
-      values[idx] = Number(textContent(child(p, "c:v"))) || 0;
+      const idx = Number(p.attrs.idx ?? vmap.size);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= cap) continue;
+      const v = Number(textContent(child(p, "c:v")));
+      vmap.set(idx, Number.isFinite(v) ? v : 0);
+      if (idx > maxIdx) maxIdx = idx;
     }
-    for (let k = 0; k < values.length; k++) if (values[k] === undefined) values[k] = 0;
+    const values: number[] = Array.from({ length: maxIdx + 1 }, (_, k) => vmap.get(k) ?? 0);
     if (!categories.length) {
       const catNode = child(ser, "c:cat") ?? child(ser, "c:xVal");
       const cpts = findAll(catNode, "c:pt");
-      const cats: string[] = [];
-      for (const p of cpts) cats[Number(p.attrs.idx ?? cats.length)] = textContent(child(p, "c:v"));
-      categories = cats.map((c) => c ?? "");
+      const cmap = new Map<number, string>();
+      let cmax = -1;
+      for (const p of cpts) {
+        const idx = Number(p.attrs.idx ?? cmap.size);
+        if (!Number.isInteger(idx) || idx < 0 || idx >= MAX_POINTS) continue;
+        cmap.set(idx, textContent(child(p, "c:v")).slice(0, 200));
+        if (idx > cmax) cmax = idx;
+      }
+      categories = Array.from({ length: Math.min(cmax + 1, Math.max(values.length, cmax + 1)) }, (_, k) => cmap.get(k) ?? "");
     }
     let color: string | undefined;
     const spPr = child(ser, "c:spPr");
@@ -69,7 +85,13 @@ export function parseChartXml(root: XNode, accent: string[] = PALETTE, resolveCo
 }
 
 /** Dibuixa un gràfic com a SVG (w×h en px) */
-export function chartToSvg(data: ChartData, w = 480, h = 300, opts: { font?: string; textColor?: string; gridColor?: string } = {}): string {
+export function chartToSvg(data: ChartData, w0 = 480, h0 = 300, opts: { font?: string; textColor?: string; gridColor?: string } = {}): string {
+  const w = Math.max(50, Math.min(4000, Number.isFinite(w0) ? w0 : 480)), h = Math.max(40, Math.min(4000, Number.isFinite(h0) ? h0 : 300));
+  data = {
+    ...data,
+    categories: data.categories.slice(0, MAX_POINTS),
+    series: data.series.slice(0, MAX_SERIES).map((s) => ({ ...s, values: s.values.slice(0, MAX_POINTS).map((v) => (Number.isFinite(v) ? v : 0)) })),
+  };
   const font = opts.font ?? "Calibri, Arial, sans-serif";
   const tc = opts.textColor ?? "#595959";
   const gc = opts.gridColor ?? "#D9D9D9";
@@ -117,7 +139,10 @@ export function chartToSvg(data: ChartData, w = 480, h = 300, opts: { font?: str
   const plotW = right - left, plotH = bottom - top - 18;
   const pTop = top, pBottom = top + plotH;
   // Quadrícula i eixos
-  for (let v = vmin; v <= vmax + 1e-9; v += step) {
+  // Nombre de línies fitat (amb valors enormes, v += step podria no avançar)
+  const nTicks = Math.max(1, Math.min(20, Math.round(vspan / step)));
+  for (let ti = 0; ti <= nTicks; ti++) {
+    const v = vmin + (vspan * ti) / nTicks;
     if (horiz) {
       const x = left + ((v - vmin) / vspan) * plotW;
       out.push(`<line x1="${x.toFixed(1)}" y1="${pTop}" x2="${x.toFixed(1)}" y2="${pBottom}" stroke="${gc}" stroke-width="0.8"/>`);

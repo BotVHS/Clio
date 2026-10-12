@@ -495,3 +495,28 @@ export const PLACEHOLDER_LABEL: Record<PlaceholderType, string> = {
   title: "Títol", ctrTitle: "Títol", subTitle: "Subtítol", body: "Contingut", obj: "Contingut", pic: "Imatge",
   tbl: "Taula", chart: "Gràfic", dt: "Data", ftr: "Peu de pàgina", sldNum: "Número de diapositiva", media: "Multimèdia", other: "Marcador",
 };
+
+/**
+ * Només enllaços segurs (http/https, correu, telèfon). Qualsevol altre esquema
+ * (javascript:, data:, vbscript:, file:…) es descarta: els enllaços venen del fitxer.
+ */
+export function safeUrl(u: string | undefined | null): string | undefined {
+  if (!u) return undefined;
+  const s = u.trim();
+  // Sense caràcters de control/espais que el navegador ignoraria dins l'esquema
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001F\u007F]/.test(s)) return undefined;
+  return /^(https?:\/\/|mailto:|tel:)/i.test(s) ? s : undefined;
+}
+
+/** Valida un color hex ("#RRGGBB"); si no és vàlid, el valor per defecte */
+export function safeHex(c: string | undefined | null, def = "#000000"): string {
+  return normHex(c) ?? def;
+}
+
+/** Límits de mida de diapositiva (pt): PowerPoint admet fins a 56 polzades */
+export const SLIDE_MIN_PT = 72;
+export const SLIDE_MAX_PT = 4032;
+export function clampSlidePt(v: number, def: number): number {
+  return Number.isFinite(v) && v > 0 ? Math.max(SLIDE_MIN_PT, Math.min(SLIDE_MAX_PT, v)) : def;
+}

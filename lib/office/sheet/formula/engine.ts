@@ -73,6 +73,23 @@ export class BudgetExceeded extends RangeError {
   constructor() { super("Pressupost de càlcul esgotat"); }
 }
 
+const hiddenCache = new WeakMap<number[], { set: Set<number>; afText: string | undefined; af: { r1: number; r2: number } | null }>();
+function hiddenInfo(m: { hiddenRows?: number[]; autoFilter?: string; filters?: Record<number, unknown> }) {
+  const rows = m.hiddenRows!;
+  const active = m.autoFilter && m.filters && Object.keys(m.filters).length ? m.autoFilter : undefined;
+  let e = hiddenCache.get(rows);
+  if (!e || e.afText !== active) {
+    let af: { r1: number; r2: number } | null = null;
+    if (active) {
+      const mm = /^\$?[A-Z]+\$?(\d+)(?::\$?[A-Z]+\$?(\d+))?$/i.exec(active.trim());
+      if (mm) af = { r1: Number(mm[1]) - 1, r2: Number(mm[2] ?? mm[1]) - 1 };
+    }
+    e = { set: new Set(rows), afText: active, af };
+    hiddenCache.set(rows, e);
+  }
+  return e;
+}
+
 export class FormulaEngine {
   /** Límit de cel·les visitades i temps (servidor: el model ve del client i no és de confiança) */
   private budget: { left: number; deadline: number } | null = null;
@@ -503,9 +520,12 @@ export class FormulaEngine {
       },
       rowHidden(si, ri, includeManual) {
         const m = self.book.sheets[si]?.meta;
-        if (!m) return false;
-        if (m.filterHidden?.includes(ri)) return true;
-        return includeManual && !!m.hiddenRows?.includes(ri);
+        if (!m?.hiddenRows?.length) return false;
+        const info = hiddenInfo(m);
+        if (!info.set.has(ri)) return false;
+        // Les files amagades dins el rang del filtre automàtic (amb criteris actius) són del filtre
+        if (includeManual) return true;
+        return !!info.af && ri > info.af.r1 && ri <= info.af.r2;
       },
       usedRows: (si) => self.book.sheets[si]?.usedRows ?? 0,
       usedCols: (si) => self.book.sheets[si]?.usedCols ?? 0,

@@ -96,7 +96,48 @@ export interface BuildPreviewOptions {
  * comprovat permisos i que la categoria NO és un mitjà inline (imatge/PDF/vídeo/àudio),
  * tot i que en aquest cas retorna { type: "binary" } per seguretat.
  */
+// ─── Concurrència de les conversions ofimàtiques ─────────────────────────────
+// DOCX/ODT/XLSX/PPTX es converteixen en memòria al procés del servidor: es limita
+// quantes se'n fan alhora perquè un fitxer maliciós (o molts de grans) no esgoti la
+// memòria. Les peticions sobrants esperen torn; si l'espera és massa llarga → 503.
+
+export class PreviewBusyError extends Error {}
+
+const OFFICE_CONCURRENCY = Math.max(1, Number(process.env.DRIVE_OFFICE_CONCURRENCIA) || 3);
+const OFFICE_QUEUE_MAX = 32;
+const OFFICE_WAIT_MS = 30_000;
+let officeActive = 0;
+const officeQueue: Array<() => void> = [];
+
+export async function withOfficeSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (officeActive >= OFFICE_CONCURRENCY) {
+    if (officeQueue.length >= OFFICE_QUEUE_MAX) throw new PreviewBusyError("Servidor ocupat convertint documents");
+    await new Promise<void>((resolve, reject) => {
+      const go = () => { clearTimeout(timer); resolve(); };
+      const timer = setTimeout(() => {
+        const i = officeQueue.indexOf(go);
+        if (i >= 0) officeQueue.splice(i, 1);
+        reject(new PreviewBusyError("Servidor ocupat convertint documents"));
+      }, OFFICE_WAIT_MS);
+      officeQueue.push(go);
+    });
+  }
+  officeActive++;
+  try {
+    return await fn();
+  } finally {
+    officeActive--;
+    officeQueue.shift()?.();
+  }
+}
+
 export async function buildPreviewJson(opts: BuildPreviewOptions): Promise<PreviewJson> {
+  const cat = getPreviewCategory(resolveMimeType(opts.mime, opts.nom), opts.nom);
+  if (cat === "docx" || cat === "xlsx" || cat === "pptx") return withOfficeSlot(() => buildPreviewJsonInner(opts));
+  return buildPreviewJsonInner(opts);
+}
+
+async function buildPreviewJsonInner(opts: BuildPreviewOptions): Promise<PreviewJson> {
   const mode = opts.mode ?? "preview";
   const mime = resolveMimeType(opts.mime, opts.nom);
   const cat = getPreviewCategory(mime, opts.nom);

@@ -267,7 +267,16 @@ export class OdtReader {
 
     // Estil «normal»: el més usat pels paràgrafs normals
     const counts = new Map<string, number>();
-    for (const p of findAll(text, "text:p")) {
+    // Només paràgrafs del cos (no de cel·les, notes ni quadres de text)
+    const bodyParas: XEl[] = [];
+    const walkBody = (el: XEl) => {
+      for (const c of kids(el)) {
+        if (c.name === "text:p") bodyParas.push(c);
+        else if (c.name === "text:section" || c.name === "text:list" || c.name === "text:list-item" || c.name === "text:list-header") walkBody(c);
+      }
+    };
+    walkBody(text);
+    for (const p of bodyParas) {
       const ch = this.chain(p.attrs["text:style-name"]);
       const named = [...ch].reverse().find((s) => !this.isAutomatic(s.name));
       const nm = named?.name ?? "Standard";

@@ -28,7 +28,7 @@ import {
 } from "@/lib/office/slides/text-ops";
 import {
   alignElements, applyHeaderFooter, cloneElements, cloneSlide, createImage, createShape, createTable, createTextBox, distributeElements,
-  groupElements, reorder, ungroupElements, type AlignMode, type ZOrder,
+  groupElements, foreignSafeElements, foreignSafeSlide, reorder, ungroupElements, type AlignMode, type ZOrder,
 } from "@/lib/office/slides/ops";
 import { applyColorVariant, applyTheme as applyThemeOp, layoutElements, newSlide as makeSlide, themeDecor, isDecor, THEMES, type LayoutId } from "@/lib/office/slides/templates";
 import { isLineGeometry, shapeLabel } from "@/lib/office/slides/geometry";
@@ -156,7 +156,12 @@ export interface Ed {
 const LANG_TAG: Record<IdiomaOrtografia, string> = { ca: "ca-ES", "ca-valencia": "ca-ES-valencia", es: "es-ES", "en-US": "en-US", "en-GB": "en-GB" };
 
 /** Model a desar: les imatges originals sense canvis s'envien buides (el servidor les copia de l'original) */
-export function deckForSave(deck: DeckModel): DeckModel {
+export function deckForSave(deck: DeckModel, opts: { keepSrc?: boolean } = {}): DeckModel {
+  // keepSrc: s'envien també les dades de les imatges originals (si el servidor no troba alguna referència)
+  if (opts.keepSrc) {
+    // Les imatges sense dades al navegador i sense original ja no es poden recuperar: es desen com a marcador
+    return { ...deck, slides: deck.slides.map((s) => ({ ...s, elements: s.elements.map((e) => (e.type === "image" && !e.src ? { ...e, mediaRef: undefined, svgRef: undefined } : e)) as SlideElement[] })) };
+  }
   const fixFill = (f: Fill | undefined): Fill | undefined => (f && f.type === "image" && f.mediaRef ? { ...f, src: "" } : f);
   return {
     ...deck,
@@ -181,7 +186,7 @@ function emptyBodyFor(el: SlideElement, deck: DeckModel): TextBody {
 
 const textCapable = (e: SlideElement | null | undefined): boolean => !!e && ((e.type === "text") || (e.type === "shape" && !isLineGeometry(e.geometry)));
 
-let clipboard: { kind: "elements"; els: SlideElement[]; deckKey: string } | { kind: "slides"; slides: SlideModel[] } | null = null;
+let clipboard: { kind: "elements"; els: SlideElement[]; deckKey: string } | { kind: "slides"; slides: SlideModel[]; deckKey: string } | null = null;
 
 export function SlideEditor({ nodeId, nom, format, initialDeck, warnings, onSaved, onDirtyChange }: SlideEditorProps) {
   const { save: saveContent, readOnly, saveAs } = useDriveEditorSave();
@@ -477,7 +482,7 @@ export function SlideEditor({ nodeId, nom, format, initialDeck, warnings, onSave
   const copy = useCallback(() => {
     if (view === "sorter" || !selRef.current.size) {
       const ids = slideSel.size ? slideSel : new Set([slide.id]);
-      clipboard = { kind: "slides", slides: clone(deckRef.current.slides.filter((s) => ids.has(s.id))) };
+      clipboard = { kind: "slides", slides: clone(deckRef.current.slides.filter((s) => ids.has(s.id))), deckKey };
       showToast(`${ids.size === 1 ? "Diapositiva copiada" : `${ids.size} diapositives copiades`}`);
       return;
     }
@@ -488,19 +493,20 @@ export function SlideEditor({ nodeId, nom, format, initialDeck, warnings, onSave
 
   const cut = useCallback(() => { copy(); if (selRef.current.size && view !== "sorter") deleteSelection(); }, [copy, deleteSelection, view]);
 
-  const pasteSlides = useCallback((slides: SlideModel[]) => {
+  const pasteSlides = useCallback((slides: SlideModel[], fromKey?: string) => {
     const at = indexRef.current + 1;
-    const copies = slides.map(cloneSlide);
+    const copies = slides.map(cloneSlide).map((s) => (fromKey !== deckKey ? foreignSafeSlide(s) : s));
     setDeck((d) => ({ ...d, slides: [...d.slides.slice(0, at), ...copies, ...d.slides.slice(at)] }));
     setIndexRaw(at);
     setSlideSel(new Set(copies.map((s) => s.id)));
-  }, [setDeck]);
+  }, [setDeck, deckKey]);
 
   const paste = useCallback(() => {
     if (!clipboard) return;
-    if (clipboard.kind === "slides") { pasteSlides(clipboard.slides); return; }
+    if (clipboard.kind === "slides") { pasteSlides(clipboard.slides, clipboard.deckKey); return; }
     const offset = 10;
-    const els = cloneElements(clipboard.els, offset).map((e) => (clipboard?.kind === "elements" && clipboard.deckKey !== deckKey && e.type === "image" ? { ...e, mediaRef: undefined } : e));
+    const copied = cloneElements(clipboard.els, offset);
+    const els = clipboard.deckKey !== deckKey ? foreignSafeElements(copied) : copied;
     addElements(els);
     clipboard = { ...clipboard, els: clone(cloneElements(clipboard.els, offset)) };
   }, [pasteSlides, addElements, deckKey]);
@@ -770,7 +776,13 @@ export function SlideEditor({ nodeId, nom, format, initialDeck, warnings, onSave
     setSaving(true);
     setError(null);
     try {
-      await saveContent(nodeId, { type: "presentation", deck: deckForSave(deckRef.current) });
+      try {
+        await saveContent(nodeId, { type: "presentation", deck: deckForSave(deckRef.current) });
+      } catch (err) {
+        // El fitxer del servidor ja no té alguna imatge original: es reenvien les dades completes
+        if (err instanceof Error && /MEDIA_MISSING/.test(err.message)) await saveContent(nodeId, { type: "presentation", deck: deckForSave(deckRef.current, { keepSrc: true }) });
+        else throw err;
+      }
       savedRevRef.current = rev;
       setSavedTick((t) => t + 1);
       setSaved(true);
@@ -1260,9 +1272,9 @@ export function SlideEditor({ nodeId, nom, format, initialDeck, warnings, onSave
           <MenuItem icon={<CopyPlus size={14} />} label="Duplicar la diapositiva" onSelect={duplicateSlides} disabled={readOnly} />
           <MenuItem icon={<Trash2 size={14} />} label="Eliminar la diapositiva" onSelect={deleteSlides} disabled={readOnly} danger />
           <MenuSep />
-          <MenuItem icon={<Scissors size={14} />} label="Retallar" onSelect={() => { const ids = targetSlides(); clipboard = { kind: "slides", slides: clone(deck.slides.filter((s) => ids.has(s.id))) }; deleteSlides(); }} disabled={readOnly} />
-          <MenuItem icon={<Copy size={14} />} label="Copiar" onSelect={() => { const ids = targetSlides(); clipboard = { kind: "slides", slides: clone(deck.slides.filter((s) => ids.has(s.id))) }; showToast("Diapositiva copiada"); }} />
-          <MenuItem icon={<ClipboardPaste size={14} />} label="Enganxar" onSelect={() => { if (clipboard?.kind === "slides") pasteSlides(clipboard.slides); }} disabled={clipboard?.kind !== "slides" || readOnly} />
+          <MenuItem icon={<Scissors size={14} />} label="Retallar" onSelect={() => { const ids = targetSlides(); clipboard = { kind: "slides", slides: clone(deck.slides.filter((s) => ids.has(s.id))), deckKey }; deleteSlides(); }} disabled={readOnly} />
+          <MenuItem icon={<Copy size={14} />} label="Copiar" onSelect={() => { const ids = targetSlides(); clipboard = { kind: "slides", slides: clone(deck.slides.filter((s) => ids.has(s.id))), deckKey }; showToast("Diapositiva copiada"); }} />
+          <MenuItem icon={<ClipboardPaste size={14} />} label="Enganxar" onSelect={() => { if (clipboard?.kind === "slides") pasteSlides(clipboard.slides, clipboard.deckKey); }} disabled={clipboard?.kind !== "slides" || readOnly} />
           <MenuSep />
           <MenuItem icon={<HideIcon size={14} />} label={deck.slides.filter((s) => targetSlides().has(s.id)).every((s) => s.hidden) ? "Mostrar la diapositiva" : "Amagar la diapositiva"} onSelect={toggleHideSlides} disabled={readOnly} />
           <MenuItem icon={<Layers size={14} />} label={slide.section ? "Canviar el nom de la secció…" : "Afegir una secció…"} onSelect={addSection} disabled={readOnly} />
@@ -1320,8 +1332,8 @@ export function SlideEditor({ nodeId, nom, format, initialDeck, warnings, onSave
     else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); e.stopPropagation(); deleteSlides(); }
     else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); newSlide(); }
     else if (mod && e.key.toLowerCase() === "d") { e.preventDefault(); e.stopPropagation(); duplicateSlides(); }
-    else if (mod && e.key.toLowerCase() === "c") { e.preventDefault(); e.stopPropagation(); const ids = targetSlides(); clipboard = { kind: "slides", slides: clone(deck.slides.filter((s) => ids.has(s.id))) }; showToast("Diapositiva copiada"); }
-    else if (mod && e.key.toLowerCase() === "v") { e.preventDefault(); e.stopPropagation(); if (clipboard?.kind === "slides") pasteSlides(clipboard.slides); }
+    else if (mod && e.key.toLowerCase() === "c") { e.preventDefault(); e.stopPropagation(); const ids = targetSlides(); clipboard = { kind: "slides", slides: clone(deck.slides.filter((s) => ids.has(s.id))), deckKey }; showToast("Diapositiva copiada"); }
+    else if (mod && e.key.toLowerCase() === "v") { e.preventDefault(); e.stopPropagation(); if (clipboard?.kind === "slides") pasteSlides(clipboard.slides, clipboard.deckKey); }
   };
 
   const thumbs = (

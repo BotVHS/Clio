@@ -40,6 +40,8 @@ export interface FnCtx {
   parseRef(text: string): RangeRef | null;
   /** Fila/columna utilitzades d'un full (per limitar rangs de columnes senceres) */
   usedRows(s: number): number;
+  /** Fila amagada pel filtre automàtic (o manualment, si `includeManual`) — SUBTOTAL/AGGREGATE */
+  rowHidden(s: number, r: number, includeManual: boolean): boolean;
   usedCols(s: number): number;
 }
 

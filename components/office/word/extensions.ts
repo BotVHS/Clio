@@ -439,12 +439,28 @@ export interface SearchQuery {
   regex?: boolean;
 }
 
+interface SearchHit { from: number; to: number; groups: string[]; named?: Record<string, string> }
+
 interface SearchState {
   query: SearchQuery | null;
-  results: { from: number; to: number }[];
+  results: SearchHit[];
   index: number;
   deco: DecorationSet;
   error: string | null;
+}
+
+/**
+ * Expandeix $&, $1…$99, $<nom> i $$ amb els grups capturats en cercar (amb el
+ * context complet del paràgraf, de manera que lookahead/lookbehind funcionen).
+ */
+export function expandReplacement(repl: string, hit: SearchHit): string {
+  return repl.replace(/\$(\$|&|<([^>]+)>|\d{1,2})/g, (m, tok: string, name?: string) => {
+    if (tok === "$") return "$";
+    if (tok === "&") return hit.groups[0] ?? "";
+    if (name !== undefined) return hit.named?.[name] ?? "";
+    const i = parseInt(tok, 10);
+    return i < hit.groups.length ? hit.groups[i] : m;
+  });
 }
 
 export const searchKey = new PluginKey<SearchState>("wordSearch");
@@ -456,8 +472,8 @@ function buildRegex(q: SearchQuery): RegExp | null {
   return new RegExp(src, `g${q.caseSensitive ? "" : "i"}u`);
 }
 
-function findAll(doc: PMNode, q: SearchQuery | null): { results: { from: number; to: number }[]; error: string | null } {
-  const results: { from: number; to: number }[] = [];
+export function findAll(doc: PMNode, q: SearchQuery | null): { results: SearchHit[]; error: string | null } {
+  const results: SearchHit[] = [];
   if (!q || !q.term) return { results, error: null };
   let re: RegExp | null;
   try { re = buildRegex(q); } catch { return { results, error: "Expressió regular no vàlida" }; }
@@ -478,7 +494,7 @@ function findAll(doc: PMNode, q: SearchQuery | null): { results: { from: number;
       if (!m[0].length) { re!.lastIndex++; continue; }
       const from = map[m.index];
       const last = map[m.index + m[0].length - 1];
-      results.push({ from, to: last + 1 });
+      results.push({ from, to: last + 1, groups: Array.from(m, (g) => g ?? ""), named: m.groups as Record<string, string> | undefined });
     }
     return false;
   });
@@ -549,8 +565,7 @@ export const SearchReplace = Extension.create({
         if (!st || !st.results.length || !st.query) return false;
         const r = st.results[st.index];
         if (dispatch) {
-          const text = state.doc.textBetween(r.from, r.to, "", "￼");
-          const out = st.query.regex ? text.replace(buildRegex({ ...st.query })!, replacement) : replacement;
+          const out = st.query.regex ? expandReplacement(replacement, r) : replacement;
           if (out) tr.insertText(out, r.from, r.to); else tr.delete(r.from, r.to);
           tr.setMeta(searchKey, { index: st.index });
         }
@@ -562,8 +577,7 @@ export const SearchReplace = Extension.create({
         if (dispatch) {
           for (let i = st.results.length - 1; i >= 0; i--) {
             const r = st.results[i];
-            const text = state.doc.textBetween(r.from, r.to, "", "￼");
-            const out = st.query.regex ? text.replace(buildRegex({ ...st.query })!, replacement) : replacement;
+            const out = st.query.regex ? expandReplacement(replacement, r) : replacement;
             if (out) tr.insertText(out, r.from, r.to); else tr.delete(r.from, r.to);
           }
           tr.setMeta(searchKey, { index: 0 });

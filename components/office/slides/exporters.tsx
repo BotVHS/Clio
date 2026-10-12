@@ -39,7 +39,8 @@ export async function renderSlides(
       await waitImages(host);
       const node = host.querySelector<HTMLElement>(".clio-slide");
       if (!node) continue;
-      const o = { pixelRatio: opts.scale ?? 2, skipFonts: true, cacheBust: false, width: deck.widthPt, height: deck.heightPt, backgroundColor: "#ffffff" };
+      // Sense backgroundColor: el fons propi de la diapositiva (SlideContent) ja és opac
+      const o = { pixelRatio: opts.scale ?? 2, skipFonts: true, cacheBust: false, width: deck.widthPt, height: deck.heightPt };
       out.push(opts.type === "jpeg" ? await toJpeg(node, { ...o, quality: 0.92 }) : await toPng(node, o));
       opts.onProgress?.(k + 1, indices.length);
     }

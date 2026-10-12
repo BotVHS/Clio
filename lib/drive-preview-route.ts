@@ -22,7 +22,7 @@ import {
   FileNotFoundError, jsonWithEtag, makeEtag, getOrCreateThumbnail, imageResponse, thumbBucket,
   type EncryptionMeta,
 } from "@/lib/drive-preview";
-import { buildPreviewJson, PreviewTooLargeError } from "@/lib/drive-preview-content";
+import { buildPreviewJson, PreviewTooLargeError, PreviewBusyError } from "@/lib/drive-preview-content";
 import { serveMaybeWatermarked, type WatermarkDelivery } from "@/lib/drive-watermark-server";
 
 export interface PreviewTarget {
@@ -124,6 +124,7 @@ export async function handlePreview(req: Request, target: PreviewTarget): Promis
   } catch (err) {
     if (err instanceof FileNotFoundError) return errorResponse("Fitxer físic no trobat", "NOT_FOUND", 404);
     if (err instanceof PreviewTooLargeError) return errorResponse(err.message, "PAYLOAD_TOO_LARGE", 413);
+    if (err instanceof PreviewBusyError) return errorResponse("El servidor està ocupat convertint documents. Torna-ho a provar d'aquí a un moment.", "SERVICE_UNAVAILABLE", 503);
     console.error("[drive-preview] Error generant la previsualització:", err);
     return errorResponse("Error generant la previsualització", "INTERNAL_SERVER_ERROR", 500);
   }

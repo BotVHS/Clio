@@ -434,3 +434,41 @@ export function applyHeaderFooter(deck: DeckModel, slideIds: Set<string>, opts: 
     }),
   };
 }
+
+// ─── Enganxar d'una altra presentació ────────────────────────────────────────
+
+function foreignFill<F extends Fill | undefined>(f: F): F | Fill | undefined {
+  if (!f || f.type !== "image") return f;
+  if (!f.mediaRef) return f;
+  // Sense dades pròpies, la referència al fitxer original de l'altra presentació no serveix
+  return f.src ? { ...f, mediaRef: undefined } : { type: "solid", color: "#E7E6E6" };
+}
+
+/**
+ * Elements copiats d'una altra presentació: les referències al fitxer original
+ * (mediaRef, XML de gràfics amb r:id…) no són vàlides aquí → s'usen les dades pròpies.
+ */
+export function foreignSafeElements(els: SlideElement[]): SlideElement[] {
+  return els.map((e): SlideElement => {
+    if (e.type === "image") {
+      const { mediaRef: _m, svgRef: _s, ...rest } = e;
+      void _m; void _s;
+      return rest;
+    }
+    if (e.type === "shape" || e.type === "text") return { ...e, fill: foreignFill(e.fill) as Fill | undefined };
+    if (e.type === "table") return { ...e, rows: e.rows.map((r) => ({ ...r, cells: r.cells.map((c) => ({ ...c, fill: foreignFill(c.fill) as Fill | undefined })) })) };
+    if (e.type === "unsupported") {
+      if (e.previewSrc) {
+        return { type: "image", id: e.id, name: e.name ?? e.label, alt: e.label, x: e.x, y: e.y, w: e.w, h: e.h, rotation: e.rotation, src: e.previewSrc, ...(e.groupId ? { groupId: e.groupId } : {}) };
+      }
+      const { raw: _r, rawRels: _rr, ...rest } = e;
+      void _r; void _rr;
+      return { ...rest, ...(rest.preview ? { preview: foreignSafeElements(rest.preview) } : {}) };
+    }
+    return e;
+  });
+}
+
+export function foreignSafeSlide(s: SlideModel): SlideModel {
+  return { ...s, background: foreignFill(s.background) as Fill | undefined, elements: foreignSafeElements(s.elements) };
+}

@@ -48,6 +48,21 @@ export async function buildOfficeBuffer(params: {
   body: Record<string, unknown>;
   original?: () => Promise<Buffer | undefined>;
 }): Promise<Buffer> {
+  // Mateix límit de concurrència que les previsualitzacions (conversions en memòria)
+  const { withOfficeSlot, PreviewBusyError } = await import("@/lib/drive-preview-content");
+  try {
+    return await withOfficeSlot(() => buildOfficeBufferInner(params));
+  } catch (err) {
+    if (err instanceof PreviewBusyError) throw new OfficeSaveError("El servidor està ocupat. Torna-ho a provar d'aquí a un moment.", "SERVICE_UNAVAILABLE", 503);
+    throw err;
+  }
+}
+
+async function buildOfficeBufferInner(params: {
+  format: OfficeFormat;
+  body: Record<string, unknown>;
+  original?: () => Promise<Buffer | undefined>;
+}): Promise<Buffer> {
   const { format, body } = params;
   const familia = familiaFormat(format);
   const type = body.type;

@@ -60,7 +60,8 @@ function subtotal(fnNum: number, ctx: FnCtx, refs: EvalResult[]): EvalResult {
   // Ignora les cel·les que ja contenen SUBTOTAL (per no comptar dues vegades)
   const vals: EvalResult[] = refs.map((rf) => {
     if (!isRef(rf)) return rf;
-    const m = ctx.matrix(rf).map((row, i) => row.map((v, j) => {
+    const manual = fnNum > 100;
+    const m = ctx.matrix(rf).map((row, i) => ctx.rowHidden(rf.sheet, rf.r1 + i, manual) ? row.map(() => null) : row.map((v, j) => {
       const f = ctx.formula(rf.sheet, rf.r1 + i, rf.c1 + j);
       return f && /^\s*SUBTOTAL\s*\(/i.test(f) ? null : v;
     }));

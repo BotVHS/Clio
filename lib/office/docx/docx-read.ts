@@ -9,6 +9,7 @@ import type { DocStyles, EditorDoc, PageSetup, StyleKey, TextStyleDef } from "./
 import { normalizePage } from "./types";
 import { parseXml, kid, kids, attr, find, findAll, textOf, type XEl } from "./xml";
 import { escapeHtml, escapeAttr, sanitizeHtml } from "./html";
+import { Budget, DocumentTooComplexError, MAX_COLS, MAX_IMAGE_PX, MAX_SPAN, MAX_TABLE_DEPTH, clampInt } from "./limits";
 import { HIGHLIGHT_HEX, MIME_BY_EXT, bytesToBase64, emuToPx, mmToPx, round, twipToMm, twipToPx } from "./units";
 
 // ─── Propietats ──────────────────────────────────────────────────────────────
@@ -89,6 +90,12 @@ export function segsToHtml(segs: Seg[]): string {
     if (prev && s.text !== undefined && prev.text !== undefined && fmtKey(prev.fmt) === fmtKey(s.fmt)) prev.text += s.text;
     else merged.push({ ...s });
   }
+  // Espais múltiples i inicials/finals: l'HTML (i TipTap) els col·lapsaria → espais no separables alternats
+  const texts = merged.filter((m) => m.text !== undefined);
+  for (const m of texts) m.text = m.text!.replace(/ {2,}/g, (r) => Array.from(r, (_c, i) => (i % 2 ? "\u00a0" : " ")).join("").replace(/ $/, "\u00a0"));
+  if (texts[0] && texts[0] === merged[0] && texts[0].text?.startsWith(" ")) texts[0].text = "\u00a0" + texts[0].text.slice(1);
+  const lastT = texts[texts.length - 1];
+  if (lastT?.text?.endsWith(" ") && merged[merged.length - 1] === lastT) lastT.text = lastT.text.slice(0, -1) + "\u00a0";
   let out = "";
   for (const s of merged) {
     let h = s.text !== undefined ? escapeHtml(s.text) : (s.html ?? "");
@@ -171,9 +178,10 @@ class BlockBuilder {
     this.group.items.push(html);
   }
 
-  listItem(numId: string, ilvl: number, tag: "ul" | "ol", css: string, start: number, html: string) {
+  listItem(numId: string, ilvl: number, tag: "ul" | "ol", css: string, start: number, html: string, restart = false) {
     this.flushGroup();
-    if (this.stack.length && ilvl === 0 && this.stack[0].numId !== numId && this.stack[0].tag !== tag) this.closeLists();
+    // Una llista diferent (numId) al nivell 0 sempre obre una llista nova (pot reiniciar la numeració)
+    if (this.stack.length && ilvl === 0 && (this.stack[0].numId !== numId || restart)) this.closeLists();
     while (this.stack.length > ilvl + 1) this.popFrame();
     // Canvi de tipus al mateix nivell → llista germana nova
     const top = this.stack[this.stack.length - 1];
@@ -211,6 +219,9 @@ export class DocxReader {
   private footnotes = new Map<string, string>();
   private endnotes = new Map<string, string>();
   private counters = new Map<string, number[]>();
+  private tableDepth = 0;
+  private budget = new Budget();
+  private seenNums = new Set<string>();
   private fields: { instr: string; phase: "code" | "result"; kind: string; href?: string }[] = [];
   warnings = new Set<string>();
   watermark?: string;
@@ -435,6 +446,42 @@ export class DocxReader {
       }
       this.nums.set(n.attrs["w:numId"], { abs: attr(kid(n, "w:abstractNumId"), "w:val") ?? "", overrides });
     }
+  }
+
+  /**
+   * Comptador de numeració. Com a Word, les llistes (w:num) que comparteixen la
+   * mateixa definició (abstractNum) continuen la numeració, tret que tinguin un
+   * startOverride, que la reinicia el primer cop que s'usa.
+   */
+  private count(numId: string, ilvl: number, lvl: Lvl): { value: number; restarted: boolean } {
+    const n = this.nums.get(numId);
+    const key = n?.abs ?? numId;
+    const cs = this.counters.get(key) ?? [];
+    let restarted = false;
+    if (n?.overrides.has(ilvl) && !this.seenNums.has(`${numId}:${ilvl}`)) {
+      cs[ilvl] = (n.overrides.get(ilvl) ?? 1) - 1;
+      restarted = true;
+    }
+    this.seenNums.add(`${numId}:${ilvl}`);
+    const value = (cs[ilvl] ?? lvl.start - 1) + 1;
+    cs[ilvl] = value;
+    cs.length = ilvl + 1;
+    this.counters.set(key, cs);
+    return { value, restarted };
+  }
+
+  /** Text del número (p.ex. "2.1.") segons lvlText i els comptadors actuals. */
+  private numberLabel(numId: string, ilvl: number): string {
+    const lvl = this.lvl(numId, ilvl);
+    if (!lvl) return "";
+    const key = this.nums.get(numId)?.abs ?? numId;
+    const cs = this.counters.get(key) ?? [];
+    return lvl.text.replace(/%([1-9])/g, (_m, d: string) => {
+      const i = parseInt(d, 10) - 1;
+      const v = cs[i] ?? 1;
+      const f = this.lvl(numId, i)?.fmt ?? "decimal";
+      return formatNumber(v, f);
+    }).trim();
   }
 
   private lvl(numId: string, ilvl: number): Lvl | null {
@@ -663,16 +710,24 @@ export class DocxReader {
       const idAttr = first && bookmark && /^h/.test(kind) ? ` id="${escapeAttr(bookmark)}"` : "";
       if (numId && lvl) {
         const isBullet = lvl.fmt === "bullet";
+        const { value: start, restarted } = this.count(numId, ilvl, lvl);
+        // Títols numerats (numeració heretada de l'estil Títol N): continuen sent títols, amb el número com a text
+        if (kind !== "normal") {
+          const label = isBullet ? "" : this.numberLabel(numId, ilvl);
+          const pre = label ? `${escapeHtml(label)} ` : "";
+          emitKind(pre + inner, idAttr, segs);
+          return;
+        }
         const tag = isBullet ? "ul" : "ol";
         const cssType = isBullet ? bulletCss(lvl.text) : (ORDERED_CSS[lvl.fmt] ?? "decimal");
-        const cs = this.counters.get(numId) ?? [];
-        const start = (cs[ilvl] ?? lvl.start - 1) + 1;
-        cs[ilvl] = start;
-        cs.length = ilvl + 1;
-        this.counters.set(numId, cs);
-        b.listItem(numId, ilvl, tag, cssType === "disc" || cssType === "decimal" ? "" : cssType, start, `<p${styleAttr}>${inner}</p>`);
+        // Nivell 0: el format per defecte no cal; nivells niats: sempre explícit (el CSS en cascada canviaria el format)
+        const css = ilvl === 0 && (cssType === "disc" || cssType === "decimal") ? "" : cssType;
+        b.listItem(numId, ilvl, tag, css, start, `<p${styleAttr}>${inner}</p>`, restarted);
         return;
       }
+      emitKind(inner, idAttr, segs);
+    };
+    const emitKind = (inner: string, idAttr: string, segs: Seg[]) => {
       switch (kind) {
         case "h1": case "h2": case "h3": case "h4": case "h5": case "h6":
           b.raw(`<${kind}${idAttr}${styleAttr}>${inner}</${kind}>`); return;
@@ -931,7 +986,16 @@ export class DocxReader {
     if (visible === undefined) for (const s of this.chain(styleId)) if (s.tblBorders !== undefined) visible = s.tblBorders;
     const anyCellBorders = !!find(tbl, "w:tcBorders") && findAll(tbl, "w:tcBorders").some((b) => bordersVisible(b));
     const borders = visible || anyCellBorders ? "" : ' data-borders="none"';
-    let grid = kids(kid(tbl, "w:tblGrid"), "w:gridCol").map((g) => twipToPx(num(g.attrs["w:w"]) ?? 0));
+    if (++this.tableDepth > MAX_TABLE_DEPTH) throw new DocumentTooComplexError("El document té massa taules niades");
+    try {
+      return this.tableInner(tbl, rels, borders);
+    } finally {
+      this.tableDepth--;
+    }
+  }
+
+  private tableInner(tbl: XEl, rels: Rels, borders: string): string {
+    let grid = kids(kid(tbl, "w:tblGrid"), "w:gridCol").slice(0, MAX_COLS).map((g) => twipToPx(Math.min(1e6, Math.abs(num(g.attrs["w:w"]) ?? 0))));
 
     interface Cell { col: number; span: number; rowspan: number; html: string; bg?: string; valign?: string; th: boolean; wPx?: number }
     const rows: { cells: Cell[] }[] = [];
@@ -939,7 +1003,7 @@ export class DocxReader {
     for (const tr of kids(tbl, "w:tr")) {
       const trPr = kid(tr, "w:trPr");
       const header = !!onOff(kid(trPr, "w:tblHeader"));
-      let col = num(attr(kid(trPr, "w:gridBefore"), "w:val")) ?? 0;
+      let col = clampInt(attr(kid(trPr, "w:gridBefore"), "w:val"), 0, MAX_SPAN, 0);
       const row: { cells: Cell[] } = { cells: [] };
       const tcs: XEl[] = [];
       for (const c of kids(tr)) {
@@ -949,16 +1013,19 @@ export class DocxReader {
       }
       for (const tc of tcs) {
         const tcPr = kid(tc, "w:tcPr");
-        const span = Math.max(1, num(attr(kid(tcPr, "w:gridSpan"), "w:val")) ?? 1);
+        const span = clampInt(attr(kid(tcPr, "w:gridSpan"), "w:val"), 1, MAX_SPAN, 1);
+        if (col + span > MAX_COLS) throw new DocumentTooComplexError("La taula té massa columnes");
         const vm = kid(tcPr, "w:vMerge");
         if (vm && vm.attrs["w:val"] !== "restart" && owner[col]) {
-          owner[col].rowspan++;
+          if (owner[col].rowspan < 1000) owner[col].rowspan++;
           col += span;
           continue;
         }
         const fill = hex(attr(kid(tcPr, "w:shd"), "w:fill"));
         const va = attr(kid(tcPr, "w:vAlign"), "w:val");
+        this.budget.addCells(1);
         const inner = this.convertBlocks(tc, rels, { inCell: true, headerCell: header });
+        this.budget.addChars(inner.length);
         const cell: Cell = {
           col, span, rowspan: 1, html: inner || "<p></p>",
           bg: fill && fill !== "#FFFFFF" ? fill : undefined,
@@ -1040,6 +1107,25 @@ function bordersVisible(b: XEl): boolean {
   return sides.some((s) => { const v = s.attrs["w:val"]; return v && v !== "nil" && v !== "none"; });
 }
 
+function formatNumber(n: number, fmt: string): string {
+  const roman = (x: number) => {
+    const t: [number, string][] = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]];
+    let out = "";
+    for (const [v, s] of t) while (x >= v) { out += s; x -= v; }
+    return out;
+  };
+  const letter = (x: number) => { let s = ""; while (x > 0) { x--; s = String.fromCharCode(97 + (x % 26)) + s; x = Math.floor(x / 26); } return s; };
+  switch (fmt) {
+    case "lowerRoman": return roman(n);
+    case "upperRoman": return roman(n).toUpperCase();
+    case "lowerLetter": return letter(n);
+    case "upperLetter": return letter(n).toUpperCase();
+    case "decimalZero": return n < 10 ? `0${n}` : String(n);
+    case "none": return "";
+    default: return String(n);
+  }
+}
+
 function bulletCss(text: string): string {
   const c = text.trim()[0] ?? "";
   if (BULLET_SQUARE.has(c)) return "square";
@@ -1074,7 +1160,9 @@ export function symbolChar(code: number, font?: string): string {
   return String.fromCodePoint(c);
 }
 
-function imgTag(src: string, w: number, h: number, alt: string, align: string): string {
+function imgTag(src: string, w0: number, h0: number, alt: string, align: string): string {
+  const k = Math.max(w0, h0) > MAX_IMAGE_PX ? MAX_IMAGE_PX / Math.max(w0, h0) : 1;
+  const w = Math.round(w0 * k), h = Math.round(h0 * k);
   const size = w > 0 && h > 0 ? ` width="${w}" height="${h}"` : "";
   return `<img src="${src}"${size} alt="${escapeAttr(alt)}"${align ? ` data-align="${align}"` : ""}>`;
 }
