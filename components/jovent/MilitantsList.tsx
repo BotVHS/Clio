@@ -17,7 +17,8 @@ interface Militant {
   dataAlta: string;
   estat: string;
   activitat: string;
-  potencial: string;
+  /** Només present per als admins (lib/jovent-potencial.ts) */
+  potencial?: string;
   etiquetes: string[];
   _count?: { notes: number };
 }
@@ -25,6 +26,8 @@ interface Militant {
 interface Props {
   initialMilitants: Militant[];
   initialTotal: number;
+  /** Mostra el potencial polític (filtre i exportació): només admins */
+  ambPotencial?: boolean;
   densidade?: "compact" | "comfortable";
 }
 
@@ -38,7 +41,7 @@ const TERRITORI_LABELS: Record<string, string> = {
   PIRINEU: "Pirineu",
 };
 
-export function MilitantsList({ initialMilitants, initialTotal, densidade = "comfortable" }: Props) {
+export function MilitantsList({ initialMilitants, initialTotal, ambPotencial = false, densidade = "comfortable" }: Props) {
   const router = useRouter();
   const [militants, setMilitants] = useState<Militant[]>(initialMilitants);
   const [total, setTotal]         = useState(initialTotal);
@@ -154,14 +157,14 @@ export function MilitantsList({ initialMilitants, initialTotal, densidade = "com
   const hasFilters = search || filterActivitat || filterEstat || filterPotencial || filterComarca || filterTerritori;
 
   const exportarCSV = () => {
-    const headers = ["Nom", "Municipi", "Comarca", "Edat", "Activitat", "Potencial", "Estat", "Data alta"];
+    const headers = ["Nom", "Municipi", "Comarca", "Edat", "Activitat", ...(ambPotencial ? ["Potencial"] : []), "Estat", "Data alta"];
     const rows = militants.map((m) => [
       m.nom,
       m.municipi,
       m.comarca,
       m.edat,
       m.activitat,
-      m.potencial,
+      ...(ambPotencial ? [m.potencial ?? ""] : []),
       m.estat,
       new Date(m.dataAlta).toLocaleDateString("ca-ES"),
     ]);
@@ -264,8 +267,10 @@ export function MilitantsList({ initialMilitants, initialTotal, densidade = "com
           </div>
           <SelectFilter value={filterActivitat} onChange={(v) => { setFilterActivitat(v); applyFilters({ activitat: v }); }}
             placeholder="Activitat" options={Object.entries(ACTIVITAT_LABELS).map(([value, label]) => ({ value, label }))} />
-          <SelectFilter value={filterPotencial} onChange={(v) => { setFilterPotencial(v); applyFilters({ potencial: v }); }}
-            placeholder="Potencial" options={Object.entries(POTENCIAL_LABELS).map(([value, label]) => ({ value, label }))} />
+          {ambPotencial && (
+            <SelectFilter value={filterPotencial} onChange={(v) => { setFilterPotencial(v); applyFilters({ potencial: v }); }}
+              placeholder="Potencial" options={Object.entries(POTENCIAL_LABELS).map(([value, label]) => ({ value, label }))} />
+          )}
           <SelectFilter value={filterEstat} onChange={(v) => { setFilterEstat(v); applyFilters({ estat: v }); }}
             placeholder="Estat" options={Object.entries(ESTAT_LABELS).map(([value, label]) => ({ value, label }))} />
           <SelectFilter value={filterComarca} onChange={(v) => { setFilterComarca(v); applyFilters({ comarca: v }); }}

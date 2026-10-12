@@ -16,7 +16,8 @@ interface DashboardData {
   total: number;
   byActivitat: Record<string, number>;
   byEstat:     Record<string, number>;
-  byPotencial: Record<string, number>;
+  /** Només per als admins (lib/jovent-potencial.ts) */
+  byPotencial?: Record<string, number>;
   byComarca:   Array<{ label: string; value: number }>;
   byMunicipi:  Array<{ label: string; value: number }>;
   recents:     Array<{ id: string; nom: string; municipi: string; comarca: string; edat: number; activitat: string; dataAlta: string }>;
@@ -43,7 +44,7 @@ export function Dashboard({ data, territorisNom, isAdmin }: Props) {
   const altDelta  = lastMes ? lastMes.altes - (prevMes?.altes ?? 0) : 0;
 
   const actByKey  = data.byActivitat;
-  const altPot    = data.byPotencial["ALT"] ?? 0;
+  const altPot    = data.byPotencial?.["ALT"] ?? 0;
   const molts     = actByKey["MOLT_ACTIU"] ?? 0;
 
   // Heatmap: top 6 comarques × last 6 months (synthetic activity values)
@@ -123,9 +124,11 @@ export function Dashboard({ data, territorisNom, isAdmin }: Props) {
           delta={lastMes ? lastMes.baixes - (prevMes?.baixes ?? 0) : 0}
           deltaLabel="vs. mes anterior"
           icon={UserMinus} color="var(--brand,#0F4C81)" spark={evolution.map((e) => e.baixes)} />
-        <KpiCard label="Alt potencial" value={altPot}
-          deltaLabel="identificats en total"
-          icon={Star} color="#EAB308" spark={evolution.map((_, i) => Math.max(1, Math.round(altPot * 0.5 + i * 0.4)))} />
+        {data.byPotencial && (
+          <KpiCard label="Alt potencial" value={altPot}
+            deltaLabel="identificats en total"
+            icon={Star} color="#EAB308" spark={evolution.map((_, i) => Math.max(1, Math.round(altPot * 0.5 + i * 0.4)))} />
+        )}
       </div>
 
       {/* Alertes actives */}

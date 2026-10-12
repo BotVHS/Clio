@@ -20,7 +20,8 @@ interface MilitantRow {
   dataAlta: string;
   estat: string;
   activitat: string;
-  potencial: string;
+  /** Només present per als admins (lib/jovent-potencial.ts) */
+  potencial?: string;
   etiquetes: string[];
   _count?: { notes: number };
 }
@@ -203,11 +204,13 @@ export function MilitantPreviewPanel({ militant, onClose }: Props) {
                 {ACTIVITAT_LABELS[m.activitat]}
               </span>
             } />
-            <Row icon={<Star size={12} />} label="Potencial" value={
-              <span style={{ display: "inline-flex", borderRadius: 20, padding: "2px 8px", fontSize: 10, fontWeight: 600, background: "#EAB30815", color: "#EAB308" }}>
-                {POTENCIAL_LABELS[m.potencial]}
-              </span>
-            } />
+            {m.potencial && (
+              <Row icon={<Star size={12} />} label="Potencial" value={
+                <span style={{ display: "inline-flex", borderRadius: 20, padding: "2px 8px", fontSize: 10, fontWeight: 600, background: "#EAB30815", color: "#EAB308" }}>
+                  {POTENCIAL_LABELS[m.potencial]}
+                </span>
+              } />
+            )}
             {m.etiquetes.length > 0 && (
               <Row icon={<Tag size={12} />} label="Etiquetes" value={
                 <div style={{ display: "flex", gap: 3, flexWrap: "wrap", justifyContent: "flex-end" }}>

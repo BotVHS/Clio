@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { veuPotencial } from "@/lib/jovent-potencial";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
@@ -108,7 +109,8 @@ export async function GET(_req: NextRequest) {
       total,
       byActivitat:   Object.fromEntries(byActivitat.map(r => [r.activitat, r._count])),
       byEstat:       Object.fromEntries(byEstat.map(r => [r.estat, r._count])),
-      byPotencial:   Object.fromEntries(byPotencial.map(r => [r.potencial, r._count])),
+      // Potencial polític: només admins
+      ...(veuPotencial(session.user.role) && { byPotencial: Object.fromEntries(byPotencial.map(r => [r.potencial, r._count])) }),
       byComarca:     byComarca.map(r => ({ label: r.comarca, value: r._count })),
       byMunicipi:    byMunicipi.map(r => ({ label: r.municipi, value: r._count })),
       recents: recents.map(r => ({

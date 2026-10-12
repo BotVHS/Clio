@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { veuPotencial } from "@/lib/jovent-potencial";
 import { Dashboard } from "@/components/jovent/Dashboard";
 import { MONTHS_CA, getTerritoriFull } from "@/lib/jovent-data";
 
@@ -56,7 +57,8 @@ export default async function JoventDashboardPage() {
     total,
     byActivitat:   Object.fromEntries(byActivitat.map(r => [r.activitat, r._count])),
     byEstat:       Object.fromEntries(byEstat.map(r => [r.estat, r._count])),
-    byPotencial:   Object.fromEntries(byPotencial.map(r => [r.potencial, r._count])),
+    // Potencial polític: només admins
+    byPotencial:   veuPotencial(session.user.role) ? Object.fromEntries(byPotencial.map(r => [r.potencial, r._count])) : undefined,
     byComarca:     byComarca.map(r => ({ label: r.comarca, value: r._count })),
     byMunicipi:    byMunicipi.map(r => ({ label: r.municipi, value: r._count })),
     recents:       recents.map(r => ({

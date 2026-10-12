@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { veuPotencial } from "@/lib/jovent-potencial";
 import { MilitantsList } from "@/components/jovent/MilitantsList";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +36,8 @@ export default async function MilitantsPage() {
         dataAlta: true,
         estat: true,
         activitat: true,
-        potencial: true,
+        // Potencial polític: només admins
+        potencial: veuPotencial(session.user.role),
         etiquetes: true,
         _count: { select: { notes: true } },
       },
@@ -50,5 +52,5 @@ export default async function MilitantsPage() {
     dataAlta: m.dataAlta.toISOString(),
   }));
 
-  return <MilitantsList initialMilitants={initialMilitants} initialTotal={total} />;
+  return <MilitantsList initialMilitants={initialMilitants} initialTotal={total} ambPotencial={veuPotencial(session.user.role)} />;
 }

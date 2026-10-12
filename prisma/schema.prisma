@@ -98,6 +98,13 @@ model User {
   lecturesCreades         LecturaObligatoria[]
   confirmacionsLectura    ConfirmacioLectura[]
   puntsPrograma           ProgramaPunt[]            @relation("ProgramaPuntResponsable")
+  joventTasquesCreades    JoventTasca[]             @relation("JoventTascaCreador")
+  joventAssignacions      JoventTascaAssignat[]     @relation("JoventTascaAssignatUsuari")
+  joventSubtasques        JoventSubtasca[]          @relation("JoventSubtascaAssignat")
+  joventComentaris        JoventTascaComentari[]    @relation("JoventComentariAutor")
+  joventActivitats        JoventTascaActivitat[]    @relation("JoventActivitatActor")
+  joventAvisos            JoventTascaActivitat[]    @relation("JoventActivitatUsuari")
+  joventTaulerLectura     JoventTaulerLectura?
   elementsPrograma        ProgramaElement[]         @relation("ProgramaElementAutor")
   tasquesPrograma         ProgramaElement[]         @relation("ProgramaElementAssignat")
   comentarisPrograma      ProgramaComentari[]       @relation("ProgramaComentariAutor")
@@ -1824,6 +1831,166 @@ model JoventImportLog {
   createdAt      DateTime @default(now())
 
   @@index([createdAt(sort: Desc)])
+}
+
+// ─── Tauler kanban del Jovent ─────────────────────────────────────────────────
+// Un únic tauler compartit per tot el mòdul Jovent (admins i responsables).
+// Mateix funcionament que el dels espais parlamentaris (lib/jovent-tauler-db.ts),
+// sense espai: la pertinença la decideix l'accés al mòdul (lib/jovent-tauler-access.ts).
+
+enum JoventSprintEstat {
+  PLANIFICAT
+  ACTIU
+  TANCAT
+}
+
+enum JoventTascaPrioritat {
+  BAIXA
+  MITJANA
+  ALTA
+  URGENT
+}
+
+enum JoventTascaTipus {
+  TASCA
+  INCIDENCIA
+  MILLORA
+  INVESTIGACIO
+}
+
+model JoventColumna {
+  id        String   @id @default(cuid())
+  nom       String
+  /// Clau de color de la paleta del tauler (lib/parlament-espai-tauler.ts)
+  color     String   @default("slate")
+  ordre     Float
+  /// Límit WIP (nombre màxim de targetes del sprint actiu); null = sense límit
+  limitWip  Int?
+  /// Columna de "fet": les targetes que hi entren compten com a completades
+  finalitza Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  tasques JoventTasca[]
+
+  @@index([ordre])
+}
+
+model JoventSprint {
+  id                  String            @id @default(cuid())
+  nom                 String
+  objectiu            String?
+  dataInici           DateTime?
+  dataFi              DateTime?
+  estat               JoventSprintEstat @default(PLANIFICAT)
+  iniciatAt           DateTime?
+  tancatAt            DateTime?
+  /// Abast del sprint en tancar-lo (les pendents se'n van, però compten per a la velocitat)
+  targetesCompromeses Int?
+  puntsCompromesos    Int?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  tasques JoventTasca[]
+
+  @@index([estat])
+}
+
+model JoventTasca {
+  id           String               @id @default(cuid())
+  /// Número correlatiu (clau visible: JOV-12)
+  numero       Int                  @unique
+  titol        String
+  descripcio   String?
+  tipus        JoventTascaTipus     @default(TASCA)
+  prioritat    JoventTascaPrioritat @default(MITJANA)
+  punts        Int?
+  etiquetes    String[]
+  dataLimit    DateTime?
+  columnaId    String
+  columna      JoventColumna        @relation(fields: [columnaId], references: [id], onDelete: Restrict)
+  /// null = backlog
+  sprintId     String?
+  sprint       JoventSprint?        @relation(fields: [sprintId], references: [id], onDelete: SetNull)
+  /// Posició dins la columna / llista (fraccionària per reordenar sense reescriure)
+  ordre        Float
+  completadaAt DateTime?
+  /// Arxivada: fora del tauler i del backlog (es pot recuperar)
+  arxivadaAt   DateTime?
+  creadorId    String?
+  creador      User?                @relation("JoventTascaCreador", fields: [creadorId], references: [id], onDelete: SetNull)
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+
+  assignats  JoventTascaAssignat[]
+  subtasques JoventSubtasca[]
+  comentaris JoventTascaComentari[]
+  activitats JoventTascaActivitat[]
+
+  @@index([sprintId])
+  @@index([columnaId])
+}
+
+/// Historial d'una targeta (tipus i dades: lib/parlament-espai-activitat.ts). Les
+/// assignacions (ASSIGNAT) porten `usuariId` i alimenten els avisos del tauler.
+model JoventTascaActivitat {
+  id        String      @id @default(cuid())
+  tascaId   String
+  tasca     JoventTasca @relation(fields: [tascaId], references: [id], onDelete: Cascade)
+  actorId   String?
+  actor     User?       @relation("JoventActivitatActor", fields: [actorId], references: [id], onDelete: SetNull)
+  tipus     String
+  /// Valors abans/després (els noms es desen com a instantània)
+  dades     Json?
+  /// Persona afectada (assignacions)
+  usuariId  String?
+  usuari    User?       @relation("JoventActivitatUsuari", fields: [usuariId], references: [id], onDelete: SetNull)
+  createdAt DateTime    @default(now())
+
+  @@index([tascaId, createdAt])
+  @@index([usuariId, createdAt])
+}
+
+model JoventTascaAssignat {
+  tascaId String
+  tasca   JoventTasca @relation(fields: [tascaId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User        @relation("JoventTascaAssignatUsuari", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([tascaId, userId])
+  @@index([userId])
+}
+
+model JoventSubtasca {
+  id         String      @id @default(cuid())
+  tascaId    String
+  tasca      JoventTasca @relation(fields: [tascaId], references: [id], onDelete: Cascade)
+  titol      String
+  feta       Boolean     @default(false)
+  ordre      Float
+  assignatId String?
+  assignat   User?       @relation("JoventSubtascaAssignat", fields: [assignatId], references: [id], onDelete: SetNull)
+  createdAt  DateTime    @default(now())
+
+  @@index([tascaId])
+}
+
+model JoventTascaComentari {
+  id        String      @id @default(cuid())
+  tascaId   String
+  tasca     JoventTasca @relation(fields: [tascaId], references: [id], onDelete: Cascade)
+  autorId   String?
+  autor     User?       @relation("JoventComentariAutor", fields: [autorId], references: [id], onDelete: SetNull)
+  text      String
+  createdAt DateTime    @default(now())
+
+  @@index([tascaId, createdAt])
+}
+
+/// Darrer cop que cada persona ha obert els avisos del tauler del Jovent
+model JoventTaulerLectura {
+  userId        String   @id
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  avisosVistsAt DateTime
 }
 
 /// Marques de temps de sincronització genèriques (p. ex. darrera reindexació

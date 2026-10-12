@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { veuPotencial } from "@/lib/jovent-potencial";
 import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
 import { TERRITORIS, MONTHS_CA } from "@/lib/jovent-data";
@@ -131,7 +132,8 @@ export async function GET(req: NextRequest) {
       byEstat,
       byComarca,
       byEdat,
-      byPotencial,
+      // Potencial polític: només admins
+      ...(veuPotencial(session.user.role) && { byPotencial }),
       actius,
       moltActius,
       superenEdat,

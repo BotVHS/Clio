@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { veuPotencial } from "@/lib/jovent-potencial";
 import { MilitantFormClient } from "@/components/jovent/MilitantFormClient";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +28,7 @@ export default async function NouMilitantPage() {
       userRol={userRol}
       userTerritori={userTerritori}
       userName={session.user.name ?? ""}
+      ambPotencial={veuPotencial(session.user.role)}
     />
   );
 }

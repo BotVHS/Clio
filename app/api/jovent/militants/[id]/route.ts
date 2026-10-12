@@ -7,6 +7,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { checkPermission } from "@/lib/api-permissions";
+import { filtraHistorialPotencial, filtraPotencial, veuPotencial } from "@/lib/jovent-potencial";
 
 async function getResponsable(userId: string, role: string) {
   if (esAdminOMaster(role)) return { rol: "ASSESSOR_GENERAL", territori: null };
@@ -43,7 +44,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       return errorResponse("No autoritzat per a aquest territori", "FORBIDDEN", 403);
     }
 
-    return NextResponse.json(militant);
+    const ambPotencial = veuPotencial(session.user.role);
+    return NextResponse.json(filtraPotencial({ ...militant, historial: filtraHistorialPotencial(militant.historial, ambPotencial) }, ambPotencial));
   } catch (error) {
     logger.error({ error }, "Error fetching militant jove");
     return errorResponse("Error obtenint militant", "FETCH_ERROR", 500);
@@ -69,7 +71,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     const body = await req.json();
-    const allowedFields = ["estat", "activitat", "potencial", "etiquetes", "nom", "municipi", "comarca", "territori", "dataNaix", "dataAlta", "telefon", "emailContacte"] as const;
+    // El potencial polític només el poden canviar els admins
+    const ambPotencial = veuPotencial(session.user.role);
+    const allowedFields = (["estat", "activitat", "potencial", "etiquetes", "nom", "municipi", "comarca", "territori", "dataNaix", "dataAlta", "telefon", "emailContacte"] as const)
+      .filter((f) => ambPotencial || f !== "potencial");
     const rawData: Record<string, unknown> = {};
     const historialEntries: Array<{ accio: string; camp: string; valorAntic: string; valorNou: string }> = [];
 
@@ -122,7 +127,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       userAgent: getUserAgent(req),
     });
 
-    return NextResponse.json(updated);
+    return NextResponse.json(filtraPotencial(updated, ambPotencial));
   } catch (error) {
     logger.error({ error }, "Error updating militant jove");
     return errorResponse("Error actualitzant militant", "UPDATE_ERROR", 500);

@@ -39,7 +39,8 @@ interface Militant {
   dataAlta: string;
   estat: string;
   activitat: string;
-  potencial: string;
+  /** Només present per als admins (lib/jovent-potencial.ts) */
+  potencial?: string;
   etiquetes: string[];
   notes: Nota[];
   historial: Historial[];
@@ -222,9 +223,11 @@ export function MilitantFitxa({ militant }: Props) {
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 4, borderRadius: 20, padding: "4px 10px", fontSize: 11, fontWeight: 600, background: `${ACTIVITAT_COLORS[militant.activitat]}15`, color: ACTIVITAT_COLORS[militant.activitat] }}>
                   <Activity size={10} /> {ACTIVITAT_LABELS[militant.activitat]}
                 </span>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 4, borderRadius: 20, padding: "4px 10px", fontSize: 11, fontWeight: 600, background: "#EAB30815", color: "#EAB308" }}>
-                  <Star size={10} /> {POTENCIAL_LABELS[militant.potencial]}
-                </span>
+                {militant.potencial && (
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: 4, borderRadius: 20, padding: "4px 10px", fontSize: 11, fontWeight: 600, background: "#EAB30815", color: "#EAB308" }}>
+                    <Star size={10} /> {POTENCIAL_LABELS[militant.potencial]}
+                  </span>
+                )}
                 {militant.etiquetes.map((e) => (
                   <span key={e} style={{ display: "inline-flex", borderRadius: 20, padding: "4px 10px", fontSize: 10, fontWeight: 600, background: "#F0F0F0", color: "#888" }}>{e}</span>
                 ))}
@@ -290,7 +293,9 @@ export function MilitantFitxa({ militant }: Props) {
             <div style={card}>
               <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", color: "var(--text-tertiary,#9AAABB)", marginBottom: 12 }}>Classificació interna</div>
               <DataRow label="Nivell d'activitat" value={<Badge label={ACTIVITAT_LABELS[militant.activitat]} color={ACTIVITAT_COLORS[militant.activitat]} />} />
-              <DataRow label="Potencial polític"  value={<Badge label={POTENCIAL_LABELS[militant.potencial]} color="#EAB308" />} />
+              {militant.potencial && (
+                <DataRow label="Potencial polític"  value={<Badge label={POTENCIAL_LABELS[militant.potencial]} color="#EAB308" />} />
+              )}
               <DataRow label="Etiquetes" value={
                 militant.etiquetes.length
                   ? <div style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "flex-end" }}>{militant.etiquetes.map((e) => <span key={e} style={{ fontSize: 10, fontWeight: 600, padding: "1px 8px", borderRadius: 20, background: "#F0F0F0", color: "#888" }}>{e}</span>)}</div>

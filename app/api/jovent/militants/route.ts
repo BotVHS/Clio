@@ -6,6 +6,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { checkPermission } from "@/lib/api-permissions";
+import { filtraPotencial, veuPotencial } from "@/lib/jovent-potencial";
 
 // GET /api/jovent/militants — list with filters, scoped by role
 export async function GET(req: NextRequest) {
@@ -26,7 +27,9 @@ export async function GET(req: NextRequest) {
     const search       = searchParams.get("search") ?? "";
     const activitat    = searchParams.get("activitat") ?? "";
     const estat        = searchParams.get("estat") ?? "";
-    const potencial    = searchParams.get("potencial") ?? "";
+    // Potencial polític: només admins (els altres no el poden ni filtrar)
+    const ambPotencial = veuPotencial(session.user.role);
+    const potencial    = ambPotencial ? searchParams.get("potencial") ?? "" : "";
     const comarca      = searchParams.get("comarca") ?? "";
     const territori    = searchParams.get("territori") ?? "";
     const sortBy       = searchParams.get("sortBy") ?? "dataAlta";
@@ -69,7 +72,7 @@ export async function GET(req: NextRequest) {
       prisma.militantJove.count({ where }),
     ]);
 
-    return NextResponse.json({ items, total, page, limit });
+    return NextResponse.json({ items: items.map((m) => filtraPotencial(m, ambPotencial)), total, page, limit });
   } catch (error) {
     logger.error({ error }, "Error fetching militants joves");
     return errorResponse("Error obtenint militants", "FETCH_ERROR", 500);
@@ -110,7 +113,7 @@ export async function POST(req: NextRequest) {
         dataAlta: dataAlta ? new Date(dataAlta) : new Date(),
         estat:    (estat    ?? "ACTIU") as MilitantEstat,
         activitat: (activitat ?? "ACTIU") as NivellActivitat,
-        potencial: (potencial ?? "NO_VALORAT") as PotencialPolitic,
+        potencial: (veuPotencial(session.user.role) && potencial ? potencial : "NO_VALORAT") as PotencialPolitic,
         etiquetes: etiquetes ?? [],
         creatPer: session.user.id,
       },
@@ -139,7 +142,7 @@ export async function POST(req: NextRequest) {
       userAgent: getUserAgent(req),
     });
 
-    return NextResponse.json(militant, { status: 201 });
+    return NextResponse.json(filtraPotencial(militant, veuPotencial(session.user.role)), { status: 201 });
   } catch (error) {
     logger.error({ error }, "Error creating militant jove");
     return errorResponse("Error creant militant", "CREATE_ERROR", 500);

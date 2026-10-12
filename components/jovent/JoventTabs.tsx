@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Users, Map, Upload, BarChart3, ShieldCheck, Landmark, Target } from "lucide-react";
+import { LayoutDashboard, Users, Map, Upload, BarChart3, ShieldCheck, Landmark, Target, KanbanSquare } from "lucide-react";
 
 const TABS = [
   { href: "/jovent",            label: "Dashboard",  icon: LayoutDashboard, exact: true },
   { href: "/jovent/militants",  label: "Militants",  icon: Users           },
   { href: "/jovent/territori",  label: "Territori",  icon: Map             },
+  { href: "/jovent/tauler",     label: "Tauler",     icon: KanbanSquare, taulerOnly: true },
   { href: "/jovent/importacio", label: "Importació", icon: Upload, assessorOnly: true },
   { href: "/jovent/comarques",  label: "Comarques",  icon: Landmark, assessorOnly: true },
   { href: "/jovent/informes",   label: "Informes",   icon: BarChart3       },
@@ -19,13 +20,16 @@ interface JoventTabsProps {
   isAdmin?: boolean;
   territori?: string | null;
   rol?: string | null;
+  /** Pot veure el tauler kanban (permís «jovent.tauler») */
+  tauler?: boolean;
 }
 
-export function JoventTabs({ isAdmin, territori, rol }: JoventTabsProps) {
+export function JoventTabs({ isAdmin, territori, rol, tauler }: JoventTabsProps) {
   const pathname = usePathname();
 
   const isAssessor = isAdmin || rol === "ASSESSOR_GENERAL";
   const visible = TABS.filter((t) => {
+    if (t.taulerOnly)   return !!tauler;
     if (t.adminOnly)    return isAdmin;
     if (t.assessorOnly) return isAssessor;
     return true;

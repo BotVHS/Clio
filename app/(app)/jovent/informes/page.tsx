@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { veuPotencial } from "@/lib/jovent-potencial";
 import { Informes } from "@/components/jovent/Informes";
 import { MONTHS_CA, TERRITORIS, getTerritoriFull } from "@/lib/jovent-data";
 
@@ -145,7 +146,7 @@ export default async function InformesPage() {
 
   return (
     <Informes
-      data={{ perTerritori, evolution, byActivitat, total, byEstat, byComarca, byEdat, byPotencial, actius, moltActius, superenEdat, byMunicipiTop }}
+      data={{ perTerritori, evolution, byActivitat, total, byEstat, byComarca, byEdat, byPotencial: veuPotencial(session.user.role) ? byPotencial : undefined, actius, moltActius, superenEdat, byMunicipiTop }}
       userName={session.user.name ?? ""}
       userTerritoriNom={territoriFull?.nom ?? "Tota Catalunya"}
       isAssessor={isAssessor}

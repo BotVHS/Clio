@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { hasPermission } from "@/lib/permissions";
 import { JoventTabs } from "@/components/jovent/JoventTabs";
 import { getTerritoriFull } from "@/lib/jovent-data";
+import { permisosTaulerJovent } from "@/lib/jovent-tauler-access";
 import "./jovent.css";
 
 export default async function JoventLayout({ children }: { children: React.ReactNode }) {
@@ -26,6 +27,7 @@ export default async function JoventLayout({ children }: { children: React.React
   const rol       = responsable?.rol   ?? "ASSESSOR_GENERAL";
   const territori = responsable?.territori ?? null;
   const territoriFull = territori ? getTerritoriFull(territori) : null;
+  const tauler = await permisosTaulerJovent(session.user);
 
   return (
     // Jovent usa blau (#0F4C81) com a color de marca, no el vermell global del portal
@@ -38,6 +40,7 @@ export default async function JoventLayout({ children }: { children: React.React
         isAdmin={session.user.role === "ADMIN"}
         territori={territoriFull?.nom ?? null}
         rol={rol}
+        tauler={tauler.veure}
       />
       <div style={{ padding: "24px 28px" }}>
         {children}

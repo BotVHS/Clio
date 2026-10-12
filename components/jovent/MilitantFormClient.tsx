@@ -20,7 +20,8 @@ export interface MilitantJoveData {
   dataAlta:        string;
   estat:           EstatMilitant;
   activitat:       NivellActivitat;
-  potencial:       PotencialPolitic;
+  /** Només present per als admins (lib/jovent-potencial.ts) */
+  potencial?:      PotencialPolitic;
   etiquetes:       string[];
   telefon?:        string | null;
   emailContacte?:  string | null;
@@ -31,6 +32,8 @@ interface Props {
   userRol:        "ASSESSOR_GENERAL" | "CAP_TERRITORIAL";
   userTerritori?: string | null;
   userName:       string;
+  /** Mostra i envia el potencial polític: només admins */
+  ambPotencial?:  boolean;
 }
 
 function toDateInputValue(iso: string) {
@@ -43,7 +46,7 @@ function todayISO() {
 
 /* ─────────────────────────────────────────────────────────────── */
 
-export function MilitantFormClient({ militant, userRol, userTerritori }: Props) {
+export function MilitantFormClient({ militant, userRol, userTerritori, ambPotencial = false }: Props) {
   const router   = useRouter();
   const isEdit   = !!militant;
   const pageTitle = isEdit ? "Editar militant" : "Nou militant";
@@ -127,7 +130,7 @@ export function MilitantFormClient({ militant, userRol, userTerritori }: Props) 
         territori,
         estat,
         activitat,
-        potencial,
+        ...(ambPotencial && { potencial }),
         etiquetes,
         telefon:       telefon.trim() || null,
         emailContacte: emailContacte.trim() || null,
@@ -377,6 +380,7 @@ export function MilitantFormClient({ militant, userRol, userTerritori }: Props) 
               </select>
             </div>
 
+            {ambPotencial && (
             <div className={fieldClass}>
               <label className={labelClass}>Potencial</label>
               <select
@@ -390,6 +394,7 @@ export function MilitantFormClient({ militant, userRol, userTerritori }: Props) 
                 <option value="NO_VALORAT">No valorat</option>
               </select>
             </div>
+            )}
 
           </div>
         </div>

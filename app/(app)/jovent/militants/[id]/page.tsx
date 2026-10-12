@@ -1,6 +1,7 @@
 import { redirect, notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { filtraHistorialPotencial, filtraPotencial, veuPotencial } from "@/lib/jovent-potencial";
 import { MilitantFitxa } from "@/components/jovent/MilitantFitxa";
 
 export const dynamic = "force-dynamic";
@@ -44,12 +45,14 @@ export default async function MilitantFitxaPage({ params }: Props) {
     redirect("/jovent/militants");
   }
 
+  // Potencial polític: només admins (ni el camp ni els canvis a l'historial)
+  const ambPotencial = veuPotencial(session.user.role);
   const data = {
-    ...militant,
+    ...filtraPotencial(militant, ambPotencial),
     dataNaix:  militant.dataNaix.toISOString(),
     dataAlta:  militant.dataAlta.toISOString(),
     notes: militant.notes.map((n) => ({ ...n, createdAt: n.createdAt.toISOString() })),
-    historial: militant.historial.map((h) => ({ ...h, createdAt: h.createdAt.toISOString() })),
+    historial: filtraHistorialPotencial(militant.historial, ambPotencial).map((h) => ({ ...h, createdAt: h.createdAt.toISOString() })),
   };
 
   return (

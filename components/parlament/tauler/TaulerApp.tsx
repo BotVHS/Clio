@@ -50,8 +50,14 @@ const FILTRES_BUITS: Filtres = { q: "", persones: [], prioritats: [], tipus: [],
 
 export function TaulerApp() {
   const { slug, apiBase, can } = useParlament();
-  const canEdit = can("tauler", "EDIT");
-  const canSprints = can("tauler.sprints", "EDIT");
+  return <TaulerAppBase slug={slug} apiBase={apiBase} canEdit={can("tauler", "EDIT")} canSprints={can("tauler.sprints", "EDIT")} />;
+}
+
+/**
+ * Tauler sense dependre del context parlamentari: també el fa servir el Jovent
+ * (apiBase "/api/jovent", rutes /tauler/... amb els mateixos DTO).
+ */
+export function TaulerAppBase({ slug, apiBase, canEdit, canSprints }: { slug: string; apiBase: string; canEdit: boolean; canSprints: boolean }) {
   const { data: session } = useSession();
   const me = session?.user?.id;
   const router = useRouter();
