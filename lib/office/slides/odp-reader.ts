@@ -8,7 +8,7 @@
 import type JSZipType from "jszip";
 import {
   newId, normHex, round2,
-  type DeckModel, type Fill, type ImageElement, type LineStyle, type Paragraph, type RunStyle, type ShapeElement, type SlideElement,
+  type Fill, type ImageElement, type LineStyle, type Paragraph, type RunStyle, type ShapeElement, type SlideElement,
   type SlideModel, type TableCell, type TableElement, type TextBody, type TextElement, type TextRun, type TransitionType, type HAlign,
 } from "./model";
 import { child, children, local, parseXml, textContent, type XNode } from "./xml";

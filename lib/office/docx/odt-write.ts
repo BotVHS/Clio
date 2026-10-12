@@ -8,6 +8,7 @@
 import type { EditorDoc, StyleKey, TextStyleDef } from "./types";
 import { normalizePage } from "./types";
 import { resolveStyles } from "./styles";
+import { normalizeEditorDoc } from "./doc";
 import { parseHtml, textContent, elChildren, type HEl, type HNode } from "./html";
 import { escXml } from "./xml";
 import {
@@ -537,7 +538,8 @@ function fontDecls(fonts: Set<string>): string {
 
 // ─── Document ────────────────────────────────────────────────────────────────
 
-export async function buildOdt(doc: EditorDoc): Promise<Uint8Array> {
+export async function buildOdt(input: EditorDoc): Promise<Uint8Array> {
+  const doc = normalizeEditorDoc(input);
   const page = normalizePage(doc.page);
   const styles = resolveStyles(doc.styles);
   const files = new Map<string, { bytes: Uint8Array; mime: string }>();
@@ -563,10 +565,15 @@ export async function buildOdt(doc: EditorDoc): Promise<Uint8Array> {
   const footerXml = hf(doc.footerHtml, "Footer");
   finalizeLists(hctx);
   if (doc.watermark) {
-    const wmStyle = `<style:style style:name="Mgr1" style:family="graphic"><style:graphic-properties draw:stroke="none" draw:fill="solid" draw:fill-color="#c0c0c0" draw:opacity="50%" draw:textarea-horizontal-align="center" draw:textarea-vertical-align="middle" style:run-through="background" style:wrap="run-through" style:number-wrapped-paragraphs="no-limit" style:vertical-pos="middle" style:vertical-rel="page-content" style:horizontal-pos="center" style:horizontal-rel="page-content"/></style:style>`;
-    hctx.auto.xml.push(wmStyle);
-    const wPt = (page.widthMm - page.marginLeftMm - page.marginRightMm) * 2.83465 * 0.9;
-    headerXml = `<text:p text:style-name="Header"><draw:custom-shape text:anchor-type="char" draw:z-index="0" draw:name="PowerPlusWaterMarkObject" draw:style-name="Mgr1" svg:width="${cm(wPt)}" svg:height="${cm(wPt / 4)}" draw:transform="rotate (0.785398163397448) translate (0cm ${cm(wPt / 2.2)})"><text:p>${escXml(doc.watermark)}</text:p><draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:text-areas="0 0 21600 21600" draw:text-path="true" draw:text-path-mode="shape" draw:text-path-scale="shape" draw:type="fontwork-plain-text" draw:enhanced-path="M 0 0 L 21600 0 M 0 21600 L 21600 21600 N"/></draw:custom-shape></text:p>` + headerXml;
+    // Text gran, gris i girat 45° dins una forma sense farciment (es repeteix a cada pàgina via la capçalera)
+    const wmStyle = `<style:style style:name="Mgr1" style:family="graphic"><style:graphic-properties draw:stroke="none" draw:fill="none" draw:textarea-horizontal-align="center" draw:textarea-vertical-align="middle" draw:auto-grow-height="false" draw:auto-grow-width="false" fo:padding-top="0cm" fo:padding-bottom="0cm" fo:padding-left="0cm" fo:padding-right="0cm" style:run-through="background" style:wrap="run-through" style:number-wrapped-paragraphs="no-limit" style:vertical-pos="middle" style:vertical-rel="page" style:horizontal-pos="center" style:horizontal-rel="page" draw:wrap-influence-on-position="once-concurrent" style:flow-with-text="false"/></style:style>`;
+    const len = Math.max(4, doc.watermark.length);
+    const wCm = round(Math.min(20, (page.widthMm / 10) * 0.85), 2);
+    const sizePt = Math.round(Math.min(110, (wCm * 28.35 * 1.6) / len));
+    const hCm = round((sizePt * 1.6) / 28.35, 2);
+    hctx.auto.xml.push(wmStyle, `<style:style style:name="MPwm" style:family="paragraph"><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:font-size="${sizePt}pt" fo:font-weight="bold" fo:color="#d0d0d0" style:font-name="Calibri"/></style:style>`);
+    fonts.add("Calibri");
+    headerXml = `<text:p text:style-name="Header"><draw:custom-shape text:anchor-type="char" draw:z-index="0" draw:name="PowerPlusWaterMarkObject" draw:style-name="Mgr1" draw:text-style-name="MPwm" svg:width="${wCm}cm" svg:height="${hCm}cm" draw:transform="rotate (0.785398163397448) translate (${round((page.widthMm / 10 - wCm * 0.7071 - hCm * 0.7071) / 2, 2)}cm ${round(page.heightMm / 20 + wCm * 0.3535, 2)}cm)"><text:p text:style-name="MPwm">${escXml(doc.watermark)}</text:p><draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:type="rectangle" draw:enhanced-path="M 0 0 L 21600 0 21600 21600 0 21600 0 0 Z N"/></draw:custom-shape></text:p>` + headerXml;
   }
 
   const hasHeader = !!headerXml, hasFooter = !!footerXml;

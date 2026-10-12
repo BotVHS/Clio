@@ -396,8 +396,9 @@ export function TextEditor({
       // Desfer/refer: el gestiona l'editor (model)
       if (k === "z" || k === "y") { e.preventDefault(); return; }
     }
-    // Les dreceres globals de l'editor (Ctrl+S…) continuen, però no les de navegació
-    e.stopPropagation();
+    // Les dreceres globals de l'editor (Ctrl+S, F5, F7…) continuen; la resta de tecles no
+    if (!mod && !/^F\d+$/.test(e.key)) e.stopPropagation();
+    if (mod) return;
     if (e.nativeEvent.isComposing) return;
     const range = normRange(getRange());
     const paras = current();

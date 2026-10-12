@@ -20,6 +20,7 @@ import { parseXml, find, textOf } from "./xml";
 
 export type { EditorDoc, PageSetup, DocStyles, TextStyleDef } from "./types";
 export { renderPreviewHtml, buildPrintHtml, PREVIEW_MARKER } from "./preview";
+export { normalizeEditorDoc } from "./doc";
 
 /** Mateixos límits que la previsualització (lib/drive-preview-content). */
 const GUARD = { maxTotalUncompressed: 200 * 1024 * 1024, maxRatio: 100, ratioMinBytes: 20 * 1024 * 1024 };

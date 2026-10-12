@@ -16,7 +16,7 @@ import {
   type RunStyle, type Shadow, type ShapeProps, type SlideElement, type SlideModel, type TableCell, type TableElement, type TextBody,
   type TextRun, type Transition, type TransitionType, type UnsupportedElement, type CellBorder,
 } from "./model";
-import { attrBool, attrNum, child, children, find, findAll, local, parseXml, path as xpath, serializeXml, textContent, type XNode } from "./xml";
+import { attrNum, child, children, find, findAll, local, parseXml, path as xpath, serializeXml, textContent, type XNode } from "./xml";
 import { chartToSvg, parseChartXml, svgDataUri } from "./chart-preview";
 
 export interface ReadOptions {
@@ -1511,7 +1511,6 @@ function readTable(ctx: ReadCtx, s: SlideCtx, tbl: XNode, base: { id: string; x:
   const parts = tableStyleFor(ctx, styleId);
   const accent = s.theme.colors.accent1 ?? "#4472C4";
   const tblFill = fillOf(tblPr, s.cc, ctx, s.rels);
-  const tc: TextCtx = { cc: s.cc, theme: s.theme, rels: s.rels };
 
   // Estil per part (cel·la): fill, borders, text
   type PartStyle = { fill?: Fill; color?: string; bold?: boolean; borders?: TableCell["borders"] };

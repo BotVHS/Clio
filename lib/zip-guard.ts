@@ -149,7 +149,17 @@ export async function assertSafeZip(
   let declared = 0;
   const objects: JSZipCompressedObject[] = [];
   for (const f of files) {
-    const data = (f as unknown as { _data?: JSZipCompressedObject })._data;
+    const raw = (f as unknown as { _data?: unknown })._data;
+    // Entrades buides (p.ex. Configurations2/accelerator/current.xml dels ODT de
+    // LibreOffice): JSZip hi desa una Promise ja resolta en lloc d'un CompressedObject.
+    // El contingut ja és a memòria: es compta la seva mida real.
+    if (raw instanceof Promise) {
+      const v = (await raw.catch(() => null)) as unknown;
+      const len = typeof v === "string" ? v.length : v && typeof (v as { length?: unknown }).length === "number" ? (v as { length: number }).length : 0;
+      declared += len;
+      continue;
+    }
+    const data = raw as JSZipCompressedObject | undefined;
     if (!data || typeof data.uncompressedSize !== "number") {
       // Estructura inesperada (versió de JSZip diferent?) → no es pot garantir res
       throw new ZipBombError("No s'ha pogut inspeccionar l'arxiu ZIP");

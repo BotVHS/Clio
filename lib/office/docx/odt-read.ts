@@ -7,7 +7,7 @@
 import type JSZipType from "jszip";
 import type { DocStyles, EditorDoc, PageSetup, StyleKey, TextStyleDef } from "./types";
 import { normalizePage } from "./types";
-import { parseXml, kid, kids, attr, find, findAll, textOf, type XEl, type XNode } from "./xml";
+import { parseXml, kid, kids, find, findAll, textOf, type XEl, type XNode } from "./xml";
 import { escapeAttr, escapeHtml, sanitizeHtml } from "./html";
 import { segsToHtml, segsText, stripTaskBox, type Fmt, type Seg } from "./docx-read";
 import { MIME_BY_EXT, bytesToBase64, cssLengthToPt, mmToPx, normalizeColor, round } from "./units";

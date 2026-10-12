@@ -262,21 +262,6 @@ export const TableOfContents = Node.create({
   parseHTML() { return [{ tag: 'div[data-type="toc"]' }]; },
   renderHTML() { return ["div", { "data-type": "toc", class: "word-toc" }, 0]; },
 });
-        const tmp = editor.schema;
-        void tmp;
-        if (!dispatch) return true;
-        const found = existing as { pos: number; size: number } | null;
-        if (found) {
-          editor.chain().insertContentAt({ from: found.pos, to: found.pos + found.size }, html).run();
-        } else {
-          void tr;
-          editor.chain().insertContent(html).run();
-        }
-        return true;
-      },
-    };
-  },
-});
 
 // ─── Taules ──────────────────────────────────────────────────────────────────
 
@@ -342,7 +327,7 @@ class ImageView implements NodeView {
     this.img.alt = String(a.alt ?? "");
     if (a.title) this.img.title = String(a.title); else this.img.removeAttribute("title");
     if (a.width) this.img.style.width = `${a.width}px`; else this.img.style.removeProperty("width");
-    if (a.height && a.width) this.img.style.height = `${a.height}px`; else this.img.style.removeProperty("height");
+    this.img.style.removeProperty("height");
     if (a.align) this.dom.dataset.align = String(a.align); else delete this.dom.dataset.align;
   }
   private startResize(e: MouseEvent | TouchEvent, dir: string) {
@@ -362,7 +347,6 @@ class ImageView implements NodeView {
       const dx = (p.clientX - startX) / scale;
       w = Math.round(Math.min(maxW, Math.max(16, dir.includes("e") ? w0 + dx : w0 - dx)));
       this.img.style.width = `${w}px`;
-      this.img.style.height = `${Math.round(w * ratio)}px`;
     };
     const up = () => {
       document.removeEventListener("mousemove", move);
@@ -643,7 +627,7 @@ export const Pagination = Extension.create<{ render: (info: PageBreakInfo) => HT
     return [new Plugin({
       key: paginationKey,
       state: {
-        init: () => ({ breaks: [], deco: DecorationSet.empty }),
+        init: () => ({ breaks: [] as PageBreakInfo[], deco: DecorationSet.empty }),
         apply(tr, prev, _o, state) {
           const meta = tr.getMeta(paginationKey) as PageBreakInfo[] | undefined;
           if (meta) {
@@ -667,20 +651,22 @@ export const Pagination = Extension.create<{ render: (info: PageBreakInfo) => HT
 export function measureBreaks(view: EditorView, contentH: number, extraH: number): PageBreakInfo[] {
   const dom = view.dom as HTMLElement;
   const doc = view.state.doc;
+  const spacers = (Array.from(dom.querySelectorAll(":scope > .word-page-spacer")) as HTMLElement[])
+    .map((el) => ({ top: el.offsetTop, h: el.offsetHeight }));
+  const nodes: { pos: number; node: PMNode; el: HTMLElement }[] = [];
+  doc.forEach((node, offset) => {
+    const el = view.nodeDOM(offset) as HTMLElement | null;
+    if (el && el.nodeType === 1) nodes.push({ pos: offset, node, el });
+  });
   const tops: number[] = [];
   const heights: number[] = [];
-  const nodes: { pos: number; node: PMNode }[] = [];
-  doc.forEach((node, offset) => nodes.push({ pos: offset, node }));
-  let acc = 0;
-  let i = 0;
-  for (const el of Array.from(dom.children) as HTMLElement[]) {
-    if (el.classList.contains("word-page-spacer")) { acc += el.offsetHeight; continue; }
-    if (i >= nodes.length) break;
-    if (el.classList.contains("ProseMirror-trailingBreak") || el.classList.contains("ProseMirror-widget")) continue;
-    tops.push(el.offsetTop - acc);
-    const cs = getComputedStyle(el);
-    heights.push(el.offsetHeight + (parseFloat(cs.marginBottom) || 0));
-    i++;
+  for (const { el } of nodes) {
+    const t = el.offsetTop;
+    let acc = 0;
+    for (const s of spacers) if (s.top < t) acc += s.h;
+    tops.push(t - acc);
+    const mb = parseFloat(getComputedStyle(el).marginBottom) || 0;
+    heights.push(el.offsetHeight + mb);
   }
   const breaks: PageBreakInfo[] = [];
   if (!tops.length || contentH < 100) return breaks;
@@ -688,8 +674,7 @@ export function measureBreaks(view: EditorView, contentH: number, extraH: number
   for (let k = 0; k < tops.length; k++) {
     const top = tops[k];
     const bottom = k + 1 < tops.length ? Math.max(tops[k + 1], top + heights[k] * 0.5) : top + heights[k];
-    const node = nodes[k]?.node;
-    if (node?.type.name === "pageBreak" && k + 1 < tops.length) {
+    if (nodes[k].node.type.name === "pageBreak" && k + 1 < tops.length) {
       const nextTop = tops[k + 1];
       const remaining = Math.max(0, pageStart + contentH - nextTop);
       breaks.push({ pos: nodes[k + 1].pos, height: remaining + extraH, page: breaks.length + 1, remaining });

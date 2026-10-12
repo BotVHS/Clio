@@ -62,6 +62,9 @@ export class SheetData {
     if (r + 1 >= this._maxRow || c + 1 >= this._maxCol) this._boundsDirty = true;
   }
 
+  /** Marca que cal recalcular el rang utilitzat (després de reindexar files/columnes) */
+  invalidateBounds() { this._boundsDirty = true; }
+
   private recomputeBounds() {
     let mr = 0, mc = 0;
     for (const [r, row] of this.rows) {

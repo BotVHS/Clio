@@ -13,6 +13,7 @@ import {
 import type { EditorDoc, StyleKey, TextStyleDef } from "./types";
 import { normalizePage } from "./types";
 import { resolveStyles } from "./styles";
+import { normalizeEditorDoc } from "./doc";
 import { parseHtml, textContent, elChildren, type HEl, type HNode } from "./html";
 import {
   cssLengthToPt, firstFontFamily, hexToHighlightName, imageSize, mmToPx, mmToTwip, normalizeColor, parseDataUri,
@@ -551,7 +552,8 @@ function headerFooterChildren(html: string | undefined, ctx: Ctx): Paragraph[] {
   return blocks.filter((b): b is Paragraph => b instanceof Paragraph);
 }
 
-export async function buildDocx(doc: EditorDoc, opts: { creator?: string } = {}): Promise<Uint8Array> {
+export async function buildDocx(input: EditorDoc, opts: { creator?: string } = {}): Promise<Uint8Array> {
+  const doc = normalizeEditorDoc(input);
   const page = normalizePage(doc.page);
   const styles = resolveStyles(doc.styles);
   const ctx: Ctx = {

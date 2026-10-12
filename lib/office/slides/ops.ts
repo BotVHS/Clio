@@ -1,0 +1,376 @@
+/**
+ * Operacions pures de l'editor sobre el model: crear elements, alinear, distribuir,
+ * ordre Z, agrupar, duplicar, taules… Isomòrfic.
+ */
+
+import {
+  DEFAULT_THEME, newId, round2, textBody,
+  type DeckModel, type ImageElement, type Paragraph, type RunStyle, type ShapeElement, type SlideElement, type SlideModel,
+  type TableCell, type TableElement, type TextElement, type CellBorder, type Fill,
+} from "./model";
+import { isLineGeometry } from "./geometry";
+
+export function themeColors(deck: DeckModel) {
+  return (deck.theme ?? DEFAULT_THEME).colors;
+}
+
+export function bodyFont(deck: DeckModel) {
+  return (deck.theme ?? DEFAULT_THEME).fonts.body;
+}
+
+export function createTextBox(deck: DeckModel, x: number, y: number, text = "", style: RunStyle = {}): TextElement {
+  const st: RunStyle = { font: bodyFont(deck), size: 18, color: themeColors(deck).dk1, ...style };
+  return {
+    type: "text", id: newId(), name: "Quadre de text",
+    x: round2(x), y: round2(y), w: 240, h: 40,
+    geometry: "rect", fill: { type: "none" },
+    text: textBody([{ runs: text ? [{ text, ...st }] : [], defaults: st, bullet: "none" }], { autofit: "resize", wrap: true }),
+  };
+}
+
+export function createShape(deck: DeckModel, geometry: string, x: number, y: number, w = 160, h = 100): ShapeElement {
+  const c = themeColors(deck);
+  const line = isLineGeometry(geometry);
+  const accent = c.accent1;
+  return {
+    type: "shape", id: newId(), name: "Forma",
+    x: round2(x), y: round2(y), w: round2(w), h: round2(line ? Math.max(0, h) : h),
+    geometry,
+    fill: line ? { type: "none" } : { type: "solid", color: accent },
+    line: line ? { color: accent, width: 2, ...(geometry === "straightConnector1" ? { tail: "triangle" as const } : {}) } : { color: darken(accent, 0.25), width: 1 },
+    ...(line ? {} : {
+      text: textBody([{ runs: [], align: "center", bullet: "none", defaults: { font: bodyFont(deck), size: 18, color: "#FFFFFF" } }], { vAlign: "middle" }),
+    }),
+  };
+}
+
+export function darken(hex: string, k: number): string {
+  const n = parseInt(hex.replace("#", ""), 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v * (1 - k)));
+  return "#" + ch.map((v) => v.toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+
+export function lighten(hex: string, k: number): string {
+  const n = parseInt(hex.replace("#", ""), 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.round(v + (255 - v) * k));
+  return "#" + ch.map((v) => v.toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+
+/** Imatge centrada i ajustada a la diapositiva */
+export function createImage(deck: DeckModel, src: string, natW: number, natH: number, opts: { svg?: boolean; name?: string } = {}): ImageElement {
+  const maxW = deck.widthPt * 0.6, maxH = deck.heightPt * 0.6;
+  const k = Math.min(1, maxW / Math.max(1, natW * 0.75), maxH / Math.max(1, natH * 0.75));
+  const w = round2(Math.max(16, natW * 0.75 * k)), h = round2(Math.max(16, natH * 0.75 * k));
+  return {
+    type: "image", id: newId(), name: opts.name ?? "Imatge",
+    x: round2((deck.widthPt - w) / 2), y: round2((deck.heightPt - h) / 2), w, h,
+    src, naturalW: natW, naturalH: natH, ...(opts.svg ? { svg: true } : {}),
+  };
+}
+
+export function emptyCell(style: RunStyle, fill?: Fill, border?: CellBorder): TableCell {
+  return {
+    text: { paragraphs: [{ runs: [], defaults: { ...style }, bullet: "none" }], vAlign: "top", insets: { l: 7.2, t: 3.6, r: 7.2, b: 3.6 } },
+    ...(fill ? { fill } : {}),
+    ...(border ? { borders: { l: border, r: border, t: border, b: border } } : {}),
+  };
+}
+
+export interface TableStylePreset {
+  id: string;
+  label: string;
+  header: Fill | undefined;
+  headerText: string;
+  band1: Fill | undefined;
+  band2: Fill | undefined;
+  text: string;
+  border?: CellBorder;
+}
+
+export function tableStylePresets(deck: DeckModel): TableStylePreset[] {
+  const c = themeColors(deck);
+  const accents = [c.accent1, c.accent2, c.accent3, c.accent4, c.accent5, c.accent6];
+  const out: TableStylePreset[] = [];
+  accents.forEach((a, i) => {
+    out.push({ id: `medium${i + 1}`, label: `Estil mitjà ${i + 1}`, header: { type: "solid", color: a }, headerText: "#FFFFFF", band1: { type: "solid", color: lighten(a, 0.6) }, band2: { type: "solid", color: lighten(a, 0.8) }, text: "#000000", border: { color: "#FFFFFF", width: 1 } });
+  });
+  accents.forEach((a, i) => {
+    out.push({ id: `light${i + 1}`, label: `Estil clar ${i + 1}`, header: undefined, headerText: a, band1: { type: "solid", color: lighten(a, 0.85) }, band2: undefined, text: "#000000", border: { color: a, width: 1 } });
+  });
+  out.push({ id: "plain", label: "Sense estil (quadrícula)", header: undefined, headerText: "#000000", band1: undefined, band2: undefined, text: "#000000", border: { color: "#000000", width: 1 } });
+  out.push({ id: "dark", label: "Estil fosc", header: { type: "solid", color: "#000000" }, headerText: "#FFFFFF", band1: { type: "solid", color: "#404040" }, band2: { type: "solid", color: "#595959" }, text: "#FFFFFF", border: { color: "#000000", width: 1 } });
+  return out;
+}
+
+export function applyTableStyle(t: TableElement, preset: TableStylePreset, opts: { firstRow?: boolean; bandRow?: boolean } = {}): TableElement {
+  const firstRow = opts.firstRow ?? t.firstRow ?? true;
+  const bandRow = opts.bandRow ?? t.bandRow ?? true;
+  return {
+    ...t,
+    firstRow, bandRow, styleId: preset.id,
+    rows: t.rows.map((r, ri) => ({
+      ...r,
+      cells: r.cells.map((c) => {
+        const head = firstRow && ri === 0;
+        const bi = firstRow ? ri - 1 : ri;
+        const fill = head ? preset.header ?? (preset.band1 && !bandRow ? preset.band1 : undefined) : bandRow ? (bi % 2 === 0 ? preset.band1 : preset.band2) : preset.band2 ?? preset.band1;
+        const color = head ? preset.headerText : preset.text;
+        const recolor = (p: Paragraph): Paragraph => ({
+          ...p,
+          runs: p.runs.map((x) => ({ ...x, color, ...(head ? { bold: true } : { bold: undefined }) })),
+          defaults: { ...(p.defaults ?? {}), color, ...(head ? { bold: true } : { bold: undefined }) },
+        });
+        const b = preset.border;
+        return {
+          ...c,
+          fill,
+          ...(b ? { borders: { l: b, r: b, t: b, b: head && !preset.header ? { color: preset.headerText, width: 2 } : b } } : { borders: undefined }),
+          text: { ...c.text, paragraphs: c.text.paragraphs.map(recolor) },
+        };
+      }),
+    })),
+  };
+}
+
+export function createTable(deck: DeckModel, rows: number, cols: number): TableElement {
+  const w = Math.min(deck.widthPt * 0.85, cols * 120);
+  const rowH = 28;
+  const colW = round2(w / cols);
+  const style: RunStyle = { font: bodyFont(deck), size: 14, color: "#000000" };
+  const t: TableElement = {
+    type: "table", id: newId(), name: "Taula",
+    x: round2((deck.widthPt - colW * cols) / 2), y: round2(Math.max(20, (deck.heightPt - rowH * rows) / 2)), w: round2(colW * cols), h: rowH * rows,
+    cols: Array.from({ length: cols }, () => colW),
+    rows: Array.from({ length: rows }, () => ({ h: rowH, cells: Array.from({ length: cols }, () => emptyCell(style)) })),
+  };
+  return applyTableStyle(t, tableStylePresets(deck)[0]);
+}
+
+// ─── Taules: files i columnes ────────────────────────────────────────────────
+
+export function tableInsertRow(t: TableElement, at: number): TableElement {
+  const ref = t.rows[Math.max(0, Math.min(t.rows.length - 1, at === 0 ? 0 : at - 1))];
+  const row = { h: ref?.h ?? 28, cells: (ref?.cells ?? []).map((c) => ({ ...emptyCell(styleOfCell(c), c.fill, undefined), borders: c.borders })) };
+  const rows = [...t.rows.slice(0, at), row, ...t.rows.slice(at)];
+  return { ...t, rows, h: round2(t.h + row.h) };
+}
+
+export function tableDeleteRows(t: TableElement, from: number, to: number): TableElement | null {
+  const rows = t.rows.filter((_, i) => i < from || i > to);
+  if (!rows.length) return null;
+  return { ...t, rows: rows.map((r) => ({ ...r, cells: r.cells.map((c) => ({ ...c, rowSpan: undefined, merged: c.merged && !!c.gridSpan ? c.merged : c.merged })) })), h: round2(rows.reduce((a, r) => a + r.h, 0)) };
+}
+
+export function tableInsertCol(t: TableElement, at: number): TableElement {
+  const refIdx = Math.max(0, Math.min(t.cols.length - 1, at === 0 ? 0 : at - 1));
+  const w = t.cols[refIdx] ?? 100;
+  const cols = [...t.cols.slice(0, at), w, ...t.cols.slice(at)];
+  const rows = t.rows.map((r) => {
+    const ref = r.cells[refIdx];
+    const cell = { ...emptyCell(ref ? styleOfCell(ref) : {}, ref?.fill), borders: ref?.borders };
+    return { ...r, cells: [...r.cells.slice(0, at), cell, ...r.cells.slice(at)] };
+  });
+  return { ...t, cols, rows, w: round2(t.w + w) };
+}
+
+export function tableDeleteCols(t: TableElement, from: number, to: number): TableElement | null {
+  const keep = (i: number) => i < from || i > to;
+  const cols = t.cols.filter((_, i) => keep(i));
+  if (!cols.length) return null;
+  return {
+    ...t, cols,
+    rows: t.rows.map((r) => ({ ...r, cells: r.cells.filter((_, i) => keep(i)).map((c) => ({ ...c, gridSpan: undefined })) })),
+    w: round2(cols.reduce((a, b) => a + b, 0)),
+  };
+}
+
+export function tableMerge(t: TableElement, r0: number, c0: number, r1: number, c1: number): TableElement {
+  const [ra, rb] = [Math.min(r0, r1), Math.max(r0, r1)], [ca, cb] = [Math.min(c0, c1), Math.max(c0, c1)];
+  if (ra === rb && ca === cb) return t;
+  const rows = t.rows.map((r) => ({ ...r, cells: r.cells.map((c) => ({ ...c })) }));
+  const master = rows[ra].cells[ca];
+  const extra: Paragraph[] = [];
+  for (let r = ra; r <= rb; r++) for (let c = ca; c <= cb; c++) {
+    if (r === ra && c === ca) continue;
+    const cell = rows[r].cells[c];
+    if (cell.text.paragraphs.some((p) => p.runs.some((x) => x.text))) extra.push(...cell.text.paragraphs);
+    rows[r].cells[c] = { ...cell, merged: true, gridSpan: undefined, rowSpan: undefined, text: { ...cell.text, paragraphs: [{ runs: [] }] } };
+  }
+  rows[ra].cells[ca] = {
+    ...master,
+    gridSpan: cb - ca + 1 > 1 ? cb - ca + 1 : undefined,
+    rowSpan: rb - ra + 1 > 1 ? rb - ra + 1 : undefined,
+    merged: undefined,
+    text: { ...master.text, paragraphs: [...master.text.paragraphs.filter((p) => p.runs.length || !extra.length), ...extra] },
+  };
+  return { ...t, rows };
+}
+
+export function tableSplit(t: TableElement, r: number, c: number): TableElement {
+  const cell = t.rows[r]?.cells[c];
+  if (!cell || (!cell.gridSpan && !cell.rowSpan)) return t;
+  const gs = cell.gridSpan ?? 1, rs = cell.rowSpan ?? 1;
+  const rows = t.rows.map((row, ri) => ({
+    ...row,
+    cells: row.cells.map((x, ci) => {
+      if (ri === r && ci === c) return { ...x, gridSpan: undefined, rowSpan: undefined };
+      if (ri >= r && ri < r + rs && ci >= c && ci < c + gs) return { ...x, merged: undefined };
+      return x;
+    }),
+  }));
+  return { ...t, rows };
+}
+
+function styleOfCell(c: TableCell): RunStyle {
+  const p = c.text.paragraphs[0];
+  const r = p?.runs[0] ?? p?.defaults ?? {};
+  const { text: _t, field: _f, ...st } = r as RunStyle & { text?: string; field?: string };
+  void _t; void _f;
+  return { ...st, bold: undefined };
+}
+
+export function tableHeight(t: TableElement): number {
+  return t.rows.reduce((a, r) => a + r.h, 0);
+}
+
+// ─── Disposició ──────────────────────────────────────────────────────────────
+
+export interface Box { x: number; y: number; w: number; h: number }
+
+export function bbox(els: Box[]): Box {
+  if (!els.length) return { x: 0, y: 0, w: 0, h: 0 };
+  const x0 = Math.min(...els.map((e) => e.x)), y0 = Math.min(...els.map((e) => e.y));
+  const x1 = Math.max(...els.map((e) => e.x + e.w)), y1 = Math.max(...els.map((e) => e.y + e.h));
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
+export type AlignMode = "left" | "center" | "right" | "top" | "middle" | "bottom";
+
+/** Alinea elements entre ells (o respecte a la diapositiva si només n'hi ha un o `toSlide`) */
+export function alignElements(els: SlideElement[], mode: AlignMode, slide: { w: number; h: number }, toSlide = false): SlideElement[] {
+  const ref = toSlide || els.length < 2 ? { x: 0, y: 0, w: slide.w, h: slide.h } : bbox(els);
+  return els.map((e) => {
+    switch (mode) {
+      case "left": return { ...e, x: round2(ref.x) };
+      case "center": return { ...e, x: round2(ref.x + (ref.w - e.w) / 2) };
+      case "right": return { ...e, x: round2(ref.x + ref.w - e.w) };
+      case "top": return { ...e, y: round2(ref.y) };
+      case "middle": return { ...e, y: round2(ref.y + (ref.h - e.h) / 2) };
+      case "bottom": return { ...e, y: round2(ref.y + ref.h - e.h) };
+    }
+  });
+}
+
+export function distributeElements(els: SlideElement[], axis: "h" | "v", slide: { w: number; h: number }): SlideElement[] {
+  if (els.length < 2) return els;
+  const toSlide = els.length === 2;
+  const sorted = [...els].sort((a, b) => (axis === "h" ? a.x - b.x : a.y - b.y));
+  const box = toSlide ? { x: 0, y: 0, w: slide.w, h: slide.h } : bbox(els);
+  const total = sorted.reduce((s, e) => s + (axis === "h" ? e.w : e.h), 0);
+  const gap = ((axis === "h" ? box.w : box.h) - total) / (sorted.length - 1);
+  let pos = axis === "h" ? box.x : box.y;
+  const map = new Map<string, SlideElement>();
+  for (const e of sorted) {
+    map.set(e.id, axis === "h" ? { ...e, x: round2(pos) } : { ...e, y: round2(pos) });
+    pos += (axis === "h" ? e.w : e.h) + gap;
+  }
+  return els.map((e) => map.get(e.id) ?? e);
+}
+
+export type ZOrder = "front" | "forward" | "backward" | "back";
+
+export function reorder(slide: SlideModel, ids: Set<string>, mode: ZOrder): SlideModel {
+  const els = [...slide.elements];
+  const sel = els.filter((e) => ids.has(e.id));
+  const rest = els.filter((e) => !ids.has(e.id));
+  if (!sel.length) return slide;
+  if (mode === "front") return { ...slide, elements: [...rest, ...sel] };
+  if (mode === "back") {
+    // Per sota del contingut, però per sobre de les formes heretades/decoratives bloquejades
+    const base = rest.filter((e) => e.inherited);
+    const other = rest.filter((e) => !e.inherited);
+    return { ...slide, elements: [...base, ...sel, ...other] };
+  }
+  if (mode === "forward") {
+    for (let i = els.length - 2; i >= 0; i--) {
+      if (ids.has(els[i].id) && !ids.has(els[i + 1].id)) [els[i], els[i + 1]] = [els[i + 1], els[i]];
+    }
+  } else {
+    for (let i = 1; i < els.length; i++) {
+      if (ids.has(els[i].id) && !ids.has(els[i - 1].id)) [els[i], els[i - 1]] = [els[i - 1], els[i]];
+    }
+  }
+  return { ...slide, elements: els };
+}
+
+/** Agrupa: assigna un groupId i fa els elements consecutius (a la posició del més alt) */
+export function groupElements(slide: SlideModel, ids: Set<string>): { slide: SlideModel; groupId: string } {
+  const gid = newId("g");
+  const sel = slide.elements.filter((e) => ids.has(e.id)).map((e) => ({ ...e, groupId: gid }));
+  const lastIdx = Math.max(...slide.elements.map((e, i) => (ids.has(e.id) ? i : -1)));
+  const out: SlideElement[] = [];
+  slide.elements.forEach((e, i) => {
+    if (!ids.has(e.id)) out.push(e);
+    if (i === lastIdx) out.push(...sel);
+  });
+  return { slide: { ...slide, elements: out }, groupId: gid };
+}
+
+export function ungroupElements(slide: SlideModel, ids: Set<string>): SlideModel {
+  const gids = new Set(slide.elements.filter((e) => ids.has(e.id) && e.groupId).map((e) => e.groupId!));
+  return { ...slide, elements: slide.elements.map((e) => (e.groupId && gids.has(e.groupId) ? { ...e, groupId: undefined } : e)) };
+}
+
+/** Còpia d'elements amb ids nous (i grups nous) */
+export function cloneElements(els: SlideElement[], offset = 0): SlideElement[] {
+  const gmap = new Map<string, string>();
+  return (JSON.parse(JSON.stringify(els)) as SlideElement[]).map((e) => {
+    const out = { ...e, id: newId(), x: round2(e.x + offset), y: round2(e.y + offset), inherited: undefined, locked: e.inherited ? undefined : e.locked } as SlideElement;
+    if (e.groupId) {
+      if (!gmap.has(e.groupId)) gmap.set(e.groupId, newId("g"));
+      out.groupId = gmap.get(e.groupId);
+    }
+    if (out.animation) out.animation = { ...out.animation };
+    return out;
+  });
+}
+
+export function cloneSlide(s: SlideModel): SlideModel {
+  return { ...(JSON.parse(JSON.stringify(s)) as SlideModel), id: newId("s"), elements: cloneElements(s.elements) , section: undefined };
+}
+
+/** Expandeix una selecció als membres dels grups */
+export function expandGroups(slide: SlideModel, ids: Iterable<string>): Set<string> {
+  const set = new Set(ids);
+  const gids = new Set(slide.elements.filter((e) => set.has(e.id) && e.groupId).map((e) => e.groupId!));
+  for (const e of slide.elements) if (e.groupId && gids.has(e.groupId)) set.add(e.id);
+  return set;
+}
+
+/** Text del número de diapositiva / data / peu: crea o actualitza els elements corresponents */
+export function applyHeaderFooter(deck: DeckModel, slideIds: Set<string>, opts: { date: boolean; dateText?: string; fixedDate?: boolean; number: boolean; footer: boolean; footerText: string; skipTitle: boolean }): DeckModel {
+  const W = deck.widthPt, H = deck.heightPt;
+  const color = "#7F7F7F";
+  const font = bodyFont(deck);
+  const size = Math.max(9, Math.round(H / 34));
+  const mk = (ph: "dt" | "ftr" | "sldNum", x: number, w: number, align: "left" | "center" | "right", runs: TextElement["text"]): TextElement => ({
+    type: "text", id: newId(), name: ph === "dt" ? "Data" : ph === "ftr" ? "Peu de pàgina" : "Número de diapositiva",
+    x: round2(x), y: round2(H - H * 0.1), w: round2(w), h: round2(H * 0.066), geometry: "rect", fill: { type: "none" }, placeholder: ph,
+    text: runs ? { ...runs, paragraphs: runs.paragraphs.map((p) => ({ ...p, align })) } : undefined,
+  });
+  const st: RunStyle = { font, size, color };
+  return {
+    ...deck,
+    slides: deck.slides.map((s, i) => {
+      if (!slideIds.has(s.id)) return s;
+      const isTitle = s.layout === "title" || s.elements.some((e) => e.placeholder === "ctrTitle");
+      let els = s.elements.filter((e) => e.placeholder !== "dt" && e.placeholder !== "ftr" && e.placeholder !== "sldNum");
+      if (!(opts.skipTitle && isTitle)) {
+        if (opts.date) els = [...els, mk("dt", W * 0.0667, W * 0.22, "left", textBody([{ runs: [opts.fixedDate ? { text: opts.dateText ?? "", ...st } : { text: new Date().toLocaleDateString("ca-ES"), field: "datetime", ...st }], defaults: st }], { vAlign: "middle" }))];
+        if (opts.footer && opts.footerText) els = [...els, mk("ftr", W * 0.33, W * 0.34, "center", textBody([{ runs: [{ text: opts.footerText, ...st }], defaults: st }], { vAlign: "middle" }))];
+        if (opts.number) els = [...els, mk("sldNum", W * 0.7133, W * 0.22, "right", textBody([{ runs: [{ text: String(i + 1), field: "slidenum", ...st }], defaults: st }], { vAlign: "middle" }))];
+      }
+      return { ...s, elements: els };
+    }),
+  };
+}

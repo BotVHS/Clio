@@ -18,10 +18,10 @@ export function useDeckHistory<T>(initial: T, limit = 150) {
     setState((s) => {
       const next = typeof updater === "function" ? (updater as (p: T) => T)(s.present) : updater;
       if (next === s.present) return s;
-      revRef.current++;
       presentRef.current = next;
-      // Canvis "silenciosos" (p.ex. escala d'ajust automàtic): no creen pas d'historial
+      // Canvis "silenciosos" (p.ex. escala d'ajust automàtic): sense pas d'historial ni canvis pendents
       if (opts.silent) return { ...s, present: next };
+      revRef.current++;
       const now = Date.now();
       const lk = lastKey.current;
       if (opts.coalesce && lk && lk.key === opts.coalesce && now - lk.t < 1500) {

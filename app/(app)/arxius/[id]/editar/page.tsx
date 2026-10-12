@@ -353,7 +353,11 @@ export default function EditarPage() {
       <DriveEditorSaveContext.Provider value={saveCtx}>
       <main className="flex-1 min-h-0 overflow-hidden">
         {/* Només lectura: desactiva tots els controls dels editors (TipTap ho fa via readOnly del context) */}
-        <fieldset disabled={readOnly && !loading && content?.type !== "error"} className="h-full min-w-0 m-0 p-0 border-0">
+        {/* Els editors ofimàtics gestionen el mode només lectura ells mateixos (deixen fer zoom, cercar, descarregar…) */}
+        <fieldset
+          disabled={readOnly && !loading && content?.type !== "error" && content?.type !== "workbook" && content?.type !== "presentation" && !(editorType === "docx" && content?.type === "html")}
+          className="h-full min-w-0 m-0 p-0 border-0"
+        >
         {loading ? (
           <EditorSkeleton />
         ) : content?.type === "error" ? (
