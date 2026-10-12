@@ -19,7 +19,7 @@ import { FErr, type Scalar } from "./formula/types";
 import { compare } from "./formula/functions/helpers";
 import { editText, formatValue, isDateFormat, parseInput } from "./numfmt";
 import {
-  MAX_COLS, MAX_ROWS, newSheet, parseMultiRange, parseRange, rangeToA1,
+  addr, MAX_COLS, MAX_ROWS, newSheet, parseMultiRange, parseRange, rangeToA1,
   type BorderLineStyle, type CellModel, type CellStyle, type ChartModel, type ColumnFilter, type ConditionalFormat, type DataValidation,
   type DefinedName, type MergeRange, type RangeAddr, type WorkbookModel, type WorkbookProps,
 } from "./model";
@@ -311,14 +311,15 @@ export class SheetStore {
   toModel(): WorkbookModel {
     this.engine.computeAll();
     const m = this.data.toModel();
-    m.sheets.forEach((sheet, si) => {
-      for (const [a, cell] of Object.entries(sheet.cells)) {
+    this.data.sheets.forEach((sd, si) => {
+      const cells = m.sheets[si].cells;
+      for (const [r, row] of sd.rows) for (const [c, cell] of row) {
         if (cell.f === undefined) continue;
-        const p = parseRange(a)!;
-        const res = scalarToCell(this.engine.getValue(si, p.r1, p.c1));
-        const next: CellModel = { ...cell, v: res.v };
+        const a = addr(r, c);
+        const res = scalarToCell(this.engine.getValue(si, r, c));
+        const next: CellModel = { ...cells[a], v: res.v };
         if (res.t) next.t = res.t; else delete next.t;
-        sheet.cells[a] = next;
+        cells[a] = next;
       }
     });
     return m;

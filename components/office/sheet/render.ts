@@ -498,7 +498,9 @@ function drawPane(ctx: CanvasRenderingContext2D, o: RenderOptions, p: Pane, merg
     ctx.fillStyle = "rgba(33,115,70,0.11)";
     const act = store.mergeAt(s, sel.active.r, sel.active.c) ?? { r1: sel.active.r, c1: sel.active.c, r2: sel.active.r, c2: sel.active.c };
     const arc = rectOf(act);
-    for (const rg of sel.ranges) {
+    // Els rangs es pinten ampliats a les cel·les combinades que toquen (A1 dins A1:E1 → A1:E1)
+    const ranges = sel.ranges.map((rg) => store.expandToMerges(s, rg));
+    for (const rg of ranges) {
       const rc = rectOf(rg);
       if (!rc) continue;
       const containsActive = act.r1 >= rg.r1 && act.r2 <= rg.r2 && act.c1 >= rg.c1 && act.c2 <= rg.c2;
@@ -511,10 +513,10 @@ function drawPane(ctx: CanvasRenderingContext2D, o: RenderOptions, p: Pane, merg
       if (ax1 > rc.x) ctx.fillRect(rc.x, ay1, ax1 - rc.x, ay2 - ay1);
       if (rc.x + rc.w > ax2) ctx.fillRect(ax2, ay1, rc.x + rc.w - ax2, ay2 - ay1);
     }
-    const last = sel.ranges[sel.ranges.length - 1];
+    const last = ranges[ranges.length - 1];
     const lrc = rectOf(last);
     if (lrc) strokeRect(lrc, ACCENT, 2);
-    if (sel.ranges.length > 1 && arc) strokeRect(arc, ACCENT, 1);
+    if (ranges.length > 1 && arc) strokeRect(arc, ACCENT, 1);
     if (o.showFillHandle && lrc && lrc.showRight && lrc.showBottom && last.r2 <= p.r1 + 1 && last.c2 <= p.c1 + 1) {
       const hx = Math.round(lrc.x + lrc.w) - 1, hy = Math.round(lrc.y + lrc.h) - 1;
       ctx.fillStyle = "#FFFFFF";

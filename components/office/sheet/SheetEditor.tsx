@@ -356,7 +356,7 @@ export function SheetEditor({ nodeId, nom, format, initialWorkbook, warnings, on
       const within = moveWithin(sl, d[0], d[1]);
       if (within) setSel(within, within.active);
       else {
-        R.current = { ...R.current, sel: sl, edit: null };
+        R.current = { ...R.current, sel: sl, edit: null, s: e.s };
         moveActive(d[0], d[1], false, false);
       }
     }
@@ -1523,7 +1523,14 @@ export function SheetEditor({ nodeId, nom, format, initialWorkbook, warnings, on
 
   return (
     <div ref={rootRef} className="flex flex-col h-full min-h-0 bg-surface text-text-primary" onKeyDown={(e) => {
-      if ((e.ctrlKey || e.metaKey) && (e.key === "f" || e.key === "h") && !(e.target as HTMLElement).closest?.("[data-sheet-grid]")) { e.preventDefault(); run(e.key === "f" ? "find" : "replace"); }
+      if (e.defaultPrevented || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "f" || k === "h") { e.preventDefault(); run(k === "f" ? "find" : "replace"); }
+      else if (k === "z" || k === "y") {
+        const t = e.target as HTMLElement;
+        if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT") return;
+        e.preventDefault(); run(k === "y" || e.shiftKey ? "redo" : "undo");
+      }
     }}>
       <SheetRibbon st={ribbonState} run={run} saveArea={saveArea} />
 

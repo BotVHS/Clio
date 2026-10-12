@@ -627,14 +627,16 @@ export function SheetRibbon({ st, run, saveArea }: { st: RibbonState; run: Run; 
     </>
   );
 
+  // Alçada constant de la cinta (la graella no salta en canviar de pestanya)
+  const keep = (n: ReactNode) => <><div aria-hidden className="w-0 shrink-0 h-[96px] sm:h-[108px]" />{n}</>;
   const tabs: RibbonTab[] = [
-    { id: "home", label: "Inici", content: home },
-    { id: "insert", label: "Inserir", content: insert },
-    { id: "layout", label: "Disposició de pàgina", content: layout },
-    { id: "formulas", label: "Fórmules", content: formulas },
-    { id: "data", label: "Dades", content: data },
-    { id: "review", label: "Revisar", content: review },
-    { id: "view", label: "Visualitza", content: view },
+    { id: "home", label: "Inici", content: keep(home) },
+    { id: "insert", label: "Inserir", content: keep(insert) },
+    { id: "layout", label: "Disposició de pàgina", content: keep(layout) },
+    { id: "formulas", label: "Fórmules", content: keep(formulas) },
+    { id: "data", label: "Dades", content: keep(data) },
+    { id: "review", label: "Revisar", content: keep(review) },
+    { id: "view", label: "Visualitza", content: keep(view) },
   ];
 
   return <Ribbon tabs={tabs} leading={fileMenu} trailing={saveArea} accent={ACCENT} storageKey="clio-sheet-ribbon-collapsed" />;

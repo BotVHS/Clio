@@ -208,6 +208,35 @@ lògica a `lib/altaveu/mcp/`):
 - Auditoria: `MCP_TOOL_CALL` a cada crida i `ALTAVEU_MCP_*` (edició, creació, mitjans, exportació,
   proposta) i `ALTAVEU_PROPOSTA_ACCEPT/DISCARD`, visibles també a l'auditoria de l'espai.
 
+### Arxius: editors ofimàtics (Word, Excel, PowerPoint) i detector de faltes
+
+Els documents del Drive s'editen al navegador (`/arxius/{id}/editar`) i cada format es desa en el seu
+format real (mai bytes DOCX dins un `.odt`). Es poden crear documents en blanc des del menú «Nou»,
+el clic dret o el botó flotant del mòbil (`POST /api/drive/nodes/nou-document`) i desar-ne una còpia
+en un altre format (`POST /api/drive/nodes/[id]/desar-com`).
+
+| Editor | Formats | Codi |
+| --- | --- | --- |
+| Document | DOCX, ODT (lectura i escriptura) | `lib/office/docx`, `components/office/word` |
+| Full de càlcul | XLSX (formats complets, ExcelJS), ODS, XLS (valors i fórmules, SheetJS) | `lib/office/sheet`, `components/office/sheet` |
+| Presentació | PPTX (lectura i escriptura), ODP (lectura; es desa com a còpia PPTX) | `lib/office/slides`, `components/office/slides` |
+
+- **Document**: pàgines reals (mida, marges, capçalera i peu amb número de pàgina), estils, taules
+  amb combinacions, imatges, notes al peu, índex, cercar i reemplaçar, exportació a PDF/HTML/Markdown.
+- **Full de càlcul**: graella virtualitzada, motor de fórmules propi (227 funcions, referències entre
+  fulls), formats de número en català, format condicional, filtres, ordenació, gràfics, immobilitzar panells.
+- **Presentació**: disseny fidel (patrons i dissenys heretats, formes, taules, gràfics i SmartArt
+  conservats), temes, transicions i animacions d'entrada, mode presentació i vista del presentador.
+- Previsualització al Drive, a les comparticions i a l'historial de versions amb el mateix aspecte.
+- Kit d'UI comú (cinta d'opcions, colors, diàlegs): `components/office/common`. Desat: `lib/office/save.ts`.
+
+**Detector de faltes** (ortografia, gramàtica, estil i tipografia; **català per defecte**, també
+valencià, castellà i anglès): `POST /api/drive/ortografia`. Motor: [LanguageTool](https://languagetool.org)
+autoallotjat (servei `languagetool` dels docker-compose, variable `LANGUAGETOOL_URL`); el text dels
+documents no surt del servidor. Si no hi és, s'apliquen regles bàsiques locals (`lib/office/ortografia-core.ts`).
+`LANGUAGETOOL_PUBLIC_API=1` permet fer servir l'API pública (el text surt del servidor; desactivat per defecte).
+El diccionari personal es desa al navegador.
+
 ## Seguretat de compte i operacions
 
 - **Verificació en dos passos** (`/compte/seguretat`): TOTP (app d'autenticador) i/o passkeys

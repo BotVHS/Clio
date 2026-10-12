@@ -110,8 +110,8 @@ export function readSheetJs(XLSX: XLSXModule, data: Uint8Array, ext: "xls" | "od
     .map((n) => ({ name: n.Name, ref: n.Ref.replace(/^=/, ""), sheet: n.Sheet !== undefined ? wb.SheetNames[n.Sheet] : undefined }));
   if (ext !== "xlsx") {
     warnings.push(ext === "xls"
-      ? "Format XLS antic: en desar es conserven els valors, les combinacions i les amplades, però no els formats de cel·la ni les fórmules (es desen els resultats). Desa una còpia en XLSX per conservar-ho tot."
-      : "Format ODS: en desar es conserven els valors, les fórmules i les combinacions, però no els formats de cel·la (colors, vores, tipus de lletra). Desa una còpia en XLSX per conservar-ho tot.");
+      ? "Format XLS antic: en desar es conserven els valors, les combinacions i les amplades, però no els formats de cel·la, els gràfics ni les fórmules (es desen els resultats). Desa una còpia en XLSX per conservar-ho tot."
+      : "Format ODS: en desar es conserven els valors, les fórmules i les combinacions, però no els formats de cel·la (colors, vores, tipus de lletra) ni els gràfics. Desa una còpia en XLSX per conservar-ho tot.");
   }
   return { workbook: { sheets, activeSheet: 0, styles, definedNames: names.length ? names : undefined }, truncated, warnings };
 }
@@ -172,7 +172,7 @@ export function writeSheetJs(XLSX: XLSXModule, model: WorkbookModel, ext: "xls" 
     Sheets: model.sheets.map((s) => ({ Hidden: s.hidden ? 1 : 0 })) as XLSXNS.SheetProps[],
     Names: (model.definedNames ?? []).map((n) => ({ Name: n.name, Ref: n.ref, Sheet: n.sheet ? model.sheets.findIndex((s) => s.name === n.sheet) : undefined })) as XLSXNS.DefinedName[],
   };
-  const out = XLSX.write(wb, { bookType: ext === "csv" ? "csv" : ext, type: "array" }) as ArrayBuffer;
+  const out = XLSX.write(wb, { bookType: ext === "csv" ? "csv" : ext, type: "array", compression: true }) as ArrayBuffer;
   return new Uint8Array(out);
 }
 

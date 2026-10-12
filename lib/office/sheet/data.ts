@@ -175,12 +175,15 @@ export class WorkbookData {
     };
     const sheets = this.sheets.map((sd) => {
       const m = sd.toModel();
-      for (const k of Object.keys(m.cells)) {
-        const cell = m.cells[k];
+      const cells = m.cells;
+      for (const k in cells) {
+        const cell = cells[k];
+        if (cell.s === undefined) continue;
         const s = remap(cell.s);
+        if (s === cell.s) continue;
         const out: CellModel = { ...cell };
         if (s === undefined) delete out.s; else out.s = s;
-        m.cells[k] = out;
+        cells[k] = out;
       }
       return m;
     });

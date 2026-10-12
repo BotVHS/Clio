@@ -431,7 +431,7 @@ export function ChartDialog({ initial, onSave, onClose }: { initial: ChartModel;
         <label className="flex items-center gap-6"><input type="checkbox" checked={!!c.byRows} onChange={(e) => setC({ ...c, byRows: e.target.checked })} /> Sèries en files</label>
         <label className="flex items-center gap-6"><input type="checkbox" checked={c.legend !== false} onChange={(e) => setC({ ...c, legend: e.target.checked })} /> Llegenda</label>
         <label className="flex items-center gap-6"><input type="checkbox" checked={!!c.stacked} onChange={(e) => setC({ ...c, stacked: e.target.checked })} /> Apilat</label>
-        <label className="flex items-center gap-6"><input type="checkbox" checked={c.headers !== false} onChange={(e) => setC({ ...c, headers: e.target.checked ? undefined : false })} /> Primera fila com a noms</label>
+        <label className="flex items-center gap-6"><input type="checkbox" checked={c.headers !== false} onChange={(e) => setC({ ...c, headers: e.target.checked })} /> Primera fila com a noms</label>
       </div>
     </OfficeDialog>
   );

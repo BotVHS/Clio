@@ -194,23 +194,11 @@ export interface SheetModel {
   charts?: ChartModel[];
   pageSetup?: PageSetup;
   zoom?: number;
-  /** Taules amb format (rang + estil de bandes) */
-  tables?: TableModel[];
 }
 
 export type ColumnFilter =
   | { kind: "values"; values: string[]; blanks?: boolean }
   | { kind: "condition"; op: "gt" | "lt" | "gte" | "lte" | "eq" | "neq" | "contains" | "notContains" | "begins" | "ends"; value: string; op2?: "gt" | "lt" | "gte" | "lte" | "eq" | "neq" | "contains" | "notContains" | "begins" | "ends"; value2?: string; join?: "and" | "or" };
-
-export interface TableModel {
-  name: string;
-  ref: string;
-  /** Color principal de l'estil (#RRGGBB) */
-  color: string;
-  headerRow?: boolean;
-  banded?: boolean;
-  totalRow?: boolean;
-}
 
 export interface DefinedName {
   name: string;

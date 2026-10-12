@@ -691,11 +691,20 @@ function ChartsLayer({ store, sheet, version, g, readOnly, onChange, onEdit }: {
     };
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (t?.closest?.("[data-chart]") && (e.key === "Delete" || e.key === "Backspace") && !readOnly) {
+      if (!t?.closest?.("[data-chart]")) return;
+      if ((e.key === "Delete" || e.key === "Backspace") && !readOnly) {
         e.preventDefault();
         onChange?.(charts.filter((c) => c.id !== selected));
         setSelected(null);
-      }
+      } else if (e.key === " ") e.preventDefault();
+      else if (e.key.startsWith("Arrow")) {
+        // Moure el gràfic amb el teclat (Maj: 10 px)
+        e.preventDefault();
+        if (readOnly) return;
+        const d = e.shiftKey ? 10 : 1;
+        const dx = e.key === "ArrowLeft" ? -d : e.key === "ArrowRight" ? d : 0, dy = e.key === "ArrowUp" ? -d : e.key === "ArrowDown" ? d : 0;
+        onChange?.(charts.map((c) => (c.id === selected ? { ...c, x: Math.max(0, c.x + dx), y: Math.max(0, c.y + dy) } : c)));
+      } else if (e.key === "Escape") { setSelected(null); (t as HTMLElement).blur(); }
     };
     document.addEventListener("pointerdown", onDown, true);
     document.addEventListener("keydown", onKey, true);

@@ -45,15 +45,16 @@ export function chartData(store: SheetStore, sheet: number, chart: ChartModel): 
   const R = byRows ? cols : rows, C = byRows ? rows : cols;
   const at = (i: number, j: number) => (byRows ? val(j, i) : val(i, j));
   const atT = (i: number, j: number) => (byRows ? txt(j, i) : txt(i, j));
-  let headerRow = chart.headers ?? false;
+  // Columna d'etiquetes: text a les files de dades (a partir de la segona)
   let labelCol = false;
-  if (chart.headers === undefined) {
-    headerRow = C > 0 && Array.from({ length: C }, (_, j) => at(0, j)).some((v) => typeof v === "string") && R > 1;
-  }
   if (C > 1) {
-    const start = headerRow ? 1 : 0;
-    labelCol = Array.from({ length: Math.max(0, R - start) }, (_, i) => at(i + start, 0)).some((v) => typeof v === "string") || (headerRow && !atT(0, 0));
+    labelCol = Array.from({ length: Math.max(0, R - 1) }, (_, i) => at(i + 1, 0)).some((v) => typeof v === "string") || !atT(0, 0);
     if (chart.type === "scatter") labelCol = true;
+  }
+  // Fila de noms de sèrie: text a les columnes de dades de la primera fila
+  let headerRow = chart.headers ?? false;
+  if (chart.headers === undefined) {
+    headerRow = R > 1 && Array.from({ length: C }, (_, j) => j).filter((j) => !labelCol || j > 0).some((j) => typeof at(0, j) === "string");
   }
   const start = headerRow ? 1 : 0;
   const categories: string[] = [];
