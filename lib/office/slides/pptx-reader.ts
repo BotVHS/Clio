@@ -18,6 +18,7 @@ import {
 } from "./model";
 import { attrNum, child, children, find, findAll, local, parseXml, path as xpath, serializeXml, textContent, type XNode } from "./xml";
 import { chartToSvg, parseChartXml, svgDataUri } from "./chart-preview";
+import { THEMES } from "./templates";
 
 export interface ReadOptions {
   mode: "edit" | "preview";
@@ -680,7 +681,8 @@ export async function readPptx(zip: JSZipType, opts: ReadOptions): Promise<ReadR
   const sections = new Map<string, string>();
   for (const sec of findAll(child(pres, "p:extLst"), "p14:section")) {
     const first = find(sec, "p14:sldId");
-    if (first?.attrs.id && sec.attrs.name) sections.set(first.attrs.id, sec.attrs.name);
+    // La secció inicial que afegeix l'escriptor quan cal no és una secció de l'usuari
+    if (first?.attrs.id && sec.attrs.name && !(sec.attrs.name === "Secció predeterminada" && first.attrs.id === sldIds[0]?.attrs.id)) sections.set(first.attrs.id, sec.attrs.name);
   }
 
   const tsRel = [...presRels.values()].find((r) => r.type.endsWith("/tableStyles"));
@@ -762,6 +764,7 @@ export async function readPptx(zip: JSZipType, opts: ReadOptions): Promise<ReadR
   const t = deckTheme;
   const theme: DeckTheme | undefined = t ? {
     name: t.name,
+    ...(t.name && THEMES.some((b) => b.name === t.name) ? { id: THEMES.find((b) => b.name === t.name)!.id } : {}),
     fonts: { heading: t.major, body: t.minor },
     colors: {
       dk1: t.colors.dk1, lt1: t.colors.lt1, dk2: t.colors.dk2, lt2: t.colors.lt2,
@@ -771,7 +774,8 @@ export async function readPptx(zip: JSZipType, opts: ReadOptions): Promise<ReadR
   } : undefined;
 
   const core = await pkg.xml("docProps/core.xml");
-  const title = textContent(child(core, "dc:title")).trim() || undefined;
+  const rawTitle = textContent(child(core, "dc:title")).trim();
+  const title = rawTitle && rawTitle !== "PptxGenJS Presentation" ? rawTitle : undefined;
 
   return { deck: { widthPt, heightPt, slides, theme, title }, truncated, warnings: [...warnings] };
 }
@@ -845,7 +849,7 @@ async function readSlide(
     elements,
     ...(background ? { background } : {}),
     ...(notes ? { notes } : {}),
-    layout: layout.type ?? layout.name,
+    layout: find(child(x, "p:extLst"), "clio:layout")?.attrs.val ?? layout.type ?? layout.name,
     ...(x.attrs.show === "0" ? { hidden: true } : {}),
   };
   const nm = child(x, "p:cSld")?.attrs.name;
@@ -928,13 +932,49 @@ async function readNode(ctx: ReadCtx, s: SlideCtx, n: XNode, xf: Xform, out: Sli
     case "mc:AlternateContent": {
       const fb = child(n, "mc:Fallback");
       const choice = child(n, "mc:Choice");
+      const choiceXml = choice ? serializeXml(choice) : "";
+      // Contingut que no sabem editar (equacions, tinta, gràfics nous): es conserva sencer
+      const special = /<a14:m[\s>]|<m:oMath|<p:contentPart|<p14:contentPart|chartex|\/cx\/|<aink:|<cx:/.test(choiceXml);
+      if (special && !inherited) {
+        const prev: SlideElement[] = [];
+        for (const c of children(fb)) await readNode(ctx, s, c, IDENT, prev, source);
+        const box = prev.length ? { x: Math.min(...prev.map((e) => e.x)), y: Math.min(...prev.map((e) => e.y)), w: 0, h: 0 } : null;
+        let rect = box ? { ...box, w: Math.max(...prev.map((e) => e.x + e.w)) - box.x, h: Math.max(...prev.map((e) => e.y + e.h)) - box.y } : null;
+        if (!rect) {
+          const r0 = readXfrm(anyXfrm(children(choice)[0]));
+          rect = r0 ? { x: r0.x, y: r0.y, w: r0.w, h: r0.h } : { x: 0, y: 0, w: 100, h: 50 };
+        }
+        const placed = xf({ ...rect, rot: 0, flipH: false, flipV: false });
+        const isMath = /<a14:m[\s>]|<m:oMath/.test(choiceXml);
+        const isInk = /contentPart|<aink:/.test(choiceXml);
+        ctx.warnings.add(isMath ? "Les equacions no es poden editar (es conserven en desar)" : isInk ? "La tinta digital no es pot editar (es conserva en desar)" : "Hi ha objectes que no es poden editar (es conserven en desar)");
+        const el: UnsupportedElement = {
+          type: "unsupported", id: newId(), x: placed.x, y: placed.y, w: placed.w, h: placed.h,
+          kind: isMath ? "math" : isInk ? "ink" : "chart",
+          label: isMath ? "Equació" : isInk ? "Tinta digital" : "Objecte",
+          ...(prev.length ? { preview: prev.map((e) => ({ ...e, x: e.x - rect!.x, y: e.y - rect!.y, groupId: undefined })) } : {}),
+          raw: rawXml(s, n),
+          rawRels: collectRawRels(s, n),
+        };
+        if (groupId) el.groupId = groupId;
+        out.push(el);
+        return;
+      }
       const pick = fb && children(fb).length ? fb : choice;
       for (const c of children(pick)) await readNode(ctx, s, c, xf, out, source, groupId);
       return;
     }
-    case "p:contentPart":
-      ctx.warnings.add("Hi ha tinta digital (contentPart) que no es mostra");
+    case "p:contentPart": {
+      ctx.warnings.add("La tinta digital no es pot editar (es conserva en desar)");
+      if (inherited) return;
+      const r0 = readXfrm(anyXfrm(n)) ?? { x: 0, y: 0, w: 100, h: 50, rot: 0, flipH: false, flipV: false };
+      const placed = xf(r0);
+      out.push({
+        type: "unsupported", id: newId(), x: placed.x, y: placed.y, w: placed.w, h: placed.h, kind: "ink", label: "Tinta digital",
+        raw: rawXml(s, n), rawRels: collectRawRels(s, n), ...(groupId ? { groupId } : {}),
+      });
       return;
+    }
     default:
       return;
   }
@@ -1243,9 +1283,27 @@ function readPic(ctx: ReadCtx, s: SlideCtx, n: XNode, xf: Xform): SlideElement |
   const rid = blip?.attrs["r:embed"];
   const rel = rid ? s.rels.get(rid) : undefined;
   const nvPr = child(nv, "p:nvPr");
-  const isVideo = !!child(nvPr, "a:videoFile") || !!find(nvPr, "p14:media");
-  const isAudio = !!child(nvPr, "a:audioFile");
-  if (isVideo || isAudio) ctx.warnings.add(isVideo ? "Els vídeos es mostren com a imatge estàtica" : "Els àudios es mostren com a imatge estàtica");
+  const isVideo = !!child(nvPr, "a:videoFile") || !!find(nvPr, "p14:media") || !!child(nvPr, "a:quickTimeFile");
+  const isAudio = !!child(nvPr, "a:audioFile") || !!child(nvPr, "a:wavAudioFile");
+  if ((isVideo || isAudio) && !s.inherited) {
+    // Multimèdia: es conserva l'objecte original (vídeo/àudio i imatge de portada)
+    ctx.warnings.add(isVideo ? "Els vídeos no es reprodueixen a l'editor (es conserven en desar)" : "Els àudios no es reprodueixen a l'editor (es conserven en desar)");
+    const el: UnsupportedElement = {
+      type: "unsupported", id: newId(), x: rect.x, y: rect.y, w: rect.w, h: rect.h,
+      ...(rect.rot ? { rotation: normRot(rect.rot) } : {}),
+      kind: isVideo ? "video" : "audio",
+      label: isVideo ? "Vídeo" : "Àudio",
+      ...(cNvPr?.attrs.name ? { name: cNvPr.attrs.name } : {}),
+      raw: rawXml(s, n),
+      rawRels: collectRawRels(s, n),
+    };
+    if (rel && !rel.external) ctx.images.push({ path: rel.target, set: (data) => { el.previewSrc = data; } });
+    if (cNvPr?.attrs.id) s.spids.set(cNvPr.attrs.id, el);
+    return el;
+  }
+  // Imatge enllaçada (r:link extern)
+  const linkRid = blip?.attrs["r:link"];
+  const linkRel = !rel && linkRid ? s.rels.get(linkRid) : undefined;
   const src = rel?.target;
   const el: ImageElement = {
     type: "image",
@@ -1289,7 +1347,10 @@ function readPic(ctx: ReadCtx, s: SlideCtx, n: XNode, xf: Xform): SlideElement |
     });
   } else if (rel?.external) {
     el.src = /^https?:\/\//i.test(rel.target) ? rel.target : "";
+  } else if (linkRel?.external && /^https?:\/\//i.test(linkRel.target)) {
+    el.src = linkRel.target;
   }
+  if (svgRel && !svgRel.external) el.svgRef = svgRel.target;
   if (cNvPr?.attrs.id) s.spids.set(cNvPr.attrs.id, el);
   return el;
 }
@@ -1362,6 +1423,42 @@ async function loadImages(ctx: ReadCtx) {
 }
 
 // ─── Taules i marcs gràfics ──────────────────────────────────────────────────
+
+/** Relacions referenciades per un fragment XML (atributs r:*) */
+function collectRawRels(s: SlideCtx, n: XNode, seen = new Set<string>(), out: NonNullable<UnsupportedElement["rawRels"]> = []) {
+  const walk = (x: XNode) => {
+    for (const [k, v] of Object.entries(x.attrs)) {
+      if (!k.startsWith("r:") || seen.has(v)) continue;
+      const rel = s.rels.get(v);
+      if (!rel) continue;
+      seen.add(v);
+      out.push({ id: v, target: rel.target, type: rel.type, ...(rel.external ? { external: true } : {}) });
+    }
+    x.children.forEach((c) => c.name !== "#text" && walk(c));
+  };
+  walk(n);
+  return out;
+}
+
+/** XML original d'un objecte (amb les declaracions d'espais de noms de l'arrel) */
+function rawXml(s: SlideCtx, n: XNode): string | undefined {
+  if (s.inherited) return undefined;
+  const copy: XNode = { ...n, attrs: { ...n.attrs } };
+  for (const [k, v] of Object.entries(s.rootNs)) if (!(k in copy.attrs)) copy.attrs[k] = v;
+  return serializeXml(copy);
+}
+
+/** Primer xfrm (a:xfrm, p:xfrm, p14:xfrm…) d'un objecte */
+function anyXfrm(n: XNode | undefined): XNode | undefined {
+  if (!n) return undefined;
+  for (const c of children(n)) {
+    if (local(c.name) === "xfrm" && child(c, "a:off")) return c;
+  }
+  for (const c of children(n)) {
+    if (c.name === "p:spPr" || c.name === "p:grpSpPr") { const x = child(c, "a:xfrm"); if (x) return x; }
+  }
+  return undefined;
+}
 
 async function readGraphicFrame(ctx: ReadCtx, s: SlideCtx, n: XNode, xf: Xform): Promise<SlideElement | null> {
   const nv = child(n, "p:nvGraphicFramePr");
@@ -1449,30 +1546,15 @@ async function readGraphicFrame(ctx: ReadCtx, s: SlideCtx, n: XNode, xf: Xform):
     : kind === "smartart" ? "Els SmartArt no es poden editar (es conserven en desar)"
     : "Hi ha objectes incrustats que no es poden editar (es conserven en desar)");
   // Relacions referenciades
-  const rawRels: UnsupportedElement["rawRels"] = [];
   const seen = new Set<string>();
-  const walk = (x: XNode) => {
-    for (const [k, v] of Object.entries(x.attrs)) {
-      if (k.startsWith("r:") && /^rId/i.test(v) && !seen.has(v)) {
-        const rel = s.rels.get(v);
-        if (rel && !rel.external) { seen.add(v); rawRels.push({ id: v, target: rel.target, type: rel.type }); }
-      }
-    }
-    x.children.forEach((c) => c.name !== "#text" && walk(c));
-  };
-  walk(n);
+  const rawRels = collectRawRels(s, n, seen);
   // SmartArt: el dibuix (diagramDrawing) també s'ha de conservar
   if (kind === "smartart") {
     for (const r of s.rels.values()) {
       if (r.type.endsWith(REL_NS_TYPES.diagramDrawing) && !seen.has(r.id)) { seen.add(r.id); rawRels.push({ id: r.id, target: r.target, type: r.type }); }
     }
   }
-  let raw: string | undefined;
-  if (!s.inherited) {
-    const copy: XNode = { ...n, attrs: { ...n.attrs } };
-    for (const [k, v] of Object.entries(s.rootNs)) if (!(k in copy.attrs)) copy.attrs[k] = v;
-    raw = serializeXml(copy);
-  }
+  const raw = rawXml(s, n);
   const el: UnsupportedElement = {
     type: "unsupported",
     ...base,

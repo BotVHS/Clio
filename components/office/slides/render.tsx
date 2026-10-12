@@ -579,7 +579,7 @@ export function CellText({ body, ctx }: { body: TextBody; ctx: TextCtx }) {
 }
 
 const UNSUPPORTED_ICON: Record<UnsupportedElement["kind"], typeof BarChart3> = {
-  chart: BarChart3, smartart: Network, ole: Box, video: Film, audio: Film, math: Sigma, other: Box,
+  chart: BarChart3, smartart: Network, ole: Box, video: Film, audio: Film, math: Sigma, ink: Box, other: Box,
 };
 
 function UnsupportedView({ el, frame, common, opts }: { el: UnsupportedElement; frame: CSSProperties; common: Record<string, string>; opts: ElementRenderOpts }) {

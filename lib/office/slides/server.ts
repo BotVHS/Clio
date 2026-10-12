@@ -12,14 +12,11 @@ import { readPptx } from "./pptx-reader";
 import { readOdp } from "./odp-reader";
 import { writePptx } from "./pptx-writer";
 import { blankDeck } from "./templates";
+import { SLIDES_ZIP_LIMITS } from "./zip-limits";
 
 export type { DeckModel } from "./model";
 
-const ZIP_LIMITS = {
-  maxTotalUncompressed: 300 * 1024 * 1024,
-  maxRatio: 100,
-  ratioMinBytes: 20 * 1024 * 1024,
-};
+const ZIP_LIMITS = SLIDES_ZIP_LIMITS;
 
 async function openZip(buffer: Buffer): Promise<JSZipType> {
   const { assertSafeZip, ZipBombError } = await import("@/lib/zip-guard");

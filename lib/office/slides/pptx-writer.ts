@@ -19,9 +19,20 @@ import {
   type Shadow, type ShapeProps, type SlideElement, type SlideModel, type TableElement, type TextBody, type TextRun,
   type UnsupportedElement,
 } from "./model";
-import { escapeXml as esc, parseXml, serializeXml, children, child, type XNode } from "./xml";
+import { escapeXml as esc, parseXml, serializeXml, children, child, local, type XNode } from "./xml";
 import { resolvePath } from "./pptx-reader";
 import { isLineGeometry } from "./geometry";
+import { SLIDES_ZIP_LIMITS } from "./zip-limits";
+
+const CLIO_EXT_URI = "{5A8E3C1D-7B2F-4E9A-9C6D-3F1B2A4C5D6E}";
+const CLIO_NS = "http://schemas.clio.cat/slides/2026";
+
+/** El model fa referència a parts del fitxer original? */
+function referencesOriginal(deck: DeckModel): boolean {
+  const fillRef = (f: Fill | undefined) => f?.type === "image" && !!f.mediaRef && !f.src;
+  return deck.slides.some((s) => fillRef(s.background) || s.elements.some((e) =>
+    (e.type === "image" && !!e.mediaRef && !e.src.startsWith("data:")) || (e.type === "unsupported" && !!e.raw) || ((e.type === "shape" || e.type === "text") && fillRef(e.fill))));
+}
 
 const NS_A = "http://schemas.openxmlformats.org/drawingml/2006/main";
 const NS_R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -70,6 +81,7 @@ interface WriteCtx {
   lang: string;
   media: Map<string, Media>;
   mediaN: number;
+  mediaPaths: Set<string>;
   defaults: Set<string>;
   overrides: Map<string, string>;
   copied: Set<string>;
@@ -84,6 +96,8 @@ interface SlideWrite {
   /** element → spid (per a les animacions) */
   spids: Map<string, number>;
   relCache: Map<string, string>;
+  /** Comptador d'idx dels marcadors */
+  phIdx: number;
 }
 
 function addRel(sw: SlideWrite, type: string, target: string, external = false): string {
@@ -94,6 +108,10 @@ function addRel(sw: SlideWrite, type: string, target: string, external = false):
   sw.rels.push(`<Relationship Id="${id}" Type="${type}" Target="${esc(target)}"${external ? ' TargetMode="External"' : ""}/>`);
   sw.relCache.set(key, id);
   return id;
+}
+
+function mediaTarget(m: Media): string {
+  return relTarget("ppt/slides", m.path);
 }
 
 function relTarget(fromDir: string, to: string): string {
@@ -127,31 +145,96 @@ function dataUriBytes(src: string): { bytes: Buffer; mime: string } | null {
   return { bytes, mime };
 }
 
+/** La imatge original (mediaRef) no es troba: el client ha de reenviar les dades de la imatge */
+export class MissingMediaError extends Error {
+  constructor(ref: string) {
+    super(`MEDIA_MISSING: no s'ha trobat la imatge original «${ref}»`);
+    this.name = "MissingMediaError";
+  }
+}
+
+/** Tipus real d'una imatge segons els primers bytes (null si no és un format admès) */
+export function sniffImage(b: Uint8Array): string | null {
+  const h = (i: number) => b[i];
+  if (b.length >= 8 && h(0) === 0x89 && h(1) === 0x50 && h(2) === 0x4e && h(3) === 0x47) return "png";
+  if (b.length >= 3 && h(0) === 0xff && h(1) === 0xd8 && h(2) === 0xff) return "jpeg";
+  if (b.length >= 6 && h(0) === 0x47 && h(1) === 0x49 && h(2) === 0x46) return "gif";
+  if (b.length >= 2 && h(0) === 0x42 && h(1) === 0x4d) return "bmp";
+  if (b.length >= 4 && ((h(0) === 0x49 && h(1) === 0x49 && h(2) === 0x2a) || (h(0) === 0x4d && h(1) === 0x4d && h(3) === 0x2a))) return "tiff";
+  if (b.length >= 12 && h(0) === 0x52 && h(1) === 0x49 && h(2) === 0x46 && h(3) === 0x46 && h(8) === 0x57 && h(9) === 0x45) return "webp";
+  if (b.length >= 44 && h(0) === 0x01 && h(1) === 0 && h(2) === 0 && h(3) === 0 && h(40) === 0x20 && h(41) === 0x45 && h(42) === 0x4d && h(43) === 0x46) return "emf";
+  if (b.length >= 4 && ((h(0) === 0xd7 && h(1) === 0xcd && h(2) === 0xc6 && h(3) === 0x9a) || (h(0) === 0x01 && h(1) === 0 && h(2) === 0x09 && h(3) === 0))) return "wmf";
+  const head = Buffer.from(b.subarray(0, Math.min(b.length, 512))).toString("utf8").trimStart();
+  if (head.startsWith("<svg") || (head.startsWith("<?xml") && head.includes("<svg"))) return "svg";
+  return null;
+}
+
+type MediaRef = { main: Media; svg?: Media } | { external: string };
+
+/** Desa unes dades a un camí estable (si ja hi ha un altre contingut, n'agafa un de lliure) */
+async function storeAt(ctx: WriteCtx, key: string, bytes: Buffer, wanted: string, ext: string): Promise<Media> {
+  const c = ctx.media.get(key);
+  if (c) return c;
+  let p = wanted;
+  let k = 1;
+  while (ctx.zip.file(p) && !ctx.mediaPaths.has(p)) {
+    p = wanted.replace(/(\.[a-z0-9]+)?$/i, `-${k++}.${ext}`);
+  }
+  if (!ctx.mediaPaths.has(p)) ctx.zip.file(p, bytes);
+  ctx.mediaPaths.add(p);
+  ensureDefault(ctx, ext);
+  const m = { path: p, ext };
+  ctx.media.set(key, m);
+  return m;
+}
+
+/** Camí estable dins ppt/media per a una imatge de l'original */
+function stablePath(ref: string, ext: string): string {
+  if (/^ppt\/media\/[^/]+$/.test(ref) && ref.toLowerCase().endsWith("." + ext)) return ref;
+  const base = (ref.split("/").pop() ?? "imatge").replace(/\.[a-z0-9]+$/i, "").replace(/[^A-Za-z0-9_-]+/g, "_") || "imatge";
+  return `ppt/media/${base}.${ext}`;
+}
+
+/** Copia una imatge de l'original conservant-ne el camí (perquè els mediaRef continuïn sent vàlids) */
+async function originalMedia(ctx: WriteCtx, ref: string): Promise<Media | null> {
+  const key = "ref:" + ref;
+  const cached = ctx.media.get(key);
+  if (cached) return cached;
+  if (!ctx.orig) throw new MissingMediaError(ref);
+  const f = ctx.orig.file(ref);
+  if (!f) throw new MissingMediaError(ref);
+  const bytes = await f.async("nodebuffer");
+  const kind = sniffImage(bytes);
+  // Formats que PowerPoint no admet (SVM d'OpenOffice…): no es copien
+  if (!kind || kind === "webp") return null;
+  return storeAt(ctx, key, bytes, stablePath(ref, kind), kind);
+}
+
 /** Registra una imatge i en retorna el camí dins el paquet (+ PNG si és SVG) */
-async function registerImage(ctx: WriteCtx, src: string, mediaRef?: string): Promise<{ main: Media; svg?: Media } | null> {
+async function registerImage(ctx: WriteCtx, src: string, mediaRef?: string, svgRef?: string): Promise<MediaRef | null> {
   // Imatge original sense canvis: es copia del fitxer original
-  if ((!src || !src.startsWith("data:")) && mediaRef && ctx.orig) {
-    const key = "ref:" + mediaRef;
-    const cached = ctx.media.get(key);
-    if (cached) return { main: cached };
-    const f = ctx.orig.file(mediaRef);
-    if (f) {
-      const bytes = await f.async("nodebuffer");
-      const ext = (/\.([a-z0-9]+)$/i.exec(mediaRef)?.[1] ?? "png").toLowerCase();
-      const m = await storeMedia(ctx, key, bytes, ext);
-      return { main: m };
+  if ((!src || !src.startsWith("data:")) && mediaRef) {
+    try {
+      const main = await originalMedia(ctx, mediaRef);
+      if (main) {
+        let svg: Media | undefined;
+        if (svgRef) { try { svg = (await originalMedia(ctx, svgRef)) ?? undefined; } catch { svg = undefined; } }
+        return { main, ...(svg ? { svg } : {}) };
+      }
+    } catch (err) {
+      if (!src) throw err;
     }
   }
   if (!src) return null;
-  let bytes: Buffer;
-  let mime: string;
-  if (src.startsWith("data:")) {
-    const d = dataUriBytes(src);
-    if (!d) return null;
-    bytes = d.bytes; mime = d.mime;
-  } else return null;
+  if (/^https?:\/\//i.test(src)) return { external: src };
+  if (!src.startsWith("data:")) return null;
+  const d = dataUriBytes(src);
+  if (!d) return null;
+  let bytes = d.bytes;
   const key = createHash("sha1").update(bytes).digest("hex");
-  if (mime === "image/svg+xml") {
+  const name = (ext: string) => `ppt/media/clio-${key.slice(0, 16)}.${ext}`;
+  const kind = sniffImage(bytes) ?? (d.mime === "image/svg+xml" ? "svg" : null);
+  if (kind === "svg") {
     const cachedSvg = ctx.media.get("svg:" + key), cachedPng = ctx.media.get("png:" + key);
     if (cachedSvg && cachedPng) return { main: cachedPng, svg: cachedSvg };
     let png: Buffer | null = null;
@@ -159,32 +242,21 @@ async function registerImage(ctx: WriteCtx, src: string, mediaRef?: string): Pro
       const sharp = (await import("sharp")).default;
       png = await sharp(bytes, { density: 192 }).png().toBuffer();
     } catch { png = null; }
-    const svgM = await storeMedia(ctx, "svg:" + key, bytes, "svg");
+    const svgM = await storeAt(ctx, "svg:" + key, bytes, name("svg"), "svg");
     if (!png) return { main: svgM };
-    const pngM = await storeMedia(ctx, "png:" + key, png, "png");
+    const pngM = await storeAt(ctx, "png:" + key, png, name("png"), "png");
     return { main: pngM, svg: svgM };
   }
-  let ext = mime === "image/jpeg" || mime === "image/jpg" ? "jpeg" : mime === "image/png" ? "png" : mime === "image/gif" ? "gif" : "";
+  let ext = kind === "jpeg" || kind === "png" || kind === "gif" || kind === "emf" || kind === "wmf" || kind === "tiff" || kind === "bmp" ? kind : "";
   if (!ext) {
-    // webp, bmp, tiff, avif… → PNG
+    // webp, avif… → PNG
     try {
       const sharp = (await import("sharp")).default;
       bytes = await sharp(bytes).png().toBuffer();
       ext = "png";
     } catch { return null; }
   }
-  return { main: await storeMedia(ctx, key, bytes, ext) };
-}
-
-async function storeMedia(ctx: WriteCtx, key: string, bytes: Buffer, ext: string): Promise<Media> {
-  const c = ctx.media.get(key);
-  if (c) return c;
-  const p = `ppt/media/clio-${++ctx.mediaN}.${ext}`;
-  ctx.zip.file(p, bytes);
-  ensureDefault(ctx, ext);
-  const m = { path: p, ext };
-  ctx.media.set(key, m);
-  return m;
+  return { main: await storeAt(ctx, key, bytes, name(ext), ext) };
 }
 
 /** Copia una part de l'original (i les seves relacions, recursivament) */
@@ -230,10 +302,10 @@ async function fillXml(ctx: WriteCtx, sw: SlideWrite, f: Fill | undefined, opaci
   }
   const img = await registerImage(ctx, f.src, f.mediaRef);
   if (!img) return "<a:noFill/>";
-  const rid = addRel(sw, REL_IMAGE, "../media/" + img.main.path.split("/").pop());
+  const blipAttr = "external" in img ? `r:link="${addRel(sw, REL_IMAGE, img.external, true)}"` : `r:embed="${addRel(sw, REL_IMAGE, mediaTarget(img.main))}"`;
   const alpha = opacity < 1 ? `<a:alphaModFix amt="${Math.round(opacity * 100000)}"/>` : "";
   const mode = f.mode === "tile" ? `<a:tile tx="0" ty="0" sx="100000" sy="100000" flip="none" algn="tl"/>` : "<a:stretch><a:fillRect/></a:stretch>";
-  return `<a:blipFill dpi="0" rotWithShape="1"><a:blip r:embed="${rid}">${alpha}</a:blip><a:srcRect/>${mode}</a:blipFill>`;
+  return `<a:blipFill dpi="0" rotWithShape="1"><a:blip ${blipAttr}>${alpha}</a:blip><a:srcRect/>${mode}</a:blipFill>`;
 }
 
 function lineXml(l: LineStyle | undefined, opacity = 1): string {
@@ -395,10 +467,23 @@ function cNvPr(sw: SlideWrite, el: SlideElement, ctxLink: string | undefined, fa
   return link ? `<p:cNvPr id="${id}" name="${name}"${descr}${hidden}>${link}</p:cNvPr>` : `<p:cNvPr id="${id}" name="${name}"${descr}${hidden}/>`;
 }
 
-function phXml(el: SlideElement): string {
-  if (el.placeholder === "title") return '<p:ph type="title"/>';
-  if (el.placeholder === "ctrTitle") return '<p:ph type="ctrTitle"/>';
-  return "";
+/** Marcador (p:ph) de qualsevol tipus: es conserva el rol en desar i tornar a obrir */
+function phXml(el: SlideElement, sw: SlideWrite): string {
+  switch (el.placeholder) {
+    case undefined: return "";
+    case "title": return '<p:ph type="title"/>';
+    case "ctrTitle": return '<p:ph type="ctrTitle"/>';
+    case "subTitle": return `<p:ph type="subTitle" idx="${++sw.phIdx}"/>`;
+    case "dt": return '<p:ph type="dt" sz="half" idx="10"/>';
+    case "ftr": return '<p:ph type="ftr" sz="quarter" idx="11"/>';
+    case "sldNum": return '<p:ph type="sldNum" sz="quarter" idx="12"/>';
+    case "body": return `<p:ph type="body" idx="${++sw.phIdx}"/>`;
+    case "pic": return `<p:ph type="pic" idx="${++sw.phIdx}"/>`;
+    case "tbl": return `<p:ph type="tbl" idx="${++sw.phIdx}"/>`;
+    case "chart": return `<p:ph type="chart" idx="${++sw.phIdx}"/>`;
+    case "media": return `<p:ph type="media" idx="${++sw.phIdx}"/>`;
+    default: return `<p:ph idx="${++sw.phIdx}"/>`;
+  }
 }
 
 async function shapeXml(ctx: WriteCtx, sw: SlideWrite, el: ShapeProps & { type: "text" | "shape" }): Promise<string> {
@@ -406,7 +491,7 @@ async function shapeXml(ctx: WriteCtx, sw: SlideWrite, el: ShapeProps & { type: 
   const link = el.link ? addRel(sw, REL_LINK, el.link, true) : undefined;
   const txBox = el.type === "text" && !el.placeholder ? ' txBox="1"' : "";
   const lineGeo = isLineGeometry(el.geometry);
-  const nv = `<p:nvSpPr>${cNvPr(sw, el, link, el.type === "text" ? "Quadre de text" : "Forma")}<p:cNvSpPr${txBox}/><p:nvPr>${phXml(el)}</p:nvPr></p:nvSpPr>`;
+  const nv = `<p:nvSpPr>${cNvPr(sw, el, link, el.type === "text" ? "Quadre de text" : "Forma")}<p:cNvSpPr${txBox}/><p:nvPr>${phXml(el, sw)}</p:nvPr></p:nvSpPr>`;
   const fill = lineGeo ? "<a:noFill/>" : await fillXml(ctx, sw, el.fill, op);
   const sp = `<p:spPr>${xfrmXml(el)}${geomXml(el.geometry, el.adj, el.paths)}${fill}${lineXml(el.line, op)}${shadowXml(el.shadow)}</p:spPr>`;
   const tx = el.text || el.type === "text" ? txBodyXml(ctx, sw, el.text) : "";
@@ -414,16 +499,16 @@ async function shapeXml(ctx: WriteCtx, sw: SlideWrite, el: ShapeProps & { type: 
 }
 
 async function picXml(ctx: WriteCtx, sw: SlideWrite, el: ImageElement): Promise<string> {
-  const img = await registerImage(ctx, el.src, el.mediaRef);
+  const img = await registerImage(ctx, el.src, el.mediaRef, el.svgRef);
   if (!img) {
     // Sense dades: es manté un rectangle buit per no perdre la posició
     return shapeXml(ctx, sw, { ...el, type: "shape", geometry: el.geometry ?? "rect", fill: { type: "solid", color: "#E7E6E6" }, line: el.line, text: undefined } as ShapeProps & { type: "shape" });
   }
   const link = el.link ? addRel(sw, REL_LINK, el.link, true) : undefined;
-  const rid = addRel(sw, REL_IMAGE, "../media/" + img.main.path.split("/").pop());
+  const blipAttr = "external" in img ? `r:link="${addRel(sw, REL_IMAGE, img.external, true)}"` : `r:embed="${addRel(sw, REL_IMAGE, mediaTarget(img.main))}"`;
   let ext = "";
-  if (img.svg) {
-    const sid = addRel(sw, REL_IMAGE, "../media/" + img.svg.path.split("/").pop());
+  if (!("external" in img) && img.svg) {
+    const sid = addRel(sw, REL_IMAGE, mediaTarget(img.svg));
     ext = `<a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}"><asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="${sid}"/></a:ext></a:extLst>`;
   }
   const alpha = el.opacity !== undefined && el.opacity < 1 ? `<a:alphaModFix amt="${Math.round(el.opacity * 100000)}"/>` : "";
@@ -431,8 +516,8 @@ async function picXml(ctx: WriteCtx, sw: SlideWrite, el: ImageElement): Promise<
   const srcRect = c && (c.l || c.t || c.r || c.b)
     ? `<a:srcRect l="${Math.round(c.l * 100000)}" t="${Math.round(c.t * 100000)}" r="${Math.round(c.r * 100000)}" b="${Math.round(c.b * 100000)}"/>`
     : "<a:srcRect/>";
-  const nv = `<p:nvPicPr>${cNvPr(sw, el, link, "Imatge")}<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>`;
-  const bf = `<p:blipFill><a:blip r:embed="${rid}">${alpha}${ext}</a:blip>${srcRect}<a:stretch><a:fillRect/></a:stretch></p:blipFill>`;
+  const nv = `<p:nvPicPr>${cNvPr(sw, el, link, "Imatge")}<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr>${phXml(el, sw)}</p:nvPr></p:nvPicPr>`;
+  const bf = `<p:blipFill><a:blip ${blipAttr}>${alpha}${ext}</a:blip>${srcRect}<a:stretch><a:fillRect/></a:stretch></p:blipFill>`;
   const sp = `<p:spPr>${xfrmXml(el)}${geomXml(el.geometry ?? "rect")}${el.line?.color ? lineXml(el.line) : ""}${shadowXml(el.shadow)}</p:spPr>`;
   return `<p:pic>${nv}${bf}${sp}</p:pic>`;
 }
@@ -484,32 +569,86 @@ async function tableXml(ctx: WriteCtx, sw: SlideWrite, el: TableElement): Promis
   return `<p:graphicFrame>${nv}${xfrmXml({ ...el, rotation: 0, flipH: false, flipV: false }, "p:xfrm")}<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl>${tblPr}<a:tblGrid>${grid}</a:tblGrid>${rows}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`;
 }
 
+/** Actualitza la posició (xfrm) d'un objecte original */
+function setRawXfrm(node: XNode, el: SlideElement) {
+  if (node.name === "mc:AlternateContent") {
+    for (const br of children(node)) {
+      const first = children(br)[0];
+      if (first) setRawXfrm(first, el);
+    }
+    return;
+  }
+  let xf: XNode | undefined = children(node).find((c) => local(c.name) === "xfrm");
+  let rotOk = false;
+  if (!xf) {
+    const sp = child(node, "p:spPr") ?? child(node, "p:grpSpPr");
+    xf = child(sp, "a:xfrm");
+    rotOk = true;
+  }
+  if (!xf) return;
+  const off = child(xf, "a:off"), ext = child(xf, "a:ext");
+  if (!off || !ext) return;
+  // Grups: l'espai dels fills (chOff/chExt) es manté, només es mou el grup
+  off.attrs.x = e(el.x); off.attrs.y = e(el.y);
+  ext.attrs.cx = e(Math.max(0, el.w)); ext.attrs.cy = e(Math.max(0, el.h));
+  if (rotOk) {
+    if (el.rotation) xf.attrs.rot = String(Math.round((((el.rotation % 360) + 360) % 360) * 60000));
+    else delete xf.attrs.rot;
+  }
+}
+
 async function unsupportedXml(ctx: WriteCtx, sw: SlideWrite, el: UnsupportedElement, slidePart: string): Promise<string> {
   if (el.raw && ctx.orig) {
     try {
       const node = parseXml(el.raw);
       const map = new Map<string, string>();
+      let ok = true;
       for (const r of el.rawRels ?? []) {
+        if (r.external) { map.set(r.id, addRel(sw, r.type, r.target, true)); continue; }
         await copyPart(ctx, r.target);
-        if (!ctx.zip.file(r.target)) continue;
+        if (!ctx.zip.file(r.target)) { ok = false; continue; }
         map.set(r.id, addRel(sw, r.type, relTarget(slidePart.slice(0, slidePart.lastIndexOf("/")), r.target)));
       }
+      const fresh = new Set(map.values());
       const fix = (n: XNode) => {
-        for (const [k, v] of Object.entries(n.attrs)) if (k.startsWith("r:") && map.has(v)) n.attrs[k] = map.get(v)!;
+        for (const [k, v] of Object.entries(n.attrs)) {
+          if (!k.startsWith("r:")) continue;
+          if (map.has(v)) n.attrs[k] = map.get(v)!;
+          // Cap r:id sense remapejar: apuntaria a una relació equivocada de la diapositiva nova
+          else if (!fresh.has(v)) ok = false;
+        }
         n.children.forEach((c) => c.name !== "#text" && fix(c));
       };
       fix(node);
-      // Posició nova i id únic
-      const xf = child(node, "p:xfrm");
-      if (xf) {
-        const fresh = parseXml(`<p:xfrm xmlns:a="${NS_A}" xmlns:p="${NS_P}">${xfrmXml({ ...el, rotation: 0 }, "p:xfrm").replace(/^<p:xfrm[^>]*>|<\/p:xfrm>$/g, "")}</p:xfrm>`);
-        xf.children = fresh.children;
+      if (ok) {
+        setRawXfrm(node, el);
+        // Ids únics (el mateix id antic → el mateix id nou, p. ex. Choice/Fallback)
+        const ids = new Map<string, number>();
+        const renum = (n: XNode) => {
+          if (local(n.name) === "cNvPr" && n.attrs.id !== undefined) {
+            if (!ids.has(n.attrs.id)) ids.set(n.attrs.id, ++sw.idN);
+            n.attrs.id = String(ids.get(n.attrs.id));
+          }
+          n.children.forEach((c) => c.name !== "#text" && renum(c));
+        };
+        renum(node);
+        const first = ids.values().next();
+        if (!first.done) sw.spids.set(el.id, first.value);
+        return serializeXml(node);
       }
-      const nv = child(node, "p:nvGraphicFramePr");
-      const c = child(nv, "p:cNvPr");
-      if (c) { c.attrs.id = String(++sw.idN); sw.spids.set(el.id, sw.idN); }
-      return serializeXml(node);
-    } catch { /* es substitueix per un marcador */ }
+    } catch (err) {
+      if (err instanceof MissingMediaError) throw err;
+      /* es substitueix per un marcador */
+    }
+  }
+  // Previsualització en formes (SmartArt, equacions…)
+  if (el.preview?.length && !el.previewSrc) {
+    let out = "";
+    for (const p of el.preview) {
+      if (p.type === "unsupported") continue;
+      out += await elementXml(ctx, sw, { ...p, x: el.x + p.x, y: el.y + p.y, id: p.id + "-pv" } as SlideElement, slidePart);
+    }
+    if (out) return out;
   }
   // Marcador (amb la previsualització com a imatge si n'hi ha)
   if (el.previewSrc) {
@@ -658,7 +797,9 @@ async function slideXml(ctx: WriteCtx, sw: SlideWrite, slide: SlideModel, slideP
   const name = slide.name ? ` name="${esc(slide.name)}"` : "";
   const show = slide.hidden ? ' show="0"' : "";
   const spTreeHead = `<p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>`;
-  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld xmlns:a="${NS_A}" xmlns:r="${NS_R}" xmlns:p="${NS_P}"${show}><p:cSld${name}>${bg}<p:spTree>${spTreeHead}${tree}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${transitionXml(slide)}${timingXml(slide, sw)}</p:sld>`;
+  // Disseny de l'editor (extensió ignorada per PowerPoint)
+  const ext = slide.layout ? `<p:extLst><p:ext uri="${CLIO_EXT_URI}"><clio:layout xmlns:clio="${CLIO_NS}" val="${esc(slide.layout)}"/></p:ext></p:extLst>` : "";
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<p:sld xmlns:a="${NS_A}" xmlns:r="${NS_R}" xmlns:p="${NS_P}"${show}><p:cSld${name}>${bg}<p:spTree>${spTreeHead}${tree}</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${transitionXml(slide)}${timingXml(slide, sw)}${ext}</p:sld>`;
 }
 
 // ─── Entrada principal ───────────────────────────────────────────────────────
@@ -672,7 +813,8 @@ export async function writePptx(deck: DeckModel, original?: Buffer): Promise<Buf
   pptx.layout = "CLIO";
   const theme = deck.theme ?? DEFAULT_THEME;
   pptx.theme = { headFontFace: theme.fonts.heading, bodyFontFace: theme.fonts.body };
-  if (deck.title) pptx.title = deck.title;
+  pptx.title = deck.title ?? "";
+  pptx.author = "Clio";
   pptx.company = "Clio";
   const slides = deck.slides.length ? deck.slides : [{ id: "s", elements: [] } as SlideModel];
   const hasSections = slides.some((s) => s.section);
@@ -691,8 +833,12 @@ export async function writePptx(deck: DeckModel, original?: Buffer): Promise<Buf
   if (original && original.length) {
     try {
       const { assertSafeZip } = await import("@/lib/zip-guard");
-      orig = (await assertSafeZip(original)).zip as JSZipType;
-    } catch { orig = null; }
+      orig = (await assertSafeZip(original, SLIDES_ZIP_LIMITS)).zip as JSZipType;
+    } catch (err) {
+      orig = null;
+      // Sense l'original es perdrien imatges, gràfics i multimèdia: millor no desar
+      if (referencesOriginal(deck)) throw new Error(`No s'ha pogut obrir el fitxer original per conservar-ne les imatges i els objectes${err instanceof Error ? ` (${err.message})` : ""}`);
+    }
   }
   const typesXml = await zip.file("[Content_Types].xml")!.async("string");
   const types = parseXml(typesXml);
@@ -701,7 +847,7 @@ export async function writePptx(deck: DeckModel, original?: Buffer): Promise<Buf
     zip, orig,
     origTypes: origTypesTxt ? parseXml(origTypesTxt) : null,
     lang: deck.lang || "ca-ES",
-    media: new Map(), mediaN: 0,
+    media: new Map(), mediaN: 0, mediaPaths: new Set(),
     defaults: new Set(children(types, "Default").map((d) => (d.attrs.Extension ?? "").toLowerCase())),
     overrides: new Map(),
     copied: new Set(),
@@ -716,7 +862,7 @@ export async function writePptx(deck: DeckModel, original?: Buffer): Promise<Buf
     const keep = children(parseXml(existing), "Relationship")
       .filter((r) => /\/(slideLayout|notesSlide)$/.test(r.attrs.Type ?? ""))
       .map((r) => `<Relationship Id="${esc(r.attrs.Id)}" Type="${esc(r.attrs.Type)}" Target="${esc(r.attrs.Target)}"/>`);
-    const sw: SlideWrite = { rels: keep, relN: 0, idN: 1, slideNo: i + 1, spids: new Map(), relCache: new Map() };
+    const sw: SlideWrite = { rels: keep, relN: 0, idN: 1, slideNo: i + 1, spids: new Map(), relCache: new Map(), phIdx: 12 };
     const xml = await slideXml(ctx, sw, slides[i], part);
     zip.file(part, xml);
     zip.file(relsPath, `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sw.rels.join("")}</Relationships>`);
@@ -731,8 +877,24 @@ export async function writePptx(deck: DeckModel, original?: Buffer): Promise<Buf
       const re = new RegExp(`<a:${k}>[\\s\\S]*?</a:${k}>`);
       out = out.replace(re, `<a:${k}><a:srgbClr val="${hex(v)}"/></a:${k}>`);
     }
-    if (deck.theme.name) out = out.replace(/<a:clrScheme name="[^"]*"/, `<a:clrScheme name="${esc(deck.theme.name)}"`);
+    if (deck.theme.name) {
+      out = out.replace(/<a:clrScheme name="[^"]*"/, `<a:clrScheme name="${esc(deck.theme.name)}"`);
+      out = out.replace(/(<a:theme\b[^>]*?\bname=")[^"]*"/, `$1${esc(deck.theme.name)}"`);
+    }
     zip.file(themePath, out);
+  }
+
+  // Propietats del document: es conserven les de l'original (autor, dates…)
+  const origCore = orig ? await orig.file("docProps/core.xml")?.async("string") : undefined;
+  if (origCore && /<cp:coreProperties/.test(origCore)) {
+    let core = origCore.replace(/<dcterms:modified([^>]*)>[^<]*<\/dcterms:modified>/, `<dcterms:modified$1>${new Date().toISOString().replace(/\.\d+Z$/, "Z")}</dcterms:modified>`);
+    if (deck.title !== undefined) {
+      core = /<dc:title>/.test(core) ? core.replace(/<dc:title>[^<]*<\/dc:title>/, `<dc:title>${esc(deck.title)}</dc:title>`) : core.replace("</cp:coreProperties>", `<dc:title>${esc(deck.title)}</dc:title></cp:coreProperties>`);
+    }
+    zip.file("docProps/core.xml", core);
+  } else {
+    const core = await zip.file("docProps/core.xml")?.async("string");
+    if (core) zip.file("docProps/core.xml", core.replace(/<dc:title>[^<]*<\/dc:title>/, `<dc:title>${esc(deck.title ?? "")}</dc:title>`).replace(/PptxGenJS/g, "Clio"));
   }
 
   // [Content_Types].xml
@@ -745,6 +907,8 @@ export async function writePptx(deck: DeckModel, original?: Buffer): Promise<Buf
     } else if (!ct.includes(`PartName="${k}"`)) addTypes.push(`<Override PartName="${esc(k)}" ContentType="${esc(v)}"/>`);
   }
   if (addTypes.length) ct = ct.replace("</Types>", addTypes.join("") + "</Types>");
+  // pptxgenjs declara patrons inexistents (slideMaster2…): fora les declaracions de parts que no hi són
+  ct = ct.replace(/<Override PartName="\/([^"]+)"[^>]*\/>/g, (m, part: string) => (zip.file(part) ? m : ""));
   zip.file("[Content_Types].xml", ct);
 
   return zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE", compressionOptions: { level: 6 } });
@@ -756,6 +920,7 @@ interface PptxLike {
   layout: string;
   theme: { headFontFace?: string; bodyFontFace?: string };
   title: string;
+  author: string;
   company: string;
   addSection(p: { title: string }): void;
   addSlide(p?: { sectionTitle?: string }): PptxSlideLike;

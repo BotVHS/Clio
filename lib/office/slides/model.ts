@@ -226,6 +226,8 @@ export interface ImageElement extends ElementBase {
   naturalH?: number;
   /** SVG original (icones): s'escriu amb una còpia PNG per compatibilitat */
   svg?: boolean;
+  /** Camí de la versió SVG dins el ZIP original (la imatge de mediaRef n'és la còpia PNG) */
+  svgRef?: string;
 }
 
 export interface CellBorder { color: string; width: number }
@@ -256,7 +258,7 @@ export interface TableElement extends ElementBase {
 /** Objecte no editable (gràfic, SmartArt, OLE…). Es conserva en desar si ve de l'original. */
 export interface UnsupportedElement extends ElementBase {
   type: "unsupported";
-  kind: "chart" | "smartart" | "ole" | "video" | "audio" | "math" | "other";
+  kind: "chart" | "smartart" | "ole" | "video" | "audio" | "math" | "ink" | "other";
   label: string;
   /** Imatge de previsualització (data URI SVG/PNG) */
   previewSrc?: string;
@@ -265,7 +267,7 @@ export interface UnsupportedElement extends ElementBase {
   /** XML original del graphicFrame (per conservar-lo en desar) */
   raw?: string;
   /** Relacions referenciades pel XML original: rId → camí dins el ZIP */
-  rawRels?: { id: string; target: string; type: string }[];
+  rawRels?: { id: string; target: string; type: string; external?: boolean }[];
 }
 
 export type SlideElement = TextElement | ShapeElement | ImageElement | TableElement | UnsupportedElement;
