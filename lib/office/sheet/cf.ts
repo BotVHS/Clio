@@ -126,7 +126,7 @@ export class CfEvaluator {
 
   /** Resultat del format condicional per a una cel·la (null si no n'hi ha). */
   at(r: number, c: number): CfResult | null {
-    let res: CfResult | null = null;
+    let res = null as CfResult | null;
     for (const rc of this.caches) {
       const rg = rc.ranges.find((x) => r >= x.r1 && r <= x.r2 && c >= x.c1 && c <= x.c2);
       if (!rg) continue;

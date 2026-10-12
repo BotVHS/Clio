@@ -20,7 +20,7 @@ import { compare } from "./formula/functions/helpers";
 import { editText, formatValue, isDateFormat, parseInput } from "./numfmt";
 import {
   MAX_COLS, MAX_ROWS, newSheet, parseMultiRange, parseRange, rangeToA1,
-  type CellModel, type CellStyle, type ChartModel, type ColumnFilter, type ConditionalFormat, type DataValidation,
+  type BorderLineStyle, type CellModel, type CellStyle, type ChartModel, type ColumnFilter, type ConditionalFormat, type DataValidation,
   type DefinedName, type MergeRange, type RangeAddr, type WorkbookModel, type WorkbookProps,
 } from "./model";
 
@@ -484,7 +484,7 @@ export class SheetStore {
   }
 
   /** Vores d'un rang: totes, exteriors, interiors, una banda, cap */
-  applyBorders(s: number, ranges: RangeAddr[], kind: "all" | "outer" | "inner" | "thickOuter" | "top" | "bottom" | "left" | "right" | "none" | "doubleBottom" | "thickBottom" | "topBottom", line: { style: CellStyle["borderTop"] extends infer T ? NonNullable<T>["style"] : never; color?: string }) {
+  applyBorders(s: number, ranges: RangeAddr[], kind: "all" | "outer" | "inner" | "thickOuter" | "top" | "bottom" | "left" | "right" | "none" | "doubleBottom" | "thickBottom" | "topBottom", line: { style: BorderLineStyle; color?: string }) {
     return this.applyStyle(s, ranges, (st, r, c) => {
       const rg = ranges.find((x) => r >= x.r1 && r <= x.r2 && c >= x.c1 && c <= x.c2)!;
       const b = { style: line.style, color: line.color };
@@ -546,7 +546,7 @@ export class SheetStore {
         for (const [r, c, cell] of list) {
           let next: CellModel | undefined;
           if (what === "all") next = undefined;
-          else if (what === "contents") next = { ...cell, v: null }, delete next.f, delete next.link;
+          else if (what === "contents") { next = { ...cell, v: null }; delete next.f; delete next.link; }
           else if (what === "formats") { next = { ...cell }; delete next.s; }
           else if (what === "notes") { next = { ...cell }; delete next.note; }
           else { next = { ...cell }; delete next.link; }

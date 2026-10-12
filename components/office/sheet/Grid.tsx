@@ -68,7 +68,7 @@ interface GridProps {
   onLinkOpen?: (link: string) => void;
   overlay?: (api: GridOverlayApi) => ReactNode;
   /** Focus al teclat (p. ex. reenfocar l'editor ocult després d'un clic) */
-  onGridPointerDown?: () => void;
+  onGridPointerDown?: (pointerType?: string) => void;
 }
 
 type Drag =
@@ -345,7 +345,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
 
   const onPointerDown = (e: React.PointerEvent) => {
     const p = propsRef.current;
-    p.onGridPointerDown?.();
+    p.onGridPointerDown?.(e.pointerType);
     const pt = localPoint(e);
     if (e.pointerType === "touch") {
       const t = { x: pt.x, y: pt.y, t: Date.now(), moved: false, timer: null as ReturnType<typeof setTimeout> | null, id: e.pointerId };
@@ -676,7 +676,8 @@ function ChartsLayer({ store, sheet, version, g, readOnly, onChange, onEdit }: {
   store: SheetStore; sheet: number; version: number; g: Geometry; readOnly: boolean;
   onChange?: (charts: ChartModel[]) => void; onEdit?: (id: string) => void;
 }) {
-  const charts = store.sheet(sheet).meta.charts ?? [];
+  const metaCharts = store.sheet(sheet).meta.charts;
+  const charts = useMemo(() => metaCharts ?? [], [metaCharts]);
   const [selected, setSelected] = useState<string | null>(null);
   const [live, setLive] = useState<ChartModel | null>(null);
   const dragRef = useRef<{ id: string; mode: "move" | "resize"; sx: number; sy: number; orig: ChartModel } | null>(null);

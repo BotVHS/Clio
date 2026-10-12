@@ -768,12 +768,12 @@ function fillSheet(ws: Worksheet, sheet: SheetModel, styles: CellStyle[]) {
     const formulae = dv.type === "list"
       ? [dv.formulae[0]?.startsWith("=") ? toFileFormula(dv.formulae[0].slice(1)) : `"${(dv.formulae[0] ?? "").replace(/"/g, "")}"`]
       : dv.formulae.map((x) => (/^-?\d+(\.\d+)?$/.test(x) ? Number(x) : toFileFormula(x.replace(/^=/, ""))));
-    ws.dataValidations.add(dv.ref, {
+    (ws as unknown as { dataValidations: { add: (a: string, v: unknown) => void } }).dataValidations.add(dv.ref, {
       type: dv.type, operator: dv.type === "list" || dv.type === "custom" ? undefined : (dv.operator ?? "between"),
       allowBlank: dv.allowBlank !== false, formulae,
       showErrorMessage: true, errorTitle: dv.errorTitle, error: dv.error,
       showInputMessage: !!dv.prompt, prompt: dv.prompt, promptTitle: dv.promptTitle,
-    } as ExcelJSNS.DataValidation);
+    });
   }
   const ps = sheet.pageSetup;
   if (ps) {
@@ -841,7 +841,7 @@ async function applyModel(wb: Workbook, model: WorkbookModel, fromOriginal: bool
     let ws = sheet.id ? existing.get(sheet.id) : undefined;
     if (ws) { clearWorksheet(ws); ws.name = name; existing.delete(sheet.id!); }
     else ws = wb.addWorksheet(name);
-    ws.orderNo = i;
+    (ws as unknown as { orderNo: number }).orderNo = i;
     targets.push(ws);
   });
   model.sheets.forEach((sheet, i) => fillSheet(targets[i], sheet, model.styles ?? [{}]));
@@ -865,7 +865,7 @@ async function applyModel(wb: Workbook, model: WorkbookModel, fromOriginal: bool
     const json = JSON.stringify({ v: 1, sheets: metaSheets } satisfies MetaJson);
     const ws = wb.addWorksheet(META_SHEET, { state: "veryHidden" });
     for (let i = 0, r = 1; i < json.length; i += 30000, r++) ws.getCell(r, 1).value = json.slice(i, i + 30000);
-    ws.orderNo = model.sheets.length;
+    (ws as unknown as { orderNo: number }).orderNo = model.sheets.length;
   }
 
   // Full actiu

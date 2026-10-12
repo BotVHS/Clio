@@ -134,7 +134,7 @@ export function argParts(spec: FnSpec, arg: number): { text: string; current: bo
   }
   const parts: { text: string; current: boolean }[] = [{ text: spec.name + "(", current: false }];
   args.forEach((a, i) => {
-    if (i > 0) parts.push({ text: "; ", current: false });
+    if (i > 0) parts.push({ text: ", ", current: false });
     parts.push({ text: a, current: i === idx });
   });
   parts.push({ text: ")", current: false });

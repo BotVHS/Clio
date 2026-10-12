@@ -57,9 +57,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     buffer = await buildOfficeBuffer({
       format,
       body,
-      // L'original només serveix per recuperar recursos si és del mateix format
+      // L'original serveix per recuperar recursos (imatges no modificades…) si és del mateix
+      // format, o d'una presentació ODP (les imatges hi tenen `mediaRef` dins el ZIP de l'ODP)
       original: async () => {
-        if (origen !== format || !node.rutaFisica) return undefined;
+        if ((origen !== format && origen !== "odp") || !node.rutaFisica) return undefined;
         try { return await readFileContent(resolvePhysicalPath(node.rutaFisica), node, node.nom); } catch { return undefined; }
       },
     });

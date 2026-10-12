@@ -280,7 +280,7 @@ export function Presenter({ deck, startIndex, presenterView = false, onExit, win
         {prevSlide && (
           <div key={"p" + prevPos} style={{ position: "absolute", inset: 0, ...transitionStyle(slide, false) }}>{content(prevSlide, visible[prevPos!].i, undefined, undefined)}</div>
         )}
-        <div key={"c" + pos} style={{ position: "absolute", inset: 0, ...transitionStyle(slide, !!prevSlide) }} onAnimationEnd={(e) => { if (e.target === e.currentTarget) setPrevPos(null); }}>
+        <div key={"c" + pos} style={{ position: "absolute", inset: 0, ...(prevSlide ? transitionStyle(slide, true) : {}) }} onAnimationEnd={(e) => { if (e.target === e.currentTarget) setPrevPos(null); }}>
           {content(slide, cur.i, hidden, animating)}
         </div>
         {blank && <div style={{ position: "absolute", inset: 0, background: blank === "black" ? "#000" : "#fff", transition: "opacity .2s" }} />}

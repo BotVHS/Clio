@@ -9,7 +9,7 @@ import { memo, useRef, useState } from "react";
 import { EyeOff, Sparkles, Star, Layers } from "lucide-react";
 import type { DeckModel, SlideModel } from "@/lib/office/slides/model";
 import { slideTitle } from "@/lib/office/slides/model";
-import { SlideView } from "./render";
+import { LazySlideView } from "./render";
 
 interface Props {
   deck: DeckModel;
@@ -29,7 +29,7 @@ const Thumb = memo(function Thumb({ deck, slide, index, width, active, selected 
   return (
     <span className={`relative block rounded-[3px] overflow-hidden bg-white transition-shadow ${active ? "ring-2 ring-[#b7472a] ring-offset-1" : selected ? "ring-2 ring-[#b7472a]/45 ring-offset-1" : "ring-1 ring-border group-hover:ring-text-tertiary"}`}>
       <span className={slide.hidden ? "block opacity-45" : "block"}>
-        <SlideView deck={deck} slide={slide} index={index} width={width} />
+        <LazySlideView deck={deck} slide={slide} index={index} width={width} />
       </span>
       {slide.hidden && <span className="absolute inset-0 flex items-center justify-center"><EyeOff size={16} className="text-text-secondary" /></span>}
     </span>

@@ -467,7 +467,7 @@ export function SlideEditor({ nodeId, nom, format, initialDeck, warnings, onSave
   const deleteSelection = useCallback(() => {
     const sel = selRef.current;
     if (!sel.size) return;
-    updateElements((els) => els.filter((e) => !sel.has(e.id) || (e.locked && !e.inherited && false)));
+    updateElements((els) => els.filter((e) => !sel.has(e.id) || !!e.locked));
     setSelectionRaw(new Set());
     setEditing(null);
   }, [updateElements]);
@@ -608,9 +608,8 @@ export function SlideEditor({ nodeId, nom, format, initialDeck, warnings, onSave
           }
           return f;
         });
-        const others = s.elements.filter((e) => !(e.placeholder && (e.type === "text" || e.type === "shape") && (used.has(e.id) || !elementPlainText(e).trim())) && !isDecor(e));
-        const leftover = others.filter((e) => !e.placeholder || !used.has(e.id));
-        return { ...s, layout: l, elements: [...themeDecor(d, l), ...leftover.filter((e) => !(e.placeholder && olds.includes(e) && used.has(e.id))), ...placed] };
+        const others = s.elements.filter((e) => !isDecor(e) && !(e.placeholder && (e.type === "text" || e.type === "shape") && (used.has(e.id) || !elementPlainText(e).trim())));
+        return { ...s, layout: l, elements: [...themeDecor(d, l, placed), ...others, ...placed] };
       }),
     }));
     setSelectionRaw(new Set());

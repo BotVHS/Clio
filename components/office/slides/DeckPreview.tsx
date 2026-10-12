@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Play, AlertTriangle, EyeOff, StickyNote } from "lucide-react";
 import type { DeckModel } from "@/lib/office/slides/model";
 import { slideTitle } from "@/lib/office/slides/model";
-import { SlideStyles, SlideView } from "./render";
+import { LazySlideView, SlideStyles, SlideView } from "./render";
 import { Presenter } from "./Presenter";
 
 function useSize<T extends HTMLElement>() {
@@ -44,13 +44,24 @@ export function DeckPreview({ deck, truncated, warnings }: { deck: DeckModel; tr
     el?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [index]);
 
-  const onKey = (e: React.KeyboardEvent) => {
-    if (e.key === "ArrowRight" || e.key === "ArrowDown" || e.key === "PageDown" || e.key === " ") { e.preventDefault(); go(index + 1); }
-    else if (e.key === "ArrowLeft" || e.key === "ArrowUp" || e.key === "PageUp") { e.preventDefault(); go(index - 1); }
-    else if (e.key === "Home") { e.preventDefault(); go(0); }
-    else if (e.key === "End") { e.preventDefault(); go(n - 1); }
-    else if (e.key === "F5") { e.preventDefault(); setPresenting(true); }
-  };
+  // Navegació amb el teclat (si el focus és dins el visor o enlloc en concret)
+  useEffect(() => {
+    if (presenting) return;
+    const onKey = (e: KeyboardEvent) => {
+      const a = document.activeElement as HTMLElement | null;
+      const inside = !!rootRef.current && !!a && rootRef.current.contains(a);
+      if (!inside && a && a !== document.body) return;
+      if (a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA" || a.isContentEditable)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "ArrowRight" || e.key === "ArrowDown" || e.key === "PageDown" || (e.key === " " && inside)) { e.preventDefault(); setIndex((i) => Math.min(n - 1, i + 1)); }
+      else if (e.key === "ArrowLeft" || e.key === "ArrowUp" || e.key === "PageUp") { e.preventDefault(); setIndex((i) => Math.max(0, i - 1)); }
+      else if (e.key === "Home") { e.preventDefault(); setIndex(0); }
+      else if (e.key === "End") { e.preventDefault(); setIndex(n - 1); }
+      else if (e.key === "F5") { e.preventDefault(); setPresenting(true); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [presenting, n, rootRef]);
 
   if (!n) {
     return (
@@ -71,7 +82,7 @@ export function DeckPreview({ deck, truncated, warnings }: { deck: DeckModel; tr
   const warn = warnings ?? [];
 
   return (
-    <div ref={rootRef} className="flex flex-col h-full min-h-0 bg-[#e9ecef] outline-none" tabIndex={0} onKeyDown={onKey} aria-label="Previsualització de la presentació">
+    <div ref={rootRef} className="flex flex-col h-full min-h-0 bg-[#e9ecef] outline-none" tabIndex={-1} aria-label="Previsualització de la presentació">
       <SlideStyles />
       {(truncated || (warn.length > 0 && showWarn)) && (
         <div className="shrink-0 flex items-start gap-8 px-12 py-6 bg-amber-50 border-b border-amber-100 text-[11.5px] text-amber-900">
@@ -99,7 +110,7 @@ export function DeckPreview({ deck, truncated, warnings }: { deck: DeckModel; tr
               >
                 <span className="w-[16px] text-right text-[10.5px] text-text-tertiary tabular-nums pt-2 shrink-0">{i + 1}</span>
                 <span className={`relative block rounded-[3px] overflow-hidden ring-offset-1 ${i === index ? "ring-2 ring-[#b7472a]" : "ring-1 ring-border group-hover:ring-text-tertiary"} ${s.hidden ? "opacity-50" : ""}`}>
-                  <SlideView deck={deck} slide={s} index={i} width={thumbW} />
+                  <LazySlideView deck={deck} slide={s} index={i} width={thumbW} />
                   {s.hidden && <EyeOff size={12} className="absolute right-3 top-3 text-text-secondary" />}
                 </span>
               </button>
@@ -142,7 +153,7 @@ export function DeckPreview({ deck, truncated, warnings }: { deck: DeckModel; tr
             <div ref={thumbsRef} className="shrink-0 flex gap-8 overflow-x-auto px-10 py-8 bg-surface border-t border-border" role="listbox" aria-label="Diapositives">
               {deck.slides.map((s, i) => (
                 <button key={s.id} type="button" data-thumb={i} role="option" aria-selected={i === index} onClick={() => go(i)} className={`relative shrink-0 rounded-[3px] overflow-hidden ${i === index ? "ring-2 ring-[#b7472a]" : "ring-1 ring-border"} ${s.hidden ? "opacity-50" : ""}`}>
-                  <SlideView deck={deck} slide={s} index={i} width={thumbW} />
+                  <LazySlideView deck={deck} slide={s} index={i} width={thumbW} />
                   <span className="absolute left-2 bottom-2 px-3 rounded-[2px] bg-black/50 text-white text-[9px] tabular-nums">{i + 1}</span>
                 </button>
               ))}

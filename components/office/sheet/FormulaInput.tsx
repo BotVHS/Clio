@@ -66,6 +66,7 @@ export const FormulaInput = forwardRef<FormulaInputHandle, Props>(function Formu
     },
   }), []);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     const el = ta.current;
     if (el && pendingCaret.current !== null && el.value.length >= pendingCaret.current) {

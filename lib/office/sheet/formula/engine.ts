@@ -396,6 +396,7 @@ export class FormulaEngine {
   }
 
   private makeCtx(s: number, r: number, c: number): Ctx {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
     const self = this;
     const ctx: Ctx = {
       s, r, c,

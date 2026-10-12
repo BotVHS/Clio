@@ -40,7 +40,7 @@ async function buildXlsx(): Promise<Buffer> {
     { type: "cellIs", operator: "greaterThan", formulae: [100], priority: 1, style: { fill: { type: "pattern", pattern: "solid", bgColor: { argb: "FFFFC7CE" } }, font: { color: { argb: "FF9C0006" } } } },
     { type: "colorScale", priority: 2, cfvo: [{ type: "min" }, { type: "max" }], color: [{ argb: "FFFFFFFF" }, { argb: "FF63BE7B" }] } as ExcelJS.ConditionalFormattingRule,
   ] });
-  ws.dataValidations.add("H1:H5", { type: "list", allowBlank: true, formulae: ['"Sí,No"'] });
+  (ws as unknown as { dataValidations: { add: (a: string, v: unknown) => void } }).dataValidations.add("H1:H5", { type: "list", allowBlank: true, formulae: ['"Sí,No"'] });
   const ws2 = wb.addWorksheet("Resum");
   ws2.getCell("A1").value = { formula: "Dades!B4*2", result: 2629 };
   ws2.state = "hidden";

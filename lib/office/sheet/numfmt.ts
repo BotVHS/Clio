@@ -175,16 +175,6 @@ function parseFormat(code: string): ParsedFormat {
 
 // ─── Formatació de nombres ───────────────────────────────────────────────────
 
-function groupThousands(int: string): string {
-  let out = "";
-  for (let i = 0; i < int.length; i++) {
-    const fromRight = int.length - i;
-    out += int[i];
-    if (fromRight > 1 && (fromRight - 1) % 3 === 0) out += THOUSANDS_SEP;
-  }
-  return out;
-}
-
 /** Text de «General»: fins a ~10 xifres significatives, notació científica si cal. */
 export function formatGeneral(n: number): string {
   if (!isFinite(n)) return "#NUM!";
@@ -202,7 +192,9 @@ export function formatGeneral(n: number): string {
 }
 
 function formatScientific(n: number, decimals: number, trim: boolean): string {
-  let [m, e] = n.toExponential(decimals).split("e");
+  const parts = n.toExponential(decimals).split("e");
+  let m = parts[0];
+  const e = parts[1];
   if (trim) m = m.replace(/\.?0+$/, "");
   const exp = parseInt(e, 10);
   return m.replace(".", DECIMAL_SEP) + "E" + (exp < 0 ? "-" : "+") + String(Math.abs(exp)).padStart(2, "0");

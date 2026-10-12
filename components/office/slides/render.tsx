@@ -6,7 +6,7 @@
  * dins el contenidor natiu), que s'escala amb transform.
  */
 
-import { memo, useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { memo, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { BarChart3, Network, Box, Image as ImageIcon, Sigma, Film } from "lucide-react";
 import {
   computeNumbering,
@@ -679,3 +679,20 @@ export const SlideView = memo(function SlideView({ deck, slide, index, width, cl
     </div>
   );
 });
+
+/** Miniatura que només es renderitza quan és (o ha estat) visible: presentacions llargues */
+export function LazySlideView(props: Parameters<typeof SlideView>[0]) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || seen) return;
+    if (typeof IntersectionObserver === "undefined") { setSeen(true); return; }
+    const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) { setSeen(true); io.disconnect(); } }, { rootMargin: "400px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [seen]);
+  const h = props.deck.heightPt * (props.width / props.deck.widthPt);
+  if (!seen) return <div ref={ref} style={{ width: props.width, height: h, background: fillCss(props.slide.background) ?? "#fff" }} />;
+  return <SlideView {...props} />;
+}

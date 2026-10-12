@@ -102,6 +102,7 @@ export function LayoutGallery({ deck, onPick, current }: { deck: DeckModel; onPi
 }
 
 export function ThemeGallery({ deck, onPick, compact }: { deck: DeckModel; onPick: (id: string) => void; compact?: boolean }) {
+  const close = usePopoverClose();
   const previews = useMemo(() => THEMES.map((t) => {
     const d = applyTheme({ ...blankDeck(), widthPt: deck.widthPt, heightPt: deck.heightPt, slides: [newSlide({ widthPt: deck.widthPt, heightPt: deck.heightPt, theme: blankDeck().theme }, "title")] }, t);
     const s = d.slides[0];
@@ -117,7 +118,7 @@ export function ThemeGallery({ deck, onPick, compact }: { deck: DeckModel; onPic
           title={`Tema ${t.name}`}
           aria-label={`Tema ${t.name}`}
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => onPick(t.id)}
+          onClick={() => { onPick(t.id); if (!compact) close(); }}
           className={`shrink-0 rounded-[3px] overflow-hidden ring-offset-1 ${deck.theme?.id === t.id ? "ring-2 ring-[#b7472a]" : "ring-1 ring-border hover:ring-[#b7472a]"}`}
         >
           <SlideView deck={d} slide={slide} index={0} width={compact ? 84 : 132} />

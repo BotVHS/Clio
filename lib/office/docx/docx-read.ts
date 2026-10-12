@@ -932,11 +932,8 @@ export class DocxReader {
     const anyCellBorders = !!find(tbl, "w:tcBorders") && findAll(tbl, "w:tcBorders").some((b) => bordersVisible(b));
     const borders = visible || anyCellBorders ? "" : ' data-borders="none"';
     let grid = kids(kid(tbl, "w:tblGrid"), "w:gridCol").map((g) => twipToPx(num(g.attrs["w:w"]) ?? 0));
-    const total = grid.reduce((a, b) => a + b, 0);
-    if (total > this.contentWidthPx * 1.02 && total > 0) grid = grid.map((w) => (w * this.contentWidthPx) / total);
-    grid = grid.map((w) => Math.max(24, Math.round(w)));
 
-    interface Cell { col: number; span: number; rowspan: number; html: string; bg?: string; valign?: string; th: boolean }
+    interface Cell { col: number; span: number; rowspan: number; html: string; bg?: string; valign?: string; th: boolean; wPx?: number }
     const rows: { cells: Cell[] }[] = [];
     const owner: Cell[] = [];
     for (const tr of kids(tbl, "w:tr")) {
@@ -967,6 +964,7 @@ export class DocxReader {
           bg: fill && fill !== "#FFFFFF" ? fill : undefined,
           valign: va === "center" ? "middle" : va === "bottom" ? "bottom" : undefined,
           th: header,
+          wPx: attr(kid(tcPr, "w:tcW"), "w:type") === "dxa" ? twipToPx(num(attr(kid(tcPr, "w:tcW"), "w:w")) ?? 0) || undefined : undefined,
         };
         for (let i = col; i < col + span; i++) owner[i] = cell;
         row.cells.push(cell);
@@ -975,7 +973,20 @@ export class DocxReader {
       rows.push(row);
     }
     const nCols = Math.max(grid.length, ...rows.map((r) => r.cells.reduce((m, c) => Math.max(m, c.col + c.span), 0)));
+    // Graella absent o simbòlica (alguns generadors escriuen gridCol w=100): es dedueix de les
+    // amplades de cel·la (tcW) o es reparteix l'amplada del contingut a parts iguals
+    if (grid.reduce((a, b) => a + b, 0) < this.contentWidthPx * 0.25) {
+      const fromCells: number[] = [];
+      for (const r of rows) for (const c of r.cells) if (c.span === 1 && c.wPx && !fromCells[c.col]) fromCells[c.col] = c.wPx;
+      const ok = Array.from({ length: nCols }, (_, i) => fromCells[i]).every((w) => !!w);
+      grid = ok
+        ? Array.from({ length: nCols }, (_, i) => fromCells[i])
+        : Array.from({ length: nCols }, () => this.contentWidthPx / Math.max(1, nCols));
+    }
     while (grid.length < nCols) grid.push(Math.round(this.contentWidthPx / Math.max(1, nCols)));
+    const total = grid.reduce((a, b) => a + b, 0);
+    if (total > this.contentWidthPx * 1.02 && total > 0) grid = grid.map((w) => (w * this.contentWidthPx) / total);
+    grid = grid.map((w) => Math.max(24, Math.round(w)));
     const colgroup = `<colgroup>${grid.slice(0, nCols).map((w) => `<col style="width: ${w}px">`).join("")}</colgroup>`;
     const body = rows.map((r) => `<tr>${r.cells.map((c) => {
       const tag = c.th ? "th" : "td";

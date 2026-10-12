@@ -63,6 +63,17 @@ export function cssFont(st: CellStyle, zoom: number): string {
   return f;
 }
 
+/** Propietats CSS (sense la forma abreujada «font») per als editors */
+export function fontCss(st: CellStyle, zoom: number): { fontFamily: string; fontSize: string; fontWeight: number; fontStyle: string } {
+  const size = st.size ?? DEFAULT_FONT_SIZE;
+  return {
+    fontFamily: `${st.font && st.font !== DEFAULT_FONT ? `"${st.font}", ` : ""}Calibri, Carlito, "Segoe UI", Arial, sans-serif`,
+    fontSize: `${((size * 4) / 3) * zoom}px`,
+    fontWeight: st.bold ? 700 : 400,
+    fontStyle: st.italic ? "italic" : "normal",
+  };
+}
+
 const widthCache = new Map<string, number>();
 export function measure(ctx: CanvasRenderingContext2D, font: string, text: string): number {
   const k = font + "\u0001" + text;

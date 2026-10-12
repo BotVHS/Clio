@@ -409,6 +409,7 @@ export function Canvas(props: Props) {
       )}
       <div
         ref={wrapRef}
+        data-slide-canvas=""
         className="absolute inset-0 shadow-[0_2px_10px_rgba(13,27,42,0.12),0_0_0_1px_rgba(13,27,42,0.06)] bg-white"
         style={{ touchAction: "none", cursor: drawMode ? "crosshair" : undefined }}
         onPointerDown={onPointerDown}

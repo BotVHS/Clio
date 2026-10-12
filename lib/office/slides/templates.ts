@@ -8,6 +8,7 @@ import {
   type DeckModel, type DeckTheme, type Fill, type Paragraph, type PlaceholderType, type RunStyle, type ShapeElement,
   type SlideElement, type SlideModel, type TextElement, type ThemeColors,
 } from "./model";
+import { darken, lighten } from "./ops";
 
 // ─── Dissenys ────────────────────────────────────────────────────────────────
 
@@ -181,9 +182,10 @@ export function themeBackground(deck: Pick<DeckModel, "theme">): Fill | undefine
 }
 
 export function newSlide(deck: Pick<DeckModel, "widthPt" | "heightPt" | "theme">, layout: LayoutId = "titleContent"): SlideModel {
-  const decor = themeDecor(deck, layout);
+  const els = layoutElements(layout, deck);
+  const decor = themeDecor(deck, layout, els);
   const bg = themeBackground(deck);
-  return { id: newId("s"), layout, elements: [...decor, ...layoutElements(layout, deck)], ...(bg ? { background: bg } : {}) };
+  return { id: newId("s"), layout, elements: [...decor, ...els], ...(bg ? { background: bg } : {}) };
 }
 
 /** Presentació nova (16:9) amb una diapositiva de títol */
@@ -211,10 +213,13 @@ export interface BuiltinTheme {
   background?: Fill;
   style?: ThemeStyle;
   /** Formes decoratives (es col·loquen al fons, bloquejades) */
-  decor?: (W: number, H: number, layout: LayoutId | undefined, c: ThemeColors) => Omit<ShapeElement, "id">[];
+  decor?: (W: number, H: number, layout: LayoutId | undefined, c: ThemeColors, title?: TitleBox) => (Omit<ShapeElement, "id"> | null)[];
 }
 
 const DECOR_PREFIX = "Decoració del tema";
+
+/** Rectangle del títol de la diapositiva (les decoracions que en depenen s'hi col·loquen a sota) */
+export interface TitleBox { x: number; y: number; w: number; h: number; center: boolean }
 
 function rect(name: string, x: number, y: number, w: number, h: number, fill: Fill, geometry = "rect", extra: Partial<ShapeElement> = {}): Omit<ShapeElement, "id"> {
   return { type: "shape", name: `${DECOR_PREFIX} · ${name}`, x: round2(x), y: round2(y), w: round2(w), h: round2(h), geometry, fill, line: { color: null, width: 0 }, locked: true, ...extra };
@@ -237,8 +242,8 @@ export const THEMES: BuiltinTheme[] = [
     colors: pal("#0D1B2A", "#FFFFFF", "#0F4C81", "#E8F0F9", ["#0F4C81", "#E0B450", "#2E86AB", "#6B7A8D", "#4C8BD9", "#2A9D8F"]),
     background: { type: "solid", color: "#FFFFFF" },
     style: { titleColor: "#0F4C81", textColor: "#0D1B2A", subtleColor: "#6B7A8D", titleBold: true },
-    decor: (W, H, layout, c) => layout === "title" || layout === "section"
-      ? [rect("Banda", 0, 0, W * 0.035, H, { type: "solid", color: c.accent1 }), rect("Línia", W * 0.1, H * 0.585, W * 0.12, 3, { type: "solid", color: c.accent2 })]
+    decor: (W, H, layout, c, t) => layout === "title" || layout === "section"
+      ? [rect("Banda", 0, 0, W * 0.035, H, { type: "solid", color: c.accent1 }), t ? rect("Línia", t.center ? t.x + t.w / 2 - W * 0.06 : t.x + 7, t.y + t.h + 6, W * 0.12, 3, { type: "solid", color: c.accent2 }) : null]
       : [rect("Banda superior", 0, 0, W, H * 0.018, { type: "solid", color: c.accent1 }), rect("Peu", W * 0.0667, H * 0.93, W * 0.08, 2, { type: "solid", color: c.accent2 })],
   },
   {
@@ -247,9 +252,9 @@ export const THEMES: BuiltinTheme[] = [
     colors: pal("#F4F7FB", "#0F2741", "#9FB3C8", "#16324F", ["#2EC4B6", "#FF9F1C", "#E71D36", "#CBF3F0", "#5FA8D3", "#FFBF69"], "#7FDBDA", "#B8C5D6"),
     background: { type: "gradient", kind: "linear", angle: 45, stops: [{ pos: 0, color: "#0F2741" }, { pos: 1, color: "#1B4965" }] },
     style: { titleColor: "#FFFFFF", textColor: "#E6EEF5", subtleColor: "#9FB3C8" },
-    decor: (W, H, layout, c) => layout === "title"
+    decor: (W, H, layout, c, t) => layout === "title"
       ? [rect("Onada", -W * 0.1, H * 0.82, W * 1.2, H * 0.4, { type: "solid", color: c.accent1, alpha: 0.18 }, "ellipse")]
-      : [rect("Accent", W * 0.0667, H * 0.245, W * 0.06, 3, { type: "solid", color: c.accent1 })],
+      : [t ? rect("Accent", t.center ? t.x + t.w / 2 - W * 0.03 : t.x + 7, t.y + t.h + 2, W * 0.06, 3, { type: "solid", color: c.accent1 }) : null],
   },
   {
     id: "terracota", name: "Terracota",
@@ -275,9 +280,9 @@ export const THEMES: BuiltinTheme[] = [
     colors: pal("#F9FAFB", "#111827", "#9CA3AF", "#1F2937", ["#8B5CF6", "#22D3EE", "#F472B6", "#FBBF24", "#34D399", "#60A5FA"], "#A78BFA", "#C4B5FD"),
     background: { type: "gradient", kind: "linear", angle: 45, stops: [{ pos: 0, color: "#0B1020" }, { pos: 0.6, color: "#151B33" }, { pos: 1, color: "#2A1E4D" }] },
     style: { titleColor: "#FFFFFF", textColor: "#E5E7EB", subtleColor: "#9CA3AF", titleBold: true },
-    decor: (W, H, layout, c) => layout === "title"
+    decor: (W, H, layout, c, t) => layout === "title"
       ? [rect("Halo", W * 0.55, -H * 0.4, W * 0.7, W * 0.7, { type: "gradient", kind: "radial", angle: 0, stops: [{ pos: 0, color: c.accent1, alpha: 0.45 }, { pos: 1, color: c.accent1, alpha: 0 }] }, "ellipse")]
-      : [rect("Accent", W * 0.0667, H * 0.245, W * 0.05, 3, { type: "gradient", kind: "linear", angle: 0, stops: [{ pos: 0, color: c.accent1 }, { pos: 1, color: c.accent2 }] })],
+      : [t ? rect("Accent", t.center ? t.x + t.w / 2 - W * 0.025 : t.x + 7, t.y + t.h + 2, W * 0.05, 3, { type: "gradient", kind: "linear", angle: 0, stops: [{ pos: 0, color: c.accent1 }, { pos: 1, color: c.accent2 }] }) : null],
   },
   {
     id: "aurora", name: "Aurora",
@@ -295,9 +300,9 @@ export const THEMES: BuiltinTheme[] = [
     colors: pal("#222222", "#FFFFFF", "#1F4E79", "#DEEBF7", ["#1F4E79", "#2E75B6", "#9DC3E6", "#F4B183", "#A9D18E", "#FFD966"]),
     background: { type: "solid", color: "#FFFFFF" },
     style: { titleColor: "#FFFFFF", textColor: "#222222", subtleColor: "#595959", titleBold: true },
-    decor: (W, H, layout, c) => layout === "title"
+    decor: (W, H, layout, c, t) => layout === "title"
       ? [rect("Fons", 0, 0, W, H, { type: "solid", color: c.accent1 }), rect("Línia", W * 0.1, H * 0.58, W * 0.8, 1.5, { type: "solid", color: "#FFFFFF" })]
-      : layout === "blank" ? [] : [rect("Capçalera", 0, 0, W, H * 0.06 + H * 0.2 + 4, { type: "solid", color: c.accent1 })],
+      : layout === "blank" || !t || t.y > H * 0.4 ? [] : [rect("Capçalera", 0, 0, W, t.y + t.h + 4, { type: "solid", color: c.accent1 })],
   },
   {
     id: "pastel", name: "Pastel",
@@ -334,11 +339,19 @@ export function toDeckTheme(t: BuiltinTheme): DeckTheme {
   return { id: t.id, name: t.name, fonts: { ...t.fonts }, colors: { ...t.colors } };
 }
 
-export function themeDecor(deck: Pick<DeckModel, "widthPt" | "heightPt" | "theme">, layout: LayoutId | string | undefined): SlideElement[] {
+export function themeDecor(deck: Pick<DeckModel, "widthPt" | "heightPt" | "theme">, layout: LayoutId | string | undefined, elements: SlideElement[] = []): SlideElement[] {
   const t = THEMES.find((x) => x.id === deck.theme?.id);
   if (!t?.decor) return [];
   const colors = deck.theme?.colors ?? t.colors;
-  return t.decor(deck.widthPt, deck.heightPt, layout as LayoutId, colors).map((d) => ({ ...d, id: newId() }) as ShapeElement);
+  const title = elements.find((e) => !isDecor(e) && (e.placeholder === "title" || e.placeholder === "ctrTitle"));
+  const tb: TitleBox | undefined = title ? {
+    x: title.x, y: title.y, w: title.w, h: title.h,
+    center: (title.type === "text" || title.type === "shape") && title.text?.paragraphs[0]?.align === "center",
+  } : undefined;
+  const lay = (layout === "title" || title?.placeholder === "ctrTitle") ? "title" : layout;
+  return t.decor(deck.widthPt, deck.heightPt, lay as LayoutId, colors, tb)
+    .filter((d): d is Omit<ShapeElement, "id"> => !!d)
+    .map((d) => ({ ...d, id: newId() }) as ShapeElement);
 }
 
 export function isDecor(el: SlideElement): boolean {
@@ -366,6 +379,12 @@ const COLOR_KEYS: (keyof ThemeColors)[] = ["dk1", "lt1", "dk2", "lt2", "accent1"
 function mapColorsFn(from: ThemeColors | undefined, to: ThemeColors, extra: [string, string][] = []): (c: string | undefined) => string | undefined {
   const m = new Map<string, string>();
   if (from) for (const k of COLOR_KEYS) if (from[k] && to[k] && !m.has(from[k].toUpperCase())) m.set(from[k].toUpperCase(), to[k]);
+  // Tons clars/foscos dels accents (estils de taula, estils ràpids…)
+  if (from) for (const k of COLOR_KEYS) {
+    if (!k.startsWith("accent") || !from[k] || !to[k]) continue;
+    for (const t of [0.2, 0.35, 0.4, 0.5, 0.6, 0.8, 0.85]) { const a = lighten(from[k], t); if (!m.has(a)) m.set(a, lighten(to[k], t)); }
+    for (const t of [0.15, 0.25, 0.45, 0.5]) { const a = darken(from[k], t); if (!m.has(a)) m.set(a, darken(to[k], t)); }
+  }
   for (const [a, b] of extra) m.set(a.toUpperCase(), b);
   return (c) => (c ? m.get(c.toUpperCase()) ?? c : c);
 }
@@ -409,6 +428,40 @@ function mapElementColors(el: SlideElement, mc: (c: string | undefined) => strin
   return el;
 }
 
+function luminance(hex: string): number {
+  const n = parseInt(hex.replace("#", ""), 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2];
+}
+
+export function contrastRatio(a: string, b: string): number {
+  const la = luminance(a), lb = luminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
+
+/** Color dominant d'un fons (per comprovar el contrast del text) */
+function fillColor(f: Fill | undefined): string | undefined {
+  if (!f) return undefined;
+  if (f.type === "solid") return f.color;
+  if (f.type === "gradient" && f.stops.length) return f.stops[Math.floor(f.stops.length / 2)].color;
+  return undefined;
+}
+
+/** Text sense prou contrast amb el fons nou (formes sense emplenament) → color de text del tema */
+function fixContrast(el: SlideElement, bg: string | undefined, text: string): SlideElement {
+  if (!bg || (el.type !== "text" && el.type !== "shape") || !el.text) return el;
+  const own = fillColor(el.fill);
+  const base = own ?? bg;
+  const fix = <T extends RunStyle>(r: T): T => (r.color && !r.outline && contrastRatio(r.color, base) < 2 && !own ? { ...r, color: text } : r);
+  return {
+    ...el,
+    text: { ...el.text, paragraphs: el.text.paragraphs.map((p) => ({ ...p, runs: p.runs.map(fix), defaults: p.defaults ? fix(p.defaults) : p.defaults })) },
+  };
+}
+
 /** Aplica un tema integrat a tota la presentació (o només a unes diapositives) */
 export function applyTheme(deck: DeckModel, theme: BuiltinTheme, onlySlides?: Set<string>): DeckModel {
   const old = deck.theme ?? DEFAULT_THEME;
@@ -425,8 +478,10 @@ export function applyTheme(deck: DeckModel, theme: BuiltinTheme, onlySlides?: Se
   const next: DeckModel = { ...deck, theme: toDeckTheme(theme) };
   next.slides = deck.slides.map((s) => {
     if (onlySlides && !onlySlides.has(s.id)) return s;
-    const elements = s.elements.filter((e) => !isDecor(e)).map((e) => mapElementColors(e, mc, { from: old.fonts, to: theme.fonts }, ts));
-    const decor = themeDecor(next, s.layout);
+    const bg = fillColor(theme.background) ?? fillColor(s.background);
+    const textColor = ts.textColor ?? theme.colors.dk1;
+    const elements = s.elements.filter((e) => !isDecor(e)).map((e) => fixContrast(mapElementColors(e, mc, { from: old.fonts, to: theme.fonts }, ts), bg, textColor));
+    const decor = themeDecor(next, s.layout, elements);
     return { ...s, background: theme.background ? JSON.parse(JSON.stringify(theme.background)) as Fill : s.background, elements: [...decor, ...elements] };
   });
   return next;

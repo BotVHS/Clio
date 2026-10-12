@@ -331,12 +331,20 @@ export function TextEditor({
     else {
       const doc = document as Document & { caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null };
       let node: Node | null = null, offset = 0;
-      if (doc.caretPositionFromPoint) {
-        const cp = doc.caretPositionFromPoint(initial.x, initial.y);
-        if (cp) { node = cp.offsetNode; offset = cp.offset; }
-      } else if (document.caretRangeFromPoint) {
-        const cr = document.caretRangeFromPoint(initial.x, initial.y);
-        if (cr) { node = cr.startContainer; offset = cr.startOffset; }
+      const probe = (x: number, y: number) => {
+        if (doc.caretPositionFromPoint) {
+          const cp = doc.caretPositionFromPoint(x, y);
+          if (cp) { node = cp.offsetNode; offset = cp.offset; }
+        } else if (document.caretRangeFromPoint) {
+          const cr = document.caretRangeFromPoint(x, y);
+          if (cr) { node = cr.startContainer; offset = cr.startOffset; }
+        }
+      };
+      probe(initial.x, initial.y);
+      if (!node || !el.contains(node)) {
+        // Clic fora del text (p.ex. text centrat verticalment): punt més proper dins el text
+        const r = el.getBoundingClientRect();
+        probe(Math.max(r.left + 1, Math.min(r.right - 1, initial.x)), Math.max(r.top + 1, Math.min(r.bottom - 1, initial.y)));
       }
       if (node && el.contains(node)) {
         const pos = domToPos(el, node, offset);
