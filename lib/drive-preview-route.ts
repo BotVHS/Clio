@@ -107,7 +107,7 @@ export async function handlePreview(req: Request, target: PreviewTarget): Promis
     const fileStat = await stat(target.absPath).catch(() => null);
     if (!fileStat) throw new FileNotFoundError("Fitxer físic no trobat");
     const extra = mode === "edit" && target.editMeta ? await target.editMeta() : null;
-    const etag = makeEtag(["json-v3", target.cacheKey, fileStat.size, fileStat.mtimeMs, mode, extra ? JSON.stringify(extra) : ""]);
+    const etag = makeEtag(["json-v4", target.cacheKey, fileStat.size, fileStat.mtimeMs, mode, extra ? JSON.stringify(extra) : ""]);
     // Revalidació barata abans de fer conversions cares (DOCX/XLSX)
     const inm = req.headers.get("if-none-match");
     if (inm && inm.split(",").map((s) => s.trim()).includes(etag)) {

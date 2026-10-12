@@ -100,7 +100,7 @@ export function filtraFaltes(faltes: FaltaOrtografia[]): FaltaOrtografia[] {
 
 // ─── Revisió ─────────────────────────────────────────────────────────────────
 
-async function revisaLot(text: string, idioma: IdiomaOrtografia, signal?: AbortSignal): Promise<FaltaOrtografia[]> {
+async function revisaLot(text: string, idioma: IdiomaOrtografia, signal?: AbortSignal): Promise<{ faltes: FaltaOrtografia[]; motor: "languagetool" | "local" }> {
   const res = await fetch("/api/drive/ortografia", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -110,11 +110,11 @@ async function revisaLot(text: string, idioma: IdiomaOrtografia, signal?: AbortS
   if (!res.ok) {
     // Sense servei (o límit de freqüència): regles locals al navegador
     darrerMotor = "local";
-    return regleslocals(text, idioma);
+    return { faltes: regleslocals(text, idioma), motor: "local" };
   }
   const data = (await res.json()) as ResultatOrtografia;
   darrerMotor = data.motor;
-  return Array.isArray(data.faltes) ? data.faltes : [];
+  return { faltes: Array.isArray(data.faltes) ? data.faltes : [], motor: data.motor === "languagetool" ? "languagetool" : "local" };
 }
 
 /**
@@ -135,8 +135,9 @@ export async function revisaBlocs(blocs: BlocText[], idioma: IdiomaOrtografia = 
     if (signal?.aborted) break;
     const { text, inicis } = uneixBlocs(lot);
     let faltes: FaltaOrtografia[];
+    let motor: "languagetool" | "local" = "local";
     try {
-      faltes = await revisaLot(text, idioma, signal);
+      ({ faltes, motor } = await revisaLot(text, idioma, signal));
     } catch (err) {
       if ((err as Error).name === "AbortError") throw err;
       darrerMotor = "local";
@@ -145,7 +146,9 @@ export async function revisaBlocs(blocs: BlocText[], idioma: IdiomaOrtografia = 
     const per = repartirFaltes(lot, inicis, faltes);
     for (const b of lot) {
       const f = per.get(b.id) ?? [];
-      cache.set(`${idioma}\u0000${b.text}`, f);
+      // Els resultats de les regles de reserva no es guarden: quan LanguageTool torni,
+      // el paràgraf es revisarà de debò
+      if (motor === "languagetool") cache.set(`${idioma}\u0000${b.text}`, f);
       out.set(b.id, f);
     }
     if (cache.size > CACHE_MAX) {

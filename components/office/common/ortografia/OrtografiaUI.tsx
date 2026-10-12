@@ -260,13 +260,16 @@ interface Pas { id: string; lloc?: string; falta: FaltaOrtografia }
  * l'element (l'editor l'aplica on toqui: cel·la, quadre de text…).
  */
 export function DialegOrtografiaTextos({
-  items, onReplace, onClose, titol = "Ortografia i gramàtica",
+  items: itemsInicials, onReplace, onClose, titol = "Ortografia i gramàtica",
 }: {
   items: TextRevisable[];
   onReplace: (id: string, nouText: string) => void;
   onClose: () => void;
   titol?: string;
 }) {
+  // Instantània dels textos en obrir el diàleg: els canvis que fa el mateix diàleg
+  // (onReplace) tornen a renderitzar l'editor amb `items` nous, i no s'ha de reiniciar la revisió
+  const [items] = useState(() => itemsInicials);
   const [idioma, setIdioma] = useState<IdiomaOrtografia>(() => idiomaDesat());
   const [passos, setPassos] = useState<Pas[] | null>(null);
   const [index, setIndex] = useState(0);

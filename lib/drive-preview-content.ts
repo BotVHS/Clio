@@ -135,6 +135,14 @@ export async function buildPreviewJson(opts: BuildPreviewOptions): Promise<Previ
         return { type: "html", content: isOdt ? await office.odtToPreviewHtml(buffer) : await office.docxToPreviewHtml(buffer) };
       } catch (err) {
         console.warn("[drive-preview] Conversor ofimàtic de documents ha fallat, s'usa el bàsic:", (err as Error).message);
+        if (err instanceof ZipBombError) {
+          if (mode === "edit") throw new PreviewTooLargeError(err.message);
+          return { type: "binary", reason: err.message, size };
+        }
+        // Editar amb el conversor bàsic perdria formats, capçaleres, taules…: no s'ofereix
+        if (mode === "edit") {
+          return { type: "binary", reason: "Aquest document no es pot editar al navegador sense perdre'n part del contingut. Descarrega'l per editar-lo amb Word o LibreOffice.", size };
+        }
       }
       if (isOdt) {
         try {
@@ -142,15 +150,13 @@ export async function buildPreviewJson(opts: BuildPreviewOptions): Promise<Previ
           const contentXml = await zip.file("content.xml")?.async("string");
           if (!contentXml) throw new Error("ODT sense content.xml");
           const stylesXml = (await zip.file("styles.xml")?.async("string")) ?? "";
-          const html = odtXmlToHtml(contentXml, stylesXml);
-          return mode === "edit" ? { type: "html", content: html, doc: { html } } : { type: "html", content: html };
+          return { type: "html", content: odtXmlToHtml(contentXml, stylesXml) };
         } catch {
           return { type: "binary", reason: "No s'ha pogut llegir el document ODT", size };
         }
       }
       try {
-        const html = await docxToHtml(buffer);
-        return mode === "edit" ? { type: "html", content: html, doc: { html } } : { type: "html", content: html };
+        return { type: "html", content: await docxToHtml(buffer) };
       } catch {
         return { type: "binary", reason: "No s'ha pogut convertir el document (pot estar malmès o protegit)", size };
       }

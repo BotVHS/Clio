@@ -169,14 +169,36 @@ function conservaMajuscules(original: string, correccio: string): string {
   return correccio;
 }
 
+/** Repeticions que són correctes («had had», «that that» en anglès) */
+const REPETICIONS_VALIDES = new Set(["had", "that", "is", "nous", "vous"]);
+
+/** Abreviatures habituals (paraula sencera abans del punt) */
+const ABREVIATURES = new Set([
+  "ex", "etc", "sr", "sra", "srs", "sres", "srta", "núm", "num", "pàg", "pag", "pp", "art", "vs", "aprox", "approx",
+  "cf", "dr", "dra", "drs", "tel", "av", "pl", "c", "ca", "cap", "vol", "ed", "fig", "esq", "dta", "admin",
+  "mr", "mrs", "ms", "prof", "dept", "no", "st", "sto", "sta", "ud", "uds", "vd", "vds", "op", "cit",
+]);
+
+/** Tapa URL, adreces de correu i noms de fitxer amb «_» (mateixa llargada). */
+export function emmascara(text: string): string {
+  const tapa = (m: string) => "_".repeat(m.length);
+  return text
+    .replace(/\b(?:https?:\/\/|www\.)[^\s<>"«»]+/gi, tapa)
+    .replace(/[\p{L}\d._%+-]+@[\p{L}\d.-]+\.[\p{L}]{2,}/gu, tapa)
+    .replace(/(?<=[\p{L}\d])\.(?:docx?|xlsx?|pptx?|od[tsp]|pdf|csv|txt|md|zip|png|jpe?g|gif|html?|json|xml|net|com|cat|org|es|eu)\b/giu, tapa);
+}
+
 /**
  * Regles locals: no substitueixen LanguageTool, però detecten els errors més
  * habituals quan el servei no hi és (o com a complement immediat mentre respon).
  */
-export function regleslocals(text: string, idioma: IdiomaOrtografia = IDIOMA_PER_DEFECTE): FaltaOrtografia[] {
+export function regleslocals(original: string, idioma: IdiomaOrtografia = IDIOMA_PER_DEFECTE): FaltaOrtografia[] {
   const out: FaltaOrtografia[] = [];
+  // Els URL, adreces de correu i noms de fitxer no es revisen: es tapen amb «_» (mateixa
+  // llargada, de manera que els offsets continuen sent els del text original)
+  const text = emmascara(original);
   const push = (offset: number, length: number, missatge: string, suggeriments: string[], tipus: TipusFalta, regla: string) => {
-    out.push({ offset, length, text: text.slice(offset, offset + length), missatge, suggeriments, tipus, regla, font: "local" });
+    out.push({ offset, length, text: original.slice(offset, offset + length), missatge, suggeriments, tipus, regla, font: "local" });
   };
   const fam = familia(idioma);
   const msg = {
@@ -194,6 +216,7 @@ export function regleslocals(text: string, idioma: IdiomaOrtografia = IDIOMA_PER
     const w = m[1];
     // "nous nous", "que que" en contextos legítims són rars; "la la" (música) s'accepta igualment com a avís
     if (/^\d+$/.test(w)) continue;
+    if (REPETICIONS_VALIDES.has(w.toLowerCase())) continue;
     push(m.index!, m[0].length, `${msg.repetida}: «${w}»`, [w], "gramatica", "PARAULA_REPETIDA");
   }
 
@@ -201,7 +224,7 @@ export function regleslocals(text: string, idioma: IdiomaOrtografia = IDIOMA_PER
   for (const m of text.matchAll(/(?<=\S) {2,}(?=\S)/g)) push(m.index!, m[0].length, msg.espais, [" "], "tipografia", "ESPAIS_DOBLES");
 
   // Espai abans de , . ; : (en francès/català no s'hi posa; ? ! només en ca/es/en tampoc)
-  for (const m of text.matchAll(/(?<=[^\s\d]) +([,.;:!?])(?!\.)/g)) {
+  for (const m of text.matchAll(/(?<=[^\s\d]) +([,.;:!?])(?![.\p{L}\d()\-_/\\|])/gu)) {
     push(m.index!, m[0].length, msg.espaiAbans, [m[1]], "tipografia", "ESPAI_ABANS_PUNTUACIO");
   }
 
@@ -212,9 +235,13 @@ export function regleslocals(text: string, idioma: IdiomaOrtografia = IDIOMA_PER
 
   // Majúscula a l'inici de frase (després de . ! ? + espai)
   for (const m of text.matchAll(/([.!?])\s+([a-zà-ÿ])/g)) {
-    const before = text.slice(Math.max(0, m.index! - 4), m.index! + 1);
-    // abreviatures habituals: "p. ex.", "etc.", "Sr.", "núm.", "pàg."
-    if (/(?:(?:^|[\s(])[a-zà-ÿ]|\bex|etc|sr|sra|núm|pàg|art|vs|aprox|cf|dr|dra|tel|av)\.$/i.test(before)) continue;
+    if (m[1] === "." && text[m.index! - 1] === ".") continue; // punts suspensius
+    if (m[1] === ".") {
+      // Paraula sencera abans del punt: abreviatures ("p. ex.", "aprox.", "e.g.", "p.m."),
+      // ordinals i numeracions ("1. introducció")
+      const tok = /([\p{L}\d.]+)$/u.exec(text.slice(Math.max(0, m.index! - 24), m.index!))?.[1] ?? "";
+      if (!tok || tok.length === 1 || tok.includes(".") || /^\d+$/.test(tok) || ABREVIATURES.has(tok.toLowerCase())) continue;
+    }
     const pos = m.index! + m[0].length - 1;
     push(pos, 1, msg.majuscula, [m[2].toUpperCase()], "tipografia", "MAJUSCULA_INICI_FRASE");
   }
@@ -226,20 +253,25 @@ export function regleslocals(text: string, idioma: IdiomaOrtografia = IDIOMA_PER
       push(start, 3, "La ela geminada s'escriu amb punt volat: l·l", [`${m[2]}·${m[3]}`], "ortografia", "ELA_GEMINADA");
     }
     // Apòstrof seguit d'espai: "l' home" → "l'home"
-    for (const m of text.matchAll(/(?<![A-Za-zÀ-ÿ])([lLdDsSnNmMtT])(['’]) +([A-Za-zÀ-ÿ])/g)) {
+    for (const m of text.matchAll(/(?<=^|[\s(«"“])([lLdDsSnNmMtT])(['’]) +([A-Za-zÀ-ÿ])/g)) {
       push(m.index!, m[0].length, "Després de l'apòstrof no hi va espai", [`${m[1]}${m[2]}${m[3]}`], "ortografia", "APOSTROF_ESPAI");
     }
-    // Article sense apostrofar davant vocal: "la escola", "el home" (casos clars)
-    for (const m of text.matchAll(/(?<![A-Za-zÀ-ÿ])(el|la|de)\s+(h?[aeoàèéòóAEOÀÈÉÒÓ][a-zà-ÿ]{2,})/g)) {
+    // Article o preposició sense apostrofar davant vocal: "la escola", "el home", "de aquest"
+    for (const m of text.matchAll(/(?<![A-Za-zÀ-ÿ'’])(el|la|de)\s+(h?[aeiouàèéíòóúAEIOUÀÈÉÍÒÓÚ][a-zà-ÿ]{1,})/gi)) {
       const art = m[1], w = m[2];
-      // Excepcions: "la una", "la ona"? (la + "o" sí apostrofa); "de" + vocal sempre s'apostrofa
-      if (art.toLowerCase() === "la" && /^h?[iu]/i.test(w)) continue; // la idea, la universitat
-      if (/^(uns?|unes|una|ahir|ara|aquí|això|allò|aquest|aquesta|aquells?|aquelles|abans|anys?|altres?|on|ells?|elles|els|encara|entre|en|o|ostres|ell)$/i.test(w) && art.toLowerCase() !== "de") continue;
-      if (art.toLowerCase() === "de" && /^(un|una|uns|unes|ahir|ara|aquí|això|allò|aquest|aquesta|aquests|aquestes|aquell|aquella|aquells|aquelles|abans|altres|on|ell|ella|ells|elles|els|en|entre|encara|o|amunt|avall|alguns|algunes|algú|algun|alguna|acord)$/i.test(w)) {
-        // "de acord" sí és falta ("d'acord"): es tracta a part
-        if (w.toLowerCase() !== "acord") continue;
+      const a = art.toLowerCase();
+      // i/u semivocals («de iogurt», «el hiat», «la iaia») no s'apostrofen
+      if (/^h?[iu][aeiouàèéíòóú]/i.test(w)) continue;
+      // femení davant de i/u àtones: «la idea», «la universitat»
+      if (a === "la" && /^h?[iu]/.test(w.toLowerCase())) continue;
+      if (a !== "de") {
+        // «la una» (l'hora), pronoms i determinants que no van darrere l'article
+        if (/^(uns?|unes|una|ahir|ara|aquí|això|allò|aquests?|aquestes|aquesta|aquells?|aquelles|aquella|abans|altres?|on|ells?|elles|ella|els|encara|entre|en|o|ostres)$/i.test(w)) continue;
+        // femení davant de la a- privativa: «la anormalitat», «la asimetria»
+        if (a === "la" && /^a(normal|simetri|tipic|típic|polític|moral|sexual|temporal|social|tòxic|tonal)/i.test(w)) continue;
       }
-      const sug = `${art[0] === art[0].toUpperCase() ? art[0].toUpperCase() : art[0].toLowerCase()}'${w}`;
+      const ap = a === "de" ? "d'" : "l'";
+      const sug = (art[0] === art[0].toUpperCase() ? ap[0].toUpperCase() + ap.slice(1) : ap) + w;
       push(m.index!, m[0].length, "Davant de vocal o hac, l'article o la preposició s'apostrofen", [sug], "ortografia", "APOSTROFACIO");
     }
     // Interrogació o exclamació inicials (no s'usen en català)

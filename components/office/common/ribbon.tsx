@@ -415,7 +415,7 @@ export function RSelect<T extends string>({
  * Aplica el valor en prémer Intro, en triar un suggeriment o en perdre el focus.
  */
 export function RCombo({
-  value, onCommit, options, title, width = 64, inputMode, renderOption,
+  value, onCommit, options, title, width = 64, inputMode, renderOption, disabled,
 }: {
   value: string;
   onCommit: (v: string) => void;
@@ -424,6 +424,7 @@ export function RCombo({
   width?: number;
   inputMode?: "numeric" | "text" | "decimal";
   renderOption?: (o: string) => ReactNode;
+  disabled?: boolean;
 }) {
   const [draft, setDraft] = useState(value);
   const [open, setOpen] = useState(false);
@@ -438,6 +439,7 @@ export function RCombo({
         aria-label={title}
         aria-controls={listId}
         value={draft}
+        disabled={disabled}
         inputMode={inputMode}
         onChange={(e) => setDraft(e.target.value)}
         onFocus={(e) => e.currentTarget.select()}
@@ -446,12 +448,15 @@ export function RCombo({
           if (e.key === "Escape") { setDraft(value); setOpen(false); }
           if (e.key === "ArrowDown") { e.preventDefault(); setOpen(true); }
         }}
-        onBlur={() => setTimeout(() => { if (!wrapRef.current?.contains(document.activeElement)) commit(draft); }, 120)}
+        // En perdre el focus es descarta l'esborrany: quan s'executaria, la selecció de
+        // l'editor ja podria ser una altra (s'aplicaria a un altre text o cel·la)
+        onBlur={() => setTimeout(() => { if (!wrapRef.current?.contains(document.activeElement)) { setOpen(false); setDraft(value); } }, 120)}
         className="w-full min-w-0 h-full pl-6 bg-transparent text-[12px] outline-none text-text-primary"
       />
       <button
         type="button"
         tabIndex={-1}
+        disabled={disabled}
         aria-label={`Opcions: ${title}`}
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => setOpen((o) => !o)}

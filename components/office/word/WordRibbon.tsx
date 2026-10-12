@@ -178,9 +178,9 @@ export function buildTabs(c: WordCtx, contextual: { table: boolean; image: boole
         <RGroup label="Tipus de lletra">
           <RStack>
             <RRow>
-              <RCombo title="Tipus de lletra" width={146} value={currentFont(ed, c.resolved)} options={FONT_FAMILIES} renderOption={(f) => <FontOption f={f} />}
+              <RCombo disabled={ro} title="Tipus de lletra" width={146} value={currentFont(ed, c.resolved)} options={FONT_FAMILIES} renderOption={(f) => <FontOption f={f} />}
                 onCommit={(v) => ch().setFontFamily(v.includes(" ") ? `"${v}"` : v).run()} />
-              <RCombo title="Mida de la lletra" width={58} inputMode="decimal" value={currentSize(ed, c.resolved)} options={FONT_SIZES}
+              <RCombo disabled={ro} title="Mida de la lletra" width={58} inputMode="decimal" value={currentSize(ed, c.resolved)} options={FONT_SIZES}
                 onCommit={(v) => { const n = parseFloat(v.replace(",", ".")); if (n > 0 && n < 1000) ch().setFontSize(`${n}pt`).run(); }} />
               <RBtn title="Augmentar la mida" shortcut="Ctrl+Maj+>" icon={<AArrowUp size={I} />} disabled={ro} onClick={() => c.fontSizeStep(1)} />
               <RBtn title="Reduir la mida" shortcut="Ctrl+Maj+<" icon={<AArrowDown size={I} />} disabled={ro} onClick={() => c.fontSizeStep(-1)} />
@@ -375,14 +375,14 @@ export function buildTabs(c: WordCtx, contextual: { table: boolean; image: boole
           <RStack>
             <RRow>
               <span className="text-[11px] text-text-secondary w-[44px]">Text</span>
-              <RCombo title="Tipus de lletra del document" width={132} value={c.resolved.normal.fontFamily ?? "Calibri"} options={FONT_FAMILIES} renderOption={(f) => <FontOption f={f} />}
+              <RCombo disabled={ro} title="Tipus de lletra del document" width={132} value={c.resolved.normal.fontFamily ?? "Calibri"} options={FONT_FAMILIES} renderOption={(f) => <FontOption f={f} />}
                 onCommit={(v) => c.setStyles({ ...c.styles, normal: { ...(c.styles.normal ?? {}), fontFamily: v } })} />
-              <RCombo title="Mida del text del document" width={56} value={String(c.resolved.normal.fontSizePt ?? 11)} options={FONT_SIZES}
+              <RCombo disabled={ro} title="Mida del text del document" width={56} value={String(c.resolved.normal.fontSizePt ?? 11)} options={FONT_SIZES}
                 onCommit={(v) => { const n = parseFloat(v); if (n > 0) c.setStyles({ ...c.styles, normal: { ...(c.styles.normal ?? {}), fontSizePt: n } }); }} />
             </RRow>
             <RRow>
               <span className="text-[11px] text-text-secondary w-[44px]">Títols</span>
-              <RCombo title="Tipus de lletra dels títols" width={132} value={c.resolved.h1.fontFamily ?? "Calibri Light"} options={FONT_FAMILIES} renderOption={(f) => <FontOption f={f} />}
+              <RCombo disabled={ro} title="Tipus de lletra dels títols" width={132} value={c.resolved.h1.fontFamily ?? "Calibri Light"} options={FONT_FAMILIES} renderOption={(f) => <FontOption f={f} />}
                 onCommit={(v) => {
                   const s: DocStyles = { ...c.styles };
                   for (const k of ["title", "h1", "h2", "h3", "h4", "h5", "h6"] as StyleKey[]) s[k] = { ...(s[k] ?? {}), fontFamily: v };

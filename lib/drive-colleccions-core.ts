@@ -51,7 +51,7 @@ const MIME_RULES: Record<Exclude<ColleccioMimeCat, "carpeta">, MimeRule> = {
   docx: { contains: ["wordprocessingml", "opendocument.text"], exts: ["docx", "odt"] },
   "legacy-doc": { equals: ["application/msword"], exts: ["doc"] },
   xlsx: { contains: ["spreadsheetml", "opendocument.spreadsheet"], equals: ["application/vnd.ms-excel"], exts: ["xlsx", "xls", "ods"] },
-  pptx: { contains: ["presentationml"], exts: ["pptx"] },
+  pptx: { contains: ["presentationml", "opendocument.presentation"], exts: ["pptx", "odp"] },
   csv: { equals: ["text/csv", "text/tab-separated-values"], exts: ["csv", "tsv"] },
   markdown: { equals: ["text/markdown", "text/x-markdown"], exts: ["md", "markdown"] },
   text: { equals: ["text/plain"], exts: ["txt", "log", "rtf"] },

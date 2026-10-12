@@ -47,6 +47,8 @@ function getEditorType(mime: string | null | undefined, nom: string): EditorKind
   return getEditorKind(mime, nom);
 }
 
+const NOTICE_KEY = "clio-editor-avis";
+
 /** Per sobre d'aquesta mida, els CSV s'editen com a text pla en lloc de la graella */
 const CSV_GRID_MAX_CHARS = 512 * 1024;
 
@@ -86,8 +88,14 @@ export default function EditarPage() {
   const [loading, setLoading] = useState(true);
   const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
-  /** Avís informatiu (p.ex. després de «Desar com a») */
+  /** Avís informatiu (p.ex. després de «Desar com a», que torna a muntar la pàgina) */
   const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    try {
+      const n = sessionStorage.getItem(NOTICE_KEY);
+      if (n) { sessionStorage.removeItem(NOTICE_KEY); setNotice(n); }
+    } catch { /* sense storage */ }
+  }, [id]);
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { data: sessionData } = useSession();
   const isAdmin = sessionData?.user?.role === "ADMIN";
@@ -227,7 +235,8 @@ export default function EditarPage() {
     const data = (await res.json().catch(() => null)) as { id?: string; nom?: string; error?: string } | null;
     if (!res.ok || !data?.id) throw new Error(data?.error ?? `Error ${res.status} desant la còpia`);
     setDirty(false);
-    setNotice(`S'ha desat «${data.nom ?? "la còpia"}». Ara estàs editant la còpia.`);
+    // La pàgina es torna a muntar amb el nou id: l'avís es passa per sessionStorage
+    try { sessionStorage.setItem(NOTICE_KEY, `S'ha desat «${data.nom ?? "la còpia"}». Ara estàs editant la còpia.`); } catch { /* sense storage */ }
     router.replace(`/arxius/${data.id}/editar`);
   }, [router]);
 
@@ -445,7 +454,12 @@ export default function EditarPage() {
                 icon={<FileX size={24} />}
                 title="No es pot editar aquest fitxer"
                 description="El format no és compatible amb l'editor del navegador."
-                action={<button type="button" onClick={goBack} className={btn.secondary}><ArrowLeft size={14} /> Tornar</button>}
+                action={
+                  <div className="flex flex-wrap justify-center gap-8">
+                    <button type="button" onClick={goBack} className={btn.secondary}><ArrowLeft size={14} /> Tornar</button>
+                    {node && <a href={`/api/drive/download/${node.id}`} className={btn.primary}><Download size={14} /> Descarregar</a>}
+                  </div>
+                }
               />
             </div>
           </div>

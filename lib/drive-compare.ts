@@ -204,6 +204,11 @@ export async function extractDocText(doc: ResolvedDoc): Promise<string> {
         text = preview.slides
           .map((s) => [`Diapositiva ${s.index}${s.title ? `: ${s.title}` : ""}`, ...s.paragraphs].join("\n\n"))
           .join("\n\n");
+      } else if (preview.type === "presentation") {
+        const { elementPlainText } = await import("./office/slides/model");
+        text = preview.deck.slides
+          .map((s, i) => [`Diapositiva ${i + 1}`, ...s.elements.map((e) => elementPlainText(e).trim()).filter(Boolean), ...(s.notes ? [s.notes] : [])].join("\n\n"))
+          .join("\n\n");
       } else if (preview.type === "text" && !preview.truncated) text = preview.content;
       if (text == null) {
         const { extractText } = await import("./drive-ia");

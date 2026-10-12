@@ -75,8 +75,9 @@ export class ControladorOrtografia {
   /** Substitueix el fragment d'una falta pel suggeriment (conserva el format del text). */
   aplica(f: FaltaDocument, text: string) {
     const ed = this.editor;
-    if (!ed) return;
-    const actual = ed.state.doc.textBetween(f.from, f.to, "\n", "￼");
+    if (!ed || !ed.isEditable) return; // només lectura (un altre usuari edita el document)
+    // Mateixa representació que blocsDelDocument: salt de línia → "\n", altres nodes en línia → "\uFFFC"
+    const actual = ed.state.doc.textBetween(f.from, f.to, "\n", (n) => (n.type.name === "hardBreak" ? "\n" : "\uFFFC"));
     if (actual !== f.falta.text) { this.refresca(); return; } // el text ha canviat mentrestant
     ed.chain().focus().command(({ tr }) => {
       if (text) tr.insertText(text, f.from, f.to);
@@ -118,7 +119,8 @@ function blocsDelDocument(doc: PMNode): Bloc[] {
         const isCode = child.marks.some((m) => m.type.name === "code");
         const t = child.text ?? "";
         segs.push({ off: text.length, pos: p, len: t.length });
-        text += isCode ? " ".repeat(t.length) : t;
+        // Es tapa amb un caràcter que no és espai (si no, «espais dobles» sobre el codi)
+        text += isCode ? "\uFFFC".repeat(t.length) : t;
       } else {
         text += child.type.name === "hardBreak" ? "\n" : "￼";
       }
@@ -140,6 +142,7 @@ function posDe(bloc: Bloc, off: number): number | null {
 
 const clau = new PluginKey<DecorationSet>("ortografia");
 const RETARD_MS = 650;
+const LOCAL_TTL_MS = 120_000;
 
 export interface OrtografiaOptions {
   controlador: ControladorOrtografia | null;
@@ -160,6 +163,8 @@ export const Ortografia = Extension.create<OrtografiaOptions>({
 
     /** Resultats per text de paràgraf (independent de la posició) */
     const resultats = new Map<string, FaltaOrtografia[]>();
+    /** Textos revisats només amb les regles de reserva (i quan) */
+    const locals = new Map<string, number>();
     let idiomaResultats = ctrl.idioma;
 
     const construeix = (state: EditorState): { set: DecorationSet; llista: FaltaDocument[] } => {
@@ -199,7 +204,7 @@ export const Ortografia = Extension.create<OrtografiaOptions>({
           handleClick(view, pos, event) {
             const set = clau.getState(view.state);
             const found = set?.find(pos, pos).find((d) => (d.spec as { falta?: FaltaOrtografia }).falta);
-            if (!found) { ctrl.tancaClicada(); return false; }
+            if (!found || !view.editable) { ctrl.tancaClicada(); return false; }
             const falta = (found.spec as { falta: FaltaOrtografia }).falta;
             const a = view.coordsAtPos(found.from);
             const b = view.coordsAtPos(found.to);
@@ -214,7 +219,7 @@ export const Ortografia = Extension.create<OrtografiaOptions>({
               if (!coords) return false;
               const set = clau.getState(view.state);
               const found = set?.find(coords.pos, coords.pos).find((d) => (d.spec as { falta?: FaltaOrtografia }).falta);
-              if (!found) return false;
+              if (!found || !view.editable) return false;
               event.preventDefault();
               event.stopPropagation();
               const falta = (found.spec as { falta: FaltaOrtografia }).falta;
@@ -241,9 +246,12 @@ export const Ortografia = Extension.create<OrtografiaOptions>({
           const revisa = async () => {
             if (destruit) return;
             if (!ctrl.actiu) { pinta(); return; }
-            if (idiomaResultats !== ctrl.idioma) { resultats.clear(); idiomaResultats = ctrl.idioma; }
+            if (idiomaResultats !== ctrl.idioma) { resultats.clear(); locals.clear(); idiomaResultats = ctrl.idioma; }
             const blocs = blocsDelDocument(view.state.doc);
-            const pendents = Array.from(new Set(blocs.map((b) => b.text).filter((t) => !resultats.has(t))));
+            // Els resultats de les regles de reserva caduquen: quan LanguageTool torni es revisa de debò
+            const ara = Date.now();
+            const caducat = (t: string) => { const l = locals.get(t); return l !== undefined && ara - l > LOCAL_TTL_MS; };
+            const pendents = Array.from(new Set(blocs.map((b) => b.text).filter((t) => !resultats.has(t) || caducat(t))));
             if (!pendents.length) { pinta(); return; }
             ctrlAbort?.abort();
             const ac = new AbortController();
@@ -254,11 +262,15 @@ export const Ortografia = Extension.create<OrtografiaOptions>({
               const idioma = ctrl.idioma;
               const r = await revisaBlocs(pendents.map((text, i) => ({ id: String(i), text })), idioma, ac.signal);
               if (ac.signal.aborted || idioma !== ctrl.idioma) return;
-              pendents.forEach((text, i) => resultats.set(text, r.get(String(i)) ?? []));
+              const motor = motorActual();
+              pendents.forEach((text, i) => {
+                resultats.set(text, r.get(String(i)) ?? []);
+                if (motor === "local") locals.set(text, Date.now()); else locals.delete(text);
+              });
               // Evita que la memòria cau creixi sense límit en documents molt editats
               if (resultats.size > 4000) {
                 const vius = new Set(blocsDelDocument(view.state.doc).map((b) => b.text));
-                for (const k of Array.from(resultats.keys())) if (!vius.has(k)) resultats.delete(k);
+                for (const k of Array.from(resultats.keys())) if (!vius.has(k)) { resultats.delete(k); locals.delete(k); }
               }
               pinta();
             } catch {
