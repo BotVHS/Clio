@@ -175,18 +175,38 @@ function parseFormat(code: string): ParsedFormat {
 
 // ─── Formatació de nombres ───────────────────────────────────────────────────
 
-/** Text de «General»: fins a ~10 xifres significatives, notació científica si cal. */
+/**
+ * Text de «General» per a la visualització (com Excel en una columna estàndard):
+ * fins a 11 caràcters, notació científica per a valors molt grans o molt petits.
+ */
 export function formatGeneral(n: number): string {
   if (!isFinite(n)) return "#NUM!";
   if (n === 0) return "0";
   const a = Math.abs(n);
-  if (a >= 1e11 || a < 1e-9) return formatScientific(n, 5, true);
-  let s: string;
-  if (Number.isInteger(n)) s = String(n);
-  else {
-    const p = Number(n.toPrecision(a >= 1 ? 11 : 10));
-    s = String(p);
-    if (s.includes("e")) return formatScientific(n, 5, true);
+  if (a >= 1e11 || a < 1e-4) return formatScientific(n, 5, true);
+  if (Number.isInteger(n)) return String(n);
+  const intDigits = Math.max(1, Math.floor(Math.log10(a)) + 1);
+  const dec = Math.max(0, 10 - intDigits);
+  let s = Number(n.toPrecision(15)).toFixed(dec);
+  if (s.includes(".")) s = s.replace(/0+$/, "").replace(/\.$/, "");
+  if (s === "-0") s = "0";
+  return s.replace(".", DECIMAL_SEP);
+}
+
+/**
+ * Nombre → text amb tota la precisió (15 xifres significatives), com fa Excel en
+ * convertir nombres a text dins les fórmules (=A1&"") i a la barra de fórmules.
+ */
+export function numberToText(n: number): string {
+  if (!isFinite(n)) return "#NUM!";
+  if (n === 0) return "0";
+  const a = Math.abs(n);
+  if (a >= 1e15 || a < 1e-9) return formatScientific(Number(n.toPrecision(15)), 14, true);
+  const p = Number(n.toPrecision(15));
+  let s = String(p);
+  if (/e/i.test(s)) {
+    const dec = Math.min(20, 15 - Math.floor(Math.log10(a)));
+    s = p.toFixed(dec).replace(/0+$/, "").replace(/\.$/, "");
   }
   return s.replace(".", DECIMAL_SEP);
 }
@@ -203,7 +223,9 @@ function formatScientific(n: number, decimals: number, trim: boolean): string {
 function roundTo(n: number, dec: number): number {
   if (dec > 15) return n;
   const f = Math.pow(10, dec);
-  const r = Math.round((Math.abs(n) * f) + 1e-9 * Math.max(1, Math.abs(n) * f) * 1e-6) / f;
+  // Correcció de coma flotant a 15 xifres significatives (2,675 → 2,68) sense afegir unitats espúries
+  const x = Math.abs(n) * f;
+  const r = Math.round(Number(x.toPrecision(15))) / f;
   return n < 0 ? -r : r;
 }
 
@@ -653,6 +675,8 @@ export function parseNumberText(text: string): number | null {
   if (!s) return null;
   let neg = false;
   if (/^\(.*\)$/.test(s)) { neg = true; s = s.slice(1, -1).trim(); }
+  // Espais entre xifres («93 123 45 67», «1 2»): és text (configuració catalana)
+  if (/\d\s+[\d.,]|[\d.,]\s+\d/.test(s)) return null;
   if (!/^[+-]?[\d.,\s]*\d[\d.,\s]*(?:[eE][+-]?\d+)?$/.test(s)) return null;
   s = s.replace(/\s/g, "");
   let mant = s, exp = "";
@@ -735,8 +759,8 @@ export function editText(v: CellPrimitive, fmt?: string): string {
     const hasTime = Math.abs(v - Math.floor(v)) > 1e-9;
     return formatValue(v, hasTime ? "dd/mm/yyyy hh:mm:ss" : "dd/mm/yyyy").text;
   }
-  if (fmt && /%/.test(fmt.replace(/"[^"]*"/g, ""))) return formatGeneral(v * 100) + "%";
-  return formatGeneral(v);
+  if (fmt && /%/.test(fmt.replace(/"[^"]*"/g, ""))) return numberToText(v * 100) + "%";
+  return numberToText(v);
 }
 
 // ─── Catàleg de formats per a la interfície ──────────────────────────────────

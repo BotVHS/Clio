@@ -55,7 +55,7 @@ class Defer {
 const MAX_DEPTH = 400;
 /** Columnes per sota de les quals un rang s'indexa per columna */
 const NARROW = 32;
-const VOLATILE_FNS = new Set(["RAND", "RANDBETWEEN", "NOW", "TODAY", "OFFSET", "INDIRECT", "CELL"]);
+const VOLATILE_FNS = new Set(["RAND", "RANDBETWEEN", "NOW", "TODAY", "OFFSET", "INDIRECT", "CELL", "SUBTOTAL", "AGGREGATE"]);
 
 export function cellScalar(cell: CellModel | undefined): Scalar {
   if (!cell) return null;
@@ -86,6 +86,12 @@ export class FormulaEngine {
   private evaluating = new Set<number>();
   private depth = 0;
   private namesAst = new Map<string, Node | null>();
+  /** Noms definits que s'estan avaluant (detecció de noms autoreferents) */
+  private namesEvaluating = new Set<string>();
+  /** Matrius de rangs ja materialitzats (vàlides fins al següent canvi de valors) */
+  private matCache = new Map<string, Scalar[][]>();
+  /** S'ha trobat una referència circular en construir una matriu (no es desa a la memòria cau) */
+  private circHits = 0;
   private deadCount = 0;
 
   constructor(public book: WorkbookData) {
@@ -98,6 +104,7 @@ export class FormulaEngine {
   rebuild() {
     this.parsed.clear();
     this.values.clear();
+    this.matCache.clear();
     this.cellRev.clear();
     this.colRev = this.book.sheets.map(() => new Map());
     this.wideRev = this.book.sheets.map(() => []);
@@ -216,6 +223,7 @@ export class FormulaEngine {
    * l'índex i invalida tot el que en depèn (transitivament) i les volàtils.
    */
   invalidate(cells: { s: number; r: number; c: number }[]) {
+    this.matCache.clear();
     const queue: number[] = [];
     for (const { s, r, c } of cells) {
       const k = cellKey(s, r, c);
@@ -243,6 +251,7 @@ export class FormulaEngine {
 
   /** Esborra tots els resultats (recalcular tot, p. ex. F9 o canvi de noms). */
   recalcAll() {
+    this.matCache.clear();
     this.namesAst.clear();
     this.values.clear();
   }
@@ -321,7 +330,7 @@ export class FormulaEngine {
   }
 
   private compute(k: number, s: number, r: number, c: number, cell: CellModel): Scalar {
-    if (this.evaluating.has(k)) return ERR.CIRC;
+    if (this.evaluating.has(k)) { this.circHits++; return ERR.CIRC; }
     this.charge(1);
     if (this.depth >= MAX_DEPTH) throw new Defer(k);
     let p = this.parsed.get(k);
@@ -330,12 +339,18 @@ export class FormulaEngine {
     this.depth++;
     let val: Scalar;
     try {
-      if (p.unsupported && cell.v !== null && cell.v !== undefined) val = cellScalar(cell);
+      // Funcions no implementades o sintaxi no admesa (refs estructurades Taula1[X]…):
+      // es manté el resultat desat al fitxer
+      if ((p.unsupported || p.error || !p.ast) && cell.v !== null && cell.v !== undefined) val = cellScalar(cell);
       else if (p.error || !p.ast) val = p.error ?? ERR.NAME;
       else {
         const ctx = this.makeCtx(s, r, c);
         val = this.topScalar(this.evalNode(p.ast, ctx), ctx);
       }
+    } catch (e) {
+      // Desbordament de pila (recursió patològica): error de cel·la en lloc d'excepció
+      if (e instanceof Defer || e instanceof BudgetExceeded || !(e instanceof RangeError)) throw e;
+      val = ERR.CIRC;
     } finally {
       this.evaluating.delete(k);
       this.depth--;
@@ -367,7 +382,10 @@ export class FormulaEngine {
 
   private topScalar(res: EvalResult, ctx: Ctx): Scalar {
     let v: Scalar;
-    if (isRef(res)) v = this.intersect(res, ctx);
+    if (isRef(res)) {
+      // Intersecció implícita; si no n'hi ha, el primer valor (com el desbordament d'Excel 365)
+      v = this.intersectOrUndefined(res, ctx) ?? this.getValue(res.sheet, res.r1, res.c1);
+    }
     else if (isMatrix(res)) v = res.data[0]?.[0] ?? ERR.CALC;
     else v = res;
     return v === null ? 0 : v;
@@ -375,20 +393,40 @@ export class FormulaEngine {
 
   /** Intersecció implícita d'un rang amb la fila/columna de la cel·la */
   private intersect(ref: RangeRef, ctx: Ctx): Scalar {
-    if (ref.r1 === ref.r2 && ref.c1 === ref.c2) return this.getValue(ref.sheet, ref.r1, ref.c1);
-    if (ref.c1 === ref.c2 && ctx.r >= ref.r1 && ctx.r <= ref.r2) return this.getValue(ref.sheet, ctx.r, ref.c1);
-    if (ref.r1 === ref.r2 && ctx.c >= ref.c1 && ctx.c <= ref.c2) return this.getValue(ref.sheet, ref.r1, ctx.c);
-    return ERR.VALUE;
+    return this.intersectOrUndefined(ref, ctx) ?? ERR.VALUE;
   }
 
-  /** Limita rangs de columnes/files senceres a la part utilitzada */
-  private clampRef(ref: RangeRef): RangeRef {
+  private intersectOrUndefined(ref: RangeRef, ctx: Ctx): Scalar | undefined {
+    if (ref.r1 === ref.r2 && ref.c1 === ref.c2) return this.getValue(ref.sheet, ref.r1, ref.c1);
+    if (ref.c1 === ref.c2 && ctx.r >= ref.r1 && ctx.r <= ref.r2 && ctx.s === ref.sheet) return this.getValue(ref.sheet, ctx.r, ref.c1);
+    if (ref.r1 === ref.r2 && ctx.c >= ref.c1 && ctx.c <= ref.c2 && ctx.s === ref.sheet) return this.getValue(ref.sheet, ref.r1, ctx.c);
+    return undefined;
+  }
+
+  /**
+   * Limita rangs de columnes/files senceres a la part utilitzada. El límit és el mateix
+   * per a tots els fulls (el màxim utilitzat del llibre) perquè rangs aparellats de fulls
+   * diferents (SUMIFS(B:B;'Full 2'!A:A;…)) tinguin la mateixa mida.
+   */
+  clampRef(ref: RangeRef): RangeRef {
     const sh = this.book.sheets[ref.sheet];
     if (!sh) return ref;
     let { r2, c2 } = ref;
-    if (r2 - ref.r1 + 1 > 4096 && r2 >= sh.usedRows) r2 = Math.max(ref.r1, sh.usedRows - 1);
-    if (c2 - ref.c1 + 1 > 256 && c2 >= sh.usedCols) c2 = Math.max(ref.c1, sh.usedCols - 1);
+    if (r2 - ref.r1 + 1 > 4096) {
+      const used = this.maxUsed("rows");
+      if (r2 >= used) r2 = Math.max(ref.r1, used - 1);
+    }
+    if (c2 - ref.c1 + 1 > 256) {
+      const used = this.maxUsed("cols");
+      if (c2 >= used) c2 = Math.max(ref.c1, used - 1);
+    }
     return r2 === ref.r2 && c2 === ref.c2 ? ref : { ...ref, r2, c2 };
+  }
+
+  private maxUsed(axis: "rows" | "cols"): number {
+    let m = 0;
+    for (const sh of this.book.sheets) { const u = axis === "rows" ? sh.usedRows : sh.usedCols; if (u > m) m = u; }
+    return m;
   }
 
   toMatrix(x: EvalResult): Scalar[][] {
@@ -400,11 +438,20 @@ export class FormulaEngine {
     const rows = ref.r2 - ref.r1 + 1, cols = ref.c2 - ref.c1 + 1;
     if (rows * cols > 5_000_000) throw ERR.NUM;
     this.charge(rows * cols);
+    const key = `${ref.sheet}:${ref.r1}:${ref.c1}:${ref.r2}:${ref.c2}`;
+    const hit = this.matCache.get(key);
+    if (hit) return hit;
+    const circBefore = this.circHits;
     const out: Scalar[][] = new Array(rows);
     for (let i = 0; i < rows; i++) out[i] = new Array(cols).fill(null);
     sh.each(ref.r1, ref.c1, ref.r2, ref.c2, (r, c, cell) => {
       out[r - ref.r1][c - ref.c1] = cell.f !== undefined ? this.getValue(ref.sheet, r, c) : cellScalar(cell);
     });
+    // Memòria cau per a la resta de fórmules (VLOOKUP/SUMIF repetits sobre el mateix rang)
+    if (this.circHits === circBefore && rows * cols >= 16) {
+      if (this.matCache.size > 2000) this.matCache.clear();
+      this.matCache.set(key, out);
+    }
     return out;
   }
 
@@ -454,6 +501,12 @@ export class FormulaEngine {
         }
         return null;
       },
+      rowHidden(si, ri, includeManual) {
+        const m = self.book.sheets[si]?.meta;
+        if (!m) return false;
+        if (m.filterHidden?.includes(ri)) return true;
+        return includeManual && !!m.hiddenRows?.includes(ri);
+      },
       usedRows: (si) => self.book.sheets[si]?.usedRows ?? 0,
       usedCols: (si) => self.book.sheets[si]?.usedCols ?? 0,
     };
@@ -477,7 +530,15 @@ export class FormulaEngine {
         const na = this.nameAst(n.name, si < 0 ? ctx.s : si);
         if (!na) return ERR.NAME;
         if (!na.ast) return ERR.REF;
-        return this.evalNode(na.ast, na.scopeSheet === ctx.s ? ctx : this.makeCtx(na.scopeSheet, ctx.r, ctx.c));
+        // Nom que es refereix a si mateix (X = X+1): circular
+        const key = `${na.scopeSheet}!${n.name.toLowerCase()}`;
+        if (this.namesEvaluating.has(key)) return ERR.CIRC;
+        this.namesEvaluating.add(key);
+        try {
+          return this.evalNode(na.ast, na.scopeSheet === ctx.s ? ctx : this.makeCtx(na.scopeSheet, ctx.r, ctx.c));
+        } finally {
+          this.namesEvaluating.delete(key);
+        }
       }
       case "arr": return matrix(n.rows.map((row) => row.map((x) => this.evalNode(x, ctx) as Scalar)));
       case "un": {
@@ -574,8 +635,13 @@ export function scalarOp(op: string, a: Scalar, b: Scalar): Scalar {
   if (b instanceof FErr) return b;
   try {
     switch (op) {
-      case "+": return num(toNum(a) + toNum(b));
-      case "-": return num(toNum(a) - toNum(b));
+      case "+": case "-": {
+        const x = toNum(a), y = toNum(b);
+        const r = op === "+" ? x + y : x - y;
+        // Com Excel: una resta que s'anul·la (0,3-0,2-0,1) dona exactament 0
+        if (r !== 0 && Math.abs(r) < 1e-15 * Math.max(Math.abs(x), Math.abs(y))) return 0;
+        return num(r);
+      }
       case "*": return num(toNum(a) * toNum(b));
       case "/": { const d = toNum(b); const n = toNum(a); if (d === 0) return ERR.DIV0; return num(n / d); }
       case "^": {
@@ -612,11 +678,6 @@ function eqCompare(a: Scalar, b: Scalar): number {
 
 function num(n: number): Scalar {
   if (!isFinite(n)) return ERR.NUM;
-  // Arrodoniment a 15 xifres significatives com Excel (0,1+0,2 → 0,3)
-  if (n !== 0 && Number.isFinite(n)) {
-    const r = Number(n.toPrecision(15));
-    return r;
-  }
   return n;
 }
 

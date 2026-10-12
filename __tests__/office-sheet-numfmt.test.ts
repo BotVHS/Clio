@@ -10,7 +10,7 @@ describe("format General", () => {
     expect(f(1234.5)).toBe("1234,5");
     expect(f(0.1 + 0.2)).toBe("0,3");
     expect(f(-3)).toBe("-3");
-    expect(f(1 / 3)).toBe("0,3333333333");
+    expect(f(1 / 3)).toBe("0,333333333");
     expect(f(1e12)).toBe("1E+12");
     expect(f(123456789012)).toBe("1,23457E+11");
     expect(f(true)).toBe("VERTADER");

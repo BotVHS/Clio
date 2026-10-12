@@ -186,7 +186,7 @@ function imageRun(el: HEl, ctx: Ctx): ImageRun | null {
 function inlineChildren(nodes: HNode[], f: RunFmt, ctx: Ctx, out: ParagraphChild[], pre = false) {
   const flushLink = (children: ParagraphChild[], href: string) => {
     if (href.startsWith("#")) out.push(new InternalHyperlink({ anchor: href.slice(1), children }));
-    else if (/^(https?:|mailto:|tel:|ftp:)/i.test(href)) out.push(new ExternalHyperlink({ link: href, children }));
+    else if (!/^\s*(javascript|vbscript|data|file):/i.test(href)) out.push(new ExternalHyperlink({ link: href, children }));
     else out.push(...children);
   };
   for (const n of nodes) {
@@ -546,10 +546,11 @@ function langTag(l: string): string {
 
 // ─── Document ────────────────────────────────────────────────────────────────
 
-function headerFooterChildren(html: string | undefined, ctx: Ctx): Paragraph[] {
+function headerFooterChildren(html: string | undefined, ctx: Ctx): (Paragraph | Table)[] {
   if (!html) return [];
   const blocks = convertBlocks(parseHtml(html).children, { ...ctx, pendingPageBreak: false }, { inCell: true });
-  return blocks.filter((b): b is Paragraph => b instanceof Paragraph);
+  // Paràgrafs i taules (p.ex. capçaleres amb logotip + text en una taula)
+  return blocks.filter((b): b is Paragraph | Table => b instanceof Paragraph || b instanceof Table);
 }
 
 export async function buildDocx(input: EditorDoc, opts: { creator?: string } = {}): Promise<Uint8Array> {

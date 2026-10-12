@@ -15,20 +15,20 @@ export function useDeckHistory<T>(initial: T, limit = 150) {
   presentRef.current = state.present;
 
   const set = useCallback((updater: T | ((prev: T) => T), opts: { coalesce?: string; silent?: boolean } = {}) => {
+    // La decisió de fusionar es pren fora de l'actualitzador (que React pot cridar dues vegades en StrictMode)
+    const now = Date.now();
+    const lk = lastKey.current;
+    const merge = !opts.silent && !!opts.coalesce && !!lk && lk.key === opts.coalesce && now - lk.t < 1500;
+    if (!opts.silent) lastKey.current = opts.coalesce ? { key: opts.coalesce, t: now } : null;
+    let counted = false;
     setState((s) => {
       const next = typeof updater === "function" ? (updater as (p: T) => T)(s.present) : updater;
       if (next === s.present) return s;
       presentRef.current = next;
       // Canvis "silenciosos" (p.ex. escala d'ajust automàtic): sense pas d'historial ni canvis pendents
       if (opts.silent) return { ...s, present: next };
-      revRef.current++;
-      const now = Date.now();
-      const lk = lastKey.current;
-      if (opts.coalesce && lk && lk.key === opts.coalesce && now - lk.t < 1500) {
-        lastKey.current = { key: opts.coalesce, t: now };
-        return { past: s.past, present: next, future: [] };
-      }
-      lastKey.current = opts.coalesce ? { key: opts.coalesce, t: now } : null;
+      if (!counted) { revRef.current++; counted = true; }
+      if (merge) return { past: s.past, present: next, future: [] };
       const past = [...s.past, s.present];
       if (past.length > limit) past.shift();
       return { past, present: next, future: [] };

@@ -14,12 +14,16 @@ export interface DateParts {
   dow: number;
 }
 
-/** Nombre de sèrie a partir d'any, mes (1-12, pot desbordar) i dia (pot desbordar), com DATE(). */
+/**
+ * Nombre de sèrie a partir d'any, mes (1-12, pot desbordar) i dia (pot desbordar), com DATE().
+ * Segueix el calendari d'Excel, on febrer de 1900 té 29 dies (DATE(1900;2;29) = 60).
+ */
 export function dateSerial(y: number, m: number, d: number): number {
-  const t = Date.UTC(y, m - 1, 1) + (d - 1) * MS_DAY;
-  let serial = Math.round((t - EPOCH) / MS_DAY);
+  const first = Date.UTC(y, m - 1, 1);
+  let serial = Math.round((first - EPOCH) / MS_DAY);
+  // Primer dia del mes anterior a l'1/3/1900: abans del 29/02/1900 fictici
   if (serial < 61) serial -= 1;
-  return serial;
+  return serial + (d - 1);
 }
 
 export function timeSerial(h: number, m: number, s: number): number {
@@ -44,10 +48,18 @@ export function serialToParts(serial: number): DateParts {
   return { y: dt.getUTCFullYear(), m: dt.getUTCMonth() + 1, d: dt.getUTCDate(), H, M, S, ms, dow };
 }
 
-/** Data JS (UTC) → nombre de sèrie */
+/**
+ * Data JS (UTC) → nombre de sèrie. Conversió lineal, la inversa exacta de com ExcelJS
+ * construeix les dates (25569 = 1/1/1970): així les hores i durades (0,5 → 12:00,
+ * 1,75 → 42:00) no es desplacen.
+ */
 export function jsDateToSerial(d: Date): number {
-  const v = (d.getTime() - EPOCH) / MS_DAY;
-  return v < 61 ? v - 1 : v;
+  return d.getTime() / MS_DAY + 25569;
+}
+
+/** Nombre de sèrie → data JS (UTC), inversa de jsDateToSerial */
+export function serialToJsDate(serial: number): Date {
+  return new Date(Math.round((serial - 25569) * MS_DAY));
 }
 
 /** Data local actual → nombre de sèrie (TODAY/NOW) */
@@ -112,7 +124,8 @@ export function parseDateText(text: string): { serial: number; fmt: string } | n
     if (m[3] && m[3].length === 2) y += y < 30 ? 2000 : 1900;
     fmt = m[3] ? "d-mmm-yy" : "d-mmm";
   } else return null;
-  if (mo < 1 || mo > 12 || d < 1 || d > daysInMonth(y, mo) || y < 1900 || y > 9999) return null;
+  const feb29_1900 = y === 1900 && mo === 2 && d === 29;
+  if (mo < 1 || mo > 12 || d < 1 || (d > daysInMonth(y, mo) && !feb29_1900) || y < 1900 || y > 9999) return null;
   let serial = dateSerial(y, mo, d);
   if (timePart) {
     const t = parseDateText(timePart);

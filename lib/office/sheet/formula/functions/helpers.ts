@@ -4,7 +4,7 @@
  */
 
 import { parseDateText } from "../../dates";
-import { formatGeneral, parseNumberText, TRUE_TEXT, FALSE_TEXT } from "../../numfmt";
+import { numberToText, parseNumberText, TRUE_TEXT, FALSE_TEXT } from "../../numfmt";
 import { ERR, FErr, isErr, isMatrix, isRef, type EvalResult, type Scalar } from "../types";
 import type { FnCtx } from "./spec";
 
@@ -43,7 +43,7 @@ export function toStr(v: Scalar): string {
   if (v === null) return "";
   if (typeof v === "boolean") return v ? TRUE_TEXT : FALSE_TEXT;
   if (v instanceof FErr) throw v;
-  return formatGeneral(v);
+  return numberToText(v);
 }
 
 export function toBool(v: Scalar): boolean {

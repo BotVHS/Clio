@@ -148,40 +148,100 @@ export function createTable(deck: DeckModel, rows: number, cols: number): TableE
 
 // ─── Taules: files i columnes ────────────────────────────────────────────────
 
+/** Propietari (cel·la mestra) de cada posició de la graella, segons les combinacions */
+function cellOwners(t: TableElement): string[][] {
+  const o = t.rows.map((r) => t.cols.map((_, c) => (r.cells[c] ? "" : "")));
+  t.rows.forEach((r, ri) => t.cols.forEach((_, ci) => {
+    const cell = r.cells[ci];
+    if (!cell || o[ri][ci] || cell.merged) return;
+    const key = `${ri},${ci}`;
+    for (let y = 0; y < Math.max(1, cell.rowSpan ?? 1); y++) for (let x = 0; x < Math.max(1, cell.gridSpan ?? 1); x++) {
+      if (ri + y < o.length && ci + x < t.cols.length && !o[ri + y][ci + x]) o[ri + y][ci + x] = key;
+    }
+  }));
+  // Cel·les cobertes òrfenes: passen a ser independents
+  o.forEach((row, ri) => row.forEach((k, ci) => { if (!k) row[ci] = `${ri},${ci}`; }));
+  return o;
+}
+
+/**
+ * Reconstrueix una taula a partir d'una selecció/inserció de files i columnes, recalculant
+ * les combinacions (gridSpan/rowSpan/merged). `rowSrc`/`colSrc`: índex antic o null (nova).
+ */
+function rebuildTable(t: TableElement, rowSrc: (number | null)[], colSrc: (number | null)[], heights: number[], widths: number[]): TableElement {
+  const O = cellOwners(t);
+  const near = (src: (number | null)[], i: number, dir: 1 | -1) => { for (let k = i + dir; k >= 0 && k < src.length; k += dir) if (src[k] !== null) return src[k]; return null; };
+  const owner: string[][] = rowSrc.map((rs, i) => colSrc.map((cs, j) => {
+    if (rs !== null && cs !== null) return O[rs][cs];
+    if (rs === null && cs !== null) {
+      const a = near(rowSrc, i, -1), b = near(rowSrc, i, 1);
+      if (a !== null && b !== null && O[a][cs] === O[b][cs]) return O[a][cs];
+    }
+    if (cs === null && rs !== null) {
+      const a = near(colSrc, j, -1), b = near(colSrc, j, 1);
+      if (a !== null && b !== null && O[rs][a] === O[rs][b]) return O[rs][a];
+    }
+    return `n${i},${j}`;
+  }));
+  const groups = new Map<string, { r: number[]; c: number[] }>();
+  owner.forEach((row, i) => row.forEach((k, j) => {
+    const g = groups.get(k) ?? { r: [], c: [] };
+    if (!g.r.includes(i)) g.r.push(i);
+    if (!g.c.includes(j)) g.c.push(j);
+    groups.set(k, g);
+  }));
+  const template = (i: number, j: number): TableCell => {
+    const rs = rowSrc[i] ?? near(rowSrc, i, -1) ?? near(rowSrc, i, 1) ?? 0;
+    const cs = colSrc[j] ?? near(colSrc, j, -1) ?? near(colSrc, j, 1) ?? 0;
+    const ref = t.rows[rs]?.cells[cs];
+    return { ...emptyCell(ref ? styleOfCell(ref) : {}, ref?.fill), ...(ref?.borders ? { borders: ref.borders } : {}) };
+  };
+  const rows = rowSrc.map((rs, i) => ({
+    h: heights[i],
+    cells: colSrc.map((cs, j) => {
+      const k = owner[i][j];
+      const g = groups.get(k)!;
+      const isMaster = i === Math.min(...g.r) && j === Math.min(...g.c);
+      const base: TableCell = rs !== null && cs !== null ? t.rows[rs].cells[cs] : template(i, j);
+      if (isMaster) {
+        const old = /^\d+,\d+$/.test(k) ? (() => { const [a, b] = k.split(",").map(Number); return t.rows[a]?.cells[b]; })() : undefined;
+        const src = old ?? base;
+        const gs = g.c.length, rsn = g.r.length;
+        return { ...src, merged: undefined, gridSpan: gs > 1 ? gs : undefined, rowSpan: rsn > 1 ? rsn : undefined };
+      }
+      return { ...base, merged: true, gridSpan: undefined, rowSpan: undefined, text: { ...base.text, paragraphs: [{ runs: [], defaults: base.text.paragraphs[0]?.defaults }] } };
+    }),
+  }));
+  const out: TableElement = { ...t, rows, cols: widths };
+  return { ...out, w: round2(widths.reduce((a, b) => a + b, 0)), h: round2(heights.reduce((a, b) => a + b, 0)) };
+}
+
+const idx = (n: number) => Array.from({ length: n }, (_, i) => i);
+
 export function tableInsertRow(t: TableElement, at: number): TableElement {
   const ref = t.rows[Math.max(0, Math.min(t.rows.length - 1, at === 0 ? 0 : at - 1))];
-  const row = { h: ref?.h ?? 28, cells: (ref?.cells ?? []).map((c) => ({ ...emptyCell(styleOfCell(c), c.fill, undefined), borders: c.borders })) };
-  const rows = [...t.rows.slice(0, at), row, ...t.rows.slice(at)];
-  return { ...t, rows, h: round2(t.h + row.h) };
+  const rowSrc: (number | null)[] = [...idx(t.rows.length).slice(0, at), null, ...idx(t.rows.length).slice(at)];
+  const heights = rowSrc.map((r) => (r === null ? ref?.h ?? 28 : t.rows[r].h));
+  return rebuildTable(t, rowSrc, idx(t.cols.length), heights, t.cols);
 }
 
 export function tableDeleteRows(t: TableElement, from: number, to: number): TableElement | null {
-  const rows = t.rows.filter((_, i) => i < from || i > to);
-  if (!rows.length) return null;
-  return { ...t, rows: rows.map((r) => ({ ...r, cells: r.cells.map((c) => ({ ...c, rowSpan: undefined, merged: c.merged && !!c.gridSpan ? c.merged : c.merged })) })), h: round2(rows.reduce((a, r) => a + r.h, 0)) };
+  const rowSrc = idx(t.rows.length).filter((i) => i < from || i > to);
+  if (!rowSrc.length) return null;
+  return rebuildTable(t, rowSrc, idx(t.cols.length), rowSrc.map((r) => t.rows[r].h), t.cols);
 }
 
 export function tableInsertCol(t: TableElement, at: number): TableElement {
   const refIdx = Math.max(0, Math.min(t.cols.length - 1, at === 0 ? 0 : at - 1));
   const w = t.cols[refIdx] ?? 100;
-  const cols = [...t.cols.slice(0, at), w, ...t.cols.slice(at)];
-  const rows = t.rows.map((r) => {
-    const ref = r.cells[refIdx];
-    const cell = { ...emptyCell(ref ? styleOfCell(ref) : {}, ref?.fill), borders: ref?.borders };
-    return { ...r, cells: [...r.cells.slice(0, at), cell, ...r.cells.slice(at)] };
-  });
-  return { ...t, cols, rows, w: round2(t.w + w) };
+  const colSrc: (number | null)[] = [...idx(t.cols.length).slice(0, at), null, ...idx(t.cols.length).slice(at)];
+  return rebuildTable(t, idx(t.rows.length), colSrc, t.rows.map((r) => r.h), colSrc.map((c) => (c === null ? w : t.cols[c])));
 }
 
 export function tableDeleteCols(t: TableElement, from: number, to: number): TableElement | null {
-  const keep = (i: number) => i < from || i > to;
-  const cols = t.cols.filter((_, i) => keep(i));
-  if (!cols.length) return null;
-  return {
-    ...t, cols,
-    rows: t.rows.map((r) => ({ ...r, cells: r.cells.filter((_, i) => keep(i)).map((c) => ({ ...c, gridSpan: undefined })) })),
-    w: round2(cols.reduce((a, b) => a + b, 0)),
-  };
+  const colSrc = idx(t.cols.length).filter((i) => i < from || i > to);
+  if (!colSrc.length) return null;
+  return rebuildTable(t, idx(t.rows.length), colSrc, t.rows.map((r) => r.h), colSrc.map((c) => t.cols[c]));
 }
 
 export function tableMerge(t: TableElement, r0: number, c0: number, r1: number, c1: number): TableElement {

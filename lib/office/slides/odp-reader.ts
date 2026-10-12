@@ -9,7 +9,7 @@ import type JSZipType from "jszip";
 import {
   newId, normHex, round2,
   type Fill, type ImageElement, type LineStyle, type Paragraph, type RunStyle, type ShapeElement, type SlideElement,
-  type SlideModel, type TableCell, type TableElement, type TextBody, type TextElement, type TextRun, type TransitionType, type HAlign,
+  type SlideModel, type TableCell, type UnsupportedElement, type TableElement, type TextBody, type TextElement, type TextRun, type TransitionType, type HAlign,
 } from "./model";
 import { child, children, local, parseXml, textContent, type XNode } from "./xml";
 import { imageToDataUri, mergeRuns, type ReadOptions, type ReadResult } from "./pptx-reader";
@@ -299,6 +299,14 @@ async function readShape(ctx: OdpCtx, n: XNode, out: SlideElement[], inherited: 
       const table = child(n, "table:table");
       const obj = child(n, "draw:object") ?? child(n, "draw:object-ole");
       if (table) return readOdfTable(ctx, table, r, name);
+      if (obj) {
+        // Gràfics/fórmules incrustats: la imatge de substitució (ObjectReplacements, sovint SVM) només com a previsualització
+        ctx.warnings.add("Els objectes incrustats (gràfics, fórmules…) de l'ODP no es poden editar");
+        const el: UnsupportedElement = { type: "unsupported", id: newId(), ...r, kind: "chart", label: "Objecte incrustat", ...(name ? { name } : {}) };
+        const href = img?.attrs["xlink:href"];
+        if (href && !/^https?:/i.test(href)) ctx.images.push({ path: href, set: (src) => { el.previewSrc = src; } });
+        return el;
+      }
       if (img) {
         const href = img.attrs["xlink:href"];
         // Una imatge pot tenir alternatives (SVG + PNG): es prefereix la primera compatible
@@ -310,10 +318,6 @@ async function readShape(ctx: OdpCtx, n: XNode, out: SlideElement[], inherited: 
         if (title) el.alt = title;
         if (pick && !/^https?:/i.test(pick)) ctx.images.push({ path: pick, set: (s, w, h) => { el.src = s; if (w) el.naturalW = w; if (h) el.naturalH = h; } });
         return el;
-      }
-      if (obj) {
-        ctx.warnings.add("Els objectes incrustats (gràfics, fórmules…) de l'ODP no es poden mostrar");
-        return { type: "unsupported", id: newId(), ...r, kind: "chart", label: "Objecte incrustat", ...(name ? { name } : {}) };
       }
       if (box) {
         const text = textOf(box, !!pcls);
@@ -477,6 +481,7 @@ export async function readOdp(zip: JSZipType, opts: ReadOptions): Promise<ReadRe
   const truncated = pages.length > max;
   const slides: SlideModel[] = [];
   const masterCache = new Map<string, { elements: SlideElement[]; bg?: Fill }>();
+  const pageMasters: string[] = [];
 
   for (const page of pages.slice(0, max)) {
     const mname = page.attrs["draw:master-page-name"] ?? "";
@@ -488,7 +493,7 @@ export async function readOdp(zip: JSZipType, opts: ReadOptions): Promise<ReadRe
       master = { elements: els, bg: pageBackground(ctx, mp?.attrs["draw:style-name"]).fill };
       masterCache.set(mname, master);
     }
-    const elements: SlideElement[] = master.elements.map((e) => ({ ...JSON.parse(JSON.stringify(e)), id: newId() }) as SlideElement);
+    const elements: SlideElement[] = [];
     await readShapes(ctx, page, elements, false);
     const bg = pageBackground(ctx, page.attrs["draw:style-name"]);
     const notesNode = child(page, "presentation:notes");
@@ -509,6 +514,7 @@ export async function readOdp(zip: JSZipType, opts: ReadOptions): Promise<ReadRe
       ...(page.attrs["draw:name"] && !/^(page|diapositiva|slide)\s*\d+$/i.test(page.attrs["draw:name"]) ? { name: page.attrs["draw:name"] } : {}),
     };
     slides.push(slide);
+    pageMasters.push(mname);
   }
 
   // Imatges
@@ -526,6 +532,11 @@ export async function readOdp(zip: JSZipType, opts: ReadOptions): Promise<ReadRe
     }
     if (r) im.set(r.src, r.w, r.h);
   }
+  // Elements del patró: es cloneu un cop carregades les imatges (si no, les còpies quedarien sense dades)
+  slides.forEach((s, i) => {
+    const m = masterCache.get(pageMasters[i]);
+    if (m?.elements.length) s.elements = [...m.elements.map((e) => ({ ...(JSON.parse(JSON.stringify(e)) as SlideElement), id: newId() })), ...s.elements];
+  });
   // Els mediaRef d'ODP poden començar per "./"
   for (const s of slides) for (const el of s.elements) if (el.type === "image" && el.mediaRef) el.mediaRef = el.mediaRef.replace(/^\.\//, "");
 

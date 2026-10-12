@@ -185,14 +185,28 @@ export function applyParaProps(paras: Paragraph[], range: TextRange, patch: Part
   });
 }
 
+/** Desplaça una posició fora d'un camp (els camps són atòmics) */
+export function snapPos(paras: Paragraph[], pos: TextPos): TextPos {
+  const p = paras[pos.p];
+  if (!p) return pos;
+  let acc = 0;
+  for (const r of p.runs) {
+    const a = acc, b = acc + r.text.length;
+    acc = b;
+    if (r.field && pos.o > a && pos.o < b) return { p: pos.p, o: b };
+  }
+  return pos;
+}
+
 function sliceRuns(runs: TextRun[], from: number, to: number): TextRun[] {
   const out: TextRun[] = [];
   let acc = 0;
   for (const r of runs) {
     const a = acc, b = acc + r.text.length;
     acc = b;
-    if (b <= from || a >= to) { if (r.field && a >= from && a < to) out.push(r); continue; }
-    if (r.field) { out.push(r); continue; }
+    // Els camps (número de diapositiva, data) només es conserven si queden sencers dins el tros
+    if (r.field) { if (a >= from && b <= to && !(a === b && (a < from || a >= to))) out.push(r); continue; }
+    if (b <= from || a >= to) continue;
     out.push({ ...r, text: r.text.slice(Math.max(0, from - a), Math.min(r.text.length, to - a)) });
   }
   return out;
@@ -220,7 +234,7 @@ export function insertText(paras: Paragraph[], range: TextRange, text: string, s
   const base = style ?? styleAt(paras, normRange(range).start);
   const del = deleteRange(paras, range);
   let ps = del.paras;
-  let pos = del.pos;
+  let pos = snapPos(del.paras, del.pos);
   const lines = text.replace(/\r\n?/g, "\n").split("\n");
   lines.forEach((line, i) => {
     if (i > 0) {
@@ -242,7 +256,8 @@ export function insertText(paras: Paragraph[], range: TextRange, text: string, s
 }
 
 /** Divideix un paràgraf (Intro) */
-export function splitParagraph(paras: Paragraph[], pos: TextPos): { paras: Paragraph[]; pos: TextPos } {
+export function splitParagraph(paras: Paragraph[], at: TextPos): { paras: Paragraph[]; pos: TextPos } {
+  const pos = snapPos(paras, at);
   const p = paras[pos.p];
   if (!p) return { paras, pos };
   const st = styleAt(paras, pos);

@@ -6,13 +6,9 @@ const M = "math" as const;
 
 function round(n: number, d: number, mode: "round" | "up" | "down"): number {
   const f = Math.pow(10, d);
-  const x = Math.abs(n) * f;
-  // Correcció d'errors de coma flotant (2.675 → 2.68)
-  const eps = Number.EPSILON * x * 8;
-  let r: number;
-  if (mode === "round") r = Math.round(x + eps);
-  else if (mode === "up") r = Math.ceil(x - eps);
-  else r = Math.floor(x + eps);
+  // Correcció d'errors de coma flotant a 15 xifres significatives (2,675 → 2,68)
+  const x = Number((Math.abs(n) * f).toPrecision(15));
+  const r = mode === "round" ? Math.round(x) : mode === "up" ? Math.ceil(x) : Math.floor(x);
   return Math.sign(n) * r / f;
 }
 
