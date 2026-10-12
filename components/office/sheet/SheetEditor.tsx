@@ -1111,7 +1111,8 @@ export function SheetEditor({ nodeId, nom, format, initialWorkbook, warnings, on
       case "F10": if (shift) { ev.preventDefault(); openMenuAtActive(); } return;
       case "ContextMenu": ev.preventDefault(); openMenuAtActive(); return;
       case "Delete": ev.preventDefault(); if (!readOnly) run("clear", "contents"); return;
-      case "Backspace": ev.preventDefault(); if (!readOnly) { store.clear(s, [store.clampRange(s, { r1: sel.active.r, c1: sel.active.c, r2: sel.active.r, c2: sel.active.c })], "contents"); startEdit("", "enter"); } return;
+      // Com Excel: comença a editar amb la cel·la buida; Esc recupera el contingut (no s'esborra fins a confirmar)
+      case "Backspace": ev.preventDefault(); if (!readOnly) startEdit("", "enter"); return;
       case "Escape": ev.preventDefault(); setCopyRange(null); clipRef.current = clipRef.current?.cut ? null : clipRef.current; setPainter(null); setTrace([]); return;
       case " ": if (shift) { ev.preventDefault(); const r1 = lastRange.r1, r2 = lastRange.r2; setSel({ ranges: [{ r1, c1: 0, r2, c2: MAX_COLS - 1 }], active: sel.active, anchor: { r: r1, c: 0 } }); } return;
       default: break;

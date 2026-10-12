@@ -16,8 +16,8 @@ export async function exportXlsx(model: WorkbookModel): Promise<Blob> {
 
 export async function exportSheetJs(model: WorkbookModel, ext: "ods" | "xls"): Promise<Blob> {
   const XLSX = await import("xlsx");
-  const { writeSheetJs } = await import("@/lib/office/sheet/io-sheetjs");
-  const out = writeSheetJs(XLSX as never, model, ext);
+  const { writeOds, writeSheetJs } = await import("@/lib/office/sheet/io-sheetjs");
+  const out = ext === "ods" ? await writeOds(XLSX as never, model) : writeSheetJs(XLSX as never, model, ext);
   return new Blob([out as BlobPart], { type: ext === "ods" ? "application/vnd.oasis.opendocument.spreadsheet" : "application/vnd.ms-excel" });
 }
 

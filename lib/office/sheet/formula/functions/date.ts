@@ -109,6 +109,12 @@ function days360(s: number, e: number, european: boolean): number {
   return (b.y - a.y) * 360 + (b.m - a.m) * 30 + (d2 - d1);
 }
 
+/** Hora, minuts i segons arrodonits al segon (com Excel: HOUR(0,99999999) = 0) */
+function timeOf(serial: number): { H: number; M: number; S: number } {
+  const secs = Math.round((serial - Math.floor(serial)) * 86400) % 86400;
+  return { H: Math.floor(secs / 3600), M: Math.floor((secs % 3600) / 60), S: secs % 60 };
+}
+
 export const DATE_FUNCTIONS: FnSpec[] = [
   def("TODAY", D, "Data d'avui.", [], () => todaySerial(), { volatile: true }),
   def("NOW", D, "Data i hora actuals.", [], () => nowSerial(), { volatile: true }),
@@ -129,9 +135,9 @@ export const DATE_FUNCTIONS: FnSpec[] = [
   def("YEAR", D, "Any d'una data.", ["data"], (a, ctx) => serialToParts(dateArg(ctx, a[0])).y),
   def("MONTH", D, "Mes d'una data (1 a 12).", ["data"], (a, ctx) => serialToParts(dateArg(ctx, a[0])).m),
   def("DAY", D, "Dia del mes d'una data (1 a 31).", ["data"], (a, ctx) => serialToParts(dateArg(ctx, a[0])).d),
-  def("HOUR", D, "Hora d'un valor de temps (0 a 23).", ["hora"], (a, ctx) => serialToParts(dateArg(ctx, a[0])).H),
-  def("MINUTE", D, "Minuts d'un valor de temps.", ["hora"], (a, ctx) => serialToParts(dateArg(ctx, a[0])).M),
-  def("SECOND", D, "Segons d'un valor de temps.", ["hora"], (a, ctx) => serialToParts(dateArg(ctx, a[0])).S),
+  def("HOUR", D, "Hora d'un valor de temps (0 a 23).", ["hora"], (a, ctx) => timeOf(dateArg(ctx, a[0])).H),
+  def("MINUTE", D, "Minuts d'un valor de temps.", ["hora"], (a, ctx) => timeOf(dateArg(ctx, a[0])).M),
+  def("SECOND", D, "Segons d'un valor de temps.", ["hora"], (a, ctx) => timeOf(dateArg(ctx, a[0])).S),
   def("WEEKDAY", D, "Dia de la setmana (1 diumenge … 7 dissabte; tipus 2: 1 dilluns).", ["data", "[tipus]"], (a, ctx) => weekday(dateArg(ctx, a[0]), Math.trunc(num(ctx, a[1], 1)))),
   def("WEEKNUM", D, "Número de setmana de l'any.", ["data", "[tipus]"], (a, ctx) => {
     const s = dateArg(ctx, a[0]);

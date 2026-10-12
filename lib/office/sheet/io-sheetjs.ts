@@ -4,9 +4,11 @@
  * SheetJS CE no escriu estils; en XLS tampoc fórmules (es desen els valors).
  */
 
+import type JSZipType from "jszip";
 import type * as XLSXNS from "xlsx";
-import { parseAddr, parseRange, rangeToA1, styleKey, type CellModel, type CellStyle, type SheetModel, type WorkbookModel } from "./model";
+import { isErrorValue, parseAddr, parseRange, rangeToA1, styleKey, type CellModel, type CellStyle, type SheetModel, type WorkbookModel } from "./model";
 import { fromFileFormula } from "./formula/refs";
+import { excelToOpenFormula, odsPlaceholder, odsPlaceholderIndex, openFormulaToExcel } from "./formula/openformula";
 import type { ReadOptions, ReadResult } from "./io-xlsx";
 
 type XLSXModule = typeof XLSXNS;
@@ -50,7 +52,14 @@ export function readSheetJs(XLSX: XLSXModule, data: Uint8Array, ext: "xls" | "od
         case "s": cm.v = c.v === undefined || c.v === "" ? null : String(c.v); break;
         default: cm.v = null;
       }
-      if (c.f) { cm.f = fromFileFormula(String(c.f).replace(/^=/, "")); if (!cm.t && cm.v !== null) cm.t = typeof cm.v === "number" ? "n" : typeof cm.v === "boolean" ? "b" : "s"; }
+      if (c.f) {
+        let raw = String(c.f);
+        const idx = odsPlaceholderIndex(raw);
+        if (idx !== null && opts.odsFormulas?.[idx] !== undefined) raw = opts.odsFormulas[idx];
+        cm.f = fromFileFormula(raw.replace(/^=/, ""));
+        if (typeof cm.v === "string" && isErrorValue(cm.v)) cm.t = "e";
+        if (!cm.t && cm.v !== null) cm.t = typeof cm.v === "number" ? "n" : typeof cm.v === "boolean" ? "b" : "s";
+      }
       const st: CellStyle = {};
       if (c.z && c.z !== "General" && typeof c.z === "string") st.numFmt = c.z;
       const s = (c as { s?: { patternType?: string; fgColor?: { rgb?: string } } }).s;
@@ -119,7 +128,12 @@ export function readSheetJs(XLSX: XLSXModule, data: Uint8Array, ext: "xls" | "od
   return { workbook: { sheets, activeSheet: 0, styles, definedNames: names.length ? names : undefined }, truncated, warnings };
 }
 
-export function writeSheetJs(XLSX: XLSXModule, model: WorkbookModel, ext: "xls" | "ods" | "csv"): Uint8Array {
+/**
+ * Escriu XLS/ODS/CSV. Per a ODS, si es dona `odsFormulas`, les fórmules s'escriuen com a
+ * marcadors i es reemplacen després a content.xml (finishOds) amb la conversió pròpia a
+ * OpenFormula (SheetJS corromp literals i referències a altres fulls).
+ */
+export function writeSheetJs(XLSX: XLSXModule, model: WorkbookModel, ext: "xls" | "ods" | "csv", odsFormulas?: string[]): Uint8Array {
   const wb = XLSX.utils.book_new();
   const used = new Set<string>();
   const styles = model.styles ?? [{}];
@@ -132,11 +146,14 @@ export function writeSheetJs(XLSX: XLSXModule, model: WorkbookModel, ext: "xls" 
       const st = cell.s !== undefined ? styles[cell.s] : undefined;
       const o: XLSXNS.CellObject = { t: "z" };
       const v = cell.v;
-      if (cell.t === "e" && typeof v === "string") { o.t = "e"; o.v = ({ "#NULL!": 0, "#DIV/0!": 7, "#VALUE!": 15, "#REF!": 23, "#NAME?": 29, "#NUM!": 36, "#N/A": 42 } as Record<string, number>)[v] ?? 15; o.w = v; }
+      // ODS: SheetJS no escriu valors d'error (es perdria la cel·la i la fórmula): com a text
+      if (cell.t === "e" && typeof v === "string" && ext === "ods") { o.t = "s"; o.v = v; }
+      else if (cell.t === "e" && typeof v === "string") { o.t = "e"; o.v = ({ "#NULL!": 0, "#DIV/0!": 7, "#VALUE!": 15, "#REF!": 23, "#NAME?": 29, "#NUM!": 36, "#N/A": 42 } as Record<string, number>)[v] ?? 15; o.w = v; }
       else if (typeof v === "number") { o.t = "n"; o.v = v; }
       else if (typeof v === "boolean") { o.t = "b"; o.v = v; }
       else if (typeof v === "string") { o.t = "s"; o.v = v; }
-      if (cell.f && ext !== "csv") o.f = cell.f;
+      if (cell.f && ext === "ods" && odsFormulas) { o.f = odsPlaceholder(odsFormulas.length); odsFormulas.push(excelToOpenFormula(cell.f)); }
+      else if (cell.f && ext !== "csv") o.f = cell.f;
       if (st?.numFmt) o.z = st.numFmt;
       if (cell.link) o.l = { Target: cell.link };
       if (cell.note) (o as { c?: unknown }).c = [{ a: "Clio", t: cell.note }];
@@ -179,3 +196,64 @@ export function writeSheetJs(XLSX: XLSXModule, model: WorkbookModel, ext: "xls" 
   return new Uint8Array(out);
 }
 
+
+function xmlEsc(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+function xmlUnesc(s: string): string {
+  return s.replace(/&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-f]+);/gi, (m, e: string) => {
+    const l = e.toLowerCase();
+    if (l === "lt") return "<";
+    if (l === "gt") return ">";
+    if (l === "amp") return "&";
+    if (l === "quot") return '"';
+    if (l === "apos") return "'";
+    const code = l.startsWith("#x") ? parseInt(l.slice(2), 16) : parseInt(l.slice(1), 10);
+    return Number.isFinite(code) && code > 0 && code < 0x110000 ? String.fromCodePoint(code) : m;
+  });
+}
+
+/** Escriu un ODS amb les fórmules convertides correctament a OpenFormula */
+export async function writeOds(XLSX: XLSXModule, model: WorkbookModel): Promise<Uint8Array> {
+  const formulas: string[] = [];
+  const raw = writeSheetJs(XLSX, model, "ods", formulas);
+  if (!formulas.length) return raw;
+  const JSZip = (await import("jszip")).default;
+  const zip = await JSZip.loadAsync(raw);
+  const entry = zip.file("content.xml");
+  if (!entry) return raw;
+  const xml = (await entry.async("string")).replace(/table:formula="([^"]*)"/g, (m, val: string) => {
+    const idx = odsPlaceholderIndex(xmlUnesc(val));
+    return idx !== null && formulas[idx] !== undefined ? `table:formula="${xmlEsc(formulas[idx])}"` : m;
+  });
+  zip.file("content.xml", xml);
+  // mimetype ha de ser la primera entrada i sense comprimir
+  const mime = await zip.file("mimetype")?.async("string");
+  if (mime !== undefined) { zip.remove("mimetype"); }
+  const out = new JSZip();
+  if (mime !== undefined) out.file("mimetype", mime, { compression: "STORE" });
+  for (const [name, f] of Object.entries((zip as unknown as { files: Record<string, { dir: boolean }> }).files)) {
+    if (f.dir || name === "mimetype") continue;
+    out.file(name, await zip.file(name)!.async("uint8array"));
+  }
+  return out.generateAsync({ type: "uint8array", compression: "DEFLATE" });
+}
+
+/**
+ * Prepara un ODS per a SheetJS: substitueix cada table:formula per un marcador i retorna
+ * les fórmules ja convertides a sintaxi d'Excel (opció `odsFormulas` de readSheetJs).
+ */
+export async function prepareOds(zip: JSZipType): Promise<{ buffer: Uint8Array | null; formulas: string[] }> {
+  const entry = zip.file("content.xml");
+  if (!entry) return { buffer: null, formulas: [] };
+  const formulas: string[] = [];
+  const xml = await entry.async("string");
+  const next = xml.replace(/table:formula="([^"]*)"/g, (_m, val: string) => {
+    formulas.push(openFormulaToExcel(xmlUnesc(val)));
+    return `table:formula="of:=${odsPlaceholder(formulas.length - 1)}"`;
+  });
+  if (!formulas.length) return { buffer: null, formulas };
+  zip.file("content.xml", next);
+  return { buffer: await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" }), formulas };
+}

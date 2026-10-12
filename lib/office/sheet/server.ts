@@ -10,7 +10,7 @@ import ExcelJS from "exceljs";
 import * as XLSX from "xlsx";
 import { WorkbookData } from "./data";
 import { FormulaEngine, BudgetExceeded, scalarToCell } from "./formula";
-import { readSheetJs, writeSheetJs } from "./io-sheetjs";
+import { prepareOds, readSheetJs, writeOds, writeSheetJs } from "./io-sheetjs";
 import { readXlsx, writeXlsx, type ReadResult } from "./io-xlsx";
 import { addr, newWorkbook, type WorkbookModel } from "./model";
 import { prepareXlsx, type XlsxPrep } from "./xlsx-guard";
@@ -19,12 +19,6 @@ export type SheetExt = "xlsx" | "xls" | "ods";
 
 export const PREVIEW_MAX_ROWS = 2000;
 export const PREVIEW_MAX_COLS = 100;
-
-async function zipEntries(buffer: Buffer): Promise<string[]> {
-  const { assertSafeZip } = await import("@/lib/zip-guard");
-  const { zip } = await assertSafeZip(buffer);
-  return Object.keys((zip as unknown as { files: Record<string, unknown> }).files);
-}
 
 /**
  * Comprova el ZIP (zip bomb) i prepara l'XLSX per a ExcelJS: retalla els intervals
@@ -73,7 +67,13 @@ export async function readWorkbook(
       return res;
     }
   }
-  if (ext === "ods") await zipEntries(buffer);
+  if (ext === "ods") {
+    const { assertSafeZip } = await import("@/lib/zip-guard");
+    const { zip } = await assertSafeZip(buffer);
+    // Fórmules convertides amb el convertidor propi (SheetJS corromp literals i refs a altres fulls)
+    const { buffer: prepared, formulas } = await prepareOds(zip);
+    return readSheetJs(XLSX, prepared ?? toU8(buffer), "ods", { ...o, odsFormulas: formulas });
+  }
   return readSheetJs(XLSX, toU8(buffer), ext, o);
 }
 
@@ -127,9 +127,10 @@ export async function writeWorkbook(workbook: WorkbookModel, ext: SheetExt, orig
     if (original && original.length) {
       try { orig = u8ToArrayBuffer((await safeXlsx(original)).data); } catch { orig = undefined; }
     }
-    const out = await writeXlsx(ExcelJS, model, orig);
+    const out = await writeXlsx(ExcelJS, model, orig, true);
     return Buffer.from(out);
   }
+  if (ext === "ods") return Buffer.from(await writeOds(XLSX, model));
   return Buffer.from(writeSheetJs(XLSX, model, ext));
 }
 
@@ -137,5 +138,5 @@ export async function writeWorkbook(workbook: WorkbookModel, ext: SheetExt, orig
 export async function blankWorkbook(ext: "xlsx" | "ods"): Promise<Buffer> {
   const model = newWorkbook();
   if (ext === "xlsx") return Buffer.from(await writeXlsx(ExcelJS, model));
-  return Buffer.from(writeSheetJs(XLSX, model, "ods"));
+  return Buffer.from(await writeOds(XLSX, model));
 }

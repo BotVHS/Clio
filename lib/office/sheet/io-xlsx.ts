@@ -13,11 +13,11 @@
 import type * as ExcelJSNS from "exceljs";
 import { jsDateToSerial, serialToJsDate } from "./dates";
 import { isDateFormat } from "./numfmt";
-import { patchDefinedNames } from "./xlsx-guard";
+import { patchDefinedNames, prepareXlsx } from "./xlsx-guard";
 import { fromFileFormula, toFileFormula } from "./formula/refs";
 import {
   addr, colName, DEFAULT_COL_WIDTH, DEFAULT_FONT, DEFAULT_FONT_SIZE, DEFAULT_ROW_HEIGHT, isErrorValue, normColor,
-  parseAddr, parseRange, rangeToA1, splitSheetRef, styleKey,
+  parseAddr, parseRange, rangeToA1, styleKey,
   type BorderLineStyle, type BorderSide, type CellModel, type CellStyle, type CfOperator, type CfStyle, type ChartModel,
   type ColumnFilter, type ConditionalFormat, type ConditionalRule, type DataValidation, type HAlign, type PageSetup,
   type DefinedName, type SheetModel, type VAlign, type WorkbookModel,
@@ -37,6 +37,8 @@ export interface ReadOptions {
   definedNames?: DefinedName[];
   /** El fitxer usa el sistema de dates 1904 */
   date1904?: boolean;
+  /** ODS: fórmules ja convertides (prepareOds), indexades pels marcadors de content.xml */
+  odsFormulas?: string[];
 }
 
 export interface ReadResult {
@@ -468,6 +470,15 @@ function readMeta(ws: Worksheet | undefined): MetaJson | null {
 
 /** Llegeix un XLSX amb ExcelJS. `zipEntries`: noms d'entrades del ZIP (per detectar el que no es conservarà). */
 export async function readXlsx(ExcelJS: ExcelJSModule, data: ArrayBuffer | Uint8Array, opts: ReadOptions, zipEntries?: string[]): Promise<ReadResult> {
+  const preWarnings: string[] = [];
+  if (!opts.definedNames) {
+    // Crida directa (sense server.ts): es prepara aquí (intervals desmesurats, noms, date1904)
+    const JSZip = (await import("jszip")).default;
+    const prep = await prepareXlsx(await JSZip.loadAsync(data));
+    if (prep.buffer) data = prep.buffer;
+    opts = { ...opts, definedNames: prep.definedNames, date1904: prep.date1904 };
+    preWarnings.push(...prep.warnings);
+  }
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(data as ArrayBuffer);
   const theme = readTheme(wb);
@@ -475,7 +486,8 @@ export async function readXlsx(ExcelJS: ExcelJSModule, data: ArrayBuffer | Uint8
   const maxRows = opts.maxRows ?? (preview ? 2000 : Infinity);
   const maxCols = opts.maxCols ?? (preview ? 100 : Infinity);
   let truncated = false;
-  const warnings: string[] = [];
+  let richLost = false;
+  const warnings: string[] = [...preWarnings];
   const styles: CellStyle[] = [{}];
   const styleIdx = new Map<string, number>([["{}", 0]]);
   const styleCache = new Map<string, number | undefined>();
@@ -548,6 +560,9 @@ export async function readXlsx(ExcelJS: ExcelJSModule, data: ArrayBuffer | Uint8
         if (s !== undefined) cm.s = s;
         if (note) cm.note = note;
         if (link) cm.link = link;
+        const fv = cell.value as { shareType?: string; ref?: string; richText?: { font?: unknown }[] } | null;
+        if (f !== undefined && fv && typeof fv === "object" && fv.shareType === "array" && fv.ref) cm.a = fv.ref;
+        if (fv && typeof fv === "object" && Array.isArray(fv.richText) && fv.richText.length > 1 && fv.richText.some((x) => x.font)) richLost = true;
         cells[a] = cm;
         if (r + 1 > usedR) usedR = r + 1;
         if (c + 1 > usedC) usedC = c + 1;
@@ -646,6 +661,7 @@ export async function readXlsx(ExcelJS: ExcelJSModule, data: ArrayBuffer | Uint8
     if (freeze && (freeze.rows || freeze.cols)) sheet.freeze = freeze;
     if (tab) sheet.tabColor = tab;
     if (ws.state && ws.state !== "visible") sheet.hidden = true;
+    if (ws.state === "veryHidden") sheet.veryHidden = true;
     if (autoFilter) sheet.autoFilter = autoFilter;
     if (conditionalFormats.length) sheet.conditionalFormats = conditionalFormats;
     if (dataValidations.length) sheet.dataValidations = dataValidations;
@@ -663,6 +679,8 @@ export async function readXlsx(ExcelJS: ExcelJSModule, data: ArrayBuffer | Uint8
     : ((wb.definedNames as unknown as { model: { name: string; ranges: string[] }[] }).model ?? [])
       .filter((n) => !n.name.startsWith("_xlnm") && n.ranges.length)
       .map((n) => ({ name: n.name, ref: n.ranges.join(",") }));
+
+  if (richLost) warnings.push("Algunes cel·les tenen text amb formats mixtos (negreta o colors en una part del text): es mostra el text amb un únic format.");
 
   // Elements que no es conservaran
   const names = zipEntries ?? [];
@@ -762,7 +780,8 @@ function fillSheet(ws: Worksheet, sheet: SheetModel, styles: CellStyle[]) {
     const c = ws.getCell(p.r + 1, p.c + 1);
     if (cell.f !== undefined && cell.f !== "") {
       const result = resultValue(cell);
-      c.value = result === undefined ? { formula: toFileFormula(cell.f) } as ExcelJSNS.CellFormulaValue : { formula: toFileFormula(cell.f), result } as ExcelJSNS.CellFormulaValue;
+      const arr = cell.a ? { shareType: "array", ref: cell.a } : {};
+      c.value = (result === undefined ? { formula: toFileFormula(cell.f), ...arr } : { formula: toFileFormula(cell.f), result, ...arr }) as ExcelJSNS.CellFormulaValue;
     } else if (cell.link) {
       c.value = { text: cell.v === null ? cell.link : String(cell.v), hyperlink: cell.link } as ExcelJSNS.CellHyperlinkValue;
     } else if (cell.t === "e" && typeof cell.v === "string") {
@@ -793,7 +812,7 @@ function fillSheet(ws: Worksheet, sheet: SheetModel, styles: CellStyle[]) {
     ? [{ state: "frozen", xSplit: f.cols, ySplit: f.rows, topLeftCell: addr(f.rows, f.cols), activeCell: "A1", ...common } as ExcelJSNS.WorksheetView]
     : [{ state: "normal", ...common } as ExcelJSNS.WorksheetView];
   ws.properties.tabColor = sheet.tabColor ? argb(sheet.tabColor) as ExcelJSNS.Color : undefined as unknown as ExcelJSNS.Color;
-  ws.state = sheet.hidden ? "hidden" : "visible";
+  ws.state = sheet.hidden ? (sheet.veryHidden ? "veryHidden" : "hidden") : "visible";
   if (sheet.autoFilter) ws.autoFilter = sheet.autoFilter;
   let priority = 1;
   for (const cf of sheet.conditionalFormats ?? []) {
@@ -850,10 +869,15 @@ function sanitizeSheetName(name: string, used: Set<string>): string {
  * Escriu el model a XLSX. Si es dona `original`, es parteix d'aquest fitxer (així
  * es conserven imatges, noms definits i altres parts que ExcelJS entén).
  */
-export async function writeXlsx(ExcelJS: ExcelJSModule, model: WorkbookModel, original?: ArrayBuffer | Uint8Array): Promise<Uint8Array> {
+export async function writeXlsx(ExcelJS: ExcelJSModule, model: WorkbookModel, original?: ArrayBuffer | Uint8Array, originalPrepared = false): Promise<Uint8Array> {
   let wb: Workbook | null = null;
   if (original) {
     try {
+      if (!originalPrepared) {
+        const JSZip = (await import("jszip")).default;
+        const prep = await prepareXlsx(await JSZip.loadAsync(original));
+        if (prep.buffer) original = prep.buffer;
+      }
       wb = new ExcelJS.Workbook();
       await wb.xlsx.load(original as ArrayBuffer);
     } catch { wb = null; }

@@ -125,6 +125,49 @@ export function adjustFormulaForStructure(src: string, formulaSheet: string, ch:
   });
 }
 
+/**
+ * Inserir/eliminar cel·les desplaçant només una franja: `axis` "row" desplaça les files
+ * a partir d'`index` (count > 0 avall, < 0 amunt eliminant) però només a les columnes
+ * lo..hi (i a l'inrevés per a "col"). Només s'ajusten les referències que cauen
+ * completament dins la franja; les eliminades passen a #REF!.
+ */
+export interface BandShift extends StructureChange { lo: number; hi: number }
+
+export function adjustFormulaForBandShift(src: string, formulaSheet: string, ch: BandShift): string {
+  return rebuild(src, (t) => {
+    if (t.type !== "ref" || !t.ref || !sameSheet(t.ref, ch.sheet, formulaSheet)) return null;
+    const r = { ...t.ref };
+    if (ch.axis === "row") {
+      if (r.kind === "cols" || r.kind === "rows") return null;
+      if (r.c1 < ch.lo || r.c2 > ch.hi) return null;
+      const sp = r.kind === "cell" ? (() => { const n = mapIndex(r.r1, ch.index, ch.count); return n === null ? null : [n, n] as [number, number]; })()
+        : mapSpan(r.r1, r.r2, ch.index, ch.count, MAX_ROWS);
+      if (!sp || sp[1] >= MAX_ROWS) return sheetPrefix(t) + "#REF!";
+      [r.r1, r.r2] = sp;
+    } else {
+      if (r.kind === "cols" || r.kind === "rows") return null;
+      if (r.r1 < ch.lo || r.r2 > ch.hi) return null;
+      const sp = r.kind === "cell" ? (() => { const n = mapIndex(r.c1, ch.index, ch.count); return n === null ? null : [n, n] as [number, number]; })()
+        : mapSpan(r.c1, r.c2, ch.index, ch.count, MAX_COLS);
+      if (!sp || sp[1] >= MAX_COLS) return sheetPrefix(t) + "#REF!";
+      [r.c1, r.c2] = sp;
+    }
+    return sheetPrefix(t) + refBody(r);
+  });
+}
+
+/** Rang dins una franja desplaçada (vegeu adjustFormulaForBandShift). undefined = sense canvis; null = desapareix */
+export function adjustRangeForBandShift(rg: RangeAddr, ch: BandShift): RangeAddr | null | undefined {
+  if (ch.axis === "row") {
+    if (rg.c1 < ch.lo || rg.c2 > ch.hi) return undefined;
+    const sp = mapSpan(rg.r1, rg.r2, ch.index, ch.count, MAX_ROWS);
+    return sp ? { ...rg, r1: sp[0], r2: sp[1] } : null;
+  }
+  if (rg.r1 < ch.lo || rg.r2 > ch.hi) return undefined;
+  const sp = mapSpan(rg.c1, rg.c2, ch.index, ch.count, MAX_COLS);
+  return sp ? { ...rg, c1: sp[0], c2: sp[1] } : null;
+}
+
 /** Ajusta un rang (fusions, formats condicionals…) a una inserció/eliminació. null si desapareix. */
 export function adjustRangeForStructure(rg: RangeAddr, axis: "row" | "col", index: number, count: number): RangeAddr | null {
   if (axis === "row") {
@@ -172,6 +215,28 @@ export function relocateRefsInFormula(f: string, formulaSheet: string, movedShee
     if (toSheet && toSheet.toLowerCase() !== movedSheet.toLowerCase()) prefix = `${quoteSheetName(toSheet)}!`;
     else if (toSheet && !prefix && formulaSheet.toLowerCase() !== movedSheet.toLowerCase()) prefix = `${quoteSheetName(toSheet)}!`;
     return prefix + refBody(r);
+  });
+}
+
+/**
+ * Fórmula d'una cel·la que es mou (retallar i enganxar): les referències dins el bloc
+ * mogut el segueixen; les de fora queden igual (qualificades amb el full d'origen si
+ * el bloc canvia de full).
+ */
+export function relocateMovedFormula(f: string, fromSheet: string, src: RangeAddr, dr: number, dc: number, toSheet: string): string {
+  const crossSheet = fromSheet.toLowerCase() !== toSheet.toLowerCase();
+  return rebuild(f, (t) => {
+    if (t.type !== "ref" || !t.ref) return null;
+    const own = !t.ref.sheet || t.ref.sheet.toLowerCase() === fromSheet.toLowerCase();
+    const r = { ...t.ref };
+    const inside = own && r.kind !== "cols" && r.kind !== "rows" && r.r1 >= src.r1 && r.r2 <= src.r2 && r.c1 >= src.c1 && r.c2 <= src.c2;
+    if (inside) {
+      r.r1 += dr; r.r2 += dr; r.c1 += dc; r.c2 += dc;
+      if (r.r1 < 0 || r.c1 < 0 || r.r2 >= MAX_ROWS || r.c2 >= MAX_COLS) return "#REF!";
+      return (t.ref.sheet && crossSheet ? "" : sheetPrefix(t)) + refBody(r);
+    }
+    if (crossSheet && !t.ref.sheet) return `${quoteSheetName(fromSheet)}!${refBody(r)}`;
+    return null;
   });
 }
 

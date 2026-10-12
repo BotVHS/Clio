@@ -12,14 +12,14 @@ import { SheetData, WorkbookData, type SheetMeta } from "./data";
 import { fillSeries } from "./fill";
 import { FormulaEngine, scalarToCell } from "./formula/engine";
 import {
-  adjustFormulaForStructure, adjustRangeForStructure, invalidateSheetInFormula, relocateRefsInFormula, renameSheetInFormula, shiftFormula,
+  adjustFormulaForBandShift, adjustFormulaForStructure, adjustRangeForBandShift, adjustRangeForStructure, type BandShift, invalidateSheetInFormula, relocateMovedFormula, relocateRefsInFormula, renameSheetInFormula, shiftFormula,
 } from "./formula/refs";
 import { tokenize } from "./formula/tokenizer";
 import { FErr, type Scalar } from "./formula/types";
 import { compare } from "./formula/functions/helpers";
 import { editText, formatValue, isDateFormat, parseInput } from "./numfmt";
 import {
-  addr, MAX_COLS, MAX_ROWS, newSheet, parseMultiRange, parseRange, rangeToA1,
+  addr, MAX_COLS, MAX_ROWS, newSheet, parseAddr, parseMultiRange, parseRange, rangeToA1,
   type BorderLineStyle, type CellModel, type CellStyle, type ChartModel, type ColumnFilter, type ConditionalFormat, type DataValidation,
   type DefinedName, type MergeRange, type RangeAddr, type WorkbookModel, type WorkbookProps,
 } from "./model";
@@ -197,7 +197,8 @@ export class SheetStore {
       if (s >= 0) cells.push({ s, r: st.r, c: st.c });
     }
     if (cells.length > 50_000) this.engine.rebuild();
-    else if (cells.length) this.engine.invalidate(cells);
+    // Canvis de propietats (files amagades pel filtre…): es refresquen les volàtils (SUBTOTAL)
+    else if (cells.length || steps.some((st) => st.k === "meta")) this.engine.invalidate(cells);
   }
 
   undo(): string | undefined {
@@ -373,6 +374,13 @@ export class SheetStore {
         if (top && ["TODAY", "DATE", "EDATE", "EOMONTH", "WORKDAY", "DATEVALUE", "WORKDAY.INTL"].includes(top)) numFmt = "dd/mm/yyyy";
         else if (top === "NOW") numFmt = "dd/mm/yyyy hh:mm";
         else if (top === "TIME" || top === "TIMEVALUE") numFmt = "hh:mm";
+        else {
+          // =H2+1, =H2-7: hereta el format de data de la cel·la referenciada (com Excel)
+          const m = /^\s*\$?([A-Z]{1,3})\$?(\d{1,7})\s*[+-]\s*[\d.,]+\s*$/i.exec(f) ?? /^\s*[\d.,]+\s*\+\s*\$?([A-Z]{1,3})\$?(\d{1,7})\s*$/i.exec(f);
+          const p = m ? parseAddr(m[1] + m[2]) : null;
+          const refFmt = p ? this.data.styleOf(sh.get(p.r, p.c)).numFmt : undefined;
+          if (refFmt && isDateFormat(refFmt)) numFmt = refFmt;
+        }
       }
       return { cell: { ...keep, v: null, f }, numFmt };
     }
@@ -669,6 +677,68 @@ export class SheetStore {
     });
   }
 
+  // ─── Reescriptura global de fórmules ──────────────────────────────────────
+
+  /**
+   * Aplica `fn` a totes les fórmules del llibre: cel·les, noms definits, validacions
+   * de dades i formats condicionals (sheetName = full on viu la fórmula).
+   */
+  private rewriteFormulas(tx: Tx, fn: (f: string, sheetName: string) => string, sheets: SheetData[] = this.data.sheets, names = true) {
+    const eqMap = (f: string, sheetName: string) => {
+      const eq = f.startsWith("=");
+      const out = fn(eq ? f.slice(1) : f, sheetName);
+      return eq ? "=" + out : out;
+    };
+    for (const other of sheets) {
+      const changes: [number, number, CellModel][] = [];
+      for (const [r, row] of other.rows) for (const [c, cell] of row) {
+        if (cell.f === undefined) continue;
+        const f = fn(cell.f, other.name);
+        if (f !== cell.f) changes.push([r, c, { ...cell, f }]);
+      }
+      for (const [r, c, cell] of changes) tx.setCell(other, r, c, cell);
+      // Validacions i formats condicionals
+      const dvs = other.meta.dataValidations, cfs = other.meta.conditionalFormats;
+      let dvNext: DataValidation[] | undefined, cfNext: ConditionalFormat[] | undefined;
+      if (dvs?.length) {
+        let ch = false;
+        const list = dvs.map((d) => {
+          if (d.type === "list" && !this.isListFormula((d.formulae[0] ?? "").trim())) return d;
+          const formulae = d.formulae.map((x) => eqMap(x, other.name));
+          if (formulae.some((x, i) => x !== d.formulae[i])) { ch = true; return { ...d, formulae }; }
+          return d;
+        });
+        if (ch) dvNext = list;
+      }
+      if (cfs?.length) {
+        let ch = false;
+        const list = cfs.map((cf) => {
+          let rch = false;
+          const rules = cf.rules.map((rule) => {
+            if (rule.type === "cellIs") {
+              const values = rule.values.map((x) => eqMap(x, other.name));
+              if (values.some((x, i) => x !== rule.values[i])) { rch = true; return { ...rule, values }; }
+            } else if (rule.type === "expression") {
+              const formula = eqMap(rule.formula, other.name);
+              if (formula !== rule.formula) { rch = true; return { ...rule, formula }; }
+            }
+            return rule;
+          });
+          if (!rch) return cf;
+          ch = true;
+          return { ...cf, rules };
+        });
+        if (ch) cfNext = list;
+      }
+      if (dvNext || cfNext) tx.meta(other, (m) => { if (dvNext) m.dataValidations = dvNext; if (cfNext) m.conditionalFormats = cfNext; });
+    }
+    if (names && this.data.names.length) {
+      const first = this.data.sheets[0]?.name ?? "";
+      const next = this.data.names.map((n) => ({ ...n, ref: fn(n.ref, n.sheet ?? first) }));
+      if (next.some((n, i) => n.ref !== this.data.names[i].ref)) tx.names(next);
+    }
+  }
+
   // ─── Files i columnes ─────────────────────────────────────────────────────
 
   private shiftKeys(sh: SheetData, axis: "row" | "col", index: number, count: number): Map<number, Map<number, CellModel>> {
@@ -718,20 +788,9 @@ export class SheetStore {
         this.shiftKeys(sh, axis, index, -count);
         if (removed) for (const [r, row] of removed) for (const [c, cell] of row) sh.set(r, c, cell);
       });
-      // 2. Ajustar fórmules de tot el llibre
+      // 2-3. Ajustar fórmules de tot el llibre (cel·les, noms, validacions, formats condicionals)
       const ch = { sheet: sh.name, axis, index, count };
-      this.data.sheets.forEach((other) => {
-        const changes: [number, number, CellModel][] = [];
-        for (const [r, row] of other.rows) for (const [c, cell] of row) {
-          if (cell.f === undefined) continue;
-          const f = adjustFormulaForStructure(cell.f, other.name, ch);
-          if (f !== cell.f) changes.push([r, c, { ...cell, f }]);
-        }
-        for (const [r, c, cell] of changes) tx.setCell(other, r, c, cell);
-      });
-      // 3. Noms definits
-      const names = this.data.names.map((n) => ({ ...n, ref: adjustFormulaForStructure(n.ref, n.sheet ?? this.data.sheets[0].name, ch) }));
-      if (names.some((n, i) => n.ref !== this.data.names[i].ref)) tx.names(names);
+      this.rewriteFormulas(tx, (f, sheetName) => adjustFormulaForStructure(f, sheetName, ch));
       // 4. Propietats del full
       tx.meta(sh, (m) => {
         const adjRange = (ref: string) => {
@@ -809,18 +868,34 @@ export class SheetStore {
         for (let r = rg.r1; r <= rg.r2; r++) for (let c = rg.c1; c <= rg.c2; c++) cleared.push([r, c]);
         for (let r = rg.r1; r <= rg.r2; r++) for (let c = rg.c2 + 1; c < maxC; c++) moves.push({ from: [r, c], to: [r, c - w] });
       }
+      // 1. Moure les cel·les tal qual (les fórmules mogudes no es «copien»: es reajusten al pas 2)
       const snapshot = new Map<string, CellModel | undefined>();
       for (const m of moves) snapshot.set(m.from.join(","), sh.get(m.from[0], m.from[1]));
       if (dir === "up" || dir === "left") for (const [r, c] of cleared) tx.setCell(sh, r, c, undefined);
       for (const m of moves) {
         const cell = snapshot.get(m.from.join(","));
         tx.setCell(sh, m.from[0], m.from[1], undefined);
-        if (cell) {
-          const dr = m.to[0] - m.from[0], dc = m.to[1] - m.from[1];
-          tx.setCell(sh, m.to[0], m.to[1], cell.f !== undefined ? { ...cell, f: shiftFormula(cell.f, dr, dc) } : cell);
-        }
+        if (cell) tx.setCell(sh, m.to[0], m.to[1], cell);
       }
       if (dir === "down" || dir === "right") for (const [r, c] of cleared) tx.setCell(sh, r, c, undefined);
+      // 2. Referències de tot el llibre que apunten a la franja desplaçada (eliminades → #REF!)
+      const vertical = dir === "down" || dir === "up";
+      const band: BandShift = vertical
+        ? { sheet: sh.name, axis: "row", index: rg.r1, count: dir === "down" ? h : -h, lo: rg.c1, hi: rg.c2 }
+        : { sheet: sh.name, axis: "col", index: rg.c1, count: dir === "right" ? w : -w, lo: rg.r1, hi: rg.r2 };
+      this.rewriteFormulas(tx, (f, sheetName) => adjustFormulaForBandShift(f, sheetName, band));
+      // 3. Combinacions, formats condicionals i validacions dins la franja
+      tx.meta(sh, (m) => {
+        const adj = (ref: string): string => ref.split(/\s+/).map((p) => {
+          const r0 = parseRange(p);
+          if (!r0) return p;
+          const r1 = adjustRangeForBandShift(r0, band);
+          return r1 === undefined ? p : r1 ? rangeToA1(r1) : "";
+        }).filter(Boolean).join(" ");
+        if (m.merges) m.merges = m.merges.map(adj).filter((x) => x && x.includes(":"));
+        if (m.conditionalFormats) m.conditionalFormats = m.conditionalFormats.map((cf) => ({ ...cf, ref: adj(cf.ref) })).filter((cf) => cf.ref);
+        if (m.dataValidations) m.dataValidations = m.dataValidations.map((d) => ({ ...d, ref: adj(d.ref) })).filter((d) => d.ref);
+      });
     });
   }
 
@@ -928,17 +1003,9 @@ export class SheetStore {
     return this.transact("Eliminar full", (tx) => {
       const next = this.data.sheets.filter((_, k) => k !== i);
       tx.sheets(next, Math.min(i, next.length - 1));
-      for (const other of next) {
-        const changes: [number, number, CellModel][] = [];
-        for (const [r, row] of other.rows) for (const [c, cell] of row) {
-          if (cell.f === undefined) continue;
-          const f = invalidateSheetInFormula(cell.f, sh.name);
-          if (f !== cell.f) changes.push([r, c, { ...cell, f }]);
-        }
-        for (const [r, c, cell] of changes) tx.setCell(other, r, c, cell);
-      }
       const names = this.data.names.filter((n) => n.sheet?.toLowerCase() !== sh.name.toLowerCase());
       if (names.length !== this.data.names.length) tx.names(names);
+      this.rewriteFormulas(tx, (f) => invalidateSheetInFormula(f, sh.name), next);
     });
   }
 
@@ -952,14 +1019,8 @@ export class SheetStore {
     const old = sh.name;
     this.transact("Canviar el nom del full", (tx) => {
       tx.meta(sh, (m) => { m.name = clean; });
+      this.rewriteFormulas(tx, (f) => renameSheetInFormula(f, old, clean), this.data.sheets, false);
       for (const other of this.data.sheets) {
-        const changes: [number, number, CellModel][] = [];
-        for (const [r, row] of other.rows) for (const [c, cell] of row) {
-          if (cell.f === undefined) continue;
-          const f = renameSheetInFormula(cell.f, old, clean);
-          if (f !== cell.f) changes.push([r, c, { ...cell, f }]);
-        }
-        for (const [r, c, cell] of changes) tx.setCell(other, r, c, cell);
         if (other.meta.charts?.some((ch) => /!/.test(ch.range))) {
           tx.meta(other, (m) => { m.charts = m.charts?.map((ch) => ({ ...ch, range: renameSheetInFormula(ch.range, old, clean) })); });
         }
@@ -1105,7 +1166,12 @@ export class SheetStore {
           const dr = r - (clip.range.r1 + si), dc = c - (clip.range.c1 + sj);
           const styleId = srcStyle ? this.data.styleId(srcStyle) : undefined;
           let next: CellModel | undefined;
-          const shifted = (cell: CellModel): CellModel => (cell.f !== undefined && !clip.cut ? { ...cell, f: shiftFormula(cell.f, dr, dc) } : { ...cell });
+          const shifted = (cell: CellModel): CellModel => {
+            if (cell.f === undefined) return { ...cell };
+            if (!clip.cut) return { ...cell, f: shiftFormula(cell.f, dr, dc) };
+            // Moure: les referències internes al bloc el segueixen
+            return { ...cell, f: relocateMovedFormula(cell.f, clip.sheet.name, clip.range, target.r1 - clip.range.r1, target.c1 - clip.range.c1, sh.name) };
+          };
           switch (mode) {
             case "values": case "valuesFormats": {
               const v = src ? (src.f !== undefined ? scalarToCell(this.engine.getValue(srcSheetIdx >= 0 ? srcSheetIdx : s, clip.range.r1 + si, clip.range.c1 + sj)) : { v: src.v, t: src.t }) : { v: null };
@@ -1204,7 +1270,10 @@ export class SheetStore {
     const r1 = hasHeader ? rg.r1 + 1 : rg.r1;
     if (r1 > rg.r2 || !keys.length) return false;
     const rows: { r: number; cells: (CellModel | undefined)[] }[] = [];
+    // Amb files amagades (filtre), només s'ordenen les visibles, com Excel
+    const hidden = new Set(sh.meta.hiddenRows ?? []);
     for (let r = r1; r <= rg.r2; r++) {
+      if (hidden.has(r)) continue;
       const cells: (CellModel | undefined)[] = [];
       for (let c = rg.c1; c <= rg.c2; c++) cells.push(sh.get(r, c));
       rows.push({ r, cells });
@@ -1228,7 +1297,7 @@ export class SheetStore {
     if (sorted.every((x, i) => x.r === rows[i].r)) return false;
     return this.transact("Ordenar", (tx) => {
       sorted.forEach((src, i) => {
-        const r = r1 + i;
+        const r = rows[i].r;
         src.cells.forEach((cell, j) => {
           const c = rg.c1 + j;
           const next = cell && cell.f !== undefined && src.r !== r ? { ...cell, f: shiftFormula(cell.f, r - src.r, 0) } : cell;
@@ -1240,7 +1309,7 @@ export class SheetStore {
         tx.meta(sh, (m) => {
           const old = { ...(m.rowHeights ?? {}) };
           const next = { ...old };
-          sorted.forEach((src, i) => { const r = r1 + i; if (old[src.r] !== undefined) next[r] = old[src.r]; else delete next[r]; });
+          sorted.forEach((src, i) => { const r = rows[i].r; if (old[src.r] !== undefined) next[r] = old[src.r]; else delete next[r]; });
           m.rowHeights = next;
         });
       }

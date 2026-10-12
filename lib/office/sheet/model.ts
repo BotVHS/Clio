@@ -30,6 +30,8 @@ export interface CellModel {
   note?: string;
   /** Enllaç (URL o referència interna "#Full!A1") */
   link?: string;
+  /** Fórmula matricial clàssica (Ctrl+Maj+Intro): rang que ocupa ("B1:B3"), a la cel·la principal */
+  a?: string;
 }
 
 export type BorderLineStyle =
@@ -184,6 +186,8 @@ export interface SheetModel {
   freeze?: { rows: number; cols: number };
   tabColor?: string;
   hidden?: boolean;
+  /** Full «molt amagat» d'Excel (només es pot mostrar amb VBA): es conserva en desar */
+  veryHidden?: boolean;
   showGridlines?: boolean;
   showHeadings?: boolean;
   autoFilter?: string;
