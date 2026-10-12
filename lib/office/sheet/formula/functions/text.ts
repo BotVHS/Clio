@@ -1,4 +1,4 @@
-import { formatValue, DECIMAL_SEP, THOUSANDS_SEP } from "../../numfmt";
+import { formatValue, isDateFormat, DECIMAL_SEP, THOUSANDS_SEP } from "../../numfmt";
 import { ERR, FErr, isMatrix, isRef, type EvalResult } from "../types";
 import { num, str, textToNumber, toStr, wildcardRegex } from "./helpers";
 import { def, type FnCtx, type FnSpec } from "./spec";
@@ -112,6 +112,8 @@ export const TEXT_FUNCTIONS: FnSpec[] = [
     const f = normalizeTextFormat(str(ctx, a[1]));
     let x = v;
     if (typeof v === "string") { const n = textToNumber(v); if (n !== null) x = n; }
+    // Data/hora negativa o massa gran: Excel retorna #VALUE! (no «#####»)
+    if (typeof x === "number" && (x < 0 || x >= 2958466) && isDateFormat(f)) throw ERR.VALUE;
     return formatValue(x, f).text;
   }),
   def("VALUE", T, "Converteix un text que representa un nombre en nombre.", ["text"], (a, ctx) => {

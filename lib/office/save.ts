@@ -75,7 +75,12 @@ async function buildOfficeBufferInner(params: {
     for (const [k, v] of Object.entries(body)) if (!BODY_RESERVED.has(k)) (doc as unknown as Record<string, unknown>)[k] = v;
     const office = await import("@/lib/office/docx");
     const original = await params.original?.();
-    return format === "odt" ? office.editorDocToOdt(doc, original) : office.editorDocToDocx(doc, original);
+    try {
+      return await (format === "odt" ? office.editorDocToOdt(doc, original) : office.editorDocToDocx(doc, original));
+    } catch (err) {
+      if ((err as Error)?.name === "DocumentTooComplexError") throw new OfficeSaveError((err as Error).message, "PAYLOAD_TOO_LARGE", 413);
+      throw err;
+    }
   }
 
   if (familia === "workbook") {

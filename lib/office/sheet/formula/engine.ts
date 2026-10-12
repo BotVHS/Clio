@@ -73,6 +73,9 @@ export class BudgetExceeded extends RangeError {
   constructor() { super("Pressupost de càlcul esgotat"); }
 }
 
+/** Sense intersecció implícita */
+const NONE: unique symbol = Symbol("none");
+
 const hiddenCache = new WeakMap<number[], { set: Set<number>; afText: string | undefined; af: { r1: number; r2: number } | null }>();
 function hiddenInfo(m: { hiddenRows?: number[]; autoFilter?: string; filters?: Record<number, unknown> }) {
   const rows = m.hiddenRows!;
@@ -401,7 +404,8 @@ export class FormulaEngine {
     let v: Scalar;
     if (isRef(res)) {
       // Intersecció implícita; si no n'hi ha, el primer valor (com el desbordament d'Excel 365)
-      v = this.intersectOrUndefined(res, ctx) ?? this.getValue(res.sheet, res.r1, res.c1);
+      const x = this.intersectOrNone(res, ctx);
+      v = x === NONE ? this.getValue(res.sheet, res.r1, res.c1) : x;
     }
     else if (isMatrix(res)) v = res.data[0]?.[0] ?? ERR.CALC;
     else v = res;
@@ -410,14 +414,15 @@ export class FormulaEngine {
 
   /** Intersecció implícita d'un rang amb la fila/columna de la cel·la */
   private intersect(ref: RangeRef, ctx: Ctx): Scalar {
-    return this.intersectOrUndefined(ref, ctx) ?? ERR.VALUE;
+    const x = this.intersectOrNone(ref, ctx);
+    return x === NONE ? ERR.VALUE : x;
   }
 
-  private intersectOrUndefined(ref: RangeRef, ctx: Ctx): Scalar | undefined {
+  private intersectOrNone(ref: RangeRef, ctx: Ctx): Scalar | typeof NONE {
     if (ref.r1 === ref.r2 && ref.c1 === ref.c2) return this.getValue(ref.sheet, ref.r1, ref.c1);
     if (ref.c1 === ref.c2 && ctx.r >= ref.r1 && ctx.r <= ref.r2 && ctx.s === ref.sheet) return this.getValue(ref.sheet, ctx.r, ref.c1);
     if (ref.r1 === ref.r2 && ctx.c >= ref.c1 && ctx.c <= ref.c2 && ctx.s === ref.sheet) return this.getValue(ref.sheet, ref.r1, ctx.c);
-    return undefined;
+    return NONE;
   }
 
   /**

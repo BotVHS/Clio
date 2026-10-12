@@ -176,9 +176,12 @@ async function buildPreviewJsonInner(opts: BuildPreviewOptions): Promise<Preview
         return { type: "html", content: isOdt ? await office.odtToPreviewHtml(buffer) : await office.docxToPreviewHtml(buffer) };
       } catch (err) {
         console.warn("[drive-preview] Conversor ofimàtic de documents ha fallat, s'usa el bàsic:", (err as Error).message);
-        if (err instanceof ZipBombError) {
-          if (mode === "edit") throw new PreviewTooLargeError(err.message);
-          return { type: "binary", reason: err.message, size };
+        // Fitxer anòmal (bomba ZIP) o massa complex (taules amb milions de cel·les…): ni
+        // tan sols es prova el conversor bàsic, que patiria el mateix problema
+        if (err instanceof ZipBombError || (err as Error)?.name === "DocumentTooComplexError") {
+          const reason = err instanceof ZipBombError ? err.message : "El document és massa complex per previsualitzar-lo al navegador";
+          if (mode === "edit") throw new PreviewTooLargeError(reason);
+          return { type: "binary", reason, size };
         }
         // Editar amb el conversor bàsic perdria formats, capçaleres, taules…: no s'ofereix
         if (mode === "edit") {

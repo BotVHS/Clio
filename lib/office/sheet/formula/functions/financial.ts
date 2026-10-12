@@ -87,6 +87,8 @@ export const FINANCIAL_FUNCTIONS: FnSpec[] = [
       const q = Math.pow(1 + r, nper);
       return pv * q + p * (1 + r * type) * (q - 1) / r + fv;
     };
+    // Interès zero exacte (RATE(10;-100;1000) = 0)
+    if (Math.abs(pv + p * nper + fv) <= 1e-10 * Math.max(1, Math.abs(pv), Math.abs(p * nper), Math.abs(fv))) return 0;
     return newton(f, num(ctx, a[5], 0.1));
   }),
   def("SLN", F, "Amortització lineal d'un actiu per període.", ["cost", "valor_residual", "vida"], (a, ctx) => {
