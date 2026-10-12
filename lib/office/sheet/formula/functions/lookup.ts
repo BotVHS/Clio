@@ -11,10 +11,49 @@ function dims(ctx: FnCtx, x: EvalResult): { rows: number; cols: number } {
   return { rows: 1, cols: 1 };
 }
 
+// ─── Memòria cau de vectors i índexs (els rangs materialitzats es reutilitzen dins d'un càlcul) ──
+
+const columnCache = new WeakMap<Scalar[][], Map<number, Scalar[]>>();
+/** Columna j d'una matriu (memoritzada mentre la matriu és la mateixa) */
+function column(m: Scalar[][], j: number): Scalar[] {
+  let byCol = columnCache.get(m);
+  if (!byCol) { byCol = new Map(); columnCache.set(m, byCol); }
+  let v = byCol.get(j);
+  if (!v) { v = m.map((r) => r[j] ?? null); byCol.set(j, v); }
+  return v;
+}
+
+const exactIndexCache = new WeakMap<Scalar[], Map<string, number>>();
+function exactKey(v: Scalar): string | null {
+  if (typeof v === "number") return "n" + Number(v.toPrecision(12));
+  if (typeof v === "string") return "s" + v.toLowerCase();
+  if (typeof v === "boolean") return v ? "bT" : "bF";
+  return null;
+}
+/** Índex de la primera aparició de cada valor (cerca exacta sense comodins) */
+function exactIndex(vec: Scalar[]): Map<string, number> {
+  let idx = exactIndexCache.get(vec);
+  if (!idx) {
+    idx = new Map();
+    for (let i = 0; i < vec.length; i++) {
+      const k = exactKey(vec[i]);
+      if (k !== null && !idx.has(k)) idx.set(k, i);
+    }
+    exactIndexCache.set(vec, idx);
+  }
+  return idx;
+}
+
 /** Posició (0-based) a un vector segons el tipus de coincidència de MATCH (1, 0, -1) */
 function matchIndex(vec: Scalar[], needle: Scalar, type: number): number {
   if (needle instanceof FErr) throw needle;
+  // Valor cercat buit: #N/A (com Excel)
+  if (needle === null) return -1;
   if (type === 0) {
+    if (vec.length > 32 && !(typeof needle === "string" && /[*?~]/.test(needle))) {
+      const k = exactKey(needle);
+      return k === null ? -1 : exactIndex(vec).get(k) ?? -1;
+    }
     for (let i = 0; i < vec.length; i++) if (lookupEquals(needle, vec[i])) return i;
     return -1;
   }
@@ -24,6 +63,11 @@ function matchIndex(vec: Scalar[], needle: Scalar, type: number): number {
 /** XMATCH/XLOOKUP: modes de coincidència 0 exacta, -1 exacta o anterior, 1 exacta o següent, 2 comodins */
 function xIndex(vec: Scalar[], needle: Scalar, mode: number, search: number): number {
   if (needle instanceof FErr) throw needle;
+  if (needle === null) return -1;
+  if (mode === 0 && search === 1 && vec.length > 32) {
+    const k = exactKey(needle);
+    return k === null ? -1 : exactIndex(vec).get(k) ?? -1;
+  }
   const order: number[] = [];
   if (search === -1 || search === -2) for (let i = vec.length - 1; i >= 0; i--) order.push(i);
   else for (let i = 0; i < vec.length; i++) order.push(i);
@@ -52,7 +96,7 @@ function xIndex(vec: Scalar[], needle: Scalar, mode: number, search: number): nu
 
 function vectorOf(m: Scalar[][]): Scalar[] {
   if (m.length === 1) return m[0];
-  if (m.every((r) => r.length === 1)) return m.map((r) => r[0]);
+  if (m.every((r) => r.length === 1)) return column(m, 0);
   throw ERR.NA;
 }
 
@@ -68,7 +112,7 @@ export const LOOKUP_FUNCTIONS: FnSpec[] = [
     const approx = a[3] === undefined ? true : !!toNum(ctx.scalar(a[3]) ?? false);
     if (col < 1) throw ERR.VALUE;
     if (col > (t[0]?.length ?? 0)) throw ERR.REF;
-    const idx = matchIndex(t.map((r) => r[0]), needle, approx ? 1 : 0);
+    const idx = matchIndex(column(t, 0), needle, approx ? 1 : 0);
     if (idx < 0) throw ERR.NA;
     return t[idx][col - 1];
   }),

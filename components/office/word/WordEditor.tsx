@@ -45,7 +45,7 @@ import { cssLengthToPt, mmToPx, round } from "@/lib/office/docx/units";
 import { escapeHtml as escapeHtmlText } from "@/lib/office/docx/html";
 import {
   ParagraphFormat, PageBreak, TabNode, PageNumber, PageCount, Footnote, TableOfContents, WordTable, WordTableCell,
-  WordTableHeader, WordImage, WordKeymap, SearchReplace, FormattingMarks, Pagination, measureBreaks, paginationKey,
+  WordTableHeader, WordImage, WordKeymap, SearchReplace, FormattingMarks, Pagination, measureBreaks, pageTops, paginationKey,
   marksKey, searchKey, upsertToc, type PageBreakInfo,
 } from "./extensions";
 import { buildTabs, type CaseMode, type DialogKind, type TablePreset, type WordCtx } from "./WordRibbon";
@@ -82,6 +82,9 @@ type Area = "main" | "header" | "footer";
 
 function cleanPastedHtml(html: string): string {
   return html
+    // Salt de línia manual de Word (\v) i caràcters de control no vàlids a XML
+    .replace(/[\u000b\u000c]/g, "<br>")
+    .replace(/[\u0000-\u0008\u000e-\u001f\ufffe\uffff]/g, "")
     .replace(/<!--\[if[\s\S]*?<!\[endif\]-->/gi, "")
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/<o:p>[\s\S]*?<\/o:p>/gi, "")
@@ -197,6 +200,7 @@ export function WordEditor({ nodeId, nom, format, initialDoc, onSaved, onDirtyCh
   const [reading, setReading] = useState(false);
   const [area, setArea] = useState<Area>("main");
   const [pages, setPages] = useState(1);
+  const [tops, setTops] = useState<number[]>([0]);
   const [curPage, setCurPage] = useState(1);
   const [dialog, setDialog] = useState<DialogKind | null>(null);
   const [footnoteEdit, setFootnoteEdit] = useState<{ pos: number; text: string } | null>(null);
@@ -250,6 +254,7 @@ export function WordEditor({ nodeId, nom, format, initialDoc, onSaved, onDirtyCh
     const m = metricsRef.current;
     const el = document.createElement("div");
     el.className = "word-page-spacer";
+    el.dataset.remaining = String(info.remaining);
     el.contentEditable = "false";
     el.style.height = `${info.height}px`;
     el.style.marginLeft = `-${m.ml}px`;
@@ -315,6 +320,7 @@ export function WordEditor({ nodeId, nom, format, initialDoc, onSaved, onDirtyCh
 
   const editorProps = useMemo(() => ({
     transformPastedHTML: cleanPastedHtml,
+    transformPastedText: (t: string) => t.replace(/[\u000b\u000c]/g, "\n").replace(/[\u0000-\u0008\u000e-\u001f\ufffe\uffff]/g, ""),
     handlePaste: (_v: unknown, e: ClipboardEvent) => {
       const files = Array.from(e.clipboardData?.files ?? []).filter((f) => f.type.startsWith("image/"));
       if (files.length && !e.clipboardData?.getData("text/html")) return pasteRef.current(files);
@@ -346,7 +352,9 @@ export function WordEditor({ nodeId, nom, format, initialDoc, onSaved, onDirtyCh
   const editor = useEditor(mainOptions as Parameters<typeof useEditor>[0]);
 
   const hfExtensions = (placeholder: string) => [
-    StarterKit.configure({ heading: false, codeBlock: false, blockquote: false, horizontalRule: false, link: { openOnClick: false }, trailingNode: false }),
+    // Mateixos tipus de bloc que el cos (títols, cites, línies, codi, llistes): el contingut no es perd en desar
+    StarterKit.configure({ heading: { levels: [1, 2, 3, 4, 5, 6] }, link: { openOnClick: false }, trailingNode: false }),
+    TaskList, TaskItem.configure({ nested: true }),
     TextStyleKit, Highlight.configure({ multicolor: true }), TextAlign.configure({ types: ["paragraph"] }),
     Subscript, Superscript, WordImage, TabNode, PageNumber, PageCount, ParagraphFormat, WordKeymap,
     WordTable.configure({ resizable: false }), TableRow, WordTableHeader, WordTableCell,
@@ -418,13 +426,15 @@ export function WordEditor({ nodeId, nom, format, initialDoc, onSaved, onDirtyCh
       const breaks = layout === "print" ? measureBreaks(editor.view, contentH, extraH) : [];
       const sig = [layout, round(contentH), round(extraH), pageColor, headerEditor?.getHTML().length, footerEditor?.getHTML().length, headerEditor?.getHTML(), footerEditor?.getHTML(), breaks.length].join("|");
       const key = breaks.map((b) => `${b.pos}:${Math.round(b.height)}`).join(",") + "#" + sig;
-      setPages(breaks.length + 1);
-      metricsRef.current.total = breaks.length + 1;
       if (key !== lastKeyRef.current) {
         lastKeyRef.current = key;
         editor.view.dispatch(editor.state.tr.setMeta(paginationKey, breaks).setMeta("addToHistory", false));
         if (passes++ < 3) schedule(60);
       } else passes = 0;
+      const tops = layout === "print" ? pageTops(editor.view, contentH, pxH) : [0];
+      setTops((prev) => (prev.length === tops.length && prev.every((t, i) => Math.abs(t - tops[i]) < 1) ? prev : tops));
+      setPages(tops.length);
+      metricsRef.current.total = tops.length;
     };
     const schedule = (ms = 160) => {
       clearTimeout(timer);
@@ -447,7 +457,7 @@ export function WordEditor({ nodeId, nom, format, initialDoc, onSaved, onDirtyCh
       window.removeEventListener("resize", onUpd);
       dom.removeEventListener("load", onUpd, true);
     };
-  }, [editor, headerEditor, footerEditor, layout, contentH, extraH, pageColor, styles]);
+  }, [editor, headerEditor, footerEditor, layout, contentH, extraH, pageColor, styles, pxH]);
 
   useEffect(() => {
     const el = sheetRef.current;
@@ -468,12 +478,14 @@ export function WordEditor({ nodeId, nom, format, initialDoc, onSaved, onDirtyCh
         const c = editor.view.coordsAtPos(editor.state.selection.head);
         const top = sheetRef.current.getBoundingClientRect().top;
         const y = (c.top - top) / scale;
-        setCurPage(Math.max(1, Math.min(pages, Math.floor(y / (pxH + GAP)) + 1)));
+        let n = 1;
+        tops.forEach((t, i) => { if (y >= t) n = i + 1; });
+        setCurPage(Math.max(1, Math.min(pages, n)));
       } catch { /* posició fora de vista */ }
     };
     editor.on("selectionUpdate", upd);
     return () => { editor.off("selectionUpdate", upd); };
-  }, [editor, layout, scale, pages, pxH]);
+  }, [editor, layout, scale, pages, tops]);
 
   // ── Estat → setters amb marca de canvis ──
   const setPage = useCallback((p: PageSetup) => { setPageState(normalizePage(p)); markDirty(); }, [markDirty]);
@@ -908,8 +920,8 @@ export function WordEditor({ nodeId, nom, format, initialDoc, onSaved, onDirtyCh
       if (mod && k === "s") { e.preventDefault(); void save(); return; }
       if (mod && k === "p") { e.preventDefault(); print(); return; }
       if (mod && !e.shiftKey && k === "f") { e.preventDefault(); setSearch("find"); return; }
-      if (mod && !e.shiftKey && k === "h") { e.preventDefault(); if (!readOnly) setSearch("replace"); return; }
-      if (mod && k === "k") { e.preventDefault(); if (!readOnly) setDialog("link"); return; }
+      if (mod && !e.shiftKey && k === "h") { e.preventDefault(); setSearch(readOnly || reading ? "find" : "replace"); return; }
+      if (mod && k === "k") { e.preventDefault(); if (!readOnly && !reading) setDialog("link"); return; }
       if (e.key === "F7") { e.preventDefault(); spellcheck(); return; }
       if (mod && e.shiftKey && (e.key === ">" || e.key === ".")) { e.preventDefault(); fontSizeStep(1); return; }
       if (mod && e.shiftKey && (e.key === "<" || e.key === ",")) { e.preventDefault(); fontSizeStep(-1); return; }
@@ -1084,7 +1096,7 @@ export function WordEditor({ nodeId, nom, format, initialDoc, onSaved, onDirtyCh
 
   const docCss = buildContentCss(".word-doc .ProseMirror", styles) + "\n" + buildContentCss(".word-doc .word-hf-content", styles);
   const chrome = !focusMode && !reading;
-  const sheetMinH = layout === "print" ? pages * pxH + (pages - 1) * GAP : 0;
+  const sheetMinH = layout === "print" ? (tops[tops.length - 1] ?? 0) + pxH : 0;
   const pageBg = pageColor ?? "#ffffff";
   const hfVisible = layout === "print";
   const footnotes: string[] = [];
@@ -1176,21 +1188,21 @@ export function WordEditor({ nodeId, nom, format, initialDoc, onSaved, onDirtyCh
               spellCheck={!spell.actiu}
             >
               <div ref={sheetRef} className={`word-sheet ${layout === "print" ? "is-print" : "is-web"} ${showMarks ? "show-marks" : ""}`} style={sheetStyle}>
-                {pageBorder && layout === "print" && Array.from({ length: pages }).map((_, i) => (
-                  <div key={i} aria-hidden className="absolute pointer-events-none" style={{ left: 30, right: 30, top: i * (pxH + GAP) + 30, height: pxH - 60, border: `2px solid ${pageBorder}` }} />
+                {pageBorder && layout === "print" && tops.map((t, i) => (
+                  <div key={i} aria-hidden className="absolute pointer-events-none" style={{ left: 30, right: 30, top: t + 30, height: pxH - 60, border: `2px solid ${pageBorder}` }} />
                 ))}
-                {watermark && Array.from({ length: layout === "print" ? pages : 1 }).map((_, i) => (
-                  <div key={i} aria-hidden className="word-watermark" style={layout === "print" ? { top: i * (pxH + GAP), height: pxH } : { top: 0, bottom: 0 }}>
+                {watermark && (layout === "print" ? tops : [0]).map((t, i) => (
+                  <div key={i} aria-hidden className="word-watermark" style={layout === "print" ? { top: t, height: pxH } : { top: 0, bottom: 0 }}>
                     <span style={{ fontSize: Math.round(pxW / 7) }}>{watermark}</span>
                   </div>
                 ))}
                 {hfVisible && (
-                  <div className={`word-hf word-hf-header ${area === "header" ? "is-active" : ""}`} style={{ top: hd, left: ml, right: mr }} data-label="Capçalera">
+                  <div className={`word-hf word-hf-header ${area === "header" ? "is-active" : ""}`} style={{ top: hd, left: ml, right: mr, ["--pn" as string]: '"1"', ["--pc" as string]: `"${pages}"` } as CSSProperties} data-label="Capçalera">
                     <EditorContent editor={headerEditor} />
                   </div>
                 )}
                 {!hfVisible && !headerEditor.isEmpty && (
-                  <div className="word-hf-web mb-12" data-label="Capçalera"><EditorContent editor={headerEditor} /></div>
+                  <div className="word-hf-web mb-12" data-label="Capçalera" style={{ ["--pn" as string]: '"1"', ["--pc" as string]: '"1"' } as CSSProperties}><EditorContent editor={headerEditor} /></div>
                 )}
                 <EditorContent editor={editor} className="word-body" />
                 {footnotes.length > 0 && (
@@ -1199,12 +1211,12 @@ export function WordEditor({ nodeId, nom, format, initialDoc, onSaved, onDirtyCh
                   </div>
                 )}
                 {hfVisible && (
-                  <div className={`word-hf word-hf-footer ${area === "footer" ? "is-active" : ""}`} style={{ bottom: fd, left: ml, right: mr }} data-label="Peu de pàgina">
+                  <div className={`word-hf word-hf-footer ${area === "footer" ? "is-active" : ""}`} style={{ bottom: fd, left: ml, right: mr, ["--pn" as string]: `"${pages}"`, ["--pc" as string]: `"${pages}"` } as CSSProperties} data-label="Peu de pàgina">
                     <EditorContent editor={footerEditor} />
                   </div>
                 )}
                 {!hfVisible && !footerEditor.isEmpty && (
-                  <div className="word-hf-web mt-16" data-label="Peu de pàgina"><EditorContent editor={footerEditor} /></div>
+                  <div className="word-hf-web mt-16" data-label="Peu de pàgina" style={{ ["--pn" as string]: '"1"', ["--pc" as string]: '"1"' } as CSSProperties}><EditorContent editor={footerEditor} /></div>
                 )}
               </div>
             </div>
@@ -1310,7 +1322,7 @@ export function WordEditor({ nodeId, nom, format, initialDoc, onSaved, onDirtyCh
         </Popover>
       )}
 
-      {search && <FindPanel editor={editor} mode={search} readOnly={readOnly} onMode={setSearch} onClose={() => { setSearch(null); editor.commands.clearSearch(); }} />}
+      {search && <FindPanel editor={editor} mode={search} readOnly={readOnly || reading} onMode={setSearch} onClose={() => { setSearch(null); editor.commands.clearSearch(); }} />}
 
       <SuggerimentsOrtografia ctrl={spell} />
       {spellPanel && <PanellOrtografia ctrl={spell} onClose={() => setSpellPanel(false)} />}
@@ -1366,8 +1378,8 @@ export function WordEditor({ nodeId, nom, format, initialDoc, onSaved, onDirtyCh
       {dialog === "footnote" && <FootnoteDialog onClose={() => setDialog(null)} onApply={(t) => editor.chain().focus().insertFootnote(t).run()} />}
       {footnoteEdit && (
         <FootnoteDialog initial={footnoteEdit.text} onClose={() => setFootnoteEdit(null)}
-          onRemove={readOnly ? undefined : () => editor.chain().focus().deleteRange({ from: footnoteEdit.pos, to: footnoteEdit.pos + 1 }).run()}
-          onApply={(t) => { if (!readOnly) editor.view.dispatch(editor.state.tr.setNodeMarkup(footnoteEdit.pos, undefined, { text: t })); }} />
+          onRemove={readOnly || reading ? undefined : () => editor.chain().focus().deleteRange({ from: footnoteEdit.pos, to: footnoteEdit.pos + 1 }).run()}
+          onApply={(t) => { if (!readOnly && !reading) editor.view.dispatch(editor.state.tr.setNodeMarkup(footnoteEdit.pos, undefined, { text: t })); }} />
       )}
     </div>
   );

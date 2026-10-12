@@ -189,6 +189,7 @@ function readRuns(ctx: OdpCtx, n: XNode, base: RunStyle, out: TextRun[], link?: 
 }
 
 function readTextContainer(ctx: OdpCtx, container: XNode | undefined, base: RunStyle, paras: Paragraph[], level = -1, listStyle?: string) {
+  if (level > 16 || paras.length > 5000) return;
   for (const c of children(container)) {
     if (c.name === "text:p" || c.name === "text:h") {
       const pp = paraProps(ctx, c.attrs["text:style-name"]);
@@ -253,9 +254,10 @@ const CUSTOM_MAP: Record<string, string> = {
   "mso-spt100": "rect", "ooxml-rect": "rect",
 };
 
-async function readShapes(ctx: OdpCtx, container: XNode | undefined, out: SlideElement[], inherited: boolean, groupId?: string) {
+async function readShapes(ctx: OdpCtx, container: XNode | undefined, out: SlideElement[], inherited: boolean, groupId?: string, depth = 0) {
+  if (depth > 32) return;
   for (const n of children(container)) {
-    const el = await readShape(ctx, n, out, inherited, groupId);
+    const el = await readShape(ctx, n, out, inherited, groupId, depth);
     if (el) {
       if (inherited) { el.inherited = true; el.locked = true; }
       if (groupId) el.groupId = groupId;
@@ -264,7 +266,7 @@ async function readShapes(ctx: OdpCtx, container: XNode | undefined, out: SlideE
   }
 }
 
-async function readShape(ctx: OdpCtx, n: XNode, out: SlideElement[], inherited: boolean, groupId?: string): Promise<SlideElement | null> {
+async function readShape(ctx: OdpCtx, n: XNode, out: SlideElement[], inherited: boolean, groupId?: string, depth = 0): Promise<SlideElement | null> {
   const styleName = n.attrs["draw:style-name"] ?? n.attrs["presentation:style-name"];
   const family = n.attrs["presentation:style-name"] && !n.attrs["draw:style-name"] ? "presentation" : "graphic";
   const gp = ctx.st.props(family, styleName, "style:graphic-properties");
@@ -369,7 +371,7 @@ async function readShape(ctx: OdpCtx, n: XNode, out: SlideElement[], inherited: 
     }
     case "draw:g": {
       const gid = groupId ?? (inherited ? undefined : newId("g"));
-      await readShapes(ctx, n, out, inherited, gid);
+      await readShapes(ctx, n, out, inherited, gid, depth + 1);
       return null;
     }
     default:
@@ -519,14 +521,16 @@ export async function readOdp(zip: JSZipType, opts: ReadOptions): Promise<ReadRe
 
   // Imatges
   const maxPx = opts.mode === "preview" ? 1600 : 2000;
-  const cache = new Map<string, { src: string; w?: number; h?: number } | null>();
+  const cache = new Map<string, { src: string; w?: number; h?: number; pixels?: number } | null>();
+  let pixelsUsed = 0;
   for (const im of ctx.images) {
     let r = cache.get(im.path);
     if (r === undefined) {
       const f = zip.file(im.path.replace(/^\.\//, ""));
       const bytes = f ? await f.async("uint8array") : null;
       const ext = (/\.([a-z0-9]+)$/i.exec(im.path)?.[1] ?? "").toLowerCase();
-      r = bytes ? await imageToDataUri(bytes, ext, maxPx) : null;
+      r = bytes && pixelsUsed < 400_000_000 ? await imageToDataUri(bytes, ext, maxPx) : null;
+      if (r) pixelsUsed += r.pixels ?? 0;
       if (!r && bytes) ctx.warnings.add("Algunes imatges (EMF/WMF/SVM) no es poden mostrar al navegador");
       cache.set(im.path, r);
     }

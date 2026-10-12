@@ -268,13 +268,19 @@ export const TableOfContents = Node.create({
 const cellAttrs = {
   backgroundColor: {
     default: null,
-    parseHTML: (el: HTMLElement) => el.getAttribute("data-background") || normalizeColor(el.style.backgroundColor) || null,
-    renderHTML: (a: Record<string, unknown>) => (a.backgroundColor ? { "data-background": a.backgroundColor, style: `background-color: ${a.backgroundColor}` } : {}),
+    parseHTML: (el: HTMLElement) => normalizeColor(el.getAttribute("data-background")) || normalizeColor(el.style.backgroundColor) || null,
+    renderHTML: (a: Record<string, unknown>) => {
+      const c = normalizeColor(a.backgroundColor as string | null);
+      return c ? { "data-background": c, style: `background-color: ${c}` } : {};
+    },
   },
   verticalAlign: {
     default: null,
-    parseHTML: (el: HTMLElement) => el.getAttribute("data-valign") || (["middle", "bottom"].includes(el.style.verticalAlign) ? el.style.verticalAlign : null),
-    renderHTML: (a: Record<string, unknown>) => (a.verticalAlign ? { "data-valign": a.verticalAlign, style: `vertical-align: ${a.verticalAlign}` } : {}),
+    parseHTML: (el: HTMLElement) => {
+      const v = el.getAttribute("data-valign") || el.style.verticalAlign;
+      return v === "middle" || v === "bottom" ? v : null;
+    },
+    renderHTML: (a: Record<string, unknown>) => (a.verticalAlign === "middle" || a.verticalAlign === "bottom" ? { "data-valign": a.verticalAlign, style: `vertical-align: ${a.verticalAlign}` } : {}),
   },
 };
 
@@ -697,9 +703,16 @@ export function measureBreaks(view: EditorView, contentH: number, extraH: number
     }
     if (bottom - pageStart > contentH + 1 && top > pageStart + 1) {
       const remaining = Math.max(0, pageStart + contentH - top);
-      breaks.push({ pos: nodes[k].pos, height: remaining + extraH, page: breaks.length + 1, remaining });
-      pageStart = top;
+      // Blocs més alts que una pàgina (taules llargues…): només es passen a la pàgina següent
+      // si a l'actual queda poc espai; si no, continuen on són (i desborden).
+      const oversized = heights[k] > contentH;
+      if (!oversized || remaining < contentH * 0.3) {
+        breaks.push({ pos: nodes[k].pos, height: remaining + extraH, page: breaks.length + 1, remaining });
+        pageStart = top;
+      }
     }
+    // Desbordament d'un bloc alt: les pàgines "virtuals" que ocupa
+    while (bottom - pageStart > contentH * 2) pageStart += contentH;
   }
   return breaks;
 }
@@ -714,4 +727,24 @@ export function upsertToc(editor: Editor, html: string) {
   const f = found as { pos: number; size: number } | null;
   if (f) editor.chain().focus().insertContentAt({ from: f.pos, to: f.pos + f.size }, html).run();
   else editor.chain().focus().insertContent(html).run();
+}
+
+/**
+ * Posicions reals (coordenades del full, px sense escalar) del capdamunt de cada
+ * pàgina, a partir dels separadors inserits; afegeix pàgines de desbordament quan un
+ * bloc no cap en una pàgina.
+ */
+export function pageTops(view: EditorView, contentH: number, pageH: number): number[] {
+  const dom = view.dom as HTMLElement;
+  const sp = Array.from(dom.querySelectorAll(":scope > .word-page-spacer")) as HTMLElement[];
+  const starts = [0, ...sp.map((e) => e.offsetTop + e.offsetHeight)];
+  const ends = [...sp.map((e) => e.offsetTop + (parseFloat(e.dataset.remaining ?? "0") || 0)), dom.offsetHeight];
+  const tops: number[] = [];
+  starts.forEach((st, i) => {
+    tops.push(st);
+    let used = ends[i] - st;
+    let t = st;
+    while (used > contentH + 1) { t += pageH; used -= pageH; tops.push(t); }
+  });
+  return tops;
 }

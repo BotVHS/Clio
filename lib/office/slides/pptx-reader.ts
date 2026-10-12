@@ -891,6 +891,7 @@ async function readTree(ctx: ReadCtx, s: SlideCtx, tree: XNode | undefined, xf: 
 }
 
 async function readNode(ctx: ReadCtx, s: SlideCtx, n: XNode, xf: Xform, out: SlideElement[], source: "master" | "layout" | "slide", groupId?: string, depth = 0) {
+  if (depth > 32) return;
   const inherited = source !== "slide";
   switch (n.name) {
     case "p:sp":
@@ -939,7 +940,7 @@ async function readNode(ctx: ReadCtx, s: SlideCtx, n: XNode, xf: Xform, out: Sli
       const special = /<a14:m[\s>]|<m:oMath|<p:contentPart|<p14:contentPart|chartex|\/cx\/|<aink:|<cx:/.test(choiceXml);
       if (special && !inherited) {
         const prev: SlideElement[] = [];
-        for (const c of children(fb)) await readNode(ctx, s, c, IDENT, prev, source);
+        for (const c of children(fb)) await readNode(ctx, s, c, IDENT, prev, source, undefined, depth + 1);
         const box = prev.length ? { x: Math.min(...prev.map((e) => e.x)), y: Math.min(...prev.map((e) => e.y)), w: 0, h: 0 } : null;
         let rect = box ? { ...box, w: Math.max(...prev.map((e) => e.x + e.w)) - box.x, h: Math.max(...prev.map((e) => e.y + e.h)) - box.y } : null;
         if (!rect) {
@@ -963,7 +964,7 @@ async function readNode(ctx: ReadCtx, s: SlideCtx, n: XNode, xf: Xform, out: Sli
         return;
       }
       const pick = fb && children(fb).length ? fb : choice;
-      for (const c of children(pick)) await readNode(ctx, s, c, xf, out, source, groupId);
+      for (const c of children(pick)) await readNode(ctx, s, c, xf, out, source, groupId, depth + 1);
       return;
     }
     case "p:contentPart": {
@@ -1101,6 +1102,8 @@ function readShape(ctx: ReadCtx, s: SlideCtx, n: XNode, xf: Xform): SlideElement
   if (phType) el.placeholder = PH_TYPES.has(phType as PlaceholderType) ? (phType as PlaceholderType) : "other";
   const hl = child(cNvPr, "a:hlinkClick")?.attrs["r:id"];
   if (hl) { const r = s.rels.get(hl); const u = r?.external ? safeUrl(r.target) : undefined; if (u) el.link = u; }
+  if (find(nv, "clio:inherited")) { el.inherited = true; el.locked = true; }
+  if (find(nv, "clio:locked")) el.locked = true;
   if (cNvPr?.attrs.id) s.spids.set(cNvPr.attrs.id, el as SlideElement);
   return el as SlideElement;
 }
@@ -1353,6 +1356,8 @@ function readPic(ctx: ReadCtx, s: SlideCtx, n: XNode, xf: Xform): SlideElement |
     el.src = linkRel.target;
   }
   if (svgRel && !svgRel.external) el.svgRef = svgRel.target;
+  if (find(nv, "clio:inherited")) { el.inherited = true; el.locked = true; }
+  if (find(nv, "clio:locked")) el.locked = true;
   if (cNvPr?.attrs.id) s.spids.set(cNvPr.attrs.id, el);
   return el;
 }
@@ -1411,7 +1416,7 @@ async function loadImages(ctx: ReadCtx) {
   const pixelBudget = ctx.opts.mode === "preview" ? 300_000_000 : 600_000_000;
   let used = 0;
   let pixelsUsed = 0;
-  const cache = new Map<string, { src: string; w?: number; h?: number } | null>();
+  const cache = new Map<string, { src: string; w?: number; h?: number; pixels?: number } | null>();
   for (const t of ctx.images) {
     const key = t.svgPath ?? t.path;
     let r = cache.get(key);

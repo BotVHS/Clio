@@ -46,10 +46,23 @@ function percentileExc(ns: number[], p: number): number {
   return s[lo] + (s[hi] - s[lo]) * (rank - lo);
 }
 
+/**
+ * Cel·les d'un rang de columnes/files senceres que queden fora de la part utilitzada
+ * (el motor les retalla): són buides i s'han de comptar si el criteri accepta buides.
+ */
+function implicitBlanks(x: EvalResult, m: Scalar[][]): number {
+  if (!isRef(x)) return 0;
+  const full = (x.r2 - x.r1 + 1) * (x.c2 - x.c1 + 1);
+  return Math.max(0, full - m.length * (m[0]?.length ?? 0));
+}
+
 function countIfsCore(ctx: FnCtx, a: EvalResult[]): number {
   const { mask } = ifsMask(ctx, a);
   let n = 0;
   for (const row of mask) for (const b of row) if (b) n++;
+  let blanksMatch = true;
+  for (let i = 1; i < a.length; i += 2) if (!criteria(ctx.scalar(a[i]))(null)) { blanksMatch = false; break; }
+  if (blanksMatch) n += implicitBlanks(a[0], mask);
   return n;
 }
 
@@ -158,19 +171,24 @@ export const STATS_FUNCTIONS: FnSpec[] = [
     }
     return n;
   }),
-  def("COUNTA", S, "Compta les cel·les que no són buides.", ["valor1", "[valor2]", "…"], (a, ctx) => {
-    let n = 0;
-    for (const x of a) {
-      if (isRef(x) || isMatrix(x)) ctx.each(x, (v) => { if (v !== null) n++; });
-      else if (x !== null) n++;
-    }
-    return n;
+  def("COUNTA", S, "Compta les cel·les que no són buides.", ["valor1", "[valor2]", "…"], undefined, {
+    // Mandrosa per distingir els arguments omesos (COUNTA(1;;) = 3, com Excel)
+    lazy: (nodes, ctx) => {
+      let n = 0;
+      for (const node of nodes) {
+        if (node.k === "missing") { n++; continue; }
+        const x = ctx.evalNode(node);
+        if (isRef(x) || isMatrix(x)) ctx.each(x, (v) => { if (v !== null) n++; });
+        else if (x !== null) n++;
+      }
+      return n;
+    },
   }),
   def("COUNTBLANK", S, "Compta les cel·les buides d'un rang.", ["rang"], (a, ctx) => {
     const m = ctx.matrix(a[0]);
     let n = 0;
     for (const row of m) for (const v of row) if (v === null || v === "") n++;
-    return n;
+    return n + implicitBlanks(a[0], m);
   }),
   def("COUNTIF", S, "Compta les cel·les que compleixen un criteri.", ["rang", "criteri"], (a, ctx) => countIfsCore(ctx, a)),
   def("COUNTIFS", S, "Compta les cel·les que compleixen diversos criteris.", ["rang_criteri1", "criteri1", "[rang_criteri2]", "[criteri2]", "…"], (a, ctx) => countIfsCore(ctx, a), { min: 2 }),

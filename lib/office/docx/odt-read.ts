@@ -556,6 +556,7 @@ export class OdtReader {
         case "text:note": {
           const body = kid(c, "text:note-body");
           const txt = kids(body).map((p) => textOf(p)).join(" ").replace(/\s+/g, " ").trim();
+          if (find(body, "text:a") || find(body, "text:span") || find(body, "draw:frame")) this.warnings.add("format i enllaços de les notes al peu (es conserven com a text)");
           segs.push({ html: `<sup data-type="footnote" data-text="${escapeAttr(txt)}"></sup>`, fmt: {} });
           break;
         }
@@ -632,7 +633,9 @@ export class OdtReader {
     if (ordered) css = NUM_CSS[lvl!.fmt] ?? "decimal";
     else if (lvl) css = /[▪■§]/.test(lvl.char) ? "square" : /[◦○o]/.test(lvl.char) ? "circle" : "disc";
     const defaultCss = ordered ? (["decimal", "lower-alpha", "lower-roman"][depth % 3]) : (["disc", "circle", "square"][depth % 3]);
-    const style = css && css !== defaultCss ? ` style="list-style-type: ${css}"` : "";
+    void defaultCss;
+    // Nivell 0: el format per defecte no cal; nivells niats: sempre explícit (el CSS en cascada el canviaria)
+    const style = css && (depth > 0 || (css !== "decimal" && css !== "disc")) ? ` style="list-style-type: ${css}"` : "";
     let start = ordered ? lvl!.start : 1;
     const firstItem = kid(el, "text:list-item");
     const sv = firstItem?.attrs["text:start-value"];

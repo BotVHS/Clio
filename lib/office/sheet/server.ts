@@ -13,6 +13,7 @@ import { FormulaEngine, BudgetExceeded, scalarToCell } from "./formula";
 import { readSheetJs, writeSheetJs } from "./io-sheetjs";
 import { readXlsx, writeXlsx, type ReadResult } from "./io-xlsx";
 import { addr, newWorkbook, type WorkbookModel } from "./model";
+import { prepareXlsx, type XlsxPrep } from "./xlsx-guard";
 
 export type SheetExt = "xlsx" | "xls" | "ods";
 
@@ -25,13 +26,26 @@ async function zipEntries(buffer: Buffer): Promise<string[]> {
   return Object.keys((zip as unknown as { files: Record<string, unknown> }).files);
 }
 
+/**
+ * Comprova el ZIP (zip bomb) i prepara l'XLSX per a ExcelJS: retalla els intervals
+ * desmesurats (combinacions, validacions, noms) que ExcelJS expandiria cel·la a cel·la.
+ */
+async function safeXlsx(buffer: Buffer): Promise<{ entries: string[]; data: Uint8Array; prep: XlsxPrep }> {
+  const { assertSafeZip } = await import("@/lib/zip-guard");
+  const { zip } = await assertSafeZip(buffer);
+  const entries = Object.keys((zip as unknown as { files: Record<string, unknown> }).files);
+  const prep = await prepareXlsx(zip);
+  return { entries, data: prep.buffer ?? toU8(buffer), prep };
+}
+
+function u8ToArrayBuffer(b: Uint8Array): ArrayBuffer {
+  return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
+}
+
 function toU8(b: Buffer): Uint8Array {
   return new Uint8Array(b.buffer, b.byteOffset, b.byteLength);
 }
 
-function toArrayBuffer(b: Buffer): ArrayBuffer {
-  return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
-}
 
 /** Llegeix un full de càlcul i el converteix en WorkbookModel. */
 export async function readWorkbook(
@@ -45,13 +59,16 @@ export async function readWorkbook(
     maxCols: opts.maxCols ?? (opts.mode === "preview" ? PREVIEW_MAX_COLS : undefined),
   };
   if (ext === "xlsx") {
-    const entries = await zipEntries(buffer);
+    const { entries, data, prep } = await safeXlsx(buffer);
     try {
-      return await readXlsx(ExcelJS, toArrayBuffer(buffer), o, entries);
+      const res = await readXlsx(ExcelJS, u8ToArrayBuffer(data), { ...o, definedNames: prep.definedNames, date1904: prep.date1904 }, entries);
+      res.warnings.push(...prep.warnings);
+      return res;
     } catch (err) {
       // ExcelJS falla amb alguns fitxers (generats per altres aplicacions): SheetJS és més tolerant
-      const res = readSheetJs(XLSX, toU8(buffer), "xlsx", o);
+      const res = readSheetJs(XLSX, data, "xlsx", o);
       res.warnings.unshift("Aquest fitxer s'ha obert en mode compatible: alguns formats de cel·la no es mostren.");
+      res.warnings.push(...prep.warnings);
       void err;
       return res;
     }
@@ -108,7 +125,7 @@ export async function writeWorkbook(workbook: WorkbookModel, ext: SheetExt, orig
   if (ext === "xlsx") {
     let orig: ArrayBuffer | undefined;
     if (original && original.length) {
-      try { await zipEntries(original); orig = toArrayBuffer(original); } catch { orig = undefined; }
+      try { orig = u8ToArrayBuffer((await safeXlsx(original)).data); } catch { orig = undefined; }
     }
     const out = await writeXlsx(ExcelJS, model, orig);
     return Buffer.from(out);

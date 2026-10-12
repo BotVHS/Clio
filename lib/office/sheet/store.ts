@@ -276,6 +276,16 @@ export class SheetStore {
     return list;
   }
 
+  /** Cel·les cobertes per combinacions (no superiors esquerres) dins `rg`, com "r:c" */
+  mergeCovered(s: number, rg: RangeAddr): Set<string> {
+    const covered = new Set<string>();
+    for (const m of this.merges(s)) {
+      const r1 = Math.max(m.r1, rg.r1), r2 = Math.min(m.r2, rg.r2), c1 = Math.max(m.c1, rg.c1), c2 = Math.min(m.c2, rg.c2);
+      for (let r = r1; r <= r2; r++) for (let c = c1; c <= c2; c++) if (r !== m.r1 || c !== m.c1) covered.add(r + ":" + c);
+    }
+    return covered;
+  }
+
   mergeAt(s: number, r: number, c: number): MergeRange | undefined {
     return this.merges(s).find((m) => r >= m.r1 && r <= m.r2 && c >= m.c1 && c <= m.c2);
   }
@@ -407,11 +417,11 @@ export class SheetStore {
     if (!dv || text === "" && dv.allowBlank !== false) return null;
     const fail = () => ({ message: dv.error || "El valor no coincideix amb les restriccions de validació de dades definides per a aquesta cel·la.", title: dv.errorTitle });
     if (dv.type === "list") {
-      const opts = this.listOptions(s, dv);
+      const opts = this.listOptions(s, dv, r, c);
       return opts.some((o) => o.toLowerCase() === text.trim().toLowerCase()) ? null : fail();
     }
     if (dv.type === "custom") {
-      const res = this.engine.evaluate(dv.formulae[0] ?? "TRUE", s, r, c);
+      const res = this.engine.evaluate(this.dvFormulaAt(dv, dv.formulae[0] ?? "TRUE", r, c), s, r, c);
       return res === true ? null : fail();
     }
     const p = parseInput(text);
@@ -423,7 +433,7 @@ export class SheetStore {
     const lim = dv.formulae.map((f) => {
       const n = parseInput(f.replace(/^=/, "")).v;
       if (typeof n === "number") return n;
-      const e = this.engine.evaluate(f, s, r, c);
+      const e = this.engine.evaluate(this.dvFormulaAt(dv, f, r, c), s, r, c);
       return typeof e === "number" ? e : NaN;
     });
     const [a, b] = lim;
@@ -446,14 +456,38 @@ export class SheetStore {
     return (sh.meta.dataValidations ?? []).find((d) => parseMultiRange(d.ref).some((rg) => r >= rg.r1 && r <= rg.r2 && c >= rg.c1 && c <= rg.c2));
   }
 
-  listOptions(s: number, dv: DataValidation): string[] {
-    const f = (dv.formulae[0] ?? "").trim();
-    if (f.startsWith("=")) {
+  /**
+   * Les fórmules de validació són relatives a la cel·la superior esquerra del primer
+   * interval (com a Excel): per a la cel·la (r, c) es desplacen les referències relatives.
+   */
+  private dvFormulaAt(dv: DataValidation, f: string, r?: number, c?: number): string {
+    if (r === undefined || c === undefined) return f;
+    const a = parseMultiRange(dv.ref)[0];
+    if (!a || (a.r1 === r && a.c1 === c)) return f;
+    const eq = f.startsWith("=");
+    const out = shiftFormula(eq ? f.slice(1) : f, r - a.r1, c - a.c1);
+    return eq ? "=" + out : out;
+  }
+
+  /** Text de la llista que és una fórmula (=A1:A3, $A$2:$A$3, Full2!A:A, un nom definit) */
+  private isListFormula(f: string): boolean {
+    if (f.startsWith("=")) return true;
+    if (f.startsWith('"')) return false;
+    if (/^('[^']+'|[^\s,;!'"]+)!\S+$/.test(f)) return true;
+    if (/^\$?[A-Z]{1,3}\$?\d+(:\$?[A-Z]{1,3}\$?\d+)?$/i.test(f) || /^\$?[A-Z]{1,3}:\$?[A-Z]{1,3}$/i.test(f)) return true;
+    if (/^[A-Za-z_\\][\w.]*$/.test(f) && this.data.names.some((n) => n.name.toLowerCase() === f.toLowerCase())) return true;
+    return /^[A-Z][A-Z0-9.]*\(/i.test(f);
+  }
+
+  listOptions(s: number, dv: DataValidation, r?: number, c?: number): string[] {
+    const f0 = (dv.formulae[0] ?? "").trim();
+    if (this.isListFormula(f0)) {
+      const f = this.dvFormulaAt(dv, f0.startsWith("=") ? f0 : "=" + f0, r, c);
       const m = this.engine.evaluateRange(f.slice(1), s);
       if (!m) return [];
       return m.flat().filter((v) => v !== null && v !== "").map((v) => (v instanceof FErr ? v.code : String(v)));
     }
-    return f.replace(/^"|"$/g, "").split(/[,;]/).map((x) => x.trim()).filter(Boolean);
+    return f0.replace(/^"|"$/g, "").split(/[,;]/).map((x) => x.trim()).filter(Boolean);
   }
 
   // ─── Estils ───────────────────────────────────────────────────────────────

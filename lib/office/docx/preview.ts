@@ -9,6 +9,8 @@ import { buildContentCss, resolveStyles } from "./styles";
 import { parseHtml, serializeNode, escapeHtml, decodeEntities, type HNode } from "./html";
 import { mmToPx } from "./units";
 
+const safeLang = (l?: string) => (l && /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/.test(l) ? l : undefined);
+
 /** Marca que DocumentFrame (FilePreview) reconeix per usar el CSS del document. */
 export const PREVIEW_MARKER = "<!--clio-doc-->";
 
@@ -86,7 +88,7 @@ export function renderPreviewHtml(doc: EditorDoc): string {
       (doc.footerHtml ? `<div class="clio-ftr clio-body">${fillFields(doc.footerHtml, i + 1, total)}</div>` : "") +
       `</section>`;
   }).join("");
-  return `${PREVIEW_MARKER}<style data-clio-doc>${css}</style><div class="clio-doc"${doc.lang ? ` lang="${doc.lang}"` : ""}>${sheets}</div>`;
+  return `${PREVIEW_MARKER}<style data-clio-doc>${css}</style><div class="clio-doc"${safeLang(doc.lang) ? ` lang="${safeLang(doc.lang)}"` : ""}>${sheets}</div>`;
 }
 
 function hasFields(html?: string): boolean {
@@ -168,7 +170,7 @@ export function buildPrintHtml(doc: EditorDoc, title = "Document"): string {
       (useTableFtr ? `<tfoot><tr><td><div class="clio-ftr clio-body">${strip(doc.footerHtml!)}</div></td></tr></tfoot>` : "") +
       `<tbody><tr><td>${body}</td></tr></tbody></table>`
     : body;
-  return `<!doctype html><html${doc.lang ? ` lang="${doc.lang}"` : ""}><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>${css}</style></head><body>` +
+  return `<!doctype html><html${safeLang(doc.lang) ? ` lang="${safeLang(doc.lang)}"` : ""}><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>${css}</style></head><body>` +
     (doc.watermark ? `<div class="clio-wm" aria-hidden="true"><span>${escapeHtml(doc.watermark)}</span></div>` : "") +
     framed + `</body></html>`;
 }

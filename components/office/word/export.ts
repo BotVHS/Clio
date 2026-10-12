@@ -27,6 +27,8 @@ export function printDocument(doc: EditorDoc, title: string): Promise<void> {
   return new Promise((resolve) => {
     const iframe = document.createElement("iframe");
     iframe.setAttribute("aria-hidden", "true");
+    // Sense allow-scripts: el contingut del document no pot executar codi
+    iframe.setAttribute("sandbox", "allow-modals allow-same-origin");
     iframe.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
     document.body.appendChild(iframe);
     const done = () => { setTimeout(() => iframe.remove(), 1000); resolve(); };

@@ -55,8 +55,7 @@ export function exportCsv(store: SheetStore, s: number, sep = ";"): Blob {
 export function rangeHtml(store: SheetStore, s: number, rg: RangeAddr, opts: { gridlines?: boolean; headings?: boolean } = {}): string {
   const sh = store.sheet(s);
   const merges = store.merges(s);
-  const covered = new Set<string>();
-  for (const m of merges) for (let r = m.r1; r <= m.r2; r++) for (let c = m.c1; c <= m.c2; c++) if (r !== m.r1 || c !== m.c1) covered.add(r + ":" + c);
+  const covered = store.mergeCovered(s, rg);
   const hiddenR = new Set(sh.meta.hiddenRows ?? []), hiddenC = new Set(sh.meta.hiddenCols ?? []);
   const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const cols: string[] = [];
@@ -127,8 +126,7 @@ export async function exportPdf(store: SheetStore, s: number, rg: RangeAddr, tit
   const mg = ps.margins ?? { top: 0.75, right: 0.7, bottom: 0.75, left: 0.7 };
   const doc = new jsPDF({ orientation: ps.orientation ?? "portrait", unit: "pt", format: (ps.paperSize ?? "A4").toLowerCase() });
   const merges = store.merges(s);
-  const covered = new Set<string>();
-  for (const m of merges) for (let r = m.r1; r <= m.r2; r++) for (let c = m.c1; c <= m.c2; c++) if (r !== m.r1 || c !== m.c1) covered.add(r + ":" + c);
+  const covered = store.mergeCovered(s, rg);
   const hiddenR = new Set(sh.meta.hiddenRows ?? []), hiddenC = new Set(sh.meta.hiddenCols ?? []);
   const visCols: number[] = [];
   for (let c = rg.c1; c <= rg.c2; c++) if (!hiddenC.has(c)) visCols.push(c);

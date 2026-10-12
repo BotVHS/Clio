@@ -128,8 +128,9 @@ export class CfEvaluator {
   at(r: number, c: number): CfResult | null {
     let res = null as CfResult | null;
     for (const rc of this.caches) {
-      const rg = rc.ranges.find((x) => r >= x.r1 && r <= x.r2 && c >= x.c1 && c <= x.c2);
-      if (!rg) continue;
+      if (!rc.ranges.some((x) => r >= x.r1 && r <= x.r2 && c >= x.c1 && c <= x.c2)) continue;
+      // Les fórmules són relatives a la cel·la superior esquerra del primer interval (com a Excel)
+      const rg = rc.ranges[0];
       const rule = rc.rule;
       const v = this.engine.getValue(this.sheetIndex, r, c);
       let hit = false;

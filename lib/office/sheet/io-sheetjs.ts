@@ -69,7 +69,10 @@ export function readSheetJs(XLSX: XLSXModule, data: Uint8Array, ext: "xls" | "od
     }
     const merges = ((ws["!merges"] ?? []) as XLSXNS.Range[])
       .filter((m) => m.s.r < maxRows && m.s.c < maxCols)
-      .map((m) => rangeToA1({ r1: m.s.r, c1: m.s.c, r2: m.e.r, c2: m.e.c }));
+      // Intervals desmesurats (A1:XFD1048576): retallats a la zona amb dades
+      .map((m) => ({ r1: m.s.r, c1: m.s.c, r2: Math.min(m.e.r, Math.max(usedR, m.s.r + 1) + 100), c2: Math.min(m.e.c, Math.max(usedC, m.s.c + 1) + 10) }))
+      .filter((m) => m.r2 > m.r1 || m.c2 > m.c1)
+      .map((m) => rangeToA1(m));
     const colWidths: Record<number, number> = {};
     const hiddenCols: number[] = [];
     ((ws["!cols"] ?? []) as XLSXNS.ColInfo[]).forEach((ci, i) => {

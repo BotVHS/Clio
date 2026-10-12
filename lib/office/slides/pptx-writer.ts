@@ -14,7 +14,7 @@
 import { createHash } from "crypto";
 import type JSZipType from "jszip";
 import {
-  DEFAULT_THEME, ptToEmu,
+  DEFAULT_THEME, ptToEmu, normHex, safeUrl,
   type Animation, type CustomPath, type DeckModel, type Fill, type ImageElement, type LineStyle, type Paragraph,
   type Shadow, type ShapeProps, type SlideElement, type SlideModel, type TableElement, type TextBody, type TextRun,
   type UnsupportedElement,
@@ -67,8 +67,14 @@ const VALID_PRESETS = new Set([
   "chartX", "chartStar", "chartPlus",
 ]);
 
-const e = (pt: number | undefined) => String(ptToEmu(pt ?? 0));
-const hex = (c: string) => c.replace("#", "").toUpperCase().padEnd(6, "0").slice(0, 6);
+const e = (pt: number | undefined) => String(Number.isFinite(pt) ? ptToEmu(pt as number) : 0);
+/** Color validat (el model ve del client: mai s'interpola sense validar) */
+const hex = (c: string | null | undefined) => (normHex(c) ?? "#000000").slice(1);
+const int = (v: unknown, min: number, max: number, def: number) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : def; };
+const DASH_OK = new Set(["solid", "dash", "dot", "dashDot", "lgDash", "lgDashDot", "lgDashDotDot", "sysDash", "sysDot", "sysDashDot", "sysDashDotDot"]);
+const ARROW_OK = new Set(["triangle", "arrow", "stealth", "diamond", "oval"]);
+const SCHEME_OK = new Set(["arabicPeriod", "arabicParenR", "arabicParenBoth", "arabicPlain", "alphaLcPeriod", "alphaUcPeriod", "alphaLcParenR", "alphaUcParenR", "alphaLcParenBoth", "alphaUcParenBoth", "romanLcPeriod", "romanUcPeriod", "romanLcParenR", "romanUcParenR", "romanLcParenBoth", "romanUcParenBoth"]);
+const DIR_OK = new Set(["l", "r", "u", "d"]);
 
 // ─── Context d'escriptura ────────────────────────────────────────────────────
 
@@ -138,11 +144,14 @@ function ensureDefault(ctx: WriteCtx, ext: string) {
 }
 
 function dataUriBytes(src: string): { bytes: Buffer; mime: string } | null {
-  const m = /^data:([^;,]+)?(;base64)?,([\s\S]*)$/.exec(src);
+  const m = /^data:([^;,]*)((?:;[^;,]*)*),([\s\S]*)$/.exec(src);
   if (!m) return null;
   const mime = (m[1] || "application/octet-stream").toLowerCase();
-  const bytes = m[2] ? Buffer.from(m[3], "base64") : Buffer.from(decodeURIComponent(m[3]), "utf-8");
-  return { bytes, mime };
+  const b64 = /;base64/i.test(m[2]);
+  try {
+    const bytes = b64 ? Buffer.from(m[3], "base64") : Buffer.from(decodeURIComponent(m[3]), "utf-8");
+    return { bytes, mime };
+  } catch { return null; }
 }
 
 /** La imatge original (mediaRef) no es troba: el client ha de reenviar les dades de la imatge */
@@ -226,7 +235,7 @@ async function registerImage(ctx: WriteCtx, src: string, mediaRef?: string, svgR
     }
   }
   if (!src) return null;
-  if (/^https?:\/\//i.test(src)) return { external: src };
+  if (/^https?:\/\//i.test(src)) return safeUrl(src) ? { external: safeUrl(src)! } : null;
   if (!src.startsWith("data:")) return null;
   const d = dataUriBytes(src);
   if (!d) return null;
@@ -240,7 +249,11 @@ async function registerImage(ctx: WriteCtx, src: string, mediaRef?: string, svgR
     let png: Buffer | null = null;
     try {
       const sharp = (await import("sharp")).default;
-      png = await sharp(bytes, { density: 192 }).png().toBuffer();
+      // SVG del client: límit de mida i de píxels abans de rasteritzar
+      if (bytes.length <= 2_000_000) {
+        try { png = await sharp(bytes, { density: 192, limitInputPixels: 40_000_000 }).png().toBuffer(); }
+        catch { png = await sharp(bytes, { density: 72, limitInputPixels: 40_000_000 }).png().toBuffer(); }
+      }
     } catch { png = null; }
     const svgM = await storeAt(ctx, "svg:" + key, bytes, name("svg"), "svg");
     if (!png) return { main: svgM };
@@ -252,7 +265,7 @@ async function registerImage(ctx: WriteCtx, src: string, mediaRef?: string, svgR
     // webp, avif… → PNG
     try {
       const sharp = (await import("sharp")).default;
-      bytes = await sharp(bytes).png().toBuffer();
+      bytes = await sharp(bytes, { limitInputPixels: 40_000_000 }).png().toBuffer();
       ext = "png";
     } catch { return null; }
   }
@@ -310,9 +323,9 @@ async function fillXml(ctx: WriteCtx, sw: SlideWrite, f: Fill | undefined, opaci
 
 function lineXml(l: LineStyle | undefined, opacity = 1): string {
   if (!l || !l.color || l.width <= 0) return "<a:ln><a:noFill/></a:ln>";
-  const dash = l.dash && l.dash !== "solid" ? `<a:prstDash val="${l.dash}"/>` : "";
-  const head = l.head && l.head !== "none" ? `<a:headEnd type="${l.head}"/>` : "";
-  const tail = l.tail && l.tail !== "none" ? `<a:tailEnd type="${l.tail}"/>` : "";
+  const dash = l.dash && l.dash !== "solid" && DASH_OK.has(l.dash) ? `<a:prstDash val="${l.dash}"/>` : "";
+  const head = l.head && ARROW_OK.has(l.head) ? `<a:headEnd type="${l.head}"/>` : "";
+  const tail = l.tail && ARROW_OK.has(l.tail) ? `<a:tailEnd type="${l.tail}"/>` : "";
   return `<a:ln w="${e(l.width)}"><a:solidFill>${clr(l.color, (l.alpha ?? 1) * opacity)}</a:solidFill>${dash}<a:round/>${head}${tail}</a:ln>`;
 }
 
@@ -369,15 +382,15 @@ function rPrXml(ctx: WriteCtx, sw: SlideWrite, r: TextRun | Paragraph["defaults"
   if (s.shadow) kids += `<a:effectLst><a:outerShdw blurRad="38100" dist="25400" dir="2700000" algn="tl" rotWithShape="0">${clr("#000000", 0.45)}</a:outerShdw></a:effectLst>`;
   if (s.highlight) kids += `<a:highlight>${clr(s.highlight)}</a:highlight>`;
   if (s.font) kids += `<a:latin typeface="${esc(s.font)}"/><a:ea typeface="${esc(s.font)}"/><a:cs typeface="${esc(s.font)}"/>`;
-  if (s.link && tag === "a:rPr") {
-    const rid = addRel(sw, REL_LINK, s.link, true);
+  if (safeUrl(s.link) && tag === "a:rPr") {
+    const rid = addRel(sw, REL_LINK, safeUrl(s.link)!, true);
     kids += `<a:hlinkClick r:id="${rid}"/>`;
   }
   return kids ? `<${tag} ${attrs.join(" ")}>${kids}</${tag}>` : `<${tag} ${attrs.join(" ")}/>`;
 }
 
 function pPrXml(p: Paragraph): string {
-  const lvl = p.level ?? 0;
+  const lvl = int(p.level ?? 0, 0, 8, 0);
   const bullet = p.bullet ?? "none";
   const marL = p.marginLeft ?? (bullet !== "none" ? 20 + lvl * 24 : lvl * 24);
   const indent = p.indent ?? (bullet !== "none" ? -20 : 0);
@@ -396,7 +409,9 @@ function pPrXml(p: Paragraph): string {
     if (p.bulletColor) kids += `<a:buClr>${clr(p.bulletColor)}</a:buClr>`;
     if (p.bulletSize) kids += `<a:buSzPct val="${Math.round(p.bulletSize * 100000)}"/>`;
     if (bullet === "number") {
-      kids += `<a:buFont typeface="+mj-lt"/><a:buAutoNum type="${p.bulletScheme ?? "arabicPeriod"}"${p.bulletStart && p.bulletStart !== 1 ? ` startAt="${p.bulletStart}"` : ""}/>`;
+      const scheme = p.bulletScheme && SCHEME_OK.has(p.bulletScheme) ? p.bulletScheme : "arabicPeriod";
+      const start = int(p.bulletStart ?? 1, 1, 32767, 1);
+      kids += `<a:buFont typeface="+mj-lt"/><a:buAutoNum type="${scheme}"${start !== 1 ? ` startAt="${start}"` : ""}/>`;
     } else {
       kids += `<a:buFont typeface="${esc(p.bulletFont ?? "Arial")}"/><a:buChar char="${esc(p.bulletChar ?? "•")}"/>`;
     }
@@ -438,8 +453,9 @@ function bodyPrXml(t: TextBody | undefined, extra = ""): string {
     `lIns="${e(ins.l)}"`, `tIns="${e(ins.t)}"`, `rIns="${e(ins.r)}"`, `bIns="${e(ins.b)}"`,
     `rtlCol="0"`, `anchor="${anchor}"`,
   ];
-  if (t?.vert && t.vert !== "horz") attrs.push(`vert="${t.vert}"`);
-  if (t?.columns && t.columns > 1) attrs.push(`numCol="${t.columns}"`, `spcCol="${e(18)}"`);
+  if (t?.vert === "vert" || t?.vert === "vert270") attrs.push(`vert="${t.vert}"`);
+  const cols = int(t?.columns ?? 1, 1, 16, 1);
+  if (cols > 1) attrs.push(`numCol="${cols}"`, `spcCol="${e(18)}"`);
   let fit = "";
   if (t?.autofit === "shrink") {
     const fs = t.fontScale && t.fontScale < 1 ? ` fontScale="${Math.round(t.fontScale * 100000)}"` : "";
@@ -467,6 +483,13 @@ function cNvPr(sw: SlideWrite, el: SlideElement, ctxLink: string | undefined, fa
   return link ? `<p:cNvPr id="${id}" name="${name}"${descr}${hidden}>${link}</p:cNvPr>` : `<p:cNvPr id="${id}" name="${name}"${descr}${hidden}/>`;
 }
 
+/** Element heretat del patró original (es torna a llegir bloquejat) */
+function inheritedExt(el: SlideElement): string {
+  if (!el.inherited && !el.locked) return "";
+  const tags = `${el.inherited ? `<clio:inherited xmlns:clio="${CLIO_NS}"/>` : ""}${el.locked ? `<clio:locked xmlns:clio="${CLIO_NS}"/>` : ""}`;
+  return `<p:extLst><p:ext uri="${CLIO_EXT_URI}">${tags}</p:ext></p:extLst>`;
+}
+
 /** Marcador (p:ph) de qualsevol tipus: es conserva el rol en desar i tornar a obrir */
 function phXml(el: SlideElement, sw: SlideWrite): string {
   switch (el.placeholder) {
@@ -488,10 +511,10 @@ function phXml(el: SlideElement, sw: SlideWrite): string {
 
 async function shapeXml(ctx: WriteCtx, sw: SlideWrite, el: ShapeProps & { type: "text" | "shape" }): Promise<string> {
   const op = el.opacity ?? 1;
-  const link = el.link ? addRel(sw, REL_LINK, el.link, true) : undefined;
+  const link = safeUrl(el.link) ? addRel(sw, REL_LINK, safeUrl(el.link)!, true) : undefined;
   const txBox = el.type === "text" && !el.placeholder ? ' txBox="1"' : "";
   const lineGeo = isLineGeometry(el.geometry);
-  const nv = `<p:nvSpPr>${cNvPr(sw, el, link, el.type === "text" ? "Quadre de text" : "Forma")}<p:cNvSpPr${txBox}/><p:nvPr>${phXml(el, sw)}</p:nvPr></p:nvSpPr>`;
+  const nv = `<p:nvSpPr>${cNvPr(sw, el, link, el.type === "text" ? "Quadre de text" : "Forma")}<p:cNvSpPr${txBox}/><p:nvPr>${phXml(el, sw)}${inheritedExt(el)}</p:nvPr></p:nvSpPr>`;
   const fill = lineGeo ? "<a:noFill/>" : await fillXml(ctx, sw, el.fill, op);
   const sp = `<p:spPr>${xfrmXml(el)}${geomXml(el.geometry, el.adj, el.paths)}${fill}${lineXml(el.line, op)}${shadowXml(el.shadow)}</p:spPr>`;
   const tx = el.text || el.type === "text" ? txBodyXml(ctx, sw, el.text) : "";
@@ -504,7 +527,7 @@ async function picXml(ctx: WriteCtx, sw: SlideWrite, el: ImageElement): Promise<
     // Sense dades: es manté un rectangle buit per no perdre la posició
     return shapeXml(ctx, sw, { ...el, type: "shape", geometry: el.geometry ?? "rect", fill: { type: "solid", color: "#E7E6E6" }, line: el.line, text: undefined } as ShapeProps & { type: "shape" });
   }
-  const link = el.link ? addRel(sw, REL_LINK, el.link, true) : undefined;
+  const link = safeUrl(el.link) ? addRel(sw, REL_LINK, safeUrl(el.link)!, true) : undefined;
   const blipAttr = "external" in img ? `r:link="${addRel(sw, REL_IMAGE, img.external, true)}"` : `r:embed="${addRel(sw, REL_IMAGE, mediaTarget(img.main))}"`;
   let ext = "";
   if (!("external" in img) && img.svg) {
@@ -516,7 +539,7 @@ async function picXml(ctx: WriteCtx, sw: SlideWrite, el: ImageElement): Promise<
   const srcRect = c && (c.l || c.t || c.r || c.b)
     ? `<a:srcRect l="${Math.round(c.l * 100000)}" t="${Math.round(c.t * 100000)}" r="${Math.round(c.r * 100000)}" b="${Math.round(c.b * 100000)}"/>`
     : "<a:srcRect/>";
-  const nv = `<p:nvPicPr>${cNvPr(sw, el, link, "Imatge")}<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr>${phXml(el, sw)}</p:nvPr></p:nvPicPr>`;
+  const nv = `<p:nvPicPr>${cNvPr(sw, el, link, "Imatge")}<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr>${phXml(el, sw)}${inheritedExt(el)}</p:nvPr></p:nvPicPr>`;
   const bf = `<p:blipFill><a:blip ${blipAttr}>${alpha}${ext}</a:blip>${srcRect}<a:stretch><a:fillRect/></a:stretch></p:blipFill>`;
   const sp = `<p:spPr>${xfrmXml(el)}${geomXml(el.geometry ?? "rect")}${el.line?.color ? lineXml(el.line) : ""}${shadowXml(el.shadow)}</p:spPr>`;
   return `<p:pic>${nv}${bf}${sp}</p:pic>`;
@@ -534,7 +557,7 @@ async function tableXml(ctx: WriteCtx, sw: SlideWrite, el: TableElement): Promis
   const cover: ("h" | "v" | null)[][] = Array.from({ length: nRows }, () => Array<"h" | "v" | null>(nCols).fill(null));
   el.rows.forEach((r, ri) => r.cells.forEach((c, ci) => {
     if (cover[ri][ci]) return;
-    const gs = Math.max(1, c.gridSpan ?? 1), rs = Math.max(1, c.rowSpan ?? 1);
+    const gs = int(c.gridSpan ?? 1, 1, nCols - ci, 1), rs = int(c.rowSpan ?? 1, 1, nRows - ri, 1);
     for (let y = 0; y < rs; y++) for (let x = 0; x < gs; x++) {
       if (!x && !y) continue;
       if (ri + y < nRows && ci + x < nCols) cover[ri + y][ci + x] = x > 0 ? "h" : "v";
@@ -549,8 +572,9 @@ async function tableXml(ctx: WriteCtx, sw: SlideWrite, el: TableElement): Promis
       const c = r.cells[ci] ?? { text: { paragraphs: [{ runs: [] }] } };
       const attrs: string[] = [];
       if (!cover[ri][ci]) {
-        if ((c.gridSpan ?? 1) > 1) attrs.push(`gridSpan="${c.gridSpan}"`);
-        if ((c.rowSpan ?? 1) > 1) attrs.push(`rowSpan="${c.rowSpan}"`);
+        const gs = int(c.gridSpan ?? 1, 1, nCols - ci, 1), rs = int(c.rowSpan ?? 1, 1, nRows - ri, 1);
+        if (gs > 1) attrs.push(`gridSpan="${gs}"`);
+        if (rs > 1) attrs.push(`rowSpan="${rs}"`);
       } else if (cover[ri][ci] === "h") attrs.push('hMerge="1"');
       else attrs.push('vMerge="1"');
       const t = c.text;
@@ -612,7 +636,7 @@ async function unsupportedXml(ctx: WriteCtx, sw: SlideWrite, el: UnsupportedElem
       const fresh = new Set(map.values());
       const fix = (n: XNode) => {
         for (const [k, v] of Object.entries(n.attrs)) {
-          if (!k.startsWith("r:")) continue;
+          if (!k.startsWith("r:") || !v) continue;
           if (map.has(v)) n.attrs[k] = map.get(v)!;
           // Cap r:id sense remapejar: apuntaria a una relació equivocada de la diapositiva nova
           else if (!fresh.has(v)) ok = false;
@@ -680,7 +704,7 @@ function transitionXml(slide: SlideModel): string {
   const dur = Math.max(50, Math.round(t.durationMs || 700));
   const spd = dur <= 500 ? "fast" : dur <= 800 ? "med" : "slow";
   const adv = t.advanceAfterMs ? ` advTm="${Math.round(t.advanceAfterMs)}"` : "";
-  const dir = t.dir ?? "l";
+  const dir = t.dir && DIR_OK.has(t.dir) ? t.dir : "l";
   const el = (fallback: boolean) => {
     switch (t.type) {
       case "none": return "";
@@ -734,13 +758,13 @@ function timingXml(slide: SlideModel, sw: SlideWrite): string {
       case "appear": preset = 1; body = set; break;
       case "fade": preset = 10; body = set + animEffect("fade"); break;
       case "wipe": {
-        preset = 22; sub = DIR_SUB[a.dir ?? "d"];
+        preset = 22; sub = DIR_SUB[a.dir ?? "d"] ?? 4;
         const f = a.dir === "u" ? "wipe(down)" : a.dir === "l" ? "wipe(right)" : a.dir === "r" ? "wipe(left)" : "wipe(up)";
         body = set + animEffect(f);
         break;
       }
       case "fly": {
-        preset = 2; sub = DIR_SUB[a.dir ?? "d"];
+        preset = 2; sub = DIR_SUB[a.dir ?? "d"] ?? 4;
         const fromX = a.dir === "l" ? "0-#ppt_w/2" : a.dir === "r" ? "1+#ppt_w/2" : "#ppt_x";
         const fromY = a.dir === "u" ? "0-#ppt_h/2" : a.dir === "d" || !a.dir ? "1+#ppt_h/2" : "#ppt_y";
         body = set + anim("ppt_x", fromX, "#ppt_x") + anim("ppt_y", fromY, "#ppt_y");

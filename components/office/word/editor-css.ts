@@ -37,7 +37,8 @@ export const WORD_EDITOR_CSS = `
 .word-doc span[data-type="page-number"]::after,.word-doc span[data-type="page-count"]::after{content:"#"}
 .word-doc .wps-hf span[data-type]::after{content:attr(data-n)}
 .word-doc .wps-hf span[data-type="page-number"],.word-doc .wps-hf span[data-type="page-count"]{background:none;padding:0}
-.word-hf-header span[data-type="page-number"]::after{content:"1"}
+.word-hf span[data-type="page-number"]::after,.word-hf-web span[data-type="page-number"]::after{content:var(--pn,"1")}
+.word-hf span[data-type="page-count"]::after,.word-hf-web span[data-type="page-count"]::after{content:var(--pc,"1")}
 .show-marks span[data-type="tab"]{position:relative}
 .show-marks span[data-type="tab"]::before{content:"→";position:absolute;left:2px;color:#7b8794;font-size:.85em}
 .show-marks .wm-space{background-image:radial-gradient(circle,#7b8794 .9px,transparent 1.2px);background-position:center;background-repeat:no-repeat}

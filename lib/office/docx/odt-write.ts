@@ -9,6 +9,7 @@ import type { EditorDoc, StyleKey, TextStyleDef } from "./types";
 import { normalizePage } from "./types";
 import { resolveStyles } from "./styles";
 import { normalizeEditorDoc } from "./doc";
+import { DocumentTooComplexError, MAX_CELLS, MAX_COLS, MAX_SPAN, clampInt } from "./limits";
 import { parseHtml, textContent, elChildren, type HEl, type HNode } from "./html";
 import { escXml } from "./xml";
 import {
@@ -128,7 +129,6 @@ function textXml(s: string, pre = false): string {
   if (!pre) out = out.replace(/[\r\n\t]+/g, " ");
   out = out.replace(/\t/g, "<text:tab/>").replace(/\n/g, "<text:line-break/>");
   out = out.replace(/ {2,}/g, (m) => ` <text:s text:c="${m.length - 1}"/>`);
-  out = out.replace(/ /g, '<text:s/>');
   return out;
 }
 
@@ -189,7 +189,7 @@ function inlineXml(nodes: HNode[], f: RunFmt, ctx: Ctx, pre = false): string {
     }
     if (el.tag === "input" || (el.tag === "label" && el.children.some((c) => c.type === "el" && c.tag === "input"))) continue;
     const nf = fmtFromEl(el, f, ctx);
-    if (el.tag === "a" && el.attrs.href && !/^(javascript|vbscript|data):/i.test(el.attrs.href)) {
+    if (el.tag === "a" && el.attrs.href && /^(https?:|mailto:|tel:|ftp:|#|\/|\.{0,2}\/|[^:]*$)/i.test(el.attrs.href.trim()) && !/^\s*(javascript|vbscript|data|file):/i.test(el.attrs.href)) {
       out += `<text:a xlink:type="simple" xlink:href="${escXml(el.attrs.href)}" text:style-name="Internet_20_link" text:visited-style-name="Visited_20_Internet_20_Link">${inlineXml(el.children, nf, ctx, pre)}</text:a>`;
       continue;
     }
@@ -297,19 +297,23 @@ const BULLET: Record<string, string> = { disc: "•", circle: "◦", square: "�
 
 interface ListDef { levels: string[] }
 
-function levelXml(lvl: number, el: HEl): string {
+type Anc = { ul: number; ol: number };
+const ancIdx = (el: HEl, anc: Anc) => Math.min(2, el.tag === "ol" ? anc.ol : anc.ul);
+const nextAnc = (el: HEl, anc: Anc): Anc => ({ ul: anc.ul + (el.tag === "ul" ? 1 : 0), ol: anc.ol + (el.tag === "ol" ? 1 : 0) });
+
+function levelXml(lvl: number, el: HEl, anc: Anc = { ul: lvl, ol: lvl }): string {
   const css = (parseStyle(el.attrs.style)["list-style-type"] ?? "").toLowerCase();
   const props = `<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" text:list-tab-stop-position="${round(0.635 * (lvl + 2), 3)}cm" fo:text-indent="-0.635cm" fo:margin-left="${round(0.635 * (lvl + 2), 3)}cm"/></style:list-level-properties>`;
   if (el.tag === "ol") {
-    const fmt = NUM_FMT[css] ?? ["1", "a", "i"][lvl % 3];
+    const fmt = NUM_FMT[css] ?? ["1", "a", "i"][ancIdx(el, anc)];
     const start = parseInt(el.attrs.start ?? "1", 10) || 1;
     return `<text:list-level-style-number text:level="${lvl + 1}" style:num-suffix="." style:num-format="${fmt}"${start !== 1 ? ` text:start-value="${start}"` : ""}>${props}</text:list-level-style-number>`;
   }
-  const ch = BULLET[css] ?? ["•", "◦", "▪"][lvl % 3];
+  const ch = BULLET[css] ?? ["•", "◦", "▪"][ancIdx(el, anc)];
   return `<text:list-level-style-bullet text:level="${lvl + 1}" text:bullet-char="${ch}">${props}</text:list-level-style-bullet>`;
 }
 
-function listXml(el: HEl, ctx: Ctx, level: number, def: ListDef | null): string {
+function listXml(el: HEl, ctx: Ctx, level: number, def: ListDef | null, anc: Anc = { ul: 0, ol: 0 }): string {
   let styleAttr = "";
   if (!def) {
     def = { levels: [] };
@@ -320,7 +324,7 @@ function listXml(el: HEl, ctx: Ctx, level: number, def: ListDef | null): string 
     queueMicrotaskList(ctx, name, d);
   }
   const lvl = Math.min(9, level);
-  if (!def.levels[lvl]) def.levels[lvl] = levelXml(lvl, el);
+  if (!def.levels[lvl]) def.levels[lvl] = levelXml(lvl, el, anc);
   let items = "";
   for (const li of elChildren(el)) {
     if (li.tag !== "li") continue;
@@ -335,7 +339,7 @@ function listXml(el: HEl, ctx: Ctx, level: number, def: ListDef | null): string 
       if (c.type === "el" && (c.tag === "ul" || c.tag === "ol")) {
         flushInline();
         if (!hasPara) { inner += `<text:p text:style-name="Standard"/>`; hasPara = true; }
-        inner += c.attrs["data-type"] === "taskList" ? taskXml(c, ctx, level + 1) : listXml(c, ctx, level + 1, def);
+        inner += c.attrs["data-type"] === "taskList" ? taskXml(c, ctx, level + 1) : listXml(c, ctx, level + 1, def, nextAnc(el, anc));
       } else if (c.type === "el" && (c.tag === "p" || /^h[1-6]$/.test(c.tag))) {
         flushInline();
         inner += p(c, "Standard", ctx, {}, { inList: true });
@@ -394,19 +398,21 @@ function tableXml(el: HEl, ctx: Ctx): string {
   collect(el);
   // Graella: posició de cada cel·la
   const occ: (null | "covered" | HEl)[][] = [];
+  if (rows.length > MAX_CELLS) throw new DocumentTooComplexError("La taula és massa gran");
   let nCols = 0;
   rows.forEach((tr, ri) => {
     let col = 0;
     for (const c of elChildren(tr)) {
       if (c.tag !== "td" && c.tag !== "th") continue;
       while (occ[ri]?.[col]) col++;
-      const cs = Math.max(1, parseInt(c.attrs.colspan ?? "1", 10) || 1);
-      const rs = Math.max(1, Math.min(rows.length - ri, parseInt(c.attrs.rowspan ?? "1", 10) || 1));
+      const cs = clampInt(c.attrs.colspan, 1, MAX_SPAN, 1);
+      const rs = Math.min(rows.length - ri, clampInt(c.attrs.rowspan, 1, MAX_SPAN, 1));
       for (let r = ri; r < ri + rs; r++) for (let k = col; k < col + cs; k++) (occ[r] ??= [])[k] = r === ri && k === col ? c : "covered";
       col += cs;
       nCols = Math.max(nCols, col);
     }
   });
+  if (nCols > MAX_COLS || rows.length * Math.max(1, nCols) > MAX_CELLS) throw new DocumentTooComplexError("La taula és massa gran");
   // Amplades
   const widths: number[] = Array(nCols).fill(0);
   const cg = elChildren(el).find((c) => c.tag === "colgroup");
@@ -447,8 +453,8 @@ function tableXml(el: HEl, ctx: Ctx): string {
     for (let k = 0; k < nCols; k++) {
       const c = occ[ri]?.[k];
       if (!c || c === "covered") { cells += "<table:covered-table-cell/>"; continue; }
-      const cs = Math.max(1, parseInt(c.attrs.colspan ?? "1", 10) || 1);
-      const rs = Math.max(1, parseInt(c.attrs.rowspan ?? "1", 10) || 1);
+      const cs = clampInt(c.attrs.colspan, 1, MAX_SPAN, 1);
+      const rs = clampInt(c.attrs.rowspan, 1, MAX_SPAN, 1);
       const st = parseStyle(c.attrs.style);
       const bg = normalizeColor(c.attrs["data-background"] ?? st["background-color"]);
       const name = cellStyle(bg, c.attrs["data-valign"] ?? st["vertical-align"]);

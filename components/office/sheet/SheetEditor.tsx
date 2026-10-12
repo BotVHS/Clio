@@ -1127,7 +1127,7 @@ export function SheetEditor({ nodeId, nom, format, initialWorkbook, warnings, on
   const openList = (r: number, c: number, rect?: DOMRect) => {
     const dv = store.validationAt(s, r, c);
     if (!dv) return;
-    const options = store.listOptions(s, dv);
+    const options = store.listOptions(s, dv, r, c);
     let point = rect ? { x: rect.right - 200, y: rect.bottom } : null;
     if (!point) {
       const rc = gridRef.current?.cellRect(r, c);

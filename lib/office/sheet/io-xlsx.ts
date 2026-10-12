@@ -11,14 +11,16 @@
  */
 
 import type * as ExcelJSNS from "exceljs";
-import { jsDateToSerial } from "./dates";
+import { jsDateToSerial, serialToJsDate } from "./dates";
+import { isDateFormat } from "./numfmt";
+import { patchDefinedNames } from "./xlsx-guard";
 import { fromFileFormula, toFileFormula } from "./formula/refs";
 import {
   addr, colName, DEFAULT_COL_WIDTH, DEFAULT_FONT, DEFAULT_FONT_SIZE, DEFAULT_ROW_HEIGHT, isErrorValue, normColor,
   parseAddr, parseRange, rangeToA1, splitSheetRef, styleKey,
   type BorderLineStyle, type BorderSide, type CellModel, type CellStyle, type CfOperator, type CfStyle, type ChartModel,
   type ColumnFilter, type ConditionalFormat, type ConditionalRule, type DataValidation, type HAlign, type PageSetup,
-  type SheetModel, type VAlign, type WorkbookModel,
+  type DefinedName, type SheetModel, type VAlign, type WorkbookModel,
 } from "./model";
 
 type ExcelJSModule = typeof ExcelJSNS;
@@ -31,6 +33,10 @@ export interface ReadOptions {
   mode: "edit" | "preview";
   maxRows?: number;
   maxCols?: number;
+  /** Noms definits llegits de workbook.xml (xlsx-guard); si no es donen, els d'ExcelJS */
+  definedNames?: DefinedName[];
+  /** El fitxer usa el sistema de dates 1904 */
+  date1904?: boolean;
 }
 
 export interface ReadResult {
@@ -377,7 +383,7 @@ function compressAddresses(addrs: string[]): string[] {
   // Agrupa adreces per columnes contigües (A1 A2 A3 → A1:A3)
   const byCol = new Map<number, number[]>();
   for (const a of addrs) {
-    if (a.includes(":")) { const rg = parseRange(a); if (rg) for (let c = rg.c1; c <= rg.c2; c++) for (let r = rg.r1; r <= Math.min(rg.r2, rg.r1 + 100000); r++) { const l = byCol.get(c) ?? []; l.push(r); byCol.set(c, l); } continue; }
+    if (a.includes(":")) { const rg = parseRange(a); if (rg) for (let c = rg.c1; c <= Math.min(rg.c2, rg.c1 + 255); c++) for (let r = rg.r1; r <= Math.min(rg.r2, rg.r1 + 100000); r++) { const l = byCol.get(c) ?? []; l.push(r); byCol.set(c, l); } continue; }
     const p = parseAddr(a);
     if (!p) continue;
     const l = byCol.get(p.c) ?? [];
@@ -430,6 +436,19 @@ function cellValue(cell: ExcelJSNS.Cell): { v: CellModel["v"]; f?: string; t?: C
     if (o.hyperlink !== undefined) return { ...conv(o.text ?? o.hyperlink), link: o.hyperlink };
   }
   return conv(val);
+}
+
+/** formula1 d'una validació de llista: fórmula ($A$2:$A$3) o literal entre cometes ("a,b") */
+function listFormula1(f: string): string {
+  const t = f.trim();
+  if (t.startsWith("=")) return toFileFormula(t.slice(1));
+  if (/^('[^']+'|[^\s,;!'"]+)!\S+$/.test(t) || /^\$?[A-Z]{1,3}\$?\d+(:\$?[A-Z]{1,3}\$?\d+)?$/i.test(t)) return toFileFormula(t);
+  return `"${t.replace(/^"|"$/g, "").replace(/"/g, "")}"`;
+}
+
+function isDateValue(val: unknown): boolean {
+  if (val instanceof Date) return true;
+  return !!val && typeof val === "object" && (val as { result?: unknown }).result instanceof Date;
 }
 
 interface MetaJson { v: 1; sheets: { name: string; charts?: ChartModel[]; filters?: Record<number, ColumnFilter> }[] }
@@ -492,7 +511,11 @@ export async function readXlsx(ExcelJS: ExcelJSModule, data: ArrayBuffer | Uint8
       if (!rg) continue;
       if (rg.r1 >= maxRows || rg.c1 >= maxCols) { truncated = true; continue; }
       merges.push(rangeToA1(rg));
-      for (let r = rg.r1; r <= rg.r2; r++) for (let c = rg.c1; c <= rg.c2; c++) if (r !== rg.r1 || c !== rg.c1) mergeSlaves.add(addr(r, c));
+      // Només calen les cel·les esclaves que existeixen (les altres no es llegeixen)
+      const r2 = Math.min(rg.r2, maxRows - 1, Math.max(rg.r1, ws.rowCount - 1));
+      const c2 = Math.min(rg.c2, maxCols - 1, Math.max(rg.c1, ws.columnCount - 1));
+      if ((r2 - rg.r1 + 1) * (c2 - rg.c1 + 1) > 2_000_000) continue;
+      for (let r = rg.r1; r <= r2; r++) for (let c = rg.c1; c <= c2; c++) if (r !== rg.r1 || c !== rg.c1) mergeSlaves.add(addr(r, c));
     }
     const rowHeights: Record<number, number> = {};
     const hiddenRows: number[] = [];
@@ -507,7 +530,12 @@ export async function readXlsx(ExcelJS: ExcelJSModule, data: ArrayBuffer | Uint8
         if (c >= maxCols) { truncated = true; return; }
         const a = addr(r, c);
         const isSlave = mergeSlaves.has(a);
-        const { v, f, t, link } = isSlave ? { v: null, f: undefined, t: undefined, link: undefined } : cellValue(cell);
+        const cv = isSlave ? { v: null, f: undefined, t: undefined, link: undefined } : cellValue(cell);
+        const { f, t, link } = cv;
+        let { v } = cv;
+        // Sistema 1904: ExcelJS ja converteix les dates que reconeix; la resta de valors
+        // amb format de data (resultats de fórmula, formats propis) es passen al sistema 1900
+        if (opts.date1904 && typeof v === "number" && !isDateValue(cell.value) && isDateFormat(cell.numFmt)) v += 1462;
         const s = cell.style && Object.keys(cell.style).length ? internStyle(cell.style) : undefined;
         let note: string | undefined;
         const n = cell.note as unknown;
@@ -574,7 +602,13 @@ export async function readXlsx(ExcelJS: ExcelJSModule, data: ArrayBuffer | Uint8
           ref,
           type: dv.type as DataValidation["type"],
           operator: dv.operator as CfOperator | undefined,
-          formulae: (dv.formulae ?? []).map((x) => (x instanceof Date ? String(jsDateToSerial(x)) : fromFileFormula(String(x)))),
+          formulae: (dv.formulae ?? []).map((x) => {
+            if (x instanceof Date) return String(jsDateToSerial(x));
+            const t = String(x);
+            // Llista: entre cometes és literal; qualsevol altra cosa és una fórmula ($A$2:$A$3, un nom…)
+            if (dv.type === "list") return t.startsWith('"') ? t : "=" + fromFileFormula(t);
+            return fromFileFormula(t);
+          }),
           allowBlank: dv.allowBlank,
           showDropdown: dv.type === "list",
           errorTitle: dv.errorTitle, error: dv.error, prompt: dv.prompt, promptTitle: dv.promptTitle,
@@ -624,9 +658,11 @@ export async function readXlsx(ExcelJS: ExcelJSModule, data: ArrayBuffer | Uint8
   }
   if (!sheets.length) sheets.push({ name: "Full 1", cells: {}, rowCount: 1000, colCount: 26, showGridlines: true });
 
-  const definedNames = ((wb.definedNames as unknown as { model: { name: string; ranges: string[] }[] }).model ?? [])
-    .filter((n) => !n.name.startsWith("_xlnm") && n.ranges.length)
-    .map((n) => ({ name: n.name, ref: n.ranges.join(",") }));
+  const definedNames: DefinedName[] = opts.definedNames
+    ? opts.definedNames.map((n) => ({ ...n, ref: fromFileFormula(n.ref) }))
+    : ((wb.definedNames as unknown as { model: { name: string; ranges: string[] }[] }).model ?? [])
+      .filter((n) => !n.name.startsWith("_xlnm") && n.ranges.length)
+      .map((n) => ({ name: n.name, ref: n.ranges.join(",") }));
 
   // Elements que no es conservaran
   const names = zipEntries ?? [];
@@ -766,8 +802,12 @@ function fillSheet(ws: Worksheet, sheet: SheetModel, styles: CellStyle[]) {
   }
   for (const dv of sheet.dataValidations ?? []) {
     const formulae = dv.type === "list"
-      ? [dv.formulae[0]?.startsWith("=") ? toFileFormula(dv.formulae[0].slice(1)) : `"${(dv.formulae[0] ?? "").replace(/"/g, "")}"`]
-      : dv.formulae.map((x) => (/^-?\d+(\.\d+)?$/.test(x) ? Number(x) : toFileFormula(x.replace(/^=/, ""))));
+      ? [listFormula1(dv.formulae[0] ?? "")]
+      : dv.formulae.map((x) => {
+        if (!/^-?\d+(\.\d+)?$/.test(x)) return toFileFormula(x.replace(/^=/, ""));
+        // ExcelJS escriu les dates com a data només si rep un Date (un nombre es corromp)
+        return dv.type === "date" ? serialToJsDate(Number(x)) : Number(x);
+      });
     (ws as unknown as { dataValidations: { add: (a: string, v: unknown) => void } }).dataValidations.add(dv.ref, {
       type: dv.type, operator: dv.type === "list" || dv.type === "custom" ? undefined : (dv.operator ?? "between"),
       allowBlank: dv.allowBlank !== false, formulae,
@@ -846,16 +886,9 @@ async function applyModel(wb: Workbook, model: WorkbookModel, fromOriginal: bool
   });
   model.sheets.forEach((sheet, i) => fillSheet(targets[i], sheet, model.styles ?? [{}]));
 
-  // Noms definits (ExcelJS només admet rangs de cel·les)
-  const names = (model.definedNames ?? []).filter((n) => /![$A-Z]+\$?\d+/i.test(n.ref) || /^\$?[A-Z]+\$?\d+/i.test(n.ref));
-  (wb.definedNames as unknown as { model: { name: string; ranges: string[] }[] }).model = names.map((n) => ({
-    name: n.name,
-    ranges: n.ref.split(",").map((r) => {
-      const sr = splitSheetRef(r);
-      const sheet = sr.sheet ?? model.sheets[0]?.name ?? "Full 1";
-      return `'${sheet.replace(/'/g, "''")}'!${sr.range}`;
-    }),
-  }));
+  // Noms definits: s'afegeixen directament a workbook.xml en acabar (patchDefinedNames),
+  // perquè ExcelJS només admet rangs i els expandeix cel·la a cel·la
+  (wb.definedNames as unknown as { model: { name: string; ranges: string[] }[] }).model = [];
 
   // Metadades pròpies (gràfics, criteris de filtre)
   const metaSheets = model.sheets
@@ -882,6 +915,11 @@ async function applyModel(wb: Workbook, model: WorkbookModel, fromOriginal: bool
   if (p.lastModifiedBy !== undefined) wb.lastModifiedBy = p.lastModifiedBy;
   if (!fromOriginal) wb.created = p.created ? new Date(p.created) : new Date();
   wb.modified = new Date();
+  // El model sempre és en el sistema de dates 1900
+  const wbProps = (wb as unknown as { properties?: { date1904?: boolean } }).properties;
+  if (wbProps) wbProps.date1904 = false;
   const buf = await wb.xlsx.writeBuffer();
-  return new Uint8Array(buf as ArrayBuffer);
+  const out = new Uint8Array(buf as ArrayBuffer);
+  const names = (model.definedNames ?? []).map((n) => ({ ...n, sheet: n.sheet !== undefined ? sanitizeSheetName(n.sheet, new Set()) : undefined }));
+  return patchDefinedNames(out, names, toFileFormula);
 }

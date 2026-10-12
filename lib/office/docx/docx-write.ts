@@ -14,6 +14,7 @@ import type { EditorDoc, StyleKey, TextStyleDef } from "./types";
 import { normalizePage } from "./types";
 import { resolveStyles } from "./styles";
 import { normalizeEditorDoc } from "./doc";
+import { DocumentTooComplexError, MAX_CELLS, MAX_COLS, MAX_SPAN, clampInt } from "./limits";
 import { parseHtml, textContent, elChildren, type HEl, type HNode } from "./html";
 import {
   cssLengthToPt, firstFontFamily, hexToHighlightName, imageSize, mmToPx, mmToTwip, normalizeColor, parseDataUri,
@@ -37,6 +38,8 @@ interface Ctx {
   contentWidthPx: number;
   baseSizePt: number;
   pendingPageBreak: boolean;
+  /** Capçalera/peu: la llibreria docx no hi registra la numeració → vinyetes/números com a text */
+  literalLists?: boolean;
 }
 
 const ALIGN: Record<string, Align> = {
@@ -338,7 +341,12 @@ function listItemParts(li: HEl): { first: HEl | null; nested: HEl[]; rest: HNode
   return { first, nested, rest };
 }
 
-function list(el: HEl, ctx: Ctx, level: number, ref: { reference: string; levels: ILevelsOptions[] } | null): FileChild[] {
+type Anc = { ul: number; ol: number };
+/** Nivell per defecte com el CSS de l'editor (ol ol → a., ol ol ol → i.; ul ul → ◦, ul ul ul → ▪) */
+const ancIdx = (el: HEl, anc: Anc) => Math.min(2, el.tag === "ol" ? anc.ol : anc.ul);
+const nextAnc = (el: HEl, anc: Anc): Anc => ({ ul: anc.ul + (el.tag === "ul" ? 1 : 0), ol: anc.ol + (el.tag === "ol" ? 1 : 0) });
+
+function list(el: HEl, ctx: Ctx, level: number, ref: { reference: string; levels: ILevelsOptions[] } | null, anc: Anc = { ul: 0, ol: 0 }): FileChild[] {
   const out: FileChild[] = [];
   const ordered = el.tag === "ol";
   if (!ref) {
@@ -351,25 +359,43 @@ function list(el: HEl, ctx: Ctx, level: number, ref: { reference: string; levels
     const start = parseInt(el.attrs.start ?? "1", 10) || 1;
     const indent = { left: 720 * (lvl + 1), hanging: 360 };
     if (ordered) {
-      const t = LIST_FORMATS[cssType] ? cssType : DEFAULT_ORDERED[lvl % 3];
+      const t = LIST_FORMATS[cssType] ? cssType : DEFAULT_ORDERED[ancIdx(el, anc)];
       ref.levels[lvl] = { level: lvl, format: LIST_FORMATS[t], text: `%${lvl + 1}.`, start, alignment: AlignmentType.LEFT, style: { paragraph: { indent } } };
     } else {
-      const t = BULLETS[cssType] ? cssType : DEFAULT_BULLET[lvl % 3];
+      const t = BULLETS[cssType] ? cssType : DEFAULT_BULLET[ancIdx(el, anc)];
       ref.levels[lvl] = { level: lvl, format: LevelFormat.BULLET, text: BULLETS[t], alignment: AlignmentType.LEFT, style: { paragraph: { indent } } };
     }
   }
+  let n = parseInt(el.attrs.start ?? "1", 10) || 1;
   for (const li of elChildren(el)) {
     if (li.tag !== "li") continue;
     const { first, nested, rest } = listItemParts(li);
     const p = first ?? { type: "el" as const, tag: "p", attrs: {}, children: [] };
-    out.push(para(p, ctx, { numbering: { reference: ref.reference, level: lvl } }));
+    if (ctx.literalLists) {
+      const lv = ref.levels[lvl];
+      const label = lv.format === LevelFormat.BULLET ? String(lv.text) : `${formatLabel(n++, lv.format)}.`;
+      const kids: ParagraphChild[] = [new TextRun({ text: label }), new TextRun({ children: [new Tab()] })];
+      inlineChildren(p.children, {}, ctx, kids);
+      out.push(new Paragraph({ ...paragraphProps(p, ctx), indent: { left: 720 * (lvl + 1), hanging: 360 }, children: kids } as IParagraphOptions));
+    } else out.push(para(p, ctx, { numbering: { reference: ref.reference, level: lvl } }));
     if (rest.length) out.push(...convertBlocks(rest, ctx));
     for (const n of nested) {
       if (n.attrs["data-type"] === "taskList") out.push(...taskList(n, ctx, level + 1));
-      else out.push(...list(n, ctx, level + 1, ref));
+      else out.push(...list(n, ctx, level + 1, ref, nextAnc(el, anc)));
     }
   }
   return out;
+}
+
+function formatLabel(n: number, f: unknown): string {
+  const roman = (x: number) => { const t: [number, string][] = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]]; let o = ""; for (const [v, s] of t) while (x >= v) { o += s; x -= v; } return o; };
+  const letter = (x: number) => { let o = ""; while (x > 0) { x--; o = String.fromCharCode(97 + (x % 26)) + o; x = Math.floor(x / 26); } return o; };
+  if (f === LevelFormat.LOWER_ROMAN) return roman(n);
+  if (f === LevelFormat.UPPER_ROMAN) return roman(n).toUpperCase();
+  if (f === LevelFormat.LOWER_LETTER) return letter(n);
+  if (f === LevelFormat.UPPER_LETTER) return letter(n).toUpperCase();
+  if (f === LevelFormat.DECIMAL_ZERO) return n < 10 ? `0${n}` : String(n);
+  return String(n);
 }
 
 function taskList(el: HEl, ctx: Ctx, level: number): FileChild[] {
@@ -404,7 +430,7 @@ function table(el: HEl, ctx: Ctx): Table {
   if (rowsEl[0] && (!widths.length || widths.some((w) => !w))) {
     const w2: number[] = [];
     for (const c of elChildren(rowsEl[0])) {
-      const span = parseInt(c.attrs.colspan ?? "1", 10) || 1;
+      const span = clampInt(c.attrs.colspan, 1, MAX_SPAN, 1);
       const cw = (c.attrs.colwidth ?? "").split(",").map((x) => parseFloat(x));
       for (let i = 0; i < span; i++) w2.push(cw[i] && Number.isFinite(cw[i]) ? cw[i] : 0);
     }
@@ -412,7 +438,8 @@ function table(el: HEl, ctx: Ctx): Table {
   }
   // Nombre de columnes real (tenint en compte rowspan)
   let nCols = widths.length;
-  for (const r of rowsEl) nCols = Math.max(nCols, elChildren(r).reduce((s, c) => s + (parseInt(c.attrs.colspan ?? "1", 10) || 1), 0));
+  for (const r of rowsEl) nCols = Math.max(nCols, elChildren(r).reduce((s, c) => s + clampInt(c.attrs.colspan, 1, MAX_SPAN, 1), 0));
+  if (nCols > MAX_COLS || rowsEl.length * Math.max(1, nCols) > MAX_CELLS) throw new DocumentTooComplexError("La taula és massa gran");
   const known = widths.filter((w) => w > 0);
   const knownSum = known.reduce((a, b) => a + b, 0);
   const missing = nCols - known.length;
@@ -441,8 +468,8 @@ function table(el: HEl, ctx: Ctx): Table {
     for (const c of elChildren(tr)) {
       if (c.tag !== "td" && c.tag !== "th") continue;
       while (occupied[ri]?.[col]) col++;
-      const colspan = Math.max(1, parseInt(c.attrs.colspan ?? "1", 10) || 1);
-      const rowspan = Math.max(1, parseInt(c.attrs.rowspan ?? "1", 10) || 1);
+      const colspan = clampInt(c.attrs.colspan, 1, MAX_SPAN, 1);
+      const rowspan = clampInt(c.attrs.rowspan, 1, MAX_SPAN, 1);
       for (let r = ri; r < ri + rowspan; r++) for (let k = col; k < col + colspan; k++) { (occupied[r] ??= [])[k] = true; }
       const st = parseStyle(c.attrs.style);
       const bg = normalizeColor(c.attrs["data-background"] ?? st["background-color"]);
@@ -548,7 +575,13 @@ function langTag(l: string): string {
 
 function headerFooterChildren(html: string | undefined, ctx: Ctx): (Paragraph | Table)[] {
   if (!html) return [];
-  const blocks = convertBlocks(parseHtml(html).children, { ...ctx, pendingPageBreak: false }, { inCell: true });
+  // El mateix context (comptadors de llistes i notes compartits: referències de numeració úniques)
+  const saved = ctx.pendingPageBreak;
+  ctx.pendingPageBreak = false;
+  ctx.literalLists = true;
+  const blocks = convertBlocks(parseHtml(html).children, ctx, { inCell: true });
+  ctx.literalLists = false;
+  ctx.pendingPageBreak = saved;
   // Paràgrafs i taules (p.ex. capçaleres amb logotip + text en una taula)
   return blocks.filter((b): b is Paragraph | Table => b instanceof Paragraph || b instanceof Table);
 }

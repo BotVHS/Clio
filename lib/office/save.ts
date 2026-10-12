@@ -98,7 +98,13 @@ async function buildOfficeBufferInner(params: {
   }
   const slides = await import("@/lib/office/slides/server");
   const original = await params.original?.();
-  return slides.writePresentation(deck as unknown as DeckModel, original);
+  try {
+    return await slides.writePresentation(deck as unknown as DeckModel, original);
+  } catch (err) {
+    // L'editor reintenta amb les imatges completes quan rep MEDIA_MISSING (vegeu SlideEditor)
+    if (err instanceof Error && err.message.startsWith("MEDIA_MISSING")) throw new OfficeSaveError(err.message, "MEDIA_MISSING", 409);
+    throw err;
+  }
 }
 
 /** Document en blanc del format indicat. */

@@ -46,8 +46,7 @@ export function serializeRange(store: SheetStore, s: number, rg: RangeAddr): { t
   const rows: string[] = [];
   const htmlRows: string[] = [];
   const merges = store.merges(s).filter((m) => m.r1 >= rg.r1 && m.r2 <= rg.r2 && m.c1 >= rg.c1 && m.c2 <= rg.c2);
-  const covered = new Set<string>();
-  for (const m of merges) for (let r = m.r1; r <= m.r2; r++) for (let c = m.c1; c <= m.c2; c++) if (r !== m.r1 || c !== m.c1) covered.add(r + ":" + c);
+  const covered = store.mergeCovered(s, rg);
   const colW = sh.meta.colWidths ?? {};
   const cols: string[] = [];
   for (let c = rg.c1; c <= rg.c2; c++) cols.push(`<col width="${colW[c] ?? sh.meta.defaultColWidth ?? 64}">`);

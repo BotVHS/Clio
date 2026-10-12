@@ -515,6 +515,13 @@ export class DocxReader {
       if (!id || fn.attrs["w:type"] === "separator" || fn.attrs["w:type"] === "continuationSeparator") continue;
       const text = kids(fn, "w:p").map((p) => paragraphPlainText(p)).join(" ").replace(/\s+/g, " ").trim();
       map.set(id, text);
+      // Les notes es conserven com a text pla: avisar si en tenien format o enllaços
+      const formatted = findAll(fn, "w:r").some((r) => {
+        if (find(r, "w:footnoteRef") || find(r, "w:endnoteRef")) return false;
+        const rp = kid(r, "w:rPr");
+        return !!(kid(rp, "w:b") || kid(rp, "w:i") || kid(rp, "w:u") || kid(rp, "w:color") || kid(rp, "w:highlight") || kid(rp, "w:strike"));
+      });
+      if (formatted || find(fn, "w:hyperlink") || find(fn, "w:drawing")) this.warnings.add("format i enllaços de les notes al peu (es conserven com a text)");
     }
   }
 
