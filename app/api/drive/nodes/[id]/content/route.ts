@@ -4,11 +4,13 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import path from "path";
-import { generatePhysicalPath, writeFile, getFileSize, copyFile, deleteFile } from "@/lib/drive-storage";
-import { jsonToXlsx, htmlToDocx, processNodeAsync } from "@/lib/drive-ia";
+import { generatePhysicalPath, writeFile, getFileSize, copyFile, deleteFile, resolvePhysicalPath } from "@/lib/drive-storage";
+import { jsonToXlsx, processNodeAsync } from "@/lib/drive-ia";
+import { readFileContent } from "@/lib/drive-preview";
 import { indexDriveNode } from "@/lib/drive-search";
 import { reserveAndIncrementQuota, decrementUsed } from "@/lib/drive-quota";
-import { getEditorKind } from "@/lib/drive-file-types";
+import { getEditorKind, getOfficeFormat } from "@/lib/drive-file-types";
+import { buildOfficeBuffer, OfficeSaveError } from "@/lib/office/save";
 import { encodeEditedText, isEditableTextEncoding } from "@/lib/drive-preview-content";
 import { getNodeAccess } from "@/lib/drive-access";
 import { claimContentSave } from "@/lib/drive-lock";
@@ -57,6 +59,7 @@ export async function PUT(
 
   const { type, content, sheets, encoding, bom, baseUpdatedAt: rawBase, forcar } = body as {
     type?: string; content?: unknown; sheets?: unknown; encoding?: unknown; bom?: unknown;
+    /* type "workbook" → workbook; type "presentation" → deck; type "docx" → content (+ page, headerHtml…) */
     /** updatedAt (ISO) de la versió que l'editor va carregar → 409 si el contingut ha canviat */
     baseUpdatedAt?: unknown;
     /** Sobreescriure malgrat el conflicte (només qui té el bloqueig d'edició) */
@@ -90,12 +93,25 @@ export async function PUT(
   // com a application/octet-stream també es poden desar. Els .odt/.ods no són
   // editables (l'editor escriu bytes DOCX/XLSX, que corromprien el fitxer).
   const editorKind = getEditorKind(node.mimetype, node.nom);
+  const officeFormat = getOfficeFormat(node.mimetype, node.nom);
   let buffer: Buffer;
 
-  if (editorKind === "xlsx" && sheets) {
+  if (officeFormat && (type === "workbook" || type === "presentation" || type === "docx")) {
+    // Editors ofimàtics (lib/office): cada format es desa en el seu propi format
+    try {
+      buffer = await buildOfficeBuffer({
+        format: officeFormat,
+        body: body as Record<string, unknown>,
+        original: () => readOriginal(node),
+      });
+    } catch (err) {
+      if (err instanceof OfficeSaveError) return errorResponse(err.message, err.code, err.status);
+      console.error("[drive-content] Error generant el document", id, err);
+      return errorResponse("No s'ha pogut generar el fitxer", "INTERNAL_ERROR", 500);
+    }
+  } else if (editorKind === "xlsx" && officeFormat === "xlsx" && sheets) {
+    // Format antic (només valors): només per a .xlsx (en .xls/.ods corrompria el fitxer)
     buffer = jsonToXlsx({ sheets: sheets as { name: string; rows: string[][] }[] });
-  } else if (editorKind === "docx" && content) {
-    buffer = await htmlToDocx(content);
   } else if ((editorKind === "text" || editorKind === "csv") && content !== undefined) {
     // Conserva l'encoding i el BOM originals (l'editor els rep en mode=edit i els retorna)
     buffer = encodeEditedText(content, isEditableTextEncoding(encoding) ? encoding : null, bom === true);
@@ -223,4 +239,16 @@ export async function PUT(
   });
 
   return Response.json({ success: true, version: nextVersionNum + 1, updatedAt: newUpdatedAt.toISOString() });
+}
+
+/** Contingut actual del fitxer (desxifrat): els escriptors ofimàtics hi recuperen imatges i parts no editades. */
+async function readOriginal(node: {
+  nom: string; rutaFisica: string | null; encryptedFileKey: string | null; encryptionIV: string | null; encryptionAuthTag: string | null;
+}): Promise<Buffer | undefined> {
+  if (!node.rutaFisica) return undefined;
+  try {
+    return await readFileContent(resolvePhysicalPath(node.rutaFisica), node, node.nom);
+  } catch {
+    return undefined;
+  }
 }

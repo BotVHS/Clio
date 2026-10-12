@@ -3,6 +3,7 @@
 import { UploadQueue } from "@/lib/drive-upload-client";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useSession } from "next-auth/react";
+import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/Toast";
 import { DriveSidebar, type SidebarView } from "@/components/drive/DriveSidebar";
 import { EspaiComuHome } from "@/components/drive/EspaiComuHome";
@@ -41,7 +42,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import {
   Trash2, RotateCcw, FolderInput, X, Download, Upload,
   Clock, Star, Globe, Home, Check, Users, Search, FolderPlus, FolderUp, RefreshCw,
-  CloudUpload, ChevronDown, AlertCircle, FileText, Image as ImageIcon, FileSpreadsheet, Info,
+  CloudUpload, ChevronDown, AlertCircle, FileText, Image as ImageIcon, FileSpreadsheet, Info, Presentation,
 } from "lucide-react";
 
 interface ContextMenuState {
@@ -242,6 +243,7 @@ function timeOf(d?: string): number {
 
 export default function ArxiusPage() {
   const { success: toastSuccess, error: toastError, toast } = useToast();
+  const router = useRouter();
   const toastInfo = useCallback((msg: string) => toast(msg, "info"), [toast]);
   const { data: sessionData } = useSession();
   const isAdmin = sessionData?.user?.role === "ADMIN";
@@ -1016,6 +1018,29 @@ export default function ArxiusPage() {
     if (panelNode && set.has(panelNode.id)) setPanelNode(null);
     if (viewerNode && set.has(viewerNode.id)) setViewerNode(null);
   }
+
+  /** Document ofimàtic en blanc a la carpeta actual i obre'n l'editor */
+  const creatingDocRef = useRef(false);
+  const createOfficeDocument = useCallback(async (format: "docx" | "xlsx" | "pptx" | "odt" | "ods") => {
+    if (creatingDocRef.current) return;
+    if (!canCreateHere) { if (createDisabledReason) toastError(createDisabledReason); return; }
+    creatingDocRef.current = true;
+    try {
+      const res = await fetch("/api/drive/nodes/nou-document", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ format, parentId: currentFolderId, esCompartit: isCompartit }),
+      });
+      const d = (await res.json().catch(() => null)) as { id?: string; error?: string } | null;
+      if (!res.ok || !d?.id) { toastError(d?.error ?? "No s'ha pogut crear el document"); return; }
+      window.dispatchEvent(new Event(DRIVE_QUOTA_CHANGED_EVENT));
+      router.push(`/arxius/${d.id}/editar`);
+    } catch {
+      toastError("Error de connexió creant el document");
+    } finally {
+      creatingDocRef.current = false;
+    }
+  }, [canCreateHere, createDisabledReason, currentFolderId, isCompartit, router, toastError]);
 
   /** Carpeta nova en línia: mostra un node temporal en mode reanomenar (Enter/blur crea, Esc cancel·la) */
   function startNewFolder() {
@@ -1847,6 +1872,7 @@ export default function ArxiusPage() {
           onUploadFolder={() => { if (canCreateHere) folderInputRef.current?.click(); }}
           onBreadcrumbDrop={canUpload ? handleDropInto : undefined}
           onNewFolder={startNewFolder}
+          onNewDocument={canCreateHere ? createOfficeDocument : undefined}
           onSearch={setSearchQuery} searchQuery={searchQuery}
           searchInputRef={searchInputRef}
           canUpload={canUpload || view === "compartits"}
@@ -2203,6 +2229,18 @@ export default function ArxiusPage() {
                   <span className="flex-1">Carpeta nova</span>
                   <kbd className="text-[11px] font-sans text-text-tertiary">N</kbd>
                 </button>
+                <button type="button" role="menuitem" onClick={() => { setBackgroundMenu(null); createOfficeDocument("docx"); }} className={MENU_ITEM}>
+                  <FileText size={16} className="text-[#2b579a] shrink-0" aria-hidden />
+                  <span className="flex-1">Document de text</span>
+                </button>
+                <button type="button" role="menuitem" onClick={() => { setBackgroundMenu(null); createOfficeDocument("xlsx"); }} className={MENU_ITEM}>
+                  <FileSpreadsheet size={16} className="text-[#217346] shrink-0" aria-hidden />
+                  <span className="flex-1">Full de càlcul</span>
+                </button>
+                <button type="button" role="menuitem" onClick={() => { setBackgroundMenu(null); createOfficeDocument("pptx"); }} className={MENU_ITEM}>
+                  <Presentation size={16} className="text-[#b7472a] shrink-0" aria-hidden />
+                  <span className="flex-1">Presentació</span>
+                </button>
                 <div role="separator" className="h-px bg-border my-4" />
                 <button type="button" role="menuitem" onClick={() => { fileInputRef.current?.click(); setBackgroundMenu(null); }} className={MENU_ITEM}>
                   <Upload size={16} className="text-text-secondary shrink-0" aria-hidden />
@@ -2249,6 +2287,7 @@ export default function ArxiusPage() {
           onCamera={() => cameraInputRef.current?.click()}
           onNewFolder={startNewFolder}
           onScan={() => setPdfTool({ mode: "escanejar" })}
+          onNewDocument={createOfficeDocument}
         />
       )}
 

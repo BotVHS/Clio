@@ -42,6 +42,11 @@ export async function saveDriveContent(nodeId: string, body: unknown): Promise<v
 export interface DriveEditorSaveContextValue {
   save: (nodeId: string, body: Record<string, unknown>) => Promise<void>;
   readOnly: boolean;
+  /**
+   * Desa el contingut com a fitxer NOU en un altre format (DOCX↔ODT, XLSX/ODS/XLS, PPTX)
+   * a la mateixa carpeta i obre'n l'editor. Només a la pàgina d'edició.
+   */
+  saveAs?: (nodeId: string, format: string, body: Record<string, unknown>) => Promise<void>;
 }
 
 export const DriveEditorSaveContext = createContext<DriveEditorSaveContextValue>({

@@ -7,14 +7,22 @@ import { ArrowLeft, FileX, Download, Check, Lock, RotateCcw, ShieldAlert } from 
 import { DriveEditorSaveContext, type DriveEditorSaveContextValue } from "@/components/drive/useUnsavedChangesWarning";
 import { useDriveEditLock } from "@/components/drive/useDriveEditLock";
 import { DriveSaveConflictDialog, type SaveConflictChoice } from "@/components/drive/DriveSaveConflictDialog";
+import dynamic from "next/dynamic";
 import { DriveEditorExcel } from "@/components/drive/DriveEditorExcel";
-import { DriveEditorWord } from "@/components/drive/DriveEditorWord";
 import { DriveEditorText } from "@/components/drive/DriveEditorText";
 import { DriveEditorCsv } from "@/components/drive/DriveEditorCsv";
 import { DriveIcon } from "@/components/drive/DriveIcon";
 import { EmptyState, btn } from "@/components/drive/preview/ui";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { getEditorKind, shortTypeLabel } from "@/lib/drive-file-types";
+import { getEditorKind, getOfficeFormat, shortTypeLabel, type EditorKind } from "@/lib/drive-file-types";
+import type { EditorDoc } from "@/lib/office/docx/types";
+import type { WorkbookModel } from "@/lib/office/sheet/model";
+import type { DeckModel } from "@/lib/office/slides/model";
+
+// Editors ofimàtics: paquets grans (TipTap, motor de fórmules, llenç de diapositives) → càrrega diferida
+const WordEditor = dynamic(() => import("@/components/office/word/WordEditor").then((m) => m.WordEditor), { ssr: false, loading: () => <EditorSkeleton /> });
+const SheetEditor = dynamic(() => import("@/components/office/sheet/SheetEditor").then((m) => m.SheetEditor), { ssr: false, loading: () => <EditorSkeleton /> });
+const SlideEditor = dynamic(() => import("@/components/office/slides/SlideEditor").then((m) => m.SlideEditor), { ssr: false, loading: () => <EditorSkeleton /> });
 
 interface NodeMeta {
   id: string;
@@ -24,24 +32,28 @@ interface NodeMeta {
 
 type ContentData =
   | { type: "xlsx"; sheets: { name: string; rows: string[][] }[] }
-  | { type: "html"; content: string }
+  | { type: "workbook"; workbook: WorkbookModel; warnings?: string[] }
+  | { type: "presentation"; deck: DeckModel; warnings?: string[] }
+  | { type: "html"; content: string; doc?: EditorDoc }
   | { type: "text"; content: string; encoding?: string; bom?: boolean }
   | { type: "binary" | "error"; message?: string };
 
 /**
  * Tipus d'editor segons el fitxer (mateixa detecció que el visor: lib/drive-file-types).
- * Nota: el .doc binari antic i els ODT/ODS NO són editables (desar-los els corrompria).
+ * DOCX/ODT, XLSX/XLS/ODS i PPTX/ODP s'editen amb els editors ofimàtics (components/office);
+ * el .doc / .ppt binaris antics no són editables.
  */
-function getEditorType(mime: string | null | undefined, nom: string): "xlsx" | "docx" | "csv" | "text" | null {
+function getEditorType(mime: string | null | undefined, nom: string): EditorKind | null {
   return getEditorKind(mime, nom);
 }
 
 /** Per sobre d'aquesta mida, els CSV s'editen com a text pla en lloc de la graella */
 const CSV_GRID_MAX_CHARS = 512 * 1024;
 
-const EDITOR_LABEL: Record<"xlsx" | "docx" | "csv" | "text", string> = {
+const EDITOR_LABEL: Record<EditorKind, string> = {
   xlsx: "Full de càlcul",
   docx: "Document",
+  pptx: "Presentació",
   csv: "CSV",
   text: "Text",
 };
@@ -74,6 +86,8 @@ export default function EditarPage() {
   const [loading, setLoading] = useState(true);
   const [saved, setSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
+  /** Avís informatiu (p.ex. després de «Desar com a») */
+  const [notice, setNotice] = useState<string | null>(null);
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { data: sessionData } = useSession();
   const isAdmin = sessionData?.user?.role === "ADMIN";
@@ -203,9 +217,29 @@ export default function EditarPage() {
     if (typeof data?.updatedAt === "string") baseRef.current = data.updatedAt;
   }, [markBlocked, router]);
 
+  // Desar una còpia en un altre format (mateixa carpeta) i obrir-ne l'editor
+  const saveAs = useCallback<NonNullable<DriveEditorSaveContextValue["saveAs"]>>(async (nodeId, format, body) => {
+    const res = await fetch(`/api/drive/nodes/${nodeId}/desar-com`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...body, format }),
+    });
+    const data = (await res.json().catch(() => null)) as { id?: string; nom?: string; error?: string } | null;
+    if (!res.ok || !data?.id) throw new Error(data?.error ?? `Error ${res.status} desant la còpia`);
+    setDirty(false);
+    setNotice(`S'ha desat «${data.nom ?? "la còpia"}». Ara estàs editant la còpia.`);
+    router.replace(`/arxius/${data.id}/editar`);
+  }, [router]);
+
+  // ODP: no hi ha escriptor ODP → cada desat crea (la primera vegada) una còpia .pptx i s'hi continua
+  const isOdp = node ? getOfficeFormat(node.mimetype, node.nom) === "odp" : false;
   const saveCtx = useMemo<DriveEditorSaveContextValue>(
-    () => ({ save: saveWithLock, readOnly }),
-    [saveWithLock, readOnly]
+    () => ({
+      save: isOdp ? (nodeId, body) => saveAs(nodeId, "pptx", body) : saveWithLock,
+      readOnly,
+      saveAs,
+    }),
+    [saveWithLock, readOnly, saveAs, isOdp]
   );
 
   useEffect(() => () => { if (savedTimerRef.current) clearTimeout(savedTimerRef.current); }, []);
@@ -228,6 +262,7 @@ export default function EditarPage() {
   }, [dirty, router]);
 
   const editorType = node ? getEditorType(node.mimetype, node.nom) : null;
+  const officeFormat = node ? getOfficeFormat(node.mimetype, node.nom) : null;
 
   // Pàgina d'edició com a overlay de pantalla completa
   // (cobreix el layout de l'app per ocupar tot l'espai disponible)
@@ -306,6 +341,14 @@ export default function EditarPage() {
         <DriveSaveConflictDialog per={conflict.per} actual={conflict.actual} onChoose={conflict.resolve} />
       )}
 
+      {notice && (
+        <div role="status" className="flex items-center gap-8 px-12 sm:px-16 py-6 bg-brand-light border-b border-brand/10 text-[12.5px] text-brand shrink-0">
+          <Check size={14} className="shrink-0" aria-hidden />
+          <span className="flex-1 min-w-0">{notice}</span>
+          <button type="button" onClick={() => setNotice(null)} className="text-[12px] font-medium hover:underline">D&apos;acord</button>
+        </div>
+      )}
+
       {/* Editor */}
       <DriveEditorSaveContext.Provider value={saveCtx}>
       <main className="flex-1 min-h-0 overflow-hidden">
@@ -332,17 +375,43 @@ export default function EditarPage() {
               />
             </div>
           </div>
-        ) : editorType === "xlsx" && content?.type === "xlsx" ? (
+        ) : editorType === "xlsx" && content?.type === "workbook" && node ? (
+          <SheetEditor
+            key={`${id}:${reloadKey}`}
+            nodeId={id}
+            nom={node.nom}
+            format={officeFormat === "xls" || officeFormat === "ods" ? officeFormat : "xlsx"}
+            initialWorkbook={content.workbook}
+            warnings={content.warnings}
+            onSaved={handleSaved}
+            onDirtyChange={handleDirtyChange}
+          />
+        ) : editorType === "xlsx" && content?.type === "xlsx" && officeFormat === "xlsx" ? (
+          // Reserva: el lector complet ha fallat → editor bàsic de valors (només .xlsx)
           <DriveEditorExcel
             nodeId={id}
             initialSheets={content.sheets}
             onSaved={handleSaved}
             onDirtyChange={handleDirtyChange}
           />
-        ) : editorType === "docx" && content?.type === "html" ? (
-          <DriveEditorWord
+        ) : editorType === "docx" && content?.type === "html" && node ? (
+          <WordEditor
+            key={`${id}:${reloadKey}`}
             nodeId={id}
-            initialHtml={content.content}
+            nom={node.nom}
+            format={officeFormat === "odt" ? "odt" : "docx"}
+            initialDoc={content.doc ?? { html: content.content }}
+            onSaved={handleSaved}
+            onDirtyChange={handleDirtyChange}
+          />
+        ) : editorType === "pptx" && content?.type === "presentation" && node ? (
+          <SlideEditor
+            key={`${id}:${reloadKey}`}
+            nodeId={id}
+            nom={node.nom}
+            format={officeFormat === "odp" ? "odp" : "pptx"}
+            initialDeck={content.deck}
+            warnings={content.warnings}
             onSaved={handleSaved}
             onDirtyChange={handleDirtyChange}
           />

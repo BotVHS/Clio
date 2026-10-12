@@ -110,7 +110,8 @@ export function getPreviewCategory(mime: string | null | undefined, filename?: s
   if (m === "application/msword" || ext === "doc") return "legacy-doc";
   if (m.includes("spreadsheetml") || m === "application/vnd.ms-excel" ||
       m === "application/vnd.oasis.opendocument.spreadsheet" || ext === "xlsx" || ext === "xls" || ext === "ods") return "xlsx";
-  if (m.includes("presentationml") || ext === "pptx") return "pptx";
+  if (m.includes("presentationml") || ext === "pptx" ||
+      m === "application/vnd.oasis.opendocument.presentation" || ext === "odp") return "pptx";
 
   if (m === "application/zip" || m === "application/x-zip-compressed" || ext === "zip") return "zip";
 
@@ -167,21 +168,48 @@ export function shortTypeLabel(mime: string | null | undefined, filename?: strin
   return sub.replace(/^vnd\..*\./, "").replace(/^x-/, "").toUpperCase().slice(0, 10);
 }
 
+/** Editors in-browser del Drive */
+export type EditorKind = "xlsx" | "docx" | "pptx" | "csv" | "text";
+
 /**
  * Tipus d'editor in-browser per a un fitxer, o null si no és editable.
- * ODT i ODS queden exclosos: l'API de desat (PUT /api/drive/nodes/[id]/content)
- * els reescriuria en format DOCX/XLSX dins un fitxer .odt/.ods (fitxer corrupte).
+ * - docx: DOCX i ODT (cada un es desa en el seu format, lib/office/docx)
+ * - xlsx: XLSX, XLS i ODS (lib/office/sheet)
+ * - pptx: PPTX i ODP (l'ODP es desa com a còpia .pptx: no hi ha escriptor ODP)
+ * El .doc / .ppt binaris antics no són editables.
  */
-export function getEditorKind(mime: string | null | undefined, filename?: string | null): "xlsx" | "docx" | "csv" | "text" | null {
+export function getEditorKind(mime: string | null | undefined, filename?: string | null): EditorKind | null {
   const m = resolveMimeType(mime, filename);
   const cat = getPreviewCategory(m, filename);
-  const ext = getExtension(filename);
-  if (cat === "xlsx") return ext === "ods" || m.includes("opendocument") ? null : "xlsx";
-  if (cat === "docx") return ext === "odt" || m.includes("opendocument") ? null : "docx";
+  if (cat === "xlsx") return "xlsx";
+  if (cat === "docx") return "docx";
+  if (cat === "pptx") return "pptx";
   if (cat === "csv") return "csv";
   if (cat === "text" || cat === "code" || cat === "markdown") return "text";
   return null;
 }
+
+/** Format concret d'un fitxer ofimàtic (per triar lector/escriptor), o null. */
+export type OfficeFormat = "docx" | "odt" | "xlsx" | "xls" | "ods" | "pptx" | "odp";
+
+export function getOfficeFormat(mime: string | null | undefined, filename?: string | null): OfficeFormat | null {
+  const m = resolveMimeType(mime, filename);
+  const ext = getExtension(filename);
+  const cat = getPreviewCategory(m, filename);
+  if (cat === "docx") return ext === "odt" || m.includes("opendocument") ? "odt" : "docx";
+  if (cat === "xlsx") {
+    if (ext === "ods" || m.includes("opendocument")) return "ods";
+    if (ext === "xls" || m === "application/vnd.ms-excel") return "xls";
+    return "xlsx";
+  }
+  if (cat === "pptx") return ext === "odp" || m.includes("opendocument") ? "odp" : "pptx";
+  return null;
+}
+
+export const OFFICE_MIME: Record<OfficeFormat, string> = {
+  docx: EXT_MIME.docx, odt: EXT_MIME.odt, xlsx: EXT_MIME.xlsx, xls: EXT_MIME.xls,
+  ods: EXT_MIME.ods, pptx: EXT_MIME.pptx, odp: EXT_MIME.odp,
+};
 
 /** Mimetype segons l'extensió (o null si l'extensió és desconeguda) */
 export function mimeFromExtension(filename: string | null | undefined): string | null {

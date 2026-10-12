@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Plus, Upload, FolderUp, Camera, FolderPlus, ScanLine } from "lucide-react";
+import { Plus, Upload, FolderUp, Camera, FolderPlus, ScanLine, FileText, FileSpreadsheet, Presentation } from "lucide-react";
 
 interface DriveFabMenuProps {
   onUploadFiles: () => void;
@@ -11,10 +11,12 @@ interface DriveFabMenuProps {
   onNewFolder: () => void;
   /** Escàner de documents (components/drive/DriveScanner) */
   onScan?: () => void;
+  /** Document ofimàtic en blanc */
+  onNewDocument?: (format: "docx" | "xlsx" | "pptx") => void;
 }
 
 /** Botó flotant (mòbil) que obre un full inferior amb les accions de creació */
-export function DriveFabMenu({ onUploadFiles, onUploadFolder, onCamera, onNewFolder, onScan }: DriveFabMenuProps) {
+export function DriveFabMenu({ onUploadFiles, onUploadFolder, onCamera, onNewFolder, onScan, onNewDocument }: DriveFabMenuProps) {
   const [open, setOpen] = useState(false);
   const reduce = useReducedMotion();
   const sheetRef = useRef<HTMLDivElement>(null);
@@ -36,6 +38,11 @@ export function DriveFabMenu({ onUploadFiles, onUploadFolder, onCamera, onNewFol
     { label: "Pujar carpeta", icon: FolderUp, onClick: onUploadFolder, tint: "bg-green-50 text-green-600" },
     { label: "Fer una foto", icon: Camera, onClick: onCamera, tint: "bg-purple-50 text-purple-600" },
     ...(onScan ? [{ label: "Escanejar document", icon: ScanLine, onClick: onScan, tint: "bg-sky-50 text-sky-600" }] : []),
+    ...(onNewDocument ? [
+      { label: "Document", icon: FileText, onClick: () => onNewDocument("docx"), tint: "bg-blue-50 text-[#2b579a]" },
+      { label: "Full de càlcul", icon: FileSpreadsheet, onClick: () => onNewDocument("xlsx"), tint: "bg-green-50 text-[#217346]" },
+      { label: "Presentació", icon: Presentation, onClick: () => onNewDocument("pptx"), tint: "bg-orange-50 text-[#b7472a]" },
+    ] : []),
   ];
 
   return (

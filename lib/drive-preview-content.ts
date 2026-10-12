@@ -11,7 +11,10 @@ import { stat } from "fs/promises";
 import type JSZipType from "jszip";
 import { docxToHtml, xlsxToJson } from "@/lib/drive-ia";
 import { odtXmlToHtml } from "@/lib/drive-odt";
-import { getPreviewCategory, resolveMimeType, getExtension, type PreviewCategory } from "@/lib/drive-file-types";
+import { getPreviewCategory, resolveMimeType, getExtension, getOfficeFormat, type PreviewCategory } from "@/lib/drive-file-types";
+import type { EditorDoc } from "@/lib/office/docx/types";
+import type { WorkbookModel } from "@/lib/office/sheet/model";
+import type { DeckModel } from "@/lib/office/slides/model";
 import {
   TEXT_PREVIEW_LIMIT, TEXT_EDIT_LIMIT, OFFICE_PREVIEW_LIMIT, ZIP_PREVIEW_LIMIT,
   readHead, readFileContent, decodeText, looksBinary, isEncrypted, MAX_ENCRYPTED_IN_MEMORY,
@@ -26,7 +29,12 @@ export const PPTX_PREVIEW_MAX_SLIDES = 300;
 
 export type PreviewJson =
   | { type: "text"; content: string; truncated: boolean; size: number; encoding: string; category: PreviewCategory; bom?: boolean }
-  | { type: "html"; content: string; truncated?: boolean }
+  /** DOCX/ODT. En mode edició inclou `doc` (pàgina, capçalera, peu…) per a l'editor */
+  | { type: "html"; content: string; truncated?: boolean; doc?: EditorDoc }
+  /** XLSX/XLS/ODS amb formats, fórmules, combinacions… (lib/office/sheet) */
+  | { type: "workbook"; workbook: WorkbookModel; truncated: boolean; warnings: string[] }
+  /** PPTX/ODP amb disseny visual (lib/office/slides) */
+  | { type: "presentation"; deck: DeckModel; truncated: boolean; warnings: string[] }
   | { type: "xlsx"; sheets: { name: string; rows: string[][]; totalRows?: number; totalCols?: number }[]; truncated: boolean }
   | { type: "slides"; slides: { index: number; title: string; paragraphs: string[] }[]; truncated: boolean }
   | { type: "zip"; entries: { name: string; size: number; isDir: boolean; date: string | null }[]; truncated: boolean; total: number }
@@ -117,19 +125,32 @@ export async function buildPreviewJson(opts: BuildPreviewOptions): Promise<Previ
         }
         return { type: "binary", reason: "No s'ha pogut llegir el document (pot estar malmès o protegit)", size };
       }
+      // Conversor propi d'alta fidelitat (lib/office/docx); si falla, el conversor antic
+      try {
+        const office = await import("@/lib/office/docx");
+        if (mode === "edit") {
+          const doc = isOdt ? await office.odtToEditorDoc(buffer) : await office.docxToEditorDoc(buffer);
+          return { type: "html", content: doc.html, doc };
+        }
+        return { type: "html", content: isOdt ? await office.odtToPreviewHtml(buffer) : await office.docxToPreviewHtml(buffer) };
+      } catch (err) {
+        console.warn("[drive-preview] Conversor ofimàtic de documents ha fallat, s'usa el bàsic:", (err as Error).message);
+      }
       if (isOdt) {
         try {
           const zip = checkedZip;
           const contentXml = await zip.file("content.xml")?.async("string");
           if (!contentXml) throw new Error("ODT sense content.xml");
           const stylesXml = (await zip.file("styles.xml")?.async("string")) ?? "";
-          return { type: "html", content: odtXmlToHtml(contentXml, stylesXml) };
+          const html = odtXmlToHtml(contentXml, stylesXml);
+          return mode === "edit" ? { type: "html", content: html, doc: { html } } : { type: "html", content: html };
         } catch {
           return { type: "binary", reason: "No s'ha pogut llegir el document ODT", size };
         }
       }
       try {
-        return { type: "html", content: await docxToHtml(buffer) };
+        const html = await docxToHtml(buffer);
+        return mode === "edit" ? { type: "html", content: html, doc: { html } } : { type: "html", content: html };
       } catch {
         return { type: "binary", reason: "No s'ha pogut convertir el document (pot estar malmès o protegit)", size };
       }
@@ -156,9 +177,19 @@ export async function buildPreviewJson(opts: BuildPreviewOptions): Promise<Previ
           return { type: "binary", reason: "No s'ha pogut llegir el full de càlcul", size };
         }
       }
+      // Model complet (formats, fórmules, combinacions, amplades…) de lib/office/sheet
+      const format = getOfficeFormat(mime, opts.nom);
+      const ext = format === "xls" || format === "ods" ? format : "xlsx";
+      try {
+        const sheet = await import("@/lib/office/sheet/server");
+        const r = await sheet.readWorkbook(buffer, ext, { mode, ...(mode === "preview" ? { maxRows: XLSX_PREVIEW_MAX_ROWS, maxCols: XLSX_PREVIEW_MAX_COLS } : {}) });
+        return { type: "workbook", workbook: r.workbook, truncated: r.truncated, warnings: r.warnings };
+      } catch (err) {
+        console.warn("[drive-preview] Lector de fulls de càlcul ha fallat, s'usa el bàsic:", (err as Error).message);
+      }
       try {
         if (mode === "edit") {
-          // Mateix format que sempre ha rebut DriveEditorExcel (valors crus, sense límit)
+          // Format antic (valors crus): l'editor nou no el sap desar sense perdre formats
           return { type: "xlsx", ...xlsxToJson(buffer), truncated: false };
         }
         return xlsxPreview(buffer);
@@ -168,12 +199,34 @@ export async function buildPreviewJson(opts: BuildPreviewOptions): Promise<Previ
     }
 
     case "pptx": {
-      if (size > OFFICE_PREVIEW_LIMIT * 2) return { type: "binary", reason: "Presentació massa gran per previsualitzar-la", size };
+      if (size > OFFICE_PREVIEW_LIMIT * 2) {
+        if (mode === "edit") throw new PreviewTooLargeError("Presentació massa gran per editar-la al navegador");
+        return { type: "binary", reason: "Presentació massa gran per previsualitzar-la", size };
+      }
       const buffer = await readFileContent(opts.absPath, opts.encryption, label);
+      let zip: JSZipType;
       try {
-        return await pptxPreview(await inspectZipSafety(buffer));
+        zip = await inspectZipSafety(buffer);
       } catch (err) {
-        if (err instanceof ZipBombError) return { type: "binary", reason: err.message, size };
+        if (err instanceof ZipBombError) {
+          if (mode === "edit") throw new PreviewTooLargeError(err.message);
+          return { type: "binary", reason: err.message, size };
+        }
+        return { type: "binary", reason: "No s'ha pogut llegir la presentació", size };
+      }
+      // Disseny visual complet (lib/office/slides); si falla, la vista de text antiga
+      try {
+        const slides = await import("@/lib/office/slides/server");
+        const ext = getOfficeFormat(mime, opts.nom) === "odp" ? "odp" : "pptx";
+        const r = await slides.readPresentation(buffer, ext, { mode });
+        return { type: "presentation", deck: r.deck, truncated: r.truncated, warnings: r.warnings };
+      } catch (err) {
+        console.warn("[drive-preview] Lector de presentacions ha fallat, s'usa el de text:", (err as Error).message);
+        if (mode === "edit") return { type: "binary", reason: "No s'ha pogut llegir la presentació per editar-la", size };
+      }
+      try {
+        return await pptxPreview(zip);
+      } catch {
         return { type: "binary", reason: "No s'ha pogut llegir la presentació", size };
       }
     }

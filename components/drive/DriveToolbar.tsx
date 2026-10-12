@@ -5,7 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   Search, Upload, FolderPlus, FolderUp, LayoutGrid, List, SquareKanban, Menu, X, FileDown, Plus, ChevronDown,
   ArrowUpDown, Check, Folder, Image as ImageIcon, Video, Music, FileText, FileSpreadsheet, Files,
-  Sparkles,
+  Sparkles, Presentation,
 } from "lucide-react";
 import type { BreadcrumbItem } from "./DriveBreadcrumb";
 import { DriveBreadcrumb } from "./DriveBreadcrumb";
@@ -47,6 +47,8 @@ interface DriveToolbarProps {
   argumentariCarpetaId?: string | null;
   /** "Nou des de plantilla" (menú "Nou") */
   onNewFromTemplate?: () => void;
+  /** Document ofimàtic en blanc (menú "Nou"): obre l'editor */
+  onNewDocument?: (format: "docx" | "xlsx" | "pptx" | "odt" | "ods") => void;
   /**
    * Amplada reduïda (p.ex. amb el panell de detalls obert a la dreta): s'amaguen els elements
    * secundaris de la fila de cerca perquè el camp de text no quedi aixafat a zero.
@@ -196,6 +198,7 @@ export function DriveToolbar({
   onAskFolder,
   argumentariCarpetaId,
   onNewFromTemplate,
+  onNewDocument,
   compact = false,
 }: DriveToolbarProps) {
   const createDisabled = !!createDisabledReason;
@@ -240,6 +243,31 @@ export function DriveToolbar({
                 Carpeta nova
                 <Kbd>N</Kbd>
               </button>
+              {onNewDocument && (
+                <>
+                  <div className="h-px bg-border my-6" role="separator" />
+                  <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => runNew(() => onNewDocument("docx"))}>
+                    <FileText size={16} className="text-[#2b579a] shrink-0" aria-hidden />
+                    Document de text
+                  </button>
+                  <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => runNew(() => onNewDocument("xlsx"))}>
+                    <FileSpreadsheet size={16} className="text-[#217346] shrink-0" aria-hidden />
+                    Full de càlcul
+                  </button>
+                  <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => runNew(() => onNewDocument("pptx"))}>
+                    <Presentation size={16} className="text-[#b7472a] shrink-0" aria-hidden />
+                    Presentació
+                  </button>
+                  <button type="button" role="menuitem" className={`${MENU_ITEM} !text-[12px] !text-text-secondary`} onClick={() => runNew(() => onNewDocument("odt"))}>
+                    <FileText size={14} className="text-text-tertiary shrink-0 ml-1" aria-hidden />
+                    Document ODT (format obert)
+                  </button>
+                  <button type="button" role="menuitem" className={`${MENU_ITEM} !text-[12px] !text-text-secondary`} onClick={() => runNew(() => onNewDocument("ods"))}>
+                    <FileSpreadsheet size={14} className="text-text-tertiary shrink-0 ml-1" aria-hidden />
+                    Full ODS (format obert)
+                  </button>
+                </>
+              )}
               <div className="h-px bg-border my-6" role="separator" />
               <button type="button" role="menuitem" className={MENU_ITEM} onClick={() => runNew(onUpload)}>
                 <Upload size={16} className="text-text-secondary shrink-0" aria-hidden />

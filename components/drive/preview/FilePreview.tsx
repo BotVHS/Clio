@@ -22,6 +22,13 @@ import { getPreviewCategory, resolveMimeType, formatBytes, type PreviewCategory 
 import { tokenize, languageFor, TOKEN_COLORS } from "./highlight";
 import { parseCsv, colLabel } from "./csv";
 import { MarkdownPreview } from "./MarkdownPreview";
+import dynamic from "next/dynamic";
+import type { WorkbookModel } from "@/lib/office/sheet/model";
+import type { DeckModel } from "@/lib/office/slides/model";
+
+// Previsualitzacions ofimàtiques riques (formats, fórmules, disseny de diapositives): càrrega diferida
+const WorkbookPreview = dynamic(() => import("@/components/office/sheet/WorkbookPreview").then((m) => m.WorkbookPreview), { ssr: false, loading: () => <PreviewLoading /> });
+const DeckPreview = dynamic(() => import("@/components/office/slides/DeckPreview").then((m) => m.DeckPreview), { ssr: false, loading: () => <PreviewLoading /> });
 
 // ─── Tipus de la resposta JSON del servidor (vegeu lib/drive-preview-content.ts) ──
 
@@ -30,6 +37,8 @@ export type PreviewData =
   | { type: "html"; content: string; truncated?: boolean }
   | { type: "xlsx"; sheets: { name: string; rows: string[][]; totalRows?: number; totalCols?: number }[]; truncated?: boolean }
   | { type: "slides"; slides: { index: number; title: string; paragraphs: string[] }[]; truncated?: boolean }
+  | { type: "workbook"; workbook: WorkbookModel; truncated?: boolean; warnings?: string[] }
+  | { type: "presentation"; deck: DeckModel; truncated?: boolean; warnings?: string[] }
   | { type: "zip"; entries: { name: string; size: number; isDir: boolean; date: string | null }[]; truncated?: boolean; total?: number }
   | { type: "binary"; reason?: string; size?: number };
 
@@ -548,6 +557,10 @@ function DataPreview({ url, nom, cat, size, downloadUrl, onLoaded }: {
       return <SheetPreview sheets={data.sheets} truncated={!!data.truncated} />;
     case "slides":
       return <SlidesPreview slides={data.slides} truncated={!!data.truncated} />;
+    case "workbook":
+      return <WorkbookPreview workbook={data.workbook} truncated={!!data.truncated} warnings={data.warnings} />;
+    case "presentation":
+      return <DeckPreview deck={data.deck} truncated={!!data.truncated} warnings={data.warnings} />;
     case "zip":
       return <ZipPreview entries={data.entries} truncated={!!data.truncated} total={data.total} />;
     case "binary":
@@ -885,15 +898,29 @@ export function sanitizeDocumentHtml(raw: string): string {
 }
 
 export function DocumentFrame({ html, title }: { html: string; title: string }) {
-  const srcDoc = useMemo(
-    () =>
+  const srcDoc = useMemo(() => {
+    const head =
       `<!doctype html><html><head><meta charset="utf-8">` +
       `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; font-src data:">` +
       `<meta name="viewport" content="width=device-width,initial-scale=1">` +
-      `<base target="_blank"><style>${DOCUMENT_CSS}</style></head>` +
-      `<body><div class="page">${sanitizeDocumentHtml(html) || "<p style=\"color:#999\">(Document buit)</p>"}</div></body></html>`,
-    [html]
-  );
+      `<base target="_blank">`;
+    // Previsualització amb fulls de pàgina (lib/office/docx/preview): porta el seu CSS
+    // (mida i marges reals, estils del document) en un <style data-clio-doc> inicial.
+    if (html.startsWith("<!--clio-doc-->")) {
+      const m = /^<!--clio-doc--><style data-clio-doc>([\s\S]*?)<\/style>/.exec(html);
+      const css = (m?.[1] ?? "")
+        .replace(/<\/?\s*style/gi, "")
+        .replace(/@import[^;]*;?/gi, "")
+        .replace(/expression\s*\(/gi, "")
+        .replace(/url\s*\(\s*(['"]?)\s*(?!data:)[^)]*\)/gi, "none");
+      const body = html.slice(m ? m[0].length : "<!--clio-doc-->".length);
+      return `${head}<style>${css}</style></head><body>${sanitizeDocumentHtml(body)}</body></html>`;
+    }
+    return (
+      `${head}<style>${DOCUMENT_CSS}</style></head>` +
+      `<body><div class="page">${sanitizeDocumentHtml(html) || "<p style=\"color:#999\">(Document buit)</p>"}</div></body></html>`
+    );
+  }, [html]);
   return (
     <iframe
       title={title}

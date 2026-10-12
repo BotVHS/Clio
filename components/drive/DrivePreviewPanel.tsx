@@ -11,7 +11,7 @@ import {
 import { MentionInput, MentionText } from "./MentionInput";
 import type { DriveNode } from "./DriveCard";
 import { DriveIcon } from "./DriveIcon";
-import { DocumentFrame } from "./preview/FilePreview";
+import { DocumentFrame, FilePreview } from "./preview/FilePreview";
 import { DriveLinksSection } from "./DriveLinksSection";
 import { DriveTasquesSection } from "./DriveTasquesSection";
 import { DriveLecturaSection } from "./DriveLecturaSection";
@@ -83,7 +83,9 @@ interface DrivePreviewPanelProps {
 type VersionPreview =
   | { id: string; versio: number; kind: "text"; content: string; truncated: boolean }
   | { id: string; versio: number; kind: "html"; content: string }
-  | { id: string; versio: number; kind: "message"; content: string };
+  | { id: string; versio: number; kind: "message"; content: string }
+  /** Full de càlcul / presentació: `content` és la URL de previsualització de la versió */
+  | { id: string; versio: number; kind: "office"; content: string };
 
 type TabId = "info" | "versions" | "comentaris" | "accessos";
 
@@ -346,6 +348,9 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
         setPreviewingVersion({ id: v.id, versio: v.versio, kind: "text", content: data.content, truncated: !!data.truncated });
       } else if (data.type === "html") {
         setPreviewingVersion({ id: v.id, versio: v.versio, kind: "html", content: data.content });
+      } else if (data.type === "workbook" || data.type === "presentation") {
+        // Fulls de càlcul i presentacions: es mostren amb FilePreview (mateixa URL de la versió)
+        setPreviewingVersion({ id: v.id, versio: v.versio, kind: "office", content: url });
       } else {
         setPreviewingVersion({
           id: v.id, versio: v.versio, kind: "message",
@@ -707,6 +712,10 @@ export function DrivePreviewPanel({ node, onClose, onToggleStar, onReprocessIA, 
               ) : previewingVersion.kind === "html" ? (
                 <div className="border border-border rounded-small overflow-hidden h-[380px]">
                   <DocumentFrame html={previewingVersion.content} title={`Versió ${previewingVersion.versio}`} />
+                </div>
+              ) : previewingVersion.kind === "office" ? (
+                <div className="border border-border rounded-small overflow-hidden h-[380px]">
+                  <FilePreview nom={node.nom} mimetype={node.mimetype} previewUrl={previewingVersion.content} />
                 </div>
               ) : (
                 <p className="text-[12px] text-text-secondary bg-background border border-border rounded-small px-12 py-10">{previewingVersion.content}</p>
