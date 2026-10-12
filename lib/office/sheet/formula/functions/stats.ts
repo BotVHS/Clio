@@ -1,4 +1,4 @@
-import { ERR, FErr, isMatrix, isRef, type EvalResult } from "../types";
+import { ERR, FErr, isMatrix, isRef, type EvalResult, type Scalar } from "../types";
 import { criteria, num, numbers, toNum } from "./helpers";
 import { ifsMask, resizedRange } from "./math";
 import { def, type FnCtx, type FnSpec } from "./spec";
