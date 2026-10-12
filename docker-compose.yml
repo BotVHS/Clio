@@ -75,6 +75,15 @@ services:
     volumes:
       - glitchtip_uploads:/code/uploads
 
+  # ── Detector de faltes (LanguageTool: català, castellà, anglès) ─────────────
+  languagetool:
+    image: erikvl87/languagetool:6.6
+    container_name: clio-languagetool
+    restart: unless-stopped
+    environment:
+      Java_Xms: "256m"
+      Java_Xmx: "1g"
+
   # ── Aplicació Clio ───────────────────────────────────────────────────────────
   app:
     image: ghcr.io/botvhs/clio:latest
@@ -128,6 +137,8 @@ services:
       PLENS_PUBLIC_BASE_URL: ""
       PLENS_CONCURRENCIA: "3"
       PLENS_IDIOMA: "ca"
+      # Detector de faltes dels editors ofimàtics (LanguageTool autoallotjat, servei de sota)
+      LANGUAGETOOL_URL: "http://languagetool:8010"
       # Un cop GlitchTip tingui un projecte creat (http://192.168.1.50:3639),
       # enganxa aquí el seu DSN per activar la captura d'errors de producció.
       GLITCHTIP_DSN: ""

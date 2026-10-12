@@ -38,6 +38,8 @@ services:
       - PLENS_PUBLIC_BASE_URL=${PLENS_PUBLIC_BASE_URL:-}
       - PLENS_CONCURRENCIA=${PLENS_CONCURRENCIA:-3}
       - PLENS_IDIOMA=${PLENS_IDIOMA:-ca}
+      # Detector de faltes dels editors ofimàtics (català, castellà, anglès): LanguageTool autoallotjat
+      - LANGUAGETOOL_URL=${LANGUAGETOOL_URL:-http://languagetool:8010}
     depends_on:
       postgres:
         condition: service_healthy
@@ -99,6 +101,17 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
+
+  # Detector de faltes (ortografia i gramàtica) dels editors del Drive. El text dels
+  # documents no surt del servidor. Sense aquest servei, l'editor fa una revisió bàsica.
+  languagetool:
+    image: erikvl87/languagetool:6.6
+    environment:
+      - Java_Xms=256m
+      - Java_Xmx=1g
+    networks:
+      - internal
     restart: unless-stopped
 
   glitchtip-db:
