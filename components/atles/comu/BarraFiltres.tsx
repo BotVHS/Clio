@@ -43,9 +43,11 @@ interface Props {
   resultats?: string;
   /** Desactiva els filtres que depenen de les dades (API no disponible) */
   senseDades?: boolean;
+  /** Controls addicionals a la fila dels xips (p. ex. un interruptor) */
+  accessoris?: React.ReactNode;
 }
 
-export function BarraFiltres({ filtres, onCanvi, index, estats, resultats, senseDades }: Props) {
+export function BarraFiltres({ filtres, onCanvi, index, estats, resultats, senseDades, accessoris }: Props) {
   const [obert, setObert] = useState(false);
   const n = nombreFiltresActius(filtres);
   const xips = xipsActius(filtres, index, estats);
@@ -74,6 +76,7 @@ export function BarraFiltres({ filtres, onCanvi, index, estats, resultats, sense
             </button>
           </span>
         ))}
+        {accessoris}
         {n > 0 && (
           <button type="button" onClick={() => onCanvi(FILTRES_BUITS)} className="text-[12px] font-semibold text-text-secondary hover:text-text-primary underline underline-offset-2 min-h-[28px] px-4">
             Neteja els filtres
@@ -104,7 +107,7 @@ export function BarraFiltres({ filtres, onCanvi, index, estats, resultats, sense
   );
 }
 
-function CampsFiltres({ filtres: f, onCanvi, index, estats, senseDades, compacte }: Omit<Props, "resultats"> & { compacte?: boolean }) {
+function CampsFiltres({ filtres: f, onCanvi, index, estats, senseDades, compacte }: Omit<Props, "resultats" | "accessoris"> & { compacte?: boolean }) {
   const comarques = index ? (f.veg ? index.comarquesOrdenades.filter((c) => c.vegueries.includes(f.veg!)) : index.comarquesOrdenades) : [];
   return (
     <>
@@ -201,7 +204,7 @@ function CampsFiltres({ filtres: f, onCanvi, index, estats, senseDades, compacte
 }
 
 const sel = (compacte?: boolean) =>
-  `${compacte ? "h-32 text-[12px] min-w-[120px] max-w-[180px]" : "h-40 text-[14px] w-full"} rounded-small border border-border bg-surface px-8 text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-50`;
+  `${compacte ? "h-32 text-[12px] w-[132px]" : "h-40 text-[14px] w-full"} rounded-small border border-border bg-surface px-8 text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:opacity-50`;
 
 function Camp({ etiqueta, children, compacte }: { etiqueta: string; children: (id: string) => React.ReactNode; compacte?: boolean }) {
   const id = useId();

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { escriuEstatUrl, llegeixEstatUrl, type EstatUrlAtles, type FiltresAtles } from "./filtres";
 
 export interface CanviEstatUrl extends Partial<Omit<EstatUrlAtles, "filtres">> {
@@ -11,10 +11,13 @@ export interface CanviEstatUrl extends Partial<Omit<EstatUrlAtles, "filtres">> {
 /**
  * Estat de l'Atles desat a la URL (compartible; el botó enrere funciona).
  * Els canvis de capa i filtres fan `replace` (no omplen l'historial); la selecció fa `push`.
+ *
+ * Es fa servir directament `history.pushState/replaceState` (Next ≥ 14.1 els sincronitza
+ * amb useSearchParams): canviar de capa, de filtre o de selecció és instantani i no fa
+ * cap petició al servidor (router.push tornaria a renderitzar el layout al servidor).
  */
 export function useEstatUrl() {
   const sp = useSearchParams();
-  const router = useRouter();
   const pathname = usePathname();
   const cadena = sp?.toString() ?? "";
   const estat = useMemo(() => llegeixEstatUrl(new URLSearchParams(cadena)), [cadena]);
@@ -27,10 +30,11 @@ export function useEstatUrl() {
       if (canvi.capa && canvi.capa !== actual.capa && canvi.iso === undefined) nou.iso = null;
       const q = escriuEstatUrl(nou).toString();
       const url = q ? `${pathname}?${q}` : pathname;
-      if (opcions.push) router.push(url, { scroll: false });
-      else router.replace(url, { scroll: false });
+      if (url === `${window.location.pathname}${window.location.search}`) return;
+      if (opcions.push) window.history.pushState(null, "", url);
+      else window.history.replaceState(null, "", url);
     },
-    [pathname, router]
+    [pathname]
   );
 
   return { ...estat, actualitza, cadena };

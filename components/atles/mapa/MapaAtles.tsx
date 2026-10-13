@@ -171,10 +171,11 @@ export function MapaAtles() {
       <p className="sr-only" aria-live="polite">
         {anunci}
       </p>
-      <div className="flex flex-wrap items-center gap-x-16 gap-y-4">
+      <div className="flex flex-nowrap items-center gap-x-16 gap-y-4">
         <h1 className="text-[20px] lg:text-[22px] font-bold text-text-primary">Atles d&apos;implantació</h1>
         <Link href={`/atles/taula${url.cadena ? `?${url.cadena.replace(/(^|&)(sel|bcn)=[^&]*/g, "")}` : ""}`} className="ml-auto inline-flex items-center gap-6 text-[13px] font-semibold text-brand hover:underline min-h-[32px]">
-          <Table2 size={14} aria-hidden="true" /> Veure com a taula
+          <Table2 size={14} aria-hidden="true" /> <span className="sm:hidden">Taula</span>
+          <span className="hidden sm:inline">Veure com a taula</span>
         </Link>
       </div>
 
@@ -190,15 +191,15 @@ export function MapaAtles() {
       <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-end gap-8">
         <Cercador index={index} bcn={bcnQ.data ?? null} taula={taulaQ.data?.files ?? null} carregantTaula={taulaQ.isFetching} onFocus={() => setCercaActiva(true)} onTria={onTria} />
         <div className="flex flex-wrap items-end gap-8">
-          <div className="flex flex-col gap-2">
-            <label htmlFor="atles-capa" className="text-[10px] font-bold uppercase tracking-[1.2px] text-text-tertiary flex items-center gap-4">
+          <div className="flex flex-col gap-2 flex-1 sm:flex-none min-w-0">
+            <label htmlFor="atles-capa" className="sr-only sm:not-sr-only text-[10px] font-bold uppercase tracking-[1.2px] text-text-tertiary sm:flex items-center gap-4">
               <Layers size={11} aria-hidden="true" /> Capa
             </label>
             <select
               id="atles-capa"
               value={url.capa}
               onChange={(e) => url.actualitza({ capa: e.target.value as CapaId })}
-              className="h-36 min-w-[200px] rounded-small border border-border bg-surface px-8 text-[13px] text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+              className="h-36 w-full sm:w-auto sm:min-w-[200px] rounded-small border border-border bg-surface px-8 text-[13px] text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
             >
               {CAPES.map((c) => {
                 const b = c.bloquejada?.(ctx);
@@ -212,7 +213,7 @@ export function MapaAtles() {
             </select>
           </div>
           <div className="flex flex-col gap-2">
-            <span id="atles-nivell" className="text-[10px] font-bold uppercase tracking-[1.2px] text-text-tertiary">
+            <span id="atles-nivell" className="sr-only sm:not-sr-only text-[10px] font-bold uppercase tracking-[1.2px] text-text-tertiary">
               Nivell
             </span>
             <div role="radiogroup" aria-labelledby="atles-nivell" className="inline-flex h-36 rounded-small border border-border bg-surface p-2">
@@ -225,24 +226,13 @@ export function MapaAtles() {
                   onClick={() => url.actualitza({ nivell: n.id, sel: sel && (sel.tipus === "comarca" || sel.tipus === "vegueria" || n.id === "municipi") ? url.sel : null })}
                   className={`px-10 rounded-[6px] text-[12px] font-medium transition-colors ${nivell === n.id ? "bg-brand text-white" : "text-text-secondary hover:text-text-primary"}`}
                 >
-                  {n.nom}
+                  <span className="sm:hidden">{n.nom.slice(0, 3)}.</span>
+                  <span className="sr-only sm:not-sr-only">{n.nom}</span>
                 </button>
               ))}
             </div>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={url.vegueries}
-            onClick={() => url.actualitza({ vegueries: !url.vegueries })}
-            className="inline-flex items-center gap-8 h-36 px-4 text-[13px] text-text-primary"
-            title={capa.id === "base" ? "Acoloreix el mapa per vegueries" : "Ressalta els límits i els noms de les vegueries"}
-          >
-            <span className={`relative inline-flex w-[34px] h-[20px] rounded-pill transition-colors motion-reduce:transition-none ${url.vegueries ? "bg-brand" : "bg-border"}`} aria-hidden="true">
-              <span className={`absolute top-[2px] w-[16px] h-[16px] rounded-full bg-white shadow-card transition-all motion-reduce:transition-none ${url.vegueries ? "left-[16px]" : "left-[2px]"}`} />
-            </span>
-            Mostra vegueries
-          </button>
+          <InterruptorVegueries actiu={url.vegueries} base={capa.id === "base"} onCanvi={(v) => url.actualitza({ vegueries: v })} className="hidden lg:inline-flex" />
         </div>
       </div>
       <BarraFiltres
@@ -252,6 +242,7 @@ export function MapaAtles() {
         estats={ctx.estats}
         senseDades={mapaQ.isError && !dadesOk}
         resultats={model ? `${nombre(model.visibles)} municipis` : undefined}
+        accessoris={<InterruptorVegueries actiu={url.vegueries} base={capa.id === "base"} onCanvi={(v) => url.actualitza({ vegueries: v })} className="lg:hidden" />}
       />
       {mapaQ.isError && !dadesOk && filtresDeDades(url.filtres) && (
         <AvisParcial>Alguns filtres depenen de dades que no s&apos;han pogut carregar: ara no coincideix cap municipi.</AvisParcial>
@@ -368,10 +359,28 @@ export function MapaAtles() {
         alcada={alcada}
         onAlcada={setAlcada}
         onTanca={sel ? () => onSelecciona(null) : undefined}
-        resum={propsPanell ? <ResumCurt sel={sel} {...propsPanell} /> : null}
+        resum={propsPanell ? <ResumCurt sel={sel} {...propsPanell} /> : <p className="text-[13px] text-text-secondary">Carregant el mapa…</p>}
       >
         {contingutPanell}
       </FullInferior>
     </div>
+  );
+}
+
+function InterruptorVegueries({ actiu, base, onCanvi, className = "" }: { actiu: boolean; base: boolean; onCanvi: (v: boolean) => void; className?: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={actiu}
+      onClick={() => onCanvi(!actiu)}
+      className={`inline-flex items-center gap-8 h-36 px-4 text-[13px] text-text-primary ${className}`}
+      title={base ? "Acoloreix el mapa per vegueries" : "Ressalta els límits i els noms de les vegueries"}
+    >
+      <span className={`relative inline-flex w-[34px] h-[20px] rounded-pill transition-colors motion-reduce:transition-none ${actiu ? "bg-brand" : "bg-border"}`} aria-hidden="true">
+        <span className={`absolute top-[2px] w-[16px] h-[16px] rounded-full bg-white shadow-card transition-all motion-reduce:transition-none ${actiu ? "left-[16px]" : "left-[2px]"}`} />
+      </span>
+      Mostra vegueries
+    </button>
   );
 }

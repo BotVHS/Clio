@@ -10,7 +10,7 @@ import type { AtlesKpi } from "@/lib/atles-contracte";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { BarraProgres } from "../comu/ui";
 import { CompteEnrere } from "../comu/CompteEnrere";
-import { comptador, nombre, percentatge } from "../comu/format";
+import { comptador, nombre, percentatge, plural } from "../comu/format";
 
 interface Targeta {
   clau: string;
@@ -47,7 +47,7 @@ function targetes(k: AtlesKpi): Targeta[] {
       sub: `de ${nombre(k.candidatsNecessaris)} necessaris · ${nombre(k.llistesCompletes)} llistes completes`,
       barra: { valor: k.candidatsConfirmats, max: Math.max(1, k.candidatsNecessaris), text: `${k.candidatsConfirmats} de ${k.candidatsNecessaris} candidats` },
     },
-    { clau: "agrupacions", titol: "Agrupacions constituïdes", valor: nombre(k.agrupacionsConstituides), sub: k.organsAmbVacants ? `${nombre(k.organsAmbVacants)} òrgans amb vacants` : "Cap òrgan amb vacants" },
+    { clau: "agrupacions", titol: "Agrupacions constituïdes", valor: nombre(k.agrupacionsConstituides), sub: k.organsAmbVacants ? `${plural(k.organsAmbVacants, "òrgan", "òrgans")} amb vacants` : "Cap òrgan amb vacants" },
     { clau: "regidors", titol: "Regidors", valor: nombre(k.regidors), sub: k.alcaldies ? `${nombre(k.alcaldies)} ${k.alcaldies === 1 ? "alcaldia" : "alcaldies"}` : "Cap alcaldia" },
     { clau: "joves", titol: "Militants joves", valor: comptador(k.militantsJoves), sub: `Afiliats: ${comptador(k.afiliats)}` },
     {
