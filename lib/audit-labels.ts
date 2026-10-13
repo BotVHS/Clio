@@ -374,6 +374,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   DIAD_EXPORT: "Dia D · exportació",
   DIAD_DOSSIER_PDF: "Dia D · dossier de reclamació en PDF",
   DIAD_SIMULACRE: "Dia D · simulacre d'escalada",
+  DIAD_MOSTRA_PVT: "Dia D · mostra de meses per al recompte ràpid",
   DIAD_PURGA_DADES: "Dia D · purga de dades personals (RGPD)",
 };
 

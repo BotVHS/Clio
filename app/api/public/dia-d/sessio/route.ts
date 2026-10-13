@@ -22,7 +22,8 @@ function err(missatge: string, code: string, status: number) {
 
 export async function POST(req: NextRequest) {
   const ip = ipClientLimit(req) ?? "?";
-  const rl = checkRateLimit(`diad-sessio:${ip}`, 20, 15 * 60_000);
+  // Límit generós per IP (moltes persones poden compartir IP amb CGNAT); la protecció forta és per enllaç (5 PIN)
+  const rl = checkRateLimit(`diad-sessio:${ip}`, 100, 15 * 60_000);
   if (!rl.allowed) return err("Massa intents. Torna-ho a provar d'aquí a una estona.", "RATE_LIMITED", 429);
   let body: unknown;
   try {

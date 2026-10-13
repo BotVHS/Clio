@@ -964,6 +964,15 @@ export interface ContingutResposta {
   avisGuia: string;
 }
 
+/** POST /api/dia-d/eleccions/[id]/mostra — mostra PVT estratificada */
+export interface MostraResposta {
+  sembra: number;
+  n: number;
+  meses: { id: string; codi: string; municipiIne: string; estrat: string }[];
+  estrats: Record<string, number>;
+  marcades: number;
+}
+
 /** POST /api/dia-d/eleccions/[id]/simulacre */
 export interface SimulacreResposta {
   sollicitudId: string;
@@ -1011,6 +1020,7 @@ export const DIAD_RUTES = {
   resultats: (id: string) => `${e(id)}/resultats`,
   missatgeCurt: (id: string) => `${e(id)}/missatge-curt`,
   simulacre: (id: string) => `${e(id)}/simulacre`,
+  mostra: (id: string) => `${e(id)}/mostra`,
   exportar: (id: string, tipus: TipusExportacio) => `${e(id)}/export?tipus=${tipus}`,
   plantillaImportMeses: "/exemple-importacio-dia-d-meses.xlsx",
   plantillaImportPersones: "/exemple-importacio-dia-d-persones.xlsx",

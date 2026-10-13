@@ -635,6 +635,7 @@ export type AuditAction =
   | "DIAD_EXPORT"
   | "DIAD_DOSSIER_PDF"
   | "DIAD_SIMULACRE"
+  | "DIAD_MOSTRA_PVT"
   | "DIAD_PURGA_DADES";
 
 export interface AuditLogParams {
