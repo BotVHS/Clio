@@ -1,0 +1,1532 @@
+{
+ "versio": 1,
+ "descripcio": "Valors per defecte de l'Atles derivats dels Estatuts d'Aliança Catalana (2024) i de la LOREG. CATÀLEGS EDITABLES: scripts/seed-atles.js només els insereix un cop (per versió) i mai sobreescriu els canvis de l'usuari.",
+ "tipusOrgan": [
+  {
+   "clau": "AGRUPACIO_LOCAL",
+   "nom": "Agrupació local",
+   "nivell": "LOCAL",
+   "refEstatuts": "art. 22.1",
+   "descripcio": "Agrupació de militants d'una població o d'un barri de Barcelona.",
+   "composicio": "Mínim 5 afiliats per constituir-la",
+   "minAfiliats": 5,
+   "constitueixAgrupacio": false,
+   "ordre": 10
+  },
+  {
+   "clau": "JUNTA_LOCAL",
+   "nom": "Junta local",
+   "nivell": "LOCAL",
+   "refEstatuts": "art. 22.3, 24.2",
+   "composicio": "Tots els afiliats de l'agrupació; president i secretari = els del comitè executiu local",
+   "reunioCadaDies": 183,
+   "ordre": 11
+  },
+  {
+   "clau": "COMITE_EXECUTIU_LOCAL",
+   "nom": "Comitè executiu local",
+   "nivell": "LOCAL",
+   "refEstatuts": "art. 23, 24.1",
+   "composicio": "Nombre imparell, mínim 3; obligatoris President/a i Secretari/ària",
+   "minMembres": 3,
+   "membresImparell": true,
+   "mandatMesos": 48,
+   "reunioCadaDies": 31,
+   "constitueixAgrupacio": true,
+   "minAfiliats": 5,
+   "ordre": 12
+  },
+  {
+   "clau": "JUNTA_COMARCAL",
+   "nom": "Junta comarcal",
+   "nivell": "COMARCA",
+   "refEstatuts": "art. 27, 29.2",
+   "composicio": "Tots els afiliats de la comarca o districte",
+   "reunioCadaDies": 183,
+   "ordre": 20
+  },
+  {
+   "clau": "COMITE_EXECUTIU_COMARCAL",
+   "nom": "Comitè executiu comarcal",
+   "nivell": "COMARCA",
+   "refEstatuts": "art. 26, 28, 29.1",
+   "composicio": "Presidents dels comitès executius locals (o representant) + altres afiliats; obligatoris President/a i Secretari/ària",
+   "mandatMesos": 48,
+   "reunioCadaDies": 31,
+   "constitueixAgrupacio": true,
+   "ordre": 21
+  },
+  {
+   "clau": "PRESIDENCIA_VEGUERIA",
+   "nom": "Presidència de vegueria",
+   "nivell": "VEGUERIA",
+   "refEstatuts": "art. 30",
+   "composicio": "1 persona, triada entre els presidents comarcals de la vegueria, a proposta del SOF i ratificada pel Comitè de Govern",
+   "minMembres": 1,
+   "maxMembres": 1,
+   "mandatMesos": 48,
+   "ordre": 30
+  },
+  {
+   "clau": "COMITE_GOVERN",
+   "nom": "Comitè de Govern",
+   "nivell": "NACIONAL",
+   "refEstatuts": "art. 31-32",
+   "composicio": "6 electes amb vot + membres nats amb veu sense vot (presidents comarcals, presidents de vegueria, portaveus parlamentaris; el president comarcal del Ripollès, permanent)",
+   "mandatMesos": 60,
+   "ordre": 40
+  },
+  {
+   "clau": "COMISSIO_PERMANENT",
+   "nom": "Comissió Permanent",
+   "nivell": "NACIONAL",
+   "refEstatuts": "art. 38",
+   "composicio": "Presidència + SOF + altres (≥ 3/5 electes)",
+   "ordre": 41
+  },
+  {
+   "clau": "CONSELL_NACIONAL",
+   "nom": "Consell Nacional",
+   "nivell": "NACIONAL",
+   "refEstatuts": "art. 39-43",
+   "composicio": "President/a del Consell, Mesa i consellers nacionals; fins al següent congrés",
+   "reunioCadaDies": 92,
+   "ordre": 42
+  },
+  {
+   "clau": "CONGRES_NACIONAL",
+   "nom": "Congrés Nacional",
+   "nivell": "NACIONAL",
+   "refEstatuts": "art. 45-53",
+   "composicio": "Compromissaris",
+   "ordre": 43
+  },
+  {
+   "clau": "COMISSIO_GARANTIES",
+   "nom": "Comissió de Garanties",
+   "nivell": "NACIONAL",
+   "refEstatuts": "art. 55-56",
+   "composicio": "3-5 membres (imparell): President/a, Vicepresident/a, Secretari/ària",
+   "minMembres": 3,
+   "maxMembres": 5,
+   "membresImparell": true,
+   "ordre": 44
+  },
+  {
+   "clau": "COMISSIO_JURIDICA",
+   "nom": "Comissió Jurídica",
+   "nivell": "NACIONAL",
+   "refEstatuts": "art. 58-59",
+   "composicio": "3-7 membres (imparell); President/a",
+   "minMembres": 3,
+   "maxMembres": 7,
+   "membresImparell": true,
+   "ordre": 45
+  },
+  {
+   "clau": "COMISSIO_ECONOMICA",
+   "nom": "Comissió Econòmica",
+   "nivell": "NACIONAL",
+   "refEstatuts": "art. 63-66",
+   "composicio": "Presidida pel SOF + 3 o 5 membres",
+   "reunioCadaDies": 183,
+   "ordre": 46
+  },
+  {
+   "clau": "SINDIC_AFILIAT",
+   "nom": "Síndic de l'Afiliat",
+   "nivell": "NACIONAL",
+   "refEstatuts": "art. 18",
+   "composicio": "Unipersonal",
+   "minMembres": 1,
+   "maxMembres": 1,
+   "maxMandats": 2,
+   "ordre": 47
+  },
+  {
+   "clau": "GERENCIA",
+   "nom": "Gerència",
+   "nivell": "NACIONAL",
+   "refEstatuts": "art. 67",
+   "composicio": "Gerent/a",
+   "minMembres": 1,
+   "maxMembres": 1,
+   "ordre": 48
+  },
+  {
+   "clau": "CLUB",
+   "nom": "Club d'Aliança Catalana",
+   "nivell": "SECTORIAL",
+   "refEstatuts": "art. 68-72",
+   "composicio": "President/a del club",
+   "ordre": 50
+  }
+ ],
+ "tipusCarrec": [
+  {
+   "clau": "PRESIDENT",
+   "nom": "President/a",
+   "categoria": "ORGANIC",
+   "refEstatuts": "art. 23.2",
+   "ordre": 1
+  },
+  {
+   "clau": "VICEPRESIDENT",
+   "nom": "Vicepresident/a",
+   "categoria": "ORGANIC",
+   "ordre": 2
+  },
+  {
+   "clau": "SECRETARI",
+   "nom": "Secretari/ària",
+   "categoria": "ORGANIC",
+   "refEstatuts": "art. 23.2",
+   "ordre": 3
+  },
+  {
+   "clau": "TRESORER",
+   "nom": "Tresorer/a",
+   "categoria": "ORGANIC",
+   "ordre": 4
+  },
+  {
+   "clau": "SECRETARI_ORGANITZACIO",
+   "nom": "Secretari/ària d'Organització",
+   "categoria": "ORGANIC",
+   "ordre": 5
+  },
+  {
+   "clau": "RESP_COMUNICACIO",
+   "nom": "Responsable de Comunicació",
+   "categoria": "ORGANIC",
+   "ordre": 6
+  },
+  {
+   "clau": "RESP_JOVENT",
+   "nom": "Responsable de Jovent",
+   "categoria": "ORGANIC",
+   "ordre": 7
+  },
+  {
+   "clau": "REPRESENTANT_COMARCAL",
+   "nom": "Representant al comitè comarcal",
+   "categoria": "ORGANIC",
+   "refEstatuts": "art. 28.4.a",
+   "ordre": 8
+  },
+  {
+   "clau": "VOCAL",
+   "nom": "Vocal",
+   "categoria": "ORGANIC",
+   "multiple": true,
+   "ordre": 9
+  },
+  {
+   "clau": "PRESIDENT_PARTIT",
+   "nom": "President/a del partit",
+   "categoria": "ORGANIC",
+   "refEstatuts": "art. 32",
+   "ordre": 20
+  },
+  {
+   "clau": "SEC_ORGANITZACIO_FINANCES",
+   "nom": "Secretari/ària d'Organització i Finances",
+   "categoria": "ORGANIC",
+   "refEstatuts": "art. 32",
+   "ordre": 21
+  },
+  {
+   "clau": "SEC_COMUNICACIO",
+   "nom": "Secretari/ària de Comunicació",
+   "categoria": "ORGANIC",
+   "refEstatuts": "art. 32",
+   "ordre": 22
+  },
+  {
+   "clau": "SEC_POLITICA_INSTITUCIONAL",
+   "nom": "Secretari/ària de Política Institucional",
+   "categoria": "ORGANIC",
+   "refEstatuts": "art. 32",
+   "ordre": 23
+  },
+  {
+   "clau": "SEC_ACCIO_POLITICA_JOVENTUT",
+   "nom": "Secretari/ària d'Acció Política i Joventut",
+   "categoria": "ORGANIC",
+   "refEstatuts": "art. 32",
+   "ordre": 24
+  },
+  {
+   "clau": "SEC_FORMACIO",
+   "nom": "Secretari/ària de Formació, Estudis i Programes",
+   "categoria": "ORGANIC",
+   "refEstatuts": "art. 32",
+   "ordre": 25
+  },
+  {
+   "clau": "MEMBRE_NAT_PRESIDENT_COMARCAL",
+   "nom": "President/a comarcal (membre nat, veu sense vot)",
+   "categoria": "ORGANIC",
+   "refEstatuts": "art. 32",
+   "multiple": true,
+   "ordre": 26
+  },
+  {
+   "clau": "MEMBRE_NAT_PRESIDENT_VEGUERIA",
+   "nom": "President/a de vegueria (membre nat, veu sense vot)",
+   "categoria": "ORGANIC",
+   "refEstatuts": "art. 32",
+   "multiple": true,
+   "ordre": 27
+  },
+  {
+   "clau": "PORTAVEU_PARLAMENTARI",
+   "nom": "Portaveu parlamentari/ària (membre nat, veu sense vot)",
+   "categoria": "ORGANIC",
+   "refEstatuts": "art. 32",
+   "multiple": true,
+   "ordre": 28
+  },
+  {
+   "clau": "PRESIDENT_CONSELL",
+   "nom": "President/a del Consell Nacional",
+   "categoria": "ORGANIC",
+   "refEstatuts": "art. 39-43",
+   "ordre": 30
+  },
+  {
+   "clau": "MEMBRE_MESA",
+   "nom": "Membre de la Mesa",
+   "categoria": "ORGANIC",
+   "refEstatuts": "art. 39-43",
+   "multiple": true,
+   "ordre": 31
+  },
+  {
+   "clau": "CONSELLER_NACIONAL",
+   "nom": "Conseller/a nacional",
+   "categoria": "ORGANIC",
+   "refEstatuts": "art. 39-43",
+   "multiple": true,
+   "ordre": 32
+  },
+  {
+   "clau": "PRESIDENT_VEGUERIA",
+   "nom": "President/a de vegueria",
+   "categoria": "ORGANIC",
+   "refEstatuts": "art. 30",
+   "ordre": 40
+  },
+  {
+   "clau": "SINDIC",
+   "nom": "Síndic/a de l'Afiliat",
+   "categoria": "ORGANIC",
+   "refEstatuts": "art. 18",
+   "ordre": 41
+  },
+  {
+   "clau": "GERENT",
+   "nom": "Gerent/a",
+   "categoria": "ORGANIC",
+   "refEstatuts": "art. 67",
+   "ordre": 42
+  },
+  {
+   "clau": "PRESIDENT_CLUB",
+   "nom": "President/a de club",
+   "categoria": "ORGANIC",
+   "refEstatuts": "art. 68-72",
+   "ordre": 43
+  },
+  {
+   "clau": "RESPONSABLE_LOCAL",
+   "nom": "Responsable local",
+   "categoria": "TERRITORIAL",
+   "descripcio": "Persona de referència d'un municipi o barri sense agrupació constituïda",
+   "nivells": [
+    "LOCAL",
+    "BARRI"
+   ],
+   "ordre": 50
+  },
+  {
+   "clau": "COORDINADOR_DISTRICTE",
+   "nom": "Coordinador/a de districte",
+   "categoria": "TERRITORIAL",
+   "descripcio": "Barcelona: coordinació d'un districte (funcions pendents de definir pel Reglament d'organització territorial)",
+   "nivells": [
+    "DISTRICTE"
+   ],
+   "ordre": 51
+  },
+  {
+   "clau": "DELEGAT_TERRITORIAL",
+   "nom": "Delegat/ada territorial",
+   "categoria": "TERRITORIAL",
+   "nivells": [
+    "COMARCA",
+    "VEGUERIA"
+   ],
+   "ordre": 52
+  },
+  {
+   "clau": "CAP_DE_LLISTA",
+   "nom": "Cap de llista",
+   "categoria": "ELECTORAL",
+   "refEstatuts": "art. 91-92",
+   "ordre": 60
+  },
+  {
+   "clau": "CANDIDAT",
+   "nom": "Candidat/a",
+   "categoria": "ELECTORAL",
+   "refEstatuts": "art. 92, 99",
+   "multiple": true,
+   "ordre": 61
+  },
+  {
+   "clau": "SUPLENT",
+   "nom": "Suplent",
+   "categoria": "ELECTORAL",
+   "multiple": true,
+   "ordre": 62
+  },
+  {
+   "clau": "REPRESENTANT_CANDIDATURA",
+   "nom": "Representant de candidatura",
+   "categoria": "ELECTORAL",
+   "descripcio": "LOREG art. 43 i 186",
+   "nivells": [
+    "LOCAL"
+   ],
+   "ordre": 63
+  },
+  {
+   "clau": "REPRESENTANT_GENERAL",
+   "nom": "Representant general",
+   "categoria": "ELECTORAL",
+   "descripcio": "LOREG arts. 43, 168 i 186: designació davant la Junta Electoral Central/Provincial",
+   "nivells": [
+    "NACIONAL"
+   ],
+   "ordre": 64
+  },
+  {
+   "clau": "APODERAT",
+   "nom": "Apoderat/ada",
+   "categoria": "ELECTORAL",
+   "descripcio": "Mòdul Dia D",
+   "multiple": true,
+   "ordre": 65
+  },
+  {
+   "clau": "INTERVENTOR",
+   "nom": "Interventor/a",
+   "categoria": "ELECTORAL",
+   "descripcio": "Mòdul Dia D",
+   "multiple": true,
+   "ordre": 66
+  },
+  {
+   "clau": "ALCALDE",
+   "nom": "Alcalde/ssa",
+   "categoria": "INSTITUCIONAL",
+   "refEstatuts": "art. 105",
+   "electe": true,
+   "public": true,
+   "ordre": 70
+  },
+  {
+   "clau": "TINENT_ALCALDE",
+   "nom": "Tinent/a d'alcalde",
+   "categoria": "INSTITUCIONAL",
+   "refEstatuts": "art. 105",
+   "electe": true,
+   "public": true,
+   "ordre": 71
+  },
+  {
+   "clau": "REGIDOR",
+   "nom": "Regidor/a",
+   "categoria": "INSTITUCIONAL",
+   "refEstatuts": "art. 105",
+   "electe": true,
+   "public": true,
+   "ordre": 72
+  },
+  {
+   "clau": "PORTAVEU_GRUP",
+   "nom": "Portaveu del grup municipal",
+   "categoria": "INSTITUCIONAL",
+   "public": true,
+   "ordre": 73
+  },
+  {
+   "clau": "CONSELLER_DISTRICTE",
+   "nom": "Conseller/a municipal de districte",
+   "categoria": "INSTITUCIONAL",
+   "refEstatuts": "art. 105.2",
+   "electe": true,
+   "public": true,
+   "nivells": [
+    "DISTRICTE"
+   ],
+   "ordre": 74
+  },
+  {
+   "clau": "CONSELLER_COMARCAL",
+   "nom": "Conseller/a comarcal",
+   "categoria": "INSTITUCIONAL",
+   "refEstatuts": "art. 105",
+   "electe": true,
+   "public": true,
+   "ordre": 75
+  },
+  {
+   "clau": "DIPUTAT_PROVINCIAL",
+   "nom": "Diputat/ada provincial",
+   "categoria": "INSTITUCIONAL",
+   "refEstatuts": "art. 105",
+   "electe": true,
+   "public": true,
+   "ordre": 76
+  },
+  {
+   "clau": "DIPUTAT",
+   "nom": "Diputat/ada",
+   "categoria": "INSTITUCIONAL",
+   "refEstatuts": "art. 105",
+   "electe": true,
+   "public": true,
+   "ordre": 77
+  }
+ ],
+ "quadreMinim": [
+  {
+   "tipusOrgan": "COMITE_EXECUTIU_LOCAL",
+   "tipusCarrec": "PRESIDENT",
+   "obligatori": true,
+   "minim": 1,
+   "ordre": 0,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMITE_EXECUTIU_LOCAL",
+   "tipusCarrec": "SECRETARI",
+   "obligatori": true,
+   "minim": 1,
+   "ordre": 1,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMITE_EXECUTIU_LOCAL",
+   "tipusCarrec": "VICEPRESIDENT",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 2,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMITE_EXECUTIU_LOCAL",
+   "tipusCarrec": "TRESORER",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 3,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMITE_EXECUTIU_LOCAL",
+   "tipusCarrec": "SECRETARI_ORGANITZACIO",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 4,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMITE_EXECUTIU_LOCAL",
+   "tipusCarrec": "RESP_COMUNICACIO",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 5,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMITE_EXECUTIU_LOCAL",
+   "tipusCarrec": "RESP_JOVENT",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 6,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMITE_EXECUTIU_LOCAL",
+   "tipusCarrec": "VOCAL",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 7
+  },
+  {
+   "tipusOrgan": "COMITE_EXECUTIU_LOCAL",
+   "tipusCarrec": "REPRESENTANT_COMARCAL",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 8,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMITE_EXECUTIU_COMARCAL",
+   "tipusCarrec": "PRESIDENT",
+   "obligatori": true,
+   "minim": 1,
+   "ordre": 0,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMITE_EXECUTIU_COMARCAL",
+   "tipusCarrec": "SECRETARI",
+   "obligatori": true,
+   "minim": 1,
+   "ordre": 1,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMITE_EXECUTIU_COMARCAL",
+   "tipusCarrec": "VICEPRESIDENT",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 2,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMITE_EXECUTIU_COMARCAL",
+   "tipusCarrec": "TRESORER",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 3,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMITE_EXECUTIU_COMARCAL",
+   "tipusCarrec": "SECRETARI_ORGANITZACIO",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 4,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMITE_EXECUTIU_COMARCAL",
+   "tipusCarrec": "RESP_COMUNICACIO",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 5,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMITE_EXECUTIU_COMARCAL",
+   "tipusCarrec": "RESP_JOVENT",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 6,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMITE_EXECUTIU_COMARCAL",
+   "tipusCarrec": "VOCAL",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 7
+  },
+  {
+   "tipusOrgan": "JUNTA_LOCAL",
+   "tipusCarrec": "PRESIDENT",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 0,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "JUNTA_LOCAL",
+   "tipusCarrec": "SECRETARI",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 1,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "JUNTA_COMARCAL",
+   "tipusCarrec": "PRESIDENT",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 0,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "JUNTA_COMARCAL",
+   "tipusCarrec": "SECRETARI",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 1,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "PRESIDENCIA_VEGUERIA",
+   "tipusCarrec": "PRESIDENT_VEGUERIA",
+   "obligatori": true,
+   "minim": 1,
+   "ordre": 0,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMITE_GOVERN",
+   "tipusCarrec": "PRESIDENT_PARTIT",
+   "obligatori": true,
+   "minim": 1,
+   "ordre": 0,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMITE_GOVERN",
+   "tipusCarrec": "SEC_ORGANITZACIO_FINANCES",
+   "obligatori": true,
+   "minim": 1,
+   "ordre": 1,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMITE_GOVERN",
+   "tipusCarrec": "SEC_COMUNICACIO",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 2,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMITE_GOVERN",
+   "tipusCarrec": "SEC_POLITICA_INSTITUCIONAL",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 3,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMITE_GOVERN",
+   "tipusCarrec": "SEC_ACCIO_POLITICA_JOVENTUT",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 4,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMITE_GOVERN",
+   "tipusCarrec": "SEC_FORMACIO",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 5,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMITE_GOVERN",
+   "tipusCarrec": "MEMBRE_NAT_PRESIDENT_COMARCAL",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 6
+  },
+  {
+   "tipusOrgan": "COMITE_GOVERN",
+   "tipusCarrec": "MEMBRE_NAT_PRESIDENT_VEGUERIA",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 7
+  },
+  {
+   "tipusOrgan": "COMITE_GOVERN",
+   "tipusCarrec": "PORTAVEU_PARLAMENTARI",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 8
+  },
+  {
+   "tipusOrgan": "COMISSIO_PERMANENT",
+   "tipusCarrec": "PRESIDENT_PARTIT",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 0,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMISSIO_PERMANENT",
+   "tipusCarrec": "SEC_ORGANITZACIO_FINANCES",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 1,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMISSIO_PERMANENT",
+   "tipusCarrec": "VOCAL",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 2
+  },
+  {
+   "tipusOrgan": "CONSELL_NACIONAL",
+   "tipusCarrec": "PRESIDENT_CONSELL",
+   "obligatori": true,
+   "minim": 1,
+   "ordre": 0,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "CONSELL_NACIONAL",
+   "tipusCarrec": "MEMBRE_MESA",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 1
+  },
+  {
+   "tipusOrgan": "CONSELL_NACIONAL",
+   "tipusCarrec": "CONSELLER_NACIONAL",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 2
+  },
+  {
+   "tipusOrgan": "COMISSIO_GARANTIES",
+   "tipusCarrec": "PRESIDENT",
+   "obligatori": true,
+   "minim": 1,
+   "ordre": 0,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMISSIO_GARANTIES",
+   "tipusCarrec": "VICEPRESIDENT",
+   "obligatori": true,
+   "minim": 1,
+   "ordre": 1,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMISSIO_GARANTIES",
+   "tipusCarrec": "SECRETARI",
+   "obligatori": true,
+   "minim": 1,
+   "ordre": 2,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMISSIO_GARANTIES",
+   "tipusCarrec": "VOCAL",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 3,
+   "maxim": 2
+  },
+  {
+   "tipusOrgan": "COMISSIO_JURIDICA",
+   "tipusCarrec": "PRESIDENT",
+   "obligatori": true,
+   "minim": 1,
+   "ordre": 0,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMISSIO_JURIDICA",
+   "tipusCarrec": "VOCAL",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 1,
+   "maxim": 6
+  },
+  {
+   "tipusOrgan": "COMISSIO_ECONOMICA",
+   "tipusCarrec": "SEC_ORGANITZACIO_FINANCES",
+   "obligatori": true,
+   "minim": 1,
+   "ordre": 0,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "COMISSIO_ECONOMICA",
+   "tipusCarrec": "VOCAL",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 1,
+   "maxim": 5
+  },
+  {
+   "tipusOrgan": "SINDIC_AFILIAT",
+   "tipusCarrec": "SINDIC",
+   "obligatori": true,
+   "minim": 1,
+   "ordre": 0,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "GERENCIA",
+   "tipusCarrec": "GERENT",
+   "obligatori": true,
+   "minim": 1,
+   "ordre": 0,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "CLUB",
+   "tipusCarrec": "PRESIDENT_CLUB",
+   "obligatori": true,
+   "minim": 1,
+   "ordre": 0,
+   "maxim": 1
+  },
+  {
+   "tipusOrgan": "CLUB",
+   "tipusCarrec": "VOCAL",
+   "obligatori": false,
+   "minim": 0,
+   "ordre": 1
+  }
+ ],
+ "estatsImplantacio": [
+  {
+   "clau": "SENSE_PRESENCIA",
+   "nom": "Sense presència",
+   "ordre": 0,
+   "color": "#E8EDF3",
+   "presencia": false,
+   "criteris": [
+    {
+     "criteri": "SEMPRE"
+    }
+   ],
+   "descripcio": "Cap afiliat ni contacte conegut"
+  },
+  {
+   "clau": "CONTACTES",
+   "nom": "Contactes",
+   "ordre": 1,
+   "color": "#D6E4F3",
+   "presencia": true,
+   "criteris": [
+    {
+     "criteri": "CONTACTES_MIN",
+     "valor": 1
+    }
+   ],
+   "descripcio": "Almenys un contacte o simpatitzant identificat"
+  },
+  {
+   "clau": "AFILIATS",
+   "nom": "Afiliats aïllats",
+   "ordre": 2,
+   "color": "#C6DAF0",
+   "presencia": true,
+   "criteris": [
+    {
+     "criteri": "AFILIATS_MIN",
+     "valor": 1
+    }
+   ],
+   "descripcio": "Almenys una persona afiliada, sense responsable designat"
+  },
+  {
+   "clau": "RESPONSABLE",
+   "nom": "Responsable local",
+   "ordre": 3,
+   "color": "#A3C2E6",
+   "presencia": true,
+   "criteris": [
+    {
+     "criteri": "RESPONSABLE"
+    }
+   ],
+   "descripcio": "Persona designada com a responsable o coordinadora"
+  },
+  {
+   "clau": "NUCLI_ACTIU",
+   "nom": "Nucli actiu",
+   "ordre": 4,
+   "color": "#7FA9D6",
+   "presencia": true,
+   "criteris": [
+    {
+     "criteri": "AFILIATS_MIN",
+     "valor": 3
+    },
+    {
+     "criteri": "ACTIVITAT_DIES",
+     "valor": 365
+    }
+   ],
+   "descripcio": "Almenys 3 afiliats i activitat registrada els darrers 12 mesos"
+  },
+  {
+   "clau": "AGRUPACIO",
+   "nom": "Agrupació constituïda",
+   "ordre": 5,
+   "color": "#2F6DB5",
+   "presencia": true,
+   "criteris": [
+    {
+     "criteri": "ORGAN_CONSTITUIT"
+    },
+    {
+     "criteri": "QUADRE_COMPLET"
+    }
+   ],
+   "descripcio": "Comitè executiu elegit amb els càrrecs obligatoris coberts",
+   "refEstatuts": "art. 22-23"
+  },
+  {
+   "clau": "CANDIDATURA",
+   "nom": "Candidatura en preparació",
+   "ordre": 6,
+   "color": "#1F5A99",
+   "presencia": true,
+   "criteris": [
+    {
+     "criteri": "CAP_DE_LLISTA"
+    }
+   ],
+   "descripcio": "Cap de llista designat a l'elecció activa",
+   "refEstatuts": "art. 91-92"
+  },
+  {
+   "clau": "LLISTA_COMPLETA",
+   "nom": "Llista completa",
+   "ordre": 7,
+   "color": "#13497F",
+   "presencia": true,
+   "criteris": [
+    {
+     "criteri": "LLISTA_COMPLETA"
+    }
+   ],
+   "descripcio": "Titulars = mida del ple (LOREG art. 179) i paritat vàlida"
+  },
+  {
+   "clau": "REPRESENTACIO",
+   "nom": "Representació institucional",
+   "ordre": 8,
+   "color": "#0A3A63",
+   "presencia": true,
+   "criteris": [
+    {
+     "criteri": "REGIDORS_MIN",
+     "valor": 1
+    }
+   ],
+   "descripcio": "Regidors electes vigents"
+  }
+ ],
+ "estatsCandidatura": [
+  {
+   "clau": "NO_PREVISTA",
+   "nom": "No prevista",
+   "ordre": 0,
+   "fase": "PREVIA",
+   "color": "#E8EDF3",
+   "transicions": [
+    "EN_ESTUDI",
+    "ESBORRANY"
+   ]
+  },
+  {
+   "clau": "EN_ESTUDI",
+   "nom": "En estudi",
+   "ordre": 1,
+   "fase": "PREVIA",
+   "color": "#D6E4F3",
+   "transicions": [
+    "ESBORRANY",
+    "NO_PREVISTA"
+   ]
+  },
+  {
+   "clau": "ESBORRANY",
+   "nom": "En preparació",
+   "ordre": 2,
+   "fase": "PREPARACIO",
+   "color": "#A3C2E6",
+   "transicions": [
+    "PROPOSADA_JUNTA_LOCAL",
+    "RETIRADA",
+    "EN_ESTUDI"
+   ]
+  },
+  {
+   "clau": "PROPOSADA_JUNTA_LOCAL",
+   "nom": "Proposada per la junta local",
+   "ordre": 3,
+   "fase": "APROVACIO",
+   "color": "#7FA9D6",
+   "transicions": [
+    "APROVADA_COMITE_GOVERN",
+    "ESBORRANY",
+    "RETIRADA"
+   ],
+   "refEstatuts": "art. 92.1",
+   "descripcio": "Comunicada al comitè comarcal i al Comitè de Govern"
+  },
+  {
+   "clau": "APROVADA_COMITE_GOVERN",
+   "nom": "Aprovada pel Comitè de Govern",
+   "ordre": 4,
+   "fase": "APROVACIO",
+   "color": "#2F6DB5",
+   "transicions": [
+    "IMPUGNADA",
+    "PRESENTADA_JEZ",
+    "ESBORRANY"
+   ],
+   "terminiDies": 3,
+   "refEstatuts": "art. 92, 103",
+   "descripcio": "Termini d'impugnació de 3 dies davant la Comissió de Garanties"
+  },
+  {
+   "clau": "IMPUGNADA",
+   "nom": "Impugnada",
+   "ordre": 5,
+   "fase": "APROVACIO",
+   "color": "#D9A23A",
+   "transicions": [
+    "APROVADA_COMITE_GOVERN",
+    "ESBORRANY",
+    "RETIRADA"
+   ],
+   "refEstatuts": "art. 103"
+  },
+  {
+   "clau": "PRESENTADA_JEZ",
+   "nom": "Presentada a la Junta Electoral de Zona",
+   "ordre": 6,
+   "fase": "PRESENTADA",
+   "color": "#1F5A99",
+   "transicions": [
+    "PROCLAMADA",
+    "RETIRADA"
+   ],
+   "descripcio": "LOREG art. 45 i 187"
+  },
+  {
+   "clau": "PROCLAMADA",
+   "nom": "Proclamada",
+   "ordre": 7,
+   "fase": "FINAL",
+   "color": "#0A3A63",
+   "transicions": []
+  },
+  {
+   "clau": "RETIRADA",
+   "nom": "Retirada",
+   "ordre": 8,
+   "fase": "DESCARTADA",
+   "color": "#9AAABB",
+   "transicions": [
+    "ESBORRANY"
+   ]
+  }
+ ],
+ "reglesAlerta": [
+  {
+   "clau": "ORGAN_CARRECS_OBLIGATORIS",
+   "nom": "Òrgan sense els càrrecs obligatoris",
+   "severitat": "CRITICA",
+   "activa": true,
+   "notificar": true,
+   "parametres": {},
+   "refEstatuts": "art. 23.2",
+   "descripcio": "Falta algun càrrec obligatori del quadre mínim (p. ex. President/a o Secretari/ària del comitè executiu)",
+   "ordre": 0
+  },
+  {
+   "clau": "COMITE_NOMBRE_MEMBRES",
+   "nom": "Comitè amb un nombre de membres incorrecte",
+   "severitat": "AVIS",
+   "activa": true,
+   "notificar": false,
+   "parametres": {},
+   "refEstatuts": "art. 23.2",
+   "descripcio": "Nombre parell de membres o inferior al mínim del tipus d'òrgan",
+   "ordre": 1
+  },
+  {
+   "clau": "MANDAT_CADUCAT",
+   "nom": "Mandat caducat o a punt de caducar",
+   "severitat": "AVIS",
+   "activa": true,
+   "notificar": false,
+   "parametres": {
+    "diesAvis": 90
+   },
+   "refEstatuts": "art. 23.1, 28, 30.1",
+   "descripcio": "Caducat: crític; a menys de N dies: avís",
+   "ordre": 2
+  },
+  {
+   "clau": "ORGAN_SENSE_REUNIO",
+   "nom": "Òrgan sense reunió dins la periodicitat",
+   "severitat": "AVIS",
+   "activa": true,
+   "notificar": false,
+   "parametres": {},
+   "refEstatuts": "art. 24, 29",
+   "descripcio": "Comitè executiu sense reunió registrada fa més d'un mes; junta, fa més de 6 mesos",
+   "ordre": 3
+  },
+  {
+   "clau": "AFILIATS_SENSE_AGRUPACIO",
+   "nom": "Municipi amb prou afiliats sense agrupació local",
+   "severitat": "INFO",
+   "activa": true,
+   "notificar": false,
+   "parametres": {
+    "minAfiliats": 5
+   },
+   "refEstatuts": "art. 22.1",
+   "descripcio": "Oportunitat: es pot constituir l'agrupació local",
+   "ordre": 4
+  },
+  {
+   "clau": "DEMARCACIO_SENSE_COMITE",
+   "nom": "Comarca sense comitè executiu comarcal o sense presidència",
+   "severitat": "AVIS",
+   "activa": true,
+   "notificar": false,
+   "parametres": {
+    "nomesAmbPresencia": true
+   },
+   "refEstatuts": "art. 26, 28",
+   "ordre": 5
+  },
+  {
+   "clau": "COMARCAL_SENSE_REPRESENTANT_LOCAL",
+   "nom": "Comitè comarcal sense representant d'algun comitè local",
+   "severitat": "AVIS",
+   "activa": true,
+   "notificar": false,
+   "parametres": {},
+   "refEstatuts": "art. 28.4.a",
+   "ordre": 6
+  },
+  {
+   "clau": "VEGUERIA_SENSE_PRESIDENT",
+   "nom": "Vegueria sense president/a",
+   "severitat": "AVIS",
+   "activa": false,
+   "notificar": false,
+   "parametres": {},
+   "refEstatuts": "art. 30",
+   "descripcio": "Desactivada per defecte: actualment no hi ha presidents de vegueria nomenats",
+   "ordre": 7
+  },
+  {
+   "clau": "AGRUPACIO_MUNICIPIS_MIDA",
+   "nom": "Agrupació de municipis amb més d'un municipi de més de 1.000 habitants",
+   "severitat": "AVIS",
+   "activa": true,
+   "notificar": false,
+   "parametres": {
+    "llindar": 1000
+   },
+   "refEstatuts": "art. 25.1",
+   "ordre": 8
+  },
+  {
+   "clau": "CANDIDAT_MILITANCIA",
+   "nom": "Candidat/a amb menys de 6 mesos de militància o sense quota al dia",
+   "severitat": "AVIS",
+   "activa": true,
+   "notificar": false,
+   "parametres": {
+    "mesosMin": 6
+   },
+   "refEstatuts": "art. 99",
+   "descripcio": "Requereix excepció raonada del Comitè de Govern",
+   "ordre": 9
+  },
+  {
+   "clau": "PRIMARIES_RECORDATORI",
+   "nom": "Municipi de més de 30.000 habitants: decidir si hi ha primàries",
+   "severitat": "INFO",
+   "activa": true,
+   "notificar": false,
+   "parametres": {
+    "llindar": 30000
+   },
+   "refEstatuts": "art. 91",
+   "ordre": 10
+  },
+  {
+   "clau": "MULTIPLES_CARRECS_ELECTES",
+   "nom": "Persona amb més de 2 càrrecs electes o públics",
+   "severitat": "AVIS",
+   "activa": true,
+   "notificar": false,
+   "parametres": {
+    "maxim": 2
+   },
+   "refEstatuts": "art. 107",
+   "ordre": 11
+  },
+  {
+   "clau": "LIMIT_MANDATS",
+   "nom": "Càrrec electe al límit de mandats consecutius",
+   "severitat": "INFO",
+   "activa": true,
+   "notificar": false,
+   "parametres": {
+    "mandatMax": 3
+   },
+   "refEstatuts": "art. 108",
+   "descripcio": "Al 3r mandat: darrer permès; més enllà, cal el suport del Comitè de Govern (avís)",
+   "ordre": 12
+  },
+  {
+   "clau": "LLISTA_PENDENT_APROVACIO",
+   "nom": "Llista municipal pendent d'aprovació pel Comitè de Govern",
+   "severitat": "AVIS",
+   "activa": true,
+   "notificar": false,
+   "parametres": {
+    "estats": [
+     "PROPOSADA_JUNTA_LOCAL"
+    ]
+   },
+   "refEstatuts": "art. 92",
+   "ordre": 13
+  },
+  {
+   "clau": "PRIORITARI_SENSE_CAP",
+   "nom": "Municipi prioritari sense cap de llista",
+   "severitat": "CRITICA",
+   "activa": true,
+   "notificar": true,
+   "parametres": {
+    "prioritats": [
+     "ALTA"
+    ]
+   },
+   "ordre": 14
+  },
+  {
+   "clau": "LLISTA_INCOMPLETA",
+   "nom": "Llista incompleta amb el termini a prop",
+   "severitat": "AVIS",
+   "activa": true,
+   "notificar": false,
+   "parametres": {
+    "diesAvis": 120,
+    "diesCritic": 30
+   },
+   "descripcio": "Titulars < mida del ple (LOREG art. 179 i 46.3); crítica a menys de N dies de la presentació",
+   "ordre": 15
+  },
+  {
+   "clau": "LLISTA_PARITAT",
+   "nom": "Llista sense paritat vàlida",
+   "severitat": "AVIS",
+   "activa": true,
+   "notificar": false,
+   "parametres": {},
+   "descripcio": "LOREG art. 44 bis i 187.2 (regla configurable a l'elecció)",
+   "ordre": 16
+  },
+  {
+   "clau": "CANDIDAT_DOCUMENTACIO",
+   "nom": "Candidats sense acceptació signada o elegibilitat verificada",
+   "severitat": "AVIS",
+   "activa": true,
+   "notificar": false,
+   "parametres": {
+    "diesAvis": 45
+   },
+   "ordre": 17
+  },
+  {
+   "clau": "CANDIDAT_DUPLICAT",
+   "nom": "Persona en més d'una candidatura de la mateixa elecció",
+   "severitat": "CRITICA",
+   "activa": true,
+   "notificar": true,
+   "parametres": {},
+   "descripcio": "LOREG art. 44.4 i 46.6: no es pot figurar en més d'una candidatura",
+   "ordre": 18
+  },
+  {
+   "clau": "SENSE_ACTIVITAT",
+   "nom": "Sense activitat registrada",
+   "severitat": "INFO",
+   "activa": true,
+   "notificar": false,
+   "parametres": {
+    "dies": 90,
+    "diesAvis": 180,
+    "ordreMin": 2
+   },
+   "descripcio": "Municipis amb presència sense cap activitat en N dies",
+   "ordre": 19
+  },
+  {
+   "clau": "ESTAT_RETROCEDIT",
+   "nom": "Estat d'implantació retrocedit",
+   "severitat": "AVIS",
+   "activa": true,
+   "notificar": false,
+   "parametres": {
+    "dies": 90
+   },
+   "ordre": 20
+  },
+  {
+   "clau": "REGIDOR_SITUACIO",
+   "nom": "Regidor/a en situació pendent",
+   "severitat": "AVIS",
+   "activa": true,
+   "notificar": false,
+   "parametres": {},
+   "descripcio": "No adscrit/a o expulsat/ada sense baixa tramitada",
+   "ordre": 21
+  },
+  {
+   "clau": "QUALITAT_DADES",
+   "nom": "Qualitat de dades",
+   "severitat": "INFO",
+   "activa": true,
+   "notificar": false,
+   "parametres": {},
+   "descripcio": "Persones sense àmbit, militants joves sense municipi resolt",
+   "ordre": 22
+  },
+  {
+   "clau": "REPRESENTANT_GENERAL",
+   "nom": "Representant general pendent de designar",
+   "severitat": "CRITICA",
+   "activa": true,
+   "notificar": true,
+   "parametres": {
+    "diaLimit": 9
+   },
+   "descripcio": "LOREG arts. 43, 168 i 186: abans del 9è dia posterior a la convocatòria",
+   "ordre": 23
+  },
+  {
+   "clau": "OBJECTIU_VENCUT",
+   "nom": "Objectiu vençut sense assolir",
+   "severitat": "AVIS",
+   "activa": true,
+   "notificar": false,
+   "parametres": {},
+   "ordre": 24
+  }
+ ],
+ "parametres": [
+  {
+   "clau": "privacitat.llindarComptadors",
+   "valor": 3,
+   "descripcio": "Els comptadors de militància per sota d'aquest valor es mostren com a \"<N\" a qui no té permís atles.persones (secret estadístic)"
+  },
+  {
+   "clau": "estat.comptarJovesComAfiliats",
+   "valor": true,
+   "descripcio": "Els militants joves (mòdul Jovent) compten com a afiliats per al càlcul de l'estat d'implantació"
+  },
+  {
+   "clau": "kpi.estatPoblacioCoberta",
+   "valor": "CANDIDATURA",
+   "descripcio": "Clau de l'estat a partir del qual la població es considera \"coberta\""
+  },
+  {
+   "clau": "llista.suplentsRecomanats",
+   "valor": {
+    "3": 2,
+    "5": 2,
+    "7": 3,
+    "9": 3,
+    "11": 4,
+    "13": 5,
+    "17": 5,
+    "21": 6,
+    "25": 8,
+    "27": 10
+   },
+   "descripcio": "Suplents recomanats per mida del ple (criteri polític; el màxim legal és 10, LOREG art. 46.3)"
+  },
+  {
+   "clau": "paritat.regla",
+   "valor": {
+    "exempcioFinsA": 3000,
+    "bandaFinsA": 5000,
+    "bandaMinPct": 40,
+    "bandaTram": null,
+    "cremallera": true,
+    "comptarSuplents": true
+   },
+   "descripcio": "Regla de paritat per defecte (LOREG art. 44 bis i 187.2 segons la LO 2/2024; a validar pels serveis jurídics). Cada elecció la pot sobreescriure"
+  },
+  {
+   "clau": "radar.pesos",
+   "valor": {
+    "poblacio": 0.2,
+    "vot": 0.3,
+    "veins": 0.2,
+    "militancia": 0.2,
+    "presencia": 0.1
+   },
+   "descripcio": "Pesos del radar d'oportunitat (indicador territorial agregat, mai de persones)"
+  },
+  {
+   "clau": "radar.radiKm",
+   "valor": 15,
+   "descripcio": "Radi (km) per comptar municipis veïns amb implantació"
+  },
+  {
+   "clau": "escenaris.nPartits",
+   "valor": 4,
+   "descripcio": "Nombre de candidatures rivals per defecte als escenaris D'Hondt"
+  },
+  {
+   "clau": "calendari.diesConvocatoria",
+   "valor": 54,
+   "descripcio": "Dies entre la publicació del decret de convocatòria i les eleccions (LOREG art. 42)"
+  },
+  {
+   "clau": "territori.joventPerVegueria",
+   "valor": {
+    "00": "PIRINEU",
+    "01": "BCN",
+    "02": "GIRONA",
+    "03": "PONENT",
+    "04": "TARRAGONA",
+    "05": "EBRE",
+    "06": "PIRINEU",
+    "07": "CENTRAL",
+    "08": "BCN"
+   },
+   "descripcio": "Territori del Jovent per a les comarques noves de cada vegueria (Penedès → BCN, Val d'Aran → PIRINEU)"
+  }
+ ],
+ "eleccions": [
+  {
+   "clau": "MUNICIPALS_2027",
+   "tipus": "MUNICIPALS",
+   "nom": "Municipals 2027",
+   "data": "2027-05-23",
+   "activa": true,
+   "notes": "Data estimada (quart diumenge de maig). Cal confirmar-la amb el Reial decret de convocatòria."
+  },
+  {
+   "clau": "MUNICIPALS_2023",
+   "tipus": "MUNICIPALS",
+   "nom": "Municipals 2023",
+   "data": "2023-05-28",
+   "activa": false
+  },
+  {
+   "clau": "PARLAMENT_2024",
+   "tipus": "PARLAMENT",
+   "nom": "Parlament 2024",
+   "data": "2024-05-12",
+   "activa": false
+  }
+ ]
+}

@@ -25,8 +25,15 @@ done
 
 node node_modules/prisma/build/index.js migrate deploy
 
-echo "[clio] Seeding comarques i municipis..."
-node scripts/seed-comarques.js
+# Atles: catàlegs per defecte (estatuts; només s'insereixen una vegada per versió,
+# mai sobreescriuen canvis) i territori oficial (947 municipis amb INE, 43 comarques,
+# àmbits de l'Atles). seed-territori substitueix l'antic seed-comarques.js, que
+# tornava a crear a cada arrencada entrades errònies; no esborra res referenciat.
+echo "[clio] Seeding catàlegs de l'Atles..."
+node scripts/seed-atles.js || echo "[clio] AVÍS: seed-atles ha fallat (es reintentarà a la propera arrencada)"
+
+echo "[clio] Seeding territori (comarques, municipis i àmbits)..."
+node scripts/seed-territori.js || echo "[clio] AVÍS: seed-territori ha fallat (es reintentarà a la propera arrencada)"
 
 echo "[clio] Seeding diputacions..."
 node scripts/seed-diputacions.js

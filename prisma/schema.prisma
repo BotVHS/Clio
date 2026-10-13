@@ -581,6 +581,8 @@ model EspaiMunicipal {
   iaProveidorPerfils    String   @default("AUTO")
   /// Model d'IA del preparador de plens (informe i xat): mateixos valors
   iaProveidorPreparacio String   @default("AUTO")
+  /// Atles: codi INE del municipi de l'espai (enllaç espai ↔ fitxa de l'Atles)
+  municipiIne           String?  @unique
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 
@@ -1702,6 +1704,8 @@ model MilitantJove {
   etiquetes     String[]
   telefon       String?
   emailContacte String?
+  /// Atles: INE resolt a partir del text `municipi` (lib/atles-noms.ts; null = pendent de conciliar)
+  municipiIne   String?
 
   // Seguiment
   notes     JoventNota[]
@@ -1715,6 +1719,7 @@ model MilitantJove {
   @@index([territori])
   @@index([comarca])
   @@index([municipi])
+  @@index([municipiIne])
   @@index([estat])
   @@index([activitat])
   @@index([potencial])
@@ -1772,13 +1777,19 @@ model JoventObjectiu {
 }
 
 model Comarca {
-  id        String           @id @default(cuid())
-  nom       String
-  territori TerritoriJovent
-  municipis Municipi[]
-  sinonims  ComarcaSinonim[]
-  createdAt DateTime         @default(now())
-  updatedAt DateTime         @updatedAt
+  id           String           @id @default(cuid())
+  nom          String
+  territori    TerritoriJovent
+  /// Atles: codi oficial ICGC "01".."43" (null = fila antiga no oficial)
+  codi         String?          @unique
+  /// Vegueria principal ("00".."08")
+  vegueriaCodi String?
+  capital      String?
+  oficial      Boolean          @default(false)
+  municipis    Municipi[]
+  sinonims     ComarcaSinonim[]
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
 
   @@unique([nom, territori])
   @@index([territori])
@@ -1795,12 +1806,21 @@ model ComarcaSinonim {
 }
 
 model Municipi {
-  id        String            @id @default(cuid())
-  nom       String
-  comarcaId String
-  comarca   Comarca           @relation(fields: [comarcaId], references: [id], onDelete: Cascade)
-  sinonims  MunicipiSinonim[]
-  createdAt DateTime          @default(now())
+  id            String            @id @default(cuid())
+  nom           String
+  comarcaId     String
+  comarca       Comarca           @relation(fields: [comarcaId], references: [id], onDelete: Cascade)
+  sinonims      MunicipiSinonim[]
+  /// Atles: codi INE de 5 xifres (CLAU de l'Atles; null = entrada antiga no oficial)
+  ine           String?           @unique
+  /// Codi Idescat de 6 xifres (INE + dígit de control)
+  idescat       String?           @unique
+  vegueriaCodi  String?
+  poblacio      Int?
+  poblacioAny   Int?
+  superficieKm2 Float?
+  oficial       Boolean           @default(false)
+  createdAt     DateTime          @default(now())
 
   @@unique([nom, comarcaId])
   @@index([comarcaId])
@@ -2501,6 +2521,7 @@ enum NotificacioTipus {
   LECTURA
   ALTAVEU
   DIA_D
+  ATLES
 }
 
 model Notificacio {
@@ -6854,4 +6875,719 @@ model DiaDAlertaAck {
   at           DateTime    @default(now())
 
   @@unique([eleccioId, clau])
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ATLES — Atles d'implantació territorial
+// Mapa d'implantació per municipi, comarca/demarcació, vegueria i barris de
+// Barcelona; òrgans i càrrecs (estatuts d'AC), candidatures municipals (LOREG),
+// regidors, objectius, alertes i activitat. Tot penja d'un àmbit (AtlesAmbit),
+// identificat pel codi INE o per codis oficials (lib/atles-ambits.ts).
+// Òrgans, càrrecs, quadres mínims, mandats, estats d'implantació, flux de
+// candidatures i regles d'alerta són CATÀLEGS EDITABLES sembrats per
+// scripts/seed-atles.js (prisma/data/atles-defaults.json), mai enums fixos.
+// Dades personals de l'art. 9 RGPD (afiliació): mínimes, amb visibilitat i
+// accés a contactes auditat; la militància es mostra agregada.
+// ═══════════════════════════════════════════════════════════════════════════
+
+enum AtlesAmbitTipus {
+  CATALUNYA
+  VEGUERIA
+  DEMARCACIO
+  MUNICIPI
+  DISTRICTE
+  BARRI
+  ALTRE
+}
+
+/// Nivell orgànic on s'ubica un tipus d'òrgan o un càrrec territorial
+enum AtlesNivell {
+  NACIONAL
+  VEGUERIA
+  COMARCA
+  LOCAL
+  DISTRICTE
+  BARRI
+  SECTORIAL
+  EXTERIOR
+}
+
+enum AtlesPrioritat {
+  ALTA
+  MITJANA
+  BAIXA
+}
+
+enum AtlesOrganEstat {
+  PROVISIONAL
+  CONSTITUIT
+  EN_RENOVACIO
+  DISSOLT
+}
+
+enum AtlesCarrecEstat {
+  VACANT
+  OCUPAT
+  EN_FUNCIONS
+  PROPOSAT
+}
+
+enum AtlesCategoriaCarrec {
+  ORGANIC
+  ELECTORAL
+  INSTITUCIONAL
+  TERRITORIAL
+  ALTRE
+}
+
+enum AtlesEleccioTipus {
+  MUNICIPALS
+  PARLAMENT
+  GENERALS
+  EUROPEES
+  ALTRES
+}
+
+enum AtlesCandidatEstat {
+  PROPOSAT
+  CONFIRMAT
+  ACCEPTACIO_SIGNADA
+  DOCUMENTACIO_OK
+  RENUNCIA
+}
+
+enum AtlesRegidorEstat {
+  ACTIU
+  NO_ADSCRIT
+  BAIXA
+  EXPULSAT
+}
+
+enum AtlesSeveritat {
+  CRITICA
+  AVIS
+  INFO
+}
+
+enum AtlesGestioAlerta {
+  OBERTA
+  ASSIGNADA
+  AJORNADA
+  DESCARTADA
+}
+
+enum AtlesActivitatTipus {
+  NOTA
+  REUNIO
+  CONTACTE
+  ACTE
+  INCIDENCIA
+  TASCA
+}
+
+enum AtlesObjectiuTipus {
+  ESTAT_IMPLANTACIO
+  CAP_DE_LLISTA
+  LLISTA_COMPLETA
+  ORGAN_CONSTITUIT
+  AFILIATS
+  MILITANTS_JOVES
+  REGIDORS
+  PERCENTATGE_VOT
+}
+
+/// Unitat territorial (seed de territori, gairebé immutable; es desactiva, no s'esborra).
+/// Ids: CAT, V01, D13, DBCN, M08019, M08019-D01, M08019-B07, X<cuid> (personalitzat).
+model AtlesAmbit {
+  id           String          @id
+  tipus        AtlesAmbitTipus
+  codi         String
+  nom          String
+  parentId     String?
+  parent       AtlesAmbit?     @relation("AtlesAmbitArbre", fields: [parentId], references: [id], onDelete: Restrict)
+  fills        AtlesAmbit[]    @relation("AtlesAmbitArbre")
+  municipiIne  String?
+  /// Comarca OFICIAL (per a les vistes oficials; la demarcació és el pare)
+  comarcaCodi  String?
+  vegueriaCodi String?
+  poblacio     Int?
+  ordre        Int             @default(0)
+  oficial      Boolean         @default(true)
+  actiu        Boolean         @default(true)
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  implantacio   AtlesImplantacio?
+  organs        AtlesOrgan[]
+  organsCoberts AtlesOrganAmbit[]
+  carrecs       AtlesCarrec[]
+  persones      AtlesPersona[]
+  candidatures  AtlesCandidatura[]
+  regidors      AtlesRegidor[]
+  resultats     AtlesResultat[]
+  objectius     AtlesObjectiu[]
+  activitats    AtlesActivitat[]
+  recomptes     AtlesRecompte[]
+  usuaris       AtlesAmbitUsuari[]
+
+  @@unique([tipus, codi])
+  @@index([parentId])
+  @@index([municipiIne])
+  @@index([comarcaCodi])
+}
+
+/// Catàleg editable: estats d'implantació (escala ordinal) i criteris de càlcul automàtic.
+model AtlesEstatImplantacio {
+  id          String   @id @default(cuid())
+  clau        String   @unique
+  nom         String
+  descripcio  String?
+  /// Ordinal (més alt = més implantació)
+  ordre       Int
+  color       String   @default("#E8EDF3")
+  /// Criteris (AND) per al càlcul automàtic: [{ "criteri": "AFILIATS_MIN", "valor": 1 }] (lib/atles-estats.ts)
+  criteris    Json     @default("[]")
+  /// Compta com a presència (KPI "municipis amb presència")
+  presencia   Boolean  @default(false)
+  refEstatuts String?
+  actiu       Boolean  @default(true)
+  /// Sembrat pel seed (es pot editar i desactivar, no esborrar)
+  sistema     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  implantacionsManuals AtlesImplantacio[] @relation("AtlesImplantacioManual")
+}
+
+/// Fitxa d'implantació d'un àmbit (municipi, barri o demarcació).
+model AtlesImplantacio {
+  id                String                 @id @default(cuid())
+  ambitId           String                 @unique
+  ambit             AtlesAmbit             @relation(fields: [ambitId], references: [id], onDelete: Cascade)
+  /// Estat fixat a mà (override justificat); null = s'usa el calculat
+  estatManualId     String?
+  estatManual       AtlesEstatImplantacio? @relation("AtlesImplantacioManual", fields: [estatManualId], references: [id], onDelete: SetNull)
+  motiuManual       String?
+  /// Darrer estat efectiu registrat (clau), per detectar canvis i fer l'historial
+  estatClau         String?
+  prioritat         AtlesPrioritat?
+  /// Etiquetes laterals: CONFLICTE, LATENT, NO_PRIORITARI, PACTE…
+  etiquetes         String[]               @default([])
+  /// Àmbit d'una agrupació que el cobreix sense ser-hi (agrupació intermunicipal, art. 25)
+  cobertPerAmbitId  String?
+  resum             String?
+  responsableUserId String?
+  /// Concurrència optimista
+  revisio           Int                    @default(1)
+  actualitzatPerId  String?
+  createdAt         DateTime               @default(now())
+  updatedAt         DateTime               @updatedAt
+
+  @@index([prioritat])
+}
+
+model AtlesImplantacioHistorial {
+  id         String   @id @default(cuid())
+  ambitId    String
+  /// Claus d'estat (AtlesEstatImplantacio.clau): duren encara que el catàleg canviï
+  estatAbans String?
+  estatNou   String
+  manual     Boolean  @default(false)
+  motiu      String?
+  autorId    String?
+  data       DateTime @default(now())
+
+  @@index([ambitId, data])
+  @@index([data])
+}
+
+/// Catàleg editable: tipus d'òrgan (estatuts: comitè executiu local, junta comarcal…).
+model AtlesTipusOrgan {
+  id                   String      @id @default(cuid())
+  clau                 String      @unique
+  nom                  String
+  nivell               AtlesNivell
+  descripcio           String?
+  composicio           String?
+  minMembres           Int?
+  maxMembres           Int?
+  /// Nombre de membres imparell (art. 23.2)
+  membresImparell      Boolean     @default(false)
+  mandatMesos          Int?
+  maxMandats           Int?
+  /// Periodicitat mínima de reunió (dies); null = sense requisit
+  reunioCadaDies       Int?
+  /// Constituir-lo vol dir que hi ha agrupació (càlcul d'estat i alertes)
+  constitueixAgrupacio Boolean     @default(false)
+  /// Afiliats mínims per constituir-lo (agrupació local: 5, art. 22.1)
+  minAfiliats          Int?
+  refEstatuts          String?
+  ordre                Int         @default(0)
+  actiu                Boolean     @default(true)
+  sistema              Boolean     @default(false)
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+
+  quadre AtlesQuadreMinim[]
+  organs AtlesOrgan[]
+}
+
+/// Catàleg editable: tipus de càrrec (orgànics, electorals, institucionals, territorials).
+model AtlesTipusCarrec {
+  id          String               @id @default(cuid())
+  clau        String               @unique
+  nom         String
+  categoria   AtlesCategoriaCarrec
+  descripcio  String?
+  /// Nivells on es pot assignar sense òrgan (p. ex. Coordinador/a de districte → DISTRICTE)
+  nivells     AtlesNivell[]        @default([])
+  /// Càrrec electe o públic (art. 107: màxim 2 simultanis; art. 108: mandats consecutius)
+  electe      Boolean              @default(false)
+  /// Dada pública (regidors, alcaldes): el nom es mostra sense permís atles.persones
+  public      Boolean              @default(false)
+  /// Es pot repetir dins el mateix òrgan (vocals)
+  multiple    Boolean              @default(false)
+  refEstatuts String?
+  ordre       Int                  @default(0)
+  actiu       Boolean              @default(true)
+  sistema     Boolean              @default(false)
+  createdAt   DateTime             @default(now())
+  updatedAt   DateTime             @updatedAt
+
+  quadre   AtlesQuadreMinim[]
+  carrecs  AtlesCarrec[]
+  regidors AtlesRegidor[]
+}
+
+/// Catàleg editable: quins càrrecs té cada tipus d'òrgan i quins són obligatoris.
+model AtlesQuadreMinim {
+  id            String           @id @default(cuid())
+  tipusOrganId  String
+  tipusOrgan    AtlesTipusOrgan  @relation(fields: [tipusOrganId], references: [id], onDelete: Cascade)
+  tipusCarrecId String
+  tipusCarrec   AtlesTipusCarrec @relation(fields: [tipusCarrecId], references: [id], onDelete: Cascade)
+  obligatori    Boolean          @default(false)
+  minim         Int              @default(0)
+  maxim         Int?
+  ordre         Int              @default(0)
+  actiu         Boolean          @default(true)
+
+  @@unique([tipusOrganId, tipusCarrecId])
+}
+
+/// Òrgan concret (p. ex. "Comitè executiu local de Vic").
+model AtlesOrgan {
+  id              String          @id @default(cuid())
+  tipusId         String
+  tipus           AtlesTipusOrgan @relation(fields: [tipusId], references: [id], onDelete: Restrict)
+  ambitId         String
+  ambit           AtlesAmbit      @relation(fields: [ambitId], references: [id], onDelete: Restrict)
+  nom             String
+  estat           AtlesOrganEstat @default(PROVISIONAL)
+  dataConstitucio DateTime?
+  dataEleccio     DateTime?
+  /// Final de mandat (per defecte dataEleccio + mandatMesos del tipus) → alertes
+  dataFiMandat    DateTime?
+  mandatNum       Int?
+  actaDriveNodeId String?
+  /// Organigrama generat o enllaçat (mòdul Organigrama)
+  organigramaId   String?
+  notes           String?
+  revisio         Int             @default(1)
+  creatPerId      String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  ambitsCoberts AtlesOrganAmbit[]
+  carrecs       AtlesCarrec[]
+  activitats    AtlesActivitat[]
+
+  @@index([ambitId])
+  @@index([tipusId, estat])
+}
+
+/// Àmbits coberts per una agrupació intermunicipal o de diversos barris (art. 25).
+model AtlesOrganAmbit {
+  organId String
+  organ   AtlesOrgan @relation(fields: [organId], references: [id], onDelete: Cascade)
+  ambitId String
+  ambit   AtlesAmbit @relation(fields: [ambitId], references: [id], onDelete: Cascade)
+
+  @@id([organId, ambitId])
+  @@index([ambitId])
+}
+
+/// Assignació d'un càrrec: dins un òrgan (organId) o territorial sense òrgan (ambitId).
+/// personaId null = VACANT. Donar de baixa posa dataFi (historial), no esborra.
+model AtlesCarrec {
+  id                  String           @id @default(cuid())
+  tipusCarrecId       String
+  tipusCarrec         AtlesTipusCarrec @relation(fields: [tipusCarrecId], references: [id], onDelete: Restrict)
+  organId             String?
+  organ               AtlesOrgan?      @relation(fields: [organId], references: [id], onDelete: Cascade)
+  ambitId             String?
+  ambit               AtlesAmbit?      @relation(fields: [ambitId], references: [id], onDelete: Cascade)
+  personaId           String?
+  persona             AtlesPersona?    @relation(fields: [personaId], references: [id], onDelete: SetNull)
+  estat               AtlesCarrecEstat @default(OCUPAT)
+  /// ELECCIO | NOMENAMENT | NAT | DESIGNACIO
+  origen              String?
+  dataInici           DateTime?
+  dataFi              DateTime?
+  motiuFi             String?
+  vacantDes           DateTime?
+  mandatNum           Int?
+  ordre               Int              @default(0)
+  documentDriveNodeId String?
+  notes               String?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  @@index([organId, dataFi])
+  @@index([personaId])
+  @@index([ambitId, tipusCarrecId])
+}
+
+/// Persona de l'organització (afiliat/da, simpatitzant o contacte) — DADES ESPECIALS
+/// (art. 9 RGPD). Mínimes: sense DNI ni adreça. Contacte només amb atles.persones.
+model AtlesPersona {
+  id             String      @id @default(cuid())
+  nom            String
+  cognoms        String?
+  /// "D" | "H" | "X" — només per validar la paritat de les llistes (LOREG art. 44 bis)
+  sexe           String?
+  telefon        String?
+  email          String?
+  /// Àmbit de referència (agrupació / residència)
+  ambitId        String?
+  ambit          AtlesAmbit? @relation(fields: [ambitId], references: [id], onDelete: SetNull)
+  /// Compte de Clio (si en té)
+  userId         String?     @unique
+  /// Enllaç amb el mòdul Jovent (sense duplicar dades)
+  militantJoveId String?     @unique
+  afiliat        Boolean     @default(false)
+  dataAfiliacio  DateTime?
+  quotaAlDia     Boolean?
+  /// PRIVADA (per defecte) | PUBLICA (càrrecs electes, candidats proclamats)
+  visibilitat    String      @default("PRIVADA")
+  /// ART_9_2_D (membres) | CONSENTIMENT (simpatitzants)
+  baseLegal      String?
+  consentimentAt DateTime?
+  notes          String?
+  baixa          DateTime?
+  anonimitzada   Boolean     @default(false)
+  creatPerId     String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  carrecs      AtlesCarrec[]
+  candidatures AtlesCandidat[]
+  capsDeLlista AtlesCandidatura[] @relation("AtlesCapDeLlista")
+  regidors     AtlesRegidor[]
+
+  @@index([ambitId])
+  @@index([cognoms, nom])
+}
+
+/// Elecció de l'Atles (Municipals 2027, Parlament 2024…). El Dia D té DiaDEleccio:
+/// es poden enllaçar amb diadEleccioId.
+model AtlesEleccio {
+  id               String            @id @default(cuid())
+  tipus            AtlesEleccioTipus
+  nom              String
+  data             DateTime
+  /// Publicació del decret de convocatòria (si es coneix; si no, s'estima)
+  dataConvocatoria DateTime?
+  activa           Boolean           @default(false)
+  /// Regla de paritat (lib/atles-candidatura.ts, ReglaParitat); null = per defecte
+  reglaParitat     Json?
+  /// Ajustos del calendari (lib/atles-calendari.ts)
+  calendari        Json?
+  /// Enllaç opcional amb DiaDEleccio (mòdul Dia D)
+  diadEleccioId    String?
+  notes            String?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  candidatures AtlesCandidatura[]
+  resultats    AtlesResultat[]
+  objectius    AtlesObjectiu[]
+  regidors     AtlesRegidor[]
+
+  @@index([tipus, data])
+}
+
+/// Catàleg editable: flux de designació de candidatures (estatuts art. 92 i 103, LOREG).
+model AtlesEstatCandidatura {
+  id          String   @id @default(cuid())
+  clau        String   @unique
+  nom         String
+  descripcio  String?
+  ordre       Int
+  color       String   @default("#E8EDF3")
+  /// Claus dels estats als quals es pot passar (buit = qualsevol)
+  transicions String[] @default([])
+  /// PREVIA | PREPARACIO | APROVACIO | PRESENTADA | FINAL | DESCARTADA
+  fase        String   @default("PREPARACIO")
+  /// Termini en dies de l'estat (p. ex. impugnació: 3 dies, art. 103)
+  terminiDies Int?
+  refEstatuts String?
+  actiu       Boolean  @default(true)
+  sistema     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  candidatures AtlesCandidatura[]
+}
+
+model AtlesCandidatura {
+  id             String                @id @default(cuid())
+  eleccioId      String
+  eleccio        AtlesEleccio          @relation(fields: [eleccioId], references: [id], onDelete: Cascade)
+  ambitId        String
+  ambit          AtlesAmbit            @relation(fields: [ambitId], references: [id], onDelete: Restrict)
+  estatId        String
+  estat          AtlesEstatCandidatura @relation(fields: [estatId], references: [id], onDelete: Restrict)
+  capDeLlistaId  String?
+  capDeLlista    AtlesPersona?         @relation("AtlesCapDeLlista", fields: [capDeLlistaId], references: [id], onDelete: SetNull)
+  capConfirmat   Boolean               @default(false)
+  dataDesignacio DateTime?
+  /// "Aliança Catalana", coalició o agrupació d'electors
+  marca          String?
+  /// Decisió de primàries (art. 91, municipis > 30.000 hab.)
+  primaries      Boolean?
+  notes          String?
+  revisio        Int                   @default(1)
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  candidats AtlesCandidat[]
+  historial AtlesCandidaturaHistorial[]
+
+  @@unique([eleccioId, ambitId])
+  @@index([estatId])
+}
+
+model AtlesCandidaturaHistorial {
+  id            String           @id @default(cuid())
+  candidaturaId String
+  candidatura   AtlesCandidatura @relation(fields: [candidaturaId], references: [id], onDelete: Cascade)
+  estatAbans    String?
+  estatNou      String
+  motiu         String?
+  autorId       String?
+  data          DateTime         @default(now())
+
+  @@index([candidaturaId, data])
+}
+
+model AtlesCandidat {
+  id                     String             @id @default(cuid())
+  candidaturaId          String
+  candidatura            AtlesCandidatura   @relation(fields: [candidaturaId], references: [id], onDelete: Cascade)
+  personaId              String
+  persona                AtlesPersona       @relation(fields: [personaId], references: [id], onDelete: Restrict)
+  ordre                  Int
+  suplent                Boolean            @default(false)
+  estat                  AtlesCandidatEstat @default(PROPOSAT)
+  acceptacioSignada      Boolean            @default(false)
+  elegibilitatVerificada Boolean            @default(false)
+  /// Excepció del Comitè de Govern (art. 99: < 6 mesos de militància o quota pendent)
+  excepcioMilitancia     Boolean            @default(false)
+  notes                  String?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+
+  @@unique([candidaturaId, suplent, ordre])
+  @@index([personaId])
+}
+
+/// Càrrec electe propi (regidor/a, alcalde/ssa, conseller/a comarcal…): dada pública.
+model AtlesRegidor {
+  id                String            @id @default(cuid())
+  ambitId           String
+  ambit             AtlesAmbit        @relation(fields: [ambitId], references: [id], onDelete: Restrict)
+  personaId         String?
+  persona           AtlesPersona?     @relation(fields: [personaId], references: [id], onDelete: SetNull)
+  nom               String
+  tipusCarrecId     String?
+  tipusCarrec       AtlesTipusCarrec? @relation(fields: [tipusCarrecId], references: [id], onDelete: SetNull)
+  eleccioId         String?
+  eleccio           AtlesEleccio?     @relation(fields: [eleccioId], references: [id], onDelete: SetNull)
+  /// Forma part de l'equip de govern
+  govern            Boolean           @default(false)
+  estat             AtlesRegidorEstat @default(ACTIU)
+  dataAlta          DateTime?
+  dataBaixa         DateTime?
+  motiuBaixa        String?
+  /// Mandat consecutiu (1 = primer) — art. 108
+  mandatNum         Int?
+  /// Sincronització amb MunicipiRegidor de l'espai municipal enllaçat
+  municipiRegidorId String?           @unique
+  notes             String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  @@index([ambitId, estat])
+  @@index([personaId])
+}
+
+model AtlesFont {
+  id           String    @id @default(cuid())
+  nom          String
+  url          String?
+  dataConsulta DateTime?
+  descripcio   String?
+  createdAt    DateTime  @default(now())
+
+  resultats AtlesResultat[]
+}
+
+/// Resultat electoral agregat per àmbit (importat de CSV/XLSX).
+model AtlesResultat {
+  id          String       @id @default(cuid())
+  eleccioId   String
+  eleccio     AtlesEleccio @relation(fields: [eleccioId], references: [id], onDelete: Cascade)
+  ambitId     String
+  ambit       AtlesAmbit   @relation(fields: [ambitId], references: [id], onDelete: Cascade)
+  cens        Int?
+  votants     Int?
+  /// Vots vàlids a candidatures + en blanc (base del llindar del 5 %, LOREG art. 180)
+  votsValids  Int?
+  vots        Int
+  percentatge Float?
+  regidors    Int?
+  posicio     Int?
+  fontId      String?
+  font        AtlesFont?   @relation(fields: [fontId], references: [id], onDelete: SetNull)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@unique([eleccioId, ambitId])
+  @@index([ambitId])
+}
+
+model AtlesObjectiu {
+  id                String             @id @default(cuid())
+  ambitId           String
+  ambit             AtlesAmbit         @relation(fields: [ambitId], references: [id], onDelete: Cascade)
+  eleccioId         String?
+  eleccio           AtlesEleccio?      @relation(fields: [eleccioId], references: [id], onDelete: SetNull)
+  tipus             AtlesObjectiuTipus
+  /// Per a ESTAT_IMPLANTACIO: ordre de l'estat objectiu
+  valorObjectiu     Float
+  dataLimit         DateTime?
+  responsableUserId String?
+  notes             String?
+  assolitAt         DateTime?
+  creatPerId        String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  @@index([ambitId])
+  @@index([dataLimit])
+}
+
+/// Registre d'activitat: notes, reunions (d'un òrgan), contactes, actes, incidències, tasques.
+model AtlesActivitat {
+  id           String              @id @default(cuid())
+  ambitId      String
+  ambit        AtlesAmbit          @relation(fields: [ambitId], references: [id], onDelete: Cascade)
+  organId      String?
+  organ        AtlesOrgan?         @relation(fields: [organId], references: [id], onDelete: SetNull)
+  tipus        AtlesActivitatTipus @default(NOTA)
+  titol        String?
+  text         String
+  data         DateTime            @default(now())
+  properaAccio String?
+  venciment    DateTime?
+  feta         Boolean             @default(false)
+  /// Només visible per a qui té atles.persones (pot contenir dades personals)
+  privada      Boolean             @default(false)
+  autorId      String?
+  autorNom     String?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  @@index([ambitId, data])
+  @@index([organId, data])
+  @@index([venciment, feta])
+}
+
+/// Recomptes AGREGATS (minimització): afiliats, simpatitzants, contactes per àmbit i data.
+model AtlesRecompte {
+  id        String     @id @default(cuid())
+  ambitId   String
+  ambit     AtlesAmbit @relation(fields: [ambitId], references: [id], onDelete: Cascade)
+  /// AFILIATS | SIMPATITZANTS | CONTACTES | VOLUNTARIS
+  tipus     String
+  data      DateTime
+  valor     Int
+  font      String?
+  createdAt DateTime   @default(now())
+
+  @@unique([ambitId, tipus, data])
+  @@index([tipus, data])
+}
+
+/// Abast territorial d'un usuari dins l'Atles (inclou tot el subarbre).
+/// Sense cap fila = tot Catalunya.
+model AtlesAmbitUsuari {
+  id         String     @id @default(cuid())
+  userId     String
+  ambitId    String
+  ambit      AtlesAmbit @relation(fields: [ambitId], references: [id], onDelete: Cascade)
+  edicio     Boolean    @default(false)
+  creatPerId String?
+  createdAt  DateTime   @default(now())
+
+  @@unique([userId, ambitId])
+  @@index([userId])
+}
+
+/// Catàleg editable: regles d'alerta (estatuts i seguiment electoral).
+model AtlesReglaAlerta {
+  id          String         @id @default(cuid())
+  clau        String         @unique
+  nom         String
+  descripcio  String?
+  severitat   AtlesSeveritat
+  activa      Boolean        @default(true)
+  /// Crea notificacions (campana) quan apareix una alerta nova
+  notificar   Boolean        @default(false)
+  parametres  Json           @default("{}")
+  refEstatuts String?
+  ordre       Int            @default(0)
+  sistema     Boolean        @default(false)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+}
+
+/// Estat de gestió d'una alerta calculada (assignar, ajornar, descartar, notificada).
+model AtlesAlertaEstat {
+  id           String            @id @default(cuid())
+  /// Clau estable de l'alerta: "<REGLA>:<objecte>"
+  clau         String            @unique
+  reglaClau    String
+  ambitId      String?
+  estat        AtlesGestioAlerta @default(OBERTA)
+  assignadaA   String?
+  ajornadaFins DateTime?
+  motiu        String?
+  notificadaAt DateTime?
+  autorId      String?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  @@index([reglaClau])
+  @@index([ambitId])
+}
+
+/// Paràmetres generals editables de l'Atles (llindars, pesos del radar, versió del seed…).
+model AtlesParametre {
+  clau             String   @id
+  valor            Json
+  descripcio       String?
+  actualitzatPerId String?
+  updatedAt        DateTime @updatedAt
 }

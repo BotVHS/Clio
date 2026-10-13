@@ -1,0 +1,240 @@
+{
+ "descripcio": "Sinònims de municipi (text → nom OFICIAL). Els fan servir lib/atles-noms.ts i scripts/seed-territori.js. Només correspondències segures; la resta queda per a revisió manual.",
+ "sinonims": [
+  {
+   "nom": "Sant Carles de la Ràpita",
+   "oficial": "la Ràpita",
+   "tipus": "NOM_ANTIC"
+  },
+  {
+   "nom": "Vilaseca",
+   "oficial": "Vila-seca",
+   "tipus": "NOM_ANTIC"
+  },
+  {
+   "nom": "Vilaseca i Salou",
+   "oficial": "Vila-seca",
+   "tipus": "NOM_ANTIC"
+  },
+  {
+   "nom": "Bigues i Riells",
+   "oficial": "Bigues i Riells del Fai",
+   "tipus": "NOM_ANTIC"
+  },
+  {
+   "nom": "Sant Fost de Campcentellas",
+   "oficial": "Sant Fost de Campsentelles",
+   "tipus": "VARIANT"
+  },
+  {
+   "nom": "les Piles",
+   "oficial": "les Piles de Gaià",
+   "tipus": "NOM_ANTIC"
+  },
+  {
+   "nom": "Torre de Capdella",
+   "oficial": "la Torre de Cabdella",
+   "tipus": "VARIANT"
+  },
+  {
+   "nom": "la Torre de Capdella",
+   "oficial": "la Torre de Cabdella",
+   "tipus": "VARIANT"
+  },
+  {
+   "nom": "Esplugues de Francolí",
+   "oficial": "l'Espluga de Francolí",
+   "tipus": "VARIANT"
+  },
+  {
+   "nom": "Pobla de la Granadella",
+   "oficial": "la Granadella",
+   "tipus": "VARIANT"
+  },
+  {
+   "nom": "Calonge",
+   "oficial": "Calonge i Sant Antoni",
+   "tipus": "NOM_ANTIC"
+  },
+  {
+   "nom": "Vielha",
+   "oficial": "Vielha e Mijaran",
+   "tipus": "ABREUJAT"
+  },
+  {
+   "nom": "Vielha i Mijaran",
+   "oficial": "Vielha e Mijaran",
+   "tipus": "VARIANT"
+  },
+  {
+   "nom": "Bòrdes",
+   "oficial": "Es Bòrdes",
+   "tipus": "VARIANT"
+  },
+  {
+   "nom": "L'Hospitalet",
+   "oficial": "l'Hospitalet de Llobregat",
+   "tipus": "ABREUJAT"
+  },
+  {
+   "nom": "Hospitalet de Llobregat",
+   "oficial": "l'Hospitalet de Llobregat",
+   "tipus": "VARIANT"
+  },
+  {
+   "nom": "La Seu",
+   "oficial": "la Seu d'Urgell",
+   "tipus": "ABREUJAT"
+  },
+  {
+   "nom": "Pont de Suert",
+   "oficial": "el Pont de Suert",
+   "tipus": "VARIANT"
+  },
+  {
+   "nom": "Segur de Calafell",
+   "oficial": "Calafell",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Tous",
+   "oficial": "Sant Martí de Tous",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Cerc",
+   "oficial": "Alàs i Cerc",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Serrateix",
+   "oficial": "Viver i Serrateix",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Besora",
+   "oficial": "Santa Maria de Besora",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Camallera",
+   "oficial": "Saus, Camallera i Llampaies",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Agaro",
+   "oficial": "Castell-Platja d'Aro",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "S'Agaró",
+   "oficial": "Castell-Platja d'Aro",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Platja d'Aro",
+   "oficial": "Castell-Platja d'Aro",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Monells",
+   "oficial": "Cruïlles, Monells i Sant Sadurní de l'Heura",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Peratallada",
+   "oficial": "Forallac",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Sant Joan de Palamós",
+   "oficial": "Palamós",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Campdorà",
+   "oficial": "Girona",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Jesús",
+   "oficial": "Tortosa",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "els Muntells",
+   "oficial": "Sant Jaume d'Enveja",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Os de Civís",
+   "oficial": "les Valls de Valira",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Sant Llorenç de Montgai",
+   "oficial": "Camarasa",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Baronia de Sant Oïsme",
+   "oficial": "Camarasa",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Vilanova de la Sal",
+   "oficial": "Os de Balaguer",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Santa Maria de Meià",
+   "oficial": "Vilanova de Meià",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Barruera",
+   "oficial": "la Vall de Boí",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Durro",
+   "oficial": "la Vall de Boí",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Aramunt",
+   "oficial": "Conca de Dalt",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Vilamitjana",
+   "oficial": "Tremp",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Ribera de Cardós",
+   "oficial": "Vall de Cardós",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Sedó",
+   "oficial": "Torrefeta i Florejacs",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Ferran",
+   "oficial": "Tarragona",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Bonavista",
+   "oficial": "Tarragona",
+   "tipus": "NUCLI"
+  },
+  {
+   "nom": "Sant Salvador",
+   "oficial": "Tarragona",
+   "tipus": "NUCLI"
+  }
+ ]
+}

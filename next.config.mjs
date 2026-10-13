@@ -68,6 +68,13 @@ const nextConfig = {
         { key: 'Content-Security-Policy', value: csp },
       ],
     },
+    // Geometria de l'Atles (public/maps/atles-*.vN.json): nom versionat → immutable
+    {
+      source: '/maps/:fitxer(atles-.*\\.v\\d+\\.json)',
+      headers: [
+        { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
+      ],
+    },
     // El preview de fitxers (PDF, imatges) s'ha de poder mostrar en iframe
     {
       source: '/api/drive/preview/(.*)',
