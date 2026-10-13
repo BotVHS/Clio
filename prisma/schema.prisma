@@ -6338,6 +6338,12 @@ model DiaDEleccio {
   configEscalat   Json?
   /// Permet enviar fotos d'actes a IA externa (Anthropic). Per defecte, només local.
   iaPermetExterna Boolean          @default(false)
+  /// Hores de control de la participació (§5.5), p. ex. ["11:00","14:00","18:00","20:00"]
+  horesAvanc      String[]         @default([])
+  /// Llindars d'alertes del war room (minuts d'acta pendent, check-in…) — Zod a lib/diad-schemas.ts
+  configAlertes   Json?
+  /// Per municipi (INE): { poblacio?, regidors? } per al simulador D'Hondt
+  configMunicipis Json?
   /// Data a partir de la qual es purguen DNI, telèfons i correus
   purgaDadesAt    DateTime?
   dadesPurgadesAt DateTime?
@@ -6725,6 +6731,10 @@ model DiaDFitxer {
   pujatPerPersonaId String?
   pujatPerUserId    String?
   capturatAt        DateTime?
+  /// SHA-256 dels bytes tal com s'han rebut (abans de normalitzar la imatge): evidència de custòdia
+  sha256Original    String?
+  /// ESCRUTINI | SESSIO | CONSTITUCIO | SOBRES | ALTRES
+  tipusDocument     String?
   createdAt         DateTime        @default(now())
 
   @@index([actaId])
@@ -6745,6 +6755,8 @@ model DiaDActa {
   validadaPerPersonaId String?
   validadaPerUserId    String?
   validadaAt           DateTime?
+  /// Validacions humanes successives [{perUserId?, perPersonaId?, at}] (doble validació si hi ha discrepàncies)
+  validacions          Json?
   clientId             String?
   createdAt            DateTime      @default(now())
   updatedAt            DateTime      @updatedAt

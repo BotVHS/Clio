@@ -691,3 +691,11 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 DO $$ BEGIN
   ALTER TABLE "DiaDAlertaAck" ADD CONSTRAINT "DiaDAlertaAck_eleccioId_fkey" FOREIGN KEY ("eleccioId") REFERENCES "DiaDEleccio"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+-- Camps afegits durant la implementació del backend (idempotent)
+ALTER TABLE "DiaDEleccio" ADD COLUMN IF NOT EXISTS "horesAvanc" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];
+ALTER TABLE "DiaDEleccio" ADD COLUMN IF NOT EXISTS "configAlertes" JSONB;
+ALTER TABLE "DiaDEleccio" ADD COLUMN IF NOT EXISTS "configMunicipis" JSONB;
+ALTER TABLE "DiaDFitxer" ADD COLUMN IF NOT EXISTS "sha256Original" TEXT;
+ALTER TABLE "DiaDFitxer" ADD COLUMN IF NOT EXISTS "tipusDocument" TEXT;
+ALTER TABLE "DiaDActa" ADD COLUMN IF NOT EXISTS "validacions" JSONB;
