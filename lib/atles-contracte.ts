@@ -29,7 +29,7 @@ export const ATLES_API = {
   agregats: "/api/atles/agregats", // GET ?nivell=comarca|vegueria|demarcacio|districte&eleccio=
   kpi: "/api/atles/kpi", // GET ?eleccio=&ambit=
   taula: "/api/atles/taula", // GET ?ambit=&tipus=MUNICIPI|BARRI|TOTS&eleccio=
-  ambits: "/api/atles/ambits", // GET ?q=&tipus=&pare=&limit=
+  ambits: "/api/atles/ambits", // GET ?q=&tipus=&pare=&limit= · POST (àmbit personalitzat, AtlesAmbitCrea)
   ambit: (id: string) => `/api/atles/ambits/${encodeURIComponent(id)}`, // GET ?eleccio=
   implantacio: (id: string) => `/api/atles/ambits/${encodeURIComponent(id)}/implantacio`, // PATCH
   historial: (id: string) => `/api/atles/ambits/${encodeURIComponent(id)}/historial`, // GET
@@ -337,6 +337,12 @@ export interface AtlesAmbitResum extends AtlesAmbitRef {
   vegueriaCodi: string | null;
   poblacio: number | null;
   fora: boolean;
+}
+
+/** POST /ambits: àmbit personalitzat (comarca no oficial, art. 26.5; agrupació exterior, art. 13) */
+export interface AtlesAmbitCrea {
+  nom: string;
+  parentId: string;
 }
 
 export interface AtlesAmbitLlista {
