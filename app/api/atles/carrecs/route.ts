@@ -7,6 +7,7 @@ import { includeCarrec, personaExisteix, vistaCarrec } from "@/lib/atles-vistes"
 import { carrecTerritorialPermes } from "@/lib/atles-organs-servei";
 import { arbreAtles } from "@/lib/atles-access";
 import { esAmbitIdValid } from "@/lib/atles-ambits";
+import type { AtlesCarrecsLlista } from "@/lib/atles-contracte";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +29,7 @@ export async function GET(req: NextRequest) {
     orderBy: [{ ambitId: "asc" }, { ordre: "asc" }],
     take: 2000,
   });
-  return NextResponse.json({ carrecs: files.filter((c) => c.ambitId && potVeureAmbit(g.ctx, c.ambitId)).map((c) => vistaCarrec(c, g.ctx.perm)) });
+  return NextResponse.json({ carrecs: files.filter((c) => c.ambitId && potVeureAmbit(g.ctx, c.ambitId)).map((c) => vistaCarrec(c, g.ctx.perm)) } satisfies AtlesCarrecsLlista);
 }
 
 /** POST /api/atles/carrecs — assigna un càrrec territorial a un àmbit (nivell compatible). */

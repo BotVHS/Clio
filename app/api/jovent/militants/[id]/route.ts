@@ -2,6 +2,7 @@ import { esAdminOMaster } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { ineDeMilitant } from "@/lib/atles-integracions";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
@@ -94,6 +95,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       }
     }
 
+    // Atles: si canvia el municipi o la comarca, es torna a resoldre l'INE
+    if ("municipi" in rawData || "comarca" in rawData) {
+      rawData.municipiIne = await ineDeMilitant(String(rawData.municipi ?? existing.municipi), String(rawData.comarca ?? existing.comarca)).catch(() => null);
+    }
     const data = rawData as Prisma.MilitantJoveUpdateInput;
     const updated = await prisma.militantJove.update({ where: { id }, data });
 

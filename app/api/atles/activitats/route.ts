@@ -5,6 +5,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { aData, ambitNode, auditAtles, calcul, cos, despresDeCanvi, foraAbast, guarda, noTrobat, potEditarAmbit, potVeureAmbit } from "@/lib/atles-api";
 import { activitatCrea, TIPUS_ACTIVITAT } from "@/lib/atles-schemas";
 import { vistaActivitat } from "@/lib/atles-vistes";
+import type { AtlesActivitatsLlista } from "@/lib/atles-contracte";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,7 @@ export async function GET(req: NextRequest) {
     ...(sp.get("pendents") === "1" ? { feta: false, OR: [{ venciment: { not: null } }, { properaAccio: { not: null } }] } : {}),
   };
   const files = await prisma.atlesActivitat.findMany({ where, orderBy: sp.get("pendents") === "1" ? [{ venciment: "asc" }] : [{ data: "desc" }], take: Math.min(500, Number(sp.get("limit")) || 100) });
-  return NextResponse.json({ activitats: files.filter((x) => potVeureAmbit(g.ctx, x.ambitId)).map((x) => vistaActivitat(x, ctx.ambits, g.ctx.perm, g.ctx.userId)) });
+  return NextResponse.json({ activitats: files.filter((x) => potVeureAmbit(g.ctx, x.ambitId)).map((x) => vistaActivitat(x, ctx.ambits, g.ctx.perm, g.ctx.userId)) } satisfies AtlesActivitatsLlista);
 }
 
 /** POST /api/atles/activitats — nota, reunió (d'un òrgan), contacte, acte, incidència o tasca. */

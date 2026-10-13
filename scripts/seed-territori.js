@@ -61,7 +61,7 @@ const ALIES_COMARCA = { aran: "39", "val d'aran": "39", "vall d'aran": "39" };
 
 // Territori del Jovent per defecte (lib/atles-ambits.ts)
 const TERRITORI_JOVENT_PER_VEGUERIA = { "00": "PIRINEU", "01": "BCN", "02": "GIRONA", "03": "PONENT", "04": "TARRAGONA", "05": "EBRE", "06": "PIRINEU", "07": "CENTRAL", "08": "BCN" };
-const TERRITORI_JOVENT_EXCEPCIONS = { "04": "PONENT", "12": "TARRAGONA", "15": "GIRONA" };
+const TERRITORI_JOVENT_EXCEPCIONS = { "04": "PONENT", "06": "CENTRAL", "12": "TARRAGONA", "15": "GIRONA" };
 const TERRITORIS_JOVENT = ["BCN", "CENTRAL", "GIRONA", "TARRAGONA", "EBRE", "PONENT", "PIRINEU"];
 function territoriJoventDeComarca(comarcaCodi, vegueriaCodi, perVegueria) {
   const mapa = perVegueria || TERRITORI_JOVENT_PER_VEGUERIA;

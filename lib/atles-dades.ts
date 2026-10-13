@@ -10,6 +10,7 @@
 import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { arbreAtles } from "./atles-access";
+import { resolMunicipiPerNom } from "./territori-catalunya";
 import { catalegPerDefecte } from "./atles-defaults";
 import {
   parametresDe,
@@ -152,6 +153,17 @@ async function carregaDades(opts: { eleccioId?: string | null }): Promise<Instan
     prisma.atlesEleccio.findFirst({ where: { data: { lte: avui }, resultats: { some: {} } }, orderBy: { data: "desc" }, select: { id: true, tipus: true, nom: true, data: true } }),
   ]);
 
+  // Militants joves encara sense INE: es resolen al vol (només els noms segurs) perquè el
+  // mapa els compti des del primer moment; la conciliació/cron els desa a la BD.
+  const jovesPerAmbit = new Map<string, number>(joves.filter((j) => j.municipiIne).map((j) => [`M${j.municipiIne}`, j._count._all]));
+  if (jovesSenseIne > 0) {
+    const pendents = await prisma.militantJove.groupBy({ by: ["municipi", "comarca"], where: { estat: { not: "BAIXA" }, municipiIne: null }, _count: { _all: true } });
+    for (const p of pendents) {
+      const { municipi } = resolMunicipiPerNom(p.municipi, { comarca: p.comarca });
+      if (municipi) jovesPerAmbit.set(`M${municipi.ine}`, (jovesPerAmbit.get(`M${municipi.ine}`) ?? 0) + p._count._all);
+    }
+  }
+
   const resultatsFiles = eleccioRes
     ? await prisma.atlesResultat.findMany({ where: { eleccioId: eleccioRes.id }, select: { ambitId: true, vots: true, percentatge: true, regidors: true } })
     : [];
@@ -197,7 +209,7 @@ async function carregaDades(opts: { eleccioId?: string | null }): Promise<Instan
     implantacions: mapaImpl,
     persones: mapaPersones,
     recomptes: mapaRecomptes,
-    joves: new Map(joves.filter((j) => j.municipiIne).map((j) => [`M${j.municipiIne}`, j._count._all])),
+    joves: jovesPerAmbit,
     activitat: new Map(activitat.filter((a) => a._max.data).map((a) => [a.ambitId, a._max.data as Date])),
     organs: organs.map((o) => ({
       id: o.id,

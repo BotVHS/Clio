@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { aData, ambitNode, auditAtles, calcul, cos, despresDeCanvi, foraAbast, guarda, noTrobat, potEditarAmbit, potVeureAmbit } from "@/lib/atles-api";
 import { objectiuCrea } from "@/lib/atles-schemas";
 import { vistaObjectiu } from "@/lib/atles-vistes";
+import type { AtlesObjectiusLlista } from "@/lib/atles-contracte";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ export async function GET(req: NextRequest) {
     orderBy: [{ dataLimit: "asc" }, { createdAt: "asc" }],
     take: 2000,
   });
-  return NextResponse.json({ objectius: files.filter((o) => potVeureAmbit(g.ctx, o.ambitId)).map((o) => vistaObjectiu(o, ctx)) });
+  return NextResponse.json({ objectius: files.filter((o) => potVeureAmbit(g.ctx, o.ambitId)).map((o) => vistaObjectiu(o, ctx)) } satisfies AtlesObjectiusLlista);
 }
 
 /** POST /api/atles/objectius */

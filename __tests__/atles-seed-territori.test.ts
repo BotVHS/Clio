@@ -170,3 +170,12 @@ describe("abast territorial", () => {
     expect(territoriJoventDeComarca("15", "06")).toBe("GIRONA"); // Cerdanya (històric)
   });
 });
+
+describe("territori del Jovent: TS i seed JS coincideixen", () => {
+  it("per a totes les comarques oficials", () => {
+    for (const c of ref.comarques) {
+      const vp = seed.vegueriaPrincipal(ref, c.codi);
+      expect(seed.territoriJoventDeComarca(c.codi, vp), c.nom).toBe(territoriJoventDeComarca(c.codi, vp));
+    }
+  });
+});

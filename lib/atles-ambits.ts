@@ -216,6 +216,7 @@ export const TERRITORI_JOVENT_PER_VEGUERIA: Readonly<Record<string, string>> = {
  */
 export const TERRITORI_JOVENT_EXCEPCIONS: Readonly<Record<string, string>> = {
   "04": "PONENT", // Alt Urgell
+  "06": "CENTRAL", // Anoia (la vegueria principal per població és el Penedès)
   "12": "TARRAGONA", // Baix Penedès
   "15": "GIRONA", // Cerdanya
 };

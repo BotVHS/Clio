@@ -4,6 +4,7 @@ import { auditAtles, cos, guarda, noTrobat } from "@/lib/atles-api";
 import { CATALEGS, esCatalegNom } from "@/lib/atles-schemas";
 import { actualitzaElement, eliminaElement, llegeixConfiguracio, validaCriteris } from "@/lib/atles-configuracio";
 import { invalidaAtles } from "@/lib/atles-dades";
+import type { AtlesCatalegEliminat, AtlesCatalegResposta } from "@/lib/atles-contracte";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { cataleg: s
   if (!(await actualitzaElement(params.cataleg, id, data))) return noTrobat("Element del catàleg");
   await auditAtles(g.ctx, "ATLES_CATALEG_UPDATE", "AtlesCataleg", id, { cataleg: params.cataleg, camps: Object.keys(data) });
   invalidaAtles();
-  return NextResponse.json({ id, configuracio: await llegeixConfiguracio() });
+  return NextResponse.json({ id, configuracio: await llegeixConfiguracio() } satisfies AtlesCatalegResposta);
 }
 
 /** DELETE /api/atles/configuracio/[cataleg]/[id] — esborra; si és del sistema o està en ús, el desactiva. */
@@ -36,5 +37,5 @@ export async function DELETE(req: NextRequest, { params }: { params: { cataleg: 
   if (!r) return noTrobat("Element del catàleg");
   await auditAtles(g.ctx, "ATLES_CATALEG_DELETE", "AtlesCataleg", id, { cataleg: params.cataleg, resultat: r });
   invalidaAtles();
-  return NextResponse.json({ resultat: r, configuracio: await llegeixConfiguracio() });
+  return NextResponse.json({ resultat: r, configuracio: await llegeixConfiguracio() } satisfies AtlesCatalegEliminat);
 }

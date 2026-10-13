@@ -4,6 +4,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { ambitNode, ambitRef, auditAtles, cos, guarda, noTrobat } from "@/lib/atles-api";
 import { abastCrea } from "@/lib/atles-schemas";
 import type { AtlesAbastResposta } from "@/lib/atles-contracte";
+import type { AtlesAbastCreat, AtlesAbastRetirat } from "@/lib/atles-contracte";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest) {
     create: { userId: v.userId, ambitId: v.ambitId, edicio: v.edicio ?? false, creatPerId: g.ctx.userId },
   });
   await auditAtles(g.ctx, "ATLES_ABAST_ASSIGN", "AtlesAmbitUsuari", f.id, { userId: v.userId, ambitId: v.ambitId, edicio: f.edicio }, { severity: "WARN" });
-  return NextResponse.json({ id: f.id }, { status: 201 });
+  return NextResponse.json({ id: f.id } satisfies AtlesAbastCreat, { status: 201 });
 }
 
 /** DELETE /api/atles/abast?id= — retira una assignació (si no en queda cap, l'usuari torna a veure tot Catalunya). */
@@ -57,5 +58,5 @@ export async function DELETE(req: NextRequest) {
   await prisma.atlesAmbitUsuari.delete({ where: { id } });
   const queden = await prisma.atlesAmbitUsuari.count({ where: { userId: f.userId } });
   await auditAtles(g.ctx, "ATLES_ABAST_REVOKE", "AtlesAmbitUsuari", id, { userId: f.userId, ambitId: f.ambitId, quedenAssignacions: queden }, { severity: "WARN" });
-  return NextResponse.json({ ok: true, avis: queden === 0 ? "Sense cap assignació, aquest usuari veu tot Catalunya (si té el permís de l'Atles)." : null });
+  return NextResponse.json({ ok: true, avis: queden === 0 ? "Sense cap assignació, aquest usuari veu tot Catalunya (si té el permís de l'Atles)." : null } satisfies AtlesAbastRetirat);
 }

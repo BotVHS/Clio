@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { aData, ambitNode, auditAtles, calcul, cos, despresDeCanvi, foraAbast, guarda, noTrobat, potEditarAmbit, potVeureAmbit } from "@/lib/atles-api";
 import { recompteCrea } from "@/lib/atles-schemas";
 import { comptador } from "@/lib/atles-privacitat";
-import type { AtlesRecompte } from "@/lib/atles-contracte";
+import type { AtlesRecompte, AtlesRecomptesLlista } from "@/lib/atles-contracte";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
   const recomptes: AtlesRecompte[] = files
     .filter((r) => potVeureAmbit(g.ctx, r.ambitId))
     .map((r) => ({ id: r.id, ambitId: r.ambitId, tipus: r.tipus as AtlesRecompte["tipus"], data: r.data.toISOString().slice(0, 10), valor: comptador(r.valor, llindar, g.ctx.perm), font: r.font }));
-  return NextResponse.json({ recomptes });
+  return NextResponse.json({ recomptes } satisfies AtlesRecomptesLlista);
 }
 
 /** POST /api/atles/recomptes — registra (o substitueix) un recompte agregat d'una data. */

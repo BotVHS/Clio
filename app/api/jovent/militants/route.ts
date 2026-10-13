@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma, TerritoriJovent, MilitantEstat, NivellActivitat, PotencialPolitic } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { ineDeMilitant } from "@/lib/atles-integracions";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
@@ -110,6 +111,8 @@ export async function POST(req: NextRequest) {
       data: {
         nom, dataNaix: new Date(dataNaix),
         municipi, comarca, territori,
+        // Atles: INE resolt del text (null si no és segur → conciliació a l'Atles)
+        municipiIne: await ineDeMilitant(municipi, comarca).catch(() => null),
         dataAlta: dataAlta ? new Date(dataAlta) : new Date(),
         estat:    (estat    ?? "ACTIU") as MilitantEstat,
         activitat: (activitat ?? "ACTIU") as NivellActivitat,

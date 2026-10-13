@@ -6,7 +6,7 @@ import { conciliacioAplica } from "@/lib/atles-schemas";
 import { aplicaConciliacio, conciliacioAutomatica, pendentsConciliacio } from "@/lib/atles-integracions";
 import { resolMunicipi } from "@/lib/territori-catalunya";
 import { invalidaArbre } from "@/lib/atles-access";
-import type { AtlesConciliacioResposta } from "@/lib/atles-contracte";
+import type { AtlesConciliacioResposta, AtlesConciliacioResultat } from "@/lib/atles-contracte";
 
 export const dynamic = "force-dynamic";
 
@@ -48,5 +48,5 @@ export async function POST(req: NextRequest) {
   await auditAtles(g.ctx, "ATLES_CONCILIACIO_APPLY", "MilitantJove", null, { auto: !!v.auto, manuals: v.assignacions?.length ?? 0, militantsJoves, espais });
   invalidaArbre();
   await despresDeCanvi(g.ctx, []);
-  return NextResponse.json({ militantsJoves, espais });
+  return NextResponse.json({ militantsJoves, espais } satisfies AtlesConciliacioResultat);
 }

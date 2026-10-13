@@ -1,13 +1,16 @@
 // ─── Jovent static data (territoris, comarques, municipis) ───────────────────
 
 export const TERRITORIS = [
-  { id: "BCN",       nom: "Barcelona",           comarques: ["Barcelonès", "Baix Llobregat", "Vallès Occidental", "Vallès Oriental", "Maresme"] },
-  { id: "CENTRAL",   nom: "Catalunya Central",   comarques: ["Bages", "Osona", "Anoia", "Berguedà", "Solsonès"] },
-  { id: "GIRONA",    nom: "Girona",              comarques: ["Gironès", "La Selva", "Alt Empordà", "Baix Empordà", "Garrotxa", "Pla de l'Estany", "Ripollès"] },
-  { id: "TARRAGONA", nom: "Camp de Tarragona",   comarques: ["Tarragonès", "Baix Camp", "Alt Camp", "Conca de Barberà", "Priorat"] },
+  // Noms iguals que Comarca.nom a la BD (MilitantJove.comarca es compara per text).
+  // Penedès (Garraf, Alt Penedès) → BCN i Baix Penedès → TARRAGONA, com al seed històric
+  // (lib/atles-ambits.ts, TERRITORI_JOVENT_*); Moianès i Lluçanès → CENTRAL; Alta Ribagorça → PIRINEU.
+  { id: "BCN",       nom: "Barcelona",           comarques: ["Barcelonès", "Baix Llobregat", "Vallès Occidental", "Vallès Oriental", "Maresme", "Garraf", "Alt Penedès"] },
+  { id: "CENTRAL",   nom: "Catalunya Central",   comarques: ["Bages", "Osona", "Anoia", "Berguedà", "Solsonès", "Moianès", "Lluçanès"] },
+  { id: "GIRONA",    nom: "Girona",              comarques: ["Gironès", "Selva", "Alt Empordà", "Baix Empordà", "Garrotxa", "Pla de l'Estany", "Ripollès"] },
+  { id: "TARRAGONA", nom: "Camp de Tarragona",   comarques: ["Tarragonès", "Baix Camp", "Alt Camp", "Conca de Barberà", "Priorat", "Baix Penedès"] },
   { id: "EBRE",      nom: "Terres de l'Ebre",    comarques: ["Baix Ebre", "Montsià", "Terra Alta", "Ribera d'Ebre"] },
   { id: "PONENT",    nom: "Ponent",              comarques: ["Segrià", "Urgell", "Noguera", "Pla d'Urgell", "Garrigues", "Segarra"] },
-  { id: "PIRINEU",   nom: "Alt Pirineu i Aran",  comarques: ["Alt Urgell", "Cerdanya", "Pallars Jussà", "Pallars Sobirà", "Val d'Aran"] },
+  { id: "PIRINEU",   nom: "Alt Pirineu i Aran",  comarques: ["Alt Urgell", "Cerdanya", "Pallars Jussà", "Pallars Sobirà", "Val d'Aran", "Alta Ribagorça"] },
 ] as const;
 
 export type TerritoriId = (typeof TERRITORIS)[number]["id"];
@@ -24,19 +27,25 @@ export const MUNICIPIS_BY_COMARCA: Record<string, string[]> = {
   "Berguedà":           ["Berga", "Gironella", "Puig-reig", "Avià"],
   "Solsonès":           ["Solsona", "Sant Llorenç de Morunys"],
   "Gironès":            ["Girona", "Salt", "Sarrià de Ter", "Celrà"],
-  "La Selva":           ["Blanes", "Lloret de Mar", "Tossa de Mar", "Santa Coloma de Farners"],
+  "Selva":              ["Blanes", "Lloret de Mar", "Tossa de Mar", "Santa Coloma de Farners"],
   "Alt Empordà":        ["Figueres", "Roses", "Castelló d'Empúries", "L'Escala"],
   "Baix Empordà":       ["La Bisbal d'Empordà", "Palafrugell", "Palamós", "Sant Feliu de Guíxols"],
   "Garrotxa":           ["Olot", "Besalú", "Sant Joan les Fonts"],
   "Pla de l'Estany":   ["Banyoles", "Porqueres", "Cornellà del Terri"],
   "Ripollès":           ["Ripoll", "Sant Joan de les Abadesses", "Camprodon"],
-  "Tarragonès":         ["Tarragona", "Salou", "Vila-seca", "El Vendrell", "Torredembarra"],
+  "Tarragonès":         ["Tarragona", "Salou", "Vila-seca", "Torredembarra"],
+  "Baix Penedès":       ["El Vendrell", "Calafell", "Cunit"],
+  "Garraf":             ["Vilanova i la Geltrú", "Sitges", "Sant Pere de Ribes", "Cubelles"],
+  "Alt Penedès":        ["Vilafranca del Penedès", "Sant Sadurní d'Anoia", "Santa Margarida i els Monjos"],
+  "Moianès":            ["Moià", "Castellterçol"],
+  "Lluçanès":           ["Prats de Lluçanès", "Olost"],
+  "Alta Ribagorça":     ["El Pont de Suert", "Vilaller"],
   "Baix Camp":          ["Reus", "Cambrils", "Riudoms", "Mont-roig del Camp"],
   "Alt Camp":           ["Valls", "Alcover", "El Pla de Santa Maria"],
   "Conca de Barberà":  ["Montblanc", "L'Espluga de Francolí", "Santa Coloma de Queralt"],
   "Priorat":            ["Falset", "Cornudella de Montsant", "Gratallops"],
   "Baix Ebre":          ["Tortosa", "Deltebre", "L'Ampolla", "L'Aldea", "Camarles"],
-  "Montsià":            ["Amposta", "Sant Carles de la Ràpita", "Alcanar", "La Ràpita", "Ulldecona"],
+  "Montsià":            ["Amposta", "Alcanar", "La Ràpita", "Ulldecona"],
   "Terra Alta":         ["Gandesa", "Batea", "Corbera d'Ebre"],
   "Ribera d'Ebre":     ["Móra d'Ebre", "Flix", "Ascó", "Móra la Nova"],
   "Segrià":             ["Lleida", "Alcarràs", "Almacelles", "Aitona", "Torrefarrera"],

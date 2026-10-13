@@ -187,3 +187,14 @@ export async function notificaAlertes(alertes: ReadonlyArray<Alerta>, opts: { an
   }
   return { alertes: pendents.length, notificacions };
 }
+
+/** Resolutor d'INE amb els sinònims de la BD carregats un sol cop (importacions massives). */
+export async function resolutorIne(): Promise<(municipi: string, comarca?: string | null) => string | null> {
+  const extra = await sinonimsBd();
+  const cache = new Map<string, string | null>();
+  return (municipi, comarca) => {
+    const k = `${municipi}|${comarca ?? ""}`;
+    if (!cache.has(k)) cache.set(k, resolMunicipiPerNom(municipi, { comarca: comarca ? resolComarcaCodi(comarca) ?? comarca : null, sinonimsExtra: extra }).municipi?.ine ?? null);
+    return cache.get(k)!;
+  };
+}

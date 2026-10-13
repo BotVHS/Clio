@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { checkPermission } from "@/lib/api-permissions";
 import { auditAtles, foraAbast, guarda, noTrobat, potEditarAmbit } from "@/lib/atles-api";
 import { dadesOrganigrama } from "@/lib/atles-organs-servei";
+import type { AtlesOrganigramaResposta } from "@/lib/atles-contracte";
 
 export const dynamic = "force-dynamic";
 
@@ -51,5 +52,5 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       });
   if (!existent) await prisma.atlesOrgan.update({ where: { id: o.id }, data: { organigramaId: org.id } });
   await auditAtles(g.ctx, "ATLES_ORGANIGRAMA_GENERATE", "AtlesOrgan", o.id, { organigramaId: org.id, actualitzat: !!existent });
-  return NextResponse.json({ organigramaId: org.id, actualitzat: !!existent });
+  return NextResponse.json({ organigramaId: org.id, actualitzat: !!existent } satisfies AtlesOrganigramaResposta);
 }

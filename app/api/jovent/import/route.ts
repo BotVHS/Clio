@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { TerritoriJovent } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { resolutorIne } from "@/lib/atles-integracions";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
@@ -435,6 +436,8 @@ export async function POST(req: NextRequest) {
 
     // ── Actual import ─────────────────────────────────────────────────────────
     let nousRegistres = 0;
+    // Atles: INE del municipi (resolució segura; la resta es concilia a l'Atles)
+    const ineDe = await resolutorIne().catch(() => () => null);
     for (const v of valid) {
       const dataAltaRaw = getCol(v.row, mapping.dataAlta);
       const dataAlta = dataAltaRaw ? parseDMY(dataAltaRaw) : new Date();
@@ -445,6 +448,7 @@ export async function POST(req: NextRequest) {
           dataNaix:  v.dataNaix,
           municipi:  v.municipiFinal,
           comarca:   v.comarcaFinal,
+          municipiIne: ineDe(v.municipiFinal, v.comarcaFinal),
           territori: v.territori as TerritoriJovent,
           dataAlta,
           estat:     "ACTIU",

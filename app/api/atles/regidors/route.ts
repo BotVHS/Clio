@@ -6,6 +6,7 @@ import { regidorCrea } from "@/lib/atles-schemas";
 import { includeRegidor, personaExisteix, vistaRegidor } from "@/lib/atles-vistes";
 import { arbreAtles } from "@/lib/atles-access";
 import { ESTATS_REGIDOR } from "@/lib/atles-schemas";
+import type { AtlesRegidorsLlista } from "@/lib/atles-contracte";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,7 @@ export async function GET(req: NextRequest) {
     orderBy: [{ ambit: { nom: "asc" } }, { govern: "desc" }, { nom: "asc" }],
     take: 5000,
   });
-  return NextResponse.json({ regidors: files.filter((r) => potVeureAmbit(g.ctx, r.ambitId)).map((r) => vistaRegidor(r, g.ctx.perm)) });
+  return NextResponse.json({ regidors: files.filter((r) => potVeureAmbit(g.ctx, r.ambitId)).map((r) => vistaRegidor(r, g.ctx.perm)) } satisfies AtlesRegidorsLlista);
 }
 
 /** POST /api/atles/regidors — afegeix un càrrec electe propi (regidor/a, alcalde/ssa, conseller/a…). */

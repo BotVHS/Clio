@@ -1219,3 +1219,70 @@ export interface AtlesConflicte<T> {
   code: "CONFLICT";
   actual: T;
 }
+
+// ─── Respostes de llistat i d'acció (embolcalls) ───────────────────────────
+
+/** GET /carrecs */
+export interface AtlesCarrecsLlista {
+  carrecs: AtlesCarrec[];
+}
+/** GET /regidors */
+export interface AtlesRegidorsLlista {
+  regidors: AtlesRegidor[];
+}
+/** GET /objectius */
+export interface AtlesObjectiusLlista {
+  objectius: AtlesObjectiu[];
+}
+/** GET /activitats */
+export interface AtlesActivitatsLlista {
+  activitats: AtlesActivitat[];
+}
+/** GET /recomptes */
+export interface AtlesRecomptesLlista {
+  recomptes: AtlesRecompte[];
+}
+/** GET /eleccions */
+export interface AtlesEleccionsLlista {
+  eleccions: AtlesEleccio[];
+}
+/** POST /organs/[id]/organigrama */
+export interface AtlesOrganigramaResposta {
+  organigramaId: string;
+  actualitzat: boolean;
+}
+/** POST /conciliacio */
+export interface AtlesConciliacioResultat {
+  militantsJoves: number;
+  espais: number;
+}
+/** POST|PATCH /configuracio/[cataleg](/[id]) */
+export interface AtlesCatalegResposta {
+  id: string;
+  configuracio: AtlesConfiguracio;
+}
+/** DELETE /configuracio/[cataleg]/[id] */
+export interface AtlesCatalegEliminat {
+  resultat: "ESBORRAT" | "DESACTIVAT";
+  configuracio: AtlesConfiguracio;
+}
+/** POST /abast */
+export interface AtlesAbastCreat {
+  id: string;
+}
+/** DELETE /abast */
+export interface AtlesAbastRetirat {
+  ok: true;
+  avis: string | null;
+}
+/** POST /alertes/notifica */
+export interface AtlesNotificacioResultat {
+  alertes: number;
+  notificacions: number;
+}
+/** Error 400 de PUT /candidatures/[id]/candidats amb la validació */
+export interface AtlesErrorValidacioLlista {
+  error: string;
+  code: "VALIDATION_ERROR";
+  validacio: AtlesValidacioLlista;
+}

@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { aData, auditAtles, cos, despresDeCanvi, guarda } from "@/lib/atles-api";
 import { eleccioCrea } from "@/lib/atles-schemas";
 import { vistaEleccio } from "@/lib/atles-vistes-eleccio";
+import type { AtlesEleccionsLlista } from "@/lib/atles-contracte";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,7 @@ export async function GET(req: NextRequest) {
   const g = await guarda(req, "atles", "VIEW");
   if (!g.ok) return g.response;
   const files = await prisma.atlesEleccio.findMany({ include: { _count: { select: { candidatures: true } } }, orderBy: [{ activa: "desc" }, { data: "desc" }] });
-  return NextResponse.json({ eleccions: files.map(vistaEleccio) });
+  return NextResponse.json({ eleccions: files.map(vistaEleccio) } satisfies AtlesEleccionsLlista);
 }
 
 /** POST /api/atles/eleccions — nova elecció (configuració). */
