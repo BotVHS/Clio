@@ -954,6 +954,22 @@ model WhatsAppConfig {
   updatedAt   DateTime  @updatedAt
 }
 
+/// Estat d'autenticació de Baileys (lib/whatsapp-auth/estat-bd.ts): substitueix els
+/// fitxers de useMultiFileAuthState (creds.json, pre-key-*, session-*, lid-mapping-*…).
+/// Una fila per clau; les credencials són tipus="creds", clauId="creds".
+model WhatsAppAuthClau {
+  /// creds | pre-key | session | sender-key | sender-key-memory | app-state-sync-key |
+  /// app-state-sync-version | lid-mapping | device-list | tctoken | identity-key
+  tipus         String
+  /// Id de la clau normalitzat com el nom de fitxer de Baileys ("/" → "__", ":" → "-")
+  clauId        String
+  /// JSON serialitzat amb BufferJSON de Baileys
+  valor         String   @db.Text
+  actualitzatAt DateTime @default(now()) @updatedAt
+
+  @@id([tipus, clauId])
+}
+
 // ─── Alertes (sistema de notificació admin → usuaris) ────────────────────────
 
 model Alert {

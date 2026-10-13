@@ -82,6 +82,13 @@ export async function registerNode() {
     console.warn("[startup] Transcripció IA del Parlament no disponible:", (e as Error).message);
   }
 
+  // WhatsApp: importa a la BD l'estat antic en fitxers (whatsapp-storage, milers de
+  // pre-key-*/lid-mapping-*…; els mou a una carpeta de còpia) i reconnecta el bot si
+  // estava activat. En segon pla: no ha de retardar l'arrencada del servidor.
+  void import("@/lib/whatsapp")
+    .then(({ autoStartWhatsApp }) => autoStartWhatsApp())
+    .catch((e) => console.warn("[startup] WhatsApp no disponible:", (e as Error).message));
+
   // Còpia local dels vídeos del Canal Parlament al Drive: represa de les
   // descàrregues a mitges (lib/parlament-videos-descarrega.ts).
   try {

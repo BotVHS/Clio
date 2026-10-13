@@ -12,8 +12,19 @@
 #tmp
 /tmp
 
-#whatsapp
+#whatsapp: estat antic de Baileys (ara és a PostgreSQL, taula WhatsAppAuthClau) i
+# les còpies que en fa la migració (docs/whatsapp-neteja-fitxers.md)
 /whatsapp-storage
+/creds.json
+/pre-key-*.json
+/session-*.json
+/sender-key-*.json
+/app-state-sync-*.json
+/lid-mapping-*.json
+/device-list-*.json
+/tctoken-*.json
+/identity-key-*.json
+/copia-whatsapp-*/
 
 # next.js
 /.next/

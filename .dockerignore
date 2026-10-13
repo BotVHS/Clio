@@ -12,3 +12,16 @@ storage
 coverage
 tools/altaveu-gl/altaveu-gl
 npm-debug.log*
+# Estat antic de WhatsApp (Baileys): conté les claus de la sessió vinculada i poden
+# ser desenes de milers de fitxers. Ara l'estat és a PostgreSQL (WhatsAppAuthClau).
+whatsapp-storage
+creds.json
+pre-key-*.json
+session-*.json
+sender-key-*.json
+app-state-sync-*.json
+lid-mapping-*.json
+device-list-*.json
+tctoken-*.json
+identity-key-*.json
+copia-whatsapp-*

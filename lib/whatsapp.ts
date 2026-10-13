@@ -2,19 +2,26 @@
  * Gestor singleton de la connexió WhatsApp.
  *
  * Usa Baileys per connectar amb WhatsApp Web (no oficial). L'estat
- * d'autenticació es persisteix al filesystem (multi-file auth), i la instància
- * viu en `globalThis` per sobreviure el HMR de Next.js.
+ * d'autenticació es guarda a PostgreSQL (taula WhatsAppAuthClau,
+ * lib/whatsapp-auth/estat-bd.ts) i la instància viu en `globalThis` per
+ * sobreviure el HMR de Next.js.
+ *
+ * Abans es guardava amb `useMultiFileAuthState` a `<cwd>/whatsapp-storage`: un
+ * fitxer per clau (desenes de milers de pre-key-*, lid-mapping-*, session-*…).
+ * En arrencar, lib/whatsapp-auth/migracio.ts importa aquest estat antic a la BD
+ * i en mou els fitxers a una carpeta de còpia (docs/whatsapp-neteja-fitxers.md).
  *
  * IMPORTANT: WhatsApp pot detectar bots no oficials i bannejar el número.
  * Usar un número dedicat (no personal).
  */
 
-import path from "path";
-import fs from "fs";
 import { Boom } from "@hapi/boom";
 import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { audit } from "./audit-logger";
+import { creaEstatAuthBd, creaMagatzemPrisma, type EstatAuthBd } from "./whatsapp-auth/estat-bd";
+import { directorisAntics, migraEstatAntic } from "./whatsapp-auth/migracio";
+import { PREKEYS_A_CONSERVAR_PER_DEFECTE } from "./whatsapp-auth/fitxers";
 
 // Tipus mínims que necessitem — la importació real de Baileys és dinàmica per evitar
 // que es carregui durant el build de Next.js.
@@ -36,10 +43,64 @@ interface WAManager {
 declare global {
   // eslint-disable-next-line no-var
   var __waManager: WAManager | undefined;
+  // eslint-disable-next-line no-var
+  var __waMigracioAuth: Promise<void> | undefined;
+  // eslint-disable-next-line no-var
+  var __waPurgaPreKeys: ReturnType<typeof setInterval> | undefined;
 }
 
-const AUTH_DIR = path.join(process.cwd(), "whatsapp-storage");
-if (!fs.existsSync(AUTH_DIR)) fs.mkdirSync(AUTH_DIR, { recursive: true });
+const magatzemAuth = creaMagatzemPrisma(prisma);
+
+/** Estat d'autenticació de la connexió actual (per a la purga periòdica de pre-keys). */
+let estatAuthActual: EstatAuthBd | null = null;
+
+/**
+ * Importa a la BD l'estat antic en fitxers (una sola vegada per procés). Si falla,
+ * no es connecta: és millor un bot aturat que una sessió nova que obligui a
+ * tornar a escanejar el QR i deixi l'antiga orfe.
+ */
+export function migraEstatAuthAntic(): Promise<void> {
+  if (!globalThis.__waMigracioAuth) {
+    globalThis.__waMigracioAuth = migraEstatAntic({
+      magatzem: magatzemAuth,
+      directoris: directorisAntics(),
+      log: logger,
+    }).then(
+      () => undefined,
+      (e) => {
+        globalThis.__waMigracioAuth = undefined; // es reintentarà a la propera connexió
+        throw e;
+      }
+    );
+  }
+  return globalThis.__waMigracioAuth;
+}
+
+function preKeysAConservar(): number {
+  const n = Number(process.env.WHATSAPP_PREKEYS_A_CONSERVAR);
+  return Number.isSafeInteger(n) && n >= 0 ? n : PREKEYS_A_CONSERVAR_PER_DEFECTE;
+}
+
+/** Esborra els pre-keys obsolets de la BD (vegeu limitPreKeysObsolets a lib/whatsapp-auth/fitxers.ts). */
+async function purgaPreKeys(): Promise<void> {
+  const estat = estatAuthActual;
+  if (!estat || !estat.state.creds.registered) return;
+  try {
+    const n = await estat.purgaPreKeysObsolets(preKeysAConservar());
+    if (n > 0) logger.info({ esborrats: n }, "[whatsapp] Pre-keys obsolets esborrats");
+  } catch (e) {
+    logger.warn({ err: String(e) }, "[whatsapp] Error purgant pre-keys obsolets");
+  }
+}
+
+/** Esborra tot l'estat d'autenticació (logout): la propera connexió demanarà QR nou. */
+async function esborraEstatAuth(): Promise<void> {
+  const estat = estatAuthActual;
+  estatAuthActual = null;
+  // esborraTot de l'estat actual també anul·la les escriptures tardanes del socket que es tanca
+  if (estat) await estat.esborraTot();
+  else await magatzemAuth.esborraTot();
+}
 
 function getManager(): WAManager {
   if (!globalThis.__waManager) {
@@ -92,15 +153,19 @@ export async function connectWhatsApp(force = false): Promise<void> {
     const baileys = await import("@whiskeysockets/baileys");
     const makeWASocket = baileys.default;
     // (Àlies: no és un hook de React, malgrat el prefix «use»)
-    const { useMultiFileAuthState: carregaEstatAuth, fetchLatestBaileysVersion, DisconnectReason } = baileys;
+    const { fetchLatestBaileysVersion, DisconnectReason, makeCacheableSignalKeyStore } = baileys;
 
-    const { state, saveCreds } = await carregaEstatAuth(AUTH_DIR);
+    await migraEstatAuthAntic();
+    const estatAuth = await creaEstatAuthBd(magatzemAuth, baileys);
+    estatAuthActual = estatAuth;
+    const { state, saveCreds } = estatAuth;
     const { version } = await fetchLatestBaileysVersion();
     logger.info({ version }, "[whatsapp] Iniciant socket Baileys");
 
     const sock = makeWASocket({
       version,
-      auth: state,
+      // Memòria cau de les claus davant la BD (com recomana Baileys per a magatzems externs)
+      auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys) },
       browser: ["Chrome (Linux)", "", ""],
       markOnlineOnConnect: false,
       generateHighQualityLinkPreview: false,
@@ -130,6 +195,13 @@ export async function connectWhatsApp(force = false): Promise<void> {
         m.botName = sock.user?.name || null;
         m.lastError = null;
         logger.info({ botJid: m.botJid }, "[whatsapp] Connectat");
+
+        // Purga de pre-keys obsolets: ara i cada 24 h
+        void purgaPreKeys();
+        if (!globalThis.__waPurgaPreKeys) {
+          globalThis.__waPurgaPreKeys = setInterval(() => void purgaPreKeys(), 24 * 60 * 60 * 1000);
+          globalThis.__waPurgaPreKeys.unref?.();
+        }
 
         // Actualitza la config persistent
         try {
@@ -173,7 +245,7 @@ export async function connectWhatsApp(force = false): Promise<void> {
           m.botName = null;
           m.lastError = `Sessió tancada (codi ${statusCode}). Cal escanejar QR nou.`;
           // Si fou logout, esborra credencials per a forçar nou QR la propera connexió
-          try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); fs.mkdirSync(AUTH_DIR, { recursive: true }); } catch {}
+          try { await esborraEstatAuth(); } catch (e) { logger.warn({ err: String(e) }, "[whatsapp] Error esborrant l'estat d'autenticació"); }
         }
       }
     });
@@ -210,7 +282,7 @@ export async function disconnectWhatsApp(): Promise<void> {
   m.botName = null;
 
   // Esborra credencials per forçar QR nou la propera connexió
-  try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); fs.mkdirSync(AUTH_DIR, { recursive: true }); } catch {}
+  try { await esborraEstatAuth(); } catch (e) { logger.warn({ err: String(e) }, "[whatsapp] Error esborrant l'estat d'autenticació"); }
 
   try {
     await prisma.whatsAppConfig.update({
@@ -348,8 +420,17 @@ async function handleIncomingMessage(sock: WASocket, msg: any) {
   }
 }
 
-/** Auto-arrencada al boot del servidor (només si la config indica enabled=true) */
+/**
+ * Arrencada del servidor: importa l'estat antic en fitxers (si n'hi ha) i
+ * reconnecta si la config indica enabled=true.
+ */
 export async function autoStartWhatsApp() {
+  try {
+    await migraEstatAuthAntic();
+  } catch (e) {
+    logger.error({ err: String(e) }, "[whatsapp] Error important l'estat antic de WhatsApp");
+    return;
+  }
   try {
     const config = await prisma.whatsAppConfig.findUnique({ where: { id: "default" } });
     if (config?.enabled) {
