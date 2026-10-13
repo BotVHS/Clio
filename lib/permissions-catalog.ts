@@ -380,6 +380,173 @@ export const PERMISSION_CATALOG: PermissionGroup[] = [
     ],
   },
   {
+    key: "atles",
+    label: "Atles territorial",
+    sectionKey: "atles",
+    features: [
+      {
+        key: "atles",
+        label: "Mòdul Atles territorial",
+        description:
+          "Mapa d'implantació per municipi, comarca i vegueria, fitxes i alertes (EDIT permet canviar l'estat d'implantació, objectius i notes)",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "section",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "atles.organs",
+        label: "Òrgans i càrrecs",
+        description:
+          "Comitès executius, juntes i càrrecs (assignar, cessar, vacants, reunions)",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "feature",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "atles.candidatures",
+        label: "Candidatures",
+        description:
+          "Caps de llista i llistes municipals (ordre, titulars i suplents, paritat, aprovacions)",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "feature",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "atles.persones",
+        label: "Dades de contacte",
+        description:
+          "Veure telèfons i correus de les persones de l'organització (dades d'afiliació: art. 9 RGPD; queda auditat)",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "feature",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "atles.importar",
+        label: "Importacions",
+        description:
+          "Importar estats, càrrecs, candidatures, població i resultats electorals des de CSV/XLSX",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "atles.configuracio",
+        label: "Configuració de l'Atles",
+        description:
+          "Catàlegs d'òrgans, càrrecs, estats d'implantació i regles d'alerta",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+        defaultLevel: "NONE",
+      },
+    ],
+  },
+  {
+    key: "diad",
+    label: "Dia D (interventors i apoderats)",
+    sectionKey: "diad",
+    features: [
+      {
+        key: "diad",
+        label: "Mòdul Dia D",
+        description:
+          "Preparació i seguiment del dia de les eleccions: meses, cobertura, incidències i actes (EDIT permet gestionar col·legis, meses i assignacions)",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "section",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "diad.configuracio",
+        label: "Configuració d'eleccions",
+        description:
+          "Crear eleccions, candidatures, escalat i ús d'IA externa",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "diad.persones",
+        label: "Interventors i apoderats",
+        description:
+          "Fitxes de persones, assignacions i acreditacions",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "feature",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "diad.persones.dni",
+        label: "DNI i telèfon",
+        description:
+          "Veure el DNI i el telèfon desxifrats i exportar credencials per a la Junta Electoral (queda auditat)",
+        levels: ["NONE", "VIEW"],
+        kind: "action",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "diad.import",
+        label: "Importacions",
+        description:
+          "Importar meses, col·legis, persones i resultats",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "diad.coordinacio",
+        label: "Coordinadors",
+        description:
+          "Definir coordinadors i els seus àmbits (nacional, vegueria, comarca, municipi, col·legi)",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "feature",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "diad.accessos",
+        label: "Accessos de camp",
+        description:
+          "Generar i revocar enllaços i PIN dels interventors",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "diad.warroom",
+        label: "War room",
+        description:
+          "Tauler en viu de tota l'elecció; EDIT permet enviar avisos, reconèixer alertes i fer triatge nacional",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "feature",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "diad.incidencies",
+        label: "Incidències i sol·licituds",
+        description:
+          "Veure i gestionar incidències i sol·licituds",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "feature",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "diad.actes",
+        label: "Actes i recomptes",
+        description:
+          "Revisar i validar actes d'escrutini i recomptes",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "feature",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "diad.exportar",
+        label: "Exportacions",
+        description:
+          "Exportar cobertura, incidències, resultats, credencials i dossiers de reclamació",
+        levels: ["NONE", "VIEW"],
+        kind: "action",
+        defaultLevel: "NONE",
+      },
+    ],
+  },
+  {
     key: "institucions",
     label: "Institucions",
     sectionKey: "institucions",

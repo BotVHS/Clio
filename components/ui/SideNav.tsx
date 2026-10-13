@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "next-auth/react";
-import { Home, LogOut, ShieldCheck, ScrollText, Share2, HardDrive, FileText, Users, Landmark, Library, Search, Building2, Network, CalendarDays, Vote, Gauge, Clapperboard } from "lucide-react";
+import { Home, LogOut, ShieldCheck, ScrollText, Share2, HardDrive, FileText, Users, Landmark, Library, Search, Building2, Network, CalendarDays, Vote, Gauge, Clapperboard, Map as MapIcon, ClipboardCheck } from "lucide-react";
 
 const LOGS_OWNER_EMAIL = "xlbert@proton.me";
 
@@ -18,6 +18,8 @@ const navItems = [
   { href: "/coneixement",    icon: Library,   label: "Base Coneixement",  module: "coneixement"     },
   { href: "/arxius",         icon: HardDrive, label: "Arxius",            module: "drive"           },
   { href: "/organigrama",    icon: Network,   label: "Organigrama",       module: "organigrama"     },
+  { href: "/atles",          icon: MapIcon,   label: "Atles territorial", module: "atles"           },
+  { href: "/dia-d",          icon: ClipboardCheck, label: "Dia D",        module: "diad"            },
   { href: "/xarxes-socials", icon: Share2,    label: "Xarxes Socials",    module: "xarxes-socials"  },
   { href: "/altaveu",        icon: Clapperboard, label: "Altaveu",        module: "altaveu"         },
 ];

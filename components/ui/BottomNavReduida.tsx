@@ -12,15 +12,15 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   Building2, CalendarDays, CircleUser, Clapperboard, FileText, Gauge, HardDrive, Home, Landmark, LayoutGrid,
-  Library, Network, Newspaper, Pin, ScrollText, Search, Share2, ShieldCheck, Users, Vote, X,
+  ClipboardCheck, Library, Map as MapIcon, Network, Newspaper, Pin, ScrollText, Search, Share2, ShieldCheck, Users, Vote, X,
   type LucideIcon,
 } from "lucide-react";
 import {
   FIXATS_PER_DEFECTE, MAX_FIXATS, desarFixats, esborrarFixats, hrefActiu, llegirFixats,
 } from "@/lib/navegacio-mobil";
 
-type Grup = "Treball parlamentari" | "Municipal" | "Coneixement i arxius" | "Comunicació" | "Administració";
-const GRUPS: Grup[] = ["Treball parlamentari", "Municipal", "Coneixement i arxius", "Comunicació", "Administració"];
+type Grup = "Treball parlamentari" | "Municipal" | "Organització i eleccions" | "Coneixement i arxius" | "Comunicació" | "Administració";
+const GRUPS: Grup[] = ["Treball parlamentari", "Municipal", "Organització i eleccions", "Coneixement i arxius", "Comunicació", "Administració"];
 
 interface ItemNav {
   href: string;
@@ -42,6 +42,8 @@ const CATALEG: ItemNav[] = [
   { href: "/agenda",         icon: CalendarDays, label: "Agenda",                  curt: "Agenda",      grup: "Treball parlamentari", module: "agenda" },
   { href: "/institucions",   icon: Building2,    label: "Institucions",            curt: "Institucions", grup: "Treball parlamentari", module: "institucions" },
   { href: "/municipi",       icon: Landmark,     label: "Municipi",                curt: "Municipi",    grup: "Municipal",            module: "municipi" },
+  { href: "/atles",          icon: MapIcon,      label: "Atles territorial",       curt: "Atles",       grup: "Organització i eleccions", module: "atles" },
+  { href: "/dia-d",          icon: ClipboardCheck, label: "Dia D",                 curt: "Dia D",       grup: "Organització i eleccions", module: "diad" },
   { href: "/cerca-universal", icon: Search,      label: "Cerca universal",         curt: "Cerca",       grup: "Coneixement i arxius", module: null, prefixos: ["/cerca", "/cerca-ia"] },
   { href: "/coneixement",    icon: Library,      label: "Base Coneixement",        curt: "Coneixement", grup: "Coneixement i arxius", module: "coneixement" },
   { href: "/arxius",         icon: HardDrive,    label: "Arxius",                  curt: "Arxius",      grup: "Coneixement i arxius", module: "drive" },

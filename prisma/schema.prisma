@@ -2500,6 +2500,7 @@ enum NotificacioTipus {
   DRIVE_VENCIMENT
   LECTURA
   ALTAVEU
+  DIA_D
 }
 
 model Notificacio {
@@ -6189,4 +6190,656 @@ model VideoCorreccioTranscripcio {
 
   @@index([recursId])
   @@index([estat, createdAt])
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// DIA D — Interventors, apoderats i coordinació electoral
+// Tot el mòdul conté dades de categoria especial (art. 9 RGPD): DNI i telèfon
+// xifrats, accés per àmbit i purga programada. L'àmbit territorial es desa amb
+// codis (INE de municipi, codi de comarca i de vegueria de l'Atles).
+// ═══════════════════════════════════════════════════════════════════════════
+
+enum DiaDTipusEleccio {
+  MUNICIPALS
+  PARLAMENT
+  GENERALS
+  EUROPEES
+  CONSULTA
+  ALTRES
+}
+
+enum DiaDEstatEleccio {
+  PREPARACIO
+  ACTIVA
+  ESCRUTINI
+  TANCADA
+  ARXIVADA
+}
+
+enum DiaDNivellAmbit {
+  NACIONAL
+  VEGUERIA
+  COMARCA
+  MUNICIPI
+  COLEGI
+}
+
+enum DiaDRolPersona {
+  INTERVENTOR
+  INTERVENTOR_SUPLENT
+  APODERAT
+  COORDINADOR
+}
+
+enum DiaDEstatAcreditacio {
+  PENDENT_DADES
+  PREPARADA
+  PRESENTADA_JE
+  ACREDITADA
+  REBUTJADA
+  ANULLADA
+}
+
+enum DiaDTorn {
+  COMPLET
+  MATI
+  TARDA
+  ESCRUTINI
+}
+
+enum DiaDFase {
+  PREPARACIO
+  CONSTITUCIO
+  OBERTURA
+  VOTACIO
+  TANCAMENT
+  VOT_CORREU
+  ESCRUTINI
+  ACTES
+  LLIURAMENT
+  POSTERIOR
+}
+
+enum DiaDTipusCheckin {
+  ARRIBADA
+  RELLEU
+  SORTIDA
+  ABSENT
+}
+
+enum DiaDGravetat {
+  BAIXA
+  MITJANA
+  ALTA
+  CRITICA
+}
+
+enum DiaDTipusSollicitud {
+  AJUDA
+  SUBSTITUCIO
+  RELLEU_MENJAR
+  MATERIAL
+  CONSULTA_LEGAL
+  APODERAT_NECESSARI
+  TRANSPORT
+  ACREDITACIO
+  ALTRES
+}
+
+enum DiaDPrioritat {
+  BAIXA
+  NORMAL
+  ALTA
+  URGENT
+}
+
+enum DiaDEstatTriatge {
+  OBERTA
+  PRESA
+  EN_CURS
+  RESOLTA
+  CANCELLADA
+  DESCARTADA
+}
+
+enum DiaDEstatActa {
+  PENDENT_IA
+  PROCESSANT_IA
+  PENDENT_REVISIO
+  VALIDADA
+  AMB_DISCREPANCIES
+  REBUTJADA
+}
+
+enum DiaDFontRecompte {
+  INTERVENTOR
+  ACTA_IA
+  ACTA_VALIDADA
+  PROVISIONAL
+  OFICIAL
+}
+
+enum DiaDTipusMissatge {
+  AVIS
+  ALERTA
+  INSTRUCCIO
+}
+
+model DiaDEleccio {
+  id              String           @id @default(cuid())
+  nom             String
+  tipus           DiaDTipusEleccio
+  data            DateTime         @db.Date
+  estat           DiaDEstatEleccio @default(PREPARACIO)
+  ambitDescripcio String?
+  horaObertura    String           @default("09:00")
+  horaTancament   String           @default("20:00")
+  /// {minuts:{URGENT,ALTA,NORMAL,BAIXA}} — validat amb Zod a lib/diad-schemas.ts
+  configEscalat   Json?
+  /// Permet enviar fotos d'actes a IA externa (Anthropic). Per defecte, només local.
+  iaPermetExterna Boolean          @default(false)
+  /// Data a partir de la qual es purguen DNI, telèfons i correus
+  purgaDadesAt    DateTime?
+  dadesPurgadesAt DateTime?
+  creatPerId      String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  candidatures  DiaDCandidatura[]
+  colegis       DiaDColegi[]
+  meses         DiaDMesa[]
+  persones      DiaDPersona[]
+  assignacions  DiaDAssignacio[]
+  coordinacions DiaDCoordinacio[]
+  accessos      DiaDAcces[]
+  incidencies   DiaDIncidencia[]
+  sollicituds   DiaDSollicitud[]
+  missatges     DiaDMissatge[]
+  fitxers       DiaDFitxer[]
+  alertesAck    DiaDAlertaAck[]
+
+  @@index([estat, data])
+}
+
+model DiaDCandidatura {
+  id             String      @id @default(cuid())
+  eleccioId      String
+  eleccio        DiaDEleccio @relation(fields: [eleccioId], references: [id], onDelete: Cascade)
+  sigles         String
+  nom            String
+  color          String?
+  propia         Boolean     @default(false)
+  /// Municipals: INE del municipi on es presenta ("" = tota l'elecció)
+  ambitIne       String      @default("")
+  circumscripcio String?
+  ordre          Int         @default(0)
+  sinonims       String[]
+
+  linies DiaDRecompteLinia[]
+
+  @@unique([eleccioId, sigles, ambitIne])
+  @@index([eleccioId])
+}
+
+model DiaDColegi {
+  id           String      @id @default(cuid())
+  eleccioId    String
+  eleccio      DiaDEleccio @relation(fields: [eleccioId], references: [id], onDelete: Cascade)
+  nom          String
+  adreca       String?
+  municipiIne  String      @db.VarChar(5)
+  municipiNom  String?
+  comarcaCodi  String?
+  vegueriaCodi String?
+  lat          Float?
+  lng          Float?
+  notes        String?
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  meses        DiaDMesa[]
+  assignacions DiaDAssignacio[]
+
+  @@unique([eleccioId, municipiIne, nom])
+  @@index([eleccioId, comarcaCodi])
+  @@index([eleccioId, vegueriaCodi])
+}
+
+model DiaDMesa {
+  id            String      @id @default(cuid())
+  eleccioId     String
+  eleccio       DiaDEleccio @relation(fields: [eleccioId], references: [id], onDelete: Cascade)
+  colegiId      String?
+  colegi        DiaDColegi? @relation(fields: [colegiId], references: [id], onDelete: SetNull)
+  provincia     String      @db.VarChar(2)
+  municipiIne   String      @db.VarChar(5)
+  districte     String      @db.VarChar(2)
+  seccio        String      @db.VarChar(3)
+  mesa          String      @db.VarChar(1)
+  electors      Int?
+  comarcaCodi   String?
+  vegueriaCodi  String?
+  prioritaria   Boolean     @default(false)
+  constituidaAt DateTime?
+  tancadaAt     DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  assignacions DiaDAssignacio[]
+  checklist    DiaDChecklistResposta[]
+  incidencies  DiaDIncidencia[]
+  sollicituds  DiaDSollicitud[]
+  actes        DiaDActa[]
+  recomptes    DiaDRecompte[]
+  participacio DiaDParticipacio[]
+
+  @@unique([eleccioId, municipiIne, districte, seccio, mesa])
+  @@index([eleccioId, colegiId])
+  @@index([eleccioId, comarcaCodi])
+}
+
+model DiaDPersona {
+  id             String         @id @default(cuid())
+  eleccioId      String
+  eleccio        DiaDEleccio    @relation(fields: [eleccioId], references: [id], onDelete: Cascade)
+  nom            String
+  dniXifrat      String?
+  dniHash        String?
+  dniFinal       String?        @db.VarChar(4)
+  telefonXifrat  String?
+  telefonHash    String?
+  emailXifrat    String?
+  userId         String?
+  rolPrincipal   DiaDRolPersona
+  municipiIne    String?        @db.VarChar(5)
+  notes          String?
+  consentimentAt DateTime?
+  actiu          Boolean        @default(true)
+  creatPerId     String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  assignacions  DiaDAssignacio[]
+  coordinacions DiaDCoordinacio[]
+  accessos      DiaDAcces[]
+  checkins      DiaDCheckin[]
+
+  @@unique([eleccioId, dniHash])
+  @@unique([eleccioId, userId])
+  @@index([eleccioId, rolPrincipal])
+}
+
+model DiaDAssignacio {
+  id               String               @id @default(cuid())
+  eleccioId        String
+  eleccio          DiaDEleccio          @relation(fields: [eleccioId], references: [id], onDelete: Cascade)
+  personaId        String
+  persona          DiaDPersona          @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  rol              DiaDRolPersona
+  mesaId           String?
+  mesa             DiaDMesa?            @relation(fields: [mesaId], references: [id], onDelete: Cascade)
+  colegiId         String?
+  colegi           DiaDColegi?          @relation(fields: [colegiId], references: [id], onDelete: Cascade)
+  municipiIne      String?              @db.VarChar(5)
+  torn             DiaDTorn             @default(COMPLET)
+  estatAcreditacio DiaDEstatAcreditacio @default(PENDENT_DADES)
+  acreditacioRef   String?
+  acreditacioAt    DateTime?
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  checkins DiaDCheckin[]
+
+  @@index([eleccioId, mesaId])
+  @@index([eleccioId, colegiId])
+  @@index([personaId])
+}
+
+/// Àmbit d'un coordinador ("cap"). La referència depèn del nivell:
+/// VEGUERIA → vegueriaCodi, COMARCA → comarcaCodi, MUNICIPI → municipiIne, COLEGI → colegiId.
+model DiaDCoordinacio {
+  id           String          @id @default(cuid())
+  eleccioId    String
+  eleccio      DiaDEleccio     @relation(fields: [eleccioId], references: [id], onDelete: Cascade)
+  personaId    String
+  persona      DiaDPersona     @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  nivell       DiaDNivellAmbit
+  vegueriaCodi String?
+  comarcaCodi  String?
+  municipiIne  String?         @db.VarChar(5)
+  colegiId     String?
+  /// Rep primer les escalades del seu àmbit
+  principal    Boolean         @default(false)
+  actiu        Boolean         @default(true)
+  tornInici    DateTime?
+  tornFi       DateTime?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+
+  @@index([eleccioId, nivell])
+  @@index([personaId])
+}
+
+model DiaDAcces {
+  id             String      @id @default(cuid())
+  eleccioId      String
+  eleccio        DiaDEleccio @relation(fields: [eleccioId], references: [id], onDelete: Cascade)
+  personaId      String
+  persona        DiaDPersona @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  tokenHash      String      @unique
+  pinHash        String
+  caducaAt       DateTime
+  revocatAt      DateTime?
+  intentsFallits Int         @default(0)
+  bloquejatFins  DateTime?
+  enviatPer      String?
+  darrerAccesAt  DateTime?
+  creatPerId     String?
+  createdAt      DateTime    @default(now())
+
+  sessions DiaDSessio[]
+
+  @@index([personaId])
+}
+
+model DiaDSessio {
+  id         String    @id @default(cuid())
+  accesId    String
+  acces      DiaDAcces @relation(fields: [accesId], references: [id], onDelete: Cascade)
+  personaId  String
+  caducaAt   DateTime
+  revocadaAt DateTime?
+  uaHash     String?
+  darrerUsAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([personaId])
+}
+
+model DiaDCheckin {
+  id           String           @id @default(cuid())
+  assignacioId String
+  assignacio   DiaDAssignacio   @relation(fields: [assignacioId], references: [id], onDelete: Cascade)
+  personaId    String
+  persona      DiaDPersona      @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  tipus        DiaDTipusCheckin
+  at           DateTime         @default(now())
+  clientAt     DateTime?
+  clientId     String
+
+  @@unique([personaId, clientId])
+  @@index([assignacioId])
+}
+
+model DiaDChecklistResposta {
+  id         String   @id @default(cuid())
+  mesaId     String
+  mesa       DiaDMesa @relation(fields: [mesaId], references: [id], onDelete: Cascade)
+  personaId  String
+  fase       DiaDFase
+  /// Id estable de la plantilla (lib/diad-checklists.ts)
+  itemId     String
+  /// SI | NO | NA
+  valor      String
+  nota       String?
+  respostaAt DateTime @default(now())
+  clientId   String?
+
+  @@unique([mesaId, personaId, itemId])
+  @@index([mesaId, fase])
+}
+
+model DiaDIncidencia {
+  id                 String           @id @default(cuid())
+  eleccioId          String
+  eleccio            DiaDEleccio      @relation(fields: [eleccioId], references: [id], onDelete: Cascade)
+  mesaId             String?
+  mesa               DiaDMesa?        @relation(fields: [mesaId], references: [id], onDelete: SetNull)
+  colegiId           String?
+  municipiIne        String           @db.VarChar(5)
+  comarcaCodi        String?
+  vegueriaCodi       String?
+  creadaPerPersonaId String?
+  creadaPerUserId    String?
+  /// Codi del catàleg d'incidències (lib/diad-incidencies.ts), p. ex. "CON-03"
+  codi               String
+  titol              String
+  gravetat           DiaDGravetat
+  fase               DiaDFase
+  descripcio         String
+  protestaFormulada  Boolean          @default(false)
+  consignadaActa     Boolean          @default(false)
+  reclamacioJE       Boolean          @default(false)
+  estat              DiaDEstatTriatge @default(OBERTA)
+  prioritat          DiaDPrioritat    @default(NORMAL)
+  nivellActual       DiaDNivellAmbit
+  assignadaAId       String?
+  presaAt            DateTime?
+  primeraRespostaAt  DateTime?
+  resoltaAt          DateTime?
+  escalaAt           DateTime?
+  escalats           Int              @default(0)
+  resolucio          String?
+  clientId           String?
+  ocorregudaAt       DateTime         @default(now())
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  fitxers   DiaDFitxer[]
+  missatges DiaDMissatgeFil[]
+
+  @@unique([creadaPerPersonaId, clientId])
+  @@index([eleccioId, estat, nivellActual])
+  @@index([eleccioId, updatedAt])
+  @@index([escalaAt])
+  @@index([mesaId])
+}
+
+model DiaDSollicitud {
+  id                 String              @id @default(cuid())
+  eleccioId          String
+  eleccio            DiaDEleccio         @relation(fields: [eleccioId], references: [id], onDelete: Cascade)
+  mesaId             String?
+  mesa               DiaDMesa?           @relation(fields: [mesaId], references: [id], onDelete: SetNull)
+  colegiId           String?
+  municipiIne        String              @db.VarChar(5)
+  comarcaCodi        String?
+  vegueriaCodi       String?
+  creadaPerPersonaId String?
+  creadaPerUserId    String?
+  tipus              DiaDTipusSollicitud
+  prioritat          DiaDPrioritat       @default(NORMAL)
+  descripcio         String?
+  estat              DiaDEstatTriatge    @default(OBERTA)
+  nivellActual       DiaDNivellAmbit
+  assignadaAId       String?
+  presaAt            DateTime?
+  primeraRespostaAt  DateTime?
+  resoltaAt          DateTime?
+  escalaAt           DateTime?
+  escalats           Int                 @default(0)
+  incidenciaId       String?
+  clientId           String?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  missatges DiaDMissatgeFil[]
+
+  @@unique([creadaPerPersonaId, clientId])
+  @@index([eleccioId, estat, nivellActual])
+  @@index([eleccioId, updatedAt])
+  @@index([escalaAt])
+  @@index([assignadaAId])
+}
+
+model DiaDMissatgeFil {
+  id             String          @id @default(cuid())
+  sollicitudId   String?
+  sollicitud     DiaDSollicitud? @relation(fields: [sollicitudId], references: [id], onDelete: Cascade)
+  incidenciaId   String?
+  incidencia     DiaDIncidencia? @relation(fields: [incidenciaId], references: [id], onDelete: Cascade)
+  autorPersonaId String?
+  autorUserId    String?
+  autorNom       String?
+  text           String
+  /// Nota interna: només la veuen els coordinadors
+  intern         Boolean         @default(false)
+  clientId       String?
+  createdAt      DateTime        @default(now())
+
+  @@index([sollicitudId, createdAt])
+  @@index([incidenciaId, createdAt])
+}
+
+model DiaDEscalat {
+  id           String          @id @default(cuid())
+  /// SOLLICITUD | INCIDENCIA
+  entitat      String
+  entitatId    String
+  deNivell     DiaDNivellAmbit
+  aNivell      DiaDNivellAmbit
+  /// TIMEOUT | MANUAL | SENSE_COORDINADOR | RETORN
+  motiu        String
+  perPersonaId String?
+  perUserId    String?
+  at           DateTime        @default(now())
+
+  @@index([entitat, entitatId])
+}
+
+model DiaDFitxer {
+  id                String          @id @default(cuid())
+  eleccioId         String
+  eleccio           DiaDEleccio     @relation(fields: [eleccioId], references: [id], onDelete: Cascade)
+  path              String
+  mimeType          String
+  mida              Int
+  sha256            String
+  encryptedFileKey  String?
+  encryptionIV      String?
+  encryptionAuthTag String?
+  actaId            String?
+  acta              DiaDActa?       @relation(fields: [actaId], references: [id], onDelete: Cascade)
+  incidenciaId      String?
+  incidencia        DiaDIncidencia? @relation(fields: [incidenciaId], references: [id], onDelete: Cascade)
+  pujatPerPersonaId String?
+  pujatPerUserId    String?
+  capturatAt        DateTime?
+  createdAt         DateTime        @default(now())
+
+  @@index([actaId])
+  @@index([incidenciaId])
+}
+
+model DiaDActa {
+  id                   String        @id @default(cuid())
+  mesaId               String
+  mesa                 DiaDMesa      @relation(fields: [mesaId], references: [id], onDelete: Cascade)
+  personaId            String?
+  estat                DiaDEstatActa @default(PENDENT_IA)
+  iaProveidor          String?
+  iaModel              String?
+  iaError              String?
+  valorsExtrets        Json?
+  discrepancies        Json?
+  validadaPerPersonaId String?
+  validadaPerUserId    String?
+  validadaAt           DateTime?
+  clientId             String?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  fitxers DiaDFitxer[]
+
+  @@unique([mesaId, clientId])
+  @@index([mesaId, estat])
+}
+
+model DiaDRecompte {
+  id                    String           @id @default(cuid())
+  mesaId                String
+  mesa                  DiaDMesa         @relation(fields: [mesaId], references: [id], onDelete: Cascade)
+  font                  DiaDFontRecompte
+  actaId                String?
+  electors              Int?
+  votants               Int
+  nuls                  Int
+  blanc                 Int
+  valids                Int?
+  certificacions        Int?
+  registratPerPersonaId String?
+  registratPerUserId    String?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+
+  linies DiaDRecompteLinia[]
+
+  @@unique([mesaId, font])
+}
+
+model DiaDRecompteLinia {
+  id            String          @id @default(cuid())
+  recompteId    String
+  recompte      DiaDRecompte    @relation(fields: [recompteId], references: [id], onDelete: Cascade)
+  candidaturaId String
+  candidatura   DiaDCandidatura @relation(fields: [candidaturaId], references: [id], onDelete: Cascade)
+  vots          Int
+
+  @@unique([recompteId, candidaturaId])
+}
+
+/// Participació horària informada per l'interventor (avanços oficials de les 11:00, 14:00, 18:00)
+model DiaDParticipacio {
+  id        String   @id @default(cuid())
+  mesaId    String
+  mesa      DiaDMesa @relation(fields: [mesaId], references: [id], onDelete: Cascade)
+  /// "11:00" | "14:00" | "18:00" | "20:00"
+  hora      String
+  votants   Int
+  personaId String?
+  clientId  String?
+  createdAt DateTime @default(now())
+
+  @@unique([mesaId, hora])
+}
+
+model DiaDMissatge {
+  id                   String            @id @default(cuid())
+  eleccioId            String
+  eleccio              DiaDEleccio       @relation(fields: [eleccioId], references: [id], onDelete: Cascade)
+  tipus                DiaDTipusMissatge
+  text                 String
+  destiNivell          DiaDNivellAmbit?
+  destiRef             String?
+  destiRol             DiaDRolPersona?
+  requereixConfirmacio Boolean           @default(false)
+  autorUserId          String?
+  autorPersonaId       String?
+  createdAt            DateTime          @default(now())
+
+  lectures DiaDMissatgeLectura[]
+
+  @@index([eleccioId, createdAt])
+}
+
+model DiaDMissatgeLectura {
+  missatgeId  String
+  missatge    DiaDMissatge @relation(fields: [missatgeId], references: [id], onDelete: Cascade)
+  personaId   String
+  llegitAt    DateTime?
+  confirmatAt DateTime?
+
+  @@id([missatgeId, personaId])
+}
+
+model DiaDAlertaAck {
+  id           String      @id @default(cuid())
+  eleccioId    String
+  eleccio      DiaDEleccio @relation(fields: [eleccioId], references: [id], onDelete: Cascade)
+  clau         String
+  ackPerUserId String?
+  nota         String?
+  at           DateTime    @default(now())
+
+  @@unique([eleccioId, clau])
 }
