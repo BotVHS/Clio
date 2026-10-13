@@ -430,6 +430,15 @@ export const PERMISSION_CATALOG: PermissionGroup[] = [
         defaultLevel: "NONE",
       },
       {
+        key: "atles.exportar",
+        label: "Exportacions",
+        description:
+          "Exportar taules (CSV/XLSX) i informes de comarca (PDF); les exportacions queden auditades",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+        defaultLevel: "NONE",
+      },
+      {
         key: "atles.configuracio",
         label: "Configuració de l'Atles",
         description:
