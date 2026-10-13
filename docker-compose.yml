@@ -117,6 +117,13 @@ services:
       ANTHROPIC_MODEL: "claude-sonnet-4-6"
       CRON_SECRET: "6a3a1fe117142b4234e4f2b7a8ad0a3f0458062c66423d7c40b580091307a78f"
       DRIVE_ROOT_PATH: /app/storage
+      # Còpies de seguretat de la BD (lib/backup.ts): volum propi + una còpia al disc USB.
+      # Carpeta oculta (".backups") perquè el Drive no la mostri. Es guarden 7 dies de
+      # backups diaris i una còpia mensual que dura un mes.
+      BACKUP_DIR: /app/backups
+      BACKUP_MIRROR_DIRS: /app/storage/.backups
+      BACKUP_RETENTION_DAYS: "7"
+      BACKUP_MONTHLY_RETENTION_DAYS: "31"
       # Plens (transcripció de YouTube amb RunPod) — vegeu runpod/plens-worker/README.md
       RUNPOD_API_KEY: ""
       RUNPOD_PLENS_ENDPOINT_ID: ""
@@ -147,8 +154,10 @@ services:
       - "3638:3000"
     volumes:
       - /volumeUSB3/usbshare/Clio:/app/storage
+      - backups_data:/app/backups
 
 volumes:
+  backups_data:
   postgres_data:
   meili_data:
   redis_data:

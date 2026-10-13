@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { hasPermission } from "@/lib/permissions";
-import { runBackup, verifyBackup, pruneOldBackups } from "@/lib/backup";
+import { runBackup, verifyBackup, promoteMonthlyIfDue, pruneOldBackups } from "@/lib/backup";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 
 // ─── POST /api/admin/backup/run ────────────────────────────────────────────────
@@ -25,6 +25,8 @@ export async function POST(req: NextRequest) {
   }
 
   const verification = await verifyBackup(result.filePath!);
+  // Una còpia mensual (només de backups verificats) + purga: 7 dies de diaris i 1 mes de mensual
+  const monthly = verification.ok ? await promoteMonthlyIfDue(result.filePath!).catch(() => null) : null;
   const prunedCount = await pruneOldBackups().catch(() => 0);
 
   await audit({
@@ -33,6 +35,7 @@ export async function POST(req: NextRequest) {
     details: {
       filePath: result.filePath, sizeBytes: result.sizeBytes, durationMs: result.durationMs,
       verified: verification.ok, tableCount: verification.tableCount, verifyError: verification.error,
+      mirrored: result.mirrored, mirrorErrors: result.mirrorErrors, monthly,
       prunedCount, manual: true,
     },
     outcome: verification.ok ? "SUCCESS" : "FAILURE",

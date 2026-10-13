@@ -28,6 +28,39 @@ interface ReextractProgress {
   errors: number;
 }
 
+interface RestoreJob {
+  state: "running" | "done" | "error";
+  phase: string;
+  name: string;
+  startedAt: string;
+  finishedAt?: string;
+  safetyBackup?: string;
+  error?: string;
+}
+
+interface BackupFile {
+  name: string;
+  kind: "diari" | "mensual" | "importat" | "prerestauracio";
+  sizeBytes: number;
+  createdAt: string;
+  copies: number;
+}
+
+const BACKUP_CHUNK_SIZE = 8 * 1024 * 1024; // ha de coincidir amb app/api/admin/backup/import
+
+const BACKUP_KIND_LABEL: Record<BackupFile["kind"], string> = {
+  diari: "Diari",
+  mensual: "Mensual",
+  importat: "Importat",
+  prerestauracio: "Previ a una restauració",
+};
+
+function formatBytes(n: number): string {
+  if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(2)} GB`;
+  if (n >= 1024 ** 2) return `${(n / 1024 ** 2).toFixed(1)} MB`;
+  return `${Math.round(n / 1024)} KB`;
+}
+
 export function SistemaPanel() {
   const { success: toastSuccess, error: toastError } = useToast();
 
@@ -52,16 +85,111 @@ export function SistemaPanel() {
   const [backupStatus, setBackupStatus] = useState<{
     lastBackup: { timestamp: string; outcome: string; details: Record<string, unknown> | null } | null;
     lastDrill: { timestamp: string; outcome: string; details: Record<string, unknown> | null } | null;
+    restoreJob: RestoreJob | null;
   } | null>(null);
   const [backupRunning, setBackupRunning] = useState(false);
+  const [backupList, setBackupList] = useState<BackupFile[] | null>(null);
+  const [importProgress, setImportProgress] = useState<number | null>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
+  const restoreJob = backupStatus?.restoreJob ?? null;
+  const restoring = restoreJob?.state === "running";
 
-  useEffect(() => { loadEmbeddingStats(); loadBackupStatus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { loadEmbeddingStats(); loadBackupStatus(); loadBackupList(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function loadBackupStatus() {
     try {
       const res = await fetch("/api/admin/backup/status");
       if (res.ok) setBackupStatus(await res.json());
     } catch {}
+  }
+
+  async function loadBackupList() {
+    try {
+      const res = await fetch("/api/admin/backup/list");
+      if (res.ok) setBackupList((await res.json()).backups);
+    } catch {}
+  }
+
+  // Mentre hi ha una restauració en curs, consulta l'estat cada 3 s
+  useEffect(() => {
+    if (!restoring) return;
+    const t = setInterval(loadBackupStatus, 3000);
+    return () => clearInterval(t);
+  }, [restoring]);
+
+  const prevRestoreState = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const prev = prevRestoreState.current;
+    prevRestoreState.current = restoreJob?.state;
+    if (prev !== "running" || !restoreJob || restoreJob.state === "running") return;
+    if (restoreJob.state === "done") toastSuccess("Backup restaurat. Recarrega la pàgina per veure les dades restaurades.");
+    else toastError(`La restauració ha fallat: ${restoreJob.error ?? "error desconegut"}`);
+    loadBackupList();
+  }, [restoreJob]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function handleRestore(name: string) {
+    const typed = window.prompt(
+      `Restaurar "${name}" substituirà TOTES les dades actuals de la base de dades.\n` +
+      `Abans es farà automàticament un backup de seguretat de l'estat actual.\n\n` +
+      `Escriu RESTAURAR per confirmar:`
+    );
+    if (typed === null) return;
+    if (typed.trim() !== "RESTAURAR") {
+      toastError("Confirmació incorrecta: no s'ha restaurat res");
+      return;
+    }
+    try {
+      const res = await fetch("/api/admin/backup/restore", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, confirm: "RESTAURAR" }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+      prevRestoreState.current = "running";
+      setBackupStatus((s) => (s ? { ...s, restoreJob: data.restoreJob } : s));
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : "Error iniciant la restauració");
+    }
+  }
+
+  async function handleImportFile(file: File) {
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+    const total = Math.max(1, Math.ceil(file.size / BACKUP_CHUNK_SIZE));
+    setImportProgress(0);
+    try {
+      for (let i = 0; i < total; i++) {
+        const chunk = file.slice(i * BACKUP_CHUNK_SIZE, (i + 1) * BACKUP_CHUNK_SIZE);
+        let res: Response | null = null;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          res = await fetch(`/api/admin/backup/import?id=${id}&index=${i}`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: chunk,
+          }).catch(() => null);
+          if (res?.ok || (res && res.status < 500)) break;
+        }
+        if (!res?.ok) {
+          const data = await res?.json().catch(() => null);
+          throw new Error(data?.error || "Error pujant el fitxer");
+        }
+        setImportProgress(Math.round(((i + 1) / total) * 100));
+      }
+      const res = await fetch("/api/admin/backup/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, fileName: file.name }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+      toastSuccess(`Backup importat i verificat (${data.tableCount} taules). Ja el pots restaurar des de la llista.`);
+      await loadBackupList();
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : "Error important el backup");
+    } finally {
+      setImportProgress(null);
+      if (importInputRef.current) importInputRef.current.value = "";
+    }
   }
 
   async function handleRunBackup() {
@@ -72,10 +200,10 @@ export function SistemaPanel() {
       if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
       toastSuccess(
         data.verified
-          ? `Backup creat i verificat (${Math.round(data.sizeBytes / 1024)} KB)`
-          : `Backup creat però la verificació ha fallat (${Math.round(data.sizeBytes / 1024)} KB)`
+          ? `Backup creat i verificat (${formatBytes(data.sizeBytes)})`
+          : `Backup creat però la verificació ha fallat (${formatBytes(data.sizeBytes)})`
       );
-      await loadBackupStatus();
+      await Promise.all([loadBackupStatus(), loadBackupList()]);
     } catch (err) {
       toastError(err instanceof Error ? err.message : "Error fent el backup");
     } finally {
@@ -457,12 +585,62 @@ export function SistemaPanel() {
         <p className="text-section-label uppercase text-text-tertiary mb-4">CÒPIES DE SEGURETAT</p>
         <p className="text-[13px] text-text-secondary mb-12">
           Dump xifrat de la base de dades cada dia a les 02:30, amb verificació automàtica i un
-          simulacre real de restauració el dia 1 de cada mes.
+          simulacre real de restauració el dia 1 de cada mes. Es guarden els backups dels últims
+          7 dies i una còpia mensual que dura un mes.
         </p>
-        <Button size="sm" variant="secondary" onClick={handleRunBackup} loading={backupRunning}>
-          <Database size={13} />
-          {backupRunning ? "Fent backup..." : "Executar backup ara"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-8">
+          <Button size="sm" variant="secondary" onClick={handleRunBackup} loading={backupRunning} disabled={restoring}>
+            <Database size={13} />
+            {backupRunning ? "Fent backup..." : "Executar backup ara"}
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => importInputRef.current?.click()}
+            loading={importProgress !== null}
+            disabled={restoring}
+          >
+            <FileUp size={13} />
+            {importProgress !== null ? `Pujant... ${importProgress}%` : "Importar backup"}
+          </Button>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".enc,.dump"
+            className="hidden"
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) handleImportFile(f); }}
+          />
+        </div>
+        <p className="mt-6 text-[11px] text-text-tertiary">
+          S&apos;accepten backups de Clio (.dump.enc, xifrats amb la mateixa ENCRYPTION_KEY) o dumps
+          de PostgreSQL en format personalitzat (pg_dump -Fc).
+        </p>
+
+        {restoreJob && (
+          <div
+            role="status"
+            className={`mt-12 rounded-card border px-12 py-8 text-[12px] ${
+              restoreJob.state === "error"
+                ? "border-red-300 text-red-600"
+                : restoreJob.state === "done"
+                  ? "border-green-300 text-green-700"
+                  : "border-border text-text-secondary"
+            }`}
+          >
+            <div className="flex items-center gap-6">
+              {restoreJob.state === "running" && <Loader2 size={12} className="animate-spin" />}
+              <span>
+                Restauració de <span className="font-mono">{restoreJob.name}</span>: {restoreJob.phase}
+              </span>
+            </div>
+            {restoreJob.safetyBackup && (
+              <p className="mt-4 text-text-tertiary">
+                Backup de seguretat previ: <span className="font-mono">{restoreJob.safetyBackup}</span>
+              </p>
+            )}
+            {restoreJob.error && <p className="mt-4 break-words">{restoreJob.error}</p>}
+          </div>
+        )}
 
         {backupStatus && (
           <div className="mt-12 space-y-6 text-[12px]">
@@ -475,7 +653,7 @@ export function SistemaPanel() {
                   </span>
                   {backupStatus.lastBackup.details?.sizeBytes != null && (
                     <span className="text-text-tertiary">
-                      ({Math.round(Number(backupStatus.lastBackup.details.sizeBytes) / 1024)} KB)
+                      ({formatBytes(Number(backupStatus.lastBackup.details.sizeBytes))})
                     </span>
                   )}
                 </>
@@ -493,6 +671,31 @@ export function SistemaPanel() {
                 <span className="text-text-tertiary">Cap encara (mensual, dia 1)</span>
               )}
             </div>
+          </div>
+        )}
+
+        {backupList && backupList.length > 0 && (
+          <div className="mt-16">
+            <p className="text-[12px] text-text-tertiary mb-6">Backups disponibles</p>
+            <ul className="divide-y divide-border border border-border rounded-card text-[12px]">
+              {backupList.map((b) => (
+                <li key={b.name} className="flex flex-wrap items-center gap-8 px-12 py-6">
+                  <span className="text-text-primary">{new Date(b.createdAt).toLocaleString("ca-ES")}</span>
+                  <span className="text-text-tertiary">{BACKUP_KIND_LABEL[b.kind]}</span>
+                  <span className="text-text-tertiary">{formatBytes(b.sizeBytes)}</span>
+                  {b.copies > 1 && <span className="text-text-tertiary">{b.copies} còpies</span>}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="ml-auto"
+                    onClick={() => handleRestore(b.name)}
+                    disabled={restoring || backupRunning || importProgress !== null}
+                  >
+                    Restaurar
+                  </Button>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
       </section>

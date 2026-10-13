@@ -62,6 +62,8 @@ export type AuditAction =
   | "AUDIT_RETENTION_CLEANUP"
   | "BACKUP_CREATED"
   | "BACKUP_RESTORE_DRILL"
+  | "BACKUP_IMPORTED"
+  | "BACKUP_RESTORED"
   // ── Usuaris (admin) ────────────────────────────────────────────────────────
   | "USER_LIST"
   | "USER_CREATE"

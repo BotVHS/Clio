@@ -306,7 +306,7 @@ export async function registerNode() {
   // de backups antics. Desactivable amb BACKUP_ENABLED=false.
   if (process.env.BACKUP_ENABLED !== "false") {
     cron.schedule("30 2 * * *", async () => {
-      const { runBackup, verifyBackup, pruneOldBackups } = await import("@/lib/backup");
+      const { runBackup, verifyBackup, promoteMonthlyIfDue, pruneOldBackups } = await import("@/lib/backup");
       const { audit } = await import("@/lib/audit-logger");
       const result = await runBackup();
       if (!result.ok) {
@@ -319,6 +319,8 @@ export async function registerNode() {
       }
 
       const verification = await verifyBackup(result.filePath!);
+      // Una còpia mensual (només de backups verificats) + purga: 7 dies de diaris i 1 mes de mensual
+      const monthly = verification.ok ? await promoteMonthlyIfDue(result.filePath!).catch(() => null) : null;
       const prunedCount = await pruneOldBackups().catch(() => 0);
 
       console.log(
@@ -331,6 +333,7 @@ export async function registerNode() {
         details: {
           filePath: result.filePath, sizeBytes: result.sizeBytes, durationMs: result.durationMs,
           verified: verification.ok, tableCount: verification.tableCount, verifyError: verification.error,
+          mirrored: result.mirrored, mirrorErrors: result.mirrorErrors, monthly,
           prunedCount,
         },
         outcome: verification.ok ? "SUCCESS" : "FAILURE",

@@ -3,10 +3,14 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { hasPermission } from "@/lib/permissions";
+import { getRestoreJob } from "@/lib/backup";
+
+export const dynamic = "force-dynamic";
 
 // ─── GET /api/admin/backup/status ──────────────────────────────────────────────
 // Últim backup i últim simulacre de restauració, a partir del registre d'auditoria
-// (no hi ha taula pròpia — evita duplicar l'estat que ja queda a AuditLog).
+// (no hi ha taula pròpia — evita duplicar l'estat que ja queda a AuditLog), i
+// l'estat de la restauració en curs, si n'hi ha (és en memòria).
 export async function GET() {
   const session = await auth();
   if (!session?.user) return errorResponse("No autenticat", "UNAUTHORIZED", 401);
@@ -27,5 +31,5 @@ export async function GET() {
     }),
   ]);
 
-  return NextResponse.json({ lastBackup, lastDrill });
+  return NextResponse.json({ lastBackup, lastDrill, restoreJob: getRestoreJob() });
 }

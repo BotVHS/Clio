@@ -257,8 +257,11 @@ El diccionari personal es desa al navegador.
   ≤60s gràcies a la revalidació periòdica de sessió).
 - **Còpies de seguretat** automatitzades: dump xifrat (AES-256-GCM) de PostgreSQL cada dia a les
   02:30, amb verificació automàtica (`pg_restore --list`) i un simulacre real de restauració el dia
-  1 de cada mes. Configuració a `.env` (`BACKUP_ENABLED`, `BACKUP_DIR`, `BACKUP_RETENTION_DAYS`);
-  estat i llançament manual des d'Administració → Sistema.
+  1 de cada mes. Es guarden 7 dies de backups diaris i una còpia mensual que dura un mes, a
+  `BACKUP_DIR` i a cada directori de `BACKUP_MIRROR_DIRS` (al `docker-compose.yml`, el disc USB:
+  `/app/storage/.backups`). Configuració a `.env` (`BACKUP_ENABLED`, `BACKUP_DIR`,
+  `BACKUP_MIRROR_DIRS`, `BACKUP_RETENTION_DAYS`, `BACKUP_MONTHLY_RETENTION_DAYS`); estat,
+  llançament manual, importació d'un fitxer de backup i restauració des d'Administració → Sistema.
 - **Cerca universal**: `Ctrl/⌘+K` obre una paleta de cerca semàntica sobre intervencions,
   propostes, municipi, Base de Coneixement i Arxius alhora (respectant els permisos de l'usuari a
   cada font); també disponible com a pàgina completa a `/cerca-universal`.
