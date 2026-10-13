@@ -13,6 +13,7 @@ import { autorAudit, requireActorDiaD } from "@/lib/diad-acces";
 import { carregaElement } from "@/lib/diad-triatge";
 import { desaFotos, llegeixFotos } from "@/lib/diad-camp";
 import { ErrorFitxer } from "@/lib/diad-fitxers";
+import type { FotosResposta } from "@/lib/diad-contracte";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     const sha = form.getAll("sha256").map((x) => (typeof x === "string" && /^[a-f0-9]{64}$/.test(x) ? x : undefined));
     const desats = await desaFotos(a.eleccioId, "incidencies", fotos, { incidenciaId: element.id }, { personaId: a.personaId, userId: a.personaId ? null : a.userId }, { capturatAt, tipusDocument: "ALTRES", sha256Client: sha });
     await audit({ ...autorAudit(a), action: "DIAD_INCIDENCIA_FOTO_UPLOAD", resource: "DiaDIncidencia", resourceId: element.id, details: { eleccioId: a.eleccioId, fotos: desats.length, hashos: desats.map((d) => d.sha256Original.slice(0, 16)).join(",") }, ...metaReq(req) });
-    return json<{ fitxers: typeof desats }>({ fitxers: desats }, { status: 201 });
+    return json<FotosResposta>({ fitxers: desats }, { status: 201 });
   } catch (err) {
     if (err instanceof ErrorFitxer) return errorResponse(err.message, "FITXER_INVALID", err.status);
     throw err;

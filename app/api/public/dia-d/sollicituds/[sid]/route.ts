@@ -12,7 +12,7 @@ import { cosInvalid, json, llegeixJson, metaReq, noTrobat } from "@/lib/diad";
 import { autorAudit, requireActorDiaD } from "@/lib/diad-acces";
 import { carregaElement, historialEscalat } from "@/lib/diad-triatge";
 import { calculaEscalaAt, configEscalat, estatObert } from "@/lib/diad-core";
-import type { ElementCua, EscalatHistoric } from "@/lib/diad-contracte";
+import type { ElementCua, ElementDetallResposta } from "@/lib/diad-contracte";
 
 export const dynamic = "force-dynamic";
 type Params = { params: { sid: string } };
@@ -22,7 +22,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   if (!r.ok) return r.response;
   const element = await carregaElement(r.actor, "SOLLICITUD", params.sid);
   if (!element) return noTrobat("Sol·licitud");
-  return json<{ element: ElementCua; escalades: EscalatHistoric[] }>({ element, escalades: await historialEscalat("SOLLICITUD", params.sid) });
+  return json<ElementDetallResposta>({ element, escalades: await historialEscalat("SOLLICITUD", params.sid) });
 }
 
 export async function PATCH(req: NextRequest, { params }: Params) {

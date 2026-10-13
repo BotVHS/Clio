@@ -14,7 +14,7 @@ import { audit } from "@/lib/audit-logger";
 import { accessosCreaSchema, accessosRevocaSchema } from "@/lib/diad-schemas";
 import { carregaEleccio, cosInvalid, desxifra, iso, json, llegeixJson, metaReq, noTrobat } from "@/lib/diad";
 import { estatAcces, generaPin, generaToken, hashToken } from "@/lib/diad-acces-core";
-import { DIAD_RUTES, type AccessosGenerats, type AccessosResposta } from "@/lib/diad-contracte";
+import { DIAD_RUTES, type AccessosGenerats, type AccessosResposta, type AccessosRevocatsResposta } from "@/lib/diad-contracte";
 
 export const dynamic = "force-dynamic";
 type Params = { params: { id: string } };
@@ -117,5 +117,5 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     prisma.diaDSessio.updateMany({ where: { accesId: { in: ids }, revocadaAt: null }, data: { revocadaAt: now } }),
   ]);
   await audit({ userId: user.id, userEmail: user.email, action: "DIAD_ACCES_REVOCAT", resource: "DiaDEleccio", resourceId: e.id, details: { revocats: ids.length }, severity: "WARN", ...metaReq(req) });
-  return json<{ ok: true; revocats: number }>({ ok: true, revocats: ids.length });
+  return json<AccessosRevocatsResposta>({ ok: true, revocats: ids.length });
 }

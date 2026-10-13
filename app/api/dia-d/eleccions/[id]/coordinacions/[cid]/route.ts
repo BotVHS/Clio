@@ -11,7 +11,7 @@ import { audit } from "@/lib/audit-logger";
 import { coordinacioEditaSchema } from "@/lib/diad-schemas";
 import { cosInvalid, json, llegeixJson, metaReq, noTrobat } from "@/lib/diad";
 import { coordinacioDTO } from "@/lib/diad-assignacions";
-import type { Coordinacio } from "@/lib/diad-contracte";
+import type { Coordinacio, CoordinacioEliminadaResposta } from "@/lib/diad-contracte";
 
 export const dynamic = "force-dynamic";
 type Params = { params: { id: string; cid: string } };
@@ -74,5 +74,5 @@ export async function DELETE(req: NextRequest, { params }: Params) {
   }
   await prisma.diaDCoordinacio.delete({ where: { id: c.id } });
   await audit({ userId: user.id, userEmail: user.email, action: "DIAD_COORDINACIO_DELETE", resource: "DiaDCoordinacio", resourceId: c.id, details: { eleccioId: params.id, personaId: c.personaId, nivell: c.nivell, reassignats, reassignaA }, ...metaReq(req) });
-  return json<{ ok: true; reassignats: number }>({ ok: true, reassignats });
+  return json<CoordinacioEliminadaResposta>({ ok: true, reassignats });
 }

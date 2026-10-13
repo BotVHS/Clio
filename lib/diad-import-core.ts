@@ -47,6 +47,13 @@ export function mapejaColumnes<K extends string>(capcaleres: string[], patrons: 
   return out;
 }
 
+/** Capçaleres del fitxer: unió de les claus de totes les files (en ordre d'aparició). */
+export function capcaleresDe(files: Fila[]): string[] {
+  const out = new Set<string>();
+  for (const f of files) for (const k of Object.keys(f)) out.add(k);
+  return Array.from(out);
+}
+
 function text(v: unknown): string {
   if (v == null) return "";
   if (v instanceof Date) return v.toISOString().slice(0, 10);
@@ -97,12 +104,17 @@ const SI = /^(1|si|sí|s|x|true|yes|y)$/i;
 
 /** Interpreta les files d'un fitxer de meses (la fila 1 del full és la capçalera: fila de dades = índex + 2). */
 export function parseFilesMeses(files: Fila[]): ResultatParse<FilaMesa> {
-  const capcaleres = files.length ? Object.keys(files[0]) : [];
+  const capcaleres = capcaleresDe(files);
   const col = mapejaColumnes(capcaleres, PATRONS_MESES);
   const errors: ErrorFila[] = [];
   const avisos: ErrorFila[] = [];
   const valides: FilaMesa[] = [];
   const vistes = new Set<string>();
+  // Una columna «mesa» amb el codi complet fa de codi
+  if (!col.codi && col.mesa && !col.municipiIne && files.some((f) => normalitzaCodiMesa(text(f[col.mesa!])))) {
+    col.codi = col.mesa;
+    delete col.mesa;
+  }
   if (!col.codi && !(col.municipiIne && col.districte && col.seccio && col.mesa)) {
     errors.push({ fila: 1, missatge: "Falten columnes: cal «codi_mesa» o bé «municipi_ine», «districte», «seccio» i «mesa»" });
     return { valides, errors, avisos, columnes: col as Record<string, string> };
@@ -155,7 +167,7 @@ export const PATRONS_PERSONES = {
   email: [/^email$/, /^correu$/, /^e_mail$/, /^correu_electronic$/, /^mail$/],
   rol: [/^rol$/, /^funcio$/, /^funcion$/, /^tipus$/],
   municipiIne: [/^municipi_ine$/, /^ine$/, /^municipi_cens$/, /^ine_cens$/, /^municipi_inscripcio$/],
-  colegi: [/^colegi$/, /^col_legi$/, /^colegio$/, /^local$/],
+  colegi: [/^colegi$/, /^col_legi$/, /^collegi$/, /^colegio$/, /^local$/],
   mesa: [/^mesa$/, /^codi_mesa$/, /^codigo_mesa$/],
   torn: [/^torn$/, /^turno$/],
 } satisfies Record<string, RegExp[]>;
@@ -193,7 +205,7 @@ export function interpretaTorn(v: string): DiaDTorn | null {
 }
 
 export function parseFilesPersones(files: Fila[]): ResultatParse<FilaPersona> {
-  const capcaleres = files.length ? Object.keys(files[0]) : [];
+  const capcaleres = capcaleresDe(files);
   const col = mapejaColumnes(capcaleres, PATRONS_PERSONES);
   const errors: ErrorFila[] = [];
   const avisos: ErrorFila[] = [];
@@ -210,7 +222,7 @@ export function parseFilesPersones(files: Fila[]): ResultatParse<FilaPersona> {
       if (Object.values(f).some((v) => text(v))) errors.push({ fila, missatge: "Falta el nom" });
       return;
     }
-    let dni: string | null = col.dni ? normalitzaDocument(text(f[col.dni])) || null : null;
+    const dni: string | null = col.dni ? normalitzaDocument(text(f[col.dni])) || null : null;
     if (dni && !validaDniNie(dni)) {
       errors.push({ fila, missatge: "DNI/NIE invàlid" });
       return;
@@ -305,7 +317,7 @@ export function columnesCandidatura(capcaleres: string[], usades: Set<string>, c
 }
 
 export function parseFilesResultats(files: Fila[], candidatures: readonly CandidaturaRef[]): ResultatParse<FilaResultat> & { candidatures: Record<string, string>; noReconegudes: string[] } {
-  const capcaleres = files.length ? Object.keys(files[0]) : [];
+  const capcaleres = capcaleresDe(files);
   const col = mapejaColumnes(capcaleres, PATRONS_RESULTATS);
   const errors: ErrorFila[] = [];
   const avisos: ErrorFila[] = [];
@@ -322,6 +334,8 @@ export function parseFilesResultats(files: Fila[], candidatures: readonly Candid
   files.forEach((f, i) => {
     const fila = i + 2;
     let mesa: CodiMesa | null = col.codi ? normalitzaCodiMesa(text(f[col.codi])) : null;
+    // Una columna «mesa» amb el codi complet (sense columnes de municipi/secció)
+    if (!mesa && !col.codi && col.mesa && !col.municipiIne) mesa = normalitzaCodiMesa(text(f[col.mesa]));
     if (!mesa && col.municipiIne && col.districte && col.seccio) mesa = normalitzaCodiMesa(`${normalitzaIne(text(f[col.municipiIne])) ?? ""} ${text(f[col.districte])} ${text(f[col.seccio])} ${col.mesa ? text(f[col.mesa]) || "U" : "U"}`);
     if (!mesa) {
       if (Object.values(f).some((v) => text(v))) errors.push({ fila, missatge: "Codi de mesa invàlid" });

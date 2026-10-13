@@ -762,6 +762,68 @@ export interface EscalatHistoric {
   at: string;
 }
 
+/** GET /api/public/dia-d/incidencies/[iid] i /sollicituds/[sid] */
+export interface ElementDetallResposta {
+  element: ElementCua;
+  escalades: EscalatHistoric[];
+}
+
+/** 409 de POST /api/public/dia-d/sollicituds quan ja n'hi ha una d'oberta del mateix tipus */
+export interface SollicitudJaObertaError extends ErrorResposta {
+  code: "JA_OBERTA";
+  sollicitudId: string;
+  createdAt: string;
+}
+
+/** 409 de PATCH /api/public/dia-d/coord/[entitat]/[id] amb `versio` desfasada */
+export interface ConflicteError extends ErrorResposta {
+  code: "CONFLICTE";
+  element: ElementCua;
+}
+
+/** POST /api/public/dia-d/incidencies/[iid]/fotos */
+export interface FotosResposta {
+  fitxers: { id: string; sha256: string; sha256Original: string; coincideixHashClient: boolean | null }[];
+}
+
+/** DELETE /api/dia-d/eleccions/[id]/coordinacions/[cid] */
+export interface CoordinacioEliminadaResposta {
+  ok: true;
+  reassignats: number;
+}
+
+/** DELETE /api/dia-d/eleccions/[id]/accessos */
+export interface AccessosRevocatsResposta {
+  ok: true;
+  revocats: number;
+}
+
+/**
+ * Codis d'error específics del Dia D (camp `code` de l'error) que la UI ha de tractar:
+ * CONSENTIMENT_REQUERIT (409, cal demanar el consentiment RGPD), PIN_INCORRECTE (401),
+ * BLOQUEJAT (423), ENLLAC_INVALID (410), TERMINI_INTERVENTORS (409, T-3), MAXIM_INTERVENTORS (409),
+ * TITULAR_EXISTENT (409), JA_OBERTA (409), CONFLICTE (409), SEGONA_VALIDACIO (409),
+ * MOTIU_REQUERIT (400), ABANS_DHORA (423, resultats abans del tancament), FORA_AMBIT (403/409),
+ * SENSE_PERSONA (403, usuari de Clio sense fitxa), RATE_LIMITED (429).
+ */
+export const DIAD_CODIS_ERROR = [
+  "CONSENTIMENT_REQUERIT",
+  "PIN_INCORRECTE",
+  "BLOQUEJAT",
+  "ENLLAC_INVALID",
+  "TERMINI_INTERVENTORS",
+  "MAXIM_INTERVENTORS",
+  "TITULAR_EXISTENT",
+  "JA_OBERTA",
+  "CONFLICTE",
+  "SEGONA_VALIDACIO",
+  "MOTIU_REQUERIT",
+  "ABANS_DHORA",
+  "FORA_AMBIT",
+  "SENSE_PERSONA",
+  "RATE_LIMITED",
+] as const;
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Camp (interventor / apoderat / coordinador) — /api/public/dia-d/*
 // ═══════════════════════════════════════════════════════════════════════════
