@@ -222,6 +222,8 @@ export async function registerNode() {
   (await import("@/lib/drive-embargo")).registerEmbargoCron(cron);
   // Dia D: escalat automàtic d'incidències i sol·licituds (cada minut) i purga RGPD (diària)
   (await import("@/lib/diad-escalat")).registerDiaDCron(cron);
+  // Atles: conciliació d'INE, historial d'estats calculats i alertes crítiques (06:40)
+  (await import("@/lib/atles-cron")).registerAtlesCron(cron);
 
   // Institucions (diputacions, AMB, consells comarcals actius): sincronització
   // incremental de totes les fonts + alertes + índex de cerca (i IA automàtica de

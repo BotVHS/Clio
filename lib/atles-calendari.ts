@@ -143,3 +143,10 @@ export function calculaCalendari(
 export function dataFita(cal: { fites: FitaCalculada[] }, clau: string): string | null {
   return cal.fites.find((f) => f.clau === clau)?.data ?? null;
 }
+
+/** Ajustos efectius: els de l'elecció (JSON) sobre els dies de convocatòria per defecte. */
+export function ajustosCalendari(json: unknown, diesConvocatoria: number = DIES_CONVOCATORIA_PER_DEFECTE): AjustosCalendari {
+  const base: AjustosCalendari = { diesConvocatoria };
+  if (!json || typeof json !== "object" || Array.isArray(json)) return base;
+  return { ...base, ...(json as AjustosCalendari) };
+}

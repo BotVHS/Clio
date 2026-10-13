@@ -4,7 +4,7 @@
  */
 
 import { clauGeo } from "./atles-ambits";
-import { calculaCalendari, diesEntre } from "./atles-calendari";
+import { ajustosCalendari, calculaCalendari, diesEntre } from "./atles-calendari";
 import { midaLlista } from "./atles-candidatura";
 import type {
   AtlesAgregat,
@@ -318,7 +318,7 @@ export function calculaKpi(ctx: ContextAtles, o: OpcionsVista, ambitId = "CAT"):
   for (const a of o.alertes) if (!a.ambitId || (visibles.has(a.ambitId) && abastPotVeure(o.abast, a.ambitId))) alertes[a.severitat]++;
   let eleccio: AtlesKpi["eleccio"] = null;
   if (d.eleccio) {
-    const cal = calculaCalendari(d.eleccio, d.avui, (d.eleccio.calendari as object | null) ?? { diesConvocatoria: d.parametres.diesConvocatoria });
+    const cal = calculaCalendari(d.eleccio, d.avui, ajustosCalendari(d.eleccio.calendari, d.parametres.diesConvocatoria));
     eleccio = { id: d.eleccio.id, nom: d.eleccio.nom, data: cal.eleccions, diesFins: diesEntre(d.avui, cal.eleccions), seguentFita: cal.seguent };
   }
   return {

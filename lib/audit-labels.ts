@@ -376,6 +376,48 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   DIAD_SIMULACRE: "Dia D · simulacre d'escalada",
   DIAD_MOSTRA_PVT: "Dia D · mostra de meses per al recompte ràpid",
   DIAD_PURGA_DADES: "Dia D · purga de dades personals (RGPD)",
+  // Atles d'implantació territorial
+  ATLES_IMPLANTACIO_UPDATE: "Atles · implantació modificada (estat, prioritat, etiquetes)",
+  ATLES_ORGAN_CREATE: "Atles · òrgan creat",
+  ATLES_ORGAN_UPDATE: "Atles · òrgan modificat",
+  ATLES_ORGAN_DELETE: "Atles · òrgan dissolt",
+  ATLES_ORGANIGRAMA_GENERATE: "Atles · organigrama generat a partir d'un òrgan",
+  ATLES_CARREC_CREATE: "Atles · càrrec assignat",
+  ATLES_CARREC_UPDATE: "Atles · càrrec modificat",
+  ATLES_CARREC_REMOVE: "Atles · cessament d'un càrrec",
+  ATLES_PERSONA_CREATE: "Atles · persona creada",
+  ATLES_PERSONA_UPDATE: "Atles · persona modificada",
+  ATLES_PERSONA_DELETE: "Atles · persona anonimitzada (supressió)",
+  ATLES_PERSONA_VIEW: "Atles · consulta de la fitxa d'una persona",
+  ATLES_PERSONA_CONTACTE_VIEW: "Atles · consulta de les dades de contacte d'una persona",
+  ATLES_PERSONES_LIST: "Atles · llistat de persones amb dades personals",
+  ATLES_ELECCIO_CREATE: "Atles · elecció creada",
+  ATLES_ELECCIO_UPDATE: "Atles · elecció modificada",
+  ATLES_CANDIDATURA_CREATE: "Atles · candidatura creada",
+  ATLES_CANDIDATURA_UPDATE: "Atles · candidatura modificada (estat, cap de llista)",
+  ATLES_CANDIDATS_UPDATE: "Atles · llista de candidats modificada",
+  ATLES_REGIDOR_CREATE: "Atles · càrrec electe afegit",
+  ATLES_REGIDOR_UPDATE: "Atles · càrrec electe modificat",
+  ATLES_REGIDOR_DELETE: "Atles · càrrec electe eliminat",
+  ATLES_REGIDORS_SYNC: "Atles · sincronització de regidors amb els espais municipals",
+  ATLES_OBJECTIU_CREATE: "Atles · objectiu creat",
+  ATLES_OBJECTIU_UPDATE: "Atles · objectiu modificat",
+  ATLES_OBJECTIU_DELETE: "Atles · objectiu eliminat",
+  ATLES_ACTIVITAT_CREATE: "Atles · activitat registrada",
+  ATLES_ACTIVITAT_UPDATE: "Atles · activitat modificada",
+  ATLES_ACTIVITAT_DELETE: "Atles · activitat eliminada",
+  ATLES_RECOMPTE_CREATE: "Atles · recompte agregat registrat",
+  ATLES_ALERTA_GESTIO: "Atles · alerta assignada, ajornada o descartada",
+  ATLES_ALERTES_NOTIFICA: "Atles · notificació d'alertes crítiques",
+  ATLES_CATALEG_CREATE: "Atles · element de catàleg creat",
+  ATLES_CATALEG_UPDATE: "Atles · element de catàleg modificat",
+  ATLES_CATALEG_DELETE: "Atles · element de catàleg desactivat o eliminat",
+  ATLES_ABAST_ASSIGN: "Atles · abast territorial assignat",
+  ATLES_ABAST_REVOKE: "Atles · abast territorial retirat",
+  ATLES_IMPORT: "Atles · importació de dades",
+  ATLES_EXPORT: "Atles · exportació de dades",
+  ATLES_INFORME_PDF: "Atles · informe PDF descarregat",
+  ATLES_CONCILIACIO_APPLY: "Atles · conciliació de noms de municipi aplicada",
 };
 
 const VERB_LABELS: Record<string, string> = {
@@ -437,6 +479,18 @@ export const PARLAMENT_AUDIT_CATEGORIES: AuditCategory[] = [
   { id: "auditoria", label: "Auditoria", prefixes: ["PARLAMENT_AUDITORIA_"] },
   { id: "sincronitzacio", label: "Sincronització", prefixes: ["PARLAMENT_SYNC_"] },
   { id: "iniciatives", label: "Iniciatives", prefixes: ["PARLAMENT_INICIATIVA_"] },
+];
+
+/** Categories de les accions de l'Atles d'implantació territorial. */
+export const ATLES_AUDIT_CATEGORIES: AuditCategory[] = [
+  { id: "implantacio", label: "Implantació i objectius", prefixes: ["ATLES_IMPLANTACIO_", "ATLES_OBJECTIU_", "ATLES_ACTIVITAT_", "ATLES_RECOMPTE_"] },
+  { id: "organs", label: "Òrgans i càrrecs", prefixes: ["ATLES_ORGAN_", "ATLES_ORGANIGRAMA_", "ATLES_CARREC_"] },
+  { id: "persones", label: "Persones (dades personals)", prefixes: ["ATLES_PERSONA_", "ATLES_PERSONES_"] },
+  { id: "candidatures", label: "Eleccions i candidatures", prefixes: ["ATLES_ELECCIO_", "ATLES_CANDIDATURA_", "ATLES_CANDIDATS_"] },
+  { id: "regidors", label: "Càrrecs electes", prefixes: ["ATLES_REGIDOR_", "ATLES_REGIDORS_"] },
+  { id: "alertes", label: "Alertes", prefixes: ["ATLES_ALERTA_", "ATLES_ALERTES_"] },
+  { id: "configuracio", label: "Configuració i abast", prefixes: ["ATLES_CATALEG_", "ATLES_ABAST_"] },
+  { id: "dades", label: "Importacions, exportacions i conciliació", prefixes: ["ATLES_IMPORT", "ATLES_EXPORT", "ATLES_INFORME_", "ATLES_CONCILIACIO_"] },
 ];
 
 export function auditCategoryOf(action: string, categories: AuditCategory[] = MUNICIPI_AUDIT_CATEGORIES): AuditCategory | null {

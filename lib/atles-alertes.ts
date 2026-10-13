@@ -18,7 +18,7 @@
  * descartar (AtlesAlertaEstat) i per no notificar-la dues vegades.
  */
 
-import { calculaCalendari, dataFita, diesEntre } from "./atles-calendari";
+import { ajustosCalendari, calculaCalendari, dataFita, diesEntre } from "./atles-calendari";
 import { validaLlista } from "./atles-candidatura";
 import { reglaDeEleccio } from "./atles-estats";
 import type { ReglaCataleg, Severitat } from "./atles-model";
@@ -82,7 +82,7 @@ export function calculaAlertes(ctx: ContextAtles): Alerta[] {
   const regla = (clau: string) => regles.get(clau) ?? null;
 
   // Calendari de l'elecció activa
-  const cal = d.eleccio ? calculaCalendari(d.eleccio, avui, (d.eleccio.calendari as object | null) ?? { diesConvocatoria: d.parametres.diesConvocatoria }) : null;
+  const cal = d.eleccio ? calculaCalendari(d.eleccio, avui, ajustosCalendari(d.eleccio.calendari, d.parametres.diesConvocatoria)) : null;
   const presentacio = cal ? dataFita(cal, "PRESENTACIO_CANDIDATURES") : null;
   const diesPresentacio = presentacio ? diesEntre(avui, presentacio) : null;
 
