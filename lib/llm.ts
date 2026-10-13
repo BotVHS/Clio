@@ -27,6 +27,12 @@ export const DEFAULT_ANTHROPIC_FAST_MODEL = "claude-haiku-4-5";
 
 export type LlmTier = "fast" | "smart";
 
+/** Imatge adjunta (base64 sense prefix data:). Anthropic: bloc image; Ollama: `images[]` amb OLLAMA_OCR_MODEL. */
+export interface LlmImage {
+  base64: string;
+  mediaType: "image/jpeg" | "image/png" | "image/webp" | "image/gif";
+}
+
 export interface LlmCompleteOptions {
   system?: string;
   prompt: string;
@@ -40,6 +46,8 @@ export interface LlmCompleteOptions {
   /** false = mai proveïdors externs (només Ollama local). Per defecte true. */
   allowExternal?: boolean;
   timeoutMs?: number;
+  /** Imatges per a models de visió (opcional; sense imatges el comportament no canvia) */
+  images?: LlmImage[];
 }
 
 export interface LlmCompleteResult {
@@ -108,11 +116,16 @@ function anthropicModel(tier: LlmTier): string {
 }
 
 /** Proveïdor que faria servir `llmComplete` amb aquestes opcions (per a claus de cache, UI…). */
-export function llmProviderFor(opts: { tier: LlmTier; allowExternal?: boolean }): { provider: "anthropic" | "ollama"; model: string } {
+export function llmProviderFor(opts: { tier: LlmTier; allowExternal?: boolean; images?: LlmImage[] }): { provider: "anthropic" | "ollama"; model: string } {
   if (process.env.ANTHROPIC_API_KEY && opts.allowExternal !== false) {
     return { provider: "anthropic", model: anthropicModel(opts.tier) };
   }
-  return { provider: "ollama", model: ollamaModel() };
+  return { provider: "ollama", model: opts.images?.length ? ollamaVisionModel() : ollamaModel() };
+}
+
+/** Model de visió d'Ollama per a imatges (OCR d'actes, etc.). */
+function ollamaVisionModel(): string {
+  return process.env.OLLAMA_OCR_MODEL || process.env.OLLAMA_VISION_MODEL || "llama3.2-vision";
 }
 
 function ollamaModel(): string {
@@ -127,7 +140,17 @@ async function callAnthropic(opts: LlmCompleteOptions, model: string) {
       model,
       max_tokens: opts.maxTokens,
       ...(opts.system ? { system: opts.system } : {}),
-      messages: [{ role: "user", content: opts.prompt }],
+      messages: [
+        {
+          role: "user",
+          content: opts.images?.length
+            ? [
+                ...opts.images.map((img) => ({ type: "image" as const, source: { type: "base64" as const, media_type: img.mediaType, data: img.base64 } })),
+                { type: "text" as const, text: opts.prompt },
+              ]
+            : opts.prompt,
+        },
+      ],
     },
     { timeout: opts.timeoutMs ?? 120_000 }
   );
@@ -145,7 +168,7 @@ async function callAnthropic(opts: LlmCompleteOptions, model: string) {
 async function callOllama(opts: LlmCompleteOptions, model: string) {
   const timeoutMs = opts.timeoutMs ?? 120_000;
   const fullPrompt = opts.system ? `${opts.system}\n\n${opts.prompt}` : opts.prompt;
-  if (opts.json) {
+  if (opts.json && !opts.images?.length) {
     // Reutilitza la crida existent (format: "json")
     const { ollamaGenerate } = await import("./drive-ia");
     const text = await ollamaGenerate(model, fullPrompt, timeoutMs);
@@ -162,6 +185,8 @@ async function callOllama(opts: LlmCompleteOptions, model: string) {
       model,
       prompt: opts.prompt,
       ...(opts.system ? { system: opts.system } : {}),
+      ...(opts.images?.length ? { images: opts.images.map((i) => i.base64) } : {}),
+      ...(opts.json ? { format: "json" } : {}),
       stream: false,
       options: { num_predict: opts.maxTokens },
     }),

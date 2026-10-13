@@ -576,7 +576,66 @@ export type AuditAction =
   | "PREMSA_DESA_DRIVE"
   | "DRIVE_ARGUMENTARI_CREATE"
   | "DRIVE_ADAPTACIO_GENERATE"
-  | "DRIVE_ADAPTACIO_UPDATE";
+  | "DRIVE_ADAPTACIO_UPDATE"
+  // ── Dia D ───────────────────────────────────────────────────────────────────
+  | "DIAD_ELECCIO_CREATE"
+  | "DIAD_ELECCIO_UPDATE"
+  | "DIAD_ELECCIO_ESTAT_CHANGE"
+  | "DIAD_ELECCIO_IA_EXTERNA_CHANGE"
+  | "DIAD_CANDIDATURA_CREATE"
+  | "DIAD_CANDIDATURA_UPDATE"
+  | "DIAD_CANDIDATURA_DELETE"
+  | "DIAD_COLEGI_CREATE"
+  | "DIAD_COLEGI_UPDATE"
+  | "DIAD_COLEGI_DELETE"
+  | "DIAD_MESA_CREATE"
+  | "DIAD_MESA_UPDATE"
+  | "DIAD_MESA_DELETE"
+  | "DIAD_IMPORT_MESES"
+  | "DIAD_IMPORT_PERSONES"
+  | "DIAD_IMPORT_RESULTATS"
+  | "DIAD_PERSONA_CREATE"
+  | "DIAD_PERSONA_UPDATE"
+  | "DIAD_PERSONA_DELETE"
+  | "DIAD_PERSONA_DADES_VIEW"
+  | "DIAD_ASSIGNACIO_CREATE"
+  | "DIAD_ASSIGNACIO_UPDATE"
+  | "DIAD_ASSIGNACIO_DELETE"
+  | "DIAD_TERMINI_FORCAT"
+  | "DIAD_COORDINACIO_CREATE"
+  | "DIAD_COORDINACIO_UPDATE"
+  | "DIAD_COORDINACIO_DELETE"
+  | "DIAD_ACCES_GENERAT"
+  | "DIAD_ACCES_REVOCAT"
+  | "DIAD_ACCES_FALLIT"
+  | "DIAD_ACCES_BLOQUEJAT"
+  | "DIAD_SESSIO_INICI"
+  | "DIAD_SESSIO_FI"
+  | "DIAD_CHECKIN"
+  | "DIAD_CHECKLIST_UPDATE"
+  | "DIAD_PARTICIPACIO"
+  | "DIAD_INCIDENCIA_CREATE"
+  | "DIAD_INCIDENCIA_UPDATE"
+  | "DIAD_INCIDENCIA_FOTO_UPLOAD"
+  | "DIAD_SOLLICITUD_CREATE"
+  | "DIAD_SOLLICITUD_UPDATE"
+  | "DIAD_SOLLICITUD_CANCEL"
+  | "DIAD_TRIATGE"
+  | "DIAD_ESCALAT"
+  | "DIAD_FIL_MISSATGE"
+  | "DIAD_MISSATGE_DIFUSIO"
+  | "DIAD_ALERTA_ACK"
+  | "DIAD_ACTA_UPLOAD"
+  | "DIAD_ACTA_IA"
+  | "DIAD_ACTA_VALIDADA"
+  | "DIAD_ACTA_REPROCESSAR"
+  | "DIAD_RECOMPTE_UPDATE"
+  | "DIAD_MISSATGE_CURT"
+  | "DIAD_FITXER_VIEW"
+  | "DIAD_EXPORT"
+  | "DIAD_DOSSIER_PDF"
+  | "DIAD_SIMULACRE"
+  | "DIAD_PURGA_DADES";
 
 export interface AuditLogParams {
   userId?: string | null;
@@ -612,6 +671,8 @@ export function resolveAuditEspaiId(params: Pick<AuditLogParams, "espaiId" | "de
 const PII_FIELDS = new Set([
   "password", "passwordhash", "token", "secret", "apikey",
   "email", "politic", "intervinent", "name", "nom", "phone",
+  // Dia D: documents d'identitat i telèfons d'interventors
+  "dni", "telefon",
 ]);
 
 /** Claus que porten llistes de NOMS de camps (p. ex. `camps: Object.keys(parsed.data)`). */

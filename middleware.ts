@@ -52,7 +52,8 @@ const MUNICIPI_BASE_HOSTS = parseMunicipiBaseHosts(process.env.MUNICIPI_BASE_HOS
 
 /** Rutes que en un subdomini de municipi es serveixen tal qual (sense reescriure). */
 // "/share/altaveu/": revisió pública d'un vídeo d'Altaveu (G3); l'enllaç es pot haver copiat des del subdomini
-const MUNICIPI_HOST_PASSTHROUGH = ["/api/", "/acces-municipi", "/oblidat-contrasenya", "/reset-password", "/.well-known/", "/share/altaveu/"];
+// "/interventor": app de camp del Dia D (enllaç màgic + PIN), accessible també des d'un subdomini
+const MUNICIPI_HOST_PASSTHROUGH = ["/api/", "/acces-municipi", "/oblidat-contrasenya", "/reset-password", "/.well-known/", "/share/altaveu/", "/interventor"];
 
 /** Ruta interna equivalent per a una petició a un subdomini de municipi. */
 function municipiHostPath(slug: string, pathname: string): string {
@@ -167,6 +168,12 @@ export default auth(function middleware(req) {
       response = NextResponse.next();
     }
     addSecurityHeaders(response, frameable);
+    // Dia D (app de camp): el token de l'enllaç màgic va a l'URL i les dades són d'art. 9 RGPD
+    if (pathname === "/interventor" || pathname.startsWith("/interventor/")) {
+      response.headers.set("Referrer-Policy", "no-referrer");
+      response.headers.set("X-Robots-Tag", "noindex, nofollow");
+      response.headers.set("Cache-Control", "private, no-store");
+    }
     // Revisió pública d'Altaveu (G3): el token va a l'URL; no s'ha d'enviar mai com a Referer ni indexar
     if (pathname.startsWith("/share/altaveu/")) {
       response.headers.set("Referrer-Policy", "no-referrer");
@@ -183,8 +190,9 @@ export default auth(function middleware(req) {
   // /api/mcp i /.well-known/ s'autentiquen amb el seu propi mecanisme (clau API o
   // token OAuth), no amb la cookie de sessió NextAuth — vegeu lib/mcp-auth.ts.
   // /api/public/ només serveix recursos amb un token propi (p. ex. l'àudio temporal dels plens).
-  const PUBLIC_PATHS = ["/share/", "/api/share/", "/api/public/", "/api/premsa/cron", "/api/mcp", "/.well-known/", "/oblidat-contrasenya", "/reset-password"];
-  if (PUBLIC_PATHS.some((p) => pathname.startsWith(p))) {
+  // /interventor: app de camp del Dia D; s'autentica amb la seva galeta (lib/diad-acces.ts) o amb la sessió
+  const PUBLIC_PATHS = ["/share/", "/api/share/", "/api/public/", "/api/premsa/cron", "/api/mcp", "/.well-known/", "/oblidat-contrasenya", "/reset-password", "/interventor/"];
+  if (PUBLIC_PATHS.some((p) => pathname.startsWith(p)) || pathname === "/interventor") {
     return pass();
   }
 
