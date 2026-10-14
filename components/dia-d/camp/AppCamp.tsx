@@ -66,11 +66,13 @@ function Marc() {
 
 function BarraSuperior() {
   const { jo, tancaSessio } = useCamp();
-  const { resum } = useCua();
+  const { resum, items } = useCua();
   const [menu, setMenu] = useState(false);
   const [surt, setSurt] = useState(false);
   const [sortint, setSortint] = useState(false);
-  const noLlegits = (jo?.avisos ?? []).filter((a) => !a.llegitAt).length;
+  // Els avisos marcats com a llegits en aquest mòbil compten encara que no s'hagin enviat
+  const llegitsLocal = new Set(items.filter((e) => e.tipus === "avis-llegit" && e.ref?.avisId).map((e) => e.ref!.avisId));
+  const noLlegits = (jo?.avisos ?? []).filter((a) => !a.llegitAt && !llegitsLocal.has(a.id)).length;
   const pendents = resum.pendents + resum.enviant + resum.requereixenAccio;
   return (
     <div className="flex h-[52px] items-center gap-4 border-b border-border bg-surface px-8">

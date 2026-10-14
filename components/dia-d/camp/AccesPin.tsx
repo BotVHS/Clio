@@ -89,7 +89,7 @@ export function AccesPin({ token }: { token: string }) {
         {!tokenValid || fatal ? (
           <EstatBuit icona={Lock} titol={fatal?.titol ?? "Enllaç incomplet"} text={fatal?.text ?? "L'enllaç no és complet. Obre'l directament des del missatge que t'han enviat, sense retallar-lo."} />
         ) : pas === "PIN" ? (
-          <form
+          <form method="post"
             className="flex flex-col gap-16 rounded-card border border-border bg-surface p-20 shadow-card"
             onSubmit={(e) => {
               e.preventDefault();
@@ -134,7 +134,7 @@ export function AccesPin({ token }: { token: string }) {
             )}
           </form>
         ) : (
-          <form
+          <form method="post"
             className="flex flex-col gap-14 rounded-card border border-border bg-surface p-20 shadow-card"
             onSubmit={(e) => {
               e.preventDefault();

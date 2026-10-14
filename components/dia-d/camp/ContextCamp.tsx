@@ -70,6 +70,8 @@ interface ValorCua {
   items: ElementSortida[];
   resum: ResumCua;
   online: boolean;
+  /** Hi ha xarxa però el servidor no respon a temps (connexió feble o servidor saturat) */
+  senseResposta: boolean;
   sessioCaducada: boolean;
   encua: (nou: NouElement) => Promise<ElementSortida>;
   espera: (id: string, ms: number) => Promise<ElementSortida | undefined>;
@@ -110,6 +112,7 @@ export function ProveidorCamp({ children }: { children: ReactNode }) {
   const [mesaIdx, setMesaIdx] = useState(0);
   const [items, setItems] = useState<ElementSortida[]>([]);
   const [online, setOnline] = useState(true);
+  const [senseResposta, setSenseResposta] = useState(false);
   const [triades, setTriades] = useState<Record<string, string>>({});
   const enCurs = useRef<Promise<void> | null>(null);
 
@@ -150,6 +153,7 @@ export function ProveidorCamp({ children }: { children: ReactNode }) {
         setDesDeCopia(false);
         setSessio("OK");
         setOnline(true);
+        setSenseResposta(false);
         setActualitzatAt(t1);
         void desaDada(CLAU_JO, { jo: r, desatAt: t1 } satisfies CopiaJo);
         void cua().processa();
@@ -157,7 +161,10 @@ export function ProveidorCamp({ children }: { children: ReactNode }) {
         const err = e instanceof ErrorApi ? e : new ErrorApi("Error", 0, "XARXA");
         setError(err);
         if (err.status === 401) setSessio("SENSE");
-        if (err.status === 0) setOnline(false);
+        if (err.status === 0) {
+          if (navigator.onLine === false) setOnline(false);
+          else setSenseResposta(true);
+        }
         setDesDeCopia(true);
       } finally {
         setCarregant(false);
@@ -306,6 +313,7 @@ export function ProveidorCamp({ children }: { children: ReactNode }) {
       items,
       resum,
       online,
+      senseResposta: online && senseResposta,
       sessioCaducada: cua().pausadaPerSessio,
       encua: (n) => cua().encua(n),
       espera: (id, ms) => cua().espera(id, ms),
@@ -313,7 +321,7 @@ export function ProveidorCamp({ children }: { children: ReactNode }) {
       elimina: (id) => cua().elimina(id),
       modifica: (id, c) => cua().modifica(id, c),
     }),
-    [items, resum, online]
+    [items, resum, online, senseResposta]
   );
 
   return (

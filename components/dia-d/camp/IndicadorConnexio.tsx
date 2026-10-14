@@ -11,7 +11,7 @@ import { fa } from "./format";
 import { EnllacCamp } from "./navegacio";
 
 export function IndicadorConnexio() {
-  const { online, resum, items, sessioCaducada } = useCua();
+  const { online, senseResposta, resum, items, sessioCaducada } = useCua();
   const { actualitzatAt, desDeCopia, sessio } = useCamp();
   const enviant = items.find((e) => e.estat === "ENVIANT");
   const pendents = resum.pendents + resum.enviant;
@@ -33,6 +33,10 @@ export function IndicadorConnexio() {
     to = "bg-amber-50 text-amber-800 border-amber-200";
     Icona = WifiOff;
     text = pendents ? `Sense connexió · ${pendents} ${pendents === 1 ? "element pendent" : "elements pendents"} d'enviar` : "Sense connexió · Pots continuar treballant";
+  } else if (senseResposta) {
+    to = "bg-amber-50 text-amber-800 border-amber-200";
+    Icona = WifiOff;
+    text = pendents ? `Connexió feble · ${pendents} ${pendents === 1 ? "element pendent" : "elements pendents"} · Es reintentarà sol` : "Connexió feble · El servidor no respon, es reintentarà sol";
   } else if (enviant) {
     to = "bg-sky-50 text-sky-800 border-sky-200";
     Icona = Loader2;
