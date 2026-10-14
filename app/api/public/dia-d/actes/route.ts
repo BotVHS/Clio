@@ -118,6 +118,7 @@ export async function POST(req: NextRequest) {
     details: { eleccioId: a.eleccioId, mesaId: mesa.id, fotos: desats.length, ambXifres: !!d.valors, errorsValidacio: validacio?.errors.length ?? null, duplicat, hashos: desats.map((x) => x.sha256Original.slice(0, 16)).join(",") },
     ...metaReq(req),
   });
-  const comparacions = d.valors ? ((final.discrepancies as DiscrepanciesActa | null)?.comparacions ?? []) : [];
+  // Només la comparació amb el recompte paral·lel de l'interventor (la del provisional és per a la coordinació)
+  const comparacions = d.valors ? ((final.discrepancies as DiscrepanciesActa | null)?.comparacions ?? []).filter((c) => c.font === "INTERVENTOR") : [];
   return json<ActaPujadaResposta>({ actaId: final.id, estat: final.estat, fitxers: desats, duplicat, validacio, comparacions }, { status: duplicat ? 200 : 201 });
 }
