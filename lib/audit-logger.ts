@@ -325,6 +325,8 @@ export type AuditAction =
   | "MUNICIPI_JUNTA_CERCA"
   | "MUNICIPI_CERCA"
   | "MUNICIPI_CONFIG_IA_UPDATE"
+  | "MUNICIPI_ATLES_VINCLE"
+  | "MUNICIPI_ATLES_DESVINCLE"
   | "MUNICIPI_AUDITORIA_VIEW"
   | "MUNICIPI_AUDITORIA_EXPORT"
   // ── Altaveu: projectes, marques i plantilles (app/api/altaveu/**, paquet A) ──
@@ -496,6 +498,9 @@ export type AuditAction =
   | "ORGANIGRAMA_SHARE_CREATE"
   | "ORGANIGRAMA_SHARE_REVOKE"
   | "ORGANIGRAMA_PUBLIC_VIEW"
+  | "ORGANIGRAMA_ATLES_CREATE"
+  | "ORGANIGRAMA_ATLES_SYNC"
+  | "ORGANIGRAMA_ATLES_DESVINCLE"
   // ── Atles d'implantació territorial ────────────────────────────────────────
   | "ATLES_IMPLANTACIO_UPDATE"
   | "ATLES_ORGAN_CREATE"

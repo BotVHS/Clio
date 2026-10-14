@@ -8,6 +8,8 @@ import { hasPermission } from "@/lib/permissions";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { AUTO_SNAPSHOT_MS, MAX_VERSIONS, dadesTooLarge, updateSchema } from "@/lib/organigrama/schema";
 import { potEditarPerTerritori } from "@/lib/organigrama/territori";
+import { creaRedactor, selectVincle, teNodesAtles, vincleResposta } from "@/lib/atles-organigrama-servei";
+import { protegeixNodesAtles, type DocOrganigrama } from "@/lib/atles-organigrama";
 
 type Ctx = { params: { id: string } };
 
@@ -22,6 +24,7 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
     select: {
       id: true, nom: true, descripcio: true, ambit: true, territori: true, dades: true,
       revisio: true, arxivat: true, restringitTerritori: true, createdAt: true, updatedAt: true,
+      ...selectVincle,
       creatPer: { select: { id: true, name: true } },
       editatPer: { select: { id: true, name: true } },
     },
@@ -35,8 +38,15 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
     potEditarPerTerritori(user.id, user.role, org),
   ]);
   const potEditar = permGeneral && permTerritori;
+  // Atles: vincle i noms emmascarats a qui no té atles.organs sobre l'àmbit
+  const { atlesAbast, atlesAmbitId, atlesOrganId, atlesNivell, atlesHash, atlesSincronitzatAt, ...resta } = org;
+  void atlesHash;
+  const atles = await vincleResposta({ atlesAbast, atlesAmbitId, atlesOrganId, atlesNivell, atlesSincronitzatAt });
+  const dades = await creaRedactor(user.id, user.role)(org.dades);
   return NextResponse.json({
-    ...org,
+    ...resta,
+    dades,
+    atles,
     isAdmin: esAdminOMaster(user.role),
     permisos: { editar: potEditar, eliminar: potEliminar && permTerritori, compartir: potCompartir && permTerritori },
   });
@@ -58,7 +68,8 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   }
   const parsed = updateSchema.safeParse(body);
   if (!parsed.success) return zodErrorResponse(parsed.error);
-  const { revisio, dades, ...meta } = parsed.data;
+  const { revisio, dades: dadesEntrada, ...meta } = parsed.data;
+  let dades = dadesEntrada;
   if (dades && dadesTooLarge(dades)) {
     return errorResponse("El diagrama és massa gran", "PAYLOAD_TOO_LARGE", 413);
   }
@@ -73,6 +84,8 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   }
   // Activar/desactivar la restricció territorial només ho pot fer un ADMIN
   if ("restringitTerritori" in meta && !esAdminOMaster(user.role)) delete (meta as Record<string, unknown>).restringitTerritori;
+  // Atles: els camps gestionats per l'Atles (noms, càrrecs, membres) no s'editen aquí
+  if (dades && teNodesAtles(actual.dades)) dades = protegeixNodesAtles(dades as unknown as DocOrganigrama, actual.dades as unknown as DocOrganigrama) as unknown as typeof dades;
   if (revisio !== undefined && revisio !== actual.revisio) {
     return NextResponse.json(
       {

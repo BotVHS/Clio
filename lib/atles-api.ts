@@ -23,6 +23,8 @@ import { calculaRadar } from "./atles-radar";
 import { KM_PER_UNITAT, municipiRef } from "./territori-catalunya";
 import type { AtlesAmbitRef, AtlesPermisos } from "./atles-contracte";
 import { prisma } from "./prisma";
+import { contextEspaiActiu } from "./atles-espai-context";
+import { nivellClauAtles, nivellSuficient } from "./atles-espai";
 
 export interface CtxApi {
   session: Session;
@@ -38,6 +40,12 @@ type Guarda = { ok: true; ctx: CtxApi } | { ok: false; response: Response };
 
 /** checkPermission + permisos efectius de l'Atles + abast territorial. */
 export async function guarda(req: NextRequest, clau: string, min: PermLevel = "VIEW"): Promise<Guarda> {
+  // Des d'un espai municipal (/api/municipi/[slug]/atles/**): permisos i abast de l'espai
+  const espai = contextEspaiActiu();
+  if (espai) {
+    if (!nivellSuficient(nivellClauAtles(espai.perm, clau), min)) return { ok: false, response: errorResponse("No tens permís per a aquesta acció a l'espai municipal", "FORBIDDEN", 403) };
+    return { ok: true, ctx: { session: espai.session, userId: espai.userId, email: espai.email, role: espai.role, perm: espai.perm, abast: espai.abast, req } };
+  }
   const perm = await checkPermission(clau, min);
   if (!perm.ok) return perm;
   const u = perm.session.user;
@@ -96,6 +104,8 @@ export async function auditAtles(ctx: CtxApi, action: AuditAction, resource: str
     severity: extra.severity ?? "INFO",
     ipAddress: getClientIp(ctx.req),
     userAgent: getUserAgent(ctx.req),
+    // Des d'un espai municipal: també a l'auditoria de l'espai
+    espaiId: contextEspaiActiu()?.espai.id ?? null,
   }).catch(() => null);
 }
 

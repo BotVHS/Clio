@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { checkPermission } from "@/lib/api-permissions";
 import type { OrgNode } from "@/lib/organigrama/types";
+import { creaRedactor } from "@/lib/atles-organigrama-servei";
 
 export interface SearchHit {
   organigramaId: string;
@@ -31,8 +32,9 @@ export async function GET(req: NextRequest) {
   });
 
   const hits: SearchHit[] = [];
+  const redacta = creaRedactor(perm.session.user.id, perm.session.user.role);
   for (const o of orgs) {
-    const nodes = (o.dades as { nodes?: OrgNode[] } | null)?.nodes ?? [];
+    const nodes = ((await redacta(o.dades)) as { nodes?: OrgNode[] } | null)?.nodes ?? [];
     for (const n of nodes) {
       if (n.type !== "persona" && n.type !== "organ" && n.type !== "secretaria") continue;
       const hay = norm(`${n.data.nom ?? ""} ${n.data.carrec ?? ""} ${n.data.territori ?? ""} ${(n.data.membres ?? []).map((m) => m.nom).join(" ")}`);

@@ -2597,6 +2597,17 @@ model Organigrama {
   /// Si és cert, només ADMIN o els responsables (Jovent) del territori de
   /// l'organigrama poden editar-lo (encara que tinguin el permís "organigrama" EDIT)
   restringitTerritori Boolean                @default(false)
+  /// Vincle amb l'Atles (lib/atles-organigrama.ts): l'Atles és la font de veritat dels
+  /// òrgans, càrrecs i persones; l'organigrama en mostra una vista que es pot sincronitzar.
+  /// ORGAN (un òrgan) | AMBIT (òrgans d'un àmbit) | ARBRE (àmbit i descendents fins a `atlesNivell`)
+  atlesAbast          String?
+  atlesAmbitId        String?
+  atlesOrganId        String?
+  /// Nivell orgànic més baix inclòs en el mode ARBRE (NACIONAL, VEGUERIA, COMARCA, LOCAL…)
+  atlesNivell         String?
+  /// Empremta del contingut generat en l'última sincronització (detecta si està desactualitzat)
+  atlesHash           String?
+  atlesSincronitzatAt DateTime?
   creatPerId          String?
   creatPer            User?                  @relation("OrganigramaCreador", fields: [creatPerId], references: [id], onDelete: SetNull)
   editatPerId         String?
@@ -2608,6 +2619,8 @@ model Organigrama {
 
   @@index([arxivat, updatedAt])
   @@index([ambit])
+  @@index([atlesAmbitId])
+  @@index([atlesOrganId])
 }
 
 model OrganigramaVersio {

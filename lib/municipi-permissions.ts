@@ -231,6 +231,33 @@ export const MUNICIPI_PERMISSION_CATALOG: MunicipiPermGroup[] = [
     ],
   },
   {
+    key: "atles",
+    label: "Organització territorial (Atles)",
+    features: [
+      {
+        key: "atles",
+        label: "Organització (Atles)",
+        description:
+          "Veure l'organització del partit al municipi vinculat: implantació i historial, comitè executiu local i junta, candidatura, regidors, objectius, activitats i alertes (Editar: modificar-ho tot, només dins d'aquest municipi i, a Barcelona, dels seus districtes i barris)",
+        levels: ["NONE", "VIEW", "EDIT"],
+      },
+      {
+        key: "atles.contactes",
+        label: "Contactes de les persones",
+        description: "Veure (i, amb Editar, modificar) el telèfon, l'email i les notes de les persones de l'organització del municipi. Cada consulta queda registrada",
+        levels: ["NONE", "VIEW", "EDIT"],
+        parent: "atles",
+      },
+      {
+        key: "atles.vincle",
+        label: "Vincular amb l'Atles",
+        description: "Triar (o treure) el municipi oficial de l'Atles amb què es vincula aquest espai",
+        levels: ["NONE", "EDIT"],
+        parent: "atles",
+      },
+    ],
+  },
+  {
     key: "gestio",
     label: "Gestió del municipi",
     features: [
@@ -354,6 +381,9 @@ export const DEFAULT_MUNICIPI_ROLS: Array<{ nom: string; descripcio: string; sis
       "altaveu.eliminar": "NONE",
       "altaveu.marca": "NONE",
       "altaveu.aprovar": "NONE",
+      atles: "VIEW",
+      "atles.contactes": "NONE",
+      "atles.vincle": "NONE",
       membres: "VIEW",
       permisos: "NONE",
       auditoria: "NONE",
@@ -386,6 +416,9 @@ export const DEFAULT_MUNICIPI_ROLS: Array<{ nom: string; descripcio: string; sis
       "altaveu.eliminar": "NONE",
       "altaveu.marca": "NONE",
       "altaveu.aprovar": "NONE",
+      atles: "NONE",
+      "atles.contactes": "NONE",
+      "atles.vincle": "NONE",
       membres: "NONE",
       permisos: "NONE",
       auditoria: "NONE",

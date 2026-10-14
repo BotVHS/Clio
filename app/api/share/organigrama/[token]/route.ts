@@ -4,6 +4,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { sanitizeForPublic } from "@/lib/organigrama/share";
+import { redactaPublic } from "@/lib/atles-organigrama-servei";
 
 type Ctx = { params: { token: string } };
 
@@ -45,7 +46,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
       revisio: 0,
       updatedAt: org.updatedAt,
       caduca: org.shareExpiresAt,
-      dades: sanitizeForPublic(org.dades, org.shareOcultaDades),
+      dades: sanitizeForPublic(redactaPublic(org.dades), org.shareOcultaDades),
       permisos: { editar: false, eliminar: false, compartir: false },
     },
     { headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" } },

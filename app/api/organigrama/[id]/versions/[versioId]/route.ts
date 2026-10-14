@@ -5,6 +5,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { checkPermission } from "@/lib/api-permissions";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { potEditarPerTerritori } from "@/lib/organigrama/territori";
+import { creaRedactor } from "@/lib/atles-organigrama-servei";
 
 type Ctx = { params: { id: string; versioId: string } };
 
@@ -19,7 +20,7 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
     select: { id: true, nom: true, revisio: true, dades: true, createdAt: true },
   });
   if (!versio) return errorResponse("Versió no trobada", "NOT_FOUND", 404);
-  return NextResponse.json(versio);
+  return NextResponse.json({ ...versio, dades: await creaRedactor(perm.session.user.id, perm.session.user.role)(versio.dades) });
 }
 
 // ─── POST /api/organigrama/[id]/versions/[versioId] ────────────────────────────
