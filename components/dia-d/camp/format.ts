@@ -28,6 +28,17 @@ export function dataLocal(d: Date | string | number): string {
   return `${v("year")}-${v("month")}-${v("day")}`;
 }
 
+/**
+ * Ha arribat ja la franja «hh:mm» del dia de l'elecció? Compta la data, no només l'hora:
+ * la vigília no toca cap franja i l'endemà (escrutini de matinada) ja han passat totes.
+ */
+export function franjaArribada(hhmm: string, dataEleccio: string, ara: number = Date.now()): boolean {
+  const avui = dataLocal(ara);
+  const dia = dataEleccio.slice(0, 10);
+  if (avui !== dia) return avui > dia;
+  return hhmm <= hora(ara);
+}
+
 /** "diumenge, 23 de maig" */
 export function dataLlarga(d: Date | string | number): string {
   return fmtDataLlarga.format(aDate(d));

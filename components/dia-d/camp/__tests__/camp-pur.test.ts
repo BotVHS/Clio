@@ -4,7 +4,7 @@ import { checklistPerEleccio } from "@/lib/diad-checklists";
 import { faseHoraria, fasesAmbCriticsPendents, faseVisible, progresPerFase, seguentPendent } from "../fases";
 import { missatgeCurt, siglesCurtes } from "../missatgeCurt";
 import { seguentPas, type ContextPapereta, type Respostes } from "../paperetaFlux";
-import { durada, enllacosTelefon, fa, hora, nouClientId } from "../format";
+import { durada, enllacosTelefon, fa, franjaArribada, hora, nouClientId } from "../format";
 
 describe("fases", () => {
   const e = { diesFins: 0, horaObertura: "09:00", horaTancament: "20:00" };
@@ -100,5 +100,20 @@ describe("format", () => {
     expect(t.tel).toBe("tel:+34600111222");
     expect(t.whatsapp("Hola")).toBe("https://wa.me/34600111222?text=Hola");
     expect(enllacosTelefon(null)).toBeNull();
+  });
+});
+
+describe("franges de participació", () => {
+  // 2026-10-13 a les 12:30 (hora de Catalunya, CEST = UTC+2)
+  const migdia = Date.parse("2026-10-13T10:30:00Z");
+  it("el dia de l'elecció compta l'hora", () => {
+    expect(franjaArribada("11:00", "2026-10-13", migdia)).toBe(true);
+    expect(franjaArribada("14:00", "2026-10-13", migdia)).toBe(false);
+  });
+  it("la vigília no toca cap franja i l'endemà ja han passat totes", () => {
+    expect(franjaArribada("11:00", "2026-10-14", migdia)).toBe(false);
+    expect(franjaArribada("20:00", "2026-10-12", migdia)).toBe(true);
+    // 01:30 de l'endemà (escrutini de matinada)
+    expect(franjaArribada("20:00", "2026-10-13T00:00:00.000Z", Date.parse("2026-10-13T23:30:00Z"))).toBe(true);
   });
 });

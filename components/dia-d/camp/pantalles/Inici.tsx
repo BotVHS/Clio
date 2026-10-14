@@ -10,7 +10,7 @@ import { DIAD_ETIQUETES, DIAD_RUTES, type AvisCamp } from "@/lib/diad-contracte"
 import { useCamp, useCua } from "../ContextCamp";
 import { ContacteCoordinadors, useFaseActual, useItemsChecklist, useRellotge } from "../comuns";
 import { fasesAmbCriticsPendents, progresPerFase, seguentPendent } from "../fases";
-import { dataLlarga, fa, hora, nouClientId } from "../format";
+import { dataLlarga, dataLocal, fa, hora, nouClientId } from "../format";
 import { EnllacCamp, navega } from "../navegacio";
 import { Avis, BarraProgres, BotoCamp, BotoTargeta, Esquelet, EstatBuit, Etiqueta, Pill, Targeta, classeBoto } from "../ui";
 
@@ -69,7 +69,7 @@ export function Inici() {
   const endarrerides = fase ? fasesAmbCriticsPendents(progres, fase) : [];
   const dins = darrerCheckin && (darrerCheckin.tipus === "ARRIBADA" || darrerCheckin.tipus === "RELLEU");
   const diaD = eleccio.diesFins === 0;
-  const horaControl = eleccio.horesAvanc.find((h) => !a.participacio.some((x) => x.hora === h) && h <= hora(ara)) ?? null;
+  const horaControl = eleccio.horesAvanc.find((h) => !a.participacio.some((x) => x.hora === h) && dataLocal(ara) === eleccio.data.slice(0, 10) && h <= hora(ara)) ?? null;
   const ultimaParticipacio = a.participacio[a.participacio.length - 1];
   const actaEstat = a.actes[0]?.estat ?? null;
 

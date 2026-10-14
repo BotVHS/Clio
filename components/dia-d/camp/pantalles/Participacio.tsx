@@ -10,7 +10,7 @@ import { CheckCircle2, CloudOff, ShieldCheck, Users } from "lucide-react";
 import { DIAD_RUTES } from "@/lib/diad-contracte";
 import { useCamp, useCua } from "../ContextCamp";
 import { useRellotge } from "../comuns";
-import { hora, nombre, nouClientId, percentatge } from "../format";
+import { franjaArribada, nombre, nouClientId, percentatge } from "../format";
 import { Avis, BotoCamp, CapcaleraPantalla, EstatBuit, Targeta, useAvisos } from "../ui";
 
 export function Participacio() {
@@ -34,7 +34,6 @@ export function Participacio() {
   if (!mesaTreball) return <EstatBuit icona={Users} titol="Tria primer la mesa" text="La participació s'envia per mesa." />;
 
   const hores = jo.eleccio.horesAvanc;
-  const ara_ = hora(ara);
   const electors = mesaTreball.electors;
 
   const avisosDe = (h: string, v: number): string[] => {
@@ -71,7 +70,7 @@ export function Participacio() {
       <ul className="mt-16 flex flex-col gap-12">
         {hores.map((h) => {
           const r = registrats.get(h);
-          const toca = h <= ara_;
+          const toca = franjaArribada(h, jo.eleccio.data, ara);
           const v = valors[h] ?? "";
           const num = v === "" ? null : Number(v);
           const avisos = num != null && Number.isFinite(num) ? avisosDe(h, num) : [];

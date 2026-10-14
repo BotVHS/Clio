@@ -6,7 +6,7 @@
  * que falten es poden escriure aquí mateix; si no, queden com a «________» per omplir a mà.
  */
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { Copy, Printer, Share2, Square, Volume2 } from "lucide-react";
 import { emplenaPlantilla, emplenaText, plantilla, variablesDeContext, type Idioma } from "@/lib/diad-plantilles";
 import { useCamp } from "./ContextCamp";
@@ -54,17 +54,24 @@ export function TextPlantilla({ id, extra = {} }: { id: string; extra?: Record<s
         .filter(([, v]) => v != null && v !== "")
         .map(([k, v]) => [k, String(v).trim().replace(/[.\s]+$/, "")])
     ) as Record<string, string>;
-    return { ...base, ...net, ...Object.fromEntries(Object.entries(manuals).filter(([, v]) => v.trim())) };
-  }, [jo, assignacio, mesaTreball, ara, idioma, extra, manuals]);
+    return { ...base, ...net } as Record<string, string | number | null | undefined>;
+  }, [jo, assignacio, mesaTreball, ara, idioma, extra]);
 
   // Dues passades: els valors injectats (p. ex. el fragment d'una incidència) poden portar
   // variables pròpies («Entre les {{h1}} i les {{h2}} h…») que també s'han de poder completar.
-  const r = useMemo(() => {
-    const u = emplenaPlantilla(id, vars, idioma);
-    if (!u) return null;
-    const d = emplenaText(u.text, vars);
-    return { ...u, text: d.text, pendents: [...u.pendents, ...d.pendents.filter((c) => !u.pendents.includes(c))] };
-  }, [id, vars, idioma]);
+  const emplena = useCallback(
+    (v: Record<string, string | number | null | undefined>) => {
+      const u = emplenaPlantilla(id, v, idioma);
+      if (!u) return null;
+      const d = emplenaText(u.text, v);
+      return { ...u, text: d.text, pendents: [...u.pendents, ...d.pendents.filter((c) => !u.pendents.includes(c))] };
+    },
+    [id, idioma]
+  );
+  // Els camps editables surten de les dades automàtiques: no desapareixen mentre s'escriuen
+  const editables = useMemo(() => emplena(vars)?.pendents ?? [], [emplena, vars]);
+
+  const r = useMemo(() => emplena({ ...vars, ...Object.fromEntries(Object.entries(manuals).filter(([, v]) => v.trim())) }), [emplena, vars, manuals]);
   if (!p || !r) return <p className="text-[14px] text-text-secondary">Plantilla no disponible.</p>;
 
   const copia = async () => {
@@ -111,27 +118,28 @@ export function TextPlantilla({ id, extra = {} }: { id: string; extra?: Record<s
 
   return (
     <div className="flex flex-col gap-12">
-      <div className="flex items-center justify-between gap-8">
+      <div className="flex flex-wrap items-center justify-between gap-8">
         <p className="text-[13px] text-text-secondary">
           {p.base}
           {p.termini ? ` · Termini: ${p.termini}` : ""}
         </p>
         <div role="group" aria-label="Idioma del text" className="flex rounded-small border border-border p-2">
           {(["ca", "es"] as Idioma[]).map((i) => (
-            <button key={i} type="button" aria-pressed={idioma === i} onClick={() => setIdioma(i)} className={`min-h-[36px] min-w-[44px] rounded-small text-[13px] font-semibold ${idioma === i ? "bg-brand text-white" : "text-text-secondary"}`}>
+            <button key={i} type="button" aria-pressed={idioma === i} onClick={() => setIdioma(i)} className={`min-h-[36px] min-w-[44px] rounded-small px-10 text-[13px] font-semibold ${idioma === i ? "bg-brand text-white" : "text-text-secondary"}`}>
               {i === "ca" ? "Català" : "Castellà"}
             </button>
           ))}
         </div>
       </div>
 
-      {r.pendents.length > 0 && (
+      {editables.length > 0 && (
         <details className="rounded-small border border-border bg-background p-12">
           <summary className="min-h-[32px] cursor-pointer text-[14px] font-semibold text-text-primary">
-            Completa {r.pendents.length === 1 ? "1 dada" : `${r.pendents.length} dades`} (opcional)
+            Completa {editables.length === 1 ? "1 dada" : `${editables.length} dades`} (opcional)
+            {r.pendents.length < editables.length ? ` · ${editables.length - r.pendents.length} fetes` : ""}
           </summary>
           <div className="mt-8 flex flex-col gap-10">
-            {r.pendents.map((clau) => {
+            {editables.map((clau) => {
               const v = p.variables.find((x) => x.clau === clau);
               return (
                 <label key={clau} className="flex flex-col gap-4 text-[13px] font-semibold text-text-primary">

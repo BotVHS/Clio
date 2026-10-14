@@ -166,7 +166,7 @@ export function IncidenciaDetall({ id }: { id: string }) {
             <Etiqueta as="h2" className="mb-8">
               Protesta per llegir o dictar
             </Etiqueta>
-            <TextPlantilla id={pl.plantillaId} extra={{ descripcio: descripcio || pl.fragment || element?.titol || tipus?.titol, article: pl.article, tipusEscrit: "protesta" }} />
+            <TextPlantilla id={pl.plantillaId} extra={{ descripcio: (descripcio || "").replace(/^Checklist [A-Z0-9-]+:\s*/, "") || pl.fragment || element?.titol || tipus?.titol, article: pl.article, tipusEscrit: "protesta" }} />
           </Targeta>
         )}
 
