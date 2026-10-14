@@ -116,7 +116,7 @@ export async function construeixResultats(eleccio: DiaDEleccio, filtre: { munici
   const totes = (m: Map<string, RecompteAmbLinies>) => Array.from(m.values());
   const propia = cands.find((c) => c.propia);
   const mostra = totes(propi).map((r) => ({ valids: Math.max(0, r.votants - r.nuls), vots: propia ? r.linies.find((l) => l.candidaturaId === propia.id)?.vots ?? 0 : 0 }));
-  const proj = propia ? projeccioMostra(mostra) : null;
+  const proj = propia ? projeccioMostra(mostra, { totalMeses: meses.length }) : null;
   const ambPropi = propi.size;
   return {
     generatAt: now.toISOString(),

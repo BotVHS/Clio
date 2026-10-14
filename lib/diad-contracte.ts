@@ -664,7 +664,8 @@ export interface ResultatsResposta {
   coberturaMostra: { meses: number; ambRecomptePropi: number; percentatge: number };
   total: { propi: ResultatAgregat; provisional: ResultatAgregat | null; oficial: ResultatAgregat | null };
   circumscripcions: ResultatCircumscripcio[];
-  projeccio: { candidaturaId: string; quota: number; ic95: [number, number]; n: number } | null;
+  /** `fiable` és fals amb menys de 30 meses: l'interval és només orientatiu */
+  projeccio: { candidaturaId: string; quota: number; ic95: [number, number]; n: number; fiable: boolean } | null;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

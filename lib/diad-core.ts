@@ -169,10 +169,11 @@ export function mascaraDni(final4: string | null | undefined): string | null {
   return final4 ? `***${final4}` : null;
 }
 
-/** Màscara d'un telèfon: "6•• ••• •12". */
+/** Màscara d'un telèfon: "6•••••••12" (sense el prefix internacional 34 dels números desats en E.164). */
 export function mascaraTelefon(tel: string | null | undefined): string | null {
   if (!tel) return null;
-  const d = tel.replace(/\D/g, "");
+  let d = tel.replace(/\D/g, "");
+  if (d.length === 11 && d.startsWith("34")) d = d.slice(2);
   if (d.length < 4) return "•••";
   return `${d.slice(0, 1)}${"•".repeat(Math.max(0, d.length - 3))}${d.slice(-2)}`;
 }
@@ -635,8 +636,16 @@ export function comparaRecomptes(
     if (x !== y) diferencies.push({ camp: "candidatura", candidaturaId: id, a: x, b: y, diferencia: x - y });
   }
   const provisional = opts.codiFont === "PROVISIONAL";
+  const nomCamp: Record<string, string> = { votants: "votants", nuls: "nuls", blanc: "vots en blanc" };
   for (const d of diferencies) {
-    if (d.camp !== "candidatura") continue;
+    if (d.camp !== "candidatura") {
+      // Votants, nuls i blancs també compten (els blancs entren al càlcul del llindar i un nul mal
+      // qualificat és motiu de reclamació, art. 96-97): abans només es comparaven les candidatures
+      const signe = `${d.diferencia > 0 ? "+" : ""}${d.diferencia}`;
+      if (provisional) problemes.push({ id: "C-06", nivell: "AVIS", gravetat: "S1", missatge: `Discrepància amb resultats provisionals a ${nomCamp[d.camp]} (${signe})`, camp: d.camp, diferencia: d.diferencia });
+      else if (Math.abs(d.diferencia) > tol) problemes.push({ id: "C-03", nivell: "AVIS", gravetat: "S2", missatge: `Diferència a ${nomCamp[d.camp]} respecte del recompte paral·lel (${signe})`, camp: d.camp, diferencia: d.diferencia });
+      continue;
+    }
     if (provisional) {
       problemes.push({ id: "C-06", nivell: "AVIS", gravetat: "S1", missatge: `Discrepància amb resultats provisionals a ${etiqueta(d.candidaturaId!)} (${d.diferencia > 0 ? "+" : ""}${d.diferencia})`, candidaturaId: d.candidaturaId, diferencia: d.diferencia });
     } else if (opts.propiaId && d.candidaturaId === opts.propiaId) {
@@ -1271,7 +1280,7 @@ export interface AlertaWarRoom {
 }
 
 export interface EntradaAlertes {
-  eleccio: { data: Date | string; horaTancament: string; tipus: DiaDTipusEleccio };
+  eleccio: { data: Date | string; horaTancament: string; tipus: DiaDTipusEleccio; horaObertura?: string | null };
   config: ConfigAlertes;
   now: Date;
   meses: readonly (MesaCobertura & { codi?: string })[];
@@ -1359,11 +1368,12 @@ export function alertesWarRoom(e: EntradaAlertes): AlertaWarRoom[] {
 export function saltsImpossibles(
   punts: readonly { hora: string; votants: number }[],
   maxPerMinut: number,
-  eleccio: { data: Date | string }
+  eleccio: { data: Date | string; horaObertura?: string | null }
 ): { hora: string; perMinut: number }[] {
   const ordenats = [...punts].sort((a, b) => a.hora.localeCompare(b.hora));
   const out: { hora: string; perMinut: number }[] = [];
-  let prevHora = "09:00";
+  // Els votants es compten des de l'obertura configurada de l'elecció (no sempre les 9:00)
+  let prevHora = eleccio.horaObertura && /^\d{2}:\d{2}$/.test(eleccio.horaObertura) ? eleccio.horaObertura : "09:00";
   let prevVots = 0;
   for (const p of ordenats) {
     const minuts = (instantLocal(eleccio.data, p.hora).getTime() - instantLocal(eleccio.data, prevHora).getTime()) / 60000;
@@ -1806,16 +1816,41 @@ export function seleccionaMostra<T extends { id: string }>(meses: readonly T[], 
   return out;
 }
 
-/** Projecció de quota (estimador de raó) amb interval de confiança del 95%. */
-export function projeccioMostra(mostra: readonly { valids: number; vots: number }[]): { quota: number; ic95: [number, number]; n: number } | null {
+/** Quantil 0,975 de la t de Student amb `df` graus de llibertat (taula fins a 30; Cornish-Fisher a partir d'aquí). */
+export function quantilT975(df: number): number {
+  const TAULA = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.16, 2.145, 2.131, 2.12, 2.11, 2.101, 2.093, 2.086, 2.08, 2.074, 2.069, 2.064, 2.06, 2.056, 2.052, 2.048, 2.045, 2.042];
+  if (df < 1) return Infinity;
+  if (df <= 30) return TAULA[Math.floor(df) - 1];
+  const z = 1.959964;
+  return z + (z ** 3 + z) / (4 * df) + (5 * z ** 5 + 16 * z ** 3 + 3 * z) / (96 * df * df);
+}
+
+/** Mida mínima de mostra perquè la projecció es consideri fiable (metodologia PVT: ≥30 meses). */
+export const MIDA_MINIMA_PVT = 30;
+
+/**
+ * Projecció de quota (estimador de raó) amb interval de confiança del 95%.
+ * Error estàndard de l'estimador de raó amb correcció per població finita (`totalMeses`, N):
+ *   SE = √((1 − n/N) · s²ₑ / n) / x̄,  s²ₑ = Σ(yᵢ − r·xᵢ)² / (n − 1)
+ * i quantil de la t de Student amb n − 1 graus de llibertat (amb poques meses, 1,96 subestima
+ * l'interval). `fiable` és fals per sota de MIDA_MINIMA_PVT meses: amb mostres petites la
+ * variància entre meses està mal estimada i l'interval és només orientatiu.
+ */
+export function projeccioMostra(
+  mostra: readonly { valids: number; vots: number }[],
+  opts: { totalMeses?: number | null } = {}
+): { quota: number; ic95: [number, number]; n: number; fiable: boolean } | null {
   const n = mostra.length;
   const totalValids = mostra.reduce((a, m) => a + m.valids, 0);
   if (n < 2 || !totalValids) return null;
   const r = mostra.reduce((a, m) => a + m.vots, 0) / totalValids;
   const mitjanaValids = totalValids / n;
   const s2 = mostra.reduce((a, m) => a + (m.vots - r * m.valids) ** 2, 0) / (n - 1);
-  const se = Math.sqrt(s2 / n) / mitjanaValids;
-  return { quota: r, ic95: [Math.max(0, r - 1.96 * se), Math.min(1, r + 1.96 * se)], n };
+  const N = opts.totalMeses && opts.totalMeses >= n ? opts.totalMeses : null;
+  const fpc = N ? 1 - n / N : 1;
+  const se = Math.sqrt((fpc * s2) / n) / mitjanaValids;
+  const marge = quantilT975(n - 1) * se;
+  return { quota: r, ic95: [Math.max(0, r - marge), Math.min(1, r + marge)], n, fiable: n >= MIDA_MINIMA_PVT };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

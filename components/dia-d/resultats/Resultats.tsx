@@ -105,6 +105,7 @@ export function Resultats() {
                   <p className="text-[12px] text-text-secondary">
                     {propia?.sigles ?? "Pròpia"} · interval del 95 %: {fmtPct(r.projeccio.ic95[0] * 100)}–{fmtPct(r.projeccio.ic95[1] * 100)} · {plural(r.projeccio.n, "mesa", "meses")}
                   </p>
+                  {!r.projeccio.fiable && <p className="mt-2 text-[12px] text-amber-800">Mostra petita (menys de 30 meses): l&apos;interval és només orientatiu.</p>}
                 </>
               ) : (
                 <p className="mt-6 text-[12px] text-text-secondary">Encara no hi ha prou meses de la mostra amb recompte.</p>

@@ -82,7 +82,7 @@ describe("codis", () => {
     expect(normalitzaTelefon("612 34 56 78")).toBe("34612345678");
     expect(normalitzaTelefon("+34 612345678")).toBe("34612345678");
     expect(normalitzaTelefon("12")).toBeNull();
-    expect(mascaraTelefon("34612345678")).toBe("3••••••••78");
+    expect(mascaraTelefon("34612345678")).toBe("6••••••78");
   });
 });
 

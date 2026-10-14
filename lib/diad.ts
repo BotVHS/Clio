@@ -64,8 +64,11 @@ export function cosInvalid() {
   return errorResponse("Cos de la petició invàlid", "VALIDATION_ERROR", 400);
 }
 
+/** Noms femenins que fan servir les rutes del Dia D (concordança de «no trobada»). */
+const FEMENINS = new Set(["Acta", "Assignació", "Candidatura", "Coordinació", "Elecció", "Incidència", "Mesa", "Persona", "Sol·licitud"]);
+
 export function noTrobat(que = "Recurs") {
-  return errorResponse(`${que} no trobat`, "NOT_FOUND", 404);
+  return errorResponse(`${que} no ${FEMENINS.has(que) ? "trobada" : "trobat"}`, "NOT_FOUND", 404);
 }
 
 export function json<T>(dades: T, init?: { status?: number; headers?: Record<string, string> }) {
