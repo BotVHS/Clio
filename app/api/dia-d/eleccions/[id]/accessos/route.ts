@@ -67,7 +67,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     const pinHash = await bcrypt.hash(pin, 10);
     const acces = await prisma.$transaction(async (tx) => {
       await tx.diaDAcces.updateMany({ where: { personaId: p.id, revocatAt: null }, data: { revocatAt: now } });
-      return tx.diaDAcces.create({ data: { eleccioId: e.id, personaId: p.id, tokenHash: hashToken(token), pinHash, caducaAt, creatPerId: user.id, enviatPer: d.enviaWhatsApp ? "WHATSAPP" : "MANUAL" } });
+      return tx.diaDAcces.create({ data: { eleccioId: e.id, personaId: p.id, tokenHash: hashToken(token), pinHash, caducaAt, creatPerId: user.id, enviatPer: "MANUAL" } });
     });
     const enllac = `${origen}${DIAD_RUTES.pagines.accesInterventor(token)}`;
     let enviatWhatsApp = false;
@@ -83,6 +83,10 @@ export async function POST(req: NextRequest, { params }: Params) {
           errorWhatsApp = err instanceof Error ? err.message : "Error de WhatsApp";
         }
       }
+    }
+    // Només consta com a enviat per WhatsApp si l'enviament ha funcionat.
+    if (enviatWhatsApp) {
+      await prisma.diaDAcces.update({ where: { id: acces.id }, data: { enviatPer: "WHATSAPP" } });
     }
     out.push({ personaId: p.id, nom: p.nom, accesId: acces.id, enllac, pin, caducaAt: caducaAt.toISOString(), enviatWhatsApp, errorWhatsApp });
   }

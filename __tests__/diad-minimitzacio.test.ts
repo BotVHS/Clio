@@ -31,6 +31,7 @@ function persona(extra: Partial<DiaDPersona>): DiaDPersona {
     userId: null,
     rolPrincipal: "INTERVENTOR",
     municipiIne: "08019",
+    mesaPreferidaId: null,
     notes: null,
     consentimentAt: null,
     actiu: true,

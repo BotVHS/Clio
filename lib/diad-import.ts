@@ -205,7 +205,8 @@ export async function aplicaPersones(eleccio: DiaDEleccio, files: FilaPersona[],
     if (!mesa && !colegi) continue;
     const esInterventor = f.rol === "INTERVENTOR" || f.rol === "INTERVENTOR_SUPLENT";
     if (esInterventor && tancat) {
-      avisos.push({ fila: f.fila, missatge: "Termini d'interventors tancat (art. 78.1): no s'ha creat l'assignació" });
+      if (mesa) await prisma.diaDPersona.update({ where: { id: personaId }, data: { mesaPreferidaId: mesa.id } });
+      avisos.push({ fila: f.fila, missatge: "Termini d'interventors tancat (art. 78.1): no s'ha creat l'assignació (la mesa queda com a preferida per a l'assignació massiva)" });
       continue;
     }
     const ja = await prisma.diaDAssignacio.findFirst({ where: { personaId, mesaId: mesa?.id ?? null, colegiId: mesa ? undefined : colegi!.id }, select: { id: true } });

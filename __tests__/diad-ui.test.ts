@@ -67,6 +67,22 @@ describe("assignació massiva", () => {
     expect(r.mesesSensePersona.map((m) => m.id)).toEqual(["m1", "m3"]);
     expect(r.personesSobrants.map((p) => p.id)).toEqual(["p2"]);
   });
+  it("respecta la mesa preferida de la importació abans d'aparellar per municipi", () => {
+    const meses = [
+      { id: "m1", codi: "021-A", municipiIne: "08019", prioritaria: true, electors: 500 },
+      { id: "m2", codi: "021-B", municipiIne: "08019", prioritaria: false, electors: 300 },
+    ];
+    const persones = [
+      { id: "p1", nom: "Albert", municipiIne: "08019" },
+      { id: "p2", nom: "Rita", municipiIne: "08019", mesaPreferidaId: "m2" },
+    ];
+    const r = proposaAssignacions(meses, persones);
+    expect(r.parelles.map((x) => [x.persona.id, x.mesa.id])).toEqual([
+      ["p2", "m2"],
+      ["p1", "m1"],
+    ]);
+    expect(r.mesesSensePersona).toEqual([]);
+  });
   it("executa en sèrie, recull errors i es pot aturar", async () => {
     const fets: number[] = [];
     const r = await enSerie(

@@ -286,6 +286,7 @@ export function minimitzaPersona(p: DiaDPersona & { _count?: { assignacions: num
     telefonMascara: mascaraTelefon(desxifra(p.telefonXifrat, "diad.telefon")),
     teEmail: !!p.emailXifrat,
     municipiIne: p.municipiIne,
+    mesaPreferidaId: p.mesaPreferidaId,
     userId: p.userId,
     actiu: p.actiu,
     consentiment: !!p.consentimentAt,

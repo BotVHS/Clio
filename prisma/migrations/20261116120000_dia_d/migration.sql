@@ -699,3 +699,7 @@ ALTER TABLE "DiaDEleccio" ADD COLUMN IF NOT EXISTS "configMunicipis" JSONB;
 ALTER TABLE "DiaDFitxer" ADD COLUMN IF NOT EXISTS "sha256Original" TEXT;
 ALTER TABLE "DiaDFitxer" ADD COLUMN IF NOT EXISTS "tipusDocument" TEXT;
 ALTER TABLE "DiaDActa" ADD COLUMN IF NOT EXISTS "validacions" JSONB;
+
+
+-- Mesa preferida (importació amb el termini d'interventors tancat)
+ALTER TABLE "DiaDPersona" ADD COLUMN IF NOT EXISTS "mesaPreferidaId" TEXT;

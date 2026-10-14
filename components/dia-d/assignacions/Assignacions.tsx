@@ -414,7 +414,7 @@ function AssignacioMassiva({ termini, potForcar, onTanca }: { termini: boolean; 
   const qm = useQuery({ queryKey: ["diad", eleccioId, "massiva-meses"], queryFn: () => diadFetch<Pagina<Mesa>>(ambParams(DIAD_RUTES.meses(eleccioId), { senseCobrir: true, limit: 500 })) });
   const qp = useQuery({ queryKey: ["diad", eleccioId, "massiva-persones"], queryFn: () => diadFetch<Pagina<PersonaMinima>>(ambParams(DIAD_RUTES.persones(eleccioId), { assignat: "no", rol: "INTERVENTOR", limit: 500 })) });
   const proposta = useMemo(
-    () => (qm.data && qp.data ? proposaAssignacions(qm.data.items, qp.data.items.map((p) => ({ id: p.id, nom: p.nom, municipiIne: p.municipiIne }))) : null),
+    () => (qm.data && qp.data ? proposaAssignacions(qm.data.items, qp.data.items.map((p) => ({ id: p.id, nom: p.nom, municipiIne: p.municipiIne, mesaPreferidaId: p.mesaPreferidaId }))) : null),
     [qm.data, qp.data]
   );
   const [descartades, setDescartades] = useState<Set<string>>(new Set());

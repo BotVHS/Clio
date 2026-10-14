@@ -251,6 +251,8 @@ export interface PersonaMinima {
   telefonMascara: string | null;
   teEmail: boolean;
   municipiIne: string | null;
+  /** Mesa indicada a la importació quan no s'hi va poder assignar (termini tancat) */
+  mesaPreferidaId: string | null;
   userId: string | null;
   actiu: boolean;
   consentiment: boolean;

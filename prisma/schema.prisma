@@ -6508,6 +6508,9 @@ model DiaDPersona {
   userId         String?
   rolPrincipal   DiaDRolPersona
   municipiIne    String?        @db.VarChar(5)
+  /// Mesa indicada a la importació quan no s'ha pogut crear l'assignació (termini tancat):
+  /// l'assignació massiva la fa servir com a preferència.
+  mesaPreferidaId String?
   notes          String?
   consentimentAt DateTime?
   actiu          Boolean        @default(true)

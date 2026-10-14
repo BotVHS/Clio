@@ -17,6 +17,8 @@ export interface PersonaProposta {
   id: string;
   nom: string;
   municipiIne: string | null;
+  /** Mesa indicada a la importació: té preferència sobre l'aparellament per municipi */
+  mesaPreferidaId?: string | null;
 }
 
 export interface Parella {
@@ -32,14 +34,26 @@ export interface Proposta {
 
 export function proposaAssignacions(meses: readonly MesaProposta[], persones: readonly PersonaProposta[]): Proposta {
   const perMunicipi = new Map<string, PersonaProposta[]>();
-  for (const p of [...persones].sort((a, b) => a.nom.localeCompare(b.nom, "ca"))) {
+  // 1) Preferències de la importació: la persona va a la mesa que indicava el fitxer.
+  const parelles: Parella[] = [];
+  const mesesPerId = new Map(meses.map((m) => [m.id, m]));
+  const preassignades = new Set<string>();
+  const mesesOcupades = new Set<string>();
+  for (const p of persones) {
+    const m = p.mesaPreferidaId ? mesesPerId.get(p.mesaPreferidaId) : undefined;
+    if (!m || mesesOcupades.has(m.id)) continue;
+    parelles.push({ mesa: m, persona: p });
+    preassignades.add(p.id);
+    mesesOcupades.add(m.id);
+  }
+  // 2) La resta, per municipi.
+  for (const p of [...persones].filter((x) => !preassignades.has(x.id)).sort((a, b) => a.nom.localeCompare(b.nom, "ca"))) {
     if (!p.municipiIne) continue;
     const l = perMunicipi.get(p.municipiIne) ?? [];
     l.push(p);
     perMunicipi.set(p.municipiIne, l);
   }
-  const ordenades = [...meses].sort((a, b) => Number(b.prioritaria) - Number(a.prioritaria) || (b.electors ?? 0) - (a.electors ?? 0) || a.codi.localeCompare(b.codi));
-  const parelles: Parella[] = [];
+  const ordenades = [...meses].filter((m) => !mesesOcupades.has(m.id)).sort((a, b) => Number(b.prioritaria) - Number(a.prioritaria) || (b.electors ?? 0) - (a.electors ?? 0) || a.codi.localeCompare(b.codi));
   const sense: MesaProposta[] = [];
   for (const m of ordenades) {
     const l = perMunicipi.get(m.municipiIne);
