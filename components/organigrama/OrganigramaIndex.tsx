@@ -23,6 +23,7 @@ import { TEMPLATES } from "@/lib/organigrama/templates";
 import type { SearchHit } from "@/app/api/organigrama/search/route";
 import { AMBIT_BADGE, AMBIT_LABELS, type Ambit } from "@/lib/organigrama/types";
 import { BTN_PRIMARY, BTN_SECONDARY, Field, INPUT, Menu, MenuItem, MenuSeparator, Modal, Segmented } from "./editor/controls";
+import { AtlesNouDialeg } from "./AtlesNouDialeg";
 
 interface Item {
   id: string;
@@ -37,6 +38,8 @@ interface Item {
   updatedAt: string;
   creatPer: { id: string; name: string } | null;
   editatPer: { id: string; name: string } | null;
+  /** Vinculat a l'Atles (ORGAN | AMBIT | ARBRE) */
+  atlesAbast?: string | null;
 }
 
 function relTime(d: string): string {
@@ -87,6 +90,19 @@ export function OrganigramaIndex({ canEdit, canDelete }: { canEdit: boolean; can
   const [sort, setSort] = useState<"updated" | "nom">("updated");
   const [view, setView] = useState<"grid" | "list">("grid");
   const [creating, setCreating] = useState(false);
+  // Des de l'Atles (?atles=1&ambit=…&abast=…&organ=…): diàleg de creació vinculada
+  const [creantAtles, setCreantAtles] = useState<null | { abast?: "ORGAN" | "AMBIT" | "ARBRE"; ambit?: { id: string; nom: string }; organId?: string }>(null);
+  useEffect(() => {
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get("atles") !== "1" || !canEdit) return;
+    const abast = sp.get("abast");
+    const ambit = sp.get("ambit");
+    setCreantAtles({
+      abast: abast === "ORGAN" || abast === "AMBIT" || abast === "ARBRE" ? abast : undefined,
+      ambit: ambit ? { id: ambit, nom: sp.get("nom") || ambit } : undefined,
+      organId: sp.get("organ") ?? undefined,
+    });
+  }, [canEdit]);
   const [menu, setMenu] = useState<{ item: Item; x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -196,6 +212,11 @@ export function OrganigramaIndex({ canEdit, canDelete }: { canEdit: boolean; can
         {canEdit && (
           <button type="button" onClick={() => setCreating(true)} className="hidden lg:inline-flex items-center gap-6 h-[40px] px-16 rounded-small bg-brand text-white text-[13px] font-medium hover:bg-brand-hover">
             <Plus size={16} /> Nou organigrama
+          </button>
+        )}
+        {canEdit && (
+          <button type="button" onClick={() => setCreantAtles({})} className="hidden lg:inline-flex items-center gap-6 h-[40px] px-16 rounded-small border border-border bg-surface text-text-primary text-[13px] font-medium hover:bg-background" title="Genera un organigrama a partir dels òrgans de l'Atles">
+            <Network size={16} /> Des de l&apos;Atles
           </button>
         )}
       </div>
@@ -327,6 +348,11 @@ export function OrganigramaIndex({ canEdit, canDelete }: { canEdit: boolean; can
                   <Network size={28} className="text-text-tertiary" />
                 )}
                 <AmbitBadge ambit={item.ambit} className="absolute top-10 left-10" />
+                {item.atlesAbast && (
+                  <span className="absolute bottom-10 left-10 inline-flex items-center gap-4 h-[20px] px-8 rounded-pill bg-surface/90 border border-border text-[10px] font-semibold text-brand" title="Vinculat a l'Atles: es pot sincronitzar">
+                    <Network size={10} /> Atles
+                  </span>
+                )}
                 {item.shareExpiresAt && new Date(item.shareExpiresAt) > new Date() && (
                   <span
                     className="absolute top-10 right-10 inline-flex items-center gap-4 h-[20px] px-8 rounded-pill bg-surface/90 border border-border text-[10px] font-medium text-text-secondary"
@@ -414,6 +440,7 @@ export function OrganigramaIndex({ canEdit, canDelete }: { canEdit: boolean; can
         </Menu>
       )}
 
+      {creantAtles && <AtlesNouDialeg inicial={creantAtles} onClose={() => setCreantAtles(null)} onCreated={(id) => router.push(`/organigrama/${id}`)} />}
       {creating && <NewDiagramDialog onClose={() => setCreating(false)} onCreated={(id) => router.push(`/organigrama/${id}`)} />}
     </div>
   );

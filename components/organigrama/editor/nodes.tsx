@@ -205,6 +205,14 @@ function Shell({
       {data.locked && (
         <Lock size={12} className="absolute top-6 right-6 text-[var(--org-text2)] org-no-export" aria-label="Bloquejat" />
       )}
+      {!!data.atles && (
+        <span
+          className="org-no-export pointer-events-none absolute -top-[9px] left-10 h-[16px] px-6 rounded-pill bg-[#0f4c81] text-white text-[9px] font-bold uppercase tracking-[0.5px] leading-[16px] shadow-card"
+          title="Ve de l'Atles: el nom, el càrrec i els membres es mantenen a l'Atles i s'actualitzen en sincronitzar"
+        >
+          Atles
+        </span>
+      )}
       {data.linkedDiagramId && openDiagram && (
         <button
           type="button"

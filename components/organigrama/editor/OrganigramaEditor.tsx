@@ -72,6 +72,8 @@ import { VersionsPanel } from "./VersionsPanel";
 import { ShareDialog } from "./ShareDialog";
 import { FocusBanner, type OrgFilter, matchesFilter } from "./focus";
 import { BTN_PRIMARY, BTN_SECONDARY } from "./controls";
+import { AtlesVincleFranja } from "./AtlesVincle";
+import type { OrganigramaAtlesVincle } from "@/lib/atles-organigrama";
 
 // ─── Tipus compartits amb la resta de components de l'editor ─────────────────
 
@@ -89,6 +91,8 @@ export interface DiagramMeta {
   caduca?: string;
   editatPer?: { name: string } | null;
   updatedAt?: string;
+  /** Vincle amb l'Atles (null si és un organigrama lliure) */
+  atles?: OrganigramaAtlesVincle | null;
 }
 
 export type SaveState = "saved" | "dirty" | "saving" | "error" | "conflict";
@@ -1827,6 +1831,17 @@ function EditorInner({
         isDesktop={isDesktop}
         publicMode={publicMode}
       />
+
+      {meta.atles && !publicMode && (
+        <AtlesVincleFranja
+          organigramaId={meta.id}
+          vincle={meta.atles}
+          readOnly={readOnly}
+          abansDeSincronitzar={() => save()}
+          revisio={() => revisio.current}
+          onSincronitzat={reload}
+        />
+      )}
 
       {focusId && (
         <FocusBanner

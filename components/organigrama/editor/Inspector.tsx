@@ -168,6 +168,12 @@ function NodeInspector({ node, actions, config, organigramaId }: { node: OrgNode
         />
       </div>
 
+      {tab === "contingut" && !!d.atles && (
+        <p className="mx-16 mt-12 px-10 py-8 rounded-small bg-brand-light/50 border border-border text-[12px] text-text-secondary leading-relaxed">
+          Aquest element ve de l&apos;Atles: el nom, el càrrec i els membres es mantenen a l&apos;Atles i s&apos;actualitzen en sincronitzar. Aquí en pots canviar
+          l&apos;estil, la posició i les notes.
+        </p>
+      )}
       {tab === "contingut" && (
         <>
           {kind === "persona" && (
