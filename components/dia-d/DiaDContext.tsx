@@ -9,7 +9,7 @@
 import { createContext, useCallback, useContext, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { DIAD_RUTES, type EleccioDetall } from "@/lib/diad-contracte";
-import { diadFetch } from "./api";
+import { DiaDApiError, diadFetch } from "./api";
 
 export type Nivell = "NONE" | "VIEW" | "EDIT";
 
@@ -84,5 +84,6 @@ export function useEleccio() {
     queryKey: claus(eleccioId).eleccio,
     queryFn: () => diadFetch<EleccioDetall>(DIAD_RUTES.eleccio(eleccioId)),
     staleTime: 30_000,
+    retry: (n, err) => !(err instanceof DiaDApiError && (err.status === 404 || err.status === 403)) && n < 1,
   });
 }

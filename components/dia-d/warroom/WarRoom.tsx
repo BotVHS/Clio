@@ -313,29 +313,23 @@ export function WarRoom() {
         </div>
       )}
 
-      {/* A pantalla gran, la safata ocupa la columna dreta sencera i la resta s'apila a l'esquerra
-          perquè tot quedi per sobre de la línia de flotació. */}
+      {/* Columna dreta: la safata (i les actes fora de pantalla gran). Columna esquerra: cobertura,
+          alertes i recompte, perquè no quedin espais buits sota la cobertura. */}
       <div className="grid gap-16 xl:grid-cols-3 xl:items-start">
         <div className="xl:col-span-2 min-w-0 space-y-16">
           <CoberturaDrill wr={wr} />
-          {gran && (
-            <div className="grid gap-16 lg:grid-cols-3">
-              <PanellAlertes alertes={wr.alertes} edita={edita} pantallaGran={gran} feed={wr.feed} />
-              <PanellActes kpis={k} />
-              <PanellRecompte />
-            </div>
-          )}
+          <div className={`grid gap-16 lg:grid-cols-2 ${gran ? "xl:grid-cols-3" : ""}`}>
+            <PanellAlertes alertes={wr.alertes} edita={edita} pantallaGran={gran} feed={wr.feed} />
+            {gran && <PanellActes kpis={k} />}
+            <PanellRecompte />
+          </div>
         </div>
-        <SafataCompacta gran={gran} feed={wr.feed} />
+        {/* A mòbil i tauleta, la safata va primer: és el que demana acció. */}
+        <div className="min-w-0 space-y-16 order-first xl:order-none">
+          <SafataCompacta gran={gran} feed={wr.feed} />
+          {!gran && <PanellActes kpis={k} />}
+        </div>
       </div>
-
-      {!gran && (
-        <div className="grid gap-16 lg:grid-cols-2 xl:grid-cols-3">
-          <PanellAlertes alertes={wr.alertes} edita={edita} pantallaGran={gran} feed={wr.feed} />
-          <PanellActes kpis={k} />
-          <PanellRecompte />
-        </div>
-      )}
 
       {!gran && (
         <div className="grid gap-16 lg:grid-cols-2 xl:grid-cols-3">

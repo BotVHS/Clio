@@ -24,15 +24,16 @@ import {
   Users,
   UserCheck,
   School,
+  SearchX,
   type LucideIcon,
 } from "lucide-react";
 import { DIAD_RUTES, type WarRoomResposta } from "@/lib/diad-contracte";
 import { DiaDProvider, claus, useDiaD, useEleccio, type Nivell, type TerritoriDiaD } from "./DiaDContext";
 import { E, TO_ELECCIO } from "./etiquetes";
 import { diesFins, fmtDataLlarga, textDiesFins } from "./format";
-import { Segmentat, StatusPill } from "./ui";
+import { EstatBuit, Segmentat, StatusPill } from "./ui";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { diadFetch, missatgeError } from "./api";
+import { DiaDApiError, diadFetch, missatgeError } from "./api";
 
 type Mode = "preparacio" | "diad";
 
@@ -63,12 +64,37 @@ export function DiaDShell({ eleccioId, permisos, territori, children }: { elecci
   const value = useMemo(() => ({ eleccioId, permisos, territori }), [eleccioId, permisos, territori]);
   return (
     <DiaDProvider value={value}>
-      <div className="space-y-16">
-        <Capcalera />
-        <Pestanyes />
-        <div>{children}</div>
-      </div>
+      <Contingut>{children}</Contingut>
     </DiaDProvider>
+  );
+}
+
+/** Si l'elecció no existeix (404), no té sentit mostrar pestanyes ni fer peticions de cada pantalla. */
+function Contingut({ children }: { children: React.ReactNode }) {
+  const q = useEleccio();
+  const noExisteix = q.error instanceof DiaDApiError && q.error.status === 404;
+  if (noExisteix) {
+    return (
+      <div className="bg-surface border border-border rounded-card shadow-card">
+        <EstatBuit
+          icona={SearchX}
+          titol="Aquesta elecció no existeix"
+          text="Potser s'ha eliminat o l'enllaç és incorrecte."
+          accio={
+            <Link href="/dia-d" className="inline-flex items-center gap-6 h-[36px] px-14 rounded-small bg-brand text-white text-[13px] font-medium hover:bg-brand-hover">
+              <ArrowLeft size={14} aria-hidden="true" /> Totes les eleccions
+            </Link>
+          }
+        />
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-16">
+      <Capcalera />
+      <Pestanyes />
+      <div>{children}</div>
+    </div>
   );
 }
 
