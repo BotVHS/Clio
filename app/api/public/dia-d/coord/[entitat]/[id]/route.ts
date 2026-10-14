@@ -45,8 +45,14 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (!potActuar(a, triatge, accioPermis)) return errorResponse("No pots fer aquesta acció en aquest element (fora del teu àmbit o nivell)", "FORBIDDEN", 403);
   const ara = new Date();
   const cfg = configEscalat(a.eleccio.configEscalat);
-  const update = (data: Record<string, unknown>) =>
-    kind === "INCIDENCIA" ? prisma.diaDIncidencia.update({ where: { id: raw.id }, data }) : prisma.diaDSollicitud.update({ where: { id: raw.id }, data });
+  // Concurrència optimista ATÒMICA: l'UPDATE només s'aplica si l'element no ha canviat des que
+  // s'ha llegit (dos coordinadors que «prenen» alhora: el segon rep 409 en lloc de trepitjar-lo)
+  const conflicte = () => NextResponse.json({ error: "Aquest element ha canviat. Torna-ho a provar amb la versió actual.", code: "CONFLICTE", element: el }, { status: 409, headers: CAPCALERES_DIAD });
+  const update = async (data: Record<string, unknown>): Promise<boolean> => {
+    const where = { id: raw.id, updatedAt: raw.updatedAt };
+    const r = kind === "INCIDENCIA" ? await prisma.diaDIncidencia.updateMany({ where, data }) : await prisma.diaDSollicitud.updateMany({ where, data });
+    return r.count === 1;
+  };
   const nota = async (text: string, intern: boolean) =>
     prisma.diaDMissatgeFil.create({ data: { ...(kind === "INCIDENCIA" ? { incidenciaId: raw.id } : { sollicitudId: raw.id }), autorPersonaId: a.personaId, autorUserId: a.personaId ? null : a.userId, autorNom: a.nomAutor, text, intern } });
   let incidenciaCreadaId: string | undefined;
@@ -55,7 +61,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   switch (d.accio) {
     case "prendre": {
       if (!estatObert(raw.estat)) return errorResponse("L'element ja està tancat", "TANCAT", 409);
-      await update({ assignadaAId: a.clauAssignacio, estat: raw.estat === "OBERTA" ? "PRESA" : raw.estat, presaAt: raw.presaAt ?? ara, escalaAt: null });
+      if (!(await update({ assignadaAId: a.clauAssignacio, estat: raw.estat === "OBERTA" ? "PRESA" : raw.estat, presaAt: raw.presaAt ?? ara, escalaAt: null }))) return conflicte();
       break;
     }
     case "assignar": {
@@ -65,7 +71,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       const coords = (await coordinacionsActives(a.eleccioId)).filter((c) => c.personaId === desti.id);
       const u = ubicacioElement(raw);
       if (!coords.some((c) => dinsAmbit(c, u)) && !a.warroomEdit) return errorResponse("Aquesta persona no coordina l'àmbit de l'element", "FORA_AMBIT", 409);
-      await update({ assignadaAId: desti.id, estat: raw.estat === "OBERTA" ? "PRESA" : raw.estat, presaAt: raw.presaAt ?? ara, escalaAt: null });
+      if (!(await update({ assignadaAId: desti.id, estat: raw.estat === "OBERTA" ? "PRESA" : raw.estat, presaAt: raw.presaAt ?? ara, escalaAt: null }))) return conflicte();
       await nota(`Assignada a ${desti.nom}`, true);
       if (desti.userId) await notify([desti.userId], { tipus: "DIA_D", titol: `T'han assignat: ${el.titol}`, url: "/interventor/coord", entitatId: raw.id, actorId: a.userId });
       detalls.assignadaA = desti.id;
@@ -76,35 +82,43 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       if (!t.ok) return errorResponse(t.error, "TRANSICIO_INVALIDA", 409);
       const tanca = !estatObert(t.estat);
       const reobre = estatObert(t.estat) && !estatObert(raw.estat);
-      await update({
+      // Tornar a OBERTA un element pres l'allibera: torna a la safata sense assignar i es reprèn
+      // l'escalada automàtica (abans quedava amb escalaAt = null i no s'escalava mai més)
+      const allibera = t.estat === "OBERTA" && (raw.estat === "PRESA" || raw.estat === "EN_CURS");
+      // Passar-la a PRESA o EN_CURS equival a «prendre»: s'assigna a qui actua si no té ningú i
+      // s'atura l'escalada (abans PRESA deixava escalaAt i el cron la treia de les mans)
+      const pren = (t.estat === "PRESA" || t.estat === "EN_CURS") && t.estat !== raw.estat;
+      const ok = await update({
         estat: t.estat,
         ...(tanca ? { resoltaAt: ara, escalaAt: null } : {}),
         ...(reobre ? { resoltaAt: null, escalaAt: calculaEscalaAt(raw.prioritat, cfg, ara) } : {}),
-        ...(t.estat === "EN_CURS" && !raw.assignadaAId ? { assignadaAId: a.clauAssignacio, presaAt: raw.presaAt ?? ara, escalaAt: null } : {}),
+        ...(allibera ? { assignadaAId: null, presaAt: null, escalaAt: calculaEscalaAt(raw.prioritat, cfg, ara) } : {}),
+        ...(pren ? { escalaAt: null, ...(!raw.assignadaAId ? { assignadaAId: a.clauAssignacio, presaAt: raw.presaAt ?? ara } : {}) } : {}),
         ...(kind === "INCIDENCIA" && d.nota && tanca ? { resolucio: d.nota } : {}),
         ...(!raw.primeraRespostaAt && t.estat !== "OBERTA" ? { primeraRespostaAt: ara } : {}),
       });
+      if (!ok) return conflicte();
       if (d.nota) await nota(tanca ? `${t.estat === "RESOLTA" ? "Resolta" : "No es pot atendre"}: ${d.nota}` : d.nota, false);
       detalls.de = raw.estat;
       detalls.a = t.estat;
       break;
     }
     case "prioritat": {
-      await update({ prioritat: d.prioritat, ...(estatObert(raw.estat) && !raw.assignadaAId ? { escalaAt: calculaEscalaAt(d.prioritat, cfg, ara) } : {}) });
+      if (!(await update({ prioritat: d.prioritat, ...(estatObert(raw.estat) && !raw.assignadaAId ? { escalaAt: calculaEscalaAt(d.prioritat, cfg, ara) } : {}) }))) return conflicte();
       detalls.prioritat = d.prioritat;
       break;
     }
     case "gravetat": {
       if (kind !== "INCIDENCIA") return errorResponse("Només les incidències tenen gravetat", "VALIDATION_ERROR", 400);
       const prioritat = prioritatPerDefecte({ kind: "INCIDENCIA", gravetat: d.gravetat });
-      await update({ gravetat: d.gravetat, prioritat });
+      if (!(await update({ gravetat: d.gravetat, prioritat, ...(estatObert(raw.estat) && !raw.assignadaAId ? { escalaAt: calculaEscalaAt(prioritat, cfg, ara) } : {}) }))) return conflicte();
       detalls.gravetat = d.gravetat;
       break;
     }
     case "marques": {
       if (kind !== "INCIDENCIA") return errorResponse("Només les incidències tenen aquestes marques", "VALIDATION_ERROR", 400);
       const { protestaFormulada, consignadaActa, reclamacioJE } = d;
-      await update({ ...(protestaFormulada !== undefined ? { protestaFormulada } : {}), ...(consignadaActa !== undefined ? { consignadaActa } : {}), ...(reclamacioJE !== undefined ? { reclamacioJE } : {}) });
+      if (!(await update({ ...(protestaFormulada !== undefined ? { protestaFormulada } : {}), ...(consignadaActa !== undefined ? { consignadaActa } : {}), ...(reclamacioJE !== undefined ? { reclamacioJE } : {}) }))) return conflicte();
       break;
     }
     case "escalar":
@@ -131,7 +145,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         creadaPerUserId: sol.creadaPerUserId,
       });
       incidenciaCreadaId = incidencia.id;
-      await update({ incidenciaId: incidencia.id, estat: "RESOLTA", resoltaAt: ara, escalaAt: null, ...(!sol.primeraRespostaAt ? { primeraRespostaAt: ara } : {}) });
+      if (!(await update({ incidenciaId: incidencia.id, estat: "RESOLTA", resoltaAt: ara, escalaAt: null, ...(!sol.primeraRespostaAt ? { primeraRespostaAt: ara } : {}) }))) return conflicte();
       await nota("Convertida en incidència", false);
       detalls.incidenciaId = incidencia.id;
       break;

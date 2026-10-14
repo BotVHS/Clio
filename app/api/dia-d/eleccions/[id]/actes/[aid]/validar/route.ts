@@ -17,7 +17,7 @@ import { candidaturesDeMesa, carregaEleccio, cosInvalid, desaRecompte, json, lle
 import { actaResum, includeActa, validacionsDe } from "@/lib/diad-actes";
 import { analitzaActa } from "@/lib/diad-acta-ia";
 import { creaIncidencia } from "@/lib/diad-triatge";
-import { afegeixValidacio, codiMesa } from "@/lib/diad-core";
+import { afegeixValidacio, codiMesa, empremtaValorsActa } from "@/lib/diad-core";
 import type { ValidarActaResposta } from "@/lib/diad-contracte";
 
 export const dynamic = "force-dynamic";
@@ -71,7 +71,9 @@ export async function POST(req: NextRequest, { params }: Params) {
       prioritaria: acta.mesa.prioritaria,
     });
   } else {
-    const nova = afegeixValidacio(validacions, { perUserId: user.id, at: ara.toISOString() });
+    // La doble validació ha de ser de les mateixes xifres: si el segon revisor les canvia, la
+    // primera validació (d'unes altres xifres) ja no compta
+    const nova = afegeixValidacio(validacions, { perUserId: user.id, at: ara.toISOString(), empremta: empremtaValorsActa(valors) });
     // Si qui valida ja ho havia fet i cal una segona persona, no compta dues vegades
     validacions = nova.validacions;
     const r = await analitzaActa(acta.id, valors, { validacionsHumanes: validacions.length });

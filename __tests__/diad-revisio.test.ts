@@ -77,3 +77,39 @@ describe("salts de participació", () => {
     expect(saltsImpossibles(punts, 2, { data: "2027-05-23", horaObertura: "08:00" })).toHaveLength(0);
   });
 });
+
+describe("doble validació de l'acta", () => {
+  it("la segona validació només compta si és de les mateixes xifres", async () => {
+    const { afegeixValidacio, empremtaValorsActa } = await import("@/lib/diad-core");
+    const v1 = { votants: 100, nuls: 2, blanc: 3, linies: [{ candidaturaId: "ac", vots: 30 }, { candidaturaId: "psc", vots: 65 }] };
+    const v2 = { ...v1, linies: [{ candidaturaId: "ac", vots: 31 }, { candidaturaId: "psc", vots: 64 }] };
+    // L'ordre de les files no canvia l'empremta
+    expect(empremtaValorsActa({ ...v1, linies: [...v1.linies].reverse() })).toBe(empremtaValorsActa(v1));
+    const a = afegeixValidacio([], { perUserId: "u1", at: "t1", empremta: empremtaValorsActa(v1) });
+    const mateixes = afegeixValidacio(a.validacions, { perUserId: "u2", at: "t2", empremta: empremtaValorsActa(v1) });
+    expect(mateixes.validacions).toHaveLength(2);
+    const altres = afegeixValidacio(a.validacions, { perUserId: "u2", at: "t2", empremta: empremtaValorsActa(v2) });
+    expect(altres.validacions).toHaveLength(1);
+    expect(altres.descartades).toBe(1);
+    // El primer revisor pot corregir les seves pròpies xifres (no és «repetida»)
+    expect(afegeixValidacio(a.validacions, { perUserId: "u1", at: "t3", empremta: empremtaValorsActa(v2) }).repetida).toBe(false);
+  });
+});
+
+describe("importació de CSV", () => {
+  it("descodifica UTF-8 sense BOM i Windows-1252 (accents i punt volat)", async () => {
+    const { textCsv, parseFilesMeses } = await import("@/lib/diad-import-core");
+    const csv = "codi_mesa;col·legi;adreça;electors\n08-019-01-001-A;Escola Pública;Carrer d'Aragó 1;612\n";
+    expect(textCsv(new TextEncoder().encode(csv))).toBe(csv);
+    expect(textCsv(new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode(csv)]))).toBe(csv);
+    const latin1 = Uint8Array.from(Buffer.from(csv, "latin1"));
+    expect(textCsv(latin1)).toBe(csv);
+    // XLSX (ZIP) no es toca
+    expect(textCsv(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 1, 2]))).toBeNull();
+    const { read, utils } = await import("xlsx");
+    const wb = read(textCsv(new TextEncoder().encode(csv))!, { type: "string", raw: false });
+    const files = utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]], { defval: "", raw: false });
+    const r = parseFilesMeses(files);
+    expect(r.valides[0]).toMatchObject({ codi: "08-019-01-001-A", colegi: "Escola Pública", adreca: "Carrer d'Aragó 1", electors: 612 });
+  });
+});

@@ -34,8 +34,14 @@ export async function PUT(req: NextRequest) {
   const desconeguts = d.respostes.filter((x) => !itemChecklist(x.itemId)).map((x) => x.itemId);
   if (desconeguts.length) return errorResponse(`Ítems desconeguts: ${desconeguts.join(", ")}`, "VALIDATION_ERROR", 400);
   const personaId = a.personaId;
+  // Cua sense connexió: una resposta antiga que arriba tard no trepitja una de més nova
+  const previes = new Map((await prisma.diaDChecklistResposta.findMany({ where: { mesaId: mesa.id, personaId, itemId: { in: d.respostes.map((x) => x.itemId) } }, select: { itemId: true, respostaAt: true } })).map((p) => [p.itemId, p.respostaAt]));
+  const aDesar = d.respostes.filter((x) => {
+    const prev = previes.get(x.itemId);
+    return !prev || !x.respostaAt || new Date(x.respostaAt).getTime() >= prev.getTime();
+  });
   await prisma.$transaction(
-    d.respostes.map((x) => {
+    aDesar.map((x) => {
       const item = itemChecklist(x.itemId)!;
       const dades = { fase: item.fase, valor: x.valor, nota: x.nota ?? null, respostaAt: x.respostaAt ? new Date(x.respostaAt) : new Date(), clientId: x.clientId ?? null };
       return prisma.diaDChecklistResposta.upsert({ where: { mesaId_personaId_itemId: { mesaId: mesa.id, personaId, itemId: x.itemId } }, create: { mesaId: mesa.id, personaId, itemId: x.itemId, ...dades }, update: dades });

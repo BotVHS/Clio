@@ -11,7 +11,7 @@ import { hasPermission } from "@/lib/permissions";
 import { audit } from "@/lib/audit-logger";
 import { errorResponse } from "@/lib/api-utils";
 import { CAPCALERES_DIAD, carregaEleccio, desxifra, metaReq, noTrobat } from "@/lib/diad";
-import { codiMesa, dataIso, horaLocal } from "@/lib/diad-core";
+import { codiMesa, dataIso, dataLocal, horaLocal } from "@/lib/diad-core";
 import { ACCIONS, tipusIncidencia } from "@/lib/diad-incidencies";
 import { emplenaPlantilla, emplenaText, variablesDeContext } from "@/lib/diad-plantilles";
 import { itemChecklist } from "@/lib/diad-checklists";
@@ -23,7 +23,8 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 type Params = { params: { id: string; iid: string } };
 
-const fmt = (d: Date) => `${dataIso(d)} ${horaLocal(d)}`;
+// Data LOCAL (no UTC): un fet a les 00:30 del dia següent sortia amb la data del dia anterior
+const fmt = (d: Date) => `${dataLocal(d)} ${horaLocal(d)}`;
 
 export async function GET(req: NextRequest, { params }: Params) {
   const perm = await checkPermission("diad.exportar", "VIEW");

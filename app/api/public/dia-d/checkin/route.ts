@@ -31,7 +31,12 @@ export async function POST(req: NextRequest) {
   const existent = await prisma.diaDCheckin.findUnique({ where: { personaId_clientId: { personaId: a.personaId, clientId: d.clientId } } });
   if (existent) return json<CheckinResposta>({ id: existent.id, tipus: existent.tipus, at: existent.at.toISOString(), duplicat: true });
   const clientAt = d.clientAt ? new Date(d.clientAt) : null;
-  const c = await prisma.diaDCheckin.create({ data: { assignacioId: assignacio.id, personaId: a.personaId, tipus: d.tipus, clientAt, clientId: d.clientId } }).catch(async (err) => {
+  const ara = new Date();
+  // Un check-in fet sense connexió arriba quan es buida la cua: compta l'hora del dispositiu si és
+  // plausible (darreres 12 h, sense futur), perquè la cobertura i l'ordre ARRIBADA→SORTIDA siguin
+  // els reals i no l'hora de sincronització
+  const at = clientAt && clientAt.getTime() <= ara.getTime() + 2 * 60_000 && clientAt.getTime() >= ara.getTime() - 12 * 3600_000 ? new Date(Math.min(clientAt.getTime(), ara.getTime())) : ara;
+  const c = await prisma.diaDCheckin.create({ data: { assignacioId: assignacio.id, personaId: a.personaId, tipus: d.tipus, at, clientAt, clientId: d.clientId } }).catch(async (err) => {
     const ja = await prisma.diaDCheckin.findUnique({ where: { personaId_clientId: { personaId: a.personaId!, clientId: d.clientId } } });
     if (ja) return ja;
     throw err;
@@ -41,7 +46,7 @@ export async function POST(req: NextRequest) {
     action: "DIAD_CHECKIN",
     resource: "DiaDCheckin",
     resourceId: c.id,
-    details: { eleccioId: a.eleccioId, personaId: a.personaId, mesaId: assignacio.mesaId, tipus: d.tipus, dinsRadi: d.dinsRadi ?? null, desfasamentRellotgeS: clientAt ? Math.round((c.at.getTime() - clientAt.getTime()) / 1000) : null },
+    details: { eleccioId: a.eleccioId, personaId: a.personaId, mesaId: assignacio.mesaId, tipus: d.tipus, dinsRadi: d.dinsRadi ?? null, desfasamentRellotgeS: clientAt ? Math.round((ara.getTime() - clientAt.getTime()) / 1000) : null },
     ...metaReq(req),
   });
   return json<CheckinResposta>({ id: c.id, tipus: c.tipus, at: c.at.toISOString(), duplicat: false }, { status: 201 });

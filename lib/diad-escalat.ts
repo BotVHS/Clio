@@ -12,7 +12,7 @@
 import { prisma } from "./prisma";
 import { audit } from "./audit-logger";
 import { logger } from "./logger";
-import { configEscalat } from "./diad-core";
+import { calculaEscalaAt, configEscalat } from "./diad-core";
 import { escalaElement } from "./diad-triatge";
 
 export const PREFIX_SIMULACRE = "simulacre-";
@@ -62,6 +62,32 @@ export async function processaEscalats(now = new Date()): Promise<{ revisats: nu
   return { revisats: elements.length, escalats };
 }
 
+/**
+ * Reprèn l'escalada dels elements oberts sense atendre (ni presos ni amb resposta) que no en
+ * tenen programada: el cron posa escalaAt = null als creats fora del directe perquè no els
+ * revisi cada minut. Es crida en passar l'elecció a ACTIVA o ESCRUTINI.
+ */
+export async function reactivaEscalats(eleccio: { id: string; configEscalat: unknown }, now = new Date()): Promise<number> {
+  const cfg = configEscalat(eleccio.configEscalat);
+  let total = 0;
+  for (const prioritat of ["URGENT", "ALTA", "NORMAL", "BAIXA"] as const) {
+    const where = {
+      eleccioId: eleccio.id,
+      prioritat,
+      estat: "OBERTA" as const,
+      escalaAt: null,
+      presaAt: null,
+      primeraRespostaAt: null,
+      assignadaAId: null,
+      nivellActual: { not: "NACIONAL" as const },
+    };
+    const data = { escalaAt: calculaEscalaAt(prioritat, cfg, now) };
+    const [i, s] = await Promise.all([prisma.diaDIncidencia.updateMany({ where, data }), prisma.diaDSollicitud.updateMany({ where, data })]);
+    total += i.count + s.count;
+  }
+  return total;
+}
+
 /** Actes en cua o "llegint" fa massa estona (procés reiniciat): es tornen a encuar. */
 export async function reprenActesPendents(now = new Date()): Promise<number> {
   const limit = new Date(now.getTime() - 3 * 60_000);
@@ -81,23 +107,32 @@ export async function reprenActesPendents(now = new Date()): Promise<number> {
 
 /** Purga (RGPD 5.1.e): dades de contacte i identificació de les persones, accessos i sessions. */
 export async function purgaDades(now = new Date()): Promise<{ eleccions: number; persones: number }> {
-  const eleccions = await prisma.diaDEleccio.findMany({ where: { purgaDadesAt: { lte: now }, dadesPurgadesAt: null }, select: { id: true, nom: true } });
+  // Mai abans del dia de l'elecció (una data de purga desfasada no pot esborrar els interventors)
+  const eleccions = await prisma.diaDEleccio.findMany({ where: { purgaDadesAt: { lte: now }, dadesPurgadesAt: null, data: { lt: now } }, select: { id: true, nom: true } });
   let persones = 0;
+  let fetes = 0;
   for (const e of eleccions) {
+    // Una elecció que falla no atura la purga de les altres
     const r = await prisma.$transaction(async (tx) => {
       const p = await tx.diaDPersona.updateMany({
         where: { eleccioId: e.id },
         data: { dniXifrat: null, dniHash: null, dniFinal: null, telefonXifrat: null, telefonHash: null, emailXifrat: null, notes: null, actiu: false, userId: null },
       });
-      // Noms anonimitzats: cada persona passa a "Persona <id curt>"
-      const ids = await tx.diaDPersona.findMany({ where: { eleccioId: e.id }, select: { id: true } });
-      for (const { id } of ids) await tx.diaDPersona.update({ where: { id }, data: { nom: `Persona ${id.slice(-6)}` } });
+      // Noms anonimitzats: cada persona passa a "Persona <id curt>". Una sola sentència: abans era
+      // un UPDATE per persona dins la transacció interactiva (límit de 5 s de Prisma), que amb
+      // milers d'interventors caducava i la purga fallava cada nit sense completar-se mai
+      await tx.$executeRaw`UPDATE "DiaDPersona" SET "nom" = 'Persona ' || right("id", 6) WHERE "eleccioId" = ${e.id}`;
       await tx.diaDAcces.updateMany({ where: { eleccioId: e.id, revocatAt: null }, data: { revocatAt: now } });
       await tx.diaDSessio.deleteMany({ where: { acces: { eleccioId: e.id } } });
       await tx.diaDMissatgeFil.updateMany({ where: { OR: [{ incidencia: { eleccioId: e.id } }, { sollicitud: { eleccioId: e.id } }] }, data: { autorNom: null } });
       await tx.diaDEleccio.update({ where: { id: e.id }, data: { dadesPurgadesAt: now } });
       return p.count;
+    }, { timeout: 120_000, maxWait: 10_000 }).catch((err) => {
+      logger.error({ err: String(err), eleccioId: e.id }, "[diad] Error purgant les dades d'una elecció");
+      return null;
     });
+    if (r == null) continue;
+    fetes++;
     persones += r;
     await audit({
       userId: null,
@@ -108,7 +143,7 @@ export async function purgaDades(now = new Date()): Promise<{ eleccions: number;
       severity: "WARN",
     });
   }
-  return { eleccions: eleccions.length, persones };
+  return { eleccions: fetes, persones };
 }
 
 /** Programa les tasques del Dia D (sense solapaments dins del procés). */

@@ -64,7 +64,7 @@ describe("xifratge de dades de persones", () => {
     const m = minimitzaPersona(persona(x));
     const s = JSON.stringify(m);
     expect(m.dniMascara).toBe("***678Z");
-    expect(m.telefonMascara).toBe("3••••••••78");
+    expect(m.telefonMascara).toBe("6••••••78");
     expect(s).not.toContain("12345678");
     expect(s).not.toContain("612345678");
     expect(s).not.toContain("Xifrat");

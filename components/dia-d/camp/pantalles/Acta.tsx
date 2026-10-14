@@ -564,6 +564,8 @@ function PasEnviada({ esb, actualitza }: PropsPas) {
   const enviats = elements.filter((e) => e.estat === "ENVIAT").length;
   const total = esb.cua.length;
   const resposta = elements.map((e) => e.resposta as ActaPujadaResposta | undefined).find((r) => r?.validacio);
+  // Problemes que torna el servidor: aritmètica i comparació amb el recompte paral·lel de l'interventor
+  const problemesSrv = resposta?.validacio ? [...resposta.validacio.errors, ...resposta.validacio.avisos, ...(resposta.comparacions ?? []).flatMap((c) => c.problemes)] : [];
   const actaId = elements.map((e) => (e.resposta as ActaPujadaResposta | undefined)?.actaId).find(Boolean);
   const actaSrv = assignacio?.actes.find((a) => a.id === actaId) ?? null;
   const valorsLocal = useRef(valorsDe(esb.xifres, assignacio?.candidatures ?? []));
@@ -607,12 +609,12 @@ function PasEnviada({ esb, actualitza }: PropsPas) {
         )}
       </Targeta>
 
-      {resposta?.validacio && (resposta.validacio.errors.length > 0 || resposta.validacio.avisos.length > 0) && (
+      {problemesSrv.length > 0 && (
         <Targeta className="border-red-200">
           <Etiqueta as="h2">El servidor ha detectat</Etiqueta>
           <ul className="mt-8 flex flex-col gap-6">
-            {[...resposta.validacio.errors, ...resposta.validacio.avisos].map((p) => (
-              <li key={p.id + (p.camp ?? "")} className={`flex items-start gap-6 text-[14px] ${p.nivell === "ERROR" ? "font-semibold text-red-700" : "text-amber-800"}`}>
+            {problemesSrv.map((p) => (
+              <li key={p.id + (p.camp ?? "") + (p.candidaturaId ?? "")} className={`flex items-start gap-6 text-[14px] ${p.nivell === "ERROR" ? "font-semibold text-red-700" : "text-amber-800"}`}>
                 {p.nivell === "ERROR" ? <AlertOctagon size={16} className="mt-2 shrink-0" aria-hidden="true" /> : <AlertTriangle size={16} className="mt-2 shrink-0" aria-hidden="true" />}
                 {p.missatge}
               </li>
@@ -621,7 +623,7 @@ function PasEnviada({ esb, actualitza }: PropsPas) {
           <p className="mt-10 text-[14px] text-text-primary">Comprova-ho amb l&apos;acta en paper abans que es destrueixin les paperetes. Si hi ha un error material, demana a la mesa que el corregeixi i que consti a l&apos;acta de sessió.</p>
         </Targeta>
       )}
-      {resposta?.validacio?.ok && <Avis to="ok">El servidor confirma que les xifres quadren.</Avis>}
+      {resposta?.validacio?.ok && problemesSrv.length === 0 && <Avis to="ok">El servidor confirma que les xifres quadren.</Avis>}
 
       {pendents > 0 && sms && (
         <Targeta>

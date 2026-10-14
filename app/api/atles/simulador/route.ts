@@ -5,6 +5,7 @@ import { ambitNode, calcul, cos, guarda } from "@/lib/atles-api";
 import { simulacio } from "@/lib/atles-schemas";
 import { proposaOrdreParitari, validaLlista } from "@/lib/atles-candidatura";
 import { reglaDeEleccio } from "@/lib/atles-estats";
+import { poblacioLOREG } from "@/lib/atles-model";
 import { vistaValidacio } from "@/lib/atles-vistes";
 import type { AtlesSimulacioLlista } from "@/lib/atles-contracte";
 
@@ -22,16 +23,16 @@ export async function POST(req: NextRequest) {
   if (!b.ok) return b.response;
   const v = b.data;
   let poblacio = v.poblacio ?? null;
+  const { ctx } = await calcul(v.eleccioId ?? null);
   if (v.ambitId) {
     const a = await ambitNode(v.ambitId);
     if (!a) return errorResponse("Àmbit desconegut", "VALIDATION_ERROR", 400);
-    poblacio = a.poblacio ?? poblacio;
+    poblacio = poblacioLOREG(ctx.ix.dades.parametres, a.id, a.poblacio) ?? poblacio;
   }
   if (poblacio === null) return errorResponse("Cal la població o l'àmbit", "VALIDATION_ERROR", 400);
   const senseSexe = v.candidats.filter((x) => !x.sexe && x.personaId).map((x) => x.personaId!);
   const sexes = new Map(senseSexe.length ? (await prisma.atlesPersona.findMany({ where: { id: { in: senseSexe } }, select: { id: true, sexe: true } })).map((p) => [p.id, p.sexe]) : []);
   const candidats = v.candidats.map((x) => ({ ...x, sexe: x.sexe ?? (x.personaId ? sexes.get(x.personaId) ?? null : null) }));
-  const { ctx } = await calcul(v.eleccioId ?? null);
   const regla = reglaDeEleccio(ctx.ix.dades);
   const validacio = validaLlista(candidats, poblacio, { regla, taulaSuplents: ctx.ix.dades.parametres.suplentsRecomanats });
   let ordreProposat: number[] | null = null;

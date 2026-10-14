@@ -22,6 +22,28 @@ export interface ErrorFila {
   missatge: string;
 }
 
+/**
+ * Si el fitxer és de text (CSV/TSV, no un XLSX/XLS binari), el descodifica: UTF-8 (amb BOM o
+ * sense) i, si no és UTF-8 vàlid, Windows-1252 (exportacions d'Excel en castellà/català).
+ * SheetJS llegeix els bytes d'un CSV sense BOM com a Latin-1 i convertia «col·legi» en
+ * «colÂ·legi» i «Aragó» en «AragÃ³» (i la columna del col·legi deixava de reconèixer-se).
+ * Retorna null si és un fitxer binari (ZIP/OLE) que SheetJS ha de llegir tal qual.
+ */
+export function textCsv(bytes: Uint8Array): string | null {
+  const zip = bytes[0] === 0x50 && bytes[1] === 0x4b;
+  const ole = bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
+  if (zip || ole) return null;
+  const mostra = bytes.subarray(0, 4096);
+  if (mostra.includes(0)) return null;
+  let cos = bytes;
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) cos = bytes.subarray(3);
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(cos);
+  } catch {
+    return new TextDecoder("windows-1252").decode(cos);
+  }
+}
+
 /** Normalitza una capçalera: minúscules, sense accents ni signes ("Municipi INE" → "municipi_ine"). */
 export function normalitzaCapcalera(h: string): string {
   return h

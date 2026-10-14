@@ -65,7 +65,14 @@ function recompteComparableDb(r: { votants: number; nuls: number; blanc: number;
 export async function analitzaActa(
   actaId: string,
   valors: ValorsActa,
-  opts: { validacioInterventor?: DiscrepanciesActa["validacioInterventor"]; validacionsHumanes?: number; rebutjada?: boolean; noCanviarEstat?: boolean } = {}
+  opts: {
+    validacioInterventor?: DiscrepanciesActa["validacioInterventor"];
+    validacionsHumanes?: number;
+    rebutjada?: boolean;
+    noCanviarEstat?: boolean;
+    /** Només desa si l'acta encara és en aquest estat (la lectura IA no trepitja una revisió humana feta mentrestant) */
+    nomesSiEstat?: DiaDEstatActa;
+  } = {}
 ): Promise<{ estat: DiaDEstatActa; discrepancies: DiscrepanciesActa }> {
   const acta = await prisma.diaDActa.findUniqueOrThrow({ where: { id: actaId }, include: { mesa: true } });
   const eleccio = await prisma.diaDEleccio.findUniqueOrThrow({ where: { id: acta.mesa.eleccioId } });
@@ -109,10 +116,14 @@ export async function analitzaActa(
     valorsInterventor: anterior?.valorsInterventor ?? null,
   };
   const estat = estatActaResultant({ validacio, comparacions, validacionsHumanes: opts.validacionsHumanes, rebutjada: opts.rebutjada });
-  await prisma.diaDActa.update({
-    where: { id: actaId },
+  const desat = await prisma.diaDActa.updateMany({
+    where: { id: actaId, ...(opts.nomesSiEstat ? { estat: opts.nomesSiEstat } : {}) },
     data: { discrepancies: discrepancies as unknown as Prisma.InputJsonValue, ...(opts.noCanviarEstat ? {} : { estat }) },
   });
+  if (!desat.count) {
+    const actual = await prisma.diaDActa.findUnique({ where: { id: actaId }, select: { estat: true } });
+    return { estat: actual?.estat ?? acta.estat, discrepancies: (anterior ?? discrepancies) as DiscrepanciesActa };
+  }
   if (estat === "AMB_DISCREPANCIES" && !opts.noCanviarEstat) {
     const motius = [...validacio.errors, ...comparacions.flatMap((c) => c.problemes)].map((p) => `${p.id}: ${p.missatge}`).slice(0, 6);
     await creaIncidencia(
@@ -188,7 +199,7 @@ export async function llegeixActa(actaId: string): Promise<void> {
 
   if (!extrets) {
     // Mai es bloqueja el flux: l'acta queda per revisar a mà
-    await prisma.diaDActa.update({ where: { id: actaId }, data: { estat: "PENDENT_REVISIO", iaError: error, iaProveidor: proveidor, iaModel: model } });
+    await prisma.diaDActa.updateMany({ where: { id: actaId, estat: "PROCESSANT_IA" }, data: { estat: "PENDENT_REVISIO", iaError: error, iaProveidor: proveidor, iaModel: model } });
     await audit({ userId: null, action: "DIAD_ACTA_IA", resource: "DiaDActa", resourceId: actaId, details: { mesaId: acta.mesaId, ok: false, error }, outcome: "FAILURE", severity: "WARN" });
     return;
   }
@@ -212,6 +223,7 @@ export async function llegeixActa(actaId: string): Promise<void> {
       actaId
     );
   }
-  const { estat } = await analitzaActa(actaId, valors);
+  // Si mentre la IA llegia algú l'ha validada o rebutjada, no se'n canvia l'estat ni les discrepàncies
+  const { estat } = await analitzaActa(actaId, valors, { nomesSiEstat: "PROCESSANT_IA" });
   await audit({ userId: null, action: "DIAD_ACTA_IA", resource: "DiaDActa", resourceId: actaId, details: { mesaId: acta.mesaId, ok: true, estat, proveidor, model } });
 }

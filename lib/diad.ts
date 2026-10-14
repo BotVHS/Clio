@@ -385,8 +385,16 @@ export async function desaRecompte(
   v: ValorsRecompte,
   autor: { personaId?: string | null; userId?: string | null },
   actaId?: string | null,
-  tx: Prisma.TransactionClient = prisma
+  tx?: Prisma.TransactionClient
 ) {
+  // Sempre dins d'una transacció: dos enviaments simultanis del mateix recompte (cua sense
+  // connexió que es buida alhora que un reintent) intercalaven deleteMany/createMany i fallaven
+  // amb P2002 a (recompteId, candidaturaId). L'upsert bloqueja la fila del recompte fins al final.
+  if (!tx) return prisma.$transaction((t) => desaRecompteTx(mesaId, font, v, autor, actaId, t), { timeout: 20_000 });
+  return desaRecompteTx(mesaId, font, v, autor, actaId, tx);
+}
+
+async function desaRecompteTx(mesaId: string, font: DiaDFontRecompte, v: ValorsRecompte, autor: { personaId?: string | null; userId?: string | null }, actaId: string | null | undefined, tx: Prisma.TransactionClient) {
   const anterior = await tx.diaDRecompte.findUnique({ where: { mesaId_font: { mesaId, font } }, include: { linies: true } });
   const dades = {
     electors: v.electors ?? null,

@@ -1868,12 +1868,26 @@ export interface ValidacioActa {
   perUserId?: string | null;
   perPersonaId?: string | null;
   at: string;
+  /** Empremta de les xifres validades (empremtaValorsActa) */
+  empremta?: string | null;
 }
 
-/** Afegeix una validació humana si és d'una persona diferent (doble validació independent). */
-export function afegeixValidacio(previes: readonly ValidacioActa[], nova: ValidacioActa): { validacions: ValidacioActa[]; repetida: boolean } {
-  const mateix = previes.some(
+/** Empremta canònica de les xifres d'una acta (per saber si dues validacions són de les mateixes xifres). */
+export function empremtaValorsActa(v: { electors?: number | null; certificacions?: number | null; votants: number | null; nuls: number | null; blanc: number | null; linies: readonly { candidaturaId?: string | null; vots: number | null }[] }): string {
+  const linies = [...v.linies].map((l) => `${l.candidaturaId ?? "?"}=${l.vots ?? ""}`).sort();
+  return [v.electors ?? "", v.certificacions ?? "", v.votants ?? "", v.nuls ?? "", v.blanc ?? "", ...linies].join("|");
+}
+
+/**
+ * Afegeix una validació humana si és d'una persona diferent (doble validació independent).
+ * La segona validació ha de ser de les MATEIXES xifres: si les xifres han canviat, les
+ * validacions anteriors (d'unes altres xifres) es descarten i el comptador torna a començar.
+ */
+export function afegeixValidacio(previes: readonly ValidacioActa[], nova: ValidacioActa): { validacions: ValidacioActa[]; repetida: boolean; descartades: number } {
+  const vigents = nova.empremta ? previes.filter((v) => !v.empremta || v.empremta === nova.empremta) : [...previes];
+  const descartades = previes.length - vigents.length;
+  const mateix = vigents.some(
     (v) => (nova.perUserId && v.perUserId === nova.perUserId) || (nova.perPersonaId && v.perPersonaId === nova.perPersonaId)
   );
-  return mateix ? { validacions: [...previes], repetida: true } : { validacions: [...previes, nova], repetida: false };
+  return mateix ? { validacions: vigents, repetida: true, descartades } : { validacions: [...vigents, nova], repetida: false, descartades };
 }

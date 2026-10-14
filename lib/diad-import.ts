@@ -7,7 +7,7 @@
 import type { DiaDEleccio } from "@prisma/client";
 import { prisma } from "./prisma";
 import { errorResponse } from "./api-utils";
-import { MAX_FILES_IMPORT, type Fila, type FilaMesa, type FilaPersona, type FilaResultat } from "./diad-import-core";
+import { MAX_FILES_IMPORT, textCsv, type Fila, type FilaMesa, type FilaPersona, type FilaResultat } from "./diad-import-core";
 import { resolAmbitMunicipi, type AmbitMunicipi } from "./diad-territori";
 import { DadaInvalida, desaRecompte, xifraDadesPersona } from "./diad";
 import { terminiInterventorsTancat } from "./diad-core";
@@ -43,7 +43,10 @@ export async function llegeixImport(req: Request): Promise<LecturaImport> {
     if (f.size > MIDA_MAXIMA) return { ok: false, response: errorResponse("El fitxer és massa gran (màx. 15 MB)", "PAYLOAD_TOO_LARGE", 413) };
     try {
       const { read, utils } = await import("xlsx");
-      const wb = read(await f.arrayBuffer(), { type: "array", cellDates: true, raw: false });
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      const text = textCsv(bytes);
+      // CSV: es llegeix com a text (codificació detectada) i sense convertir cel·les en dates
+      const wb = text != null ? read(text, { type: "string", raw: false }) : read(bytes, { type: "array", cellDates: true, raw: false });
       const full = wb.Sheets[wb.SheetNames[0]];
       files = utils.sheet_to_json<Fila>(full, { defval: "", raw: false });
     } catch {

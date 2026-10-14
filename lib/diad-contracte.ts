@@ -572,6 +572,8 @@ export interface ValidacioActa {
   perUserId?: string | null;
   perPersonaId?: string | null;
   at: string;
+  /** Empremta de les xifres validades: una segona validació només compta si és de les mateixes xifres */
+  empremta?: string | null;
 }
 
 /** GET /api/dia-d/eleccions/[id]/actes/[aid] */
@@ -936,6 +938,8 @@ export interface ActaPujadaResposta {
   fitxers: { id: string; sha256: string; sha256Original: string; coincideixHashClient: boolean | null }[];
   duplicat: boolean;
   validacio: ResultatValidacio | null;
+  /** Comparació de les xifres de l'acta amb el recompte paral·lel (C-02/C-03/C-04) en el moment de l'enviament */
+  comparacions: DiscrepanciesActa["comparacions"];
 }
 
 /** GET /api/public/dia-d/coord/cobertura */

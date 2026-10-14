@@ -40,7 +40,9 @@ export async function POST(req: NextRequest) {
   const d = parsed.data;
   const u = await ubicacioCamp(a, d);
   if (!u) return errorResponse("No tens accés a aquesta mesa o col·legi", "FORBIDDEN", 403);
-  if (a.personaId && !d.novaIgualment) {
+  // Un reintent de la cua (mateix clientId) ha de tornar la mateixa sol·licitud (200), no un 409
+  const jaEnviada = a.personaId && d.clientId ? await prisma.diaDSollicitud.findFirst({ where: { creadaPerPersonaId: a.personaId, clientId: d.clientId }, select: { id: true } }) : null;
+  if (a.personaId && !d.novaIgualment && !jaEnviada) {
     const oberta = await prisma.diaDSollicitud.findFirst({
       where: { creadaPerPersonaId: a.personaId, tipus: d.tipus, estat: { in: ["OBERTA", "PRESA", "EN_CURS"] }, NOT: { clientId: d.clientId } },
       select: { id: true, createdAt: true },

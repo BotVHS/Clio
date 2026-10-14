@@ -9,7 +9,8 @@ import { errorResponse, zodErrorResponse } from "@/lib/api-utils";
 import { checkPermission } from "@/lib/api-permissions";
 import { audit } from "@/lib/audit-logger";
 import { eleccioEditaSchema } from "@/lib/diad-schemas";
-import { carregaEleccio, cosInvalid, eleccioDetall, json, llegeixJson, metaReq, noTrobat } from "@/lib/diad";
+import { carregaEleccio, cosInvalid, eleccioDetall, enDirecte, json, llegeixJson, metaReq, noTrobat, purgaPerDefecte } from "@/lib/diad";
+import { reactivaEscalats } from "@/lib/diad-escalat";
 import type { EleccioDetall } from "@/lib/diad-contracte";
 
 export const dynamic = "force-dynamic";
@@ -59,6 +60,12 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (d.configMunicipis !== undefined) data.configMunicipis = d.configMunicipis as Prisma.InputJsonValue;
   if (d.iaPermetExterna !== undefined) data.iaPermetExterna = d.iaPermetExterna;
   if (d.purgaDadesAt !== undefined) data.purgaDadesAt = d.purgaDadesAt ? new Date(`${d.purgaDadesAt}T00:00:00Z`) : null;
+  else if (d.data !== undefined && e.purgaDadesAt && !e.dadesPurgadesAt) {
+    // Si l'elecció es trasllada, la purga per defecte (o una que quedaria abans de la nova data)
+    // es recalcula: si no, es podrien esborrar els interventors abans del dia de l'elecció
+    const nova = new Date(`${d.data}T00:00:00Z`);
+    if (e.purgaDadesAt.getTime() === purgaPerDefecte(e.data).getTime() || e.purgaDadesAt.getTime() <= nova.getTime()) data.purgaDadesAt = purgaPerDefecte(nova);
+  }
   if (d.estat !== undefined) data.estat = d.estat;
   const actualitzada = await prisma.diaDEleccio.update({ where: { id: e.id }, data });
   const meta = metaReq(req);
@@ -71,6 +78,9 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     details: { camps: Object.keys(d) },
     ...meta,
   });
+  // En entrar en directe es reprèn l'escalada dels elements oberts que el cron havia deixat en
+  // pausa fora del directe (escalaAt = null); si no, no s'escalarien mai
+  if (enDirecte(actualitzada) && !enDirecte(e)) await reactivaEscalats(actualitzada);
   if (d.estat && d.estat !== e.estat) {
     await audit({ userId: user.id, userEmail: user.email, action: "DIAD_ELECCIO_ESTAT_CHANGE", resource: "DiaDEleccio", resourceId: e.id, details: { de: e.estat, a: d.estat }, severity: "WARN", ...meta });
   }

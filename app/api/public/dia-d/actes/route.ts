@@ -118,5 +118,6 @@ export async function POST(req: NextRequest) {
     details: { eleccioId: a.eleccioId, mesaId: mesa.id, fotos: desats.length, ambXifres: !!d.valors, errorsValidacio: validacio?.errors.length ?? null, duplicat, hashos: desats.map((x) => x.sha256Original.slice(0, 16)).join(",") },
     ...metaReq(req),
   });
-  return json<ActaPujadaResposta>({ actaId: final.id, estat: final.estat, fitxers: desats, duplicat, validacio }, { status: duplicat ? 200 : 201 });
+  const comparacions = d.valors ? ((final.discrepancies as DiscrepanciesActa | null)?.comparacions ?? []) : [];
+  return json<ActaPujadaResposta>({ actaId: final.id, estat: final.estat, fitxers: desats, duplicat, validacio, comparacions }, { status: duplicat ? 200 : 201 });
 }
