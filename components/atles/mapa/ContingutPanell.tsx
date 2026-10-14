@@ -413,8 +413,8 @@ export function ResumGrup({ sel, ...p }: PropsPanell & { sel: Seleccio }) {
   );
 }
 
-function LlistaMunicipis({ items, ctx, onSelecciona, extra }: { items: Array<{ ine: string; nom: string; f: AtlesMapaFila; detall?: string }>; ctx: ContextCapa; onSelecciona: PropsPanell["onSelecciona"]; extra?: (f: AtlesMapaFila) => string }) {
-  if (!items.length) return <p className="text-[12px] text-text-secondary">Cap.</p>;
+function LlistaMunicipis({ items, ctx, onSelecciona, extra, buit = "Cap municipi." }: { items: Array<{ ine: string; nom: string; f: AtlesMapaFila; detall?: string }>; ctx: ContextCapa; onSelecciona: PropsPanell["onSelecciona"]; extra?: (f: AtlesMapaFila) => string; buit?: string }) {
+  if (!items.length) return <p className="text-[12px] text-text-secondary">{buit}</p>;
   return (
     <ul className="flex flex-col">
       {items.map(({ ine, nom, f, detall }) => {
@@ -557,7 +557,7 @@ export function ResumFiltre({ nFiltres, ...p }: PropsPanell & { nFiltres: number
             <Etiqueta as="h3" className="mb-6 text-[10px]">
               Prioritaris sense cap de llista
             </Etiqueta>
-            <LlistaMunicipis items={forats.map((x) => ({ ine: x.ine, nom: x.m.nom, f: x.f!, detall: habitants(x.m.pob) }))} ctx={p.ctx} onSelecciona={p.onSelecciona} />
+            <LlistaMunicipis items={forats.map((x) => ({ ine: x.ine, nom: x.m.nom, f: x.f!, detall: habitants(x.m.pob) }))} ctx={p.ctx} onSelecciona={p.onSelecciona} buit="Cap municipi de prioritat alta sense cap de llista." />
           </section>
           {radar.length > 0 && (
             <section className="px-16 py-12">

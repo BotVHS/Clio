@@ -38,6 +38,23 @@ export function Llegenda({ capa, nivell, classes, recompte, senseDades, iso, onI
   const interactiva = !perVegueria && capa.id !== "base" && nivell === "municipi";
   const titol = perVegueria ? "Vegueries" : nivell !== "municipi" && capa.agregat ? capa.agregat.nom : capa.nom;
 
+  // Color uniforme: no hi ha res a llegir; n'hi ha prou amb una pista d'una línia que no
+  // tapi el mapa i que porta a triar una capa
+  if (capa.id === "base" && !vegueries && !bloquejada) {
+    return (
+      <div data-mapa-control className="absolute left-10 bottom-10 z-10 max-w-[calc(100%-64px)]">
+        <button
+          type="button"
+          onClick={() => document.getElementById("atles-capa")?.focus()}
+          className="inline-flex items-center gap-6 min-h-[32px] px-10 rounded-pill bg-surface/95 border border-border shadow-card text-[11px] text-text-secondary hover:text-text-primary text-left"
+        >
+          <ListFilter size={12} aria-hidden="true" className="shrink-0 text-text-tertiary" />
+          Color uniforme · <span className="font-semibold text-brand">tria una capa</span>
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div data-mapa-control className="absolute left-10 bottom-10 z-10 max-w-[calc(100%-64px)] sm:max-w-[280px]">
       {!oberta ? (

@@ -12,7 +12,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Layers, Loader2, Table2, X } from "lucide-react";
+import { Loader2, Table2, X } from "lucide-react";
 import type { AtlesMapaFila } from "@/lib/atles-contracte";
 import { CAPES, contextDeMapa, defCapa, type CapaId } from "../comu/capes";
 import { useGeometria, useGeometriaBarcelona, useMapaDades, useTaula } from "../comu/consultes";
@@ -28,6 +28,7 @@ import { calculaAgregats, calculaModel } from "./model";
 import { Llegenda } from "./Llegenda";
 import { Cercador, type ResultatCerca } from "./Cercador";
 import { KpiAtles } from "./KpiAtles";
+import { CompteEnrere } from "../comu/CompteEnrere";
 import { FullInferior, PanellLateral, type AlcadaFull } from "./Panell";
 import { infoSeleccio, ResumAmbit, ResumCurt, ResumFiltre, ResumGrup, type PropsPanell } from "./ContingutPanell";
 
@@ -171,9 +172,13 @@ export function MapaAtles() {
       <p className="sr-only" aria-live="polite">
         {anunci}
       </p>
-      <div className="flex flex-nowrap items-center gap-x-16 gap-y-4">
+      {/* Capçalera compacta: títol, comptador fins a les municipals i enllaç a la taula */}
+      <div className="flex flex-wrap items-center gap-x-16 gap-y-6">
         <h1 className="text-[20px] lg:text-[22px] font-bold text-text-primary">Atles d&apos;implantació</h1>
-        <Link href={`/atles/taula${url.cadena ? `?${url.cadena.replace(/(^|&)(sel|bcn)=[^&]*/g, "")}` : ""}`} className="ml-auto inline-flex items-center gap-6 text-[13px] font-semibold text-brand hover:underline min-h-[32px]">
+        <div className="order-last w-full min-w-0 lg:order-none lg:w-auto lg:flex-1 lg:border-l lg:border-border lg:pl-16">
+          <CompteEnrere eleccio={mapaQ.data?.kpi?.eleccio} compacte />
+        </div>
+        <Link href={`/atles/taula${url.cadena ? `?${url.cadena.replace(/(^|&)(sel|bcn)=[^&]*/g, "")}` : ""}`} className="ml-auto lg:ml-0 inline-flex items-center gap-6 text-[13px] font-semibold text-brand hover:underline min-h-[32px]">
           <Table2 size={14} aria-hidden="true" /> <span className="sm:hidden">Taula</span>
           <span className="hidden sm:inline">Veure com a taula</span>
         </Link>
@@ -192,8 +197,9 @@ export function MapaAtles() {
         <Cercador index={index} bcn={bcnQ.data ?? null} taula={taulaQ.data?.files ?? null} carregantTaula={taulaQ.isFetching} onFocus={() => setCercaActiva(true)} onTria={onTria} />
         <div className="flex flex-wrap items-end gap-8">
           <div className="flex flex-col gap-2 flex-1 sm:flex-none min-w-0">
-            <label htmlFor="atles-capa" className="sr-only sm:not-sr-only text-[10px] font-bold uppercase tracking-[1.2px] text-text-tertiary sm:flex items-center gap-4">
-              <Layers size={11} aria-hidden="true" /> Capa
+            {/* Les opcions ja s'expliquen soles: l'etiqueta és només per als lectors de pantalla */}
+            <label htmlFor="atles-capa" className="sr-only">
+              Capa
             </label>
             <select
               id="atles-capa"
@@ -213,7 +219,7 @@ export function MapaAtles() {
             </select>
           </div>
           <div className="flex flex-col gap-2">
-            <span id="atles-nivell" className="sr-only sm:not-sr-only text-[10px] font-bold uppercase tracking-[1.2px] text-text-tertiary">
+            <span id="atles-nivell" className="sr-only">
               Nivell
             </span>
             <div role="radiogroup" aria-labelledby="atles-nivell" className="inline-flex h-36 rounded-small border border-border bg-surface p-2">
@@ -249,7 +255,7 @@ export function MapaAtles() {
       )}
 
       {/* Mapa + panell */}
-      <div className="flex rounded-card border border-border bg-surface shadow-card overflow-hidden h-[64dvh] min-h-[360px] lg:h-[calc(100dvh-150px)] lg:min-h-[560px]">
+      <div className="flex rounded-card border border-border bg-surface shadow-card overflow-hidden h-[64dvh] min-h-[360px] lg:h-[calc(100dvh-416px)] lg:min-h-[460px]">
         <div className="relative flex-1 min-w-0">
           {geoQ.isError ? (
             <div className="absolute inset-0 flex items-center justify-center p-16">

@@ -15,7 +15,8 @@ export function comptador(c: AtlesComptador | null | undefined): string {
 
 export function percentatge(n: number | null | undefined, decimals = 0): string {
   if (n === null || n === undefined || Number.isNaN(n)) return "—";
-  return `${n.toLocaleString("ca-ES", { maximumFractionDigits: decimals })} %`;
+  // Espai no separable: el «%» no queda mai sol a la línia següent
+  return `${n.toLocaleString("ca-ES", { maximumFractionDigits: decimals })}\u00a0%`;
 }
 
 export function habitants(n: number | null | undefined): string {

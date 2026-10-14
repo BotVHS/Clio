@@ -243,9 +243,17 @@ export const AtlesMapa = forwardRef<AtlesMapaHandle, Props>(function AtlesMapa(p
   const kRel = vista?.kRel ?? 1;
   const unitatsBcn = bcn && mostraBcn ? (vistaBcn === "districtes" ? bcn.districtes.map((d) => ({ id: `M${INE_BARCELONA}-D${d.codi}`, clau: `${INE_BARCELONA}-D${d.codi}`, nom: d.nom, d: d.d })) : bcn.barris.map((b) => ({ id: `M${INE_BARCELONA}-B${b.codi}`, clau: `${INE_BARCELONA}-B${b.codi}`, nom: b.nom, d: b.d }))) : [];
 
+  // Subvista de Barcelona a escala de barri: els contorns de nivell superior (comarques,
+  // vegueries, costa) i el del municipi són geometria simplificada per a tot Catalunya i,
+  // tan a prop, es veuen com a línies rectes llargues. S'amaguen i Barcelona es ressalta
+  // amb el seu contorn d'alta resolució.
+  const subvistaBcn = !!bcn && unitatsBcn.length > 0 && nivell === "municipi";
+  const detallBcn = subvistaBcn && kRel >= 6;
+
   // Contorn de la selecció
   const dSel = (() => {
     if (!sel) return null;
+    if (sel.tipus === "municipi" && sel.codi === INE_BARCELONA && subvistaBcn) return { d: bcn!.malles.contorn, bcn: true };
     if (sel.tipus === "municipi") return { d: index.municipi.get(sel.codi)?.d, bcn: false };
     if (sel.tipus === "comarca") return { d: index.comarca.get(sel.codi)?.d, bcn: false };
     if (sel.tipus === "vegueria") return { d: index.vegueria.get(sel.codi)?.d, bcn: false };
@@ -303,12 +311,16 @@ export const AtlesMapa = forwardRef<AtlesMapaHandle, Props>(function AtlesMapa(p
           )}
           {/* Límits: municipals (blanc fi), comarcals i de vegueria discrets */}
           {nivell === "municipi" && <path d={geo.malles.municipis} fill="none" stroke="#FFFFFF" strokeWidth={kRel > 3 ? 0.9 : 0.5} strokeOpacity={0.9} vectorEffect="non-scaling-stroke" pointerEvents="none" />}
-          <path d={geo.malles.comarques} fill="none" stroke="#6B7A8D" strokeWidth={nivell === "comarca" ? 1.1 : 0.8} strokeOpacity={nivell === "vegueria" ? 0.25 : 0.55} vectorEffect="non-scaling-stroke" pointerEvents="none" />
-          <path d={geo.malles.vegueries} fill="none" stroke="#0D1B2A" strokeWidth={vegueries || nivell === "vegueria" ? 1.6 : 1} strokeOpacity={vegueries || nivell === "vegueria" ? 0.75 : 0.3} vectorEffect="non-scaling-stroke" pointerEvents="none" />
-          <path d={geo.malles.contorn} fill="none" stroke="#0D1B2A" strokeWidth={1.1} strokeOpacity={0.6} vectorEffect="non-scaling-stroke" pointerEvents="none" />
+          {!detallBcn && (
+            <>
+              <path d={geo.malles.comarques} fill="none" stroke="#6B7A8D" strokeWidth={nivell === "comarca" ? 1.1 : 0.8} strokeOpacity={nivell === "vegueria" ? 0.25 : 0.55} vectorEffect="non-scaling-stroke" pointerEvents="none" />
+              <path d={geo.malles.vegueries} fill="none" stroke="#0D1B2A" strokeWidth={vegueries || nivell === "vegueria" ? 1.6 : 1} strokeOpacity={vegueries || nivell === "vegueria" ? 0.75 : 0.3} vectorEffect="non-scaling-stroke" pointerEvents="none" />
+              <path d={geo.malles.contorn} fill="none" stroke="#0D1B2A" strokeWidth={1.1} strokeOpacity={0.6} vectorEffect="non-scaling-stroke" pointerEvents="none" />
+            </>
+          )}
 
           {/* Subvista de Barcelona: districtes o barris, a escala 1/factor */}
-          {bcn && unitatsBcn.length > 0 && nivell === "municipi" && (
+          {subvistaBcn && bcn && (
             <g transform={`scale(${1 / bcn.factor})`}>
               {unitatsBcn.map((u) => {
                 const e = model.estils.get(u.clau);
