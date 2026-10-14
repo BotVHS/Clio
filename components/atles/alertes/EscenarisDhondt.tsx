@@ -92,7 +92,7 @@ export function EscenarisDhondt({ ambitId }: { ambitId: string | null }) {
         {dades && (
           <p className="mt-12 flex gap-6 text-[11px] text-text-tertiary">
             <Info size={12} className="shrink-0 mt-[1px]" aria-hidden="true" />
-            {dades.nota}
+            {dades.nota.replace(/\s*\(paràmetre [^)]*\)/, "")}
           </p>
         )}
       </Panell>

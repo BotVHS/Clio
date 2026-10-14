@@ -147,7 +147,8 @@ export function FitxaAmbit({ id }: { id: string }) {
               </Link>
             </li>
             {fitxa.cami
-              .filter((c) => c.tipus !== "CATALUNYA")
+              // Barcelona: la demarcació «Barcelona ciutat» repeteix el municipi
+              .filter((c) => c.tipus !== "CATALUNYA" && !(c.id === "DBCN" && fitxa.cami.some((x) => x.id === "M08019")))
               .map((c) => (
                 <li key={c.id} className="flex items-center gap-4">
                   <ChevronRight size={12} className="text-text-tertiary" aria-hidden="true" />

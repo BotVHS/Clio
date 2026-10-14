@@ -106,7 +106,7 @@ export function ResumAmbit({ fitxa, recarrega, vesA }: { fitxa: AtlesFitxaAmbit;
       <aside className="space-y-16 min-w-0" aria-label="Dades de l'àmbit">
         {zona && (
           <Panell titol="Situació" icona={MapPinned}>
-            <MiniMapa ambitId={zona.ambitId} ressalta={zona.ressalta} capa="estat" enllacMapa className="h-[200px]" etiqueta={a.tipus === "MUNICIPI" ? `Situació de ${a.nom} i el seu estat d'implantació` : `Mapa de ${a.nom} per estat d'implantació`} />
+            <MiniMapa ambitId={zona.ambitId} ressalta={zona.ressalta} capa="estat" enllacMapa className="h-[200px]" etiqueta={a.tipus === "MUNICIPI" ? `${a.nom} dins la seva comarca, amb els municipis acolorits per estat d'implantació` : `Mapa de ${a.nom} per estat d'implantació`} />
           </Panell>
         )}
 
@@ -259,7 +259,7 @@ function AgregatPanell({ fitxa }: { fitxa: AtlesFitxaAmbit }) {
         <Xifra etiqueta="Amb presència" valor={`${nombre(g.ambPresencia)} / ${nombre(g.unitats)}`} nota={`${pct((g.ambPresencia / Math.max(1, g.unitats)) * 100)} dels ${unitat}`} to="marca" />
         <Xifra etiqueta="Caps de llista" valor={nombre(g.ambCapDeLlista)} nota={`${pct(g.pctAmbCap)} · ${nombre(g.llistesCompletes)} llistes completes`} />
         <Xifra etiqueta="Agrupacions" valor={nombre(g.agrupacions)} nota={`${nombre(g.regidors)} regidors`} />
-        <Xifra etiqueta="Alertes" valor={nombre(g.alertes)} nota={g.alertesCritiques ? `${nombre(g.alertesCritiques)} crítiques` : "Cap de crítica"} to={g.alertesCritiques ? "error" : "neutre"} />
+        <Xifra etiqueta="Alertes" valor={nombre(g.alertes)} nota={g.alertesCritiques ? `${nombre(g.alertesCritiques)} ${g.alertesCritiques === 1 ? "crítica" : "crítiques"}` : "Cap de crítica"} to={g.alertesCritiques ? "error" : "neutre"} />
         <Xifra etiqueta="Població coberta" valor={pct(g.pctPoblacioCoberta)} nota={`${nombre(g.poblacioCoberta)} de ${nombre(g.poblacio)} hab.`} />
         <Xifra etiqueta="Titulars confirmats" valor={`${nombre(g.titularsConfirmats)} / ${nombre(g.titularsNecessaris)}`} nota="Per a les candidatures en marxa" />
         <Xifra etiqueta="Militants joves" valor={comptador(g.militantsJoves)} nota={`Afiliats: ${comptador(g.afiliats)}`} />

@@ -208,6 +208,7 @@ export function CercadorPersona({
           ))}
         </ul>
       )}
+      {cercant && resultats.length === 0 && <p className="mt-6 text-[12px] text-text-tertiary motion-safe:animate-pulse" aria-hidden="true">Cercant…</p>}
       {q.trim().length >= 2 && !cercant && resultats.length === 0 && !error && <p className="mt-6 text-[12px] text-text-secondary">No hi ha cap persona amb aquest nom.</p>}
       {error && <p role="alert" className="mt-6 text-[12px] text-red-700">{error}</p>}
       {permetCrear && (

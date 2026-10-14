@@ -21,13 +21,18 @@ export function useFills(id: string | null) {
 
 /**
  * Àmbit on centrar el MiniMapa comú (components/atles/comu): els agregats es mostren
- * sencers; un municipi, amb el seu entorn i ressaltat. Null si no té geometria.
+ * sencers; un municipi, dins la seva comarca i ressaltat. Null si no té geometria.
  */
 export function minimapaDe(f: AtlesFitxaAmbit): { ambitId: string; ressalta?: string[] } | null {
   const a = f.ambit;
   if (a.tipus === "CATALUNYA") return { ambitId: "CAT" };
   if (a.tipus === "VEGUERIA" || a.tipus === "DEMARCACIO") return { ambitId: a.id };
-  if (a.tipus === "MUNICIPI" && a.municipiIne) return a.municipiIne === "08019" ? { ambitId: "M08019" } : { ambitId: a.id, ressalta: [a.id] };
+  if (a.tipus === "MUNICIPI" && a.municipiIne) {
+    if (a.municipiIne === "08019") return { ambitId: "M08019" };
+    // El municipi dins la seva comarca: els veïns acolorits per estat i ell ressaltat
+    const comarca = f.territori ? `D${f.territori.demarcacio.codi}` : null;
+    return comarca && comarca !== "DBCN" ? { ambitId: comarca, ressalta: [a.id] } : { ambitId: a.id, ressalta: [a.id] };
+  }
   if (a.tipus === "DISTRICTE" || a.tipus === "BARRI") return { ambitId: a.id, ressalta: [a.id] };
   return null;
 }

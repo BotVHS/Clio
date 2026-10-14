@@ -97,7 +97,7 @@ function CarrecsTerritorials({ fitxa, potEditar, recarrega }: { fitxa: AtlesFitx
               <div className="mt-6 flex flex-wrap items-center justify-between gap-8 rounded-small border border-dashed border-amber-300 bg-amber-50/60 px-10 py-8">
                 <span className="text-[13px] font-medium text-amber-800">Vacant</span>
                 {potEditar && (
-                  <Button size="sm" variant="secondary" onClick={() => setAssigna({ tipusId: t.tipus.id, tipusNom: t.tipus.nom, carrec: t.carrecs.find((c) => !c.persona) ?? null })} className="min-h-[32px]">
+                  <Button size="sm" variant="secondary" onClick={() => setAssigna({ tipusId: t.tipus.id, tipusNom: t.tipus.nom, carrec: t.carrecs.find((c) => !c.persona) ?? null })} className="min-h-[32px]" aria-label={`Assigna una persona a ${t.tipus.nom}`}>
                     <UserPlus size={12} aria-hidden="true" />
                     Assigna una persona
                   </Button>

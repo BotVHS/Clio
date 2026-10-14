@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   GitFork,
   Info,
+  Loader2,
   Pencil,
   Plus,
   Power,
@@ -59,6 +60,7 @@ export function OrganDetall({ organId, ambitId, potEditar, fitxa, onCanvi }: { o
   const [dissol, setDissol] = useState(false);
   const [generant, setGenerant] = useState(false);
   const [historic, setHistoric] = useState(false);
+  const [assignant, setAssignant] = useState<string | null>(null);
 
   const tipus = useMemo(() => config?.tipusOrgan.find((t) => t.id === o?.tipus.id) ?? null, [config, o]);
 
@@ -88,8 +90,9 @@ export function OrganDetall({ organId, ambitId, potEditar, fitxa, onCanvi }: { o
     }
   };
 
-  const assignaPersona = async (personaId: string) => {
-    if (!assigna) return;
+  const assignaPersona = async (personaId: string, nom: string) => {
+    if (!assigna || assignant) return;
+    setAssignant(nom);
     try {
       await atlesFetch(ATLES_API.carrec(assigna.id), { method: "PATCH", json: { personaId, estat: "OCUPAT", dataInici: new Date().toISOString().slice(0, 10) } });
       toast.success(`${assigna.tipus.nom}: persona assignada`);
@@ -97,6 +100,8 @@ export function OrganDetall({ organId, ambitId, potEditar, fitxa, onCanvi }: { o
       refresca();
     } catch (e) {
       toast.error(missatgeError(e, "No s'ha pogut assignar"));
+    } finally {
+      setAssignant(null);
     }
   };
 
@@ -259,7 +264,13 @@ export function OrganDetall({ organId, ambitId, potEditar, fitxa, onCanvi }: { o
       </div>
 
       <Dialeg obert={!!assigna} onTanca={() => setAssigna(null)} titol={`Assigna: ${assigna?.tipus.nom ?? ""}`} descripcio={o.nom}>
-        {assigna && <CercadorPersona ambitId={ambitId} onTria={(p) => assignaPersona(p.id)} excloure={vigents.map((c) => c.persona?.id).filter((x): x is string => !!x)} />}
+        {assigna && !assignant && <CercadorPersona ambitId={ambitId} onTria={(p) => assignaPersona(p.id, p.nom)} excloure={vigents.map((c) => c.persona?.id).filter((x): x is string => !!x)} />}
+        {assignant && (
+          <p role="status" aria-live="polite" className="flex items-center gap-8 text-[13px] text-text-secondary">
+            <Loader2 size={14} className="animate-spin motion-reduce:animate-none text-brand" aria-hidden="true" />
+            Assignant {assignant}…
+          </p>
+        )}
       </Dialeg>
       <Confirmacio
         obert={!!cessa}
@@ -345,7 +356,7 @@ function NodeCarrec({ c, potEditar, destacat, onAssigna, onCessa, onSuprimeix }:
           </p>
         )}
         {vacant && potEditar && (
-          <button type="button" onClick={onAssigna} className="mt-6 inline-flex items-center gap-4 min-h-[28px] text-[12px] font-semibold text-brand hover:underline">
+          <button type="button" onClick={onAssigna} aria-label={`Assigna una persona a ${c.tipus.nom}`} className="mt-6 inline-flex items-center gap-4 min-h-[32px] text-[12px] font-semibold text-brand hover:underline">
             <UserPlus size={12} aria-hidden="true" />
             Assigna una persona
           </button>

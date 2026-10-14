@@ -102,11 +102,11 @@ export function EstatBadge({ nom, color, petit, title }: { nom: string; color?: 
   const punt = color && /^#[0-9a-f]{6}$/i.test(color) ? color : "#C5CED9";
   return (
     <span
-      title={title}
-      className={`inline-flex items-center gap-6 rounded-pill border border-border bg-surface font-semibold text-text-primary whitespace-nowrap ${petit ? "px-6 py-[1px] text-[11px]" : "px-8 py-[3px] text-[12px]"}`}
+      title={title ?? nom}
+      className={`inline-flex min-w-0 max-w-full items-center gap-6 rounded-pill border border-border bg-surface font-semibold text-text-primary whitespace-nowrap ${petit ? "px-6 py-[1px] text-[11px]" : "px-8 py-[3px] text-[12px]"}`}
     >
       <PuntColor color={punt} />
-      {nom}
+      <span className="truncate">{nom}</span>
     </span>
   );
 }

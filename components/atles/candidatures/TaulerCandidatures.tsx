@@ -135,7 +135,7 @@ export function TaulerCandidatures() {
                     <section key={e.clau} aria-label={`${e.nom}: ${files.length}`} className="w-[260px] shrink-0 rounded-card bg-slate-200/50 border border-border p-8">
                       <header className="flex items-center justify-between gap-6 px-4 pb-8">
                         <EstatBadge petit nom={e.nom} color={e.color} />
-                        <span className="text-[12px] font-semibold tabular-nums text-text-secondary">{files.length}</span>
+                        <span className="shrink-0 text-[12px] font-semibold tabular-nums text-text-secondary">{files.length}</span>
                       </header>
                       {files.length === 0 ? (
                         <p className="px-4 py-12 text-center text-[12px] text-text-tertiary">Cap candidatura</p>
