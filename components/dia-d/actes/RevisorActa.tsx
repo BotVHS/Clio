@@ -165,10 +165,10 @@ function Revisor({ a }: { a: ActaDetall }) {
       </div>
 
       <div className="grid gap-16 lg:grid-cols-2 items-start">
-        <div className={`${pestanya === "foto" ? "" : "hidden"} lg:block lg:sticky lg:top-[64px]`}>
+        <div className={`${pestanya === "foto" ? "" : "hidden"} min-w-0 lg:block lg:sticky lg:top-[64px]`}>
           <VisorFoto a={a} />
         </div>
-        <div className={`${pestanya === "dades" ? "" : "hidden"} lg:block space-y-14`}>
+        <div className={`${pestanya === "dades" ? "" : "hidden"} min-w-0 lg:block space-y-14`}>
           <Panell
             titol="Xifres de l'acta"
             sub={
@@ -226,18 +226,18 @@ function Revisor({ a }: { a: ActaDetall }) {
           <Comparacions a={a} />
 
           {edita && (!tancada || correccio) && (
-            <div className="sticky bottom-0 z-10 -mx-16 px-16 py-12 bg-background/95 border-t border-border lg:static lg:mx-0 lg:px-0 lg:bg-transparent lg:border-0 space-y-8">
+            <div className="sticky bottom-[calc(56px+env(safe-area-inset-bottom))] z-10 -mx-16 px-16 py-10 bg-background/95 border-t border-border lg:static lg:mx-0 lg:px-0 lg:bg-transparent lg:border-0 space-y-8">
               {canviats.length > 0 && <p className="text-[12px] text-text-secondary">{plural(canviats.length, "camp modificat", "camps modificats")} respecte de {inicial.origen === "IA" ? "la lectura automàtica" : inicial.origen === "VALIDADA" ? "l'acta validada" : "l'original"}.</p>}
-              <div className="flex flex-col-reverse gap-8 sm:flex-row sm:flex-wrap sm:justify-end">
+              <div className="grid grid-cols-2 gap-8 sm:flex sm:flex-wrap sm:justify-end">
                 {!correccio && (
                   <Button variant="danger" onClick={() => setDecisio("REBUTJA")} disabled={m.isPending}>
                     Rebutja
                   </Button>
                 )}
-                <Button variant="secondary" onClick={() => setDecisio("DISCREPANCIA")} disabled={!potEnviar && !correccio}>
+                <Button variant="secondary" className={correccio ? "col-span-2" : ""} onClick={() => setDecisio("DISCREPANCIA")} disabled={!potEnviar && !correccio}>
                   <AlertTriangle size={14} aria-hidden="true" /> Marca discrepància
                 </Button>
-                <Button onClick={() => setDecisio("VALIDA")} disabled={!(potEnviar || (correccio && buits.length === 0 && invalids.length === 0))}>
+                <Button className="col-span-2 order-first sm:order-none" onClick={() => setDecisio("VALIDA")} disabled={!(potEnviar || (correccio && buits.length === 0 && invalids.length === 0))}>
                   <CheckCircle2 size={14} aria-hidden="true" /> {correccio ? "Corregeix i valida" : canviats.length ? "Corregeix i valida" : "Valida l'acta"}
                 </Button>
               </div>
@@ -480,7 +480,11 @@ function Comparacions({ a }: { a: ActaDetall }) {
   return (
     <Panell titol="Comparació amb altres fonts">
       {!d || d.comparacions.length === 0 ? (
-        <p className="text-[12px] text-text-secondary">Encara no hi ha altres fonts per comparar (recompte de l&apos;interventor o resultats provisionals).</p>
+        <p className="text-[12px] text-text-secondary">
+          {a.recomptes.length > 0
+            ? "La comparació automàtica es fa quan l'acta té xifres llegides o validades. Mentrestant, aquí tens les xifres de cada font:"
+            : "Encara no hi ha altres fonts per comparar (recompte de l'interventor o resultats provisionals)."}
+        </p>
       ) : (
         <ul className="space-y-8">
           {d.comparacions.map((c) => (
@@ -510,9 +514,9 @@ function Comparacions({ a }: { a: ActaDetall }) {
             <thead>
               <tr className="text-left text-text-secondary">
                 <th scope="col" className="py-4 font-semibold">Font</th>
-                <th scope="col" className="py-4 font-semibold text-right">Votants</th>
-                <th scope="col" className="py-4 font-semibold text-right">Nuls</th>
-                <th scope="col" className="py-4 font-semibold text-right">Blancs</th>
+                <th scope="col" className="py-4 pl-8 font-semibold text-right">Votants</th>
+                <th scope="col" className="py-4 pl-8 font-semibold text-right">Nuls</th>
+                <th scope="col" className="py-4 pl-8 font-semibold text-right">Blancs</th>
                 {a.candidatures.slice(0, 6).map((c) => (
                   <th key={c.id} scope="col" className="py-4 font-semibold text-right">
                     {c.sigles}
@@ -524,11 +528,11 @@ function Comparacions({ a }: { a: ActaDetall }) {
               {a.recomptes.map((r) => (
                 <tr key={r.id} className="border-t border-border tabular-nums">
                   <th scope="row" className="py-4 text-left font-medium">{E.fontRecompte[r.font]}</th>
-                  <td className="py-4 text-right">{fmtNum(r.votants)}</td>
-                  <td className="py-4 text-right">{fmtNum(r.nuls)}</td>
-                  <td className="py-4 text-right">{fmtNum(r.blanc)}</td>
+                  <td className="py-4 pl-8 text-right">{fmtNum(r.votants)}</td>
+                  <td className="py-4 pl-8 text-right">{fmtNum(r.nuls)}</td>
+                  <td className="py-4 pl-8 text-right">{fmtNum(r.blanc)}</td>
                   {a.candidatures.slice(0, 6).map((c) => (
-                    <td key={c.id} className="py-4 text-right">
+                    <td key={c.id} className="py-4 pl-8 text-right">
                       {fmtNum(r.linies.find((l) => l.candidaturaId === c.id)?.vots ?? null)}
                     </td>
                   ))}

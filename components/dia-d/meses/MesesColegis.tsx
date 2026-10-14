@@ -308,7 +308,8 @@ function GrupColegi({
         <div className="flex items-center gap-4 shrink-0">
           {r.SENSE_INTERVENTOR > 0 && (
             <StatusPill to="avis" petita>
-              {r.SENSE_INTERVENTOR} sense
+              <span className="sm:hidden">{r.SENSE_INTERVENTOR} sense interv.</span>
+              <span className="hidden sm:inline">{r.SENSE_INTERVENTOR} sense interventor</span>
             </StatusPill>
           )}
           {edita && g.colegi && (

@@ -220,7 +220,7 @@ function VistaAssignacions({ d }: { d: AssignacionsResposta }) {
               {items.map((a) => (
                 <tr key={a.id} className={`border-t border-border hover:bg-background ${conflictius.has(a.id) ? "bg-amber-50/60" : ""}`}>
                   <td className="px-14 py-8">
-                    <p className="font-semibold text-text-primary tabular-nums">{a.mesaCodi ? `Mesa ${a.mesaCodi}` : a.colegiNom ?? nomMunicipi(a.municipiIne)}</p>
+                    <p className="font-semibold text-text-primary tabular-nums whitespace-nowrap">{a.mesaCodi ? `Mesa ${a.mesaCodi}` : a.colegiNom ?? nomMunicipi(a.municipiIne)}</p>
                     <p className="text-[12px] text-text-secondary">{[a.colegiNom && a.mesaCodi ? a.colegiNom : null, nomMunicipi(a.municipiIne)].filter(Boolean).join(" · ")}</p>
                   </td>
                   <td className="px-8 py-8">
@@ -246,7 +246,7 @@ function VistaAssignacions({ d }: { d: AssignacionsResposta }) {
                   </td>
                   <td className="px-8 py-8">
                     {edita ? (
-                      <select aria-label={`Torn de ${a.personaNom}`} value={a.torn} onChange={(e) => patch.mutate({ a, cos: { torn: e.target.value } })} className={`${classeControl} h-[32px] w-[150px]`}>
+                      <select aria-label={`Torn de ${a.personaNom}`} value={a.torn} onChange={(e) => patch.mutate({ a, cos: { torn: e.target.value } })} className={`${classeControl} h-[32px] w-[170px]`}>
                         {DIAD_ENUMS.torn.map((t) => (
                           <option key={t} value={t}>
                             {E.torn[t]}

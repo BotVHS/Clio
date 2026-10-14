@@ -9,7 +9,7 @@ import { DIAD_RUTES, DIAD_SONDEIG, type FeedElement, type WarRoomResposta } from
 import { DiaDApiError } from "../api";
 import { claus, useDiaD } from "../DiaDContext";
 import { E, TO_TRIATGE } from "../etiquetes";
-import { fmtDelta, fmtHora, fmtNum, fmtPct, pct, tempsRelatiu } from "../format";
+import { fmtDelta, fmtHora, fmtNum, fmtPct, pct, plural, tempsRelatiu } from "../format";
 import { Avis, BarraProgres, EsqueletLlista, EstatBuit, EstatError, Panell, SensePermis, StatusPill, useAra } from "../ui";
 import { FilaElement, IconaKind, useCua } from "../safata/comu";
 import { DialegEscala, DialegResol } from "../safata/dialegs";
@@ -268,7 +268,7 @@ export function WarRoom() {
           valor={k.senseInterventor}
           dolent
           to={k.prioritariesSenseInterventor > 0 ? "error" : k.senseInterventor > 0 ? "avis" : undefined}
-          detall={k.prioritariesSenseInterventor ? `${fmtNum(k.prioritariesSenseInterventor)} prioritàries` : "cap prioritària"}
+          detall={k.prioritariesSenseInterventor ? plural(k.prioritariesSenseInterventor, "prioritària", "prioritàries") : "cap prioritària"}
         />
         <Kpi
           gran={gran}
@@ -276,7 +276,7 @@ export function WarRoom() {
           valor={k.incidenciesObertes}
           dolent
           to={k.incidenciesCritiques ? "error" : undefined}
-          detall={k.incidenciesCritiques ? `${fmtNum(k.incidenciesCritiques)} crítiques` : "cap crítica"}
+          detall={k.incidenciesCritiques ? plural(k.incidenciesCritiques, "crítica", "crítiques") : "cap crítica"}
           href={gran ? undefined : `${base}/incidencies`}
         />
         <Kpi
@@ -285,7 +285,7 @@ export function WarRoom() {
           valor={k.sollicitudsObertes}
           dolent
           to={k.vencudes ? "error" : k.senseAssignar ? "avis" : undefined}
-          detall={`${fmtNum(k.senseAssignar)} sense assignar · ${fmtNum(k.vencudes)} vençudes`}
+          detall={`${fmtNum(k.senseAssignar)} sense assignar · ${plural(k.vencudes, "vençuda", "vençudes")}`}
           href={gran ? undefined : `${base}/incidencies`}
         />
         <Kpi
@@ -294,7 +294,7 @@ export function WarRoom() {
           valor={k.actesRebudes}
           barra={{ valor: k.actesValidades, max: k.meses, etiqueta: "Actes validades" }}
           to={k.actesDiscrepants ? "avis" : undefined}
-          detall={`${fmtNum(k.actesValidades)} validades · ${fmtNum(k.actesDiscrepants)} amb discrepàncies`}
+          detall={`${plural(k.actesValidades, "validada", "validades")} · ${fmtNum(k.actesDiscrepants)} amb discrepàncies`}
           href={gran ? undefined : `${base}/actes`}
         />
         <div className="bg-surface border border-border rounded-card shadow-card p-14">
@@ -313,18 +313,29 @@ export function WarRoom() {
         </div>
       )}
 
-      <div className="grid gap-16 xl:grid-cols-3">
-        <div className="xl:col-span-2 min-w-0">
+      {/* A pantalla gran, la safata ocupa la columna dreta sencera i la resta s'apila a l'esquerra
+          perquè tot quedi per sobre de la línia de flotació. */}
+      <div className="grid gap-16 xl:grid-cols-3 xl:items-start">
+        <div className="xl:col-span-2 min-w-0 space-y-16">
           <CoberturaDrill wr={wr} />
+          {gran && (
+            <div className="grid gap-16 lg:grid-cols-3">
+              <PanellAlertes alertes={wr.alertes} edita={edita} pantallaGran={gran} feed={wr.feed} />
+              <PanellActes kpis={k} />
+              <PanellRecompte />
+            </div>
+          )}
         </div>
         <SafataCompacta gran={gran} feed={wr.feed} />
       </div>
 
-      <div className="grid gap-16 lg:grid-cols-2 xl:grid-cols-3">
-        <PanellAlertes alertes={wr.alertes} edita={edita} pantallaGran={gran} />
-        <PanellActes kpis={k} />
-        <PanellRecompte />
-      </div>
+      {!gran && (
+        <div className="grid gap-16 lg:grid-cols-2 xl:grid-cols-3">
+          <PanellAlertes alertes={wr.alertes} edita={edita} pantallaGran={gran} feed={wr.feed} />
+          <PanellActes kpis={k} />
+          <PanellRecompte />
+        </div>
+      )}
 
       {!gran && (
         <div className="grid gap-16 lg:grid-cols-2 xl:grid-cols-3">
@@ -371,7 +382,7 @@ function SafataCompacta({ gran, feed }: { gran: boolean; feed: FeedElement[] }) 
       ) : items.length === 0 ? (
         <EstatBuit compacte icona={Inbox} titol="Cap element obert" text="Tot sota control." />
       ) : (
-        <ul className="divide-y divide-border">
+        <ul className={`divide-y divide-border ${gran ? "" : "xl:max-h-[560px] xl:overflow-y-auto overscroll-contain"}`}>
           {items.map((el) => (
             <li key={`${el.kind}:${el.id}`}>
               <FilaElement

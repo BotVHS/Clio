@@ -9,6 +9,7 @@ import {
   DIAD_RUTES,
   type ActesResposta,
   type AlertaWarRoom,
+  type FeedElement,
   type Mesa,
   type MissatgeCurtResposta,
   type MissatgeDifusio,
@@ -34,7 +35,13 @@ import { Avis, BarraProgres, BarraSegmentada, Camp, ConfirmDialeg, EsqueletLlist
 
 const ORDRE_GRAV = { CRITICA: 0, ALTA: 1, MITJANA: 2, BAIXA: 3 } as const;
 
-export function PanellAlertes({ alertes, edita, pantallaGran }: { alertes: AlertaWarRoom[]; edita: boolean; pantallaGran?: boolean }) {
+/** Les alertes d'escalat porten l'element a la clau («TIPUS:KIND:id»). */
+function elementDeAlerta(clau: string): { kind: "INCIDENCIA" | "SOLLICITUD"; id: string } | null {
+  const m = /:(INCIDENCIA|SOLLICITUD):([^:]+)$/.exec(clau);
+  return m ? { kind: m[1] as "INCIDENCIA" | "SOLLICITUD", id: m[2] } : null;
+}
+
+export function PanellAlertes({ alertes, edita, pantallaGran, feed = [] }: { alertes: AlertaWarRoom[]; edita: boolean; pantallaGran?: boolean; feed?: FeedElement[] }) {
   const { eleccioId, nomMunicipi } = useDiaD();
   const qc = useQueryClient();
   const { success, error } = useToast();
@@ -81,6 +88,19 @@ export function PanellAlertes({ alertes, edita, pantallaGran }: { alertes: Alert
                   {a.municipiIne && <span className="text-[12px] text-text-secondary">{nomMunicipi(a.municipiIne)}</span>}
                 </div>
                 <p className="mt-4 text-[13px] text-text-primary">{a.missatge}</p>
+                {(() => {
+                  const el = elementDeAlerta(a.clau);
+                  if (!el) return null;
+                  const f = feed.find((x) => x.kind === el.kind && x.id === el.id);
+                  return (
+                    <p className="mt-2 text-[12px] text-text-secondary">
+                      {f ? `«${f.titol}»${f.mesaCodi ? ` · mesa ${f.mesaCodi}` : ""} · ` : ""}
+                      <Link href={`/dia-d/${eleccioId}/incidencies?el=${el.kind}:${el.id}`} className="font-medium text-brand hover:underline">
+                        Obre a la safata
+                      </Link>
+                    </p>
+                  );
+                })()}
                 {a.ack && (
                   <p className="mt-2 text-[11px] text-text-secondary">
                     Revisada {tempsRelatiu(a.ack.at)}

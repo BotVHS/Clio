@@ -22,7 +22,7 @@ import { useToast } from "@/components/ui/Toast";
 import { diadFetch, missatgeError } from "../api";
 import { claus, useDiaD } from "../DiaDContext";
 import { E } from "../etiquetes";
-import { fmtDataHora, fmtNum, fmtPct, pct } from "../format";
+import { fmtDataHora, fmtNum, fmtPct, pct, plural } from "../format";
 import { SelectorMesa, SelectorMunicipi, SelectorPersona } from "../selectors";
 import { Avis, BarraProgres, BotoIcona, Camp, CapcaleraPagina, ConfirmDialeg, Dialeg, EsqueletLlista, EstatBuit, EstatError, Interruptor, Panell, SensePermis, StatusPill } from "../ui";
 import { construeixArbre, forats, type NodeArbre } from "./arbre";
@@ -96,8 +96,8 @@ export function Coordinacio() {
               </div>
               {f && (
                 <div className="bg-surface border border-border rounded-card shadow-card p-14 text-[13px] space-y-4">
-                  <p className={f.senseCoordinador ? "text-amber-800" : "text-emerald-800"}>{fmtNum(f.senseCoordinador)} àmbits de l&apos;arbre sense coordinador actiu</p>
-                  <p className={f.senseTitular ? "text-amber-800" : "text-emerald-800"}>{fmtNum(f.senseTitular)} àmbits amb guàrdies però sense titular</p>
+                  <p className={f.senseCoordinador ? "text-amber-800" : "text-emerald-800"}>{f.senseCoordinador === 0 ? "Tots els àmbits de l'arbre tenen coordinador actiu" : `${plural(f.senseCoordinador, "àmbit", "àmbits")} de l'arbre sense coordinador actiu`}</p>
+                  <p className={f.senseTitular ? "text-amber-800" : "text-emerald-800"}>{f.senseTitular === 0 ? "Cap àmbit amb guàrdies sense titular" : `${plural(f.senseTitular, "àmbit", "àmbits")} amb guàrdies però sense titular`}</p>
                 </div>
               )}
             </div>

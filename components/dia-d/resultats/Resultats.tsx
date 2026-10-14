@@ -81,7 +81,7 @@ export function Resultats() {
       ) : (
         <>
           <Avis to={r.difusioPermesa ? "neutre" : "avis"} icona={Info}>
-            {r.avis} {!r.difusioPermesa && <strong>Ús exclusivament intern: no es pot difondre cap resultat ni projecció abans del tancament.</strong>}
+            {r.avis} {!r.difusioPermesa && <strong>No es pot difondre cap resultat ni projecció abans del tancament.</strong>}
           </Avis>
 
           <div className="grid gap-12 md:grid-cols-3">
@@ -128,7 +128,7 @@ export function Resultats() {
                       <option key={c.ref} value={c.ref}>
                         {c.etiqueta}
                         {c.simulacio ? ` · ${c.simulacio.escons} escons` : ""}
-                        {c.mesesAmbDiscrepancia.length ? ` · ${c.mesesAmbDiscrepancia.length} meses amb discrepància` : ""}
+                        {c.mesesAmbDiscrepancia.length ? ` · ${plural(c.mesesAmbDiscrepancia.length, "mesa amb discrepància", "meses amb discrepància")}` : ""}
                       </option>
                     ))}
                   </select>
@@ -154,8 +154,55 @@ function TaulaFonts({ propi, provisional, oficial }: { propi: ResultatAgregat; p
   const tots = [...propi.candidatures, ...(provisional?.candidatures ?? []), ...(oficial?.candidatures ?? [])];
   const info = (id: string) => tots.find((c) => c.candidaturaId === id) as (typeof tots)[number];
   const max = Math.max(1, ...ids.map((id) => Math.max(propi.candidatures.find((c) => c.candidaturaId === id)?.percentatge ?? 0, provisional?.candidatures.find((c) => c.candidaturaId === id)?.percentatge ?? 0)));
+  const mesesDiferents = !!provisional && provisional.meses !== propi.meses;
   return (
-    <div className="overflow-x-auto">
+    <>
+    {/* Mòbil: una targeta per candidatura */}
+    <ul className="sm:hidden divide-y divide-border" aria-label="Comparació per candidatura">
+      {ids.map((id) => {
+        const c = info(id);
+        const p = propi.candidatures.find((x) => x.candidaturaId === id);
+        const pv = provisional?.candidatures.find((x) => x.candidaturaId === id);
+        const of = oficial?.candidatures.find((x) => x.candidaturaId === id);
+        const dif = p && pv ? p.percentatge - pv.percentatge : null;
+        const to = dif !== null ? toDiferenciaPp(dif) : "neutre";
+        return (
+          <li key={id} className={`px-14 py-10 ${c.propia ? "bg-brand-light/50" : ""}`}>
+            <div className="flex items-baseline justify-between gap-8">
+              <p className="text-[14px] font-semibold text-text-primary">
+                {c.sigles}
+                {c.propia && <span className="sr-only"> (pròpia)</span>}
+              </p>
+              <p className="text-[16px] font-bold tabular-nums text-text-primary">{p ? fmtPct(p.percentatge) : "—"}</p>
+            </div>
+            <span className="mt-6 block space-y-2" aria-hidden="true">
+              <span className="block h-[6px] rounded-pill bg-brand" style={{ width: `${((p?.percentatge ?? 0) / max) * 100}%` }} />
+              <span className="block h-[6px] rounded-pill bg-text-secondary" style={{ width: `${((pv?.percentatge ?? 0) / max) * 100}%` }} />
+            </span>
+            <dl className="mt-6 grid grid-cols-3 gap-6 text-[12px] tabular-nums">
+              <div>
+                <dt className="text-text-secondary">Provisional</dt>
+                <dd className="text-text-primary">{pv ? fmtPct(pv.percentatge) : "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-text-secondary">Diferència</dt>
+                <dd className={`font-semibold ${to === "ok" ? "text-emerald-800" : to === "avis" ? "text-amber-800" : to === "error" ? "text-red-700" : "text-text-secondary"}`}>{dif !== null ? fmtPp(dif) : "—"}</dd>
+              </div>
+              <div>
+                <dt className="text-text-secondary">Oficial</dt>
+                <dd className="text-text-primary">{of ? fmtPct(of.percentatge) : "—"}</dd>
+              </div>
+            </dl>
+          </li>
+        );
+      })}
+      <li className="px-14 py-10 bg-background text-[12px] text-text-secondary tabular-nums">
+        Participació {fmtPct(pct(propi.votants, propi.electors))} (propi, {plural(propi.meses, "mesa", "meses")})
+        {provisional ? ` · ${fmtPct(pct(provisional.votants, provisional.electors))} (provisional, ${plural(provisional.meses, "mesa", "meses")})` : ""}
+        {mesesDiferents ? ". Fonts amb meses diferents: compara percentatges, no vots." : ""}
+      </li>
+    </ul>
+    <div className="hidden sm:block overflow-x-auto">
       <table className="w-full text-[13px] min-w-[560px]">
         <caption className="sr-only">Comparació del recompte propi amb els resultats provisionals i oficials</caption>
         <thead>
@@ -198,7 +245,9 @@ function TaulaFonts({ propi, provisional, oficial }: { propi: ResultatAgregat; p
                 </td>
                 <td className={`px-8 py-8 text-right tabular-nums font-semibold ${to === "ok" ? "text-emerald-800" : to === "avis" ? "text-amber-800" : to === "error" ? "text-red-700" : "text-text-secondary"}`}>
                   {dif !== null ? fmtPp(dif) : "—"}
-                  {p && pv && <span className="block text-[11px] font-normal text-text-secondary">{p.vots - pv.vots > 0 ? "+" : ""}{fmtNum(p.vots - pv.vots)} vots</span>}
+                  {p && pv && provisional && provisional.meses === propi.meses && (
+                    <span className="block text-[11px] font-normal text-text-secondary">{p.vots - pv.vots > 0 ? "+" : ""}{fmtNum(p.vots - pv.vots)} vots</span>
+                  )}
                 </td>
                 <td className="px-16 py-8 text-right tabular-nums">
                   {of ? fmtPct(of.percentatge) : "—"}
@@ -217,12 +266,23 @@ function TaulaFonts({ propi, provisional, oficial }: { propi: ResultatAgregat; p
             </td>
             <td className="px-8 py-8 text-right">{fmtPct(pct(propi.votants, propi.electors))}</td>
             <td className="px-8 py-8 text-right">{provisional ? fmtPct(pct(provisional.votants, provisional.electors)) : "—"}</td>
-            <td className="px-8 py-8 text-right text-text-secondary">{fmtNum(propi.meses)} meses</td>
+            <td className="px-8 py-8" />
             <td className="px-16 py-8 text-right">{oficial ? fmtPct(pct(oficial.votants, oficial.electors)) : "—"}</td>
+          </tr>
+          <tr className="border-t border-border bg-background text-[12px] tabular-nums text-text-secondary">
+            <th scope="row" className="px-16 py-8 text-left font-semibold text-text-primary">Meses comptades</th>
+            <td className="px-8 py-8">
+              {mesesDiferents ? "Fonts amb meses diferents: compara percentatges, no vots." : null}
+            </td>
+            <td className="px-8 py-8 text-right">{fmtNum(propi.meses)}</td>
+            <td className="px-8 py-8 text-right">{provisional ? fmtNum(provisional.meses) : "—"}</td>
+            <td className="px-8 py-8" />
+            <td className="px-16 py-8 text-right">{oficial ? fmtNum(oficial.meses) : "—"}</td>
           </tr>
         </tfoot>
       </table>
     </div>
+    </>
   );
 }
 
