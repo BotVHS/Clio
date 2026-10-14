@@ -18,6 +18,7 @@ import { CercadorPersona } from "@/components/atles/fitxa/base/CercadorPersona";
 import { Camp, Confirmacio, Dialeg, EstatBuit, Interruptor, Panell, Pill, SensePermis } from "@/components/atles/fitxa/base/ui";
 import { ESTAT_ORGAN, NIVELL, data } from "@/components/atles/fitxa/base/format";
 import { OrganDetall } from "./OrganDetall";
+import { BotoOrganigramaAtles } from "@/components/atles/integracio/BotoOrganigramaAtles";
 
 /** Nivells orgànics que corresponen a cada tipus d'àmbit (per suggerir tipus d'òrgan). */
 export const NIVELLS_PER_AMBIT: Record<string, AtlesNivell[]> = {
@@ -42,12 +43,16 @@ export function OrgansAmbit({ fitxa, recarrega }: { fitxa: AtlesFitxaAmbit; reca
         <p className="text-[13px] text-text-secondary">
           {vigents.length ? `${vigents.length} ${vigents.length === 1 ? "òrgan vigent" : "òrgans vigents"}` : "Cap òrgan constituït"} a {fitxa.ambit.nom}
         </p>
-        {potEditar && (
-          <Button onClick={() => setNou(true)}>
-            <Plus size={14} aria-hidden="true" />
-            Constitueix un òrgan
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-8">
+          {/* Organigrama vinculat (estructura o òrgans de l'àmbit) */}
+          {vigents.length > 0 && <BotoOrganigramaAtles ambit={fitxa.ambit} />}
+          {potEditar && (
+            <Button onClick={() => setNou(true)}>
+              <Plus size={14} aria-hidden="true" />
+              Constitueix un òrgan
+            </Button>
+          )}
+        </div>
       </div>
 
       {vigents.length === 0 ? (
