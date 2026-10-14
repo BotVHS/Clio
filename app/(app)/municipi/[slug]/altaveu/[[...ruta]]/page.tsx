@@ -13,6 +13,8 @@ import { PantallaMarca } from "@/components/altaveu/marca/PantallaMarca";
 import { Calendari } from "@/components/altaveu/calendari/Calendari";
 import MitjansPage from "@/app/(app)/altaveu/mitjans/page";
 import EditorPage from "@/app/(app)/altaveu/p/[id]/page";
+import { LlistaProjectesImatge } from "@/components/imatge/projectes/LlistaProjectesImatge";
+import EditorImatgePage from "@/app/(app)/altaveu/imatge/p/[id]/page";
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +48,8 @@ export default async function MunicipiAltaveuPage({ params }: { params: { slug: 
   else if (ruta.length === 1 && ruta[0] === "calendari") pantalla = <Calendari />;
   else if (ruta.length === 1 && ruta[0] === "mitjans") pantalla = <MitjansPage />;
   else if (ruta.length === 2 && ruta[0] === "p" && ID_RE.test(ruta[1])) pantalla = <EditorPage params={{ id: ruta[1] }} />;
+  else if (ruta.length === 1 && ruta[0] === "imatge") pantalla = <LlistaProjectesImatge />;
+  else if (ruta.length === 3 && ruta[0] === "imatge" && ruta[1] === "p" && ID_RE.test(ruta[2])) pantalla = <EditorImatgePage params={{ id: ruta[2] }} />;
   else notFound();
 
   return (

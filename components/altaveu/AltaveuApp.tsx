@@ -54,9 +54,9 @@ export function rutaRelativaAltaveu(pathname: string, arrel: string): string {
   return pathname.startsWith(arrel) ? pathname.slice(arrel.length) || "/" : pathname;
 }
 
-/** És la pantalla de l'editor (pantalla completa)? */
+/** És la pantalla d'un editor (vídeo `/p/<id>` o imatge `/imatge/p/<id>`, pantalla completa)? */
 export function esRutaEditorAltaveu(pathname: string, arrel: string): boolean {
-  return /^\/p\/[^/]+/.test(rutaRelativaAltaveu(pathname, arrel));
+  return /^\/(imatge\/)?p\/[^/]+/.test(rutaRelativaAltaveu(pathname, arrel));
 }
 
 // ─── Context ──────────────────────────────────────────────────────────────────
@@ -88,6 +88,7 @@ export function useRutaAltaveu(): (sub?: string) => string {
 
 const PESTANYES = [
   { sub: "", label: "Projectes" },
+  { sub: "/imatge", label: "Imatges" },
   { sub: "/mitjans", label: "Mitjans" },
   { sub: "/exportacions", label: "Exportacions" },
   { sub: "/calendari", label: "Calendari" },

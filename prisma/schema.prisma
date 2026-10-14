@@ -62,6 +62,8 @@ model User {
   municipiPlens           MunicipiPle[]
   videoProjectes          VideoProjecte[]           @relation("VideoProjectePropietari")
   videoProjecteMembres    VideoProjecteMembre[]     @relation("VideoProjecteMembre")
+  imatgeProjectes         ImatgeProjecte[]          @relation("ImatgeProjectePropietari")
+  imatgeProjecteMembres   ImatgeProjecteMembre[]    @relation("ImatgeProjecteMembre")
   videoRecursos           VideoRecurs[]             @relation("VideoRecursPropietari")
   videoExports            VideoExport[]             @relation("VideoExportAutor")
   municipiPropostesIA     MunicipiAnalisiProposta[] @relation("MunicipiPropostaAutor")
@@ -617,6 +619,9 @@ model EspaiMunicipal {
   videoCarpetes     VideoCarpeta[]
   videoPublicacions VideoPublicacio[]
   videoConfiguracio VideoConfiguracio?
+  /// Altaveu Imatge
+  imatgeProjectes   ImatgeProjecte[]
+  imatgePlantilles  ImatgePlantilla[]
 }
 
 model MunicipiRol {
@@ -5853,6 +5858,8 @@ model VideoRecurs {
   /// v3 (F7): etiquetes lliures i carpetes/col·leccions
   etiquetes String[]             @default([])
   carpetes  VideoCarpetaRecurs[]
+  /// Altaveu Imatge: projectes d'imatge que el fan servir (capes recurs, objectes enllaçats, logo)
+  imatgeProjectes ImatgeProjecteRecurs[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -5931,7 +5938,11 @@ model VideoMarca {
   global           Boolean         @default(false)
   /// MarcaV2 (lib/altaveu/edicio.ts)
   dades            Json
+  /// Altaveu Imatge: ampliació del kit per a imatge (lib/imatge/marca.ts: MarcaImatgeExtra)
+  imatge           Json?
   projectes        VideoProjecte[]
+  imatgeProjectes  ImatgeProjecte[]
+  imatgePlantilles ImatgePlantilla[]
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
 
@@ -6189,4 +6200,268 @@ model VideoCorreccioTranscripcio {
 
   @@index([recursId])
   @@index([estat, createdAt])
+}
+
+// ─── Altaveu Imatge (docs/imatge/contracte.md §6) ────────────────────────────
+// Editor d'imatges per capes. Reaprofita d'Altaveu: VideoRecurs (bitmaps font i
+// imatges col·locades), VideoMarca (kit de marca, columna `imatge`), VideoActiu
+// (pinzells, patrons, estils, degradats, mostres, fonts, perfils ICC), permisos
+// `altaveu*` i les regles d'accés de lib/altaveu/acces.ts.
+
+/// Projecte d'imatge (lib/imatge/model/document.ts: DocumentImatge)
+model ImatgeProjecte {
+  id               String          @id @default(cuid())
+  titol            String
+  descripcio       String?
+  propietariId     String?
+  propietari       User?           @relation("ImatgeProjectePropietari", fields: [propietariId], references: [id], onDelete: SetNull)
+  /// Àmbit municipal: tots els recursos del document són d'aquest espai (antifiltració)
+  espaiMunicipalId String?
+  espaiMunicipal   EspaiMunicipal? @relation(fields: [espaiMunicipalId], references: [id], onDelete: Cascade)
+  /// PRIVAT | ESPAI | ORGANITZACIO
+  visibilitat      String          @default("PRIVAT")
+  /// ESBORRANY | EN_REVISIO | CANVIS_DEMANATS | APROVAT | ARXIVAT
+  estat            String          @default("ESBORRANY")
+  /// MANUAL | PLANTILLA | RECURS | IMPORTACIO | DUPLICAT | MCP | LOT | VIDEO | PREMSA | PLE | PARLAMENT
+  origenTipus      String          @default("MANUAL")
+  origenRef        String?
+
+  /// DocumentImatge (manifest sense píxels: les tessel·les es referencien per hash)
+  document         Json
+  /// Versió del model del document (DOCUMENT_VERSIO) en desar
+  versioModel      Int             @default(1)
+  /// Concurrència optimista: cada PATCH l'incrementa
+  revisio          Int             @default(0)
+  /// sha256 del document canònic (exportacions desactualitzades, deduplicació de versions)
+  documentHash     String?
+  editorId         String?
+  editatAt         DateTime?
+  /// Desnormalitzats (llista)
+  amplada          Int             @default(1080)
+  alcada           Int             @default(1080)
+  capes            Int             @default(0)
+  artboards        Int             @default(0)
+  /// bytes de les tessel·les pròpies (quotes, F5.10)
+  midaBytes        BigInt          @default(0)
+  miniaturaPath    String?
+  marcaId          String?
+  marca            VideoMarca?     @relation(fields: [marcaId], references: [id], onDelete: SetNull)
+  /// Id de plantilla del sistema o ImatgePlantilla.id
+  plantillaId      String?
+
+  /// Aprovació (com VideoProjecte G2)
+  aprovatPerId     String?
+  aprovatAt        DateTime?
+  aprovatRevisio   Int?
+  /// Bloqueig suau d'edició (com VideoProjecte G4)
+  bloqueigUsuariId String?
+  bloqueigSessio   String?
+  bloqueigFins     DateTime?
+  /// MCP: proposta d'un client (PENDENT | ACCEPTADA | DESCARTADA); null = projecte normal
+  propostaEstat    String?
+  proposta         Json?
+
+  membres      ImatgeProjecteMembre[]
+  recursos     ImatgeProjecteRecurs[]
+  tesselles    ImatgeProjecteTessella[]
+  versions     ImatgeVersio[]
+  exportacions ImatgeExport[]
+  comentaris   ImatgeComentari[]
+  aprovacions  ImatgeAprovacio[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([propietariId, updatedAt])
+  @@index([espaiMunicipalId, updatedAt])
+  @@index([visibilitat, updatedAt])
+  @@index([propostaEstat])
+}
+
+/// Usuari amb qui s'ha compartit explícitament un projecte d'imatge
+model ImatgeProjecteMembre {
+  projecteId  String
+  projecte    ImatgeProjecte @relation(fields: [projecteId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User           @relation("ImatgeProjecteMembre", fields: [userId], references: [id], onDelete: Cascade)
+  /// EDITOR | LECTOR
+  rol         String         @default("EDITOR")
+  afegitPerId String?
+  createdAt   DateTime       @default(now())
+
+  @@id([projecteId, userId])
+  @@index([userId])
+}
+
+/// Recursos d'Altaveu referenciats pel document (es recalcula a cada desat; impedeix esborrar-los)
+model ImatgeProjecteRecurs {
+  projecteId String
+  projecte   ImatgeProjecte @relation(fields: [projecteId], references: [id], onDelete: Cascade)
+  recursId   String
+  recurs     VideoRecurs    @relation(fields: [recursId], references: [id], onDelete: Restrict)
+
+  @@id([projecteId, recursId])
+  @@index([recursId])
+}
+
+/// Tessel·la de píxels adreçada pel contingut (lib/imatge/model/tesselles.ts). Fitxer:
+/// DRIVE_ROOT_PATH/altaveu/imatge/tesselles/<h0h1>/<h2h3>/<hash>.ctl.gz (camiRelatiuTessella)
+model ImatgeTessella {
+  /// sha256 del binari canònic (.ctl)
+  hash      String   @id
+  /// rgba8 | rgba16 | a8 | a16
+  format    String
+  /// bytes al disc (comprimit)
+  mida      Int
+  projectes ImatgeProjecteTessella[]
+  createdAt DateTime @default(now())
+}
+
+/// Tessel·les que referencia un projecte (document vigent i versions). Antifiltració:
+/// una tessel·la només es pot llegir a través d'un projecte visible que la referencia.
+model ImatgeProjecteTessella {
+  projecteId String
+  projecte   ImatgeProjecte @relation(fields: [projecteId], references: [id], onDelete: Cascade)
+  hash       String
+  tessella   ImatgeTessella @relation(fields: [hash], references: [hash], onDelete: Restrict)
+  createdAt  DateTime       @default(now())
+
+  @@id([projecteId, hash])
+  @@index([hash])
+}
+
+/// Versions desades d'un projecte d'imatge (F1.16; instantànies del document)
+model ImatgeVersio {
+  id            String         @id @default(cuid())
+  projecteId    String
+  projecte      ImatgeProjecte @relation(fields: [projecteId], references: [id], onDelete: Cascade)
+  revisio       Int
+  document      Json
+  documentHash  String?
+  nom           String?
+  /// automàtica (cada N minuts / abans d'una acció destructiva) o desada a mà
+  automatica    Boolean        @default(true)
+  miniaturaPath String?
+  autorId       String?
+  createdAt     DateTime       @default(now())
+
+  @@index([projecteId, createdAt])
+}
+
+/// Exportació d'un projecte d'imatge (render CPU al servidor o pujada des del navegador)
+model ImatgeExport {
+  id           String         @id @default(cuid())
+  projecteId   String
+  projecte     ImatgeProjecte @relation(fields: [projecteId], references: [id], onDelete: Cascade)
+  autorId      String?
+  /// id del registre de formats: png | jpeg | webp | avif | pdf | svg | psd | clio-img
+  format       String
+  /// opcions del format (qualitat, escala, metadades, perfil, sang…)
+  opcions      Json?
+  /// artboard exportat (null = llenç sencer)
+  artboardId   String?
+  /// mida predefinida de xarxa (F1.15), p. ex. "instagram-quadrat"
+  preset       String?
+  /// NAVEGADOR (el client puja el fitxer) | SERVIDOR (render CPU a la cua)
+  origen       String         @default("SERVIDOR")
+  /// PENDENT | RENDERITZANT | COMPLETAT | ERROR | CANCELLAT
+  estat        String         @default("PENDENT")
+  progres      Int            @default(0)
+  error        String?
+  documentHash String
+  revisio      Int
+  path         String?
+  mime         String?
+  mida         Int?
+  amplada      Int?
+  alcada       Int?
+  renderMs     Int?
+  lotId        String?
+  procedencia  Json?
+  /// Recurs d'Altaveu creat amb aquesta exportació (clip a l'editor de vídeo, F5.7)
+  recursId     String?
+  procesId     String?
+  leaseFins    DateTime?
+  descarregues Int            @default(0)
+  createdAt    DateTime       @default(now())
+  completatAt  DateTime?
+
+  @@index([projecteId, createdAt])
+  @@index([estat, createdAt])
+}
+
+/// Comentari ancorat a un punt o zona del document (F5.1)
+model ImatgeComentari {
+  id          String         @id @default(cuid())
+  projecteId  String
+  projecte    ImatgeProjecte @relation(fields: [projecteId], references: [id], onDelete: Cascade)
+  exportId    String?
+  pareId      String?
+  autorId     String?
+  nomExtern   String?
+  /// enllaç de revisió pública (F5.2)
+  enllacId    String?
+  artboardId  String?
+  capaId      String?
+  /// px del document; amb w/h és una zona
+  x           Float
+  y           Float
+  w           Float?
+  h           Float?
+  revisio     Int?
+  text        String
+  mencions    String[]       @default([])
+  resolt      Boolean        @default(false)
+  resoltPerId String?
+  resoltAt    DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@index([projecteId, createdAt])
+  @@index([pareId])
+}
+
+/// Registre del flux d'aprovació (F5.2; mateixos estats que VideoAprovacio)
+model ImatgeAprovacio {
+  id         String         @id @default(cuid())
+  projecteId String
+  projecte   ImatgeProjecte @relation(fields: [projecteId], references: [id], onDelete: Cascade)
+  /// ENVIA | APROVA | DEMANA_CANVIS | RETIRA | REOBRE
+  accio      String
+  estat      String
+  autorId    String?
+  comentari  String?
+  revisio    Int
+  createdAt  DateTime       @default(now())
+
+  @@index([projecteId, createdAt])
+}
+
+/// Plantilla d'imatge de l'usuari, d'un espai o global (F4.10-F4.12). Les del sistema són codi (lib/imatge/plantilles).
+model ImatgePlantilla {
+  id               String          @id @default(cuid())
+  nom              String
+  descripcio       String?
+  /// CategoriaPlantilla (lib/imatge/registre/tipus.ts)
+  categoria        String          @default("altres")
+  propietariId     String?
+  espaiMunicipalId String?
+  espaiMunicipal   EspaiMunicipal? @relation(fields: [espaiMunicipalId], references: [id], onDelete: Cascade)
+  /// Visible a tota l'organització (altaveu.marca)
+  global           Boolean         @default(false)
+  marcaId          String?
+  marca            VideoMarca?     @relation(fields: [marcaId], references: [id], onDelete: SetNull)
+  /// Capes de marca bloquejades (només altaveu.marca les desbloqueja)
+  bloquejada       Boolean         @default(false)
+  /// DocumentImatge amb camps (`ext["f4.t12.camp"]`)
+  document         Json
+  /// CampPlantilla[]
+  camps            Json
+  amplada          Int
+  alcada           Int
+  miniaturaPath    String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([espaiMunicipalId])
+  @@index([categoria])
 }
