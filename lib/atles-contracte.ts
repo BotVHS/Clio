@@ -10,8 +10,11 @@
  *    "M08019-D01", "M08019-B07"). La geometria (public/maps) usa la "clau geo":
  *    l'INE ("08298") o "08019-D01"/"08019-B07" (= id sense la "M").
  *  - Errors: { error: string, code: string } amb 400 (VALIDATION_ERROR), 401, 403
- *    (FORBIDDEN / FORA_ABAST), 404 (NOT_FOUND), 409 (CONFLICT: revisió obsoleta;
- *    el cos porta `actual` amb la versió vigent) i 500.
+ *    (FORBIDDEN / FORA_ABAST), 404 (NOT_FOUND), 409 i 500. Només el 409 amb code
+ *    CONFLICT és una revisió obsoleta (el cos porta `actual` amb la versió vigent); els
+ *    altres 409 porten el seu missatge: ORGAN_DUPLICAT (ja hi ha un òrgan vigent del mateix
+ *    tipus a l'àmbit; `organId`), DUPLICAT (candidatura o clau de catàleg repetida) i
+ *    JA_VINCULAT (municipi ja vinculat a un altre espai municipal).
  *  - Concurrència optimista: els PATCH d'implantació, òrgans i candidatures porten
  *    `revisio`; si no quadra → 409.
  *  - Minimització (RGPD art. 9): sense atles.persones no s'envien mai telèfons, correus
