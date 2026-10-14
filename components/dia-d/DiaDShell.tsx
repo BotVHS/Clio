@@ -124,7 +124,7 @@ function Capcalera() {
           ) : q.isError ? (
             <h1 className="text-[18px] font-bold text-text-primary leading-tight">Elecció no disponible</h1>
           ) : (
-            <h1 className="text-[20px] font-bold tracking-tight text-text-primary leading-tight truncate">{e?.nom}</h1>
+            <h1 title={e?.nom} className="text-[18px] sm:text-[20px] font-bold tracking-tight text-text-primary leading-tight line-clamp-2 break-words sm:line-clamp-1">{e?.nom}</h1>
           )}
           {e && <p className="text-[12px] text-text-secondary first-letter:uppercase">{fmtDataLlarga(e.data)}{e.ambitDescripcio ? ` · ${e.ambitDescripcio}` : ""}</p>}
           {q.isError && <p className="text-[12px] text-red-700">{missatgeError(q.error)}</p>}

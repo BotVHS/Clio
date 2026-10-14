@@ -25,6 +25,9 @@ import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { BARRA_TO, CLASSES_TO, type To } from "./etiquetes";
 import { missatgeError } from "./api";
+import { normalitzaHora } from "./format";
+
+export { normalitzaHora };
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Pills, etiquetes i barres
@@ -397,30 +400,6 @@ export function Camp({ etiqueta, ajuda, error, children, id, obligatori }: { eti
 }
 
 export const classeControl = CLASSE_CONTROL;
-
-/**
- * Normalitza una hora escrita a mà a "HH:MM" (24 h): "9" → "09:00", "930" → "09:30",
- * "9.30" → "09:30", "20:5" → "20:05". Retorna null si no és una hora vàlida.
- */
-export function normalitzaHora(text: string): string | null {
-  const t = text.trim().replace(/[.,h]/gi, ":");
-  let h: number, m: number;
-  const amb = /^(\d{1,2}):(\d{1,2})$/.exec(t);
-  if (amb) {
-    h = +amb[1];
-    m = +amb[2];
-  } else if (/^\d{1,4}$/.test(t)) {
-    if (t.length <= 2) {
-      h = +t;
-      m = 0;
-    } else {
-      h = +t.slice(0, t.length - 2);
-      m = +t.slice(-2);
-    }
-  } else return null;
-  if (h > 23 || m > 59) return null;
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-}
 
 /**
  * Hora en format de 24 h independent de l'idioma del navegador. L'`<input type="time">` natiu

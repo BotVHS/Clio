@@ -56,12 +56,10 @@ export function IndicadorConnexio() {
   return (
     <EnllacCamp
       a="/sortida"
-      role="status"
-      aria-live="polite"
       className={`flex min-h-[36px] items-center gap-8 border-b px-16 py-6 text-[13px] font-medium ${to}`}
     >
       <Icona size={15} className={`shrink-0 ${girant ? "animate-spin motion-reduce:animate-none" : ""}`} aria-hidden="true" />
-      <span className="min-w-0 flex-1 truncate">{text}</span>
+      <span role="status" aria-live="polite" className="min-w-0 flex-1 leading-snug line-clamp-2">{text}</span>
     </EnllacCamp>
   );
 }

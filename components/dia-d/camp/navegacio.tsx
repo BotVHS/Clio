@@ -38,7 +38,7 @@ export function navega(ruta: string, opts: { substitueix?: boolean } = {}) {
     window.history.pushState(null, "", desti);
     profunditat++;
   }
-  window.scrollTo({ top: 0 });
+  window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
 }
 
 if (typeof window !== "undefined") {

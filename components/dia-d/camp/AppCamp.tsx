@@ -49,7 +49,8 @@ function Marc() {
   const { segments } = useVista();
   const { jo } = useCamp();
   // Sense mesa assignada, un coordinador sempre veu la barra de coordinació
-  const modeCoord = segments[0] === "coord" || (!!jo && jo.esCoordinador && jo.meses.length === 0);
+  // La barra de coordinació només per a coordinadors (un interventor que obre /coord veu la seva barra)
+  const modeCoord = !!jo && jo.esCoordinador && (segments[0] === "coord" || jo.meses.length === 0);
   return (
     <div className="min-h-dvh bg-background pb-[calc(72px+env(safe-area-inset-bottom))]">
       <div className="sticky top-0 z-40">
@@ -235,6 +236,14 @@ function Pantalla() {
   else if (a === "papereta") cos = <Papereta />;
   else if (a === "plantilla") cos = <PlantillaPantalla id={b ?? null} />;
   else if (a === "sortida") cos = <Sortida />;
+  else if (a === "coord" && !jo.esCoordinador)
+    cos = (
+      <EstatBuit icona={Inbox} titol="Aquesta pantalla és només per a coordinadors" text="Amb el teu accés pots registrar incidències, demanar ajuda i enviar l'acta de la teva mesa.">
+        <BotoCamp ample onClick={() => navega("/", { substitueix: true })}>
+          Torna a la meva mesa
+        </BotoCamp>
+      </EstatBuit>
+    );
   else if (a === "coord" && !b) cos = <CuaCoord />;
   else if (a === "coord" && b === "cobertura") cos = <CoberturaCoord />;
   else if (a === "coord" && b === "avis") cos = <AvisCoord />;

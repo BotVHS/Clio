@@ -138,7 +138,7 @@ function TargetaElement({ el, ara }: { el: ElementCua; ara: number }) {
       </div>
       <p className={`mt-6 text-[13px] ${esperant ? "font-semibold text-amber-800" : "text-text-secondary"}`}>
         {el.kind === "SOLLICITUD" ? "Demanada" : "Registrada"} {fa(el.createdAt, ara)}
-        {esperant ? ` · sense resposta fa ${durada(el.sla.esperaMinuts)}` : ""}
+        {esperant ? ` · ${durada(el.sla.esperaMinuts)} sense resposta` : ""}
       </p>
       {el.darrerMissatge && (
         <div className="mt-8 rounded-small bg-sky-50 p-10 text-[14px] text-sky-950">

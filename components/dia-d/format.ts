@@ -150,3 +150,27 @@ export function inicials(nom: string | null | undefined): string {
     .map((p) => p[0]?.toUpperCase() ?? "")
     .join("");
 }
+
+/**
+ * Normalitza una hora escrita a mà a "HH:MM" (24 h): "9" → "09:00", "930" → "09:30",
+ * "9.30" → "09:30", "9h" → "09:00". Retorna null si no és una hora vàlida (p. ex. "25:00", "20:5").
+ */
+export function normalitzaHora(text: string): string | null {
+  const t = text.trim().replace(/[.,h]/gi, ":").replace(/:$/, "");
+  let h: number, m: number;
+  const amb = /^(\d{1,2}):(\d{2})$/.exec(t);
+  if (amb) {
+    h = +amb[1];
+    m = +amb[2];
+  } else if (/^\d{1,4}$/.test(t)) {
+    if (t.length <= 2) {
+      h = +t;
+      m = 0;
+    } else {
+      h = +t.slice(0, t.length - 2);
+      m = +t.slice(-2);
+    }
+  } else return null;
+  if (h > 23 || m > 59) return null;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}

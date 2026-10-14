@@ -47,6 +47,13 @@ interface Historial {
   errors: number;
 }
 
+/** Noms llegibles dels comptadors extra que retorna el servidor en importar. */
+const ETIQUETES_DETALL: Record<string, string> = {
+  colegisCreats: "Col·legis nous",
+  colegisActualitzats: "Col·legis actualitzats",
+  assignacions: "Assignacions creades",
+};
+
 export function ImportAssistent() {
   const { eleccioId, can } = useDiaD();
   const qc = useQueryClient();
@@ -249,7 +256,7 @@ export function ImportAssistent() {
                   <ul className="flex flex-wrap gap-x-14 gap-y-4 text-[12px] text-text-secondary">
                     {Object.entries(final.resultat.detall).map(([k, v]) => (
                       <li key={k}>
-                        {k}: <strong className="tabular-nums text-text-primary">{fmtNum(v)}</strong>
+                        {ETIQUETES_DETALL[k] ?? k}: <strong className="tabular-nums text-text-primary">{fmtNum(v)}</strong>
                       </li>
                     ))}
                   </ul>

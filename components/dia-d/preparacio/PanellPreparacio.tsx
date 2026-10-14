@@ -102,11 +102,11 @@ export function PanellPreparacio() {
               <CheckCircle2 size={16} aria-hidden="true" /> Tot preparat. Fes un simulacre d&apos;escalada abans del dia.
             </p>
           ) : (
-            <ol className="space-y-8">
+            <ol className="space-y-2">
               {falta.map((p, i) => (
-                <li key={p.id} className="flex items-start gap-8">
+                <li key={p.id} className="flex items-center gap-8">
                   <span className="w-[20px] h-[20px] rounded-pill bg-background border border-border text-[11px] font-bold text-text-secondary flex items-center justify-center shrink-0 tabular-nums">{i + 1}</span>
-                  <Link href={`${base}/${p.seg}`} className="text-[13px] text-brand font-medium hover:underline">
+                  <Link href={`${base}/${p.seg}`} className="inline-flex min-h-[32px] items-center text-[13px] text-brand font-medium hover:underline">
                     {p.accio}
                   </Link>
                 </li>
@@ -115,7 +115,7 @@ export function PanellPreparacio() {
           )}
           {can("diad.coordinacio", "EDIT") && (
             <div className="mt-16 pt-12 border-t border-border">
-              <Link href={`${base}/coordinacio#simulacre`} className="inline-flex items-center gap-6 text-[13px] font-medium text-brand hover:underline">
+              <Link href={`${base}/coordinacio#simulacre`} className="inline-flex min-h-[32px] items-center gap-6 text-[13px] font-medium text-brand hover:underline">
                 Fes un simulacre d&apos;escalada <ArrowRight size={13} aria-hidden="true" />
               </Link>
             </div>

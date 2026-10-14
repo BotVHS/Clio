@@ -121,7 +121,7 @@ export function Safata() {
       />
 
       {resum && (
-        <dl className="grid grid-cols-2 md:grid-cols-5 gap-10">
+        <dl className="grid grid-cols-3 md:grid-cols-5 gap-8 sm:gap-10">
           {(
             [
               ["Obertes", fmtNum(resum.obertes), null],

@@ -5,7 +5,7 @@
  * Marcar «No» en un ítem amb incidència associada en suggereix el registre (2 tocs).
  */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, ChevronDown, CloudOff, Flag, Info, Siren } from "lucide-react";
 import { DIAD_ETIQUETES, DIAD_RUTES, type Fase, type ValorChecklist } from "@/lib/diad-contracte";
 import { SECCIONS_CHECKLIST, type ItemChecklist } from "@/lib/diad-checklists";
@@ -30,6 +30,12 @@ export function Checklist() {
   const [triada, setTriada] = useState<Fase | null>(null);
   const fase = triada ?? (demanada && progres.some((p) => p.fase === demanada) ? demanada : actual ? faseVisible(progres, actual) : progres[0]?.fase ?? null);
   const [fita, setFita] = useState<"CONSTITUIDA" | "VOTACIO_TANCADA" | null>(null);
+  const tiraRef = useRef<HTMLDivElement>(null);
+  // La fase triada sempre visible a la tira (a mòbil, la fase actual sol quedar fora de pantalla a la dreta)
+  useEffect(() => {
+    const el = tiraRef.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    el?.scrollIntoView({ block: "nearest", inline: "center", behavior: "instant" as ScrollBehavior });
+  }, [fase]);
 
   if (!jo) return null;
   if (!mesaTreball) {
@@ -102,7 +108,7 @@ export function Checklist() {
       <CapcaleraPantalla titol="Checklist" subtitol={`Mesa ${mesaTreball.codi}`} />
 
       {/* Fases */}
-      <div role="tablist" aria-label="Fases de la jornada" className="-mx-16 mb-12 flex gap-8 overflow-x-auto px-16 pb-4 hide-scrollbar">
+      <div ref={tiraRef} role="tablist" aria-label="Fases de la jornada" className="-mx-16 mb-12 flex gap-8 overflow-x-auto px-16 pb-4 hide-scrollbar">
         {progres.map((x) => {
           const sel = x.fase === fase;
           const completa = x.fets === x.total;

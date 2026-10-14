@@ -95,7 +95,7 @@ export function PanellAlertes({ alertes, edita, pantallaGran, feed = [] }: { ale
                   return (
                     <p className="mt-2 text-[12px] text-text-secondary">
                       {f ? `«${f.titol}»${f.mesaCodi ? ` · mesa ${f.mesaCodi}` : ""} · ` : ""}
-                      <Link href={`/dia-d/${eleccioId}/incidencies?el=${el.kind}:${el.id}`} className="font-medium text-brand hover:underline">
+                      <Link href={`/dia-d/${eleccioId}/incidencies?el=${el.kind}:${el.id}`} className="inline-block py-6 font-medium text-brand hover:underline">
                         Obre a la safata
                       </Link>
                     </p>
@@ -198,9 +198,9 @@ export function PanellActes({ kpis }: { kpis: { meses: number; actesRebudes: num
           <ul className="space-y-6">
             {q.data!.items.map((a) => (
               <li key={a.id}>
-                <Link href={`${base}/${a.id}`} className="flex items-center gap-8 rounded-small border border-border px-10 py-8 hover:border-text-tertiary hover:bg-background min-h-[44px]">
+                <Link href={`${base}/${a.id}`} className="flex flex-wrap items-center gap-x-8 gap-y-4 rounded-small border border-border px-10 py-8 hover:border-text-tertiary hover:bg-background min-h-[44px]">
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[13px] font-semibold text-text-primary tabular-nums">Mesa {a.mesaCodi}</span>
+                    <span className="block text-[13px] font-semibold text-text-primary tabular-nums whitespace-nowrap">Mesa {a.mesaCodi}</span>
                     <span className="block text-[11px] text-text-secondary">
                       {a.colegiNom ?? "—"} · {tempsRelatiu(a.updatedAt)}
                       {a.problemes ? ` · ${plural(a.problemes, "problema", "problemes")}` : ""}

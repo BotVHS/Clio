@@ -135,7 +135,7 @@ export function CuaCoord() {
             </div>
           ))}
           <p className="col-span-3 text-[12px] text-text-secondary">
-            {resum.meves} meves · {resum.escalades} escalades · {resum.resoltesAvui} resoltes avui
+            {resum.meves === 1 ? "1 meva" : `${resum.meves} meves`} · {resum.escalades === 1 ? "1 escalada" : `${resum.escalades} escalades`} · {resum.resoltesAvui === 1 ? "1 resolta avui" : `${resum.resoltesAvui} resoltes avui`}
             {resum.tempsMitjaPrimeraRespostaMin != null ? ` · 1a resposta en ${durada(resum.tempsMitjaPrimeraRespostaMin)} de mitjana` : ""}
           </p>
         </div>

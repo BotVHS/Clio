@@ -171,7 +171,7 @@ export function FilaElement({
         </div>
       </div>
       {obert && el.permisos.actuar && !pantallaGran && (
-        <div className="relative z-[1] flex items-center gap-4 shrink-0">
+        <div className="relative z-[1] flex flex-col sm:flex-row items-center gap-4 shrink-0">
           {!el.assignadaA && (
             <BotoIcona etiqueta="Assigna'm" onClick={() => accio.mutate({ el, cos: { accio: "prendre" }, missatgeOk: "T'has assignat l'element" })} disabled={accio.isPending}>
               <UserPlus size={15} aria-hidden="true" />

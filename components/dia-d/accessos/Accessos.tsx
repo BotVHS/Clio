@@ -346,7 +346,7 @@ function Resultat({ r, onTanca }: { r: AccessosGenerats; onTanca: () => void }) 
                 </StatusPill>
               ) : i.errorWhatsApp ? (
                 <StatusPill to="error" petita title={i.errorWhatsApp}>
-                  WhatsApp: {i.errorWhatsApp}
+                  {/^whatsapp\b/i.test(i.errorWhatsApp) ? i.errorWhatsApp : `WhatsApp: ${i.errorWhatsApp}`}
                 </StatusPill>
               ) : null}
             </div>

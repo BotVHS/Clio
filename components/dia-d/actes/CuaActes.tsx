@@ -119,7 +119,7 @@ export function CuaActes() {
               <li key={a.id}>
                 <Link href={`/dia-d/${eleccioId}/actes/${a.id}`} className="flex items-center gap-12 px-14 py-10 hover:bg-background min-h-[56px]">
                   <div className="min-w-0 flex-1">
-                    <p className="text-[14px] font-semibold text-text-primary tabular-nums">Mesa {a.mesaCodi}</p>
+                    <p className="text-[14px] font-semibold text-text-primary tabular-nums whitespace-nowrap">Mesa {a.mesaCodi}</p>
                     <p className="text-[12px] text-text-secondary">
                       {nomMunicipi(a.municipiIne)}
                       {a.colegiNom ? ` · ${a.colegiNom}` : ""} · rebuda {tempsRelatiu(a.createdAt, ara)}
