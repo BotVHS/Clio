@@ -240,7 +240,7 @@ export function WarRoom() {
             <AlertOctagon size={16} aria-hidden="true" />
             {critiques === 1 ? "1 alerta crítica sense revisar" : `${critiques} alertes crítiques sense revisar`}
           </p>
-          <a href="#alertes" className="inline-flex items-center h-[30px] px-12 rounded-small bg-white text-red-700 text-[12px] font-bold">
+          <a href="#alertes" className="inline-flex items-center h-[32px] px-12 rounded-small bg-white text-red-700 text-[12px] font-bold focus-visible:outline-white">
             Veure-les
           </a>
         </div>
@@ -351,6 +351,22 @@ function SafataCompacta({ gran, feed }: { gran: boolean; feed: FeedElement[] }) 
   const [dialeg, setDialeg] = useState<{ tipus: "resol" | "escala"; el: ElementCua } | null>(null);
   const items = [...(q.data?.items ?? [])].sort((a, b) => b.puntuacio - a.puntuacio).slice(0, 8);
   const base = `/dia-d/${eleccioId}/incidencies`;
+  // Anunci per a lectors de pantalla quan entra un element nou al feed (no en la primera càrrega)
+  const vistos = useRef<Set<string> | null>(null);
+  const [anunci, setAnunci] = useState("");
+  useEffect(() => {
+    const claus = feed.map((f) => `${f.kind}:${f.id}`);
+    if (vistos.current === null) {
+      vistos.current = new Set(claus);
+      return;
+    }
+    const nous = feed.filter((f) => !vistos.current!.has(`${f.kind}:${f.id}`));
+    claus.forEach((c) => vistos.current!.add(c));
+    if (!nous.length) return;
+    const f = nous[0];
+    const tipus = f.kind === "INCIDENCIA" ? "Nova incidència" : "Nova sol·licitud";
+    setAnunci(nous.length === 1 ? `${tipus}: ${f.titol}${f.mesaCodi ? `, mesa ${f.mesaCodi}` : ""}` : `${nous.length} elements nous a la safata`);
+  }, [feed]);
   return (
     <Panell
       titol="Incidències i sol·licituds"
@@ -393,6 +409,9 @@ function SafataCompacta({ gran, feed }: { gran: boolean; feed: FeedElement[] }) 
           ))}
         </ul>
       )}
+      <p className="sr-only" aria-live="polite">
+        {anunci}
+      </p>
       {feed.length > 0 && (
         <div className="border-t border-border px-14 py-10">
           <p className="text-[10px] font-bold uppercase tracking-[1.5px] text-text-secondary mb-6">Darrers moviments</p>

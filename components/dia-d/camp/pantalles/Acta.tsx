@@ -284,7 +284,7 @@ function CampXifra({ id, etiqueta, ajuda, valor, onCanvi, problemes, auto }: { i
           aria-invalid={error || undefined}
           aria-describedby={problemes.length ? `${id}-p` : undefined}
           placeholder="—"
-          className={`h-[56px] w-[120px] rounded-small border-2 px-10 text-right text-[22px] font-bold tabular-nums focus:outline-none ${
+          className={`h-[56px] w-[120px] rounded-small border-2 px-10 text-right text-[22px] font-bold tabular-nums focus:outline-none focus:ring-4 focus:ring-brand/30 ${
             error ? "border-red-500 bg-red-50 text-red-800" : avis ? "border-amber-400 bg-amber-50" : ple && !auto ? "border-emerald-500 bg-surface" : "border-text-secondary/40 bg-surface focus:border-brand"
           }`}
         />

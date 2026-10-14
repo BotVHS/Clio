@@ -82,7 +82,7 @@ export function SlaTimer({ el, ara, generatAt }: { el: ElementCua; ara: number; 
       ? `Vençuda fa ${fmtMinuts(espera - el.sla.slaMinuts)}`
       : congelat
         ? `Atesa en ${fmtMinuts(espera)}`
-        : `Espera ${fmtMinuts(espera)} de ${fmtMinuts(el.sla.slaMinuts)}`;
+        : espera < 0.5 ? `Acaba d'arribar · termini ${fmtMinuts(el.sla.slaMinuts)}` : `Espera ${fmtMinuts(espera)} de ${fmtMinuts(el.sla.slaMinuts)}`;
   return (
     <span className={`inline-flex items-center gap-4 text-[12px] font-semibold tabular-nums whitespace-nowrap ${color}`}>
       <Icona size={12} aria-hidden="true" />

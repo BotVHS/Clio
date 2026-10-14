@@ -25,5 +25,11 @@ export const viewport: Viewport = {
 };
 
 export default function InterventorLayout({ children }: { children: React.ReactNode }) {
-  return <div lang="ca">{children}</div>;
+  // Mode exteriors: el gris secundari de Clio (#6B7A8D, 4,4:1 sobre blanc) no arriba a l'AA amb text
+  // petit; a l'app de camp s'enfosqueix a #56657A (5,9:1 sobre blanc, 5,5:1 sobre el fons).
+  return (
+    <div lang="ca" className="[&_.text-text-secondary]:text-[#56657A]">
+      {children}
+    </div>
+  );
 }
