@@ -78,13 +78,20 @@ export async function POST(req: NextRequest, { params }: Params) {
   const coordinador = veuIntern(a, el);
   if (d.intern && !coordinador) return errorResponse("Només els coordinadors poden escriure notes internes", "FORBIDDEN", 403);
   const vincle = kind === "INCIDENCIA" ? { incidenciaId: el.id } : { sollicitudId: el.id };
-  if (d.clientId) {
-    const ja = await prisma.diaDMissatgeFil.findFirst({ where: { ...vincle, clientId: d.clientId }, select: { id: true } });
-    if (ja) return json<FilResposta>({ items: await llegeix(kind, el.id, a, coordinador) });
-  }
-  await prisma.diaDMissatgeFil.create({
-    data: { ...vincle, autorPersonaId: a.personaId, autorUserId: a.personaId ? null : a.userId, autorNom: a.nomAutor, text: d.text, intern: !!d.intern, clientId: d.clientId ?? null },
+  // Idempotència per clientId: comprovació i inserció sota un bloqueig transaccional per clau, perquè
+  // dos enviaments simultanis del mateix missatge (cua sense connexió + reintent) no el dupliquin
+  const creat = await prisma.$transaction(async (tx) => {
+    if (d.clientId) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`diad-fil:${el.id}:${d.clientId}`}))`;
+      const ja = await tx.diaDMissatgeFil.findFirst({ where: { ...vincle, clientId: d.clientId }, select: { id: true } });
+      if (ja) return false;
+    }
+    await tx.diaDMissatgeFil.create({
+      data: { ...vincle, autorPersonaId: a.personaId, autorUserId: a.personaId ? null : a.userId, autorNom: a.nomAutor, text: d.text, intern: !!d.intern, clientId: d.clientId ?? null },
+    });
+    return true;
   });
+  if (!creat) return json<FilResposta>({ items: await llegeix(kind, el.id, a, coordinador) });
   const esCreador = !!a.personaId && el.creadaPer?.id === a.personaId;
   if (coordinador && !esCreador && !d.intern) {
     const data = { primeraRespostaAt: el.primeraRespostaAt ? undefined : new Date(), escalaAt: null };

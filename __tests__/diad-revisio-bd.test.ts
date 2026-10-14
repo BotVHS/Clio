@@ -18,7 +18,7 @@ const db = vi.hoisted(() => {
     tx,
     diaDEleccio: { findMany: vi.fn() },
     $transaction: vi.fn(async (fn: (t: typeof tx) => unknown, _opts?: unknown) => fn(tx)),
-    diaDIncidencia: { findMany: vi.fn(), updateMany: vi.fn(), findUnique: vi.fn() },
+    diaDIncidencia: { findMany: vi.fn(), updateMany: vi.fn(), findUnique: vi.fn(), findFirst: vi.fn(), create: vi.fn() },
     diaDSollicitud: { findMany: vi.fn(), updateMany: vi.fn(), findUnique: vi.fn() },
     diaDMissatgeFil: { create: vi.fn(async () => ({})) },
     diaDCoordinacio: { findMany: vi.fn(async () => []) },
@@ -40,6 +40,7 @@ vi.mock("@/lib/diad-triatge", async (orig) => ({ ...(await orig<typeof import("@
 
 import { purgaDades, reactivaEscalats } from "@/lib/diad-escalat";
 import { PATCH } from "@/app/api/public/dia-d/coord/[entitat]/[id]/route";
+import { creaIncidencia } from "@/lib/diad-triatge";
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -127,5 +128,21 @@ describe("triatge: concurrència i escalada", () => {
     db.diaDIncidencia.updateMany.mockResolvedValue({ count: 1 });
     await PATCH(peticio({ accio: "estat", estat: "PRESA" }), { params: { entitat: "incidencia", id: "i1" } });
     expect(db.diaDIncidencia.updateMany.mock.calls[0][0].data).toMatchObject({ estat: "PRESA", escalaAt: null, assignadaAId: "pc" });
+  });
+});
+
+describe("idempotència de les incidències creades pel sistema", () => {
+  it("la incidència automàtica d'una acta (sense persona) es crea sota bloqueig i no es duplica", async () => {
+    const existent = { id: "auto1", titol: "Acta" };
+    const txInc = { $executeRaw: vi.fn(async () => 1), diaDIncidencia: { findFirst: vi.fn(async () => existent), create: vi.fn() } };
+    db.$transaction.mockImplementationOnce(async (fn: (t: never) => unknown) => fn(txInc as never));
+    db.diaDIncidencia.findFirst.mockResolvedValue(null);
+    const r = await creaIncidencia(
+      { id: "e1", estat: "ACTIVA", data: new Date("2027-05-23"), horaTancament: "20:00", configEscalat: null },
+      { clientId: "auto-acta-a1", codi: "INC-AUTO-01", ubicacio: { municipiIne: "08187", mesaId: "m1" }, creadaPerPersonaId: null, creadaPerUserId: null }
+    );
+    expect(r).toEqual({ incidencia: existent, duplicat: true });
+    expect(txInc.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(txInc.diaDIncidencia.create).not.toHaveBeenCalled();
   });
 });

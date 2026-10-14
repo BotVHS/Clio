@@ -236,6 +236,21 @@ export function escrutiniEnCurs(e: { estat: string; data: Date; horaTancament: s
   return dataLocal(now) === dataLocal(new Date(`${e.data.toISOString().slice(0, 10)}T12:00:00Z`)) && now >= instantLocal(e.data, e.horaTancament);
 }
 
+/**
+ * Creació idempotent per clientId quan no hi ha restricció única que ho garanteixi (elements
+ * creats per un usuari de Clio o pel sistema: creadaPerPersonaId null → els NULL no xoquen a
+ * l'índex únic). Comprovació i inserció sota un bloqueig transaccional per clau.
+ */
+async function creaIdempotent<T>(clau: string | null, troba: (tx: Prisma.TransactionClient) => Promise<T | null>, crea: (tx: Prisma.TransactionClient) => Promise<T>): Promise<{ fila: T; duplicat: boolean }> {
+  if (!clau) return { fila: await crea(prisma), duplicat: false };
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${clau}))`;
+    const ja = await troba(tx);
+    if (ja) return { fila: ja, duplicat: true };
+    return { fila: await crea(tx), duplicat: false };
+  });
+}
+
 export interface NovaIncidencia {
   clientId: string | null;
   codi: string;
@@ -269,8 +284,9 @@ export async function creaIncidencia(eleccio: { id: string; estat: string; data:
   const nivell = nivellInicial(n.ubicacio, coords, now);
   const prioritat = prioritatPerDefecte({ kind: "INCIDENCIA", gravetat }, { escrutini: escrutiniEnCurs(eleccio, now), mesaPrioritaria: n.prioritaria });
   const cfg = configEscalat(eleccio.configEscalat);
+  const clauInc = n.clientId && !n.creadaPerPersonaId ? `diad-inc:${eleccio.id}:${n.creadaPerUserId ?? "-"}:${n.clientId}` : null;
   try {
-    const incidencia = await prisma.diaDIncidencia.create({
+    const { fila: incidencia, duplicat: jaCreada } = await creaIdempotent(clauInc, (tx) => tx.diaDIncidencia.findFirst({ where: { eleccioId: eleccio.id, creadaPerPersonaId: null, creadaPerUserId: n.creadaPerUserId ?? null, clientId: n.clientId } }), (tx) => tx.diaDIncidencia.create({
       data: {
         eleccioId: eleccio.id,
         mesaId: n.ubicacio.mesaId ?? null,
@@ -294,7 +310,8 @@ export async function creaIncidencia(eleccio: { id: string; estat: string; data:
         clientId: n.clientId,
         ocorregudaAt: n.ocorregudaAt ?? now,
       },
-    });
+    }));
+    if (jaCreada) return { incidencia, duplicat: true };
     if (gravetat === "CRITICA" || gravetat === "ALTA" || (tipus && escalaDirecte(tipus))) {
       await avisaCoordinadors(eleccio.id, n.ubicacio, nivell, { titol: `Incidència ${DIAD_ETIQUETES.gravetat[gravetat].toLowerCase()}: ${incidencia.titol}`, url: "/dia-d", entitatId: incidencia.id }, { whatsapp: gravetat === "CRITICA" });
     }
@@ -331,8 +348,9 @@ export async function creaSollicitud(eleccio: { id: string; estat: string; data:
   const nivell = nivellInicial(n.ubicacio, coords, now);
   const prioritat = n.prioritat ?? prioritatPerDefecte({ kind: "SOLLICITUD", tipus: n.tipus }, { urgent: n.urgent, escrutini: escrutiniEnCurs(eleccio, now), mesaPrioritaria: n.prioritaria });
   const cfg = configEscalat(eleccio.configEscalat);
+  const clauSol = n.clientId && !n.creadaPerPersonaId ? `diad-sol:${eleccio.id}:${n.creadaPerUserId ?? "-"}:${n.clientId}` : null;
   try {
-    const sollicitud = await prisma.diaDSollicitud.create({
+    const { fila: sollicitud, duplicat: jaCreada } = await creaIdempotent(clauSol, (tx) => tx.diaDSollicitud.findFirst({ where: { eleccioId: eleccio.id, creadaPerPersonaId: null, creadaPerUserId: n.creadaPerUserId ?? null, clientId: n.clientId } }), (tx) => tx.diaDSollicitud.create({
       data: {
         eleccioId: eleccio.id,
         mesaId: n.ubicacio.mesaId ?? null,
@@ -349,7 +367,8 @@ export async function creaSollicitud(eleccio: { id: string; estat: string; data:
         escalaAt: calculaEscalaAt(prioritat, cfg, now),
         clientId: n.clientId,
       },
-    });
+    }));
+    if (jaCreada) return { sollicitud, duplicat: true };
     if (prioritat === "URGENT" || prioritat === "ALTA") {
       await avisaCoordinadors(eleccio.id, n.ubicacio, nivell, { titol: `Sol·licitud ${prioritat === "URGENT" ? "urgent" : ""}: ${DIAD_ETIQUETES.tipusSollicitud[n.tipus]}`, url: "/dia-d", entitatId: sollicitud.id }, { whatsapp: prioritat === "URGENT" });
     }

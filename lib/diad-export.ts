@@ -7,7 +7,10 @@
 
 import type { DiaDEleccio } from "@prisma/client";
 import { prisma } from "./prisma";
-import { codiMesa, elegibilitatInterventor, estatCoberturaMeses, dataIso, horaLocal } from "./diad-core";
+import { codiMesa, elegibilitatInterventor, estatCoberturaMeses, dataIso, dataLocal, horaLocal } from "./diad-core";
+
+/** Data i hora locals: l'escrutini passa de mitjanit i l'escrutini general és dies després */
+const dataHora = (d: Date) => `${dataLocal(d)} ${horaLocal(d)}`;
 import { desxifra } from "./diad";
 import { nomComarca, nomVegueria, resolAmbitMunicipi } from "./diad-territori";
 import { DIAD_ETIQUETES } from "./diad-contracte";
@@ -135,7 +138,7 @@ export async function exportaCobertura(e: DiaDEleccio): Promise<Buffer> {
           m.prioritaria ? "Sí" : "",
           c ? DIAD_ETIQUETES.estatCobertura[c.estat] : "",
           assignacions.filter((a) => a.mesaId === m.id).map((a) => `${a.persona.nom} (${DIAD_ETIQUETES.rol[a.rol]})`).join("; "),
-          c?.darrerCheckinAt ? horaLocal(new Date(c.darrerCheckinAt)) : "",
+          c?.darrerCheckinAt ? dataHora(new Date(c.darrerCheckinAt)) : "",
         ];
       }),
     },
@@ -150,9 +153,9 @@ export async function exportaIncidencies(e: DiaDEleccio): Promise<Buffer> {
   return llibre([
     {
       nom: "Incidències",
-      columnes: [{ titol: "Hora" }, { titol: "Codi", amplada: 12 }, { titol: "Títol", amplada: 40 }, { titol: "Gravetat" }, { titol: "Fase" }, { titol: "Estat" }, { titol: "Prioritat" }, { titol: "Nivell" }, { titol: "Mesa", amplada: 18 }, { titol: "Municipi", amplada: 20 }, { titol: "Protesta" }, { titol: "Consta a l'acta" }, { titol: "Reclamació JE" }, { titol: "Fotos" }, { titol: "Descripció", amplada: 60 }, { titol: "Resolució", amplada: 40 }],
+      columnes: [{ titol: "Data i hora", amplada: 17 }, { titol: "Codi", amplada: 12 }, { titol: "Títol", amplada: 40 }, { titol: "Gravetat" }, { titol: "Fase" }, { titol: "Estat" }, { titol: "Prioritat" }, { titol: "Nivell" }, { titol: "Mesa", amplada: 18 }, { titol: "Municipi", amplada: 20 }, { titol: "Protesta" }, { titol: "Consta a l'acta" }, { titol: "Reclamació JE" }, { titol: "Fotos" }, { titol: "Descripció", amplada: 60 }, { titol: "Resolució", amplada: 40 }],
       files: incs.map((i) => [
-        horaLocal(i.ocorregudaAt),
+        dataHora(i.ocorregudaAt),
         i.codi,
         i.titol,
         DIAD_ETIQUETES.gravetat[i.gravetat],
@@ -172,9 +175,9 @@ export async function exportaIncidencies(e: DiaDEleccio): Promise<Buffer> {
     },
     {
       nom: "Sol·licituds",
-      columnes: [{ titol: "Hora" }, { titol: "Tipus", amplada: 28 }, { titol: "Estat" }, { titol: "Prioritat" }, { titol: "Nivell" }, { titol: "Escalades" }, { titol: "Mesa", amplada: 18 }, { titol: "Municipi", amplada: 20 }, { titol: "Primera resposta (min)" }, { titol: "Descripció", amplada: 60 }],
+      columnes: [{ titol: "Data i hora", amplada: 17 }, { titol: "Tipus", amplada: 28 }, { titol: "Estat" }, { titol: "Prioritat" }, { titol: "Nivell" }, { titol: "Escalades" }, { titol: "Mesa", amplada: 18 }, { titol: "Municipi", amplada: 20 }, { titol: "Primera resposta (min)" }, { titol: "Descripció", amplada: 60 }],
       files: sols.map((s) => [
-        horaLocal(s.createdAt),
+        dataHora(s.createdAt),
         DIAD_ETIQUETES.tipusSollicitud[s.tipus],
         DIAD_ETIQUETES.estatTriatge[s.estat],
         DIAD_ETIQUETES.prioritat[s.prioritat],
