@@ -23,6 +23,7 @@ import { calculaRadar } from "./atles-radar";
 import { KM_PER_UNITAT, municipiRef } from "./territori-catalunya";
 import type { AtlesAmbitRef, AtlesPermisos } from "./atles-contracte";
 import { prisma } from "./prisma";
+import { hashKey } from "./cache";
 import { contextEspaiActiu } from "./atles-espai-context";
 import { nivellClauAtles, nivellSuficient } from "./atles-espai";
 
@@ -127,12 +128,22 @@ export interface Calcul {
   radar: Map<string, number>;
 }
 
-const calculs = new WeakMap<InstantaniaAtles, Calcul>();
+// Un càlcul per instantània (la instantània es renova a cada invalidació o en caducar);
+// es desa la promesa perquè les peticions simultànies no el repeteixin.
+const calculs = new WeakMap<InstantaniaAtles, Promise<Calcul>>();
 
 export async function calcul(eleccioId?: string | null): Promise<Calcul> {
   const inst = await instantaniaAtles({ eleccioId });
-  const hit = calculs.get(inst);
-  if (hit) return hit;
+  let p = calculs.get(inst);
+  if (!p) {
+    p = calculaSobre(inst);
+    calculs.set(inst, p);
+    p.catch(() => calculs.delete(inst));
+  }
+  return p;
+}
+
+async function calculaSobre(inst: InstantaniaAtles): Promise<Calcul> {
   const ctx = construeixContext(inst.dades);
   const brutes = calculaAlertes(ctx);
   let gestio: GestioAlerta[] = [];
@@ -144,10 +155,85 @@ export async function calcul(eleccioId?: string | null): Promise<Calcul> {
   const alertesTotes = aplicaGestio(brutes, gestio, inst.dades.avui, { incloureOcultes: true });
   const alertes = alertesTotes.filter((a) => !a.oculta);
   const radar = new Map(radarDe(ctx).map((r) => [r.ambitId, r.puntuacio]));
-  const c = { inst, ctx, alertes, alertesTotes, radar };
-  calculs.set(inst, c);
-  return c;
+  return { inst, ctx, alertes, alertesTotes, radar };
 }
+
+// ─── Respostes de lectura en memòria cau ────────────────────────────────────
+
+/**
+ * Empremta de la visibilitat d'un usuari: dos usuaris amb els mateixos permisos
+ * efectius i el mateix abast reben exactament la mateixa resposta.
+ */
+export function empremtaVisibilitat(ctx: Pick<CtxApi, "perm" | "abast">): string {
+  const p = ctx.perm;
+  const perm = [p.atles, p.organs, p.candidatures, p.persones, +p.importar, +p.exportar, +p.configuracio].join(",");
+  const a = ctx.abast;
+  const abast = a.total ? `T${+a.edicioTotal}` : [...a.arrels].sort().map((id) => (a.editables.has(id) ? `${id}*` : id)).join(",");
+  return `${perm}|${abast}`;
+}
+
+/** Cos JSON ja serialitzat per instantània i clau (es descarta amb la instantània). */
+const respostes = new WeakMap<InstantaniaAtles, Map<string, { cos: string; etag: string }>>();
+const MAX_RESPOSTES_PER_INSTANTANIA = 500;
+
+export interface Cronometre {
+  /** Marca el final d'una fase (Server-Timing). */
+  fase(nom: string): void;
+  capcalera(): string;
+}
+
+export function cronometre(): Cronometre {
+  const fases: Array<[string, number]> = [];
+  const inici = performance.now();
+  let darrer = inici;
+  return {
+    fase(nom) {
+      const ara = performance.now();
+      fases.push([nom, ara - darrer]);
+      darrer = ara;
+    },
+    capcalera() {
+      return [...fases.map(([n, d]) => `${n};dur=${d.toFixed(1)}`), `total;dur=${(performance.now() - inici).toFixed(1)}`].join(", ");
+    },
+  };
+}
+
+/**
+ * Resposta JSON de lectura memoritzada per (instantània, clau): la primera petició
+ * calcula i serialitza; les següents (mateixa clau, sense escriptures entremig)
+ * només fan la guarda i tornen el cos desat. Amb ETag: 304 si el client ja el té.
+ * La clau ha d'incloure tot el que fa variar la resposta (paràmetres i
+ * empremtaVisibilitat de l'usuari).
+ */
+export async function respostaMemoritzada(
+  req: NextRequest,
+  c: Calcul,
+  clau: string,
+  construeix: () => unknown | Promise<unknown>,
+  crono?: Cronometre
+): Promise<Response> {
+  let perInst = respostes.get(c.inst);
+  if (!perInst) {
+    perInst = new Map();
+    respostes.set(c.inst, perInst);
+  }
+  let r = perInst.get(clau);
+  if (r) crono?.fase("memoria");
+  else {
+    const cos = JSON.stringify(await construeix());
+    const etag = `W/"a${c.inst.versio}-${c.inst.carregadaA.toString(36)}-${hashCurt(clau)}"`;
+    r = { cos, etag };
+    if (perInst.size >= MAX_RESPOSTES_PER_INSTANTANIA) perInst.clear();
+    perInst.set(clau, r);
+    crono?.fase("calcul");
+  }
+  const capcaleres: Record<string, string> = { "Cache-Control": "private, max-age=30", ETag: r.etag, Vary: "Cookie" };
+  if (crono) capcaleres["Server-Timing"] = crono.capcalera();
+  if (req.headers.get("if-none-match") === r.etag) return new Response(null, { status: 304, headers: capcaleres });
+  return new Response(r.cos, { status: 200, headers: { ...capcaleres, "Content-Type": "application/json" } });
+}
+
+const hashCurt = (s: string): string => hashKey(s).slice(0, 16);
 
 /** Radar d'oportunitat de tots els municipis (factors territorials agregats). */
 export function radarDe(ctx: ContextAtles) {

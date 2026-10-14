@@ -2,8 +2,15 @@
  * Atles — càrrega de la instantània de dades de la BD (servidor).
  *
  * Una sola passada de consultes (~20, en paral·lel) produeix DadesAtles, sobre la qual
- * treballen tots els càlculs purs (estat, alertes, agregats, mapa…). Es guarda en
- * memòria 30 s per elecció i s'invalida a cada canvi (invalidaAtles()).
+ * treballen tots els càlculs purs (estat, alertes, agregats, mapa…).
+ *
+ * Memòria cau en procés, per elecció:
+ *  - s'invalida a cada escriptura de l'Atles (invalidaAtles(), cridat per despresDeCanvi);
+ *  - fresca TTL (30 s); després, i fins a TTL_OBSOLETA, se serveix l'obsoleta i es
+ *    recarrega en segon pla (stale-while-revalidate), de manera que les escriptures
+ *    d'altres mòduls (jovent, espais municipals…) es veuen com a molt en ~30 s;
+ *  - una sola càrrega simultània per clau (single-flight): el mapa, la taula i els KPI
+ *    que el frontend demana alhora comparteixen la mateixa passada de consultes.
  * Si els catàlegs encara no s'han sembrat, s'usen els valors per defecte.
  */
 
@@ -25,7 +32,12 @@ import {
 import type { PersonaMinima } from "./atles-privacitat";
 import type { AtlesEleccioRef } from "./atles-contracte";
 
+/** Columnes mínimes dels càrrecs vigents (sense notes ni documents). */
+const SELECT_CARREC = { id: true, tipusCarrecId: true, organId: true, ambitId: true, personaId: true, estat: true, dataInici: true, dataFi: true, vacantDes: true, mandatNum: true } as const;
+
 const TTL = 30 * 1000;
+/** Més enllà d'aquest temps no se serveix l'obsoleta: es torna a carregar esperant. */
+const TTL_OBSOLETA = 10 * 60 * 1000;
 const DIES_RETROCES = 90;
 
 export interface InstantaniaAtles {
@@ -34,24 +46,54 @@ export interface InstantaniaAtles {
   persones: Map<string, PersonaMinima>;
   eleccioResultats: AtlesEleccioRef | null;
   carregadaA: number;
+  /** Versió de la memòria quan es va començar a carregar (per a ETag i claus) */
+  versio: number;
 }
 
 const cache = new Map<string, InstantaniaAtles>();
+const enCurs = new Map<string, Promise<InstantaniaAtles>>();
 let versio = 0;
 
 export function invalidaAtles(): void {
   versio++;
   cache.clear();
+  enCurs.clear();
+}
+
+/** Versió actual de la memòria (augmenta a cada invalidació). */
+export function versioAtles(): number {
+  return versio;
+}
+
+function carregaUnica(clau: string, opts: { eleccioId?: string | null }): Promise<InstantaniaAtles> {
+  const pendent = enCurs.get(clau);
+  if (pendent) return pendent;
+  const v = versio;
+  const p = carregaDades(opts, v)
+    .then((inst) => {
+      if (v === versio) cache.set(clau, inst);
+      return inst;
+    })
+    .finally(() => {
+      if (enCurs.get(clau) === p) enCurs.delete(clau);
+    });
+  enCurs.set(clau, p);
+  return p;
 }
 
 export async function instantaniaAtles(opts: { eleccioId?: string | null } = {}): Promise<InstantaniaAtles> {
   const clau = opts.eleccioId ?? "__activa__";
   const hit = cache.get(clau);
-  if (hit && Date.now() - hit.carregadaA < TTL) return hit;
-  const v = versio;
-  const inst = await carregaDades(opts);
-  if (v === versio) cache.set(clau, inst);
-  return inst;
+  if (hit) {
+    const edat = Date.now() - hit.carregadaA;
+    if (edat < TTL) return hit;
+    if (edat < TTL_OBSOLETA) {
+      // Obsoleta però servible: es recarrega en segon pla i es respon de seguida
+      carregaUnica(clau, opts).catch((err) => logger.warn({ err: String(err) }, "[atles] Error recarregant la instantània en segon pla"));
+      return hit;
+    }
+  }
+  return carregaUnica(clau, opts);
 }
 
 async function carregaCataleg(): Promise<Cataleg> {
@@ -93,7 +135,7 @@ export async function eleccioDe(eleccioId?: string | null): Promise<EleccioDada 
   return { id: e.id, tipus: e.tipus, nom: e.nom, data: e.data, dataConvocatoria: e.dataConvocatoria, reglaParitat: e.reglaParitat, calendari: e.calendari };
 }
 
-async function carregaDades(opts: { eleccioId?: string | null }): Promise<InstantaniaAtles> {
+async function carregaDades(opts: { eleccioId?: string | null }, versioCarrega: number): Promise<InstantaniaAtles> {
   const avui = new Date();
   const [{ ambits }, cataleg, parametresFiles, eleccio] = await Promise.all([
     arbreAtles(),
@@ -123,7 +165,7 @@ async function carregaDades(opts: { eleccioId?: string | null }): Promise<Instan
     representants,
     eleccioRes,
   ] = await Promise.all([
-    prisma.atlesImplantacio.findMany({ include: { estatManual: { select: { clau: true } } } }),
+    prisma.atlesImplantacio.findMany({ select: { ambitId: true, motiuManual: true, estatClau: true, prioritat: true, etiquetes: true, cobertPerAmbitId: true, responsableUserId: true, revisio: true, updatedAt: true, estatManual: { select: { clau: true } } } }),
     prisma.atlesPersona.groupBy({ by: ["ambitId"], where: { baixa: null, anonimitzada: false, ambitId: { not: null } }, _count: { _all: true } }),
     prisma.atlesPersona.groupBy({ by: ["ambitId"], where: { baixa: null, anonimitzada: false, afiliat: true, ambitId: { not: null } }, _count: { _all: true } }),
     prisma.atlesRecompte.findMany({ orderBy: { data: "desc" }, distinct: ["ambitId", "tipus"], select: { ambitId: true, tipus: true, valor: true } }),
@@ -132,17 +174,25 @@ async function carregaDades(opts: { eleccioId?: string | null }): Promise<Instan
     prisma.atlesActivitat.groupBy({ by: ["organId"], where: { tipus: "REUNIO", organId: { not: null }, data: { lte: avui } }, _max: { data: true } }),
     prisma.atlesOrgan.findMany({
       where: { estat: { not: "DISSOLT" } },
-      include: { carrecs: { where: { dataFi: null } }, ambitsCoberts: { select: { ambitId: true } } },
+      select: {
+        id: true, tipusId: true, ambitId: true, nom: true, estat: true, dataConstitucio: true, dataEleccio: true, dataFiMandat: true,
+        carrecs: { where: { dataFi: null }, select: SELECT_CARREC },
+        ambitsCoberts: { select: { ambitId: true } },
+      },
     }),
-    prisma.atlesCarrec.findMany({ where: { organId: null, dataFi: null } }),
+    prisma.atlesCarrec.findMany({ where: { organId: null, dataFi: null }, select: SELECT_CARREC }),
     eleccio
       ? prisma.atlesCandidatura.findMany({
           where: { eleccioId: eleccio.id },
-          include: { estat: { select: { clau: true } }, candidats: { include: { persona: { select: { sexe: true } } } } },
+          select: {
+            id: true, ambitId: true, capDeLlistaId: true, capConfirmat: true, primaries: true, dataDesignacio: true,
+            estat: { select: { clau: true } },
+            candidats: { select: { id: true, personaId: true, ordre: true, suplent: true, estat: true, acceptacioSignada: true, elegibilitatVerificada: true, excepcioMilitancia: true, persona: { select: { sexe: true } } } },
+          },
         })
       : Promise.resolve([]),
-    prisma.atlesRegidor.findMany({ where: { estat: { not: "BAIXA" }, dataBaixa: null }, include: { tipusCarrec: { select: { clau: true } } } }),
-    prisma.atlesObjectiu.findMany(),
+    prisma.atlesRegidor.findMany({ where: { estat: { not: "BAIXA" }, dataBaixa: null }, select: { id: true, ambitId: true, personaId: true, nom: true, govern: true, estat: true, mandatNum: true, dataBaixa: true, tipusCarrec: { select: { clau: true } } } }),
+    prisma.atlesObjectiu.findMany({ select: { id: true, ambitId: true, eleccioId: true, tipus: true, valorObjectiu: true, dataLimit: true, assolitAt: true } }),
     prisma.atlesImplantacioHistorial.findMany({ where: { data: { lte: tallRetroces } }, orderBy: { data: "desc" }, distinct: ["ambitId"], select: { ambitId: true, estatNou: true } }),
     prisma.atlesPersona.count({ where: { baixa: null, anonimitzada: false, ambitId: null } }),
     prisma.militantJove.count({ where: { estat: { not: "BAIXA" }, municipiIne: null } }),
@@ -249,6 +299,7 @@ async function carregaDades(opts: { eleccioId?: string | null }): Promise<Instan
     persones: new Map(personesRef.map((p) => [p.id, { id: p.id, nom: p.nom, cognoms: p.cognoms, sexe: p.sexe, anonimitzada: p.anonimitzada, visibilitat: p.visibilitat }])),
     eleccioResultats: eleccioRes ? { id: eleccioRes.id, tipus: eleccioRes.tipus, nom: eleccioRes.nom, data: eleccioRes.data.toISOString().slice(0, 10) } : null,
     carregadaA: Date.now(),
+    versio: versioCarrega,
   };
 }
 
