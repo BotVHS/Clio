@@ -256,7 +256,8 @@ export function actorDeClio(user: { id: string; email?: string | null; name?: st
     userEmail: user.email ?? null,
     sessioId: null,
     assignacions: [],
-    ambits: [{ nivell: "NACIONAL" }],
+    // Com a resolActorDiaD: l'àmbit nacional (actuar) només amb permís d'edició
+    ambits: edit ? [{ nivell: "NACIONAL" }] : [],
     warroom: true,
     warroomEdit: edit,
     clauAssignacio: clauAssignacio({ userId: user.id }),
