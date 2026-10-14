@@ -85,7 +85,7 @@ export function ProgresMunicipals({ ambitId }: { ambitId: string | null }) {
             valor={k.candidatsConfirmats}
             max={k.candidatsNecessaris}
             senseReferencia="cap llista en preparació"
-            nota={ritme !== null && ritme > 0 && presentacio ? `Ritme necessari: ${nombre(ritme)} persones per setmana fins al ${data(presentacio.data)}` : undefined}
+            nota={ritme !== null && ritme > 0 && presentacio ? `Ritme necessari: ${nombre(ritme)} ${ritme === 1 ? "persona" : "persones"} per setmana fins al ${data(presentacio.data)}` : undefined}
           />
           <ProgresEtiquetat etiqueta="Població coberta (estat suficient)" valor={Math.round(k.pctPoblacioCoberta)} max={100} nota={`${nombre(k.poblacioCoberta)} de ${nombre(k.poblacio)} habitants`} />
           <ProgresEtiquetat etiqueta="Objectius assolits" valor={k.objectius.assolits} max={k.objectius.total} senseReferencia="cap objectiu fixat" to={k.objectius.vencuts ? "avis" : "ok"} nota={k.objectius.vencuts ? `${k.objectius.vencuts} objectius vençuts` : undefined} />
@@ -134,7 +134,7 @@ export function ProgresMunicipals({ ambitId }: { ambitId: string | null }) {
               <ProgresEtiquetat etiqueta="Llista segura (titulars + suplents recomanats)" valor={n.titularsConfirmats + n.suplentsConfirmats} max={n.recomanats} nota={`Falten ${nombre(n.deficitRecomanat)} persones per tenir llistes amb suplents.`} />
               {ritme !== null && ritme > 0 && setmanes && (
                 <Avis to="curs" icona={Hourglass}>
-                  Al ritme actual cal sumar <strong>{nombre(ritme)} titulars per setmana</strong> durant {setmanes} setmanes fins a la presentació de candidatures.
+                  Al ritme actual cal sumar <strong>{nombre(ritme)} {ritme === 1 ? "titular" : "titulars"} per setmana</strong> durant {setmanes} setmanes fins a la presentació de candidatures.
                 </Avis>
               )}
             </div>

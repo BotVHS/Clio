@@ -37,6 +37,8 @@ function enviaImportacio(form: FormData, onPujada: (pct: number) => void): Promi
     xhr.withCredentials = true;
     xhr.responseType = "json";
     xhr.upload.onprogress = (e) => e.lengthComputable && onPujada(Math.round((e.loaded / e.total) * 100));
+    // Els fitxers petits poden no emetre cap «progress»: en acabar la pujada passa a la fase següent
+    xhr.upload.onload = () => onPujada(100);
     xhr.onerror = () => reject(errorApi("No hi ha connexió amb el servidor.", 0, "XARXA", null));
     xhr.onload = () => {
       const cos = xhr.response as (AtlesImportResultat & { error?: string; code?: string }) | null;
@@ -236,7 +238,7 @@ export function ImportacioAtles() {
                   <FileSpreadsheet size={16} className="text-emerald-700" aria-hidden="true" />
                   {fitxer.name}
                 </p>
-                <p className="text-[12px] text-text-secondary">{(fitxer.size / 1024).toLocaleString("ca-ES", { maximumFractionDigits: 0 })} kB</p>
+                <p className="text-[12px] text-text-secondary">{fitxer.size < 1024 ? `${fitxer.size} bytes` : `${(fitxer.size / 1024).toLocaleString("ca-ES", { maximumFractionDigits: 0 })} kB`}</p>
                 <Button variant="ghost" size="sm" onClick={() => input.current?.click()}>
                   Tria un altre fitxer
                 </Button>
@@ -369,8 +371,39 @@ function Total({ etiqueta, valor, to, actiu, onClick }: { etiqueta: string; valo
   );
 }
 
+/** Com s'ha casat la fila amb un àmbit (codi del servidor → text per a l'usuari). */
+const TEXT_RESOLUCIO: Record<string, string> = {
+  AMBIT: "per identificador d'àmbit",
+  INE: "per codi INE",
+  EXACTE: "pel nom exacte",
+  SINONIM: "per un nom alternatiu",
+  PREFIX: "per l'inici del nom",
+  SIMILAR: "per un nom semblant: revisa-ho",
+  CAP: "sense coincidència",
+};
+
+/** Etiquetes llegibles dels camps habituals del diff. */
+const NOM_CAMP: Record<string, string> = {
+  estat: "Estat",
+  estatManual: "Estat fixat",
+  motiu: "Motiu",
+  prioritat: "Prioritat",
+  etiquetes: "Etiquetes",
+  resum: "Resum",
+  vots: "Vots",
+  percentatge: "Percentatge",
+  regidors: "Regidors",
+  nom: "Nom",
+  sexe: "Sexe",
+  ordre: "Ordre",
+  suplent: "Suplent",
+};
+
+const VALORS: Record<string, string> = { ALTA: "Alta", MITJANA: "Mitjana", BAIXA: "Baixa", D: "Dona", H: "Home", X: "No binari" };
+
 function valorText(v: unknown): string {
   if (v === null || v === undefined || v === "") return "—";
+  if (typeof v === "string" && VALORS[v]) return VALORS[v];
   if (Array.isArray(v)) return v.join(", ");
   if (typeof v === "boolean") return v ? "Sí" : "No";
   if (typeof v === "object") return JSON.stringify(v);
@@ -414,16 +447,20 @@ function Previsualitzacio({ previ, filtre, setFiltre, n, mesFiles, peu }: { prev
               <span className="text-[11px] tabular-nums text-text-tertiary">Fila {f.fila}</span>
               <Pill to={TO_ACCIO[f.accio]}>{TEXT_ACCIO[f.accio]}</Pill>
               <span className="text-[13px] font-semibold text-text-primary">{f.ambitNom ?? "Àmbit no resolt"}</span>
-              {f.resolucio && <span className="text-[11px] text-text-tertiary">({f.resolucio})</span>}
+              {f.resolucio && <span className="text-[11px] text-text-tertiary">({TEXT_RESOLUCIO[f.resolucio] ?? f.resolucio.toLowerCase()})</span>}
             </div>
             {Object.keys(f.canvis).length > 0 && (
               <dl className="mt-8 grid grid-cols-1 sm:grid-cols-2 gap-x-16 gap-y-4">
                 {Object.entries(f.canvis).map(([camp, c]) => (
                   <div key={camp} className="flex flex-wrap items-baseline gap-6 text-[12px] min-w-0">
-                    <dt className="font-medium text-text-secondary">{camp}:</dt>
+                    <dt className="font-medium text-text-secondary">{NOM_CAMP[camp] ?? camp}:</dt>
                     <dd className="flex flex-wrap items-baseline gap-4 min-w-0">
-                      {f.accio !== "NOU" && <del className="text-text-tertiary">{valorText(c.abans)}</del>}
-                      {f.accio !== "NOU" && <ArrowRight size={11} className="text-text-tertiary" aria-label="passa a" />}
+                      {f.accio !== "NOU" && (
+                        <>
+                          <del className="text-text-tertiary">{valorText(c.abans)}</del>
+                          <ArrowRight size={11} className="text-text-tertiary" aria-label="passa a" />
+                        </>
+                      )}
                       <ins className="no-underline rounded-[4px] bg-amber-50 px-4 text-amber-900 font-medium">{valorText(c.despres)}</ins>
                     </dd>
                   </div>

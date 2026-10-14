@@ -452,7 +452,7 @@ export function Dialeg({
             <X size={16} aria-hidden="true" />
           </button>
         </header>
-        <div className="px-16 py-14 overflow-y-auto overscroll-contain flex-1">{children}</div>
+        {children != null && children !== false && <div className="px-16 py-14 overflow-y-auto overscroll-contain flex-1">{children}</div>}
         {peu && <footer className="flex flex-wrap items-center justify-end gap-8 px-16 py-12 border-t border-border pb-[max(12px,env(safe-area-inset-bottom))]">{peu}</footer>}
       </div>
     </div>,
@@ -529,16 +529,17 @@ export function Confirmacio({
         </>
       }
     >
-      <div className="space-y-12">
-        {children}
-        {demanaMotiu && (
+      {(children || demanaMotiu || error) && (
+        <div className="space-y-12">
+          {children}
+          {demanaMotiu && (
           <Camp etiqueta={etiquetaMotiu} obligatori={motiuObligatori} error={error && !motiu.trim() ? error : null}>
             {(p) => <textarea {...p} rows={3} value={motiu} onChange={(e) => setMotiu(e.target.value)} maxLength={500} />}
           </Camp>
         )}
         {error && (!demanaMotiu || motiu.trim()) && <p role="alert" className="text-[12px] text-red-700">{error}</p>}
-        {!demanaMotiu && !children && !error && <span className="sr-only">Confirma o cancel·la.</span>}
-      </div>
+        </div>
+      )}
     </Dialeg>
   );
 }

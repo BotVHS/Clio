@@ -345,7 +345,7 @@ export function SimuladorLlista({
         </Panell>
 
         <div className="space-y-8">
-          {hipotetics > 0 && <Avis to="avis">Hi ha {hipotetics} candidat(s) hipotètic(s): treu-los o substitueix-los per persones reals per poder desar.</Avis>}
+          {hipotetics > 0 && <Avis to="avis">{hipotetics === 1 ? "Hi ha 1 candidat hipotètic: treu-lo o substitueix-lo" : `Hi ha ${hipotetics} candidats hipotètics: treu-los o substitueix-los`} per persones reals per poder desar.</Avis>}
           {error && (
             <Avis
               to="error"

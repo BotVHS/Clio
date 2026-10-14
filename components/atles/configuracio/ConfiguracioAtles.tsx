@@ -71,7 +71,7 @@ export function ConfiguracioAtles({ potEditar }: { potEditar: boolean }) {
     <div className="max-w-[1200px] w-full mx-auto space-y-16 pb-40">
       <CapcaleraPagina
         titol="Configuració de l'Atles"
-        descripcio="Els catàlegs venen sembrats amb els Estatuts del 2024 i la LOREG, però són vostres: podeu reanomenar, afegir, desactivar o ajustar qualsevol element. Els canvis no es perden quan s'actualitza el seed."
+        descripcio="Els catàlegs venen sembrats amb els Estatuts del 2024 i la LOREG, però són vostres: podeu reanomenar, afegir, desactivar o ajustar qualsevol element. Els canvis es conserven encara que s'actualitzi Clio."
         accions={
           <Link href="/atles/eleccions" className="inline-flex items-center gap-6 min-h-[36px] px-12 rounded-small border border-border bg-surface text-[13px] font-medium text-text-primary shadow-card hover:bg-background">
             <CalendarDays size={13} aria-hidden="true" />

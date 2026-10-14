@@ -258,7 +258,7 @@ function FormulariElement({
       obert={obert}
       onTanca={onTanca}
       titol={element ? `Edita «${element.nom ?? element.clau}»` : "Nou element"}
-      descripcio={element?.sistema ? "Element sembrat amb els Estatuts del 2024. Els canvis es conserven: el seed no els sobreescriu." : undefined}
+      descripcio={element?.sistema ? "Element sembrat amb els Estatuts del 2024. Els canvis es conserven: les actualitzacions de Clio no els sobreescriuen." : undefined}
       ample="max-w-[640px]"
       peu={
         <>
