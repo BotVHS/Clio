@@ -141,7 +141,7 @@ export function CoberturaDrill({ wr }: { wr: WarRoomResposta }) {
                   <span className="min-w-0 flex-1">
                     <span className="block text-[13px] font-semibold text-text-primary">{c.nom}</span>
                     <span className="block text-[12px] text-text-secondary tabular-nums">
-                      {fmtNum(amb)}/{fmtNum(c.meses.length)} amb interventor · {fmtNum(r.COBERTA)} presents
+                      {fmtNum(amb)}/{fmtNum(c.meses.length)} amb interventor · {r.COBERTA === 1 ? "1 present" : `${fmtNum(r.COBERTA)} presents`}
                       {c.meses.some((m) => m.incidenciesObertes) ? ` · ${c.meses.reduce((s, m) => s + m.incidenciesObertes, 0)} incidències obertes` : ""}
                     </span>
                   </span>

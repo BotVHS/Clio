@@ -87,7 +87,7 @@ export function PanellAlertes({ alertes, edita, pantallaGran, feed = [] }: { ale
                   </StatusPill>
                   {a.municipiIne && <span className="text-[12px] text-text-secondary">{nomMunicipi(a.municipiIne)}</span>}
                 </div>
-                <p className="mt-4 text-[13px] text-text-primary">{a.missatge}</p>
+                <p className="mt-4 text-[13px] text-text-primary">{a.missatge.replace(/\b([A-Z])-(\d)/g, "$1\u2011$2")}</p>
                 {(() => {
                   const el = elementDeAlerta(a.clau);
                   if (!el) return null;

@@ -260,7 +260,7 @@ export function WarRoom() {
           valor={k.ambInterventor}
           to={pct(k.ambInterventor, k.meses) >= 90 ? "ok" : pct(k.ambInterventor, k.meses) >= 60 ? "avis" : "error"}
           barra={{ valor: k.ambInterventor, max: k.meses, etiqueta: "Meses amb interventor" }}
-          detall={`de ${fmtNum(k.meses)} · ${fmtPct(pct(k.ambInterventor, k.meses), 0)} · ${fmtNum(k.cobertes)} presents`}
+          detall={`de ${fmtNum(k.meses)} · ${fmtPct(pct(k.ambInterventor, k.meses), 0)} · ${k.cobertes === 1 ? "1 present" : `${fmtNum(k.cobertes)} presents`}`}
         />
         <Kpi
           gran={gran}
