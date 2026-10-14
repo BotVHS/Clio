@@ -248,6 +248,14 @@ export interface ParametresAtles {
   radarRadiKm: number;
   escenarisNPartits: number;
   diesConvocatoria: number;
+  /**
+   * Població legal per a la LOREG (mida del ple, llistes obertes, paritat) quan no coincideix
+   * amb la del territori: àmbit (M08019) → habitants. Per defecte s'usa la població del
+   * seed de territori (Idescat, darrera anualitat), però la que aplica és la de les xifres
+   * oficials del padró que fixa el decret de convocatòria (a 1 de gener de l'any anterior a
+   * les eleccions: per a les municipals del 2027, el padró a 1-1-2026).
+   */
+  poblacioLegal: Record<string, number>;
 }
 
 export const PARAMETRES_PER_DEFECTE: ParametresAtles = {
@@ -260,7 +268,31 @@ export const PARAMETRES_PER_DEFECTE: ParametresAtles = {
   radarRadiKm: 15,
   escenarisNPartits: 4,
   diesConvocatoria: 54,
+  poblacioLegal: {},
 };
+
+/**
+ * Normalitza el paràmetre "llista.poblacioLegal": { municipis: { "08019": 1700000 } } (o
+ * directament { "08019": … }); claus INE de 5 dígits o id d'àmbit (M08019).
+ */
+export function poblacioLegalDe(valor: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!valor || typeof valor !== "object" || Array.isArray(valor)) return out;
+  const v = valor as Record<string, unknown>;
+  const font = v.municipis && typeof v.municipis === "object" && !Array.isArray(v.municipis) ? (v.municipis as Record<string, unknown>) : v;
+  for (const [k, n] of Object.entries(font)) {
+    if (typeof n !== "number" || !Number.isFinite(n) || n < 0) continue;
+    const id = /^\d{5}$/.test(k) ? `M${k}` : k;
+    if (/^M\d{5}$/.test(id)) out[id] = Math.floor(n);
+  }
+  return out;
+}
+
+/** Població a efectes de la LOREG d'un àmbit: la configurada o, si no n'hi ha, la del territori. */
+export function poblacioLOREG(parametres: Pick<ParametresAtles, "poblacioLegal">, ambitId: string, poblacio: number | null | undefined): number | null {
+  const o = parametres.poblacioLegal[ambitId];
+  return o !== undefined ? o : poblacio ?? null;
+}
 
 /** Converteix les files d'AtlesParametre (clau → valor JSON) en paràmetres tipats. */
 export function parametresDe(files: ReadonlyArray<{ clau: string; valor: unknown }>): ParametresAtles {
@@ -283,6 +315,7 @@ export function parametresDe(files: ReadonlyArray<{ clau: string; valor: unknown
     radarRadiKm: num("radar.radiKm", PARAMETRES_PER_DEFECTE.radarRadiKm),
     escenarisNPartits: num("escenaris.nPartits", PARAMETRES_PER_DEFECTE.escenarisNPartits),
     diesConvocatoria: num("calendari.diesConvocatoria", PARAMETRES_PER_DEFECTE.diesConvocatoria),
+    poblacioLegal: poblacioLegalDe(m.get("llista.poblacioLegal")),
   };
 }
 

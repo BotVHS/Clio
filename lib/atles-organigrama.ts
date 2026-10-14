@@ -291,11 +291,19 @@ export interface ResumFusio {
  * posició, grup i estil), nous afegits, desapareguts eliminats; nodes i connexions
  * propis conservats (les connexions que apuntaven a un node eliminat cauen).
  */
-export function fusionaDocument(desat: DocOrganigrama | null, generat: DocOrganigrama): { doc: DocOrganigrama; resum: ResumFusio } {
+export function fusionaDocument(
+  desat: DocOrganigrama | null,
+  generat: DocOrganigrama,
+  opts: { conserva?: (m: MarcaAtles) => boolean } = {}
+): { doc: DocOrganigrama; resum: ResumFusio } {
   const base: DocOrganigrama = desat && Array.isArray(desat.nodes) ? desat : { versio: 1, nodes: [], edges: [] };
-  const anteriors = new Map(base.nodes.filter((n) => marcaAtles(n)).map((n) => [n.id, n]));
-  const propis = base.nodes.filter((n) => !marcaAtles(n));
   const generats = new Set(generat.nodes.map((n) => n.id));
+  // Nodes de l'Atles que qui sincronitza no pot regenerar (fora del seu abast): es
+  // conserven tal com eren, en lloc d'eliminar-los.
+  const conservats = opts.conserva ? base.nodes.filter((n) => !generats.has(n.id) && marcaAtles(n) && opts.conserva!(marcaAtles(n)!)) : [];
+  const idsConservats = new Set(conservats.map((n) => n.id));
+  const anteriors = new Map(base.nodes.filter((n) => marcaAtles(n) && !idsConservats.has(n.id)).map((n) => [n.id, n]));
+  const propis = base.nodes.filter((n) => !marcaAtles(n));
   let afegits = 0;
   let actualitzats = 0;
   const nodesAtles = generat.nodes.map((g) => {
@@ -313,8 +321,8 @@ export function fusionaDocument(desat: DocOrganigrama | null, generat: DocOrgani
   });
   const eliminats = [...anteriors.keys()].filter((id) => !generats.has(id)).length;
   // Grups (parentId) que ja no existeixen: el node passa a l'arrel
-  const ids = new Set([...propis.map((n) => n.id), ...nodesAtles.map((n) => n.id)]);
-  const nodes = [...propis, ...nodesAtles].map((n) => {
+  const ids = new Set([...propis.map((n) => n.id), ...conservats.map((n) => n.id), ...nodesAtles.map((n) => n.id)]);
+  const nodes = [...propis, ...conservats, ...nodesAtles].map((n) => {
     if (n.parentId && !ids.has(n.parentId)) {
       const c = { ...n };
       delete c.parentId;
@@ -323,8 +331,12 @@ export function fusionaDocument(desat: DocOrganigrama | null, generat: DocOrgani
     return n;
   });
   const edgesPropies = (base.edges ?? []).filter((e) => !esEdgeAtles(e) && ids.has(e.source) && ids.has(e.target));
+  const idsGenerades = new Set(generat.edges.map((e) => e.id));
+  const edgesConservades = (base.edges ?? []).filter(
+    (e) => esEdgeAtles(e) && !idsGenerades.has(e.id) && (idsConservats.has(e.source) || idsConservats.has(e.target)) && ids.has(e.source) && ids.has(e.target)
+  );
   return {
-    doc: { ...base, versio: base.versio || 1, nodes, edges: [...edgesPropies, ...generat.edges] },
+    doc: { ...base, versio: base.versio || 1, nodes, edges: [...edgesPropies, ...edgesConservades, ...generat.edges] },
     resum: { afegits, actualitzats, eliminats, propis: propis.length },
   };
 }

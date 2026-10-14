@@ -4,7 +4,7 @@
 
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
-import { avaluaOrgan, nivellDeAmbit } from "./atles-organs";
+import { admetDiversosPerAmbit, avaluaOrgan, nivellDeAmbit } from "./atles-organs";
 import { ambitRef, dia, type CtxApi } from "./atles-api";
 import { includeCarrec, vistaActivitat, vistaCarrec } from "./atles-vistes";
 import type { AtlesOrganDetall } from "./atles-contracte";
@@ -25,6 +25,15 @@ export function nivellCompatible(nivell: string, ambitTipus: string): boolean {
     ALTRE: ["LOCAL", "COMARCA", "EXTERIOR", "SECTORIAL"],
   };
   return (m[ambitTipus] ?? []).includes(nivell);
+}
+
+/** Òrgan vigent del mateix tipus al mateix àmbit (si n'hi ha), per retornar un 409. */
+export async function organVigentDuplicat(tipus: { id: string; nivell: string }, ambitId: string, excepteId?: string): Promise<{ id: string; nom: string } | null> {
+  if (admetDiversosPerAmbit(tipus.nivell)) return null;
+  return prisma.atlesOrgan.findFirst({
+    where: { tipusId: tipus.id, ambitId, estat: { not: "DISSOLT" }, ...(excepteId ? { id: { not: excepteId } } : {}) },
+    select: { id: true, nom: true },
+  });
 }
 
 /** "Comitè executiu local de Vic" / "… d'Olot". */

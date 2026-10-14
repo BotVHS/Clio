@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma, TerritoriJovent, MilitantEstat, NivellActivitat, PotencialPolitic } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { invalidaAtles } from "@/lib/atles-dades";
 import { ineDeMilitant } from "@/lib/atles-integracions";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
@@ -145,6 +146,7 @@ export async function POST(req: NextRequest) {
       userAgent: getUserAgent(req),
     });
 
+    invalidaAtles(); // els militants joves compten a l'Atles (estat, alertes)
     return NextResponse.json(filtraPotencial(militant, veuPotencial(session.user.role)), { status: 201 });
   } catch (error) {
     logger.error({ error }, "Error creating militant jove");

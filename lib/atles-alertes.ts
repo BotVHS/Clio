@@ -12,7 +12,7 @@
  *  LLISTA_PENDENT_APROVACIO (92) · PRIORITARI_SENSE_CAP · LLISTA_INCOMPLETA ·
  *  LLISTA_PARITAT (LOREG 44 bis) · CANDIDAT_DOCUMENTACIO · CANDIDAT_DUPLICAT ·
  *  SENSE_ACTIVITAT · ESTAT_RETROCEDIT · REGIDOR_SITUACIO · QUALITAT_DADES ·
- *  REPRESENTANT_GENERAL (LOREG 168, 186) · OBJECTIU_VENCUT.
+ *  REPRESENTANT_GENERAL (LOREG 168, 186) · OBJECTIU_VENCUT · ORGAN_DUPLICAT.
  *
  * Cada alerta té una clau estable "<REGLA>:<objecte>" per poder-la assignar, ajornar o
  * descartar (AtlesAlertaEstat) i per no notificar-la dues vegades.
@@ -20,9 +20,11 @@
 
 import { ajustosCalendari, calculaCalendari, dataFita, diesEntre } from "./atles-calendari";
 import { validaLlista } from "./atles-candidatura";
+import { falten, ordinal, pl } from "./atles-text";
 import { reglaDeEleccio } from "./atles-estats";
 import type { ReglaCataleg, Severitat } from "./atles-model";
 import { progresObjectiu } from "./atles-objectius";
+import { admetDiversosPerAmbit } from "./atles-organs";
 import { estatDe, indicadorsDe, municipisDe, type ContextAtles } from "./atles-resum";
 
 export type TipusObjecteAlerta = "AMBIT" | "ORGAN" | "CANDIDATURA" | "PERSONA" | "REGIDOR" | "OBJECTIU" | "ELECCIO" | "GLOBAL";
@@ -57,6 +59,7 @@ export const REGLES_IMPLEMENTADES = [
   "MULTIPLES_CARRECS_ELECTES", "LIMIT_MANDATS", "LLISTA_PENDENT_APROVACIO", "PRIORITARI_SENSE_CAP",
   "LLISTA_INCOMPLETA", "LLISTA_PARITAT", "CANDIDAT_DOCUMENTACIO", "CANDIDAT_DUPLICAT", "SENSE_ACTIVITAT",
   "ESTAT_RETROCEDIT", "REGIDOR_SITUACIO", "QUALITAT_DADES", "REPRESENTANT_GENERAL", "OBJECTIU_VENCUT",
+  "ORGAN_DUPLICAT",
 ] as const;
 
 export function calculaAlertes(ctx: ContextAtles): Alerta[] {
@@ -87,6 +90,30 @@ export function calculaAlertes(ctx: ContextAtles): Alerta[] {
   const diesPresentacio = presentacio ? diesEntre(avui, presentacio) : null;
 
   // ── Òrgans ────────────────────────────────────────────────────────────────
+  const rDupOrg = regla("ORGAN_DUPLICAT");
+  if (rDupOrg) {
+    // Un sol òrgan vigent de cada tipus per àmbit (excepte els sectorials). Les dades
+    // anteriors a la validació de l'API poden tenir duplicats: s'avisa sobre el més recent.
+    const grups = new Map<string, typeof d.organs>();
+    for (const o of d.organs) {
+      if (o.estat === "DISSOLT" || admetDiversosPerAmbit(ix.tipusOrgan.get(o.tipusId)?.nivell ?? "")) continue;
+      const k = `${o.tipusId}|${o.ambitId}`;
+      grups.set(k, [...(grups.get(k) ?? []), o]);
+    }
+    for (const g of grups.values()) {
+      if (g.length < 2) continue;
+      const ordenats = [...g].sort((x, y) => (x.dataConstitucio?.getTime() ?? 0) - (y.dataConstitucio?.getTime() ?? 0) || x.id.localeCompare(y.id));
+      const darrer = ordenats[ordenats.length - 1];
+      const t = ix.tipusOrgan.get(darrer.tipusId);
+      afegeix(rDupOrg, {
+        ambitId: darrer.ambitId,
+        titol: `${nomAmbit(darrer.ambitId)}: ${g.length} òrgans vigents del tipus «${t?.nom ?? "òrgan"}»`,
+        detall: `${ordenats.map((o) => o.nom).join(", ")}. Dissol els que sobrin: només n'hi pot haver un per àmbit.`,
+        objecte: { tipus: "ORGAN", id: darrer.id },
+        dataLimit: null,
+      });
+    }
+  }
   for (const o of d.organs) {
     if (o.estat === "DISSOLT") continue;
     const av = ix.avaluacions.get(o.id);
@@ -105,14 +132,14 @@ export function calculaAlertes(ctx: ContextAtles): Alerta[] {
     if (r && vigent && av.diesFiMandat !== null) {
       const diesAvis = num(r.parametres, "diesAvis", 90);
       if (av.mandatCaducat) {
-        afegeix(r, { severitat: "CRITICA", ambitId: o.ambitId, titol: `${o.nom}: mandat caducat fa ${-av.diesFiMandat} dies`, detall: "Cal renovar l'òrgan", objecte: { tipus: "ORGAN", id: o.id }, dataLimit: iso(av.fiMandat) });
+        afegeix(r, { severitat: "CRITICA", ambitId: o.ambitId, titol: `${o.nom}: mandat caducat fa ${pl(-av.diesFiMandat, "dia", "dies")}`, detall: "Cal renovar l'òrgan", objecte: { tipus: "ORGAN", id: o.id }, dataLimit: iso(av.fiMandat) });
       } else if (av.diesFiMandat <= diesAvis) {
-        afegeix(r, { ambitId: o.ambitId, titol: `${o.nom}: el mandat acaba d'aquí a ${av.diesFiMandat} dies`, detall: null, objecte: { tipus: "ORGAN", id: o.id }, dataLimit: iso(av.fiMandat) });
+        afegeix(r, { ambitId: o.ambitId, titol: `${o.nom}: el mandat acaba d'aquí a ${pl(av.diesFiMandat, "dia", "dies")}`, detall: null, objecte: { tipus: "ORGAN", id: o.id }, dataLimit: iso(av.fiMandat) });
       }
     }
     r = regla("ORGAN_SENSE_REUNIO");
     if (r && av.reunioVencuda) {
-      afegeix(r, { ambitId: o.ambitId, titol: av.diesSenseReunio === null ? `${o.nom}: cap reunió registrada` : `${o.nom}: sense reunió fa ${av.diesSenseReunio} dies`, detall: t?.reunioCadaDies ? `Periodicitat mínima: ${t.reunioCadaDies} dies` : null, objecte: { tipus: "ORGAN", id: o.id }, dataLimit: null });
+      afegeix(r, { ambitId: o.ambitId, titol: av.diesSenseReunio === null ? `${o.nom}: cap reunió registrada` : `${o.nom}: sense reunió fa ${pl(av.diesSenseReunio, "dia", "dies")}`, detall: t?.reunioCadaDies ? `Periodicitat mínima: ${pl(t.reunioCadaDies, "dia", "dies")}` : null, objecte: { tipus: "ORGAN", id: o.id }, dataLimit: null });
     }
     r = regla("AGRUPACIO_MUNICIPIS_MIDA");
     if (r && t?.nivell === "LOCAL") {
@@ -142,7 +169,7 @@ export function calculaAlertes(ctx: ContextAtles): Alerta[] {
       const min = num(rAfil.parametres, "minAfiliats", 5);
       const teAgrupacio = (ix.organsPerAmbit.get(u) ?? []).some((o) => ix.tipusOrgan.get(o.tipusId)?.nivell === "LOCAL");
       if (ind.afiliats >= min && !teAgrupacio && !(a.id === "M08019")) {
-        afegeix(rAfil, { ambitId: u, titol: `${a.nom}: ${ind.afiliats} afiliats i cap agrupació local`, detall: `Es pot constituir l'agrupació local (mínim ${min} afiliats)`, objecte: { tipus: "AMBIT", id: u }, dataLimit: null });
+        afegeix(rAfil, { ambitId: u, titol: `${a.nom}: ${pl(ind.afiliats, "afiliat", "afiliats")} i cap agrupació local`, detall: `Es pot constituir l'agrupació local (mínim ${pl(min, "afiliat", "afiliats")})`, objecte: { tipus: "AMBIT", id: u }, dataLimit: null });
       }
     }
     if (rAct && est.estat && est.estat.ordre >= num(rAct.parametres, "ordreMin", 2)) {
@@ -152,7 +179,7 @@ export function calculaAlertes(ctx: ContextAtles): Alerta[] {
         afegeix(rAct, {
           severitat: ind.diesActivitat === null || ind.diesActivitat > diesAvis ? "AVIS" : rAct.severitat,
           ambitId: u,
-          titol: ind.diesActivitat === null ? `${a.nom}: cap activitat registrada` : `${a.nom}: sense activitat des de fa ${ind.diesActivitat} dies`,
+          titol: ind.diesActivitat === null ? `${a.nom}: cap activitat registrada` : `${a.nom}: sense activitat des de fa ${pl(ind.diesActivitat, "dia", "dies")}`,
           detall: null,
           objecte: { tipus: "AMBIT", id: u },
           dataLimit: null,
@@ -163,13 +190,13 @@ export function calculaAlertes(ctx: ContextAtles): Alerta[] {
       const ant = d.estatAnterior.get(u);
       const eAnt = ant ? ix.estatPerClau.get(ant) : null;
       if (eAnt && est.estat && est.estat.ordre < eAnt.ordre) {
-        afegeix(rRet, { ambitId: u, titol: `${a.nom}: ha baixat de «${eAnt.nom}» a «${est.estat.nom}»`, detall: `Respecte de fa ${num(rRet.parametres, "dies", 90)} dies`, objecte: { tipus: "AMBIT", id: u }, dataLimit: null });
+        afegeix(rRet, { ambitId: u, titol: `${a.nom}: ha baixat de «${eAnt.nom}» a «${est.estat.nom}»`, detall: `Respecte de fa ${pl(num(rRet.parametres, "dies", 90), "dia", "dies")}`, objecte: { tipus: "AMBIT", id: u }, dataLimit: null });
       }
     }
     if (rPrio && d.eleccio) {
       const prio = d.implantacions.get(u)?.prioritat;
       if (prio && llista(rPrio.parametres, "prioritats", ["ALTA"]).includes(prio) && !ind.capDeLlista) {
-        afegeix(rPrio, { ambitId: u, titol: `${a.nom}: municipi prioritari sense cap de llista`, detall: diesPresentacio !== null ? `Falten ${diesPresentacio} dies per a la presentació de candidatures` : null, objecte: { tipus: "AMBIT", id: u }, dataLimit: presentacio });
+        afegeix(rPrio, { ambitId: u, titol: `${a.nom}: municipi prioritari sense cap de llista`, detall: diesPresentacio !== null ? `${falten(diesPresentacio, "dia", "dies")} per a la presentació de candidatures` : null, objecte: { tipus: "AMBIT", id: u }, dataLimit: presentacio });
       }
     }
   }
@@ -238,7 +265,7 @@ export function calculaAlertes(ctx: ContextAtles): Alerta[] {
     const vius = c.candidats.filter((x) => x.estat !== "RENUNCIA");
     if (!enJoc) continue;
     for (const x of vius) aparicions.set(x.personaId, [...(aparicions.get(x.personaId) ?? []), c.id]);
-    const v = validaLlista(c.candidats, a?.poblacio ?? null, { regla: reglaDeEleccio(d), taulaSuplents: d.parametres.suplentsRecomanats });
+    const v = validaLlista(c.candidats, ix.poblacio.get(c.ambitId) ?? null, { regla: reglaDeEleccio(d), taulaSuplents: d.parametres.suplentsRecomanats });
     if (rMil) {
       const mesos = num(rMil.parametres, "mesosMin", 6);
       for (const x of vius) {
@@ -247,7 +274,7 @@ export function calculaAlertes(ctx: ContextAtles): Alerta[] {
         if (!p) continue;
         let motiu: string | null = null;
         if (!p.afiliat) motiu = "candidat/a independent: cal l'acord de la junta i el vist-i-plau del Comitè de Govern (art. 100)";
-        else if (!p.dataAfiliacio || (avui.getTime() - p.dataAfiliacio.getTime()) / DIA < mesos * 30.44) motiu = `menys de ${mesos} mesos de militància (art. 99.1.a)`;
+        else if (!p.dataAfiliacio || (avui.getTime() - p.dataAfiliacio.getTime()) / DIA < mesos * 30.44) motiu = `menys de ${pl(mesos, "mes", "mesos")} de militància (art. 99.1.a)`;
         else if (p.quotaAlDia === false) motiu = "quota anual pendent (art. 99.1.b)";
         if (motiu) afegeix(rMil, { ambitId: c.ambitId, titol: `${nom}: candidat/a núm. ${x.ordre}${x.suplent ? " (suplent)" : ""} — ${motiu}`, detall: "Requereix excepció raonada del Comitè de Govern", objecte: { tipus: "PERSONA", id: `${c.id}:${x.personaId}` }, dataLimit: null });
       }
@@ -262,7 +289,7 @@ export function calculaAlertes(ctx: ContextAtles): Alerta[] {
       const diesAvis = num(rInc.parametres, "diesAvis", 120);
       const diesCritic = num(rInc.parametres, "diesCritic", 30);
       if (diesPresentacio <= diesAvis) {
-        afegeix(rInc, { severitat: diesPresentacio <= diesCritic ? "CRITICA" : rInc.severitat, ambitId: c.ambitId, titol: `${nom}: llista incompleta (${v.titulars}/${v.mida.ple} titulars)`, detall: `Falten ${diesPresentacio} dies per a la presentació`, objecte: { tipus: "CANDIDATURA", id: c.id }, dataLimit: presentacio });
+        afegeix(rInc, { severitat: diesPresentacio <= diesCritic ? "CRITICA" : rInc.severitat, ambitId: c.ambitId, titol: `${nom}: llista incompleta (${v.titulars}/${v.mida.ple} titulars)`, detall: `${falten(diesPresentacio, "dia", "dies")} per a la presentació`, objecte: { tipus: "CANDIDATURA", id: c.id }, dataLimit: presentacio });
       }
     }
     if (rPar && vius.length >= 2 && !v.paritat.ok) {
@@ -304,8 +331,8 @@ export function calculaAlertes(ctx: ContextAtles): Alerta[] {
     const nom = `${r.nom} (${nomAmbit(r.ambitId)})`;
     if (rLim && r.mandatNum) {
       const max = num(rLim.parametres, "mandatMax", 3);
-      if (r.mandatNum > max) afegeix(rLim, { severitat: "AVIS", ambitId: r.ambitId, titol: `${nom}: ${r.mandatNum}r mandat consecutiu`, detall: "Cal el suport del Comitè de Govern en votació separada (art. 108.2)", objecte: { tipus: "REGIDOR", id: r.id }, dataLimit: null });
-      else if (r.mandatNum === max) afegeix(rLim, { ambitId: r.ambitId, titol: `${nom}: darrer mandat permès (${max}r)`, detall: "Art. 108.1", objecte: { tipus: "REGIDOR", id: r.id }, dataLimit: null });
+      if (r.mandatNum > max) afegeix(rLim, { severitat: "AVIS", ambitId: r.ambitId, titol: `${nom}: ${ordinal(r.mandatNum)} mandat consecutiu`, detall: "Cal el suport del Comitè de Govern en votació separada (art. 108.2)", objecte: { tipus: "REGIDOR", id: r.id }, dataLimit: null });
+      else if (r.mandatNum === max) afegeix(rLim, { ambitId: r.ambitId, titol: `${nom}: darrer mandat permès (${ordinal(max)})`, detall: "Art. 108.1", objecte: { tipus: "REGIDOR", id: r.id }, dataLimit: null });
     }
     if (rReg && (r.estat === "NO_ADSCRIT" || r.estat === "EXPULSAT")) {
       afegeix(rReg, { ambitId: r.ambitId, titol: `${nom}: ${r.estat === "EXPULSAT" ? "expulsat/ada" : "no adscrit/a"} sense baixa tramitada`, detall: null, objecte: { tipus: "REGIDOR", id: r.id }, dataLimit: null });
@@ -320,7 +347,7 @@ export function calculaAlertes(ctx: ContextAtles): Alerta[] {
       const dies = diesEntre(avui, limit);
       const finestra = diesEntre(cal.convocatoria, limit) + 30;
       if (dies <= finestra) {
-        afegeix(rRG, { ambitId: "CAT", titol: dies < 0 ? "Representants generals no designats (termini vençut)" : `Representants generals pendents de designar (${dies} dies)`, detall: `Abans del ${num(rRG.parametres, "diaLimit", 9)}è dia posterior a la convocatòria`, objecte: { tipus: "ELECCIO", id: d.eleccio.id }, dataLimit: limit });
+        afegeix(rRG, { ambitId: "CAT", titol: dies < 0 ? "Representants generals no designats (termini vençut)" : `Representants generals pendents de designar (${pl(dies, "dia", "dies")})`, detall: `Abans del ${ordinal(num(rRG.parametres, "diaLimit", 9))} dia posterior a la convocatòria`, objecte: { tipus: "ELECCIO", id: d.eleccio.id }, dataLimit: limit });
       }
     }
   }
@@ -333,8 +360,8 @@ export function calculaAlertes(ctx: ContextAtles): Alerta[] {
   }
   const rQ = regla("QUALITAT_DADES");
   if (rQ) {
-    if (d.qualitat.personesSenseAmbit > 0) afegeix(rQ, { ambitId: null, titol: `${d.qualitat.personesSenseAmbit} persones sense àmbit assignat`, detall: null, objecte: { tipus: "GLOBAL", id: "PERSONES_SENSE_AMBIT" }, dataLimit: null });
-    if (d.qualitat.jovesSenseIne > 0) afegeix(rQ, { ambitId: null, titol: `${d.qualitat.jovesSenseIne} militants joves sense municipi resolt`, detall: "Concilia'ls a l'Atles → Configuració", objecte: { tipus: "GLOBAL", id: "JOVES_SENSE_INE" }, dataLimit: null });
+    if (d.qualitat.personesSenseAmbit > 0) afegeix(rQ, { ambitId: null, titol: `${pl(d.qualitat.personesSenseAmbit, "persona", "persones")} sense àmbit assignat`, detall: null, objecte: { tipus: "GLOBAL", id: "PERSONES_SENSE_AMBIT" }, dataLimit: null });
+    if (d.qualitat.jovesSenseIne > 0) afegeix(rQ, { ambitId: null, titol: `${pl(d.qualitat.jovesSenseIne, "militant jove", "militants joves")} sense municipi resolt`, detall: "Concilia'ls a l'Atles → Configuració", objecte: { tipus: "GLOBAL", id: "JOVES_SENSE_INE" }, dataLimit: null });
   }
 
   return out.sort((a, b) => ORDRE_SEVERITAT[b.severitat] - ORDRE_SEVERITAT[a.severitat] || a.titol.localeCompare(b.titol, "ca"));

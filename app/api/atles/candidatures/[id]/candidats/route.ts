@@ -4,6 +4,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { auditAtles, calcul, conflicte, cos, despresDeCanvi, foraAbast, guarda, noTrobat, potEditarAmbit } from "@/lib/atles-api";
 import { candidatsPut } from "@/lib/atles-schemas";
 import { validaLlista } from "@/lib/atles-candidatura";
+import { poblacioLOREG } from "@/lib/atles-model";
 import { reglaDeEleccio } from "@/lib/atles-estats";
 import { candidaturaDetall } from "@/lib/atles-candidatures-servei";
 import { vistaValidacio } from "@/lib/atles-vistes";
@@ -32,7 +33,7 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
   const sexe = new Map(persones.map((p) => [p.id, p.sexe]));
   const { ctx } = await calcul(c.eleccioId);
   const regla = reglaDeEleccio({ eleccio: { ...(ctx.ix.dades.eleccio ?? { id: c.eleccioId, tipus: "MUNICIPALS", nom: "", data: new Date(), dataConvocatoria: null, calendari: null }), reglaParitat: c.eleccio.reglaParitat }, parametres: ctx.ix.dades.parametres });
-  const validacio = validaLlista(v.candidats.map((x) => ({ ...x, sexe: sexe.get(x.personaId) ?? null })), c.ambit.poblacio, { regla, taulaSuplents: ctx.ix.dades.parametres.suplentsRecomanats });
+  const validacio = validaLlista(v.candidats.map((x) => ({ ...x, sexe: sexe.get(x.personaId) ?? null })), poblacioLOREG(ctx.ix.dades.parametres, c.ambitId, c.ambit.poblacio), { regla, taulaSuplents: ctx.ix.dades.parametres.suplentsRecomanats });
   if (validacio.personesDuplicades.length || validacio.ordresDuplicats.length) return NextResponse.json({ error: "La llista té ordres o persones repetides", code: "VALIDATION_ERROR", validacio: vistaValidacio(validacio) }, { status: 400 });
   if (v.permetreInvalida === false && !validacio.valida) return NextResponse.json({ error: "La llista no és vàlida", code: "VALIDATION_ERROR", validacio: vistaValidacio(validacio) }, { status: 400 });
   const n = await prisma.$transaction(async (tx) => {

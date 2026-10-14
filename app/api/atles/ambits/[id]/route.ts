@@ -51,9 +51,10 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
         densitat: m.poblacio && m.superficieKm2 ? Math.round(m.poblacio / m.superficieKm2) : null,
       }
     : null;
-  const mida = a.tipus === "MUNICIPI" ? midaLlista(a.poblacio ?? null, d.parametres.suplentsRecomanats) : null;
+  const pobLegal = ctx.ix.poblacio.get(id) ?? null;
+  const mida = a.tipus === "MUNICIPI" ? midaLlista(pobLegal, d.parametres.suplentsRecomanats) : null;
   const marcLegal: AtlesFitxaAmbit["marcLegal"] = mida
-    ? { ple: mida.ple, majoria: mida.majoria, llistesObertes: mida.llistesObertes, titularsMinimLegal: mida.titularsMinimLegal, suplentsMax: mida.suplentsMax, suplentsRecomanats: mida.suplentsRecomanats, paritat: modeParitat(a.poblacio ?? null, reglaDeEleccio(d)) }
+    ? { ple: mida.ple, majoria: mida.majoria, llistesObertes: mida.llistesObertes, titularsMinimLegal: mida.titularsMinimLegal, suplentsMax: mida.suplentsMax, suplentsRecomanats: mida.suplentsRecomanats, paritat: modeParitat(pobLegal, reglaDeEleccio(d)) }
     : null;
 
   if (!visible) {

@@ -126,7 +126,7 @@ export function validacioDe(c: CandidaturaAmbRel, ctx: ContextAtles): ValidacioL
   const regla = reglaDeEleccio({ eleccio: { ...(d.eleccio ?? { id: "", tipus: "MUNICIPALS", nom: "", data: new Date(), dataConvocatoria: null, calendari: null }), reglaParitat: c.eleccio.reglaParitat }, parametres: d.parametres });
   return validaLlista(
     c.candidats.map((x) => ({ ordre: x.ordre, suplent: x.suplent, sexe: x.persona.sexe, estat: x.estat, personaId: x.personaId, acceptacioSignada: x.acceptacioSignada, elegibilitatVerificada: x.elegibilitatVerificada })),
-    c.ambit.poblacio,
+    ctx.ix.poblacio.has(c.ambitId) ? ctx.ix.poblacio.get(c.ambitId) : c.ambit.poblacio,
     { regla, taulaSuplents: d.parametres.suplentsRecomanats }
   );
 }

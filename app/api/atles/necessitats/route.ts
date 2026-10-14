@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
     municipis.map((id) => {
       const c = ctx.ix.candidaturaPerAmbit.get(id);
       const vius = (c?.candidats ?? []).filter((x) => x.estat !== "RENUNCIA");
-      return { ambitId: id, poblacio: ctx.ambits.get(id)?.poblacio ?? null, titulars: indicadorsDe(ctx, id).titulars, suplents: vius.filter((x) => x.suplent).length };
+      return { ambitId: id, poblacio: ctx.ix.poblacio.get(id) ?? null, titulars: indicadorsDe(ctx, id).titulars, suplents: vius.filter((x) => x.suplent).length };
     }),
     ctx.ix.dades.parametres.suplentsRecomanats
   );

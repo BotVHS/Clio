@@ -25,14 +25,14 @@ export async function POST(req: NextRequest) {
     .map((id) => {
       const a = ctx.ambits.get(id)!;
       const pct = v.perMunicipi?.[id] ?? (a.municipiIne ? v.perMunicipi?.[a.municipiIne] : undefined);
-      return { ambitId: id, poblacio: a.poblacio ?? null, pct: pct ?? null, ambCandidatura: ctx.ix.candidaturaPerAmbit.has(id) };
+      return { ambitId: id, poblacio: ctx.ix.poblacio.get(id) ?? null, pct: pct ?? null, ambCandidatura: ctx.ix.candidaturaPerAmbit.has(id) };
     });
   const r = escenariAgregat(municipis, v.pct, { nPartits, nomesAmbCandidatura: v.nomesAmbCandidatura });
   let municipi: AtlesEscenariResposta["municipi"] = null;
   if (v.municipi) {
     if (!potVeureAmbit(g.ctx, v.municipi.ambitId)) return foraAbast();
     const a = ctx.ambits.get(v.municipi.ambitId);
-    if (a) municipi = { ambitId: a.id, ...escenariMunicipi(a.poblacio ?? null, v.perMunicipi?.[a.id] ?? v.pct, { rivals: v.municipi.rivals, nPartits }) };
+    if (a) municipi = { ambitId: a.id, ...escenariMunicipi(ctx.ix.poblacio.get(a.id) ?? null, v.perMunicipi?.[a.id] ?? v.pct, { rivals: v.municipi.rivals, nPartits }) };
   }
   const resposta: AtlesEscenariResposta = {
     pct: r.pct,
@@ -44,9 +44,9 @@ export async function POST(req: NextRequest) {
     detall: r.detall
       .sort((x, y) => (y.regidors ?? 0) - (x.regidors ?? 0))
       .slice(0, 300)
-      .map((x) => ({ ...x, nom: ctx.ambits.get(x.ambitId)?.nom ?? x.ambitId, pctMinim1: pctMinimPerRegidors(ctx.ambits.get(x.ambitId)?.poblacio ?? null, 1, { nPartits }) })),
+      .map((x) => ({ ...x, nom: ctx.ambits.get(x.ambitId)?.nom ?? x.ambitId, pctMinim1: pctMinimPerRegidors(ctx.ix.poblacio.get(x.ambitId) ?? null, 1, { nPartits }) })),
     municipi,
-    nota: "Càlcul orientatiu: suposa que la resta del vot es reparteix a parts iguals entre les candidatures rivals (paràmetre escenaris.nPartits) i no considera el vot en blanc ni les llistes obertes (≤ 250 hab.).",
+    nota: `Càlcul orientatiu: suposa que la resta del vot es reparteix a parts iguals entre ${nPartits === 1 ? "1 candidatura rival" : `${nPartits} candidatures rivals`} i no considera el vot en blanc ni els municipis amb llistes obertes (fins a 250 habitants).`,
   };
   return NextResponse.json(resposta);
 }

@@ -31,7 +31,7 @@ export async function POST(req: NextRequest, { params }: { params: { cataleg: st
     invalidaAtles();
     return NextResponse.json({ id, configuracio: await llegeixConfiguracio() } satisfies AtlesCatalegResposta, { status: 201 });
   } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return errorResponse("Ja existeix un element amb aquesta clau", "CONFLICT", 409);
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return errorResponse("Ja existeix un element amb aquesta clau", "DUPLICAT", 409);
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2003") return errorResponse("Referència a un element inexistent", "VALIDATION_ERROR", 400);
     throw e;
   }

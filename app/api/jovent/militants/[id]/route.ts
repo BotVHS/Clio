@@ -2,6 +2,7 @@ import { esAdminOMaster } from "@/lib/roles";
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { invalidaAtles } from "@/lib/atles-dades";
 import { ineDeMilitant } from "@/lib/atles-integracions";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
@@ -132,6 +133,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       userAgent: getUserAgent(req),
     });
 
+    invalidaAtles();
     return NextResponse.json(filtraPotencial(updated, ambPotencial));
   } catch (error) {
     logger.error({ error }, "Error updating militant jove");
@@ -160,6 +162,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     if (!militant) return errorResponse("Militant no trobat", "NOT_FOUND", 404);
 
     await prisma.militantJove.delete({ where: { id } });
+    invalidaAtles();
 
     await audit({
       userId: session.user.id,

@@ -32,7 +32,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
   const user = perm.session.user;
 
   const [org, versio] = await Promise.all([
-    prisma.organigrama.findUnique({ where: { id: params.id }, select: { dades: true, revisio: true, territori: true, restringitTerritori: true } }),
+    prisma.organigrama.findUnique({ where: { id: params.id }, select: { dades: true, revisio: true, territori: true, restringitTerritori: true, atlesAbast: true } }),
     prisma.organigramaVersio.findFirst({
       where: { id: params.versioId, organigramaId: params.id },
       select: { dades: true, nom: true, createdAt: true },
@@ -54,7 +54,8 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     }),
     prisma.organigrama.update({
       where: { id: params.id },
-      data: { dades: versio.dades as Prisma.InputJsonValue, revisio, editatPerId: user.id },
+      // Vinculat a l'Atles: el contingut restaurat pot ser antic → es marca com a desactualitzat
+      data: { dades: versio.dades as Prisma.InputJsonValue, revisio, editatPerId: user.id, ...(org.atlesAbast ? { atlesHash: null } : {}) },
     }),
   ]);
 

@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { aData, ambitNode, auditAtles, conflicte, cos, despresDeCanvi, foraAbast, guarda, noTrobat, potEditarAmbit, potVeureAmbit } from "@/lib/atles-api";
 import { organPatch, carrecCessa } from "@/lib/atles-schemas";
-import { organDetall } from "@/lib/atles-organs-servei";
+import { organDetall, organVigentDuplicat } from "@/lib/atles-organs-servei";
 
 export const dynamic = "force-dynamic";
 
@@ -21,13 +21,17 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   const g = await guarda(req, "atles.organs", "EDIT");
   if (!g.ok) return g.response;
-  const o = await prisma.atlesOrgan.findUnique({ where: { id: params.id }, include: { ambitsCoberts: true } });
+  const o = await prisma.atlesOrgan.findUnique({ where: { id: params.id }, include: { ambitsCoberts: true, tipus: { select: { id: true, nivell: true } } } });
   if (!o) return noTrobat("Òrgan");
   if (!potEditarAmbit(g.ctx, o.ambitId)) return foraAbast();
   const b = await cos(req, organPatch);
   if (!b.ok) return b.response;
   const v = b.data;
   if (o.revisio !== v.revisio) return conflicte(await organDetall(o.id, g.ctx));
+  if (o.estat === "DISSOLT" && v.estat !== undefined && v.estat !== "DISSOLT") {
+    const duplicat = await organVigentDuplicat(o.tipus, o.ambitId, o.id);
+    if (duplicat) return NextResponse.json({ error: `No es pot reactivar: ja hi ha un òrgan vigent d'aquest tipus a l'àmbit («${duplicat.nom}»).`, code: "ORGAN_DUPLICAT", organId: duplicat.id }, { status: 409 });
+  }
   let coberts: string[] | undefined;
   if (v.ambitsCoberts) {
     coberts = Array.from(new Set(v.ambitsCoberts.filter((x) => x !== o.ambitId)));

@@ -9,6 +9,8 @@
  */
 
 import { reglaParitat, validaLlista, type ReglaParitat } from "./atles-candidatura";
+import { pl } from "./atles-text";
+import { poblacioLOREG } from "./atles-model";
 import { avaluaOrgan, type AvaluacioOrgan } from "./atles-organs";
 import type {
   CandidaturaDada,
@@ -67,7 +69,8 @@ export function indexa(dades: DadesAtles): IndexAtles {
   const candidaturaPerAmbit = new Map(dades.candidatures.map((c) => [c.ambitId, c]));
   const regidorsPerAmbit = new Map<string, RegidorDada[]>();
   for (const r of dades.regidors) if (r.estat !== "BAIXA" && !r.dataBaixa) push(regidorsPerAmbit, r.ambitId, r);
-  const poblacio = new Map(dades.ambits.map((a) => [a.id, a.poblacio ?? null]));
+  // Població a efectes de la LOREG (paràmetre llista.poblacioLegal o, si no, la del territori)
+  const poblacio = new Map(dades.ambits.map((a) => [a.id, poblacioLOREG(dades.parametres, a.id, a.poblacio)]));
   return { dades, tipusOrgan, tipusCarrec, tipusCarrecPerClau, estatsActius, estatPerClau, organsPerAmbit, avaluacions, carrecsPerAmbit, candidaturaPerAmbit, regidorsPerAmbit, poblacio };
 }
 
@@ -240,17 +243,17 @@ export function descriuCriteri(c: CriteriEstat): string {
   const v = c.valor ?? 1;
   const t: Record<string, string> = {
     SEMPRE: "Sempre",
-    CONTACTES_MIN: `Almenys ${v} contacte(s)`,
-    AFILIATS_MIN: `Almenys ${v} afiliat(s)`,
-    MILITANTS_JOVES_MIN: `Almenys ${v} militant(s) jove(s)`,
+    CONTACTES_MIN: `Almenys ${pl(v, "contacte", "contactes")}`,
+    AFILIATS_MIN: `Almenys ${pl(v, "afiliat", "afiliats")}`,
+    MILITANTS_JOVES_MIN: `Almenys ${pl(v, "militant jove", "militants joves")}`,
     RESPONSABLE: "Responsable o coordinador/a designat",
-    ACTIVITAT_DIES: `Activitat en els darrers ${v} dies`,
+    ACTIVITAT_DIES: v === 1 ? "Activitat en el darrer dia" : `Activitat en els darrers ${v} dies`,
     ORGAN_CONSTITUIT: "Comitè executiu constituït",
     QUADRE_COMPLET: "Càrrecs obligatoris coberts",
     CAP_DE_LLISTA: "Cap de llista designat",
     CAP_CONFIRMAT: "Cap de llista confirmat",
     LLISTA_COMPLETA: "Llista completa amb paritat",
-    REGIDORS_MIN: `Almenys ${v} regidor(s)`,
+    REGIDORS_MIN: `Almenys ${pl(v, "regidor", "regidors")}`,
     GOVERN: "Participa al govern municipal",
     ALCALDIA: "Alcaldia",
   };

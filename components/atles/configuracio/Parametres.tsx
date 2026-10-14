@@ -17,6 +17,7 @@ const NOMS: Record<string, string> = {
   "estat.comptarJovesComAfiliats": "Els militants joves compten com a afiliats",
   "kpi.estatPoblacioCoberta": "Estat mínim per considerar la població coberta",
   "llista.suplentsRecomanats": "Suplents recomanats segons la mida del ple",
+  "llista.poblacioLegal": "Població legal per a la LOREG (mida del ple)",
   "paritat.regla": "Regla de paritat per defecte",
   "radar.pesos": "Pesos del radar d'oportunitat",
   "radar.radiKm": "Radi de veïnatge del radar (km)",

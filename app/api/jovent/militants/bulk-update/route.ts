@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { invalidaAtles } from "@/lib/atles-dades";
 import { errorResponse } from "@/lib/api-utils";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { checkPermission } from "@/lib/api-permissions";
@@ -76,6 +77,7 @@ export async function POST(req: NextRequest) {
       ipAddress: getClientIp(req), userAgent: getUserAgent(req),
     });
 
+    if (updated) invalidaAtles();
     return NextResponse.json({ updated });
   } catch {
     return errorResponse("Error en l'actualització massiva", "SERVER_ERROR", 500);

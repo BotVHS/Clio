@@ -1,5 +1,5 @@
 {
- "versio": 1,
+ "versio": 2,
  "descripcio": "Valors per defecte de l'Atles derivats dels Estatuts d'Aliança Catalana (2024) i de la LOREG. CATÀLEGS EDITABLES: scripts/seed-atles.js només els insereix un cop (per versió) i mai sobreescriu els canvis de l'usuari.",
  "tipusOrgan": [
   {
@@ -1417,6 +1417,17 @@
    "notificar": false,
    "parametres": {},
    "ordre": 24
+  },
+  {
+   "clau": "ORGAN_DUPLICAT",
+   "nom": "Òrgan duplicat al mateix àmbit",
+   "severitat": "AVIS",
+   "activa": true,
+   "notificar": false,
+   "parametres": {},
+   "descripcio": "Dos o més òrgans vigents del mateix tipus (p. ex. dos comitès executius locals) al mateix àmbit",
+   "ordre": 25,
+   "des": 2
   }
  ],
  "parametres": [
@@ -1503,6 +1514,15 @@
     "08": "BCN"
    },
    "descripcio": "Territori del Jovent per a les comarques noves de cada vegueria (Penedès → BCN, Val d'Aran → PIRINEU)"
+  },
+  {
+   "clau": "llista.poblacioLegal",
+   "valor": {
+    "referencia": "Xifres oficials del padró que fixi el decret de convocatòria (municipals 2027: padró a 1-1-2026). Buit = població del territori (Idescat 2025).",
+    "municipis": {}
+   },
+   "descripcio": "Població a efectes de la LOREG (mida del ple, llistes obertes i paritat) per als municipis on no coincideix amb la del territori. Format: {\"municipis\": {\"08019\": 1702547}} (codi INE de 5 dígits)",
+   "des": 2
   }
  ],
  "eleccions": [

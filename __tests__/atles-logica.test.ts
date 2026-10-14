@@ -53,7 +53,7 @@ describe("catàleg per defecte (estatuts)", () => {
     for (const e of cat.estats) for (const c of e.criteris) expect(CRITERIS_ESTAT).toContain(c.criteri);
     for (const r of cat.regles) expect(REGLES_IMPLEMENTADES as readonly string[]).toContain(r.clau);
     expect(cat.regles.find((r) => r.clau === "VEGUERIA_SENSE_PRESIDENT")!.activa).toBe(false);
-    expect(descriuCriteri({ criteri: "AFILIATS_MIN", valor: 3 })).toBe("Almenys 3 afiliat(s)");
+    expect(descriuCriteri({ criteri: "AFILIATS_MIN", valor: 3 })).toBe("Almenys 3 afiliats");
   });
 
   it("paràmetres del fitxer → paràmetres tipats", () => {

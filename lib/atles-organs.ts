@@ -4,6 +4,7 @@
  * Mòdul PUR.
  */
 
+import { pl } from "./atles-text";
 import type { CarrecDada, OrganDada, QuadreCataleg, TipusCarrecCataleg, TipusOrganCataleg } from "./atles-model";
 
 const DIA = 86400000;
@@ -91,13 +92,13 @@ export function avaluaOrgan(
   if (tipus) {
     if (tipus.minMembres && membres < tipus.minMembres) {
       nombreOk = false;
-      motiuNombre = `${membres} membres (mínim ${tipus.minMembres})`;
+      motiuNombre = `${pl(membres, "membre", "membres")} (mínim ${tipus.minMembres})`;
     } else if (tipus.maxMembres && membres > tipus.maxMembres) {
       nombreOk = false;
-      motiuNombre = `${membres} membres (màxim ${tipus.maxMembres})`;
+      motiuNombre = `${pl(membres, "membre", "membres")} (màxim ${tipus.maxMembres})`;
     } else if (tipus.membresImparell && membres > 0 && membres % 2 === 0) {
       nombreOk = false;
-      motiuNombre = `${membres} membres (ha de ser un nombre imparell)`;
+      motiuNombre = `${pl(membres, "membre", "membres")} (ha de ser un nombre imparell)`;
     }
   }
 
@@ -153,4 +154,13 @@ export function nivellDeAmbit(tipus: string): string {
     default:
       return "LOCAL";
   }
+}
+
+/**
+ * Un àmbit només pot tenir un òrgan vigent (no dissolt) de cada tipus: dos comitès
+ * executius locals al mateix municipi dupliquen els càlculs d'estat i les alertes.
+ * Excepció: els òrgans sectorials (clubs), que poden conviure al mateix àmbit.
+ */
+export function admetDiversosPerAmbit(nivell: string): boolean {
+  return nivell === "SECTORIAL";
 }

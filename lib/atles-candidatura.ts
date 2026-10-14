@@ -5,7 +5,13 @@
  *     fins a 100 residents: 3 · 101-250: 5 · 251-1.000: 7 · 1.001-2.000: 9 · 2.001-5.000: 11 ·
  *     5.001-10.000: 13 · 10.001-20.000: 17 · 20.001-50.000: 21 · 50.001-100.000: 25 ·
  *     a partir de 100.001: un regidor més per cada 100.000 residents o fracció, i un més
- *     quan el resultat sigui parell (Barcelona: 41).
+ *     quan el resultat sigui parell.
+ *   La població que compta és la de les xifres oficials del padró que fixa el decret de
+ *   convocatòria (a 1 de gener de l'any anterior a les eleccions; municipals 2027 → padró
+ *   a 1-1-2026), no la del territori de l'Atles (Idescat 2025). Exemple: Barcelona tenia 41
+ *   regidors el 2023 (1.636.732 hab. el 2022) i en surten 43 amb 1.731.649 hab. (2025),
+ *   perquè supera 1.700.000. Si la xifra oficial no coincideix, es fixa al paràmetre
+ *   "llista.poblacioLegal" (lib/atles-model.ts, poblacioLOREG).
  * - Llistes obertes (art. 184): municipis de fins a 250 residents; cada llista pot tenir com
  *   a màxim tants noms com regidors (no és obligatori omplir-la).
  * - Resta de municipis: tants candidats com regidors (art. 46.3 i 187) i, opcionalment,
@@ -15,6 +21,8 @@
  *   ≤ 3.000 hab.; 3.001-5.000 hab., banda 40-60 %; més de 5.000, alternança (cremallera)
  *   comptant titulars i suplents junts.
  */
+
+import { falten, pl } from "./atles-text";
 
 export const MAX_SUPLENTS_LEGAL = 10;
 
@@ -180,7 +188,7 @@ export function validaParitat(candidats: ReadonlyArray<CandidatLlista>, poblacio
   const errors: string[] = [];
   const posicionsConflicte: number[] = [];
   if (mode === "EXEMPTA") return { ok: true, mode, dones, homes, altres, senseSexe, errors, posicionsConflicte };
-  if (senseSexe > 0) errors.push(`${senseSexe} candidat(s) sense sexe informat: no es pot validar la paritat`);
+  if (senseSexe > 0) errors.push(`${pl(senseSexe, "candidat", "candidats")} sense sexe informat: no es pot validar la paritat`);
 
   const comprovaBanda = (tram: CandidatLlista[], etiqueta: string) => {
     const d = tram.filter((c) => sx(c) === "D").length;
@@ -189,7 +197,7 @@ export function validaParitat(candidats: ReadonlyArray<CandidatLlista>, poblacio
     if (total === 0) return;
     const min = Math.min(d, h) / total;
     if (min * 100 + 1e-9 < regla.bandaMinPct) {
-      errors.push(`${etiqueta}: ${d} dones i ${h} homes (cal un mínim del ${regla.bandaMinPct} % de cada sexe)`);
+      errors.push(`${etiqueta}: ${pl(d, "dona", "dones")} i ${pl(h, "home", "homes")} (cal un mínim del ${regla.bandaMinPct} % de cada sexe)`);
     }
   };
 
@@ -287,15 +295,15 @@ export function validaLlista(
   if (personesDuplicades.length) errors.push("Hi ha persones repetides a la llista");
   if (massaTitulars) errors.push(`Hi ha més titulars que regidors (${mida.ple}) o ordres fora de rang`);
   if (massaSuplents) errors.push(mida.llistesObertes ? "En règim de llistes obertes no hi ha suplents" : `Màxim ${mida.suplentsMax} suplents (LOREG art. 46.3)`);
-  if (tit.length < mida.titularsMinimLegal) errors.push(`Calen ${mida.titularsMinimLegal} titulars (n'hi ha ${tit.length})`);
+  if (tit.length < mida.titularsMinimLegal) errors.push(`${mida.titularsMinimLegal === 1 ? "Cal" : "Calen"} ${pl(mida.titularsMinimLegal, "titular", "titulars")} (n'hi ha ${tit.length})`);
   errors.push(...paritat.errors);
 
   const senseAcceptacio = vius.filter((c) => !c.acceptacioSignada).length;
   const senseElegibilitat = vius.filter((c) => !c.elegibilitatVerificada).length;
-  if (senseAcceptacio) avisos.push(`${senseAcceptacio} candidat(s) sense acceptació signada`);
-  if (senseElegibilitat) avisos.push(`${senseElegibilitat} candidat(s) sense elegibilitat verificada`);
+  if (senseAcceptacio) avisos.push(`${pl(senseAcceptacio, "candidat", "candidats")} sense acceptació signada`);
+  if (senseElegibilitat) avisos.push(`${pl(senseElegibilitat, "candidat", "candidats")} sense elegibilitat verificada`);
   const suplentsPendents = Math.max(0, mida.suplentsRecomanats - sup.length);
-  if (suplentsPendents) avisos.push(`Falten ${suplentsPendents} suplent(s) per arribar als recomanats`);
+  if (suplentsPendents) avisos.push(`${falten(suplentsPendents, "suplent", "suplents")} per arribar als recomanats`);
   if (buitsTitulars.length && tit.length >= mida.titularsMinimLegal && !mida.llistesObertes) avisos.push(`Posicions buides: ${buitsTitulars.join(", ")}`);
 
   const valida = errors.length === 0;

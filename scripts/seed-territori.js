@@ -417,8 +417,16 @@ async function backfillInes(prisma, ref, sinonimsOficials) {
   // Espais municipals
   const espais = await prisma.espaiMunicipal.findMany({ where: { municipiIne: null }, select: { id: true, nom: true, slug: true } });
   const usats = new Set((await prisma.espaiMunicipal.findMany({ where: { municipiIne: { not: null } }, select: { municipiIne: true } })).map((e) => e.municipiIne));
+  // Els espais que algú ha vinculat o desvinculat a mà no es toquen (si no, un espai
+  // desvinculat expressament es tornaria a vincular a la següent arrencada).
+  const manuals = new Set(
+    (await prisma.auditLog
+      .findMany({ where: { action: { in: ["MUNICIPI_ATLES_VINCLE", "MUNICIPI_ATLES_DESVINCLE"] }, resourceId: { in: espais.map((e) => e.id) } }, select: { resourceId: true } })
+      .catch(() => [])).map((x) => x.resourceId)
+  );
   let nEspais = 0;
   for (const e of espais) {
+    if (manuals.has(e.id)) continue;
     const net = e.nom.replace(/^(ajuntament|ajuntament de|ajuntament d'|grup municipal|consistori)\s*(de|d')?\s*/i, "").trim();
     const ine = resolSegur(ref, perNom, sinonimIne, net) || resolSegur(ref, perNom, sinonimIne, e.nom) || resolSegur(ref, perNom, sinonimIne, e.slug.replace(/-/g, " "));
     if (!ine || usats.has(ine)) continue;

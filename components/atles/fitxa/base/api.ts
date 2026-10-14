@@ -62,7 +62,8 @@ export async function atlesFetch<T>(url: string, opts: OpcionsAtlesFetch = {}): 
     const c = (cos ?? {}) as { error?: unknown; code?: unknown };
     const code = typeof c.code === "string" ? c.code : `HTTP_${res.status}`;
     // El 409 de revisió obsoleta sempre amb el mateix missatge, clar i accionable
-    const missatge = res.status === 409 ? MISSATGE_CONFLICTE : typeof c.error === "string" && c.error.trim() ? c.error : missatgePerEstat(res.status);
+    const revisio = res.status === 409 && code === "CONFLICT";
+    const missatge = revisio ? MISSATGE_CONFLICTE : typeof c.error === "string" && c.error.trim() ? c.error : missatgePerEstat(res.status);
     throw errorApi(missatge, res.status, code, cos);
   }
   if (res.status === 204) return undefined as T;
@@ -75,7 +76,7 @@ export function missatgeError(err: unknown, perDefecte = "No s'ha pogut carregar
   return perDefecte;
 }
 
-export const esConflicte = (err: unknown) => err instanceof AtlesApiError && err.status === 409;
+export const esConflicte = (err: unknown) => err instanceof AtlesApiError && err.status === 409 && err.code === "CONFLICT";
 export const esSensePermis = (err: unknown) => err instanceof AtlesApiError && (err.status === 403 || err.status === 401);
 
 /** Afegeix paràmetres de consulta (ignora els buits). */

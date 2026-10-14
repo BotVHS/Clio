@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { TerritoriJovent } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { invalidaAtles } from "@/lib/atles-dades";
 import { resolutorIne } from "@/lib/atles-integracions";
 import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
@@ -488,6 +489,7 @@ export async function POST(req: NextRequest) {
       ipAddress: getClientIp(req),
       userAgent: getUserAgent(req),
     });
+    invalidaAtles(); // els militants joves compten a l'Atles (estat, alertes)
 
     return NextResponse.json({
       nomFitxer, midaBytes,

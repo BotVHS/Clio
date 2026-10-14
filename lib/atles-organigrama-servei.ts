@@ -152,7 +152,8 @@ export async function sincronitzaOrganigrama(id: string, userId: string, abast: 
   if (!org || !esVinculat(org)) return null;
   if (opts.revisio !== undefined && opts.revisio !== org.revisio) throw new ErrorVincle("Algú altre ha desat l'organigrama mentrestant. Torna-ho a carregar.", 409, "CONFLICT");
   const { doc: generat } = await generaPerVincle(org, abast);
-  const { doc, resum } = fusionaDocument(org.dades as unknown as DocOrganigrama, generat);
+  // Amb abast parcial, els nodes de l'Atles de fora de l'abast es conserven (no s'eliminen)
+  const { doc, resum } = fusionaDocument(org.dades as unknown as DocOrganigrama, generat, abast.total ? {} : { conserva: (m) => !potVeureAbast(abast, m.ambitId) });
   // L'empremta es calcula sempre sobre tot l'Atles (independent de l'abast de qui sincronitza)
   const hash = abast.total ? empremta(generat) : empremta((await generaPerVincle(org, ABAST_TOTAL)).doc);
   await prisma.organigramaVersio.create({

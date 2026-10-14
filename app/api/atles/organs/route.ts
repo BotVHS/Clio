@@ -4,7 +4,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { aData, ambitNode, auditAtles, calcul, cos, despresDeCanvi, foraAbast, guarda, noTrobat, potEditarAmbit, potVeureAmbit } from "@/lib/atles-api";
 import { organCrea } from "@/lib/atles-schemas";
 import { vistaOrganResum } from "@/lib/atles-vistes";
-import { nivellCompatible, nomPerDefecte, organDetall } from "@/lib/atles-organs-servei";
+import { nivellCompatible, nomPerDefecte, organDetall, organVigentDuplicat } from "@/lib/atles-organs-servei";
 import { esAmbitIdValid } from "@/lib/atles-ambits";
 import type { AtlesOrgansLlista } from "@/lib/atles-contracte";
 
@@ -53,6 +53,13 @@ export async function POST(req: NextRequest) {
   if (!ambit) return noTrobat("Àmbit");
   if (!potEditarAmbit(g.ctx, ambit.id)) return foraAbast();
   if (!nivellCompatible(tipus.nivell, ambit.tipus)) return errorResponse(`Un ${tipus.nom.toLowerCase()} (nivell ${tipus.nivell}) no es pot crear en aquest àmbit`, "VALIDATION_ERROR", 400);
+  const duplicat = await organVigentDuplicat(tipus, ambit.id);
+  if (duplicat) {
+    return NextResponse.json(
+      { error: `Ja hi ha un òrgan vigent d'aquest tipus a ${ambit.nom}: «${duplicat.nom}». Dissol-lo abans de crear-ne un de nou.`, code: "ORGAN_DUPLICAT", organId: duplicat.id },
+      { status: 409 }
+    );
+  }
   const coberts = Array.from(new Set((v.ambitsCoberts ?? []).filter((x) => x !== ambit.id)));
   for (const c of coberts) {
     if (!(await ambitNode(c))) return errorResponse(`Àmbit cobert desconegut: ${c}`, "VALIDATION_ERROR", 400);

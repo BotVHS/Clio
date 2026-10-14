@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
       .filter((c) => c.estat.fase !== "PREVIA" && c.estat.fase !== "DESCARTADA")
       .map((c) => {
         const v = validacioDe(c, ctx);
-        return { ambitId: c.ambitId, poblacio: c.ambit.poblacio, titulars: v.titulars, suplents: v.suplents };
+        return { ambitId: c.ambitId, poblacio: ctx.ix.poblacio.get(c.ambitId) ?? c.ambit.poblacio, titulars: v.titulars, suplents: v.suplents };
       }),
     ctx.ix.dades.parametres.suplentsRecomanats
   );
@@ -78,7 +78,7 @@ export async function POST(req: NextRequest) {
     await despresDeCanvi(g.ctx, [ambit.id]);
     return NextResponse.json(await candidaturaDetall(c.id, g.ctx), { status: 201 });
   } catch (e) {
-    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return errorResponse("Ja hi ha una candidatura per a aquest municipi i aquesta elecció", "CONFLICT", 409);
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return errorResponse("Ja hi ha una candidatura per a aquest municipi i aquesta elecció", "DUPLICAT", 409);
     throw e;
   }
 }

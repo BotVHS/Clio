@@ -77,12 +77,12 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
   const anterior = access.espai.municipiIne;
   if (anterior === m.ine) return NextResponse.json({ ok: true, ine: m.ine });
   const ocupat = await prisma.espaiMunicipal.findFirst({ where: { municipiIne: m.ine, id: { not: access.espai.id } }, select: { id: true } });
-  if (ocupat) return errorResponse(`${m.nom} ja està vinculat a un altre espai municipal. Un municipi de l'Atles només es pot vincular a un espai.`, "CONFLICT", 409);
+  if (ocupat) return errorResponse(`${m.nom} ja està vinculat a un altre espai municipal. Un municipi de l'Atles només es pot vincular a un espai.`, "JA_VINCULAT", 409);
   try {
     await prisma.espaiMunicipal.update({ where: { id: access.espai.id }, data: { municipiIne: m.ine } });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
-      return errorResponse(`${m.nom} ja està vinculat a un altre espai municipal.`, "CONFLICT", 409);
+      return errorResponse(`${m.nom} ja està vinculat a un altre espai municipal.`, "JA_VINCULAT", 409);
     }
     throw e;
   }

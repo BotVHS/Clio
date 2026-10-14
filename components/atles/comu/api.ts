@@ -19,15 +19,16 @@ export class AtlesApiError extends Error {
     this.actual = actual;
   }
 
+  /** Revisió obsoleta (409 CONFLICT). Altres 409 (p. ex. ORGAN_DUPLICAT) porten el seu missatge. */
   get esConflicte() {
-    return this.status === 409;
+    return this.status === 409 && this.code === "CONFLICT";
   }
 }
 
 /** Missatge per a l'usuari a partir de qualsevol error. */
 export function missatgeError(e: unknown): string {
   if (e instanceof AtlesApiError) {
-    if (e.status === 409) return "Algú altre ho ha canviat. Torna-ho a carregar.";
+    if (e.esConflicte) return "Algú altre ho ha canviat. Torna-ho a carregar.";
     if (e.status === 401) return "La sessió ha caducat. Torna a iniciar la sessió.";
     if (e.status === 403) return e.code === "FORA_ABAST" ? "Aquest àmbit és fora del teu abast territorial." : "No tens permís per fer aquesta acció.";
     if (e.status === 404) return "No s'ha trobat l'element. Potser s'ha esborrat.";

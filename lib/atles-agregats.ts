@@ -74,7 +74,7 @@ export function filesMapa(ctx: ContextAtles, o: OpcionsVista): AtlesMapaFila[] {
     const cand = ctx.ix.candidaturaPerAmbit.get(id);
     const al = perAmbit.get(id);
     const res = ctx.ix.dades.resultats.get(id);
-    const ple = ind.ple || midaLlista(ctx.ambits.get(id)?.poblacio ?? null).ple;
+    const ple = ind.ple || midaLlista(ctx.ix.poblacio.get(id) ?? null).ple;
     return [
       clau,
       est.estat ? idxEstat.get(est.estat.clau) ?? -1 : -1,
@@ -141,7 +141,7 @@ export function filesTaula(ctx: ContextAtles, ids: ReadonlyArray<string>, o: Opc
       capConfirmat: !fora && ind.capConfirmat,
       candidatura: fora ? null : candRef,
       titulars: fora ? 0 : ind.titulars,
-      ple: ind.ple || midaLlista(a.poblacio ?? null).ple,
+      ple: ind.ple || midaLlista(ctx.ix.poblacio.get(a.id) ?? null).ple,
       pctLlista: fora ? 0 : ind.pctLlista,
       organ: fora || !ind.organPrincipal ? null : { id: ind.organPrincipal.id, salut: ind.organPrincipal.salut as 0 | 1 | 2 | 3 | 4, pctObligatoris: ind.organPrincipal.pctObligatoris, vacants: ind.organPrincipal.vacantsObligatoris },
       regidors: fora ? 0 : ind.regidors,
@@ -223,7 +223,7 @@ export function agregaUnitats(ctx: ContextAtles, g: GrupAgregat, nivell: AtlesNi
     alertes += al?.n ?? 0;
     if (al?.max === 3) critiques++;
     if (a.tipus === "MUNICIPI") {
-      necessaris += midaLlista(a.poblacio ?? null).titularsObjectiu;
+      necessaris += midaLlista(ctx.ix.poblacio.get(a.id) ?? null).titularsObjectiu;
       confirmats += Math.min(ind.titulars, ind.ple || Infinity);
     }
     radar += o.radar?.get(u) ?? 0;
@@ -301,7 +301,7 @@ export function calculaKpi(ctx: ContextAtles, o: OpcionsVista, ambitId = "CAT"):
     afiliats += ind.afiliats;
     joves += ind.joves;
     if (ctx.ix.candidaturaPerAmbit.has(id)) {
-      necessaris += midaLlista(a.poblacio ?? null).titularsObjectiu;
+      necessaris += midaLlista(ctx.ix.poblacio.get(a.id) ?? null).titularsObjectiu;
       candidats += Math.min(ind.titulars, ind.ple || Infinity);
     }
   }
