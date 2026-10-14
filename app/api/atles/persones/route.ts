@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { xifraContacte } from "@/lib/atles-contacte";
 import { errorResponse } from "@/lib/api-utils";
 import { aData, ambitNode, ambitRef, auditAtles, cos, despresDeCanvi, filtreAbastPersones, foraAbast, guarda, potEditarAmbit } from "@/lib/atles-api";
 import { personaCrea } from "@/lib/atles-schemas";
@@ -96,8 +97,8 @@ export async function POST(req: NextRequest) {
       nom: v.nom,
       cognoms: v.cognoms ?? null,
       sexe: v.sexe ?? null,
-      telefon: completa ? v.telefon ?? null : null,
-      email: completa ? v.email ?? null : null,
+      telefon: completa ? xifraContacte(v.telefon, "telefon") ?? null : null,
+      email: completa ? xifraContacte(v.email, "email") ?? null : null,
       ambitId: v.ambitId ?? null,
       afiliat: v.afiliat ?? false,
       dataAfiliacio: aData(v.dataAfiliacio) ?? null,

@@ -27,6 +27,7 @@ import { MUNICIPIS, resolComarcaCodi } from "./territori-catalunya";
 import { sinonimsBd } from "./atles-integracions";
 import { arbreAtles } from "./atles-access";
 import { potEditar, type AbastAtles } from "./atles-ambits";
+import { desxifraContacte, xifraContacte } from "./atles-contacte";
 import { potEditarNivell, type PermisosAtlesEfectius } from "./atles-privacitat";
 import { TIPUS_RECOMPTE } from "./atles-schemas";
 import type { AtlesImportFila, AtlesImportResultat, AtlesImportTipus } from "./atles-contracte";
@@ -202,7 +203,8 @@ export async function importa(o: Opcions): Promise<{ resultat: AtlesImportResult
     case "PERSONES": {
       if (!potEditarNivell(o.perm.persones)) throw new Error("FORBIDDEN");
       const existents = await prisma.atlesPersona.findMany({ where: { anonimitzada: false }, select: { id: true, nom: true, cognoms: true, ambitId: true, sexe: true, telefon: true, email: true, afiliat: true, dataAfiliacio: true, quotaAlDia: true } });
-      const perClau = new Map(existents.map((p) => [`${nomClau(p.nom, p.cognoms)}|${p.ambitId ?? ""}`, p]));
+      // El contacte es compara en clar (a la BD és xifrat: lib/atles-contacte.ts)
+      const perClau = new Map(existents.map((p) => [`${nomClau(p.nom, p.cognoms)}|${p.ambitId ?? ""}`, { ...p, telefon: desxifraContacte(p.telefon, "telefon"), email: desxifraContacte(p.email, "email") }]));
       for (const [i, f] of objectes.entries()) {
         const fila = resol(f, i, false);
         if (!fila.ambitId && !o.abast.total) fila.errors.push("Cal el municipi de la persona");
@@ -220,8 +222,8 @@ export async function importa(o: Opcions): Promise<{ resultat: AtlesImportResult
           if (o.aplica && fila.accio !== "SENSE_CANVIS") {
             const data = {
               ...(nou.sexe !== undefined ? { sexe: nou.sexe } : {}),
-              ...(nou.telefon !== undefined ? { telefon: nou.telefon } : {}),
-              ...(nou.email !== undefined ? { email: nou.email } : {}),
+              ...(nou.telefon !== undefined ? { telefon: xifraContacte(nou.telefon, "telefon") } : {}),
+              ...(nou.email !== undefined ? { email: xifraContacte(nou.email, "email") } : {}),
               ...(nou.afiliat !== undefined ? { afiliat: nou.afiliat } : {}),
               ...(nou.dataAfiliacio ? { dataAfiliacio: new Date(`${nou.dataAfiliacio}T00:00:00Z`) } : {}),
               ...(nou.quotaAlDia !== undefined && nou.quotaAlDia !== null ? { quotaAlDia: nou.quotaAlDia } : {}),
@@ -229,7 +231,7 @@ export async function importa(o: Opcions): Promise<{ resultat: AtlesImportResult
             if (ara) await prisma.atlesPersona.update({ where: { id: ara.id }, data });
             else {
               const p = await prisma.atlesPersona.create({ data: { nom: f.nom, cognoms: f.cognoms ?? null, ambitId: fila.ambitId, ...data, baseLegal: data.afiliat ? "ART_9_2_D" : null, creatPerId: o.userId } });
-              perClau.set(`${nomClau(f.nom, f.cognoms)}|${fila.ambitId ?? ""}`, { ...p });
+              perClau.set(`${nomClau(f.nom, f.cognoms)}|${fila.ambitId ?? ""}`, { ...p, telefon: nou.telefon ?? null, email: nou.email ?? null });
             }
             if (fila.ambitId) afectats.add(fila.ambitId);
           }

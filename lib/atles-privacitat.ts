@@ -88,3 +88,20 @@ export function personaRef(p: PersonaMinima | null | undefined, context: Context
 export function dadesAnonimitzacio(): { nom: string; cognoms: null; telefon: null; email: null; notes: null; userId: null; militantJoveId: null; anonimitzada: true; visibilitat: "PRIVADA"; consentimentAt: null } {
   return { nom: "Persona eliminada", cognoms: null, telefon: null, email: null, notes: null, userId: null, militantJoveId: null, anonimitzada: true, visibilitat: "PRIVADA", consentimentAt: null };
 }
+
+/**
+ * Fitxa de persona per a qui NO té atles.persones (mode mínim). Es pot obrir només si la
+ * persona és pública o apareix en un context que l'usuari pot veure (un càrrec amb
+ * atles.organs, una candidatura amb atles.candidatures); i aleshores només es mostra
+ * aquest context. Mai l'afiliació (art. 9 RGPD) ni si té telèfon o correu.
+ */
+export function contextFitxaMinima(
+  p: { visibilitat?: string | null; teCarrecs: boolean; teCandidatures: boolean },
+  perm: Pick<PermisosAtlesEfectius, "atles" | "organs" | "candidatures" | "persones">
+): { visible: boolean; carrecs: boolean; candidatures: boolean; sexe: boolean } {
+  if (potVeure(perm.persones)) return { visible: true, carrecs: true, candidatures: true, sexe: true };
+  const carrecs = potVeure(perm.organs);
+  const candidatures = potVeure(perm.candidatures);
+  const visible = (p.visibilitat === "PUBLICA" && potVeure(perm.atles)) || (carrecs && p.teCarrecs) || (candidatures && p.teCandidatures);
+  return { visible, carrecs, candidatures, sexe: candidatures };
+}

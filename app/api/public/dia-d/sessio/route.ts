@@ -11,7 +11,7 @@ import { audit } from "@/lib/audit-logger";
 import { checkRateLimit, ipClientLimit } from "@/lib/rate-limit";
 import { CAPCALERES_DIAD, metaReq } from "@/lib/diad";
 import { sessioSchema } from "@/lib/diad-schemas";
-import { DURADA_SESSIO_MS, GALETA_SESSIO, despresDePinIncorrecte, estatAcces, hashToken, hashUa, opcionsGaleta, signaGaleta, verificaGaleta } from "@/lib/diad-acces-core";
+import { DURADA_SESSIO_MS, GALETA_SESSIO, MAX_INTENTS_PIN, estatAcces, hashToken, hashUa, opcionsGaleta, resultatIntentPin, signaGaleta, verificaGaleta } from "@/lib/diad-acces-core";
 import type { SessioResposta } from "@/lib/diad-contracte";
 
 export const dynamic = "force-dynamic";
@@ -41,12 +41,14 @@ export async function POST(req: NextRequest) {
   const estat = estatAcces(acces, now);
   if (estat === "REVOCAT" || estat === "CADUCAT") return err("Aquest enllaç ja no és vàlid. Demana'n un de nou al coordinador.", "ENLLAC_INVALID", 410);
   if (estat === "BLOQUEJAT") return err("Massa PIN incorrectes. L'accés està bloquejat 15 minuts.", "BLOQUEJAT", 423);
-  const ok = await bcrypt.compare(pin, acces.pinHash);
-  if (!ok) {
-    const nou = despresDePinIncorrecte(acces.intentsFallits, now);
-    await prisma.diaDAcces.update({ where: { id: acces.id }, data: nou });
-    await audit({ userId: null, action: nou.bloquejatFins ? "DIAD_ACCES_BLOQUEJAT" : "DIAD_ACCES_FALLIT", resource: "DiaDAcces", resourceId: acces.id, details: { eleccioId: acces.eleccioId, intents: nou.bloquejatFins ? 5 : nou.intentsFallits }, outcome: "FAILURE", severity: "WARN", ...meta });
-    return nou.bloquejatFins ? err("Massa PIN incorrectes. L'accés està bloquejat 15 minuts.", "BLOQUEJAT", 423) : err("PIN incorrecte", "PIN_INCORRECTE", 401);
+  // L'intent es compta de manera atòmica ABANS de comparar: peticions simultànies no poden
+  // fer més de MAX_INTENTS_PIN proves abans del bloqueig
+  const { intentsFallits: n } = await prisma.diaDAcces.update({ where: { id: acces.id }, data: { intentsFallits: { increment: 1 } }, select: { intentsFallits: true } });
+  const intent = resultatIntentPin(n, n <= MAX_INTENTS_PIN && (await bcrypt.compare(pin, acces.pinHash)), now);
+  if (intent.resultat !== "OK") {
+    if (intent.data) await prisma.diaDAcces.update({ where: { id: acces.id }, data: intent.data });
+    await audit({ userId: null, action: intent.resultat === "BLOQUEJAT" ? "DIAD_ACCES_BLOQUEJAT" : "DIAD_ACCES_FALLIT", resource: "DiaDAcces", resourceId: acces.id, details: { eleccioId: acces.eleccioId, intents: Math.min(n, MAX_INTENTS_PIN) }, outcome: "FAILURE", severity: "WARN", ...meta });
+    return intent.resultat === "BLOQUEJAT" ? err("Massa PIN incorrectes. L'accés està bloquejat 15 minuts.", "BLOQUEJAT", 423) : err("PIN incorrecte", "PIN_INCORRECTE", 401);
   }
   if (!acces.persona.consentimentAt && !consentiment) {
     return err("Cal acceptar el tractament de les dades per continuar", "CONSENTIMENT_REQUERIT", 409);

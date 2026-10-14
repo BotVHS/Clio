@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { ambitNode, calcul, cos, guarda } from "@/lib/atles-api";
+import { ambitNode, calcul, cos, filtreAbastPersones, guarda } from "@/lib/atles-api";
+import { potVeure } from "@/lib/atles-privacitat";
 import { simulacio } from "@/lib/atles-schemas";
 import { proposaOrdreParitari, validaLlista } from "@/lib/atles-candidatura";
 import { reglaDeEleccio } from "@/lib/atles-estats";
@@ -30,8 +31,10 @@ export async function POST(req: NextRequest) {
     poblacio = poblacioLOREG(ctx.ix.dades.parametres, a.id, a.poblacio) ?? poblacio;
   }
   if (poblacio === null) return errorResponse("Cal la població o l'àmbit", "VALIDATION_ERROR", 400);
-  const senseSexe = v.candidats.filter((x) => !x.sexe && x.personaId).map((x) => x.personaId!);
-  const sexes = new Map(senseSexe.length ? (await prisma.atlesPersona.findMany({ where: { id: { in: senseSexe } }, select: { id: true, sexe: true } })).map((p) => [p.id, p.sexe]) : []);
+  // El sexe desat només el pot fer servir qui el veu (candidatures/persones) i dins el seu abast
+  const veuSexe = potVeure(g.ctx.perm.candidatures) || potVeure(g.ctx.perm.persones);
+  const senseSexe = veuSexe ? v.candidats.filter((x) => !x.sexe && x.personaId).map((x) => x.personaId!) : [];
+  const sexes = new Map(senseSexe.length ? (await prisma.atlesPersona.findMany({ where: { AND: [{ id: { in: senseSexe } }, filtreAbastPersones(g.ctx)] }, select: { id: true, sexe: true } })).map((p) => [p.id, p.sexe]) : []);
   const candidats = v.candidats.map((x) => ({ ...x, sexe: x.sexe ?? (x.personaId ? sexes.get(x.personaId) ?? null : null) }));
   const regla = reglaDeEleccio(ctx.ix.dades);
   const validacio = validaLlista(candidats, poblacio, { regla, taulaSuplents: ctx.ix.dades.parametres.suplentsRecomanats });

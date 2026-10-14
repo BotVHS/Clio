@@ -123,3 +123,31 @@ export function despresDePinIncorrecte(intents: number, now = new Date()): { int
   if (n >= MAX_INTENTS_PIN) return { intentsFallits: 0, bloquejatFins: new Date(now.getTime() + BLOQUEIG_PIN_MS) };
   return { intentsFallits: n, bloquejatFins: null };
 }
+
+/**
+ * Resultat d'un intent de PIN que ja s'ha comptat de manera atòmica a la BD (`n` = intents
+ * fallits comptant aquest). Reservar l'intent ABANS de comparar el PIN evita que moltes
+ * peticions simultànies (llegint totes el mateix comptador) facin més de MAX_INTENTS_PIN
+ * proves abans del bloqueig. `data` = canvis a desar (null = cap).
+ */
+export function resultatIntentPin(
+  n: number,
+  correcte: boolean,
+  now = new Date()
+): { resultat: "OK" | "INCORRECTE" | "BLOQUEJAT"; data: { intentsFallits: number; bloquejatFins: Date } | null } {
+  const bloqueig = { intentsFallits: 0, bloquejatFins: new Date(now.getTime() + BLOQUEIG_PIN_MS) };
+  if (n > MAX_INTENTS_PIN) return { resultat: "BLOQUEJAT", data: bloqueig };
+  if (correcte) return { resultat: "OK", data: null };
+  if (n >= MAX_INTENTS_PIN) return { resultat: "BLOQUEJAT", data: bloqueig };
+  return { resultat: "INCORRECTE", data: null };
+}
+
+/**
+ * La galeta només val al dispositiu on s'ha iniciat la sessió: si la sessió té empremta
+ * d'User-Agent, la petició n'ha de dur un que hi coincideixi. Ometre la capçalera NO salta
+ * la comprovació (una galeta robada es podria fer servir sense User-Agent).
+ */
+export function uaCoincideix(uaHashSessio: string | null | undefined, uaHashPeticio: string | null | undefined): boolean {
+  if (!uaHashSessio) return true;
+  return !!uaHashPeticio && uaHashPeticio === uaHashSessio;
+}

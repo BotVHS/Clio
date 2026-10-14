@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { xifraContacte } from "@/lib/atles-contacte";
 import { errorResponse } from "@/lib/api-utils";
 import { aData, ambitNode, ambitRef, auditAtles, cos, despresDeCanvi, foraAbast, guarda, noTrobat, potEditarAmbit, potVeurePersona } from "@/lib/atles-api";
 import { personaPatch } from "@/lib/atles-schemas";
-import { dadesAnonimitzacio, nomComplet, potEditarNivell, potVeure } from "@/lib/atles-privacitat";
+import { contextFitxaMinima, dadesAnonimitzacio, nomComplet, potEditarNivell, potVeure } from "@/lib/atles-privacitat";
 import { includeCarrec, vistaCarrec } from "@/lib/atles-vistes";
 import type { AtlesPersonaDetall } from "@/lib/atles-contracte";
 
@@ -19,14 +20,18 @@ async function detall(id: string, g: Parameters<typeof vistaCarrec>[1], complet:
     },
   });
   if (!p) return null;
+  // Sense atles.persones: només el context visible (òrgans/candidatures), mai l'afiliació ni el contacte
+  const vis = contextFitxaMinima({ visibilitat: p.visibilitat, teCarrecs: p.carrecs.length > 0, teCandidatures: p.candidatures.length > 0 }, g);
+  if (!complet && !vis.visible) return null;
+  const carrecsVisibles = complet || vis.carrecs ? p.carrecs : [];
   return {
     id: p.id,
     nom: nomComplet(p),
-    sexe: (p.sexe as "D" | "H" | "X" | null) ?? null,
+    sexe: complet || vis.sexe ? ((p.sexe as "D" | "H" | "X" | null) ?? null) : null,
     ambit: p.ambit ? ambitRef(p.ambit) : null,
-    afiliat: p.afiliat,
+    afiliat: complet ? p.afiliat : false,
     baixa: p.baixa ? p.baixa.toISOString() : null,
-    carrecs: p.carrecs.filter((c) => !c.dataFi).map((c) => [c.tipusCarrec.nom, c.organ?.nom].filter(Boolean).join(" · ")),
+    carrecs: carrecsVisibles.filter((c) => !c.dataFi).map((c) => [c.tipusCarrec.nom, c.organ?.nom].filter(Boolean).join(" · ")),
     cognoms: p.anonimitzada ? null : p.cognoms,
     militantJoveId: complet ? p.militantJoveId : null,
     userId: complet ? p.userId : null,
@@ -36,10 +41,10 @@ async function detall(id: string, g: Parameters<typeof vistaCarrec>[1], complet:
     baseLegal: complet ? p.baseLegal : null,
     consentimentAt: complet && p.consentimentAt ? p.consentimentAt.toISOString() : null,
     notes: complet ? p.notes : null,
-    teTelefon: !!p.telefon,
-    teEmail: !!p.email,
-    historialCarrecs: p.carrecs.map((c) => vistaCarrec(c, g)),
-    candidatures: p.candidatures.map((c) => ({ candidaturaId: c.candidatura.id, eleccio: c.candidatura.eleccio.nom, ambit: ambitRef(c.candidatura.ambit), ordre: c.ordre, suplent: c.suplent, estat: c.estat })),
+    teTelefon: complet && !!p.telefon,
+    teEmail: complet && !!p.email,
+    historialCarrecs: carrecsVisibles.map((c) => vistaCarrec(c, g)),
+    candidatures: (complet || vis.candidatures ? p.candidatures : []).map((c) => ({ candidaturaId: c.candidatura.id, eleccio: c.candidatura.eleccio.nom, ambit: ambitRef(c.candidatura.ambit), ordre: c.ordre, suplent: c.suplent, estat: c.estat })),
   };
 }
 
@@ -57,6 +62,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   if (!p) return noTrobat("Persona");
   if (!potVeurePersona(g.ctx, p.ambitId)) return foraAbast();
   const d = await detall(params.id, perm, complet);
+  if (!d) return errorResponse("No tens accés a aquesta persona", "FORBIDDEN", 403);
   if (complet) await auditAtles(g.ctx, "ATLES_PERSONA_VIEW", "AtlesPersona", params.id);
   return NextResponse.json(d);
 }
@@ -78,11 +84,13 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   }
   if (v.militantJoveId && (await prisma.atlesPersona.findFirst({ where: { militantJoveId: v.militantJoveId, id: { not: params.id } }, select: { id: true } }))) return errorResponse("Aquest militant jove ja està enllaçat amb una altra persona", "VALIDATION_ERROR", 400);
   if (v.userId && (await prisma.atlesPersona.findFirst({ where: { userId: v.userId, id: { not: params.id } }, select: { id: true } }))) return errorResponse("Aquest usuari ja està enllaçat amb una altra persona", "VALIDATION_ERROR", 400);
-  const { dataAfiliacio, consentimentAt, baixa, ...resta } = v;
+  const { dataAfiliacio, consentimentAt, baixa, telefon, email, ...resta } = v;
   await prisma.atlesPersona.update({
     where: { id: params.id },
     data: {
       ...resta,
+      ...(telefon !== undefined ? { telefon: xifraContacte(telefon, "telefon") } : {}),
+      ...(email !== undefined ? { email: xifraContacte(email, "email") } : {}),
       ...(dataAfiliacio !== undefined ? { dataAfiliacio: aData(dataAfiliacio) } : {}),
       ...(consentimentAt !== undefined ? { consentimentAt: aData(consentimentAt) } : {}),
       ...(baixa !== undefined ? { baixa: aData(baixa) } : {}),

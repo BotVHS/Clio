@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { desxifraContacte } from "@/lib/atles-contacte";
 import { auditAtles, foraAbast, guarda, noTrobat, potVeurePersona } from "@/lib/atles-api";
 import type { AtlesPersonaContacte } from "@/lib/atles-contracte";
 
@@ -17,6 +18,6 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   if (!p || p.anonimitzada) return noTrobat("Persona");
   if (!potVeurePersona(g.ctx, p.ambitId)) return foraAbast();
   await auditAtles(g.ctx, "ATLES_PERSONA_CONTACTE_VIEW", "AtlesPersona", params.id, { telefon: !!p.telefon, correu: !!p.email });
-  const resposta: AtlesPersonaContacte = { telefon: p.telefon, email: p.email };
+  const resposta: AtlesPersonaContacte = { telefon: desxifraContacte(p.telefon, "telefon"), email: desxifraContacte(p.email, "email") };
   return NextResponse.json(resposta, { headers: { "Cache-Control": "no-store" } });
 }

@@ -19,7 +19,7 @@ import { auth } from "./auth";
 import { hasPermission } from "./permissions";
 import { errorResponse } from "./api-utils";
 import { CAPCALERES_DIAD } from "./diad";
-import { GALETA_SESSIO, hashUa, verificaGaleta } from "./diad-acces-core";
+import { GALETA_SESSIO, hashUa, uaCoincideix, verificaGaleta } from "./diad-acces-core";
 import { clauAssignacio, dinsAmbit, type Ambit, type ActorAmbit, type Ubicacio } from "./diad-core";
 
 export interface AssignacioActor {
@@ -84,7 +84,7 @@ export async function resolActorDiaD(req: NextRequest, opts: { eleccioId?: strin
     });
     if (sessio && !sessio.revocadaAt && sessio.caducaAt > now && !sessio.acces.revocatAt && sessio.acces.caducaAt > now) {
       const ua = hashUa(req.headers.get("user-agent"));
-      if (!sessio.uaHash || !ua || sessio.uaHash === ua) {
+      if (uaCoincideix(sessio.uaHash, ua)) {
         const persona = await prisma.diaDPersona.findUnique({ where: { id: sessio.personaId }, select: { id: true, nom: true, rolPrincipal: true, consentimentAt: true, userId: true, actiu: true, eleccioId: true } });
         const eleccio = persona?.actiu ? await prisma.diaDEleccio.findUnique({ where: { id: persona.eleccioId } }) : null;
         if (persona && eleccio && eleccio.estat !== "ARXIVADA" && !eleccio.dadesPurgadesAt) {

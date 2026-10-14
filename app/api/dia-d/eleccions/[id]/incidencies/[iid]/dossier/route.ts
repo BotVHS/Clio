@@ -72,7 +72,8 @@ export async function GET(req: NextRequest, { params }: Params) {
     { at: fmt(inc.ocorregudaAt), text: idioma === "es" ? "Hechos" : "Fets" },
     { at: fmt(inc.createdAt), text: idioma === "es" ? "Registro en la app" : "Registre a l'app" },
     ...escalats.map((s) => ({ at: fmt(s.at), text: `${s.motiu}: ${s.deNivell} → ${s.aNivell}` })),
-    ...inc.missatges.map((m) => ({ at: fmt(m.createdAt), text: `${m.intern ? "[intern] " : ""}${m.autorNom ?? "—"}: ${m.text}` })),
+    // El dossier és per presentar a la Junta Electoral: mai les notes internes de coordinació
+    ...inc.missatges.filter((m) => !m.intern).map((m) => ({ at: fmt(m.createdAt), text: `${m.autorNom ?? "—"}: ${m.text}` })),
     ...(inc.resoltaAt ? [{ at: fmt(inc.resoltaAt), text: `${DIAD_ETIQUETES.estatTriatge[inc.estat]}${inc.resolucio ? `: ${inc.resolucio}` : ""}` }] : []),
   ];
   const dades: DossierDades = {
