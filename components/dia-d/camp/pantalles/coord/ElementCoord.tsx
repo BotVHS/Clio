@@ -111,7 +111,7 @@ export function ElementCoord({ kind, id }: { kind: KindElement; id: string }) {
             <ul className="mt-10 border-t border-border pt-8 text-[13px] text-text-secondary">
               {dades.escalades.map((e) => (
                 <li key={e.at}>
-                  {hora(e.at)} · {DIAD_ETIQUETES.nivell[e.deNivell]} → {DIAD_ETIQUETES.nivell[e.aNivell]} ({e.motiu === "TIMEOUT" ? "sense resposta" : e.motiu === "MANUAL" ? "manual" : e.motiu === "RETORN" ? "retorn" : e.motiu.toLowerCase()})
+                  {hora(e.at)} · {DIAD_ETIQUETES.nivell[e.deNivell]} → {DIAD_ETIQUETES.nivell[e.aNivell]} ({MOTIUS_ESCALAT[e.motiu] ?? e.motiu.toLowerCase().replace(/_/g, " ")})
                 </li>
               ))}
             </ul>
@@ -165,3 +165,10 @@ export function ElementCoord({ kind, id }: { kind: KindElement; id: string }) {
     </>
   );
 }
+
+const MOTIUS_ESCALAT: Record<string, string> = {
+  TIMEOUT: "sense resposta a temps",
+  SENSE_COORDINADOR: "no hi ha coordinació en aquest nivell",
+  MANUAL: "escalada manualment",
+  RETORN: "retornada",
+};

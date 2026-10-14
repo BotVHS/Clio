@@ -260,12 +260,20 @@ function ItemFila({ item, valor, pendent, onMarca }: { item: ItemChecklist; valo
           </button>
         ))}
       </div>
-      {valor === "NO" && (item.siFalla || inc) && (
+      {valor === "NO" && (item.siFalla || inc || item.critic) && (
         <div className="mt-10 rounded-small border border-red-200 bg-red-50 p-12" role="status">
           {item.siFalla && <p className="text-[14px] text-red-900">{item.siFalla}</p>}
-          {inc && (
-            <BotoCamp mida="lg" variant="perill" icona={Siren} ample className="mt-10" onClick={() => navega(`/incidencia/nova?codi=${encodeURIComponent(inc.codi)}&item=${encodeURIComponent(item.id)}`)}>
-              Registra la incidència
+          {!item.siFalla && !inc && <p className="text-[14px] text-red-900">És un punt crític: si no es compleix, deixa&apos;n constància amb una incidència.</p>}
+          {(inc || item.critic) && (
+            <BotoCamp
+              mida="lg"
+              variant="perill"
+              icona={Siren}
+              ample
+              className="mt-10"
+              onClick={() => navega(`/incidencia/nova?${inc ? `codi=${encodeURIComponent(inc.codi)}&` : ""}item=${encodeURIComponent(item.id)}`)}
+            >
+              {inc ? "Registra la incidència" : "Tria i registra la incidència"}
             </BotoCamp>
           )}
           {inc && <p className="mt-6 text-[13px] text-red-800">{inc.titol}</p>}

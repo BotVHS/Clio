@@ -7,13 +7,14 @@
  */
 
 import { useEffect, useState } from "react";
-import { AlertOctagon, CheckCircle2, CloudOff, Copy, KeyRound, Loader2, MessageCircle, MessageSquareText, RotateCcw, Send, Trash2 } from "lucide-react";
+import { AlertOctagon, ArrowRight, CheckCircle2, CloudOff, Copy, KeyRound, Loader2, MessageCircle, MessageSquareText, RotateCcw, Send, Trash2 } from "lucide-react";
 import { useCamp, useCua } from "../ContextCamp";
 import { PillSortida, useRellotge } from "../comuns";
 import type { ElementSortida } from "../cuaCore";
 import { enllacosTelefon, fa, hora, mida } from "../format";
 import { llegeixDada } from "../magatzem";
 import { missatgeCurt } from "../missatgeCurt";
+import { navega } from "../navegacio";
 import { Avis, BarraProgres, BotoCamp, CapcaleraPantalla, DialegConfirmacio, EstatBuit, Etiqueta, Targeta, classeBoto, useAvisos } from "../ui";
 import { clauEsborrany, valorsDe, type EsborranyActa } from "./Acta";
 
@@ -93,7 +94,23 @@ export function Sortida() {
                 <PillSortida e={e} />
               </div>
               {e.estat === "ENVIANT" && e.multipart?.fitxers.length ? <BarraProgres valor={(e.progres ?? 0) * 100} etiqueta={`Pujada de ${e.etiqueta}`} to="curs" gruix={6} className="mt-10" /> : null}
-              {e.estat !== "ENVIANT" && (
+              {e.estat === "CONFLICTE" && e.error?.code === "JA_OBERTA" && (e.error.cos as { sollicitudId?: string } | null)?.sollicitudId ? (
+                <div className="mt-10 flex flex-wrap gap-8">
+                  <BotoCamp
+                    mida="md"
+                    icona={ArrowRight}
+                    onClick={() => {
+                      const desti = (e.error!.cos as { sollicitudId: string }).sollicitudId;
+                      void elimina(e.id).then(() => navega(`/sollicitud/${desti}`));
+                    }}
+                  >
+                    Obre la que ja tens
+                  </BotoCamp>
+                  <BotoCamp mida="md" variant="fantasma" icona={Trash2} onClick={() => setEsborra(e)} className="text-red-700 hover:bg-red-50">
+                    Elimina
+                  </BotoCamp>
+                </div>
+              ) : e.estat !== "ENVIANT" && (
                 <div className="mt-10 flex gap-8">
                   <BotoCamp mida="md" variant="secundari" icona={e.estat === "PENDENT" ? Send : RotateCcw} onClick={() => void reintenta(e.id)}>
                     {e.estat === "PENDENT" ? "Envia ara" : "Torna-ho a provar"}

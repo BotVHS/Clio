@@ -8,9 +8,26 @@
 
 import { useMemo, useState } from "react";
 import { Copy, Printer, Share2, Square, Volume2 } from "lucide-react";
-import { emplenaPlantilla, plantilla, variablesDeContext, type Idioma } from "@/lib/diad-plantilles";
+import { emplenaPlantilla, emplenaText, plantilla, variablesDeContext, type Idioma } from "@/lib/diad-plantilles";
 import { useCamp } from "./ContextCamp";
 import { BotoCamp, useAvisos } from "./ui";
+
+/** Variables que només apareixen als fragments del catàleg d'incidències. */
+const ETIQUETES_EXTRA: Record<string, string> = {
+  h1: "Hora d'inici dels fets (hh:mm)",
+  h2: "Hora de fi dels fets (hh:mm)",
+  hora: "Hora (hh:mm)",
+  candidatura: "Candidatura",
+  n: "Número de l'elector a la llista del cens",
+  s: "Nombre de sobres",
+  v: "Votants anotats a la llista numerada",
+  diferencia: "Diferència",
+  V: "Votants segons l'acta",
+  N: "Vots nuls",
+  B: "Vots en blanc",
+  sumaCandidatures: "Vots a candidatures",
+  suma: "Suma total",
+};
 
 export function TextPlantilla({ id, extra = {} }: { id: string; extra?: Record<string, string | null | undefined> }) {
   const { jo, assignacio, mesaTreball, ara } = useCamp();
@@ -31,11 +48,23 @@ export function TextPlantilla({ id, extra = {} }: { id: string; extra?: Record<s
       ara: new Date(ara()),
       idioma,
     });
-    const net = Object.fromEntries(Object.entries(extra).filter(([, v]) => v != null && v !== "")) as Record<string, string>;
+    // Els fragments del catàleg acaben amb punt i la plantilla també n'hi posa: s'evita «fets..»
+    const net = Object.fromEntries(
+      Object.entries(extra)
+        .filter(([, v]) => v != null && v !== "")
+        .map(([k, v]) => [k, String(v).trim().replace(/[.\s]+$/, "")])
+    ) as Record<string, string>;
     return { ...base, ...net, ...Object.fromEntries(Object.entries(manuals).filter(([, v]) => v.trim())) };
   }, [jo, assignacio, mesaTreball, ara, idioma, extra, manuals]);
 
-  const r = useMemo(() => emplenaPlantilla(id, vars, idioma), [id, vars, idioma]);
+  // Dues passades: els valors injectats (p. ex. el fragment d'una incidència) poden portar
+  // variables pròpies («Entre les {{h1}} i les {{h2}} h…») que també s'han de poder completar.
+  const r = useMemo(() => {
+    const u = emplenaPlantilla(id, vars, idioma);
+    if (!u) return null;
+    const d = emplenaText(u.text, vars);
+    return { ...u, text: d.text, pendents: [...u.pendents, ...d.pendents.filter((c) => !u.pendents.includes(c))] };
+  }, [id, vars, idioma]);
   if (!p || !r) return <p className="text-[14px] text-text-secondary">Plantilla no disponible.</p>;
 
   const copia = async () => {
@@ -106,7 +135,7 @@ export function TextPlantilla({ id, extra = {} }: { id: string; extra?: Record<s
               const v = p.variables.find((x) => x.clau === clau);
               return (
                 <label key={clau} className="flex flex-col gap-4 text-[13px] font-semibold text-text-primary">
-                  {v?.etiqueta ?? clau}
+                  {v?.etiqueta ?? ETIQUETES_EXTRA[clau] ?? clau}
                   {v?.opcions ? (
                     <select value={manuals[clau] ?? ""} onChange={(e) => setManuals((m) => ({ ...m, [clau]: e.target.value }))} className="min-h-[44px] rounded-small border-2 border-text-secondary/40 bg-surface px-10 text-[15px] font-normal">
                       <option value="">—</option>

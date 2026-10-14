@@ -39,13 +39,19 @@ export function FilMissatges({
   const ara = useRellotge(30_000);
   const final = useRef<HTMLDivElement>(null);
 
+  // Cada càrrega té un número: una resposta que arriba tard (iniciada abans d'un enviament)
+  // no pot esborrar els missatges que ja s'han confirmat.
+  const seq = useRef(0);
   const carrega = useCallback(async () => {
     if (!id) return;
+    const n = ++seq.current;
     try {
       const r = await api<FilResposta>(DIAD_RUTES.public.fil(tipus, id));
+      if (n !== seq.current) return;
       setMissatges(r.items);
       setError(null);
     } catch (e) {
+      if (n !== seq.current) return;
       setError(missatgeError(e, "No s'han pogut carregar els missatges."));
     }
   }, [id, tipus]);
@@ -57,11 +63,15 @@ export function FilMissatges({
   }, [carrega]);
 
   const locals = useMemo(() => items.filter((e) => e.tipus === "missatge" && e.ref?.filId === id), [items, id]);
-  const enviatsLocal = locals.filter((e) => e.estat === "ENVIAT").length;
-  // Quan s'envia un missatge local, es recarrega el fil per veure'l confirmat
+  const enviats = locals.filter((e) => e.estat === "ENVIAT");
+  const darrerEnviat = enviats.reduce<(typeof enviats)[number] | null>((m, e) => (!m || (e.enviatAt ?? 0) > (m.enviatAt ?? 0) ? e : m), null);
+  // El POST retorna el fil sencer: es mostra de seguida i s'invaliden les lectures en curs
   useEffect(() => {
-    if (enviatsLocal) void carrega();
-  }, [enviatsLocal, carrega]);
+    const r = darrerEnviat?.resposta as FilResposta | undefined;
+    if (!r?.items) return;
+    seq.current++;
+    setMissatges((act) => (!act || r.items.length >= act.length ? r.items : act));
+  }, [darrerEnviat?.id, darrerEnviat?.resposta]);
 
   const pendents = locals.filter((e) => e.estat !== "ENVIAT");
 

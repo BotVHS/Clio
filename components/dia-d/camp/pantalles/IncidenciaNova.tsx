@@ -98,6 +98,11 @@ export function IncidenciaNova() {
   return (
     <>
       <CapcaleraPantalla titol="Quina incidència?" subtitol="Toca el tipus i s'envia de seguida. Els detalls, després." enrere="/" />
+      {item && (
+        <p className="mb-12 rounded-small border border-red-200 bg-red-50 p-10 text-[14px] text-red-900">
+          <span className="font-semibold">Des de la checklist:</span> {item.text}
+        </p>
+      )}
       <div className="grid grid-cols-2 gap-12">
         {INCIDENCIES_RAPIDES.map((r) => {
           const t = tipusIncidencia(r.codi);

@@ -18,6 +18,11 @@ import { useCua } from "../../ContextCamp";
 import { nouClientId } from "../../format";
 import { BotoCamp, FullInferior, useAvisos } from "../../ui";
 
+/** El triatge ha canviat de debò (estat, responsable, nivell, prioritat o gravetat)? */
+function canviSubstancial(a: ElementCua, b: ElementCua): boolean {
+  return a.estat !== b.estat || (a.assignadaA?.id ?? null) !== (b.assignadaA?.id ?? null) || a.nivellActual !== b.nivellActual || a.prioritat !== b.prioritat || a.gravetat !== b.gravetat;
+}
+
 const ENTITAT = (el: Pick<ElementCua, "kind">) => (el.kind === "INCIDENCIA" ? "incidencia" : "sollicitud") as "incidencia" | "sollicitud";
 
 export function useAccioCoord(onActualitzat: (el: ElementCua) => void) {
@@ -26,30 +31,43 @@ export function useAccioCoord(onActualitzat: (el: ElementCua) => void) {
   const [enCurs, setEnCurs] = useState(false);
 
   const executa = useCallback(
-    async (el: ElementCua, accio: AccioCua, missatgeOk?: string): Promise<boolean> => {
+    async (el0: ElementCua, accio: AccioCua, missatgeOk?: string): Promise<boolean> => {
       setEnCurs(true);
+      let el = el0;
+      let reintent = false;
       try {
-        const r = await api<AccioCuaResposta>(DIAD_RUTES.public.coordElement(ENTITAT(el), el.id), { metode: "PATCH", cos: { ...accio, versio: el.versio } });
-        onActualitzat(r.element);
-        if (missatgeOk) avisa(missatgeOk, { to: "ok" });
-        return true;
-      } catch (e) {
-        if (e instanceof ErrorApi && e.code === "CONFLICTE") {
-          const c = e.cos as ConflicteError;
-          if (c?.element) onActualitzat(c.element);
-          avisa("Aquest element ha canviat mentrestant. Revisa'l i torna-ho a provar.", { to: "error", durada: 7000 });
-          return false;
+        for (;;) {
+          try {
+            const r = await api<AccioCuaResposta>(DIAD_RUTES.public.coordElement(ENTITAT(el), el.id), { metode: "PATCH", cos: { ...accio, versio: el.versio } });
+            onActualitzat(r.element);
+            if (missatgeOk) avisa(missatgeOk, { to: "ok" });
+            return true;
+          } catch (e) {
+            if (e instanceof ErrorApi && e.code === "CONFLICTE") {
+              const c = e.cos as ConflicteError;
+              // Un missatge nou al fil també canvia la versió: si res del que decideix el triatge ha
+              // canviat, l'acció continua tenint sentit i es repeteix una vegada amb la versió nova.
+              if (c?.element && !reintent && !canviSubstancial(el, c.element)) {
+                el = c.element;
+                reintent = true;
+                continue;
+              }
+              if (c?.element) onActualitzat(c.element);
+              avisa("Aquest element ha canviat mentrestant. Revisa'l i torna-ho a provar.", { to: "error", durada: 7000 });
+              return false;
+            }
+            if (e instanceof ErrorApi && e.status === 0) {
+              // Sense connexió: a la cua, sense versió (s'aplicarà sobre l'estat que hi hagi)
+              const { versio: _v, ...sense } = accio as AccioCua & { versio?: string };
+              void _v;
+              await encua({ id: nouClientId("tri"), tipus: "triatge", etiqueta: `Triatge · ${el.titol.slice(0, 40)}`, metode: "PATCH", url: DIAD_RUTES.public.coordElement(ENTITAT(el), el.id), cos: sense, ref: { element: el.id } });
+              avisa("Sense connexió: l'acció s'enviarà quan n'hi hagi.", { to: "local" });
+              return true;
+            }
+            avisa(missatgeError(e), { to: "error", durada: 7000 });
+            return false;
+          }
         }
-        if (e instanceof ErrorApi && e.status === 0) {
-          // Sense connexió: a la cua, sense versió (s'aplicarà sobre l'estat que hi hagi)
-          const { versio: _v, ...sense } = accio as AccioCua & { versio?: string };
-          void _v;
-          await encua({ id: nouClientId("tri"), tipus: "triatge", etiqueta: `Triatge · ${el.titol.slice(0, 40)}`, metode: "PATCH", url: DIAD_RUTES.public.coordElement(ENTITAT(el), el.id), cos: sense, ref: { element: el.id } });
-          avisa("Sense connexió: l'acció s'enviarà quan n'hi hagi.", { to: "local" });
-          return true;
-        }
-        avisa(missatgeError(e), { to: "error", durada: 7000 });
-        return false;
       } finally {
         setEnCurs(false);
       }
