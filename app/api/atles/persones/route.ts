@@ -86,6 +86,10 @@ export async function POST(req: NextRequest) {
   if (!b.ok) return b.response;
   const v = b.data;
   if (!completa && (v.telefon || v.email || v.notes)) return errorResponse("Les dades de contacte requereixen el permís atles.persones", "FORBIDDEN", 403);
+  // L'afiliació (art. 9 RGPD) i els vincles amb comptes o militants també requereixen atles.persones
+  if (!completa && (v.afiliat || v.dataAfiliacio || v.quotaAlDia != null || v.baseLegal || v.consentimentAt || v.militantJoveId || v.userId)) {
+    return errorResponse("L'afiliació i els vincles de la persona requereixen el permís atles.persones", "FORBIDDEN", 403);
+  }
   if (v.ambitId) {
     if (!(await ambitNode(v.ambitId))) return errorResponse("Àmbit desconegut", "VALIDATION_ERROR", 400);
     if (!potEditarAmbit(g.ctx, v.ambitId)) return foraAbast();

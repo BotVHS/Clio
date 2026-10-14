@@ -98,7 +98,8 @@ export async function POST(req: NextRequest) {
 
   // Xifres verificades per l'interventor: validació aritmètica en el moment (§5.2-5.3)
   let validacio = null;
-  if (d.valors) {
+  // Una acta ja validada per una persona no es pot alterar des del camp (ni les xifres ni les fotos)
+  if (d.valors && acta.estat !== "VALIDADA") {
     const valors: ValorsActa = { ...d.valors, linies: d.valors.linies.map((l) => ({ candidaturaId: l.candidaturaId, vots: l.vots })) };
     const poblacio = configMunicipis(a.eleccio)[mesa.municipiIne]?.poblacio ?? resolAmbitMunicipi(mesa.municipiIne).poblacio;
     validacio = validaAritmetica(valors, { tipus: a.eleccio.tipus, candidatures: cands, electorsOficial: mesa.electors, poblacio });
