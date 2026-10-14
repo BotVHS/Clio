@@ -235,7 +235,8 @@ function Revisor({ a }: { a: ActaDetall }) {
                   </Button>
                 )}
                 <Button variant="secondary" className={correccio ? "col-span-2" : ""} onClick={() => setDecisio("DISCREPANCIA")} disabled={!potEnviar && !correccio}>
-                  <AlertTriangle size={14} aria-hidden="true" /> Marca discrepància
+                  <AlertTriangle size={14} aria-hidden="true" /> <span className="sm:hidden">Discrepància</span>
+                  <span className="hidden sm:inline">Marca discrepància</span>
                 </Button>
                 <Button className="col-span-2 order-first sm:order-none" onClick={() => setDecisio("VALIDA")} disabled={!(potEnviar || (correccio && buits.length === 0 && invalids.length === 0))}>
                   <CheckCircle2 size={14} aria-hidden="true" /> {correccio ? "Corregeix i valida" : canviats.length ? "Corregeix i valida" : "Valida l'acta"}
@@ -444,9 +445,9 @@ function VisorFoto({ a }: { a: ActaDetall }) {
       }
       padding="p-0"
     >
-      <div className="relative h-[60vh] lg:h-[calc(100dvh-220px)] overflow-auto bg-text-primary/90" tabIndex={0} aria-label="Foto de l'acta (desplaça't per moure-la)">
+      <div className="relative max-h-[60vh] lg:max-h-[calc(100dvh-220px)] overflow-auto bg-background" tabIndex={0} aria-label="Foto de l'acta (desplaça't per moure-la)">
         {errorImg ? (
-          <p className="p-16 text-[13px] text-white">No s&apos;ha pogut carregar la foto. Comprova el permís o torna-ho a provar.</p>
+          <p className="p-16 text-[13px] text-red-700">No s&apos;ha pogut carregar la foto. Comprova el permís o torna-ho a provar.</p>
         ) : (
           // eslint-disable-next-line @next/next/no-img-element
           <img

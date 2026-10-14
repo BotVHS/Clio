@@ -81,7 +81,7 @@ export function Fitxa({ kind, id, onTanca }: { kind: ElementCua["kind"]; id: str
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-semibold text-text-secondary">
-              {el.kind === "INCIDENCIA" ? "Incidència" : "Sol·licitud"} · {el.codi}
+              {el.kind === "INCIDENCIA" ? `Incidència · ${el.codi}` : "Sol·licitud"}
             </p>
             <h3 className="text-[16px] font-bold text-text-primary leading-snug">{el.titol}</h3>
           </div>
