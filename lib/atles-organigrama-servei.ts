@@ -9,10 +9,12 @@ import { abastAtles, arbreAtles, permisosAtles } from "./atles-access";
 import { potVeure as potVeureAbast, type AbastAtles } from "./atles-ambits";
 import { potVeure as potVeureNivell } from "./atles-privacitat";
 import {
+  ambitOrganigramaDeNivell,
   empremta,
   fusionaDocument,
   generaDocument,
   nivellInclos,
+  nomOrganigramaAtles,
   redactaNodesAtles,
   type AbastOrganigramaAtles,
   type AmbitFont,
@@ -22,6 +24,7 @@ import {
   type ResumFusio,
 } from "./atles-organigrama";
 import { MAX_VERSIONS } from "./organigrama/schema";
+import { invalidaAtles } from "./atles-dades";
 
 export interface VincleBd {
   atlesAbast: string | null;
@@ -210,4 +213,54 @@ export function redactaPublic<T>(dades: T): T {
 /** Empremta del vincle calculada sobre tot l'Atles. */
 export async function empremtaTotal(v: VincleBd & { atlesAbast: AbastOrganigramaAtles }): Promise<string> {
   return empremta((await generaPerVincle(v, ABAST_TOTAL)).doc);
+}
+
+/**
+ * Crea un organigrama vinculat (contingut limitat a l'abast de qui el crea; l'empremta,
+ * sobre tot l'Atles). Per a un òrgan, també el desa a AtlesOrgan.organigramaId.
+ */
+export async function creaOrganigramaVinculat(
+  v: VincleBd & { atlesAbast: AbastOrganigramaAtles },
+  opts: { userId: string; abast: AbastAtles; nom?: string | null }
+): Promise<{ id: string; nom: string; nodes: number; ambitId: string | null }> {
+  const gen = await generaPerVincle(v, opts.abast);
+  let ambitId = v.atlesAmbitId;
+  if (v.atlesAbast === "ORGAN" && v.atlesOrganId) ambitId = (await prisma.atlesOrgan.findUnique({ where: { id: v.atlesOrganId }, select: { ambitId: true } }))?.ambitId ?? null;
+  const creat = await prisma.organigrama.create({
+    data: {
+      nom: opts.nom ?? nomOrganigramaAtles(v.atlesAbast, gen.nom, v.atlesNivell),
+      descripcio: "Generat des de l'Atles: els òrgans, càrrecs i persones es mantenen a l'Atles; aquí se'n mostra una vista que es pot sincronitzar.",
+      ambit: v.atlesAbast === "ARBRE" ? "NACIONAL" : ambitOrganigramaDeNivell(gen.nivell),
+      territori: gen.ambitNom,
+      dades: gen.doc as unknown as Prisma.InputJsonValue,
+      creatPerId: opts.userId,
+      editatPerId: opts.userId,
+      atlesAbast: v.atlesAbast,
+      atlesAmbitId: ambitId,
+      atlesOrganId: v.atlesOrganId,
+      atlesNivell: v.atlesNivell,
+      atlesHash: opts.abast.total ? empremta(gen.doc) : await empremtaTotal(v),
+      atlesSincronitzatAt: new Date(),
+    },
+    select: { id: true, nom: true },
+  });
+  if (v.atlesAbast === "ORGAN" && v.atlesOrganId) await prisma.atlesOrgan.updateMany({ where: { id: v.atlesOrganId, organigramaId: null }, data: { organigramaId: creat.id } });
+  return { ...creat, nodes: gen.doc.nodes.length, ambitId };
+}
+
+/**
+ * Organigrama d'un òrgan (botó de la fitxa de l'òrgan): si ja en té un, el vincula (si
+ * era antic) i el sincronitza; si no, en crea un de vinculat.
+ */
+export async function organigramaDeOrgan(organ: { id: string; ambitId: string; organigramaId: string | null }, userId: string, abast: AbastAtles): Promise<{ organigramaId: string; actualitzat: boolean }> {
+  const existent = organ.organigramaId ? await prisma.organigrama.findUnique({ where: { id: organ.organigramaId }, select: { id: true, atlesAbast: true } }) : null;
+  if (existent) {
+    if (!existent.atlesAbast) await prisma.organigrama.update({ where: { id: existent.id }, data: { atlesAbast: "ORGAN", atlesOrganId: organ.id, atlesAmbitId: organ.ambitId } });
+    await sincronitzaOrganigrama(existent.id, userId, abast);
+    return { organigramaId: existent.id, actualitzat: true };
+  }
+  const creat = await creaOrganigramaVinculat({ atlesAbast: "ORGAN", atlesOrganId: organ.id, atlesAmbitId: null, atlesNivell: null }, { userId, abast });
+  await prisma.atlesOrgan.update({ where: { id: organ.id }, data: { organigramaId: creat.id } });
+  invalidaAtles();
+  return { organigramaId: creat.id, actualitzat: false };
 }

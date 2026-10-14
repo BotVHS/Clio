@@ -119,3 +119,28 @@ describe("vinculació", () => {
     expect(textMunicipiDeEspai("Badalona (grup municipal)")).toBe("Badalona");
   });
 });
+
+describe("client: reescriptura dins de l'espai", () => {
+  it("reescriu només les rutes de l'API de l'Atles", async () => {
+    const { reescriuUrlAtles } = await import("@/lib/atles-espai");
+    const base = "/api/municipi/vic";
+    expect(reescriuUrlAtles("/api/atles/ambits/M08298?eleccio=x", base)).toBe("/api/municipi/vic/atles/ambits/M08298?eleccio=x");
+    expect(reescriuUrlAtles("/api/atles/organs", base)).toBe("/api/municipi/vic/atles/organs");
+    expect(reescriuUrlAtles("http://h:1/api/atles/regidors", base, "http://h:1")).toBe("http://h:1/api/municipi/vic/atles/regidors");
+    expect(reescriuUrlAtles("/api/atlesx/a", base)).toBe("/api/atlesx/a");
+    expect(reescriuUrlAtles("/api/organigrama/1", base)).toBe("/api/organigrama/1");
+    expect(reescriuUrlAtles("https://altre.cat/api/atles/a", base, "http://h:1")).toBe("https://altre.cat/api/atles/a");
+  });
+
+  it("decideix el destí dels enllaços de les fitxes", async () => {
+    const { destiEnllacAtles } = await import("@/lib/atles-espai");
+    const o = { municipiIne: "08019", atlesGlobal: false, clioUser: false };
+    expect(destiEnllacAtles("/atles/ambit/M08019-D01?pestanya=organs", o)).toEqual({ tipus: "espai", ambit: "M08019-D01", pestanya: "organs" });
+    expect(destiEnllacAtles("/atles/ambit/M08019", o)).toEqual({ tipus: "espai", ambit: "M08019", pestanya: null });
+    expect(destiEnllacAtles("/atles/ambit/DBCN", o)).toEqual({ tipus: "bloca" });
+    expect(destiEnllacAtles("/atles/ambit/M080190", o)).toEqual({ tipus: "bloca" });
+    expect(destiEnllacAtles("/atles?sel=M08019", { ...o, atlesGlobal: true })).toEqual({ tipus: "global" });
+    expect(destiEnllacAtles("/organigrama/abc", o)).toEqual({ tipus: "bloca" });
+    expect(destiEnllacAtles("/municipi/barcelona", o)).toBeNull();
+  });
+});

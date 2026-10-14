@@ -1,56 +1,34 @@
 import { NextResponse, type NextRequest } from "next/server";
-import type { OrganigramaAmbit, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { checkPermission } from "@/lib/api-permissions";
+import { errorResponse } from "@/lib/api-utils";
 import { auditAtles, foraAbast, guarda, noTrobat, potEditarAmbit } from "@/lib/atles-api";
-import { dadesOrganigrama } from "@/lib/atles-organs-servei";
+import { ErrorVincle, organigramaDeOrgan } from "@/lib/atles-organigrama-servei";
 import type { AtlesOrganigramaResposta } from "@/lib/atles-contracte";
 
 export const dynamic = "force-dynamic";
 
-const AMBIT_ORGANIGRAMA: Record<string, OrganigramaAmbit> = {
-  NACIONAL: "NACIONAL",
-  VEGUERIA: "VEGUERIA",
-  COMARCA: "COMARCAL",
-  DISTRICTE: "COMARCAL",
-  LOCAL: "LOCAL",
-  BARRI: "LOCAL",
-  SECTORIAL: "SECTORIAL",
-  EXTERIOR: "ALTRE",
-};
-
 /**
- * POST /api/atles/organs/[id]/organigrama — genera (o actualitza) un organigrama del
- * mòdul Organigrama amb els càrrecs vigents de l'òrgan (només noms i càrrecs; mai
- * contactes). Requereix també el permís d'edició d'organigrames.
+ * POST /api/atles/organs/[id]/organigrama — crea (o sincronitza) l'organigrama VINCULAT
+ * de l'òrgan al mòdul Organigrama (lib/atles-organigrama-servei.ts): noms i càrrecs
+ * vigents, mai contactes; en sincronitzar es conserven els nodes afegits a mà i l'estat
+ * anterior queda a l'historial de versions. Requereix també el permís d'edició
+ * d'organigrames.
  */
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   const g = await guarda(req, "atles.organs", "EDIT");
   if (!g.ok) return g.response;
   const permOrg = await checkPermission("organigrama", "EDIT");
   if (!permOrg.ok) return permOrg.response;
-  const o = await prisma.atlesOrgan.findUnique({
-    where: { id: params.id },
-    include: {
-      tipus: true,
-      ambit: { select: { nom: true } },
-      carrecs: { where: { dataFi: null }, include: { tipusCarrec: { select: { nom: true, clau: true } }, persona: { select: { nom: true, cognoms: true, anonimitzada: true } } }, orderBy: { ordre: "asc" } },
-    },
-  });
+  const o = await prisma.atlesOrgan.findUnique({ where: { id: params.id }, select: { id: true, ambitId: true, organigramaId: true } });
   if (!o) return noTrobat("Òrgan");
   if (!potEditarAmbit(g.ctx, o.ambitId)) return foraAbast();
-  const dades = dadesOrganigrama(
-    { nom: o.nom, ambitNom: o.ambit.nom, tipusNom: o.tipus.nom },
-    o.carrecs.map((c) => ({ id: c.id, carrec: c.tipusCarrec.nom, persona: c.persona, lider: c.tipusCarrec.clau.startsWith("PRESIDENT") }))
-  ) as unknown as Prisma.InputJsonValue;
-  const existent = o.organigramaId ? await prisma.organigrama.findUnique({ where: { id: o.organigramaId }, select: { id: true } }) : null;
-  const org = existent
-    ? await prisma.organigrama.update({ where: { id: existent.id }, data: { dades, editatPerId: g.ctx.userId, revisio: { increment: 1 } }, select: { id: true } })
-    : await prisma.organigrama.create({
-        data: { nom: o.nom, descripcio: `Generat des de l'Atles (${o.tipus.nom})`, ambit: AMBIT_ORGANIGRAMA[o.tipus.nivell] ?? "ALTRE", territori: o.ambit.nom, dades, creatPerId: g.ctx.userId, editatPerId: g.ctx.userId },
-        select: { id: true },
-      });
-  if (!existent) await prisma.atlesOrgan.update({ where: { id: o.id }, data: { organigramaId: org.id } });
-  await auditAtles(g.ctx, "ATLES_ORGANIGRAMA_GENERATE", "AtlesOrgan", o.id, { organigramaId: org.id, actualitzat: !!existent });
-  return NextResponse.json({ organigramaId: org.id, actualitzat: !!existent } satisfies AtlesOrganigramaResposta);
+  try {
+    const r = await organigramaDeOrgan(o, g.ctx.userId, g.ctx.abast);
+    await auditAtles(g.ctx, "ATLES_ORGANIGRAMA_GENERATE", "AtlesOrgan", o.id, { organigramaId: r.organigramaId, actualitzat: r.actualitzat });
+    return NextResponse.json({ organigramaId: r.organigramaId, actualitzat: r.actualitzat } satisfies AtlesOrganigramaResposta);
+  } catch (e) {
+    if (e instanceof ErrorVincle) return errorResponse(e.message, e.code, e.status);
+    throw e;
+  }
 }

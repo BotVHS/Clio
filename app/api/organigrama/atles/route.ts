@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { Prisma, Role } from "@prisma/client";
+import type { Role } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { errorResponse, zodErrorResponse } from "@/lib/api-utils";
@@ -7,8 +7,8 @@ import { checkPermission } from "@/lib/api-permissions";
 import { hasPermission } from "@/lib/permissions";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { esAmbitIdValid } from "@/lib/atles-ambits";
-import { accesAtlesUsuari, empremtaTotal, ErrorVincle, generaPerVincle } from "@/lib/atles-organigrama-servei";
-import { ABASTOS_ORGANIGRAMA, NIVELLS_ARBRE, ambitOrganigramaDeNivell, empremta, nomOrganigramaAtles, type OrganigramaAtlesLlista } from "@/lib/atles-organigrama";
+import { accesAtlesUsuari, creaOrganigramaVinculat, ErrorVincle } from "@/lib/atles-organigrama-servei";
+import { ABASTOS_ORGANIGRAMA, NIVELLS_ARBRE, type OrganigramaAtlesLlista } from "@/lib/atles-organigrama";
 
 export const dynamic = "force-dynamic";
 
@@ -74,44 +74,24 @@ export async function POST(req: NextRequest) {
     if (ja) return NextResponse.json({ ...ja, existent: true });
   }
   const vincle = { atlesAbast: v.abast, atlesAmbitId: v.abast === "ORGAN" ? null : v.ambitId!, atlesOrganId: v.abast === "ORGAN" ? v.organId! : null, atlesNivell: v.abast === "ARBRE" ? v.nivell ?? "LOCAL" : null };
-  let gen: Awaited<ReturnType<typeof generaPerVincle>>;
+  let creat: Awaited<ReturnType<typeof creaOrganigramaVinculat>>;
   try {
-    gen = await generaPerVincle(vincle, acces.abast);
+    creat = await creaOrganigramaVinculat(vincle, { userId: u.id, abast: acces.abast, nom: v.nom });
   } catch (e) {
     if (e instanceof ErrorVincle) return errorResponse(e.message, e.code, e.status);
     throw e;
   }
-  let ambitId = vincle.atlesAmbitId;
-  if (v.abast === "ORGAN") ambitId = (await prisma.atlesOrgan.findUnique({ where: { id: v.organId! }, select: { ambitId: true } }))?.ambitId ?? null;
-  const doc = gen.doc;
-  const creat = await prisma.organigrama.create({
-    data: {
-      nom: v.nom ?? nomOrganigramaAtles(v.abast, gen.nom, vincle.atlesNivell),
-      descripcio: "Generat des de l'Atles: els òrgans, càrrecs i persones es mantenen a l'Atles; aquí se'n mostra una vista que es pot sincronitzar.",
-      ambit: v.abast === "ARBRE" ? "NACIONAL" : ambitOrganigramaDeNivell(gen.nivell),
-      territori: gen.ambitNom,
-      dades: doc as unknown as Prisma.InputJsonValue,
-      creatPerId: u.id,
-      editatPerId: u.id,
-      ...vincle,
-      atlesAmbitId: ambitId,
-      atlesHash: acces.abast.total ? empremta(gen.doc) : await empremtaTotal(vincle),
-      atlesSincronitzatAt: new Date(),
-    },
-    select: { id: true, nom: true },
-  });
-  if (v.abast === "ORGAN") await prisma.atlesOrgan.updateMany({ where: { id: v.organId!, organigramaId: null }, data: { organigramaId: creat.id } });
   await audit({
     userId: u.id,
     userEmail: u.email,
     action: "ORGANIGRAMA_ATLES_CREATE",
     resource: "Organigrama",
     resourceId: creat.id,
-    details: { abast: v.abast, ambitId, organId: vincle.atlesOrganId, nivell: vincle.atlesNivell, nodes: gen.doc.nodes.length },
+    details: { abast: v.abast, ambitId: creat.ambitId, organId: vincle.atlesOrganId, nivell: vincle.atlesNivell, nodes: creat.nodes },
     outcome: "SUCCESS",
     severity: "INFO",
     ipAddress: getClientIp(req),
     userAgent: getUserAgent(req),
   }).catch(() => null);
-  return NextResponse.json({ ...creat, existent: false }, { status: 201 });
+  return NextResponse.json({ id: creat.id, nom: creat.nom, existent: false }, { status: 201 });
 }

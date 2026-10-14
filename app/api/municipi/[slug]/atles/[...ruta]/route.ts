@@ -11,6 +11,7 @@ import * as fills from "@/app/api/atles/ambits/[id]/fills/route";
 import * as organs from "@/app/api/atles/organs/route";
 import * as organ from "@/app/api/atles/organs/[id]/route";
 import * as organCarrecs from "@/app/api/atles/organs/[id]/carrecs/route";
+import * as organOrganigrama from "@/app/api/atles/organs/[id]/organigrama/route";
 import * as carrecs from "@/app/api/atles/carrecs/route";
 import * as carrec from "@/app/api/atles/carrecs/[id]/route";
 import * as persones from "@/app/api/atles/persones/route";
@@ -42,7 +43,7 @@ type Gestor = (req: NextRequest, ctx: { params: Record<string, string> }) => Pro
 /** Mòduls de /api/atles/** per patró de lib/atles-espai.ts (RUTES_ESPAI). */
 const MODULS: Record<string, Partial<Record<string, unknown>>> = {
   ambits, "ambits/:id": ambit, "ambits/:id/implantacio": implantacio, "ambits/:id/historial": historial, "ambits/:id/fills": fills,
-  organs, "organs/:id": organ, "organs/:id/carrecs": organCarrecs,
+  organs, "organs/:id": organ, "organs/:id/carrecs": organCarrecs, "organs/:id/organigrama": organOrganigrama,
   carrecs, "carrecs/:id": carrec,
   persones, "persones/:id": persona, "persones/:id/contacte": personaContacte,
   eleccions, calendari, configuracio,

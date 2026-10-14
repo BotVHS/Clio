@@ -94,6 +94,8 @@ export const RUTES_ESPAI: ReadonlyArray<{ patro: string; metodes: ReadonlyArray<
   { patro: "organs", metodes: ["GET", "POST"] },
   { patro: "organs/:id", metodes: ["GET", "PATCH", "DELETE"] },
   { patro: "organs/:id/carrecs", metodes: ["POST"] },
+  // Organigrama de l'òrgan: a més, el gestor exigeix el permís global d'organigrames
+  { patro: "organs/:id/organigrama", metodes: ["POST"] },
   { patro: "carrecs", metodes: ["GET", "POST"] },
   { patro: "carrecs/:id", metodes: ["PATCH", "DELETE"] },
   { patro: "persones", metodes: ["GET", "POST"] },
@@ -187,4 +189,52 @@ export interface AtlesVincleEstat {
   propostes: AtlesMunicipiOpcio[];
   /** Resultats de la cerca (?q=) */
   resultats?: AtlesMunicipiOpcio[];
+}
+
+// ─── Client: reescriptura d'URL i enllaços dins de l'espai ─────────────────────
+
+/**
+ * Reescriu una URL de l'API de l'Atles (/api/atles/…) cap a la de l'espai
+ * (`${apiBase}/atles/…`). Accepta rutes relatives i absolutes del mateix origen; la
+ * resta es retorna sense canvis.
+ */
+export function reescriuUrlAtles(url: string, apiBase: string, origen?: string): string {
+  let ruta = url;
+  if (origen && url.startsWith(origen)) ruta = url.slice(origen.length);
+  if (ruta === "/api/atles" || ruta.startsWith("/api/atles/") || ruta.startsWith("/api/atles?")) {
+    return `${origen && url.startsWith(origen) ? origen : ""}${apiBase}/atles${ruta.slice("/api/atles".length)}`;
+  }
+  return url;
+}
+
+/** Àmbit dins del subarbre de l'espai (municipi vinculat, districtes i barris). */
+export function ambitDinsEspai(ambitId: string, municipiIne: string): boolean {
+  const arrel = idMunicipi(municipiIne);
+  return ambitId === arrel || ambitId.startsWith(`${arrel}-`);
+}
+
+/**
+ * Què fer amb un enllaç de les fitxes de l'Atles dins de l'espai:
+ *  - "espai": una fitxa del subarbre → es mostra dins de l'espai (`ambit`, `pestanya`);
+ *  - "global": deixar-lo anar a l'Atles de Clio (només si l'usuari hi té accés);
+ *  - "bloca": no navegar.
+ */
+export function destiEnllacAtles(
+  href: string,
+  opts: { municipiIne: string; atlesGlobal: boolean; clioUser: boolean }
+): { tipus: "espai"; ambit: string; pestanya: string | null } | { tipus: "global" } | { tipus: "bloca" } | null {
+  let u: URL;
+  try {
+    u = new URL(href, "http://x");
+  } catch {
+    return null;
+  }
+  if (u.pathname.startsWith("/organigrama")) return opts.clioUser ? { tipus: "global" } : { tipus: "bloca" };
+  if (u.pathname !== "/atles" && !u.pathname.startsWith("/atles/")) return null;
+  const m = u.pathname.match(/^\/atles\/ambit\/([^/]+)$/);
+  if (m) {
+    const id = decodeURIComponent(m[1]);
+    if (ambitDinsEspai(id, opts.municipiIne)) return { tipus: "espai", ambit: id, pestanya: u.searchParams.get("pestanya") };
+  }
+  return opts.atlesGlobal ? { tipus: "global" } : { tipus: "bloca" };
 }
