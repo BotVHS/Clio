@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Bell, Map as MapIcon, Settings, Table2, Upload, type LucideIcon } from "lucide-react";
+import { Bell, ListOrdered, Map as MapIcon, Settings, Table2, Upload, type LucideIcon } from "lucide-react";
 
 interface Pestanya {
   href: string;
@@ -12,10 +12,12 @@ interface Pestanya {
   exact?: boolean;
   /** Conserva la consulta (capa i filtres) en passar entre Mapa i Taula */
   conservaFiltres?: boolean;
+  /** Altres rutes que marquen la pestanya com a activa */
+  tambe?: string[];
 }
 
 /** Pestanyes de l'Atles. Les de Mapa i Taula comparteixen els filtres de la URL. */
-export function AtlesTabs({ importar, configuracio }: { importar: boolean; configuracio: boolean }) {
+export function AtlesTabs({ importar, configuracio, candidatures = true }: { importar: boolean; configuracio: boolean; candidatures?: boolean }) {
   const pathname = usePathname() ?? "/atles";
   const sp = useSearchParams();
   const activeRef = useRef<HTMLAnchorElement>(null);
@@ -27,8 +29,10 @@ export function AtlesTabs({ importar, configuracio }: { importar: boolean; confi
     { href: "/atles", label: "Mapa", icon: MapIcon, exact: true, conservaFiltres: true },
     { href: "/atles/taula", label: "Taula", icon: Table2, conservaFiltres: true },
     { href: "/atles/alertes", label: "Alertes", icon: Bell },
+    ...(candidatures ? [{ href: "/atles/candidatures", label: "Candidatures", icon: ListOrdered }] : []),
     ...(importar ? [{ href: "/atles/importacio", label: "Importació", icon: Upload }] : []),
-    ...(configuracio ? [{ href: "/atles/configuracio", label: "Configuració", icon: Settings }] : []),
+    // Eleccions és una subpàgina de Configuració (s'hi arriba des d'allà)
+    ...(configuracio ? [{ href: "/atles/configuracio", label: "Configuració", icon: Settings, tambe: ["/atles/eleccions"] }] : []),
   ];
   // La selecció (sel) i la vista de Barcelona són pròpies del mapa; la resta es comparteix
   const filtres = new URLSearchParams(sp?.toString() ?? "");
@@ -38,8 +42,8 @@ export function AtlesTabs({ importar, configuracio }: { importar: boolean; confi
 
   return (
     <nav className="flex items-end border-b border-border overflow-x-auto hide-scrollbar -mx-16 px-16 lg:mx-0 lg:px-0 print:hidden" aria-label="Seccions de l'Atles">
-      {tabs.map(({ href, label, icon: Icon, exact, conservaFiltres }) => {
-        const active = exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
+      {tabs.map(({ href, label, icon: Icon, exact, conservaFiltres, tambe }) => {
+        const active = exact ? pathname === href : [href, ...(tambe ?? [])].some((r) => pathname === r || pathname.startsWith(`${r}/`));
         const desti = conservaFiltres && q ? `${href}?${q}` : href;
         return (
           <Link
