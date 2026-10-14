@@ -240,3 +240,20 @@ export function destiEnllacAtles(
   }
   return opts.atlesGlobal ? { tipus: "global" } : { tipus: "bloca" };
 }
+
+/**
+ * Qui pot VINCULAR l'espai amb un municipi de l'Atles. El vincle decideix de quin municipi
+ * es veuen les dades del partit (afiliats i, amb atles.contactes, el seu contacte): si un
+ * membre de l'espai pogués triar qualsevol municipi, podria llegir les dades d'un altre.
+ *  - Administradors de Clio i administradors globals de l'Atles (atles.configuracio): sempre.
+ *  - Membre amb atles.vincle: només el primer vincle i només amb el municipi que correspon
+ *    sense ambigüitat al nom de l'espai (el nom només el canvien els administradors de Clio).
+ */
+export function potVincularEspai(
+  o: { clioAdmin: boolean; adminAtlesGlobal: boolean; permisVincle: boolean; actual: string | null; proposta: string | null },
+  desti: string
+): boolean {
+  if (o.clioAdmin || o.adminAtlesGlobal) return true;
+  if (!o.permisVincle) return false;
+  return !o.actual && !!o.proposta && desti === o.proposta;
+}

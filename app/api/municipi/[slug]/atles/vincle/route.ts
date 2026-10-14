@@ -9,7 +9,7 @@ import { hasPermission } from "@/lib/permissions";
 import { cercaMunicipis, resolMunicipi, resolMunicipiPerNom, type MunicipiResolt } from "@/lib/territori-catalunya";
 import { idMunicipi } from "@/lib/atles-ambits";
 import { invalidaAtles } from "@/lib/atles-dades";
-import { textMunicipiDeEspai, type AtlesMunicipiOpcio, type AtlesVincleEstat } from "@/lib/atles-espai";
+import { potVincularEspai, textMunicipiDeEspai, type AtlesMunicipiOpcio, type AtlesVincleEstat } from "@/lib/atles-espai";
 
 export const dynamic = "force-dynamic";
 
@@ -76,6 +76,13 @@ export async function PUT(req: NextRequest, { params }: Ctx) {
   if (!m || m.ine !== p.data.ine) return errorResponse("Aquest codi INE no correspon a cap municipi de Catalunya", "VALIDATION_ERROR", 400);
   const anterior = access.espai.municipiIne;
   if (anterior === m.ine) return NextResponse.json({ ok: true, ine: m.ine });
+  // El vincle dona accés a les dades del partit del municipi: un membre de l'espai no pot triar-ne un altre
+  const user = await currentMunicipiUser(session);
+  const adminAtlesGlobal = !user.municipiOnly && (await hasPermission(user.id, user.role, "atles.configuracio", "EDIT").catch(() => false));
+  const proposta = resolMunicipiPerNom(textMunicipiDeEspai(access.espai.nom)).municipi?.ine ?? null;
+  if (!potVincularEspai({ clioAdmin: access.clioAdmin, adminAtlesGlobal, permisVincle: canMunicipi(access, "atles.vincle", "EDIT"), actual: anterior, proposta }, m.ine)) {
+    return errorResponse("Només un administrador de Clio o de l'Atles pot vincular aquest espai amb un altre municipi", "FORBIDDEN", 403);
+  }
   const ocupat = await prisma.espaiMunicipal.findFirst({ where: { municipiIne: m.ine, id: { not: access.espai.id } }, select: { id: true } });
   if (ocupat) return errorResponse(`${m.nom} ja està vinculat a un altre espai municipal. Un municipi de l'Atles només es pot vincular a un espai.`, "JA_VINCULAT", 409);
   try {

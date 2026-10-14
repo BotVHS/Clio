@@ -87,3 +87,20 @@ describe("Dia D: galeta lligada al dispositiu", () => {
     expect(uaCoincideix(null, null)).toBe(true);
   });
 });
+
+describe("Espai municipal: vincle amb l'Atles", () => {
+  it("un membre amb atles.vincle no pot canviar l'espai a un altre municipi", async () => {
+    const { potVincularEspai } = await import("@/lib/atles-espai");
+    const membre = { clioAdmin: false, adminAtlesGlobal: false, permisVincle: true, proposta: "08298" };
+    expect(potVincularEspai({ ...membre, actual: "08298" }, "17079")).toBe(false);
+    expect(potVincularEspai({ ...membre, actual: null }, "17079")).toBe(false);
+    expect(potVincularEspai({ ...membre, actual: null }, "08298")).toBe(true);
+    expect(potVincularEspai({ ...membre, actual: null, proposta: null }, "08298")).toBe(false);
+    expect(potVincularEspai({ ...membre, permisVincle: false, actual: null }, "08298")).toBe(false);
+  });
+  it("els administradors de Clio o de l'Atles poden vincular qualsevol municipi", async () => {
+    const { potVincularEspai } = await import("@/lib/atles-espai");
+    expect(potVincularEspai({ clioAdmin: true, adminAtlesGlobal: false, permisVincle: false, actual: "08298", proposta: null }, "17079")).toBe(true);
+    expect(potVincularEspai({ clioAdmin: false, adminAtlesGlobal: true, permisVincle: false, actual: "08298", proposta: null }, "17079")).toBe(true);
+  });
+});
