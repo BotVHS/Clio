@@ -73,8 +73,8 @@ export function Persones() {
         }
       />
 
-      <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
-        <div>
+      <div className="grid grid-cols-2 gap-10 lg:grid-cols-4">
+        <div className="col-span-2 sm:col-span-1">
           <label htmlFor="cerca-persones" className="text-[12px] font-semibold text-text-primary">
             Nom
           </label>
@@ -104,19 +104,21 @@ export function Persones() {
             </select>
           )}
         </Camp>
-        <Camp etiqueta="Acreditació">
-          {(p) => (
-            <select {...p} value={f.acreditacio} onChange={(e) => setF({ ...f, acreditacio: e.target.value as EstatAcreditacio | "" })}>
-              <option value="">Totes</option>
-              {DIAD_ENUMS.estatAcreditacio.map((a) => (
-                <option key={a} value={a}>
-                  {E.estatAcreditacio[a]}
-                </option>
-              ))}
-            </select>
-          )}
-        </Camp>
-        <div className="sm:col-span-2">
+        <div className="col-span-2 sm:col-span-1">
+          <Camp etiqueta="Acreditació">
+            {(p) => (
+              <select {...p} value={f.acreditacio} onChange={(e) => setF({ ...f, acreditacio: e.target.value as EstatAcreditacio | "" })}>
+                <option value="">Totes</option>
+                {DIAD_ENUMS.estatAcreditacio.map((a) => (
+                  <option key={a} value={a}>
+                    {E.estatAcreditacio[a]}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Camp>
+        </div>
+        <div className="col-span-2">
           <p id="f-mun-p" className="text-[12px] font-semibold text-text-primary">
             Municipi del cens
           </p>
@@ -124,7 +126,7 @@ export function Persones() {
             <SelectorMunicipi valor={f.municipiIne} onChange={(v) => setF({ ...f, municipiIne: v })} describedBy="f-mun-p" etiqueta="Filtra per municipi" />
           </div>
         </div>
-        <div className="sm:col-span-2 flex flex-wrap items-end gap-14">
+        <div className="col-span-2 flex flex-wrap items-end gap-14">
           <label className="inline-flex items-center gap-6 text-[13px] min-h-[36px]">
             <input type="checkbox" className="w-[16px] h-[16px] accent-brand" checked={f.senseDni} onChange={(e) => setF({ ...f, senseDni: e.target.checked })} /> Sense DNI
           </label>
@@ -284,7 +286,7 @@ function DadesPersona({ p, onTanca }: { p: PersonaMinima; onTanca: () => void })
         ocupat={m.isPending}
         onConfirma={() => m.mutate()}
       >
-        {m.isError && <p role="alert" className="mb-8 text-[12px] font-medium text-red-700">{missatgeError(m.error)}</p>}
+        {m.isError ? <p role="alert" className="text-[12px] font-medium text-red-700">{missatgeError(m.error)}</p> : null}
       </ConfirmDialeg>
     );
   }

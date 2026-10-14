@@ -282,16 +282,16 @@ function FilaCoordinador({ c, edita, companys }: { c: TCoordinacio; edita: boole
         </StatusPill>
       )}
       {edita && (
-        <span className="inline-flex items-center gap-4 ml-auto">
+        <span className="flex basis-full sm:basis-auto items-center justify-end gap-4 ml-auto">
           {!c.principal && c.actiu && (
-            <Button size="sm" variant="ghost" onClick={() => patch.mutate({ principal: true })} disabled={patch.isPending}>
+            <Button size="sm" variant="ghost" className="whitespace-nowrap" onClick={() => patch.mutate({ principal: true })} disabled={patch.isPending}>
               Fes titular
             </Button>
           )}
-          <Button size="sm" variant="ghost" onClick={() => patch.mutate({ actiu: !c.actiu })} disabled={patch.isPending}>
+          <Button size="sm" variant="ghost" className="whitespace-nowrap" onClick={() => patch.mutate({ actiu: !c.actiu })} disabled={patch.isPending}>
             {c.actiu ? "Desactiva" : "Activa"}
           </Button>
-          <BotoIcona etiqueta={`Retira ${c.personaNom} d'aquest àmbit`} perill onClick={() => setEsborra(true)} mida="w-[28px] h-[28px]">
+          <BotoIcona etiqueta={`Retira ${c.personaNom} d'aquest àmbit`} perill onClick={() => setEsborra(true)} mida="w-[32px] h-[32px]">
             <Trash2 size={13} aria-hidden="true" />
           </BotoIcona>
         </span>

@@ -597,12 +597,16 @@ export function ConfirmDialeg({
         </>
       }
     >
-      {children}
-      {motiu && (
-        <Camp etiqueta={motiu.etiqueta} obligatori={motiu.obligatori}>
-          {(p) => <textarea {...p} data-autofocus rows={3} value={valor} onChange={(e) => setValor(e.target.value)} placeholder={motiu.placeholder} className={`${p.className} h-auto py-8 resize-y`} />}
-        </Camp>
-      )}
+      {children || motiu ? (
+        <>
+          {children}
+          {motiu && (
+            <Camp etiqueta={motiu.etiqueta} obligatori={motiu.obligatori}>
+              {(p) => <textarea {...p} data-autofocus rows={3} value={valor} onChange={(e) => setValor(e.target.value)} placeholder={motiu.placeholder} className={`${p.className} h-auto py-8 resize-y`} />}
+            </Camp>
+          )}
+        </>
+      ) : null}
     </Dialeg>
   );
 }

@@ -159,7 +159,7 @@ export function ImportAssistent() {
       </div>
 
       <div className="grid gap-16 lg:grid-cols-3">
-        <div className="lg:col-span-2 space-y-16">
+        <div className="lg:col-span-2 space-y-16 min-w-0">
           {(fase === "tria" || fase === "llegint") && (
             <Panell titol={info.titol} icona={FileSpreadsheet}>
               <p className="text-[13px] text-text-secondary leading-relaxed">{info.text}</p>
@@ -318,9 +318,38 @@ export function ImportAssistent() {
   );
 }
 
+/** Noms llegibles de les claus internes de la mostra. */
+const NOMS_COLUMNA: Record<string, string> = {
+  fila: "Fila",
+  provincia: "Província",
+  municipiIne: "INE",
+  municipiNom: "Municipi",
+  municipi: "Municipi",
+  districte: "Districte",
+  seccio: "Secció",
+  mesa: "Mesa",
+  codi: "Codi",
+  electors: "Electors",
+  colegi: "Col·legi",
+  adreca: "Adreça",
+  prioritaria: "Prioritària",
+  nom: "Nom",
+  dni: "DNI",
+  telefon: "Telèfon",
+  email: "Correu",
+  rol: "Rol",
+  torn: "Torn",
+  votants: "Votants",
+  nuls: "Nuls",
+  blanc: "Blancs",
+  linies: "Candidatures",
+};
+
 function Revisio({ prev, fitxer, aplicant, error, onCancel, onImporta }: { prev: ImportResposta; fitxer: File | null; aplicant: boolean; error: unknown; onCancel: () => void; onImporta: () => void }) {
   const columnes = Object.entries(prev.columnes);
-  const claus = prev.mostra[0] ? Object.keys(prev.mostra[0]).slice(0, 10) : [];
+  const totes = prev.mostra[0] ? Object.keys(prev.mostra[0]) : [];
+  // «fila» primer (és la referència per trobar-la al fitxer), la resta en l'ordre rebut
+  const claus = [...totes.filter((c) => c === "fila"), ...totes.filter((c) => c !== "fila")].slice(0, 10);
   const pctValides = prev.files ? (prev.valides / prev.files) * 100 : 0;
   return (
     <Panell titol="Previsualització" icona={FileSpreadsheet} sub={fitxer ? `${fitxer.name} · ${fmtMida(fitxer.size)}` : undefined}>
@@ -341,7 +370,7 @@ function Revisio({ prev, fitxer, aplicant, error, onCancel, onImporta }: { prev:
             <ul className="mt-6 flex flex-wrap gap-6">
               {columnes.map(([camp, cap]) => (
                 <li key={camp} className="inline-flex items-center gap-4 rounded-pill border border-border bg-background px-8 py-[2px] text-[12px]">
-                  <span className="font-semibold text-text-primary">{camp}</span>
+                  <span className="font-semibold text-text-primary">{NOMS_COLUMNA[camp] ?? camp.replace(/^candidatura:/, "")}</span>
                   <span className="text-text-secondary">← «{cap}»</span>
                 </li>
               ))}
@@ -360,7 +389,7 @@ function Revisio({ prev, fitxer, aplicant, error, onCancel, onImporta }: { prev:
                   <tr>
                     {claus.map((c) => (
                       <th key={c} scope="col" className="px-8 py-6 text-left font-semibold text-text-secondary whitespace-nowrap">
-                        {c}
+                        {NOMS_COLUMNA[c] ?? c}
                       </th>
                     ))}
                   </tr>
