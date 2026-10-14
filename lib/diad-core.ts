@@ -1773,6 +1773,8 @@ export function parametresRepartiment(
   circ: { municipiIne?: string; provincia?: string; poblacio?: number | null; regidors?: number | null }
 ): { escons: number; llindarPct: number } | null {
   if (tipus === "MUNICIPALS") {
+    // ≤250 habitants: llistes obertes (art. 184): els escons van als candidats més votats, no hi ha D'Hondt
+    if (circ.poblacio != null && marquesMaximes(tipus, circ.poblacio) != null) return null;
     const escons = circ.regidors ?? (circ.poblacio ? regidorsPerPoblacio(circ.poblacio) : null);
     return escons ? { escons, llindarPct: 5 } : null;
   }

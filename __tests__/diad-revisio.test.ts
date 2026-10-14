@@ -113,3 +113,12 @@ describe("importació de CSV", () => {
     expect(r.valides[0]).toMatchObject({ codi: "08-019-01-001-A", colegi: "Escola Pública", adreca: "Carrer d'Aragó 1", electors: 612 });
   });
 });
+
+describe("simulació d'escons", () => {
+  it("no aplica D'Hondt als municipis de llistes obertes (≤250 habitants, art. 184)", async () => {
+    const { parametresRepartiment } = await import("@/lib/diad-core");
+    expect(parametresRepartiment("MUNICIPALS", { poblacio: 180 })).toBeNull();
+    expect(parametresRepartiment("MUNICIPALS", { poblacio: 80, regidors: 3 })).toBeNull();
+    expect(parametresRepartiment("MUNICIPALS", { poblacio: 251 })).toEqual({ escons: 7, llindarPct: 5 });
+  });
+});
