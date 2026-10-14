@@ -180,16 +180,32 @@ export interface AtlesMunicipiOpcio {
 /** GET /api/municipi/[slug]/atles/vincle */
 export interface AtlesVincleEstat {
   vinculat: null | { ine: string; nom: string; comarca: string; vegueria: string; poblacio: number | null; ambitId: string };
-  /** Pot vincular o desvincular (permís d'espai `atles.vincle` o administrador de Clio) */
+  /**
+   * Pot vincular l'espai ara mateix (PUT) amb algun dels municipis oferts. Un membre amb
+   * `atles.vincle` només pot fer el primer vincle, amb la proposta del nom de l'espai
+   * (vegeu potVincularEspai); triar qualsevol municipi o canviar-lo queda reservat a
+   * `vincleLliure`.
+   */
   potVincular: boolean;
+  /** Té el permís d'espai `atles.vincle` (o és administrador de Clio) */
+  permisVincle: boolean;
+  /** Pot desvincular l'espai (DELETE) */
+  potDesvincular: boolean;
+  /** Pot triar qualsevol municipi i canviar el vincle (administrador de Clio o de l'Atles) */
+  vincleLliure: boolean;
+  /** Si es desvincula, el mateix usuari el podrà tornar a vincular (lliure o hi ha proposta) */
+  potRevincular: boolean;
   /** Pot treballar l'organització des de l'espai (permís d'espai `atles`) */
   potVeure: boolean;
   potEditar: boolean;
   /** Té accés a l'Atles global de Clio (per enllaçar a la fitxa de l'Atles) */
   atlesGlobal: boolean;
-  /** Proposta automàtica a partir del nom de l'espai (si no està vinculat) */
+  /**
+   * Proposta automàtica a partir del nom de l'espai (si no està vinculat). Sense
+   * `vincleLliure`, només el municipi que hi correspon sense ambigüitat.
+   */
   propostes: AtlesMunicipiOpcio[];
-  /** Resultats de la cerca (?q=) */
+  /** Resultats de la cerca (?q=; només amb `vincleLliure`) */
   resultats?: AtlesMunicipiOpcio[];
 }
 

@@ -36,22 +36,42 @@ export async function GET(req: NextRequest, { params }: Ctx) {
   const espai = access.espai;
   const m = espai.municipiIne ? resolMunicipi(espai.municipiIne) : null;
   const user = await currentMunicipiUser(session);
-  const atlesGlobal = !user.municipiOnly && (await hasPermission(user.id, user.role, "atles", "VIEW").catch(() => false));
+  const [atlesGlobal, adminAtlesGlobal] = user.municipiOnly
+    ? [false, false]
+    : await Promise.all([
+        hasPermission(user.id, user.role, "atles", "VIEW").catch(() => false),
+        hasPermission(user.id, user.role, "atles.configuracio", "EDIT").catch(() => false),
+      ]);
+  // Mateixa regla que el PUT (potVincularEspai): el que s'ofereix aquí no acaba en 403
+  const permisVincle = canMunicipi(access, "atles.vincle", "EDIT");
+  const vincleLliure = access.clioAdmin || adminAtlesGlobal;
+  const resolucioNom = resolMunicipiPerNom(textMunicipiDeEspai(espai.nom));
+  const proposta = resolucioNom.municipi?.ine ?? null;
+  const regla = { clioAdmin: access.clioAdmin, adminAtlesGlobal, permisVincle, actual: espai.municipiIne ?? null, proposta };
   let propostes: AtlesMunicipiOpcio[] = [];
   if (!m && potVincular(access)) {
-    const { municipi, resolucio } = resolMunicipiPerNom(textMunicipiDeEspai(espai.nom));
-    const ms = municipi ? [municipi] : resolucio.candidats.slice(0, 5).map((c) => resolMunicipi(c.ine)).filter((x): x is MunicipiResolt => !!x);
+    const ms = vincleLliure
+      ? resolucioNom.municipi
+        ? [resolucioNom.municipi]
+        : resolucioNom.resolucio.candidats.slice(0, 5).map((c) => resolMunicipi(c.ine)).filter((x): x is MunicipiResolt => !!x)
+      : resolucioNom.municipi && potVincularEspai(regla, resolucioNom.municipi.ine)
+        ? [resolucioNom.municipi]
+        : [];
     propostes = await opcions(ms, espai.id);
   }
   const q = req.nextUrl.searchParams.get("q")?.trim().slice(0, 80);
   const resposta: AtlesVincleEstat = {
     vinculat: m ? { ine: m.ine, nom: m.nom, comarca: m.comarcaNom, vegueria: m.vegueriaNom, poblacio: m.poblacio, ambitId: idMunicipi(m.ine) } : null,
-    potVincular: potVincular(access),
+    potVincular: !m && potVincular(access) && (vincleLliure || propostes.length > 0),
+    permisVincle: potVincular(access),
+    potDesvincular: !!m && potVincular(access),
+    vincleLliure: potVincular(access) && vincleLliure,
+    potRevincular: vincleLliure || (permisVincle && !!proposta),
     potVeure: canMunicipi(access, "atles", "VIEW"),
     potEditar: canMunicipi(access, "atles", "EDIT"),
     atlesGlobal,
     propostes,
-    ...(q && potVincular(access) ? { resultats: await opcions(cercaMunicipis(q, 12), espai.id) } : {}),
+    ...(q && potVincular(access) && vincleLliure ? { resultats: await opcions(cercaMunicipis(q, 12), espai.id) } : {}),
   };
   return NextResponse.json(resposta);
 }

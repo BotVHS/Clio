@@ -20,7 +20,7 @@ import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { useToast } from "@/components/ui/Toast";
 import { FitxaAmbit } from "@/components/atles/fitxa/FitxaAmbit";
 import { Avis, Confirmacio, EstatError } from "@/components/atles/fitxa/base/ui";
-import { atlesFetch, missatgeError } from "@/components/atles/fitxa/base/api";
+import { atlesFetch, esSensePermis, missatgeError } from "@/components/atles/fitxa/base/api";
 import { ambitDinsEspai, destiEnllacAtles, reescriuUrlAtles, type AtlesMunicipiOpcio, type AtlesVincleEstat } from "@/lib/atles-espai";
 
 // ─── Redirecció de l'API (comptador de referències) ──────────────────────────
@@ -96,8 +96,10 @@ function SenseVincle({ estat, urlVincle, onCanvi }: { estat: AtlesVincleEstat; u
   const [resultats, setResultats] = useState<AtlesMunicipiOpcio[] | null>(null);
   const [cercant, setCercant] = useState(false);
   const [desant, setDesant] = useState<string | null>(null);
+  const [errorVincle, setErrorVincle] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!estat.vincleLliure) return;
     const t = q.trim();
     if (t.length < 2) {
       setResultats(null);
@@ -115,16 +117,20 @@ function SenseVincle({ estat, urlVincle, onCanvi }: { estat: AtlesVincleEstat; u
       }
     }, 250);
     return () => clearTimeout(h);
-  }, [q, urlVincle]);
+  }, [q, urlVincle, estat.vincleLliure]);
 
   const vincula = async (m: AtlesMunicipiOpcio) => {
     setDesant(m.ine);
+    setErrorVincle(null);
     try {
       await atlesFetch(urlVincle, { method: "PUT", json: { ine: m.ine } });
       toast.success(`Espai vinculat amb ${m.nom}`);
       onCanvi();
     } catch (e) {
-      toast.error(missatgeError(e));
+      // El missatge del servidor (403: qui pot vincular-lo; 409: municipi ja vinculat) es
+      // queda a la vista, no només en un avís efímer
+      setErrorVincle(missatgeError(e, "No s'ha pogut vincular l'espai. Torna-ho a provar."));
+      if (esSensePermis(e)) onCanvi();
     } finally {
       setDesant(null);
     }
@@ -134,14 +140,24 @@ function SenseVincle({ estat, urlVincle, onCanvi }: { estat: AtlesVincleEstat; u
     return (
       <div className="max-w-[720px]">
         <Avis to="neutre" icona={Network} titol="Aquest espai encara no està vinculat a l'Atles">
-          Quan un administrador de l&apos;espai el vinculi amb el municipi oficial, aquí podreu treballar l&apos;organització del partit al municipi: comitè, junta,
-          candidatura, regidors, objectius i activitat.
+          {estat.permisVincle ? (
+            <>
+              El nom de l&apos;espai no correspon sense ambigüitat a cap municipi oficial, i només un administrador de Clio o de l&apos;Atles pot triar-lo. Demana-li que
+              el vinculi; després, aquí podreu treballar l&apos;organització del partit al municipi.
+            </>
+          ) : (
+            <>
+              Quan un administrador el vinculi amb el municipi oficial, aquí podreu treballar l&apos;organització del partit al municipi: comitè, junta, candidatura,
+              regidors, objectius i activitat.
+            </>
+          )}
         </Avis>
       </div>
     );
   }
 
-  const llista = resultats ?? estat.propostes;
+  const lliure = estat.vincleLliure;
+  const llista = (lliure ? resultats : null) ?? estat.propostes;
   return (
     <section className="max-w-[720px] space-y-16" aria-labelledby="vincle-titol">
       <div className="space-y-4">
@@ -149,11 +165,25 @@ function SenseVincle({ estat, urlVincle, onCanvi }: { estat: AtlesVincleEstat; u
           Vincula l&apos;espai amb el municipi de l&apos;Atles
         </h2>
         <p className="text-[13px] text-text-secondary leading-relaxed">
-          Tria el municipi oficial d&apos;aquest espai. Un cop vinculat, els membres amb permís podran treballar des d&apos;aquí l&apos;organització del partit al municipi
+          {lliure ? "Tria el municipi oficial d'aquest espai." : "Confirma el municipi oficial d'aquest espai."} Un cop vinculat, els membres amb permís podran treballar des d&apos;aquí l&apos;organització del partit al municipi
           (implantació, comitè executiu local i junta, candidatura, regidors, objectius, activitat i alertes), només per a aquest municipi. Cada municipi només es pot
           vincular a un espai.
         </p>
       </div>
+      {!lliure && (
+        <p className="text-[12px] text-text-secondary leading-relaxed">
+          Només pots vincular-lo amb el municipi que correspon al nom de l&apos;espai. Per triar-ne un altre o canviar-lo més endavant, cal un administrador de Clio o
+          de l&apos;Atles.
+        </p>
+      )}
+      {errorVincle && (
+        <div role="alert">
+          <Avis to="error" titol="No s'ha pogut vincular l'espai">
+            {errorVincle}
+          </Avis>
+        </div>
+      )}
+      {lliure && (
       <label className="relative block">
         <span className="sr-only">Cerca el municipi pel nom o el codi INE</span>
         <Search size={14} className="absolute left-10 top-1/2 -translate-y-1/2 text-text-tertiary" aria-hidden="true" />
@@ -167,6 +197,7 @@ function SenseVincle({ estat, urlVincle, onCanvi }: { estat: AtlesVincleEstat; u
         />
         {cercant && <Loader2 size={14} className="absolute right-10 top-1/2 -translate-y-1/2 animate-spin text-text-tertiary" aria-hidden="true" />}
       </label>
+      )}
       <div>
         <p className="text-[11px] font-bold uppercase tracking-[1px] text-text-tertiary mb-6">{resultats ? "Resultats" : "Proposta a partir del nom de l'espai"}</p>
         {llista.length === 0 ? (
@@ -305,7 +336,7 @@ function EspaiVinculat({
               <ExternalLink size={13} aria-hidden="true" /> Obre a l&apos;Atles
             </Link>
           )}
-          {estat.potVincular && (
+          {estat.potDesvincular && (
             <button type="button" className={BOTO_SECUNDARI} onClick={() => setConfirmaDesvincle(true)}>
               <Link2Off size={13} aria-hidden="true" /> Desvincula
             </button>
@@ -327,7 +358,13 @@ function EspaiVinculat({
       <Confirmacio
         obert={confirmaDesvincle}
         titol="Desvincular l'espai de l'Atles?"
-        text={`L'espai deixarà de mostrar l'organització de ${vinculat.nom}. No s'esborra cap dada de l'Atles i es pot tornar a vincular quan vulguis.`}
+        text={`L'espai deixarà de mostrar l'organització de ${vinculat.nom}. No s'esborra cap dada de l'Atles. ${
+          estat.vincleLliure
+            ? "Es pot tornar a vincular quan vulguis."
+            : estat.potRevincular
+              ? "Només el podràs tornar a vincular amb el municipi que correspon al nom de l'espai; per triar-ne un altre caldrà un administrador de Clio o de l'Atles."
+              : "No el podràs tornar a vincular tu: caldrà un administrador de Clio o de l'Atles."
+        }`}
         textBoto="Desvincula"
         perillos
         onConfirma={desvincula}
