@@ -208,12 +208,15 @@ export function compleixCriteri(c: CriteriEstat, ind: IndicadorsAmbit): boolean 
   }
 }
 
-/** Estat calculat: el de més ordre que compleix tots els criteris (o el més baix). */
+/**
+ * Estat calculat: el de més ordre que compleix tots els criteris (o el més baix). Un estat
+ * sense criteris només es pot fixar a mà (si no, `[].every` el donaria sempre per assolit).
+ */
 export function calculaEstat(ind: IndicadorsAmbit, estatsActius: ReadonlyArray<EstatCataleg>): EstatCataleg | null {
   let millor: EstatCataleg | null = null;
   for (const e of estatsActius) {
     const criteris = Array.isArray(e.criteris) ? e.criteris : [];
-    if (criteris.every((c) => compleixCriteri(c, ind)) && (!millor || e.ordre > millor.ordre)) millor = e;
+    if (criteris.length > 0 && criteris.every((c) => compleixCriteri(c, ind)) && (!millor || e.ordre > millor.ordre)) millor = e;
   }
   return millor ?? estatsActius[0] ?? null;
 }

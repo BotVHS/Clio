@@ -28,6 +28,41 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (v.personaId !== undefined && !(await personaExisteix(v.personaId))) return errorResponse("Persona desconeguda", "VALIDATION_ERROR", 400);
   const ara = new Date();
   const canviPersona = v.personaId !== undefined && v.personaId !== r.c.personaId;
+  if (canviPersona && v.personaId) {
+    const ja = await prisma.atlesCarrec.findFirst({
+      where: { id: { not: r.c.id }, tipusCarrecId: r.c.tipusCarrecId, personaId: v.personaId, dataFi: null, ...(r.c.organId ? { organId: r.c.organId } : { organId: null, ambitId: r.c.ambitId }) },
+      select: { id: true },
+    });
+    if (ja) return errorResponse("Aquesta persona ja ocupa aquest càrrec", "VALIDATION_ERROR", 400);
+  }
+  if (canviPersona && r.c.personaId) {
+    // Substitució d'una persona per una altra (o per cap): el mandat anterior es tanca i
+    // queda a l'historial; el nou ocupant (o la vacant) és una assignació nova.
+    const dataCanvi = (v.personaId ? aData(v.dataInici) : null) ?? ara;
+    const nou = await prisma.$transaction(async (tx) => {
+      await tx.atlesCarrec.update({ where: { id: r.c.id }, data: { dataFi: dataCanvi, motiuFi: v.personaId ? "Substitució" : "Cessament" } });
+      return tx.atlesCarrec.create({
+        data: {
+          tipusCarrecId: r.c.tipusCarrecId,
+          organId: r.c.organId,
+          ambitId: r.c.ambitId,
+          personaId: v.personaId,
+          estat: v.estat ?? (v.personaId ? "OCUPAT" : "VACANT"),
+          dataInici: v.personaId ? dataCanvi : null,
+          vacantDes: v.personaId ? null : dataCanvi,
+          origen: v.origen ?? null,
+          mandatNum: v.mandatNum ?? null,
+          ordre: v.ordre ?? r.c.ordre,
+          notes: v.notes ?? null,
+          documentDriveNodeId: v.documentDriveNodeId ?? null,
+        },
+        include: includeCarrec,
+      });
+    });
+    await auditAtles(g.ctx, "ATLES_CARREC_UPDATE", "AtlesCarrec", nou.id, { camps: Object.keys(v), canviPersona, substitueix: r.c.id });
+    await despresDeCanvi(g.ctx, r.afectats);
+    return NextResponse.json(vistaCarrec(nou, g.ctx.perm));
+  }
   const c = await prisma.atlesCarrec.update({
     where: { id: r.c.id },
     data: {

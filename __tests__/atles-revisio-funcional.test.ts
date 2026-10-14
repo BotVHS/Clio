@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { falten, ordinal, pl } from "@/lib/atles-text";
 import { admetDiversosPerAmbit, avaluaOrgan } from "@/lib/atles-organs";
-import { descriuCriteri } from "@/lib/atles-estats";
+import { calculaEstat, descriuCriteri, indexa } from "@/lib/atles-estats";
 import { midaLlista, regidorsPerPoblacio, validaLlista } from "@/lib/atles-candidatura";
 import { parametresDe, poblacioLegalDe, poblacioLOREG, PARAMETRES_PER_DEFECTE } from "@/lib/atles-model";
 import { construeixContext, indicadorsDe } from "@/lib/atles-resum";
@@ -129,5 +129,15 @@ describe("409: revisió obsoleta vs. altres conflictes", () => {
     expect(missatgeError(dup)).toBe("Ja hi ha un òrgan vigent d'aquest tipus");
     expect(esConflicte(errorApi("x", 409, "JA_VINCULAT", null))).toBe(false);
     expect(esConflicte(errorApi("x", 409, "CONFLICT", null))).toBe(true);
+  });
+});
+
+describe("estat d'implantació", () => {
+  it("un estat sense criteris (nou al catàleg) només es fixa a mà: no es dona per assolit", () => {
+    const d = dadesBuides();
+    const ix = indexa(d);
+    const manual = { ...ix.estatsActius[ix.estatsActius.length - 1], id: "x", clau: "MANUAL", ordre: 99, criteris: [] };
+    const ind = indicadorsDe(construeixContext(d), "M08298");
+    expect(calculaEstat(ind, [...ix.estatsActius, manual])?.clau).toBe("SENSE_PRESENCIA");
   });
 });
