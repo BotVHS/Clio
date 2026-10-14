@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { Prisma } from "@prisma/client";
+import type { Prisma, Role } from "@prisma/client";
+import { accesAtlesUsuari } from "@/lib/atles-organigrama-servei";
+import { potVeure } from "@/lib/atles-ambits";
 import { prisma } from "@/lib/prisma";
 import { errorResponse, zodErrorResponse } from "@/lib/api-utils";
 import { checkPermission } from "@/lib/api-permissions";
@@ -24,7 +26,13 @@ export async function GET(req: NextRequest) {
     },
     orderBy: { updatedAt: "desc" },
   });
-  return NextResponse.json(items);
+  // Atles: la miniatura d'un organigrama vinculat s'ha dibuixat amb els noms; qui no els pot
+  // veure (sense atles.organs o fora del seu abast) no la rep
+  if (!items.some((i) => i.atlesAbast)) return NextResponse.json(items);
+  const u = perm.session.user;
+  const acces = await accesAtlesUsuari(u.id, u.role as Role).catch(() => null);
+  const veuNoms = (ambitId: string | null) => !!acces?.organs && (acces.abast.total || (!!ambitId && potVeure(acces.abast, ambitId)));
+  return NextResponse.json(items.map((i) => (i.atlesAbast && !veuNoms(i.atlesAmbitId) ? { ...i, miniatura: null } : i)));
 }
 
 // ─── POST /api/organigrama ─────────────────────────────────────────────────────

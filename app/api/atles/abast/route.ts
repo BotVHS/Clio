@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { ambitNode, ambitRef, auditAtles, cos, guarda, noTrobat } from "@/lib/atles-api";
+import { ambitNode, ambitRef, auditAtles, cos, foraAbast, guarda, noTrobat } from "@/lib/atles-api";
 import { abastCrea } from "@/lib/atles-schemas";
 import type { AtlesAbastResposta } from "@/lib/atles-contracte";
 import type { AtlesAbastCreat, AtlesAbastRetirat } from "@/lib/atles-contracte";
@@ -12,6 +12,9 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   const g = await guarda(req, "atles.configuracio", "EDIT");
   if (!g.ok) return g.response;
+  // Gestionar abastos només ho pot fer qui veu tot Catalunya: un usuari amb abast limitat
+  // podria esborrar-se la seva assignació (sense cap fila = tot Catalunya) o ampliar-la
+  if (!g.ctx.abast.total) return foraAbast();
   const usuari = req.nextUrl.searchParams.get("usuari");
   const files = await prisma.atlesAmbitUsuari.findMany({
     where: usuari ? { userId: usuari } : {},
@@ -32,6 +35,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const g = await guarda(req, "atles.configuracio", "EDIT");
   if (!g.ok) return g.response;
+  // Gestionar abastos només ho pot fer qui veu tot Catalunya: un usuari amb abast limitat
+  // podria esborrar-se la seva assignació (sense cap fila = tot Catalunya) o ampliar-la
+  if (!g.ctx.abast.total) return foraAbast();
   const b = await cos(req, abastCrea);
   if (!b.ok) return b.response;
   const v = b.data;
@@ -51,6 +57,9 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const g = await guarda(req, "atles.configuracio", "EDIT");
   if (!g.ok) return g.response;
+  // Gestionar abastos només ho pot fer qui veu tot Catalunya: un usuari amb abast limitat
+  // podria esborrar-se la seva assignació (sense cap fila = tot Catalunya) o ampliar-la
+  if (!g.ctx.abast.total) return foraAbast();
   const id = req.nextUrl.searchParams.get("id");
   if (!id) return errorResponse("Falta l'id", "VALIDATION_ERROR", 400);
   const f = await prisma.atlesAmbitUsuari.findUnique({ where: { id } });

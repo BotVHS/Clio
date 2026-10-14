@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
-import { auditAtles, cos, despresDeCanvi, guarda } from "@/lib/atles-api";
+import { auditAtles, cos, despresDeCanvi, foraAbast, guarda } from "@/lib/atles-api";
 import { conciliacioAplica } from "@/lib/atles-schemas";
 import { aplicaConciliacio, conciliacioAutomatica, pendentsConciliacio } from "@/lib/atles-integracions";
 import { resolMunicipi } from "@/lib/territori-catalunya";
@@ -30,6 +30,8 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const g = await guarda(req, "atles.configuracio", "EDIT");
   if (!g.ok) return g.response;
+  // Afecta militants i espais de tot Catalunya
+  if (!g.ctx.abast.total) return foraAbast();
   const b = await cos(req, conciliacioAplica);
   if (!b.ok) return b.response;
   const v = b.data;
