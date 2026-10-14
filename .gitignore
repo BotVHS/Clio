@@ -78,3 +78,6 @@ data.ms/
 # Python
 __pycache__/
 *.pyc
+
+# Models de Tesseract descarregats en temps d'execució
+*.traineddata
