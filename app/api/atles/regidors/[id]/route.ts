@@ -30,10 +30,12 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     if (!t || t.categoria !== "INSTITUCIONAL") return errorResponse("El tipus de càrrec ha de ser institucional", "VALIDATION_ERROR", 400);
   }
   const { dataAlta, dataBaixa, ...resta } = v;
-  const baixa = v.estat === "BAIXA" && dataBaixa === undefined ? new Date() : aData(dataBaixa);
+  // Reactivar (ACTIU) esborra la baixa anterior: si no, el registre continuaria comptant com a
+  // no vigent (dataBaixa) encara que l'estat digui ACTIU.
+  const baixa = v.estat === "BAIXA" && dataBaixa === undefined ? new Date() : v.estat === "ACTIU" && dataBaixa === undefined ? null : aData(dataBaixa);
   const nou = await prisma.atlesRegidor.update({
     where: { id: params.id },
-    data: { ...resta, ...(dataAlta !== undefined ? { dataAlta: aData(dataAlta) } : {}), ...(baixa !== undefined ? { dataBaixa: baixa } : {}) },
+    data: { ...resta, ...(dataAlta !== undefined ? { dataAlta: aData(dataAlta) } : {}), ...(baixa !== undefined ? { dataBaixa: baixa } : {}), ...(v.estat === "ACTIU" && v.motiuBaixa === undefined ? { motiuBaixa: null } : {}) },
     include: includeRegidor,
   });
   await auditAtles(g.ctx, "ATLES_REGIDOR_UPDATE", "AtlesRegidor", params.id, { camps: Object.keys(v), estat: v.estat });

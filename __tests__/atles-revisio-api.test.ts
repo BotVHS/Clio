@@ -66,6 +66,8 @@ import { invalidaAtles } from "@/lib/atles-dades";
 import { POST as postOrgan } from "@/app/api/atles/organs/route";
 import { PATCH as patchOrgan } from "@/app/api/atles/organs/[id]/route";
 import { PATCH as patchCarrec } from "@/app/api/atles/carrecs/[id]/route";
+import { PATCH as patchRegidor } from "@/app/api/atles/regidors/[id]/route";
+import { sincronitzaRegidors } from "@/lib/atles-integracions";
 
 const req = (url: string, init?: { method?: string; body?: unknown }) =>
   new NextRequest(new URL(url, "http://localhost"), { method: init?.method ?? "GET", ...(init?.body !== undefined ? { body: JSON.stringify(init.body), headers: { "content-type": "application/json" } } : {}) });
@@ -147,5 +149,29 @@ describe("càrrecs: canviar la persona conserva l'historial", () => {
     st.overrides.atlesPersona = { findUnique: async () => ({ id: "pB", anonimitzada: false }), count: async () => 1 };
     const r = await patchCarrec(req("/api/atles/carrecs/c1", { method: "PATCH", body: { personaId: "pB" } }), { params: { id: "c1" } });
     expect(r.status).toBe(400);
+  });
+});
+
+describe("regidors", () => {
+  const ple = (a: unknown) => ({ id: "r1", ambitId: "M08298", personaId: null, nom: "Joana", govern: false, estat: "ACTIU", mandatNum: 1, dataAlta: null, dataBaixa: null, motiuBaixa: null, municipiRegidorId: null, notes: null, ambit: { id: "M08298", tipus: "MUNICIPI", codi: "08298", nom: "Vic" }, tipusCarrec: null, eleccio: null, ...((a as { data: object }).data ?? {}) });
+
+  it("reactivar (ACTIU) esborra la data de baixa", async () => {
+    st.overrides.atlesRegidor = { findUnique: async () => ({ ambitId: "M08298" }), update: async (a: unknown) => ple(a) };
+    const r = await patchRegidor(req("/api/atles/regidors/r1", { method: "PATCH", body: { estat: "ACTIU" } }), { params: { id: "r1" } });
+    expect(r.status).toBe(200);
+    expect(crides("atlesRegidor", "update")[0].data).toMatchObject({ estat: "ACTIU", dataBaixa: null, motiuBaixa: null });
+  });
+
+  it("la sincronització trasllada els registres d'un espai revinculat a un altre municipi", async () => {
+    st.overrides.espaiMunicipal = { findMany: async () => [{ id: "e1", nom: "Ajuntament", municipiIne: "17147" }] };
+    st.overrides.atlesTipusCarrec = { findMany: async () => [{ id: "tR", clau: "REGIDOR" }] };
+    st.overrides.municipiRegidor = { findMany: async () => [{ id: "mr1", nom: "Joana", rol: "REGIDOR", actiu: true, noAdscrit: false, dataAlta: null, dataBaixa: null, motiuBaixa: null, grup: { govern: false } }] };
+    st.overrides.atlesRegidor = {
+      findUnique: async () => ({ id: "r1", ambitId: "M08298", nom: "Joana", estat: "ACTIU", govern: false, tipusCarrecId: "tR", dataBaixa: null }),
+      findMany: async () => [],
+    };
+    const res = await sincronitzaRegidors(() => true);
+    expect(crides("atlesRegidor", "update")[0].data).toMatchObject({ ambitId: "M17147" });
+    expect(res.ambits.sort()).toEqual(["M08298", "M17147"]);
   });
 });

@@ -49,13 +49,15 @@ export async function sincronitzaRegidors(potEditar: (ambitId: string) => boolea
         dataBaixa: enActiu ? null : r.dataBaixa ?? new Date(),
         motiuBaixa: enActiu ? null : r.motiuBaixa,
       };
-      const existent = await prisma.atlesRegidor.findUnique({ where: { municipiRegidorId: r.id }, select: { id: true, nom: true, estat: true, govern: true, tipusCarrecId: true, dataBaixa: true } });
+      const existent = await prisma.atlesRegidor.findUnique({ where: { municipiRegidorId: r.id }, select: { id: true, ambitId: true, nom: true, estat: true, govern: true, tipusCarrecId: true, dataBaixa: true } });
       if (enActiu) vius.add(r.id);
       if (!existent) {
         if (!enActiu) continue;
         await prisma.atlesRegidor.create({ data: { ...data, municipiRegidorId: r.id } });
         creats++;
-      } else if (existent.nom !== data.nom || existent.estat !== data.estat || existent.govern !== data.govern || existent.tipusCarrecId !== data.tipusCarrecId) {
+      } else if (existent.ambitId !== data.ambitId || existent.nom !== data.nom || existent.estat !== data.estat || existent.govern !== data.govern || existent.tipusCarrecId !== data.tipusCarrecId) {
+        // L'espai s'ha vinculat a un altre municipi: el registre s'hi trasllada
+        if (existent.ambitId !== ambitId) ambits.add(existent.ambitId);
         await prisma.atlesRegidor.update({ where: { id: existent.id }, data });
         if (data.estat === "BAIXA" && existent.estat !== "BAIXA") baixes++;
         else actualitzats++;
