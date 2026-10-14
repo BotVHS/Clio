@@ -104,3 +104,15 @@ describe("Espai municipal: vincle amb l'Atles", () => {
     expect(potVincularEspai({ clioAdmin: false, adminAtlesGlobal: true, permisVincle: false, actual: "08298", proposta: null }, "17079")).toBe(true);
   });
 });
+
+describe("Dia D: war room només de lectura", () => {
+  it("sense l'àmbit nacional (que ara només dona EDIT) no pot fer triatge", async () => {
+    const { potActuar, potVeure } = await import("@/lib/diad-core");
+    const el = { id: "i1", kind: "INCIDENCIA" as const, estat: "OBERTA" as const, nivellActual: "NACIONAL" as const, prioritat: "NORMAL" as const, municipiIne: "08187", comarcaCodi: "40" };
+    const nomesLectura = { personaId: null, clauAssignacio: "u:1", ambits: [], warroom: true, warroomEdit: false };
+    expect(potVeure(nomesLectura, el)).toBe(true);
+    expect(potActuar(nomesLectura, el, "prioritat")).toBe(false);
+    expect(potActuar(nomesLectura, el, "estat")).toBe(false);
+    expect(potActuar({ ...nomesLectura, warroomEdit: true }, el, "prioritat")).toBe(true);
+  });
+});

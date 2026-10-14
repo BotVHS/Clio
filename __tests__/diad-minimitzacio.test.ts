@@ -78,7 +78,7 @@ describe("xifratge de dades de persones", () => {
 
 describe("abast de meses per actor", () => {
   const mesa = { id: "m1", colegiId: "c1", municipiIne: "08187", comarcaCodi: "40", vegueriaCodi: "01" };
-  const buit = { assignacions: [], ambits: [], warroom: false };
+  const buit = { assignacions: [], ambits: [], warroom: false, warroomEdit: false };
   const assig = (x: object) => ({ id: "a", rol: "INTERVENTOR" as const, mesaId: null, colegiId: null, municipiIne: null, torn: "COMPLET" as const, estatAcreditacio: "ACREDITADA" as const, ...x });
 
   it("assignació directa, apoderat de col·legi o municipi, coordinador i war room", () => {
@@ -89,7 +89,10 @@ describe("abast de meses per actor", () => {
     expect(potMesa({ ...buit, assignacions: [assig({ rol: "APODERAT", municipiIne: "08187" })] }, mesa)).toBe(true);
     expect(potMesa({ ...buit, ambits: [{ nivell: "COMARCA", comarcaCodi: "40" }] }, mesa)).toBe(true);
     expect(potMesa({ ...buit, ambits: [{ nivell: "COMARCA", comarcaCodi: "41" }] }, mesa)).toBe(false);
-    expect(potMesa({ ...buit, warroom: true }, mesa)).toBe(true);
+    // War room: llegir amb VIEW; escriure només amb EDIT
+    expect(potMesa({ ...buit, warroom: true }, mesa)).toBe(false);
+    expect(potMesa({ ...buit, warroom: true }, mesa, true)).toBe(true);
+    expect(potMesa({ ...buit, warroom: true, warroomEdit: true }, mesa)).toBe(true);
   });
 
   it("filtre Prisma per àmbits", () => {

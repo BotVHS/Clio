@@ -19,7 +19,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   const a = r.actor;
   const f = await prisma.diaDFitxer.findFirst({ where: { id: params.fid, eleccioId: a.eleccioId }, include: { acta: { include: { mesa: true } } } });
   if (!f) return noTrobat("Fitxer");
-  const permes = f.acta ? potMesa(a, f.acta.mesa) : f.incidenciaId ? !!(await carregaElement(a, "INCIDENCIA", f.incidenciaId)) : false;
+  const permes = f.acta ? potMesa(a, f.acta.mesa, true) : f.incidenciaId ? !!(await carregaElement(a, "INCIDENCIA", f.incidenciaId)) : false;
   if (!permes) return noTrobat("Fitxer");
   const buf = await llegeixFitxer(f);
   await audit({ ...autorAudit(a), action: "DIAD_FITXER_VIEW", resource: "DiaDFitxer", resourceId: f.id, details: { eleccioId: a.eleccioId, personaId: a.personaId, actaId: f.actaId, incidenciaId: f.incidenciaId }, ...metaReq(req) });

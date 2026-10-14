@@ -34,13 +34,13 @@ export async function ubicacioCamp(actor: ActorDiaD, ref: { mesaId?: string; col
     const c = await prisma.diaDColegi.findFirst({ where: { id: colegiId, eleccioId: actor.eleccioId } });
     if (!c) return null;
     const u = { colegiId: c.id, municipiIne: c.municipiIne, comarcaCodi: c.comarcaCodi, vegueriaCodi: c.vegueriaCodi };
-    const ok = actor.warroom || actor.assignacions.some((a) => a.colegiId === c.id || (!a.mesaId && !a.colegiId && a.municipiIne === c.municipiIne)) || actor.ambits.some((a) => dinsAmbit(a, u));
+    const ok = actor.warroomEdit || actor.assignacions.some((a) => a.colegiId === c.id || (!a.mesaId && !a.colegiId && a.municipiIne === c.municipiIne)) || actor.ambits.some((a) => dinsAmbit(a, u));
     return ok ? u : null;
   }
   if (municipiIne) {
     const t = resolAmbitMunicipi(municipiIne);
     const u = { municipiIne, comarcaCodi: t.comarcaCodi, vegueriaCodi: t.vegueriaCodi };
-    const ok = actor.warroom || actor.assignacions.some((a) => a.municipiIne === municipiIne) || actor.ambits.some((a) => dinsAmbit(a, u));
+    const ok = actor.warroomEdit || actor.assignacions.some((a) => a.municipiIne === municipiIne) || actor.ambits.some((a) => dinsAmbit(a, u));
     return ok ? u : null;
   }
   return null;

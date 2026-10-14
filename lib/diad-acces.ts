@@ -146,7 +146,9 @@ export async function resolActorDiaD(req: NextRequest, opts: { eleccioId?: strin
   }
   if (!eleccio || (!persona && !warroom)) return null;
   const ctx = persona ? await carregaContextPersona(persona.id) : { assignacions: [], ambits: [] as Ambit[] };
-  const ambits = warroom ? [{ nivell: "NACIONAL" as const }, ...ctx.ambits] : ctx.ambits;
+  // L'àmbit nacional (actuar a tot arreu) només amb EDIT: amb VIEW, `warroom` dona la lectura
+  // de tot però les accions es decideixen pels àmbits propis de la persona vinculada
+  const ambits = warroomEdit ? [{ nivell: "NACIONAL" as const }, ...ctx.ambits] : ctx.ambits;
   return {
     via: "SESSIO_CLIO",
     eleccio,
@@ -195,10 +197,11 @@ export interface MesaUbicada {
 
 /**
  * Pot actuar sobre una mesa: assignació directa; apoderat del col·legi o del municipi;
- * coordinador amb la mesa dins l'àmbit; o war room.
+ * coordinador amb la mesa dins l'àmbit; o war room (per escriure, amb EDIT; `lectura` =
+ * només consultar, p. ex. una foto de l'acta, n'hi ha prou amb VIEW).
  */
-export function potMesa(actor: Pick<ActorDiaD, "assignacions" | "ambits" | "warroom">, mesa: MesaUbicada): boolean {
-  if (actor.warroom) return true;
+export function potMesa(actor: Pick<ActorDiaD, "assignacions" | "ambits" | "warroom" | "warroomEdit">, mesa: MesaUbicada, lectura = false): boolean {
+  if (lectura ? actor.warroom : actor.warroomEdit) return true;
   for (const a of actor.assignacions) {
     if (a.mesaId === mesa.id) return true;
     if (!a.mesaId && a.colegiId && a.colegiId === mesa.colegiId) return true;
