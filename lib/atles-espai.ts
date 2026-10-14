@@ -86,6 +86,8 @@ export type MetodeHttp = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
  * no hi són: dins de l'espai no tenen sentit o revelarien dades d'altres municipis.
  */
 export const RUTES_ESPAI: ReadonlyArray<{ patro: string; metodes: ReadonlyArray<MetodeHttp> }> = [
+  // Mapa: els àmbits de fora de l'abast arriben marcats `fora` i sense dades (minimapa)
+  { patro: "mapa", metodes: ["GET"] },
   { patro: "ambits", metodes: ["GET"] },
   { patro: "ambits/:id", metodes: ["GET"] },
   { patro: "ambits/:id/implantacio", metodes: ["PATCH"] },

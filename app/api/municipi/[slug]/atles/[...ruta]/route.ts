@@ -3,6 +3,7 @@ import { errorResponse } from "@/lib/api-utils";
 import { resolRutaEspai } from "@/lib/atles-espai";
 import { contextAtlesEspai } from "@/lib/atles-espai-servidor";
 import { executaAmbEspai } from "@/lib/atles-espai-context";
+import * as mapa from "@/app/api/atles/mapa/route";
 import * as ambits from "@/app/api/atles/ambits/route";
 import * as ambit from "@/app/api/atles/ambits/[id]/route";
 import * as implantacio from "@/app/api/atles/ambits/[id]/implantacio/route";
@@ -42,7 +43,7 @@ type Gestor = (req: NextRequest, ctx: { params: Record<string, string> }) => Pro
 
 /** Mòduls de /api/atles/** per patró de lib/atles-espai.ts (RUTES_ESPAI). */
 const MODULS: Record<string, Partial<Record<string, unknown>>> = {
-  ambits, "ambits/:id": ambit, "ambits/:id/implantacio": implantacio, "ambits/:id/historial": historial, "ambits/:id/fills": fills,
+  mapa, ambits, "ambits/:id": ambit, "ambits/:id/implantacio": implantacio, "ambits/:id/historial": historial, "ambits/:id/fills": fills,
   organs, "organs/:id": organ, "organs/:id/carrecs": organCarrecs, "organs/:id/organigrama": organOrganigrama,
   carrecs, "carrecs/:id": carrec,
   persones, "persones/:id": persona, "persones/:id/contacte": personaContacte,

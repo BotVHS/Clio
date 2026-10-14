@@ -88,7 +88,8 @@ describe("Atles a l'espai municipal — rutes", () => {
     expect(resolRutaEspai(["regidors", "sincronitza"], "POST")).toEqual({ patro: "regidors/sincronitza", params: {} });
     expect(resolRutaEspai(["regidors", "abc"], "PATCH")).toEqual({ patro: "regidors/:id", params: { id: "abc" } });
     expect(resolRutaEspai(["persones", "abc"], "DELETE")).toBe("METODE");
-    expect(resolRutaEspai(["mapa"], "GET")).toBeNull();
+    expect(resolRutaEspai(["radar"], "GET")).toBeNull();
+    expect(resolRutaEspai(["taula"], "GET")).toBeNull();
     expect(resolRutaEspai(["importar"], "POST")).toBeNull();
     expect(resolRutaEspai(["exportar"], "GET")).toBeNull();
     expect(resolRutaEspai(["abast"], "GET")).toBeNull();

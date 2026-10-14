@@ -3,13 +3,13 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ScrollText, Users, Settings, KanbanSquare, Mic, Search, ClipboardList, Gavel, Flag, BookOpen, Megaphone } from "lucide-react";
+import { ScrollText, Users, Settings, KanbanSquare, Mic, Search, ClipboardList, Gavel, Flag, BookOpen, Megaphone, Network } from "lucide-react";
 import { useMunicipi } from "./MunicipiContext";
 import { AltaveuInsignia, hrefAltaveuMunicipi } from "@/components/altaveu/pestanya";
 
 /** Pestanyes de l'espai municipal, segons els permisos del rol de l'usuari. */
 export function MunicipiTabs() {
-  const { slug, basePath, can, clioUser } = useMunicipi();
+  const { slug, basePath, can, clioUser, clioAdmin } = useMunicipi();
   const pathname = usePathname();
   // Amb el subdomini, usePathname retorna la ruta visible (/decrets...); a l'host principal, /municipi/{slug}/...
   const current = basePath && pathname.startsWith(basePath) ? pathname.slice(basePath.length) || "/" : pathname;
@@ -33,6 +33,8 @@ export function MunicipiTabs() {
     ...(can("altaveu") ? [{ href: "/altaveu", label: "Altaveu", icon: Megaphone }] : []),
     ...(can("decrets") ? [{ href: "/decrets", label: "Decrets", icon: ScrollText }] : []),
     ...(can("juntes") ? [{ href: "/juntes", label: "Junta de Govern", icon: Gavel }] : []),
+    // Organització del partit al municipi (Atles), limitada al municipi vinculat
+    ...(can("atles") || can("atles.vincle", "EDIT") || clioAdmin ? [{ href: "/atles", label: "Organització", icon: Network }] : []),
     ...(can("membres") ? [{ href: "/usuaris", label: "Usuaris", icon: Users }] : []),
     ...(can("tauler") ? [{ href: "/tauler", label: "Tauler", icon: KanbanSquare }] : []),
     // Rols i permisos, model d'IA, auditoria...: al final, com a configuració de l'espai
