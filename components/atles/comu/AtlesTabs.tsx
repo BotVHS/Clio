@@ -51,7 +51,7 @@ export function AtlesTabs({ importar, configuracio, candidatures = true }: { imp
             href={desti}
             ref={active ? activeRef : undefined}
             aria-current={active ? "page" : undefined}
-            className={`flex items-center gap-6 px-12 py-10 text-[13px] whitespace-nowrap transition-colors border-b-2 -mb-px focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand ${
+            className={`flex items-center gap-6 px-12 py-10 text-[13px] whitespace-nowrap transition-colors border-b-2 -mb-px focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand ${
               active ? "border-brand text-text-primary font-semibold" : "border-transparent font-medium text-text-secondary hover:text-text-primary hover:border-slate-300"
             }`}
           >

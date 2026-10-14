@@ -107,7 +107,8 @@ export function KpiAtles({ kpi, carregant }: { kpi: AtlesKpi | null; carregant: 
                       {t.barra && <BarraProgres valor={t.barra.valor} max={t.barra.max} etiqueta={t.complet ?? t.titol} textValor={t.barra.text} className="mt-6" alcada="h-[3px]" />}
                     </>
                   );
-                  const cls = "block w-[148px] lg:w-auto h-full snap-start rounded-card border border-border bg-surface px-12 py-8 shadow-card";
+                  // relative: els .sr-only (absolute) han de quedar dins el carrusel, si no eixamplen la pàgina a mòbil
+                  const cls = "relative block w-[148px] lg:w-auto h-full snap-start rounded-card border border-border bg-surface px-12 py-8 shadow-card";
                   return (
                     <li key={t.clau}>
                       {t.href ? (
