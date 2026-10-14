@@ -108,7 +108,7 @@ export function Accessos() {
 
       <div className="flex flex-col gap-10 md:flex-row md:items-end md:justify-between">
         <div className="max-w-[360px] w-full">
-          <label htmlFor="cerca-accessos" className="text-[12px] font-semibold text-text-primary">
+          <label htmlFor="cerca-accessos" className="block text-[12px] font-semibold text-text-primary">
             Cerca
           </label>
           <div className="relative mt-4">

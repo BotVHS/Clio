@@ -411,8 +411,13 @@ function VisorFoto({ a }: { a: ActaDetall }) {
   const [zoom, setZoom] = useState(1);
   const [rot, setRot] = useState(0);
   const [errorImg, setErrorImg] = useState(false);
+  const [carregada, setCarregada] = useState(false);
+  const [intent, setIntent] = useState(0);
   const fitxer = a.fitxersDetall[i];
-  useEffect(() => setErrorImg(false), [i]);
+  useEffect(() => {
+    setErrorImg(false);
+    setCarregada(false);
+  }, [i, intent]);
   if (!a.fitxersDetall.length) {
     return (
       <Panell titol="Foto de l'acta">
@@ -447,17 +452,33 @@ function VisorFoto({ a }: { a: ActaDetall }) {
     >
       <div className="relative max-h-[60vh] lg:max-h-[calc(100dvh-220px)] overflow-auto bg-background" tabIndex={0} aria-label="Foto de l'acta (desplaça't per moure-la)">
         {errorImg ? (
-          <p className="p-16 text-[13px] text-red-700">No s&apos;ha pogut carregar la foto. Comprova el permís o torna-ho a provar.</p>
+          <div role="alert" className="p-16 text-[13px] text-red-700 flex flex-wrap items-center gap-8">
+            <span>No s&apos;ha pogut carregar la foto. Comprova el permís o torna-ho a provar.</span>
+            <button type="button" onClick={() => setIntent((n) => n + 1)} className="inline-flex items-center gap-6 h-[32px] px-10 rounded-small border border-border bg-surface text-[12px] font-medium text-text-primary hover:border-text-tertiary">
+              <RotateCw size={12} aria-hidden="true" /> Torna-ho a provar
+            </button>
+          </div>
         ) : (
-          // eslint-disable-next-line @next/next/no-img-element
+          <>
+          {!carregada && (
+            <div aria-busy="true" className="flex min-h-[280px] flex-col items-center justify-center gap-8 text-[12px] text-text-secondary">
+              <div className="h-[200px] w-[70%] max-w-[360px] animate-pulse motion-reduce:animate-none rounded-small bg-border" aria-hidden="true" />
+              <span role="status">Carregant la foto…</span>
+            </div>
+          )}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={fitxer.url}
+            key={`${fitxer.id}-${intent}`}
+            src={intent ? `${fitxer.url}${fitxer.url.includes("?") ? "&" : "?"}r=${intent}` : fitxer.url}
             alt={`Acta de la mesa ${a.mesaCodi}, foto ${i + 1}`}
+            onLoad={() => setCarregada(true)}
             onError={() => setErrorImg(true)}
             className="origin-top-left max-w-none select-none transition-transform motion-reduce:transition-none"
             style={{ width: `${zoom * 100}%`, transform: `rotate(${rot}deg)`, transformOrigin: "center center" }}
             draggable={false}
+            hidden={!carregada}
           />
+          </>
         )}
       </div>
       {a.fitxersDetall.length > 1 && (

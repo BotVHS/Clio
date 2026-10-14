@@ -52,9 +52,11 @@ function getPageLabel(pathname: string): string {
 }
 
 function formatDesktopDate(): string {
-  return new Date().toLocaleDateString("ca-ES", {
+  // Només la primera lletra en majúscula: «Dimecres, 14 d'octubre del 2026» (no «D'octubre Del»)
+  const s = new Date().toLocaleDateString("ca-ES", {
     weekday: "long", day: "numeric", month: "long", year: "numeric",
   });
+  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 function UserAvatar({ name }: { name?: string | null }) {
@@ -110,7 +112,7 @@ export function DesktopHeader({ userName, userRole, isMaster, impersonacio }: De
           <kbd className="hidden xl:inline text-[10px] border border-border rounded-small px-4">Ctrl K</kbd>
         </button>
 
-        <span className="text-[12px] text-text-tertiary capitalize hidden xl:block">{date}</span>
+        <span className="text-[12px] text-text-tertiary hidden xl:block">{date}</span>
 
         {/* Notificacions per usuari (les alertes de l'admin es mostren amb AlertRenderer) */}
         <NotificationBell variant="desktop" />

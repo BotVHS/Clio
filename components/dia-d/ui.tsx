@@ -377,7 +377,7 @@ export function Camp({ etiqueta, ajuda, error, children, id, obligatori }: { eti
   const desc = [ajudaId, errorId].filter(Boolean).join(" ") || undefined;
   return (
     <div className="flex flex-col gap-4 min-w-0">
-      <label htmlFor={cid} className="text-[12px] font-semibold text-text-primary">
+      <label htmlFor={cid} className="block text-[12px] font-semibold text-text-primary">
         {etiqueta}
         {obligatori && <span className="text-red-700" aria-hidden="true"> *</span>}
       </label>
@@ -397,6 +397,121 @@ export function Camp({ etiqueta, ajuda, error, children, id, obligatori }: { eti
 }
 
 export const classeControl = CLASSE_CONTROL;
+
+/**
+ * Normalitza una hora escrita a mà a "HH:MM" (24 h): "9" → "09:00", "930" → "09:30",
+ * "9.30" → "09:30", "20:5" → "20:05". Retorna null si no és una hora vàlida.
+ */
+export function normalitzaHora(text: string): string | null {
+  const t = text.trim().replace(/[.,h]/gi, ":");
+  let h: number, m: number;
+  const amb = /^(\d{1,2}):(\d{1,2})$/.exec(t);
+  if (amb) {
+    h = +amb[1];
+    m = +amb[2];
+  } else if (/^\d{1,4}$/.test(t)) {
+    if (t.length <= 2) {
+      h = +t;
+      m = 0;
+    } else {
+      h = +t.slice(0, t.length - 2);
+      m = +t.slice(-2);
+    }
+  } else return null;
+  if (h > 23 || m > 59) return null;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+/**
+ * Hora en format de 24 h independent de l'idioma del navegador. L'`<input type="time">` natiu
+ * mostra «08:00 PM» si el navegador és en anglès; aquí sempre és «20:00».
+ */
+export function InputHora({
+  value,
+  onChange,
+  disabled,
+  className = CLASSE_CONTROL,
+  ...props
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  disabled?: boolean;
+  className?: string;
+  id?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
+}) {
+  return (
+    <input
+      {...props}
+      type="text"
+      inputMode="numeric"
+      autoComplete="off"
+      placeholder="hh:mm"
+      maxLength={5}
+      pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
+      title="Hora en format de 24 hores (hh:mm)"
+      disabled={disabled}
+      value={value}
+      onChange={(e) => onChange(e.target.value.replace(/[^0-9:.,h]/gi, ""))}
+      onBlur={(e) => {
+        const n = normalitzaHora(e.target.value);
+        if (n && n !== e.target.value) onChange(n);
+      }}
+      className={`${className} tabular-nums`}
+    />
+  );
+}
+
+/**
+ * Data i hora (valor "YYYY-MM-DDTHH:MM", com un datetime-local) amb l'hora sempre en 24 h.
+ * Sense hora, s'agafa les 00:00.
+ */
+export function InputDataHora({
+  value,
+  onChange,
+  etiquetaHora,
+  ...props
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  etiquetaHora: string;
+  id?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
+  className?: string;
+}) {
+  const [data, setData] = useState(value.slice(0, 10));
+  const [hora, setHora] = useState(value.slice(11, 16));
+  const emet = (d: string, h: string) => {
+    const hn = h ? normalitzaHora(h) : "00:00";
+    onChange(/^\d{4}-\d{2}-\d{2}$/.test(d) && hn ? `${d}T${hn}` : "");
+  };
+  return (
+    <div className="flex gap-6">
+      <input
+        {...props}
+        type="date"
+        value={data}
+        onChange={(e) => {
+          setData(e.target.value);
+          emet(e.target.value, hora);
+        }}
+        className={`${CLASSE_CONTROL} min-w-0 flex-1`}
+      />
+      <InputHora
+        aria-label={etiquetaHora}
+        aria-invalid={props["aria-invalid"]}
+        value={hora}
+        onChange={(h) => {
+          setHora(h);
+          emet(data, h);
+        }}
+        className={`${CLASSE_CONTROL} w-[76px] shrink-0`}
+      />
+    </div>
+  );
+}
 
 export function Interruptor({ actiu, onChange, etiqueta, descripcio, disabled }: { actiu: boolean; onChange: (v: boolean) => void; etiqueta: string; descripcio?: React.ReactNode; disabled?: boolean }) {
   const id = useId();

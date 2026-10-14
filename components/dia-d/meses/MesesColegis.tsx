@@ -103,7 +103,7 @@ export function MesesColegis() {
       <div className="flex flex-col gap-10 lg:flex-row lg:items-end">
         <div className="flex-1 min-w-0 grid gap-10 sm:grid-cols-2">
           <div>
-            <label htmlFor="cerca-meses" className="text-[12px] font-semibold text-text-primary">
+            <label htmlFor="cerca-meses" className="block text-[12px] font-semibold text-text-primary">
               Cerca
             </label>
             <div className="relative mt-4">

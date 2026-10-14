@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { diadFetch, missatgeError } from "../api";
 import { E, TO_ELECCIO } from "../etiquetes";
 import { diesFins, fmtDataLlarga, textDiesFins } from "../format";
-import { Camp, Dialeg, EsqueletLlista, EstatBuit, EstatError, Etiqueta, Interruptor, StatusPill } from "../ui";
+import { Camp, Dialeg, InputHora, EsqueletLlista, EstatBuit, EstatError, Etiqueta, Interruptor, StatusPill } from "../ui";
 
 const CLAU = ["diad", "eleccions"] as const;
 
@@ -143,8 +143,8 @@ function FormNovaEleccio({ obert, onTanca }: { obert: boolean; onTanca: () => vo
   const nomSuggerit = `${E.tipusEleccio[tipus]}${data ? ` ${data.slice(0, 4)}` : ""}`;
   const errors = {
     data: !data ? "Indica la data de la votació" : null,
-    obertura: !HORES.test(obertura) ? "Format HH:mm" : null,
-    tancament: !HORES.test(tancament) ? "Format HH:mm" : tancament <= obertura ? "Ha de ser posterior a l'obertura" : null,
+    obertura: !HORES.test(obertura) ? "Hora de 24 h (p. ex. 09:00)" : null,
+    tancament: !HORES.test(tancament) ? "Hora de 24 h (p. ex. 09:00)" : tancament <= obertura ? "Ha de ser posterior a l'obertura" : null,
   };
   const valid = !Object.values(errors).some(Boolean);
 
@@ -201,7 +201,7 @@ function FormNovaEleccio({ obert, onTanca }: { obert: boolean; onTanca: () => vo
             </select>
           )}
         </Camp>
-        <Camp etiqueta="Data de la votació" obligatori error={intent ? errors.data : null}>
+        <Camp etiqueta="Data de la votació" obligatori error={intent ? errors.data : null} ajuda={data ? fmtDataLlarga(data) : undefined}>
           {(p) => <input {...p} type="date" value={data} onChange={(e) => setData(e.target.value)} />}
         </Camp>
         <Camp etiqueta="Nom" ajuda={`Si el deixes buit: «${nomSuggerit}»`}>
@@ -212,10 +212,10 @@ function FormNovaEleccio({ obert, onTanca }: { obert: boolean; onTanca: () => vo
         </Camp>
         <div className="grid grid-cols-2 gap-12">
           <Camp etiqueta="Obertura" error={intent ? errors.obertura : null}>
-            {(p) => <input {...p} type="time" value={obertura} onChange={(e) => setObertura(e.target.value)} />}
+            {(p) => <InputHora {...p} value={obertura} onChange={setObertura} />}
           </Camp>
           <Camp etiqueta="Tancament" error={intent ? errors.tancament : null}>
-            {(p) => <input {...p} type="time" value={tancament} onChange={(e) => setTancament(e.target.value)} />}
+            {(p) => <InputHora {...p} value={tancament} onChange={setTancament} />}
           </Camp>
         </div>
         <div className="rounded-small border border-border p-12">

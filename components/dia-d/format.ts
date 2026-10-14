@@ -69,7 +69,7 @@ export function fmtHora(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
-  return new Intl.DateTimeFormat("ca-ES", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: ZONA }).format(d);
+  return new Intl.DateTimeFormat("ca-ES", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: ZONA }).format(d);
 }
 
 /** "23/05 14:32" */

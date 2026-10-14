@@ -160,7 +160,7 @@ function VistaAssignacions({ d }: { d: AssignacionsResposta }) {
       <div className="flex flex-col gap-10 md:flex-row md:items-end md:justify-between">
         <div className="flex flex-col gap-10 sm:flex-row sm:items-end flex-1">
           <div className="flex-1 max-w-[360px]">
-            <label htmlFor="f-assig" className="text-[12px] font-semibold text-text-primary">
+            <label htmlFor="f-assig" className="block text-[12px] font-semibold text-text-primary">
               Cerca
             </label>
             <div className="relative mt-4">
@@ -226,14 +226,14 @@ function VistaAssignacions({ d }: { d: AssignacionsResposta }) {
                   <td className="px-8 py-8">
                     <p className="text-text-primary">{a.personaNom}</p>
                     {a.elegibilitat?.avisos.map((av) => (
-                      <p key={av} className="text-[11px] text-amber-800 flex items-center gap-4">
-                        <AlertTriangle size={11} aria-hidden="true" /> {av}
+                      <p key={av} className="text-[11px] text-amber-800 flex items-start gap-4">
+                        <AlertTriangle size={11} className="mt-[2px] shrink-0" aria-hidden="true" /> {av.replace(/T-(\d)/g, "T\u2011$1")}
                       </p>
                     ))}
                   </td>
                   <td className="px-8 py-8">
                     {edita ? (
-                      <select aria-label={`Rol de ${a.personaNom}`} value={a.rol} onChange={(e) => patch.mutate({ a, cos: { rol: e.target.value, forcar: potForcar && d.terminiInterventorsTancat ? true : undefined } })} className={`${classeControl} h-[32px] w-[170px]`}>
+                      <select aria-label={`Rol de ${a.personaNom}`} value={a.rol} onChange={(e) => patch.mutate({ a, cos: { rol: e.target.value, forcar: potForcar && d.terminiInterventorsTancat ? true : undefined } })} className={`${classeControl} h-[32px] w-[170px] min-w-[160px]`}>
                         {DIAD_ENUMS.rol.map((r) => (
                           <option key={r} value={r}>
                             {E.rol[r]}
@@ -246,7 +246,7 @@ function VistaAssignacions({ d }: { d: AssignacionsResposta }) {
                   </td>
                   <td className="px-8 py-8">
                     {edita ? (
-                      <select aria-label={`Torn de ${a.personaNom}`} value={a.torn} onChange={(e) => patch.mutate({ a, cos: { torn: e.target.value } })} className={`${classeControl} h-[32px] w-[170px]`}>
+                      <select aria-label={`Torn de ${a.personaNom}`} value={a.torn} onChange={(e) => patch.mutate({ a, cos: { torn: e.target.value } })} className={`${classeControl} h-[32px] w-[170px] min-w-[160px]`}>
                         {DIAD_ENUMS.torn.map((t) => (
                           <option key={t} value={t}>
                             {E.torn[t]}

@@ -24,7 +24,7 @@ import { claus, useDiaD } from "../DiaDContext";
 import { E } from "../etiquetes";
 import { fmtDataHora, fmtNum, fmtPct, pct, plural } from "../format";
 import { SelectorMesa, SelectorMunicipi, SelectorPersona } from "../selectors";
-import { Avis, BarraProgres, BotoIcona, Camp, CapcaleraPagina, ConfirmDialeg, Dialeg, EsqueletLlista, EstatBuit, EstatError, Interruptor, Panell, SensePermis, StatusPill } from "../ui";
+import { Avis, BarraProgres, BotoIcona, Camp, CapcaleraPagina, ConfirmDialeg, Dialeg, EsqueletLlista, EstatBuit, EstatError, InputDataHora, Interruptor, Panell, SensePermis, StatusPill } from "../ui";
 import { construeixArbre, forats, type NodeArbre } from "./arbre";
 
 const NIVELL_CAP: Record<NivellAmbit, string> = { NACIONAL: "Cap nacional", VEGUERIA: "Cap de vegueria", COMARCA: "Cap de comarca", MUNICIPI: "Cap de municipi", COLEGI: "Cap de col·legi" };
@@ -467,10 +467,10 @@ function FormCoordinador({ inicial, colegis, onTanca }: { inicial: { nivell: Niv
         </div>
         <div className="grid gap-12 sm:grid-cols-2">
           <Camp etiqueta="Guàrdia des de" ajuda="Opcional">
-            {(p) => <input {...p} type="datetime-local" value={inici} onChange={(e) => setInici(e.target.value)} />}
+            {(p) => <InputDataHora {...p} etiquetaHora="Hora d'inici de la guàrdia" value={inici} onChange={setInici} />}
           </Camp>
           <Camp etiqueta="Fins a" error={errors.torn}>
-            {(p) => <input {...p} type="datetime-local" value={fi} onChange={(e) => setFi(e.target.value)} />}
+            {(p) => <InputDataHora {...p} etiquetaHora="Hora de fi de la guàrdia" value={fi} onChange={setFi} />}
           </Camp>
         </div>
         {m.isError && <p role="alert" className="text-[12px] font-medium text-red-700">{missatgeError(m.error)}</p>}

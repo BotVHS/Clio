@@ -75,7 +75,7 @@ export function Persones() {
 
       <div className="grid grid-cols-2 gap-10 lg:grid-cols-4">
         <div className="col-span-2 sm:col-span-1">
-          <label htmlFor="cerca-persones" className="text-[12px] font-semibold text-text-primary">
+          <label htmlFor="cerca-persones" className="block text-[12px] font-semibold text-text-primary">
             Nom
           </label>
           <div className="relative mt-4">

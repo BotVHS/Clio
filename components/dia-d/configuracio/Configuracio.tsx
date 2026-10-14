@@ -18,7 +18,7 @@ import { diadFetch, missatgeError } from "../api";
 import { claus, useDiaD, useEleccio } from "../DiaDContext";
 import { E, TO_ELECCIO } from "../etiquetes";
 import { fmtDataCurta, fmtDataLlarga } from "../format";
-import { Avis, BotoIcona, Camp, ConfirmDialeg, Dialeg, EsqueletLlista, EstatBuit, EstatError, Interruptor, Panell, StatusPill } from "../ui";
+import { Avis, BotoIcona, Camp, ConfirmDialeg, Dialeg, EsqueletLlista, EstatBuit, EstatError, InputHora, Interruptor, Panell, StatusPill } from "../ui";
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -93,8 +93,8 @@ function General({ e, edita }: { e: EleccioDetall; edita: boolean }) {
   const hores = f.avanc.split(/[,\s]+/).filter(Boolean);
   const errors = {
     nom: !f.nom.trim() ? "El nom és obligatori" : null,
-    obertura: !HHMM.test(f.obertura) ? "Format HH:mm" : null,
-    tancament: !HHMM.test(f.tancament) ? "Format HH:mm" : f.tancament <= f.obertura ? "Ha de ser posterior a l'obertura" : null,
+    obertura: !HHMM.test(f.obertura) ? "Hora de 24 h (p. ex. 09:00)" : null,
+    tancament: !HHMM.test(f.tancament) ? "Hora de 24 h (p. ex. 09:00)" : f.tancament <= f.obertura ? "Ha de ser posterior a l'obertura" : null,
     avanc: hores.some((h) => !HHMM.test(h)) ? "Hores en format HH:mm separades per comes" : hores.length > 8 ? "Màxim 8 hores" : null,
   };
   const valid = !Object.values(errors).some(Boolean);
@@ -132,10 +132,10 @@ function General({ e, edita }: { e: EleccioDetall; edita: boolean }) {
         </Camp>
         <div className="grid gap-12 grid-cols-2">
           <Camp etiqueta="Obertura de les meses" error={errors.obertura}>
-            {(p) => <input {...p} type="time" value={f.obertura} disabled={!edita} onChange={(ev) => setF({ ...f, obertura: ev.target.value })} />}
+            {(p) => <InputHora {...p} value={f.obertura} disabled={!edita} onChange={(v) => setF({ ...f, obertura: v })} />}
           </Camp>
           <Camp etiqueta="Tancament" error={errors.tancament}>
-            {(p) => <input {...p} type="time" value={f.tancament} disabled={!edita} onChange={(ev) => setF({ ...f, tancament: ev.target.value })} />}
+            {(p) => <InputHora {...p} value={f.tancament} disabled={!edita} onChange={(v) => setF({ ...f, tancament: v })} />}
           </Camp>
         </div>
         <Camp etiqueta="Hores d'avanç de participació" ajuda="Hores en què els interventors comuniquen el nombre de votants (p. ex. 11:00, 14:00, 18:00)." error={errors.avanc}>
@@ -161,7 +161,7 @@ function EstatPanell({ e, edita }: { e: EleccioDetall; edita: boolean }) {
     <Panell titol="Estat de l'elecció" icona={Power}>
       <div className="flex flex-wrap items-center gap-8">
         <StatusPill to={TO_ELECCIO[e.estat]}>{E.estatEleccio[e.estat]}</StatusPill>
-        <span className="text-[12px] text-text-secondary">Resultats difusibles des de les {e.difusioResultatsDes ? new Date(e.difusioResultatsDes).toLocaleTimeString("ca-ES", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" }) : "—"} del dia de la votació</span>
+        <span className="text-[12px] text-text-secondary">Resultats difusibles des de les {e.difusioResultatsDes ? new Date(e.difusioResultatsDes).toLocaleTimeString("ca-ES", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Europe/Madrid" }) : "—"} del dia de la votació</span>
       </div>
       <dl className="mt-14 grid grid-cols-2 gap-8 text-[12px]">
         {(
@@ -532,7 +532,7 @@ function Alertes({ e, edita }: { e: EleccioDetall; edita: boolean }) {
   const minuts = Number(f.minutsActaPendent);
   const maxV = Number(f.maxVotantsMinut.replace(",", "."));
   const errors = {
-    hora: !HHMM.test(f.horaCheckin) ? "Format HH:mm" : null,
+    hora: !HHMM.test(f.horaCheckin) ? "Hora de 24 h (p. ex. 09:00)" : null,
     minuts: !Number.isInteger(minuts) || minuts < 10 || minuts > 600 ? "Entre 10 i 600 minuts" : null,
     maxV: Number.isNaN(maxV) || maxV < 0.5 || maxV > 10 ? "Entre 0,5 i 10" : null,
   };
@@ -547,7 +547,7 @@ function Alertes({ e, edita }: { e: EleccioDetall; edita: boolean }) {
         }}
       >
         <Camp etiqueta="Hora límit de check-in" ajuda="Avisa de les meses sense interventor present a aquesta hora." error={errors.hora}>
-          {(p) => <input {...p} type="time" disabled={!edita} value={f.horaCheckin} onChange={(ev) => setF({ ...f, horaCheckin: ev.target.value })} />}
+          {(p) => <InputHora {...p} disabled={!edita} value={f.horaCheckin} onChange={(v) => setF({ ...f, horaCheckin: v })} />}
         </Camp>
         <Camp etiqueta="Acta pendent després del tancament (minuts)" error={errors.minuts}>
           {(p) => <input {...p} inputMode="numeric" disabled={!edita} value={f.minutsActaPendent} onChange={(ev) => setF({ ...f, minutsActaPendent: ev.target.value.replace(/\D/g, "") })} />}
@@ -613,7 +613,7 @@ function Purga({ e, edita }: { e: EleccioDetall; edita: boolean }) {
             En aquesta data s&apos;eliminen DNI, telèfons, correus i accessos de les persones de l&apos;elecció (RGPD, minimització). Es conserven els recomptes i les incidències sense dades personals.
           </p>
           <form
-            className="mt-12 flex flex-col gap-8 sm:flex-row sm:items-end"
+            className="mt-12 flex flex-col gap-8 sm:flex-row sm:items-start"
             onSubmit={(ev) => {
               ev.preventDefault();
               setConfirma(true);
@@ -625,9 +625,11 @@ function Purga({ e, edita }: { e: EleccioDetall; edita: boolean }) {
               </Camp>
             </div>
             {edita && (
-              <Button type="submit" disabled={abansEleccio || (data || null) === (e.purgaDadesAt?.slice(0, 10) ?? null)}>
-                Desa la data
-              </Button>
+              <div className="sm:pt-[20px]">
+                <Button type="submit" disabled={abansEleccio || (data || null) === (e.purgaDadesAt?.slice(0, 10) ?? null)}>
+                  Desa la data
+                </Button>
+              </div>
             )}
           </form>
         </>

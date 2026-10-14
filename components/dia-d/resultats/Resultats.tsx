@@ -121,7 +121,7 @@ export function Resultats() {
             <Panell titol="Circumscripcions i escons" icona={Landmark} padding="p-0">
               {circs.length > 1 && (
                 <div className="px-16 py-10 border-b border-border">
-                  <label htmlFor="sel-circ" className="text-[12px] font-semibold text-text-primary">
+                  <label htmlFor="sel-circ" className="block text-[12px] font-semibold text-text-primary">
                     Circumscripció
                   </label>
                   <select id="sel-circ" value={actual?.ref ?? ""} onChange={(e) => setCirc(e.target.value)} className="mt-4 block w-full sm:w-[360px] h-[36px] px-10 rounded-small border border-border bg-surface text-[13px]">
