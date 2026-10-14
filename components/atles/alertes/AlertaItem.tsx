@@ -8,7 +8,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CalendarClock, Map as MapIcon, RotateCcw, UserCheck, XCircle } from "lucide-react";
+import { CalendarClock, FileText, Map as MapIcon, RotateCcw, UserCheck, XCircle } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 import { MenuAccions, type ItemMenu } from "@/components/ui/MenuAccions";
 import { ATLES_API, type AtlesAlerta, type AtlesAlertaGestio } from "@/lib/atles-contracte";
@@ -46,7 +46,7 @@ export function AlertaItem({
 
   const items: ItemMenu[] = [];
   if (alerta.ambit) {
-    items.push({ id: "fitxa", label: "Obre la fitxa", href: `/atles/ambit/${encodeURIComponent(alerta.ambit.id)}` });
+    items.push({ id: "fitxa", label: "Obre la fitxa", icon: <FileText size={14} />, href: `/atles/ambit/${encodeURIComponent(alerta.ambit.id)}` });
     items.push({ id: "mapa", label: "Veure al mapa", icon: <MapIcon size={14} />, href: `/atles?sel=${encodeURIComponent(alerta.ambit.id)}` });
   }
   if (potGestionar) {
