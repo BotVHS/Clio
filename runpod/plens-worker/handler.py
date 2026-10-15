@@ -195,4 +195,7 @@ def handler(job):
     }
 
 
-runpod.serverless.start({"handler": handler})
+if __name__ == "__main__":
+    # RunPod Serverless. En local (PC amb GPU pròpia), local_server.py importa
+    # aquest mòdul i crida handler() directament.
+    runpod.serverless.start({"handler": handler})

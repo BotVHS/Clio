@@ -325,6 +325,7 @@ export type AuditAction =
   | "MUNICIPI_JUNTA_CERCA"
   | "MUNICIPI_CERCA"
   | "MUNICIPI_CONFIG_IA_UPDATE"
+  | "MUNICIPI_CONFIG_TRANSCRIPCIO_UPDATE"
   | "MUNICIPI_AUDITORIA_VIEW"
   | "MUNICIPI_AUDITORIA_EXPORT"
   // ── Altaveu: projectes, marques i plantilles (app/api/altaveu/**, paquet A) ──

@@ -178,23 +178,31 @@ export function AvatarParlant({ speaker, nom, size = 28 }: { speaker: string | n
 // ─── Avís de configuració ────────────────────────────────────────────────────
 
 export function ConfigAvis({ config }: { config: PlensConfigEstat }) {
-  if (config.runpodConfigurat && config.urlPublicaConfigurada) return null;
+  // Respostes antigues (sense `transcriptor`): només RunPod
+  const teTranscriptor = config.transcriptor !== undefined ? !!config.transcriptor : config.runpodConfigurat;
+  const teUrl = config.urlAudioConfigurada ?? config.urlPublicaConfigurada;
+  if (teTranscriptor && teUrl) return null;
   return (
     <div role="note" className="flex items-start gap-10 rounded-card border border-amber-200 bg-amber-50 px-14 py-12">
       <AlertTriangle size={16} className="text-amber-600 shrink-0 mt-[1px]" aria-hidden />
       <div className="min-w-0 text-[12px] leading-relaxed text-amber-900">
         <p className="font-semibold text-[13px]">Configuració pendent</p>
-        {!config.runpodConfigurat && (
+        {!teTranscriptor && (
           <p className="mt-2">
-            La transcripció amb GPU no està configurada: els vídeos s&apos;afegiran a la cua però no es processaran fins que
-            s&apos;indiquin <code className="font-mono text-[11px] bg-amber-100 px-4 rounded-[4px]">RUNPOD_API_KEY</code> i{" "}
-            <code className="font-mono text-[11px] bg-amber-100 px-4 rounded-[4px]">RUNPOD_PLENS_ENDPOINT_ID</code>.
+            {config.transcriptorMotiu ?? "La transcripció amb GPU no està configurada."} Els vídeos s&apos;afegiran a la cua, però no
+            es transcriuran fins que hi hagi un transcriptor disponible (Configuració → Transcripció).
           </p>
         )}
-        {!config.urlPublicaConfigurada && (
+        {teTranscriptor && !teUrl && (
           <p className="mt-2">
-            Falta l&apos;adreça pública del servidor (<code className="font-mono text-[11px] bg-amber-100 px-4 rounded-[4px]">PLENS_PUBLIC_BASE_URL</code>):
-            sense ella RunPod no pot descarregar l&apos;àudio ni es poden generar enllaços de descàrrega.
+            Falta l&apos;adreça des d&apos;on el transcriptor baixa l&apos;àudio (
+            <code className="font-mono text-[11px] bg-amber-100 px-4 rounded-[4px]">PLENS_PUBLIC_BASE_URL</code>
+            {config.transcriptor === "LOCAL" && (
+              <>
+                {" "}o <code className="font-mono text-[11px] bg-amber-100 px-4 rounded-[4px]">PLENS_LOCAL_AUDIO_BASE_URL</code>
+              </>
+            )}
+            ).
           </p>
         )}
       </div>

@@ -7,7 +7,8 @@ import { requireMunicipiApi } from "@/lib/municipi-access";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { runpodPlensConfig } from "@/lib/runpod";
-import { encuarPle, plensConcurrencia, plensPublicBaseUrl } from "@/lib/municipi-plens-pipeline";
+import { baseAudioPer, encuarPle, plensConcurrencia, plensPublicBaseUrl } from "@/lib/municipi-plens-pipeline";
+import { resolTranscriptor } from "@/lib/municipi-plens-transcriptor-server";
 import { encuaVideosPlens } from "@/lib/municipi-plens-videos";
 import { PLE_RESUM_SELECT, serialitzarResum } from "@/lib/municipi-plens-db";
 import {
@@ -48,6 +49,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     prisma.municipiPle.groupBy({ by: ["estat"], where: { espaiId }, _count: { _all: true } }),
   ]);
 
+  const tria = await resolTranscriptor(espaiId);
   const n = (estats: string[]) => grups.filter((g) => estats.includes(g.estat)).reduce((a, g) => a + g._count._all, 0);
   const resum: PlensResumEstat = {
     total: n(grups.map((g) => g.estat)),
@@ -64,6 +66,9 @@ export async function GET(req: NextRequest, { params }: Params) {
     config: {
       runpodConfigurat: !!runpodPlensConfig(),
       urlPublicaConfigurada: !!plensPublicBaseUrl(),
+      transcriptor: tria.transcriptor,
+      transcriptorMotiu: tria.motiu,
+      urlAudioConfigurada: !!baseAudioPer(tria.transcriptor ?? "RUNPOD"),
       concurrencia: plensConcurrencia(),
       maxLot: PLENS_MAX_LOT,
     },

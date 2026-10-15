@@ -2,20 +2,22 @@
 
 import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { BrainCircuit, ScrollText, ShieldCheck } from "lucide-react";
+import { AudioLines, BrainCircuit, ScrollText, ShieldCheck } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { MunicipiRolsPanel } from "@/components/municipi/MunicipiRolsPanel";
 import { ModelIAPanel } from "@/components/municipi/configuracio/ModelIAPanel";
 import { AuditoriaPanel } from "@/components/municipi/configuracio/AuditoriaPanel";
+import { TranscripcioPanel } from "@/components/municipi/configuracio/TranscripcioPanel";
 
 const SECCIONS = [
   { id: "rols", label: "Rols i permisos", icon: ShieldCheck },
   { id: "ia", label: "Model d'IA", icon: BrainCircuit },
+  { id: "transcripcio", label: "Transcripció", icon: AudioLines },
   { id: "auditoria", label: "Auditoria", icon: ScrollText },
 ] as const;
 type Seccio = (typeof SECCIONS)[number]["id"];
 
-/** Configuració de l'espai municipal: rols i permisos, model d'IA i auditoria. */
+/** Configuració de l'espai municipal: rols i permisos, model d'IA, transcripció dels plens i auditoria. */
 export default function MunicipiConfiguracioPage() {
   return (
     <Suspense fallback={null}>
@@ -65,7 +67,7 @@ function Configuracio() {
       </nav>
 
       <div role="tabpanel">
-        {seccio === "ia" ? <ModelIAPanel apiBase={apiBase} /> : seccio === "auditoria" ? <AuditoriaPanel apiBase={apiBase} /> : <MunicipiRolsPanel apiBase={apiBase} />}
+        {seccio === "ia" ? <ModelIAPanel apiBase={apiBase} /> : seccio === "transcripcio" ? <TranscripcioPanel apiBase={apiBase} /> : seccio === "auditoria" ? <AuditoriaPanel apiBase={apiBase} /> : <MunicipiRolsPanel apiBase={apiBase} />}
       </div>
     </div>
   );

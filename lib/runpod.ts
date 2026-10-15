@@ -44,6 +44,15 @@ export class RunpodError extends Error {
 export interface RunpodConfig {
   apiKey: string;
   endpointId: string;
+  /**
+   * Servidor amb la mateixa API però propi (runpod/plens-worker/local_server.py):
+   * URL base sense barra final; les rutes hi van directament (/run, /status/{id}...).
+   */
+  baseUrl?: string;
+  /** Capçaleres addicionals (p. ex. el token de servei de Cloudflare Access) */
+  headers?: Record<string, string>;
+  /** Nom per als missatges d'error (per defecte «RunPod») */
+  nom?: string;
 }
 
 /** Configuració per als plens (RUNPOD_API_KEY + RUNPOD_PLENS_ENDPOINT_ID). null si falta. */
@@ -56,9 +65,10 @@ export function runpodPlensConfig(): RunpodConfig | null {
 }
 
 async function call<T>(cfg: RunpodConfig, method: "GET" | "POST", path: string, body?: unknown, timeoutMs = 30_000): Promise<T> {
-  const res = await fetch(`${API_BASE}/${cfg.endpointId}${path}`, {
+  const res = await fetch(cfg.baseUrl ? `${cfg.baseUrl}${path}` : `${API_BASE}/${cfg.endpointId}${path}`, {
     method,
     headers: {
+      ...cfg.headers,
       authorization: `Bearer ${cfg.apiKey}`,
       ...(body !== undefined ? { "content-type": "application/json" } : {}),
     },
@@ -69,12 +79,12 @@ async function call<T>(cfg: RunpodConfig, method: "GET" | "POST", path: string, 
   const text = await res.text();
   if (!res.ok) {
     // Mai no es retorna el cos sencer: podria ser llarg; la clau no hi apareix
-    throw new RunpodError(`RunPod ${method} ${path.split("/")[1]} → HTTP ${res.status}: ${text.slice(0, 300)}`, res.status);
+    throw new RunpodError(`${cfg.nom ?? "RunPod"} ${method} ${path.split("/")[1]} → HTTP ${res.status}: ${text.slice(0, 300)}`, res.status);
   }
   try {
     return JSON.parse(text) as T;
   } catch {
-    throw new RunpodError(`Resposta de RunPod no vàlida (${text.slice(0, 100)})`);
+    throw new RunpodError(`Resposta de ${cfg.nom ?? "RunPod"} no vàlida (${text.slice(0, 100)})`);
   }
 }
 

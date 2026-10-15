@@ -56,6 +56,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   MUNICIPI_ROL_UPDATE: "Canvi de rol o permisos",
   MUNICIPI_ROL_DELETE: "Eliminació de rol",
   MUNICIPI_CONFIG_IA_UPDATE: "Canvi del model d'IA",
+  MUNICIPI_CONFIG_TRANSCRIPCIO_UPDATE: "Canvi del transcriptor dels plens",
   MUNICIPI_AUDITORIA_VIEW: "Consulta de l'auditoria",
   MUNICIPI_AUDITORIA_EXPORT: "Exportació de l'auditoria (CSV)",
   MUNICIPI_CERCA: "Cerca universal",

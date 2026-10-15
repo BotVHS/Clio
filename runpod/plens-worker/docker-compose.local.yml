@@ -1,0 +1,51 @@
+# Worker de plens en un PC propi amb GPU NVIDIA (p. ex. Windows + Docker Desktop
+# amb WSL2 i una RTX 2060), publicat a Internet amb un Cloudflare Tunnel.
+# Vegeu README.md › «Servidor local amb GPU pròpia».
+#
+#   cd runpod/plens-worker
+#   copy .env.local.example .env      (i omple-hi els valors)
+#   docker compose -f docker-compose.local.yml up -d --build
+#
+# Clio hi accedeix per https://<el-teu-host-del-túnel> amb el token
+# (PLENS_LOCAL_URL + PLENS_LOCAL_TOKEN a l'entorn de Clio).
+
+services:
+  plens-worker:
+    build:
+      context: .
+      args:
+        # El model que es posa dins la imatge (també es pot triar per feina a Clio: PLENS_WHISPER_MODEL)
+        WHISPER_MODEL: ${WHISPER_MODEL:-large-v3}
+    image: clio-plens-worker-local
+    command: ["python", "-u", "local_server.py"]
+    restart: unless-stopped
+    environment:
+      LOCAL_WORKER_TOKEN: ${LOCAL_WORKER_TOKEN:?Cal LOCAL_WORKER_TOKEN}
+      HF_TOKEN: ${HF_TOKEN:?Cal HF_TOKEN per a la diarització}
+      # GPU de 6 GB (RTX 2060): pesos en int8 i càlcul en float16, lots petits
+      COMPUTE_TYPE: ${COMPUTE_TYPE:-int8_float16}
+      BATCH_SIZE: ${BATCH_SIZE:-4}
+      PORT: "8000"
+    volumes:
+      # Models baixats en execució (pyannote, alineació): no es tornen a baixar en reiniciar
+      - plens-models:/models
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+    # Sense ports publicats: només hi arriba el túnel (xarxa interna de Docker)
+
+  cloudflared:
+    image: cloudflare/cloudflared:2024.12.2
+    command: tunnel --no-autoupdate run
+    restart: unless-stopped
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?Cal CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - plens-worker
+
+volumes:
+  plens-models:

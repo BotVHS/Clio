@@ -115,6 +115,12 @@ export interface PlensConfigEstat {
   runpodConfigurat: boolean;
   /** PLENS_PUBLIC_BASE_URL (o NEXT_PUBLIC_APP_URL) configurat */
   urlPublicaConfigurada: boolean;
+  /** Transcriptor que farà el pròxim ple (RUNPOD | LOCAL), o null si no n'hi ha cap */
+  transcriptor: "RUNPOD" | "LOCAL" | null;
+  /** Motiu si no n'hi ha cap */
+  transcriptorMotiu: string | null;
+  /** El transcriptor triat pot baixar l'àudio (URL pública, o PLENS_LOCAL_AUDIO_BASE_URL per al servidor propi) */
+  urlAudioConfigurada: boolean;
   /** Plens que es processen alhora */
   concurrencia: number;
   maxLot: number;

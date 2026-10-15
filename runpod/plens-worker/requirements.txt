@@ -1,3 +1,6 @@
 runpod>=1.7,<2
 requests>=2.31
 whisperx>=3.4,<4
+# Servidor local (local_server.py): PC propi amb GPU, en lloc de RunPod
+fastapi>=0.110,<1
+uvicorn>=0.29,<1

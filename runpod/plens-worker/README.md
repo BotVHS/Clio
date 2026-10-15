@@ -91,6 +91,80 @@ més ràpid amb una mica menys de precisió), `PLENS_MAX_PARLANTS`,
 `PLENS_MAX_DURADA_HORES` (8), `PLENS_AUDIO_RETENCIO_DIES` (7),
 `PLENS_YTDLP_COOKIES` (fitxer `cookies.txt` si YouTube demana verificació).
 
+## 5. Servidor local amb GPU pròpia (alternativa gratuïta a RunPod)
+
+El mateix worker pot córrer en un PC propi amb GPU NVIDIA (p. ex. **Windows +
+RTX 2060**) amb `local_server.py`, que exposa la mateixa API que RunPod. Clio el
+crida per un **Cloudflare Tunnel**, sense obrir ports al router. A Clio, cada
+municipi tria qui transcriu a **Configuració → Transcripció** (Automàtic,
+Servidor propi o RunPod).
+
+```
+Clio (Synology)                         PC Windows (Docker Desktop + GPU)
+───────────────                         ────────────────────────────────
+POST https://plens-gpu.exemple.cat/run ──▶ Cloudflare ──▶ cloudflared ──▶ local_server.py (WhisperX)
+  Authorization: Bearer <token>                                          │
+◀── /status/{id} cada 10 s                                               │
+/api/public/plens/audio/{token} ◀──────── baixa l'àudio ─────────────────┘
+```
+
+Rendiment orientatiu amb una RTX 2060 (6 GB): un ple de 3 h, ~20-30 min amb
+`large-v3` (transcripció + parlants + temps per paraula). Una feina alhora: la
+resta espera a la cua del PC.
+
+### 5.1 Preparar Windows
+
+1. Controlador NVIDIA recent (Game Ready o Studio).
+2. [Docker Desktop](https://www.docker.com/products/docker-desktop/) amb el backend
+   **WSL 2** (Settings → General). La GPU hi arriba sola; comprova-ho amb:
+   `docker run --rm --gpus all nvidia/cuda:12.4.1-base-ubuntu22.04 nvidia-smi`
+3. Docker Desktop → Settings → General → *Start Docker Desktop when you sign in*
+   (i configura Windows perquè no entri en repòs mentre transcriu).
+
+### 5.2 Crear el túnel de Cloudflare
+
+1. Cloudflare Zero Trust → **Networks → Tunnels → Create a tunnel** → *Cloudflared*
+   → entorn **Docker**: copia el **token** (la part després de `--token`).
+2. **Public hostname**: p. ex. `plens-gpu.exemple.cat` → Service **HTTP** →
+   `plens-worker:8000`.
+3. (Recomanat) Protegeix el hostname amb **Cloudflare Access** amb una política
+   *Service Auth* i un **Service token**: Clio n'enviarà les capçaleres
+   (`PLENS_LOCAL_CF_ACCESS_CLIENT_ID` / `_SECRET`). El worker ja exigeix el seu
+   token igualment.
+
+### 5.3 Engegar el worker
+
+```powershell
+cd runpod\plens-worker
+copy .env.local.example .env     # omple LOCAL_WORKER_TOKEN, HF_TOKEN i CLOUDFLARE_TUNNEL_TOKEN
+docker compose -f docker-compose.local.yml up -d --build
+docker compose -f docker-compose.local.yml logs -f plens-worker   # «Worker llest: {'gpu': 'NVIDIA GeForce RTX 2060', ...}»
+```
+
+La primera construcció baixa uns 8-10 GB (CUDA, PyTorch i el model). Amb una GPU
+de 6 GB es fa servir `COMPUTE_TYPE=int8_float16` i `BATCH_SIZE=4` (per defecte al
+compose); amb una de 12 GB, `float16` i `8`.
+
+### 5.4 Configurar Clio
+
+```env
+PLENS_LOCAL_URL=https://plens-gpu.exemple.cat
+PLENS_LOCAL_TOKEN=<el mateix LOCAL_WORKER_TOKEN>
+# Opcionals:
+PLENS_LOCAL_CF_ACCESS_CLIENT_ID=xxxx.access
+PLENS_LOCAL_CF_ACCESS_CLIENT_SECRET=yyyy
+# Des d'on baixa l'àudio el PC (si és a la mateixa xarxa que el Synology no cal URL pública):
+PLENS_LOCAL_AUDIO_BASE_URL=http://192.168.1.50:3638
+```
+
+Reinicia Clio i ves a **Configuració → Transcripció** del municipi: hi veuràs si el
+servidor propi respon i quina GPU té, i podràs triar-lo.
+
+- **Automàtic**: el servidor propi si respon (es comprova cada minut); si no, RunPod.
+- Si el PC s'apaga amb un ple a mitges, el ple queda en error («el servidor propi
+  ja no troba la feina» o «no respon») i es pot tornar a provar.
+- Cancel·lar un ple a Clio atura també la feina al PC.
+
 ## Contracte
 
 Entrada:

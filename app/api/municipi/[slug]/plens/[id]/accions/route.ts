@@ -4,7 +4,9 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { canMunicipi, requireMunicipiApi } from "@/lib/municipi-access";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
-import { cancelJob, runpodPlensConfig } from "@/lib/runpod";
+import { cancelJob } from "@/lib/runpod";
+import { configTranscriptor } from "@/lib/municipi-plens-transcriptor-server";
+import { transcriptorDeFeina } from "@/lib/municipi-plens-transcriptor";
 import { abortarLocal, encuarPle, nouToken } from "@/lib/municipi-plens-pipeline";
 import { PLE_DETALL_INCLUDE, serialitzarDetall } from "@/lib/municipi-plens-db";
 import { esEstatActiu } from "@/lib/municipi-plens";
@@ -47,7 +49,8 @@ export async function POST(req: NextRequest, { params }: Params) {
     if (!esEstatActiu(ple.estat)) return errorResponse("Aquest ple no s'està processant", "CONFLICT", 409);
     await prisma.municipiPle.update({ where: { id: ple.id }, data: { estat: "CANCELLAT", fase: null } });
     abortarLocal(ple.id);
-    const cfg = runpodPlensConfig();
+    // Al transcriptor on es va enviar (RunPod o el servidor propi)
+    const cfg = configTranscriptor(transcriptorDeFeina(ple.transcriptor));
     if (cfg && ple.runpodJobId) await cancelJob(cfg, ple.runpodJobId).catch(() => null);
   } else if (accio === "descarregar-video") {
     // Còpia local al Drive: (re)encua la descàrrega (també si havia esgotat els intents)

@@ -5,7 +5,9 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { canMunicipi, requireMunicipiApi } from "@/lib/municipi-access";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
-import { runpodPlensConfig, cancelJob } from "@/lib/runpod";
+import { cancelJob } from "@/lib/runpod";
+import { configTranscriptor } from "@/lib/municipi-plens-transcriptor-server";
+import { transcriptorDeFeina } from "@/lib/municipi-plens-transcriptor";
 import { abortarLocal, esborrarAudio } from "@/lib/municipi-plens-pipeline";
 import { esborrarFitxerDocument } from "@/lib/municipi-plens-documents";
 import { PLE_DETALL_INCLUDE, serialitzarDetall } from "@/lib/municipi-plens-db";
@@ -135,7 +137,8 @@ export async function DELETE(req: NextRequest, { params }: Params) {
   if (esEstatActiu(ple.estat)) {
     await prisma.municipiPle.update({ where: { id: ple.id }, data: { estat: "CANCELLAT" } });
     abortarLocal(ple.id);
-    const cfg = runpodPlensConfig();
+    // Al transcriptor on es va enviar (RunPod o el servidor propi)
+    const cfg = configTranscriptor(transcriptorDeFeina(ple.transcriptor));
     if (cfg && ple.runpodJobId) await cancelJob(cfg, ple.runpodJobId).catch(() => null);
   }
   await prisma.municipiPle.delete({ where: { id: ple.id } });

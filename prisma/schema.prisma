@@ -581,6 +581,9 @@ model EspaiMunicipal {
   iaProveidorPerfils    String   @default("AUTO")
   /// Model d'IA del preparador de plens (informe i xat): mateixos valors
   iaProveidorPreparacio String   @default("AUTO")
+  /// Qui transcriu els plens: AUTO (el servidor local si respon; si no, RunPod) | LOCAL | RUNPOD
+  /// (lib/municipi-plens-transcriptor.ts)
+  transcriptorPlens     String   @default("AUTO")
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
 
@@ -3188,6 +3191,8 @@ model MunicipiPle {
   audioTokenExpira DateTime?
 
   runpodJobId String?
+  /// On s'ha enviat la feina de runpodJobId: RUNPOD | LOCAL (null = RUNPOD, plens antics)
+  transcriptor String?
 
   /// Còpia local (MP4) del vídeo al Drive (lib/municipi-plens-videos.ts):
   /// null → PENDENT → DESCARREGANT → COMPLETAT | ERROR

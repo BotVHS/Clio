@@ -9,7 +9,9 @@
  *      adreces públiques (SSRF).
  *   2. Enllaç públic temporal de descàrrega (24 h, regenerable) servit per
  *      app/api/public/plens/audio/[token] — és el que llegeix RunPod.
- *   3. Feina a l'endpoint serverless de RunPod (runpod/plens-worker: WhisperX
+ *   3. Feina al transcriptor que tria el municipi (lib/municipi-plens-transcriptor.ts):
+ *      RunPod Serverless o un servidor propi amb GPU amb la mateixa API
+ *      (runpod/plens-worker/local_server.py). El worker és el mateix (WhisperX
  *      amb Whisper large-v3 + diarització pyannote) i seguiment de l'estat.
  *   4. Desa la transcripció normalitzada (PleTranscripcio).
  *
@@ -43,7 +45,9 @@ import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { createQueueConnection } from "./redis";
 import { resolvePhysicalPath, ensureDir } from "./drive-storage";
-import { cancelJob, getJobStatus, runpodPlensConfig, submitJob, RunpodError } from "./runpod";
+import { cancelJob, getJobStatus, submitJob, RunpodError } from "./runpod";
+import { configTranscriptor, resolTranscriptor } from "./municipi-plens-transcriptor-server";
+import { NOM_CURT_TRANSCRIPTOR, transcriptorDeFeina, type Transcriptor } from "./municipi-plens-transcriptor";
 import { argsFfmpeg, parseProgresFfmpeg } from "./parlament-transcripcio-ia-core";
 import {
   esEstatActiu,
@@ -84,8 +88,21 @@ export function plensPublicBaseUrl(): string | null {
   return null;
 }
 
-export function enllacAudio(token: string): string | null {
-  const base = plensPublicBaseUrl();
+/**
+ * URL base des d'on el transcriptor baixa l'àudio. RunPod: la pública. Servidor
+ * propi: PLENS_LOCAL_AUDIO_BASE_URL (pot ser de la xarxa local) o, si no n'hi
+ * ha, la pública.
+ */
+export function baseAudioPer(t: Transcriptor = "RUNPOD"): string | null {
+  if (t === "LOCAL") {
+    const v = process.env.PLENS_LOCAL_AUDIO_BASE_URL?.trim().replace(/\/+$/, "");
+    if (v && /^https?:\/\/[^/\s]+$/i.test(v)) return v;
+  }
+  return plensPublicBaseUrl();
+}
+
+export function enllacAudio(token: string, t: Transcriptor = "RUNPOD"): string | null {
+  const base = baseAudioPer(t);
   return base ? `${base}/api/public/plens/audio/${token}` : null;
 }
 
@@ -337,23 +354,29 @@ export async function processarPle(id: string): Promise<void> {
   const ctrl = new AbortController();
   controls.set(id, ctrl);
   try {
-    const cfg = runpodPlensConfig();
-    if (!cfg) throw new Error("RunPod no està configurat (RUNPOD_API_KEY i RUNPOD_PLENS_ENDPOINT_ID)");
-    if (!plensPublicBaseUrl()) {
-      throw new Error("Cal una URL pública perquè RunPod descarregui l'àudio (configura PLENS_PUBLIC_BASE_URL)");
-    }
-
     let jobId = ple.runpodJobId;
+    let transcriptor = transcriptorDeFeina(ple.transcriptor);
     if (!jobId) {
+      // Transcriptor triat pel municipi (Configuració → Transcripció), abans de baixar res
+      const tria = await resolTranscriptor(ple.espaiId);
+      if (!tria.transcriptor) throw new Error(tria.motiu ?? "No hi ha cap transcriptor configurat");
+      transcriptor = tria.transcriptor;
+      if (!baseAudioPer(transcriptor)) {
+        throw new Error(
+          transcriptor === "LOCAL"
+            ? "Cal una URL perquè el servidor propi descarregui l'àudio (PLENS_LOCAL_AUDIO_BASE_URL o PLENS_PUBLIC_BASE_URL)"
+            : "Cal una URL pública perquè RunPod descarregui l'àudio (configura PLENS_PUBLIC_BASE_URL)"
+        );
+      }
       let audioPath = ple.audioPath;
       if (!(await existeix(audioPath))) {
         audioPath = esPleYoutube(ple)
           ? await descarregar(id, ple.espaiId, ple.youtubeUrl, ple.youtubeId, ctrl.signal)
           : await descarregarDirecte(id, ple.espaiId, ple.youtubeUrl, ctrl.signal);
       }
-      jobId = await enviar(id, audioPath!);
+      jobId = await enviar(id, audioPath!, transcriptor);
     }
-    await seguir(id, jobId, ctrl.signal);
+    await seguir(id, jobId, transcriptor, ctrl.signal);
   } catch (err) {
     if (err instanceof Cancellat || (await estatActual(id)) === "CANCELLAT") return;
     const missatge = err instanceof Error ? err.message : String(err);
@@ -536,8 +559,10 @@ async function descarregarDirecte(id: string, espaiId: string, raw: string, sign
   return rel;
 }
 
-async function enviar(id: string, audioPath: string): Promise<string> {
-  const cfg = runpodPlensConfig()!;
+async function enviar(id: string, audioPath: string, transcriptor: Transcriptor): Promise<string> {
+  const cfg = configTranscriptor(transcriptor);
+  if (!cfg) throw new Error(`${NOM_CURT_TRANSCRIPTOR[transcriptor]} no està configurat`);
+  const nom = NOM_CURT_TRANSCRIPTOR[transcriptor];
   let ple = await prisma.municipiPle.findUniqueOrThrow({ where: { id }, select: { audioToken: true, audioTokenExpira: true } });
 
   // L'enllaç ha de ser vàlid mentre la feina pot estar a la cua i executant-se
@@ -548,9 +573,9 @@ async function enviar(id: string, audioPath: string): Promise<string> {
     await actualitzar(id, { audioToken: token, audioTokenExpira: expira });
     ple = { audioToken: token, audioTokenExpira: expira };
   }
-  const audioUrl = enllacAudio(ple.audioToken!)!;
+  const audioUrl = enllacAudio(ple.audioToken!, transcriptor)!;
 
-  await actualitzar(id, { estat: "ENVIAT", progres: 32, fase: "Enviant a RunPod" });
+  await actualitzar(id, { estat: "ENVIAT", progres: 32, fase: `Enviant a ${nom}` });
 
   const idioma = (process.env.PLENS_IDIOMA ?? "ca").trim();
   const maxParlants = parseInt(process.env.PLENS_MAX_PARLANTS ?? "", 10);
@@ -569,7 +594,7 @@ async function enviar(id: string, audioPath: string): Promise<string> {
     { executionTimeout: timeoutMin * 60_000, ttl: Math.min(7 * 24 * 3600_000, margeMs + 24 * 3600_000) }
   );
 
-  const ok = await actualitzar(id, { runpodJobId: job.id, progres: 35, fase: "A la cua de RunPod (arrencant la GPU)" });
+  const ok = await actualitzar(id, { runpodJobId: job.id, transcriptor, progres: 35, fase: faseCua(transcriptor) });
   if (!ok) {
     // Cancel·lat mentre s'enviava: que la GPU no treballi de franc
     await cancelJob(cfg, job.id).catch(() => null);
@@ -578,8 +603,16 @@ async function enviar(id: string, audioPath: string): Promise<string> {
   return job.id;
 }
 
-async function seguir(id: string, jobId: string, signal: AbortSignal): Promise<void> {
-  const cfg = runpodPlensConfig()!;
+function faseCua(t: Transcriptor): string {
+  return t === "LOCAL" ? "A la cua del servidor propi" : "A la cua de RunPod (arrencant la GPU)";
+}
+
+async function seguir(id: string, jobId: string, transcriptor: Transcriptor, signal: AbortSignal): Promise<void> {
+  const cfg = configTranscriptor(transcriptor);
+  const nom = NOM_CURT_TRANSCRIPTOR[transcriptor];
+  if (!cfg) throw new Error(`${nom} ja no està configurat: torna a transcriure el ple`);
+  // El servidor propi va per un túnel des d'un PC: tolera talls més llargs (10 min)
+  const maxErrors = transcriptor === "LOCAL" ? 60 : MAX_ERRORS_POLL;
   const timeoutMin = intEnv("PLENS_RUNPOD_TIMEOUT_MIN", 180, 10, 24 * 60);
   // Temps màxim de seguiment: execució + marge generós per a la cua i l'arrencada
   const limit = Date.now() + (timeoutMin + 120) * 60_000;
@@ -593,7 +626,7 @@ async function seguir(id: string, jobId: string, signal: AbortSignal): Promise<v
     }
     if (Date.now() > limit) {
       await cancelJob(cfg, jobId).catch(() => null);
-      throw new Error("La transcripció ha superat el temps màxim i s'ha cancel·lat a RunPod");
+      throw new Error(`La transcripció ha superat el temps màxim i s'ha cancel·lat a ${nom}`);
     }
 
     let st;
@@ -602,19 +635,25 @@ async function seguir(id: string, jobId: string, signal: AbortSignal): Promise<v
       errors = 0;
     } catch (err) {
       if (err instanceof RunpodError && err.status === 404) {
-        throw new Error("RunPod ja no troba la feina (ha caducat o s'ha esborrat): torna-ho a provar");
+        throw new Error(
+          transcriptor === "LOCAL"
+            ? "El servidor propi ja no troba la feina (s'ha reiniciat?): torna-ho a provar"
+            : "RunPod ja no troba la feina (ha caducat o s'ha esborrat): torna-ho a provar"
+        );
       }
       if (err instanceof RunpodError && (err.status === 401 || err.status === 403)) {
-        throw new Error("RunPod rebutja la clau d'API (RUNPOD_API_KEY)");
+        throw new Error(transcriptor === "LOCAL" ? "El servidor propi rebutja el token (PLENS_LOCAL_TOKEN)" : "RunPod rebutja la clau d'API (RUNPOD_API_KEY)");
       }
-      if (++errors >= MAX_ERRORS_POLL) throw err;
+      if (++errors >= maxErrors) {
+        throw transcriptor === "LOCAL" ? new Error(`El servidor propi no respon (està engegat el PC i el túnel?): ${(err as Error).message}`.slice(0, 500)) : err;
+      }
       await espera(POLL_MS, signal);
       continue;
     }
 
     switch (st.status) {
       case "IN_QUEUE":
-        await actualitzar(id, { estat: "ENVIAT", progres: 35, fase: "A la cua de RunPod (arrencant la GPU)" });
+        await actualitzar(id, { estat: "ENVIAT", progres: 35, fase: faseCua(transcriptor) });
         break;
       case "IN_PROGRESS": {
         const p = progresWorker(st.output);
@@ -631,11 +670,11 @@ async function seguir(id: string, jobId: string, signal: AbortSignal): Promise<v
         return;
       }
       case "FAILED":
-        throw new Error(`La transcripció ha fallat a RunPod: ${errorText(st.error ?? st.output)}`);
+        throw new Error(`La transcripció ha fallat a ${nom}: ${errorText(st.error ?? st.output)}`);
       case "CANCELLED":
-        throw new Error("La feina s'ha cancel·lat a RunPod");
+        throw new Error(`La feina s'ha cancel·lat a ${nom}`);
       case "TIMED_OUT":
-        throw new Error("La feina ha superat el temps màxim d'execució a RunPod (PLENS_RUNPOD_TIMEOUT_MIN)");
+        throw new Error(`La feina ha superat el temps màxim d'execució a ${nom} (PLENS_RUNPOD_TIMEOUT_MIN)`);
     }
     await espera(POLL_MS, signal);
   }
