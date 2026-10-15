@@ -99,6 +99,11 @@ export function enllacVideo(youtubeUrl: string, segons: number | null | undefine
   if (segons == null) return youtubeUrl;
   try {
     const u = new URL(youtubeUrl);
+    // Enllaç directe a un fitxer (mp4...): fragment de mèdia #t= (el navegador hi salta)
+    if (!/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/i.test(u.hostname)) {
+      u.hash = `t=${Math.floor(segons)}`;
+      return u.toString();
+    }
     u.searchParams.set("t", `${Math.floor(segons)}s`);
     return u.toString();
   } catch {

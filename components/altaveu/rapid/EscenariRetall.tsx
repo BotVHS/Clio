@@ -13,7 +13,8 @@
 import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Play, VideoOff } from "lucide-react";
 import { FORMATS, geometriaRetall, type FormatClip } from "@/lib/altaveu/base";
-import { YoutubePlayer, type YoutubePlayerHandle } from "@/components/municipi/plens/YoutubePlayer";
+import type { YoutubePlayerHandle } from "@/components/municipi/plens/YoutubePlayer";
+import { PleVideoPlayer, type PleVideoFont } from "@/components/municipi/plens/PleVideoPlayer";
 import { limita, vibra } from "./utils";
 
 /** Mida de referència de la font (els vídeos dels plens són 16:9). */
@@ -31,6 +32,8 @@ export type EstatVideo = "carregant" | "llest" | "error";
 
 interface Props {
   youtubeId: string;
+  /** Font del vídeo (enllaç directe o còpia local); sense, YouTube */
+  video?: PleVideoFont;
   titol: string;
   start: number;
   format: FormatClip;
@@ -52,7 +55,7 @@ interface Props {
 }
 
 export const EscenariRetall = forwardRef<YoutubePlayerHandle, Props>(function EscenariRetall(
-  { youtubeId, titol, start, format, recorregut, onRecorregut, resultat, congelat, reproduint, onTogglePlay, onTime, onPlayingChange, estatVideo, onEstatVideo, capes, demanaToc = false, className = "" },
+  { youtubeId, video, titol, start, format, recorregut, onRecorregut, resultat, congelat, reproduint, onTogglePlay, onTime, onPlayingChange, estatVideo, onEstatVideo, capes, demanaToc = false, className = "" },
   ref,
 ) {
   const stageRef = useRef<HTMLDivElement>(null);
@@ -169,9 +172,9 @@ export const EscenariRetall = forwardRef<YoutubePlayerHandle, Props>(function Es
         className={`absolute top-0 left-0 ${vistaResultat ? "h-full" : "inset-0"} ${transicio}`}
         style={vistaResultat ? { width: innerW, transform: `translateX(${-g.left * innerW}px)` } : undefined}
       >
-        <YoutubePlayer
+        <PleVideoPlayer
           ref={ref}
-          youtubeId={youtubeId}
+          video={video ?? { slug: "", pleId: "", youtubeId }}
           title={titol}
           controls={false}
           start={start}

@@ -514,6 +514,7 @@ export function ClipRapidModal({ ctx, origen, onClose }: { ctx: PleClipContext; 
                   <EscenariRetall
                     ref={playerRef}
                     youtubeId={ctx.youtubeId}
+                    video={ctx.video}
                     titol={`Previsualització del ple: ${ctx.titol}`}
                     start={inicial.inici}
                     format={format}

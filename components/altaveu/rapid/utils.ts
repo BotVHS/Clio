@@ -16,6 +16,7 @@ import {
 } from "@/lib/altaveu/base";
 import type { PresetExportId } from "@/lib/altaveu/cataleg";
 import type { ExportResum, ProjecteDetall } from "@/lib/altaveu/api";
+import type { PleVideoFont } from "@/components/municipi/plens/PleVideoPlayer";
 
 // ─── Tipus d'entrada ──────────────────────────────────────────────────────────
 
@@ -42,6 +43,8 @@ export interface PleClipContext {
   slug: string;
   pleId: string;
   youtubeId: string;
+  /** Font del vídeo (YouTube, enllaç directe o còpia local al Drive) per al reproductor */
+  video?: PleVideoFont;
   /** Títol llegible del ple («Ple ordinari de març 2026») */
   titol: string;
   /** Durada del ple (s) */

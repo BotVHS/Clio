@@ -3145,7 +3145,11 @@ model MunicipiPle {
   autorId String?
   autor   User?          @relation(fields: [autorId], references: [id], onDelete: SetNull)
 
+  /// YOUTUBE | DIRECTE (enllaç directe a un fitxer de vídeo: mp4, webm, HLS...)
+  font         String         @default("YOUTUBE")
+  /// Enllaç del vídeo (YouTube o directe al fitxer)
   youtubeUrl   String
+  /// Id de YouTube, o «url-<hash>» de l'enllaç directe (vegeu lib/municipi-plens.ts)
   youtubeId    String
   titol        String?
   canal        String?
@@ -3185,6 +3189,21 @@ model MunicipiPle {
 
   runpodJobId String?
 
+  /// Còpia local (MP4) del vídeo al Drive (lib/municipi-plens-videos.ts):
+  /// null → PENDENT → DESCARREGANT → COMPLETAT | ERROR
+  videoEstat     String?
+  /// Fitxer relatiu a DRIVE_ROOT_PATH
+  videoPath      String?
+  videoMida      BigInt?
+  videoProgres   Int?
+  videoError     String?
+  videoIntents   Int       @default(0)
+  videoAt        DateTime?
+  /// Bloqueig de la descàrrega en curs (caduca si el procés mor)
+  videoBloquejat DateTime?
+  /// DriveNode del fitxer (carpeta privada «Plens municipals › municipi»)
+  driveNodeId    String?
+
   /// PleTranscripcio (lib/municipi-plens.ts)
   transcripcio     Json?
   /// Noms assignats als parlants: { "SPEAKER_00": "Alcaldessa" }
@@ -3219,6 +3238,7 @@ model MunicipiPle {
   @@unique([espaiId, youtubeId])
   @@index([espaiId, createdAt])
   @@index([estat])
+  @@index([videoEstat])
 }
 
 /// Còpia d'una transcripció (i les seves assignacions) abans de ser substituïda

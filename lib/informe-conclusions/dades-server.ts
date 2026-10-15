@@ -23,7 +23,7 @@ export async function dadesConclusionsPdf(
   if (o.versioId && c.conclusions.id !== o.versioId) return { ok: false, motiu: "VERSIO_NO_TROBADA" };
   const norm = normalitzarConclusions(c.conclusions.contingut);
   if (!norm.conclusions) return { ok: false, motiu: "CONCLUSIONS_INVALIDES" };
-  const ple = c.ple ? await prisma.municipiPle.findFirst({ where: { id: c.ple.id, espaiId }, select: { youtubeId: true } }) : null;
+  const ple = c.ple ? await prisma.municipiPle.findFirst({ where: { id: c.ple.id, espaiId }, select: { youtubeId: true, font: true, youtubeUrl: true } }) : null;
   const idx = c.versions.findIndex((v) => v.id === c.conclusions!.id);
   return {
     ok: true,
@@ -42,7 +42,7 @@ export async function dadesConclusionsPdf(
       },
       grups: c.grups,
       regidors: c.regidors,
-      video: ple?.youtubeId ? { youtubeId: ple.youtubeId } : null,
+      video: ple?.youtubeId ? { youtubeId: ple.youtubeId, font: ple.font, url: ple.youtubeUrl } : null,
       generat: { at: new Date().toISOString(), per: o.generatPer },
     },
   };

@@ -4,11 +4,12 @@
 
 import type { MunicipiPle, Prisma } from "@prisma/client";
 import { enllacAudio } from "./municipi-plens-pipeline";
-import type { PleDetall, PleDocument, PleEstat, PleResum, PleTranscripcio, TipusDocument } from "./municipi-plens";
+import { esPleYoutube, type PleDetall, type PleDocument, type PleEstat, type PleFontVideo, type PleResum, type PleTranscripcio, type TipusDocument } from "./municipi-plens";
 import { mapaDe } from "./municipi-grups";
 
 export const PLE_RESUM_SELECT = {
   id: true,
+  font: true,
   youtubeUrl: true,
   youtubeId: true,
   titol: true,
@@ -32,6 +33,11 @@ export const PLE_RESUM_SELECT = {
   createdAt: true,
   autor: { select: { id: true, name: true } },
   documents: { select: { tipus: true } },
+  videoEstat: true,
+  videoProgres: true,
+  videoMida: true,
+  videoError: true,
+  driveNodeId: true,
 } satisfies Prisma.MunicipiPleSelect;
 
 type PleResumRow = Prisma.MunicipiPleGetPayload<{ select: typeof PLE_RESUM_SELECT }>;
@@ -39,6 +45,7 @@ type PleResumRow = Prisma.MunicipiPleGetPayload<{ select: typeof PLE_RESUM_SELEC
 export function serialitzarResum(p: PleResumRow): PleResum {
   return {
     id: p.id,
+    font: (esPleYoutube(p) ? "YOUTUBE" : "DIRECTE") as PleFontVideo,
     youtubeUrl: p.youtubeUrl,
     youtubeId: p.youtubeId,
     titol: p.titol,
@@ -49,7 +56,7 @@ export function serialitzarResum(p: PleResumRow): PleResum {
     descripcio: p.descripcio,
     ordreDia: p.ordreDia,
     duradaSegons: p.duradaSegons,
-    miniatura: p.miniatura ?? `https://i.ytimg.com/vi/${p.youtubeId}/mqdefault.jpg`,
+    miniatura: p.miniatura ?? (esPleYoutube(p) ? `https://i.ytimg.com/vi/${p.youtubeId}/mqdefault.jpg` : null),
     estat: p.estat as PleEstat,
     progres: p.progres,
     fase: p.fase,
@@ -63,6 +70,13 @@ export function serialitzarResum(p: PleResumRow): PleResum {
     autor: p.autor,
     numDocuments: p.documents.length,
     teActa: p.documents.some((d) => d.tipus === "ACTA"),
+    video: {
+      estat: p.videoEstat,
+      progres: p.videoProgres,
+      midaBytes: p.videoMida != null ? Number(p.videoMida) : null,
+      error: p.videoError,
+      driveNodeId: p.videoEstat === "COMPLETAT" ? p.driveNodeId : null,
+    },
   };
 }
 

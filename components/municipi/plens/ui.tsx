@@ -96,10 +96,11 @@ export function Miniatura({
   children?: React.ReactNode;
 }) {
   const [error, setError] = useState(false);
-  const url = src && /^https:\/\//.test(src) ? src : miniaturaUrl(youtubeId);
+  // Enllaços directes («url-…»): sense miniatura de YouTube
+  const url = src && /^https:\/\//.test(src) ? src : youtubeId.startsWith("url-") ? null : miniaturaUrl(youtubeId);
   return (
     <span className={`relative block overflow-hidden bg-slate-200 aspect-video shrink-0 ${className}`}>
-      {!error ? (
+      {!error && url ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={url} alt="" loading="lazy" decoding="async" onError={() => setError(true)} className="absolute inset-0 w-full h-full object-cover" />
       ) : (

@@ -1,14 +1,22 @@
 /**
- * Plens municipals (transcripció de vídeos de YouTube) — part pura.
+ * Plens municipals (transcripció de vídeos de YouTube o d'enllaços directes a
+ * un fitxer de vídeo: mp4, webm, HLS...) — part pura.
  *
  * Tipus del contracte de l'API, estats del pipeline i utilitats sense
  * dependències de servidor: s'importa des del client (llista, visor de la
  * transcripció) i es testeja a __tests__/municipi-plens.test.ts.
  *
  * Pipeline (lib/municipi-plens-pipeline.ts):
- *   PENDENT → DESCARREGANT (yt-dlp, àudio mp3) → ENVIAT (RunPod, a la cua)
+ *   PENDENT → DESCARREGANT (yt-dlp o ffmpeg, àudio mp3) → ENVIAT (RunPod, a la cua)
  *   → TRANSCRIVINT (Whisper large-v3 + diarització) → COMPLETAT
  *   Qualsevol fase pot acabar en ERROR o CANCELLAT.
+ *
+ * Font del vídeo (MunicipiPle.font): YOUTUBE (youtubeId = id de YouTube) o
+ * DIRECTE (youtubeUrl = enllaç al fitxer; youtubeId = «url-<hash>» estable de
+ * l'enllaç, per detectar duplicats). Els noms de columna es mantenen per
+ * compatibilitat.
+ *
+ * Còpia local (MP4) del vídeo al Drive: lib/municipi-plens-videos.ts.
  */
 
 export const PLE_ESTATS = ["PENDENT", "DESCARREGANT", "ENVIAT", "TRANSCRIVINT", "COMPLETAT", "ERROR", "CANCELLAT"] as const;
@@ -40,10 +48,25 @@ export const PLE_ENLLAC_HORES = 24;
 
 // ─── Contracte de l'API ───────────────────────────────────────────────────────
 
+/** Estat de la còpia local del vídeo al Drive (lib/municipi-plens-videos.ts). */
+export interface PleVideoCopia {
+  /** null = encara no s'ha encuat · PENDENT | DESCARREGANT | COMPLETAT | ERROR */
+  estat: string | null;
+  progres: number | null;
+  midaBytes: number | null;
+  error: string | null;
+  /** Fitxer del Drive (null si no n'hi ha) */
+  driveNodeId: string | null;
+}
+
 /** Fila de la llista (GET /api/municipi/{slug}/plens). */
 export interface PleResum {
   id: string;
+  /** YOUTUBE | DIRECTE (enllaç directe a un fitxer de vídeo) */
+  font: PleFontVideo;
+  /** Enllaç del vídeo (de YouTube o directe al fitxer) */
   youtubeUrl: string;
+  /** Id de YouTube, o «url-<hash>» per als enllaços directes */
   youtubeId: string;
   titol: string | null;
   canal: string | null;
@@ -74,6 +97,8 @@ export interface PleResum {
   numDocuments: number;
   /** Té l'acta oficial adjunta */
   teActa: boolean;
+  /** Còpia local del vídeo al Drive */
+  video: PleVideoCopia;
 }
 
 export interface PlensResumEstat {
@@ -111,7 +136,7 @@ export interface PlensCrearResponse {
   creats: PleResum[];
   /** Enllaços que ja existien al municipi (no es tornen a processar) */
   duplicats: string[];
-  /** Línies que no són enllaços de YouTube vàlids */
+  /** Línies que no són enllaços de YouTube ni enllaços directes a un vídeo */
   invalids: string[];
 }
 
@@ -165,9 +190,14 @@ export interface PleDetall extends PleResum {
  *     periode?: { any: number, mes: number } | null, parlants?: Record<string, string>,
  *     parlantsRegidors?: Record<string, string | null>, assignarSegments?: AssignarSegmentsInput }
  * POST /api/municipi/{slug}/plens/{id}/accions
- *   { accio: "reintentar" | "cancellar" | "regenerar-enllac" } → PleDetall
+ *   { accio: "reintentar" | "cancellar" | "regenerar-enllac" | "descarregar-video" } → PleDetall
  */
-export type PleAccio = "reintentar" | "cancellar" | "regenerar-enllac";
+export type PleAccio = "reintentar" | "cancellar" | "regenerar-enllac" | "descarregar-video";
+
+/** URL de la còpia local del vídeo (servida amb Range; requereix el permís de plens) */
+export function urlVideoLocal(slug: string, pleId: string): string {
+  return `/api/municipi/${encodeURIComponent(slug)}/plens/${pleId}/video`;
+}
 
 // ─── Documents adjunts (actes) ─────────────────────────────────────────────────
 
@@ -251,6 +281,157 @@ export function periodeDiferentDeData(p: { periodeAny: number | null; periodeMes
   if (!p.periodeAny || !p.periodeMes || !p.dataPle) return false;
   const d = new Date(p.dataPle);
   return d.getUTCFullYear() !== p.periodeAny || d.getUTCMonth() + 1 !== p.periodeMes;
+}
+
+// ─── Font del vídeo (YouTube o enllaç directe) ─────────────────────────────────
+
+export const PLE_FONTS_VIDEO = ["YOUTUBE", "DIRECTE"] as const;
+export type PleFontVideo = (typeof PLE_FONTS_VIDEO)[number];
+
+/** Extensions dels enllaços directes acceptats (fitxers de vídeo i llistes HLS) */
+export const EXTENSIONS_VIDEO_DIRECTE = ["mp4", "m4v", "mov", "webm", "mkv", "m3u8", "ts"] as const;
+
+export interface VideoPleUrl {
+  font: PleFontVideo;
+  /** Id de YouTube, o «url-<hash>» per als enllaços directes */
+  id: string;
+  /** Enllaç canònic que es desa */
+  url: string;
+}
+
+/** Hash curt i estable (FNV-1a de 2×32 bits → 16 hex). No criptogràfic: només per identificar duplicats. */
+export function hashCurt(s: string): string {
+  let a = 0x811c9dc5;
+  let b = 0x01000193 ^ 0x5bd1e995;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 0x01000193);
+    b = Math.imul(b ^ c, 0x5bd1e995) ^ (b >>> 15);
+  }
+  return (a >>> 0).toString(16).padStart(8, "0") + (b >>> 0).toString(16).padStart(8, "0");
+}
+
+/**
+ * Enllaç directe a un fitxer de vídeo (p. ex. el mp4 del videoacta de
+ * l'ajuntament): http(s) públic, sense credencials i amb una extensió de vídeo
+ * coneguda. Retorna l'enllaç canònic (sense el fragment #) o null.
+ */
+export function urlVideoDirecte(raw: string): string | null {
+  const s = raw.trim();
+  if (!s || !/^https?:\/\//i.test(s)) return null;
+  let url: URL;
+  try {
+    url = new URL(s);
+  } catch {
+    return null;
+  }
+  if (url.username || url.password) return null;
+  if (!esUrlPublica(url.toString())) return null;
+  const ext = url.pathname.toLowerCase().match(/\.([a-z0-9]{1,5})$/)?.[1];
+  if (!ext || !(EXTENSIONS_VIDEO_DIRECTE as readonly string[]).includes(ext)) return null;
+  url.hash = "";
+  const out = url.toString();
+  return out.length <= 1000 ? out : null;
+}
+
+/** Reconeix un enllaç de vídeo d'un ple: YouTube o enllaç directe al fitxer. */
+export function videoPleDeUrl(raw: string): VideoPleUrl | null {
+  const yt = youtubeIdFromUrl(raw);
+  if (yt) return { font: "YOUTUBE", id: yt, url: youtubeCanonicalUrl(yt) };
+  const directe = urlVideoDirecte(raw);
+  if (directe) return { font: "DIRECTE", id: `url-${hashCurt(directe)}`, url: directe };
+  return null;
+}
+
+/**
+ * Separa un text enganxat (un enllaç per línia, o separats per espais) en
+ * vídeos vàlids (YouTube o directes, sense repetits) i línies invàlides.
+ */
+export function parseVideosPle(text: string): { videos: VideoPleUrl[]; invalids: string[] } {
+  const videos: VideoPleUrl[] = [];
+  const invalids: string[] = [];
+  const afegeix = (t: string) => {
+    const v = videoPleDeUrl(t);
+    if (!v) invalids.push(t);
+    else if (!videos.some((x) => x.id === v.id)) videos.push(v);
+  };
+  for (const token of text.split(/[\s;]+/)) {
+    const t = token.trim();
+    if (!t) continue;
+    // Les comes separen enllaços, però un enllaç directe en pot contenir
+    if (t.includes(",") && !videoPleDeUrl(t)) t.split(",").map((x) => x.trim()).filter(Boolean).forEach(afegeix);
+    else afegeix(t);
+  }
+  return { videos, invalids };
+}
+
+/**
+ * Títol, data i origen deduïts d'un enllaç directe quan no n'hi ha d'altres
+ * (p. ex. «…/Ple_21-07-2026/video_2026….mp4» → «Ple 21-07-2026», 2026-07-21).
+ */
+export function metadadesDeUrlDirecta(raw: string): { titol: string | null; data: Date | null; canal: string | null } {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return { titol: null, data: null, canal: null };
+  }
+  const parts = url.pathname.split("/").filter(Boolean).map((p) => {
+    try {
+      return decodeURIComponent(p);
+    } catch {
+      return p;
+    }
+  });
+  const net = (p: string) => p.replace(/\.[a-z0-9]{1,5}$/i, "").replace(/[_+]+/g, " ").replace(/\s+/g, " ").trim();
+  // El segment més descriptiu: el que parla del ple; si no, el nom del fitxer
+  const candidat = [...parts].reverse().find((p) => /\bple|sessi[oó]/i.test(net(p))) ?? parts[parts.length - 1] ?? "";
+  const titol = net(candidat).slice(0, 300) || null;
+
+  const dataDe = (a: number, m: number, d: number): Date | null => {
+    if (a < 1990 || a > 2100 || m < 1 || m > 12 || d < 1 || d > 31) return null;
+    const dt = new Date(Date.UTC(a, m - 1, d, 12));
+    return dt.getUTCDate() === d ? dt : null;
+  };
+  const tot = parts.join("/");
+  let data: Date | null = null;
+  const dma = tot.match(/(?:^|\D)(\d{2})[-_.](\d{2})[-_.](\d{4})(?:\D|$)/);
+  if (dma) data = dataDe(+dma[3], +dma[2], +dma[1]);
+  if (!data) {
+    const amd = tot.match(/(?:^|\D)(\d{4})[/_.-](\d{2})[/_.-](\d{2})(?:\D|$)/);
+    if (amd) data = dataDe(+amd[1], +amd[2], +amd[3]);
+  }
+  if (!data) {
+    const compacta = tot.match(/(?:^|\D)(20\d{2})(\d{2})(\d{2})/);
+    if (compacta) data = dataDe(+compacta[1], +compacta[2], +compacta[3]);
+  }
+  return { titol, data, canal: url.hostname.replace(/^www\./, "").slice(0, 200) || null };
+}
+
+/** El ple té el vídeo a YouTube (els antics no tenen `font`: eren tots de YouTube). */
+export function esPleYoutube(p: { font?: string | null }): boolean {
+  return (p.font ?? "YOUTUBE") === "YOUTUBE";
+}
+
+/**
+ * Enllaç públic per obrir el vídeo del ple al segon indicat: YouTube amb `t=`
+ * o l'enllaç directe amb el fragment de mèdia `#t=` (el navegador hi salta).
+ */
+export function enllacVideoPle(p: { font?: string | null; youtubeUrl?: string | null; youtubeId: string }, segons?: number | null): string {
+  const t = segons != null && Number.isFinite(segons) ? Math.max(0, Math.floor(segons)) : null;
+  if (esPleYoutube(p)) return `https://youtu.be/${encodeURIComponent(p.youtubeId)}${t !== null ? `?t=${t}` : ""}`;
+  const base = (p.youtubeUrl ?? "").replace(/#.*$/, "");
+  return t !== null ? `${base}#t=${t}` : base;
+}
+
+/** Nom curt de l'origen per a les etiquetes («YouTube», «videoacta.exemple.cat»). */
+export function nomOrigenVideo(p: { font?: string | null; youtubeUrl?: string | null }): string {
+  if (esPleYoutube(p)) return "YouTube";
+  try {
+    return new URL(p.youtubeUrl ?? "").hostname.replace(/^www\./, "");
+  } catch {
+    return "Enllaç directe";
+  }
 }
 
 // ─── Utilitats ────────────────────────────────────────────────────────────────
@@ -476,6 +657,19 @@ export function esUrlPublica(raw: string | null | undefined): boolean {
   const h = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (!h.includes(".") && !h.includes(":")) return false; // "localhost", "nas"...
   if (h.endsWith(".local") || h.endsWith(".localhost") || h.endsWith(".lan") || h.endsWith(".internal")) return false;
+  return esIpPublica(h);
+}
+
+/**
+ * Cert si l'adreça (o un nom de host, que es dona per bo) no és local, privada
+ * ni reservada. Serveix també per validar les IP resoltes per DNS abans de
+ * descarregar un enllaç directe (que un nom públic no apunti a la xarxa interna).
+ */
+export function esIpPublica(adreca: string): boolean {
+  let h = adreca.toLowerCase().replace(/^\[|\]$/g, "");
+  // IPv4 mapejada a IPv6 (::ffff:10.0.0.1)
+  const mapejada = h.match(/^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (mapejada) h = mapejada[1];
   const ip4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (ip4) {
     const [a, b] = [Number(ip4[1]), Number(ip4[2])];
@@ -484,7 +678,10 @@ export function esUrlPublica(raw: string | null | undefined): boolean {
     if (a === 172 && b >= 16 && b <= 31) return false;
     if (a === 169 && b === 254) return false;
     if (a === 100 && b >= 64 && b <= 127) return false; // CGNAT / Tailscale
+    if (a >= 224) return false; // multidifusió i reservades
+    return true;
   }
-  if (h === "::1" || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80")) return false;
+  if (!h.includes(":")) return true; // nom de host
+  if (h === "::" || h === "::1" || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80") || h.startsWith("::ffff:")) return false;
   return true;
 }

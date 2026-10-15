@@ -15,7 +15,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle, Archive, ArrowLeft, ArrowRight, Ban, CalendarDays, Check, ChevronDown, ChevronUp, Clapperboard, Clock, Copy, Cpu, Download, FileDown, FileText,
   Hourglass, Languages, Link2, ListChecks, ListOrdered, ListPlus, Loader2, Megaphone, MoreHorizontal, PenLine, Pencil, Play, RefreshCw, RotateCcw, Sparkles, Subtitles,
-  FolderPlus, TextQuote, UserCheck, UserPlus, Users, Video, VideoOff, X, Youtube,
+  FolderPlus, HardDrive, TextQuote, UserCheck, UserPlus, Users, Video, VideoOff, X, Youtube,
 } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { useToast } from "@/components/ui/Toast";
@@ -33,7 +33,9 @@ import {
   parlantsDe,
   periodeDiferentDeData,
   periodeEfectiu,
-  youtubeCanonicalUrl,
+  enllacVideoPle,
+  esPleYoutube,
+  nomOrigenVideo,
   type Periode,
   type PleDetall,
   type PleTorn,
@@ -48,7 +50,8 @@ import {
   AvatarParlant, BarraProgres, EstatBadge, Miniatura, SelectorPeriode, colorParlant, copiaText, dataInput, descarregaText,
   estatBarCls, formatDataPle, formatMida, mateixPeriode, nomFitxer, periodeDeData, tempsRelatiu, titolPeriode,
 } from "./ui";
-import { YoutubePlayer, type YoutubePlayerHandle } from "./YoutubePlayer";
+import type { YoutubePlayerHandle } from "./YoutubePlayer";
+import { PleVideoPlayer, type PleVideoFont } from "./PleVideoPlayer";
 import { AnalisiRefsProvider, normalitzaAnalisi, plural, type AnalisiRefs } from "./ia/comu";
 import { AnalisiPleVista } from "./ia/AnalisiPleVista";
 import type { AnalisiPle } from "@/lib/municipi-plens-ia";
@@ -62,7 +65,7 @@ import {
   type OrigenRapid, type PleClipContext, type TornClip,
 } from "@/components/altaveu/rapid/utils";
 import type { CrearProjecteInput, CrearProjecteResponse } from "@/lib/altaveu/api";
-import { MARGE_INTERVENCIO, enllacYoutube, type SegmentContext } from "@/lib/altaveu/base";
+import { MARGE_INTERVENCIO, type SegmentContext } from "@/lib/altaveu/base";
 
 // Modals d'Altaveu: només es carreguen quan s'obren (no engreixen el visor dels plens)
 const ClipRapidModal = dynamic(() => import("@/components/altaveu/rapid/ClipRapidModal").then((m) => m.ClipRapidModal), { ssr: false });
@@ -322,13 +325,14 @@ function Capcalera({ ple, index, dataRef }: { ple: PleDetall; index: GrupsIndex;
               </>
             )}
             <a
-              href={ple.youtubeUrl || youtubeCanonicalUrl(ple.youtubeId)}
+              href={enllacVideoPle(ple)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-5 h-[28px] px-10 rounded-small text-[12px] font-semibold text-text-secondary hover:text-text-primary hover:bg-background"
             >
-              <Youtube size={13} aria-hidden /> Obre a YouTube
+              {esPleYoutube(ple) ? <Youtube size={13} aria-hidden /> : <Video size={13} aria-hidden />} Obre a {nomOrigenVideo(ple)}
             </a>
+            <EstatVideoDrive ple={ple} potEditar={potEditar} />
             {potRetranscriure && (
               <ActionButton size="sm" variant="ghost" onClick={() => setConfirmaRetranscriure(true)} className="sm:ml-auto">
                 <RotateCcw size={13} aria-hidden /> Torna a transcriure
@@ -343,6 +347,61 @@ function Capcalera({ ple, index, dataRef }: { ple: PleDetall; index: GrupsIndex;
 }
 
 /** Descripció amb salts de línia; les llargues es pleguen. */
+/**
+ * Estat de la còpia local del vídeo al Drive (carpeta privada del municipi:
+ * només la veuen els membres amb el permís de plens). Amb permís d'edició, es
+ * pot tornar a demanar la descàrrega si ha fallat.
+ */
+function EstatVideoDrive({ ple, potEditar }: { ple: PleDetall; potEditar: boolean }) {
+  const { clioUser } = useMunicipi();
+  const { accio } = usePlensMutacions();
+  const { success: toastOk, error: toastError } = useToast();
+  const v = ple.video;
+  if (!v) return null;
+  const cls = "inline-flex items-center gap-5 h-[28px] px-10 rounded-small text-[12px] font-semibold";
+  async function descarrega() {
+    try {
+      await accio.mutateAsync({ id: ple.id, accio: "descarregar-video" });
+      toastOk("El vídeo s'ha afegit a la cua per desar-lo al Drive");
+    } catch (e) {
+      toastError(e instanceof Error ? e.message : "No s'ha pogut encuar la descàrrega");
+    }
+  }
+  if (v.estat === "COMPLETAT") {
+    const text = (
+      <>
+        <HardDrive size={13} aria-hidden /> Al Drive{v.midaBytes ? ` · ${formatMida(v.midaBytes)}` : ""}
+      </>
+    );
+    // El Drive (/arxius) només és per als comptes de Clio; els exclusius de municipi el veuen al visor
+    return clioUser && v.driveNodeId ? (
+      <Link
+        href={`/arxius?obrir=${encodeURIComponent(v.driveNodeId)}`}
+        title="Còpia del vídeo al Drive (carpeta privada: només la veuen els membres del municipi amb accés als plens)"
+        className={`${cls} text-emerald-700 hover:bg-emerald-50`}
+      >
+        {text}
+      </Link>
+    ) : (
+      <span className={`${cls} text-emerald-700`} title="El vídeo es reprodueix des de la còpia desada a Clio">{text}</span>
+    );
+  }
+  if (v.estat === "PENDENT" || v.estat === "DESCARREGANT") {
+    return (
+      <span className={`${cls} text-text-tertiary`} role="status">
+        <Loader2 size={13} className="animate-spin motion-reduce:animate-none" aria-hidden />
+        {v.estat === "PENDENT" ? "Desant al Drive (a la cua)" : `Desant al Drive${v.progres != null ? ` · ${v.progres}%` : ""}`}
+      </span>
+    );
+  }
+  if (!potEditar) return null;
+  return (
+    <ActionButton size="sm" variant="ghost" onClick={descarrega} loading={accio.isPending} title={v.error ?? undefined}>
+      {!accio.isPending && <HardDrive size={13} aria-hidden />} {v.estat === "ERROR" ? "Torna a desar al Drive" : "Desa al Drive"}
+    </ActionButton>
+  );
+}
+
 function Descripcio({ text }: { text: string }) {
   const [obert, setObert] = useState(false);
   const llarga = text.length > 280 || text.split("\n").length > 4;
@@ -1035,9 +1094,13 @@ function Transcripcio({ ple, index, dataRef, grupsCarregats }: { ple: PleDetall;
     const p = periodeEfectiu(ple);
     return p ? titolPeriode(p) : ple.titol || `Vídeo ${ple.youtubeId}`;
   }, [ple]);
+  const fontVideo = useMemo<PleVideoFont>(
+    () => ({ slug, pleId: ple.id, font: ple.font, youtubeId: ple.youtubeId, youtubeUrl: ple.youtubeUrl, videoEstat: ple.video?.estat }),
+    [slug, ple.id, ple.font, ple.youtubeId, ple.youtubeUrl, ple.video?.estat],
+  );
   const ctxClip = useMemo<PleClipContext>(
-    () => ({ slug, pleId: ple.id, youtubeId: ple.youtubeId, titol: titolPle, durada: duradaPle, segments: segmentsCtx, torns: tornsClip }),
-    [slug, ple.id, ple.youtubeId, titolPle, duradaPle, segmentsCtx, tornsClip],
+    () => ({ slug, pleId: ple.id, youtubeId: ple.youtubeId, video: fontVideo, titol: titolPle, durada: duradaPle, segments: segmentsCtx, torns: tornsClip }),
+    [slug, ple.id, ple.youtubeId, fontVideo, titolPle, duradaPle, segmentsCtx, tornsClip],
   );
 
   function missatgeAltaveu(e: unknown): string {
@@ -1148,7 +1211,9 @@ function Transcripcio({ ple, index, dataRef, grupsCarregats }: { ple: PleDetall;
           onClick: () => undefined,
           fills: [
             { key: "enllac-clio", label: "Al ple a Clio", icon: Link2, onClick: () => copia(enllac, "Enllaç copiat") },
-            ...(ple.youtubeId ? [{ key: "yt", label: "A YouTube", icon: Youtube, onClick: () => copia(enllacYoutube(ple.youtubeId, sel?.inici ?? tc.start), "Enllaç de YouTube copiat") }] : []),
+            ...(ple.youtubeId
+              ? [{ key: "yt", label: `A ${nomOrigenVideo(ple)}`, icon: esPleYoutube(ple) ? Youtube : Video, onClick: () => copia(enllacVideoPle(ple, sel?.inici ?? tc.start), "Enllaç del vídeo copiat") }]
+              : []),
           ],
         },
       ],
@@ -1193,9 +1258,9 @@ function Transcripcio({ ple, index, dataRef, grupsCarregats }: { ple: PleDetall;
       <div className="sticky top-[52px] lg:top-[68px] z-20 lg:col-start-2 lg:row-start-1 -mx-16 sm:mx-0">
         <div className="bg-surface sm:rounded-card border-y sm:border border-border shadow-card-md overflow-hidden">
           <div className={videoAmagat ? "max-h-0 overflow-hidden" : ""}>
-            <YoutubePlayer
+            <PleVideoPlayer
               ref={playerRef}
-              youtubeId={ple.youtubeId}
+              video={fontVideo}
               title={`Vídeo del ple: ${ple.titol || ple.youtubeId}`}
               onTime={setTemps}
               onPlayingChange={setReproduint}
@@ -2393,17 +2458,14 @@ function AnalisiPanell({
   );
 }
 
-/** Anàlisi quan no hi ha transcripció visible (es torna a processar, error...): els temps obren YouTube. */
+/** Anàlisi quan no hi ha transcripció visible (es torna a processar, error...): els temps obren el vídeo original. */
 function AnalisiSenseVisor({ ple, index, dataRef }: { ple: PleDetall; index: GrupsIndex; dataRef: Date | null }) {
   const norm = useMemo(() => normalitzaAnalisi(ple.analisi), [ple.analisi]);
-  const youtube = ple.youtubeUrl || youtubeCanonicalUrl(ple.youtubeId);
   const onSeek = useCallback(
     (s: number) => {
-      const url = new URL(youtube);
-      url.searchParams.set("t", `${Math.floor(s)}s`);
-      window.open(url.toString(), "_blank", "noopener,noreferrer");
+      window.open(enllacVideoPle(ple, s), "_blank", "noopener,noreferrer");
     },
-    [youtube],
+    [ple],
   );
   if (!norm) return null;
   return (

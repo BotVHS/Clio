@@ -8,13 +8,14 @@ import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { runpodPlensConfig } from "@/lib/runpod";
 import { encuarPle, plensConcurrencia, plensPublicBaseUrl } from "@/lib/municipi-plens-pipeline";
+import { encuaVideosPlens } from "@/lib/municipi-plens-videos";
 import { PLE_RESUM_SELECT, serialitzarResum } from "@/lib/municipi-plens-db";
 import {
   PLE_ESTATS_ACTIUS,
   PLENS_MAX_LOT,
-  youtubeCanonicalUrl,
-  youtubeIdFromUrl,
+  videoPleDeUrl,
   type PlensCrearResponse,
+  type VideoPleUrl,
   type PlensLlistaResponse,
   type PlensResumEstat,
 } from "@/lib/municipi-plens";
@@ -96,34 +97,35 @@ export async function POST(req: NextRequest, { params }: Params) {
   if (!parsed.success) return errorResponse(parsed.error.issues[0]?.message ?? "Dades no vàlides", "VALIDATION_ERROR", 400);
 
   const invalids: string[] = [];
-  const ids: string[] = [];
+  const videos: VideoPleUrl[] = [];
   for (const raw of parsed.data.urls) {
-    const id = youtubeIdFromUrl(raw);
-    if (!id) {
+    const v = videoPleDeUrl(raw);
+    if (!v) {
       if (raw.trim()) invalids.push(raw.trim().slice(0, 200));
-    } else if (!ids.includes(id)) ids.push(id);
+    } else if (!videos.some((x) => x.id === v.id)) videos.push(v);
   }
 
   const existents = await prisma.municipiPle.findMany({
-    where: { espaiId, youtubeId: { in: ids } },
+    where: { espaiId, youtubeId: { in: videos.map((v) => v.id) } },
     select: { youtubeId: true },
   });
   const jaHi = new Set(existents.map((e) => e.youtubeId));
-  const nous = ids.filter((id) => !jaHi.has(id));
-  const duplicats = ids.filter((id) => jaHi.has(id)).map(youtubeCanonicalUrl);
+  const nous = videos.filter((v) => !jaHi.has(v.id));
+  const duplicats = videos.filter((v) => jaHi.has(v.id)).map((v) => v.url);
 
   const loteId = nous.length > 1 ? crypto.randomUUID() : null;
   const creats = [];
-  for (const youtubeId of nous) {
+  for (const v of nous) {
     try {
       creats.push(
         await prisma.municipiPle.create({
           data: {
             espaiId,
             autorId: perm.session.user.id,
-            youtubeId,
-            youtubeUrl: youtubeCanonicalUrl(youtubeId),
-            miniatura: `https://i.ytimg.com/vi/${youtubeId}/mqdefault.jpg`,
+            font: v.font,
+            youtubeId: v.id,
+            youtubeUrl: v.url,
+            miniatura: v.font === "YOUTUBE" ? `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg` : null,
             loteId,
             fase: "Esperant torn",
             titol: parsed.data.metadades?.titol || null,
@@ -138,19 +140,21 @@ export async function POST(req: NextRequest, { params }: Params) {
       );
     } catch (e) {
       // Doble enviament simultani: l'altra petició ja l'ha creat
-      if ((e as { code?: string })?.code === "P2002") duplicats.push(youtubeCanonicalUrl(youtubeId));
+      if ((e as { code?: string })?.code === "P2002") duplicats.push(v.url);
       else throw e;
     }
   }
 
   // Per ordre d'arribada: la cua n'executa PLENS_CONCURRENCIA alhora
   for (const p of creats) await encuarPle(p.id, 0);
+  // Còpia local del vídeo al Drive (com els plens del Parlament)
+  if (creats.length) void encuaVideosPlens({ pleIds: creats.map((c) => c.id) }).catch(() => null);
 
   if (creats.length) {
     await audit({
       userId: perm.session.user.id, userEmail: perm.session.user.email,
       action: "MUNICIPI_PLE_CREATE", resource: "MunicipiPle", resourceId: loteId ?? creats[0].id,
-      details: { espaiId, n: creats.length, youtubeIds: creats.map((c) => c.youtubeId) },
+      details: { espaiId, n: creats.length, youtubeIds: creats.map((c) => c.youtubeId), urls: creats.map((c) => c.youtubeUrl) },
       outcome: "SUCCESS", severity: "INFO",
       ipAddress: getClientIp(req), userAgent: getUserAgent(req),
     });

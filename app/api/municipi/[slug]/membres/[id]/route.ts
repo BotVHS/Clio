@@ -7,6 +7,7 @@ import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { validatePassword } from "@/lib/password-policy";
 import { canAssignRol, canMunicipi, requireMunicipiApi, rolPermisos } from "@/lib/municipi-access";
 import { municipiLevelAtLeast } from "@/lib/municipi-permissions";
+import { sincronitzaAccesVideosEnSegonPla } from "@/lib/municipi-plens-videos";
 
 type Params = { params: { slug: string; id: string } };
 
@@ -127,6 +128,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     });
   }
 
+  // Accés de lectura als vídeos dels plens al Drive segons el nou rol
+  sincronitzaAccesVideosEnSegonPla(perm.access.espai.id);
   return NextResponse.json({ ok: true });
 }
 
@@ -175,5 +178,7 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     ipAddress: getClientIp(req), userAgent: getUserAgent(req),
   });
 
+  // Ja no és membre: perd l'accés als vídeos dels plens al Drive
+  sincronitzaAccesVideosEnSegonPla(perm.access.espai.id);
   return NextResponse.json({ ok: true, desactivat });
 }

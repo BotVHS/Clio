@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * Pestanya «Plens»: afegir vídeos de YouTube de plens municipals (un o en
+ * Pestanya «Plens»: afegir vídeos de plens municipals — de YouTube o enllaços
+ * directes a un fitxer de vídeo (mp4, webm, HLS...) — (un o en
  * bloc), seguir-ne el processament (descàrrega → GPU → transcripció) i obrir
  * les transcripcions acabades.
  */
@@ -10,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle, Ban, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, Clock, Copy, Cpu, Gavel, Info, Link2,
-  ListOrdered, ListPlus, Loader2, Plus, RotateCcw, ScrollText, Trash2, Users, X, Youtube,
+  HardDrive, ListOrdered, ListPlus, Loader2, Plus, RotateCcw, ScrollText, Trash2, Users, Video, X, Youtube,
 } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { useToast } from "@/components/ui/Toast";
@@ -26,10 +27,13 @@ import {
   formatTemps,
   periodeDiferentDeData,
   periodeEfectiu,
-  parseYoutubeUrls,
-  youtubeCanonicalUrl,
-  youtubeIdFromUrl,
+  enllacVideoPle,
+  esPleYoutube,
+  nomOrigenVideo,
+  parseVideosPle,
+  videoPleDeUrl,
   type Periode,
+  type VideoPleUrl,
   type PleResum,
   type PlensCrearResponse,
   type PlensLlistaResponse,
@@ -265,7 +269,7 @@ export function PlensApp() {
             title="Encara no hi ha cap ple"
             text={
               potEditar
-                ? "Enganxa a dalt l'enllaç de YouTube d'un ple (o molts alhora) i Clio en farà la transcripció amb els torns de paraula."
+                ? "Enganxa a dalt l'enllaç d'un ple (de YouTube o directe al vídeo, com un .mp4), o molts alhora, i Clio en farà la transcripció amb els torns de paraula."
                 : "Quan algú de l'equip afegeixi vídeos de plens, n'apareixeran aquí les transcripcions."
             }
           />
@@ -349,13 +353,13 @@ function AfegirPanel({ maxLot, onCreat }: { maxLot: number; onCreat: (r: PlensCr
   }
 
   const parsed = useMemo(() => {
+    let r: { videos: VideoPleUrl[]; invalids: string[] };
     if (mode === "un") {
       const t = un.trim();
-      if (!t) return { ids: [] as string[], invalids: [] as string[] };
-      const id = youtubeIdFromUrl(t);
-      return id ? { ids: [id], invalids: [] } : { ids: [], invalids: [t] };
-    }
-    return parseYoutubeUrls(bloc);
+      const v = t ? videoPleDeUrl(t) : null;
+      r = !t ? { videos: [], invalids: [] } : v ? { videos: [v], invalids: [] } : { videos: [], invalids: [t] };
+    } else r = parseVideosPle(bloc);
+    return { ...r, ids: r.videos.map((v) => v.id) };
   }, [mode, un, bloc]);
 
   const massa = parsed.ids.length > maxLot;
@@ -365,7 +369,7 @@ function AfegirPanel({ maxLot, onCreat }: { maxLot: number; onCreat: (r: PlensCr
     if (!potEnviar) return;
     setErrorEnviament(null);
     try {
-      const r = await crear.mutateAsync({ urls: parsed.ids.map(youtubeCanonicalUrl), metadades: metadades() });
+      const r = await crear.mutateAsync({ urls: parsed.videos.map((v) => v.url), metadades: metadades() });
       setResultat(r);
       onCreat(r);
       if (r.creats.length > 0) {
@@ -389,7 +393,7 @@ function AfegirPanel({ maxLot, onCreat }: { maxLot: number; onCreat: (r: PlensCr
   function onPasteUn(e: React.ClipboardEvent<HTMLInputElement>) {
     const text = e.clipboardData.getData("text");
     // Si s'enganxen diversos enllaços al camp simple, passem al mode en bloc
-    if (parseYoutubeUrls(text).ids.length > 1) {
+    if (parseVideosPle(text).videos.length > 1) {
       e.preventDefault();
       setMode("bloc");
       setBloc(text);
@@ -438,7 +442,7 @@ function AfegirPanel({ maxLot, onCreat }: { maxLot: number; onCreat: (r: PlensCr
         {mode === "un" ? (
           <div className="flex flex-col sm:flex-row gap-8">
             <label className="flex-1 min-w-0">
-              <span className="sr-only">Enllaç de YouTube del ple</span>
+              <span className="sr-only">Enllaç del vídeo del ple (YouTube o directe al fitxer)</span>
               <input
                 type="url"
                 inputMode="url"
@@ -447,7 +451,7 @@ function AfegirPanel({ maxLot, onCreat }: { maxLot: number; onCreat: (r: PlensCr
                 value={un}
                 onChange={(e) => setUn(e.target.value)}
                 onPaste={onPasteUn}
-                placeholder="https://www.youtube.com/watch?v=..."
+                placeholder="Enllaç de YouTube o directe al vídeo (.mp4)"
                 aria-invalid={parsed.invalids.length > 0 || undefined}
                 aria-describedby="plens-validacio"
                 className={`${controlCls} ${parsed.invalids.length > 0 ? "border-red-300 focus:border-red-400 focus:ring-red-100" : ""}`}
@@ -547,14 +551,14 @@ function AfegirPanel({ maxLot, onCreat }: { maxLot: number; onCreat: (r: PlensCr
         {mode === "bloc" ? (
           <>
             <label className="block">
-              <span className="sr-only">Enllaços de YouTube, un per línia</span>
+              <span className="sr-only">Enllaços dels vídeos (YouTube o directes), un per línia</span>
               <textarea
                 ref={textareaRef}
                 rows={6}
                 spellCheck={false}
                 value={bloc}
                 onChange={(e) => setBloc(e.target.value)}
-                placeholder={"Enganxa un enllaç per línia:\nhttps://www.youtube.com/watch?v=...\nhttps://youtu.be/...\nhttps://www.youtube.com/live/..."}
+                placeholder={"Enganxa un enllaç per línia:\nhttps://www.youtube.com/watch?v=...\nhttps://youtu.be/...\nhttps://videoacta.exemple.cat/.../ple.mp4"}
                 aria-invalid={massa || undefined}
                 aria-describedby="plens-validacio"
                 className={`${textareaCls} font-mono text-[12px] min-h-[132px] resize-y`}
@@ -595,13 +599,13 @@ function AfegirPanel({ maxLot, onCreat }: { maxLot: number; onCreat: (r: PlensCr
         )}
         {mode === "bloc" && parsed.invalids.length > 0 && (
           <p className="text-[12px] text-red-700 leading-relaxed">
-            <span className="font-semibold">No són enllaços de YouTube:</span>{" "}
+            <span className="font-semibold">No són enllaços de YouTube ni a un fitxer de vídeo:</span>{" "}
             <span className="font-mono text-[11px] break-all">{parsed.invalids.slice(0, 5).join(" · ")}</span>
             {parsed.invalids.length > 5 && ` i ${parsed.invalids.length - 5} més`}. Es descartaran.
           </p>
         )}
 
-        {parsed.ids.length > 0 && <PrevisualitzacioChips ids={parsed.ids} max={maxLot} />}
+        {parsed.videos.length > 0 && <PrevisualitzacioChips videos={parsed.videos} max={maxLot} />}
 
         {errorEnviament && (
           <p role="alert" className="flex items-start gap-6 text-[12px] text-red-700 bg-red-50 border border-red-200 rounded-small px-10 py-8">
@@ -614,34 +618,55 @@ function AfegirPanel({ maxLot, onCreat }: { maxLot: number; onCreat: (r: PlensCr
   );
 }
 
-function PrevisualitzacioChips({ ids, max }: { ids: string[]; max: number }) {
+/** «ple.mp4» o el host, per a les etiquetes dels enllaços directes */
+function nomFitxerUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    return decodeURIComponent(u.pathname.split("/").filter(Boolean).pop() ?? u.hostname);
+  } catch {
+    return url;
+  }
+}
+
+function PrevisualitzacioChips({ videos, max }: { videos: VideoPleUrl[]; max: number }) {
   const MOSTRA = 12;
   const [totes, setTotes] = useState(false);
-  const llista = totes ? ids : ids.slice(0, MOSTRA);
+  const llista = totes ? videos : videos.slice(0, MOSTRA);
   return (
     <div>
       <ul className="flex flex-wrap gap-6" aria-label="Vídeos detectats">
-        {llista.map((id, i) => (
+        {llista.map((v, i) => (
           <li
-            key={id}
+            key={v.id}
             className={`flex items-center gap-6 pl-2 pr-8 py-2 rounded-small border text-[11px] font-mono ${
               i >= max ? "border-red-200 bg-red-50 text-red-700 opacity-70" : "border-border bg-background text-text-secondary"
             }`}
-            title={i >= max ? "Supera el màxim per lot" : youtubeCanonicalUrl(id)}
+            title={i >= max ? "Supera el màxim per lot" : v.url}
           >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={miniaturaUrl(id)} alt="" loading="lazy" className="w-[48px] h-[27px] rounded-[4px] object-cover bg-slate-200" />
-            {id}
+            {v.font === "YOUTUBE" ? (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={miniaturaUrl(v.id)} alt="" loading="lazy" className="w-[48px] h-[27px] rounded-[4px] object-cover bg-slate-200" />
+                {v.id}
+              </>
+            ) : (
+              <>
+                <span className="w-[48px] h-[27px] rounded-[4px] bg-slate-200 text-slate-500 flex items-center justify-center" aria-hidden>
+                  <Video size={13} />
+                </span>
+                <span className="max-w-[220px] truncate">{nomFitxerUrl(v.url)}</span>
+              </>
+            )}
           </li>
         ))}
-        {!totes && ids.length > MOSTRA && (
+        {!totes && videos.length > MOSTRA && (
           <li>
             <button
               type="button"
               onClick={() => setTotes(true)}
               className="h-full min-h-[32px] px-10 rounded-small border border-dashed border-border text-[11px] font-medium text-text-secondary hover:text-text-primary hover:border-slate-300"
             >
-              +{ids.length - MOSTRA} més
+              +{videos.length - MOSTRA} més
             </button>
           </li>
         )}
@@ -936,13 +961,24 @@ function PleFila({ ple, posicioCua }: { ple: PleResum; posicioCua: number | null
               {ocupat !== "cancellar" && <Ban size={12} aria-hidden />} Cancel·la
             </ActionButton>
           )}
+          {ple.video?.estat === "COMPLETAT" && (
+            <span className="inline-flex items-center gap-4 h-[30px] px-6 text-[12px] text-emerald-700" title="Vídeo desat al Drive (carpeta privada del municipi)">
+              <HardDrive size={12} aria-hidden /> <span className="hidden sm:inline">Al Drive</span><span className="sr-only sm:hidden">Vídeo desat al Drive</span>
+            </span>
+          )}
+          {(ple.video?.estat === "PENDENT" || ple.video?.estat === "DESCARREGANT") && (
+            <span className="inline-flex items-center gap-4 h-[30px] px-6 text-[12px] text-text-tertiary" title="S'està desant una còpia del vídeo al Drive">
+              <HardDrive size={12} aria-hidden /> <span className="hidden sm:inline">Desant al Drive{ple.video.progres != null ? ` · ${ple.video.progres}%` : ""}</span>
+            </span>
+          )}
           <a
-            href={ple.youtubeUrl || youtubeCanonicalUrl(ple.youtubeId)}
+            href={enllacVideoPle(ple)}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-4 h-[30px] px-8 rounded-small text-[12px] text-text-tertiary hover:text-text-primary hover:bg-background"
           >
-            <Youtube size={13} aria-hidden /> <span className="hidden sm:inline">YouTube</span><span className="sr-only sm:hidden">Obre a YouTube</span>
+            {esPleYoutube(ple) ? <Youtube size={13} aria-hidden /> : <Video size={13} aria-hidden />}{" "}
+            <span className="hidden sm:inline">{nomOrigenVideo(ple)}</span><span className="sr-only sm:hidden">Obre a {nomOrigenVideo(ple)}</span>
           </a>
           <span className="flex-1" aria-hidden />
           {potEditar && <EditaDataPopover ple={ple} />}

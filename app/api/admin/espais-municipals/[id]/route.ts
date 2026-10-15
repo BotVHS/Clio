@@ -6,6 +6,7 @@ import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { requireClioAdminApi } from "@/lib/municipi-access";
 import { esConflicteUnic } from "@/lib/municipi-db";
 import { isValidMunicipiSlug } from "@/lib/municipi-permissions";
+import { sincronitzaAccesVideosEnSegonPla } from "@/lib/municipi-plens-videos";
 
 type Params = { params: { id: string } };
 
@@ -57,6 +58,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     ipAddress: getClientIp(req), userAgent: getUserAgent(req),
   });
 
+  // Un espai desactivat no dona accés als vídeos dels plens al Drive
+  sincronitzaAccesVideosEnSegonPla(updated.id);
   return NextResponse.json(updated);
 }
 
@@ -107,5 +110,7 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     ipAddress: getClientIp(req), userAgent: getUserAgent(req),
   });
 
+  // Sense membres: es treuen les comparticions dels vídeos dels plens (que queden només per als admins)
+  sincronitzaAccesVideosEnSegonPla(espai.id);
   return NextResponse.json({ ok: true });
 }

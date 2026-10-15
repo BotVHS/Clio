@@ -17,6 +17,7 @@
  */
 
 import { spawn } from "child_process";
+import { enllacVideoPle } from "../../municipi-plens";
 import fs from "fs/promises";
 import { existsSync } from "fs";
 import path from "path";
@@ -318,7 +319,7 @@ export async function renderitzarExport(exportId: string, opcions: OpcionsRender
           espaiMunicipalId: true,
           espaiMunicipal: { select: { slug: true } },
           marca: { select: { dades: true } },
-          ple: { select: { titol: true, dataPle: true, youtubeId: true } },
+          ple: { select: { titol: true, dataPle: true, youtubeId: true, youtubeUrl: true, font: true } },
         },
       },
     },
@@ -403,7 +404,7 @@ export async function renderitzarExport(exportId: string, opcions: OpcionsRender
       await fs.writeFile(capitolsPath, ffmetadata(capitols, gr.durada, titol), "utf8");
     }
     const ple = exp.projecte.ple;
-    const comentari = ple ? [ple.titol, ple.dataPle?.toISOString().slice(0, 10), ple.youtubeId ? `https://youtu.be/${ple.youtubeId}` : null].filter(Boolean).join(" · ") : undefined;
+    const comentari = ple ? [ple.titol, ple.dataPle?.toISOString().slice(0, 10), ple.youtubeId ? enllacVideoPle(ple) : null].filter(Boolean).join(" · ") : undefined;
     // v3 (G6, P7): procedència → metadades de l'MP4 i manifest JSON al costat
     // Els clips amb efectes GL apunten a recursos sintètics (gl-<clip>): la procedència és la del recurs original
     const proc = previsualitzacio ? null : await preparaProcedencia({ id: exp.id, projecteId: exp.projecteId, autorId: exp.autorId, format }, titol, { ...gr, edicio: desfesRecursosGl(gr.edicio, edicioPreGl) }).catch((err) => {

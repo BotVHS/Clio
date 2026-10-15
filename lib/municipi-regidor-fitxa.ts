@@ -384,6 +384,9 @@ export interface FitxaPleResum {
   periodeAny: number | null;
   periodeMes: number | null;
   youtubeId: string;
+  /** YOUTUBE | DIRECTE (absent = YouTube) */
+  font?: string;
+  youtubeUrl?: string;
 }
 
 export interface FitxaResponse {

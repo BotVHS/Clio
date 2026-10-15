@@ -9,6 +9,7 @@ import { runpodPlensConfig, cancelJob } from "@/lib/runpod";
 import { abortarLocal, esborrarAudio } from "@/lib/municipi-plens-pipeline";
 import { esborrarFitxerDocument } from "@/lib/municipi-plens-documents";
 import { PLE_DETALL_INCLUDE, serialitzarDetall } from "@/lib/municipi-plens-db";
+import { retiraVideoPle } from "@/lib/municipi-plens-videos";
 import { esEstatActiu } from "@/lib/municipi-plens";
 import { mapaDe } from "@/lib/municipi-grups";
 
@@ -139,6 +140,8 @@ export async function DELETE(req: NextRequest, { params }: Params) {
   }
   await prisma.municipiPle.delete({ where: { id: ple.id } });
   await esborrarAudio(ple.audioPath);
+  // Còpia del vídeo al Drive: a la paperera (recuperable 30 dies per un admin)
+  await retiraVideoPle(ple);
   for (const d of ple.documents) await esborrarFitxerDocument(d.path);
 
   await audit({

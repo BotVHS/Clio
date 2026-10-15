@@ -86,7 +86,7 @@ export async function carregarFitxa(espaiId: string, regidorId: string, opts: { 
       take: 1000,
       orderBy: [{ periodeAny: "asc" }, { periodeMes: "asc" }, { dataPle: "asc" }, { createdAt: "asc" }],
       select: {
-        id: true, titol: true, youtubeId: true, dataPle: true, periodeAny: true, periodeMes: true, duradaSegons: true,
+        id: true, titol: true, youtubeId: true, font: true, youtubeUrl: true, dataPle: true, periodeAny: true, periodeMes: true, duradaSegons: true,
         transcripcio: true, parlantsRegidors: true, segmentsRegidors: true, analisi: true,
       },
     }),
@@ -110,7 +110,7 @@ export async function carregarFitxa(espaiId: string, regidorId: string, opts: { 
   const torns: TornComplet[] = [];
   for (const p of plensRaw) {
     const dataPle = p.dataPle?.toISOString() ?? null;
-    resum.push({ id: p.id, titol: p.titol, dataPle, periodeAny: p.periodeAny, periodeMes: p.periodeMes, youtubeId: p.youtubeId });
+    resum.push({ id: p.id, titol: p.titol, dataPle, periodeAny: p.periodeAny, periodeMes: p.periodeMes, youtubeId: p.youtubeId, font: p.font, youtubeUrl: p.youtubeUrl });
     const t = p.transcripcio as unknown as PleTranscripcio | null;
     const periode = periodeEfectiu({ periodeAny: p.periodeAny, periodeMes: p.periodeMes, dataPle });
     const ref = dataReferenciaPle({ dataPle, periodeAny: periode?.any, periodeMes: periode?.mes });

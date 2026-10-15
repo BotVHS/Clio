@@ -86,7 +86,7 @@ export const MUNICIPI_PERMISSION_CATALOG: MunicipiPermGroup[] = [
       {
         key: "plens",
         label: "Plens i transcripcions",
-        description: "Veure els plens transcrits (Editar: afegir vídeos de YouTube, reintentar o cancel·lar-ne el processament, anomenar els parlants i obtenir l'enllaç de l'àudio)",
+        description: "Veure els plens transcrits i els seus vídeos desats al Drive (Editar: afegir vídeos de YouTube o enllaços directes a un fitxer de vídeo, reintentar o cancel·lar-ne el processament, anomenar els parlants i obtenir l'enllaç de l'àudio)",
         levels: ["NONE", "VIEW", "EDIT"],
       },
       {

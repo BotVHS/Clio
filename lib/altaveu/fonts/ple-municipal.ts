@@ -12,7 +12,10 @@ import type { MunicipiGrup, MunicipiRegidor, MunicipiRegidorAdscripcio, Prisma, 
 import { prisma } from "../../prisma";
 import { GRUP_NO_ADSCRIT, dataReferenciaPle, grupEnData, mapaDe, regidorDelSegment, type Regidor } from "../../municipi-grups";
 import { serialitzarRegidor } from "../../municipi-grups-db";
-import type { PleTranscripcio } from "../../municipi-plens";
+import fs from "fs/promises";
+import { esPleYoutube, type PleTranscripcio } from "../../municipi-plens";
+import { comprovaUrlDirecta } from "../../municipi-plens-pipeline";
+import { resolvePhysicalPath } from "../../drive-storage";
 import { DURADA_MIN, type ParaulesPle, type RegidorRetol, type SegmentContext } from "../base";
 import type { ContextAltaveu } from "../acces";
 import type { OrigenRecursInput, RegidorContext } from "../api";
@@ -136,6 +139,7 @@ export type InputPleMunicipal = Extract<OrigenRecursInput, { tipus: "PLE_MUNICIP
 const SELECT_PLE = {
   id: true,
   espaiId: true,
+  font: true,
   youtubeUrl: true,
   youtubeId: true,
   titol: true,
@@ -206,7 +210,7 @@ export const fontPleMunicipal: FontRecursos<InputPleMunicipal> = {
       origenMeta: {
         titol,
         dataPle: data?.toISOString() ?? null,
-        youtubeId: ple.youtubeId,
+        youtubeId: esPleYoutube(ple) ? ple.youtubeId : null,
         youtubeUrl: ple.youtubeUrl,
         duradaOrigen: durPle,
         regidors: regidorsContext(consistori, data),
@@ -220,9 +224,20 @@ export const fontPleMunicipal: FontRecursos<InputPleMunicipal> = {
   },
 
   async entrada(recurs: VideoRecurs): Promise<EntradaPreparacio> {
-    const ple = recurs.pleId ? await prisma.municipiPle.findUnique({ where: { id: recurs.pleId }, select: { youtubeUrl: true } }) : null;
+    const ple = recurs.pleId
+      ? await prisma.municipiPle.findUnique({ where: { id: recurs.pleId }, select: { youtubeUrl: true, font: true, videoEstat: true, videoPath: true } })
+      : null;
     if (!ple?.youtubeUrl) throw new Error("El ple ja no existeix o no té vídeo");
-    return { tipus: "ytdlp", url: ple.youtubeUrl, inici: recurs.origenInici ?? undefined, fi: recurs.origenFi ?? undefined };
+    const inici = recurs.origenInici ?? undefined;
+    const fi = recurs.origenFi ?? undefined;
+    // Còpia local al Drive (lib/municipi-plens-videos.ts): més ràpida i no depèn de l'origen
+    if (ple.videoEstat === "COMPLETAT" && ple.videoPath) {
+      const abs = resolvePhysicalPath(ple.videoPath);
+      if (await fs.stat(abs).then((st) => st.isFile()).catch(() => false)) return { tipus: "fitxer", path: abs, inici, fi };
+    }
+    // Enllaç directe (mp4, HLS...): ffmpeg el llegeix, després de comprovar que el host és públic (SSRF)
+    if (!esPleYoutube(ple)) return { tipus: "url", url: await comprovaUrlDirecta(ple.youtubeUrl), inici, fi };
+    return { tipus: "ytdlp", url: ple.youtubeUrl, inici, fi };
   },
 
   async transcripcio(recurs: VideoRecurs) {

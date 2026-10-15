@@ -9,7 +9,7 @@
 import { prisma } from "../prisma";
 import { logger } from "../logger";
 import { GRUP_NO_ADSCRIT, REGIDOR_ROL_LABEL } from "../municipi-grups";
-import { periodeEfectiu, titolPeriodeText, youtubeCanonicalUrl } from "../municipi-plens";
+import { enllacVideoPle, periodeEfectiu, titolPeriodeText } from "../municipi-plens";
 import { carregarFitxa, nomsUsuaris } from "../municipi-regidor-fitxa-server";
 import { perfilIASchema, type FontsPerfil, type TipusDocumentRegidor } from "../municipi-regidor-perfil";
 import type { InformeGrup, InformeRegidor } from "../informe-ple/dades";
@@ -124,7 +124,7 @@ export async function dadesInformeRegidor(espaiId: string, espaiNom: string, reg
     regidors,
     plens: dades.plens.map((p) => {
       const periode = periodeEfectiu({ periodeAny: p.periodeAny, periodeMes: p.periodeMes, dataPle: p.dataPle });
-      return { id: p.id, titol: p.titol, data: p.dataPle, titolPeriode: periode ? titolPeriodeText(periode) : null, videoUrl: youtubeCanonicalUrl(p.youtubeId) };
+      return { id: p.id, titol: p.titol, data: p.dataPle, titolPeriode: periode ? titolPeriodeText(periode) : null, videoUrl: enllacVideoPle(p) };
     }),
     personalitat,
     documents: docs.map((d) => ({

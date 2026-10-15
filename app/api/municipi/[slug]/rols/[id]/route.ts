@@ -8,6 +8,7 @@ import { campsCanviats, canvisConfig } from "@/lib/municipi-audit";
 import { requireMunicipiApi, rolPermisos } from "@/lib/municipi-access";
 import { esConflicteUnic } from "@/lib/municipi-db";
 import { isValidMunicipiPermisosInput, normalizeMunicipiPermisos } from "@/lib/municipi-permissions";
+import { sincronitzaAccesVideosEnSegonPla } from "@/lib/municipi-plens-videos";
 
 type Params = { params: { slug: string; id: string } };
 
@@ -71,6 +72,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   });
 
   const { _count, ...rest } = updated;
+  // El permís «plens» del rol decideix l'accés als vídeos dels plens al Drive
+  sincronitzaAccesVideosEnSegonPla(perm.access.espai.id);
   return NextResponse.json({ ...rest, permisos, membres: _count.membres });
 }
 

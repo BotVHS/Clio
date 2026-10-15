@@ -7,6 +7,7 @@ import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { validatePassword } from "@/lib/password-policy";
 import { canAssignRol, canMunicipi, requireMunicipiApi } from "@/lib/municipi-access";
 import { esConflicteUnic } from "@/lib/municipi-db";
+import { sincronitzaAccesVideosEnSegonPla } from "@/lib/municipi-plens-videos";
 
 type Params = { params: { slug: string } };
 
@@ -170,5 +171,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     outcome: "SUCCESS", severity: "WARN", ipAddress, userAgent,
   });
 
+  // Accés de lectura als vídeos dels plens al Drive segons el rol
+  sincronitzaAccesVideosEnSegonPla(perm.access.espai.id);
   return NextResponse.json(membre, { status: 201 });
 }

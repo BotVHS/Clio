@@ -8,10 +8,11 @@ import { cancelJob, runpodPlensConfig } from "@/lib/runpod";
 import { abortarLocal, encuarPle, nouToken } from "@/lib/municipi-plens-pipeline";
 import { PLE_DETALL_INCLUDE, serialitzarDetall } from "@/lib/municipi-plens-db";
 import { esEstatActiu } from "@/lib/municipi-plens";
+import { encuaVideosPlens } from "@/lib/municipi-plens-videos";
 
 type Params = { params: { slug: string; id: string } };
 
-const schema = z.object({ accio: z.enum(["reintentar", "cancellar", "regenerar-enllac"]) });
+const schema = z.object({ accio: z.enum(["reintentar", "cancellar", "regenerar-enllac", "descarregar-video"]) });
 
 export async function POST(req: NextRequest, { params }: Params) {
   const perm = await requireMunicipiApi(params.slug, "plens", "EDIT");
@@ -48,6 +49,11 @@ export async function POST(req: NextRequest, { params }: Params) {
     abortarLocal(ple.id);
     const cfg = runpodPlensConfig();
     if (cfg && ple.runpodJobId) await cancelJob(cfg, ple.runpodJobId).catch(() => null);
+  } else if (accio === "descarregar-video") {
+    // Còpia local al Drive: (re)encua la descàrrega (també si havia esgotat els intents)
+    if (ple.videoEstat === "PENDENT" || ple.videoEstat === "DESCARREGANT") return errorResponse("El vídeo ja s'està descarregant", "CONFLICT", 409);
+    const n = await encuaVideosPlens({ pleIds: [ple.id], reintenta: true });
+    if (!n) return errorResponse("El vídeo ja és al Drive o el ple està cancel·lat", "CONFLICT", 409);
   } else {
     if (!ple.audioPath) return errorResponse("Aquest ple no té cap àudio descarregat", "CONFLICT", 409);
     const { token, expira } = nouToken();

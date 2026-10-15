@@ -16,6 +16,7 @@
  */
 
 import crypto from "crypto";
+import { enllacVideoPle } from "../../municipi-plens";
 import fs from "fs";
 import fsp from "fs/promises";
 import type { Prisma } from "@prisma/client";
@@ -40,7 +41,7 @@ export interface RecursProcedencia {
   origenTipus: string;
   origenRef: string | null;
   origenMeta: unknown;
-  ple?: { titol: string | null; dataPle: Date | null; youtubeId: string | null } | null;
+  ple?: { titol: string | null; dataPle: Date | null; youtubeId: string | null; youtubeUrl?: string | null; font?: string | null } | null;
 }
 
 function meta(r: RecursProcedencia): Record<string, unknown> {
@@ -79,7 +80,8 @@ function descripcioRecursCrua(r: RecursProcedencia): { descripcio: string; url: 
   switch (r.origenTipus) {
     case "PLE_MUNICIPAL": {
       const titol = r.ple?.titol ?? str(m.titol) ?? r.nom;
-      return { descripcio: [titol, data].filter(Boolean).join(" · "), url: yt ? `https://youtu.be/${yt}` : null };
+      const url = r.ple?.youtubeId ? enllacVideoPle({ ...r.ple, youtubeId: r.ple.youtubeId }) : yt ? `https://youtu.be/${yt}` : str(m.youtubeUrl);
+      return { descripcio: [titol, data].filter(Boolean).join(" · "), url };
     }
     case "PLE_PARLAMENT":
       return { descripcio: [str(m.titol) ?? r.nom, data].filter(Boolean).join(" · "), url: str(m.url) };
@@ -297,7 +299,7 @@ export const SELECT_RECURS_PROCEDENCIA = {
   origenTipus: true,
   origenRef: true,
   origenMeta: true,
-  ple: { select: { titol: true, dataPle: true, youtubeId: true } },
+  ple: { select: { titol: true, dataPle: true, youtubeId: true, youtubeUrl: true, font: true } },
 } satisfies Prisma.VideoRecursSelect;
 
 /** Dades del projecte per al manifest (autors i aprovació). */

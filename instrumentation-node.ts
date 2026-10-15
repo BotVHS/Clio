@@ -91,6 +91,15 @@ export async function registerNode() {
     console.warn("[startup] Descàrrega de vídeos del Parlament no disponible:", (e as Error).message);
   }
 
+  // Còpia local dels vídeos dels plens municipals al Drive (carpeta privada per
+  // municipi): represa de les descàrregues a mitges (lib/municipi-plens-videos.ts).
+  try {
+    const { startVideosPlensWorker } = await import("@/lib/municipi-plens-videos");
+    startVideosPlensWorker();
+  } catch (e) {
+    console.warn("[startup] Descàrrega de vídeos dels plens no disponible:", (e as Error).message);
+  }
+
   // Anàlisi IA dels decrets d'alcaldia (model propi a RunPod): worker de la
   // cua (o cua en memòria) i represa dels decrets pendents o a mitges.
   try {
@@ -134,6 +143,17 @@ export async function registerNode() {
       if (n) console.log(`[cron] Plens: ${n} àudios antics esborrats`);
     } catch (err) {
       console.error("[cron] Error netejant l'àudio dels plens:", err);
+    }
+  });
+  // Plens municipals: encua els vídeos nous per desar-los al Drive i revisa qui
+  // hi té accés (membres amb el permís «plens»), cada hora al minut 17
+  cron.schedule("17 * * * *", async () => {
+    try {
+      const { tascaHorariaVideosPlens } = await import("@/lib/municipi-plens-videos");
+      const r = await tascaHorariaVideosPlens();
+      if (r.encuats) console.log(`[cron] Plens: ${r.encuats} vídeos encuats per desar al Drive`);
+    } catch (err) {
+      console.error("[cron] Error amb els vídeos dels plens:", err);
     }
   });
   // Altaveu: retenció de recursos (usatAt) i exportacions, previsualitzacions,

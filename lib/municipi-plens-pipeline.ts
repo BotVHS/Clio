@@ -4,6 +4,9 @@
  *   1. Descàrrega de l'àudio del vídeo de YouTube amb yt-dlp (+ ffmpeg), en
  *      mono 16 kHz (el que Whisper fa servir internament): mp3 per defecte
  *      (~30 MB/hora a 64 kbps) o wav (PLENS_AUDIO_FORMAT=wav, ~115 MB/hora).
+ *      Enllaç directe a un fitxer (mp4, webm, HLS...): ffmpeg en llegeix
+ *      directament l'àudio (mp3), després de comprovar que el host resol a
+ *      adreces públiques (SSRF).
  *   2. Enllaç públic temporal de descàrrega (24 h, regenerable) servit per
  *      app/api/public/plens/audio/[token] — és el que llegeix RunPod.
  *   3. Feina a l'endpoint serverless de RunPod (runpod/plens-worker: WhisperX
@@ -31,6 +34,7 @@
 
 import { spawn } from "child_process";
 import crypto from "crypto";
+import dns from "dns/promises";
 import fs from "fs/promises";
 import path from "path";
 import { Queue, Worker } from "bullmq";
@@ -40,10 +44,15 @@ import { logger } from "./logger";
 import { createQueueConnection } from "./redis";
 import { resolvePhysicalPath, ensureDir } from "./drive-storage";
 import { cancelJob, getJobStatus, runpodPlensConfig, submitJob, RunpodError } from "./runpod";
+import { argsFfmpeg, parseProgresFfmpeg } from "./parlament-transcripcio-ia-core";
 import {
   esEstatActiu,
+  esIpPublica,
+  esPleYoutube,
   esUrlPublica,
   extreureParaules,
+  metadadesDeUrlDirecta,
+  urlVideoDirecte,
   normalitzarSortidaRunpod,
   parlantsDe,
   PLE_ENLLAC_HORES,
@@ -100,7 +109,7 @@ async function estatActual(id: string): Promise<PleEstat | null> {
   return (p?.estat as PleEstat) ?? null;
 }
 
-class Cancellat extends Error {
+export class Cancellat extends Error {
   constructor() {
     super("Cancel·lat");
   }
@@ -216,6 +225,98 @@ export function runYtdlp(
   });
 }
 
+// ─── Enllaços directes (mp4, webm, HLS...) ─────────────────────────────────────
+
+/**
+ * Valida un enllaç directe abans de llegir-lo des del servidor: format i host
+ * públics (urlVideoDirecte) i que TOTES les adreces que en resol el DNS siguin
+ * públiques (un nom públic no pot apuntar a la xarxa interna).
+ */
+export async function comprovaUrlDirecta(raw: string): Promise<string> {
+  const url = urlVideoDirecte(raw);
+  if (!url) throw new Error("L'enllaç del vídeo no és vàlid (cal un enllaç http(s) públic a un fitxer de vídeo)");
+  const host = new URL(url).hostname.replace(/^\[|\]$/g, "");
+  let adreces: Array<{ address: string }>;
+  try {
+    adreces = await dns.lookup(host, { all: true, verbatim: true });
+  } catch {
+    throw new Error(`No es pot resoldre el servidor del vídeo (${host})`);
+  }
+  if (!adreces.length || adreces.some((a) => !esIpPublica(a.address))) {
+    throw new Error("El servidor del vídeo no és accessible des d'Internet (adreça privada o local)");
+  }
+  return url;
+}
+
+function ffprobeBin(): string {
+  if (process.env.FFPROBE_PATH) return process.env.FFPROBE_PATH;
+  const f = process.env.FFMPEG_PATH;
+  return f ? path.join(path.dirname(f), path.basename(f).replace(/ffmpeg/, "ffprobe")) : "ffprobe";
+}
+
+/** Durada (s) d'un vídeo remot amb ffprobe, o null si no es pot saber. */
+export function duradaMitja(url: string, signal: AbortSignal): Promise<number | null> {
+  return new Promise((resolve) => {
+    const child = spawn(
+      ffprobeBin(),
+      ["-v", "error", "-rw_timeout", "30000000", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", url],
+      { stdio: ["ignore", "pipe", "ignore"] }
+    );
+    let out = "";
+    const kill = () => child.kill("SIGKILL");
+    const timer = setTimeout(kill, 90_000);
+    signal.addEventListener("abort", kill, { once: true });
+    child.stdout.on("data", (d: Buffer) => {
+      if (out.length < 1000) out += d.toString();
+    });
+    const fi = (v: number | null) => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", kill);
+      resolve(v);
+    };
+    child.on("error", () => fi(null));
+    child.on("close", () => {
+      const n = parseFloat(out.trim());
+      fi(Number.isFinite(n) && n > 0 ? n : null);
+    });
+  });
+}
+
+/** Executa ffmpeg amb `-progress pipe:1`; `onSegons` rep els segons escrits. */
+export function runFfmpeg(args: string[], signal: AbortSignal, onSegons?: (s: number) => void, timeoutMs = 4 * 3600_000): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.env.FFMPEG_PATH || "ffmpeg", args, { stdio: ["ignore", "pipe", "pipe"] });
+    let stderr = "";
+    let buf = "";
+    const kill = () => child.kill("SIGKILL");
+    const timer = setTimeout(kill, timeoutMs);
+    signal.addEventListener("abort", kill, { once: true });
+    child.stdout.on("data", (d: Buffer) => {
+      buf += d.toString();
+      const linies = buf.split(/\r?\n/);
+      buf = linies.pop() ?? "";
+      for (const l of linies) {
+        const s = parseProgresFfmpeg(l);
+        if (s !== null) onSegons?.(s);
+      }
+    });
+    child.stderr.on("data", (d: Buffer) => {
+      stderr = (stderr + d.toString()).slice(-3000);
+    });
+    child.on("error", (err) => {
+      clearTimeout(timer);
+      reject((err as NodeJS.ErrnoException).code === "ENOENT" ? new Error("No s'ha trobat ffmpeg al servidor (instal·la'l o configura FFMPEG_PATH)") : err);
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", kill);
+      if (signal.aborted) return reject(new Cancellat());
+      if (code === 0) return resolve();
+      reject(new Error(`ffmpeg ha fallat (codi ${code}): ${stderr.trim().split("\n").pop()?.slice(0, 300) ?? ""}`));
+    });
+  });
+}
+
 function parseDataYt(s: string | undefined): Date | null {
   if (!s || !/^\d{8}$/.test(s)) return null;
   const d = new Date(`${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}T12:00:00Z`);
@@ -245,7 +346,11 @@ export async function processarPle(id: string): Promise<void> {
     let jobId = ple.runpodJobId;
     if (!jobId) {
       let audioPath = ple.audioPath;
-      if (!(await existeix(audioPath))) audioPath = await descarregar(id, ple.espaiId, ple.youtubeUrl, ple.youtubeId, ctrl.signal);
+      if (!(await existeix(audioPath))) {
+        audioPath = esPleYoutube(ple)
+          ? await descarregar(id, ple.espaiId, ple.youtubeUrl, ple.youtubeId, ctrl.signal)
+          : await descarregarDirecte(id, ple.espaiId, ple.youtubeUrl, ctrl.signal);
+      }
       jobId = await enviar(id, audioPath!);
     }
     await seguir(id, jobId, ctrl.signal);
@@ -353,6 +458,81 @@ async function descarregar(id: string, espaiId: string, url: string, youtubeId: 
   if (!ok) {
     throw new Cancellat();
   }
+  return rel;
+}
+
+/** Àudio (mp3 mono 16 kHz) d'un enllaç directe a un fitxer de vídeo, amb ffmpeg. */
+async function descarregarDirecte(id: string, espaiId: string, raw: string, signal: AbortSignal): Promise<string> {
+  if (!(await actualitzar(id, { estat: "DESCARREGANT", progres: 1, fase: "Llegint la informació del vídeo", error: null, iniciatAt: new Date() }))) {
+    throw new Cancellat();
+  }
+  const url = await comprovaUrlDirecta(raw);
+
+  // 1. Metadades: durada (ffprobe) i, si no n'hi ha, títol i data deduïts de l'enllaç
+  const durada = await duradaMitja(url, signal);
+  if (signal.aborted) throw new Cancellat();
+  const maxHores = intEnv("PLENS_MAX_DURADA_HORES", 8, 1, 24);
+  if (durada && durada > maxHores * 3600) {
+    throw new Error(`El vídeo dura més de ${maxHores} hores (límit PLENS_MAX_DURADA_HORES)`);
+  }
+  const meta = metadadesDeUrlDirecta(url);
+  const actual = await prisma.municipiPle.findUnique({ where: { id }, select: { titol: true, dataPle: true, canal: true } });
+  await actualitzar(id, {
+    titol: actual?.titol || meta.titol,
+    canal: actual?.canal || meta.canal,
+    duradaSegons: durada ? Math.round(durada) : null,
+    dataPle: actual?.dataPle ?? meta.data,
+    progres: 3,
+    fase: "Extraient l'àudio",
+  });
+
+  // 2. Àudio
+  const relDir = dirAudio(espaiId);
+  const absDir = resolvePhysicalPath(relDir);
+  await ensureDir(path.join(absDir, "x"));
+  const rel = path.join(relDir, `${id}-${Date.now()}.mp3`);
+  const abs = resolvePhysicalPath(rel);
+  let ultimPct = -1;
+  let ultimaEscriptura = 0;
+  try {
+    await runFfmpeg(argsFfmpeg(url, abs, { kbps: 64, maxSeg: maxHores * 3600 }), signal, (seg) => {
+      if (!durada) return;
+      const pct = Math.min(100, Math.floor((seg / durada) * 100));
+      const now = Date.now();
+      if (pct === ultimPct || (now - ultimaEscriptura < 1500 && pct < 100)) return;
+      ultimPct = pct;
+      ultimaEscriptura = now;
+      // Extracció: 3% → 28% del progrés total
+      void actualitzar(id, { progres: 3 + Math.round(pct * 0.25), fase: `Extraient l'àudio · ${pct}%` }).catch(() => null);
+    });
+  } catch (err) {
+    await fs.unlink(abs).catch(() => null);
+    throw err;
+  }
+  let mida: number;
+  try {
+    mida = (await fs.stat(abs)).size;
+  } catch {
+    throw new Error("ffmpeg ha acabat però no s'ha trobat el fitxer d'àudio");
+  }
+  if (mida < 10 * 1024) {
+    await fs.unlink(abs).catch(() => null);
+    throw new Error("El vídeo no té àudio (o l'enllaç no és accessible)");
+  }
+
+  const anterior = await prisma.municipiPle.findUnique({ where: { id }, select: { audioPath: true } });
+  const { token, expira } = nouToken();
+  const ok = await actualitzar(id, {
+    audioPath: rel,
+    audioFormat: "mp3",
+    audioMida: mida,
+    audioToken: token,
+    audioTokenExpira: expira,
+    progres: 30,
+    fase: "Àudio preparat",
+  });
+  if (anterior?.audioPath && anterior.audioPath !== rel) await esborrarAudio(anterior.audioPath);
+  if (!ok) throw new Cancellat();
   return rel;
 }
 

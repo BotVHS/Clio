@@ -4,6 +4,7 @@
 
 import type { InformeConclusions } from "../municipi-conclusions";
 import type { GrupBasic, RegidorBasic } from "../municipi-preparacio-api";
+import { enllacVideoPle } from "../municipi-plens";
 
 export interface ConclusionsPdfDades {
   municipi: { nom: string };
@@ -13,7 +14,7 @@ export interface ConclusionsPdfDades {
   grups: GrupBasic[];
   regidors: RegidorBasic[];
   /** Vídeo del ple vinculat (per enllaçar els minuts) */
-  video: { youtubeId: string } | null;
+  video: { youtubeId: string; font?: string; url?: string } | null;
   generat: { at: string; per: string };
 }
 
@@ -40,5 +41,5 @@ export function nomQui(d: Pick<ConclusionsPdfDades, "grups" | "regidors">, q: { 
 
 export function urlMinut(d: Pick<ConclusionsPdfDades, "video">, s: number | undefined): string | null {
   if (!d.video || s == null) return null;
-  return `https://www.youtube.com/watch?v=${encodeURIComponent(d.video.youtubeId)}&t=${Math.max(0, Math.floor(s))}s`;
+  return enllacVideoPle({ font: d.video.font, youtubeUrl: d.video.url, youtubeId: d.video.youtubeId }, s);
 }
