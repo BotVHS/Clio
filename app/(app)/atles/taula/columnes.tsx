@@ -50,7 +50,7 @@ export const COLUMNES: Columna[] = [
     ordre: (f) => (f.capDeLlista ? (f.capConfirmat ? 2 : 1) : 0),
     cel: (f) =>
       f.capDeLlista ? (
-        <span className="whitespace-nowrap">
+        <span>
           {f.capDeLlista.nom ?? <span className="text-text-secondary">Designat</span>}
           <span className={`ml-4 text-[11px] ${f.capConfirmat ? "text-emerald-700" : "text-amber-700"}`}>{f.capConfirmat ? "· confirmat" : "· per confirmar"}</span>
         </span>

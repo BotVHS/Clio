@@ -30,7 +30,7 @@ import { Etiquetes } from "./Etiquetes";
 import { MinimapaVista, type MinimapaHandle } from "./MinimapaVista";
 
 export interface AtlesMapaHandle {
-  volaA: (bb: Bbox, maxRel?: number) => void;
+  volaA: (bb: Bbox, maxRel?: number, padBaix?: number) => void;
   reinicia: () => void;
 }
 
@@ -136,7 +136,7 @@ export const AtlesMapa = forwardRef<AtlesMapaHandle, Props>(function AtlesMapa(p
     },
   });
 
-  useImperativeHandle(ref, () => ({ volaA: (bb, maxRel) => pz.animaA(bb, { maxRel }), reinicia: pz.reinicia }), [pz]);
+  useImperativeHandle(ref, () => ({ volaA: (bb, maxRel, padBaix) => pz.animaA(bb, { maxRel, padBaix }), reinicia: pz.reinicia }), [pz]);
 
   // Estils dels municipis directament al DOM (sense re-render dels 947 paths)
   useLayoutEffect(() => {

@@ -1134,7 +1134,7 @@ export function elegibilitatInterventor(tipus: DiaDTipusEleccio, municipiCensPer
   else mateixa = municipiCensPersona.slice(0, 2) === mesaMunicipiIne.slice(0, 2);
   return mateixa
     ? { potVotarALaMesa: true, avisos: [] }
-    : { potVotarALaMesa: false, avisos: ["No pot votar a la mesa on està acreditat: ha de demanar el vot per correu abans de T-10 (art. 79.1)"] };
+    : { potVotarALaMesa: false, avisos: ["No pot votar a la mesa on està acreditat: ha de demanar el vot per correu abans de T‑10 (art. 79.1)"] };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

@@ -98,15 +98,15 @@ export function Xifra({ etiqueta, valor, nota, to = "neutre", icona: Icona }: { 
  * Badge d'un estat del catàleg (implantació, candidatura…): punt de color + text, igual
  * que les insígnies comunes del mapa i la taula (components/atles/comu/insignies).
  */
-export function EstatBadge({ nom, color, petit, title }: { nom: string; color?: string | null; petit?: boolean; title?: string }) {
+export function EstatBadge({ nom, color, petit, title, multilinia }: { nom: string; color?: string | null; petit?: boolean; title?: string; multilinia?: boolean }) {
   const punt = color && /^#[0-9a-f]{6}$/i.test(color) ? color : "#C5CED9";
   return (
     <span
       title={title ?? nom}
-      className={`inline-flex min-w-0 max-w-full items-center gap-6 rounded-pill border border-border bg-surface font-semibold text-text-primary whitespace-nowrap ${petit ? "px-6 py-[1px] text-[11px]" : "px-8 py-[3px] text-[12px]"}`}
+      className={`inline-flex min-w-0 max-w-full items-center gap-6 rounded-pill border border-border bg-surface font-semibold text-text-primary ${multilinia ? "rounded-small" : "whitespace-nowrap"} ${petit ? "px-6 py-[1px] text-[11px]" : "px-8 py-[3px] text-[12px]"}`}
     >
       <PuntColor color={punt} />
-      <span className="truncate">{nom}</span>
+      <span className={multilinia ? "min-w-0 break-words" : "truncate"}>{nom}</span>
     </span>
   );
 }

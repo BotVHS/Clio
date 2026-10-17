@@ -87,7 +87,9 @@ export function MapaAtles() {
       const bb = bboxSeleccio(index, s, bcnQ.data ?? null);
       if (!bb) return;
       const maxRel = s.tipus === "barri" || s.tipus === "districte" ? 120 : s.tipus === "municipi" ? 9 : 7;
-      mapaRef.current?.volaA(bb, maxRel);
+      // A mòbil (< lg) el full inferior en mode «peek» (96 px) tapa la part baixa del mapa
+      const padBaix = typeof window !== "undefined" && !window.matchMedia("(min-width: 1024px)").matches ? 96 : 0;
+      mapaRef.current?.volaA(bb, maxRel, padBaix);
     },
     [index, bcnQ.data]
   );

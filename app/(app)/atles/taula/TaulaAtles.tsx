@@ -351,7 +351,7 @@ export function TaulaAtles() {
                       {f.tipus !== "MUNICIPI" && <span className="ml-6 text-[11px] text-text-tertiary">{f.tipus === "BARRI" ? "barri" : "districte"}</span>}
                     </th>
                     {cols.map((c) => (
-                      <td key={c.id} className={`px-10 py-6 ${c.num ? "text-right tabular-nums" : ""}`}>
+                      <td key={c.id} className={`px-6 xl:px-8 py-6 ${c.num ? "text-right tabular-nums" : ""}`}>
                         {edicio && !f.fora && c.id === "prioritat" ? (
                           <select
                             aria-label={`Prioritat de ${f.nom}`}
@@ -481,7 +481,7 @@ function CapCol({ id, nom, ordre, onOrdena, num }: { id: Ordre["col"]; nom: stri
   const actiu = ordre.col === id;
   const Icona = actiu ? (ordre.desc ? ArrowDown : ArrowUp) : ArrowUpDown;
   return (
-    <th scope="col" aria-sort={actiu ? (ordre.desc ? "descending" : "ascending") : "none"} className={`px-10 py-8 text-[11px] font-bold uppercase tracking-[1px] text-text-secondary whitespace-nowrap ${num ? "text-right" : ""}`}>
+    <th scope="col" aria-sort={actiu ? (ordre.desc ? "descending" : "ascending") : "none"} className={`px-6 xl:px-8 py-8 text-[11px] font-bold uppercase tracking-[0.5px] text-text-secondary whitespace-nowrap ${num ? "text-right" : ""}`}>
       <button type="button" onClick={() => onOrdena(id)} className={`inline-flex items-center gap-4 hover:text-text-primary ${actiu ? "text-text-primary" : ""}`}>
         {nom}
         <Icona size={11} aria-hidden="true" className={actiu ? "text-brand" : "text-text-tertiary"} />

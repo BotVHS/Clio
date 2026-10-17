@@ -132,9 +132,9 @@ export function TaulerCandidatures() {
               {vista === "kanban" ? (
                 <div className="hidden md:flex gap-12 overflow-x-auto pb-8">
                   {columnes.map(({ estat: e, files }) => (
-                    <section key={e.clau} aria-label={`${e.nom}: ${files.length}`} className="w-[260px] shrink-0 rounded-card bg-slate-200/50 border border-border p-8">
+                    <section key={e.clau} aria-label={`${e.nom}: ${files.length}`} className="w-[260px] min-[1280px]:w-auto min-[1280px]:min-w-[260px] min-[1280px]:flex-1 shrink-0 rounded-card bg-slate-200/50 border border-border p-8">
                       <header className="flex items-center justify-between gap-6 px-4 pb-8">
-                        <EstatBadge petit nom={e.nom} color={e.color} />
+                        <EstatBadge petit nom={e.nom} color={e.color} multilinia />
                         <span className="shrink-0 text-[12px] font-semibold tabular-nums text-text-secondary">{files.length}</span>
                       </header>
                       {files.length === 0 ? (

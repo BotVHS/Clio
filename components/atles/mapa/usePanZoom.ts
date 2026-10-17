@@ -36,7 +36,8 @@ export interface ControlPanZoom {
   zoom: (factor: number, px?: number, py?: number) => void;
   desplaca: (dx: number, dy: number) => void;
   /** Vola fins a un bbox (unitats del mapa). `maxRel` limita l'apropament */
-  animaA: (bb: Bbox, opts?: { maxRel?: number; marge?: number }) => void;
+  /** `padBaix`: px inferiors tapats (p. ex. full inferior en mòbil) que no compten com a àrea visible */
+  animaA: (bb: Bbox, opts?: { maxRel?: number; marge?: number; padBaix?: number }) => void;
   /** Centra un punt del mapa mantenint el zoom */
   centraA: (mx: number, my: number) => void;
   reinicia: () => void;
@@ -108,9 +109,10 @@ export function usePanZoom(contenidor: React.RefObject<HTMLElement>, grup: React
   };
 
   const vista = useCallback(
-    (bb: Bbox, maxRel?: number, marge?: number): Transformacio => {
+    (bb: Bbox, maxRel?: number, marge?: number, padBaix = 0): Transformacio => {
       const { w, h } = mida.current;
-      return ajustaBbox(bb, w, h, marge ?? opts.current.marge ?? 16, maxRel ? { max: kInicial.current * maxRel } : {});
+      // L'àrea visible és h - padBaix: el bbox queda centrat a sobre del full inferior
+      return ajustaBbox(bb, w, Math.max(1, h - Math.max(0, padBaix)), marge ?? opts.current.marge ?? 16, maxRel ? { max: kInicial.current * maxRel } : {});
     },
     []
   );
@@ -158,7 +160,7 @@ export function usePanZoom(contenidor: React.RefObject<HTMLElement>, grup: React
     [aplica]
   );
 
-  const animaA = useCallback((bb: Bbox, op: { maxRel?: number; marge?: number } = {}) => animaCap(limita(vista(bb, op.maxRel ?? 40, op.marge ?? 48))), [animaCap, limita, vista]);
+  const animaA = useCallback((bb: Bbox, op: { maxRel?: number; marge?: number; padBaix?: number } = {}) => animaCap(limita(vista(bb, op.maxRel ?? 40, op.marge ?? 48, op.padBaix))), [animaCap, limita, vista]);
 
   const centraA = useCallback(
     (mx: number, my: number) => {
