@@ -7696,6 +7696,7 @@ model InvEntitat {
   enllacosDesti         InvEnllac[]     @relation("InvEnllacDesti")
   investigacions        InvInvestigacioEntitat[]
   marques               InvMarca[]
+  actes                 InvActe[]
 
   @@index([clauNom])
   @@index([nomNormalitzat])
@@ -7714,10 +7715,15 @@ model InvEnllac {
   carrec            String
   /// Codi intern de l'òrgan (cargo_organo_admin)
   organAdmin        String?
+  /// Inici del mandat vigent o del més recent (dd/mm/aaaa, de tipo=cargos o de la fitxa)
   desde             String?
+  /// Cessament del mandat més recent (null si és vigent)
   fins              String?
+  /// Vigent: datoscif el retorna sense «hasta»
   actiu             Boolean    @default(true)
-  /// VINCULACIONS | CARRECS
+  /// Historial de mandats: [{ desde, fins }] (un mateix càrrec es pot renovar o cessar diverses vegades)
+  mandats           Json?
+  /// VINCULACIONS | CARRECS | FITXA
   font              String     @default("VINCULACIONS")
   vistAt            DateTime   @default(now())
 
@@ -7814,6 +7820,31 @@ model InvRastreig {
 
   @@index([investigacioId, iniciatAt])
   @@index([estat])
+}
+
+/// Acte publicat al BORME (nomenaments, cessaments, canvis de domicili, capital...)
+model InvActe {
+  id              String     @id @default(cuid())
+  entitatId       String
+  entitat         InvEntitat @relation(fields: [entitatId], references: [id], onDelete: Cascade)
+  /// dd/mm/aaaa
+  data            String?
+  /// Data en format ISO (aaaa-mm-dd) per ordenar
+  dataIso         String?
+  tipus           String
+  /// { carrecs: [{ carrec, titulars: [{ slug, nom, tipus }] }], linies: string[] }
+  detall          Json
+  dadesRegistrals String?
+  cve             String?
+  pdfUrl          String?
+  registre        String?
+  /// Hash del contingut, per no duplicar-lo en tornar a descarregar
+  hash            String
+  createdAt       DateTime   @default(now())
+
+  @@unique([entitatId, hash])
+  @@index([entitatId, dataIso])
+  @@index([tipus])
 }
 
 /// Memòria cau persistent de les respostes de datoscif (no s'hi desen bloquejos)

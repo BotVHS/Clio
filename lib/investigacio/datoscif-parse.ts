@@ -44,7 +44,9 @@ export interface LinkVinculacio {
   desti: string;
   carrec: string;
   organAdmin: string | null;
+  /** Data de cessament; null = càrrec vigent */
   fins: string | null;
+  actiu: boolean;
   nivell: number;
 }
 
@@ -69,24 +71,6 @@ export interface PaginaCarrecs {
   carrecs: Carrec[];
 }
 
-export interface Fitxa {
-  nom: string | null;
-  cif: string | null;
-  adreca: string | null;
-  codiPostal: string | null;
-  municipi: string | null;
-  provincia: string | null;
-  capitalSocial: string | null;
-  telefon: string | null;
-  objecteSocial: string | null;
-  formaJuridica: string | null;
-  dataConstitucio: string | null;
-  estatEmpresa: string | null;
-  /** Totes les parelles etiqueta → valor trobades */
-  camps: Record<string, string>;
-  /** Testimoni de paginació dels actes del BORME (#actos_tabla[data-token]) */
-  tokenActes: string | null;
-}
 
 const str = (v: unknown): string | null => {
   if (v === null || v === undefined) return null;
@@ -188,6 +172,7 @@ export function parseVinculacions(cos: string): { nodes: NodeVinculacio[]; links
         carrec: str(l.relacion) ?? "Vinculat",
         organAdmin: str(l.cargo_organo_admin),
         fins: str(l.hasta),
+        actiu: !str(l.hasta),
         nivell: Number(l.nivel) > 0 ? Number(l.nivel) : 1,
       };
     })
@@ -228,98 +213,250 @@ export function parseCarrecs(cos: string): PaginaCarrecs {
   };
 }
 
+// ─── Actes del BORME (HTML) ────────────────────────────────────────────────────
+
+export interface Acte {
+  /** dd/mm/aaaa (data de publicació al BORME) */
+  data: string | null;
+  tipus: string;
+  /** Càrrecs afectats: «Consejero» → [{slug, nom, tipus}] */
+  carrecs: { carrec: string; titulars: { slug: string; nom: string; tipus: TipusDatoscif }[] }[];
+  /** Línies de text lliure (nou domicili, capital, objecte social...) */
+  linies: string[];
+  dadesRegistrals: string | null;
+  cve: string | null;
+  pdfUrl: string | null;
+  registre: string | null;
+}
+
+const net = (s: string) => s.replace(/\s+/g, " ").trim();
+
+function tipusDeHref(href: string | undefined): TipusDatoscif {
+  return href?.startsWith("/directivo/") ? "PERSONA" : "EMPRESA";
+}
+
+/** Analitza un fragment HTML d'actes (`#actos_tabla` o el camp `html` de tipo=actos) */
+export function parseActesHtml(html: string): Acte[] {
+  const $ = cheerio.load(html);
+  const out: Acte[] = [];
+  $(".tipo-cargo").each((_, el) => {
+    const b = $(el);
+    const carrecs: Acte["carrecs"] = [];
+    b.find(".bloque-tip-cargo").each((_, bl) => {
+      const carrec = net($(bl).find(".bloque-tip-cargo-enc").text());
+      const titulars: Acte["carrecs"][number]["titulars"] = [];
+      $(bl).find(".bloque-tip-cargo-lis a[href]").each((_, a) => {
+        const href = $(a).attr("href");
+        const slug = slugDe(href);
+        if (slug) titulars.push({ slug, nom: net($(a).text()), tipus: tipusDeHref(href) });
+      });
+      if (carrec) carrecs.push({ carrec, titulars });
+    });
+    const linies: string[] = [];
+    b.find(".tip-cargo-cuer > ul > li, .tip-cargo-cuer > p").each((_, li) => {
+      const t = net($(li).text());
+      if (t) linies.push(t);
+    });
+    const dades = b.find(".tip-cargo-datos p").map((_, p) => net($(p).text())).get();
+    const cveA = b.find(".tip-cargo-datos a.pdf-borme, .tip-cargo-datos a[href*='boe.es']").first();
+    out.push({
+      data: b.find("time").attr("datetime") ?? null,
+      tipus: net(b.find(".tip-cargo-nom").text()) || "Acte",
+      carrecs,
+      linies,
+      dadesRegistrals: dades.find((d) => /^datos registrales/i.test(d))?.replace(/^datos registrales:\s*/i, "") ?? null,
+      cve: cveA.length ? net(cveA.text()) : null,
+      pdfUrl: cveA.attr("href") ?? null,
+      registre: net(b.find(".pie-registro").text()).replace(/^datos del registro mercantil de\s*/i, "") || null,
+    });
+  });
+  return out;
+}
+
+export function parseActes(cos: string): { total: number; pagina: number; pagines: number; token: string | null; actes: Acte[] } {
+  const d = json(cos);
+  if (d === null) return { total: 0, pagina: 1, pagines: 0, token: null, actes: [] };
+  comprovaError(d);
+  const o = (d && typeof d === "object" ? d : {}) as Record<string, unknown>;
+  return {
+    total: Number(o.num_registros) || 0,
+    pagina: Number(o.pagina) || 1,
+    pagines: Number(o.num_paginas) || 0,
+    token: str(o.token),
+    actes: typeof o.html === "string" ? parseActesHtml(o.html) : [],
+  };
+}
+
 // ─── Fitxa HTML ────────────────────────────────────────────────────────────────
 
-const ETIQUETES: [keyof Omit<Fitxa, "camps" | "tokenActes" | "nom">, RegExp][] = [
-  ["cif", /^(c\.?i\.?f\.?|n\.?i\.?f\.?)(\s|$|:)/i],
-  ["adreca", /^(domicilio|direcci[oó]n|domicili|adre[cç]a)/i],
-  ["codiPostal", /^(c[oó]digo postal|c\.?p\.?)(\s|$|:)/i],
-  ["municipi", /^(municipio|localidad|poblaci[oó]n|municipi)/i],
-  ["provincia", /^(provincia|prov[ií]ncia)/i],
-  ["capitalSocial", /^capital/i],
-  ["telefon", /^(tel[eé]fono|tel\.|tel[eè]fon)/i],
-  ["objecteSocial", /^(objeto social|objecte social|actividad|objeto)/i],
-  ["formaJuridica", /^(forma jur[ií]dica|tipo de sociedad|forma social)/i],
-  ["dataConstitucio", /^(fecha (de )?constituci[oó]n|constituci[oó]n|fecha de inicio|inicio de actividad|data de constituci[oó])/i],
-  ["estatEmpresa", /^(estado|situaci[oó]n|estat)(\s|$|:)/i],
-];
+export interface Fitxa {
+  nom: string | null;
+  tipus: TipusDatoscif;
+  cif: string | null;
+  razoSocial: string | null;
+  adreca: string | null;
+  codiPostal: string | null;
+  municipi: string | null;
+  provincia: string | null;
+  capitalSocial: string | null;
+  /** Capital en euros, si s'ha pogut interpretar */
+  capitalEur: number | null;
+  telefon: string | null;
+  objecteSocial: string | null;
+  organAdministracio: string | null;
+  /** activa / extinguida / ... (classe de la fitxa) */
+  estatEmpresa: string | null;
+  coordenades: { lat: number; lng: number } | null;
+  /** Organigrama vigent: càrrec → titulars */
+  organigrama: { carrec: string; titulars: { slug: string; nom: string; tipus: TipusDatoscif }[] }[];
+  /** Primera pàgina de la taula de càrrecs (amb dates d'inici) */
+  carrecs: { slug: string; nom: string; tipus: TipusDatoscif; carrec: string; desde: string | null; fins: string | null; desdeActe: string | null; finsActe: string | null }[];
+  /** Comptadors: càrrecs actuals/antics/tots, per tipus de càrrec, actes per tipus; persona: càrrecs i empreses actius/inactius */
+  comptadors: Record<string, number>;
+  /** Codis de càrrec (per al filtre `cargo`): nom → codi */
+  codisCarrec: Record<string, string>;
+  /** Primera pàgina d'actes del BORME i testimoni per demanar la següent */
+  actes: Acte[];
+  tokenActes: string | null;
+  /** Totes les parelles etiqueta → valor trobades */
+  camps: Record<string, string>;
+}
 
-const net = (s: string) => s.replace(/\s+/g, " ").replace(/^[:\s]+|[:\s]+$/g, "").trim();
+/** «1,156,263.90 Euros» / «3.006,00 €» → 1156263.9 */
+export function capitalEnEuros(s: string | null): number | null {
+  if (!s) return null;
+  const m = s.replace(/\s/g, "").match(/[\d.,]+/);
+  if (!m) return null;
+  let n = m[0];
+  const coma = n.lastIndexOf(",");
+  const punt = n.lastIndexOf(".");
+  if (coma > punt) n = n.replace(/\./g, "").replace(",", ".");
+  else n = n.replace(/,/g, "");
+  const v = Number(n);
+  return Number.isFinite(v) ? v : null;
+}
 
-/**
- * Extreu les dades bàsiques de la fitxa d'una empresa. L'HTML de datoscif no
- * està documentat, així que es busquen parelles etiqueta → valor en totes les
- * formes habituals (dt/dd, th/td, «<strong>Etiqueta:</strong> valor», itemprop
- * i JSON-LD de schema.org).
- */
+const comptador = (t: string) => {
+  const m = t.match(/^(.*?)\s*\((\d+)\)\s*$/);
+  return m ? { nom: net(m[1]), n: Number(m[2]) } : null;
+};
+
+/** Extreu les dades de la fitxa HTML d'una empresa (/empresa/slug) o persona (/directivo/slug) */
 export function parseFitxa(html: string): Fitxa {
   const $ = cheerio.load(html);
   const camps: Record<string, string> = {};
   const posa = (etiqueta: string, valor: string) => {
     const e = net(etiqueta).replace(/:$/, "");
     const v = net(valor);
-    if (!e || !v || e.length > 60 || v.length > 4000 || camps[e]) return;
+    if (!e || !v || e.length > 60 || v.length > 4000 || camps[e] !== undefined) return;
     camps[e] = v;
   };
-
-  $("dt").each((_, el) => posa($(el).text(), $(el).next("dd").text()));
-  $("tr").each((_, el) => {
-    const cel = $(el).children("th,td");
-    if (cel.length === 2) posa($(cel[0]).text(), $(cel[1]).text());
+  // Parelles <p><span>Etiqueta</span> <span>valor</span></p>
+  $(".ficha-cargos-datos p, .ficha-cargos p").each((_, el) => {
+    const sp = $(el).children("span");
+    if (sp.length >= 2) posa($(sp[0]).text(), $(sp[1]).text());
   });
-  $("strong,b,label,span.label,.etiqueta,.label").each((_, el) => {
-    const t = net($(el).text());
-    if (!t.endsWith(":") && !/^[A-ZÁÉÍÓÚa-záéíóú .]{2,40}$/.test(t)) return;
-    const pare = $(el).parent();
-    const resta = net(pare.text().replace($(el).text(), ""));
-    if (resta) posa(t, resta);
-    else {
-      const seg = $(el).next();
-      if (seg.length) posa(t, seg.text());
+  // Formes genèriques (per si canvia l'HTML): dt/dd i th/td
+  $("dt").each((_, el) => posa($(el).text(), $(el).next("dd").text()));
+  // Persona: «Cargos activos: <span>2</span>»
+  const comptadors: Record<string, number> = {};
+  $(".ficha-inf-cargos p").each((_, el) => {
+    const n = Number(net($(el).find("span").text()));
+    const e = net($(el).clone().children().remove().end().text()).replace(/:$/, "");
+    if (e && Number.isFinite(n)) comptadors[e] = n;
+  });
+
+  const v = (...claus: RegExp[]) => {
+    for (const re of claus) for (const [k, val] of Object.entries(camps)) if (re.test(k)) return val;
+    return null;
+  };
+  const prop = (p: string) => {
+    const el = $(`[itemprop="${p}"], [itemprop="${p.toLowerCase()}"]`).first();
+    return el.length ? net(el.attr("content") ?? el.text()) || null : null;
+  };
+
+  const esPersona = $(".ficha-cargos-persona").length > 0 || $('#tipo_entidad').attr("value") === "2";
+  const organigrama: Fitxa["organigrama"] = [];
+  $(".content-int-organigrama").each((_, el) => {
+    const carrec = net($(el).find(".org-cargo").first().text());
+    const vistos = new Set<string>();
+    const titulars: Fitxa["organigrama"][number]["titulars"] = [];
+    $(el).find(".bloque-organigrama a[href]").each((_, a) => {
+      const href = $(a).attr("href");
+      const slug = slugDe(href);
+      if (!slug || vistos.has(slug)) return;
+      vistos.add(slug);
+      titulars.push({ slug, nom: net($(a).text()), tipus: $(a).attr("data-t") === "2" || href?.startsWith("/directivo/") ? "PERSONA" : "EMPRESA" });
+    });
+    if (carrec) organigrama.push({ carrec, titulars });
+  });
+
+  const carrecs: Fitxa["carrecs"] = [];
+  $("#cargos_tabla tbody tr").each((_, tr) => {
+    const a = $(tr).find("td.nom a[href]").first();
+    const href = a.attr("href");
+    const slug = slugDe(href);
+    if (!slug) return;
+    const desde = $(tr).find("td.desde");
+    const fins = $(tr).find("td.hasta");
+    carrecs.push({
+      slug,
+      nom: net(a.text()),
+      tipus: a.attr("data-t") === "2" || href?.startsWith("/directivo/") ? "PERSONA" : "EMPRESA",
+      carrec: net($(tr).find("td.carg").text()),
+      desde: net(desde.text()) || null,
+      fins: net(fins.text()) || null,
+      desdeActe: desde.find("a").attr("href") ?? null,
+      finsActe: fins.find("a").attr("href") ?? null,
+    });
+  });
+
+  const codisCarrec: Record<string, string> = {};
+  $("#cargos_cargo option").each((_, o) => {
+    const c = comptador($(o).text());
+    const val = $(o).attr("value");
+    if (c && val && val !== "0") {
+      codisCarrec[c.nom] = val;
+      comptadors[`càrrec: ${c.nom}`] = c.n;
     }
   });
-  $("[itemprop]").each((_, el) => {
-    const p = $(el).attr("itemprop")!;
-    const v = $(el).attr("content") ?? $(el).text();
-    posa(`itemprop:${p}`, v);
+  $("#cargos_activos option").each((_, o) => {
+    const c = comptador($(o).text());
+    if (c) comptadors[`càrrecs ${c.nom.toLowerCase()}`] = c.n;
+  });
+  $("#actos_acto option, #actos_vinculados option").each((_, o) => {
+    const c = comptador($(o).text());
+    if (c && $(o).attr("value") !== "0") comptadors[`actes: ${c.nom}`] = c.n;
   });
 
-  // JSON-LD
-  const ld: Record<string, unknown>[] = [];
-  $('script[type="application/ld+json"]').each((_, el) => {
-    try {
-      const d = JSON.parse($(el).contents().text());
-      for (const x of Array.isArray(d) ? d : [d]) if (x && typeof x === "object") ld.push(x);
-    } catch { /* ignora */ }
-  });
+  const mapa = $('a[href*="maps.google"]').attr("href")?.match(/q=\(?(-?\d+\.\d+),\s*(-?\d+\.\d+)/);
+  const estatClasse = ($(".ficha-cargos").attr("class") ?? "").split(/\s+/).find((c) => c && c !== "ficha-cargos") ?? null;
+  const capital = v(/^capital/i);
+  let cif = prop("taxID") ?? v(/^(cif|nif)$/i);
+  if (cif) cif = cif.replace(/[\s-]/g, "").toUpperCase();
 
-  const fitxa: Fitxa = {
-    nom: null, cif: null, adreca: null, codiPostal: null, municipi: null, provincia: null, capitalSocial: null,
-    telefon: null, objecteSocial: null, formaJuridica: null, dataConstitucio: null, estatEmpresa: null,
-    camps, tokenActes: $("#actos_tabla").attr("data-token") ?? null,
+  return {
+    nom: net($("h1").first().text()) || null,
+    tipus: esPersona ? "PERSONA" : "EMPRESA",
+    cif: cif || null,
+    razoSocial: prop("legalName") ?? v(/^raz[oó]n social/i),
+    adreca: prop("streetAddress") ?? v(/^direcci[oó]n|^domicilio/i),
+    codiPostal: prop("postalCode") ?? v(/^c[oó]digo postal/i),
+    municipi: prop("addressLocality") ?? v(/^municipio|^localidad/i),
+    provincia: prop("addressRegion") ?? v(/^provincia/i),
+    capitalSocial: capital,
+    capitalEur: capitalEnEuros(capital),
+    telefon: prop("telephone") ?? v(/^tel[eé]fono/i),
+    objecteSocial: net($(".obj-social > div").eq(1).text()) || v(/^objeto social/i),
+    organAdministracio: v(/^[oó]rgano administraci[oó]n/i),
+    estatEmpresa: esPersona ? null : estatClasse,
+    coordenades: mapa ? { lat: Number(mapa[1]), lng: Number(mapa[2]) } : null,
+    organigrama,
+    carrecs,
+    comptadors,
+    codisCarrec,
+    actes: parseActesHtml($("#actos_tabla").html() ?? ""),
+    tokenActes: $("#actos_tabla").attr("data-token") ?? null,
+    camps,
   };
-  for (const [etiqueta, valor] of Object.entries(camps)) {
-    const e = etiqueta.replace(/^itemprop:/, "");
-    for (const [camp, re] of ETIQUETES) if (!fitxa[camp] && re.test(e)) fitxa[camp] = valor;
-  }
-  for (const o of ld) {
-    const adr = (o.address && typeof o.address === "object" ? o.address : {}) as Record<string, unknown>;
-    fitxa.nom ??= str(o.legalName) ?? str(o.name);
-    fitxa.cif ??= str(o.taxID) ?? str(o.vatID);
-    fitxa.adreca ??= str(adr.streetAddress);
-    fitxa.codiPostal ??= str(adr.postalCode);
-    fitxa.municipi ??= str(adr.addressLocality);
-    fitxa.provincia ??= str(adr.addressRegion);
-    fitxa.telefon ??= str(o.telephone);
-    fitxa.dataConstitucio ??= str(o.foundingDate);
-  }
-  fitxa.nom ??= net($("h1").first().text()) || null;
-  // CIF dins el text si no s'ha trobat amb etiqueta
-  if (!fitxa.cif) {
-    const m = $("body").text().match(/\b(?:CIF|NIF)[:\s]*([A-HJ-NP-SUVW]-?\d{7}-?[0-9A-J])\b/i);
-    if (m) fitxa.cif = m[1].replace(/-/g, "").toUpperCase();
-  }
-  if (fitxa.cif) fitxa.cif = fitxa.cif.replace(/[\s-]/g, "").toUpperCase();
-  if (!fitxa.codiPostal && fitxa.adreca) fitxa.codiPostal = fitxa.adreca.match(/\b(0[1-9]|[1-4]\d|5[0-2])\d{3}\b/)?.[0] ?? null;
-  return fitxa;
 }

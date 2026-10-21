@@ -115,7 +115,9 @@ export function normalitza(s: string): string {
 
 /** Paraules significatives d'un nom (sense partícules; si en queden menys de 2, les manté) */
 export function tokensNom(nom: string, tipus: "PERSONA" | "EMPRESA" = "PERSONA"): string[] {
-  const tots = normalitza(nom).split(" ").filter(Boolean);
+  // Sigles amb punts («S.L.P.», «S. A.») → «slp», «sa»
+  const base = tipus === "EMPRESA" ? nom.replace(/\b(?:[A-Za-z]\.\s?){2,}/g, (m) => ` ${m.replace(/[.\s]/g, "")} `) : nom;
+  const tots = normalitza(base).split(" ").filter(Boolean);
   const descartar = tipus === "EMPRESA" ? (t: string) => PARTICULES.has(t) || FORMES_JURIDIQUES.has(t) : (t: string) => PARTICULES.has(t);
   const nets = tots.filter((t) => !descartar(t));
   if (nets.length >= 2) return nets;

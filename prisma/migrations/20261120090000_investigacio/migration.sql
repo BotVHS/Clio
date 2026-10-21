@@ -1,6 +1,6 @@
 -- Investigació: mapa de vinculacions societàries (datoscif.es). Entitats i vincles
--- globals, identitats fusionades, investigacions, rastreigs, memòria cau, marques i
--- llistes de referència (lib/investigacio/*). Additiva i idempotent.
+-- globals, identitats fusionades, investigacions, rastreigs, actes del BORME, memòria
+-- cau, marques i llistes de referència (lib/investigacio/*). Additiva i idempotent.
 
 DO $$ BEGIN
   CREATE TYPE "InvTipusEntitat" AS ENUM ('EMPRESA', 'PERSONA');
@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS "InvEnllac" (
     "desde" TEXT,
     "fins" TEXT,
     "actiu" BOOLEAN NOT NULL DEFAULT true,
+    "mandats" JSONB,
     "font" TEXT NOT NULL DEFAULT 'VINCULACIONS',
     "vistAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -138,6 +139,23 @@ CREATE TABLE IF NOT EXISTS "InvRastreig" (
     CONSTRAINT "InvRastreig_pkey" PRIMARY KEY ("id")
 );
 
+CREATE TABLE IF NOT EXISTS "InvActe" (
+    "id" TEXT NOT NULL,
+    "entitatId" TEXT NOT NULL,
+    "data" TEXT,
+    "dataIso" TEXT,
+    "tipus" TEXT NOT NULL,
+    "detall" JSONB NOT NULL,
+    "dadesRegistrals" TEXT,
+    "cve" TEXT,
+    "pdfUrl" TEXT,
+    "registre" TEXT,
+    "hash" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+
+    CONSTRAINT "InvActe_pkey" PRIMARY KEY ("id")
+);
+
 CREATE TABLE IF NOT EXISTS "InvCacheFetch" (
     "id" TEXT NOT NULL,
     "clau" TEXT NOT NULL,
@@ -213,6 +231,12 @@ CREATE INDEX IF NOT EXISTS "InvRastreig_investigacioId_iniciatAt_idx" ON "InvRas
 
 CREATE INDEX IF NOT EXISTS "InvRastreig_estat_idx" ON "InvRastreig"("estat");
 
+CREATE INDEX IF NOT EXISTS "InvActe_entitatId_dataIso_idx" ON "InvActe"("entitatId", "dataIso");
+
+CREATE INDEX IF NOT EXISTS "InvActe_tipus_idx" ON "InvActe"("tipus");
+
+CREATE UNIQUE INDEX IF NOT EXISTS "InvActe_entitatId_hash_key" ON "InvActe"("entitatId", "hash");
+
 CREATE UNIQUE INDEX IF NOT EXISTS "InvCacheFetch_clau_key" ON "InvCacheFetch"("clau");
 
 CREATE INDEX IF NOT EXISTS "InvCacheFetch_caducaAt_idx" ON "InvCacheFetch"("caducaAt");
@@ -249,6 +273,10 @@ EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 DO $$ BEGIN
   ALTER TABLE "InvRastreig" ADD CONSTRAINT "InvRastreig_investigacioId_fkey" FOREIGN KEY ("investigacioId") REFERENCES "InvInvestigacio"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+
+DO $$ BEGIN
+  ALTER TABLE "InvActe" ADD CONSTRAINT "InvActe_entitatId_fkey" FOREIGN KEY ("entitatId") REFERENCES "InvEntitat"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 EXCEPTION WHEN duplicate_object THEN NULL; END $$;
 
 DO $$ BEGIN
