@@ -261,6 +261,58 @@ export async function afegirDocument(opts: {
   return serialitzarDocument(await afegirDocumentFase({ ...opts, fase: FASE_PREPARACIO }));
 }
 
+/** Tipus de document de preparació per a cada tipus de text de la Base de Coneixement */
+function tipusDesDeText(tipus: string): TipusDocumentPreparacio {
+  return ["INFORME", "PRESSUPOST", "DADES", "NORMATIVA", "ORDENANCA", "PLA"].includes(tipus) ? "INFORME" : "ALTRE";
+}
+
+/**
+ * Copia textos i mocions de l'arxiu de la Base de Coneixement del municipi com
+ * a documents del projecte (la IA els rep al dossier). Els que ja hi són (mateix
+ * nom) o no tenen text se salten. Retorna els documents creats i els omesos.
+ */
+export async function afegirDesDeConeixement(opts: {
+  espaiId: string;
+  preparacioId: string;
+  autorId: string | null;
+  textIds?: string[];
+  mocioArxiuIds?: string[];
+}): Promise<{ documents: DocumentPreparacio[]; omesos: Array<{ id: string; motiu: string }> }> {
+  const textIds = Array.from(new Set(opts.textIds ?? [])).slice(0, 100);
+  const mocioIds = Array.from(new Set(opts.mocioArxiuIds ?? [])).slice(0, 100);
+  const [textos, mocions, existents] = await Promise.all([
+    textIds.length
+      ? prisma.municipiConeixementText.findMany({ where: { espaiId: opts.espaiId, id: { in: textIds } }, select: { id: true, titol: true, tipus: true, text: true } })
+      : [],
+    mocioIds.length
+      ? prisma.municipiMocioArxiu.findMany({ where: { espaiId: opts.espaiId, id: { in: mocioIds } }, select: { id: true, titol: true, presentant: true, grupId: true, text: true } })
+      : [],
+    prisma.municipiPreparacioDocument.findMany({ where: { preparacioId: opts.preparacioId, espaiId: opts.espaiId, fase: FASE_PREPARACIO }, select: { nom: true } }),
+  ]);
+  const noms = new Set(existents.map((d) => d.nom));
+  const trobats = new Set([...textos.map((t) => t.id), ...mocions.map((m) => m.id)]);
+  const omesos = [...textIds, ...mocioIds].filter((id) => !trobats.has(id)).map((id) => ({ id, motiu: "No trobat a la Base de Coneixement del municipi" }));
+  const candidats = [
+    ...textos.map((t) => ({ id: t.id, nom: t.titol, tipus: tipusDesDeText(t.tipus), grupId: null as string | null, text: t.text })),
+    ...mocions.map((m) => ({ id: m.id, nom: m.titol, tipus: "MOCIO" as TipusDocumentPreparacio, grupId: m.grupId, text: m.text })),
+  ];
+  const documents: DocumentPreparacio[] = [];
+  for (const c of candidats) {
+    const nom = c.nom.replace(/[\u0000-\u001f"\\/]/g, "_").slice(0, 200) || "document";
+    if (!c.text.trim()) {
+      omesos.push({ id: c.id, motiu: "No té text" });
+      continue;
+    }
+    if (noms.has(nom)) {
+      omesos.push({ id: c.id, motiu: "Ja és als documents del projecte" });
+      continue;
+    }
+    noms.add(nom);
+    documents.push(await afegirDocument({ espaiId: opts.espaiId, preparacioId: opts.preparacioId, autorId: opts.autorId, tipus: c.tipus, grupId: c.grupId, nom, text: c.text }));
+  }
+  return { documents, omesos };
+}
+
 /**
  * Desa un document (fitxer amb extracció de text, o text enganxat) a la fase
  * indicada del projecte. Compartit per la preparació i les conclusions.

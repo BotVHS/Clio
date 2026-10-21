@@ -1451,12 +1451,13 @@ export const GUIA_PREPARACIO_MCP = {
   proposit:
     "Preparar el proper ple municipal per al grup d'Aliança Catalana: llegir el dossier del projecte de preparació, ampliar-lo amb les eines de Clio i retornar un informe estructurat (versio 1) amb `enviar_preparacio`. L'informe queda pendent de revisió a Clio.",
   eines: [
-    "llistar_preparacions", "obtenir_preparacio", "obtenir_document", "obtenir_decret", "obtenir_junta",
+    "llistar_preparacions", "obtenir_preparacio", "afegir_materials_preparacio", "obtenir_document", "obtenir_decret", "obtenir_junta",
     "cerca_municipal", "obtenir_analisis", "cerca_intervencions", "cerca_base_coneixement", "enviar_preparacio",
   ],
   flux: [
     "1. `llistar_preparacions` — troba el projecte (municipi, data del ple, estat).",
     "2. `obtenir_preparacio` — llegeix el dossier sencer: ordre del dia, mocions (amb grup presentador), decrets i acords de JGL adjunts, documents, compromisos, composició (grups de govern, grup propi i regidors propis) i els ids de Clio de tot plegat.",
+    "2b. `afegir_materials_preparacio` — si hi falta material, afegeix-lo al projecte: mocions d'altres grups i documents (text), textos i mocions de la Base de Coneixement del municipi (`cerca_coneixement_municipi`), decrets i acords de la JGL, l'ordre del dia o instruccions. Després torna a llegir el dossier.",
     "3. `obtenir_document`, `obtenir_decret` i `obtenir_junta` — llegeix el text complet de cada moció, document, decret i acord rellevant (no t'aturis al resum).",
     "4. `cerca_municipal` — busca precedents al municipi: plens anteriors, votacions, decrets i acords similars, beneficiaris recurrents, compromisos.",
     "4b. `obtenir_analisis` — recupera l'anàlisi transversal vigent del municipi (transversalVigent). Creua'n oportunitats, vulnerabilitats, contradiccions, prediccions, alertes i verificacions amb l'ordre del dia i les mocions; tot el que sigui útil va a `aprofitamentTransversal`, i marca caldriaRevalidar/vigent si la data de tall és anterior a fets nous.",

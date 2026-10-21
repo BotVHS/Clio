@@ -11,8 +11,8 @@
  *
  * Totes les eines són de lectura excepte `enviar_analisi` (només administradors
  * de Clio), que deixa una anàlisi IA d'un ple en QUARANTENA pendent de revisió
- * humana (lib/mcp-municipis.ts), les de preparació (enviar_preparacio,
- * enviar_conclusions), `parlament_enviar_analisi` (permís «Analitzar amb IA»
+ * humana (lib/mcp-municipis.ts), les de preparació (afegir_materials_preparacio,
+ * enviar_preparacio, enviar_conclusions), `parlament_enviar_analisi` (permís «Analitzar amb IA»
  * de l'espai parlamentari; lib/mcp-parlament.ts) i les d'escriptura del
  * Programa electoral (permís `programa` EDIT a l'espai; lib/mcp-tools-programa.ts)
  * i les de la Base de Coneixement del municipi i del preparador de mocions
@@ -38,13 +38,14 @@ import { registrarEinesPrograma, type ContextMcpPrograma } from "@/lib/mcp-tools
 import { registrarEinesMocions } from "@/lib/mcp-tools-mocions";
 import { registrarEinesAltaveu } from "@/lib/mcp-tools-altaveu";
 import { registrarEinesInvestigacio } from "@/lib/mcp-tools-investigacio";
+import { TIPUS_DOCUMENT_PREPARACIO } from "@/lib/municipi-preparacio-api";
 import {
   llistarMunicipis, obtenirMunicipi, obtenirPle, obtenirAnalisis, cercaPlensMcp, llistarCompromisos, llistarDecrets, obtenirDecret, enviarAnalisi,
   obtenirDocumentPle,
 } from "@/lib/mcp-municipis";
 import {
   llistarJuntesMcp, obtenirJuntaMcp, cercaMunicipalMcp, llistarPreparacionsMcp, obtenirPreparacioMcp, enviarPreparacioMcp,
-  obtenirConclusionsMcp, enviarConclusionsMcp,
+  afegirMaterialsPreparacioMcp, obtenirConclusionsMcp, enviarConclusionsMcp,
 } from "@/lib/mcp-municipis-preparacio";
 import {
   llistarEspaisParlament, llistarSessionsTranscrites, obtenirSessioAnalisi, obtenirAnalisisParlament, obtenirTransversal, obtenirSeguiment, enviarAnalisiParlament,
@@ -475,6 +476,36 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string) 
       },
     },
     async (input) => eina(apiKeyId, () => obtenirPreparacioMcp(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "afegir_materials_preparacio",
+    {
+      title: "Afegir materials a la preparació del ple",
+      description: "Afegeix MATERIALS al dossier d'un projecte de preparació del ple (requereix permís d'edició de la preparació): documents de text (mocions d'altres grups amb el grup que la presenta, propostes de dictamen, informes...), textos i mocions de l'arxiu de la BASE DE CONEIXEMENT del municipi (ids de `cerca_coneixement_municipi` / `llistar_textos_coneixement` / `llistar_mocions_arxiu`; se'n copia el text; requereix permís de la Base de Coneixement), decrets (ids de `llistar_decrets` / `cerca_municipal`) i acords de la JGL (ids de `obtenir_junta`), que s'afegeixen als ja seleccionats. `ordreDia` (un punt per línia) i `instruccions` per a la IA SUBSTITUEIXEN el text actual. No elimina res: les eliminacions es fan a Clio.",
+      inputSchema: {
+        slug: z.string().min(1),
+        preparacioId: z.string().min(1),
+        documents: z
+          .array(
+            z.object({
+              nom: z.string().trim().min(1).max(200),
+              text: z.string().min(1).max(400_000),
+              tipus: z.enum(TIPUS_DOCUMENT_PREPARACIO).optional().describe("ORDRE_DIA | MOCIO | PROPOSTA | INFORME | ALTRE (per defecte ALTRE)"),
+              grupId: z.string().max(64).nullable().optional().describe("Grup municipal que el presenta (ids de grups a obtenir_preparacio)"),
+            })
+          )
+          .max(30)
+          .optional(),
+        textIds: z.array(z.string().max(64)).max(100).optional().describe("Textos de la Base de Coneixement del municipi"),
+        mocioArxiuIds: z.array(z.string().max(64)).max(100).optional().describe("Mocions de l'arxiu de la Base de Coneixement"),
+        decretIds: z.array(z.string().max(64)).max(500).optional(),
+        acordIds: z.array(z.string().max(64)).max(500).optional().describe("Acords de la Junta de Govern Local"),
+        ordreDia: z.string().max(50_000).optional().describe("Text de l'ordre del dia (substitueix l'actual)"),
+        instruccions: z.string().max(20_000).optional().describe("Instruccions per a la IA (substitueixen les actuals)"),
+      },
+    },
+    async (input) => eina(apiKeyId, () => afegirMaterialsPreparacioMcp(user, apiKeyId, input))
   );
 
   server.registerTool(

@@ -1,9 +1,11 @@
 /**
  * Eines MCP de la Junta de Govern Local, el cercador universal i la preparació
  * del ple. NOMÉS servidor. Mateixos permisos que a l'app (membre de l'espai +
- * permís de la funcionalitat). Les úniques escriptures són `enviar_preparacio` i
- * `enviar_conclusions`, que desen una versió nova de l'informe de preparació o de
- * les conclusions del ple celebrat d'un projecte (permís preparacio EDIT).
+ * permís de la funcionalitat). Les úniques escriptures són `afegir_materials_preparacio`
+ * (documents, textos i mocions de la Base de Coneixement, decrets, acords, ordre
+ * del dia i instruccions), `enviar_preparacio` i `enviar_conclusions`, que desen
+ * una versió nova de l'informe de preparació o de les conclusions del ple
+ * celebrat d'un projecte (permís preparacio EDIT). Via MCP no s'elimina res.
  */
 
 import { prisma } from "./prisma";
@@ -15,7 +17,16 @@ import type { McpAuthUser } from "./mcp-auth";
 import { cercaUniversalMunicipi } from "./municipi-cerca-universal-server";
 import { FONT_CERCA_INFO, FONTS_CERCA, type FontCerca } from "./municipi-cerca-universal";
 import { llistarJuntes, obtenirJunta } from "./municipi-juntes-server";
-import { construirDossier, desarInforme, idsDossier, llistarPreparacions } from "./municipi-preparacio-server";
+import {
+  PreparacioError,
+  afegirDesDeConeixement,
+  afegirDocument,
+  construirDossier,
+  desarInforme,
+  idsDossier,
+  llistarPreparacions,
+} from "./municipi-preparacio-server";
+import { puntsOrdreDia, type DocumentPreparacio, type TipusDocumentPreparacio } from "./municipi-preparacio-api";
 import { accesCorpus } from "./municipi-preparacio-corpus";
 import { GUIA_PREPARACIO_MCP, normalitzarInforme, validarRefs } from "./municipi-preparacio";
 import { GUIA_CONCLUSIONS_MCP, normalitzarConclusions, validarRefsConclusions } from "./municipi-conclusions";
@@ -180,6 +191,113 @@ export async function enviarPreparacioMcp(
     missatge: avisos.length
       ? "Informe desat com a versió nova. Revisa els avisos (camps corregits o ids desconeguts) i, si cal, envia'n una versió corregida."
       : "Informe desat com a versió nova del projecte.",
+  };
+}
+
+export async function afegirMaterialsPreparacioMcp(
+  user: McpAuthUser,
+  apiKeyId: string,
+  input: {
+    slug: string;
+    preparacioId: string;
+    documents?: Array<{ nom: string; text: string; tipus?: TipusDocumentPreparacio; grupId?: string | null }>;
+    textIds?: string[];
+    mocioArxiuIds?: string[];
+    decretIds?: string[];
+    acordIds?: string[];
+    ordreDia?: string;
+    instruccions?: string;
+  }
+) {
+  const a = await acces(user, input.slug, ["preparacio"], "EDIT");
+  const espaiId = a.espai.id;
+  const p = await prisma.municipiPreparacio.findFirst({ where: { id: input.preparacioId, espaiId }, select: { id: true, decretIds: true, acordIds: true } });
+  if (!p) throw new McpToolError("Projecte de preparació no trobat", "NOT_FOUND");
+  const ambConeixement = !!(input.textIds?.length || input.mocioArxiuIds?.length);
+  if (ambConeixement && !canMunicipi(a, "coneixement", "VIEW")) {
+    await auditDenegacioMcp(user, input.slug, a, "coneixement:VIEW", "PERMISSION");
+    throw new McpToolError("No tens accés a la Base de Coneixement del municipi", "FORBIDDEN");
+  }
+  const res = {
+    documents: [] as DocumentPreparacio[],
+    omesos: [] as Array<{ id: string; motiu: string }>,
+    decretsAfegits: 0,
+    acordsAfegits: 0,
+    ordreDia: null as null | { punts: number },
+    instruccions: false,
+    avisos: [] as string[],
+  };
+
+  // Documents (text): mocions d'altres grups, propostes, informes...
+  if (input.documents?.length) {
+    const grups = new Set((await prisma.municipiGrup.findMany({ where: { espaiId }, select: { id: true } })).map((g) => g.id));
+    for (const d of input.documents) {
+      if (d.grupId && !grups.has(d.grupId)) res.avisos.push(`«${d.nom}»: el grup ${d.grupId} no és d'aquest municipi; s'ha desat sense grup.`);
+      try {
+        res.documents.push(
+          await afegirDocument({ espaiId, preparacioId: p.id, autorId: user.id, tipus: d.tipus ?? "ALTRE", grupId: d.grupId && grups.has(d.grupId) ? d.grupId : null, nom: d.nom, text: d.text })
+        );
+      } catch (e) {
+        if (!(e instanceof PreparacioError)) throw e;
+        res.avisos.push(`«${d.nom}»: ${e.message}`);
+      }
+    }
+  }
+
+  // Textos i mocions de l'arxiu de la Base de Coneixement del municipi (se'n copia el text)
+  if (ambConeixement) {
+    const r = await afegirDesDeConeixement({ espaiId, preparacioId: p.id, autorId: user.id, textIds: input.textIds, mocioArxiuIds: input.mocioArxiuIds });
+    res.documents.push(...r.documents);
+    res.omesos = r.omesos;
+  }
+
+  // Decrets, acords de la JGL, ordre del dia i instruccions (només ids d'aquest espai)
+  const data: { decretIds?: string[]; acordIds?: string[]; ordreDia?: string | null; notes?: string | null } = {};
+  if (input.decretIds?.length) {
+    const valids = (await prisma.municipiDecret.findMany({ where: { espaiId, id: { in: input.decretIds } }, select: { id: true } })).map((x) => x.id);
+    const nous = valids.filter((x) => !p.decretIds.includes(x));
+    if (valids.length < new Set(input.decretIds).size) res.avisos.push(`${new Set(input.decretIds).size - valids.length} decrets no existeixen en aquest municipi (busca'ls amb llistar_decrets / cerca_municipal).`);
+    if (nous.length) data.decretIds = [...p.decretIds, ...nous];
+    res.decretsAfegits = nous.length;
+  }
+  if (input.acordIds?.length) {
+    const valids = (await prisma.municipiJuntaAcord.findMany({ where: { espaiId, id: { in: input.acordIds } }, select: { id: true } })).map((x) => x.id);
+    const nous = valids.filter((x) => !p.acordIds.includes(x));
+    if (valids.length < new Set(input.acordIds).size) res.avisos.push(`${new Set(input.acordIds).size - valids.length} acords no existeixen en aquest municipi (busca'ls amb llistar_juntes / obtenir_junta).`);
+    if (nous.length) data.acordIds = [...p.acordIds, ...nous];
+    res.acordsAfegits = nous.length;
+  }
+  if (input.ordreDia !== undefined) {
+    data.ordreDia = input.ordreDia.trim() ? input.ordreDia : null;
+    res.ordreDia = { punts: puntsOrdreDia(data.ordreDia).length };
+  }
+  if (input.instruccions !== undefined) {
+    data.notes = input.instruccions.trim() ? input.instruccions : null;
+    res.instruccions = true;
+  }
+  if (Object.keys(data).length || res.documents.length) {
+    await prisma.municipiPreparacio.update({ where: { id: p.id }, data: { ...data, updatedAt: new Date() } });
+  }
+
+  await audit({
+    userId: user.id, userEmail: user.email, action: "MUNICIPI_PREPARACIO_UPDATE", resource: "MunicipiPreparacio", resourceId: p.id,
+    details: {
+      espaiId, origen: "MCP", apiKeyId, documents: res.documents.map((d) => d.id), decrets: res.decretsAfegits, acords: res.acordsAfegits,
+      camps: Object.keys(data),
+    },
+    outcome: "SUCCESS", severity: "INFO",
+  }).catch(() => null);
+
+  return {
+    ok: true,
+    documentsAfegits: res.documents.map((d) => ({ id: d.id, nom: d.nom, tipus: d.tipus, grupId: d.grupId, caracters: d.caracters })),
+    omesos: res.omesos,
+    decretsAfegits: res.decretsAfegits,
+    acordsAfegits: res.acordsAfegits,
+    ordreDia: res.ordreDia,
+    instruccionsDesades: res.instruccions,
+    avisos: res.avisos,
+    seguent: "Llegeix el dossier actualitzat amb `obtenir_preparacio` (ambEsquema: false si ja tens l'esquema).",
   };
 }
 

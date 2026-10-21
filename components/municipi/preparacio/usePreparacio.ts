@@ -190,6 +190,19 @@ export function useEnganxaDocument(id: string) {
   });
 }
 
+export function useAfegeixConeixement(id: string) {
+  const { apiBase } = useMunicipi();
+  const actualitza = useActualitzaDocs(id);
+  return useMutation({
+    mutationFn: (d: { textIds: string[]; mocioArxiuIds: string[] }) =>
+      prepFetch<{ documents: DocumentPreparacio[]; omesos: Array<{ id: string; motiu: string }> }>(
+        `${apiBase}/preparacions/${encodeURIComponent(id)}/documents/coneixement`,
+        { method: "POST", body: JSON.stringify(d) }
+      ),
+    onSuccess: (r) => actualitza((docs) => [...docs, ...r.documents]),
+  });
+}
+
 export function usePatchDocument(id: string) {
   const { apiBase } = useMunicipi();
   const actualitza = useActualitzaDocs(id);

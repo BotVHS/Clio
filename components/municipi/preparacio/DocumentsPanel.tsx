@@ -2,12 +2,13 @@
 
 /**
  * Documents del projecte: mocions dels altres grups, propostes, informes...
- * Pujada amb arrossegar i deixar anar (o selector), text enganxat i, per a
- * cada document, tipus i grup presentador editables.
+ * Pujada amb arrossegar i deixar anar (o selector), text enganxat, textos i
+ * mocions de la Base de Coneixement i, per a cada document, tipus i grup
+ * presentador editables.
  */
 
 import { useRef, useState } from "react";
-import { AlertCircle, ClipboardPaste, Download, FileText, Loader2, Trash2, Upload, X } from "lucide-react";
+import { AlertCircle, BookOpen, ClipboardPaste, Download, FileText, Loader2, Trash2, Upload, X } from "lucide-react";
 import { ActionButton, Field, IconButton, Modal, controlCls, textareaCls } from "@/components/municipi/tauler/ui";
 import { Seccio } from "@/components/municipi/decrets/detall/comu";
 import { useToast } from "@/components/ui/Toast";
@@ -22,6 +23,7 @@ import {
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { errorText, useEnganxaDocument, useEsborraDocument, usePatchDocument, usePujaDocument, urlDocument } from "./usePreparacio";
 import { Confirmacio, dataCurta, midaFitxer } from "./ui";
+import { SelectorConeixement } from "./SelectorConeixement";
 
 const EXTENSIONS = [".pdf", ".docx", ".txt", ".md"];
 const MAX_BYTES = 25 * 1024 * 1024;
@@ -41,6 +43,9 @@ export function DocumentsPanel({ p, potEditar }: { p: PreparacioDetall; potEdita
   const [sobre, setSobre] = useState(false);
   const [pujades, setPujades] = useState<Pujada[]>([]);
   const [enganxa, setEnganxa] = useState(false);
+  const [coneixement, setConeixement] = useState(false);
+  const { can } = useMunicipi();
+  const potConeixement = potEditar && can("coneixement");
   const inputRef = useRef<HTMLInputElement>(null);
 
   const pujaFitxers = async (files: File[]) => {
@@ -80,9 +85,16 @@ export function DocumentsPanel({ p, potEditar }: { p: PreparacioDetall; potEdita
       subtitol="Mocions dels altres grups, propostes de dictamen, informes tècnics... Indica quin grup presenta cada moció."
       dreta={
         potEditar ? (
-          <ActionButton size="sm" variant="secondary" onClick={() => setEnganxa(true)}>
-            <ClipboardPaste size={12} aria-hidden /> Enganxa un text
-          </ActionButton>
+          <span className="flex flex-wrap justify-end gap-6">
+            {potConeixement && (
+              <ActionButton size="sm" variant="secondary" onClick={() => setConeixement(true)}>
+                <BookOpen size={12} aria-hidden /> Base de Coneixement
+              </ActionButton>
+            )}
+            <ActionButton size="sm" variant="secondary" onClick={() => setEnganxa(true)}>
+              <ClipboardPaste size={12} aria-hidden /> Enganxa un text
+            </ActionButton>
+          </span>
         ) : undefined
       }
     >
@@ -195,6 +207,7 @@ export function DocumentsPanel({ p, potEditar }: { p: PreparacioDetall; potEdita
       )}
 
       {potEditar && <EnganxaText open={enganxa} onClose={() => setEnganxa(false)} p={p} />}
+      {potConeixement && <SelectorConeixement open={coneixement} onClose={() => setConeixement(false)} p={p} />}
     </Seccio>
   );
 }
