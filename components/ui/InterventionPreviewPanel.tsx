@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X, Star, FileText, Pencil, Video, ArrowRight, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useInterventionPreview } from "@/contexts/InterventionPreviewContext";
 import { Badge } from "./Badge";
+import { VideoIntervencio } from "@/components/intervencions/VideoIntervencio";
+import type { ClipVideoIntervencio } from "@/lib/intervencio-video-core";
 
 const TIPUS_LABELS: Record<string, string> = {
   PREGUNTA_GOVERN:      "Pregunta al Govern",
@@ -45,14 +47,24 @@ function SectionLabel({ label, color = "bg-brand" }: { label: string; color?: st
 
 export function InterventionPreviewPanel() {
   const { previewId, setPreviewId } = useInterventionPreview();
+  const previewIdRef = useRef(previewId);
+  previewIdRef.current = previewId;
   const [data, setData]     = useState<IntervencioData | null>(null);
   const [loading, setLoading] = useState(false);
   const [fetchedId, setFetchedId] = useState<string | null>(null);
+  const [clips, setClips] = useState<ClipVideoIntervencio[]>([]);
 
   useEffect(() => {
     if (!previewId || previewId === fetchedId) return;
     setLoading(true);
     setData(null);
+    setClips([]);
+    // En paral·lel amb la fitxa: el vídeo comença a carregar tan aviat com arriba
+    const id = previewId;
+    fetch(`/api/intervencions/${id}/video`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { clips?: ClipVideoIntervencio[] } | null) => { if (d?.clips) setClips((prev) => (id === previewIdRef.current ? d.clips! : prev)); })
+      .catch(() => {});
     fetch(`/api/intervencions/${previewId}`)
       .then((r) => r.ok ? r.json() : null)
       .then((d) => { setData(d); setFetchedId(previewId); })
@@ -62,7 +74,7 @@ export function InterventionPreviewPanel() {
 
   // Clear cached data when panel closes
   useEffect(() => {
-    if (!previewId) { setData(null); setFetchedId(null); }
+    if (!previewId) { setData(null); setFetchedId(null); setClips([]); }
   }, [previewId]);
 
   // Escape key to close
@@ -155,6 +167,8 @@ export function InterventionPreviewPanel() {
                   </div>
                 )}
               </div>
+
+              {clips.length > 0 && <VideoIntervencio key={data.id} clips={clips} />}
 
               {/* Resum */}
               {data.resum && (

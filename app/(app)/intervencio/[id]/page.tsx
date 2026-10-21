@@ -7,6 +7,11 @@ import Link from "next/link";
 import { BackButton } from "@/components/ui/BackButton";
 import { CollapsibleText } from "@/components/ui/CollapsibleText";
 import { RelatedFilesCard } from "@/components/drive/RelatedFilesCard";
+import { VideoIntervencio } from "@/components/intervencions/VideoIntervencio";
+import { fragmentVideoIntervencio, type IntervencioPerVideo } from "@/lib/intervencio-video";
+import { logger } from "@/lib/logger";
+import { Suspense } from "react";
+import type { Session } from "next-auth";
 
 const tipusLabels: Record<string, string> = {
   PREGUNTA_GOVERN: "Pregunta al Govern",
@@ -47,12 +52,22 @@ function PaginesPDFLink({ value }: { value: string }) {
   return <p className="text-[12px] text-text-tertiary">{value}</p>;
 }
 
+/** Es carrega en paral·lel amb la resta de la fitxa (Suspense): no la retarda. */
+async function SeccioVideo({ intervencio, session }: { intervencio: IntervencioPerVideo; session: Session }) {
+  const fragment = await fragmentVideoIntervencio(intervencio, session).catch((err) => {
+    logger.warn({ err, intervencioId: intervencio.id }, "[intervencio] Fragment de vídeo no disponible");
+    return { clips: [] };
+  });
+  if (!fragment.clips.length) return null;
+  return <VideoIntervencio clips={fragment.clips} />;
+}
+
 export default async function IntervencioDetailPage({
   params,
 }: {
   params: { id: string };
 }) {
-  await auth(); // layout already guards, but ensures session context
+  const session = await auth(); // layout already guards, but ensures session context
 
   const intervencio = await prisma.intervencio.findUnique({
     where: { id: params.id },
@@ -99,6 +114,12 @@ export default async function IntervencioDetailPage({
           )}
         </div>
       </div>
+
+      {session?.user && (
+        <Suspense fallback={<div className="aspect-video w-full rounded-card bg-surface border border-border animate-pulse" aria-hidden />}>
+          <SeccioVideo intervencio={i} session={session} />
+        </Suspense>
+      )}
 
       {/* Resum */}
       {i.resum && (
