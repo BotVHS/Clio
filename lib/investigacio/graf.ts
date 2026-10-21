@@ -415,7 +415,7 @@ export function senyalsDeRisc(g: Graf): Senyal[] {
       out.push({ tipus: "EXTINGIDA", gravetat: 1, nodes: [n.id], titol: `${n.nom}: ${n.estatEmpresa}`, detall: "Societat no activa." });
     }
     if (concurs.has(n.id)) {
-      out.push({ tipus: "CONCURS", gravetat: 2, nodes: [n.id], titol: `${n.nom} té liquidadors o administració concursal`, detall: "En procés de liquidació o concurs de creditors." });
+      out.push({ tipus: "CONCURS", gravetat: 2, nodes: [n.id], titol: `${n.nom} té o ha tingut liquidadors o administració concursal`, detall: "En procés de liquidació o concurs de creditors." });
     }
   }
 

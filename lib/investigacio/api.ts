@@ -8,7 +8,7 @@ import type { Session } from "next-auth";
 import { ZodError } from "zod";
 import { errorResponse, zodErrorResponse } from "../api-utils";
 import { checkPermission } from "../api-permissions";
-import { audit, getClientIp, getUserAgent } from "../audit-logger";
+import { audit, getClientIp, getUserAgent, type AuditAction } from "../audit-logger";
 import type { PermLevel } from "../permissions-catalog";
 import { DatoscifBloquejat } from "./datoscif-parse";
 import { ErrorInvestigacio } from "./servei";
@@ -39,7 +39,7 @@ export function ruta(clau: string, nivell: PermLevel, fn: (ctx: CtxRuta) => Prom
     }
     const auditar: CtxRuta["auditar"] = (accio, resourceId, details) =>
       audit({
-        userId: user.id, userEmail: user.email, action: `INVESTIGACIO_${accio}`, resource: "InvInvestigacio", resourceId: resourceId ?? null,
+        userId: user.id, userEmail: user.email, action: `INVESTIGACIO_${accio}` as AuditAction, resource: "InvInvestigacio", resourceId: resourceId ?? null,
         details: details ?? null, ipAddress: getClientIp(req), userAgent: getUserAgent(req),
       }).catch(() => undefined);
     try {

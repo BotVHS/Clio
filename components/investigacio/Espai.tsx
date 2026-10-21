@@ -41,6 +41,9 @@ interface Investigacio {
 }
 
 type GrafApi = Graf & { origenId: string | null };
+
+/** Ocupa tot l'espai sota la capçalera i al costat del menú lateral (com l'editor d'Organigrama) */
+const MARC = "fixed left-0 right-0 top-[48px] bottom-[56px] lg:top-[52px] lg:bottom-0 lg:left-[220px] z-30 bg-background flex flex-col";
 type Panell = "inspector" | "duplicats" | "analisi" | "llistes" | null;
 
 export function Espai({ id, canEdit }: { id: string; canEdit: boolean }) {
@@ -107,11 +110,20 @@ function EspaiInner({ id, canEdit }: { id: string; canEdit: boolean }) {
   const primerAjust = useRef(false);
 
   // ── Càrrega ──────────────────────────────────────────────────────────────────
+  // Una sola càrrega alhora: si se'n demana una altra mentre n'hi ha una en curs, es reutilitza
+  const enCurso = useRef<Promise<GrafApi> | null>(null);
   const carregaGraf = useCallback(async () => {
-    const g = await api<GrafApi>(`/${id}/graf`);
-    setGraf(g);
-    ultimNodes.current = g.nodes.length;
-    return g;
+    if (enCurso.current) return enCurso.current;
+    enCurso.current = api<GrafApi>(`/${id}/graf`)
+      .then((g) => {
+        setGraf(g);
+        ultimNodes.current = g.nodes.length;
+        return g;
+      })
+      .finally(() => {
+        enCurso.current = null;
+      });
+    return enCurso.current;
   }, [id]);
 
   useEffect(() => {
@@ -136,7 +148,7 @@ function EspaiInner({ id, canEdit }: { id: string; canEdit: boolean }) {
         const e = await api<EstatRastreigApi>(`/${id}/rastreig`);
         if (!viu) return;
         setEstatRastreig(e);
-        if (e.nodes !== ultimNodes.current) carregaGraf();
+        if (e.nodes !== ultimNodes.current && ultimNodes.current > 0) carregaGraf();
       } catch { /* es reintenta */ }
     };
     consulta();
@@ -237,7 +249,8 @@ function EspaiInner({ id, canEdit }: { id: string; canEdit: boolean }) {
     return graf.nodes.filter((n) => [n.nom, ...n.variants, n.cif ?? "", n.municipi ?? ""].some((t) => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").includes(q)));
   }, [graf, cerca]);
   useEffect(() => setEstat({ destacats: new Set(coincidencies.map((n) => n.id)) }), [coincidencies]);
-  useEffect(() => setEstat({ seleccionat }), [seleccionat]);
+  // La selecció ressalta el node i els seus veïns (passa per davant de la cerca)
+  useEffect(() => setEstat({ seleccionat, focus: seleccionat, veinsFocus: seleccionat ? veins.get(seleccionat) ?? new Set() : new Set() }), [seleccionat, veins]);
   useOnViewportChange({ onChange: (v) => { if (Math.abs(v.zoom - getEstat().zoom) > 0.02) setEstat({ zoom: v.zoom }); } });
 
   const enfoca = useCallback((nodeId: string, seleccionar = true) => {
@@ -352,7 +365,7 @@ function EspaiInner({ id, canEdit }: { id: string; canEdit: boolean }) {
 
   if (error) {
     return (
-      <div className="h-dvh flex items-center justify-center p-16">
+      <div className={`${MARC} items-center justify-center p-16`}>
         <div className="bg-red-50 text-red-700 rounded-card p-16 space-y-10 max-w-[420px]">
           <p className="font-medium">No s&apos;ha pogut carregar la investigació</p>
           <p className="text-[13px]">{error}</p>
@@ -372,7 +385,7 @@ function EspaiInner({ id, canEdit }: { id: string; canEdit: boolean }) {
   const ocults = graf?.nodes.filter((n) => n.ocult).length ?? 0;
 
   return (
-    <div className="h-dvh flex flex-col bg-background">
+    <div className={MARC}>
       {/* Barra d'eines */}
       <div className="h-[52px] shrink-0 bg-surface border-b border-border px-8 flex items-center gap-4">
         <Link href="/investigacio" className={ICON_BTN} aria-label="Torna a les investigacions"><ArrowLeft size={16} /></Link>

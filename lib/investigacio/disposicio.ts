@@ -67,10 +67,84 @@ export interface OpcionsForces {
 }
 
 export function disposicioForces(nodes: NodeDisposicio[], arestes: ArestaDisposicio[], opts: OpcionsForces = {}): Posicions {
+  if (!nodes.length) return {};
+  const perId = new Map(nodes.map((n) => [n.id, n]));
+  const veins = new Map<string, Set<string>>();
+  for (const a of arestes) {
+    if (!perId.has(a.source) || !perId.has(a.target) || a.source === a.target) continue;
+    (veins.get(a.source) ?? veins.set(a.source, new Set()).get(a.source)!).add(a.target);
+    (veins.get(a.target) ?? veins.set(a.target, new Set()).get(a.target)!).add(a.source);
+  }
+  // Fulles: un sol veí que no és fulla. Es col·loquen en anells al voltant del seu node.
+  const pare = new Map<string, string>();
+  for (const n of nodes) {
+    const v = veins.get(n.id);
+    if (v?.size !== 1 || n.fix) continue;
+    const p = [...v][0];
+    if ((veins.get(p)?.size ?? 0) > 1) pare.set(n.id, p);
+  }
+  const fullesDe = new Map<string, NodeDisposicio[]>();
+  for (const [f, p] of pare) (fullesDe.get(p) ?? fullesDe.set(p, []).get(p)!).push(perId.get(f)!);
+
+  const separacio = 14;
+  const anells = (centre: NodeDisposicio, fulles: NodeDisposicio[]) => {
+    const rf = Math.max(...fulles.map((f) => f.r), 8);
+    const pas = rf * 2 + separacio;
+    const out: { r: number; n: number }[] = [];
+    let radi = centre.r + pas * 1.4;
+    let resten = fulles.length;
+    while (resten > 0) {
+      const cap = Math.max(6, Math.floor((2 * Math.PI * radi) / pas));
+      const n = Math.min(cap, resten);
+      out.push({ r: radi, n });
+      resten -= n;
+      radi += pas;
+    }
+    return out;
+  };
+  const radiEfectiu = new Map<string, number>();
+  for (const n of nodes) {
+    const f = fullesDe.get(n.id);
+    radiEfectiu.set(n.id, f?.length ? anells(n, f).at(-1)!.r + Math.max(...f.map((x) => x.r)) : n.r);
+  }
+
+  const nucli = nodes.filter((n) => !pare.has(n.id)).map((n) => ({ ...n, r: radiEfectiu.get(n.id)! }));
+  const arestesNucli = arestes.filter((a) => !pare.has(a.source) && !pare.has(a.target));
+  const pos = forcesNucli(nucli, arestesNucli, opts);
+
+  // Fulles en anells, començant per la banda oposada als veïns del nucli
+  for (const [centreId, fulles] of fullesDe) {
+    const c = pos[centreId];
+    const centre = perId.get(centreId)!;
+    let ax = 0;
+    let ay = 0;
+    for (const v of veins.get(centreId) ?? []) {
+      if (pare.has(v) || !pos[v]) continue;
+      ax += pos[v].x - c.x;
+      ay += pos[v].y - c.y;
+    }
+    const base = ax || ay ? Math.atan2(-ay, -ax) : 0;
+    const desades = opts.respectaPosicions ? fulles.filter((f) => f.x !== undefined && f.y !== undefined) : [];
+    for (const f of desades) pos[f.id] = { x: Math.round(f.x!), y: Math.round(f.y!) };
+    const noves = fulles.filter((f) => !desades.includes(f)).sort((a, b) => a.id.localeCompare(b.id));
+    let i = 0;
+    for (const anell of anells(centre, fulles)) {
+      for (let k = 0; k < anell.n && i < noves.length + desades.length; k++, i++) {
+        if (i < desades.length) continue; // les places del principi són de les fulles ja col·locades
+        const a = base + (k / anell.n) * 2 * Math.PI + (anell.r % 2) * 0.2;
+        const f = noves[i - desades.length];
+        if (f) pos[f.id] = { x: Math.round(c.x + Math.cos(a) * anell.r), y: Math.round(c.y + Math.sin(a) * anell.r) };
+      }
+    }
+  }
+  return pos;
+}
+
+function forcesNucli(nodes: NodeDisposicio[], arestes: ArestaDisposicio[], opts: OpcionsForces): Posicions {
   const n = nodes.length;
   if (!n) return {};
   const dist = opts.distancia ?? 110;
-  const iter = opts.iteracions ?? Math.min(400, 120 + Math.round(60000 / Math.max(1, n)));
+  const iter = opts.iteracions ?? Math.min(500, 150 + Math.round(60000 / Math.max(1, n)));
   const idx = new Map(nodes.map((x, i) => [x.id, i]));
   const X = new Float64Array(n);
   const Y = new Float64Array(n);
@@ -95,8 +169,10 @@ export function disposicioForces(nodes: NodeDisposicio[], arestes: ArestaDisposi
     llavor = (llavor * 16807) % 2147483647;
     return llavor / 2147483647 - 0.5;
   };
+  let maxR = 0;
   nodes.forEach((x, i) => {
     R[i] = x.r;
+    maxR = Math.max(maxR, x.r);
     if (x.x !== undefined && x.y !== undefined) {
       X[i] = x.x;
       Y[i] = x.y;
@@ -108,18 +184,19 @@ export function disposicioForces(nodes: NodeDisposicio[], arestes: ArestaDisposi
         X[i] = nodes[v].x! + aleat() * dist * 1.5;
         Y[i] = nodes[v].y! + aleat() * dist * 1.5;
       } else {
-        X[i] = (radial[x.id]?.x ?? 0) + aleat() * 20;
-        Y[i] = (radial[x.id]?.y ?? 0) + aleat() * 20;
+        // L'escala radial creix amb la mida dels nodes (que inclou els anells de fulles)
+        X[i] = (radial[x.id]?.x ?? 0) * (1 + x.r / 60) + aleat() * 20;
+        Y[i] = (radial[x.id]?.y ?? 0) * (1 + x.r / 60) + aleat() * 20;
       }
     }
   });
 
   const DX = new Float64Array(n);
   const DY = new Float64Array(n);
-  const cella = dist * 2.2;
+  const cella = Math.max(dist * 2.2, maxR * 2 + 40);
   const k2 = dist * dist;
   for (let it = 0; it < iter; it++) {
-    const temp = dist * 0.6 * (1 - it / iter) + 1;
+    const temp = Math.max(dist, maxR) * 0.6 * (1 - it / iter) + 1;
     DX.fill(0);
     DY.fill(0);
     // Repulsió amb graella
@@ -145,7 +222,7 @@ export function disposicioForces(nodes: NodeDisposicio[], arestes: ArestaDisposi
           }
           const minim = R[i] + R[j] + 24;
           let f = k2 / d2;
-          if (d2 < minim * minim) f *= 4; // evita solapaments
+          if (d2 < minim * minim) f += (minim * minim - d2) / d2; // separa nodes (i anells) que se solapen
           DX[i] += dx * f;
           DY[i] += dy * f;
           DX[j] -= dx * f;
@@ -158,7 +235,7 @@ export function disposicioForces(nodes: NodeDisposicio[], arestes: ArestaDisposi
       const dx = X[t] - X[s];
       const dy = Y[t] - Y[s];
       const d = Math.sqrt(dx * dx + dy * dy) || 0.01;
-      const ideal = dist + (R[s] + R[t]) * 0.8;
+      const ideal = dist + R[s] + R[t];
       const f = (d - ideal) / d / Math.max(1, Math.min(graus[s], graus[t]) * 0.5);
       DX[s] += dx * f * 0.5;
       DY[s] += dy * f * 0.5;

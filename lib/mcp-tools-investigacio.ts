@@ -91,7 +91,7 @@ export function registrarEinesInvestigacio(server: McpServer, ctx: ContextMcpInv
 
   const eina = <S extends z.ZodRawShape>(
     nom: string, titol: string, descripcio: string, schema: S, nivell: "VIEW" | "EDIT",
-    fn: (a: z.objectOutputType<S, z.ZodTypeAny>) => Promise<unknown>,
+    fn: (a: z.infer<z.ZodObject<S>>) => Promise<unknown>,
     opts: { externa?: boolean; clau?: string } = {}
   ) => {
     server.registerTool(
@@ -264,7 +264,7 @@ export function registrarEinesInvestigacio(server: McpServer, ctx: ContextMcpInv
       let arrels: string[] | undefined;
       if (a.arrels?.length) {
         const g = await obtenirGraf(a.investigacioId);
-        arrels = a.arrels.flatMap((r) => resolNode(g, r).entitatIds);
+        arrels = a.arrels.flatMap((r: string) => resolNode(g, r).entitatIds);
       }
       return { rastreigId: await iniciaRastreig(a.investigacioId, { arrels, profunditat: a.profunditat, parametres: a.parametres, userId: user.id }) };
     });
@@ -301,7 +301,7 @@ export function registrarEinesInvestigacio(server: McpServer, ctx: ContextMcpInv
     "Marca entitats com a SOSPITOS, CONTRINCANT, ADJUDICATARI, CARREC_PUBLIC, INTERES, DESCARTAT o FIXAT, o hi afegeix una NOTA. global: true la fa visible a totes les investigacions.",
     { investigacioId: zInv, entitats: z.array(zRef).min(1).max(200), tipus: z.enum(TIPUS_MARCA), nota: z.string().max(4000).optional(), global: z.boolean().optional() },
     "EDIT", async (a) => {
-      for (const r of a.entitats) await afegeixMarca({ entitatId: (await detallEntitat(r)).id, investigacioId: a.global ? null : a.investigacioId, tipus: a.tipus, nota: a.nota, userId: user.id });
+      for (const r of a.entitats as string[]) await afegeixMarca({ entitatId: (await detallEntitat(r)).id, investigacioId: a.global ? null : a.investigacioId, tipus: a.tipus, nota: a.nota, userId: user.id });
       return { ok: true, marcades: a.entitats.length };
     });
 
@@ -314,7 +314,7 @@ export function registrarEinesInvestigacio(server: McpServer, ctx: ContextMcpInv
   eina("investigacio_ocultar", "Amagar o mostrar nodes", "Amaga (o torna a mostrar) entitats del graf d'una investigació sense esborrar-les.",
     { investigacioId: zInv, entitats: z.array(zRef).min(1).max(2000), ocult: z.boolean() }, "EDIT", async (a) => {
       const g = await obtenirGraf(a.investigacioId);
-      return { canvis: await ocultaEntitats(a.investigacioId, a.entitats.flatMap((r) => resolNode(g, r).entitatIds), a.ocult) };
+      return { canvis: await ocultaEntitats(a.investigacioId, a.entitats.flatMap((r: string) => resolNode(g, r).entitatIds), a.ocult) };
     });
 
   eina("investigacio_importar_llista", "Importar llista de referència",
