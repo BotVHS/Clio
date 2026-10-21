@@ -18,7 +18,8 @@
  * i les de la Base de Coneixement del municipi i del preparador de mocions
  * (permisos `coneixement` i `preparacio` EDIT; lib/mcp-tools-mocions.ts) i les
  * d'Altaveu (editar, exportar i proposar vídeos; permís `altaveu` EDIT;
- * lib/mcp-tools-altaveu.ts).
+ * lib/mcp-tools-altaveu.ts) i les d'Investigació (crear investigacions, rastrejar
+ * datoscif, marcar i fusionar; permís `investigacio` EDIT; lib/mcp-tools-investigacio.ts).
  * Els espais municipals de l'usuari s'exposen
  * també com a recursos `clio://municipi/{slug}`.
  */
@@ -36,6 +37,7 @@ import { getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { registrarEinesPrograma, type ContextMcpPrograma } from "@/lib/mcp-tools-programa";
 import { registrarEinesMocions } from "@/lib/mcp-tools-mocions";
 import { registrarEinesAltaveu } from "@/lib/mcp-tools-altaveu";
+import { registrarEinesInvestigacio } from "@/lib/mcp-tools-investigacio";
 import {
   llistarMunicipis, obtenirMunicipi, obtenirPle, obtenirAnalisis, cercaPlensMcp, llistarCompromisos, llistarDecrets, obtenirDecret, enviarAnalisi,
   obtenirDocumentPle,
@@ -219,6 +221,9 @@ function buildServer(
   // Altaveu (editor de vídeo): lectura, edició, exportació i propostes de vídeos
   // (permís `altaveu` global o de l'espai, comprovat a cada crida).
   registrarEinesAltaveu(server, { user, apiKeyId, ...peticio });
+  // Investigació (vinculacions societàries de datoscif): lectura, rastreig, anàlisis,
+  // duplicats, marques i llistes (permís `investigacio`, comprovat a cada crida).
+  registrarEinesInvestigacio(server, { user, apiKeyId, ...peticio });
 
   return server;
 }

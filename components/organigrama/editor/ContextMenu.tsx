@@ -69,7 +69,7 @@ export function ContextMenu({
   };
   const node = state.id ? nodes.find((n) => n.id === state.id) : undefined;
   const edge = state.kind === "edge" ? edges.find((e) => e.id === state.id) : undefined;
-  const isTree = node && (node.type === "persona" || node.type === "organ" || node.type === "secretaria");
+  const isTree = node && (node.type === "persona" || node.type === "organ" || node.type === "secretaria" || node.type === "empresa");
   const hasKids = node ? tree.childrenOf.has(node.id) : false;
 
   const colorRow = (

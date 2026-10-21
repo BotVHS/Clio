@@ -1,0 +1,58 @@
+/* Investigació: graf de vinculacions (React Flow) */
+
+.inv-canvas .react-flow__node-entitat {
+  background: transparent;
+  border: none;
+  padding: 0;
+  border-radius: 9999px;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+/* Els vincles es dibuixen entre les vores dels cercles: els punts de connexió no es veuen */
+.inv-canvas .inv-handle {
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+  min-width: 0;
+  min-height: 0;
+  border: none;
+  pointer-events: none;
+  top: 50%;
+  left: 50%;
+}
+
+.inv-canvas .react-flow__node-entitat.selected .inv-node,
+.inv-canvas .react-flow__node-entitat:focus-visible .inv-node {
+  outline: none;
+}
+
+.inv-canvas .react-flow__node-entitat:focus-visible .inv-node > div:first-of-type {
+  box-shadow: 0 0 0 3px #fff, 0 0 0 5px rgba(15, 76, 129, 0.5) !important;
+}
+
+.inv-canvas .react-flow__edges {
+  z-index: 0;
+}
+
+.inv-canvas .inv-etiqueta {
+  z-index: 5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inv-canvas .inv-node {
+    transition: none !important;
+  }
+}
+
+/* Camí ressaltat */
+.inv-canvas .org-edge-animated {
+  stroke-dasharray: 6 4;
+  animation: inv-dash 1.2s linear infinite;
+}
+@keyframes inv-dash {
+  to { stroke-dashoffset: -20; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .inv-canvas .org-edge-animated { animation: none; }
+}

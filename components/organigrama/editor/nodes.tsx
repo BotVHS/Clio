@@ -2,7 +2,7 @@
 
 import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Handle, NodeResizer, Position, type NodeProps } from "@xyflow/react";
-import { ChevronDown, ChevronRight, Clock, ExternalLink, Lock, Mail, MapPin, Phone, Plus, Star, UserPlus, Users } from "lucide-react";
+import { Building2, ChevronDown, ChevronRight, Clock, ExternalLink, Lock, Mail, MapPin, Phone, Plus, Star, UserPlus, Users } from "lucide-react";
 import {
   AMBIT_BADGE,
   AMBIT_LABELS,
@@ -447,17 +447,17 @@ function CircleBubble({
   id: string;
   data: OrgNodeData;
   selected: boolean;
-  kind: "persona" | "secretaria" | "organ";
+  kind: "persona" | "secretaria" | "organ" | "empresa";
 }) {
   const { theme } = useEditor();
   const cat = kind === "secretaria" ? getCategoria(data.categoria) : null;
-  const accent = nodeAccent(data.color ?? cat?.color ?? (kind === "organ" ? "pissarra" : undefined), theme);
+  const accent = nodeAccent(data.color ?? cat?.color ?? (kind === "organ" ? "pissarra" : kind === "empresa" ? "ambre" : undefined), theme);
   const vacant = kind === "persona" && data.estat === "VACANT";
   const size = kind === "organ" ? 84 : data.mida === "L" ? 96 : data.mida === "S" ? 44 : 64;
-  const Icon = kind === "secretaria" ? orgIcon(data.icona ?? cat?.icona) : kind === "organ" ? orgIcon(data.icona, Users) : null;
+  const Icon = kind === "secretaria" ? orgIcon(data.icona ?? cat?.icona) : kind === "organ" ? orgIcon(data.icona, Users) : kind === "empresa" ? Building2 : null;
   const nom = kind === "persona" ? (vacant ? "Vacant" : data.nom || "Sense nom") : data.nom || "Sense nom";
   const membres = data.membres?.filter((m) => !m.vacant).length ?? 0;
-  const subtitle = kind === "persona" ? data.carrec : kind === "organ" ? `${membres} membres` : cat?.nom;
+  const subtitle = kind === "persona" ? data.carrec : kind === "organ" ? `${membres} membres` : kind === "empresa" ? data.cif ?? data.territori : cat?.nom;
 
   // El node "oficial" (mesurat per React Flow, on s'enganxen les connexions) és
   // exactament el cercle: l'etiqueta es dibuixa a fora, en posició absoluta, per
@@ -468,8 +468,8 @@ function CircleBubble({
       <div
         className="org-card w-full h-full rounded-full flex items-center justify-center overflow-hidden"
         style={{
-          background: vacant ? "var(--org-node-bg)" : accent.base,
-          border: vacant ? "2px dashed #9AAABB" : theme.mono ? "2px solid #000" : "none",
+          background: vacant || data.inactiu ? "var(--org-node-bg)" : accent.base,
+          border: vacant ? "2px dashed #9AAABB" : data.inactiu ? `2px dashed ${accent.base}` : theme.mono ? "2px solid #000" : "none",
           boxShadow: theme.shadow && !vacant ? `0 6px 16px -4px ${accent.base}77` : undefined,
         }}
       >
@@ -482,7 +482,7 @@ function CircleBubble({
           )
         ) : (
           <>
-            {Icon && <Icon size={size * (kind === "organ" ? 0.34 : 0.4)} className="text-white" />}
+            {Icon && <Icon size={size * (kind === "organ" ? 0.34 : 0.4)} className={data.inactiu ? "" : "text-white"} style={data.inactiu ? { color: accent.base } : undefined} />}
             {kind === "organ" && data.membresPrevistos ? (
               <span className="absolute bottom-2 right-2 text-[9px] font-bold bg-white/25 rounded-pill px-4 leading-[13px] text-white">
                 {membres}/{data.membresPrevistos}
@@ -747,6 +747,38 @@ function SecretariaCard({ id, data, selected }: P) {
   );
 }
 
+// ─── Empresa ─────────────────────────────────────────────────────────────────
+
+export const EmpresaNode = memo(function EmpresaNode(props: P) {
+  const { config } = useEditor();
+  if (config.cardStyle === "cercle") return <CircleBubble id={props.id} data={props.data} selected={!!props.selected} kind="empresa" />;
+  if (config.view === "mindmap") return <MindNode id={props.id} data={props.data} selected={!!props.selected} type="empresa" />;
+  return <EmpresaCard {...props} />;
+});
+
+function EmpresaCard({ id, data, selected }: P) {
+  const { theme } = useEditor();
+  const accent = nodeAccent(data.color ?? "ambre", theme);
+  const detalls = [data.cif, data.formaJuridica, data.territori].filter(Boolean).join(" · ");
+  return (
+    <Shell id={id} data={data} selected={!!selected} ariaLabel={`Empresa: ${data.nom ?? ""}`} className="w-[260px]">
+      <div className="org-card flex overflow-hidden min-h-[64px]" style={{ ...cardStyle(accent, data.fons === "solid" ? "blanc" : data.fons, data.inactiu ? "dashed" : data.vora, theme.shadow), opacity: data.inactiu ? 0.75 : 1 }}>
+        <div className="w-[6px] shrink-0" style={{ background: `linear-gradient(180deg, ${accent.base}, ${accent.strong})` }} />
+        <div className="p-12 flex gap-10 items-start min-w-0 flex-1">
+          <div className="w-[32px] h-[32px] rounded-small shrink-0 flex items-center justify-center" style={{ background: accent.tint, color: accent.strong }}>
+            <Building2 size={16} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <InlineText id={id} field="nom" value={data.nom} placeholder="Nom de l'empresa" className="text-[13px] font-semibold leading-tight" style={{ color: "var(--org-text)" }} />
+            {detalls && <div className="text-[11px] mt-2 truncate" style={{ color: "var(--org-text2)" }}>{detalls}</div>}
+            {data.inactiu && <span className="inline-block mt-4 text-[10px] font-medium px-6 rounded-pill" style={{ background: accent.tint, color: accent.strong }}>Inactiva</span>}
+          </div>
+        </div>
+      </div>
+    </Shell>
+  );
+}
+
 // ─── Grup (contenidor) ───────────────────────────────────────────────────────
 
 export const GrupNode = memo(function GrupNode({ id, data, selected }: P) {
@@ -849,6 +881,7 @@ export const NODE_TYPES = {
   persona: PersonaNode,
   organ: OrganNode,
   secretaria: SecretariaNode,
+  empresa: EmpresaNode,
   grup: GrupNode,
   text: TextNode,
   forma: FormaNode,

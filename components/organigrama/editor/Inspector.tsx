@@ -152,7 +152,7 @@ function NodeInspector({ node, actions, config, organigramaId }: { node: OrgNode
   const d = node.data;
   const set = (patch: Partial<OrgNodeData>) => actions.updateNodeData(node.id, patch);
   const kind = node.type as OrgNodeKind;
-  const treeKind = kind === "persona" || kind === "organ" || kind === "secretaria";
+  const treeKind = kind === "persona" || kind === "organ" || kind === "secretaria" || kind === "empresa";
 
   return (
     <>
@@ -229,6 +229,34 @@ function NodeInspector({ node, actions, config, organigramaId }: { node: OrgNode
                 <MembersEditor membres={d.membres ?? []} onChange={(membres) => set({ membres })} />
               </Section>
             </>
+          )}
+          {kind === "empresa" && (
+            <Section title="Empresa">
+              <Field label="Nom o raó social">
+                <input className={INPUT} value={d.nom ?? ""} onChange={(e) => set({ nom: e.target.value })} />
+              </Field>
+              <div className="grid grid-cols-2 gap-8">
+                <Field label="CIF">
+                  <input className={INPUT} value={d.cif ?? ""} onChange={(e) => set({ cif: e.target.value.toUpperCase() })} />
+                </Field>
+                <Field label="Forma jurídica">
+                  <input className={INPUT} value={d.formaJuridica ?? ""} placeholder="SL, SA…" onChange={(e) => set({ formaJuridica: e.target.value })} />
+                </Field>
+              </div>
+              <Field label="Capital social">
+                <input className={INPUT} value={d.capitalSocial ?? ""} onChange={(e) => set({ capitalSocial: e.target.value })} />
+              </Field>
+              <Field label="Municipi">
+                <input className={INPUT} value={d.territori ?? ""} onChange={(e) => set({ territori: e.target.value })} />
+              </Field>
+              <Field label="Objecte social / notes">
+                <textarea className={TEXTAREA} value={d.descripcio ?? ""} onChange={(e) => set({ descripcio: e.target.value })} />
+              </Field>
+              <Toggle checked={!!d.inactiu} onChange={(inactiu) => set({ inactiu })} label="Extingida o inactiva" />
+              {d.datoscifSlug && (
+                <a href={`https://www.datoscif.es/empresa/${d.datoscifSlug}`} target="_blank" rel="noopener noreferrer" className="text-[12px] text-brand hover:underline">Fitxa a datoscif ↗</a>
+              )}
+            </Section>
           )}
           {kind === "secretaria" && (
             <Section title="Secretaria / entitat">
@@ -420,6 +448,7 @@ function NodeInspector({ node, actions, config, organigramaId }: { node: OrgNode
                   <option value="persona">Persona</option>
                   <option value="organ">Òrgan</option>
                   <option value="secretaria">Secretaria</option>
+                  <option value="empresa">Empresa</option>
                 </select>
               </Field>
               <div className="grid grid-cols-2 gap-8">

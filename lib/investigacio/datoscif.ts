@@ -43,7 +43,7 @@ let actives = 0;
 let ultimaSortida = 0;
 const cua: (() => void)[] = [];
 let freFins = 0;
-let estadistiques = { peticions: 0, cau: 0, bloquejos: 0, pont: 0, ultimBloqueig: null as string | null };
+const estadistiques = { peticions: 0, cau: 0, bloquejos: 0, pont: 0, ultimBloqueig: null as string | null };
 
 export function estatClient() {
   return { ...estadistiques, freFins: freFins > Date.now() ? new Date(freFins).toISOString() : null, mode: MODE, pontActiu: pontActiu() };

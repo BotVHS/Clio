@@ -43,6 +43,8 @@ export function makeNode(item: PaletteItem, position: XYPosition): OrgNode {
       const nom = item.variant && item.variant !== "secretaria" ? `Nova ${cat.nom.toLowerCase()}` : "Secretaria de…";
       return { ...base, type: "secretaria", data: { nom, categoria: item.variant as CategoriaId | undefined, icona: cat.icona, color: cat.color, ...item.data } };
     }
+    case "empresa":
+      return { ...base, type: "empresa", data: { nom: "Nova empresa", ...item.data } };
     case "grup":
       return { ...base, type: "grup", width: 480, height: 280, data: { nom: "Grup", color: "pissarra", vora: "dashed" } };
     case "text": {
@@ -99,6 +101,15 @@ const ITEMS: { group: string; items: (PaletteItem & { label: string; preview: Re
           ),
         };
       }),
+      {
+        kind: "empresa", label: "Empresa",
+        preview: (
+          <div className="w-[40px] h-[22px] rounded-[4px] border border-border bg-surface flex items-center gap-4 overflow-hidden px-3">
+            <span className="w-[10px] h-[10px] rounded-[3px] shrink-0 bg-[#D97706]" />
+            <span className="text-[8px] text-text-tertiary truncate">SL</span>
+          </div>
+        ),
+      },
       {
         kind: "grup", label: "Grup",
         preview: <div className="w-[40px] h-[28px] rounded-[6px] border border-dashed border-[#475569]/50 bg-[#475569]/5" />,

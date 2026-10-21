@@ -16,7 +16,7 @@ export function isHierarchy(e: OrgEdge): boolean {
 
 /** Nodes que poden formar part de l'arbre (els grups, textos i formes no). */
 export function isTreeNode(n: OrgNode): boolean {
-  return n.type === "persona" || n.type === "organ" || n.type === "secretaria";
+  return n.type === "persona" || n.type === "organ" || n.type === "secretaria" || n.type === "empresa";
 }
 
 export interface Tree {

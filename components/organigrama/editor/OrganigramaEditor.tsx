@@ -849,7 +849,7 @@ function EditorInner({
       if (readOnly) return;
       let position = at;
       const sel = nodesRef.current.filter((n) => n.selected);
-      const treeKind = item.kind === "persona" || item.kind === "organ" || item.kind === "secretaria";
+      const treeKind = item.kind === "persona" || item.kind === "organ" || item.kind === "secretaria" || item.kind === "empresa";
       // Clic a la paleta amb un node seleccionat: s'hi afegeix com a subordinat
       if (!position && treeKind && sel.length === 1 && isTreeNode(sel[0])) {
         const t = buildTree(nodesRef.current, edgesRef.current);
@@ -1477,7 +1477,7 @@ function EditorInner({
         .getIntersectingNodes({ x: p.x - 1, y: p.y - 1, width: 2, height: 2 }, true)
         .filter((n) => isTreeNode(n as OrgNode))
         .pop();
-      const treeKind = item.kind === "persona" || item.kind === "organ" || item.kind === "secretaria";
+      const treeKind = item.kind === "persona" || item.kind === "organ" || item.kind === "secretaria" || item.kind === "empresa";
       if (over && treeKind) {
         const t = buildTree(nodesRef.current, edgesRef.current);
         const ref = nodesRef.current.find((n) => n.id === over.id)!;

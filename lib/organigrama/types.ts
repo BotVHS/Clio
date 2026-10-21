@@ -11,7 +11,7 @@ import type { Edge, Node, Viewport } from "@xyflow/react";
 
 export const ORG_DOC_VERSION = 1;
 
-export type OrgNodeKind = "persona" | "organ" | "secretaria" | "grup" | "text" | "forma";
+export type OrgNodeKind = "persona" | "organ" | "secretaria" | "empresa" | "grup" | "text" | "forma";
 export type OrgEdgeKind = "jerarquia" | "dependencia" | "coordinacio";
 export type Ambit = "NACIONAL" | "VEGUERIA" | "COMARCAL" | "LOCAL" | "SECTORIAL" | "ALTRE";
 export type EstatCarrec = "OCUPAT" | "VACANT" | "INTERI" | "EN_FUNCIONS" | "PROPOSAT";
@@ -53,6 +53,14 @@ export interface OrgNodeData extends Record<string, unknown> {
   icona?: string;
   descripcio?: string;
   responsable?: string;
+  // Empresa (mapes de vinculacions societàries; vegeu el mòdul Investigació)
+  cif?: string;
+  formaJuridica?: string;
+  capitalSocial?: string;
+  /** Slug de datoscif.es de l'empresa o persona */
+  datoscifSlug?: string;
+  /** Empresa extingida o relació finalitzada */
+  inactiu?: boolean;
   // Text / forma
   text?: string;
   preset?: TextPreset;
@@ -346,6 +354,7 @@ export const NODE_KIND_LABELS: Record<OrgNodeKind, string> = {
   persona: "Persona",
   organ: "Òrgan",
   secretaria: "Secretaria",
+  empresa: "Empresa",
   grup: "Grup",
   text: "Text",
   forma: "Forma",
@@ -359,6 +368,7 @@ export function defaultNodeSize(node: Pick<OrgNode, "type" | "data">): { width: 
     case "organ":
       return { width: 280, height: 56 + Math.min(node.data.membres?.length ?? 0, 12) * 36 };
     case "secretaria":
+    case "empresa":
       return { width: 260, height: 68 };
     case "grup":
       return { width: 560, height: 320 };

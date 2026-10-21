@@ -82,6 +82,14 @@ export async function registerNode() {
     console.warn("[startup] Transcripció IA del Parlament no disponible:", (e as Error).message);
   }
 
+  // Investigació: reprèn els rastrejos de datoscif que van quedar a mitges (lib/investigacio/rastreig.ts)
+  try {
+    const { repenRastreigs } = await import("@/lib/investigacio/rastreig");
+    await repenRastreigs();
+  } catch (e) {
+    console.warn("[startup] Rastrejos d'Investigació no represos:", (e as Error).message);
+  }
+
   // WhatsApp: importa a la BD l'estat antic en fitxers (whatsapp-storage, milers de
   // pre-key-*/lid-mapping-*…; els mou a una carpeta de còpia) i reconnecta el bot si
   // estava activat. En segon pla: no ha de retardar l'arrencada del servidor.

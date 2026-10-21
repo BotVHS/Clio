@@ -201,9 +201,9 @@ export async function exportPeopleXlsx(doc: Pick<OrgDocument, "nodes" | "edges">
         "Fi mandat": d.fiMandat ?? "",
         Etiquetes: (d.etiquetes ?? []).join(", "),
       });
-    } else if (n.type === "organ" || n.type === "secretaria") {
+    } else if (n.type === "organ" || n.type === "secretaria" || n.type === "empresa") {
       rows.push({
-        Tipus: n.type === "organ" ? "Òrgan" : "Secretaria",
+        Tipus: n.type === "organ" ? "Òrgan" : n.type === "empresa" ? "Empresa" : "Secretaria",
         Nom: d.nom ?? "",
         Càrrec: "",
         Estat: "",

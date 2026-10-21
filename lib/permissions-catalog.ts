@@ -380,6 +380,38 @@ export const PERMISSION_CATALOG: PermissionGroup[] = [
     ],
   },
   {
+    key: "investigacio",
+    label: "Investigació",
+    sectionKey: "investigacio",
+    features: [
+      {
+        key: "investigacio",
+        label: "Mòdul Investigació",
+        description:
+          "Mapes de vinculacions societàries (empreses, càrrecs i persones) a partir de datoscif.es, amb detecció de duplicats i anàlisi de vincles. Conté dades personals: EDIT permet crear investigacions, llançar rastrejos, fusionar identitats i marcar entitats",
+        levels: ["NONE", "VIEW", "EDIT"],
+        kind: "section",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "investigacio.llistes",
+        label: "Llistes de referència",
+        description: "Importar i eliminar llistes de càrrecs públics i adjudicataris per encreuar-les amb les investigacions",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+        defaultLevel: "NONE",
+      },
+      {
+        key: "investigacio.eliminar",
+        label: "Eliminar investigacions",
+        description: "Esborrar definitivament investigacions (les dades descarregades de datoscif es conserven)",
+        levels: ["NONE", "EDIT"],
+        kind: "action",
+        defaultLevel: "NONE",
+      },
+    ],
+  },
+  {
     key: "atles",
     label: "Atles territorial",
     sectionKey: "atles",

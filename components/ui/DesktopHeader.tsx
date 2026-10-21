@@ -31,6 +31,7 @@ const PREFIX_LABELS: [string, string][] = [
   ["/coneixement",          "Base Coneixement"],
   ["/arxius",               "Arxius"],
   ["/organigrama",          "Organigrama"],
+  ["/investigacio",         "Investigació"],
   ["/atles",                "Atles territorial"],
   ["/dia-d",                "Dia D"],
   ["/xarxes-socials/premsa", "Premsa"],

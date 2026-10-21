@@ -12,7 +12,7 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   Building2, CalendarDays, CircleUser, Clapperboard, FileText, Gauge, HardDrive, Home, Landmark, LayoutGrid,
-  ClipboardCheck, Library, Map as MapIcon, Network, Newspaper, Pin, ScrollText, Search, Share2, ShieldCheck, Users, Vote, X,
+  ClipboardCheck, Library, Map as MapIcon, Network, Newspaper, Pin, ScrollText, Search, Share2, ShieldCheck, Users, Vote, Waypoints, X,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -48,6 +48,7 @@ const CATALEG: ItemNav[] = [
   { href: "/coneixement",    icon: Library,      label: "Base Coneixement",        curt: "Coneixement", grup: "Coneixement i arxius", module: "coneixement" },
   { href: "/arxius",         icon: HardDrive,    label: "Arxius",                  curt: "Arxius",      grup: "Coneixement i arxius", module: "drive" },
   { href: "/organigrama",    icon: Network,      label: "Organigrama",             curt: "Organigrama", grup: "Coneixement i arxius", module: "organigrama" },
+  { href: "/investigacio",   icon: Waypoints,    label: "Investigació",            curt: "Investigació", grup: "Coneixement i arxius", module: "investigacio" },
   { href: "/xarxes-socials", icon: Share2,       label: "Xarxes Socials",          curt: "Xarxes",      grup: "Comunicació",          module: "xarxes-socials" },
   { href: "/altaveu",        icon: Clapperboard, label: "Altaveu",                 curt: "Altaveu",     grup: "Comunicació",          module: "altaveu" },
   { href: "/xarxes-socials/premsa", icon: Newspaper, label: "Premsa",              curt: "Premsa",      grup: "Comunicació",          module: "premsa", prefixos: ["/premsa"] },
