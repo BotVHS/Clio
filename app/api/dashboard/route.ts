@@ -103,7 +103,8 @@ async function loadDashboardData(userId: string) {
     statsTotal,
     statsThisMonth,
     unreadAlerts,
-    recentFiles,
+    // `mida` és BigInt a la BD: JSON.stringify (resposta i cache Redis) no el sap serialitzar
+    recentFiles: recentFiles.map((f) => ({ ...f, mida: Number(f.mida) })),
     recentAlerts,
     ...(errors.length ? { parcial: true, blocsNoDisponibles: errors } : {}),
   };

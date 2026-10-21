@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { runUniversalSearch } from "@/lib/cerca-universal";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
+import { logger } from "@/lib/logger";
 
 // ─── GET /api/cerca-universal?q=... ────────────────────────────────────────────
 // Cerca semàntica combinada sobre totes les fonts amb embedding (intervencions,
@@ -26,7 +27,8 @@ export async function GET(req: NextRequest) {
     }).catch(() => null);
 
     return NextResponse.json(result);
-  } catch {
+  } catch (err) {
+    logger.error({ err }, "[cerca-universal] Error cercant");
     return errorResponse("Error cercant", "SEARCH_ERROR", 500);
   }
 }

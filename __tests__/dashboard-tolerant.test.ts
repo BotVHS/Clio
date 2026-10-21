@@ -58,4 +58,17 @@ describe("GET /api/dashboard", () => {
     expect(body.unreadAlerts).toBe(2);
     expect(body.parcial).toBeUndefined();
   });
+
+  it("la mida BigInt dels fitxers es serialitza com a número (resposta i cache)", async () => {
+    redis.status = "ready";
+    redis.get.mockResolvedValueOnce(null);
+    prisma.alertaNoticia.count.mockResolvedValueOnce(0);
+    prisma.alertaNoticia.findMany.mockResolvedValueOnce([]);
+    prisma.driveNode.findMany.mockResolvedValueOnce([{ id: "f1", mida: BigInt(2048) }] as never);
+    const { GET } = await import("@/app/api/dashboard/route");
+    const res = await GET();
+    expect(res.status).toBe(200);
+    expect((await res.json()).recentFiles).toEqual([{ id: "f1", mida: 2048 }]);
+    expect(JSON.parse(redis.set.mock.calls[0][1]).recentFiles[0].mida).toBe(2048);
+  });
 });

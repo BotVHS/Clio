@@ -23,6 +23,7 @@ import { searchDriveFullText, searchDriveSemantic } from "./drive-search";
 import { resolveDriveAccess } from "./drive-mcp";
 import { driveHitSnippet, mergeDriveRankings } from "./drive-mcp-helpers";
 import { getOrSetCache, hashKey } from "./cache";
+import { logger } from "./logger";
 import type { Role } from "@prisma/client";
 
 const SEARCH_CACHE_TTL_SECONDS = 120;
@@ -42,6 +43,12 @@ export interface UniversalHit {
 const PER_SOURCE_LIMIT = 8;
 const MIN_SCORE = 0.3;
 
+/** 0 si el vector desat no és un array de números (null, format antic...). */
+function similitud(queryEmbedding: number[], embedding: unknown): number {
+  if (!Array.isArray(embedding) || !embedding.length || typeof embedding[0] !== "number") return 0;
+  return cosineSimilarity(queryEmbedding, embedding as number[]);
+}
+
 function truncate(text: string | null | undefined, max = 180): string | null {
   if (!text) return null;
   const clean = text.replace(/\s+/g, " ").trim();
@@ -55,7 +62,7 @@ async function searchIntervencions(userId: string, role: Role, queryEmbedding: n
     select: { id: true, politic: true, tipusIntervencio: true, data: true, resum: true, embedding: true },
   });
   return rows
-    .map((r) => ({ r, score: cosineSimilarity(queryEmbedding, r.embedding as number[]) }))
+    .map((r) => ({ r, score: similitud(queryEmbedding, r.embedding) }))
     .filter((x) => x.score > MIN_SCORE)
     .sort((a, b) => b.score - a.score)
     .slice(0, PER_SOURCE_LIMIT)
@@ -77,7 +84,7 @@ async function searchPropostes(userId: string, role: Role, queryEmbedding: numbe
     select: { id: true, titol: true, data: true, resum: true, embedding: true },
   });
   return rows
-    .map((r) => ({ r, score: cosineSimilarity(queryEmbedding, r.embedding as number[]) }))
+    .map((r) => ({ r, score: similitud(queryEmbedding, r.embedding) }))
     .filter((x) => x.score > MIN_SCORE)
     .sort((a, b) => b.score - a.score)
     .slice(0, PER_SOURCE_LIMIT)
@@ -102,7 +109,7 @@ async function searchMunicipi(userId: string, _role: Role, queryEmbedding: numbe
     select: { id: true, espaiId: true, titol: true, data: true, resum: true, embedding: true },
   });
   return rows
-    .map((r) => ({ r, score: cosineSimilarity(queryEmbedding, r.embedding as number[]) }))
+    .map((r) => ({ r, score: similitud(queryEmbedding, r.embedding) }))
     .filter((x) => x.score > MIN_SCORE)
     .sort((a, b) => b.score - a.score)
     .slice(0, PER_SOURCE_LIMIT)
@@ -122,7 +129,7 @@ async function searchMunicipi(userId: string, _role: Role, queryEmbedding: numbe
  * membre amb el permís `programa` (≥ VIEW), com els decrets. Semàntica si el
  * punt té embedding i, si no, coincidència literal al títol, resum o missatge.
  */
-async function searchProgramaPunts(userId: string, query: string, queryEmbedding: number[]): Promise<UniversalHit[]> {
+async function searchProgramaPunts(userId: string, query: string, queryEmbedding: number[] | null): Promise<UniversalHit[]> {
   const espais = await espaisAmbPermis(userId, "programa", "VIEW");
   if (espais.length === 0) return [];
   const slugById = new Map(espais.map((e) => [e.id, e.slug]));
@@ -142,8 +149,7 @@ async function searchProgramaPunts(userId: string, query: string, queryEmbedding
   };
   return rows
     .map((r) => {
-      const v = r.embedding;
-      const sem = Array.isArray(v) && v.length && typeof v[0] === "number" ? cosineSimilarity(queryEmbedding, v as number[]) : 0;
+      const sem = queryEmbedding ? similitud(queryEmbedding, r.embedding) : 0;
       const lit = literal(`${r.codi ?? ""} ${r.titol} ${r.resum ?? ""} ${r.missatgeClau ?? ""}`);
       return { r, score: Math.max(sem, lit > 0 ? 0.3 + 0.4 * lit : 0) };
     })
@@ -168,7 +174,7 @@ async function searchConeixement(userId: string, role: Role, queryEmbedding: num
     select: { id: true, nom: true, createdAt: true, contingut: true, embedding: true },
   });
   return rows
-    .map((r) => ({ r, score: cosineSimilarity(queryEmbedding, r.embedding as number[]) }))
+    .map((r) => ({ r, score: similitud(queryEmbedding, r.embedding) }))
     .filter((x) => x.score > MIN_SCORE)
     .sort((a, b) => b.score - a.score)
     .slice(0, PER_SOURCE_LIMIT)
@@ -193,7 +199,7 @@ async function searchPostSocial(userId: string, role: Role, queryEmbedding: numb
     },
   });
   return rows
-    .map((r) => ({ r, score: cosineSimilarity(queryEmbedding, r.embedding as number[]) }))
+    .map((r) => ({ r, score: similitud(queryEmbedding, r.embedding) }))
     .filter((x) => x.score > MIN_SCORE)
     .sort((a, b) => b.score - a.score)
     .slice(0, PER_SOURCE_LIMIT)
@@ -270,16 +276,36 @@ export async function runUniversalSearch(
 
   return getOrSetCache(cacheKey, SEARCH_CACHE_TTL_SECONDS, async () => {
     const started = Date.now();
-    const queryEmbedding = await generateEmbedding(trimmed);
+    // Si el servei d'embeddings no respon, es manté la cerca literal (punts del
+    // programa) i la full-text del Drive en lloc de fallar sencera.
+    let queryEmbedding: number[] | null = null;
+    try {
+      queryEmbedding = await generateEmbedding(trimmed);
+    } catch (err) {
+      logger.warn({ err }, "[cerca-universal] Embedding no disponible; només cerca literal");
+    }
+
+    // Cada font és independent: si una falla (taula sense migrar, BD saturada,
+    // vector malmès...) es descarta aquella font en lloc de retornar un 500.
+    const font = async (nom: string, fn: () => Promise<UniversalHit[]>): Promise<UniversalHit[]> => {
+      try {
+        return await fn();
+      } catch (err) {
+        logger.warn({ err, font: nom }, "[cerca-universal] Font no disponible");
+        return [];
+      }
+    };
+    const semantica = (nom: string, fn: (e: number[]) => Promise<UniversalHit[]>) =>
+      queryEmbedding ? font(nom, () => fn(queryEmbedding!)) : Promise.resolve([]);
 
     const results = await Promise.all([
-      searchIntervencions(userId, role, queryEmbedding),
-      searchPropostes(userId, role, queryEmbedding),
-      searchMunicipi(userId, role, queryEmbedding),
-      searchProgramaPunts(userId, trimmed, queryEmbedding),
-      searchConeixement(userId, role, queryEmbedding),
-      searchPostSocial(userId, role, queryEmbedding),
-      searchDrive(userId, role, trimmed),
+      semantica("intervencions", (e) => searchIntervencions(userId, role, e)),
+      semantica("propostes", (e) => searchPropostes(userId, role, e)),
+      semantica("municipi", (e) => searchMunicipi(userId, role, e)),
+      font("programa", () => searchProgramaPunts(userId, trimmed, queryEmbedding)),
+      semantica("coneixement", (e) => searchConeixement(userId, role, e)),
+      semantica("xarxes", (e) => searchPostSocial(userId, role, e)),
+      font("drive", () => searchDrive(userId, role, trimmed)),
     ]);
 
     const hits = results.flat().sort((a, b) => b.score - a.score);
