@@ -7623,3 +7623,257 @@ model AtlesParametre {
   actualitzatPerId String?
   updatedAt        DateTime @updatedAt
 }
+
+// ─── Investigació (mapa de vinculacions societàries) ────────────────────────────
+// Dades extretes de datoscif.es (lib/investigacio/*). Les entitats i els vincles són
+// GLOBALS: una empresa es descarrega una sola vegada i la comparteixen totes les
+// investigacions, que en són una vista (InvInvestigacioEntitat). Les identitats
+// (InvIdentitat) agrupen entitats que són la mateixa persona amb el nom escrit
+// diferent («Codina Satorras Elisabet» = «Elisabet Codina Satorras»).
+// Documentació: docs/investigacio/README.md
+
+enum InvTipusEntitat {
+  EMPRESA
+  PERSONA
+}
+
+enum InvEstatRastreig {
+  PENDENT
+  EN_CURS
+  ATURANT
+  ATURAT
+  COMPLETAT
+  ERROR
+  BLOQUEJAT
+}
+
+enum InvEstatSuggeriment {
+  PENDENT
+  AUTO
+  ACCEPTAT
+  REBUTJAT
+}
+
+model InvEntitat {
+  id                    String          @id @default(cuid())
+  /// Identificador de datoscif (el «slug» de la fitxa)
+  slug                  String          @unique
+  tipus                 InvTipusEntitat
+  nom                   String
+  /// Nom en minúscules, sense accents ni puntuació (per cercar)
+  nomNormalitzat        String
+  /// Clau de nom independent de l'ordre de les paraules (tokens ordenats)
+  clauNom               String
+  uri                   String?
+  /// Nom nou si l'empresa ha canviat de denominació
+  nomNou                String?
+  robinson              Boolean         @default(false)
+  /// Última vigència coneguda (camp «hasta» de datoscif)
+  ultimaVigencia        String?
+  cif                   String?
+  adreca                String?
+  codiPostal            String?
+  municipi              String?
+  provincia             String?
+  capitalSocial         String?
+  telefon               String?
+  objecteSocial         String?
+  formaJuridica         String?
+  dataConstitucio       String?
+  /// Activa / extingida / en liquidació... tal com ho mostra la fitxa
+  estatEmpresa          String?
+  /// Altres dades de la fitxa HTML (parells etiqueta → valor, comptadors...)
+  dades                 Json?
+  fitxaAt               DateTime?
+  vinclesAt             DateTime?
+  carrecsAt             DateTime?
+  identitatId           String?
+  identitat             InvIdentitat?   @relation(fields: [identitatId], references: [id], onDelete: SetNull)
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  enllacosOrigen        InvEnllac[]     @relation("InvEnllacOrigen")
+  enllacosDesti         InvEnllac[]     @relation("InvEnllacDesti")
+  investigacions        InvInvestigacioEntitat[]
+  marques               InvMarca[]
+
+  @@index([clauNom])
+  @@index([nomNormalitzat])
+  @@index([cif])
+  @@index([identitatId])
+}
+
+/// Càrrec: `origen` (persona o empresa) ocupa un càrrec a `desti` (empresa)
+model InvEnllac {
+  id                String     @id @default(cuid())
+  origenId          String
+  origen            InvEntitat @relation("InvEnllacOrigen", fields: [origenId], references: [id], onDelete: Cascade)
+  destiId           String
+  desti             InvEntitat @relation("InvEnllacDesti", fields: [destiId], references: [id], onDelete: Cascade)
+  /// Càrrec (abreujat a vinculaciones, complet a cargos): Consejero, Adm. Único...
+  carrec            String
+  /// Codi intern de l'òrgan (cargo_organo_admin)
+  organAdmin        String?
+  desde             String?
+  fins              String?
+  actiu             Boolean    @default(true)
+  /// VINCULACIONS | CARRECS
+  font              String     @default("VINCULACIONS")
+  vistAt            DateTime   @default(now())
+
+  @@unique([origenId, destiId, carrec])
+  @@index([destiId])
+}
+
+model InvIdentitat {
+  id          String          @id @default(cuid())
+  nomCanonic  String
+  tipus       InvTipusEntitat
+  /// EXACTE | VARIANT | DIFUS | MANUAL
+  metode      String
+  confianca   Float           @default(1)
+  creatPerId  String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  entitats    InvEntitat[]
+}
+
+model InvSuggerimentFusio {
+  id          String              @id @default(cuid())
+  /// entitatAId < entitatBId (ordre lexicogràfic) per no duplicar el parell
+  entitatAId  String
+  entitatBId  String
+  puntuacio   Float
+  motius      Json
+  estat       InvEstatSuggeriment @default(PENDENT)
+  deciditPerId String?
+  deciditAt   DateTime?
+  createdAt   DateTime            @default(now())
+
+  @@unique([entitatAId, entitatBId])
+  @@index([estat])
+}
+
+model InvInvestigacio {
+  id            String           @id @default(cuid())
+  nom           String
+  descripcio    String?
+  origenId      String?
+  /// Paràmetres per defecte del rastreig (activo, vinculacion, profunditat, maxNodes, fitxes)
+  parametres    Json
+  /// Posicions dels nodes i preferències de vista
+  vista         Json?
+  arxivada      Boolean          @default(false)
+  creatPerId    String?
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  entitats      InvInvestigacioEntitat[]
+  rastreigs     InvRastreig[]
+  marques       InvMarca[]
+}
+
+/// Entitat dins d'una investigació. També fa de frontera persistent del rastreig.
+model InvInvestigacioEntitat {
+  investigacioId String
+  investigacio   InvInvestigacio @relation(fields: [investigacioId], references: [id], onDelete: Cascade)
+  entitatId      String
+  entitat        InvEntitat      @relation(fields: [entitatId], references: [id], onDelete: Cascade)
+  /// Distància a l'origen (0 = origen)
+  nivell         Int
+  /// Nivells que encara es poden explorar des d'aquí (null = il·limitat)
+  restant        Int?
+  /// PENDENT | FENT | FET | ERROR | OMES
+  estat          String          @default("PENDENT")
+  intents        Int             @default(0)
+  error          String?
+  ocult          Boolean         @default(false)
+  /// RASTREIG | MANUAL | MCP
+  afegidaPer     String          @default("RASTREIG")
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@id([investigacioId, entitatId])
+  @@index([investigacioId, estat, nivell])
+}
+
+model InvRastreig {
+  id              String           @id @default(cuid())
+  investigacioId  String
+  investigacio    InvInvestigacio  @relation(fields: [investigacioId], references: [id], onDelete: Cascade)
+  estat           InvEstatRastreig @default(PENDENT)
+  parametres      Json
+  nodesVisitats   Int              @default(0)
+  peticions       Int              @default(0)
+  errors          Int              @default(0)
+  ultimError      String?
+  motiuFi         String?
+  iniciatPerId    String?
+  iniciatAt       DateTime         @default(now())
+  acabatAt        DateTime?
+  heartbeatAt     DateTime?
+
+  @@index([investigacioId, iniciatAt])
+  @@index([estat])
+}
+
+/// Memòria cau persistent de les respostes de datoscif (no s'hi desen bloquejos)
+model InvCacheFetch {
+  id         String   @id @default(cuid())
+  clau       String   @unique
+  endpoint   String
+  params     Json
+  status     Int
+  cos        String
+  obtingutAt DateTime @default(now())
+  caducaAt   DateTime
+
+  @@index([caducaAt])
+}
+
+/// Marques i notes sobre una entitat. investigacioId null = global (totes les investigacions)
+model InvMarca {
+  id             String           @id @default(cuid())
+  entitatId      String
+  entitat        InvEntitat       @relation(fields: [entitatId], references: [id], onDelete: Cascade)
+  investigacioId String?
+  investigacio   InvInvestigacio? @relation(fields: [investigacioId], references: [id], onDelete: Cascade)
+  /// SOSPITOS | CONTRINCANT | ADJUDICATARI | CARREC_PUBLIC | INTERES | DESCARTAT | NOTA | FIXAT
+  tipus          String
+  nota           String?
+  creatPerId     String?
+  createdAt      DateTime         @default(now())
+
+  @@index([entitatId])
+  @@index([investigacioId])
+}
+
+/// Llistes de referència importades (polítics, càrrecs públics, adjudicataris...)
+model InvLlistaReferencia {
+  id           String              @id @default(cuid())
+  nom          String
+  /// POLITICS | ADJUDICATARIS | ALTRES
+  tipus        String
+  font         String?
+  creatPerId   String?
+  createdAt    DateTime            @default(now())
+  elements     InvLlistaElement[]
+}
+
+model InvLlistaElement {
+  id              String              @id @default(cuid())
+  llistaId        String
+  llista          InvLlistaReferencia @relation(fields: [llistaId], references: [id], onDelete: Cascade)
+  nom             String
+  clauNom         String
+  cif             String?
+  /// Càrrec públic, organisme, import adjudicat, dates...
+  detall          String?
+  organisme       String?
+  importEur       Float?
+  desde           String?
+  fins            String?
+
+  @@index([llistaId])
+  @@index([clauNom])
+  @@index([cif])
+}
