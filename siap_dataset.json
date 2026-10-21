@@ -1,0 +1,679 @@
+{
+  "results" :
+    [
+      {
+        "resource" :
+          {
+            "name" : "Sistema d’Informació de les Iniciatives parlamentàries",
+            "id" : "4zau-4u5s",
+            "resource_name" : null,
+            "parent_fxf" : [],
+            "description" : "L’aplicació informàtica Sistema d’Informació d’Iniciatives Parlamentàries (SIIP) és l’eina amb la qual es du a terme la gestió informàtica integral de les iniciatives parlamentàries adreçades al Govern, amb la coordinació de tots els usuaris per part de la Direcció General de Relacions Institucionals i amb el Parlament.",
+            "attribution" : "Direcció General de Relacions Institucionals i amb el Parlament",
+            "attribution_link" : "https://administraciodigital.gencat.cat/ca/dades/dades-obertes/informacio-practica/llicencies/",
+            "contact_email" : null,
+            "type" : "dataset",
+            "updatedAt" : "2026-02-24T12:19:48.000Z",
+            "createdAt" : "2019-04-11T08:11:45.000Z",
+            "metadata_updated_at" : "2026-02-24T12:19:48.000Z",
+            "data_updated_at" : "2025-09-29T04:42:01.000Z",
+            "page_views" :
+              {
+                "page_views_last_week" : 7,
+                "page_views_last_month" : 46,
+                "page_views_total" : 4308,
+                "page_views_last_week_log" : 3.0,
+                "page_views_last_month_log" : 5.554588851677638,
+                "page_views_total_log" : 12.073137383110383
+              },
+            "columns_name" :
+              [
+                "Urgència",
+                "Data aprovació ple",
+                "Link Parlament",
+                "Data obertura esmenes",
+                "Descripció curta",
+                "Tipus iniciativa",
+                "Data fi esmenes",
+                "Data publicació BOPC",
+                "Núm. iniciativa",
+                "Data publicació DSPC",
+                "Data debat ple",
+                "Data informe ponència",
+                "Data dictamen",
+                "Data resposta",
+                "Departament assignat",
+                "Legislatura",
+                "Títol original",
+                "Proponents"
+              ],
+            "columns_field_name" :
+              [
+                "urg_ncia",
+                "data_aprovaci_ple",
+                "link_parlament",
+                "data_obertura_esmenes",
+                "descripci_curta",
+                "tipus_iniciativa",
+                "data_fi_esmenes",
+                "data_publicaci_bopc",
+                "n_m_iniciativa",
+                "data_publicaci_dspc",
+                "data_debat_ple",
+                "data_informe_pon_ncia",
+                "data_dictamen",
+                "data_resposta",
+                "nom_departament_definitiu",
+                "legislatura",
+                "t_tol_original",
+                "proponents"
+              ],
+            "columns_datatype" :
+              [
+                "Text",
+                "Calendar date",
+                "URL",
+                "Calendar date",
+                "Text",
+                "Text",
+                "Calendar date",
+                "Calendar date",
+                "Text",
+                "Calendar date",
+                "Calendar date",
+                "Calendar date",
+                "Calendar date",
+                "Calendar date",
+                "Text",
+                "Number",
+                "Text",
+                "Text"
+              ],
+            "columns_description" :
+              [
+                "Procediment excepcional mitjançant el qual s’accelera la tramitació d’un procediment parlamentari.",
+                "Data en què s’aprova una iniciativa al Ple del Parlament.",
+                "",
+                "Data en què s’obre el termini per a presentar esmenes (propostes de modificació, supressió o addició en el text d’una iniciativa parlamentària. En el cas de les iniciatives legislatives les esmenes poden ser a la totalitat o a l’articulat).",
+                "Grup parlamentari o ens que presenta la iniciativa parlamentària.",
+                "Nom que se li dóna a una iniciativa d’acord amb la classificació elaborada pel Parlament segons la tipologia de tramitació.",
+                "Data en què fineix el termini per a presentar esmenes.",
+                "Data en què la iniciativa parlamentària es publica al Butlletí Oficial del Parlament de Catalunya.",
+                "Número que li atorga el Parlament a cada iniciativa per a la seva tramitació.",
+                "Data en què es publica al Diari de Sessions del Parlament de Catalunya el debat en Ple o Comissió en relació a una iniciativa parlamentària.",
+                "Data en què s’aprova una iniciativa al Ple del Parlament.",
+                "Data en què s’elabora l’informe d’una Ponència, que és un document de treball en el procediment legislatiu que està format pel text del projecte o proposició de llei, les esmenes a l’articulat proposades —amb la posició de la ponència respecte de cadascuna— i les possibles propostes de tècnica legislativa. A partir d’aquest informe, la comissió parlamentària emet el dictamen que posteriorment es presenta al Ple per tal que decideixi sobre el text i, si escau, aprovi la llei. L’informe es publica al BOPC.",
+                "Data en què s’elabora el dictamen d’una Ponència. Aquet dictamen conté el text d’una iniciativa legislativa (projecte o proposició de llei), més les esmenes formulades (d’addició, de supressió, de modificació i transaccionals) i les propostes de tècnica legislativa i d’adequació als usos formals i lingüístics del Parlament —provinents de l’assessorament jurídic (lletrat) i de l’assessorament lingüístic (lingüista)— que han estat acceptades per la comissió legislativa corresponent. El dictamen pot anar acompanyat de vots particulars formulats pels grups que dissenteixen dels acords de la comissió parlamentària, com també de les esmenes rebutjades per la comissió i que el grup esmenant vol reservar per defensar-les davant del Ple. El dictamen, els vots particulars i les esmenes se sotmeten a la decisió final del Ple, que els rebutja o els aprova. La llei resultant es publica al BOPC. A més, si es tracta d’una iniciativa legislativa popular (ILP), d’una iniciativa supramunicipal o municipal, el dictamen s’ha de trametre als promotors d’aquest. Els dictàmens es publiquen al BOPC. Si corresponen a iniciatives legislatives, aquestes iniciatives no poden tramitar-se fins passats tres dies de la publicació, termini que la Llei del Consell de Garanties Estatutàries estableix perquè els diputats puguin sol·licitar a aquest organisme que dictamini sobre l’adequació de la norma a l’Estatut i a la Constitució.",
+                "Data de presentació de la resposta o informe davant del Registre del Parlament.",
+                "Departament de la Generalitat que assumeix la iniciativa parlamentària i s’encarregarà de donar-hi resposta.",
+                "Període durant el qual el Parlament exerceix els seus poders. S’inicia amb l’elecció dels membres i acaba amb la dissolució abans d’unes noves eleccions. La legislatura en el Parlament de Catalunya dura formalment quatre anys a comptar de la data de les eleccions.",
+                "Títol de la iniciativa",
+                "Diputat o diputada que signa la iniciativa parlamentària."
+              ],
+            "columns_format" :
+              [
+                {},
+                { "view" : "date_dmy" },
+                {},
+                { "view" : "date_dmy" },
+                {},
+                {},
+                { "view" : "date_dmy" },
+                { "view" : "date_dmy" },
+                {},
+                { "view" : "date_dmy" },
+                { "view" : "date_dmy" },
+                { "view" : "date_dmy" },
+                { "view" : "date_dmy" },
+                { "view" : "date_dmy" },
+                {},
+                {},
+                {},
+                {}
+              ],
+            "download_count" : 1811,
+            "provenance" : "official",
+            "lens_view_type" : "tabular",
+            "lens_display_type" : "table",
+            "locked" : false,
+            "backend" : "nbe",
+            "blob_mime_type" : null,
+            "hide_from_data_json" : false,
+            "publication_date" : "2020-05-28T08:08:11.000Z"
+          },
+        "classification" :
+          {
+            "categories" : [],
+            "tags" : [],
+            "domain_category" : "Sector Públic",
+            "domain_tags" :
+              [
+                "activitat parlamentària",
+                "iniciativa",
+                "iniciativa parlamentària",
+                "iniciativa legislativa",
+                "tramitació",
+                "tramitació parlamentària",
+                "pregunta",
+                "pregunta escrita",
+                "pregunta oral",
+                "resolució",
+                "moció",
+                "sol·licitud",
+                "sol·licitud d'informació",
+                "informació",
+                "parlament",
+                "legislatura",
+                "ods16_pau justícies i institucions sòlides"
+              ],
+            "domain_metadata" :
+              [
+                {
+                  "key" : "Informació-de-gènere-o-sexe_Informació-de-gènere-o-sexe",
+                  "value" : "No aplicable"
+                },
+                { "key" : "Idioma_Idioma", "value" : "Català" },
+                {
+                  "key" : "Idioma_Dataset-name-(EN)",
+                  "value" : "System of Information of the parliamentary Initiatives"
+                },
+                {
+                  "key" : "Idioma_Nombre-del-conjunto-de-datos-(ES)",
+                  "value" : "Sistema de Información de las Iniciativas parlamentarias"
+                },
+                {
+                  "key" : "Àmbit-geogràfic_Àmbit-geogràfic",
+                  "value" : "Catalunya"
+                },
+                {
+                  "key" : "Àmbit-geogràfic_Informació-geogràfica",
+                  "value" : "Sense informació geogràfica"
+                },
+                { "key" : "Actors_Departament", "value" : "Presidència" },
+                {
+                  "key" : "Actors_Tipus-actor",
+                  "value" : "Generalitat de Catalunya"
+                },
+                {
+                  "key" : "Freqüència-d'actualització_Freqüència-d'actualització",
+                  "value" : "Dades estàtiques"
+                }
+              ]
+          },
+        "metadata" :
+          {
+            "domain" : "analisi.transparenciacatalunya.cat",
+            "license" : "See Terms of Use"
+          },
+        "permalink" : "https://analisi.transparenciacatalunya.cat/d/4zau-4u5s",
+        "link" : "https://analisi.transparenciacatalunya.cat/Sector-Públic/Sistema-d-Informació-de-les-Iniciatives-parlamentà/4zau-4u5s",
+        "owner" :
+          {
+            "id" : "a4b5-gx6v",
+            "user_type" : "interactive",
+            "display_name" : "Dades Obertes Catalunya"
+          },
+        "creator" :
+          {
+            "id" : "a4b5-gx6v",
+            "user_type" : "interactive",
+            "display_name" : "Dades Obertes Catalunya"
+          }
+      },
+      {
+        "resource" :
+          {
+            "name" : "Sistema d'informació geogràfica de parcel·les agrícoles (SIGPAC) de la comarca de la Segarra 2017",
+            "id" : "pkfm-t6yg",
+            "resource_name" : null,
+            "parent_fxf" : [ "jzw8-e4z4" ],
+            "description" : "<b>El 30 de 10 del 2026 aquest conjunt de dades s’eliminarà.</b> La informació que conté s’ha inclòs al conjunt de dades \"<a href=https://analisi.transparenciacatalunya.cat/d/arzy-jbi7>Sistema d'informació geogràfica de parcel·les agrícoles (SIGPAC) de la comarca Segarra</a>\".<br><br>El sistema d'informació geogràfica d'identificació de parcel·les agrícoles (SIGPAC) és un registre públic de caràcter administratiu que conté informació de les parcel·les, amb especial atenció a les susceptibles de beneficiar-se de les ajudes comunitàries relacionades amb la superfície. Aquest registre depèn del Fons Espanyol de Garantia Agrària (FEGA) i del Departament  d'Agricultura, Ramaderia, Pesca, Alimentació i Medi Natural de la Generalitat de Catalunya.\r\n \r\nAquest fitxer conté els recintes i les parcel·les de la comarca de la Segarra de l'any 2017, amb sistema de referència cartogràfic ETRS89.",
+            "attribution" : "Departament d'Agricultura, Ramaderia, Pesca i Alimentació",
+            "attribution_link" : "https://administraciodigital.gencat.cat/ca/dades/dades-obertes/informacio-practica/llicencies/",
+            "contact_email" : null,
+            "type" : "map",
+            "updatedAt" : "2026-09-17T06:42:29.000Z",
+            "createdAt" : "2017-02-27T15:40:42.000Z",
+            "metadata_updated_at" : "2026-09-17T06:42:29.000Z",
+            "data_updated_at" : "2017-08-07T14:33:07.000Z",
+            "page_views" :
+              {
+                "page_views_last_week" : 4,
+                "page_views_last_month" : 23,
+                "page_views_total" : 2488,
+                "page_views_last_week_log" : 2.321928094887362,
+                "page_views_last_month_log" : 4.584962500721157,
+                "page_views_total_log" : 11.281350514981037
+              },
+            "columns_name" : [],
+            "columns_field_name" : [],
+            "columns_datatype" : [],
+            "columns_description" : [],
+            "columns_format" : [],
+            "download_count" : 525,
+            "provenance" : "official",
+            "lens_view_type" : "tabular",
+            "lens_display_type" : "visualization_canvas_map",
+            "locked" : false,
+            "backend" : "nbe",
+            "blob_mime_type" : null,
+            "hide_from_data_json" : false,
+            "publication_date" : "2017-02-27T15:40:42.000Z"
+          },
+        "classification" :
+          {
+            "categories" : [],
+            "tags" : [],
+            "domain_category" : "Medi Rural-Pesca",
+            "domain_tags" :
+              [
+                "agricultura",
+                "cartografia i mapes",
+                "ods2_fam zero",
+                "ods13_acció pel clima"
+              ],
+            "domain_metadata" :
+              [
+                {
+                  "key" : "Informació-de-gènere-o-sexe_Informació-de-gènere-o-sexe",
+                  "value" : "No aplicable"
+                },
+                { "key" : "Idioma_Idioma", "value" : "Català" },
+                {
+                  "key" : "Idioma_Dataset-name-(EN)",
+                  "value" : "Geographic information system for agricultural parcels (SIGPAC) of the region of La Segarra 2017"
+                },
+                {
+                  "key" : "Idioma_Nombre-del-conjunto-de-datos-(ES)",
+                  "value" : "Sistema de información geográfica de parcelas agrícolas (SIGPAC) de la comarca de la Segarra 2017"
+                },
+                {
+                  "key" : "Àmbit-geogràfic_Àmbit-geogràfic",
+                  "value" : "Catalunya"
+                },
+                {
+                  "key" : "Àmbit-geogràfic_Informació-geogràfica",
+                  "value" : "Dades geogràfiques"
+                },
+                {
+                  "key" : "Actors_Departament",
+                  "value" : "Agricultura, Ramaderia, Pesca i Alimentació"
+                },
+                {
+                  "key" : "Actors_Tipus-actor",
+                  "value" : "Generalitat de Catalunya"
+                },
+                {
+                  "key" : "Freqüència-d'actualització_Freqüència-d'actualització",
+                  "value" : "Dades estàtiques"
+                }
+              ]
+          },
+        "metadata" :
+          {
+            "domain" : "analisi.transparenciacatalunya.cat",
+            "license" : "See Terms of Use"
+          },
+        "permalink" : "https://analisi.transparenciacatalunya.cat/d/pkfm-t6yg",
+        "link" : "https://analisi.transparenciacatalunya.cat/Medi-Rural-Pesca/Sistema-d-informació-geogràfica-de-parcel-les-agrí/pkfm-t6yg",
+        "owner" :
+          {
+            "id" : "a4b5-gx6v",
+            "user_type" : "interactive",
+            "display_name" : "Dades Obertes Catalunya"
+          },
+        "creator" :
+          {
+            "id" : "a4b5-gx6v",
+            "user_type" : "interactive",
+            "display_name" : "Dades Obertes Catalunya"
+          }
+      },
+      {
+        "resource" :
+          {
+            "name" : "Sistema d'informació geogràfica de parcel·les agrícoles (SIGPAC) de la comarca del Ripollès 2017",
+            "id" : "rzhv-8phi",
+            "resource_name" : null,
+            "parent_fxf" : [ "m4tz-adbw" ],
+            "description" : "<b>El 30 de 10 del 2026 aquest conjunt de dades s’eliminarà.</b> La informació que conté s’ha inclòs al conjunt de dades \"<a href=https://analisi.transparenciacatalunya.cat/d/sexb-4xsn>Sistema d'informació geogràfica de parcel·les agrícoles (SIGPAC) de la comarca Ripollès</a>\".<br><br>El sistema d'informació geogràfica d'identificació de parcel·les agrícoles (SIGPAC) és un registre públic de caràcter administratiu que conté informació de les parcel·les, amb especial atenció a les susceptibles de beneficiar-se de les ajudes comunitàries relacionades amb la superfície. Aquest registre depèn del Fons Espanyol de Garantia Agrària (FEGA) i del Departament  d'Agricultura, Ramaderia, Pesca, Alimentació i Medi Natural de la Generalitat de Catalunya.\r\n \r\nAquest fitxer conté els recintes i les parcel·les de la comarca del Ripollès de l'any 2017, amb sistema de referència cartogràfic ETRS89.",
+            "attribution" : "Departament d'Agricultura, Ramaderia, Pesca i Alimentació",
+            "attribution_link" : "https://administraciodigital.gencat.cat/ca/dades/dades-obertes/informacio-practica/llicencies/",
+            "contact_email" : null,
+            "type" : "map",
+            "updatedAt" : "2026-09-17T06:42:23.000Z",
+            "createdAt" : "2017-02-28T12:13:53.000Z",
+            "metadata_updated_at" : "2026-09-17T06:42:23.000Z",
+            "data_updated_at" : "2017-08-08T10:19:16.000Z",
+            "page_views" :
+              {
+                "page_views_last_week" : 2,
+                "page_views_last_month" : 11,
+                "page_views_total" : 2213,
+                "page_views_last_week_log" : 1.5849625007211563,
+                "page_views_last_month_log" : 3.5849625007211565,
+                "page_views_total_log" : 11.112439506781554
+              },
+            "columns_name" : [],
+            "columns_field_name" : [],
+            "columns_datatype" : [],
+            "columns_description" : [],
+            "columns_format" : [],
+            "download_count" : 503,
+            "provenance" : "official",
+            "lens_view_type" : "tabular",
+            "lens_display_type" : "visualization_canvas_map",
+            "locked" : false,
+            "backend" : "nbe",
+            "blob_mime_type" : null,
+            "hide_from_data_json" : false,
+            "publication_date" : "2017-02-28T12:13:53.000Z"
+          },
+        "classification" :
+          {
+            "categories" : [],
+            "tags" : [],
+            "domain_category" : "Medi Rural-Pesca",
+            "domain_tags" :
+              [
+                "agricultura",
+                "cartografia i mapes",
+                "ods2_fam zero",
+                "ods13_acció pel clima"
+              ],
+            "domain_metadata" :
+              [
+                {
+                  "key" : "Informació-de-gènere-o-sexe_Informació-de-gènere-o-sexe",
+                  "value" : "No aplicable"
+                },
+                { "key" : "Idioma_Idioma", "value" : "Català" },
+                {
+                  "key" : "Idioma_Dataset-name-(EN)",
+                  "value" : "Geographic information system for agricultural parcels (SIGPAC) of the region of Ripollès 2017"
+                },
+                {
+                  "key" : "Idioma_Nombre-del-conjunto-de-datos-(ES)",
+                  "value" : "Sistema de información geográfica de parcelas agrícolas (SIGPAC) de la comarca del Ripollès 2017"
+                },
+                {
+                  "key" : "Àmbit-geogràfic_Àmbit-geogràfic",
+                  "value" : "Catalunya"
+                },
+                {
+                  "key" : "Àmbit-geogràfic_Informació-geogràfica",
+                  "value" : "Dades geogràfiques"
+                },
+                {
+                  "key" : "Actors_Departament",
+                  "value" : "Agricultura, Ramaderia, Pesca i Alimentació"
+                },
+                {
+                  "key" : "Actors_Tipus-actor",
+                  "value" : "Generalitat de Catalunya"
+                },
+                {
+                  "key" : "Freqüència-d'actualització_Freqüència-d'actualització",
+                  "value" : "Dades estàtiques"
+                }
+              ]
+          },
+        "metadata" :
+          {
+            "domain" : "analisi.transparenciacatalunya.cat",
+            "license" : "See Terms of Use"
+          },
+        "permalink" : "https://analisi.transparenciacatalunya.cat/d/rzhv-8phi",
+        "link" : "https://analisi.transparenciacatalunya.cat/Medi-Rural-Pesca/Sistema-d-informació-geogràfica-de-parcel-les-agrí/rzhv-8phi",
+        "owner" :
+          {
+            "id" : "a4b5-gx6v",
+            "user_type" : "interactive",
+            "display_name" : "Dades Obertes Catalunya"
+          },
+        "creator" :
+          {
+            "id" : "a4b5-gx6v",
+            "user_type" : "interactive",
+            "display_name" : "Dades Obertes Catalunya"
+          }
+      },
+      {
+        "resource" :
+          {
+            "name" : "Sistema d'informació geogràfica de parcel·les agrícoles (SIGPAC) de la comarca del Pallars Jussà 2017",
+            "id" : "q3ru-sh57",
+            "resource_name" : null,
+            "parent_fxf" : [ "95gj-d2np" ],
+            "description" : "<b>El 30 de 10 del 2026 aquest conjunt de dades s’eliminarà.</b> La informació que conté s’ha inclòs al conjunt de dades \"<a href=https://analisi.transparenciacatalunya.cat/d/j646-dgf4>Sistema d'informació geogràfica de parcel·les agrícoles (SIGPAC) de la comarca Pallars Jussà</a>\".<br><br>El sistema d'informació geogràfica d'identificació de parcel·les agrícoles (SIGPAC) és un registre públic de caràcter administratiu que conté informació de les parcel·les, amb especial atenció a les susceptibles de beneficiar-se de les ajudes comunitàries relacionades amb la superfície. Aquest registre depèn del Fons Espanyol de Garantia Agrària (FEGA) i del Departament  d'Agricultura, Ramaderia, Pesca, Alimentació i Medi Natural de la Generalitat de Catalunya.\r\n \r\nAquest fitxer conté els recintes i les parcel·les de la comarca del Pallars Jussà de l'any 2017, amb sistema de referència cartogràfic ETRS89.",
+            "attribution" : "Departament d'Agricultura, Ramaderia, Pesca i Alimentació",
+            "attribution_link" : "https://administraciodigital.gencat.cat/ca/dades/dades-obertes/informacio-practica/llicencies/",
+            "contact_email" : null,
+            "type" : "map",
+            "updatedAt" : "2026-09-17T06:42:26.000Z",
+            "createdAt" : "2017-02-28T11:10:52.000Z",
+            "metadata_updated_at" : "2026-09-17T06:42:26.000Z",
+            "data_updated_at" : "2017-08-08T10:49:00.000Z",
+            "page_views" :
+              {
+                "page_views_last_week" : 2,
+                "page_views_last_month" : 11,
+                "page_views_total" : 2509,
+                "page_views_last_week_log" : 1.5849625007211563,
+                "page_views_last_month_log" : 3.5849625007211565,
+                "page_views_total_log" : 11.293471648838134
+              },
+            "columns_name" : [],
+            "columns_field_name" : [],
+            "columns_datatype" : [],
+            "columns_description" : [],
+            "columns_format" : [],
+            "download_count" : 490,
+            "provenance" : "official",
+            "lens_view_type" : "tabular",
+            "lens_display_type" : "visualization_canvas_map",
+            "locked" : false,
+            "backend" : "nbe",
+            "blob_mime_type" : null,
+            "hide_from_data_json" : false,
+            "publication_date" : "2017-02-28T11:10:52.000Z"
+          },
+        "classification" :
+          {
+            "categories" : [],
+            "tags" : [],
+            "domain_category" : "Medi Rural-Pesca",
+            "domain_tags" :
+              [
+                "agricultura",
+                "cartografia i mapes",
+                "ods2_fam zero",
+                "ods13_acció pel clima"
+              ],
+            "domain_metadata" :
+              [
+                {
+                  "key" : "Informació-de-gènere-o-sexe_Informació-de-gènere-o-sexe",
+                  "value" : "No aplicable"
+                },
+                { "key" : "Idioma_Idioma", "value" : "Català" },
+                {
+                  "key" : "Idioma_Dataset-name-(EN)",
+                  "value" : "Geographic information system for agricultural parcels (SIGPAC) of the region of Pallars Jussà 2017"
+                },
+                {
+                  "key" : "Idioma_Nombre-del-conjunto-de-datos-(ES)",
+                  "value" : "Sistema de información geográfica de parcelas agrícolas (SIGPAC) de la comarca del Pallars Jussà 2017"
+                },
+                {
+                  "key" : "Àmbit-geogràfic_Àmbit-geogràfic",
+                  "value" : "Catalunya"
+                },
+                {
+                  "key" : "Àmbit-geogràfic_Informació-geogràfica",
+                  "value" : "Dades geogràfiques"
+                },
+                {
+                  "key" : "Actors_Departament",
+                  "value" : "Agricultura, Ramaderia, Pesca i Alimentació"
+                },
+                {
+                  "key" : "Actors_Tipus-actor",
+                  "value" : "Generalitat de Catalunya"
+                },
+                {
+                  "key" : "Freqüència-d'actualització_Freqüència-d'actualització",
+                  "value" : "Dades estàtiques"
+                }
+              ]
+          },
+        "metadata" :
+          {
+            "domain" : "analisi.transparenciacatalunya.cat",
+            "license" : "See Terms of Use"
+          },
+        "permalink" : "https://analisi.transparenciacatalunya.cat/d/q3ru-sh57",
+        "link" : "https://analisi.transparenciacatalunya.cat/Medi-Rural-Pesca/Sistema-d-informació-geogràfica-de-parcel-les-agrí/q3ru-sh57",
+        "owner" :
+          {
+            "id" : "a4b5-gx6v",
+            "user_type" : "interactive",
+            "display_name" : "Dades Obertes Catalunya"
+          },
+        "creator" :
+          {
+            "id" : "a4b5-gx6v",
+            "user_type" : "interactive",
+            "display_name" : "Dades Obertes Catalunya"
+          }
+      },
+      {
+        "resource" :
+          {
+            "name" : "Sistema d'informació geogràfica de parcel·les agrícoles (SIGPAC) de la comarca del Baix Camp 2017",
+            "id" : "2am3-bm2q",
+            "resource_name" : null,
+            "parent_fxf" : [ "meex-v43w" ],
+            "description" : "<b>El 30 de 10 del 2026 aquest conjunt de dades s’eliminarà.</b> La informació que conté s’ha inclòs al conjunt de dades \"<a href=https://analisi.transparenciacatalunya.cat/d/pvu7-5yf6>Sistema d'informació geogràfica de parcel·les agrícoles (SIGPAC) de la comarca Baix Camp</a>\".<br><br>El sistema d'informació geogràfica d'identificació de parcel·les agrícoles (SIGPAC) és un registre públic de caràcter administratiu que conté informació de les parcel·les, amb especial atenció a les susceptibles de beneficiar-se de les ajudes comunitàries relacionades amb la superfície. Aquest registre depèn del Fons Espanyol de Garantia Agrària (FEGA) i del Departament  d'Agricultura, Ramaderia, Pesca, Alimentació i Medi Natural de la Generalitat de Catalunya.\r\n \r\nAquest fitxer conté els recintes i les parcel·les de la comarca del Baix Llobregat de l'any 2017, amb sistema de referència cartogràfic ETRS89.",
+            "attribution" : "Departament d'Agricultura, Ramaderia, Pesca i Alimentació",
+            "attribution_link" : "https://administraciodigital.gencat.cat/ca/dades/dades-obertes/informacio-practica/llicencies/",
+            "contact_email" : null,
+            "type" : "map",
+            "updatedAt" : "2026-09-17T06:42:25.000Z",
+            "createdAt" : "2017-02-28T07:52:49.000Z",
+            "metadata_updated_at" : "2026-09-17T06:42:25.000Z",
+            "data_updated_at" : "2017-08-07T09:02:18.000Z",
+            "page_views" :
+              {
+                "page_views_last_week" : 3,
+                "page_views_last_month" : 16,
+                "page_views_total" : 2498,
+                "page_views_last_week_log" : 2.0,
+                "page_views_last_month_log" : 4.08746284125034,
+                "page_views_total_log" : 11.287135186086704
+              },
+            "columns_name" : [],
+            "columns_field_name" : [],
+            "columns_datatype" : [],
+            "columns_description" : [],
+            "columns_format" : [],
+            "download_count" : 481,
+            "provenance" : "official",
+            "lens_view_type" : "tabular",
+            "lens_display_type" : "visualization_canvas_map",
+            "locked" : false,
+            "backend" : "nbe",
+            "blob_mime_type" : null,
+            "hide_from_data_json" : false,
+            "publication_date" : "2017-02-28T07:52:49.000Z"
+          },
+        "classification" :
+          {
+            "categories" : [],
+            "tags" : [],
+            "domain_category" : "Medi Rural-Pesca",
+            "domain_tags" :
+              [
+                "agricultura",
+                "cartografia i mapes",
+                "ods2_fam zero",
+                "ods13_acció pel clima"
+              ],
+            "domain_metadata" :
+              [
+                {
+                  "key" : "Enllaços-relacionats_Nom",
+                  "value" : "Informació de les dades del SIGPAC"
+                },
+                {
+                  "key" : "Enllaços-relacionats_URL",
+                  "value" : "http://fitxers.dadesobertes.gencat.cat/recursos/sigpac/2016/Dades_SIGPAC_2016.pdf"
+                },
+                {
+                  "key" : "Enllaços-relacionats_Nom_2",
+                  "value" : "Visualització del SIGPAC"
+                },
+                {
+                  "key" : "Enllaços-relacionats_URL_2",
+                  "value" : "http://www.gencat.cat/agricultura/sigpac"
+                },
+                {
+                  "key" : "Informació-de-gènere-o-sexe_Informació-de-gènere-o-sexe",
+                  "value" : "No aplicable"
+                },
+                { "key" : "Idioma_Idioma", "value" : "Català" },
+                {
+                  "key" : "Idioma_Dataset-name-(EN)",
+                  "value" : "Geographic information system for agricultural parcels (SIGPAC) of the region of Baix Camp 2017"
+                },
+                {
+                  "key" : "Idioma_Nombre-del-conjunto-de-datos-(ES)",
+                  "value" : "Sistema de información geográfica de parcelas agrícolas (SIGPAC) de la comarca del Baix Camp 2017"
+                },
+                {
+                  "key" : "Àmbit-geogràfic_Àmbit-geogràfic",
+                  "value" : "Catalunya"
+                },
+                {
+                  "key" : "Àmbit-geogràfic_Informació-geogràfica",
+                  "value" : "Dades geogràfiques"
+                },
+                {
+                  "key" : "Actors_Departament",
+                  "value" : "Agricultura, Ramaderia, Pesca i Alimentació"
+                },
+                {
+                  "key" : "Actors_Tipus-actor",
+                  "value" : "Generalitat de Catalunya"
+                },
+                {
+                  "key" : "Freqüència-d'actualització_Freqüència-d'actualització",
+                  "value" : "Dades estàtiques"
+                }
+              ]
+          },
+        "metadata" :
+          {
+            "domain" : "analisi.transparenciacatalunya.cat",
+            "license" : "See Terms of Use"
+          },
+        "permalink" : "https://analisi.transparenciacatalunya.cat/d/2am3-bm2q",
+        "link" : "https://analisi.transparenciacatalunya.cat/Medi-Rural-Pesca/Sistema-d-informació-geogràfica-de-parcel-les-agrí/2am3-bm2q",
+        "owner" :
+          {
+            "id" : "a4b5-gx6v",
+            "user_type" : "interactive",
+            "display_name" : "Dades Obertes Catalunya"
+          },
+        "creator" :
+          {
+            "id" : "a4b5-gx6v",
+            "user_type" : "interactive",
+            "display_name" : "Dades Obertes Catalunya"
+          }
+      }
+    ],
+  "resultSetSize" : 577,
+  "timings" : { "serviceMillis" : 28, "searchMillis" : [ 3, 12 ] },
+  "warnings" : []
+}
