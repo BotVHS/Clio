@@ -27,8 +27,8 @@ import { normalitzaMulti } from "./municipi-plens-ia";
 import {
   normalitzarInforme,
   validarRefs,
-  SYSTEM_PREPARACIO,
-  SYSTEM_XAT_PREPARACIO,
+  systemPreparacio,
+  systemXatPreparacio,
   type InformePreparacio,
 } from "./municipi-preparacio";
 import {
@@ -58,7 +58,7 @@ export type FaseDocument = "PREPARACIO" | "CONCLUSIONS";
 const FASE_PREPARACIO = "PREPARACIO" as const;
 
 const SEL_LLISTA = {
-  id: true, titol: true, dataPle: true, estat: true, decretIds: true, acordIds: true, informeEstat: true, updatedAt: true, createdAt: true,
+  id: true, titol: true, tipusSessio: true, organNom: true, dataPle: true, estat: true, decretIds: true, acordIds: true, informeEstat: true, updatedAt: true, createdAt: true,
   _count: { select: { documents: { where: { fase: FASE_PREPARACIO } } } },
   informes: { orderBy: { createdAt: "desc" as const }, take: 1, select: { createdAt: true } },
 } satisfies Prisma.MunicipiPreparacioSelect;
@@ -69,6 +69,8 @@ function serialitzarLlista(p: RowLlista): PreparacioLlista {
   return {
     id: p.id,
     titol: p.titol,
+    tipusSessio: p.tipusSessio === "COMISSIO_INFORMATIVA" ? "COMISSIO_INFORMATIVA" : "PLE",
+    organNom: p.organNom,
     dataPle: p.dataPle?.toISOString() ?? null,
     estat: p.estat as EstatPreparacio,
     nDocuments: p._count.documents,
@@ -157,7 +159,7 @@ export async function obtenirPreparacio(
   const p = await prisma.municipiPreparacio.findFirst({
     where: { id, espaiId },
     select: {
-      ...SEL_LLISTA, ordreDia: true, notes: true, juntaIds: true, pleId: true, informeError: true, informeFase: true,
+      ...SEL_LLISTA, organMembresIds: true, votPonderat: true, ordreDia: true, notes: true, juntaIds: true, pleId: true, informeError: true, informeFase: true,
       documents: { where: { fase: FASE_PREPARACIO }, orderBy: { createdAt: "asc" }, select: SEL_DOC },
     },
   });
@@ -195,6 +197,8 @@ export async function obtenirPreparacio(
   }
   return {
     ...serialitzarLlista(p),
+    organMembresIds: p.organMembresIds,
+    votPonderat: p.votPonderat,
     ordreDia: p.ordreDia,
     notes: p.notes,
     decretIds: p.decretIds,
@@ -420,6 +424,14 @@ export interface Dossier {
   generatAt: string;
   municipi: { nom: string };
   preparacio: { id: string; titol: string; dataPle: string | null; instruccions: string | null };
+  /** Sessió que es prepara: un ple o una comissió informativa (amb els seus membres) */
+  sessio: {
+    tipus: "PLE" | "COMISSIO_INFORMATIVA";
+    organ: string | null;
+    membres: Array<{ regidorId: string; nom: string; grupId: string | null; propi: boolean }>;
+    votPonderat: boolean;
+    nota: string;
+  };
   nosaltres: { partit: string; grupPropiIds: string[]; regidorsPropisIds: string[]; nota: string };
   grups: Array<{ id: string; nom: string; sigles: string | null; govern: boolean; propi: boolean }>;
   regidors: Array<{ id: string; nom: string; grupId: string | null; rol: string; carrec: string | null; delegacions: string | null; propi: boolean; portaveu: boolean }>;
@@ -453,6 +465,7 @@ export async function construirDossier(espaiId: string, id: string, acces: Acces
     where: { id, espaiId },
     select: {
       id: true, titol: true, dataPle: true, ordreDia: true, notes: true, decretIds: true, acordIds: true,
+      tipusSessio: true, organNom: true, organMembresIds: true, votPonderat: true,
       espai: { select: { nom: true } },
       documents: { where: { fase: FASE_PREPARACIO }, orderBy: { createdAt: "asc" }, select: { id: true, tipus: true, nom: true, grupId: true, text: true } },
     },
@@ -493,6 +506,7 @@ export async function construirDossier(espaiId: string, id: string, acces: Acces
     generatAt: new Date().toISOString(),
     municipi: { nom: p.espai.nom },
     preparacio: { id: p.id, titol: p.titol, dataPle: p.dataPle?.toISOString() ?? null, instruccions: p.notes },
+    sessio: sessioDossier(p, regidors),
     nosaltres: {
       partit: "Aliança Catalana",
       grupPropiIds: grups.filter((g) => g.propi).map((g) => g.id),
@@ -534,6 +548,26 @@ export async function construirDossier(espaiId: string, id: string, acces: Acces
       const prob = (m.analisi as { probabilitatAprovacio?: unknown } | null)?.probabilitatAprovacio;
       return { id: m.id, titol: m.titol, tipus: m.tipus, estat: m.estat, acords: m.acords, probabilitatAprovacio: typeof prob === "number" ? prob : null };
     }),
+  };
+}
+
+function sessioDossier(
+  p: { tipusSessio: string; organNom: string | null; organMembresIds: string[]; votPonderat: boolean },
+  regidors: Array<{ id: string; nom: string; grupId: string | null; propi: boolean }>
+): Dossier["sessio"] {
+  if (p.tipusSessio !== "COMISSIO_INFORMATIVA") {
+    return { tipus: "PLE", organ: null, membres: [], votPonderat: false, nota: "Preparació d'una sessió del Ple." };
+  }
+  const membres = regidors.filter((r) => p.organMembresIds.includes(r.id)).map((r) => ({ regidorId: r.id, nom: r.nom, grupId: r.grupId, propi: r.propi }));
+  return {
+    tipus: "COMISSIO_INFORMATIVA",
+    organ: p.organNom,
+    membres,
+    votPonderat: p.votPonderat,
+    nota:
+      "Preparació d'una sessió de COMISSIÓ INFORMATIVA: es dictaminen els assumptes que aniran al Ple i es fa el seguiment de la gestió. " +
+      (membres.length ? "'membres' són els regidors que hi seuen (propi = nostres). " : "No consten els membres de la comissió: dedueix la composició dels grups (proporcional al Ple) i digues-ho a 'limitacions'. ") +
+      (p.votPonderat ? "Vota amb VOT PONDERAT: cada membre vota amb el pes dels regidors del seu grup al Ple." : "Sense vot ponderat indicat: cada membre, un vot (comprova-ho al ROM)."),
   };
 }
 
@@ -607,13 +641,15 @@ async function generarInforme(espaiId: string, id: string, autorId: string, acce
     const maxSortida = 16_000;
     const pressupost = Math.min(600_000, pressupostCaracters(prov.id, maxSortida));
     await fase(id, `Analitzant amb ${prov.model}`);
-    const user = `DOSSIER DEL PLE (JSON):\n${dossierPerModel(dossier, pressupost)}\n\nRetorna NOMÉS l'informe en JSON (versio: 1).`;
-    let r = await decretsLLM(SYSTEM_PREPARACIO, user, { json: true, maxTokens: maxSortida, temperature: 0.3, preferit, us: "PREPARACIO", timeoutMs: 25 * 60_000, interactiu: true });
+    const comissio = dossier.sessio.tipus === "COMISSIO_INFORMATIVA";
+    const system = systemPreparacio(dossier.sessio.tipus);
+    const user = `DOSSIER ${comissio ? "DE LA COMISSIÓ INFORMATIVA" : "DEL PLE"} (JSON):\n${dossierPerModel(dossier, pressupost)}\n\nRetorna NOMÉS l'informe en JSON (versio: 1)${comissio ? ", amb la secció «comissio» completa" : ""}.`;
+    let r = await decretsLLM(system, user, { json: true, maxTokens: maxSortida, temperature: 0.3, preferit, us: "PREPARACIO", timeoutMs: 25 * 60_000, interactiu: true });
     let { informe, errors } = normalitzarInforme(safeParseJson(r.text));
     if (!informe) {
       await fase(id, "Corregint el format de la resposta");
       r = await decretsLLMXat(
-        SYSTEM_PREPARACIO,
+        system,
         [
           { role: "user", content: user },
           { role: "assistant", content: r.text.slice(0, 60_000) },
@@ -687,11 +723,11 @@ export async function preguntarXat(espaiId: string, id: string, autorId: string,
   const historial = (await prisma.municipiPreparacioMissatge.findMany({ where: { preparacioId: id }, orderBy: { createdAt: "desc" }, take: 12 })).reverse();
   const pressupost = Math.min(300_000, pressupostCaracters(prov.id, 4_000));
   const context =
-    `DOSSIER DEL PLE (JSON):\n${dossierPerModel(dossier, Math.floor(pressupost * 0.75))}` +
+    `DOSSIER ${dossier.sessio.tipus === "COMISSIO_INFORMATIVA" ? "DE LA COMISSIÓ INFORMATIVA" : "DEL PLE"} (JSON):\n${dossierPerModel(dossier, Math.floor(pressupost * 0.75))}` +
     (informe ? `\n\nINFORME DE PREPARACIÓ VIGENT (JSON):\n${JSON.stringify(informe.contingut).slice(0, Math.floor(pressupost * 0.2))}` : "");
   const messages: XatMissatge[] = [
     { role: "user", content: `${context}\n\nRespon les preguntes que et faré a partir d'aquestes dades.` },
-    { role: "assistant", content: "Entesos. Tinc el dossier del ple. Què necessites?" },
+    { role: "assistant", content: `Entesos. Tinc el dossier ${dossier.sessio.tipus === "COMISSIO_INFORMATIVA" ? "de la comissió" : "del ple"}. Què necessites?` },
     ...historial
       .filter((m, i) => !(i === historial.length - 1 && m.role === "user" && m.content === missatge))
       .map((m) => ({ role: (m.role === "assistant" ? "assistant" : "user") as "assistant" | "user", content: m.content.slice(0, 8_000) })),
@@ -703,7 +739,7 @@ export async function preguntarXat(espaiId: string, id: string, autorId: string,
     darrer && darrer.role === "user" && darrer.content === missatge
       ? darrer
       : await prisma.municipiPreparacioMissatge.create({ data: { preparacioId: id, role: "user", content: missatge, autorId } });
-  const r = await decretsLLMXat(SYSTEM_XAT_PREPARACIO, messages, { maxTokens: 3_000, temperature: 0.4, preferit, us: "PREPARACIO", timeoutMs: 8 * 60_000, interactiu: true });
+  const r = await decretsLLMXat(systemXatPreparacio(dossier.sessio.tipus), messages, { maxTokens: 3_000, temperature: 0.4, preferit, us: "PREPARACIO", timeoutMs: 8 * 60_000, interactiu: true });
   const resposta = await prisma.municipiPreparacioMissatge.create({ data: { preparacioId: id, role: "assistant", content: r.text.trim() || "(sense resposta)", model: r.model } });
   return { pregunta: serialitzarMissatge(pregunta), resposta: serialitzarMissatge(resposta) };
 }

@@ -1,26 +1,32 @@
 "use client";
 
 /**
- * Pestanya «Materials»: tot el que rebrà la IA. Ordre del dia (amb vista prèvia
- * dels punts), instruccions, documents i mocions, decrets, acords de la JGL,
- * compromisos i anàlisi transversal. Els textos es desen sols.
+ * Pestanya «Materials»: tot el que rebrà la IA. Per a les comissions
+ * informatives, la comissió (membres i vot ponderat); ordre del dia (amb vista
+ * prèvia dels punts), instruccions, documents i mocions, decrets, acords de la
+ * JGL, compromisos i anàlisi transversal. Els textos es desen sols.
  */
 
 import { useEffect, useId, useRef, useState } from "react";
-import { AlertCircle, Check, CheckCircle2, Circle, FileText, Gavel, Handshake, ListOrdered, Loader2, Lock, NotebookPen, ScrollText } from "lucide-react";
+import { AlertCircle, Check, CheckCircle2, Circle, FileText, Gavel, Handshake, ListOrdered, Loader2, Lock, NotebookPen, ScrollText, Users } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { textareaCls } from "@/components/municipi/tauler/ui";
 import { Seccio } from "@/components/municipi/decrets/detall/comu";
-import { puntsOrdreDia, type PreparacioDetall, type PreparacioPatch } from "@/lib/municipi-preparacio-api";
+import { esComissio, puntsOrdreDia, type PreparacioDetall, type PreparacioPatch } from "@/lib/municipi-preparacio-api";
 import { usePatchPreparacio, errorText } from "./usePreparacio";
 import { DocumentsPanel } from "./DocumentsPanel";
 import { SelectorDecrets } from "./SelectorDecrets";
 import { SelectorAcords } from "./SelectorAcords";
 import { CompromisosPanel, TransversalTargeta } from "./CompromisosPanel";
+import { ComissioPanel } from "./ComissioPanel";
 
 export function Materials({ p, potEditar }: { p: PreparacioDetall; potEditar: boolean }) {
   const punts = puntsOrdreDia(p.ordreDia);
+  const comissio = esComissio(p);
   const items = [
+    ...(comissio
+      ? [{ id: "materials-comissio", label: "La comissió", n: p.organMembresIds.length, unitat: p.organMembresIds.length === 1 ? "membre" : "membres", icon: Users }]
+      : []),
     { id: "materials-ordre", label: "Ordre del dia", n: punts.length, unitat: punts.length === 1 ? "punt" : "punts", icon: ListOrdered },
     { id: "materials-documents", label: "Documents i mocions", n: p.documents.length, unitat: p.documents.length === 1 ? "document" : "documents", icon: FileText },
     { id: "materials-decrets", label: "Decrets", n: p.decrets.length, unitat: p.decrets.length === 1 ? "decret" : "decrets", icon: ScrollText },
@@ -33,7 +39,7 @@ export function Materials({ p, potEditar }: { p: PreparacioDetall; potEditar: bo
       {/* Resum del dossier: què rebrà la IA */}
       <nav aria-label="Contingut del dossier" className="rounded-card border border-border bg-surface shadow-card p-12">
         <p className="text-[10px] font-bold uppercase tracking-[1.5px] text-text-tertiary px-4 mb-8">Què rebrà la IA</p>
-        <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-6">
+        <ul className={`grid grid-cols-2 sm:grid-cols-3 gap-6 ${comissio ? "lg:grid-cols-6" : "lg:grid-cols-5"}`}>
           {items.map(({ id, label, n, unitat }) => (
             <li key={id}>
               <a
@@ -70,6 +76,8 @@ export function Materials({ p, potEditar }: { p: PreparacioDetall; potEditar: bo
         </div>
       )}
 
+      {comissio && <ComissioPanel p={p} potEditar={potEditar} />}
+
       <div className="grid gap-16 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start">
         <OrdreDia p={p} potEditar={potEditar} />
         <Seccio
@@ -85,7 +93,11 @@ export function Materials({ p, potEditar }: { p: PreparacioDetall; potEditar: bo
             potEditar={potEditar}
             files={8}
             label="Instruccions per a la IA"
-            placeholder={"P. ex.: Volem centrar-nos en la seguretat al barri del Centre.\nVotarem en contra de qualsevol augment de la taxa d'escombraries."}
+            placeholder={
+              comissio
+                ? "P. ex.: El nostre regidor és nou a la comissió: explica-li què ha de demanar.\nVolem saber si hi ha informe d'Intervenció de la modificació de crèdit."
+                : "P. ex.: Volem centrar-nos en la seguretat al barri del Centre.\nVotarem en contra de qualsevol augment de la taxa d'escombraries."
+            }
           />
         </Seccio>
       </div>
@@ -108,7 +120,11 @@ function OrdreDia({ p, potEditar }: { p: PreparacioDetall; potEditar: boolean })
       titol="Ordre del dia"
       icon={<ListOrdered size={14} />}
       n={punts.length}
-      subtitol="Enganxa-hi l'ordre del dia: un punt per línia. També el pots adjuntar com a document."
+      subtitol={
+        esComissio(p)
+          ? "Enganxa-hi l'ordre del dia de la comissió (els assumptes a dictaminar): un punt per línia. Adjunta les propostes de dictamen i els informes a «Documents»."
+          : "Enganxa-hi l'ordre del dia: un punt per línia. També el pots adjuntar com a document."
+      }
     >
       <TextAutodesat
         id={p.id}
@@ -117,7 +133,11 @@ function OrdreDia({ p, potEditar }: { p: PreparacioDetall; potEditar: boolean })
         potEditar={potEditar}
         files={10}
         label="Text de l'ordre del dia"
-        placeholder={"1. Aprovació de l'acta de la sessió anterior\n2. Donar compte dels decrets d'Alcaldia\n3. Aprovació inicial de la modificació d'ordenances fiscals\n4. Moció del grup municipal..."}
+        placeholder={
+          esComissio(p)
+            ? "1. Aprovació de l'acta de la sessió anterior\n2. Dictamen de l'aprovació inicial de la modificació d'ordenances fiscals\n3. Dictamen de l'expedient de modificació de crèdit 5/2026\n4. Seguiment de la gestió de l'àrea"
+            : "1. Aprovació de l'acta de la sessió anterior\n2. Donar compte dels decrets d'Alcaldia\n3. Aprovació inicial de la modificació d'ordenances fiscals\n4. Moció del grup municipal..."
+        }
         onLocal={setText}
       />
       {punts.length > 0 && (

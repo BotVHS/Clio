@@ -458,7 +458,7 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string) 
     "llistar_preparacions",
     {
       title: "Projectes de preparació del ple",
-      description: "Llista els projectes de «Preparar el ple» del municipi (requereix permís de preparació): títol, data del ple, documents, decrets i acords seleccionats, estat de l'informe i, un cop celebrat el ple, el ple de Clio vinculat i les versions de les conclusions. Inclou la guia del flux de treball (preparació i conclusions).",
+      description: "Llista els projectes de «Preparar el ple» del municipi (requereix permís de preparació): títol, tipus de sessió (PLE o COMISSIO_INFORMATIVA, amb el nom de la comissió), data de la sessió, documents, decrets i acords seleccionats, estat de l'informe i, un cop celebrat el ple, el ple de Clio vinculat i les versions de les conclusions. Inclou la guia del flux de treball (preparació i conclusions).",
       inputSchema: { slug: z.string().min(1) },
     },
     async (input) => eina(apiKeyId, () => llistarPreparacionsMcp(user, apiKeyId, input))
@@ -468,7 +468,7 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string) 
     "obtenir_preparacio",
     {
       title: "Dossier complet per preparar un ple",
-      description: "Retorna el DOSSIER d'un projecte de preparació del ple: qui som (Aliança Catalana: grup i regidors propis), grups i regidors, ordre del dia, mocions d'altres grups i documents adjunts (text), decrets i acords de la JGL seleccionats, compromisos del municipi (validats: complerts, parcials, incomplerts; i pendents), l'anàlisi transversal vigent dels plens, el posicionament del partit (corpus de Clio, si hi tens accés), l'informe vigent i la GUIA amb l'ESQUEMA JSON de l'informe estructurat que pots retornar amb `enviar_preparacio`.",
+      description: "Retorna el DOSSIER d'un projecte de preparació d'un ple o d'una COMISSIÓ INFORMATIVA (dossier.sessio: tipus, comissió, membres i vot ponderat; per a les comissions la guia inclou `comissions` amb el marc i com omplir la secció `comissio` de l'informe): qui som (Aliança Catalana: grup i regidors propis), grups i regidors, ordre del dia, mocions d'altres grups i documents adjunts (text), decrets i acords de la JGL seleccionats, compromisos del municipi (validats: complerts, parcials, incomplerts; i pendents), l'anàlisi transversal vigent dels plens, el posicionament del partit (corpus de Clio, si hi tens accés), l'informe vigent i la GUIA amb l'ESQUEMA JSON de l'informe estructurat que pots retornar amb `enviar_preparacio`.",
       inputSchema: {
         slug: z.string().min(1),
         preparacioId: z.string().min(1),
@@ -512,7 +512,7 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string) 
     "enviar_preparacio",
     {
       title: "Enviar l'informe de preparació del ple",
-      description: "Desa un INFORME ESTRUCTURAT de preparació del ple com a versió nova del projecte (requereix permís d'edició de la preparació). El `contingut` ha de seguir l'esquema `guia.esquema` de `obtenir_preparacio` (versio: 1): resum executiu, punts de l'ordre del dia amb recomanació de vot, mocions, fiscalització, preguntes, precs, sol·licituds d'informació, argumentari, contradiccions, promeses incomplertes, aprofitament de la transversal, comunicació, riscos, agenda... Cita les fonts amb els ids del dossier. Els errors menors es corregeixen sols i es retornen com a avisos; si l'informe no és vàlid, reps la llista d'errors.",
+      description: "Desa un INFORME ESTRUCTURAT de preparació del ple o de la comissió informativa com a versió nova del projecte (requereix permís d'edició de la preparació). El `contingut` ha de seguir l'esquema `guia.esquema` de `obtenir_preparacio` (versio: 1): resum executiu, punts de l'ordre del dia amb recomanació de vot, mocions, fiscalització, preguntes, precs, sol·licituds d'informació, argumentari, contradiccions, promeses incomplertes, aprofitament de la transversal, comunicació, riscos, agenda... Cita les fonts amb els ids del dossier. Els errors menors es corregeixen sols i es retornen com a avisos; si l'informe no és vàlid, reps la llista d'errors.",
       inputSchema: {
         slug: z.string().min(1),
         preparacioId: z.string().min(1),

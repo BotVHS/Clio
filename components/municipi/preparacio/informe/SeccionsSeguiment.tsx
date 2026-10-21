@@ -25,7 +25,7 @@ import { DadesClau, PrioritatXip, PuntRef } from "./comu";
 // ─── Agenda ──────────────────────────────────────────────────────────────────
 
 /** Les marques de «fet» es desen en aquest navegador (l'informe no es modifica) */
-function useMarques(clau: string, inicials: boolean[]) {
+export function useMarques(clau: string, inicials: boolean[]) {
   const [marques, setMarques] = useState<boolean[]>(inicials);
   useEffect(() => {
     try {

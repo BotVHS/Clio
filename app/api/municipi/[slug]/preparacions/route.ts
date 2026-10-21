@@ -6,6 +6,7 @@ import { requireMunicipiApi } from "@/lib/municipi-access";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { llistarPreparacions, obtenirPreparacio } from "@/lib/municipi-preparacio-server";
 import { accesCorpusSessio } from "@/lib/municipi-preparacio-access";
+import { TIPUS_SESSIO } from "@/lib/municipi-preparacio-api";
 
 type Params = { params: { slug: string } };
 
@@ -18,6 +19,8 @@ export async function GET(_req: NextRequest, { params }: Params) {
 const schema = z.object({
   titol: z.string().trim().min(1).max(200),
   dataPle: z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).nullable().optional(),
+  tipusSessio: z.enum(TIPUS_SESSIO).optional(),
+  organNom: z.string().trim().max(200).nullable().optional(),
 });
 
 export async function POST(req: NextRequest, { params }: Params) {
@@ -30,6 +33,8 @@ export async function POST(req: NextRequest, { params }: Params) {
     data: {
       espaiId,
       titol: parsed.data.titol,
+      tipusSessio: parsed.data.tipusSessio ?? "PLE",
+      organNom: parsed.data.tipusSessio === "COMISSIO_INFORMATIVA" ? parsed.data.organNom || null : null,
       dataPle: parsed.data.dataPle ? new Date(parsed.data.dataPle) : null,
       decretIds: [], juntaIds: [], acordIds: [], compromisIds: [],
       autorId: perm.session.user.id,
@@ -39,7 +44,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   await audit({
     userId: perm.session.user.id, userEmail: perm.session.user.email,
     action: "MUNICIPI_PREPARACIO_CREATE", resource: "MunicipiPreparacio", resourceId: p.id,
-    details: { espaiId, titol: parsed.data.titol }, outcome: "SUCCESS", severity: "INFO",
+    details: { espaiId, titol: parsed.data.titol, tipusSessio: parsed.data.tipusSessio ?? "PLE" }, outcome: "SUCCESS", severity: "INFO",
     ipAddress: getClientIp(req), userAgent: getUserAgent(req),
   });
   const acces = await accesCorpusSessio(perm.session);

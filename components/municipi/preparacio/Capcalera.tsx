@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * Capçalera del projecte: títol editable, data del ple, estat, accions
+ * Capçalera del projecte: títol editable, tipus de sessió (ple o comissió
+ * informativa), data de la sessió, estat, accions
  * (generar/regenerar l'informe, PDF, xat, dossier JSON, eliminar), selector de
  * versió de l'informe i progrés de la generació en segon pla.
  */
@@ -25,11 +26,12 @@ import {
   RotateCcw,
   Sparkles,
   Trash2,
+  Users,
 } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { ActionButton, IconButton, MenuItem, Popover, controlCls } from "@/components/municipi/tauler/ui";
 import { useToast } from "@/components/ui/Toast";
-import { ESTATS_PREPARACIO, ESTAT_PREPARACIO_LABEL, type EstatPreparacio, type PreparacioDetall } from "@/lib/municipi-preparacio-api";
+import { ESTATS_PREPARACIO, ESTAT_PREPARACIO_LABEL, esComissio, nomSessio, type EstatPreparacio, type PreparacioDetall } from "@/lib/municipi-preparacio-api";
 import { errorText, useEsborraPreparacio, usePatchPreparacio } from "./usePreparacio";
 import { Confirmacio, dataHora, diesFinsPle, tempsRelatiu, textDiesPle, valorDataInput } from "./ui";
 
@@ -86,18 +88,26 @@ export function Capcalera({
         href={`${basePath}/preparacio`}
         className="inline-flex items-center gap-6 min-h-[32px] text-[12px] font-medium text-text-secondary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 rounded-small"
       >
-        <ArrowLeft size={14} aria-hidden /> Tots els plens en preparació
+        <ArrowLeft size={14} aria-hidden /> Tots els projectes de preparació
       </Link>
 
       <div className="rounded-card border border-border bg-surface shadow-card p-14 sm:p-16 space-y-12">
         <div className="flex flex-col lg:flex-row lg:items-start gap-12">
           <div className="flex-1 min-w-0 space-y-8">
+            {esComissio(p) && (
+              <p className="inline-flex flex-wrap items-center gap-6 text-[12px]">
+                <span className="inline-flex items-center gap-4 px-8 py-[2px] rounded-pill border border-violet-200 bg-violet-50 font-semibold text-violet-800">
+                  <Users size={11} aria-hidden /> Comissió informativa
+                </span>
+                {p.organNom && <span className="text-text-secondary break-words">{p.organNom}</span>}
+              </p>
+            )}
             <TitolEditable valor={p.titol} potEditar={potEditar} onDesa={(titol) => desa({ titol })} />
             <div className="flex flex-wrap items-center gap-x-12 gap-y-8">
               {potEditar ? (
                 <label className="inline-flex items-center gap-6">
                   <CalendarDays size={14} className="text-text-tertiary" aria-hidden />
-                  <span className="sr-only">Data del ple</span>
+                  <span className="sr-only">{esComissio(p) ? "Data de la sessió" : "Data del ple"}</span>
                   <input
                     type="date"
                     defaultValue={valorDataInput(p.dataPle)}
@@ -315,7 +325,11 @@ function BotoConclusions({ p, dies }: { p: PreparacioDetall; dies: number | null
   return (
     <Link
       href={`${basePath}/preparacio/${encodeURIComponent(p.id)}/conclusions`}
-      title={celebrat ? "El ple ja s'ha celebrat: compara'l amb la preparació" : "Conclusions del ple (un cop celebrat)"}
+      title={
+        celebrat
+          ? `${esComissio(p) ? "La comissió ja s'ha celebrat" : "El ple ja s'ha celebrat"}: compara-la amb la preparació`
+          : `Conclusions ${esComissio(p) ? "de la comissió" : "del ple"} (un cop celebrat${esComissio(p) ? "a" : ""})`
+      }
       className={`relative inline-flex items-center justify-center gap-6 h-[34px] px-14 rounded-small text-[13px] font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${
         celebrat
           ? "bg-brand-light text-brand border border-brand/30 hover:border-brand/50 hover:bg-[#dce8f5]"
@@ -327,7 +341,7 @@ function BotoConclusions({ p, dies }: { p: PreparacioDetall; dies: number | null
       {celebrat && (
         <>
           <span className="absolute -top-[3px] -right-[3px] w-[9px] h-[9px] rounded-full bg-brand ring-2 ring-surface" aria-hidden />
-          <span className="sr-only"> (el ple ja s&apos;ha celebrat)</span>
+          <span className="sr-only"> ({nomSessio(p)} ja s&apos;ha celebrat{esComissio(p) ? "a" : ""})</span>
         </>
       )}
     </Link>

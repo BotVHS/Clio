@@ -3652,6 +3652,15 @@ model MunicipiPreparacio {
   espaiId          String
   espai            EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
   titol            String
+  /// PLE | COMISSIO_INFORMATIVA (sessió que es prepara)
+  tipusSessio      String         @default("PLE")
+  /// Nom de l'òrgan (p. ex. «Comissió Informativa d'Hisenda»), per a les comissions
+  organNom         String?
+  /// Regidors membres de la comissió (MunicipiRegidor.id)
+  organMembresIds  String[]       @default([])
+  /// La comissió vota amb vot ponderat (cada membre val els regidors del seu grup)
+  votPonderat      Boolean        @default(false)
+  /// Data de la sessió (ple o comissió)
   dataPle          DateTime?
   /// ESBORRANY | PREPARAT | TANCAT
   estat            String         @default("ESBORRANY")

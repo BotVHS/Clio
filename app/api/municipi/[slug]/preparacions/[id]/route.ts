@@ -6,7 +6,7 @@ import { requireMunicipiApi } from "@/lib/municipi-access";
 import { audit, getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { esborrarPreparacio, obtenirPreparacio } from "@/lib/municipi-preparacio-server";
 import { accesCorpusSessio } from "@/lib/municipi-preparacio-access";
-import { ESTATS_PREPARACIO } from "@/lib/municipi-preparacio-api";
+import { ESTATS_PREPARACIO, TIPUS_SESSIO } from "@/lib/municipi-preparacio-api";
 
 type Params = { params: { slug: string; id: string } };
 
@@ -22,6 +22,10 @@ export async function GET(req: NextRequest, { params }: Params) {
 const ids = z.array(z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)).max(5000);
 const schema = z.object({
   titol: z.string().trim().min(1).max(200).optional(),
+  tipusSessio: z.enum(TIPUS_SESSIO).optional(),
+  organNom: z.string().trim().max(200).nullable().optional(),
+  organMembresIds: ids.optional(),
+  votPonderat: z.boolean().optional(),
   dataPle: z.string().nullable().optional(),
   estat: z.enum(ESTATS_PREPARACIO).optional(),
   ordreDia: z.string().max(50_000).nullable().optional(),
@@ -49,6 +53,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   // Només ids d'aquest espai
   if (resta.decretIds) resta.decretIds = (await prisma.municipiDecret.findMany({ where: { espaiId, id: { in: resta.decretIds } }, select: { id: true } })).map((x) => x.id);
   if (resta.acordIds) resta.acordIds = (await prisma.municipiJuntaAcord.findMany({ where: { espaiId, id: { in: resta.acordIds } }, select: { id: true } })).map((x) => x.id);
+  if (resta.organMembresIds) resta.organMembresIds = (await prisma.municipiRegidor.findMany({ where: { espaiId, id: { in: resta.organMembresIds } }, select: { id: true } })).map((x) => x.id);
+  if (resta.organNom !== undefined) resta.organNom = resta.organNom || null;
   if (resta.juntaIds) resta.juntaIds = (await prisma.municipiJunta.findMany({ where: { espaiId, id: { in: resta.juntaIds } }, select: { id: true } })).map((x) => x.id);
   await prisma.municipiPreparacio.update({ where: { id: params.id }, data: { ...resta, ...(data !== undefined ? { dataPle: data } : {}) } });
   await audit({

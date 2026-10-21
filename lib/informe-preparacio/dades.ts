@@ -21,7 +21,7 @@ import {
   type RefFont,
   type TipusFont,
 } from "../municipi-preparacio";
-import type { AcordSeleccionat, CompromisDossier, DecretSeleccionat, EstatPreparacio, TipusDocumentPreparacio } from "../municipi-preparacio-api";
+import type { AcordSeleccionat, CompromisDossier, DecretSeleccionat, EstatPreparacio, TipusDocumentPreparacio, TipusSessio } from "../municipi-preparacio-api";
 
 // ─── Contracte ───────────────────────────────────────────────────────────────
 
@@ -69,6 +69,10 @@ export interface InformePreparacioDades {
     /** Instruccions i objectius de l'equip */
     notes: string | null;
     actualitzat: string;
+    /** Ple (per defecte) o comissió informativa */
+    tipusSessio?: TipusSessio;
+    /** Nom de la comissió informativa */
+    organNom?: string | null;
   };
   /** Informe normalitzat (lib/municipi-preparacio.ts) */
   informe: InformePreparacio;
@@ -352,6 +356,7 @@ export function recompteVots(informe: InformePreparacio): { vot: RecomanacioVot;
 
 export type ClauSeccioPdf =
   | "resum"
+  | "comissio"
   | "objectius"
   | "context"
   | "punts"
@@ -375,7 +380,7 @@ export type ClauSeccioPdf =
   | "material"
   | "fonts";
 
-export type ClauPart = "essencial" | "ordre" | "mocions" | "control" | "estrategia" | "execucio" | "material" | "annex";
+export type ClauPart = "essencial" | "comissio" | "ordre" | "mocions" | "control" | "estrategia" | "execucio" | "material" | "annex";
 
 export interface DefPart {
   clau: ClauPart;
@@ -394,6 +399,13 @@ export const PARTS: DefPart[] = [
       { clau: "objectius", titol: "Objectius de l’equip" },
       { clau: "context", titol: "Context polític" },
     ],
+  },
+  {
+    clau: "comissio",
+    titol: "La comissió informativa",
+    entradeta:
+      "El vot a cada dictamen i el que preveiem al Ple, què revisar de cada expedient, les preguntes per als tècnics i el govern, les peticions prèvies i la llista de comprovació del regidor.",
+    seccions: [{ clau: "comissio", titol: "Dictàmens i seguiment de la gestió" }],
   },
   {
     clau: "ordre",
@@ -474,6 +486,13 @@ export function teSeccio(d: InformePreparacioDades, clau: ClauSeccioPdf): boolea
       const c = i.context;
       return !!c && !!(c.momentPolitic || c.correlacioForces || c.temesCalents.length || c.relacioPlensAnteriors.length || c.novetats.length);
     }
+    case "comissio": {
+      const k = i.comissio;
+      return (
+        !!k &&
+        !!(k.estrategia || k.composicio || k.dictamens.length || k.seguimentGestio.length || k.peticionsPrevies.length || k.passaAlPle.length || k.checklist.length)
+      );
+    }
     case "punts":
       return i.punts.length > 0;
     case "mocions":
@@ -526,6 +545,13 @@ export function teSeccio(d: InformePreparacioDades, clau: ClauSeccioPdf): boolea
     case "fonts":
       return true;
   }
+}
+
+/** Nom del document segons la sessió: «Preparació del ple» o «Preparació de la comissió informativa» */
+export function nomDocumentPreparacio(d: Pick<InformePreparacioDades, "preparacio">): { curt: string; sessio: string } {
+  return d.preparacio.tipusSessio === "COMISSIO_INFORMATIVA"
+    ? { curt: "Preparació de la comissió informativa", sessio: "la comissió" }
+    : { curt: "Preparació del ple", sessio: "el ple" };
 }
 
 /** Parts amb les seccions que tenen contingut (les parts buides no surten) */

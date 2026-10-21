@@ -3,7 +3,7 @@
  * L'esquema de l'informe és a lib/municipi-preparacio.ts.
  *
  *   GET    {apiBase}/preparacions                         → { items: PreparacioLlista[] }
- *   POST   {apiBase}/preparacions  { titol, dataPle? }    → PreparacioDetall
+ *   POST   {apiBase}/preparacions  { titol, dataPle?, tipusSessio?, organNom? } → PreparacioDetall
  *   GET    {apiBase}/preparacions/{id}[?informe=<versioId>] → PreparacioDetall
  *   PATCH  {apiBase}/preparacions/{id}  PreparacioPatch   → PreparacioDetall
  *   DELETE {apiBase}/preparacions/{id}
@@ -38,12 +38,33 @@ export const TIPUS_DOCUMENT_PREPARACIO_LABEL: Record<TipusDocumentPreparacio, st
   ALTRE: "Altres",
 };
 
+/** Sessió que es prepara: un ple o una sessió d'una comissió informativa */
+export const TIPUS_SESSIO = ["PLE", "COMISSIO_INFORMATIVA"] as const;
+export type TipusSessio = (typeof TIPUS_SESSIO)[number];
+export const TIPUS_SESSIO_LABEL: Record<TipusSessio, string> = {
+  PLE: "Ple",
+  COMISSIO_INFORMATIVA: "Comissió informativa",
+};
+
+export function esComissio(p: { tipusSessio: TipusSessio }): boolean {
+  return p.tipusSessio === "COMISSIO_INFORMATIVA";
+}
+
+/** Nom curt de la sessió per a textos de la UI: «el ple» / «la comissió» */
+export function nomSessio(p: { tipusSessio: TipusSessio }, article = true): string {
+  return esComissio(p) ? (article ? "la comissió" : "comissió") : article ? "el ple" : "ple";
+}
+
 /** Estat de la generació de l'informe a l'app */
 export type EstatInforme = "PENDENT" | "PROCESSANT" | "COMPLETAT" | "ERROR";
 
 export interface PreparacioLlista {
   id: string;
   titol: string;
+  tipusSessio: TipusSessio;
+  /** Nom de la comissió informativa (només comissions) */
+  organNom: string | null;
+  /** Data de la sessió (ple o comissió) */
   dataPle: string | null;
   estat: EstatPreparacio;
   nDocuments: number;
@@ -142,6 +163,9 @@ export interface RegidorBasic {
 }
 
 export interface PreparacioDetall extends PreparacioLlista {
+  /** Regidors membres de la comissió (només comissions) */
+  organMembresIds: string[];
+  votPonderat: boolean;
   ordreDia: string | null;
   notes: string | null;
   decretIds: string[];
@@ -170,6 +194,10 @@ export interface PreparacioDetall extends PreparacioLlista {
 
 export interface PreparacioPatch {
   titol?: string;
+  tipusSessio?: TipusSessio;
+  organNom?: string | null;
+  organMembresIds?: string[];
+  votPonderat?: boolean;
   dataPle?: string | null;
   estat?: EstatPreparacio;
   ordreDia?: string | null;

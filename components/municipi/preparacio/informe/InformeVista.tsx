@@ -19,7 +19,7 @@ import {
   type ComptadorsInforme,
   type InformePreparacio,
 } from "@/lib/municipi-preparacio";
-import type { PreparacioDetall } from "@/lib/municipi-preparacio-api";
+import { esComissio, type PreparacioDetall } from "@/lib/municipi-preparacio-api";
 import { Desplegable, Xip, dataHora } from "../ui";
 import { SeccioContext, SeccioMocions, SeccioPunts, SeccioResum } from "./SeccionsPrincipals";
 import {
@@ -39,6 +39,7 @@ import {
   SeccioRiscos,
   SeccioTransversal,
 } from "./SeccionsEstrategia";
+import { SeccioComissio } from "./SeccioComissio";
 import { SeccioAgenda, SeccioDades, SeccioFontsConsultades, SeccioLimitacions, SeccioPostPle } from "./SeccionsSeguiment";
 
 /** Recompte (o presència) de cada secció per a l'índex */
@@ -46,6 +47,7 @@ function presencia(inf: InformePreparacio, c: ComptadorsInforme): Record<ClauSec
   return {
     resumExecutiu: inf.resumExecutiu ? true : 0,
     context: inf.context ? true : 0,
+    comissio: inf.comissio ? c.dictamens || true : 0,
     punts: c.punts,
     mocions: c.mocions,
     fiscalitzacio: c.fiscalitzacio,
@@ -194,6 +196,7 @@ function InformeComplet({
                 (s.clau === "fiscalitzacio" && c.fiscalitzacioGreu > 0) ||
                 (s.clau === "riscos" && c.riscosAlts > 0) ||
                 (s.clau === "aprofitamentTransversal" && c.transversalARevalidar > 0) ||
+                (s.clau === "comissio" && c.informesQueFalten > 0) ||
                 s.clau === "promesesIncomplertes";
               return (
                 <li key={s.clau}>
@@ -221,6 +224,7 @@ function InformeComplet({
         <div className="space-y-16 min-w-0">
           {informe.resumExecutiu && <SeccioResum r={informe.resumExecutiu} comptadors={c} />}
           {informe.context && <SeccioContext c={informe.context} />}
+          {informe.comissio && <SeccioComissio c={informe.comissio} informeId={informeId} />}
           {informe.punts.length > 0 && <SeccioPunts punts={informe.punts} mocions={informe.mocions} />}
           {informe.mocions.length > 0 && <SeccioMocions mocions={informe.mocions} />}
           {informe.fiscalitzacio.length > 0 && <SeccioFiscalitzacio items={informe.fiscalitzacio} />}
@@ -299,7 +303,9 @@ function InformeBuit({ p, potEditar, generant, onGenera }: { p: PreparacioDetall
           <p className="text-[12px] text-text-secondary mt-4 leading-relaxed">
             {generant
               ? "Pot trigar uns minuts. Pots seguir afegint material o consultar-lo; l'informe apareixerà aquí quan estigui llest."
-              : "La IA llegirà tot el material del dossier i proposarà què votar a cada punt, què fiscalitzar, preguntes, precs, argumentari, comunicació i riscos."}
+              : esComissio(p)
+                ? "La IA llegirà tot el material del dossier i proposarà el vot a cada dictamen i el previst al Ple, què revisar de cada expedient, quins informes falten, preguntes per als tècnics i el govern, esmenes, què reservar per al Ple i una llista de comprovació per al regidor."
+                : "La IA llegirà tot el material del dossier i proposarà què votar a cada punt, què fiscalitzar, preguntes, precs, argumentari, comunicació i riscos."}
           </p>
         </div>
         {potEditar && !generant && (
@@ -323,7 +329,7 @@ function InformeBuit({ p, potEditar, generant, onGenera }: { p: PreparacioDetall
         <div className="text-[12px] text-text-secondary leading-relaxed">
           <p className="font-semibold text-text-primary">També el pot omplir una IA externa</p>
           <p className="mt-2">
-            Des d&apos;un assistent connectat a Clio per MCP, demana-li que prepari aquest ple: farà servir l&apos;eina{" "}
+            Des d&apos;un assistent connectat a Clio per MCP, demana-li que prepari {esComissio(p) ? "aquesta comissió" : "aquest ple"}: farà servir l&apos;eina{" "}
             <code className="px-4 rounded-[4px] bg-background border border-border text-[11px]">obtenir_preparacio</code> per llegir el dossier i{" "}
             <code className="px-4 rounded-[4px] bg-background border border-border text-[11px]">enviar_preparacio</code> per desar l&apos;informe, que apareixerà aquí
             com una versió nova.

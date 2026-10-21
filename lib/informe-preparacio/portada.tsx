@@ -13,7 +13,7 @@ import { A4, C, TONS, type NomTo } from "../informe-comu/estils";
 import { Icona } from "../informe-comu/icones";
 import { Xip } from "../informe-comu/peces";
 import { dataHora, majuscula, retalla, t } from "../informe-ple/util";
-import { VOT_CURT, diesFinsPle, equip, ordreDelDia, recompteVots, textDiesPle, trobaGrup, siglesGrup, type PrepRegidor } from "./dades";
+import { VOT_CURT, diesFinsPle, nomDocumentPreparacio, equip, ordreDelDia, recompteVots, textDiesPle, trobaGrup, siglesGrup, type PrepRegidor } from "./dades";
 import { ICONA_VOT, toVot, type Ctx } from "./peces";
 
 const MX = 50;
@@ -156,7 +156,7 @@ export function Portada({ c }: { c: Ctx }) {
               letterSpacing: 0.3,
             }}
           >
-            Preparació del ple · {t(d.municipi.nom)}
+            {nomDocumentPreparacio(d).curt} · {t(d.municipi.nom)}
           </Text>
         </View>
         <Text style={[lbl, { color: C.blau }]}>Document intern · Confidencial</Text>
@@ -254,7 +254,9 @@ export function Portada({ c }: { c: Ctx }) {
           )}
         </View>
         <View style={{ flex: 1, paddingLeft: 20 }}>
-          <Text style={[lbl, { color: C.blau, fontSize: 7.4, letterSpacing: 2.2 }]}>Dossier de preparació del ple</Text>
+          <Text style={[lbl, { color: C.blau, fontSize: 7.4, letterSpacing: 2.2 }]}>
+            {d.preparacio.tipusSessio === "COMISSIO_INFORMATIVA" ? "Dossier de preparació de la comissió" : "Dossier de preparació del ple"}
+          </Text>
           <Text
             style={{
               fontFamily: "Serif",
@@ -286,7 +288,11 @@ export function Portada({ c }: { c: Ctx }) {
               marginTop: 12,
             }}
           >
-            {tipusPle ? <Xip to="marca" text={tipusPle} icona="landmark" /> : null}
+            {d.preparacio.tipusSessio === "COMISSIO_INFORMATIVA" ? (
+              <Xip to="violet" text={d.preparacio.organNom ? retalla(t(d.preparacio.organNom), 60) : "Comissió informativa"} icona="users" />
+            ) : tipusPle ? (
+              <Xip to="marca" text={tipusPle} icona="landmark" />
+            ) : null}
             <Xip to={ESTAT_TO[d.preparacio.estat] ?? "slate"} text={ESTAT_PREPARACIO_LABEL[d.preparacio.estat]} icona="flag" />
             {sem ? <Xip to={COLOR_SEMAFOR[sem.global]} text={`Semàfor: ${SEMAFOR_LABEL[sem.global]}`} icona="zap" /> : null}
           </View>
@@ -530,7 +536,7 @@ export function Portada({ c }: { c: Ctx }) {
       >
         <View style={{ flexDirection: "row" }}>
           <View style={{ flex: 1.25, paddingRight: 20 }}>
-            <Text style={[lbl, { color: C.blauMig }]}>{nosaltres.length ? "El nostre equip al ple" : "Equip"}</Text>
+            <Text style={[lbl, { color: C.blauMig }]}>{nosaltres.length ? (d.preparacio.tipusSessio === "COMISSIO_INFORMATIVA" ? "El nostre equip" : "El nostre equip al ple") : "Equip"}</Text>
             {nosaltres.length ? (
               <View
                 style={{

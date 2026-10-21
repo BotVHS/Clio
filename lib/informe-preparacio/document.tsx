@@ -14,7 +14,7 @@ import { CapcaleraPeuV2, CapPart, CapSeccio, Marcador, type Paginacio } from "..
 import type { NomIcona } from "../informe-comu/icones";
 import { registraFonts } from "../informe-ple/fonts";
 import { dataLlarga, retalla, t } from "../informe-ple/util";
-import { partsActives, siglesGrup, trobaGrup, type ClauSeccioPdf, type InformePreparacioDades } from "./dades";
+import { nomDocumentPreparacio, partsActives, siglesGrup, trobaGrup, type ClauSeccioPdf, type InformePreparacioDades } from "./dades";
 import type { Ctx } from "./peces";
 import { Portada } from "./portada";
 import { Agenda, Dades, Fonts, Material, PostPle } from "./seccions-annex";
@@ -22,11 +22,13 @@ import { Compromisos, Contradiccions, Fiscalitzacio, Precs, Preguntes, Promeses,
 import { Context, Llegenda, NUMERALS, Objectius, PaginaSumari, ResumExecutiu } from "./seccions-essencial";
 import { Aliances, Argumentari, Comunicacio, MocionsPropostes, Riscos, Transversal } from "./seccions-estrategia";
 import { Mocions, Punts } from "./seccions-ordre";
+import { Comissio } from "./seccions-comissio";
 
 registraFonts();
 
 const SECCIONS: Record<ClauSeccioPdf, { C: (p: { c: Ctx }) => ReactElement | null; icona: NomIcona }> = {
   resum: { C: ResumExecutiu, icona: "sparkles" },
+  comissio: { C: Comissio, icona: "users" },
   objectius: { C: Objectius, icona: "target" },
   context: { C: Context, icona: "landmark" },
   punts: { C: Punts, icona: "listChecks" },
@@ -52,7 +54,7 @@ const SECCIONS: Record<ClauSeccioPdf, { C: (p: { c: Ctx }) => ReactElement | nul
 };
 
 /** Parts amb una sola secció homònima: no cal capçalera de secció */
-const SENSE_CAP: ClauSeccioPdf[] = ["punts", "mocions", "fonts"];
+const SENSE_CAP: ClauSeccioPdf[] = ["punts", "mocions", "fonts", "comissio"];
 
 export function InformePreparacioDocument({ dades, p }: { dades: InformePreparacioDades; p: Paginacio }) {
   const d = dades;
@@ -61,13 +63,14 @@ export function InformePreparacioDocument({ dades, p }: { dades: InformePreparac
   const titol = t(d.preparacio.titol);
   const municipi = t(d.municipi.nom);
   const data = d.preparacio.dataPle ? dataLlarga(d.preparacio.dataPle) : "";
+  const nomDoc = nomDocumentPreparacio(d);
 
   return (
     <Document
-      title={`Preparació del ple · ${titol} · ${municipi}`}
+      title={`${nomDoc.curt} · ${titol} · ${municipi}`}
       author="Clio"
-      subject={`Dossier de preparació del ple${data ? ` del ${data}` : ""}`}
-      keywords="ple municipal, preparació, ordre del dia, mocions, vots"
+      subject={`Dossier de ${nomDoc.curt.toLowerCase()}${data ? ` del ${data}` : ""}`}
+      keywords="ple municipal, comissió informativa, preparació, ordre del dia, dictàmens, mocions, vots"
       creator="Clio"
       producer="Clio"
       language="ca"
@@ -91,7 +94,7 @@ export function InformePreparacioDocument({ dades, p }: { dades: InformePreparac
         return (
           <Page key={part.clau} size="A4" style={v2.pagina} wrap>
             <CapcaleraPeuV2
-              document="Preparació del ple"
+              document={nomDoc.curt}
               context={(pagina) => etiquetes.get(p.actiu(claus, pagina) ?? "") ?? part.titol}
               peu={[municipi, retalla(titol, 48), data].filter(Boolean).join("  ·  ")}
             />

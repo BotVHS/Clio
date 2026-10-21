@@ -88,6 +88,8 @@ export async function dadesInformePreparacio(espaiId: string, municipi: string, 
         ordreDia: puntsOrdreDia(p.ordreDia),
         notes: p.notes,
         actualitzat: p.updatedAt,
+        tipusSessio: p.tipusSessio,
+        organNom: p.organNom,
       },
       informe,
       versio: {

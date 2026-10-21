@@ -16,6 +16,7 @@ import type {
   PreparacioLlista,
   PreparacioPatch,
   TipusDocumentPreparacio,
+  TipusSessio,
 } from "@/lib/municipi-preparacio-api";
 
 export class PreparacioApiError extends Error {
@@ -69,7 +70,7 @@ export function useCrearPreparacio() {
   const { slug, apiBase } = useMunicipi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (dades: { titol: string; dataPle: string | null }) =>
+    mutationFn: (dades: { titol: string; dataPle: string | null; tipusSessio?: TipusSessio; organNom?: string | null }) =>
       prepFetch<PreparacioDetall>(`${apiBase}/preparacions`, { method: "POST", body: JSON.stringify(dades) }),
     onSuccess: (p) => {
       qc.setQueryData(prepKey(slug, "detall", p.id, null), p);

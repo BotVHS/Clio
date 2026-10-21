@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * Llista de projectes de preparació del ple: targetes amb data del ple, estat,
- * material recollit i estat de l'informe; diàleg «Nou projecte».
+ * Llista de projectes de preparació de plens i comissions informatives:
+ * targetes amb data de la sessió, estat, material recollit i estat de
+ * l'informe; diàleg «Nou projecte» (ple o comissió informativa).
  */
 
 import { useState } from "react";
@@ -17,14 +18,16 @@ import {
   MessageSquareText,
   Plus,
   RotateCcw,
+  Landmark,
   ScrollText,
   Sparkles,
+  Users,
 } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { ActionButton, EmptyState, Field, HeroCard, Modal, controlCls } from "@/components/municipi/tauler/ui";
 import { useToast } from "@/components/ui/Toast";
 import { Skeleton } from "@/components/ui/Skeleton";
-import type { PreparacioLlista as PrepLlista } from "@/lib/municipi-preparacio-api";
+import { TIPUS_SESSIO_LABEL, esComissio, type PreparacioLlista as PrepLlista, type TipusSessio } from "@/lib/municipi-preparacio-api";
 import { useCrearPreparacio, usePreparacions, errorText } from "./usePreparacio";
 import { EstatInformeXip, EstatPreparacioXip, dataCurta, diesFinsPle, tempsRelatiu, textDiesPle } from "./ui";
 
@@ -49,8 +52,8 @@ export function PreparacioLlista() {
         icon={<ClipboardList size={20} />}
         titleAs="h2"
         eyebrow="Preparar el ple"
-        title="Prepara el proper ple amb IA"
-        subtitle={<>{nom} · Ordre del dia, decrets, Junta de Govern i mocions en un sol dossier, i un informe amb què votar i per què</>}
+        title="Prepara plens i comissions informatives amb IA"
+        subtitle={<>{nom} · Ordre del dia, expedients, decrets, Junta de Govern i mocions en un sol dossier, i un informe amb què votar i per què</>}
         right={
           potEditar && items.length > 0 ? (
             <ActionButton variant="secondary" onClick={() => setNou(true)} className="w-full sm:w-auto">
@@ -94,7 +97,7 @@ export function PreparacioLlista() {
         </ul>
       )}
 
-      {potEditar && <NouProjecte open={nou} onClose={() => setNou(false)} />}
+      {potEditar && <NouProjecte open={nou} onClose={() => setNou(false)} comissions={Array.from(new Set(items.map((x) => x.organNom).filter((x): x is string => !!x)))} />}
     </div>
   );
 }
@@ -111,21 +114,29 @@ function TargetaProjecte({ p }: { p: PrepLlista }) {
       }`}
     >
       <div className="flex flex-wrap items-center gap-6">
+        {esComissio(p) && (
+          <span className="inline-flex items-center gap-4 px-8 py-[2px] rounded-pill border border-violet-200 bg-violet-50 text-[11px] font-semibold text-violet-800">
+            <Users size={11} aria-hidden /> Comissió informativa
+          </span>
+        )}
         <EstatPreparacioXip estat={p.estat} />
         <EstatInformeXip estat={p.informeEstat} teInforme={!!p.darrerInformeAt} />
       </div>
       <h3 className="mt-10 text-[16px] font-semibold text-text-primary leading-snug group-hover:text-brand break-words">{p.titol}</h3>
+      {esComissio(p) && p.organNom && p.organNom !== p.titol && <p className="mt-2 text-[12px] text-text-secondary break-words">{p.organNom}</p>}
       <p className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-[12px] text-text-secondary">
         <CalendarDays size={13} className="text-text-tertiary" aria-hidden />
         {p.dataPle ? (
           <>
-            <span>Ple del {dataCurta(p.dataPle)}</span>
+            <span>
+              {esComissio(p) ? "Sessió del" : "Ple del"} {dataCurta(p.dataPle)}
+            </span>
             {dies != null && (
               <span className={proper ? "font-semibold text-amber-800" : "text-text-tertiary"}>· {textDiesPle(dies)}</span>
             )}
           </>
         ) : (
-          <span className="text-text-tertiary">Sense data del ple</span>
+          <span className="text-text-tertiary">{esComissio(p) ? "Sense data de la sessió" : "Sense data del ple"}</span>
         )}
       </p>
       <dl className="mt-12 flex flex-wrap gap-x-14 gap-y-4 text-[12px] text-text-secondary">
@@ -154,16 +165,16 @@ function Comptador({ icon, n, label }: { icon: React.ReactNode; n: number; label
 
 function EstatBuit({ potEditar, onNou }: { potEditar: boolean; onNou: () => void }) {
   const passos = [
-    { icon: ListChecks, titol: "Recull el material", text: "L'ordre del dia, els decrets d'alcaldia i els acords de la Junta de Govern del darrer mes, i les mocions dels altres grups." },
-    { icon: Sparkles, titol: "Genera l'informe", text: "La IA proposa què votar a cada punt i per què, què fiscalitzar, preguntes, precs, argumentari i riscos." },
+    { icon: ListChecks, titol: "Recull el material", text: "L'ordre del dia, les propostes de dictamen i els expedients, els decrets d'alcaldia i els acords de la Junta de Govern, i les mocions dels altres grups." },
+    { icon: Sparkles, titol: "Genera l'informe", text: "Per al ple: què votar i per què, què fiscalitzar, preguntes, precs, argumentari i riscos. Per a les comissions: vot a cada dictamen, què revisar de l'expedient, preguntes als tècnics i què reservar per al ple." },
     { icon: MessageSquareText, titol: "Pregunta al dossier", text: "Conversa amb la IA sobre el material per preparar intervencions, preguntes o publicacions." },
   ];
   return (
     <div className="rounded-card border border-border bg-surface shadow-card">
       <EmptyState
         icon={<ClipboardList size={20} />}
-        title="Encara no hi ha cap ple en preparació"
-        text="Crea un projecte per a cada ple: hi reuniràs tot el material i en podràs obtenir un informe de preparació complet."
+        title="Encara no hi ha cap ple ni comissió en preparació"
+        text="Crea un projecte per a cada ple o sessió de comissió informativa: hi reuniràs tot el material i en podràs obtenir un informe de preparació complet."
         action={
           potEditar ? (
             <ActionButton onClick={onNou}>
@@ -193,14 +204,31 @@ function EstatBuit({ potEditar, onNou }: { potEditar: boolean; onNou: () => void
   );
 }
 
-function NouProjecte({ open, onClose }: { open: boolean; onClose: () => void }) {
+const OPCIONS_SESSIO: Array<{ id: TipusSessio; icon: typeof Landmark; text: string }> = [
+  { id: "PLE", icon: Landmark, text: "Sessió del Ple: punts, mocions, precs i preguntes." },
+  { id: "COMISSIO_INFORMATIVA", icon: Users, text: "Dictàmens previs al Ple i seguiment de la gestió." },
+];
+
+function NouProjecte({ open, onClose, comissions }: { open: boolean; onClose: () => void; comissions: string[] }) {
   const { basePath } = useMunicipi();
   const router = useRouter();
   const toast = useToast();
   const crea = useCrearPreparacio();
+  const [tipus, setTipus] = useState<TipusSessio>("PLE");
+  const [organ, setOrgan] = useState("");
   const [titol, setTitol] = useState("");
   const [dataPle, setDataPle] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const comissio = tipus === "COMISSIO_INFORMATIVA";
+  const titolPerDefecte = comissio
+    ? organ.trim()
+      ? `${organ.trim()}${dataPle ? ` · ${dataCurta(dataPle)}` : ""}`
+      : dataPle
+        ? `Comissió informativa del ${dataCurta(dataPle)}`
+        : ""
+    : dataPle
+      ? `Ple del ${dataCurta(dataPle)}`
+      : "";
 
   const tanca = () => {
     if (crea.isPending) return;
@@ -210,19 +238,21 @@ function NouProjecte({ open, onClose }: { open: boolean; onClose: () => void }) 
 
   const envia = (e: React.FormEvent) => {
     e.preventDefault();
-    const t = titol.trim() || (dataPle ? `Ple del ${dataCurta(dataPle)}` : "");
+    const t = titol.trim() || titolPerDefecte;
     if (!t) {
-      setError("Escriu un títol o tria la data del ple.");
+      setError(comissio ? "Escriu el nom de la comissió, un títol o tria la data de la sessió." : "Escriu un títol o tria la data del ple.");
       return;
     }
     setError(null);
     crea.mutate(
-      { titol: t, dataPle: dataPle || null },
+      { titol: t.slice(0, 200), dataPle: dataPle || null, tipusSessio: tipus, organNom: comissio ? organ.trim() || null : null },
       {
         onSuccess: (p) => {
           toast.success("Projecte creat");
           setTitol("");
           setDataPle("");
+          setOrgan("");
+          setTipus("PLE");
           onClose();
           router.push(`${basePath}/preparacio/${encodeURIComponent(p.id)}`);
         },
@@ -232,9 +262,52 @@ function NouProjecte({ open, onClose }: { open: boolean; onClose: () => void }) 
   };
 
   return (
-    <Modal open={open} onClose={tanca} title="Nou projecte de preparació" subtitle="Després hi podràs afegir l'ordre del dia, els decrets, els acords i les mocions." width={460}>
+    <Modal open={open} onClose={tanca} title="Nou projecte de preparació" subtitle="Després hi podràs afegir l'ordre del dia, els expedients, els decrets, els acords i les mocions." width={520}>
       <form onSubmit={envia} className="space-y-14" noValidate>
-        <Field label="Data del ple" hint="Serveix per seleccionar automàticament els decrets i acords del mes anterior.">
+        <fieldset>
+          <legend className="text-[12px] font-semibold text-text-primary mb-6">Què prepares?</legend>
+          <div role="radiogroup" className="grid gap-8 sm:grid-cols-2">
+            {OPCIONS_SESSIO.map(({ id, icon: Icon, text }) => {
+              const on = tipus === id;
+              return (
+                <label
+                  key={id}
+                  className={`flex gap-10 rounded-small border px-12 py-10 cursor-pointer transition-colors motion-reduce:transition-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand/40 ${
+                    on ? "border-brand bg-brand-light" : "border-border hover:bg-background"
+                  }`}
+                >
+                  <input type="radio" name="tipus-sessio" value={id} checked={on} onChange={() => setTipus(id)} className="sr-only" />
+                  <Icon size={16} className={`shrink-0 mt-2 ${on ? "text-brand" : "text-text-tertiary"}`} aria-hidden />
+                  <span className="min-w-0">
+                    <span className="block text-[13px] font-semibold text-text-primary">{TIPUS_SESSIO_LABEL[id]}</span>
+                    <span className="block text-[11px] text-text-secondary leading-snug">{text}</span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+        {comissio && (
+          <Field label="Nom de la comissió" hint="Tal com consta a la convocatòria. Les que ja has preparat surten com a suggeriment.">
+            <input
+              value={organ}
+              onChange={(e) => setOrgan(e.target.value)}
+              maxLength={200}
+              list="comissions-anteriors"
+              placeholder="P. ex. Comissió Informativa d'Hisenda i Serveis Generals"
+              className={controlCls}
+            />
+            <datalist id="comissions-anteriors">
+              {comissions.map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
+          </Field>
+        )}
+        <Field
+          label={comissio ? "Data de la sessió" : "Data del ple"}
+          hint="Serveix per seleccionar automàticament els decrets i acords del mes anterior."
+        >
           <input type="date" value={dataPle} onChange={(e) => setDataPle(e.target.value)} className={controlCls} />
         </Field>
         <Field label="Títol">
@@ -242,8 +315,7 @@ function NouProjecte({ open, onClose }: { open: boolean; onClose: () => void }) 
             value={titol}
             onChange={(e) => setTitol(e.target.value)}
             maxLength={200}
-            autoFocus
-            placeholder={dataPle ? `Ple del ${dataCurta(dataPle)}` : "P. ex. Ple ordinari d'octubre"}
+            placeholder={titolPerDefecte || (comissio ? "P. ex. Comissió d'Hisenda d'octubre" : "P. ex. Ple ordinari d'octubre")}
             className={controlCls}
           />
         </Field>

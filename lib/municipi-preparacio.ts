@@ -158,6 +158,19 @@ export const EIX_PRIORITAT = [
 ] as const;
 export type EixPrioritat = (typeof EIX_PRIORITAT)[number];
 
+// ─── Comissions informatives ─────────────────────────────────────────────────
+
+/** Vot al dictamen a la comissió informativa. RESERVA_VOT: no es vota a favor ni en contra i es reserva el vot per al Ple. */
+export const POSICIO_DICTAMEN = ["FAVORABLE", "DESFAVORABLE", "ABSTENCIO", "RESERVA_VOT", "PENDENT"] as const;
+export type PosicioDictamen = (typeof POSICIO_DICTAMEN)[number];
+
+/** Estat d'un informe preceptiu a l'expedient (secretaria, intervenció, tècnic...). */
+export const ESTAT_INFORME_EXPEDIENT = ["CONSTA", "FALTA", "INCOMPLET", "DESFAVORABLE", "DESCONEGUT"] as const;
+export type EstatInformeExpedient = (typeof ESTAT_INFORME_EXPEDIENT)[number];
+
+export const MOMENT_COMISSIO = ["ABANS", "DURANT", "DESPRES"] as const;
+export type MomentComissio = (typeof MOMENT_COMISSIO)[number];
+
 // ─── Peces comunes ────────────────────────────────────────────────────────────
 
 const idClio = z.string().trim().min(1).max(80);
@@ -674,6 +687,93 @@ const postPleSchema = z.object({
   fonts: fonts(),
 });
 
+// ─── Secció de comissió informativa ───────────────────────────────────────────
+
+const informeExpedientSchema = z.object({
+  informe: txt(300).describe("Informe o document de l'expedient (p. ex. 'Informe de la Intervenció', 'Informe jurídic de Secretaria', 'Informe tècnic', 'Certificat d'existència de crèdit')"),
+  estat: z.enum(ESTAT_INFORME_EXPEDIENT).default("DESCONEGUT"),
+  observacions: optTxt(1500).describe("Què diu (amb cita literal si consta) o per què és rellevant que falti"),
+  fonts: fonts(),
+});
+
+const preguntaAclarimentSchema = z.object({
+  pregunta: txt(1000).describe("Pregunta exacta, llesta per fer a la comissió"),
+  adrecadaA: optTxt(200).describe("Regidor delegat, president de la comissió o tècnic/a (secretari, interventor...)"),
+  objectiu: optTxt(600).describe("Què volem aconseguir: una dada, un compromís, que consti en acta..."),
+  siResposta: optTxt(800).describe("Com canvia la nostra posició segons la resposta"),
+});
+
+const dictamenSchema = z.object({
+  puntNumero: optTxt(20).describe("Número del punt a l'ordre del dia de la comissió"),
+  titol: txt(600),
+  expedient: optTxt(120).describe("Número d'expedient, si consta al dossier"),
+  docId: idClio.optional().describe("Id del document del dossier amb la proposta de dictamen"),
+  materia: optTxt(200).describe("Matèria: ordenança fiscal, pressupost, modificació de crèdit, contractació, urbanisme, moció..."),
+  prioritat: z.enum(PRIORITAT).optional(),
+  resum: optTxt(2000).describe("Què es proposa al Ple, en 1-3 frases"),
+  posicio: z.enum(POSICIO_DICTAMEN).default("PENDENT").describe("Vot recomanat al dictamen a la comissió"),
+  justificacio: optTxt(2000).describe("Per què aquesta posició a la comissió"),
+  votPrevistAlPle: z.enum(RECOMANACIO_VOT).default("PENDENT").describe("Vot previst al Ple (pot dependre de les respostes i esmenes)"),
+  condicionsCanvi: optTxt(1000).describe("Què faria canviar el vot entre la comissió i el Ple (respostes, esmenes acceptades, informes que arribin)"),
+  informesExpedient: z.array(informeExpedientSchema).max(12).default([]).describe("Informes preceptius o rellevants de l'expedient i si hi consten"),
+  documentacioARevisar: llista(12, 600).describe("Documents concrets de l'expedient a revisar abans de la sessió i què s'hi ha de mirar"),
+  mancances: llista(10, 800).describe("Defectes de l'expedient: informes que falten, terminis, motivació insuficient, xifres que no quadren"),
+  preguntesAclariment: z.array(preguntaAclarimentSchema).max(10).default([]),
+  esmenes: z.array(esmenaSchema).max(10).default([]).describe("Esmenes per presentar ja a la comissió (o anunciar per al Ple)"),
+  votParticular: optTxt(4000).describe("Text del vot particular si el dictamen surt amb el nostre vot en contra i volem defensar una alternativa al Ple"),
+  queConstiEnActa: optTxt(1500).describe("Manifestació breu que cal demanar que consti en acta"),
+  previsioVotsAltresGrups: z.array(previsioVotSchema).max(20).default([]),
+  fonts: fonts(),
+});
+export type DictamenComissio = z.infer<typeof dictamenSchema>;
+
+const seguimentGestioSchema = z.object({
+  tema: txt(300),
+  pregunta: txt(1200).describe("Pregunta de control de la gestió (alcaldia, JGL, regidors delegats), llesta per fer"),
+  adrecadaA: optTxt(200),
+  objectiu: optTxt(600),
+  prioritat: z.enum(PRIORITAT).optional(),
+  fonts: fonts(),
+});
+
+const peticioPreviaSchema = z.object({
+  peticio: txt(1500).describe("Què cal demanar abans de la sessió: accés a l'expedient, un informe, la presència d'un tècnic o la compareixença d'un regidor delegat, incloure un punt..."),
+  aQui: optTxt(200).describe("Presidència de la comissió, alcaldia, secretaria..."),
+  abansDe: data.optional(),
+  baseLegal: optTxt(400),
+  prioritat: z.enum(PRIORITAT).optional(),
+});
+
+const passaAlPleSchema = z.object({
+  puntNumero: optTxt(20),
+  titol: txt(600),
+  accio: txt(1500).describe("Què cal preparar per al Ple a partir del que passi a la comissió"),
+  quan: data.optional(),
+});
+
+const checklistComissioSchema = z.object({
+  moment: z.enum(MOMENT_COMISSIO).default("ABANS"),
+  accio: txt(800),
+  responsable: optTxt(120),
+  fet: z.boolean().default(false),
+});
+
+const comissioSchema = z
+  .object({
+    organ: optTxt(300).describe("Nom de la comissió informativa"),
+    funcioIMarc: optTxt(1500).describe("Recordatori breu del que pot fer i no pot fer la comissió en aquesta sessió (dictamen previ al Ple, no resolutiva, seguiment de la gestió)"),
+    composicio: optTxt(2000).describe("Qui hi seu, la nostra representació, vot ponderat o no, i aritmètica dels dictàmens"),
+    estrategia: optTxt(3000).describe("Com actuar en aquesta sessió: què obtenir, què avançar i què reservar per al Ple, amb qui negociar"),
+    dictamens: z.array(dictamenSchema).max(60).default([]).describe("Un element per a cada assumpte de l'ordre del dia que s'ha de dictaminar"),
+    assumptesSenseDictamen: llista(15, 1000).describe("Assumptes que podrien anar al Ple per urgència sense dictamen previ, i com reaccionar"),
+    seguimentGestio: z.array(seguimentGestioSchema).max(30).default([]).describe("Preguntes de control i seguiment de la gestió per a la part de la sessió que ho permeti"),
+    peticionsPrevies: z.array(peticioPreviaSchema).max(20).default([]).describe("Peticions a fer ABANS de la sessió"),
+    passaAlPle: z.array(passaAlPleSchema).max(30).default([]).describe("Què cal preparar per al Ple a partir d'aquesta comissió"),
+    checklist: z.array(checklistComissioSchema).max(40).default([]).describe("Llista de comprovació per al nostre regidor a la comissió (abans, durant, després)"),
+  })
+  .describe("Preparació específica d'una sessió de COMISSIÓ INFORMATIVA (només si el dossier és d'una comissió)");
+export type ComissioPreparacio = z.infer<typeof comissioSchema>;
+
 // ─── Esquema complet ──────────────────────────────────────────────────────────
 
 export const informePreparacioSchema = z
@@ -682,6 +782,7 @@ export const informePreparacioSchema = z
     metadades: metadadesSchema.optional(),
     resumExecutiu: resumExecutiuSchema.optional(),
     context: contextSchema.optional(),
+    comissio: comissioSchema.optional(),
     punts: z.array(puntSchema).max(80).default([]).describe("Un element per punt de l'ordre del dia, en ordre"),
     mocions: z.array(mocioSchema).max(30).default([]).describe("Anàlisi detallada de cada moció d'un altre grup"),
     fiscalitzacio: z.array(fiscalitzacioSchema).max(60).default([]).describe("Oportunitats de fiscalització (decrets, JGL)"),
@@ -707,7 +808,7 @@ export const informePreparacioSchema = z
     limitacions: llista(15, 800).describe("Què no s'ha pogut analitzar o falta al dossier"),
     fontsConsultades: z.array(refFontSchema).max(200).default([]).describe("Totes les fonts del dossier efectivament consultades"),
   })
-  .describe("Informe de preparació d'un ple municipal (Clio, versió 1)");
+  .describe("Informe de preparació d'un ple municipal o d'una comissió informativa (Clio, versió 1)");
 
 export type InformePreparacio = z.infer<typeof informePreparacioSchema>;
 export type ResumExecutiu = z.infer<typeof resumExecutiuSchema>;
@@ -893,10 +994,41 @@ export const COLOR_ESTAT_COMPROMIS: Record<EstatCompromis, ColorUI> = {
   PENDENT_VERIFICACIO: "slate", EN_CURS: "sky", COMPLERT: "emerald", PARCIAL: "amber", INCOMPLERT: "rose", DESCARTAT: "slate",
 };
 
+export const POSICIO_DICTAMEN_LABEL: Record<PosicioDictamen, string> = {
+  FAVORABLE: "Favorable",
+  DESFAVORABLE: "Desfavorable",
+  ABSTENCIO: "Abstenció",
+  RESERVA_VOT: "Reserva de vot",
+  PENDENT: "Pendent",
+};
+export const COLOR_POSICIO_DICTAMEN: Record<PosicioDictamen, ColorUI> = {
+  FAVORABLE: "emerald",
+  DESFAVORABLE: "rose",
+  ABSTENCIO: "amber",
+  RESERVA_VOT: "violet",
+  PENDENT: "slate",
+};
+export const ESTAT_INFORME_EXPEDIENT_LABEL: Record<EstatInformeExpedient, string> = {
+  CONSTA: "Consta",
+  FALTA: "Falta",
+  INCOMPLET: "Incomplet",
+  DESFAVORABLE: "Desfavorable",
+  DESCONEGUT: "Per comprovar",
+};
+export const COLOR_ESTAT_INFORME_EXPEDIENT: Record<EstatInformeExpedient, ColorUI> = {
+  CONSTA: "emerald",
+  FALTA: "rose",
+  INCOMPLET: "amber",
+  DESFAVORABLE: "orange",
+  DESCONEGUT: "slate",
+};
+export const MOMENT_COMISSIO_LABEL: Record<MomentComissio, string> = { ABANS: "Abans de la sessió", DURANT: "Durant la sessió", DESPRES: "Després de la sessió" };
+
 /** Títols i ordre de les seccions de l'informe (per a la navegació de la UI i l'exportació). */
 export const SECCIONS_INFORME = [
   { clau: "resumExecutiu", label: "Resum executiu" },
   { clau: "context", label: "Context polític" },
+  { clau: "comissio", label: "Comissió informativa" },
   { clau: "punts", label: "Ordre del dia" },
   { clau: "mocions", label: "Mocions d'altres grups" },
   { clau: "fiscalitzacio", label: "Fiscalització" },
@@ -954,6 +1086,9 @@ const ALIES_ENUM: Record<string, string> = {
   DECRET_ALCALDIA: "DECRET", BASE_CONEIXEMENT: "CONEIXEMENT", KB: "CONEIXEMENT", PROGRAMA: "CONEIXEMENT",
   PR: "PROPOSTA_RESOLUCIO", TUIT: "POST_SOCIAL", XARXES: "POST_SOCIAL",
   MULTI: "TRANSVERSAL", ANALISI_TRANSVERSAL: "TRANSVERSAL",
+  A_FAVOR: "FAVORABLE", EN_CONTRA: "DESFAVORABLE", DICTAMEN_FAVORABLE: "FAVORABLE", DICTAMEN_DESFAVORABLE: "DESFAVORABLE",
+  RESERVA: "RESERVA_VOT", RESERVA_DE_VOT: "RESERVA_VOT", RESERVAR_EL_VOT: "RESERVA_VOT", RESERVA_DEL_VOT: "RESERVA_VOT",
+  NO_CONSTA: "FALTA", MANCA: "FALTA", PENDENT_D_INFORME: "FALTA", PRESENT: "CONSTA", FAVORABLE_AMB_CONDICIONS: "CONSTA",
   INCOMPLIT: "INCOMPLERT", NO_COMPLERT: "INCOMPLERT", PARCIALMENT_COMPLERT: "PARCIAL", COMPLIT: "COMPLERT",
 };
 /** Valors de recurs quan l'enum no es reconeix (per ordre). */
@@ -992,7 +1127,7 @@ export function parseNumero(s: string): number | null {
 const NIVELL_TEXT: Record<string, number> = { BAIXA: 1, BAIX: 1, LOW: 1, MITJANA: 2, MITJA: 2, MEDIUM: 2, ALTA: 3, ALT: 3, HIGH: 3 };
 
 /** Camps de text "principals" on es posa una cadena quan s'esperava un objecte. */
-const CAMPS_PRINCIPALS = ["text", "titol", "resum", "descripcio", "missatgeClau", "tasca", "accio", "tema", "nom", "etiqueta"];
+const CAMPS_PRINCIPALS = ["text", "titol", "resum", "descripcio", "missatgeClau", "tasca", "accio", "tema", "nom", "etiqueta", "pregunta", "peticio", "informe"];
 
 const ES_ID = /^(id|grupId|regidorId|compromisId|docId|pleId|municipiId|preparacioId|responsableId|autorGrupId|grupPropiId)$/;
 
@@ -1149,6 +1284,8 @@ function coaccionar(s: Esq, v: unknown, cami: (string | number)[], errs: string[
       if (opcions.includes(k)) return OK(k);
       const a = alies[k];
       if (a && opcions.includes(a)) return OK(a);
+      // Sinònim d'un sinònim (p. ex. FAVOR → A_FAVOR → FAVORABLE)
+      if (a && alies[a] && opcions.includes(alies[a])) return OK(alies[a]);
       const fb = FALLBACK_ENUM.find((f) => opcions.includes(f));
       if (fb) {
         errs.push(`${fmtCami(cami)}: valor «${String(v)}» desconegut, es desa com a ${fb}`);
@@ -1299,7 +1436,7 @@ export type ComptadorsInforme = Record<
   | "punts" | "mocions" | "fiscalitzacio" | "preguntes" | "precs" | "sollicitudsInformacio" | "mocionsPropostes"
   | "argumentari" | "contradiccionsGovern" | "compromisosRelacionats" | "promesesIncomplertes" | "aliancesVot"
   | "aprofitamentTransversal" | "transversalARevalidar" | "publicacions" | "riscos" | "agendaPreparacio" | "agendaPendent" | "seguimentPostPle" | "limitacions"
-  | "fontsConsultades" | "fiscalitzacioGreu" | "riscosAlts" | "posicionsInferides" | "esmenes",
+  | "fontsConsultades" | "fiscalitzacioGreu" | "riscosAlts" | "posicionsInferides" | "esmenes" | "dictamens" | "informesQueFalten",
   number
 > & { vots: Record<RecomanacioVot, number> };
 
@@ -1340,7 +1477,9 @@ export function comptadorsInforme(informe: InformePreparacio): ComptadorsInforme
     limitacions: informe.limitacions.length,
     fontsConsultades: informe.fontsConsultades.length,
     posicionsInferides: posicions.filter((p) => p!.origen === "INFERIDA").length,
-    esmenes: [...informe.punts, ...informe.mocions].reduce((n, x) => n + x.esmenes.length, 0),
+    esmenes: [...informe.punts, ...informe.mocions, ...(informe.comissio?.dictamens ?? [])].reduce((n, x) => n + x.esmenes.length, 0),
+    dictamens: informe.comissio?.dictamens.length ?? 0,
+    informesQueFalten: (informe.comissio?.dictamens ?? []).reduce((n, d) => n + d.informesExpedient.filter((i) => i.estat === "FALTA" || i.estat === "INCOMPLET").length, 0),
     vots,
   };
 }
@@ -1446,6 +1585,76 @@ REGLES
 - Pots redactar esborranys de preguntes, precs, esmenes, sol·licituds d'informació, intervencions (amb durada orientativa) i publicacions per a xarxes. Marca'ls com a ESBORRANY.
 - Mai noms ni dades de persones físiques particulars.`;
 
+/**
+ * Marc de les comissions informatives (per a la IA i per a la guia de la UI).
+ * Règim comú; cada ajuntament el concreta al seu Reglament Orgànic Municipal (ROM).
+ */
+export const MARC_COMISSIONS_INFORMATIVES: Array<{ titol: string; text: string }> = [
+  {
+    titol: "Què són",
+    text: "Òrgans complementaris sense atribucions resolutòries, formats només per regidors. Són obligatoris als municipis de més de 5.000 habitants (art. 20.1.c de la Llei 7/1985, LRBRL, i art. 60 del Decret legislatiu 2/2003, TRLMRLC); a la resta, si ho preveu el ROM o ho acorda el Ple, que en fixa el nombre i les matèries.",
+  },
+  {
+    titol: "Què fan",
+    text: "Estudien i dictaminen els assumptes que s'han de sotmetre al Ple (i a la Junta de Govern quan actua per delegació del Ple) i fan el seguiment de la gestió de l'alcalde, la Junta de Govern i els regidors delegats (arts. 123 a 126 del ROF, RD 2568/1986). El dictamen és preceptiu però no vinculant: el Ple pot acordar una altra cosa.",
+  },
+  {
+    titol: "Composició i vot",
+    text: "Tots els grups hi tenen dret a participar-hi en proporció als regidors que tenen al Ple. Molts ajuntaments hi apliquen el vot ponderat (cada membre vota amb el pes del seu grup). La presideix l'alcalde o el regidor en qui delegui. Els dictàmens s'aproven per majoria simple; en cas d'empat decideix el vot de qualitat del president.",
+  },
+  {
+    titol: "El dictamen i com es pot votar",
+    text: "El dictamen és la proposta d'acord que s'eleva al Ple després d'estudiar l'expedient. A la comissió es pot votar a favor, en contra o abstenir-se; és pràctica habitual RESERVAR EL VOT per al Ple per acabar d'estudiar l'expedient o negociar. El membre que discrepa pot formular un VOT PARTICULAR (proposta de modificació del dictamen que l'acompanya al Ple) i qualsevol regidor pot presentar ESMENES per escrit abans de la deliberació (art. 97 ROF).",
+  },
+  {
+    titol: "Assumptes sense dictamen",
+    text: "El Ple només pot tractar assumptes no dictaminats si se'n ratifica la inclusió a l'ordre del dia per urgència (art. 82.3 ROF), i se n'ha de donar compte a la comissió a la sessió següent (art. 126.2 ROF). Adoptar acords sense el dictamen previ fora d'aquests casos és un vici de procediment.",
+  },
+  {
+    titol: "Documentació i accés a l'expedient",
+    text: "La documentació íntegra dels assumptes ha d'estar a disposició dels regidors des de la convocatòria. És el moment de revisar l'expedient: proposta, informes tècnics, jurídics (Secretaria) i de fiscalització (Intervenció), certificats d'existència de crèdit, al·legacions... Dret d'accés: art. 77 LRBRL, art. 164 TRLMRLC i arts. 14 a 16 ROF.",
+  },
+  {
+    titol: "Sessions",
+    text: "Normalment no són públiques (depèn del ROM): és un espai per obtenir informació dels tècnics i del govern, aclarir dubtes, anunciar o negociar esmenes i decidir què es reserva per al debat públic del Ple. El que es vulgui deixar documentat s'ha de demanar que consti en acta.",
+  },
+  {
+    titol: "Comissió Especial de Comptes",
+    text: "És obligatòria a tots els municipis. Examina i informa el compte general abans de l'1 de juny (art. 116 LRBRL i art. 212 del TRLRHL); després s'exposa al públic i passa al Ple. És un moment clau per fiscalitzar l'execució del pressupost.",
+  },
+];
+
+/** Instruccions addicionals quan el projecte prepara una sessió de comissió informativa. */
+export const SYSTEM_COMISSIO = `
+AQUESTA PREPARACIÓ ÉS D'UNA COMISSIÓ INFORMATIVA, NO D'UN PLE
+El dossier inclou "sessio" (tipus COMISSIO_INFORMATIVA, nom de la comissió, membres, vot ponderat). Marc:
+${MARC_COMISSIONS_INFORMATIVES.map((m) => `- ${m.titol}: ${m.text}`).join("\n")}
+
+COM ADAPTAR L'INFORME
+- Omple la secció "comissio" (és la principal):
+  · organ, funcioIMarc (2-3 frases, només el que és útil per a aquesta sessió), composicio (qui hi seu, els nostres membres, vot ponderat i aritmètica de cada dictamen) i estrategia (què obtenir a la comissió, què avançar i què reservar per al Ple, amb qui negociar esmenes).
+  · dictamens: UN element per assumpte de l'ordre del dia que s'hagi de dictaminar, en ordre. Per a cadascun: resum, posicio (FAVORABLE | DESFAVORABLE | ABSTENCIO | RESERVA_VOT | PENDENT) amb justificació, votPrevistAlPle i condicionsCanvi, informesExpedient (els preceptius segons la matèria: Secretaria, Intervenció, tècnic, certificat de crèdit, estabilitat pressupostària, al·legacions... i si CONSTEN o FALTEN segons el dossier; si no ho saps, DESCONEGUT), documentacioARevisar (documents concrets de l'expedient i què mirar-hi), mancances, preguntesAclariment (preguntes exactes al regidor delegat o als tècnics; amb siResposta), esmenes, votParticular si cal, queConstiEnActa i previsió de vot dels altres grups.
+  · Recomana RESERVA_VOT quan falti informació essencial, l'expedient sigui incomplet o el vot depengui de respostes o esmenes; no ho facis servir per defecte.
+  · assumptesSenseDictamen: avisa si algun assumpte previsible del Ple no passa per comissió (urgència) i com reaccionar-hi.
+  · seguimentGestio: preguntes de control de la gestió de l'àrea de la comissió (a partir dels decrets, acords de JGL i compromisos), concretes i verificables.
+  · peticionsPrevies: què cal demanar ABANS de la sessió (accés a l'expedient, informes que falten, presència de tècnics, compareixença del regidor delegat, incloure punts).
+  · passaAlPle: què cal preparar per al Ple (intervencions, esmenes, mocions) segons el que passi a la comissió.
+  · checklist: llista de comprovació pràctica per al nostre regidor (ABANS, DURANT i DESPRÉS de la sessió).
+- "punts": un element per assumpte; recomanacioVot és el vot previst al PLE (el vot a la comissió va a comissio.dictamens[].posicio).
+- resumExecutiu: el titular i les prioritats són de la COMISSIÓ (què hem d'aconseguir en aquesta sessió).
+- Seccions pensades per al Ple (comunicacio, precs, mocionsPropostes): només si són útils per preparar el Ple següent; les sessions de comissió normalment no són públiques.
+- seguimentPostPle: què cal fer després de la comissió (i abans del Ple).`;
+
+export function systemPreparacio(tipusSessio: string): string {
+  return tipusSessio === "COMISSIO_INFORMATIVA" ? `${SYSTEM_PREPARACIO}\n${SYSTEM_COMISSIO}` : SYSTEM_PREPARACIO;
+}
+
+export function systemXatPreparacio(tipusSessio: string): string {
+  return tipusSessio === "COMISSIO_INFORMATIVA"
+    ? `${SYSTEM_XAT_PREPARACIO}\n- Aquest projecte prepara una sessió de COMISSIÓ INFORMATIVA (vegeu "sessio" al dossier): els vots són al DICTAMEN (favorable, desfavorable, abstenció o reserva de vot per al Ple), es pot demanar l'expedient, preguntar als tècnics i al regidor delegat, presentar esmenes o un vot particular i demanar que consti en acta.`
+    : SYSTEM_XAT_PREPARACIO;
+}
+
 /** Guia per a IA externes (MCP): com preparar un ple i retornar l'informe a Clio. */
 export const GUIA_PREPARACIO_MCP = {
   proposit:
@@ -1455,7 +1664,7 @@ export const GUIA_PREPARACIO_MCP = {
     "cerca_municipal", "obtenir_analisis", "cerca_intervencions", "cerca_base_coneixement", "enviar_preparacio",
   ],
   flux: [
-    "1. `llistar_preparacions` — troba el projecte (municipi, data del ple, estat).",
+    "1. `llistar_preparacions` — troba el projecte (municipi, data, estat i tipus de sessió: PLE o COMISSIO_INFORMATIVA).",
     "2. `obtenir_preparacio` — llegeix el dossier sencer: ordre del dia, mocions (amb grup presentador), decrets i acords de JGL adjunts, documents, compromisos, composició (grups de govern, grup propi i regidors propis) i els ids de Clio de tot plegat.",
     "2b. `afegir_materials_preparacio` — si hi falta material, afegeix-lo al projecte: mocions d'altres grups i documents (text), textos i mocions de la Base de Coneixement del municipi (`cerca_coneixement_municipi`), decrets i acords de la JGL, l'ordre del dia o instruccions. Després torna a llegir el dossier.",
     "3. `obtenir_document`, `obtenir_decret` i `obtenir_junta` — llegeix el text complet de cada moció, document, decret i acord rellevant (no t'aturis al resum).",
@@ -1463,6 +1672,7 @@ export const GUIA_PREPARACIO_MCP = {
     "4b. `obtenir_analisis` — recupera l'anàlisi transversal vigent del municipi (transversalVigent). Creua'n oportunitats, vulnerabilitats, contradiccions, prediccions, alertes i verificacions amb l'ordre del dia i les mocions; tot el que sigui útil va a `aprofitamentTransversal`, i marca caldriaRevalidar/vigent si la data de tall és anterior a fets nous.",
     "5. `cerca_intervencions` i `cerca_base_coneixement` — recupera la posició del partit (intervencions, propostes de resolució, programa electoral, programa marc, notes de premsa) per a cada tema. Sense font → posició INFERIDA.",
     "6. Redacta l'informe seguint `esquema` i les `regles`. Comprova que tots els ids citats surten de les eines.",
+    "6b. Si el projecte és d'una COMISSIÓ INFORMATIVA (dossier.sessio.tipus), omple la secció `comissio` seguint `guia.comissions`: un dictamen per assumpte (vot a la comissió, informes de l'expedient, preguntes d'aclariment, esmenes, vot particular), seguiment de la gestió, peticions prèvies, què passa al Ple i la checklist del regidor.",
     "7. `enviar_preparacio` — envia l'informe JSON. Si et retorna errors o avisos d'ids, corregeix-los i torna'l a enviar.",
   ],
   regles: [
@@ -1477,6 +1687,8 @@ export const GUIA_PREPARACIO_MCP = {
     "Privacitat: cap dada de persones físiques particulars.",
     "Millor una secció buida que inventada; explica què falta a `limitacions`.",
   ],
+  /** Instruccions específiques per a les sessions de comissió informativa */
+  comissions: SYSTEM_COMISSIO.trim(),
   /** JSON Schema de l'informe (getter: es calcula en accedir-hi i entra a JSON.stringify). */
   get esquema(): unknown {
     return esquemaInformeJSON();
