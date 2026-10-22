@@ -358,6 +358,7 @@ export type ClauSeccioPdf =
   | "resum"
   | "comissio"
   | "objectius"
+  | "textLliure"
   | "context"
   | "punts"
   | "mocions"
@@ -397,6 +398,7 @@ export const PARTS: DefPart[] = [
     seccions: [
       { clau: "resum", titol: "Resum executiu" },
       { clau: "objectius", titol: "Objectius de l’equip" },
+      { clau: "textLliure", titol: "Informe en text lliure" },
       { clau: "context", titol: "Context polític" },
     ],
   },
@@ -482,6 +484,8 @@ export function teSeccio(d: InformePreparacioDades, clau: ClauSeccioPdf): boolea
       return true;
     case "objectius":
       return !!d.preparacio.notes?.trim();
+    case "textLliure":
+      return !!i.textLliure?.trim();
     case "context": {
       const c = i.context;
       return !!c && !!(c.momentPolitic || c.correlacioForces || c.temesCalents.length || c.relacioPlensAnteriors.length || c.novetats.length);

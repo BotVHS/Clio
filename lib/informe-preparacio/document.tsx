@@ -19,7 +19,7 @@ import type { Ctx } from "./peces";
 import { Portada } from "./portada";
 import { Agenda, Dades, Fonts, Material, PostPle } from "./seccions-annex";
 import { Compromisos, Contradiccions, Fiscalitzacio, Precs, Preguntes, Promeses, Sollicituds } from "./seccions-control";
-import { Context, Llegenda, NUMERALS, Objectius, PaginaSumari, ResumExecutiu } from "./seccions-essencial";
+import { Context, Llegenda, NUMERALS, Objectius, PaginaSumari, ResumExecutiu, TextLliure } from "./seccions-essencial";
 import { Aliances, Argumentari, Comunicacio, MocionsPropostes, Riscos, Transversal } from "./seccions-estrategia";
 import { Mocions, Punts } from "./seccions-ordre";
 import { Comissio } from "./seccions-comissio";
@@ -30,6 +30,7 @@ const SECCIONS: Record<ClauSeccioPdf, { C: (p: { c: Ctx }) => ReactElement | nul
   resum: { C: ResumExecutiu, icona: "sparkles" },
   comissio: { C: Comissio, icona: "users" },
   objectius: { C: Objectius, icona: "target" },
+  textLliure: { C: TextLliure, icona: "fileText" },
   context: { C: Context, icona: "landmark" },
   punts: { C: Punts, icona: "listChecks" },
   mocions: { C: Mocions, icona: "fileText" },

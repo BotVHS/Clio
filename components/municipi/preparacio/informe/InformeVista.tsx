@@ -21,7 +21,7 @@ import {
 } from "@/lib/municipi-preparacio";
 import { esComissio, type PreparacioDetall } from "@/lib/municipi-preparacio-api";
 import { Desplegable, Xip, dataHora } from "../ui";
-import { SeccioContext, SeccioMocions, SeccioPunts, SeccioResum } from "./SeccionsPrincipals";
+import { SeccioContext, SeccioMocions, SeccioPunts, SeccioResum, SeccioTextLliure } from "./SeccionsPrincipals";
 import {
   SeccioContradiccions,
   SeccioFiscalitzacio,
@@ -46,6 +46,7 @@ import { SeccioAgenda, SeccioDades, SeccioFontsConsultades, SeccioLimitacions, S
 function presencia(inf: InformePreparacio, c: ComptadorsInforme): Record<ClauSeccio, number | true | 0> {
   return {
     resumExecutiu: inf.resumExecutiu ? true : 0,
+    textLliure: inf.textLliure ? true : 0,
     context: inf.context ? true : 0,
     comissio: inf.comissio ? c.dictamens || true : 0,
     punts: c.punts,
@@ -223,6 +224,7 @@ function InformeComplet({
 
         <div className="space-y-16 min-w-0">
           {informe.resumExecutiu && <SeccioResum r={informe.resumExecutiu} comptadors={c} />}
+          {informe.textLliure && <SeccioTextLliure text={informe.textLliure} />}
           {informe.context && <SeccioContext c={informe.context} />}
           {informe.comissio && <SeccioComissio c={informe.comissio} informeId={informeId} />}
           {informe.punts.length > 0 && <SeccioPunts punts={informe.punts} mocions={informe.mocions} />}
