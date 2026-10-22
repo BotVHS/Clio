@@ -464,6 +464,10 @@ export function Objectius({ c }: { c: Ctx }) {
 
 // ─── Context polític ─────────────────────────────────────────────────────────
 
+export function TextLliure({ c }: { c: Ctx }) {
+  return <Paragrafs text={c.d.informe.textLliure} />;
+}
+
 export function Context({ c }: { c: Ctx }) {
   const x = c.d.informe.context;
   if (!x) return null;

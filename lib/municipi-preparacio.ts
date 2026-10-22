@@ -176,6 +176,9 @@ export type MomentComissio = (typeof MOMENT_COMISSIO)[number];
 const idClio = z.string().trim().min(1).max(80);
 const txt = (max = 4000) => z.string().trim().min(1).max(max);
 const optTxt = (max = 4000) => txt(max).optional();
+
+/** Mida màxima de l'informe en text lliure (caràcters) acceptat per MCP o dins l'esquema */
+export const MAX_TEXT_LLIURE_INFORME = 300_000;
 const llista = (max = 20, mida = 1000) => z.array(txt(mida)).max(max).default([]);
 const confianca = z.number().min(0).max(1).describe("Confiança de 0 a 1 (0,9 = molt segur; 0,3 = molt incert)");
 const gravetat = z.number().int().min(1).max(3).describe("1 baixa, 2 mitjana, 3 alta");
@@ -781,6 +784,13 @@ export const informePreparacioSchema = z
     versio: z.literal(1).describe("Versió del contracte: sempre 1"),
     metadades: metadadesSchema.optional(),
     resumExecutiu: resumExecutiuSchema.optional(),
+    textLliure: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_TEXT_LLIURE_INFORME)
+      .optional()
+      .describe(`Informe en text lliure (Markdown o text pla, fins a ${MAX_TEXT_LLIURE_INFORME} caràcters). Alternativa o complement de les seccions estructurades`),
     context: contextSchema.optional(),
     comissio: comissioSchema.optional(),
     punts: z.array(puntSchema).max(80).default([]).describe("Un element per punt de l'ordre del dia, en ordre"),
@@ -1027,6 +1037,7 @@ export const MOMENT_COMISSIO_LABEL: Record<MomentComissio, string> = { ABANS: "A
 /** Títols i ordre de les seccions de l'informe (per a la navegació de la UI i l'exportació). */
 export const SECCIONS_INFORME = [
   { clau: "resumExecutiu", label: "Resum executiu" },
+  { clau: "textLliure", label: "Informe en text lliure" },
   { clau: "context", label: "Context polític" },
   { clau: "comissio", label: "Comissió informativa" },
   { clau: "punts", label: "Ordre del dia" },
@@ -1342,12 +1353,31 @@ export function parseJSONTolerant(s: string): unknown {
  *      en comptes de rebutjar tot l'informe.
  * `errors` descriu en català (camí + motiu) tot el que s'ha corregit o descartat.
  */
+/** L'objecte té alguna clau pròpia de l'informe (o l'embolcall { informe })? */
+function pareixInforme(o: Record<string, unknown>): boolean {
+  return Object.keys(o).some((k) => k in informePreparacioSchema.shape || k === "informe");
+}
+
+/** Embolcalla un text lliure com a informe vàlid (només el camp `textLliure`). */
+function textLliureComInforme(text: string, noEraJson: boolean): { informe: InformePreparacio | null; errors: string[] } {
+  const net = text.replace(/^\uFEFF/, "").trim();
+  if (!net) return { informe: null, errors: ["L'informe és buit"] };
+  if (net.length > MAX_TEXT_LLIURE_INFORME)
+    return { informe: null, errors: [`L'informe en text lliure supera el màxim de ${MAX_TEXT_LLIURE_INFORME} caràcters (n'has enviat ${net.length}). Resumeix-lo o envia'l com a JSON estructurat.`] };
+  const informe = informePreparacioSchema.parse({ versio: 1, textLliure: net });
+  return { informe, errors: noEraJson ? ["El contingut no era un JSON estructurat: s'ha desat com a informe en text lliure"] : [] };
+}
+
 export function normalitzarInforme(raw: unknown): { informe: InformePreparacio | null; errors: string[] } {
   const errors: string[] = [];
   let entrada = raw;
   if (typeof entrada === "string") {
-    entrada = parseJSONTolerant(entrada);
-    if (entrada === undefined) return { informe: null, errors: ["La resposta no és un JSON vàlid"] };
+    const text = entrada;
+    entrada = parseJSONTolerant(text);
+    // Un text que no és l'informe JSON és un informe en text lliure (Markdown o text pla)
+    if (entrada === undefined || (esPla(entrada) && !pareixInforme(entrada))) {
+      return textLliureComInforme(text, entrada === undefined);
+    }
   }
   // Alguns models l'emboliquen: { informe: {...} }
   if (esPla(entrada) && !("versio" in entrada) && esPla(entrada.informe)) entrada = entrada.informe;
@@ -1658,7 +1688,7 @@ export function systemXatPreparacio(tipusSessio: string): string {
 /** Guia per a IA externes (MCP): com preparar un ple i retornar l'informe a Clio. */
 export const GUIA_PREPARACIO_MCP = {
   proposit:
-    "Preparar el proper ple municipal per al grup d'Aliança Catalana: llegir el dossier del projecte de preparació, ampliar-lo amb les eines de Clio i retornar un informe estructurat (versio 1) amb `enviar_preparacio`. L'informe queda pendent de revisió a Clio.",
+    "Preparar el proper ple municipal per al grup d'Aliança Catalana: llegir el dossier del projecte de preparació, ampliar-lo amb les eines de Clio i retornar un informe estructurat (versio 1, o text lliure de fins a 300000 caràcters) amb `enviar_preparacio`. L'informe queda pendent de revisió a Clio.",
   eines: [
     "llistar_preparacions", "obtenir_preparacio", "afegir_materials_preparacio", "obtenir_document", "obtenir_decret", "obtenir_junta",
     "cerca_municipal", "obtenir_analisis", "cerca_intervencions", "cerca_base_coneixement", "enviar_preparacio",
@@ -1673,7 +1703,7 @@ export const GUIA_PREPARACIO_MCP = {
     "5. `cerca_intervencions` i `cerca_base_coneixement` — recupera la posició del partit (intervencions, propostes de resolució, programa electoral, programa marc, notes de premsa) per a cada tema. Sense font → posició INFERIDA.",
     "6. Redacta l'informe seguint `esquema` i les `regles`. Comprova que tots els ids citats surten de les eines.",
     "6b. Si el projecte és d'una COMISSIÓ INFORMATIVA (dossier.sessio.tipus), omple la secció `comissio` seguint `guia.comissions`: un dictamen per assumpte (vot a la comissió, informes de l'expedient, preguntes d'aclariment, esmenes, vot particular), seguiment de la gestió, peticions prèvies, què passa al Ple i la checklist del regidor.",
-    "7. `enviar_preparacio` — envia l'informe JSON. Si et retorna errors o avisos d'ids, corregeix-los i torna'l a enviar.",
+    "7. `enviar_preparacio` — envia l'informe: preferiblement JSON estructurat (objecte o text JSON, també el contingut d'un arxiu .json). Alternativament pots enviar un informe en TEXT LLIURE (Markdown o text pla, fins a 300000 caràcters): es desa al camp `textLliure` i es pot combinar amb les seccions estructurades. Si et retorna errors o avisos d'ids, corregeix-los i torna'l a enviar.",
   ],
   regles: [
     "Respon en català. Dades > text: cada element ha de ser concret i accionable.",

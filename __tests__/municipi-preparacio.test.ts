@@ -27,6 +27,7 @@ import {
   TIPUS_FONT,
   TIPUS_FONT_LABEL,
   SECCIONS_INFORME,
+  MAX_TEXT_LLIURE_INFORME,
   type Fiscalitzacio,
 } from "../lib/municipi-preparacio";
 
@@ -143,9 +144,9 @@ describe("normalitzarInforme", () => {
     expect(r.informe?.punts).toHaveLength(3);
   });
 
-  it("rebutja text que no és JSON", () => {
+  it("desa el text que no és JSON com a informe en text lliure", () => {
     const r = normalitzarInforme("no és json");
-    expect(r.informe).toBeNull();
+    expect(r.informe!.textLliure).toBe("no és json");
     expect(r.errors[0]).toMatch(/JSON/);
   });
 
@@ -198,6 +199,44 @@ describe("normalitzarInforme", () => {
     expect(r.informe!.promesesIncomplertes[0].estat).toBe("INCOMPLERT");
     expect(r.informe!.limitacions[0].length).toBeLessThanOrEqual(800);
     expect(r.errors.length).toBeGreaterThan(0);
+  });
+
+  describe("informe en text lliure (MCP)", () => {
+    it("accepta un JSON estructurat com a text (contingut d'un arxiu .json)", () => {
+      const r = normalitzarInforme(JSON.stringify(INFORME_VIC));
+      expect(r.informe!.punts).toHaveLength(INFORME_VIC.punts.length);
+      expect(r.informe!.textLliure).toBeUndefined();
+    });
+
+    it("accepta text que no és JSON com a text lliure", () => {
+      const r = normalitzarInforme("# Informe\n\nVotar en contra del punt 4 { per la pujada }.");
+      expect(r.informe!.textLliure).toContain("Votar en contra");
+      expect(r.informe!.punts).toEqual([]);
+      expect(r.errors.some((e) => /text lliure/.test(e))).toBe(true);
+    });
+
+    it("no confon un fragment JSON dins d'un text lliure amb un informe", () => {
+      const r = normalitzarInforme('Resum: {"a": 1} és el recompte.');
+      expect(r.informe!.textLliure).toContain("recompte");
+    });
+
+    it("accepta fins a 300000 caràcters i rebutja el que ho supera", () => {
+      const ok = normalitzarInforme("a".repeat(MAX_TEXT_LLIURE_INFORME));
+      expect(ok.informe!.textLliure).toHaveLength(MAX_TEXT_LLIURE_INFORME);
+      const ko = normalitzarInforme("a".repeat(MAX_TEXT_LLIURE_INFORME + 1));
+      expect(ko.informe).toBeNull();
+      expect(ko.errors[0]).toMatch(/300000/);
+    });
+
+    it("el text lliure es pot combinar amb seccions estructurades", () => {
+      const r = normalitzarInforme({ versio: 1, textLliure: "Anàlisi llarga", preguntes: [{ text: "Quant costa?" }] });
+      expect(r.informe!.textLliure).toBe("Anàlisi llarga");
+      expect(r.informe!.preguntes).toHaveLength(1);
+    });
+
+    it("rebutja un text buit", () => {
+      expect(normalitzarInforme("   ").informe).toBeNull();
+    });
   });
 
   it("limita gravetat i confiança al rang", () => {

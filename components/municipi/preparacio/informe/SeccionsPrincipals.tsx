@@ -6,7 +6,7 @@
  */
 
 import Link from "next/link";
-import { AlertTriangle, Flame, Gauge, History, Landmark, ListOrdered, Target, Vote } from "lucide-react";
+import { AlertTriangle, FileText, Flame, Gauge, History, Landmark, ListOrdered, Target, Vote } from "lucide-react";
 import { Seccio } from "@/components/municipi/decrets/detall/comu";
 import {
   CLASSES_COLOR,
@@ -146,6 +146,15 @@ export function SeccioResum({ r, comptadors }: { r: ResumExecutiu; comptadors: C
 }
 
 // ─── Context ─────────────────────────────────────────────────────────────────
+
+/** Informe en text lliure (Markdown o text pla), tal com l'ha enviat la IA externa. */
+export function SeccioTextLliure({ text }: { text: string }) {
+  return (
+    <Seccio id="informe-textLliure" titol="Informe en text lliure" icon={<FileText size={14} />} subtitol={`${text.length.toLocaleString("ca-ES")} caràcters`}>
+      <div className="text-[13px] text-text-primary leading-relaxed whitespace-pre-wrap break-words">{text}</div>
+    </Seccio>
+  );
+}
 
 export function SeccioContext({ c }: { c: ContextPreparacio }) {
   const refs = useRefs();
