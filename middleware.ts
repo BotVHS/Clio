@@ -1,7 +1,7 @@
 import NextAuth from "next-auth";
 import { authConfig } from "@/lib/auth.config";
 import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
+import type { NextFetchEvent, NextRequest } from "next/server";
 import { municipiSlugFromHost, parseMunicipiBaseHosts } from "@/lib/municipi-permissions";
 import { hostPublic, hostsDeConfianca, parseHostsExtra } from "@/lib/host-allowlist";
 import { accioBloquejadaEnImpersonacio, RUTA_IMPERSONACIO } from "@/lib/impersonacio";
@@ -130,8 +130,29 @@ const FRAMEABLE_PATHS: RegExp[] = [
   /^\/api\/share\/[^/]+\/node\/.+$/,
 ];
 
-export default auth(function middleware(req) {
+/**
+ * NextAuth (`auth(...)`) substitueix l'origen de la petició pel de AUTH_URL /
+ * NEXTAUTH_URL. Next només serveix un rewrite internament si té el mateix origen
+ * que el servidor (p. ex. http://localhost:3000); si no, el fa com a proxy
+ * extern cap al domini públic. Darrere d'un túnel (Cloudflare) o d'un proxy,
+ * això feia que /municipi/... sense sessió (rewrite al login del municipi)
+ * tornés un 500. Per això es guarda l'origen intern abans de passar per NextAuth.
+ */
+export default function middleware(req: NextRequest, ev: NextFetchEvent) {
+  const origenIntern = req.nextUrl.origin;
+  return auth((reqAmbSessio) => gestiona(reqAmbSessio, origenIntern))(req, ev);
+}
+
+function gestiona(req: NextRequest, origenIntern: string) {
   const { nextUrl } = req;
+
+  /** URL de rewrite amb l'origen intern del servidor (vegeu `middleware`). */
+  const urlInterna = (path: string): URL => {
+    const url = new URL(origenIntern);
+    url.pathname = path;
+    url.search = nextUrl.search;
+    return url;
+  };
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const session = (req as any).auth as {
     user?: { mcpOnly?: boolean; municipiOnly?: boolean; master?: boolean; impersonador?: { id: string } | null };
@@ -162,9 +183,7 @@ export default auth(function middleware(req) {
     const target = to ?? (hostRewrite && hostRewrite !== requestPath ? hostRewrite : null);
     let response: NextResponse;
     if (target) {
-      const url = nextUrl.clone();
-      url.pathname = target;
-      response = NextResponse.rewrite(url);
+      response = NextResponse.rewrite(urlInterna(target));
     } else {
       response = NextResponse.next();
     }
@@ -295,16 +314,14 @@ export default auth(function middleware(req) {
     const STATIC_ARXIUS = ["configuracio", "estadistiques", "cerca", "enllacos", "duplicats", "vigilancies", "traca", "espai", "colleccions"];
     const isKnownRoute = STATIC_ARXIUS.includes(firstSegment) || rest.includes("/editar");
     if (!isKnownRoute) {
-      const url = nextUrl.clone();
-      url.pathname = "/arxius";
-      const response = NextResponse.rewrite(url);
+      const response = NextResponse.rewrite(urlInterna("/arxius"));
       addSecurityHeaders(response, frameable);
       return response;
     }
   }
 
   return pass();
-});
+}
 
 // SEC-015: Add security headers to all responses
 // NOTE: Content-Security-Policy is defined in next.config.mjs headers() to avoid
