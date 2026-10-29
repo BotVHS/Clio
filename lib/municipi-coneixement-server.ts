@@ -248,11 +248,19 @@ function campsText(input: Partial<TextConeixementInput>): Prisma.MunicipiConeixe
   return d;
 }
 
-export async function crearText(opts: { espaiId: string; autorId: string | null; origen: "APP" | "MCP"; input: TextConeixementInput; fitxer?: FitxerPujat }): Promise<TextConeixementDetall> {
+/** Text a desar: el del fitxer i, si no en té (o `prefereixText`), l'enviat. */
+function textADesar(fitxer: { text: string } | null, enviat: unknown, prefereixText = false): string {
+  const t = typeof enviat === "string" ? enviat : "";
+  return ((prefereixText && t.trim() ? t : fitxer?.text) || t).slice(0, MAX_TEXT);
+}
+
+export async function crearText(opts: {
+  espaiId: string; autorId: string | null; origen: "APP" | "MCP"; input: TextConeixementInput; fitxer?: FitxerPujat; prefereixText?: boolean;
+}): Promise<TextConeixementDetall> {
   const camps = campsText(opts.input);
   let fitxer: Awaited<ReturnType<typeof desarFitxer>> | null = null;
   if (opts.fitxer) fitxer = await desarFitxer(opts.espaiId, "coneixement", opts.fitxer);
-  const text = (fitxer?.text || (typeof camps.text === "string" ? camps.text : "")).slice(0, MAX_TEXT);
+  const text = textADesar(fitxer, camps.text, opts.prefereixText);
   if (!text.trim() && !fitxer) throw new ConeixementError("Cal un fitxer o un text");
   const titol = (typeof camps.titol === "string" && camps.titol) || (opts.fitxer ? netNom(opts.fitxer.nom).replace(/\.(pdf|docx|txt|md)$/i, "") : "");
   if (!titol) throw new ConeixementError("Cal un títol");
@@ -294,6 +302,60 @@ export async function esborrarText(espaiId: string, id: string): Promise<boolean
   const mocions = await prisma.municipiMocio.findMany({ where: { espaiId, contextTextIds: { has: id } }, select: { id: true, contextTextIds: true } });
   for (const m of mocions) await prisma.municipiMocio.update({ where: { id: m.id }, data: { contextTextIds: m.contextTextIds.filter((x) => x !== id) } });
   return true;
+}
+
+export interface ResultatAdjunt {
+  nomFitxer: string;
+  mida: number;
+  pagines: number | null;
+  /** Hi havia un original anterior (s'ha substituït i esborrat del disc) */
+  substituit: boolean;
+  textSubstituit: boolean;
+  caracters: number;
+}
+
+/**
+ * Adjunta (o substitueix) el fitxer ORIGINAL d'un text o d'una moció que ja
+ * existeix, p. ex. els afegits per MCP només amb text. No toca el text ni les
+ * metadades, llevat de `substituirText` (i només si el fitxer en té).
+ */
+async function adjuntarOriginal(
+  espaiId: string,
+  carpeta: "coneixement" | "mocions",
+  actual: { path: string | null; caracters: number },
+  f: FitxerPujat,
+  substituirText: boolean,
+  desar: (d: { nomFitxer: string; mimeType: string; mida: number; path: string; pagines: number | null; text?: string; caracters?: number }) => Promise<unknown>
+): Promise<ResultatAdjunt> {
+  const { path: anterior, caracters } = actual;
+  const nou = await desarFitxer(espaiId, carpeta, f);
+  const ambText = substituirText && !!nou.text.trim();
+  try {
+    await desar({
+      nomFitxer: netNom(f.nom), mimeType: nou.mimeType, mida: nou.mida, path: nou.rel, pagines: nou.pagines,
+      ...(ambText ? { text: nou.text, caracters: nou.text.length } : {}),
+    });
+  } catch (e) {
+    await fs.unlink(resolvePhysicalPath(nou.rel)).catch(() => null);
+    throw e;
+  }
+  if (anterior) await fs.unlink(resolvePhysicalPath(anterior)).catch(() => null);
+  return {
+    nomFitxer: netNom(f.nom), mida: nou.mida, pagines: nou.pagines, substituit: !!anterior, textSubstituit: ambText,
+    caracters: ambText ? nou.text.length : caracters,
+  };
+}
+
+export async function adjuntarFitxerText(espaiId: string, id: string, f: FitxerPujat, opts: { substituirText?: boolean } = {}): Promise<ResultatAdjunt | null> {
+  const t = await prisma.municipiConeixementText.findFirst({ where: { id, espaiId }, select: { id: true, path: true, caracters: true } });
+  if (!t) return null;
+  return adjuntarOriginal(espaiId, "coneixement", t, f, !!opts.substituirText, (data) => prisma.municipiConeixementText.update({ where: { id }, data }));
+}
+
+export async function adjuntarFitxerMocioArxiu(espaiId: string, id: string, f: FitxerPujat, opts: { substituirText?: boolean } = {}): Promise<ResultatAdjunt | null> {
+  const m = await prisma.municipiMocioArxiu.findFirst({ where: { id, espaiId }, select: { id: true, path: true, caracters: true } });
+  if (!m) return null;
+  return adjuntarOriginal(espaiId, "mocions", m, f, !!opts.substituirText, (data) => prisma.municipiMocioArxiu.update({ where: { id }, data }));
 }
 
 export async function fitxerText(espaiId: string, id: string) {
@@ -544,12 +606,13 @@ export async function crearMocioArxiu(opts: {
   origen: "APP" | "MCP";
   input: MocioArxiuInput;
   fitxer?: FitxerPujat;
+  prefereixText?: boolean;
   mocioPreparadaId?: string | null;
 }): Promise<MocioArxiuDetall> {
   const camps = await campsMocio(opts.espaiId, opts.input);
   let fitxer: Awaited<ReturnType<typeof desarFitxer>> | null = null;
   if (opts.fitxer) fitxer = await desarFitxer(opts.espaiId, "mocions", opts.fitxer);
-  const text = (fitxer?.text || (typeof camps.text === "string" ? camps.text : "")).slice(0, MAX_TEXT);
+  const text = textADesar(fitxer, camps.text, opts.prefereixText);
   if (!text.trim() && !fitxer) throw new ConeixementError("Cal un fitxer o el text de la moció");
   const titol = (typeof camps.titol === "string" && camps.titol) || (opts.fitxer ? netNom(opts.fitxer.nom).replace(/\.(pdf|docx|txt|md)$/i, "") : "");
   if (!titol) throw new ConeixementError("Cal un títol");
