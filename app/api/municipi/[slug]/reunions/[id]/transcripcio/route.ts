@@ -77,7 +77,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       details: { reunioId: params.id, origen: "APP", versio: res.versio, correccions: res.correccions, ...res.perTipus, parlants: res.parlants, segments: res.segments, arxivat: res.arxivat },
     });
     const t = (await carregarTranscripcioReunio(params.id)) ?? BUIDA;
-    return jsonNoStore({ ...t, arxivat: res.arxivat, avisos: res.avisos });
+    return jsonNoStore({ ok: true, ...t, arxivat: res.arxivat, avisos: res.avisos });
   } catch (e) {
     return respostaError(e, "Error corregint la transcripció");
   }

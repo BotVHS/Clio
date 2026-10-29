@@ -1,4 +1,4 @@
-/** POST …/transcripcio/accions { accio: "cancellar" | "reintentar" | "regenerar-enllac" } → { estat, enllacExpira? } */
+/** POST …/transcripcio/accions { accio: "cancellar" | "reintentar" | "regenerar-enllac" } → { ok, estat, enllacExpira? } */
 import { NextRequest } from "next/server";
 import { z } from "zod";
 import { auditMunicipi } from "@/lib/municipi-audit";
@@ -24,7 +24,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       resource: "MunicipiReunio", resourceId: params.id,
       details: { reunioId: params.id, origen: "APP", accio: parsed.data.accio },
     });
-    return jsonNoStore(res);
+    return jsonNoStore({ ok: true, ...res });
   } catch (e) {
     return respostaError(e, "Error en l'acció de la transcripció");
   }
