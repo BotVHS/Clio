@@ -148,6 +148,10 @@ token) queda auditat amb les accions `MCP_OAUTH_*`.
   `actualitzar_junta` (sessió, acords existents i acords nous) i `enviar_analisi_junta` (permís
   `juntes` EDIT); `analitzar_ia_clio` encua l'anàlisi amb el model propi de l'espai. `obtenir_decret`
   i `obtenir_junta` amb `ambGuia: true` retornen la guia i les instruccions d'anàlisi.
+- **Originals a la Base de Coneixement per MCP**: `afegir_text_coneixement` i `afegir_mocio_arxiu`
+  accepten el fitxer original (`fitxerBase64` + `nomFitxer`, PDF/DOCX/TXT/MD, màx. 25 MB), que es desa
+  i es pot descarregar des de Clio; `adjuntar_original_coneixement` l'afegeix (o el substitueix) a un
+  text o moció que ja existeix sense tocar-ne el text. nginx admet fins a 40 MB a `/api/mcp`.
 - **Conclusions del ple** (segona pàgina de cada projecte de preparació, mateix permís `preparacio`):
   un cop celebrat el ple s'hi adjunta l'acta, la transcripció, el resultat de les votacions, notes i
   premsa (documents amb `fase = CONCLUSIONS`) i/o es vincula el ple de Clio transcrit. La IA de l'app
