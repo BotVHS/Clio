@@ -16,7 +16,8 @@ import { z } from "zod";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { audit } from "./audit-logger";
-import { canEnterMunicipi, canMunicipi, getMunicipiAccess, isClioAdmin, listUserEspais, type MunicipiAccess } from "./municipi-access";
+import { canEnterMunicipi, canMunicipi, isClioAdmin, listUserEspais, type MunicipiAccess } from "./municipi-access";
+import { getMunicipiAccess } from "./mcp-acces";
 import { serialitzarGrup, serialitzarRegidor } from "./municipi-grups-db";
 import {
   composicioEnData, dataReferenciaPle, GRUP_NO_ADSCRIT, grupEnData, mapaDe, regidorActiuEnData, REGIDOR_ROL_LABEL, tornsEfectius,

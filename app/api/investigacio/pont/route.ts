@@ -3,7 +3,7 @@
  * tools/investigacio/pont-datoscif.mjs, executat a l'ordinador d'un usuari, demana
  * aquí les peticions pendents (GET, long polling) i retorna les respostes (POST).
  * Autenticació: clau MCP personal (Bearer clio_mcp_...) d'un usuari amb permís
- * `investigacio` EDIT.
+ * `investigacio` EDIT i una clau amb abast d'escriptura a Investigació.
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -19,6 +19,8 @@ export const maxDuration = 60;
 async function autentica(req: NextRequest) {
   const a = await authenticateMcpRequest(req);
   if (!a) return { error: NextResponse.json({ error: "Clau no vàlida" }, { status: 401 }) };
+  // L'abast de la clau també ha de permetre escriure a Investigació
+  if (a.permisos.ambits.investigacio !== "ESCRIPTURA") return { error: NextResponse.json({ error: "L'abast d'aquesta clau MCP no inclou escriptura a «Investigació»" }, { status: 403 }) };
   if (!(await hasPermission(a.user.id, a.user.role, "investigacio", "EDIT"))) return { error: NextResponse.json({ error: "Cal el permís «Investigació» (edició)" }, { status: 403 }) };
   return { user: a.user };
 }

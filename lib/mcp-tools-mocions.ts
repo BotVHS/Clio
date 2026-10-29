@@ -18,11 +18,12 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { prisma } from "./prisma";
 import { audit } from "./audit-logger";
 import { logger } from "./logger";
-import { checkRateLimit } from "./rate-limit";
-import { checkMcpToolRateLimit, type McpAuthUser } from "./mcp-auth";
+import type { McpAuthUser } from "./mcp-auth";
 import { DESC_PUJADA_PARTS, fitxerEinaMcp } from "./mcp-pujades";
 import { McpToolError } from "./mcp-tools";
-import { canEnterMunicipi, canMunicipi, getMunicipiAccess, type MunicipiAccess } from "./municipi-access";
+import { META_CODI } from "./mcp-registre";
+import { canEnterMunicipi, canMunicipi, type MunicipiAccess } from "./municipi-access";
+import { getMunicipiAccess } from "./mcp-acces";
 import { auditDenegacioMcp } from "./mcp-municipis";
 import { accesCorpus } from "./municipi-preparacio-corpus";
 import { accesMocioEspai } from "./municipi-mocions-access";
@@ -153,10 +154,7 @@ export function registrarEinesMocions(server: McpServer, ctx: ContextMcpMocions)
     fn: (a: MunicipiAccess) => Promise<Sortida>
   ): Promise<CallToolResult> {
     const escriptura = claus.some(([, n]) => n === "EDIT");
-    if (!checkMcpToolRateLimit(apiKeyId)) return { content: [{ type: "text", text: "Límit de peticions superat. Torna-ho a provar d'aquí una estona." }], isError: true };
-    if (escriptura && !checkRateLimit(`mcp-write:${apiKeyId}`, 30, 60_000).allowed) {
-      return { content: [{ type: "text", text: "Límit d'escriptures superat (30 per minut). Torna-ho a provar d'aquí una estona." }], isError: true };
-    }
+    // Límits de peticions: els aplica l'embolcall comú (lib/mcp-registre.ts)
     const ids: Record<string, unknown> = { slug: args.slug.slice(0, 60) };
     for (const k of ["textId", "mocioId", "preparacioId", "tipus", "operacio", "estat"]) if (typeof args[k] === "string") ids[k] = String(args[k]).slice(0, 64);
     try {
@@ -168,9 +166,12 @@ export function registrarEinesMocions(server: McpServer, ctx: ContextMcpMocions)
     } catch (e) {
       const coneguda = e instanceof EinaError || e instanceof MocioError || e instanceof ConeixementError || e instanceof McpToolError;
       await auditaCrida(tool, escriptura, { ...ids, error: e instanceof EinaError ? e.code : coneguda ? "VALIDATION" : "INTERNAL" }, "FAILURE");
-      if (coneguda) return { content: [{ type: "text", text: (e as Error).message }], isError: true };
+      if (coneguda) {
+        const codi = e instanceof EinaError || e instanceof McpToolError ? e.code : "BAD_INPUT";
+        return { content: [{ type: "text", text: (e as Error).message }], isError: true, _meta: { [META_CODI]: codi } };
+      }
       logger.error({ err: e instanceof Error ? e.message : String(e), tool }, "[mcp-mocions] error inesperat");
-      return { content: [{ type: "text", text: "Error inesperat executant l'eina." }], isError: true };
+      return { content: [{ type: "text", text: "Error inesperat executant l'eina." }], isError: true, _meta: { [META_CODI]: "INTERNAL" } };
     }
   }
 

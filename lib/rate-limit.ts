@@ -76,3 +76,27 @@ export function ipClientLimit(req: { headers: Headers }, env: string | undefined
   }
   return null;
 }
+
+/**
+ * Mateix límit que checkRateLimit però compartit entre instàncies i persistent
+ * en reiniciar: finestra fixa a Redis (INCR + PEXPIRE). Sense Redis, o si Redis
+ * falla, recau en el comptador en memòria (mai bloqueja per un error de Redis).
+ */
+export async function checkRateLimitDistribuit(key: string, max: number, windowMs: number): Promise<RateLimitResult> {
+  const { getRedis } = await import("./redis");
+  const redis = getRedis();
+  if (!redis) return checkRateLimit(key, max, windowMs);
+  try {
+    const k = `rl:${key}`;
+    const [[, count], [, ttl]] = (await redis.multi().incr(k).pttl(k).exec()) as [[unknown, number], [unknown, number]];
+    let ttlMs = Number(ttl);
+    if (ttlMs < 0) {
+      await redis.pexpire(k, windowMs);
+      ttlMs = windowMs;
+    }
+    const n = Number(count);
+    return { allowed: n <= max, remaining: Math.max(0, max - n), resetAt: Date.now() + ttlMs };
+  } catch {
+    return checkRateLimit(key, max, windowMs);
+  }
+}

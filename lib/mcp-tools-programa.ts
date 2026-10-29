@@ -22,8 +22,10 @@ import { prisma } from "./prisma";
 import { audit } from "./audit-logger";
 import { logger } from "./logger";
 import { checkRateLimit } from "./rate-limit";
-import { checkMcpToolRateLimit, type McpAuthUser } from "./mcp-auth";
-import { canEnterMunicipi, canMunicipi, getMunicipiAccess } from "./municipi-access";
+import type { McpAuthUser } from "./mcp-auth";
+import { META_CODI } from "./mcp-registre";
+import { canEnterMunicipi, canMunicipi } from "./municipi-access";
+import { getMunicipiAccess } from "./mcp-acces";
 import { municipiLevelAtLeast } from "./municipi-permissions";
 import { auditDenegacioMcp } from "./mcp-municipis";
 import {
@@ -99,8 +101,8 @@ function textResultat(text: string): CallToolResult {
   return { content: [{ type: "text", text }] };
 }
 
-function errorResultat(text: string): CallToolResult {
-  return { content: [{ type: "text", text }], isError: true };
+function errorResultat(text: string, codi = "INTERNAL"): CallToolResult {
+  return { content: [{ type: "text", text }], isError: true, _meta: { [META_CODI]: codi } };
 }
 
 async function nomClient(apiKeyId: string): Promise<string> {
@@ -197,10 +199,7 @@ export function registrarEinesPrograma(server: McpServer, ctx: ContextMcpProgram
 
   /** Embolcall comú: rate limit, accés a l'espai, auditoria i mapatge d'errors. */
   async function executa(tool: string, escriptura: boolean, args: Record<string, unknown> & { slug: string }, fn: (actor: Actor) => Promise<Sortida>): Promise<CallToolResult> {
-    if (!checkMcpToolRateLimit(apiKeyId)) return errorResultat("Límit de peticions superat. Torna-ho a provar d'aquí una estona.");
-    if (escriptura && !checkRateLimit(`mcp-write:${apiKeyId}`, 30, 60_000).allowed) {
-      return errorResultat("Límit d'escriptures superat (30 per minut). Agrupa les aportacions (p.ex. afegir_idees) o torna-ho a provar d'aquí una estona.");
-    }
+    // Límits de peticions: els aplica l'embolcall comú (lib/mcp-registre.ts)
     const ids = idsAuditables(args);
     try {
       const actor = await actorEspai(args.slug, escriptura);
@@ -212,7 +211,7 @@ export function registrarEinesPrograma(server: McpServer, ctx: ContextMcpProgram
       if (e instanceof ProgramaError) {
         await auditaCrida(tool, escriptura, { ...ids, error: e.code }, "FAILURE");
         const extra = e.extra && Object.keys(e.extra).length ? ` ${JSON.stringify(e.extra)}` : "";
-        return errorResultat(`[${e.code}] ${e.message}${extra}`);
+        return errorResultat(`${e.message}${extra}`, e.code);
       }
       logger.error({ err: e instanceof Error ? e.message : String(e), tool }, "[mcp-programa] Error inesperat");
       await auditaCrida(tool, escriptura, { ...ids, error: "INTERNAL" }, "FAILURE");

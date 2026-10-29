@@ -7,6 +7,8 @@ import { auth } from "@/lib/auth";
 import { errorResponse } from "@/lib/api-utils";
 import { getClient, createAuthorizationCode } from "@/lib/mcp-oauth";
 import { audit } from "@/lib/audit-logger";
+import { ClauMcpError, scopeAmbPermisos, validarPermisosUsuari } from "@/lib/mcp-claus";
+import { PLANTILLES_PERMISOS, permisosAScope } from "@/lib/mcp-permisos";
 
 export async function POST(req: NextRequest) {
   const session = await auth();
@@ -36,8 +38,23 @@ export async function POST(req: NextRequest) {
     return NextResponse.redirect(url, 303);
   }
 
+  // Permisos triats per l'usuari a la pantalla de consentiment (sense JS: només lectura)
+  const u = session.user;
+  let permisos;
+  try {
+    const raw = form.get("permisos");
+    permisos = await validarPermisosUsuari(
+      { id: u.id, email: u.email, name: u.name ?? "", role: u.role },
+      typeof raw === "string" && raw ? JSON.parse(raw) : PLANTILLES_PERMISOS.find((p) => p.id === "lectura")!.permisos
+    );
+  } catch (e) {
+    if (e instanceof ClauMcpError || e instanceof SyntaxError) return errorResponse(e instanceof ClauMcpError ? e.message : "Permisos no vàlids", "invalid_request", 400);
+    throw e;
+  }
+  const scopeFinal = scopeAmbPermisos(scope, permisos);
+
   const code = await createAuthorizationCode({
-    clientId, userId: session.user.id, redirectUri, codeChallenge, scope, resource,
+    clientId, userId: session.user.id, redirectUri, codeChallenge, scope: scopeFinal, resource,
   });
 
   await audit({
@@ -46,7 +63,7 @@ export async function POST(req: NextRequest) {
     action: "MCP_OAUTH_AUTHORIZE",
     resource: "McpOAuthClient",
     resourceId: clientId,
-    details: { clientName: client.clientName },
+    details: { clientName: client.clientName, abast: permisosAScope(permisos) },
     outcome: "SUCCESS",
     severity: "INFO",
   }).catch(() => null);

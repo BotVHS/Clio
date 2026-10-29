@@ -13,9 +13,10 @@ import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { audit } from "./audit-logger";
-import { checkRateLimit } from "./rate-limit";
 import { hasPermission } from "./permissions";
-import { checkMcpToolRateLimit, type McpAuthUser } from "./mcp-auth";
+import type { McpAuthUser } from "./mcp-auth";
+import { META_CODI } from "./mcp-registre";
+import { logger } from "./logger";
 import { DatoscifBloquejat } from "./investigacio/datoscif-parse";
 import { estatClient } from "./investigacio/datoscif";
 import { estatPont } from "./investigacio/pont";
@@ -62,12 +63,9 @@ export function registrarEinesInvestigacio(server: McpServer, ctx: ContextMcpInv
   const { user, apiKeyId } = ctx;
 
   async function executa(tool: string, nivell: "VIEW" | "EDIT", args: Record<string, unknown>, fn: () => Promise<unknown>, clau = "investigacio"): Promise<CallToolResult> {
-    if (!checkMcpToolRateLimit(apiKeyId)) return { content: [{ type: "text", text: "Límit de peticions superat. Torna-ho a provar d'aquí una estona." }], isError: true };
-    if (nivell === "EDIT" && !checkRateLimit(`mcp-write:${apiKeyId}`, 30, 60_000).allowed) {
-      return { content: [{ type: "text", text: "Límit d'escriptures superat (30 per minut). Torna-ho a provar d'aquí una estona." }], isError: true };
-    }
+    // Límits de peticions: els aplica l'embolcall comú (lib/mcp-registre.ts)
     if (!(await hasPermission(user.id, user.role, clau, nivell))) {
-      return { content: [{ type: "text", text: `Cal el permís «${clau === "investigacio" ? "Investigació" : clau}» (${nivell === "EDIT" ? "edició" : "lectura"}). Demana-ho a un administrador de Clio.` }], isError: true };
+      return { content: [{ type: "text", text: `Cal el permís «${clau === "investigacio" ? "Investigació" : clau}» (${nivell === "EDIT" ? "edició" : "lectura"}). Demana-ho a un administrador de Clio.` }], isError: true, _meta: { [META_CODI]: "FORBIDDEN" } };
     }
     const ids: Record<string, unknown> = {};
     for (const k of ["investigacioId", "entitat", "a", "b", "slug"]) if (typeof args[k] === "string") ids[k] = String(args[k]).slice(0, 120);
@@ -77,10 +75,13 @@ export function registrarEinesInvestigacio(server: McpServer, ctx: ContextMcpInv
       return { content: [{ type: "text", text: JSON.stringify(r, null, 2) }] };
     } catch (e) {
       outcome = "FAILURE";
-      const msg = e instanceof ErrorInvestigacio || e instanceof DatoscifBloquejat || e instanceof z.ZodError
-        ? e.message
-        : `Error inesperat: ${(e as Error)?.message ?? e}`;
-      return { content: [{ type: "text", text: msg }], isError: true };
+      const conegut = e instanceof ErrorInvestigacio || e instanceof DatoscifBloquejat || e instanceof z.ZodError;
+      if (!conegut) logger.error({ err: (e as Error)?.message ?? String(e), tool }, "[mcp-investigacio] error inesperat");
+      return {
+        content: [{ type: "text", text: conegut ? e.message : "Error inesperat executant l'eina." }],
+        isError: true,
+        _meta: { [META_CODI]: conegut ? (e instanceof DatoscifBloquejat ? "RATE_LIMITED" : "BAD_INPUT") : "INTERNAL" },
+      };
     } finally {
       await audit({
         userId: user.id, userEmail: user.email, action: "MCP_TOOL_CALL", resource: "McpApiKey", resourceId: apiKeyId,

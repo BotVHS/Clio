@@ -325,6 +325,7 @@ export async function exchangeRefreshToken(input: ExchangeRefreshTokenInput): Pr
 export interface OAuthTokenVerifyResult {
   user: { id: string; email: string; name: string; role: Role };
   tokenId: string;
+  scope: string | null;
 }
 
 export async function verifyOAuthAccessToken(rawToken: string): Promise<OAuthTokenVerifyResult | null> {
@@ -336,7 +337,7 @@ export async function verifyOAuthAccessToken(rawToken: string): Promise<OAuthTok
   if (!row || row.revokedAt || row.accessTokenExpiresAt.getTime() < Date.now() || !row.user.active) {
     return null;
   }
-  return { user: { id: row.user.id, email: row.user.email, name: row.user.name, role: row.user.role }, tokenId: row.id };
+  return { user: { id: row.user.id, email: row.user.email, name: row.user.name, role: row.user.role }, tokenId: row.id, scope: row.scope };
 }
 
 // ─── Revocació (RFC 7009) ────────────────────────────────────────────────────
