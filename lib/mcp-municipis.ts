@@ -627,11 +627,17 @@ export async function obtenirDecret(user: McpAuthUser, apiKeyId: string, input: 
   const access = await accesEspai(user, input.slug, "decrets");
   const d = await prisma.municipiDecret.findFirst({
     where: { id: input.decretId, espaiId: access.espai.id },
-    select: { id: true, numero: true, titol: true, data: true, ajuntament: true, alcalde: true, resum: true, contingut: true, temesPrincipals: true, tags: true },
+    select: {
+      id: true, numero: true, titol: true, data: true, ajuntament: true, alcalde: true, resum: true, contingut: true, temesPrincipals: true, tags: true,
+      fitxerNom: true, ia: true, iaEstat: true, iaError: true, iaModel: true, iaAt: true, categoria: true, importTotal: true, rellevancia: true, numAlertes: true,
+    },
   });
   if (!d) throw new McpToolError("Decret no trobat", "NOT_FOUND");
   await auditMcp(user, apiKeyId, "obtenir_decret", { espaiId: access.espai.id, decretId: d.id });
-  return { ...d, data: d.data.toISOString().slice(0, 10) };
+  return {
+    ...d, data: d.data.toISOString().slice(0, 10), iaAt: d.iaAt?.toISOString() ?? null,
+    permisos: { editar: canMunicipi(access, "decrets", "EDIT"), enviarAnalisi: canMunicipi(access, "decrets.analisi", "EDIT") },
+  };
 }
 
 // ─── Escriptura (quarantena) ──────────────────────────────────────────────────

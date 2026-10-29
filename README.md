@@ -141,6 +141,13 @@ token) queda auditat amb les accions `MCP_OAUTH_*`.
 - Eines MCP noves: `llistar_juntes`, `obtenir_junta`, `cerca_municipal`, `llistar_preparacions`,
   `obtenir_preparacio` (dossier + guia + esquema JSON de l'informe) i `enviar_preparacio` (desa una
   versió nova de l'informe estructurat; requereix permís d'edició de la preparació).
+- **Decrets i Junta de Govern per MCP** (`lib/mcp-municipis-escriptura.ts`): `crear_decret` (text o
+  fitxer PDF/DOCX/TXT en base64, sense duplicats) i `actualitzar_decret` (permís `decrets` EDIT);
+  `enviar_analisi_decret` desa la fitxa IA feta pel client MCP amb el mateix esquema que el model de
+  Clio (permís `decrets.analisi`); `penjar_junta` (acta en fitxer o text, es descompon en acords),
+  `actualitzar_junta` (sessió, acords existents i acords nous) i `enviar_analisi_junta` (permís
+  `juntes` EDIT); `analitzar_ia_clio` encua l'anàlisi amb el model propi de l'espai. `obtenir_decret`
+  i `obtenir_junta` amb `ambGuia: true` retornen la guia i les instruccions d'anàlisi.
 - **Conclusions del ple** (segona pàgina de cada projecte de preparació, mateix permís `preparacio`):
   un cop celebrat el ple s'hi adjunta l'acta, la transcripció, el resultat de les votacions, notes i
   premsa (documents amb `fase = CONCLUSIONS`) i/o es vincula el ple de Clio transcrit. La IA de l'app
