@@ -28,10 +28,10 @@ describe("claus MCP", () => {
     expect(() => caducitatDeDies(1.5)).toThrow();
   });
 
-  it("serialitza claus anteriors (accés complet), caducades i restringides", () => {
+  it("serialitza claus anteriors (complet excepte reunions), caducades i restringides", () => {
     const base = { id: "k", name: "n", keyPrefix: "clio_mcp_x", createdAt: new Date(), lastUsedAt: null, revokedAt: null, permisosAt: null };
     const antiga = serialitzarClau({ ...base, expiresAt: null, permisos: null });
-    expect(antiga).toMatchObject({ anterior: true, complet: true, resum: "Accés complet", caducada: false });
+    expect(antiga).toMatchObject({ anterior: true, complet: false, resum: "Accés complet excepte les reunions", caducada: false });
     const nova = serialitzarClau({ ...base, expiresAt: new Date(Date.now() - 1), permisos: { ambits: { plens: "LECTURA" }, municipis: null } });
     expect(nova).toMatchObject({ anterior: false, complet: false, caducada: true, resum: "lectura a 1 àmbit · tots els municipis" });
   });
@@ -39,6 +39,6 @@ describe("claus MCP", () => {
   it("OAuth: desa l'abast al scope conservant els scopes del client", () => {
     expect(scopeAmbPermisos("mcp clio:plens:write", { ambits: { decrets: "LECTURA" }, municipis: ["vic"] })).toBe("mcp clio:decrets:read clio:municipi:vic");
     const g = serialitzarAccesOAuth({ id: "t", createdAt: new Date(), accessTokenExpiresAt: new Date(), refreshTokenExpiresAt: null, scope: "mcp", client: { id: "c", clientName: "claude.ai" } });
-    expect(g).toMatchObject({ complet: true, resum: "Accés complet" });
+    expect(g).toMatchObject({ complet: false, resum: "Accés complet excepte les reunions" });
   });
 });

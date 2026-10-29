@@ -68,7 +68,7 @@ export async function capacitatsUsuari(user: McpAuthUser): Promise<CapacitatsMcp
 
 /** Clau de permís municipal de cada àmbit (null = no és municipal) */
 const CLAU_MUNICIPAL: Partial<Record<AmbitMcp, string>> = {
-  plens: "plens", decrets: "decrets", juntes: "juntes", preparacio: "preparacio", coneixement: "coneixement", mocions: "preparacio", programa: "programa",
+  plens: "plens", decrets: "decrets", juntes: "juntes", preparacio: "preparacio", reunions: "reunions", coneixement: "coneixement", mocions: "preparacio", programa: "programa",
 };
 
 /** Cert si l'usuari, pels seus permisos de Clio, pot fer servir l'eina en algun lloc. */

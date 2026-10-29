@@ -178,6 +178,40 @@ export const MUNICIPI_PERMISSION_CATALOG: MunicipiPermGroup[] = [
     ],
   },
   {
+    key: "reunions",
+    label: "Reunions",
+    features: [
+      {
+        key: "reunions",
+        label: "Reunions",
+        description:
+          "Veure les reunions del grup (no restringides): fitxa, recursos, àudio, transcripció, anàlisi prèvia i conclusions (Editar: crear-ne, adjuntar recursos i àudio, transcriure, identificar parlants i generar els informes amb IA)",
+        levels: ["NONE", "VIEW", "EDIT"],
+      },
+      {
+        key: "reunions.confidencial",
+        label: "Contradiccions i perfils (confidencial)",
+        description: "Veure les contradiccions dels interlocutors amb el que havien dit abans i el seu perfil d'estil a la reunió",
+        levels: ["NONE", "VIEW"],
+        parent: "reunions",
+      },
+      {
+        key: "reunions.totes",
+        label: "Supervisar reunions restringides",
+        description: "Veure (i amb Editar, modificar) també les reunions restringides on no s'ha donat accés explícit",
+        levels: ["NONE", "VIEW", "EDIT"],
+        parent: "reunions",
+      },
+      {
+        key: "reunions.eliminar",
+        label: "Eliminar reunions",
+        description: "Esborrar reunions, els seus recursos, l'àudio i la transcripció",
+        levels: ["NONE", "EDIT"],
+        parent: "reunions",
+      },
+    ],
+  },
+  {
     key: "coneixement",
     label: "Base de Coneixement",
     features: [
@@ -365,6 +399,10 @@ export const DEFAULT_MUNICIPI_ROLS: Array<{ nom: string; descripcio: string; sis
       juntes: "EDIT",
       "juntes.eliminar": "NONE",
       preparacio: "EDIT",
+      reunions: "EDIT",
+      "reunions.confidencial": "VIEW",
+      "reunions.totes": "NONE",
+      "reunions.eliminar": "NONE",
       coneixement: "EDIT",
       programa: "EDIT",
       "programa.aprovar": "NONE",
@@ -400,6 +438,11 @@ export const DEFAULT_MUNICIPI_ROLS: Array<{ nom: string; descripcio: string; sis
       juntes: "VIEW",
       "juntes.eliminar": "NONE",
       preparacio: "VIEW",
+      // Reunions: contingut sensible, cap accés per defecte
+      reunions: "NONE",
+      "reunions.confidencial": "NONE",
+      "reunions.totes": "NONE",
+      "reunions.eliminar": "NONE",
       coneixement: "VIEW",
       programa: "VIEW",
       "programa.aprovar": "NONE",

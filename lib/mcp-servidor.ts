@@ -28,6 +28,7 @@ import { registrarEinesPrograma, type ContextMcpPrograma } from "./mcp-tools-pro
 import { registrarEinesMocions } from "./mcp-tools-mocions";
 import { registrarEinesAltaveu } from "./mcp-tools-altaveu";
 import { registrarEinesInvestigacio } from "./mcp-tools-investigacio";
+import { registrarEinesReunions } from "./mcp-tools-reunions";
 import { TIPUS_DOCUMENT_PREPARACIO } from "./municipi-preparacio-api";
 import {
   llistarMunicipis, obtenirMunicipi, obtenirPle, obtenirAnalisis, cercaPlensMcp, llistarCompromisos, llistarDecrets, obtenirDecret, enviarAnalisi,
@@ -151,6 +152,8 @@ export function buildServer({ auth, capacitats, peticio }: OpcionsServidorMcp): 
   // Base de Coneixement del municipi i preparador de mocions (permisos
   // `coneixement` i `preparacio` de l'espai, comprovats a cada crida).
   registrarEinesMocions(server, { user, apiKeyId, ...peticio });
+  // Reunions del grup (permís `reunions` de l'espai i nivell sobre cada reunió)
+  registrarEinesReunions(server, { user, apiKeyId, ...peticio });
   registrarParlament(server, user, apiKeyId);
   // Altaveu (editor de vídeo): lectura, edició, exportació i propostes de vídeos
   // (permís `altaveu` global o de l'espai, comprovat a cada crida).

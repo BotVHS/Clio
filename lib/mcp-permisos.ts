@@ -9,7 +9,8 @@
  *   les eines municipals (les que reben `slug`) a aquests municipis.
  * - L'abast MAI amplia els permisos de l'usuari: només els restringeix.
  * - Les claus i els accessos OAuth anteriors (sense abast desat) tenen accés
- *   complet (PERMISOS_COMPLETS), com fins ara.
+ *   complet (PERMISOS_LEGACY) excepte els àmbits sensibles nous (reunions), que
+ *   s'han d'activar explícitament (opt-in).
  *
  * Per a OAuth, l'abast es representa amb el paràmetre `scope` estàndard:
  *   "clio:decrets:write clio:plens:read clio:municipi:vic"
@@ -30,6 +31,15 @@ export const PERMISOS_COMPLETS: PermisosMcp = {
   municipis: null,
 };
 
+/** Àmbits sensibles: les claus antigues (sense abast desat) no els reben automàticament. */
+export const AMBITS_OPT_IN: readonly AmbitMcp[] = ["reunions"];
+
+/** Abast de les claus antigues (permisos = null): complet menys els àmbits opt-in. */
+export const PERMISOS_LEGACY: PermisosMcp = {
+  ambits: Object.fromEntries(Object.entries(PERMISOS_COMPLETS.ambits).filter(([a]) => !AMBITS_OPT_IN.includes(a as AmbitMcp))) as PermisosMcp["ambits"],
+  municipis: null,
+};
+
 /** Plantilles per crear claus ràpidament a la UI */
 export const PLANTILLES_PERMISOS: Array<{ id: string; label: string; descripcio: string; permisos: PermisosMcp }> = [
   {
@@ -44,6 +54,15 @@ export const PLANTILLES_PERMISOS: Array<{ id: string; label: string; descripcio:
     descripcio: "Plens, decrets, juntes, preparació, Base de Coneixement i mocions, amb escriptura.",
     permisos: {
       ambits: { corpus: "LECTURA", plens: "ESCRIPTURA", decrets: "ESCRIPTURA", juntes: "ESCRIPTURA", preparacio: "ESCRIPTURA", coneixement: "ESCRIPTURA", mocions: "ESCRIPTURA" },
+      municipis: null,
+    },
+  },
+  {
+    id: "municipal-reunions",
+    label: "Treball municipal + reunions",
+    descripcio: "El mateix que «Treball municipal» més les reunions del grup (contingut sensible: transcripcions, contradiccions i perfils).",
+    permisos: {
+      ambits: { corpus: "LECTURA", plens: "ESCRIPTURA", decrets: "ESCRIPTURA", juntes: "ESCRIPTURA", preparacio: "ESCRIPTURA", reunions: "ESCRIPTURA", coneixement: "ESCRIPTURA", mocions: "ESCRIPTURA" },
       municipis: null,
     },
   },
@@ -78,9 +97,9 @@ export function normalitzarPermisos(raw: unknown): PermisosMcp {
   return { ambits, municipis };
 }
 
-/** Permisos desats a la BD (null → accés complet, claus anteriors a l'abast). */
+/** Permisos desats a la BD (null → claus anteriors a l'abast: complet menys els àmbits opt-in). */
 export function permisosDesats(v: unknown): PermisosMcp {
-  if (v === null || v === undefined) return PERMISOS_COMPLETS;
+  if (v === null || v === undefined) return PERMISOS_LEGACY;
   try {
     return normalitzarPermisos(v);
   } catch {
@@ -166,11 +185,11 @@ export function permisosAScope(p: PermisosMcp): string {
 
 /**
  * `scope` OAuth → permisos. Sense cap scope `clio:` (clients que no en demanen,
- * o tokens anteriors) → accés complet. Els scopes desconeguts s'ignoren.
+ * o tokens anteriors) → accés complet llevat dels àmbits opt-in. Els scopes desconeguts s'ignoren.
  */
 export function scopeAPermisos(scope: string | null | undefined): PermisosMcp {
   const parts = (scope ?? "").split(/\s+/).filter((s) => s.startsWith("clio:"));
-  if (!parts.length) return PERMISOS_COMPLETS;
+  if (!parts.length) return PERMISOS_LEGACY;
   const ambits: PermisosMcp["ambits"] = {};
   const municipis: string[] = [];
   for (const s of parts) {
@@ -189,6 +208,7 @@ export function scopeAPermisos(scope: string | null | undefined): PermisosMcp {
 /** Resum curt per a la UI: «Lectura: 5 àmbits · Escriptura: 2 · 1 municipi» */
 export function resumPermisos(p: PermisosMcp): string {
   if (esComplet(p)) return "Accés complet";
+  if (p.municipis === null && AMBITS_MCP.every((a) => p.ambits[a] === PERMISOS_LEGACY.ambits[a])) return "Accés complet excepte les reunions";
   const l = AMBITS_MCP.filter((a) => p.ambits[a] === "LECTURA").length;
   const e = AMBITS_MCP.filter((a) => p.ambits[a] === "ESCRIPTURA").length;
   const parts = [e ? `escriptura a ${e} àmbit${e > 1 ? "s" : ""}` : null, l ? `lectura a ${l} àmbit${l > 1 ? "s" : ""}` : null].filter(Boolean);

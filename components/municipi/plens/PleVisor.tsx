@@ -695,7 +695,7 @@ function ErrorPanel({ ple }: { ple: PleDetall }) {
 // ─── Transcripció ────────────────────────────────────────────────────────────
 
 /** Plega accents i majúscules caràcter a caràcter (manté els índexs del text original). */
-function plega(s: string): string {
+export function plega(s: string): string {
   let out = "";
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
@@ -705,7 +705,7 @@ function plega(s: string): string {
   return out;
 }
 
-function trobaCoincidencies(text: string, q: string): number[] {
+export function trobaCoincidencies(text: string, q: string): number[] {
   if (!q) return [];
   const t = plega(text);
   const pos: number[] = [];
@@ -718,7 +718,7 @@ function trobaCoincidencies(text: string, q: string): number[] {
 }
 
 /** Últim torn que ha començat abans de `t` (cerca binària). */
-function tornActual(torns: { start: number; end: number }[], t: number, marge = 3): number {
+export function tornActual(torns: { start: number; end: number }[], t: number, marge = 3): number {
   let lo = 0;
   let hi = torns.length - 1;
   let res = -1;
@@ -733,7 +733,7 @@ function tornActual(torns: { start: number; end: number }[], t: number, marge = 
   return res;
 }
 
-function prefereixMenysMoviment(): boolean {
+export function prefereixMenysMoviment(): boolean {
   return typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
@@ -1541,7 +1541,7 @@ function Transcripcio({ ple, index, dataRef, grupsCarregats }: { ple: PleDetall;
   );
 }
 
-const TornItem = memo(function TornItem({
+export const TornItem = memo(function TornItem({
   idx,
   torn,
   nom,
@@ -1561,12 +1561,15 @@ const TornItem = memo(function TornItem({
   onActiva,
   onCommuta,
   onMenu,
+  avatar,
+  subtitol: subtitolExtern,
+  contingut,
 }: {
   idx: number;
-  torn: TornEfectiu;
+  torn: Pick<TornEfectiu, "start" | "text" | "speaker">;
   nom: string;
-  regidor: Regidor | undefined;
-  grup: GrupMunicipal | null;
+  regidor?: Regidor | undefined;
+  grup?: GrupMunicipal | null;
   corregit: boolean;
   mostraParlant: boolean;
   actiu: boolean;
@@ -1582,6 +1585,12 @@ const TornItem = memo(function TornItem({
   onCommuta: (idx: number, shift: boolean) => void;
   /** Obre el menú contextual del torn (clic dret, mantenir premut, Maj+F10, botó ···) */
   onMenu?: (idx: number, x: number, y: number, variant: "popover" | "sheet", seleccio: string | null) => void;
+  /** Avatar propi (p. ex. participants d'una reunió); per defecte, el del regidor o del parlant */
+  avatar?: React.ReactNode;
+  /** Subtítol propi al costat del nom; per defecte, grup i càrrec del regidor */
+  subtitol?: string;
+  /** Substitueix el paràgraf del text (p. ex. un editor de correcció inline) */
+  contingut?: React.ReactNode;
 }) {
   const liRef = useRef<HTMLLIElement>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
@@ -1647,7 +1656,7 @@ const TornItem = memo(function TornItem({
     onActiva(idx, e.shiftKey);
   }
 
-  const subtitol = regidor ? [grup ? grup.sigles || grup.nom : null, regidor.carrec].filter(Boolean).join(" · ") : "";
+  const subtitol = subtitolExtern ?? (regidor ? [grup ? grup.sigles || grup.nom : null, regidor.carrec].filter(Boolean).join(" · ") : "");
 
   return (
     <li
@@ -1706,7 +1715,7 @@ const TornItem = memo(function TornItem({
         </label>
       )}
       {mostraParlant &&
-        (regidor ? <AvatarRegidor regidor={regidor} grup={grup} size={30} /> : <AvatarParlant speaker={torn.speaker} nom={nom} size={30} />)}
+        (avatar ?? (regidor ? <AvatarRegidor regidor={regidor} grup={grup} size={30} /> : <AvatarParlant speaker={torn.speaker} nom={nom} size={30} />))}
       <div className="flex-1 min-w-0">
         <div className="flex flex-wrap items-center gap-x-8 gap-y-2 mb-3">
           {mostraParlant && (
@@ -1749,15 +1758,17 @@ const TornItem = memo(function TornItem({
             </button>
           )}
         </div>
-        <p className="text-[14px] leading-[1.65] text-text-primary break-words">
-          <TextRessaltat text={torn.text} q={q} pos={matchPos} base={matchBase} actual={matchActual} />
-        </p>
+        {contingut ?? (
+          <p className="text-[14px] leading-[1.65] text-text-primary break-words">
+            <TextRessaltat text={torn.text} q={q} pos={matchPos} base={matchBase} actual={matchActual} />
+          </p>
+        )}
       </div>
     </li>
   );
 });
 
-function TextRessaltat({ text, q, pos, base, actual }: { text: string; q: string; pos?: number[]; base: number; actual: number }) {
+export function TextRessaltat({ text, q, pos, base, actual }: { text: string; q: string; pos?: number[]; base: number; actual: number }) {
   if (!q || !pos || pos.length === 0) return <>{text}</>;
   const parts: React.ReactNode[] = [];
   let cursor = 0;
