@@ -64,6 +64,15 @@ export async function registerNode() {
     console.warn("[startup] Cua de plens no disponible:", (e as Error).message);
   }
 
+  // Transcripció de l'àudio de les reunions (RunPod): worker de la cua
+  // «municipi-reunions» (o cua en memòria) i represa de les gravacions a mitges.
+  try {
+    const { startReunionsWorker } = await import("@/lib/municipi-reunions-pipeline");
+    startReunionsWorker();
+  } catch (e) {
+    console.warn("[startup] Cua de reunions no disponible:", (e as Error).message);
+  }
+
   // Altaveu v2: cua de preparació de recursos i render amb ffmpeg (lib/altaveu/cua.ts):
   // worker BullMQ «altaveu» (o cues en memòria sense Redis) i represa de les feines a mitges.
   try {
@@ -149,6 +158,19 @@ export async function registerNode() {
       if (n) console.log(`[cron] Plens: ${n} àudios antics esborrats`);
     } catch (err) {
       console.error("[cron] Error netejant l'àudio dels plens:", err);
+    }
+  });
+  // Reunions: retenció de l'àudio (REUNIONS_AUDIO_RETENCIO_DIES, la transcripció es
+  // conserva) i pujades per parts caducades (cada dia a les 03:55).
+  cron.schedule("55 3 * * *", async () => {
+    try {
+      const { netejarAudiosReunions } = await import("@/lib/municipi-reunions-pipeline");
+      const { netejarPujadesCaducades } = await import("@/lib/municipi-reunions-pujades");
+      const n = await netejarAudiosReunions();
+      const p = await netejarPujadesCaducades();
+      if (n || p) console.log(`[cron] Reunions: ${n} àudios antics esborrats, ${p} pujades caducades`);
+    } catch (err) {
+      console.error("[cron] Error netejant l'àudio de les reunions:", err);
     }
   });
   // Altaveu: retenció de recursos (usatAt) i exportacions, previsualitzacions,

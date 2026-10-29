@@ -18,7 +18,7 @@ export const maxDuration = 300;
 
 type Params = { params: { slug: string; id: string; pid: string } };
 
-const schema = z.object({ consentiment: z.literal(true, { errorMap: () => ({ message: "Cal confirmar el consentiment de gravació" }) }) });
+const schema = z.object({ consentiment: z.literal(true) });
 
 export async function POST(req: NextRequest, { params }: Params) {
   const r = await requireReunioApi(params.slug, params.id, "EDIT");

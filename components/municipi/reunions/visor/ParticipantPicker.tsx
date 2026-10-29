@@ -19,7 +19,6 @@ import { ArrowLeft, Ban, Check, ChevronDown, Landmark, RotateCcw, Search, Shield
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { ActionButton, Field, Popover, controlCls, fieldCls } from "@/components/municipi/tauler/ui";
 import { RegidorPicker, type OpcioEspecial } from "@/components/municipi/plens/regidors-ui";
-import { plega } from "@/components/municipi/plens/PleVisor";
 import type { GrupsIndex } from "@/components/municipi/plens/useGrups";
 import { BANDOL_COLOR, BANDOL_LABEL, BANDOLS, type ParticipantInput, type ParticipantReunio } from "@/lib/municipi-reunions";
 import { AvatarParticipant, grupDeParticipant, subtitolParticipant } from "./AvatarParticipant";
@@ -31,6 +30,10 @@ type Mode = "llista" | "regidor" | "equip" | "extern";
 interface MembreEspai {
   id: string;
   user: { id: string; name: string | null };
+}
+
+function plega(s: string): string {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
 const ESPECIALS_PER_DEFECTE: OpcioEspecial[] = [{ valor: "", label: "No identificat", hint: "Soroll, algú de pas o qui no interessa" }];
