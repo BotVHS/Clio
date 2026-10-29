@@ -246,6 +246,7 @@ export async function llistarMunicipis(user: McpAuthUser, apiKeyId: string) {
         preparacio: canMunicipi(access, "preparacio", "VIEW"),
         programa: canMunicipi(access, "programa", "VIEW"),
         programaEdicio: canMunicipi(access, "programa", "EDIT"),
+        reunions: canMunicipi(access, "reunions", "VIEW"),
       },
       plens, plensTranscrits: completats, uri: `clio://municipi/${e.slug}`,
     });

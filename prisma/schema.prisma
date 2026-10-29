@@ -587,6 +587,8 @@ model EspaiMunicipal {
   iaProveidorPerfils    String   @default("AUTO")
   /// Model d'IA del preparador de plens (informe i xat): mateixos valors
   iaProveidorPreparacio String   @default("AUTO")
+  /// Model d'IA de les reunions (anàlisi prèvia i conclusions): AUTO | RUNPOD | RUNPOD_QUALITAT | ANTHROPIC | DEEPSEEK | OLLAMA
+  iaProveidorReunions   String   @default("AUTO")
   /// Atles: codi INE del municipi de l'espai (enllaç espai ↔ fitxa de l'Atles)
   municipiIne           String?  @unique
   createdAt             DateTime @default(now())
@@ -625,6 +627,7 @@ model EspaiMunicipal {
   videoCarpetes     VideoCarpeta[]
   videoPublicacions VideoPublicacio[]
   videoConfiguracio VideoConfiguracio?
+  reunions       MunicipiReunio[]
 }
 
 model MunicipiRol {
@@ -662,6 +665,7 @@ model MunicipiMembre {
   @@unique([espaiId, userId])
   @@index([userId])
   @@index([rolId])
+  accesReunions MunicipiReunioAcces[]
 }
 
 // ─── Tauler kanban dels espais municipals ─────────────────────────────────────
@@ -3276,6 +3280,7 @@ model MunicipiPle {
   @@unique([espaiId, youtubeId])
   @@index([espaiId, createdAt])
   @@index([estat])
+  reunions MunicipiReunio[]
 }
 
 /// Còpia d'una transcripció (i les seves assignacions) abans de ser substituïda
@@ -3392,6 +3397,7 @@ model MunicipiRegidor {
   @@index([espaiId])
   @@index([grupId])
   @@index([substitueixId])
+  participacionsReunions MunicipiReunioParticipant[]
 }
 
 /// Tram de l'historial d'un regidor: a quin grup pertanyia (o si era no adscrit)
@@ -3700,6 +3706,7 @@ model MunicipiPreparacio {
   conclusions MunicipiPreparacioConclusio[]
 
   @@index([espaiId, updatedAt])
+  reunions MunicipiReunio[]
 }
 
 model MunicipiPreparacioDocument {
@@ -7922,4 +7929,302 @@ model InvLlistaElement {
   @@index([llistaId])
   @@index([clauNom])
   @@index([cif])
+}
+
+// ─── Reunions ────────────────────────────────────────────────────────────────
+// Reunions del grup amb el govern, tècnics, entitats... (lib/municipi-reunions*.ts).
+// Contingut SENSIBLE: no s'indexa a la Cerca Global ni alimenta perfils,
+// compromisos ni Altaveu.
+
+model MunicipiReunio {
+  id                String         @id @default(cuid())
+  espaiId           String
+  espai             EspaiMunicipal @relation(fields: [espaiId], references: [id], onDelete: Cascade)
+  titol             String
+  /// GOVERN | TECNICA | ENTITAT | VEINAL | PREMSA | PARTIT | INTERNA | ALTRE
+  tipus             String         @default("GOVERN")
+  /// PLANIFICADA | PREPARADA | CELEBRADA | TANCADA | AJORNADA | CANCELLADA
+  estat             String         @default("PLANIFICADA")
+  dataInici         DateTime?
+  duradaPrevistaMin Int?
+  /// PRESENCIAL | TELEMATICA | HIBRIDA | TELEFONICA
+  format            String         @default("PRESENCIAL")
+  lloc              String?
+  /// Enllaç de videoconferència (no s'envia mai a la IA)
+  enllac            String?
+  /// NOSALTRES | GOVERN | ALTRE
+  convocant         String?
+  convocantDetall   String?
+  /// Objectiu de la reunió (per què hi anem)
+  objectiu          String?
+  /// De què anirà / context
+  context           String?
+  /// TemaReunio[] (lib/municipi-reunions.ts)
+  temes             Json?
+  resultatDesitjat  String?
+  liniesVermelles   String?
+  /// Instruccions de l'equip per a la IA (anàlisi prèvia i conclusions)
+  instruccionsIA    String?
+  /// Impressions de l'equip després de la reunió (per a les conclusions)
+  notesResultat     String?
+  /// Codi ISO per a Whisper ("ca", "es") o "auto"
+  idioma            String         @default("ca")
+  etiquetes         String[]       @default([])
+  /// Vinculacions opcionals
+  pleId             String?
+  ple               MunicipiPle?        @relation(fields: [pleId], references: [id], onDelete: SetNull)
+  preparacioId      String?
+  preparacio        MunicipiPreparacio? @relation(fields: [preparacioId], references: [id], onDelete: SetNull)
+  /// Número o text del punt de l'ordre del dia (de la preparació o del ple)
+  puntOrdreDia      String?
+  /// Reunió anterior de la mateixa sèrie (seguiment)
+  reunioAnteriorId  String?
+  reunioAnterior    MunicipiReunio?     @relation("MunicipiReunioSerie", fields: [reunioAnteriorId], references: [id], onDelete: SetNull)
+  seguents          MunicipiReunio[]    @relation("MunicipiReunioSerie")
+  /// EQUIP (tots els qui tenen reunions VIEW) | RESTRINGIDA (autor + llista d'accés + reunions.totes)
+  visibilitat       String         @default("EQUIP")
+  /// Avís legal acceptat en pujar l'àudio: els participants saben que es grava
+  consentimentGravacio Boolean     @default(false)
+  autorId           String?
+  /// Generació de l'anàlisi prèvia a l'app: null | PENDENT | PROCESSANT | COMPLETAT | ERROR
+  analisiEstat      String?
+  analisiError      String?
+  analisiFase       String?
+  conclusionsEstat  String?
+  conclusionsError  String?
+  conclusionsFase   String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  participants  MunicipiReunioParticipant[]
+  grupsParlants MunicipiReunioGrupParlants[]
+  recursos      MunicipiReunioRecurs[]
+  gravacio      MunicipiReunioGravacio?
+  informes      MunicipiReunioInforme[]
+  acces         MunicipiReunioAcces[]
+
+  @@index([espaiId, dataInici])
+  @@index([espaiId, updatedAt])
+  @@index([pleId])
+  @@index([preparacioId])
+}
+
+model MunicipiReunioParticipant {
+  id              String          @id @default(cuid())
+  reunioId        String
+  reunio          MunicipiReunio  @relation(fields: [reunioId], references: [id], onDelete: Cascade)
+  espaiId         String
+  /// REGIDOR (del consistori) | EXTERN | EQUIP (el nostre equip no regidor: assessors, militants...)
+  tipus           String          @default("EXTERN")
+  regidorId       String?
+  regidor         MunicipiRegidor? @relation(fields: [regidorId], references: [id], onDelete: SetNull)
+  /// Usuari de Clio (EQUIP), informatiu
+  userId          String?
+  /// Instantània del nom (es manté si el regidor s'esborra)
+  nom             String
+  carrec          String?
+  entitat         String?
+  /// EXTERN: TECNIC | ASSESSOR | VEI | PERIODISTA | ENTITAT | EMPRESA | ALTRE
+  rolExtern       String?
+  /// NOSALTRES | GOVERN | OPOSICIO | EXTERN (calculat en desar, editable)
+  bandol          String          @default("EXTERN")
+  /// Grup municipal del regidor A LA DATA de la reunió (instantània)
+  grupMunicipalId String?
+  grupParlantsId  String?
+  grupParlants    MunicipiReunioGrupParlants? @relation(fields: [grupParlantsId], references: [id], onDelete: SetNull)
+  previst         Boolean         @default(true)
+  /// PRESENT | ABSENT | PARCIAL | DESCONEGUDA
+  assistencia     String          @default("DESCONEGUDA")
+  color           String?
+  notes           String?
+  ordre           Int             @default(0)
+  createdAt       DateTime        @default(now())
+
+  @@unique([reunioId, regidorId])
+  @@index([reunioId, ordre])
+  @@index([regidorId])
+}
+
+/// Bloc de parlants per a l'anàlisi per grups («Govern», «Nosaltres»...)
+model MunicipiReunioGrupParlants {
+  id           String                      @id @default(cuid())
+  reunioId     String
+  reunio       MunicipiReunio              @relation(fields: [reunioId], references: [id], onDelete: Cascade)
+  nom          String
+  color        String                      @default("#64748b")
+  /// Bàndol orientatiu: NOSALTRES | GOVERN | OPOSICIO | EXTERN | MIXT
+  bandol       String?
+  ordre        Int                         @default(0)
+  createdAt    DateTime                    @default(now())
+  participants MunicipiReunioParticipant[]
+
+  @@index([reunioId])
+}
+
+model MunicipiReunioRecurs {
+  id          String         @id @default(cuid())
+  reunioId    String
+  reunio      MunicipiReunio @relation(fields: [reunioId], references: [id], onDelete: Cascade)
+  espaiId     String
+  /// PREPARACIO (abans) | RESULTAT (durant/després: acta, notes...)
+  fase        String         @default("PREPARACIO")
+  /// FITXER | TEXT | ACTA | NOTES | ENLLAC | DECRET | JUNTA_ACORD | CONEIXEMENT | MOCIO_ARXIU
+  /// | PLE | COMPROMIS | REUNIO | PREPARACIO_INFORME
+  tipus       String
+  /// Id de l'entitat referenciada (DECRET, JUNTA_ACORD, PLE, COMPROMIS, REUNIO, PREPARACIO_INFORME...)
+  refId       String?
+  /// PLE: { inici?: segons, fi?: segons, regidorId?: string } (fragment d'un ple)
+  refRang     Json?
+  nom         String
+  descripcio  String?
+  url         String?
+  mimeType    String?
+  mida        Int?
+  /// Ruta relativa a DRIVE_ROOT_PATH (FITXER/ACTA)
+  path        String?
+  /// Text extret / enganxat / copiat (CONEIXEMENT i MOCIO_ARXIU es copien)
+  text        String?
+  caracters   Int            @default(0)
+  pagines     Int?
+  /// S'inclou al dossier de la IA
+  incloure    Boolean        @default(true)
+  ordre       Int            @default(0)
+  autorId     String?
+  createdAt   DateTime       @default(now())
+
+  @@index([reunioId, fase])
+  @@index([espaiId, tipus, refId])
+}
+
+model MunicipiReunioGravacio {
+  id                   String         @id @default(cuid())
+  reunioId             String         @unique
+  reunio               MunicipiReunio @relation(fields: [reunioId], references: [id], onDelete: Cascade)
+  espaiId              String
+  /// SENSE_AUDIO | PUJAT | PENDENT | PREPARANT | ENVIAT | TRANSCRIVINT | COMPLETAT | ERROR | CANCELLAT
+  estat                String         @default("SENSE_AUDIO")
+  progres              Int            @default(0)
+  fase                 String?
+  error                String?
+  intents              Int            @default(0)
+  /// Paràmetres de la darrera transcripció
+  idioma               String?
+  parlantsMin          Int?
+  parlantsMax          Int?
+  /// Tall (segons sobre l'àudio de treball): s'envia només [retallInici, retallFi]
+  retallInici          Float?
+  retallFi             Float?
+  /// Hora real a què comença l'àudio de treball (per mostrar l'hora de rellotge)
+  gravacioIniciAt      DateTime?
+  /// Àudio de treball (mono 16 kHz mp3): el que s'escolta al navegador
+  audioPath            String?
+  audioFormat          String?
+  audioMida            Int?
+  duradaSegons         Float?
+  /// Fitxer retallat que llegeix RunPod (null = audioPath)
+  enviamentPath        String?
+  audioToken           String?        @unique
+  audioTokenExpira     DateTime?
+  /// Si és cert, el cron de retenció no esborra l'àudio
+  conservarAudio       Boolean        @default(false)
+  audioEsborratAt      DateTime?
+  runpodJobId          String?
+  /// PleTranscripcio amb els temps JA desplaçats amb retallInici (absoluts sobre l'àudio de treball)
+  transcripcio         Json?
+  /// { "SPEAKER_00": participantId }
+  parlantsParticipants Json?
+  /// { "12": participantId | "" }  (té prioritat sobre parlantsParticipants)
+  segmentsParticipants Json?
+  /// Temps per paraula (format ParaulesPle) — NO es carrega a les llistes ni al detall
+  paraules             Json?
+  numSegments          Int?
+  numParlants          Int?
+  /// Comptador de canvis (transcripció o assignacions): bloqueig optimista i traça als informes
+  versio               Int            @default(0)
+  iniciatAt            DateTime?
+  completatAt          DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  fitxers MunicipiReunioAudio[]
+  arxiu   MunicipiReunioGravacioArxiu[]
+
+  @@index([estat])
+  @@index([espaiId])
+}
+
+/// Fitxers d'àudio/vídeo originals pujats (es concatenen en ordre)
+model MunicipiReunioAudio {
+  id           String                 @id @default(cuid())
+  gravacioId   String
+  gravacio     MunicipiReunioGravacio @relation(fields: [gravacioId], references: [id], onDelete: Cascade)
+  ordre        Int                    @default(0)
+  nom          String
+  mimeType     String?
+  mida         Int
+  /// null quan s'ha esborrat (després de convertir, segons REUNIONS_CONSERVAR_ORIGINALS)
+  path         String?
+  duradaSegons Float?
+  codec        String?
+  teVideo      Boolean                @default(false)
+  autorId      String?
+  createdAt    DateTime               @default(now())
+
+  @@index([gravacioId, ordre])
+}
+
+model MunicipiReunioGravacioArxiu {
+  id                   String                 @id @default(cuid())
+  gravacioId           String
+  gravacio             MunicipiReunioGravacio @relation(fields: [gravacioId], references: [id], onDelete: Cascade)
+  transcripcio         Json
+  parlantsParticipants Json?
+  segmentsParticipants Json?
+  versio               Int
+  motiu                String?
+  autorId              String?
+  createdAt            DateTime               @default(now())
+
+  @@index([gravacioId, createdAt])
+}
+
+model MunicipiReunioInforme {
+  id                 String         @id @default(cuid())
+  reunioId           String
+  reunio             MunicipiReunio @relation(fields: [reunioId], references: [id], onDelete: Cascade)
+  /// PREVIA | CONCLUSIONS
+  tipus              String
+  contingut          Json
+  /// APP | MCP
+  origen             String         @default("APP")
+  model              String?
+  avisos             Json?
+  /// CONCLUSIONS: estadístiques calculades per Clio (temps de paraula, torns, paraules clau) congelades
+  calculat           Json?
+  /// Resum del dossier: comptadors per font i fonts restringides incloses (perfil, corpus)
+  fonts              Json?
+  /// CONCLUSIONS: versió de l'anàlisi prèvia comparada
+  previaId           String?
+  /// CONCLUSIONS: MunicipiReunioGravacio.versio amb què s'ha generat
+  versioTranscripcio Int?
+  /// CONCLUSIONS: contradiccions verificades per l'equip { "3": { userId, at } }
+  verificacions      Json?
+  autorId            String?
+  createdAt          DateTime       @default(now())
+
+  @@index([reunioId, tipus, createdAt])
+}
+
+model MunicipiReunioAcces {
+  id        String         @id @default(cuid())
+  reunioId  String
+  reunio    MunicipiReunio @relation(fields: [reunioId], references: [id], onDelete: Cascade)
+  membreId  String
+  membre    MunicipiMembre @relation(fields: [membreId], references: [id], onDelete: Cascade)
+  /// VIEW | EDIT (mai per sobre del nivell del rol)
+  nivell    String         @default("VIEW")
+  createdAt DateTime       @default(now())
+
+  @@unique([reunioId, membreId])
+  @@index([membreId])
 }

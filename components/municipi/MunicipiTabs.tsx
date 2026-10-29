@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ScrollText, Users, Settings, KanbanSquare, Mic, Search, ClipboardList, Gavel, Flag, BookOpen, Megaphone, Network } from "lucide-react";
+import { ScrollText, Users, Settings, KanbanSquare, Mic, Search, ClipboardList, Gavel, Flag, BookOpen, Megaphone, Network, MessagesSquare } from "lucide-react";
 import { useMunicipi } from "./MunicipiContext";
 import { AltaveuInsignia, hrefAltaveuMunicipi } from "@/components/altaveu/pestanya";
 
@@ -24,6 +24,7 @@ export function MunicipiTabs() {
   const tabs = [
     ...(potCercar ? [{ href: "/cerca", label: "Cerca", icon: Search }] : []),
     ...(can("preparacio") ? [{ href: "/preparacio", label: "Preparar el ple", icon: ClipboardList }] : []),
+    ...(can("reunions") ? [{ href: "/reunions", label: "Reunions", icon: MessagesSquare }] : []),
     ...(can("programa") ? [{ href: "/programa", label: "Programa electoral", icon: Flag }] : []),
     ...(can("coneixement") ? [{ href: "/coneixement", label: "Base de Coneixement", icon: BookOpen }] : []),
     ...(can("plens") ? [{ href: "/plens", label: "Plens", icon: Mic }] : []),

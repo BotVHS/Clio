@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
-  PERMISOS_COMPLETS, PLANTILLES_PERMISOS, esComplet, filtrarMunicipis, motiuRebuig, normalitzarPermisos, permetEina, permetLectura,
+  PERMISOS_COMPLETS, PERMISOS_LEGACY, PLANTILLES_PERMISOS, esComplet, filtrarMunicipis, motiuRebuig, normalitzarPermisos, permetEina, permetLectura,
   permisosAScope, permisosDesats, resumPermisos, scopeAPermisos,
 } from "@/lib/mcp-permisos";
 import { CATALEG_EINES } from "@/lib/mcp-cataleg";
@@ -19,8 +19,12 @@ describe("permisos MCP", () => {
     expect(() => normalitzarPermisos({ ambits: { plens: "LECTURA" }, municipis: ["../x"] })).toThrow(/identificador/);
   });
 
-  it("les claus sense abast desat tenen accés complet; les corruptes, cap", () => {
-    expect(esComplet(permisosDesats(null))).toBe(true);
+  it("les claus sense abast desat tenen accés complet llevat de les reunions; les corruptes, cap", () => {
+    // Claus antigues: complet llevat de les reunions (opt-in)
+    expect(permisosDesats(null)).toEqual(PERMISOS_LEGACY);
+    expect(permisosDesats(null).ambits.reunions).toBeUndefined();
+    expect(permisosDesats(null).ambits.plens).toBe("ESCRIPTURA");
+    expect(esComplet(permisosDesats(null))).toBe(false);
     expect(permisosDesats({ ambits: "x" })).toEqual({ ambits: {}, municipis: [] });
   });
 
@@ -61,8 +65,8 @@ describe("permisos MCP", () => {
     expect(scope).toBe("clio:plens:read clio:decrets:write clio:municipi:vic");
     expect(scopeAPermisos(`mcp ${scope}`)).toEqual(p);
     // Clients sense scopes de Clio (o tokens anteriors): accés complet, com fins ara
-    expect(esComplet(scopeAPermisos("mcp"))).toBe(true);
-    expect(esComplet(scopeAPermisos(null))).toBe(true);
+    expect(scopeAPermisos("mcp")).toEqual(PERMISOS_LEGACY);
+    expect(scopeAPermisos(null)).toEqual(PERMISOS_LEGACY);
     // Scopes de Clio però cap de vàlid: cap accés (mai ampliar)
     expect(scopeAPermisos("clio:inventat:write")).toEqual({ ambits: {}, municipis: [] });
     expect(resumPermisos(p)).toBe("escriptura a 1 àmbit, lectura a 1 àmbit · 1 municipi");

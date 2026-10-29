@@ -13,7 +13,7 @@
  */
 
 export const AMBITS_MCP = [
-  "corpus", "drive", "plens", "decrets", "juntes", "preparacio", "coneixement", "mocions", "programa", "altaveu", "parlament", "investigacio",
+  "corpus", "drive", "plens", "decrets", "juntes", "preparacio", "reunions", "coneixement", "mocions", "programa", "altaveu", "parlament", "investigacio",
 ] as const;
 export type AmbitMcp = (typeof AMBITS_MCP)[number];
 
@@ -36,6 +36,7 @@ export const INFO_AMBITS: Record<AmbitMcp, InfoAmbit> = {
   decrets: { id: "decrets", label: "Decrets d'alcaldia", descripcio: "Llegir decrets; crear-los, modificar-los i desar-ne l'anàlisi", municipal: true, escriptura: true },
   juntes: { id: "juntes", label: "Junta de Govern Local", descripcio: "Llegir actes; penjar-les, modificar-les i desar-ne l'anàlisi", municipal: true, escriptura: true },
   preparacio: { id: "preparacio", label: "Preparació del ple", descripcio: "Dossiers de preparació, informes i conclusions del ple", municipal: true, escriptura: true },
+  reunions: { id: "reunions", label: "Reunions", descripcio: "Reunions del grup: fitxa, recursos, àudio, transcripció, anàlisi prèvia i conclusions (contingut sensible)", municipal: true, escriptura: true },
   coneixement: { id: "coneixement", label: "Base de Coneixement municipal", descripcio: "Textos de referència i arxiu de mocions del municipi", municipal: true, escriptura: true },
   mocions: { id: "mocions", label: "Preparador de mocions", descripcio: "Mocions en preparació: redacció, anàlisi i exportació", municipal: true, escriptura: true },
   programa: { id: "programa", label: "Programa electoral", descripcio: "Programes, punts, elements i text definitiu", municipal: true, escriptura: true },
@@ -141,6 +142,19 @@ export const CATALEG_EINES: Record<string, InfoEina> = {
   configurar_mocions: E("mocions", { destructiva: true }),
 
   // ─── Programa electoral ─────────────────────────────────────────────────
+  llistar_reunions: L("reunions"),
+  obtenir_reunio: L("reunions"),
+  obtenir_dossier_reunio: L("reunions"),
+  obtenir_transcripcio_reunio: L("reunions"),
+  crear_reunio: E("reunions"),
+  actualitzar_reunio: E("reunions", { destructiva: true }),
+  afegir_recursos_reunio: E("reunions"),
+  adjuntar_audio_reunio: E("reunions"),
+  transcriure_reunio: E("reunions", { destructiva: true }),
+  assignar_parlants_reunio: E("reunions", { destructiva: true }),
+  corregir_transcripcio_reunio: E("reunions", { destructiva: true }),
+  enviar_analisi_previa: E("reunions"),
+  enviar_conclusions_reunio: E("reunions"),
   llistar_programes: L("programa"),
   obtenir_programa: L("programa"),
   obtenir_punt: L("programa"),
@@ -228,6 +242,8 @@ export const CATALEG_PROMPTS: Record<string, AmbitMcp> = {
   fiscalitzar_decrets: "decrets",
   analitzar_junta: "juntes",
   redactar_mocio: "mocions",
+  preparar_reunio: "reunions",
+  concloure_reunio: "reunions",
   desenvolupar_punt: "programa",
   preparar_debat: "programa",
 };

@@ -108,4 +108,40 @@ export function registrarPrompts(server: McpServer): void {
         ].join("\n")
       )
   );
+
+  server.registerPrompt(
+    "preparar_reunio",
+    {
+      title: "Preparar una reunió",
+      description: "Elabora l'anàlisi prèvia d'una reunió del grup (objectius, preguntes, què han dit abans els interlocutors, estratègia i riscos).",
+      argsSchema: { slug: zSlug, reunioId: z.string().min(1).describe("Id de la reunió (de llistar_reunions)") },
+    },
+    ({ slug, reunioId }) =>
+      missatge(
+        [
+          `Prepara l'anàlisi prèvia de la reunió ${reunioId} del municipi «${slug}».`,
+          "1. `obtenir_dossier_reunio` amb tipus PREVIA i ambEsquema: true.",
+          "2. Llegeix sencers els recursos importants (`obtenir_dossier_reunio` amb recursId). Per a cada interlocutor regidor, cerca què ha dit abans sobre els temes amb `cerca_plens` (regidorId) i els seus compromisos amb `llistar_compromisos`.",
+          "3. Redacta l'anàlisi seguint `guia.esquema` (ids exactes, cites literals) i desa-la amb `enviar_analisi_previa`.",
+        ].join("\n")
+      )
+  );
+
+  server.registerPrompt(
+    "concloure_reunio",
+    {
+      title: "Conclusions d'una reunió",
+      description: "Elabora les conclusions d'una reunió celebrada: acords, desacords, compromisos de cadascú, to, perfils i contradiccions amb el que havien dit abans.",
+      argsSchema: { slug: zSlug, reunioId: z.string().min(1).describe("Id de la reunió (de llistar_reunions)") },
+    },
+    ({ slug, reunioId }) =>
+      missatge(
+        [
+          `Fes les conclusions de la reunió ${reunioId} del municipi «${slug}».`,
+          "1. `obtenir_dossier_reunio` amb tipus CONCLUSIONS i ambEsquema: true; si cal, `obtenir_transcripcio_reunio`.",
+          "2. Per a cada afirmació verificable d'un regidor, cerca antecedents: `cerca_plens` (regidorId), `cerca_municipal`, `llistar_compromisos`. Una discrepància SEMPRE porta la font anterior (abansHaDit.font); sense font, no n'hi ha.",
+          "3. Desa les conclusions amb `enviar_conclusions_reunio`. Els compromisos i les contradiccions es queden a la reunió: no els registris enlloc més.",
+        ].join("\n")
+      )
+  );
 }

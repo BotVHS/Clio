@@ -305,13 +305,15 @@ export async function xatRunpod(cfg: RunpodLlmConfig, opts: XatOpcions, ctl: Xat
 /** Proveïdors seleccionables. AUTO: RunPod si està configurat; si no, el primer general. */
 export const PROVEIDORS_IA = ["AUTO", "RUNPOD", "RUNPOD_QUALITAT", "ANTHROPIC", "DEEPSEEK", "OLLAMA"] as const;
 /** Per a què es fa servir el model: decrets (milers de crides, barat) o fitxes dels regidors (poques, qualitat) */
-export type UsIA = "DECRETS" | "PERFILS" | "PREPARACIO";
+export type UsIA = "DECRETS" | "PERFILS" | "PREPARACIO" | "REUNIONS";
 /** Ordre de l'automàtic segons l'ús */
 const ORDRE_AUTO: Record<UsIA, ProveidorConcretBase[]> = {
   DECRETS: ["RUNPOD", "ANTHROPIC", "DEEPSEEK", "OLLAMA", "RUNPOD_QUALITAT"],
   PERFILS: ["RUNPOD_QUALITAT", "ANTHROPIC", "RUNPOD", "DEEPSEEK", "OLLAMA"],
   // Preparació del ple (informe i xat): poques crides, raonament i redacció
   PREPARACIO: ["ANTHROPIC", "RUNPOD_QUALITAT", "RUNPOD", "DEEPSEEK", "OLLAMA"],
+  // Reunions (anàlisi prèvia i conclusions): contingut sensible, primer el model propi
+  REUNIONS: ["RUNPOD_QUALITAT", "RUNPOD", "ANTHROPIC", "DEEPSEEK", "OLLAMA"],
 };
 type ProveidorConcretBase = "RUNPOD" | "RUNPOD_QUALITAT" | "ANTHROPIC" | "DEEPSEEK" | "OLLAMA";
 const esRunpod = (id: string) => id === "RUNPOD" || id === "RUNPOD_QUALITAT";

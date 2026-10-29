@@ -5,11 +5,12 @@
  *  - Decrets (anàlisi, creuament amb els plens i cerca IA): milers de crides, barat.
  *  - Fitxes dels regidors (anàlisi de personalitat): poques crides, qualitat.
  *  - Preparació del ple (informe i xat del preparador): raonament i redacció.
+ *  - Reunions (anàlisi prèvia i conclusions): contingut sensible, primer el model propi.
  * Només hi surten com a seleccionables els proveïdors que el servidor té configurats.
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, BrainCircuit, Check, ClipboardList, Cpu, Loader2, ScrollText, Sparkles, UserRound } from "lucide-react";
+import { AlertTriangle, BrainCircuit, Check, ClipboardList, Cpu, Loader2, MessagesSquare, ScrollText, Sparkles, UserRound } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 import type { ConfiguracioIaResponse, PreferenciaIA, UsIA } from "@/lib/runpod-llm";
 
@@ -34,6 +35,13 @@ const USOS: Array<{ us: UsIA; titol: string; icon: typeof ScrollText; descripcio
     icon: ClipboardList,
     descripcio: "Informe estratègic del preparador del ple (vots, fiscalització, preguntes, argumentari) i el xat del projecte. Poques crides amb molt de context: convé el model que millor raoni i redacti.",
     auto: "Anthropic si està configurat; si no, el model propi d'alta qualitat de RunPod, i si no, el primer disponible.",
+  },
+  {
+    us: "REUNIONS",
+    titol: "Reunions",
+    icon: MessagesSquare,
+    descripcio: "Anàlisi prèvia i conclusions de les reunions del grup (amb la transcripció i el que han dit abans els interlocutors). Contingut sensible: convé el model propi.",
+    auto: "Model propi d'alta qualitat de RunPod si està configurat; si no, el model propi dels decrets, i si no, el primer proveïdor general.",
   },
 ];
 

@@ -166,7 +166,11 @@ export function SelectorPermisosMcp({
                       <span className="block text-[13px] font-medium text-text-primary">
                         {a.label}
                         {a.municipal && <MapPin size={11} className="inline ml-4 -mt-1 text-text-tertiary" aria-label="per municipi" />}
+                        {a.id === "reunions" && <span className="ml-6 rounded-[4px] bg-orange-50 px-4 py-px text-[10px] font-semibold uppercase tracking-wide text-orange-700">Sensible</span>}
                       </span>
+                      {a.id === "reunions" && !compacte && (
+                        <span className="block text-[11px] text-orange-700 leading-snug">Inclou transcripcions, contradiccions i perfils dels interlocutors. Les claus antigues no hi tenen accés si no l'actives.</span>
+                      )}
                       {!compacte && <span className="block text-[11px] text-text-secondary leading-snug">{a.descripcio}</span>}
                       <span className="block text-[11px] text-text-tertiary">
                         {lectures} de lectura{escriptures ? ` · ${escriptures} d'escriptura` : ""}
