@@ -102,11 +102,9 @@ export function useCrearReunio() {
   const { slug, apiBase } = useMunicipi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (d: NovaReunioInput) => reunioFetch<ReunioDetall>(`${apiBase}/reunions`, { method: "POST", body: JSON.stringify(d) }),
-    onSuccess: (r) => {
-      qc.setQueryData(reunioKey(slug, "detall", r.id), r);
-      void qc.invalidateQueries({ queryKey: reunioKey(slug, "llista") });
-    },
+    mutationFn: (d: NovaReunioInput) =>
+      reunioFetch<{ id: string; participants: string[]; avisos: string[] }>(`${apiBase}/reunions`, { method: "POST", body: JSON.stringify(d) }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: reunioKey(slug, "llista") }),
   });
 }
 
