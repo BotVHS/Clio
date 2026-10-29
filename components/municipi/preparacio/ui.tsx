@@ -217,11 +217,14 @@ export function Segmentat<T extends string>({
   valor,
   onChange,
   label,
+  idPrefix,
 }: {
   opcions: { id: T; label: string; icon?: LucideIcon; n?: number | string; punt?: boolean }[];
   valor: T;
   onChange: (v: T) => void;
   label: string;
+  /** Amb prefix, cada pestanya té id `${idPrefix}-tab-${id}` i aria-controls `${idPrefix}-panell-${id}` */
+  idPrefix?: string;
 }) {
   return (
     <nav aria-label={label} className="-mx-16 px-16 sm:mx-0 sm:px-0 overflow-x-auto hide-scrollbar">
@@ -234,6 +237,8 @@ export function Segmentat<T extends string>({
               type="button"
               role="tab"
               aria-selected={on}
+              id={idPrefix ? `${idPrefix}-tab-${id}` : undefined}
+              aria-controls={idPrefix && on ? `${idPrefix}-panell-${id}` : undefined}
               onClick={() => onChange(id)}
               className={`relative inline-flex items-center gap-6 h-[34px] px-12 rounded-[7px] text-[12px] whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 ${
                 on ? "bg-surface text-text-primary font-semibold shadow-card" : "font-medium text-text-secondary hover:text-text-primary hover:bg-white/60"
