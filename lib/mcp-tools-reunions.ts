@@ -65,6 +65,13 @@ import {
   type FitxaReunioInput,
 } from "./municipi-reunions";
 import type { PleTranscripcio } from "./municipi-plens";
+import os from "os";
+import path from "path";
+import fs from "fs/promises";
+import crypto from "crypto";
+import { adjuntarFitxerAudio, iniciarTranscripcio } from "./municipi-reunions-pipeline";
+import { corregirTranscripcio } from "./municipi-reunions-transcripcio";
+import { correccioSchema } from "./municipi-plens-ia";
 
 export interface ContextMcpReunions {
   user: McpAuthUser;
@@ -529,6 +536,124 @@ export function registrarEinesReunions(server: McpServer, ctx: ContextMcpReunion
           }
         }
         return { dades: { afegits, omesos }, audit: { afegits: afegits.length, omesos: omesos.length } };
+      })
+  );
+
+
+  // ═══ ÀUDIO I TRANSCRIPCIÓ ══════════════════════════════════════════════════
+
+  server.registerTool(
+    "adjuntar_audio_reunio",
+    {
+      title: "Reunions: adjuntar l'àudio",
+      description: `Adjunta un fitxer d'àudio (mp3, m4a, wav, ogg, opus, webm, flac...) o de vídeo (se n'extreu l'àudio) a una reunió. Si n'hi ha diversos, s'ajunten per ordre. Cal \`consentiment: true\`: les persones assistents saben que la reunió s'enregistra i per a què. Via MCP, fins a 30 MB (fitxers més grans: puja'ls des de Clio). Amb \`transcriure: true\` es llança la transcripció. ${DESC_PUJADA_PARTS}`,
+      inputSchema: {
+        slug: zSlug,
+        reunioId: zReunioId,
+        fitxerBase64: z.string().max(42_000_000).optional(),
+        nomFitxer: z.string().trim().max(200).optional(),
+        pujadaId: z.string().max(64).optional(),
+        consentiment: z.literal(true).describe("Confirmo que les persones assistents saben que la reunió s'enregistra i per a què"),
+        transcriure: z.boolean().optional(),
+        idioma: z.enum(IDIOMES_REUNIO).optional(),
+        parlantsMin: z.number().int().min(1).max(30).optional(),
+        parlantsMax: z.number().int().min(1).max(30).optional(),
+      },
+      annotations: ESCRIPTURA,
+    },
+    async (args) =>
+      executa("adjuntar_audio_reunio", "EDIT", args, async (a) => {
+        const f = await fitxerEinaMcp(user.id, args, 30 * 1024 * 1024);
+        if (!f) throw new EinaError("Cal `fitxerBase64` + `nomFitxer` o `pujadaId`", "BAD_INPUT");
+        const tmp = path.join(os.tmpdir(), `clio-reunio-${crypto.randomUUID()}${path.extname(f.nom).toLowerCase()}`);
+        await fs.writeFile(tmp, f.buffer);
+        let fitxer;
+        try {
+          fitxer = await adjuntarFitxerAudio(a.espai.id, args.reunioId, user.id, { absPathTemporal: tmp, nom: f.nom, mida: f.buffer.length }, { consentiment: true });
+        } finally {
+          await fs.unlink(tmp).catch(() => null);
+        }
+        await f.finalitza();
+        let transcripcio: unknown = null;
+        if (args.transcriure) {
+          transcripcio = await iniciarTranscripcio(args.reunioId, { idioma: args.idioma, parlantsMin: args.parlantsMin, parlantsMax: args.parlantsMax });
+        }
+        return { dades: { fitxer, transcripcio, seguent: args.transcriure ? "Consulta obtenir_reunio fins que la transcripció sigui «Completada»" : "Crida transcriure_reunio quan hi hagi tots els fitxers" }, audit: { mida: f.buffer.length, transcriure: !!args.transcriure } };
+      })
+  );
+
+  server.registerTool(
+    "transcriure_reunio",
+    {
+      title: "Reunions: transcriure l'àudio",
+      description: "Transcriu l'àudio d'una reunió amb detecció de parlants (RunPod). Substitueix la transcripció anterior (s'arxiva) i esborra les assignacions de veus. `parlantsMin`/`parlantsMax` ajuden la diarització; `retallInici`/`retallFi` (segons) eviten transcriure el que no és la reunió. Després: obtenir_reunio fins a «Completada» i assignar_parlants_reunio.",
+      inputSchema: {
+        slug: zSlug,
+        reunioId: zReunioId,
+        idioma: z.enum(IDIOMES_REUNIO).optional(),
+        parlantsMin: z.number().int().min(1).max(30).optional(),
+        parlantsMax: z.number().int().min(1).max(30).optional(),
+        retallInici: z.number().min(0).optional(),
+        retallFi: z.number().min(0).optional(),
+        gravacioIniciAt: z.string().datetime({ offset: true }).optional().describe("Hora real a què comença l'àudio"),
+      },
+      annotations: DESTRUCTIVA,
+    },
+    async (args) =>
+      executa("transcriure_reunio", "EDIT", args, async () => {
+        const r = await iniciarTranscripcio(args.reunioId, { idioma: args.idioma, parlantsMin: args.parlantsMin, parlantsMax: args.parlantsMax, retallInici: args.retallInici, retallFi: args.retallFi, gravacioIniciAt: args.gravacioIniciAt });
+        return { dades: { estat: "PENDENT", ...r, seguent: "Consulta obtenir_reunio fins que la transcripció sigui «Completada»" } };
+      })
+  );
+
+  server.registerTool(
+    "assignar_parlants_reunio",
+    {
+      title: "Reunions: assignar parlants",
+      description: "Assigna les veus detectades (SPEAKER_00...) a participants de la reunió, i opcionalment segments concrets. Es poden crear participants nous a `nousParticipants` amb una `clau` i fer-la servir com a valor a `parlants`/`segments`. \"\" = no identificat. Cal la `versio` actual (obtenir_transcripcio_reunio).",
+      inputSchema: {
+        slug: zSlug,
+        reunioId: zReunioId,
+        versio: z.number().int().min(0),
+        parlants: z.record(z.string().regex(/^SPEAKER_\d{1,3}$/), z.string().max(64)).describe("SPEAKER_xx → participantId, clau d'un participant nou o \"\""),
+        segments: z.record(z.string().regex(/^\d{1,6}$/), z.string().max(64)).optional(),
+        nousParticipants: z.array(zParticipant.extend({ clau: z.string().min(1).max(40) })).max(20).optional(),
+      },
+      annotations: DESTRUCTIVA,
+    },
+    async (args) =>
+      executa("assignar_parlants_reunio", "EDIT", args, async (a) => {
+        const claus = new Map<string, string>();
+        for (const p of args.nousParticipants ?? []) {
+          const { clau, ...dades } = p;
+          claus.set(clau, (await afegirParticipant(a.espai.id, args.reunioId, { ...dades, previst: true })).id);
+        }
+        const res = (v: string) => (v === "" ? "" : (claus.get(v) ?? v));
+        const parlants = Object.fromEntries(Object.entries(args.parlants).map(([k, v]) => [k, v === "" ? null : res(v)]));
+        const segments = args.segments ? Object.fromEntries(Object.entries(args.segments).map(([k, v]) => [k, res(v)])) : undefined;
+        const r = await corregirTranscripcio(args.reunioId, user.id, { versio: args.versio, parlants, segments, motiu: "Assignació de parlants (MCP)" });
+        return { dades: { ok: true, versio: r.versio, nousParticipants: Object.fromEntries(claus), avisos: r.avisos }, audit: { parlants: r.parlants, segments: r.segments } };
+      })
+  );
+
+  server.registerTool(
+    "corregir_transcripcio_reunio",
+    {
+      title: "Reunions: corregir la transcripció",
+      description: "Aplica correccions a la transcripció d'una reunió (com als plens, però `regidorId` és l'id del PARTICIPANT): TEXT, SUBSTITUIR (noms propis, termes), ATRIBUCIO, DIVIDIR i PARLANT. Es desa directament (amb historial). Cal la `versio` actual (obtenir_transcripcio_reunio amb perSegments).",
+      inputSchema: {
+        slug: zSlug,
+        reunioId: zReunioId,
+        versio: z.number().int().min(0),
+        correccions: z.array(correccioSchema).min(1).max(500),
+        motiu: z.string().max(300).optional(),
+      },
+      annotations: DESTRUCTIVA,
+    },
+    async (args) =>
+      executa("corregir_transcripcio_reunio", "EDIT", args, async () => {
+        const r = await corregirTranscripcio(args.reunioId, user.id, { versio: args.versio, correccions: args.correccions, motiu: args.motiu ?? "Correcció via MCP" }, { forcarArxiu: true });
+        return { dades: { ok: true, versio: r.versio, correccions: r.correccions, perTipus: r.perTipus, canvis: r.avisos.slice(0, 100) }, audit: { correccions: r.correccions } };
       })
   );
 

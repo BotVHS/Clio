@@ -2,11 +2,11 @@
 
 <!-- Fitxer generat per `npm run mcp:cataleg` (scripts/generar-cataleg-mcp.ts). No l'editis a mà. -->
 
-131 eines en 12 àmbits. Cada clau MCP o accés OAuth té un abast (àmbits amb nivell LECTURA o ESCRIPTURA i, opcionalment, municipis): la IA només veu i pot fer servir les eines que l'abast i els permisos de l'usuari a Clio permeten. Vegeu `lib/mcp-permisos.ts` i la pàgina «El meu compte → MCP».
+144 eines en 13 àmbits. Cada clau MCP o accés OAuth té un abast (àmbits amb nivell LECTURA o ESCRIPTURA i, opcionalment, municipis): la IA només veu i pot fer servir les eines que l'abast i els permisos de l'usuari a Clio permeten. Vegeu `lib/mcp-permisos.ts` i la pàgina «El meu compte → MCP».
 
 Errors: `[SCOPE]` (l'abast de la clau no ho permet), `[FORBIDDEN]` (l'usuari no té el permís a Clio), `[NOT_FOUND]`, `[BAD_INPUT]`, `[CONFLICT]`, `[RATE_LIMITED]` (60 crides i 30 escriptures per minut i clau) i `[INTERNAL]`, sempre amb una pista.
 
-Scopes OAuth: `mcp` (l'usuari tria els permisos en autoritzar) i `clio:corpus:read`, `clio:drive:read`, `clio:plens:read`, `clio:plens:write`, `clio:decrets:read`, `clio:decrets:write`, `clio:juntes:read`, `clio:juntes:write`, `clio:preparacio:read`, `clio:preparacio:write`, `clio:coneixement:read`, `clio:coneixement:write`, `clio:mocions:read`, `clio:mocions:write`, `clio:programa:read`, `clio:programa:write`, `clio:altaveu:read`, `clio:altaveu:write`, `clio:parlament:read`, `clio:parlament:write`, `clio:investigacio:read`, `clio:investigacio:write`, més `clio:municipi:<slug>` per limitar a municipis.
+Scopes OAuth: `mcp` (l'usuari tria els permisos en autoritzar) i `clio:corpus:read`, `clio:drive:read`, `clio:plens:read`, `clio:plens:write`, `clio:decrets:read`, `clio:decrets:write`, `clio:juntes:read`, `clio:juntes:write`, `clio:preparacio:read`, `clio:preparacio:write`, `clio:reunions:read`, `clio:reunions:write`, `clio:coneixement:read`, `clio:coneixement:write`, `clio:mocions:read`, `clio:mocions:write`, `clio:programa:read`, `clio:programa:write`, `clio:altaveu:read`, `clio:altaveu:write`, `clio:parlament:read`, `clio:parlament:write`, `clio:investigacio:read`, `clio:investigacio:write`, més `clio:municipi:<slug>` per limitar a municipis.
 
 ## Corpus del partit (`corpus`)
 
@@ -89,6 +89,28 @@ Dossiers de preparació, informes i conclusions del ple. Permís de Clio: munici
 | `enviar_preparacio` | Escriptura | **Enviar l'informe de preparació del ple.** Desa un INFORME ESTRUCTURAT de preparació del ple o de la comissió informativa com a versió nova del projecte (requereix permís d'edició de la preparació). El `contingut` ha de seguir l'esquema `guia.esquema` de `obtenir_preparacio` (versio: 1): resum executiu, punts de l'ordre del dia amb recomanació de vot, mocions, fiscalització, preguntes, precs, sol·licituds d'informació, argumentari, contrad… |
 
 Prompts: `preparar_ple`.
+
+## Reunions (`reunions`)
+
+Reunions del grup: fitxa, recursos, àudio, transcripció, anàlisi prèvia i conclusions (contingut sensible). Permís de Clio: undefined; es pot limitar per municipi.
+
+| Eina | Accés | Descripció |
+|---|---|---|
+| `llistar_reunions` | Lectura | **Reunions: llistar.** Reunions del grup municipal (amb el govern, tècnics, entitats...) que l'usuari pot veure: fitxa breu, participants, estat de la transcripció i si tenen anàlisi prèvia i conclusions. Flux: crear_reunio → afegir_recursos_reunio → obtenir_dossier_reunio(PREVIA) → enviar_analisi_previa; després de la reunió: adjuntar_audio_reunio → transcriure_reunio → assignar_parlants_reunio → obtenir_dossier_reunio… |
+| `obtenir_dossier_reunio` | Lectura | **Reunions: dossier per a l'anàlisi prèvia o les conclusions.** Dossier per redactar l'ANÀLISI PRÈVIA (tipus PREVIA) o les CONCLUSIONS (tipus CONCLUSIONS) d'una reunió: fitxa, temes, participants, recursos (text), què han dit abans els interlocutors als plens, compromisos, context municipal i, a les conclusions, la transcripció amb parlants, les estadístiques de temps de paraula (calculades per Clio), l'acta, les notes i l'anàlisi prèvia. Amb `recursId` retorn… |
+| `obtenir_reunio` | Lectura | **Reunions: obtenir una reunió.** Fitxa completa d'una reunió: temes, participants (amb participantId), blocs de parlants, recursos (metadades), estat de la gravació i de la transcripció, i versions de l'anàlisi prèvia i de les conclusions. |
+| `obtenir_transcripcio_reunio` | Lectura | **Reunions: transcripció.** Transcripció d'una reunió amb els parlants identificats: per torns `[inici, fi, participantId, nom, bloc, text]` o, amb `perSegments: true`, per segments numerats (per fer correccions). Inclou les estadístiques de temps de paraula i la `versio` (cal per a assignar_parlants_reunio i corregir_transcripcio_reunio). `desde`/`fins` en segons. |
+| `actualitzar_reunio` | Escriptura (substitueix) | **Reunions: modificar una reunió.** Modifica la fitxa (només canvien els camps indicats; `temes` substitueix la llista), afegeix participants (`nousParticipants`) i, opcionalment, defineix els blocs de parlants (`grups`: p. ex. 4 persones en dos blocs de 2) amb els participantId. |
+| `adjuntar_audio_reunio` | Escriptura | **Reunions: adjuntar l'àudio.** Adjunta un fitxer d'àudio (mp3, m4a, wav, ogg, opus, webm, flac...) o de vídeo (se n'extreu l'àudio) a una reunió. Si n'hi ha diversos, s'ajunten per ordre. Cal `consentiment: true`: les persones assistents saben que la reunió s'enregistra i per a què. Via MCP, fins a 30 MB (fitxers més grans: puja'ls des de Clio). Amb `transcriure: true` es llança la transcripció. Si el fitxer és gran (o el clien… |
+| `afegir_recursos_reunio` | Escriptura | **Reunions: afegir recursos.** Adjunta recursos a una reunió (es fan servir per a l'anàlisi prèvia o les conclusions): textos (documents[]), un fitxer (PDF, DOCX, TXT, MD o CSV), decrets, acords de la Junta de Govern, textos de la Base de Coneixement, fragments de plens (pleId + inici/fi en segons o regidorId) i altres reunions. fase: PREPARACIO (abans) o RESULTAT (acta, notes). Si el fitxer és gran (o el client no pot enviar p… |
+| `assignar_parlants_reunio` | Escriptura (substitueix) | **Reunions: assignar parlants.** Assigna les veus detectades (SPEAKER_00...) a participants de la reunió, i opcionalment segments concrets. Es poden crear participants nous a `nousParticipants` amb una `clau` i fer-la servir com a valor a `parlants`/`segments`. "" = no identificat. Cal la `versio` actual (obtenir_transcripcio_reunio). |
+| `corregir_transcripcio_reunio` | Escriptura (substitueix) | **Reunions: corregir la transcripció.** Aplica correccions a la transcripció d'una reunió (com als plens, però `regidorId` és l'id del PARTICIPANT): TEXT, SUBSTITUIR (noms propis, termes), ATRIBUCIO, DIVIDIR i PARLANT. Es desa directament (amb historial). Cal la `versio` actual (obtenir_transcripcio_reunio amb perSegments). |
+| `crear_reunio` | Escriptura | **Reunions: crear una reunió.** Crea una reunió del grup (p. ex. amb la regidora d'Economia sobre el pressupost). Indica de què anirà (`context`), per què hi anem (`objectiu`), els temes amb les preguntes i els participants: regidors del consistori (tipus REGIDOR + regidorId), persones externes (EXTERN: només nom, càrrec i entitat; cap altra dada personal) o el nostre equip (EQUIP). |
+| `enviar_analisi_previa` | Escriptura | **Reunions: desar l'anàlisi prèvia.** Desa una versió nova de l'ANÀLISI PRÈVIA d'una reunió (JSON de l'esquema que retorna obtenir_dossier_reunio amb tipus PREVIA i ambEsquema). Els ids que no són al dossier es descarten amb un avís. |
+| `enviar_conclusions_reunio` | Escriptura | **Reunions: desar les conclusions.** Desa una versió nova de les CONCLUSIONS d'una reunió (JSON de l'esquema que retorna obtenir_dossier_reunio amb tipus CONCLUSIONS i ambEsquema). Clio hi afegeix les estadístiques de temps de paraula. Les discrepàncies sense una font anterior del dossier es descarten. Res no s'escriu fora de la reunió. |
+| `transcriure_reunio` | Escriptura (substitueix) | **Reunions: transcriure l'àudio.** Transcriu l'àudio d'una reunió amb detecció de parlants (RunPod). Substitueix la transcripció anterior (s'arxiva) i esborra les assignacions de veus. `parlantsMin`/`parlantsMax` ajuden la diarització; `retallInici`/`retallFi` (segons) eviten transcriure el que no és la reunió. Després: obtenir_reunio fins a «Completada» i assignar_parlants_reunio. |
+
+Prompts: `preparar_reunio`, `concloure_reunio`.
 
 ## Base de Coneixement municipal (`coneixement`)
 

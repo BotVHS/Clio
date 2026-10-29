@@ -136,6 +136,8 @@ export async function registerNode() {
     startJuntesIaWorker();
     const { netejarInformesOrfes } = await import("@/lib/municipi-preparacio-server");
     await netejarInformesOrfes();
+    const { netejarInformesOrfesReunions } = await import("@/lib/municipi-reunions-generacio");
+    await netejarInformesOrfesReunions();
   } catch (e) {
     console.warn("[startup] Cua d'anàlisi IA de les juntes no disponible:", (e as Error).message);
   }

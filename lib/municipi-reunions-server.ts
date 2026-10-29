@@ -200,6 +200,9 @@ export async function actualitzarReunio(espaiId: string, reunioId: string, d: Pa
 }
 
 export async function eliminarReunio(espaiId: string, reunioId: string): Promise<void> {
+  // Si hi ha una transcripció en curs, es cancel·la abans (RunPod i ffmpeg)
+  const { accioTranscripcio } = await import("./municipi-reunions-pipeline");
+  await accioTranscripcio(reunioId, "cancellar").catch(() => null);
   await prisma.municipiReunio.delete({ where: { id: reunioId } });
   await removeDir(dirReunio(espaiId, reunioId)).catch((e) => logger.warn({ err: e, reunioId }, "[reunions] no s'ha pogut esborrar el directori"));
 }
