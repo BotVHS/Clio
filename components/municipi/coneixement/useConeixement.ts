@@ -108,6 +108,25 @@ function useInvalidaConeixement() {
   };
 }
 
+/** Adjunta (o substitueix) el fitxer original d'un text existent. */
+export function useAdjuntaOriginalText(id: string) {
+  const { slug, apiBase } = useMunicipi();
+  const qc = useQueryClient();
+  const invalida = useInvalidaConeixement();
+  return useMutation({
+    mutationFn: (d: { file: File; substituirText: boolean }) => {
+      const fd = new FormData();
+      fd.append("fitxer", d.file);
+      if (d.substituirText) fd.append("substituirText", "1");
+      return prepFetch<{ nomFitxer: string; mida: number; substituit: boolean; textSubstituit: boolean }>(urlFitxerText(apiBase, id), { method: "POST", body: fd });
+    },
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: conKey(slug, "text", id) });
+      invalida("textos");
+    },
+  });
+}
+
 export function useCreaText() {
   const { apiBase } = useMunicipi();
   const invalida = useInvalidaConeixement();

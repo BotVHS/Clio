@@ -45,7 +45,7 @@ import {
 
 export class ConeixementError extends Error {}
 
-const EXT_PERMESES = [".pdf", ".docx", ".txt", ".md"];
+export const EXT_PERMESES = [".pdf", ".docx", ".txt", ".md"];
 export const CONEIXEMENT_MAX_BYTES = 25 * 1024 * 1024;
 const MAX_TEXT = 600_000;
 

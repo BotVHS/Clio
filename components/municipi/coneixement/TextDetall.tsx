@@ -9,7 +9,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowLeft, Download, ExternalLink, FileSearch, FileText, Gavel, Pencil, Trash2 } from "lucide-react";
+import { AlertCircle, ArrowLeft, Download, ExternalLink, FileSearch, FileText, FileUp, Gavel, Pencil, Trash2 } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { ActionButton, EmptyState, SearchInput } from "@/components/municipi/tauler/ui";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -21,6 +21,7 @@ import { TIPUS_TEXT_CONEIXEMENT_LABEL } from "@/lib/municipi-coneixement-api";
 import { Etiquetes, descarregaFitxer, metaText, urlSegura } from "./ui";
 import { useEsborraText, useText, urlFitxerText } from "./useConeixement";
 import { TextForm } from "./TextForm";
+import { AdjuntaOriginal } from "./AdjuntaOriginal";
 
 export function TextDetall({ id }: { id: string }) {
   const { basePath, apiBase, can } = useMunicipi();
@@ -31,6 +32,7 @@ export function TextDetall({ id }: { id: string }) {
   const esborra = useEsborraText();
   const [edita, setEdita] = useState(false);
   const [confirma, setConfirma] = useState(false);
+  const [adjunta, setAdjunta] = useState(false);
   const [cerca, setCerca] = useState("");
   const [descarregant, setDescarregant] = useState(false);
   const t = q.data;
@@ -122,6 +124,9 @@ export function TextDetall({ id }: { id: string }) {
             )}
             {potEditar && (
               <>
+                <ActionButton variant="secondary" onClick={() => setAdjunta(true)}>
+                  <FileUp size={14} aria-hidden /> {t.teFitxer ? "Substitueix l'original" : "Adjunta original"}
+                </ActionButton>
                 <ActionButton variant="secondary" onClick={() => setEdita(true)}>
                   <Pencil size={14} aria-hidden /> Edita
                 </ActionButton>
@@ -158,6 +163,7 @@ export function TextDetall({ id }: { id: string }) {
       </div>
 
       {potEditar && <TextForm open={edita} onClose={() => setEdita(false)} text={t} />}
+      {potEditar && <AdjuntaOriginal open={adjunta} onClose={() => setAdjunta(false)} textId={t.id} teFitxer={t.teFitxer} teText={t.caracters > 0} />}
       <Confirmacio
         open={confirma}
         onClose={() => setConfirma(false)}

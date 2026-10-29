@@ -19,7 +19,9 @@ import { prisma } from "./prisma";
 import { audit } from "./audit-logger";
 import { logger } from "./logger";
 import type { McpAuthUser } from "./mcp-auth";
+import path from "path";
 import { DESC_PUJADA_PARTS, fitxerEinaMcp } from "./mcp-pujades";
+import { DescarregaError, descarregaUrl, nomAmbExtensio } from "./descarrega-url";
 import { McpToolError } from "./mcp-tools";
 import { META_CODI } from "./mcp-registre";
 import { canEnterMunicipi, canMunicipi, type MunicipiAccess } from "./municipi-access";
@@ -30,6 +32,7 @@ import { accesMocioEspai } from "./municipi-mocions-access";
 import {
   CONEIXEMENT_MAX_BYTES,
   ConeixementError,
+  EXT_PERMESES,
   adjuntarFitxerMocioArxiu,
   adjuntarFitxerText,
   actualitzarMocioArxiu,
@@ -103,6 +106,18 @@ const zFitxerOriginal = {
   nomFitxer: z.string().trim().min(1).max(200).optional().describe("Nom del fitxer amb extensió (obligatori amb fitxerBase64)"),
   pujadaId: z.string().max(64).optional().describe("Fitxer pujat per parts (`iniciar_pujada` + `pujar_part`), en lloc de `fitxerBase64`"),
 };
+
+/** Fitxer original descarregat d'un enllaç públic (amb protecció SSRF). */
+async function fitxerDesDeUrl(url: string, nomFitxer?: string): Promise<{ nom: string; buffer: Buffer; finalitza: () => Promise<void> }> {
+  try {
+    const d = await descarregaUrl(url, CONEIXEMENT_MAX_BYTES);
+    const nom = nomFitxer?.trim() ? path.basename(nomFitxer.trim()) : nomAmbExtensio(d.nom, d.contentType ?? undefined, EXT_PERMESES);
+    return { nom, buffer: d.buffer, finalitza: async () => undefined };
+  } catch (e) {
+    if (e instanceof DescarregaError) throw new EinaError(e.message, "BAD_INPUT");
+    throw e;
+  }
+}
 
 function pagina(text: string, offset = 0) {
   const o = Math.max(0, Math.min(offset, text.length));
@@ -375,26 +390,28 @@ export function registrarEinesMocions(server: McpServer, ctx: ContextMcpMocions)
     "adjuntar_original_coneixement",
     {
       title: "Adjuntar el document original a la Base de Coneixement",
-      description: "Adjunta el FITXER ORIGINAL (PDF, DOCX, TXT o MD en base64; màx. 25 MB) a un text (`tipus` TEXT, `id` de llistar_textos_coneixement) o a una moció de l'arxiu (`tipus` MOCIO, `id` de llistar_mocions_arxiu) que ja existeix, p. ex. els afegits només amb text. Requereix permís d'edició. A partir d'ara es pot descarregar des de Clio («Original»). No modifica el text ni les metadades, llevat que demanis `substituirText: true` (llavors el text es torna a extreure del fitxer). Si ja tenia un original, el substitueix. " + DESC_PUJADA_PARTS,
+      description: "Adjunta el FITXER ORIGINAL (PDF, DOCX, TXT o MD; màx. 25 MB) en base64, per parts (`pujadaId`) o des d'un ENLLAÇ públic (`url`: Clio el descarrega) a un text (`tipus` TEXT, `id` de llistar_textos_coneixement) o a una moció de l'arxiu (`tipus` MOCIO, `id` de llistar_mocions_arxiu) que ja existeix, p. ex. els afegits només amb text. Requereix permís d'edició. A partir d'ara es pot descarregar des de Clio («Original»). No modifica el text ni les metadades, llevat que demanis `substituirText: true` (llavors el text es torna a extreure del fitxer). Si ja tenia un original, el substitueix. " + DESC_PUJADA_PARTS,
       inputSchema: {
         slug: zSlug,
         tipus: z.enum(["TEXT", "MOCIO"]),
         id: z.string().min(1).max(64),
         ...zFitxerOriginal,
+        url: z.string().trim().url().max(2000).optional().describe("Enllaç públic (http/https) al fitxer original: Clio el descarrega. En lloc de `fitxerBase64`/`pujadaId`. Amb `nomFitxer` pots forçar-ne el nom"),
         substituirText: z.boolean().optional().describe("Per defecte false: es conserva el text actual"),
       },
       annotations: ESCRIPTURA,
     },
-    async ({ slug, tipus, id, fitxerBase64, nomFitxer, pujadaId, substituirText }) =>
+    async ({ slug, tipus, id, fitxerBase64, nomFitxer, pujadaId, url, substituirText }) =>
       executa("adjuntar_original_coneixement", [["coneixement", "EDIT"]], { slug, tipus, ...(tipus === "TEXT" ? { textId: id } : { mocioId: id }) }, async (a) => {
-        const fitxer = await fitxerEinaMcp(user.id, { fitxerBase64, nomFitxer, pujadaId }, CONEIXEMENT_MAX_BYTES);
-        if (!fitxer) throw new EinaError("Cal el fitxer original: `fitxerBase64` + `nomFitxer`, o `pujadaId`", "BAD_INPUT");
+        if (url && (fitxerBase64 || pujadaId)) throw new EinaError("Envia `url`, `fitxerBase64` o `pujadaId`, només un", "BAD_INPUT");
+        const fitxer = url ? await fitxerDesDeUrl(url, nomFitxer) : await fitxerEinaMcp(user.id, { fitxerBase64, nomFitxer, pujadaId }, CONEIXEMENT_MAX_BYTES);
+        if (!fitxer) throw new EinaError("Cal el fitxer original: `url`, `fitxerBase64` + `nomFitxer`, o `pujadaId`", "BAD_INPUT");
         const r = tipus === "TEXT"
           ? await adjuntarFitxerText(a.espai.id, id, fitxer, { substituirText })
           : await adjuntarFitxerMocioArxiu(a.espai.id, id, fitxer, { substituirText });
         if (!r) throw new EinaError(tipus === "TEXT" ? "Text no trobat" : "Moció no trobada a l'arxiu", "NOT_FOUND");
         await fitxer.finalitza();
-        return { dades: { id, tipus, teFitxer: true, ...r, url: urlConeixement(a.espai.slug) }, audit: { mida: r.mida, substituit: r.substituit, textSubstituit: r.textSubstituit } };
+        return { dades: { id, tipus, teFitxer: true, ...r, url: urlConeixement(a.espai.slug) }, audit: { mida: r.mida, substituit: r.substituit, textSubstituit: r.textSubstituit, desDeUrl: !!url } };
       })
   );
 
