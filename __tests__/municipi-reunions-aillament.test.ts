@@ -3,6 +3,10 @@
  * contradiccions, perfils) no surt de la reunió. Cap mòdul fora de la llista
  * blanca no pot importar els mòduls de reunions ni llegir-ne les taules, i els
  * mòduls de reunions no poden escriure a taules d'altres mòduls.
+ *
+ * Única excepció: afegir una reunió als documents d'una preparació del ple és
+ * una acció explícita de l'usuari que en COPIA un resum (sense les seccions
+ * confidencials si no es demanen): lib/municipi-preparacio-reunions.ts.
  */
 import { describe, it, expect } from "vitest";
 import fs from "fs";
@@ -34,6 +38,11 @@ const permes = (r: string) =>
   /^app\/\(app\)\/municipi\/\[slug\]\/reunions\//.test(r) ||
   /^components\/municipi\/reunions\//.test(r) ||
   r === "components/municipi/MunicipiTabs.tsx" ||
+  // Exportació explícita d'una reunió a la preparació del ple (còpia del resum)
+  r === "lib/municipi-preparacio-reunions.ts" ||
+  r === "lib/mcp-municipis-preparacio.ts" ||
+  r === "app/api/municipi/[slug]/preparacions/[id]/documents/reunions/route.ts" ||
+  r === "components/municipi/preparacio/SelectorReunions.tsx" ||
   r === "instrumentation-node.ts";
 
 describe("reunions — aïllament", () => {
@@ -57,5 +66,16 @@ describe("reunions — aïllament", () => {
       .filter((f) => prohibit.test(fs.readFileSync(f, "utf8")))
       .map(rel);
     expect(infractors).toEqual([]);
+  });
+});
+
+describe("reunions — exportació a la preparació", () => {
+  it("la preparació només rep la còpia via municipi-reunions-exportacio, mai llegint les taules de reunions", () => {
+    const s = fs.readFileSync(path.join(ARREL, "lib/municipi-preparacio-reunions.ts"), "utf8");
+    expect(s).toMatch(/exportarReunioPerPreparacio/);
+    expect(s).not.toMatch(/\.municipiReunio/);
+    const mcp = fs.readFileSync(path.join(ARREL, "lib/mcp-municipis-preparacio.ts"), "utf8");
+    expect(mcp).not.toMatch(/\.municipiReunio/);
+    expect(mcp).not.toMatch(/from\s+["'][^"']*municipi-reunions/);
   });
 });
