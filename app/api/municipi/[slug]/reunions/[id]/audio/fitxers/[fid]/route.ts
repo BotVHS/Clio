@@ -23,6 +23,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   if (!parsed.success) return errorNoStore("Dades no vàlides", "VALIDATION_ERROR", 400);
   try {
     const fitxers = await moureFitxerAudio(params.id, params.fid, parsed.data.ordre);
+    await auditMunicipi(r, req, { action: "MUNICIPI_REUNIO_UPDATE", resource: "MunicipiReunio", resourceId: params.id, details: { reunioId: params.id, origen: "APP", accio: "ordenar-audio", fitxerId: params.fid } });
     return jsonNoStore({ fitxers });
   } catch (e) {
     return respostaError(e, "Error reordenant l'àudio");

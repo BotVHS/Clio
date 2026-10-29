@@ -208,6 +208,7 @@ export function scopeAPermisos(scope: string | null | undefined): PermisosMcp {
 /** Resum curt per a la UI: «Lectura: 5 àmbits · Escriptura: 2 · 1 municipi» */
 export function resumPermisos(p: PermisosMcp): string {
   if (esComplet(p)) return "Accés complet";
+  if (p.municipis === null && AMBITS_MCP.every((a) => p.ambits[a] === PERMISOS_LEGACY.ambits[a])) return "Accés complet excepte les reunions";
   const l = AMBITS_MCP.filter((a) => p.ambits[a] === "LECTURA").length;
   const e = AMBITS_MCP.filter((a) => p.ambits[a] === "ESCRIPTURA").length;
   const parts = [e ? `escriptura a ${e} àmbit${e > 1 ? "s" : ""}` : null, l ? `lectura a ${l} àmbit${l > 1 ? "s" : ""}` : null].filter(Boolean);

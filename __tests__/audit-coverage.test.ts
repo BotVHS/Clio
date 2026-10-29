@@ -138,6 +138,12 @@ describe("Auditoria — espais municipals (cobertura per handler)", () => {
   const EXEMPCIONS: Record<string, string> = {
     // Marca els avisos com a llegits per a l'usuari: estat personal, no canvia dades de l'espai
     "app/api/municipi/[slug]/tauler/avisos/route.ts#POST": "estat de lectura personal",
+    // Reunions: les parts d'una pujada d'àudio són temporals; s'audita en completar-la (MUNICIPI_REUNIO_AUDIO_UPLOAD)
+    "app/api/municipi/[slug]/reunions/[id]/audio/pujades/route.ts#POST": "inici de pujada temporal",
+    "app/api/municipi/[slug]/reunions/[id]/audio/pujades/[pid]/route.ts#PUT": "part d'una pujada temporal",
+    "app/api/municipi/[slug]/reunions/[id]/audio/pujades/[pid]/route.ts#DELETE": "avortar una pujada temporal",
+    // Proposta de blocs: no desa res
+    "app/api/municipi/[slug]/reunions/[id]/grups/suggerir/route.ts#POST": "només calcula una proposta",
   };
 
   /**

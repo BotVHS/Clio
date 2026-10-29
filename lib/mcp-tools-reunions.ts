@@ -657,37 +657,49 @@ export function registrarEinesReunions(server: McpServer, ctx: ContextMcpReunion
       })
   );
 
-  for (const tipus of ["PREVIA", "CONCLUSIONS"] as const) {
-    const nomEina = tipus === "PREVIA" ? "enviar_analisi_previa" : "enviar_conclusions_reunio";
-    server.registerTool(
-      nomEina,
-      {
-        title: tipus === "PREVIA" ? "Reunions: desar l'anàlisi prèvia" : "Reunions: desar les conclusions",
-        description:
-          tipus === "PREVIA"
-            ? "Desa una versió nova de l'ANÀLISI PRÈVIA d'una reunió (JSON de l'esquema que retorna obtenir_dossier_reunio amb tipus PREVIA i ambEsquema). Els ids que no són al dossier es descarten amb un avís."
-            : "Desa una versió nova de les CONCLUSIONS d'una reunió (JSON de l'esquema que retorna obtenir_dossier_reunio amb tipus CONCLUSIONS i ambEsquema). Clio hi afegeix les estadístiques de temps de paraula. Les discrepàncies sense una font anterior del dossier es descarten. Res no s'escriu fora de la reunió.",
-        inputSchema: {
-          slug: zSlug,
-          reunioId: zReunioId,
-          contingut: z.union([z.record(z.string(), z.unknown()), z.string().max(3_000_000)]).describe("Objecte JSON (o text JSON) amb versio: 1"),
-          model: z.string().max(120).optional().describe("Model que l'ha generat"),
-        },
-        annotations: ESCRIPTURA,
-      },
-      async (args) =>
-        executa(nomEina, "EDIT", args, async (a) => {
-          const n = tipus === "PREVIA" ? normalitzarPrevia(args.contingut) : normalitzarConclusionsReunio(args.contingut);
-          const valor = "previa" in n ? n.previa : n.conclusions;
-          if (!valor) throw new EinaError(`El contingut no és vàlid: ${n.errors.slice(0, 10).join("; ")}`, "BAD_INPUT");
-          const d = await dossierDe(a, args.reunioId, tipus);
-          const ids = await idsEnviament(a, d, valor);
-          const desat = await desarInformeReunio({ reunioId: args.reunioId, tipus, contingut: valor, origen: "MCP", model: args.model ?? null, autorId: user.id, errors: n.errors, dossier: { ...d, idsExtra: [...ids] } });
-          return {
-            dades: { ok: true, informeId: desat.id, avisos: desat.avisos.slice(0, 50), missatge: "Desat com a versió nova.", url: urlReunio(a.espai.slug, args.reunioId, tipus === "PREVIA" ? "analisi" : "conclusions") },
-            audit: { tipus, avisos: desat.avisos.length },
-          };
-        })
-    );
+  const zEnviament = {
+    slug: zSlug,
+    reunioId: zReunioId,
+    contingut: z.union([z.record(z.string(), z.unknown()), z.string().max(3_000_000)]).describe("Objecte JSON (o text JSON) amb versio: 1"),
+    model: z.string().max(120).optional().describe("Model que l'ha generat"),
+  };
+
+  /** Valida, neteja les referències i desa una versió d'informe enviada per MCP. */
+  function enviaInforme(tipus: "PREVIA" | "CONCLUSIONS", nomEina: string, args: { slug: string; reunioId: string; contingut: unknown; model?: string }) {
+    return executa(nomEina, "EDIT", args, async (a) => {
+      const n = tipus === "PREVIA" ? normalitzarPrevia(args.contingut) : normalitzarConclusionsReunio(args.contingut);
+      const valor = "previa" in n ? n.previa : n.conclusions;
+      if (!valor) throw new EinaError(`El contingut no és vàlid: ${n.errors.slice(0, 10).join("; ")}`, "BAD_INPUT");
+      const d = await dossierDe(a, args.reunioId, tipus);
+      const ids = await idsEnviament(a, d, valor);
+      const desat = await desarInformeReunio({ reunioId: args.reunioId, tipus, contingut: valor, origen: "MCP", model: args.model ?? null, autorId: user.id, errors: n.errors, dossier: { ...d, idsExtra: [...ids] } });
+      return {
+        dades: { ok: true, informeId: desat.id, avisos: desat.avisos.slice(0, 50), missatge: "Desat com a versió nova.", url: urlReunio(a.espai.slug, args.reunioId, tipus === "PREVIA" ? "analisi" : "conclusions") },
+        audit: { tipus, avisos: desat.avisos.length },
+      };
+    });
   }
+
+  server.registerTool(
+    "enviar_analisi_previa",
+    {
+      title: "Reunions: desar l'anàlisi prèvia",
+      description: "Desa una versió nova de l'ANÀLISI PRÈVIA d'una reunió (JSON de l'esquema que retorna obtenir_dossier_reunio amb tipus PREVIA i ambEsquema). Els ids que no són al dossier es descarten amb un avís.",
+      inputSchema: zEnviament,
+      annotations: ESCRIPTURA,
+    },
+    async (args) => enviaInforme("PREVIA", "enviar_analisi_previa", args)
+  );
+
+  server.registerTool(
+    "enviar_conclusions_reunio",
+    {
+      title: "Reunions: desar les conclusions",
+      description:
+        "Desa una versió nova de les CONCLUSIONS d'una reunió (JSON de l'esquema que retorna obtenir_dossier_reunio amb tipus CONCLUSIONS i ambEsquema). Clio hi afegeix les estadístiques de temps de paraula. Les discrepàncies sense una font anterior del dossier es descarten. Res no s'escriu fora de la reunió.",
+      inputSchema: zEnviament,
+      annotations: ESCRIPTURA,
+    },
+    async (args) => enviaInforme("CONCLUSIONS", "enviar_conclusions_reunio", args)
+  );
 }

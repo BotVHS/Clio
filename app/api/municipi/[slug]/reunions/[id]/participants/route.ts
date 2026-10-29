@@ -32,5 +32,6 @@ export async function PUT(req: NextRequest, { params }: Params) {
   const parsed = z.object({ ids: z.array(z.string().max(64)).max(60) }).safeParse(await req.json().catch(() => null));
   if (!parsed.success) return errorResponse("Dades no vàlides", "VALIDATION_ERROR", 400);
   await ordenarParticipants(params.id, parsed.data.ids);
+  await auditMunicipi(r, req, { action: "MUNICIPI_REUNIO_PARTICIPANT_UPDATE", resource: "MunicipiReunio", resourceId: params.id, details: { reunioId: params.id, origen: "APP", accio: "ordenar", n: parsed.data.ids.length } });
   return NextResponse.json({ ok: true }, { headers: NO_STORE });
 }
