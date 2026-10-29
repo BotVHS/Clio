@@ -16,14 +16,21 @@
 import { randomBytes } from "crypto";
 import { compare, hash } from "bcryptjs";
 import { prisma } from "./prisma";
-import { checkRateLimit } from "./rate-limit";
+import { checkRateLimitDistribuit } from "./rate-limit";
 import { audit, getClientIp, getUserAgent } from "./audit-logger";
 import { verifyOAuthAccessToken, OAUTH_ACCESS_TOKEN_PREFIX } from "./mcp-oauth";
+import { permisosDesats, scopeAPermisos, type PermisosMcp } from "./mcp-permisos";
 import type { Role } from "@prisma/client";
 import type { NextRequest } from "next/server";
 
 export const MCP_KEY_PREFIX = "clio_mcp_";
-const PREFIX_LOOKUP_LEN = 16; // "clio_mcp_" + 7 caràcters aleatoris, prou per acotar candidats
+/**
+ * Caràcters de la clau desats en clar per trobar-la sense provar bcrypt contra
+ * totes: "clio_mcp_" + 16 aleatoris (96 bits), de manera que en la pràctica hi
+ * ha un sol candidat. Les claus antigues es van desar amb 16 (7 aleatoris).
+ */
+const PREFIX_LOOKUP_LEN = 25;
+const PREFIX_LOOKUP_LEN_ANTIC = 16;
 
 export interface McpAuthUser {
   id: string;
@@ -35,6 +42,9 @@ export interface McpAuthUser {
 export interface McpAuthResult {
   user: McpAuthUser;
   apiKeyId: string;
+  /** Abast de la clau o de l'accés OAuth (restringeix els permisos de l'usuari) */
+  permisos: PermisosMcp;
+  tipus: "CLAU" | "OAUTH";
 }
 
 /** Genera una nova clau en clar amb el format clio_mcp_<32 bytes base62-ish>. */
@@ -68,13 +78,13 @@ export async function authenticateMcpRequest(req: NextRequest | Request): Promis
 
   // Limita els intents d'autenticació per IP per evitar força bruta sobre l'endpoint
   if (ipAddress) {
-    const rl = checkRateLimit(`mcp-auth:${ipAddress}`, 30, 60_000);
+    const rl = await checkRateLimitDistribuit(`mcp-auth:${ipAddress}`, 30, 60_000);
     if (!rl.allowed) return null;
   }
 
   if (rawKey.startsWith(OAUTH_ACCESS_TOKEN_PREFIX)) {
     const result = await verifyOAuthAccessToken(rawKey);
-    if (result) return { user: result.user, apiKeyId: result.tokenId };
+    if (result) return { user: result.user, apiKeyId: result.tokenId, permisos: scopeAPermisos(result.scope), tipus: "OAUTH" };
 
     await audit({
       action: "MCP_OAUTH_AUTH_FAILED",
@@ -93,7 +103,7 @@ export async function authenticateMcpRequest(req: NextRequest | Request): Promis
 
   const prefix = mcpApiKeyPrefix(rawKey);
   const candidates = await prisma.mcpApiKey.findMany({
-    where: { keyPrefix: prefix, revokedAt: null },
+    where: { keyPrefix: { in: [prefix, rawKey.slice(0, PREFIX_LOOKUP_LEN_ANTIC)] }, revokedAt: null, OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
     include: { user: { select: { id: true, email: true, name: true, role: true, active: true } } },
   });
 
@@ -113,6 +123,8 @@ export async function authenticateMcpRequest(req: NextRequest | Request): Promis
           role: candidate.user.role,
         },
         apiKeyId: candidate.id,
+        permisos: permisosDesats(candidate.permisos),
+        tipus: "CLAU",
       };
     }
   }
@@ -130,7 +142,20 @@ export async function authenticateMcpRequest(req: NextRequest | Request): Promis
   return null;
 }
 
-/** Rate limit per crida d'eina MCP, per clau (evita costos descontrolats d'embeddings/LLM). */
-export function checkMcpToolRateLimit(apiKeyId: string): boolean {
-  return checkRateLimit(`mcp-tool:${apiKeyId}`, 60, 60_000).allowed;
+/** Límits per clau (evita costos descontrolats d'embeddings/LLM): crides per minut i escriptures per minut. */
+export const MCP_LIMIT_CRIDES = 60;
+export const MCP_LIMIT_ESCRIPTURES = 30;
+
+/**
+ * Rate limit per crida d'eina MCP, per clau, compartit entre instàncies (Redis).
+ * L'aplica l'embolcall comú (lib/mcp-registre.ts) a totes les eines.
+ */
+export async function checkMcpToolRateLimit(apiKeyId: string, escriptura = false): Promise<{ ok: boolean; motiu?: string; resetAt?: number }> {
+  const r = await checkRateLimitDistribuit(`mcp-tool:${apiKeyId}`, MCP_LIMIT_CRIDES, 60_000);
+  if (!r.allowed) return { ok: false, motiu: `Límit de ${MCP_LIMIT_CRIDES} crides per minut superat`, resetAt: r.resetAt };
+  if (escriptura) {
+    const w = await checkRateLimitDistribuit(`mcp-write:${apiKeyId}`, MCP_LIMIT_ESCRIPTURES, 60_000);
+    if (!w.allowed) return { ok: false, motiu: `Límit de ${MCP_LIMIT_ESCRIPTURES} escriptures per minut superat`, resetAt: w.resetAt };
+  }
+  return { ok: true };
 }

@@ -10,7 +10,8 @@
 
 import { prisma } from "./prisma";
 import { audit } from "./audit-logger";
-import { canEnterMunicipi, canMunicipi, getMunicipiAccess, type MunicipiAccess } from "./municipi-access";
+import { canEnterMunicipi, canMunicipi, type MunicipiAccess } from "./municipi-access";
+import { getMunicipiAccess } from "./mcp-acces";
 import { McpToolError } from "./mcp-tools";
 import { auditDenegacioMcp } from "./mcp-municipis";
 import type { McpAuthUser } from "./mcp-auth";

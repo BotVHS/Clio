@@ -7,6 +7,7 @@
  */
 import { NextResponse } from "next/server";
 import { getPublicOrigin } from "@/lib/api-utils";
+import { SCOPES_SUPORTATS } from "@/lib/mcp-permisos";
 
 export async function GET(req: Request) {
   const origin = getPublicOrigin(req);
@@ -15,7 +16,8 @@ export async function GET(req: Request) {
     resource: `${origin}/api/mcp`,
     authorization_servers: [origin],
     bearer_methods_supported: ["header"],
-    resource_name: "Clio — Corpus d'intervencions i Base de Coneixement",
+    scopes_supported: ["mcp", ...SCOPES_SUPORTATS],
+    resource_name: "Clio — MCP (corpus, municipis, Parlament, Altaveu i Investigació)",
     resource_documentation: `${origin}/compte/mcp`,
   });
 }

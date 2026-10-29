@@ -582,7 +582,9 @@ export type AuditAction =
   | "ALERT_DELETE"
   // MCP (accés extern per IA)
   | "MCP_APIKEY_CREATE"
+  | "MCP_APIKEY_UPDATE"
   | "MCP_APIKEY_REVOKE"
+  | "MCP_OAUTH_GRANT_UPDATE"
   | "MCP_AUTH_FAILED"
   | "MCP_TOOL_CALL"
   // MCP OAuth 2.1 (claude.ai web i altres clients OAuth)

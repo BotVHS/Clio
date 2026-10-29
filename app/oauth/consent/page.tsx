@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getClient } from "@/lib/mcp-oauth";
-import { Shield, Search, Library, Lock } from "lucide-react";
+import { Shield } from "lucide-react";
+import { ConsentPermisos } from "@/components/mcp/ConsentPermisos";
+import { scopeAPermisos, esComplet } from "@/lib/mcp-permisos";
 
 interface PageProps {
   searchParams: {
@@ -42,6 +44,10 @@ export default async function OAuthConsentPage({ searchParams }: PageProps) {
     );
   }
 
+  // Si el client demana scopes `clio:...`, es proposen aquests (l'usuari els pot canviar)
+  const demanats = scopeAPermisos(searchParams.scope);
+  const permisosDemanats = (searchParams.scope ?? "").includes("clio:") && !esComplet(demanats) ? demanats : null;
+
   return (
     <ConsentShell>
       <div className="w-[48px] h-[48px] rounded-full bg-brand-light flex items-center justify-center mb-16">
@@ -54,23 +60,9 @@ export default async function OAuthConsentPage({ searchParams }: PageProps) {
         Sessió: <strong>{session.user.email}</strong>
       </p>
 
-      <div className="space-y-10 mb-24">
-        <div className="flex items-start gap-10">
-          <Search size={15} className="text-text-tertiary mt-2 shrink-0" />
-          <p className="text-[13px] text-text-secondary">Cercar i llegir intervencions i propostes de resolució</p>
-        </div>
-        <div className="flex items-start gap-10">
-          <Library size={15} className="text-text-tertiary mt-2 shrink-0" />
-          <p className="text-[13px] text-text-secondary">Cercar i llegir documents de la Base de Coneixement</p>
-        </div>
-        <div className="flex items-start gap-10">
-          <Lock size={15} className="text-text-tertiary mt-2 shrink-0" />
-          <p className="text-[13px] text-text-secondary">
-            <strong>Només lectura</strong> — mai podrà crear, modificar ni eliminar res
-          </p>
-        </div>
-      </div>
-
+      <p className="text-[13px] text-text-secondary mb-16">
+        Tria què podrà fer amb Clio. Mai podrà fer més del que tu pots fer, i cada crida queda a l&apos;auditoria.
+      </p>
       <form method="POST" action="/api/mcp/oauth/consent" className="space-y-10">
         <input type="hidden" name="client_id" value={searchParams.client_id ?? ""} />
         <input type="hidden" name="redirect_uri" value={searchParams.redirect_uri ?? ""} />
@@ -78,6 +70,10 @@ export default async function OAuthConsentPage({ searchParams }: PageProps) {
         <input type="hidden" name="state" value={searchParams.state ?? ""} />
         <input type="hidden" name="scope" value={searchParams.scope ?? ""} />
         <input type="hidden" name="resource" value={searchParams.resource ?? ""} />
+
+        <div className="mb-20">
+          <ConsentPermisos inicial={permisosDemanats} />
+        </div>
 
         <div className="flex gap-10">
           <button
@@ -100,7 +96,7 @@ export default async function OAuthConsentPage({ searchParams }: PageProps) {
       </form>
 
       <p className="text-[11px] text-text-tertiary mt-16">
-        Podràs revocar aquest accés en qualsevol moment des de El meu compte → MCP.
+        Podràs canviar aquests permisos o revocar l&apos;accés en qualsevol moment des de El meu compte → MCP.
       </p>
     </ConsentShell>
   );
@@ -108,8 +104,8 @@ export default async function OAuthConsentPage({ searchParams }: PageProps) {
 
 function ConsentShell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-16">
-      <div className="w-full max-w-[420px] bg-surface border border-border rounded-card shadow-card p-32">
+    <div className="min-h-screen flex items-start sm:items-center justify-center bg-background px-16">
+      <div className="w-full max-w-[640px] my-24 bg-surface border border-border rounded-card shadow-card p-20 sm:p-32">
         {children}
       </div>
     </div>

@@ -11,6 +11,8 @@ interface AdminMcpKey {
   createdAt: string;
   lastUsedAt: string | null;
   revokedAt: string | null;
+  expiresAt: string | null;
+  resum: string;
   user: { id: string; name: string; email: string };
 }
 
@@ -83,7 +85,9 @@ export function McpKeysAdminPanel() {
                     </p>
                     <p className="text-[11px] text-text-tertiary font-mono truncate">
                       {k.user.email} · {k.keyPrefix}… · creada {formatDate(k.createdAt)} · últim ús: {formatDate(k.lastUsedAt)}
+                      {k.expiresAt ? ` · caduca ${formatDate(k.expiresAt)}` : ""}
                     </p>
+                    <p className="text-[11px] text-text-secondary truncate">Permisos: {k.resum}</p>
                   </div>
                 </div>
                 {confirmRevoke === k.id ? (

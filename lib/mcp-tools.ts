@@ -4,7 +4,9 @@
  * Base de Coneixement (programa electoral, programa marc, notes de premsa...).
  *
  * Reaprofita la mateixa infraestructura que "Cerca IA" (lib/cerca-ia-core.ts,
- * lib/embeddings.ts): embeddings pre-calculats + similitud per cosinus.
+ * lib/embeddings.ts): embeddings pre-calculats + similitud per cosinus, calculada
+ * a la BD amb pgvector si hi és o amb la cache de vectors (lib/cerca-vectorial.ts),
+ * només entre vectors del mateix model.
  * Cada crida:
  *  1. Comprova el permís granular corresponent ("cerca-ia" o "coneixement", VIEW)
  *     de l'usuari propietari de la clau.
@@ -15,8 +17,8 @@
 import { esAdminOMaster } from "./roles";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
-import { generateEmbedding } from "./embeddings";
-import { cosineSimilarity } from "./vector-math";
+import { generateEmbedding, getEmbeddingProvider } from "./embeddings";
+import { cercaVectorial, type ResultatVectorial } from "./cerca-vectorial";
 import { hasPermission } from "./permissions";
 import { audit } from "./audit-logger";
 import { searchDriveFullText, searchDriveSemantic } from "./drive-search";
@@ -146,26 +148,30 @@ export async function cercaIntervencions(
     throw new McpToolError(`No s'ha pogut generar l'embedding de la consulta: ${String(e)}`, "BAD_INPUT");
   }
 
+  // Primer els ids més semblants (sense textos), després només aquestes files
+  const model = getEmbeddingProvider().model;
+  const [intervTop, prTop] = await Promise.all([
+    docType === "proposta_resolucio" ? Promise.resolve([] as ResultatVectorial[]) : cercaVectorial("Intervencio", queryEmbedding, { limit, model }),
+    docType === "intervencio" ? Promise.resolve([] as ResultatVectorial[]) : cercaVectorial("PropostaResolucio", queryEmbedding, { limit, model }),
+  ]);
+  const scoreDe = new Map([...intervTop, ...prTop].map((r) => [r.id, r.score]));
   const [intervRows, prRows] = await Promise.all([
-    docType === "proposta_resolucio"
-      ? Promise.resolve([])
-      : prisma.intervencio.findMany({
-          where: { embeddingAt: { not: null } },
+    intervTop.length
+      ? prisma.intervencio.findMany({
+          where: { id: { in: intervTop.map((r) => r.id) } },
           select: {
             id: true, politic: true, data: true, tipusIntervencio: true,
-            resum: true, textComplet: true, temesPrincipals: true, embedding: true,
+            resum: true, textComplet: true, temesPrincipals: true,
             comissio: { select: { nom: true } },
           },
-        }),
-    docType === "intervencio"
-      ? Promise.resolve([])
-      : prisma.propostaResolucio.findMany({
-          where: { embeddingAt: { not: null } },
-          select: {
-            id: true, titol: true, data: true, estat: true,
-            resum: true, contingut: true, temesPrincipals: true, embedding: true,
-          },
-        }),
+        })
+      : Promise.resolve([]),
+    prTop.length
+      ? prisma.propostaResolucio.findMany({
+          where: { id: { in: prTop.map((r) => r.id) } },
+          select: { id: true, titol: true, data: true, estat: true, resum: true, contingut: true, temesPrincipals: true },
+        })
+      : Promise.resolve([]),
   ]);
 
   const scored: CercaHit[] = [
@@ -178,7 +184,7 @@ export async function cercaIntervencions(
       resum: r.resum,
       extracte: snippet(r.textComplet),
       temesPrincipals: r.temesPrincipals,
-      score: cosineSimilarity(queryEmbedding, (r.embedding as number[]) || []),
+      score: scoreDe.get(r.id) ?? 0,
     })),
     ...prRows.map((r) => ({
       id: r.id,
@@ -189,7 +195,7 @@ export async function cercaIntervencions(
       resum: r.resum,
       extracte: snippet(r.contingut),
       temesPrincipals: r.temesPrincipals,
-      score: cosineSimilarity(queryEmbedding, (r.embedding as number[]) || []),
+      score: scoreDe.get(r.id) ?? 0,
     })),
   ]
     .sort((a, b) => b.score - a.score)
@@ -251,20 +257,25 @@ export async function cercaBaseConeixement(
     throw new McpToolError(`No s'ha pogut generar l'embedding de la consulta: ${String(e)}`, "BAD_INPUT");
   }
 
-  const [rows, postRows] = await Promise.all([
-    prisma.documentConeixement.findMany({
-      where: { embeddingAt: { not: null }, ...(tipus ? { tipus } : {}) },
-      select: { id: true, nom: true, tipus: true, contingut: true, temesPrincipals: true, embedding: true },
-    }),
+  const model = getEmbeddingProvider().model;
+  const [docTop, postTop] = await Promise.all([
+    cercaVectorial("DocumentConeixement", queryEmbedding, { limit, model, filtre: { tipus } }),
     // Els posts no tenen "tipus" de document (PROGRAMA_ELECTORAL...) — s'inclouen
     // sempre que l'usuari hi tingui accés, independentment del filtre `tipus`.
-    canXarxesSocials
+    canXarxesSocials ? cercaVectorial("PostSocial", queryEmbedding, { limit, model, filtre: { nomesBaseConeixement: true } }) : Promise.resolve([] as ResultatVectorial[]),
+  ]);
+  const scoreDe = new Map([...docTop, ...postTop].map((r) => [r.id, r.score]));
+  const [rows, postRows] = await Promise.all([
+    docTop.length
+      ? prisma.documentConeixement.findMany({
+          where: { id: { in: docTop.map((r) => r.id) } },
+          select: { id: true, nom: true, tipus: true, contingut: true, temesPrincipals: true },
+        })
+      : Promise.resolve([]),
+    postTop.length
       ? prisma.postSocial.findMany({
-          where: { enBaseConeixement: true, embeddingAt: { not: null } },
-          select: {
-            id: true, textPost: true, resumIA: true, temesIA: true, embedding: true,
-            compte: { select: { nom: true, plataforma: true } },
-          },
+          where: { id: { in: postTop.map((r) => r.id) }, enBaseConeixement: true },
+          select: { id: true, textPost: true, resumIA: true, temesIA: true, compte: { select: { nom: true, plataforma: true } } },
         })
       : Promise.resolve([]),
   ]);
@@ -277,7 +288,7 @@ export async function cercaBaseConeixement(
       tipus: r.tipus,
       extracte: snippet(r.contingut),
       temesPrincipals: r.temesPrincipals,
-      score: cosineSimilarity(queryEmbedding, (r.embedding as number[]) || []),
+      score: scoreDe.get(r.id) ?? 0,
     })),
     ...postRows.map((r) => ({
       id: r.id,
@@ -286,7 +297,7 @@ export async function cercaBaseConeixement(
       tipus: r.compte.plataforma,
       extracte: snippet(r.resumIA || r.textPost),
       temesPrincipals: r.temesIA,
-      score: cosineSimilarity(queryEmbedding, (r.embedding as number[]) || []),
+      score: scoreDe.get(r.id) ?? 0,
     })),
   ]
     .sort((a, b) => b.score - a.score)

@@ -14,7 +14,8 @@
     "db:seed": "npx prisma db seed",
     "db:studio": "npx prisma studio",
     "postinstall": "npx prisma generate",
-    "meili": "meilisearch.exe --master-key dev-meilisearch-key"
+    "meili": "meilisearch.exe --master-key dev-meilisearch-key",
+    "mcp:cataleg": "npx tsx scripts/generar-cataleg-mcp.ts"
   },
   "prisma": {
     "seed": "npx tsx prisma/seed.ts"

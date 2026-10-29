@@ -127,6 +127,12 @@ model McpApiKey {
   lastUsedAt DateTime?
   createdAt  DateTime  @default(now())
   revokedAt  DateTime?
+  /// Abast de la clau (lib/mcp-permisos.ts PermisosMcp): àmbits amb nivell
+  /// LECTURA/ESCRIPTURA i municipis. null = accés complet (claus anteriors)
+  permisos   Json?
+  permisosAt DateTime?
+  /// Caducitat opcional: a partir d'aquesta data la clau deixa de funcionar
+  expiresAt  DateTime?
 
   @@index([userId])
   @@index([keyPrefix])

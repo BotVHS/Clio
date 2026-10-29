@@ -5,6 +5,7 @@
  */
 import { NextResponse } from "next/server";
 import { getPublicOrigin } from "@/lib/api-utils";
+import { SCOPES_SUPORTATS } from "@/lib/mcp-permisos";
 
 export async function GET(req: Request) {
   const origin = getPublicOrigin(req);
@@ -19,7 +20,8 @@ export async function GET(req: Request) {
     grant_types_supported: ["authorization_code", "refresh_token"],
     code_challenge_methods_supported: ["S256"],
     token_endpoint_auth_methods_supported: ["client_secret_post"],
-    scopes_supported: ["mcp"],
+    // "mcp" (accés segons el que triï l'usuari) + els scopes de Clio per àmbit
+    scopes_supported: ["mcp", ...SCOPES_SUPORTATS],
     service_documentation: `${origin}/compte/mcp`,
   });
 }

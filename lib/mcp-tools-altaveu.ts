@@ -21,8 +21,8 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { prisma } from "./prisma";
 import { audit } from "./audit-logger";
 import { logger } from "./logger";
-import { checkRateLimit } from "./rate-limit";
-import { checkMcpToolRateLimit, type McpAuthUser } from "./mcp-auth";
+import type { McpAuthUser } from "./mcp-auth";
+import { META_CODI } from "./mcp-registre";
 import { FONTS, FORMATS, FORMAT_LIST, PLANTILLA_SUBTITOLS_LIST, PLANTILLES_SUBTITOLS, type FormatClip, type PlantillaSubtitolsId } from "./altaveu/base";
 import {
   ADHESIUS,
@@ -185,10 +185,7 @@ export function registrarEinesAltaveu(server: McpServer, ctx: ContextMcpAltaveu)
 
   /** Embolcall comú: rate limit, auditoria i errors llegibles per a la IA. */
   async function executa(tool: string, escriptura: boolean, args: Record<string, unknown>, fn: () => Promise<unknown>): Promise<CallToolResult> {
-    if (!checkMcpToolRateLimit(apiKeyId)) return { content: [{ type: "text", text: "Límit de peticions superat. Torna-ho a provar d'aquí una estona." }], isError: true };
-    if (escriptura && !checkRateLimit(`mcp-write:${apiKeyId}`, 30, 60_000).allowed) {
-      return { content: [{ type: "text", text: "Límit d'escriptures superat (30 per minut). Torna-ho a provar d'aquí una estona." }], isError: true };
-    }
+    // Límits de peticions: els aplica l'embolcall comú (lib/mcp-registre.ts)
     const ids: Record<string, unknown> = {};
     for (const k of ["projecteId", "recursId", "exportId", "slug", "pleId", "sequenciaId"]) if (typeof args[k] === "string") ids[k] = String(args[k]).slice(0, 80);
     if (Array.isArray(args.operacions)) ids.operacions = args.operacions.length;
@@ -203,10 +200,10 @@ export function registrarEinesAltaveu(server: McpServer, ctx: ContextMcpAltaveu)
       if (conegut) {
         const err = e as ErrorAltaveuMcp;
         const extra = Object.keys(err.extra).length ? `\n${JSON.stringify(err.extra)}` : "";
-        return { content: [{ type: "text", text: `${err.message} [${err.codi}]${extra}` }], isError: true };
+        return { content: [{ type: "text", text: `${err.message}${extra}` }], isError: true, _meta: { [META_CODI]: err.codi } };
       }
       logger.error({ err: e instanceof Error ? e.message : String(e), tool }, "[mcp-altaveu] error inesperat");
-      return { content: [{ type: "text", text: "Error inesperat executant l'eina." }], isError: true };
+      return { content: [{ type: "text", text: "Error inesperat executant l'eina." }], isError: true, _meta: { [META_CODI]: "INTERNAL" } };
     }
   }
 

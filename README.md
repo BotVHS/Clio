@@ -157,6 +157,19 @@ token) queda auditat amb les accions `MCP_OAUTH_*`.
   `estat_pujada`, i el `pujadaId` es passa a `crear_decret`, `penjar_junta`, `afegir_text_coneixement`,
   `afegir_mocio_arxiu` o `adjuntar_original_coneixement` en lloc de `fitxerBase64`. Les parts es desen a
   `DRIVE_ROOT_PATH/tmp/mcp-pujades`, només les fa servir qui les ha pujat i caduquen en 24 h.
+- **Permisos per clau MCP i OAuth** (`lib/mcp-permisos.ts`, `lib/mcp-cataleg.ts`): cada clau i cada accés
+  OAuth té un abast (àmbits amb LECTURA/ESCRIPTURA i, opcionalment, municipis) i una caducitat. Es tria a
+  la pàgina dedicada `/compte/mcp/nova` (edició a `/compte/mcp/claus/[id]` i `/compte/mcp/oauth/[id]`) i a
+  la pantalla de consentiment OAuth (scopes `clio:<àmbit>:read|write` i `clio:municipi:<slug>`). Les claus
+  anteriors conserven l'accés complet fins que se'n restringeixen els permisos.
+- **Embolcall comú de les eines MCP** (`lib/mcp-registre.ts`): anotacions des del catàleg, eines amagades
+  segons l'abast i els permisos de l'usuari, control de l'abast a cada crida, límits a Redis, errors amb
+  codi i pista, `structuredContent`, mètriques per eina (Administració → MCP) i prompts i recursos
+  `clio://` filtrats. Servidor a `lib/mcp-servidor.ts`; catàleg generat a `docs/mcp-eines.md`
+  (`npm run mcp:cataleg`, un test comprova que és al dia).
+- **Cerca semàntica** (`lib/cerca-vectorial.ts`): amb pgvector si l'extensió `vector` està disponible a
+  PostgreSQL (la imatge `postgres:16-alpine` no la porta); si no, cache de vectors en memòria. Sempre filtra
+  pel model i la dimensió de l'embedding.
 - **Conclusions del ple** (segona pàgina de cada projecte de preparació, mateix permís `preparacio`):
   un cop celebrat el ple s'hi adjunta l'acta, la transcripció, el resultat de les votacions, notes i
   premsa (documents amb `fase = CONCLUSIONS`) i/o es vincula el ple de Clio transcrit. La IA de l'app

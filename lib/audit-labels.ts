@@ -32,6 +32,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   DATA_EXPORT: "Exportació de dades",
   MCP_TOOL_CALL: "Eina MCP (IA externa)",
   MCP_AUTH_FAILED: "Autenticació MCP fallida",
+  MCP_APIKEY_UPDATE: "Clau MCP: permisos modificats",
+  MCP_OAUTH_GRANT_UPDATE: "Accés OAuth MCP: permisos modificats",
   EMBEDDINGS_GENERATE: "Generació d'embeddings",
   // MASTER: impersonació
   MASTER_IMPERSONACIO_INICI: "Inici d'impersonació (MASTER)",
