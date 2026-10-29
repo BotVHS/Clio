@@ -204,6 +204,19 @@ export function useAfegeixConeixement(id: string) {
   });
 }
 
+export function useAfegeixReunions(id: string) {
+  const { apiBase } = useMunicipi();
+  const actualitza = useActualitzaDocs(id);
+  return useMutation({
+    mutationFn: (d: { reunioIds: string[]; confidencial: boolean }) =>
+      prepFetch<{ documents: DocumentPreparacio[]; omesos: Array<{ id: string; motiu: string }>; confidencials: number }>(
+        `${apiBase}/preparacions/${encodeURIComponent(id)}/documents/reunions`,
+        { method: "POST", body: JSON.stringify(d) }
+      ),
+    onSuccess: (r) => actualitza((docs) => [...docs, ...r.documents]),
+  });
+}
+
 export function usePatchDocument(id: string) {
   const { apiBase } = useMunicipi();
   const actualitza = useActualitzaDocs(id);

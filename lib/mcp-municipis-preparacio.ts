@@ -29,6 +29,7 @@ import {
 } from "./municipi-preparacio-server";
 import { puntsOrdreDia, type DocumentPreparacio, type TipusDocumentPreparacio } from "./municipi-preparacio-api";
 import { accesCorpus } from "./municipi-preparacio-corpus";
+import { afegirReunionsAPreparacio } from "./municipi-preparacio-reunions";
 import { GUIA_PREPARACIO_MCP, normalitzarInforme, validarRefs } from "./municipi-preparacio";
 import { GUIA_CONCLUSIONS_MCP, normalitzarConclusions, validarRefsConclusions } from "./municipi-conclusions";
 import {
@@ -205,6 +206,8 @@ export async function afegirMaterialsPreparacioMcp(
     documents?: Array<{ nom: string; text: string; tipus?: TipusDocumentPreparacio; grupId?: string | null }>;
     textIds?: string[];
     mocioArxiuIds?: string[];
+    reunioIds?: string[];
+    reunionsConfidencial?: boolean;
     decretIds?: string[];
     acordIds?: string[];
     ordreDia?: string;
@@ -219,6 +222,14 @@ export async function afegirMaterialsPreparacioMcp(
   if (ambConeixement && !canMunicipi(a, "coneixement", "VIEW")) {
     await auditDenegacioMcp(user, input.slug, a, "coneixement:VIEW", "PERMISSION");
     throw new McpToolError("No tens accés a la Base de Coneixement del municipi", "FORBIDDEN");
+  }
+  if (input.reunioIds?.length && !canMunicipi(a, "reunions", "VIEW")) {
+    await auditDenegacioMcp(user, input.slug, a, "reunions:VIEW", "PERMISSION");
+    throw new McpToolError("No tens accés a les reunions del municipi", "FORBIDDEN");
+  }
+  if (input.reunionsConfidencial && !canMunicipi(a, "reunions.confidencial", "VIEW")) {
+    await auditDenegacioMcp(user, input.slug, a, "reunions.confidencial:VIEW", "PERMISSION");
+    throw new McpToolError("No tens permís per veure les contradiccions i els perfils de les reunions", "FORBIDDEN");
   }
   const res = {
     documents: [] as DocumentPreparacio[],
@@ -250,7 +261,21 @@ export async function afegirMaterialsPreparacioMcp(
   if (ambConeixement) {
     const r = await afegirDesDeConeixement({ espaiId, preparacioId: p.id, autorId: user.id, textIds: input.textIds, mocioArxiuIds: input.mocioArxiuIds });
     res.documents.push(...r.documents);
-    res.omesos = r.omesos;
+    res.omesos.push(...r.omesos);
+  }
+
+  // Reunions del grup: se'n copia un resum (lib/municipi-reunions-exportacio.ts)
+  if (input.reunioIds?.length) {
+    const r = await afegirReunionsAPreparacio({ access: a, userId: user.id, preparacioId: p.id, reunioIds: input.reunioIds, confidencial: input.reunionsConfidencial });
+    res.documents.push(...r.documents);
+    res.omesos.push(...r.omesos);
+    if (r.documents.length) {
+      await audit({
+        userId: user.id, userEmail: user.email, action: "MUNICIPI_REUNIO_EXPORT", resource: "MunicipiPreparacio", resourceId: p.id,
+        details: { espaiId, preparacioId: p.id, reunions: r.documents.length, confidencials: r.confidencials, origen: "MCP", apiKeyId },
+        outcome: "SUCCESS", severity: r.confidencials ? "WARN" : "INFO",
+      }).catch(() => null);
+    }
   }
 
   // Decrets, acords de la JGL, ordre del dia i instruccions (només ids d'aquest espai)

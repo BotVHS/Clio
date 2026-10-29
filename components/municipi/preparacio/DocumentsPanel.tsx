@@ -8,7 +8,7 @@
  */
 
 import { useRef, useState } from "react";
-import { AlertCircle, BookOpen, ClipboardPaste, Download, FileText, Loader2, Trash2, Upload, X } from "lucide-react";
+import { AlertCircle, BookOpen, ClipboardPaste, Download, FileText, Loader2, MessagesSquare, Trash2, Upload, X } from "lucide-react";
 import { ActionButton, Field, IconButton, Modal, controlCls, textareaCls } from "@/components/municipi/tauler/ui";
 import { Seccio } from "@/components/municipi/decrets/detall/comu";
 import { useToast } from "@/components/ui/Toast";
@@ -24,6 +24,7 @@ import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { errorText, useEnganxaDocument, useEsborraDocument, usePatchDocument, usePujaDocument, urlDocument } from "./usePreparacio";
 import { Confirmacio, dataCurta, midaFitxer } from "./ui";
 import { SelectorConeixement } from "./SelectorConeixement";
+import { SelectorReunions } from "./SelectorReunions";
 
 const EXTENSIONS = [".pdf", ".docx", ".txt", ".md"];
 const MAX_BYTES = 25 * 1024 * 1024;
@@ -46,6 +47,8 @@ export function DocumentsPanel({ p, potEditar }: { p: PreparacioDetall; potEdita
   const [coneixement, setConeixement] = useState(false);
   const { can } = useMunicipi();
   const potConeixement = potEditar && can("coneixement");
+  const potReunions = potEditar && can("reunions");
+  const [reunions, setReunions] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const pujaFitxers = async (files: File[]) => {
@@ -89,6 +92,11 @@ export function DocumentsPanel({ p, potEditar }: { p: PreparacioDetall; potEdita
             {potConeixement && (
               <ActionButton size="sm" variant="secondary" onClick={() => setConeixement(true)}>
                 <BookOpen size={12} aria-hidden /> Base de Coneixement
+              </ActionButton>
+            )}
+            {potReunions && (
+              <ActionButton size="sm" variant="secondary" onClick={() => setReunions(true)}>
+                <MessagesSquare size={12} aria-hidden /> Reunions
               </ActionButton>
             )}
             <ActionButton size="sm" variant="secondary" onClick={() => setEnganxa(true)}>
@@ -208,6 +216,7 @@ export function DocumentsPanel({ p, potEditar }: { p: PreparacioDetall; potEdita
 
       {potEditar && <EnganxaText open={enganxa} onClose={() => setEnganxa(false)} p={p} />}
       {potConeixement && <SelectorConeixement open={coneixement} onClose={() => setConeixement(false)} p={p} />}
+      {potReunions && <SelectorReunions open={reunions} onClose={() => setReunions(false)} p={p} />}
     </Seccio>
   );
 }

@@ -260,6 +260,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   MUNICIPI_REUNIO_CONCLUSIONS: "Conclusions d'una reunió",
   MUNICIPI_REUNIO_CONCLUSIONS_VERIFICAR: "Contradicció d'una reunió verificada",
   MUNICIPI_REUNIO_DOSSIER_VIEW: "Dossier d'una reunió consultat",
+  MUNICIPI_REUNIO_EXPORT: "Reunió afegida a una preparació del ple",
   MUNICIPI_PREPARACIO_CREATE: "Nova preparació del ple",
   MUNICIPI_PREPARACIO_UPDATE: "Modificació d'una preparació",
   MUNICIPI_PREPARACIO_DELETE: "Eliminació d'una preparació",
