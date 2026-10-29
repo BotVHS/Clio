@@ -19,7 +19,9 @@
  * (permisos `coneixement` i `preparacio` EDIT; lib/mcp-tools-mocions.ts) i les
  * d'Altaveu (editar, exportar i proposar vídeos; permís `altaveu` EDIT;
  * lib/mcp-tools-altaveu.ts) i les d'Investigació (crear investigacions, rastrejar
- * datoscif, marcar i fusionar; permís `investigacio` EDIT; lib/mcp-tools-investigacio.ts).
+ * datoscif, marcar i fusionar; permís `investigacio` EDIT; lib/mcp-tools-investigacio.ts) i les de
+ * decrets i Junta de Govern Local (crear, modificar, penjar actes i desar-ne l'anàlisi; permisos
+ * `decrets`/`decrets.analisi`/`juntes` EDIT; lib/mcp-municipis-escriptura.ts).
  * Els espais municipals de l'usuari s'exposen
  * també com a recursos `clio://municipi/{slug}`.
  */
@@ -47,6 +49,10 @@ import {
   llistarJuntesMcp, obtenirJuntaMcp, cercaMunicipalMcp, llistarPreparacionsMcp, obtenirPreparacioMcp, enviarPreparacioMcp,
   afegirMaterialsPreparacioMcp, obtenirConclusionsMcp, enviarConclusionsMcp,
 } from "@/lib/mcp-municipis-preparacio";
+import {
+  crearDecretMcp, actualitzarDecretMcp, enviarAnalisiDecretMcp, penjarJuntaMcp, actualitzarJuntaMcp, enviarAnalisiJuntaMcp, analitzarIaClioMcp,
+  GUIA_ANALISI_DECRET, GUIA_ANALISI_JUNTA,
+} from "@/lib/mcp-municipis-escriptura";
 import {
   llistarEspaisParlament, llistarSessionsTranscrites, obtenirSessioAnalisi, obtenirAnalisisParlament, obtenirTransversal, obtenirSeguiment, enviarAnalisiParlament,
 } from "@/lib/mcp-parlament";
@@ -411,10 +417,77 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string) 
     "obtenir_decret",
     {
       title: "Decret complet",
-      description: "Retorna el text complet i les dades d'un decret d'alcaldia (requereix permís de decrets).",
-      inputSchema: { slug: z.string().min(1), decretId: z.string().min(1) },
+      description: "Retorna el text complet i les dades d'un decret d'alcaldia (requereix permís de decrets): metadades, `contingut` (text íntegre), l'anàlisi IA vigent (`ia`, `iaEstat`, categoria, rellevància, alertes) i els teus permisos d'edició. Amb ambGuia: true inclou la GUIA per analitzar-lo tu i desar la fitxa amb `enviar_analisi_decret`.",
+      inputSchema: { slug: z.string().min(1), decretId: z.string().min(1), ambGuia: z.boolean().optional() },
     },
-    async (input) => eina(apiKeyId, () => obtenirDecret(user, apiKeyId, input))
+    async ({ ambGuia, ...input }) =>
+      eina(apiKeyId, async () => {
+        const d = await obtenirDecret(user, apiKeyId, input);
+        return ambGuia ? { ...d, guiaAnalisi: GUIA_ANALISI_DECRET } : d;
+      })
+  );
+
+  const campsDecret = {
+    titol: z.string().max(300).optional(),
+    data: z.string().max(40).optional().describe("Data de signatura YYYY-MM-DD"),
+    ajuntament: z.string().max(200).nullable().optional(),
+    alcalde: z.string().max(200).nullable().optional().describe("Qui signa"),
+    resum: z.string().max(5_000).nullable().optional(),
+    tags: z.array(z.string().max(60)).max(20).optional(),
+  };
+
+  server.registerTool(
+    "crear_decret",
+    {
+      title: "Crear un decret d'alcaldia",
+      description: "Crea (importa) un decret d'alcaldia al municipi (requereix permís d'edició de decrets). Envia el `text` íntegre o el fitxer original (`fitxerBase64` + `nomFitxer` .pdf/.docx/.txt, màx. 15 MB). El número i la data es dedueixen del text si no els indiques. Si el contingut ja hi és, no es duplica i et retorna el decret existent. Per defecte s'encua l'anàlisi amb el model de Clio (si n'hi ha); amb analitzarAmbIaClio: false el pots analitzar tu i desar la fitxa amb `enviar_analisi_decret`.",
+      inputSchema: {
+        slug: z.string().min(1),
+        text: z.string().max(300_000).optional().describe("Text íntegre del decret"),
+        fitxerBase64: z.string().max(21_000_000).optional().describe("Fitxer original en base64 (si no envies `text`)"),
+        nomFitxer: z.string().max(200).optional().describe("Nom del fitxer amb extensió (.pdf, .docx, .txt)"),
+        numero: z.string().max(60).optional().describe("Número del decret (p. ex. 2026/245)"),
+        ...campsDecret,
+        ajuntament: z.string().max(200).optional(),
+        alcalde: z.string().max(200).optional(),
+        resum: z.string().max(5_000).optional(),
+        analitzarAmbIaClio: z.boolean().optional().describe("Per defecte true"),
+      },
+    },
+    async (input) => eina(apiKeyId, () => crearDecretMcp(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "actualitzar_decret",
+    {
+      title: "Modificar un decret d'alcaldia",
+      description: "Modifica les dades d'un decret (requereix permís d'edició de decrets): títol, número, data, ajuntament, signant, resum, etiquetes, temes o el text íntegre (`contingut`). Només canvien els camps que indiquis (null buida un camp opcional). Amb reanalitzarAmbIaClio: true es torna a encuar l'anàlisi amb el model de Clio. Per corregir la fitxa IA (categoria, imports, beneficiaris, alertes...) fes servir `enviar_analisi_decret`.",
+      inputSchema: {
+        slug: z.string().min(1),
+        decretId: z.string().min(1),
+        numero: z.string().max(60).nullable().optional(),
+        ...campsDecret,
+        temesPrincipals: z.array(z.string().max(60)).max(10).optional(),
+        contingut: z.string().max(300_000).optional().describe("Text íntegre (substitueix l'actual)"),
+        reanalitzarAmbIaClio: z.boolean().optional(),
+      },
+    },
+    async (input) => eina(apiKeyId, () => actualitzarDecretMcp(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "enviar_analisi_decret",
+    {
+      title: "Desar l'anàlisi IA d'un decret",
+      description: "Desa la FITXA D'ANÀLISI d'un decret feta per tu (requereix permís «Analitzar decrets»). El `contingut` (objecte JSON o text JSON) ha de seguir l'esquema de `guiaAnalisi.instruccions` d'`obtenir_decret` amb ambGuia: true (títol, resum, categoria, imports, beneficiaris, procediment, alertes, rellevància, preguntes de fiscalització...). Es normalitza amb el mateix esquema que l'anàlisi del model de Clio i SUBSTITUEIX l'anàlisi vigent: s'aplica de seguida a la fitxa, les estadístiques i el cercador.",
+      inputSchema: {
+        slug: z.string().min(1),
+        decretId: z.string().min(1),
+        contingut: z.union([z.record(z.string(), z.unknown()), z.string().max(200_000)]),
+        model: z.string().max(80).optional().describe("Model que ha fet l'anàlisi (per a la traçabilitat)"),
+      },
+    },
+    async (input) => eina(apiKeyId, () => enviarAnalisiDecretMcp(user, apiKeyId, input))
   );
 
   server.registerTool(
@@ -432,9 +505,104 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string) 
     {
       title: "Acta completa d'una Junta de Govern",
       description: "Retorna una sessió de la JGL amb assistents, excusats i TOTS els acords: expedient, títol, resultat i vots, resolució, import, beneficiaris, categoria, resum, rellevància i alertes IA. Els textos llargs es retallen a 3.000 caràcters si no demanes textComplet.",
-      inputSchema: { slug: z.string().min(1), juntaId: z.string().min(1), textComplet: z.boolean().optional() },
+      inputSchema: { slug: z.string().min(1), juntaId: z.string().min(1), textComplet: z.boolean().optional(), ambGuia: z.boolean().optional().describe("Inclou la GUIA per analitzar la sessió i desar-ho amb `enviar_analisi_junta`") },
     },
-    async (input) => eina(apiKeyId, () => obtenirJuntaMcp(user, apiKeyId, input))
+    async ({ ambGuia, ...input }) =>
+      eina(apiKeyId, async () => {
+        const j = await obtenirJuntaMcp(user, apiKeyId, input);
+        return ambGuia ? { ...j, guiaAnalisi: GUIA_ANALISI_JUNTA } : j;
+      })
+  );
+
+  const persona = z.object({ nom: z.string().min(1).max(200), carrec: z.string().max(200).nullable().optional(), grup: z.string().max(200).nullable().optional() });
+  const campsAcord = {
+    seccio: z.string().max(20).nullable().optional(),
+    seccioTitol: z.string().max(300).nullable().optional(),
+    expedient: z.string().max(100).nullable().optional(),
+    resultat: z.string().max(100).nullable().optional().describe("Favorable, Desfavorable, Retirat..."),
+    tipusVotacio: z.string().max(100).nullable().optional(),
+    tipusMajoria: z.string().max(100).nullable().optional(),
+    vots: z.object({ aFavor: z.number().int().min(0), enContra: z.number().int().min(0), abstencions: z.number().int().min(0), absents: z.number().int().min(0) }).partial().nullable().optional(),
+    resolucio: z.string().max(200_000).nullable().optional(),
+    importTotal: z.number().min(0).nullable().optional().describe("Euros"),
+    beneficiaris: z.array(z.string().max(300)).max(20).optional(),
+    categoria: z.string().max(40).optional().describe("ACTA | CONTRACTACIO | CONVENI | SUBVENCIO | AJUTS_SOCIALS | DESPESA | LLICENCIA | URBANISME | PATRIMONI | PERSONAL | TRIBUTS | SEGURETAT | ALTRE"),
+    resum: z.string().max(5_000).nullable().optional(),
+    rellevancia: z.number().int().min(1).max(5).nullable().optional(),
+  };
+
+  server.registerTool(
+    "penjar_junta",
+    {
+      title: "Penjar una acta de la Junta de Govern",
+      description: "Penja (importa) l'acta d'una sessió de la Junta de Govern Local (requereix permís d'edició de juntes): el fitxer original (`fitxerBase64` + `nomFitxer` .pdf/.docx/.txt, màx. 25 MB) o el `text` íntegre de l'acta. Clio n'extreu el número de sessió, la data, assistents i excusats i la descompon en ACORDS. No es duplica si ja hi és (mateix contingut o mateix número de sessió). Per defecte s'encua l'anàlisi amb el model de Clio (si n'hi ha); amb analitzarAmbIaClio: false la pots analitzar tu amb `enviar_analisi_junta`.",
+      inputSchema: {
+        slug: z.string().min(1),
+        fitxerBase64: z.string().max(35_000_000).optional(),
+        nomFitxer: z.string().max(200).optional(),
+        text: z.string().max(1_000_000).optional().describe("Text íntegre de l'acta (si no envies el fitxer)"),
+        analitzarAmbIaClio: z.boolean().optional().describe("Per defecte true"),
+      },
+    },
+    async (input) => eina(apiKeyId, () => penjarJuntaMcp(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "actualitzar_junta",
+    {
+      title: "Modificar una sessió de la Junta de Govern",
+      description: "Modifica una sessió de la JGL (requereix permís d'edició de juntes): dades de la sessió (número, data, convocatòria, durada, lloc, resum, assistents, excusats), canvis en acords existents (`acords`, per `acordId` d'`obtenir_junta`: títol, expedient, resultat, vots, text, resolució, import, beneficiaris, categoria, resum, rellevància) i acords que el parser no hagi detectat (`nousAcords`, s'afegeixen al final). Només canvien els camps indicats; null buida un camp opcional. No elimina res.",
+      inputSchema: {
+        slug: z.string().min(1),
+        juntaId: z.string().min(1),
+        numero: z.string().max(60).nullable().optional().describe("Expedient de la sessió (JGL/2026/33)"),
+        data: z.string().max(40).optional().describe("YYYY-MM-DD"),
+        tipusConvocatoria: z.string().max(100).nullable().optional(),
+        durada: z.string().max(100).nullable().optional(),
+        lloc: z.string().max(300).nullable().optional(),
+        resum: z.string().max(10_000).nullable().optional(),
+        assistents: z.array(persona).max(100).optional().describe("Substitueix la llista"),
+        excusats: z.array(persona).max(100).optional().describe("Substitueix la llista"),
+        acords: z
+          .array(z.object({ acordId: z.string().min(1), titol: z.string().max(1000).optional(), text: z.string().max(400_000).optional(), ...campsAcord }))
+          .max(300)
+          .optional(),
+        nousAcords: z
+          .array(z.object({ titol: z.string().min(1).max(1000), text: z.string().min(1).max(400_000), ...campsAcord }))
+          .max(100)
+          .optional(),
+      },
+    },
+    async (input) => eina(apiKeyId, () => actualitzarJuntaMcp(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "enviar_analisi_junta",
+    {
+      title: "Desar l'anàlisi IA d'una Junta de Govern",
+      description: "Desa l'ANÀLISI d'una sessió de la JGL feta per tu (requereix permís d'edició de juntes): `contingut` = { resum, acords: [{ ordre, resum, categoria, rellevancia (1-5), importTotal, beneficiaris, alertes: [{ tipus, text }], temes }] }, amb el número d'`ordre` de cada acord d'`obtenir_junta`. Esquema i instruccions a `obtenir_junta` amb ambGuia: true. S'aplica de seguida (substitueix la fitxa dels acords inclosos; els altres es conserven).",
+      inputSchema: {
+        slug: z.string().min(1),
+        juntaId: z.string().min(1),
+        contingut: z.union([z.record(z.string(), z.unknown()), z.string().max(400_000)]),
+        model: z.string().max(80).optional().describe("Model que ha fet l'anàlisi (per a la traçabilitat)"),
+      },
+    },
+    async (input) => eina(apiKeyId, () => enviarAnalisiJuntaMcp(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "analitzar_ia_clio",
+    {
+      title: "Analitzar amb el model de Clio",
+      description: "Encua l'anàlisi amb el MODEL PROPI de Clio (el configurat a l'espai) de decrets (tipus DECRET; també els ja analitzats) o de sessions de la Junta de Govern (tipus JUNTA). Requereix permís d'edició de decrets o de juntes. L'anàlisi es fa en segon pla: consulta'n l'estat (iaEstat) amb `obtenir_decret` o `obtenir_junta`.",
+      inputSchema: {
+        slug: z.string().min(1),
+        tipus: z.enum(["DECRET", "JUNTA"]),
+        ids: z.array(z.string().min(1).max(64)).min(1).max(500),
+      },
+    },
+    async (input) => eina(apiKeyId, () => analitzarIaClioMcp(user, apiKeyId, input))
   );
 
   server.registerTool(

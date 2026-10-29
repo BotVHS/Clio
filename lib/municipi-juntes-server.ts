@@ -34,6 +34,7 @@ import {
   textEmbeddingAcord,
   type AcordHit,
   type AcordJunta,
+  type AnalisiJuntaIA,
   type JuntaDetall,
   type JuntaLlista,
   type PersonaJunta,
@@ -306,28 +307,7 @@ export async function analitzarJunta(id: string): Promise<void> {
     const r = await decretsLLM(SYSTEM_ANALISI_JUNTA, prompt, { json: true, maxTokens: 8_000, temperature: 0.2, preferit, timeoutMs: 20 * 60_000 });
     const parsed = analisiJuntaSchema.safeParse(safeParseJson(r.text));
     if (!parsed.success) throw new Error("La resposta del model no és un JSON vàlid");
-    const perOrdre = new Map(parsed.data.acords.map((a) => [a.ordre, a]));
-    for (const a of j.acords) {
-      const x = perOrdre.get(a.ordre);
-      if (!x) continue;
-      const categoria = (CATEGORIA_ACORD_IDS as readonly string[]).includes(x.categoria) ? x.categoria : undefined;
-      await prisma.municipiJuntaAcord.update({
-        where: { id: a.id },
-        data: {
-          resum: x.resum || null,
-          ...(categoria ? { categoria } : {}),
-          rellevancia: x.rellevancia,
-          // L'import determinista (del text) té prioritat; la IA l'omple si no n'hi havia
-          ...(a.importTotal == null && x.importTotal != null && x.importTotal > 0 ? { importTotal: x.importTotal } : {}),
-          ...(x.beneficiaris.length && !a.beneficiaris.length ? { beneficiaris: x.beneficiaris.slice(0, 20) } : {}),
-          ia: { alertes: x.alertes, temes: x.temes } as Prisma.InputJsonValue,
-        },
-      });
-    }
-    await prisma.municipiJunta.update({
-      where: { id },
-      data: { iaEstat: "COMPLETAT", resum: parsed.data.resum || null, iaModel: r.model, iaAt: new Date(), iaError: null },
-    });
+    await aplicarAnalisiJunta(id, j.acords, parsed.data, r.model);
   } catch (err) {
     logger.warn({ err: errorText(err), juntaId: id }, "[juntes] l'anàlisi IA ha fallat");
     await prisma.municipiJunta.update({ where: { id }, data: { iaEstat: "ERROR", iaError: errorText(err).slice(0, 500) } }).catch(() => null);
@@ -335,7 +315,46 @@ export async function analitzarJunta(id: string): Promise<void> {
   await generarEmbeddingsJunta(id);
 }
 
-async function generarEmbeddingsJunta(juntaId: string): Promise<void> {
+/**
+ * Desa l'anàlisi d'una sessió (del model propi o enviada per MCP): fitxa de
+ * cada acord (per número d'ordre) i resum de la sessió. Retorna els ordres
+ * d'acord de l'anàlisi que no existeixen a la sessió.
+ */
+export async function aplicarAnalisiJunta(
+  id: string,
+  acords: Array<{ id: string; ordre: number; importTotal: number | null; beneficiaris: string[] }>,
+  analisi: AnalisiJuntaIA,
+  model: string | null
+): Promise<{ aplicats: number; ordresDesconeguts: number[] }> {
+  const perOrdre = new Map(analisi.acords.map((a) => [a.ordre, a]));
+  let aplicats = 0;
+  for (const a of acords) {
+    const x = perOrdre.get(a.ordre);
+    if (!x) continue;
+    const categoria = (CATEGORIA_ACORD_IDS as readonly string[]).includes(x.categoria) ? x.categoria : undefined;
+    await prisma.municipiJuntaAcord.update({
+      where: { id: a.id },
+      data: {
+        resum: x.resum || null,
+        ...(categoria ? { categoria } : {}),
+        rellevancia: x.rellevancia,
+        // L'import determinista (del text) té prioritat; la IA l'omple si no n'hi havia
+        ...(a.importTotal == null && x.importTotal != null && x.importTotal > 0 ? { importTotal: x.importTotal } : {}),
+        ...(x.beneficiaris.length && !a.beneficiaris.length ? { beneficiaris: x.beneficiaris.slice(0, 20) } : {}),
+        ia: { alertes: x.alertes, temes: x.temes } as Prisma.InputJsonValue,
+      },
+    });
+    aplicats++;
+  }
+  await prisma.municipiJunta.update({
+    where: { id },
+    data: { iaEstat: "COMPLETAT", resum: analisi.resum || null, iaModel: model, iaAt: new Date(), iaError: null },
+  });
+  const existents = new Set(acords.map((a) => a.ordre));
+  return { aplicats, ordresDesconeguts: analisi.acords.map((a) => a.ordre).filter((o) => !existents.has(o)) };
+}
+
+export async function generarEmbeddingsJunta(juntaId: string): Promise<void> {
   const acords = await prisma.municipiJuntaAcord.findMany({
     where: { juntaId },
     select: { id: true, titol: true, resum: true, resolucio: true, text: true, beneficiaris: true, categoria: true },

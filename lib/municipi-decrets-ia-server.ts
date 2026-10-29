@@ -39,6 +39,8 @@ import {
   textEmbeddingDecret,
   type ContextBeneficiari,
   type DecretPrevi,
+  llegirAnalisi,
+  type AnalisiDecretIA,
   type IaEstat,
 } from "./municipi-decrets-ia";
 import { corregeixDataIA, extreuDataDecret, extreuNumeroDecret } from "./municipi-decrets-text";
@@ -237,42 +239,81 @@ export async function analitzarDecret(id: string): Promise<void> {
     const a0 = ambRelacionsPle(normalitzarAnalisi(resultat.json, { titol: d.titol, resum: d.resum }), relacions);
     // La IA pot girar dia i mes (llegir 10/06/2026 com a 6 d'octubre): mana el text
     const a = { ...a0, data: corregeixDataIA(a0.data, d.contingut) };
-    const novaData = dataDeAnalisi(a);
-    const ara = new Date();
-    await prisma.municipiDecret.update({
-      where: { id },
-      data: {
-        ia: a as unknown as Prisma.InputJsonValue,
-        iaEstat: "COMPLETAT",
-        iaError: null,
-        iaModel: resultat.model,
-        iaAt: ara,
-        categoria: a.categoria,
-        importTotal: a.importTotal,
-        rellevancia: a.rellevancia,
-        numAlertes: a.alertes.length,
-        // Mateixos camps que omplia el processament antic (process-ai)
-        titol: a.titol || d.titol,
-        resum: a.resum || d.resum,
-        temesPrincipals: a.temes,
-        tags: a.etiquetes,
-        ...(a.numero && { numero: a.numero }),
-        ...(novaData && { data: novaData }),
-        ...(a.ajuntament && { ajuntament: a.ajuntament }),
-        ...(a.signant && { alcalde: a.signant }),
-        estructura: estructuraLegacy(a) as Prisma.InputJsonValue,
-        processedAt: ara,
-      },
-    });
-
-    await sincronitzarSeguimentDecret(d.espaiId, decretSeguiment({ id, numero: a.numero || d.numero, data: novaData ?? d.data, titol: a.titol || d.titol }), a.relacionsPle).catch((err) =>
-      logger.warn({ err: errorText(err), decretId: id }, "[decrets-ia] No s'ha pogut actualitzar el seguiment dels compromisos")
-    );
+    await desarAnalisiDecret(d, a, resultat.model);
     await regenerarEmbedding(id);
   } catch (e) {
     logger.error({ err: e, decretId: id }, "[decrets-ia] Error inesperat");
     await fallar(errorText(e));
   }
+}
+
+/** Desa una anàlisi ja normalitzada: camps desnormalitzats + seguiment dels compromisos relacionats. */
+async function desarAnalisiDecret(
+  d: { id: string; espaiId: string; titol: string; numero: string | null; data: Date; resum: string | null },
+  a: AnalisiDecretIA,
+  model: string
+): Promise<void> {
+  const id = d.id;
+  const novaData = dataDeAnalisi(a);
+  const ara = new Date();
+  await prisma.municipiDecret.update({
+    where: { id },
+    data: {
+      ia: a as unknown as Prisma.InputJsonValue,
+      iaEstat: "COMPLETAT",
+      iaError: null,
+      iaModel: model,
+      iaAt: ara,
+      categoria: a.categoria,
+      importTotal: a.importTotal,
+      rellevancia: a.rellevancia,
+      numAlertes: a.alertes.length,
+      // Mateixos camps que omplia el processament antic (process-ai)
+      titol: a.titol || d.titol,
+      resum: a.resum || d.resum,
+      temesPrincipals: a.temes,
+      tags: a.etiquetes,
+      ...(a.numero && { numero: a.numero }),
+      ...(novaData && { data: novaData }),
+      ...(a.ajuntament && { ajuntament: a.ajuntament }),
+      ...(a.signant && { alcalde: a.signant }),
+      estructura: estructuraLegacy(a) as Prisma.InputJsonValue,
+      processedAt: ara,
+    },
+  });
+
+  await sincronitzarSeguimentDecret(d.espaiId, decretSeguiment({ id, numero: a.numero || d.numero, data: novaData ?? d.data, titol: a.titol || d.titol }), a.relacionsPle).catch((err) =>
+    logger.warn({ err: errorText(err), decretId: id }, "[decrets-ia] No s'ha pogut actualitzar el seguiment dels compromisos")
+  );
+}
+
+/**
+ * Anàlisi feta FORA de Clio (p. ex. una IA via MCP): es normalitza amb el mateix
+ * esquema que la del model propi i es desa igual. Les relacions amb el ple no
+ * es poden validar sense la preselecció de candidats: es conserven les de
+ * l'anàlisi anterior i, si hi ha model configurat, s'encua el recreuament.
+ */
+export async function desarAnalisiExternaDecret(id: string, raw: unknown, model: string): Promise<{ analisi: AnalisiDecretIA; creuamentEncuat: boolean }> {
+  const d = await prisma.municipiDecret.findUnique({
+    where: { id },
+    select: { id: true, espaiId: true, titol: true, numero: true, data: true, resum: true, contingut: true, ia: true },
+  });
+  if (!d) throw new Error("Decret no trobat");
+  const previes = llegirAnalisi(d.ia)?.relacionsPle ?? [];
+  const a0 = ambRelacionsPle(normalitzarAnalisi(raw, { titol: d.titol, resum: d.resum }), previes);
+  const a = { ...a0, data: d.contingut ? corregeixDataIA(a0.data, d.contingut) : a0.data };
+  await desarAnalisiDecret(d, a, model);
+  await regenerarEmbedding(id);
+  let creuamentEncuat = false;
+  if (proveidorDecrets(await preferenciaIaEspai(d.espaiId)) && (await candidatsPleEspai(d.espaiId)).length) {
+    await afegirACua([id], "creuament").then(() => (creuamentEncuat = true)).catch(() => null);
+  }
+  return { analisi: a, creuamentEncuat };
+}
+
+/** Regenera l'embedding d'uns decrets (després d'editar-ne el text o les dades). */
+export async function regenerarEmbeddingsDecrets(ids: string[]): Promise<void> {
+  for (const id of ids) await regenerarEmbedding(id);
 }
 
 /**
