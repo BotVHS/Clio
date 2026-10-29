@@ -20,6 +20,8 @@ import { audit } from "./audit-logger";
 import { logger } from "./logger";
 import { checkRateLimit } from "./rate-limit";
 import { checkMcpToolRateLimit, type McpAuthUser } from "./mcp-auth";
+import { DESC_PUJADA_PARTS, fitxerEinaMcp } from "./mcp-pujades";
+import { McpToolError } from "./mcp-tools";
 import { canEnterMunicipi, canMunicipi, getMunicipiAccess, type MunicipiAccess } from "./municipi-access";
 import { auditDenegacioMcp } from "./mcp-municipis";
 import { accesCorpus } from "./municipi-preparacio-corpus";
@@ -35,7 +37,6 @@ import {
   crearMocioArxiu,
   crearText,
   extreureMetadadesMocio,
-  type FitxerPujat,
   llistarMocionsArxiu,
   llistarTextos,
   obtenirMocioArxiu,
@@ -95,27 +96,12 @@ interface Sortida {
   audit?: Record<string, unknown>;
 }
 
-/** Fitxer original enviat per MCP en base64 (accepta el prefix `data:...;base64,`). */
-function fitxerDeBase64(b64: string, nom: string): FitxerPujat {
-  const net = b64.replace(/^data:[^;,]*;base64,/, "").replace(/\s+/g, "");
-  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(net)) throw new EinaError("`fitxerBase64` no és base64 vàlid", "BAD_INPUT");
-  const buffer = Buffer.from(net, "base64");
-  if (!buffer.length) throw new EinaError("El fitxer és buit", "BAD_INPUT");
-  if (buffer.length > CONEIXEMENT_MAX_BYTES) throw new EinaError("El fitxer supera 25 MB", "BAD_INPUT");
-  return { nom, buffer };
-}
-
 /** Camps per enviar el fitxer ORIGINAL (PDF, DOCX, TXT o MD) amb una eina MCP. */
 const zFitxerOriginal = {
   fitxerBase64: z.string().max(35_000_000).optional().describe("Fitxer ORIGINAL en base64 (PDF, DOCX, TXT o MD; màx. 25 MB): es desa i es pot descarregar des de Clio"),
   nomFitxer: z.string().trim().min(1).max(200).optional().describe("Nom del fitxer amb extensió (obligatori amb fitxerBase64)"),
+  pujadaId: z.string().max(64).optional().describe("Fitxer pujat per parts (`iniciar_pujada` + `pujar_part`), en lloc de `fitxerBase64`"),
 };
-
-function fitxerOpcional(args: { fitxerBase64?: string; nomFitxer?: string }): FitxerPujat | undefined {
-  if (!args.fitxerBase64) return undefined;
-  if (!args.nomFitxer) throw new EinaError("Cal `nomFitxer` (amb l'extensió .pdf, .docx, .txt o .md) amb `fitxerBase64`", "BAD_INPUT");
-  return fitxerDeBase64(args.fitxerBase64, args.nomFitxer);
-}
 
 function pagina(text: string, offset = 0) {
   const o = Math.max(0, Math.min(offset, text.length));
@@ -180,7 +166,7 @@ export function registrarEinesMocions(server: McpServer, ctx: ContextMcpMocions)
       await auditaCrida(tool, escriptura, { ...ids, ...(r.audit ?? {}) }, "SUCCESS");
       return { content: [{ type: "text", text: JSON.stringify(r.dades, null, 2) }] };
     } catch (e) {
-      const coneguda = e instanceof EinaError || e instanceof MocioError || e instanceof ConeixementError;
+      const coneguda = e instanceof EinaError || e instanceof MocioError || e instanceof ConeixementError || e instanceof McpToolError;
       await auditaCrida(tool, escriptura, { ...ids, error: e instanceof EinaError ? e.code : coneguda ? "VALIDATION" : "INTERNAL" }, "FAILURE");
       if (coneguda) return { content: [{ type: "text", text: (e as Error).message }], isError: true };
       logger.error({ err: e instanceof Error ? e.message : String(e), tool }, "[mcp-mocions] error inesperat");
@@ -284,15 +270,16 @@ export function registrarEinesMocions(server: McpServer, ctx: ContextMcpMocions)
     "afegir_text_coneixement",
     {
       title: "Afegir un text a la Base de Coneixement",
-      description: "Afegeix un text de referència a la Base de Coneixement del municipi (requereix permís d'edició). Fes-lo servir per desar context reutilitzable: normativa, ordenances, dades, informes, articles, argumentaris... Si el contingut ve d'un document (PDF, DOCX...), envia'n també el FITXER ORIGINAL (`fitxerBase64` + `nomFitxer`): es desa i es pot descarregar des de Clio. Cal `text`, el fitxer o tots dos; si envies tots dos, es desa el teu `text` (si no, s'extreu del fitxer). Retorna l'id.",
+      description: "Afegeix un text de referència a la Base de Coneixement del municipi (requereix permís d'edició). Fes-lo servir per desar context reutilitzable: normativa, ordenances, dades, informes, articles, argumentaris... Si el contingut ve d'un document (PDF, DOCX...), envia'n també el FITXER ORIGINAL (`fitxerBase64` + `nomFitxer`): es desa i es pot descarregar des de Clio. Cal `text`, el fitxer o tots dos; si envies tots dos, es desa el teu `text` (si no, s'extreu del fitxer). " + DESC_PUJADA_PARTS + " Retorna l'id.",
       inputSchema: { slug: zSlug, ...zTextConeixement.shape, text: z.string().min(1).max(600_000).optional().describe("Contingut complet"), ...zFitxerOriginal },
       annotations: ESCRIPTURA,
     },
-    async ({ slug, fitxerBase64, nomFitxer, ...input }) =>
+    async ({ slug, fitxerBase64, nomFitxer, pujadaId, ...input }) =>
       executa("afegir_text_coneixement", [["coneixement", "EDIT"]], { slug, tipus: input.tipus }, async (a) => {
-        const fitxer = fitxerOpcional({ fitxerBase64, nomFitxer });
-        if (!fitxer && !input.text?.trim()) throw new EinaError("Cal `text` o el fitxer original (`fitxerBase64` + `nomFitxer`)", "BAD_INPUT");
-        const t = await crearText({ espaiId: a.espai.id, autorId: user.id, origen: "MCP", input, fitxer, prefereixText: true });
+        const fitxer = await fitxerEinaMcp(user.id, { fitxerBase64, nomFitxer, pujadaId }, CONEIXEMENT_MAX_BYTES);
+        if (!fitxer && !input.text?.trim()) throw new EinaError("Cal `text` o el fitxer original (`fitxerBase64` + `nomFitxer`, o `pujadaId`)", "BAD_INPUT");
+        const t = await crearText({ espaiId: a.espai.id, autorId: user.id, origen: "MCP", input, fitxer: fitxer ?? undefined, prefereixText: true });
+        await fitxer?.finalitza();
         return {
           dades: { id: t.id, titol: t.titol, tipus: t.tipus, caracters: t.caracters, teFitxer: t.teFitxer, url: urlConeixement(a.espai.slug) },
           audit: { textId: t.id, caracters: t.caracters, fitxer: !!fitxer },
@@ -370,11 +357,12 @@ export function registrarEinesMocions(server: McpServer, ctx: ContextMcpMocions)
       inputSchema: { slug: zSlug, ...zMocioArxiu.shape, text: z.string().min(1).max(600_000).optional().describe("Text complet de la moció"), ...zFitxerOriginal },
       annotations: ESCRIPTURA,
     },
-    async ({ slug, fitxerBase64, nomFitxer, ...input }) =>
+    async ({ slug, fitxerBase64, nomFitxer, pujadaId, ...input }) =>
       executa("afegir_mocio_arxiu", [["coneixement", "EDIT"]], { slug }, async (a) => {
-        const fitxer = fitxerOpcional({ fitxerBase64, nomFitxer });
-        if (!fitxer && !input.text?.trim()) throw new EinaError("Cal `text` o el fitxer original (`fitxerBase64` + `nomFitxer`)", "BAD_INPUT");
-        const m = await crearMocioArxiu({ espaiId: a.espai.id, autorId: user.id, origen: "MCP", input, fitxer, prefereixText: true });
+        const fitxer = await fitxerEinaMcp(user.id, { fitxerBase64, nomFitxer, pujadaId }, CONEIXEMENT_MAX_BYTES);
+        if (!fitxer && !input.text?.trim()) throw new EinaError("Cal `text` o el fitxer original (`fitxerBase64` + `nomFitxer`, o `pujadaId`)", "BAD_INPUT");
+        const m = await crearMocioArxiu({ espaiId: a.espai.id, autorId: user.id, origen: "MCP", input, fitxer: fitxer ?? undefined, prefereixText: true });
+        await fitxer?.finalitza();
         return {
           dades: { id: m.id, titol: m.titol, presentant: m.presentant, resultat: m.resultat, teFitxer: m.teFitxer, url: urlConeixement(a.espai.slug) },
           audit: { mocioId: m.id, fitxer: !!fitxer },
@@ -386,24 +374,25 @@ export function registrarEinesMocions(server: McpServer, ctx: ContextMcpMocions)
     "adjuntar_original_coneixement",
     {
       title: "Adjuntar el document original a la Base de Coneixement",
-      description: "Adjunta el FITXER ORIGINAL (PDF, DOCX, TXT o MD en base64; màx. 25 MB) a un text (`tipus` TEXT, `id` de llistar_textos_coneixement) o a una moció de l'arxiu (`tipus` MOCIO, `id` de llistar_mocions_arxiu) que ja existeix, p. ex. els afegits només amb text. Requereix permís d'edició. A partir d'ara es pot descarregar des de Clio («Original»). No modifica el text ni les metadades, llevat que demanis `substituirText: true` (llavors el text es torna a extreure del fitxer). Si ja tenia un original, el substitueix.",
+      description: "Adjunta el FITXER ORIGINAL (PDF, DOCX, TXT o MD en base64; màx. 25 MB) a un text (`tipus` TEXT, `id` de llistar_textos_coneixement) o a una moció de l'arxiu (`tipus` MOCIO, `id` de llistar_mocions_arxiu) que ja existeix, p. ex. els afegits només amb text. Requereix permís d'edició. A partir d'ara es pot descarregar des de Clio («Original»). No modifica el text ni les metadades, llevat que demanis `substituirText: true` (llavors el text es torna a extreure del fitxer). Si ja tenia un original, el substitueix. " + DESC_PUJADA_PARTS,
       inputSchema: {
         slug: zSlug,
         tipus: z.enum(["TEXT", "MOCIO"]),
         id: z.string().min(1).max(64),
-        fitxerBase64: z.string().min(1).max(35_000_000).describe("Fitxer original en base64"),
-        nomFitxer: z.string().trim().min(1).max(200).describe("Nom del fitxer amb extensió (.pdf, .docx, .txt o .md)"),
+        ...zFitxerOriginal,
         substituirText: z.boolean().optional().describe("Per defecte false: es conserva el text actual"),
       },
       annotations: ESCRIPTURA,
     },
-    async ({ slug, tipus, id, fitxerBase64, nomFitxer, substituirText }) =>
+    async ({ slug, tipus, id, fitxerBase64, nomFitxer, pujadaId, substituirText }) =>
       executa("adjuntar_original_coneixement", [["coneixement", "EDIT"]], { slug, tipus, ...(tipus === "TEXT" ? { textId: id } : { mocioId: id }) }, async (a) => {
-        const fitxer = fitxerDeBase64(fitxerBase64, nomFitxer);
+        const fitxer = await fitxerEinaMcp(user.id, { fitxerBase64, nomFitxer, pujadaId }, CONEIXEMENT_MAX_BYTES);
+        if (!fitxer) throw new EinaError("Cal el fitxer original: `fitxerBase64` + `nomFitxer`, o `pujadaId`", "BAD_INPUT");
         const r = tipus === "TEXT"
           ? await adjuntarFitxerText(a.espai.id, id, fitxer, { substituirText })
           : await adjuntarFitxerMocioArxiu(a.espai.id, id, fitxer, { substituirText });
         if (!r) throw new EinaError(tipus === "TEXT" ? "Text no trobat" : "Moció no trobada a l'arxiu", "NOT_FOUND");
+        await fitxer.finalitza();
         return { dades: { id, tipus, teFitxer: true, ...r, url: urlConeixement(a.espai.slug) }, audit: { mida: r.mida, substituit: r.substituit, textSubstituit: r.textSubstituit } };
       })
   );

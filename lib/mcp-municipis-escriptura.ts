@@ -18,6 +18,7 @@ import { prisma } from "./prisma";
 import { audit } from "./audit-logger";
 import { canEnterMunicipi, canMunicipi, getMunicipiAccess, type MunicipiAccess } from "./municipi-access";
 import { McpToolError } from "./mcp-tools";
+import { fitxerEinaMcp } from "./mcp-pujades";
 import { auditDenegacioMcp } from "./mcp-municipis";
 import type { McpAuthUser } from "./mcp-auth";
 import { extreureText } from "./municipi-plens-documents";
@@ -73,16 +74,6 @@ function dataObligatoria(v: string, camp: string): Date {
   return d;
 }
 
-/** Decodifica un fitxer en base64 (accepta el prefix `data:...;base64,`). */
-function decodificarBase64(b64: string, maxBytes: number): Buffer {
-  const net = b64.replace(/^data:[^;,]*;base64,/, "").replace(/\s+/g, "");
-  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(net)) throw new McpToolError("`fitxerBase64` no és base64 vàlid", "BAD_INPUT");
-  const buf = Buffer.from(net, "base64");
-  if (!buf.length) throw new McpToolError("El fitxer és buit", "BAD_INPUT");
-  if (buf.length > maxBytes) throw new McpToolError(`Fitxer massa gran (màxim ${maxBytes / 1024 / 1024} MB)`, "BAD_INPUT");
-  return buf;
-}
-
 /** `contingut` d'una anàlisi: objecte JSON o text JSON (es repara si cal). */
 function llegirContingut(contingut: unknown): Record<string, unknown> {
   if (contingut && typeof contingut === "object" && !Array.isArray(contingut)) return contingut as Record<string, unknown>;
@@ -122,21 +113,23 @@ export async function crearDecretMcp(
   user: McpAuthUser,
   apiKeyId: string,
   input: {
-    slug: string; text?: string; fitxerBase64?: string; nomFitxer?: string; titol?: string; numero?: string; data?: string;
+    slug: string; text?: string; fitxerBase64?: string; nomFitxer?: string; pujadaId?: string; titol?: string; numero?: string; data?: string;
     ajuntament?: string; alcalde?: string; resum?: string; tags?: string[]; analitzarAmbIaClio?: boolean;
   }
 ) {
   const a = await acces(user, input.slug, "decrets", "EDIT");
   const espaiId = a.espai.id;
-  if (!input.text?.trim() && !input.fitxerBase64) throw new McpToolError("Cal `text` o `fitxerBase64` (amb `nomFitxer`)", "BAD_INPUT");
-
   let text = input.text?.trim() ?? "";
+  // Amb text, el fitxer no cal (els decrets no en desen l'original)
+  const fitxer = text ? null : await fitxerEinaMcp(user.id, input, DECRET_MAX_BYTES);
+  if (!text && !fitxer) throw new McpToolError("Cal `text`, `fitxerBase64` (amb `nomFitxer`) o `pujadaId`", "BAD_INPUT");
+
   let buffer: Buffer = Buffer.from(text, "utf8");
-  const nomFitxer = input.nomFitxer ? path.basename(input.nomFitxer).slice(0, 200) : null;
-  if (!text && input.fitxerBase64) {
+  const nomFitxer = fitxer ? fitxer.nom.slice(0, 200) : input.nomFitxer ? path.basename(input.nomFitxer).slice(0, 200) : null;
+  if (fitxer) {
     const ext = path.extname(nomFitxer ?? "").toLowerCase();
-    if (!EXTENSIONS_DECRET.includes(ext)) throw new McpToolError("`nomFitxer` ha d'acabar en .pdf, .docx o .txt", "BAD_INPUT");
-    buffer = decodificarBase64(input.fitxerBase64, DECRET_MAX_BYTES);
+    if (!EXTENSIONS_DECRET.includes(ext)) throw new McpToolError("El nom del fitxer ha d'acabar en .pdf, .docx o .txt", "BAD_INPUT");
+    buffer = fitxer.buffer;
     if (ext === ".pdf" && buffer.subarray(0, 5).toString("latin1") !== "%PDF-") throw new McpToolError("El fitxer no és un PDF vàlid", "BAD_INPUT");
     try {
       text = (await extreureText(ext, buffer)).text;
@@ -153,7 +146,10 @@ export async function crearDecretMcp(
   const existent = await prisma.municipiDecret.findFirst({
     where: { espaiId, contingutHash }, select: { id: true, titol: true, numero: true }, orderBy: { createdAt: "asc" },
   });
-  if (existent) return { creat: false, duplicat: existent, missatge: "Aquest decret ja és a Clio (mateix contingut). Fes servir `actualitzar_decret` per modificar-lo." };
+  if (existent) {
+    await fitxer?.finalitza();
+    return { creat: false, duplicat: existent, missatge: "Aquest decret ja és a Clio (mateix contingut). Fes servir `actualitzar_decret` per modificar-lo." };
+  }
 
   const decret = await prisma.municipiDecret.create({
     data: {
@@ -174,9 +170,10 @@ export async function crearDecretMcp(
     select: { id: true, titol: true, numero: true, data: true },
   });
 
+  await fitxer?.finalitza();
   const encuatIa = input.analitzarAmbIaClio === false ? 0 : await encuarImportats(espaiId, [decret.id]);
   await encuarEmbeddingsDecrets([decret.id]);
-  await auditMcp(user, apiKeyId, "crear_decret", { espaiId, decretId: decret.id, fitxer: !!input.fitxerBase64, encuatIa });
+  await auditMcp(user, apiKeyId, "crear_decret", { espaiId, decretId: decret.id, fitxer: !!fitxer, perParts: !!input.pujadaId, encuatIa });
   return {
     creat: true,
     decret: { ...decret, data: decret.data.toISOString().slice(0, 10) },
@@ -273,24 +270,26 @@ export const GUIA_ANALISI_JUNTA = {
 export async function penjarJuntaMcp(
   user: McpAuthUser,
   apiKeyId: string,
-  input: { slug: string; fitxerBase64?: string; nomFitxer?: string; text?: string; analitzarAmbIaClio?: boolean }
+  input: { slug: string; fitxerBase64?: string; nomFitxer?: string; pujadaId?: string; text?: string; analitzarAmbIaClio?: boolean }
 ) {
   const a = await acces(user, input.slug, "juntes", "EDIT");
   const espaiId = a.espai.id;
   let nom: string;
   let buffer: Buffer;
-  if (input.fitxerBase64) {
-    if (!input.nomFitxer) throw new McpToolError("Cal `nomFitxer` (amb extensió .pdf, .docx o .txt) amb `fitxerBase64`", "BAD_INPUT");
-    nom = path.basename(input.nomFitxer);
-    buffer = decodificarBase64(input.fitxerBase64, JUNTA_MAX_BYTES);
+  const fitxer = await fitxerEinaMcp(user.id, input, JUNTA_MAX_BYTES);
+  if (fitxer) {
+    nom = fitxer.nom;
+    buffer = fitxer.buffer;
   } else if (input.text?.trim()) {
     nom = `${path.basename(input.nomFitxer ?? "acta-jgl").replace(/\.[a-z0-9]+$/i, "")}.txt`;
     buffer = Buffer.from(input.text, "utf8");
   } else {
-    throw new McpToolError("Cal `fitxerBase64` (amb `nomFitxer`) o el `text` íntegre de l'acta", "BAD_INPUT");
+    throw new McpToolError("Cal `fitxerBase64` (amb `nomFitxer`), `pujadaId` o el `text` íntegre de l'acta", "BAD_INPUT");
   }
 
   const r = await importarActa({ espaiId, autorId: user.id, nom, buffer });
+  // La pujada es consumeix si l'acta s'ha importat o ja hi era
+  if (r.ok || r.duplicat) await fitxer?.finalitza();
   if (!r.ok || !r.id) {
     await auditMcp(user, apiKeyId, "penjar_junta", { espaiId, ok: false, duplicat: r.duplicat?.id ?? null });
     return { creada: false, error: r.error, duplicat: r.duplicat ?? null };

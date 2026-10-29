@@ -35,6 +35,7 @@ import {
   cercaIntervencions, cercaBaseConeixement, obtenirDocument, llistarTemes, cercaArxius, llistarCarpeta, McpToolError,
 } from "@/lib/mcp-tools";
 import { getPublicOrigin } from "@/lib/api-utils";
+import { DESC_PUJADA_PARTS, PART_MAX_BYTES, PUJADA_MAX_BYTES, estatPujada, iniciarPujada, pujarPart } from "@/lib/mcp-pujades";
 import { getClientIp, getUserAgent } from "@/lib/audit-logger";
 import { registrarEinesPrograma, type ContextMcpPrograma } from "@/lib/mcp-tools-programa";
 import { registrarEinesMocions } from "@/lib/mcp-tools-mocions";
@@ -437,15 +438,54 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string) 
   };
 
   server.registerTool(
+    "iniciar_pujada",
+    {
+      title: "Iniciar una pujada de fitxer per parts",
+      description: `Inicia la pujada d'un fitxer GRAN per parts (fins a ${PUJADA_MAX_BYTES / 1024 / 1024} MB), per quan no el pots enviar sencer en base64 en una sola petició. Retorna el \`pujadaId\` i la mida de part recomanada. Després: \`pujar_part\` per a cada tros (index 0, 1, 2...) i, quan estigui completa, passa el \`pujadaId\` a l'eina que rep el fitxer (crear_decret, penjar_junta, afegir_text_coneixement, afegir_mocio_arxiu, adjuntar_original_coneixement). La pujada caduca en 24 h i només la pots fer servir tu.`,
+      inputSchema: {
+        nomFitxer: z.string().trim().min(1).max(200).describe("Nom del fitxer amb extensió (p. ex. pressupost-2027.pdf)"),
+        mida: z.number().int().min(1).max(PUJADA_MAX_BYTES).describe("Mida EXACTA del fitxer en bytes (abans del base64)"),
+        sha256: z.string().max(64).optional().describe("Empremta SHA-256 en hexadecimal (opcional; es comprova en acabar)"),
+      },
+    },
+    async (input) => eina(apiKeyId, () => iniciarPujada(user.id, input))
+  );
+
+  server.registerTool(
+    "pujar_part",
+    {
+      title: "Pujar una part d'un fitxer",
+      description: `Envia una part d'una pujada iniciada amb \`iniciar_pujada\`: \`index\` (0, 1, 2... en ordre del fitxer) i les dades en base64 (màx. ${PART_MAX_BYTES / 1024 / 1024} MB per part abans del base64; recomanat 2 MB). Pots reenviar una part (substitueix l'anterior). Retorna l'estat: bytes rebuts, parts rebudes i si ja és completa.`,
+      inputSchema: {
+        pujadaId: z.string().min(1).max(64),
+        index: z.number().int().min(0).max(999),
+        dadesBase64: z.string().min(1).max(11_500_000),
+      },
+    },
+    async (input) => eina(apiKeyId, () => pujarPart(user.id, input))
+  );
+
+  server.registerTool(
+    "estat_pujada",
+    {
+      title: "Estat d'una pujada per parts",
+      description: "Retorna l'estat d'una pujada per parts: mida declarada, bytes rebuts, parts rebudes, si és completa i quan caduca.",
+      inputSchema: { pujadaId: z.string().min(1).max(64) },
+    },
+    async (input) => eina(apiKeyId, () => estatPujada(user.id, input))
+  );
+
+  server.registerTool(
     "crear_decret",
     {
       title: "Crear un decret d'alcaldia",
-      description: "Crea (importa) un decret d'alcaldia al municipi (requereix permís d'edició de decrets). Envia el `text` íntegre o el fitxer original (`fitxerBase64` + `nomFitxer` .pdf/.docx/.txt, màx. 15 MB). El número i la data es dedueixen del text si no els indiques. Si el contingut ja hi és, no es duplica i et retorna el decret existent. Per defecte s'encua l'anàlisi amb el model de Clio (si n'hi ha); amb analitzarAmbIaClio: false el pots analitzar tu i desar la fitxa amb `enviar_analisi_decret`.",
+      description: "Crea (importa) un decret d'alcaldia al municipi (requereix permís d'edició de decrets). Envia el `text` íntegre o el fitxer original (`fitxerBase64` + `nomFitxer` .pdf/.docx/.txt, màx. 15 MB). El número i la data es dedueixen del text si no els indiques. Si el contingut ja hi és, no es duplica i et retorna el decret existent. Per defecte s'encua l'anàlisi amb el model de Clio (si n'hi ha); amb analitzarAmbIaClio: false el pots analitzar tu i desar la fitxa amb `enviar_analisi_decret`. " + DESC_PUJADA_PARTS,
       inputSchema: {
         slug: z.string().min(1),
         text: z.string().max(300_000).optional().describe("Text íntegre del decret"),
         fitxerBase64: z.string().max(21_000_000).optional().describe("Fitxer original en base64 (si no envies `text`)"),
         nomFitxer: z.string().max(200).optional().describe("Nom del fitxer amb extensió (.pdf, .docx, .txt)"),
+        pujadaId: z.string().max(64).optional().describe("Fitxer pujat per parts (iniciar_pujada + pujar_part)"),
         numero: z.string().max(60).optional().describe("Número del decret (p. ex. 2026/245)"),
         ...campsDecret,
         ajuntament: z.string().max(200).optional(),
@@ -535,11 +575,12 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string) 
     "penjar_junta",
     {
       title: "Penjar una acta de la Junta de Govern",
-      description: "Penja (importa) l'acta d'una sessió de la Junta de Govern Local (requereix permís d'edició de juntes): el fitxer original (`fitxerBase64` + `nomFitxer` .pdf/.docx/.txt, màx. 25 MB) o el `text` íntegre de l'acta. Clio n'extreu el número de sessió, la data, assistents i excusats i la descompon en ACORDS. No es duplica si ja hi és (mateix contingut o mateix número de sessió). Per defecte s'encua l'anàlisi amb el model de Clio (si n'hi ha); amb analitzarAmbIaClio: false la pots analitzar tu amb `enviar_analisi_junta`.",
+      description: "Penja (importa) l'acta d'una sessió de la Junta de Govern Local (requereix permís d'edició de juntes): el fitxer original (`fitxerBase64` + `nomFitxer` .pdf/.docx/.txt, màx. 25 MB) o el `text` íntegre de l'acta. Clio n'extreu el número de sessió, la data, assistents i excusats i la descompon en ACORDS. No es duplica si ja hi és (mateix contingut o mateix número de sessió). Per defecte s'encua l'anàlisi amb el model de Clio (si n'hi ha); amb analitzarAmbIaClio: false la pots analitzar tu amb `enviar_analisi_junta`. " + DESC_PUJADA_PARTS,
       inputSchema: {
         slug: z.string().min(1),
         fitxerBase64: z.string().max(35_000_000).optional(),
         nomFitxer: z.string().max(200).optional(),
+        pujadaId: z.string().max(64).optional().describe("Fitxer pujat per parts (iniciar_pujada + pujar_part)"),
         text: z.string().max(1_000_000).optional().describe("Text íntegre de l'acta (si no envies el fitxer)"),
         analitzarAmbIaClio: z.boolean().optional().describe("Per defecte true"),
       },

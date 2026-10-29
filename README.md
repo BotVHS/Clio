@@ -152,6 +152,11 @@ token) queda auditat amb les accions `MCP_OAUTH_*`.
   accepten el fitxer original (`fitxerBase64` + `nomFitxer`, PDF/DOCX/TXT/MD, màx. 25 MB), que es desa
   i es pot descarregar des de Clio; `adjuntar_original_coneixement` l'afegeix (o el substitueix) a un
   text o moció que ja existeix sense tocar-ne el text. nginx admet fins a 40 MB a `/api/mcp`.
+- **Pujades per parts per MCP** (`lib/mcp-pujades.ts`): per a fitxers grans, `iniciar_pujada` (nom i
+  mida, SHA-256 opcional) → `pujar_part` (trossos de fins a 8 MB, recomanat 2 MB; es poden reenviar) →
+  `estat_pujada`, i el `pujadaId` es passa a `crear_decret`, `penjar_junta`, `afegir_text_coneixement`,
+  `afegir_mocio_arxiu` o `adjuntar_original_coneixement` en lloc de `fitxerBase64`. Les parts es desen a
+  `DRIVE_ROOT_PATH/tmp/mcp-pujades`, només les fa servir qui les ha pujat i caduquen en 24 h.
 - **Conclusions del ple** (segona pàgina de cada projecte de preparació, mateix permís `preparacio`):
   un cop celebrat el ple s'hi adjunta l'acta, la transcripció, el resultat de les votacions, notes i
   premsa (documents amb `fase = CONCLUSIONS`) i/o es vincula el ple de Clio transcrit. La IA de l'app
