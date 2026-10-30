@@ -282,7 +282,7 @@ export async function carregaPleVisor(espai: EspaiParlamentari, sessioId: string
           font: e.font,
           confianca: tv.confianca,
           metodeOrador: tv.metode,
-          parlantIa: { transcripcioId: ia.id, speaker: tv.speaker },
+          parlantIa: { transcripcioId: ia.id, speaker: tv.speaker, segments: tv.segments },
         };
         for (const x of sg.torns) torns[x].segment ??= sg.id;
         f.duradaSeg = Math.max(f.duradaSeg ?? 0, Math.ceil(tv.fiSeg));

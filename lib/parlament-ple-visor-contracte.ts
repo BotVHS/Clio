@@ -156,7 +156,7 @@ export interface VisorSegment {
   /** WHISPERX: com s'ha atribuït l'orador (TEXT del DSPC, MENCIO «té la paraula», PRESIDENCIA, MANUAL) */
   metodeOrador?: "TEXT" | "CANAL" | "MENCIO" | "PRESIDENCIA" | "QWEN" | "MANUAL" | null;
   /** WHISPERX: etiqueta de la diarització («SPEAKER_03») i transcripció, per corregir l'orador */
-  parlantIa?: { transcripcioId: string; speaker: string | null };
+  parlantIa?: { transcripcioId: string; speaker: string | null; segments?: number[] };
 }
 
 /** Torn de paraula de la transcripció o del DSPC. */

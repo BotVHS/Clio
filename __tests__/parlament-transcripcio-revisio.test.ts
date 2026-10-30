@@ -174,6 +174,27 @@ describe("atribució amb els rangs de temps del Canal", () => {
     expect(m).toHaveLength(1);
     expect(m[0]).toMatchObject({ codi: "100", metode: "MANUAL" });
   });
+
+  it("visor: la correcció d'una intervenció (per segments) mana sobre la de la veu i sobre l'automàtica", () => {
+    const t: TranscripcioIa = {
+      idioma: "ca", model: "large-v3", diaritzat: true,
+      segments: [
+        { start: 0, end: 10, speaker: "SPEAKER_00", text: "A." },
+        { start: 10, end: 20, speaker: "SPEAKER_00", text: "B." },
+        { start: 20, end: 30, speaker: "SPEAKER_00", text: "C." },
+      ],
+    };
+    const atr: AtribucioDesada = { versio: 1, parlants: { SPEAKER_00: { codi: "200", nom: "Sílvia Orriols Serra", confianca: 0.9, metode: "QWEN" } }, tornsSegments: [null, null, null], cobertura: 0 };
+    const base = tornsPerVisor(t, atr, {}, new Map());
+    expect(base).toHaveLength(1);
+    expect(base[0].segments).toEqual([0, 1, 2]);
+    const m = tornsPerVisor(t, atr, { SPEAKER_00: { codi: "100", nom: "Josep Rull i Andreu" }, "seg:1": { codi: "300", nom: "Salvador Illa Roca" } }, new Map());
+    expect(m.map((x) => [x.codi, x.metode, x.segments])).toEqual([["100", "MANUAL", [0]], ["300", "MANUAL", [1]], ["100", "MANUAL", [2]]]);
+    // «Sense identificar» en un segment
+    const s = tornsPerVisor(t, atr, { "seg:0": { codi: null, nom: null } }, new Map());
+    expect(s[0]).toMatchObject({ clau: null, segments: [0] });
+    expect(s[1]).toMatchObject({ codi: "200", segments: [1, 2] });
+  });
 });
 
 // ─── Revisió amb Qwen ────────────────────────────────────────────────────────

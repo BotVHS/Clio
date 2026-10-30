@@ -30,6 +30,7 @@ import { PanellIntervencions } from "./PanellIntervencions";
 import { contextMenuDe, useMenuParlament } from "@/components/altaveu/rapid/MenuParlament";
 import { PanellOrdre } from "./PanellOrdre";
 import { PanellTranscripcio } from "./PanellTranscripcio";
+import { CanviOrador } from "./CanviOrador";
 import { PuntEnCurs } from "./PuntEnCurs";
 import { Reproductor, useReproduible, type ReproductorHandle } from "./Reproductor";
 import type { VisorOrador, VisorPle, VisorSegment } from "./tipus";
@@ -49,14 +50,18 @@ const clauGrup = (o: VisorOrador | undefined) => (o?.govern ? "__govern" : o?.gr
 export function PleVisor({
   ple,
   cambra,
+  correccioOradors,
   className = "",
 }: {
   ple: VisorPle;
   /** Membres de la cambra i majoria (barra de vots): 135/68 al Ple */
   cambra?: { total: number; majoria?: number };
+  /** Permet corregir l'orador de les intervencions de la transcripció pròpia */
+  correccioOradors?: { apiBase: string; sessioId: string };
   className?: string;
 }) {
   const uid = useId();
+  const [canviOrador, setCanviOrador] = useState<VisorSegment | null>(null);
   const oradors = useMemo(() => new Map(ple.oradors.map((o) => [o.clau, o])), [ple.oradors]);
   const fonts = useMemo(() => new Map(ple.fonts.map((f) => [f.id, f])), [ple.fonts]);
   const segs = useMemo(() => ordenaSegments(ple), [ple]);
@@ -769,6 +774,7 @@ export function PleVisor({
                 onCercaActiva={setCercaActiva}
                 desplaca={desplaca}
                 onMenu={onMenuSeg}
+                onCanviaOrador={correccioOradors ? setCanviOrador : undefined}
               />
               {ple.transcripcio && (
                 <p className="px-12 sm:px-16 py-12 text-[11.5px] text-text-tertiary">
@@ -829,6 +835,15 @@ export function PleVisor({
         <div className="fixed left-1/2 -translate-x-1/2 bottom-[84px] lg:bottom-24 z-[60] px-14 h-[36px] inline-flex items-center gap-6 rounded-pill bg-text-primary text-white text-[12.5px] font-medium shadow-card-hover" aria-hidden>
           <Check size={13} aria-hidden /> {avis}
         </div>
+      )}
+      {canviOrador && correccioOradors && (
+        <CanviOrador
+          apiBase={correccioOradors.apiBase}
+          sessioId={correccioOradors.sessioId}
+          segment={canviOrador}
+          orador={oradors.get(canviOrador.oradorClau)}
+          onClose={() => setCanviOrador(null)}
+        />
       )}
     </div>
   );

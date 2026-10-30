@@ -7,7 +7,7 @@
  */
 
 import { memo, useEffect, useMemo, useState } from "react";
-import { ChevronDown, ChevronUp, Link2, MessageSquareText } from "lucide-react";
+import { ChevronDown, ChevronUp, Link2, MessageSquareText, UserPen } from "lucide-react";
 import { IconButton, SearchInput } from "../ui";
 import { VizEmptyState } from "../ui/viz";
 import { coincidencies, etiquetaTemps, formatDur, plega } from "./logica";
@@ -29,6 +29,7 @@ export function PanellTranscripcio({
   onCercaActiva,
   desplaca,
   onMenu,
+  onCanviaOrador,
 }: {
   segments: VisorSegment[];
   oradors: Map<string, VisorOrador>;
@@ -45,6 +46,8 @@ export function PanellTranscripcio({
   desplaca: (id: string) => void;
   /** Menú contextual (clic dret) d'una intervenció: accions d'Altaveu */
   onMenu?: (s: VisorSegment, e: React.MouseEvent) => void;
+  /** Corregir l'orador d'una intervenció de la transcripció pròpia (si es pot) */
+  onCanviaOrador?: (s: VisorSegment) => void;
 }) {
   const [cerca, setCerca] = useState("");
   const [actual, setActual] = useState(0);
@@ -135,6 +138,7 @@ export function PanellTranscripcio({
                 onSalta={onSalta}
                 onCopia={onCopia}
                 onMenu={onMenu}
+                onCanviaOrador={s.parlantIa ? onCanviaOrador : undefined}
               />
             );
           })}
@@ -159,6 +163,7 @@ const SegmentItem = memo(function SegmentItem({
   onSalta,
   onCopia,
   onMenu,
+  onCanviaOrador,
 }: {
   s: VisorSegment;
   orador: VisorOrador | undefined;
@@ -174,6 +179,7 @@ const SegmentItem = memo(function SegmentItem({
   onSalta: (s: VisorSegment) => void;
   onCopia: (s: VisorSegment) => void;
   onMenu?: (s: VisorSegment, e: React.MouseEvent) => void;
+  onCanviaOrador?: (s: VisorSegment) => void;
 }) {
   const nom = orador?.nom ?? s.oradorClau;
   const hora = etiquetaTemps(font, s.inici, rellotge);
@@ -220,6 +226,16 @@ const SegmentItem = memo(function SegmentItem({
               {subtitol && <p className="text-[11.5px] text-text-secondary mt-2 truncate">{subtitol}</p>}
             </div>
             <span className="flex items-center gap-2 shrink-0 -mr-6 -mt-4">
+              {onCanviaOrador && (
+                <IconButton
+                  label={`Canvia l'orador d'aquesta intervenció (${nom})`}
+                  onClick={() => onCanviaOrador(s)}
+                  size={32}
+                  className="opacity-100 lg:opacity-0 lg:group-hover:opacity-100 focus-visible:opacity-100"
+                >
+                  <UserPen size={14} />
+                </IconButton>
+              )}
               <IconButton
                 label={`Copia l'enllaç a aquest moment (${hora})`}
                 onClick={() => onCopia(s)}
