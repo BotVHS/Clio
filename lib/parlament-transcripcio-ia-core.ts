@@ -733,7 +733,16 @@ export function llegeixAtribucio(raw: unknown): AtribucioDesada | null {
   };
 }
 
+/**
+ * Correccions manuals: per veu ({ "SPEAKER_03": persona }) i per segment
+ * ({ "seg:12": persona }, mana sobre tot). `null` (persona sense codi ni nom)
+ * a un segment el marca com a «sense identificar».
+ */
 export type CorreccionsParlants = Record<string, { codi: string | null; nom: string | null }>;
+
+/** Clau d'una correcció per segment */
+export const clauSegment = (i: number) => `seg:${i}`;
+export const esClauSegment = (k: string) => k.startsWith("seg:");
 
 export function llegeixCorreccions(raw: unknown): CorreccionsParlants {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
@@ -759,6 +768,8 @@ export function parlantFinal(speaker: string | null, atr: AtribucioDesada | null
 export interface TornIaVisor {
   /** Índex del primer segment de WhisperX (id estable: w<transcripcioId>-<primer>) */
   primer: number;
+  /** Índexs de tots els segments de WhisperX de la intervenció (per corregir-ne l'orador) */
+  segments: number[];
   speaker: string | null;
   /** Clau d'identitat (c:codi, n:nom, __presidencia) o null (parlant sense identificar) */
   clau: string | null;
@@ -793,7 +804,8 @@ export function tornsPerVisor(
   t.segments.forEach((s, i) => {
     const text = s.text.trim();
     if (!text) return;
-    const p = parlantFinal(s.speaker, atr, manual);
+    const ms = manual[clauSegment(i)];
+    const p: ParlantAtribuit | null = ms ? { codi: ms.codi, nom: ms.nom, confianca: 1, metode: "MANUAL" } : parlantFinal(s.speaker, atr, manual);
     const tornId = atr?.tornsSegments[i] ?? null;
     const oficial = tornId ? tornsOficials.get(tornId) : undefined;
     const ic = atr?.canalSegments?.[i];
@@ -844,8 +856,9 @@ export function tornsPerVisor(
       ultim.alineacio.push(frase);
       ultim.confianca = Math.min(ultim.confianca, confianca);
       if (tornId && !ultim.torns.includes(tornId)) ultim.torns.push(tornId);
+      ultim.segments.push(i);
     } else {
-      out.push({ primer: i, speaker: s.speaker, clau, codi, nom, confianca, metode, iniciSeg: s.start, fiSeg: s.end, text, torns: tornId ? [tornId] : [], alineacio: [frase] });
+      out.push({ primer: i, segments: [i], speaker: s.speaker, clau, codi, nom, confianca, metode, iniciSeg: s.start, fiSeg: s.end, text, torns: tornId ? [tornId] : [], alineacio: [frase] });
     }
   });
   return out;

@@ -64,6 +64,8 @@ export interface VisorSegment {
   punt?: string | null;
   /** Transcripció de la intervenció (paràgrafs separats per salts de línia) */
   text?: string | null;
+  /** Transcripció pròpia (WhisperX): veu i segments, per corregir-ne l'orador */
+  parlantIa?: { transcripcioId: string; speaker: string | null; segments?: number[] };
 }
 
 export interface VisorPunt {

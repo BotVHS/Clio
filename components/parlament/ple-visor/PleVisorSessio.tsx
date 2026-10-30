@@ -14,6 +14,7 @@ import type { PleVisorDTO } from "@/lib/parlament-ple-visor-contracte";
 import { ErrorState, OficialToggle, TranscripcioOrigen } from "../ui";
 import { VizEmptyState } from "../ui/viz";
 import { dtoAVisor } from "./adaptador";
+import { useParlament } from "../ParlamentContext";
 import { PleVisor, PleVisorSkeleton } from "./PleVisor";
 
 async function getVisor(url: string): Promise<PleVisorDTO> {
@@ -49,7 +50,10 @@ export function PleVisorSessio({
   className?: string;
 }) {
   const [oficial, setOficial] = useState(false);
+  const { can, pot } = useParlament();
   const q = usePleVisor(apiBase, sessioId, true, oficial);
+  // Corregir oradors: només a la transcripció pròpia, amb permís d'anotar o de gestionar la transcripció amb IA
+  const correccioOradors = !oficial && (can("plens", "EDIT") || can("comissions", "EDIT") || pot("configuracio.transcripcio_ia")) ? { apiBase, sessioId } : undefined;
   const ple = useMemo(() => (q.data ? dtoAVisor(q.data, titol, hrefTram) : null), [q.data, titol, hrefTram]);
   if (q.isLoading) return <PleVisorSkeleton />;
   if (q.isError) return <ErrorState title="No s'ha pogut carregar el visor de la sessió" message={(q.error as Error)?.message} onRetry={() => void q.refetch()} className={className} />;
@@ -65,7 +69,7 @@ export function PleVisorSessio({
     );
   }
   const toggle = q.data?.iaDisponible && q.data.oficialDisponible;
-  if (!toggle) return <PleVisor ple={ple} cambra={cambra} className={className} />;
+  if (!toggle) return <PleVisor ple={ple} cambra={cambra} correccioOradors={correccioOradors} className={className} />;
   const corregida = !!q.data?.fonts.some((f) => f.tornsFont === "WHISPERX_QWEN") || !!q.data?.transcripcioIa?.some((t) => (t.revisioVersio ?? 0) > 0);
   const model = q.data?.transcripcioIa?.find((t) => t.model)?.model ?? null;
   return (
@@ -74,7 +78,7 @@ export function PleVisorSessio({
         <TranscripcioOrigen font={oficial ? "oficial" : "propia"} estat={oficial ? undefined : corregida ? "corregida" : "crua"} model={model} />
         <OficialToggle value={oficial} onChange={setOficial} disponible={!!q.data?.oficialDisponible} compact className="ml-auto" />
       </div>
-      <PleVisor ple={ple} cambra={cambra} />
+      <PleVisor ple={ple} cambra={cambra} correccioOradors={correccioOradors} />
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { errorResponse } from "@/lib/api-utils";
 import { potParlament, potSobreOrgan, requireParlamentApi } from "@/lib/parlament-espai-access";
 import { auditParlament } from "@/lib/parlament-espai-audit";
-import { cancella, corregeixParlant, encuaSessio, estatSessio } from "@/lib/parlament-transcripcio-ia";
+import { cancella, corregeixParlant, corregeixSegments, encuaSessio, estatSessio } from "@/lib/parlament-transcripcio-ia";
 import { aplicaRevisio, cancellaRevisio, descartaProposta, encuaRevisio, motiuSenseQwen, previsualitzacio, restauraVersio } from "@/lib/parlament-transcripcio-revisio";
 
 type Params = { params: { slug: string; id: string } };
@@ -138,22 +138,32 @@ export async function POST(req: NextRequest, { params }: Params) {
   return NextResponse.json({ ok: true, encuats: r.encuats }, { status: 202 });
 }
 
-const patchSchema = z.object({
-  transcripcioId: z.string().min(10).max(40),
-  speaker: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/),
-  codi: z.string().max(20).nullable().optional(),
-  nom: z.string().max(200).nullable().optional(),
-});
+const patchSchema = z
+  .object({
+    transcripcioId: z.string().min(10).max(40),
+    /** Tota una veu de la diarització */
+    speaker: z.string().regex(/^[A-Za-z0-9_-]{1,40}$/).optional(),
+    /** O només uns segments (una intervenció del visor) */
+    segments: z.array(z.number().int().min(0).max(1_000_000)).min(1).max(5000).optional(),
+    codi: z.string().max(20).nullable().optional(),
+    nom: z.string().max(200).nullable().optional(),
+    /** Segments: marca'ls com a «sense identificar» (en lloc de treure la correcció) */
+    senseIdentificar: z.boolean().optional(),
+  })
+  .refine((d) => !!d.speaker !== !!d.segments, "Indica `speaker` o `segments`");
 
 export async function PATCH(req: NextRequest, { params }: Params) {
-  const perm = await requireParlamentApi(params.slug, ["plens.anotar", "comissions.anotar"]);
+  // Com la revisió amb Qwen: qui anota l'òrgan o qui gestiona la transcripció amb IA
+  const perm = await requireParlamentApi(params.slug, ["configuracio.transcripcio_ia", "plens.anotar", "comissions.anotar"]);
   if (!perm.ok) return perm.response;
   const s = await sessio(perm.access.espai.id, params.id);
   if (!s) return errorResponse("Sessió no trobada", "NOT_FOUND", 404);
-  if (!potSobreOrgan(perm.access, [s.organCodi === "46" ? "plens.anotar" : "comissions.anotar"], [s.organCodi])) return errorResponse("Sense permís", "FORBIDDEN", 403);
+  if (!potParlament(perm.access, "configuracio.transcripcio_ia") && !potSobreOrgan(perm.access, [s.organCodi === "46" ? "plens.anotar" : "comissions.anotar"], [s.organCodi])) {
+    return errorResponse("Sense permís", "FORBIDDEN", 403);
+  }
   const parsed = patchSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return errorResponse("Dades invàlides", "VALIDATION_ERROR", 400);
-  const { transcripcioId, speaker, codi, nom } = parsed.data;
+  const { transcripcioId, speaker, segments, codi, nom, senseIdentificar } = parsed.data;
   const t = await prisma.parlamentTranscripcioIa.findFirst({ where: { id: transcripcioId, espaiId: perm.access.espai.id, video: { sessioId: s.id } }, select: { id: true } });
   if (!t) return errorResponse("Transcripció no trobada", "NOT_FOUND", 404);
   let valor: { codi: string | null; nom: string | null } | null = null;
@@ -162,7 +172,14 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     if (codi && !d) return errorResponse("Diputat desconegut", "VALIDATION_ERROR", 400);
     valor = { codi: d?.codi ?? null, nom: d?.nomComplet ?? nom!.trim() };
   }
-  await corregeixParlant(t.id, speaker, valor);
-  await auditParlament(perm, req, { action: "PARLAMENT_TRANSCRIPCIO_IA_PARLANT", resource: "ParlamentTranscripcioIa", resourceId: t.id, details: { speaker, codi: valor?.codi ?? null, nom: valor?.nom ?? null } });
+  if (segments) {
+    await corregeixSegments(t.id, segments, valor ?? (senseIdentificar ? { codi: null, nom: null } : null));
+  } else {
+    await corregeixParlant(t.id, speaker!, valor);
+  }
+  await auditParlament(perm, req, {
+    action: "PARLAMENT_TRANSCRIPCIO_IA_PARLANT", resource: "ParlamentTranscripcioIa", resourceId: t.id,
+    details: { ...(segments ? { segments: segments.length } : { speaker }), codi: valor?.codi ?? null, nom: valor?.nom ?? null, senseIdentificar: !!senseIdentificar },
+  });
   return NextResponse.json({ ok: true });
 }

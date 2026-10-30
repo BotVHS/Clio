@@ -67,6 +67,8 @@ import {
   IA_ESTATS_ACTIUS,
   IA_MAX_INTENTS,
   llegeixCorreccions,
+  clauSegment,
+  esClauSegment,
   motiuCandidat,
   nivellPrioritat,
   ordenaCandidats,
@@ -532,6 +534,27 @@ export async function corregeixParlant(id: string, speaker: string, valor: { cod
   const m = llegeixCorreccions(t.parlantsManual);
   if (valor) m[speaker] = valor;
   else delete m[speaker];
+  await prisma.parlamentTranscripcioIa.update({ where: { id }, data: { parlantsManual: Object.keys(m).length ? (m as Prisma.InputJsonValue) : Prisma.DbNull } });
+  return true;
+}
+
+/**
+ * Corregeix l'orador d'uns segments concrets (una intervenció): mana sobre la
+ * veu i sobre l'atribució automàtica. `valor` null treu la correcció; amb
+ * `senseIdentificar` els marca com a parlant desconegut.
+ */
+export async function corregeixSegments(
+  id: string,
+  segments: number[],
+  valor: { codi: string | null; nom: string | null } | null
+): Promise<boolean> {
+  const t = await prisma.parlamentTranscripcioIa.findUnique({ where: { id }, select: { parlantsManual: true } });
+  if (!t) return false;
+  const m = llegeixCorreccions(t.parlantsManual);
+  for (const i of segments) {
+    if (valor) m[clauSegment(i)] = valor;
+    else delete m[clauSegment(i)];
+  }
   await prisma.parlamentTranscripcioIa.update({ where: { id }, data: { parlantsManual: Object.keys(m).length ? (m as Prisma.InputJsonValue) : Prisma.DbNull } });
   return true;
 }
@@ -1022,7 +1045,7 @@ export async function estatSessio(espaiId: string, sessioId: string): Promise<{ 
     const atr = (t.atribucio ?? null) as { parlants?: Record<string, { codi: string | null; nom: string | null; confianca: number; metode: string | null }> } | null;
     const manual = llegeixCorreccions(t.parlantsManual);
     const qwen = (t.revisio && typeof t.revisio === "object" ? (t.revisio as { parlants?: Record<string, { codi: string | null; nom: string | null; confianca: number; metode: string | null }> }).parlants : null) ?? null;
-    const speakers = Array.from(new Set([...Object.keys(atr?.parlants ?? {}), ...Object.keys(manual)])).sort();
+    const speakers = Array.from(new Set([...Object.keys(atr?.parlants ?? {}), ...Object.keys(manual).filter((k) => !esClauSegment(k))])).sort();
     out.push({
       id: t.id, videoId: v.id, canalVideoId: v.videoId, titol: v.titol, estat: t.estat, progres: t.progres, fase: t.fase, error: t.error, origen: t.origen, model: t.model,
       audioHores: t.audioSeg ? Math.round((t.audioSeg / 3600) * 10) / 10 : null, numParlants: t.numParlants, completatAt: t.completatAt?.toISOString() ?? null,

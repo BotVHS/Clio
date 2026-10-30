@@ -56,6 +56,7 @@ export function dtoAVisor(dto: PleVisorDTO, titol?: string, hrefTram?: (numTram:
       actuacio: s.tipus ?? (s.font === "WHISPERX_QWEN" ? "Transcripció pròpia (Qwen)" : s.font === "WHISPERX" ? "Transcripció pròpia" : null),
       punt: s.punt !== null ? String(s.punt) : null,
       text: s.text,
+      ...(s.parlantIa ? { parlantIa: s.parlantIa } : {}),
     })),
     punts: dto.punts.map((p) => ({
       clau: String(p.index),
