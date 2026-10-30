@@ -227,6 +227,15 @@ function textError(e: unknown): string {
   return "error desconegut";
 }
 
+/** Endpoints que RunPod ha dit que estan pausats (max_workers=0): es recorda 1 min. */
+const PAUSA_RECORDADA_MS = 60_000;
+const endpointsPausats = new Map<string, { fins: number; missatge: string }>();
+
+/** Per als tests */
+export function _oblidarEndpointsPausats(): void {
+  endpointsPausats.clear();
+}
+
 /** Una crida de xat al worker de RunPod (submit + seguiment + cancel·lació en excedir el temps). */
 export async function xatRunpod(cfg: RunpodLlmConfig, opts: XatOpcions, ctl: XatControl = {}): Promise<XatResultat> {
   const timeoutMs = ctl.timeoutMs ?? decretsTimeoutMs();
@@ -244,11 +253,19 @@ export async function xatRunpod(cfg: RunpodLlmConfig, opts: XatOpcions, ctl: Xat
   if (opts.topP != null) input.top_p = opts.topP;
   if (opts.json) input.response_format = { type: "json_object" };
 
+  // Endpoint pausat fa poc: es falla de seguida, sense tornar a cridar RunPod per a cada feina de la cua
+  const pausat = endpointsPausats.get(cfg.endpointId);
+  if (pausat && pausat.fins > Date.now()) throw new RunpodError(pausat.missatge, 409, "ENDPOINT_PAUSED");
+
   const job = await submitJob(cfg, input, {
     // Temps d'execució a la GPU (sense la cua) i vida total de la feina
     executionTimeout: Math.max(60_000, Math.min(timeoutMs, 30 * 60_000)),
     ttl: timeoutMs + 5 * 60_000,
   }).catch((e) => {
+    if (e instanceof RunpodError && e.codi === "ENDPOINT_PAUSED") {
+      endpointsPausats.set(cfg.endpointId, { fins: Date.now() + PAUSA_RECORDADA_MS, missatge: e.message });
+      throw e;
+    }
     if (e instanceof RunpodError && (e.status === 401 || e.status === 403)) {
       throw new RunpodError(
         `RunPod ha rebutjat la clau (HTTP ${e.status}) per a l'endpoint ${cfg.endpointId}: la clau no té permís sobre aquest endpoint ` +

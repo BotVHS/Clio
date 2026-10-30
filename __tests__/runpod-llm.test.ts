@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { decretsLLM, netejaRaonament, parseSortidaLlm, runpodDecretsConfig, xatRunpod, type RunpodLlmConfig } from "@/lib/runpod-llm";
+import { _oblidarEndpointsPausats, decretsLLM, netejaRaonament, parseSortidaLlm, runpodDecretsConfig, xatRunpod, type RunpodLlmConfig } from "@/lib/runpod-llm";
 
 const cfg: RunpodLlmConfig = { apiKey: "rpa_test", endpointId: "endpoint123", model: "Qwen/Qwen3.5-9B" };
 
@@ -102,6 +102,15 @@ describe("xatRunpod", () => {
     const crides = mockFetch({ status: [{ body: { status: "FAILED", error: "out of memory" } }] });
     await expect(xatRunpod(cfg, { messages: [{ role: "user", content: "x" }] }, { sleep })).rejects.toThrow(/failed.*out of memory/);
     expect(crides.some((c) => c.url.includes("/cancel/"))).toBe(false);
+  });
+
+  it("endpoint pausat: missatge clar i no torna a cridar RunPod durant un minut", async () => {
+    _oblidarEndpointsPausats();
+    const crides = mockFetch({ run: { status: 409, body: { status: 409, title: "Conflict", detail: "Endpoint is paused (max_workers=0).", code: "ENDPOINT_PAUSED" } } });
+    await expect(xatRunpod(cfg, { messages: [{ role: "user", content: "x" }] }, { sleep })).rejects.toThrow(/està pausat \(Max workers = 0\)/);
+    await expect(xatRunpod(cfg, { messages: [{ role: "user", content: "y" }] }, { sleep })).rejects.toMatchObject({ codi: "ENDPOINT_PAUSED" });
+    expect(crides.filter((c) => c.url.endsWith("/run"))).toHaveLength(1);
+    _oblidarEndpointsPausats();
   });
 
   it("tolera errors de xarxa puntuals en el seguiment", async () => {

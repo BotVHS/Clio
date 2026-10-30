@@ -35,10 +35,18 @@ export interface RunpodHealth {
 }
 
 export class RunpodError extends Error {
-  constructor(message: string, readonly status?: number) {
+  constructor(message: string, readonly status?: number, readonly codi?: string) {
     super(message);
     this.name = "RunpodError";
   }
+}
+
+/** Missatge llegible per als errors coneguts de RunPod (null: el genèric). */
+export function missatgeErrorRunpod(codi: string | undefined, endpointId: string): string | null {
+  if (codi === "ENDPOINT_PAUSED") {
+    return `L'endpoint de RunPod ${endpointId} està pausat (Max workers = 0) i no accepta feina. Activa'l a la consola de RunPod (Max workers ≥ 1) i torna a llançar les anàlisis pendents, o tria un altre model a Configuració → Model d'IA.`;
+  }
+  return null;
 }
 
 export interface RunpodConfig {
@@ -68,8 +76,15 @@ async function call<T>(cfg: RunpodConfig, method: "GET" | "POST", path: string, 
   });
   const text = await res.text();
   if (!res.ok) {
+    let codi: string | undefined;
+    try {
+      const c = (JSON.parse(text) as { code?: unknown }).code;
+      if (typeof c === "string") codi = c;
+    } catch {
+      /* cos no JSON */
+    }
     // Mai no es retorna el cos sencer: podria ser llarg; la clau no hi apareix
-    throw new RunpodError(`RunPod ${method} ${path.split("/")[1]} → HTTP ${res.status}: ${text.slice(0, 300)}`, res.status);
+    throw new RunpodError(missatgeErrorRunpod(codi, cfg.endpointId) ?? `RunPod ${method} ${path.split("/")[1]} → HTTP ${res.status}: ${text.slice(0, 300)}`, res.status, codi);
   }
   try {
     return JSON.parse(text) as T;
