@@ -178,7 +178,7 @@ const txt = (max = 4000) => z.string().trim().min(1).max(max);
 const optTxt = (max = 4000) => txt(max).optional();
 
 /** Mida màxima de l'informe en text lliure (caràcters) acceptat per MCP o dins l'esquema */
-export const MAX_TEXT_LLIURE_INFORME = 300_000;
+export const MAX_TEXT_LLIURE_INFORME = 2_000_000;
 const llista = (max = 20, mida = 1000) => z.array(txt(mida)).max(max).default([]);
 const confianca = z.number().min(0).max(1).describe("Confiança de 0 a 1 (0,9 = molt segur; 0,3 = molt incert)");
 const gravetat = z.number().int().min(1).max(3).describe("1 baixa, 2 mitjana, 3 alta");
