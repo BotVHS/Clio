@@ -220,12 +220,12 @@ describe("normalitzarInforme", () => {
       expect(r.informe!.textLliure).toContain("recompte");
     });
 
-    it("accepta fins a 300000 caràcters i rebutja el que ho supera", () => {
+    it("accepta fins a 2000000 caràcters i rebutja el que ho supera", () => {
       const ok = normalitzarInforme("a".repeat(MAX_TEXT_LLIURE_INFORME));
       expect(ok.informe!.textLliure).toHaveLength(MAX_TEXT_LLIURE_INFORME);
       const ko = normalitzarInforme("a".repeat(MAX_TEXT_LLIURE_INFORME + 1));
       expect(ko.informe).toBeNull();
-      expect(ko.errors[0]).toMatch(/300000/);
+      expect(ko.errors[0]).toMatch(/2000000/);
     });
 
     it("el text lliure es pot combinar amb seccions estructurades", () => {

@@ -29,6 +29,7 @@ import { registrarEinesMocions } from "./mcp-tools-mocions";
 import { registrarEinesAltaveu } from "./mcp-tools-altaveu";
 import { registrarEinesInvestigacio } from "./mcp-tools-investigacio";
 import { registrarEinesReunions } from "./mcp-tools-reunions";
+import { DESC_ENVIAMENT_PARTS, zPartText } from "./mcp-enviaments";
 import { TIPUS_DOCUMENT_PREPARACIO } from "./municipi-preparacio-api";
 import {
   llistarMunicipis, obtenirMunicipi, obtenirPle, obtenirAnalisis, cercaPlensMcp, llistarCompromisos, llistarDecrets, obtenirDecret, enviarAnalisi,
@@ -680,13 +681,16 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string, 
     "enviar_preparacio",
     {
       title: "Enviar l'informe de preparació del ple",
-      description: "Desa un INFORME ESTRUCTURAT de preparació del ple o de la comissió informativa com a versió nova del projecte (requereix permís d'edició de la preparació). El `contingut` ha de seguir l'esquema `guia.esquema` de `obtenir_preparacio` (versio: 1): resum executiu, punts de l'ordre del dia amb recomanació de vot, mocions, fiscalització, preguntes, precs, sol·licituds d'informació, argumentari, contradiccions, promeses incomplertes, aprofitament de la transversal, comunicació, riscos, agenda... Cita les fonts amb els ids del dossier. El `contingut` pot ser un objecte JSON, el text d'un arxiu JSON estructurat o, si no pots estructurar-lo, un informe en TEXT LLIURE (Markdown o text pla) de fins a 300000 caràcters, que es desa al camp `textLliure`. Els errors menors es corregeixen sols i es retornen com a avisos; si l'informe no és vàlid, reps la llista d'errors.",
+      description: "Desa un INFORME ESTRUCTURAT de preparació del ple o de la comissió informativa com a versió nova del projecte (requereix permís d'edició de la preparació). El `contingut` ha de seguir l'esquema `guia.esquema` de `obtenir_preparacio` (versio: 1): resum executiu, punts de l'ordre del dia amb recomanació de vot, mocions, fiscalització, preguntes, precs, sol·licituds d'informació, argumentari, contradiccions, promeses incomplertes, aprofitament de la transversal, comunicació, riscos, agenda... Cita les fonts amb els ids del dossier. El `contingut` pot ser un objecte JSON, el text d'un arxiu JSON estructurat o, si no pots estructurar-lo, un informe en TEXT LLIURE (Markdown o text pla) de fins a 2000000 caràcters, que es desa al camp `textLliure`. Els errors menors es corregeixen sols i es retornen com a avisos; si l'informe no és vàlid, reps la llista d'errors. " + DESC_ENVIAMENT_PARTS + " També pots pujar-lo com a fitxer (.json, .md o .txt) amb `iniciar_pujada` + `pujar_part` i passar el `pujadaId`.",
       inputSchema: {
         slug: z.string().min(1),
         preparacioId: z.string().min(1),
         contingut: z
           .union([z.record(z.string(), z.unknown()), z.string()])
-          .describe("Informe JSON segons guia.esquema (objecte o text JSON), o text lliure (Markdown o text pla, fins a 300000 caràcters)"),
+          .optional()
+          .describe("Informe JSON segons guia.esquema (objecte o text JSON), o text lliure (Markdown o text pla, fins a 2000000 caràcters). Omet-lo si fas servir `part` o `pujadaId`"),
+        part: zPartText.optional(),
+        pujadaId: z.string().max(64).optional().describe("Informe pujat com a fitxer (.json, .md o .txt) amb iniciar_pujada + pujar_part"),
         model: z.string().max(100).optional().describe("Model d'IA que ha fet l'informe (informatiu)"),
       },
     },

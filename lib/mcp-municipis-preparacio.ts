@@ -30,6 +30,8 @@ import {
 import { puntsOrdreDia, type DocumentPreparacio, type TipusDocumentPreparacio } from "./municipi-preparacio-api";
 import { accesCorpus } from "./municipi-preparacio-corpus";
 import { afegirReunionsAPreparacio } from "./municipi-preparacio-reunions";
+import { rebrePartText, type PartText } from "./mcp-enviaments";
+import { llegirPujada } from "./mcp-pujades";
 import { GUIA_PREPARACIO_MCP, normalitzarInforme, validarRefs } from "./municipi-preparacio";
 import { GUIA_CONCLUSIONS_MCP, normalitzarConclusions, validarRefsConclusions } from "./municipi-conclusions";
 import {
@@ -160,12 +162,32 @@ export async function obtenirPreparacioMcp(user: McpAuthUser, apiKeyId: string, 
 export async function enviarPreparacioMcp(
   user: McpAuthUser,
   apiKeyId: string,
-  input: { slug: string; preparacioId: string; contingut: unknown; model?: string }
+  input: { slug: string; preparacioId: string; contingut?: unknown; part?: PartText; pujadaId?: string; model?: string }
 ) {
   const a = await acces(user, input.slug, ["preparacio"], "EDIT");
   const dossier = await construirDossier(a.espai.id, input.preparacioId, { intervencions: false, coneixement: false });
   if (!dossier) throw new McpToolError("Projecte de preparació no trobat", "NOT_FOUND");
-  const { informe, errors } = normalitzarInforme(input.contingut);
+  const fonts = [input.contingut !== undefined, !!input.part, !!input.pujadaId].filter(Boolean).length;
+  if (fonts !== 1) throw new McpToolError("Envia l'informe amb `contingut`, `part` (per parts) o `pujadaId`, i només un", "BAD_INPUT");
+  // Contingut: directe, per parts (text llarg) o d'una pujada
+  let contingut: unknown = input.contingut;
+  let finalitza: (() => Promise<void>) | null = null;
+  if (input.part) {
+    const r = await rebrePartText(user.id, "enviar_preparacio", input.preparacioId, input.part);
+    if (!r.complet) {
+      return {
+        ok: true, complet: false, enviamentId: r.enviamentId, rebudes: r.rebudes, falten: r.falten,
+        missatge: `Part rebuda (${r.rebudes.length} de ${r.total}). Envia les que falten amb el mateix enviamentId; l'informe es desarà quan arribi l'última.`,
+      };
+    }
+    contingut = r.text;
+    finalitza = r.finalitza;
+  } else if (input.pujadaId) {
+    const f = await llegirPujada(user.id, input.pujadaId);
+    contingut = f.buffer.toString("utf8");
+    finalitza = f.finalitza;
+  }
+  const { informe, errors } = normalitzarInforme(contingut);
   if (!informe) {
     throw new McpToolError(`L'informe no compleix l'esquema. Corregeix-lo i torna'l a enviar:\n- ${errors.slice(0, 40).join("\n- ")}`, "BAD_INPUT");
   }
@@ -182,6 +204,7 @@ export async function enviarPreparacioMcp(
   for (const llista of corpusIds) for (const x of llista) ids.add(x.id);
   const avisos = [...errors, ...validarRefs(informe, ids).map((x) => x.missatge)];
   const desat = await desarInforme({ preparacioId: input.preparacioId, informe, origen: "MCP", model: input.model ?? null, autorId: user.id, avisos });
+  await finalitza?.();
   await prisma.municipiPreparacio.update({ where: { id: input.preparacioId }, data: { updatedAt: new Date() } });
   await audit({
     userId: user.id, userEmail: user.email, action: "MUNICIPI_PREPARACIO_INFORME", resource: "MunicipiPreparacio", resourceId: input.preparacioId,
