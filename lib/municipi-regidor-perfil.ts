@@ -165,12 +165,69 @@ export const TIPUS_RELACIO = ["ALIAT", "ADVERSARI", "AMBIVALENT"] as const;
 export type TipusRelacio = (typeof TIPUS_RELACIO)[number];
 export const TIPUS_RELACIO_LABEL: Record<TipusRelacio, string> = { ALIAT: "Aliat/da", ADVERSARI: "Adversari/ària", AMBIVALENT: "Ambivalent" };
 
+export const PRIORITATS = ["ALTA", "MITJANA", "BAIXA"] as const;
+export type Prioritat = (typeof PRIORITATS)[number];
+export const PRIORITAT_LABEL: Record<Prioritat, string> = { ALTA: "Prioritat alta", MITJANA: "Prioritat mitjana", BAIXA: "Prioritat baixa" };
+
+export const IMPACTES = ["ALT", "MITJA", "BAIX"] as const;
+export type Impacte = (typeof IMPACTES)[number];
+export const IMPACTE_LABEL: Record<Impacte, string> = { ALT: "Impacte alt", MITJA: "Impacte mitjà", BAIX: "Impacte baix" };
+
+export const TERMINIS = ["CURT", "MITJA", "LLARG"] as const;
+export type Termini = (typeof TERMINIS)[number];
+export const TERMINI_LABEL: Record<Termini, string> = { CURT: "Curt termini", MITJA: "Mitjà termini", LLARG: "Llarg termini" };
+
+/** Àmbits de les accions del pla d'excel·lència */
+export const AMBITS_ACCIO = ["PREPARACIO", "ORATORIA", "FISCALITZACIO", "PROPOSTA", "NEGOCIACIO", "COMUNICACIO", "TERRITORI", "EQUIP"] as const;
+export type AmbitAccio = (typeof AMBITS_ACCIO)[number];
+export const AMBIT_ACCIO_LABEL: Record<AmbitAccio, string> = {
+  PREPARACIO: "Preparació", ORATORIA: "Oratòria", FISCALITZACIO: "Fiscalització", PROPOSTA: "Propostes",
+  NEGOCIACIO: "Negociació", COMUNICACIO: "Comunicació", TERRITORI: "Territori", EQUIP: "Equip",
+};
+
 // ─── Esquema normalitzat ──────────────────────────────────────────────────────
 
 const ref = z.object({ pleId: z.string().min(1), inici: z.number().min(0).nullable(), cita: z.string().nullable() });
 export type RefPerfil = z.infer<typeof ref>;
 const punt0100 = z.number().min(0).max(100);
 const ambEvidencies = z.object({ text: z.string().min(1), evidencies: z.array(ref) });
+/** Punt fort o feble detallat (perfils nous; els antics només tenen text i evidències) */
+const puntDetallat = ambEvidencies.extend({
+  titol: z.string().nullable().optional(),
+  impacte: z.enum(IMPACTES).nullable().optional(),
+  /** Fortalesa: com l'aprofita · Punt feble: on i quan es manifesta */
+  context: z.string().nullable().optional(),
+});
+const aMillorarSchema = z.object({
+  titol: z.string().min(1),
+  diagnostic: z.string(),
+  comMillorar: z.string(),
+  prioritat: z.enum(PRIORITATS),
+  evidencies: z.array(ref),
+});
+const accioPlaSchema = z.object({
+  accio: z.string().min(1),
+  detall: z.string(),
+  ambit: z.enum(AMBITS_ACCIO),
+  prioritat: z.enum(PRIORITATS),
+  termini: z.enum(TERMINIS),
+  indicador: z.string().nullable(),
+});
+const liniaAtacSchema = z.object({
+  titol: z.string().min(1),
+  argument: z.string(),
+  quanUsar: z.string().nullable(),
+  respostaPrevista: z.string().nullable(),
+  riscos: z.string().nullable(),
+  evidencies: z.array(ref),
+});
+const amenacaSchema = z.object({
+  titol: z.string().min(1),
+  comAtaca: z.string(),
+  resposta: z.string(),
+  prevencio: z.string().nullable(),
+  evidencies: z.array(ref),
+});
 /** Objecte amb una clau per a cada element de `claus` (tipus complet, no parcial). */
 function forma<K extends string, V extends z.ZodTypeAny>(claus: readonly K[], v: V) {
   return z.object(Object.fromEntries(claus.map((k) => [k, v])) as Record<K, V>);
@@ -190,8 +247,16 @@ export const perfilIASchema = z.object({
   temes: z.array(z.object({ tema: z.string().min(1), pct: punt0100, postura: z.string().nullable() })),
   /** Només els eixos amb dades (clau de EIXOS) */
   ideologia: z.record(z.string(), z.object({ valor: z.number().min(-100).max(100).nullable(), confianca: punt0100, justificacio: z.string() })),
-  fortaleses: z.array(ambEvidencies),
-  puntsFebles: z.array(ambEvidencies),
+  fortaleses: z.array(puntDetallat),
+  puntsFebles: z.array(puntDetallat),
+  /** Àrees de millora amb el camí per millorar (perfils nous) */
+  aMillorar: z.array(aMillorarSchema).optional(),
+  /** Què hauria de fer per ser el millor regidor del ple (perfils nous) */
+  plaExcellencia: z.object({ visio: z.string().nullable(), accions: z.array(accioPlaSchema) }).optional(),
+  /** Com confrontar-lo dialècticament al ple (perfils nous) */
+  estrategiaAtac: z.object({ enfoc: z.string().nullable(), linies: z.array(liniaAtacSchema), evitar: z.array(z.string()) }).optional(),
+  /** Com defensar-se dels seus atacs (perfils nous) */
+  estrategiaDefensa: z.object({ enfoc: z.string().nullable(), amenaces: z.array(amenacaSchema), principis: z.array(z.string()) }).optional(),
   patrons: z.object({
     contradiccions: z.array(ambEvidencies),
     temesIncomodes: z.array(ambEvidencies),
@@ -215,6 +280,11 @@ export const perfilIASchema = z.object({
 });
 
 export type PerfilIA = z.infer<typeof perfilIASchema>;
+export type PuntPerfil = z.infer<typeof puntDetallat>;
+export type AMillorar = z.infer<typeof aMillorarSchema>;
+export type AccioPla = z.infer<typeof accioPlaSchema>;
+export type LiniaAtac = z.infer<typeof liniaAtacSchema>;
+export type AmenacaPerfil = z.infer<typeof amenacaSchema>;
 
 /** Fonts que s'han enviat al model (MunicipiRegidorPerfil.fonts). */
 export interface FontsPerfil {
@@ -337,6 +407,27 @@ export function normalitzaPerfil(raw: unknown, codis: CodisPerfil): { perfil: Pe
       .map((x) => (typeof x === "string" ? { text: x.trim().slice(0, 1200), evidencies: [] } : { text: text(camp(obj(x), "text", "descripcio", "punt"), 1200), evidencies: refs(camp(obj(x), "evidencies", "refs", "evidencia")) }))
       .filter((x) => x.text)
       .slice(0, max);
+  const enumDe = <T extends string>(v: unknown, valors: readonly T[], perDefecte: T): T => {
+    const b = plega(text(v, 40)).toUpperCase();
+    return valors.find((x) => plega(x).toUpperCase() === b) ?? valors.find((x) => b && plega(x).toUpperCase().startsWith(b.slice(0, 4))) ?? perDefecte;
+  };
+  const enumONull = <T extends string>(v: unknown, valors: readonly T[]): T | null => (text(v, 40) ? enumDe(v, valors, valors[1] ?? valors[0]) : null);
+  const punts = (v: unknown, max = 10): PuntPerfil[] =>
+    arr(v)
+      .map((x) => {
+        if (typeof x === "string") return { text: x.trim().slice(0, 1500), evidencies: [], titol: null, impacte: null, context: null };
+        const r = obj(x);
+        return {
+          text: text(camp(r, "text", "descripcio", "punt", "explicacio"), 1500),
+          evidencies: refs(camp(r, "evidencies", "refs", "evidencia")),
+          titol: textONull(camp(r, "titol", "nom"), 160),
+          impacte: enumONull(camp(r, "impacte", "pes"), IMPACTES),
+          context: textONull(camp(r, "context", "comAprofitar", "onEsManifesta", "quan"), 1000),
+        };
+      })
+      .filter((x) => x.text)
+      .slice(0, max)
+      .sort((a, b) => (a.impacte ? IMPACTES.indexOf(a.impacte) : IMPACTES.length) - (b.impacte ? IMPACTES.indexOf(b.impacte) : IMPACTES.length));
   const llistaText = (v: unknown, max = 10) => arr(v).map((x) => (typeof x === "string" ? x.trim().slice(0, 800) : text(camp(obj(x), "text"), 800))).filter(Boolean).slice(0, max);
 
   // Big Five
@@ -438,6 +529,70 @@ export function normalitzaPerfil(raw: unknown, codis: CodisPerfil): { perfil: Pe
     return { valor: clamp(camp(t, "valor", "pct"), 0, 100), nota: textONull(camp(t, "nota", "justificacio"), 1200) };
   };
 
+  const aMillorar: AMillorar[] = arr(camp(o, "aMillorar", "areesMillora", "millores"))
+    .map((x) => {
+      const r = obj(x);
+      return {
+        titol: text(camp(r, "titol", "area", "nom"), 160),
+        diagnostic: text(camp(r, "diagnostic", "text", "descripcio"), 1500),
+        comMillorar: text(camp(r, "comMillorar", "recomanacio", "accio"), 1500),
+        prioritat: enumDe(camp(r, "prioritat"), PRIORITATS, "MITJANA"),
+        evidencies: refs(camp(r, "evidencies", "refs")),
+      };
+    })
+    .filter((x) => x.titol)
+    .slice(0, 10);
+
+  const pla = obj(camp(o, "plaExcellencia", "pla", "planExcellencia", "millorRegidor"));
+  const accions: AccioPla[] = arr(camp(pla, "accions"))
+    .map((x) => {
+      const r = obj(x);
+      return {
+        accio: text(camp(r, "accio", "titol"), 240),
+        detall: text(camp(r, "detall", "descripcio", "com"), 1500),
+        ambit: enumDe(camp(r, "ambit"), AMBITS_ACCIO, "PREPARACIO"),
+        prioritat: enumDe(camp(r, "prioritat"), PRIORITATS, "MITJANA"),
+        termini: enumDe(camp(r, "termini"), TERMINIS, "MITJA"),
+        indicador: textONull(camp(r, "indicador", "comMesurar"), 600),
+      };
+    })
+    .filter((x) => x.accio)
+    .slice(0, 12);
+  const ordrePrioritat = (p: Prioritat) => PRIORITATS.indexOf(p);
+  accions.sort((a, b) => ordrePrioritat(a.prioritat) - ordrePrioritat(b.prioritat));
+  aMillorar.sort((a, b) => ordrePrioritat(a.prioritat) - ordrePrioritat(b.prioritat));
+
+  const at = obj(camp(o, "estrategiaAtac", "comAtacar", "atac"));
+  const linies: LiniaAtac[] = arr(camp(at, "linies", "tactiques"))
+    .map((x) => {
+      const r = obj(x);
+      return {
+        titol: text(camp(r, "titol", "tactica", "nom"), 200),
+        argument: text(camp(r, "argument", "descripcio", "text"), 1800),
+        quanUsar: textONull(camp(r, "quanUsar", "moment", "quan"), 800),
+        respostaPrevista: textONull(camp(r, "respostaPrevista", "comRespondra", "reaccio"), 800),
+        riscos: textONull(camp(r, "riscos", "risc"), 800),
+        evidencies: refs(camp(r, "evidencies", "refs")),
+      };
+    })
+    .filter((x) => x.titol)
+    .slice(0, 10);
+
+  const df = obj(camp(o, "estrategiaDefensa", "comDefensarse", "defensa"));
+  const amenaces: AmenacaPerfil[] = arr(camp(df, "amenaces", "atacs"))
+    .map((x) => {
+      const r = obj(x);
+      return {
+        titol: text(camp(r, "titol", "nom"), 200),
+        comAtaca: text(camp(r, "comAtaca", "atac", "descripcio"), 1500),
+        resposta: text(camp(r, "resposta", "comRespondre"), 1800),
+        prevencio: textONull(camp(r, "prevencio", "comPrevenir"), 800),
+        evidencies: refs(camp(r, "evidencies", "refs")),
+      };
+    })
+    .filter((x) => x.titol)
+    .slice(0, 10);
+
   const pa = obj(camp(o, "patrons"));
   const rec = obj(camp(o, "recomanacions"));
   const frases = arr(camp(o, "frases", "frasesRepresentatives"))
@@ -459,8 +614,12 @@ export function normalitzaPerfil(raw: unknown, codis: CodisPerfil): { perfil: Pe
     estilDebat: { valors: debatValors, nota: textONull(camp(ed, "nota"), 1500) },
     temes,
     ideologia,
-    fortaleses: ambEv(camp(o, "fortaleses")),
-    puntsFebles: ambEv(camp(o, "puntsFebles", "debilitats")),
+    fortaleses: punts(camp(o, "fortaleses", "puntsForts")),
+    puntsFebles: punts(camp(o, "puntsFebles", "debilitats")),
+    aMillorar,
+    plaExcellencia: { visio: textONull(camp(pla, "visio", "resum"), 1500), accions },
+    estrategiaAtac: { enfoc: textONull(camp(at, "enfoc", "resum"), 1500), linies, evitar: llistaText(camp(at, "evitar", "limits"), 8) },
+    estrategiaDefensa: { enfoc: textONull(camp(df, "enfoc", "resum"), 1500), amenaces, principis: llistaText(camp(df, "principis", "regles"), 8) },
     patrons: {
       contradiccions: ambEv(camp(pa, "contradiccions", "contradiccionsRecurrents")),
       temesIncomodes: ambEv(camp(pa, "temesIncomodes")),
@@ -628,6 +787,10 @@ Regles estrictes:
 - Les cites han de ser literals del material (no les reformulis). Si no tens cita literal, no n'inventis.
 - Si les dades són escasses, digues-ho: abaixa la confiança, deixa a null els valors que no puguis estimar i explica-ho a "limitacions".
 - Sigues equilibrat: fortaleses i punts febles amb el mateix rigor. Llenguatge professional i neutral, sense adjectius despectius.
+- Les seccions estratègiques (àrees de millora, pla d'excel·lència, estratègia d'atac i de defensa) són d'assessorament polític professional, com les d'un consultor de debat: concretes, accionables i fonamentades en les evidències.
+- L'estratègia d'ATAC és exclusivament DIALÈCTICA i sobre la seva actuació PÚBLICA: contradiccions entre discurs i vot, compromisos incomplerts, dades febles, temes on evita respondre, gestió de la seva àrea. MAI atacs personals, insults, ridiculització, desinformació, ni res sobre la vida privada, la salut, la família o dades sensibles. Si una línia d'atac no és legítima en un debat democràtic, no la proposis.
+- L'estratègia de DEFENSA ha de preveure com ens ataca (tècniques retòriques, temes, moments) i donar respostes serenes, documentades i respectuoses.
+- El pla d'excel·lència descriu què hauria de fer AQUEST regidor per ser el millor regidor del ple: accions concretes, mesurables i realistes, construïdes sobre les seves fortaleses i els seus punts febles.
 - Escriu en català correcte.
 - Respon NOMÉS amb un objecte JSON vàlid (sense text abans ni després, sense \`\`\`).`;
 
@@ -648,8 +811,23 @@ export const FORMAT_PERFIL = `Retorna un objecte JSON amb EXACTAMENT aquesta est
     "esquerraDreta": { "valor": -100..100 o null, "confianca": 0-100, "justificacio": "..." },
     "progressistaConservador": { ... }, "municipalismeCentralisme": { ... }, "publicPrivat": { ... }, "pragmatismeIdeologia": { ... }
   },
-  "fortaleses": [{ "text": "...", "evidencies": [{ "ple": "P1", "t": 300 }] }],
-  "puntsFebles": [{ "text": "...", "evidencies": [] }],
+  "fortaleses": [{ "titol": "nom curt del punt fort", "text": "explicació detallada (2-4 frases)", "impacte": "ALT|MITJA|BAIX", "context": "com i quan l'aprofita", "evidencies": [{ "ple": "P1", "t": 300 }] }],
+  "puntsFebles": [{ "titol": "nom curt del punt feble", "text": "explicació detallada (2-4 frases)", "impacte": "ALT|MITJA|BAIX", "context": "on i quan es manifesta", "evidencies": [] }],
+  "aMillorar": [{ "titol": "àrea de millora", "diagnostic": "què falla ara i per què", "comMillorar": "com ho hauria de millorar, pas a pas", "prioritat": "ALTA|MITJANA|BAIXA", "evidencies": [] }],
+  "plaExcellencia": {
+    "visio": "2-4 frases: com seria la millor versió d'aquest regidor al ple",
+    "accions": [{ "accio": "acció concreta", "detall": "com executar-la", "ambit": "PREPARACIO|ORATORIA|FISCALITZACIO|PROPOSTA|NEGOCIACIO|COMUNICACIO|TERRITORI|EQUIP", "prioritat": "ALTA|MITJANA|BAIXA", "termini": "CURT|MITJA|LLARG", "indicador": "com es mesura que ho ha aconseguit" }]
+  },
+  "estrategiaAtac": {
+    "enfoc": "2-4 frases: estratègia general per confrontar-lo dialècticament al ple",
+    "linies": [{ "titol": "línia d'atac", "argument": "argument concret, amb dades i cites", "quanUsar": "moment o tipus de punt on fer-la servir", "respostaPrevista": "com és previsible que respongui", "riscos": "efecte bumerang o risc", "evidencies": [] }],
+    "evitar": ["què NO fer davant seu (li dona avantatge)"]
+  },
+  "estrategiaDefensa": {
+    "enfoc": "2-4 frases: com protegir-nos dels seus atacs",
+    "amenaces": [{ "titol": "tipus d'atac que fa", "comAtaca": "tècnica, temes i moments", "resposta": "com respondre-hi", "prevencio": "com evitar exposar-s'hi", "evidencies": [] }],
+    "principis": ["regla general de defensa"]
+  },
   "patrons": {
     "contradiccions": [{ "text": "contradicció recurrent", "evidencies": [] }],
     "temesIncomodes": [{ "text": "tema on evita respondre o es posa a la defensiva", "evidencies": [] }],
@@ -661,7 +839,7 @@ export const FORMAT_PERFIL = `Retorna un objecte JSON amb EXACTAMENT aquesta est
   "recomanacions": { "debatre": ["com debatre-hi amb eficàcia"], "negociar": ["com negociar-hi acords"] },
   "frases": [{ "cita": "frase literal representativa", "context": "...", "ple": "P2", "t": 456 }]
 }
-Notes: "estilDebat" són percentatges del seu temps que sumen 100. Escales ideològiques: −100 = extrem del primer pol (Esquerra, Progressista, Municipalisme, Gestió pública, Pragmatisme), 100 = extrem del segon. Fins a 8 elements per llista, 12 frases com a màxim. Referències: "ple" ha de ser un codi P de la llista de plens; "regidor" un codi R.`;
+Notes: "estilDebat" són percentatges del seu temps que sumen 100. Escales ideològiques: −100 = extrem del primer pol (Esquerra, Progressista, Municipalisme, Gestió pública, Pragmatisme), 100 = extrem del segon. Fins a 8 elements per llista (fortaleses i punts febles: de 4 a 8 si les dades ho permeten; pla d'excel·lència: de 5 a 10 accions; atac i defensa: de 3 a 6 línies cadascuna), 12 frases com a màxim. Referències: "ple" ha de ser un codi P de la llista de plens; "regidor" un codi R.`;
 
 export interface DocumentPerContext {
   tipus: TipusDocumentRegidor;

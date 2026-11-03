@@ -38,7 +38,7 @@ import {
 // ─── Configuració ────────────────────────────────────────────────────────────
 
 /** Pressupost de caràcters del context: el model propi té 131K tokens; el general, menys. */
-const MAX_TOKENS_SORTIDA = 12_000;
+const MAX_TOKENS_SORTIDA = 18_000;
 /** Una feina «en curs» més antiga que això sense estar a la cua és òrfena */
 const MAX_EDAT_RECUPERABLE_MS = 2 * 60 * 60_000;
 

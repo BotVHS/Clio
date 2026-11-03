@@ -7,7 +7,8 @@
 
 import { Text, View } from "@react-pdf/renderer";
 import {
-  BIG_FIVE, BIG_FIVE_DESC, BIG_FIVE_LABEL, DEBAT_LABEL, EIXOS, ESTIL_COMUNICATIU, ESTIL_DEBAT, ESTIL_LABEL, TIPUS_RELACIO_LABEL, type DimDebat, type PerfilIA, type RefPerfil,
+  AMBIT_ACCIO_LABEL, BIG_FIVE, BIG_FIVE_DESC, BIG_FIVE_LABEL, DEBAT_LABEL, EIXOS, ESTIL_COMUNICATIU, ESTIL_DEBAT, ESTIL_LABEL, IMPACTE_LABEL, PRIORITAT_LABEL, TERMINI_LABEL,
+  TIPUS_RELACIO_LABEL, type DimDebat, type AccioPla, type AmenacaPerfil, type LiniaAtac, type PerfilIA, type PuntPerfil, type RefPerfil,
 } from "../municipi-regidor-perfil";
 import { C, COL_MARGE, COL_TEXT, MITGER, s } from "../informe-ple/estils";
 import { Barra, BarraApilada, Graons } from "../informe-ple/grafics";
@@ -48,6 +49,159 @@ function LlistaEvidencies({ c, items }: { c: Ctx; items: { text: string; evidenc
         </View>
       ))}
     </View>
+  );
+}
+
+/** Camp etiquetat dins d'un element (p. ex. «Com respondre») */
+function CampPdf({ etiqueta, text }: { etiqueta: string; text: string | null | undefined }) {
+  if (!text) return null;
+  return (
+    <View style={{ marginTop: 3 }}>
+      <Text style={[s.etiqueta, { fontSize: 5.8 }]}>{etiqueta}</Text>
+      <Text style={[s.cosPetit, { marginTop: 1 }]}>{t(text)}</Text>
+    </View>
+  );
+}
+
+/** Element numerat amb títol, cos i camps, amb una etiqueta al marge */
+function ElementPdf({ c, i, marge, titol, cos, camps, refs }: {
+  c: Ctx; i: number; marge?: string[]; titol: string; cos?: string | null; camps?: Array<[string, string | null | undefined]>; refs?: RefPerfil[];
+}) {
+  return (
+    <Fila style={{ marginTop: i ? 9 : 0 }} wrap={false} marge={marge?.length ? <EtiquetaMarge linies={marge} /> : null}>
+      <Text style={[s.cos, { fontWeight: 600 }]}>{`${i + 1}. ${t(titol)}`}</Text>
+      {cos ? <Text style={[s.cos, { marginTop: 1.5 }]}>{t(cos)}</Text> : null}
+      {(camps ?? []).map(([e, x]) => <CampPdf key={e} etiqueta={e} text={x} />)}
+      {refs?.length ? <Refs c={c} refs={refs} etiqueta="" max={3} style={{ marginTop: 2 }} /> : null}
+    </Fila>
+  );
+}
+
+function LlistatPunts({ c, titol, nota, items, etiquetaContext }: { c: Ctx; titol: string; nota: string; items: PuntPerfil[]; etiquetaContext: string }) {
+  return (
+    <Llistat
+      titol={titol}
+      nota={nota}
+      items={items}
+      render={(x, i) => (
+        <ElementPdf
+          key={i}
+          c={c}
+          i={i}
+          marge={x.impacte ? [IMPACTE_LABEL[x.impacte]] : undefined}
+          titol={x.titol || x.text}
+          cos={x.titol ? x.text : null}
+          camps={[[etiquetaContext, x.context]]}
+          refs={x.evidencies}
+        />
+      )}
+    />
+  );
+}
+
+/** Àrees de millora, pla d'excel·lència i estratègies d'atac i defensa */
+function SeccionsEstrategiquesPdf({ c, k }: { c: Ctx; k: PerfilIA }) {
+  const pla = k.plaExcellencia;
+  const atac = k.estrategiaAtac;
+  const defensa = k.estrategiaDefensa;
+  const renderAccions = (x: AccioPla, i: number) => (
+    <ElementPdf
+      key={i}
+      c={c}
+      i={i}
+      marge={[AMBIT_ACCIO_LABEL[x.ambit], PRIORITAT_LABEL[x.prioritat], TERMINI_LABEL[x.termini]]}
+      titol={x.accio}
+      cos={x.detall}
+      camps={[["Indicador d’èxit", x.indicador]]}
+    />
+  );
+  const renderLinies = (x: LiniaAtac, i: number) => (
+    <ElementPdf
+      key={i}
+      c={c}
+      i={i}
+      titol={x.titol}
+      cos={x.argument}
+      camps={[["Quan fer-la servir", x.quanUsar], ["Resposta previsible", x.respostaPrevista], ["Riscos", x.riscos]]}
+      refs={x.evidencies}
+    />
+  );
+  const renderAmenaces = (x: AmenacaPerfil, i: number) => (
+    <ElementPdf
+      key={i}
+      c={c}
+      i={i}
+      titol={x.titol}
+      camps={[["Com ataca", x.comAtaca], ["Com respondre", x.resposta], ["Prevenció", x.prevencio]]}
+      refs={x.evidencies}
+    />
+  );
+  return (
+    <>
+      <Llistat
+        titol="Àrees de millora"
+        nota="Diagnòstic i camí de millora, per prioritat"
+        items={k.aMillorar ?? []}
+        render={(x, i) => (
+          <ElementPdf key={i} c={c} i={i} marge={[PRIORITAT_LABEL[x.prioritat]]} titol={x.titol} camps={[["Diagnòstic", x.diagnostic], ["Com millorar-ho", x.comMillorar]]} refs={x.evidencies} />
+        )}
+      />
+
+      {pla && (pla.visio || pla.accions.length) ? (
+        <View>
+          <View wrap={false}>
+            <SubTitol text="Pla per ser el millor regidor del ple" nota="Full de ruta professional" />
+            {pla.visio ? (
+              <Fila style={{ marginBottom: 9 }} marge={<Text style={s.etiquetaBlau}>Visió</Text>}>
+                <Text style={s.cos}>{t(pla.visio)}</Text>
+              </Fila>
+            ) : null}
+            {pla.accions.slice(0, 1).map((x, i) => renderAccions(x, i))}
+          </View>
+          {pla.accions.slice(1).map((x, j) => renderAccions(x, j + 1))}
+        </View>
+      ) : null}
+
+      {atac && (atac.enfoc || atac.linies.length) ? (
+        <View>
+          <View wrap={false}>
+            <SubTitol text="Com atacar-lo al debat" nota="Confrontació dialèctica sobre l’actuació pública; mai atacs personals" />
+            {atac.enfoc ? (
+              <Fila style={{ marginBottom: 9 }} marge={<Text style={s.etiquetaBlau}>Enfocament</Text>}>
+                <Text style={s.cos}>{t(atac.enfoc)}</Text>
+              </Fila>
+            ) : null}
+            {atac.linies.slice(0, 1).map((x, i) => renderLinies(x, i))}
+          </View>
+          {atac.linies.slice(1).map((x, j) => renderLinies(x, j + 1))}
+          {atac.evitar.length ? (
+            <Fila style={{ marginTop: 8 }} wrap={false} marge={<EtiquetaMarge linies={["Què no", "fer"]} />}>
+              <Llista items={atac.evitar} />
+            </Fila>
+          ) : null}
+        </View>
+      ) : null}
+
+      {defensa && (defensa.enfoc || defensa.amenaces.length) ? (
+        <View>
+          <View wrap={false}>
+            <SubTitol text="Com defensar-se’n" nota="Atacs previsibles i com respondre’ls" />
+            {defensa.enfoc ? (
+              <Fila style={{ marginBottom: 9 }} marge={<Text style={s.etiquetaBlau}>Enfocament</Text>}>
+                <Text style={s.cos}>{t(defensa.enfoc)}</Text>
+              </Fila>
+            ) : null}
+            {defensa.amenaces.slice(0, 1).map((x, i) => renderAmenaces(x, i))}
+          </View>
+          {defensa.amenaces.slice(1).map((x, j) => renderAmenaces(x, j + 1))}
+          {defensa.principis.length ? (
+            <Fila style={{ marginTop: 8 }} wrap={false} marge={<EtiquetaMarge linies={["Principis"]} />}>
+              <Llista items={defensa.principis} />
+            </Fila>
+          ) : null}
+        </View>
+      ) : null}
+    </>
   );
 }
 
@@ -258,22 +412,9 @@ function PerfilComplet({ c, n, primera, p }: { c: Ctx; n: string; primera?: bool
         </View>
       ) : null}
 
-      {k.fortaleses.length || k.puntsFebles.length ? (
-        <View wrap={false}>
-          <SubTitol text="Fortaleses i punts febles" />
-          <View style={{ flexDirection: "row" }}>
-            {[
-              { titol: "Fortaleses", items: k.fortaleses },
-              { titol: "Punts febles", items: k.puntsFebles },
-            ].map((col, i) => (
-              <View key={col.titol} style={{ flex: 1, paddingRight: i ? 0 : 14, paddingLeft: i ? 14 : 0, borderLeftWidth: i ? 0.4 : 0, borderLeftColor: C.filet }}>
-                <Text style={[s.etiquetaBlau, { marginBottom: 5 }]}>{col.titol}</Text>
-                {col.items.length ? <LlistaEvidencies c={c} items={col.items} /> : <Text style={[s.cosPetit, { fontStyle: "italic", color: C.gris }]}>Cap de destacat.</Text>}
-              </View>
-            ))}
-          </View>
-        </View>
-      ) : null}
+      <LlistatPunts c={c} titol="Punts forts" nota="De més a menys impacte" items={k.fortaleses} etiquetaContext="Com l’aprofita" />
+      <LlistatPunts c={c} titol="Punts febles" nota="De més a menys impacte" items={k.puntsFebles} etiquetaContext="On i quan es manifesta" />
+      <SeccionsEstrategiquesPdf c={c} k={k} />
 
       <Llistat
         titol="Patrons de comportament"

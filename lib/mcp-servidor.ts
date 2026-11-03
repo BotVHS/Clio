@@ -609,7 +609,7 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string, 
     "obtenir_perfils_regidor",
     {
       title: "Anàlisi de personalitat d'un regidor",
-      description: "Retorna l'anàlisi de PERSONALITAT amb IA d'un regidor (la de la fitxa del regidor → Personalitat): perfil polític públic (Big Five, estil comunicatiu i de debat, eixos ideològics, relacions, fonts citades) de la darrera anàlisi completada (o de `perfilId`), l'historial (estat de cada anàlisi: PENDENT, PROCESSANT, COMPLETAT, ERROR), si n'hi ha cap en curs i si en pots llançar una de nova. Requereix el permís «plens.personalitat» o ser administrador del municipi. El `regidorId` és el d'`obtenir_municipi`.",
+      description: "Retorna l'anàlisi de PERSONALITAT amb IA d'un regidor (la de la fitxa del regidor → Personalitat): perfil polític públic (Big Five, estil comunicatiu i de debat, eixos ideològics, punts forts i febles, àrees de millora, pla per ser el millor regidor del ple, estratègia d'atac dialèctic i de defensa, relacions, fonts citades) de la darrera anàlisi completada (o de `perfilId`), l'historial (estat de cada anàlisi: PENDENT, PROCESSANT, COMPLETAT, ERROR), si n'hi ha cap en curs i si en pots llançar una de nova. Requereix el permís «plens.personalitat» o ser administrador del municipi. El `regidorId` és el d'`obtenir_municipi`.",
       inputSchema: {
         slug: z.string().min(1),
         regidorId: z.string().min(1).max(64).describe("Id del regidor (d'obtenir_municipi)"),

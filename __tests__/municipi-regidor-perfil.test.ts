@@ -51,6 +51,48 @@ describe("perfil IA — normalització", () => {
     expect(p.fortaleses[1].evidencies[0]).toMatchObject({ pleId: "ple-2", inici: 45 });
   });
 
+  it("seccions estratègiques: punts detallats, millora, pla, atac i defensa", () => {
+    const r = normalitzaPerfil(
+      {
+        resum: "Perfil",
+        puntsForts: [
+          { titol: "Oratòria", text: "Parla bé", impacte: "baix" },
+          { titol: "Dades", text: "Domina el pressupost", impacte: "Alt", comAprofitar: "Als debats de pressupost", evidencies: [{ ple: "P1", t: 10 }] },
+        ],
+        puntsFebles: [{ titol: "Evasiu", text: "Evita urbanisme", impacte: "mitjà" }],
+        aMillorar: [
+          { titol: "Rèplica", diagnostic: "Llarga", comMillorar: "Sintetitzar", prioritat: "baixa" },
+          { titol: "Fiscalització", diagnostic: "Poca", comMillorar: "Preguntes", prioritat: "ALTA", evidencies: [{ ple: "P2" }] },
+          { diagnostic: "sense títol" },
+        ],
+        plaExcellencia: { visio: "Referent del ple", accions: [{ accio: "Preparar dossiers", ambit: "preparació", prioritat: "alta", termini: "curt", indicador: "Un per ple" }, { accio: "Negociar", ambit: "inventat" }] },
+        estrategiaAtac: { enfoc: "Contradiccions", linies: [{ titol: "Habitatge", argument: "Va votar en contra", quanUsar: "Mocions", evidencies: [{ ple: "P9" }] }], evitar: ["Entrar en el to"] },
+        estrategiaDefensa: { enfoc: "Serenitat", amenaces: [{ titol: "Ironia", comAtaca: "Ridiculitza", resposta: "Dades", prevencio: null }], principis: ["No improvisar"] },
+      },
+      codis
+    )!;
+    const p = r.perfil;
+    expect(perfilIASchema.safeParse(p).success).toBe(true);
+    expect(p.fortaleses.map((x) => x.titol)).toEqual(["Dades", "Oratòria"]);
+    expect(p.fortaleses[0]).toMatchObject({ impacte: "ALT", context: "Als debats de pressupost", evidencies: [{ pleId: "ple-1", inici: 10 }] });
+    expect(p.puntsFebles[0].impacte).toBe("MITJA");
+    expect(p.aMillorar?.map((x) => [x.titol, x.prioritat])).toEqual([["Fiscalització", "ALTA"], ["Rèplica", "BAIXA"]]);
+    expect(p.plaExcellencia?.visio).toBe("Referent del ple");
+    expect(p.plaExcellencia?.accions[0]).toMatchObject({ ambit: "PREPARACIO", prioritat: "ALTA", termini: "CURT", indicador: "Un per ple" });
+    expect(p.plaExcellencia?.accions[1]).toMatchObject({ ambit: "PREPARACIO", prioritat: "MITJANA", termini: "MITJA" });
+    expect(p.estrategiaAtac?.linies[0]).toMatchObject({ titol: "Habitatge", quanUsar: "Mocions", evidencies: [] });
+    expect(p.estrategiaAtac?.evitar).toEqual(["Entrar en el to"]);
+    expect(p.estrategiaDefensa?.amenaces[0]).toMatchObject({ titol: "Ironia", resposta: "Dades", prevencio: null });
+    expect(p.estrategiaDefensa?.principis).toEqual(["No improvisar"]);
+  });
+
+  it("els perfils antics (sense seccions estratègiques) continuen sent vàlids", () => {
+    const p = normalitzaPerfil(resposta, codis)!.perfil;
+    const { aMillorar: _a, plaExcellencia: _p, estrategiaAtac: _at, estrategiaDefensa: _d, ...antic } = p;
+    const fortalesesAntigues = antic.fortaleses.map(({ text, evidencies }) => ({ text, evidencies }));
+    expect(perfilIASchema.safeParse({ ...antic, fortaleses: fortalesesAntigues }).success).toBe(true);
+  });
+
   it("l'estil de debat suma 100 i els temes no passen de 100", () => {
     const p = normalitzaPerfil(resposta, codis)!.perfil;
     const suma = Object.values(p.estilDebat.valors).reduce((a: number, v) => a + (v ?? 0), 0);

@@ -12,13 +12,14 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, BrainCircuit, Clock, FileText, Info, Loader2, ShieldAlert, Sparkles } from "lucide-react";
+import { AlertTriangle, BrainCircuit, Clock, FileText, Info, Loader2, Shield, ShieldAlert, Sparkles, Swords, Target, ThumbsDown, ThumbsUp, Trophy } from "lucide-react";
 import { useMunicipi } from "@/components/municipi/MunicipiContext";
 import { useToast } from "@/components/ui/Toast";
 import { ActionButton, EmptyState, Modal } from "@/components/municipi/tauler/ui";
 import {
-  BIG_FIVE, BIG_FIVE_DESC, BIG_FIVE_LABEL, compararPerfils, DEBAT_COLOR, DEBAT_LABEL, EIXOS, ESTIL_COMUNICATIU, ESTIL_DEBAT, ESTIL_LABEL, TIPUS_RELACIO_LABEL,
-  type PerfilDto, type PerfilIA, type RefPerfil,
+  AMBIT_ACCIO_LABEL, BIG_FIVE, BIG_FIVE_DESC, BIG_FIVE_LABEL, compararPerfils, DEBAT_COLOR, DEBAT_LABEL, EIXOS, ESTIL_COMUNICATIU, ESTIL_DEBAT, ESTIL_LABEL, IMPACTE_LABEL,
+  PRIORITAT_LABEL, TERMINI_LABEL, TIPUS_RELACIO_LABEL,
+  type Impacte, type PerfilDto, type PerfilIA, type Prioritat, type PuntPerfil, type RefPerfil,
 } from "@/lib/municipi-regidor-perfil";
 import { plensFetch } from "../usePlens";
 import {
@@ -58,6 +59,212 @@ function LlistaEvidencies({ items, buit }: { items: Array<{ text: string; eviden
         </li>
       ))}
     </ul>
+  );
+}
+
+const CLS_PRIORITAT: Record<Prioritat, string> = {
+  ALTA: "bg-red-50 text-red-700 border-red-200",
+  MITJANA: "bg-amber-50 text-amber-800 border-amber-200",
+  BAIXA: "bg-slate-100 text-slate-700 border-slate-200",
+};
+const CLS_IMPACTE: Record<Impacte, string> = {
+  ALT: "bg-indigo-50 text-indigo-800 border-indigo-200",
+  MITJA: "bg-slate-100 text-slate-700 border-slate-200",
+  BAIX: "bg-slate-50 text-slate-500 border-slate-200",
+};
+
+function Xip({ text, cls }: { text: string; cls: string }) {
+  return <span className={`inline-flex items-center h-[20px] px-6 rounded-pill border text-[10px] font-semibold whitespace-nowrap ${cls}`}>{text}</span>;
+}
+
+/** Títol d'una secció estratègica amb icona */
+function TitolSeccio({ icona, text }: { icona: React.ReactNode; text: string }) {
+  return (
+    <span className="inline-flex items-center gap-6">
+      <span aria-hidden className="text-text-secondary">{icona}</span>
+      {text}
+    </span>
+  );
+}
+
+/** Text d'un camp amb etiqueta (p. ex. «Quan fer-la servir») */
+function Camp({ etiqueta, text }: { etiqueta: string; text: string | null | undefined }) {
+  if (!text) return null;
+  return (
+    <div className="mt-6">
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-text-tertiary">{etiqueta}</p>
+      <p className="mt-2 text-[12px] text-text-secondary leading-relaxed">{text}</p>
+    </div>
+  );
+}
+
+/** Punts forts o febles detallats (els perfils antics només tenen text) */
+function LlistaPunts({ items, buit, to, etiquetaContext }: { items: PuntPerfil[]; buit: string; to: "fort" | "feble"; etiquetaContext: string }) {
+  if (!items.length) return <Buit text={buit} />;
+  const vora = to === "fort" ? "border-l-emerald-500" : "border-l-red-500";
+  return (
+    <ol className="grid gap-10 md:grid-cols-2">
+      {items.map((x, i) => (
+        <li key={i} className={`min-w-0 rounded-small border border-border border-l-[3px] ${vora} bg-background px-10 py-8`}>
+          <div className="flex flex-wrap items-start gap-6">
+            <p className="flex-1 min-w-0 text-[13px] font-semibold text-text-primary leading-snug">{x.titol || x.text}</p>
+            {x.impacte && <Xip text={IMPACTE_LABEL[x.impacte]} cls={CLS_IMPACTE[x.impacte]} />}
+          </div>
+          {x.titol && <p className="mt-4 text-[12px] text-text-primary leading-relaxed">{x.text}</p>}
+          <Camp etiqueta={etiquetaContext} text={x.context} />
+          <Evidencies refs={x.evidencies} />
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Seccions de millora, pla d'excel·lència, atac i defensa (perfils generats amb la versió ampliada) */
+function SeccionsEstrategiques({ c }: { c: PerfilIA }) {
+  const antic = !c.aMillorar && !c.plaExcellencia && !c.estrategiaAtac && !c.estrategiaDefensa;
+  if (antic) {
+    return (
+      <div className="flex items-start gap-8 rounded-card border border-amber-200 bg-amber-50 px-14 py-10 text-[12px] text-amber-900">
+        <Info size={14} className="mt-2 shrink-0" aria-hidden />
+        <p>
+          Aquesta anàlisi és anterior a les seccions d&apos;àrees de millora, pla per ser el millor regidor del ple i estratègies d&apos;atac i de defensa. Llança&apos;n una de nova per
+          obtenir-les.
+        </p>
+      </div>
+    );
+  }
+  const aMillorar = c.aMillorar ?? [];
+  const pla = c.plaExcellencia ?? { visio: null, accions: [] };
+  const atac = c.estrategiaAtac ?? { enfoc: null, linies: [], evitar: [] };
+  const defensa = c.estrategiaDefensa ?? { enfoc: null, amenaces: [], principis: [] };
+  return (
+    <>
+      <Bloc id="perfil-millorar" titol="Àrees de millora" subtitol="Què li falla avui i com ho podria corregir, per ordre de prioritat.">
+        {aMillorar.length ? (
+          <ol className="space-y-10">
+            {aMillorar.map((x, i) => (
+              <li key={i} className="rounded-small border border-border bg-background px-10 py-8">
+                <div className="flex flex-wrap items-start gap-6">
+                  <p className="flex-1 min-w-0 text-[13px] font-semibold text-text-primary">
+                    <span className="tabular-nums text-text-tertiary mr-4">{i + 1}.</span>
+                    {x.titol}
+                  </p>
+                  <Xip text={PRIORITAT_LABEL[x.prioritat]} cls={CLS_PRIORITAT[x.prioritat]} />
+                </div>
+                <div className="grid gap-x-16 md:grid-cols-2">
+                  <Camp etiqueta="Diagnòstic" text={x.diagnostic} />
+                  <Camp etiqueta="Com millorar-ho" text={x.comMillorar} />
+                </div>
+                <Evidencies refs={x.evidencies} />
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <Buit text="El model no n'ha identificat." />
+        )}
+      </Bloc>
+
+      <Bloc id="perfil-pla" titol="Pla per ser el millor regidor del ple" subtitol="Full de ruta professional, construït sobre les seves fortaleses i els seus punts febles.">
+        {pla.visio && (
+          <div className="mb-10 flex items-start gap-8 rounded-small bg-indigo-50/60 border border-indigo-100 px-10 py-8">
+            <Trophy size={14} className="mt-2 shrink-0 text-indigo-700" aria-hidden />
+            <p className="text-[13px] text-text-primary leading-relaxed">{pla.visio}</p>
+          </div>
+        )}
+        {pla.accions.length ? (
+          <ol className="space-y-8">
+            {pla.accions.map((x, i) => (
+              <li key={i} className="grid gap-8 sm:grid-cols-[28px_1fr] items-start">
+                <span className="hidden sm:flex w-[24px] h-[24px] rounded-full bg-slate-100 text-[11px] font-semibold tabular-nums text-text-secondary items-center justify-center" aria-hidden>
+                  {i + 1}
+                </span>
+                <div className="min-w-0 border-b border-border pb-8">
+                  <div className="flex flex-wrap items-center gap-6">
+                    <p className="flex-1 min-w-[180px] text-[13px] font-semibold text-text-primary">{x.accio}</p>
+                    <Xip text={AMBIT_ACCIO_LABEL[x.ambit]} cls="bg-background text-text-secondary border-border" />
+                    <Xip text={PRIORITAT_LABEL[x.prioritat]} cls={CLS_PRIORITAT[x.prioritat]} />
+                    <Xip text={TERMINI_LABEL[x.termini]} cls="bg-background text-text-secondary border-border" />
+                  </div>
+                  {x.detall && <p className="mt-4 text-[12px] text-text-secondary leading-relaxed">{x.detall}</p>}
+                  <Camp etiqueta="Indicador d'èxit" text={x.indicador} />
+                </div>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <Buit text="El model no n'ha proposat cap acció." />
+        )}
+      </Bloc>
+
+      <div className="grid gap-12 xl:grid-cols-2">
+        <Bloc
+          id="perfil-atac"
+          titol="Com atacar-lo al debat"
+          subtitol="Confrontació dialèctica sobre la seva actuació pública: contradiccions, compromisos i dades. Mai atacs personals."
+        >
+          {atac.enfoc && <p className="mb-10 text-[13px] text-text-primary leading-relaxed">{atac.enfoc}</p>}
+          {atac.linies.length ? (
+            <ol className="space-y-10">
+              {atac.linies.map((x, i) => (
+                <li key={i} className="rounded-small border border-border border-l-[3px] border-l-red-500 bg-background px-10 py-8">
+                  <p className="text-[13px] font-semibold text-text-primary">
+                    <TitolSeccio icona={<Swords size={13} />} text={x.titol} />
+                  </p>
+                  {x.argument && <p className="mt-4 text-[12px] text-text-primary leading-relaxed">{x.argument}</p>}
+                  <Camp etiqueta="Quan fer-la servir" text={x.quanUsar} />
+                  <Camp etiqueta="Resposta previsible" text={x.respostaPrevista} />
+                  <Camp etiqueta="Riscos" text={x.riscos} />
+                  <Evidencies refs={x.evidencies} />
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <Buit text="El model no n'ha proposat cap línia." />
+          )}
+          {atac.evitar.length > 0 && (
+            <div className="mt-12">
+              <h4 className="text-[12px] font-semibold text-text-primary mb-4">Què no fer davant seu</h4>
+              <ul className="list-disc pl-18 space-y-4 text-[12px] text-text-secondary leading-relaxed">
+                {atac.evitar.map((x, i) => (
+                  <li key={i}>{x}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </Bloc>
+
+        <Bloc id="perfil-defensa" titol="Com defensar-se'n" subtitol="Els atacs que és previsible que ens faci i com respondre'ls amb serenitat i dades.">
+          {defensa.enfoc && <p className="mb-10 text-[13px] text-text-primary leading-relaxed">{defensa.enfoc}</p>}
+          {defensa.amenaces.length ? (
+            <ol className="space-y-10">
+              {defensa.amenaces.map((x, i) => (
+                <li key={i} className="rounded-small border border-border border-l-[3px] border-l-sky-600 bg-background px-10 py-8">
+                  <p className="text-[13px] font-semibold text-text-primary">
+                    <TitolSeccio icona={<Shield size={13} />} text={x.titol} />
+                  </p>
+                  <Camp etiqueta="Com ataca" text={x.comAtaca} />
+                  <Camp etiqueta="Com respondre" text={x.resposta} />
+                  <Camp etiqueta="Prevenció" text={x.prevencio} />
+                  <Evidencies refs={x.evidencies} />
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <Buit text="El model no n'ha identificat cap." />
+          )}
+          {defensa.principis.length > 0 && (
+            <div className="mt-12">
+              <h4 className="text-[12px] font-semibold text-text-primary mb-4">Principis de defensa</h4>
+              <ul className="list-disc pl-18 space-y-4 text-[12px] text-text-secondary leading-relaxed">
+                {defensa.principis.map((x, i) => (
+                  <li key={i}>{x}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </Bloc>
+      </div>
+    </>
   );
 }
 
@@ -244,14 +451,34 @@ function Contingut({ p, anterior }: { p: PerfilDto; anterior: PerfilDto | null }
         </Bloc>
       </div>
 
-      <div className="grid gap-12 lg:grid-cols-2">
-        <Bloc titol="Fortaleses">
-          <LlistaEvidencies items={c.fortaleses} buit="Cap fortalesa identificada." />
-        </Bloc>
-        <Bloc titol="Punts febles">
-          <LlistaEvidencies items={c.puntsFebles} buit="Cap punt feble identificat." />
-        </Bloc>
-      </div>
+      <nav aria-label="Seccions estratègiques" className="flex flex-wrap gap-6">
+        {[
+          ["perfil-forts", "Punts forts", <ThumbsUp key="i" size={12} />],
+          ["perfil-febles", "Punts febles", <ThumbsDown key="i" size={12} />],
+          ["perfil-millorar", "A millorar", <Target key="i" size={12} />],
+          ["perfil-pla", "Millor regidor del ple", <Trophy key="i" size={12} />],
+          ["perfil-atac", "Com atacar-lo", <Swords key="i" size={12} />],
+          ["perfil-defensa", "Com defensar-se'n", <Shield key="i" size={12} />],
+        ].map(([id, t, ic]) => (
+          <a
+            key={id as string}
+            href={`#${id}`}
+            className="inline-flex items-center gap-4 h-[28px] px-10 rounded-pill border border-border bg-surface text-[11px] font-semibold text-text-secondary hover:text-text-primary hover:border-slate-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-500"
+          >
+            {ic}
+            {t}
+          </a>
+        ))}
+      </nav>
+
+      <Bloc id="perfil-forts" titol="Punts forts" subtitol="Les seves fortaleses al ple, de més a menys impacte.">
+        <LlistaPunts items={c.fortaleses} to="fort" etiquetaContext="Com l'aprofita" buit="Cap fortalesa identificada." />
+      </Bloc>
+      <Bloc id="perfil-febles" titol="Punts febles" subtitol="Les seves debilitats observables al debat, de més a menys impacte.">
+        <LlistaPunts items={c.puntsFebles} to="feble" etiquetaContext="On i quan es manifesta" buit="Cap punt feble identificat." />
+      </Bloc>
+
+      <SeccionsEstrategiques c={c} />
 
       <Bloc titol="Patrons de comportament">
         <div className="grid gap-12 md:grid-cols-3">
