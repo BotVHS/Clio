@@ -65,8 +65,11 @@ export interface ConfigRevisio {
   maxTokens: number;
   /** Revisions en paral·lel (PARLAMENT_REVISIO_CONCURRENCIA, 1) */
   concurrencia: number;
-  /** Endpoint de Qwen: RUNPOD (RUNPOD_DECRETS_ENDPOINT_ID) o RUNPOD_QUALITAT (RUNPOD_PERFILS_ENDPOINT_ID) — PARLAMENT_REVISIO_ENDPOINT */
-  endpoint: "RUNPOD" | "RUNPOD_QUALITAT";
+  /**
+   * Endpoint de Qwen: RUNPOD (RUNPOD_DECRETS_ENDPOINT_ID), RUNPOD_QUALITAT (RUNPOD_PERFILS_ENDPOINT_ID)
+   * o LOCAL (servidor local de GPU) — PARLAMENT_REVISIO_ENDPOINT; Admin → Sistema el pot canviar
+   */
+  endpoint: EndpointRevisio;
   /** Espera màxima per tros, minuts (PARLAMENT_REVISIO_TIMEOUT_MIN, 20) */
   timeoutMin: number;
 }
@@ -76,13 +79,17 @@ function intEnv(v: string | undefined, def: number, min: number, max: number): n
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
 }
 
+export const ENDPOINTS_REVISIO = ["RUNPOD", "RUNPOD_QUALITAT", "LOCAL"] as const;
+export type EndpointRevisio = (typeof ENDPOINTS_REVISIO)[number];
+export const esEndpointRevisio = (v: unknown): v is EndpointRevisio => typeof v === "string" && (ENDPOINTS_REVISIO as readonly string[]).includes(v);
+
 export function configRevisio(env: Record<string, string | undefined> = process.env): ConfigRevisio {
   return {
     maxCaracters: intEnv(env.PARLAMENT_REVISIO_MAX_CARACTERS, 12_000, 2_000, 200_000),
     solapament: intEnv(env.PARLAMENT_REVISIO_SOLAPAMENT, 4, 0, 50),
     maxTokens: intEnv(env.PARLAMENT_REVISIO_MAX_TOKENS, 6_000, 512, 32_000),
     concurrencia: intEnv(env.PARLAMENT_REVISIO_CONCURRENCIA, 1, 1, 4),
-    endpoint: (env.PARLAMENT_REVISIO_ENDPOINT ?? "").trim().toUpperCase() === "RUNPOD_QUALITAT" ? "RUNPOD_QUALITAT" : "RUNPOD",
+    endpoint: esEndpointRevisio((env.PARLAMENT_REVISIO_ENDPOINT ?? "").trim().toUpperCase()) ? ((env.PARLAMENT_REVISIO_ENDPOINT ?? "").trim().toUpperCase() as EndpointRevisio) : "RUNPOD",
     timeoutMin: intEnv(env.PARLAMENT_REVISIO_TIMEOUT_MIN, 20, 2, 120),
   };
 }

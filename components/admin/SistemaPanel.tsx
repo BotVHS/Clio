@@ -5,6 +5,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useParlamentPersons, useCreateParlamentPerson, useDeleteParlamentPerson } from "@/lib/hooks";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import { ServeiLocalPanel } from "@/components/admin/ServeiLocalPanel";
 import Link from "next/link";
 import { Trash2, Plus, FileUp, BookOpen, RefreshCw, ScanText, Search, BrainCircuit, X, Loader2, Info, FileText, Database } from "lucide-react";
 
@@ -558,6 +559,9 @@ export function SistemaPanel() {
           </div>
         )}
       </section>
+
+      {/* Servidor local de GPU (transcripció i LLM propis) */}
+      <ServeiLocalPanel />
 
       {/* Cua de feines en segon pla */}
       <QueueStatusPanel />

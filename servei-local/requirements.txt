@@ -1,0 +1,8 @@
+# PyTorch amb CUDA s'instal·la abans des de l'índex de PyTorch (posar-en-marxa.ps1):
+#   pip install torch==2.8.0 torchaudio==2.8.0 torchvision==0.23.0 --index-url https://download.pytorch.org/whl/cu126
+whisperx==3.8.6
+fastapi>=0.115
+uvicorn[standard]>=0.30
+httpx>=0.27
+requests>=2.31
+hf_xet>=1.0

@@ -47,7 +47,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { ensureDir, resolvePhysicalPath } from "./drive-storage";
-import { cancelJob, getJobStatus, RunpodError, submitJob, type RunpodConfig } from "./runpod";
+import { cancelJob, getJobStatus, RunpodError, runpodPlensConfig, submitJob, type RunpodConfig } from "./runpod";
 import { esUrlPublica, normalitzarSortidaRunpod } from "./municipi-plens";
 import { clauNomOrgan, dataLocalIso } from "./parlament-sessions-core";
 import { faseEsgotada, llegeixSyncInfo, percentatge } from "./parlament-sessions-historic-core";
@@ -94,9 +94,11 @@ export const CLAU_FONT_TRANSCRIPCIO_IA = "transcripcio-ia";
 // ─── Configuració ─────────────────────────────────────────────────────────────
 
 export function runpodParlamentConfig(): RunpodConfig | null {
+  const endpointId = process.env.RUNPOD_PARLAMENT_ENDPOINT_ID?.trim();
+  // Sense endpoint propi, el dels plens (amb la seva base i clau: pot ser el servei local)
+  if (!endpointId) return runpodPlensConfig();
   const apiKey = process.env.RUNPOD_API_KEY?.trim();
-  const endpointId = (process.env.RUNPOD_PARLAMENT_ENDPOINT_ID || process.env.RUNPOD_PLENS_ENDPOINT_ID || process.env.RUNPOD_ENDPOINT_ID)?.trim();
-  if (!apiKey || !endpointId || !/^[a-z0-9-]{4,64}$/i.test(endpointId)) return null;
+  if (!apiKey || !/^[a-z0-9-]{4,64}$/i.test(endpointId)) return null;
   return { apiKey, endpointId };
 }
 

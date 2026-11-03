@@ -21,11 +21,15 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { logger } from "./logger";
 import { runpodLlmConfig, xatRunpod, type RunpodLlmConfig } from "./runpod-llm";
+import { asseguraConfiguracioSistema, CLAUS_SISTEMA, valorSistema } from "./configuracio-sistema";
+import { motiuSenseServeiLocal } from "./servei-local";
 import { ambitVideo, llegeixAtribucio, type AmbitCampanya, type TranscripcioIa } from "./parlament-transcripcio-ia-core";
 import {
   aplicaProposta,
   configRevisio,
   diffParaules,
+  esEndpointRevisio,
+  type EndpointRevisio,
   esRevisioActiva,
   llegeixProposta,
   llegeixRevisio,
@@ -40,13 +44,21 @@ import { contextSessio } from "./parlament-transcripcio-ia";
 
 // ─── Configuració ─────────────────────────────────────────────────────────────
 
+/** Model de la correcció: el triat a Admin → Sistema o, si no, PARLAMENT_REVISIO_ENDPOINT. */
+export function endpointRevisio(): EndpointRevisio {
+  const desat = valorSistema(CLAUS_SISTEMA.REVISIO);
+  return esEndpointRevisio(desat) ? desat : configRevisio().endpoint;
+}
+
 export function qwenConfig(): RunpodLlmConfig | null {
-  return runpodLlmConfig(configRevisio().endpoint);
+  return runpodLlmConfig(endpointRevisio());
 }
 
 export function motiuSenseQwen(): string | null {
   if (qwenConfig()) return null;
-  return configRevisio().endpoint === "RUNPOD_QUALITAT"
+  const endpoint = endpointRevisio();
+  if (endpoint === "LOCAL") return `El servidor local no està configurat: ${motiuSenseServeiLocal() ?? "falten SERVEI_LOCAL_URL i SERVEI_LOCAL_API_KEY"}`;
+  return endpoint === "RUNPOD_QUALITAT"
     ? "Qwen no està configurat: falten RUNPOD_PERFILS_ENDPOINT_ID i RUNPOD_PERFILS_API_KEY (o RUNPOD_DECRETS_API_KEY / RUNPOD_API_KEY)"
     : "Qwen no està configurat: falten RUNPOD_DECRETS_ENDPOINT_ID i RUNPOD_DECRETS_API_KEY (o RUNPOD_API_KEY)";
 }
@@ -151,6 +163,7 @@ async function processaRevisio(id: string): Promise<void> {
   cua.controls.set(id, ctrl);
   const cfg = configRevisio();
   try {
+    await asseguraConfiguracioSistema();
     const qwen = qwenConfig();
     if (!qwen) throw new Error(motiuSenseQwen() ?? "Qwen no està configurat");
     const t = await prisma.parlamentTranscripcioIa.findUniqueOrThrow({

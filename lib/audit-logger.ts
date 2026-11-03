@@ -430,6 +430,8 @@ export type AuditAction =
   | "INSTITUCIONS_TASCA_LLANCADA"
   | "INSTITUCIONS_TASCA_CANCELLADA"
   | "INSTITUCIONS_CONFIG_UPDATE"
+  // Admin → Sistema: servidor local de GPU (qui transcriu, model de la correcció)
+  | "SISTEMA_SERVEI_LOCAL_CONFIG"
   | "INSTITUCIONS_ALERTA_UPDATE"
   | "INSTITUCIONS_CERCA_GUARDADA"
   | "DIPUTACIO_CARREC_CREATE"

@@ -7638,6 +7638,15 @@ model AtlesAlertaEstat {
 }
 
 /// Paràmetres generals editables de l'Atles (llindars, pesos del radar, versió del seed…).
+/// Configuració global editable des d'Admin → Sistema (p. ex. qui transcriu: RunPod o el
+/// servidor local de GPU). Vegeu lib/configuracio-sistema.ts
+model ConfiguracioSistema {
+  clau             String   @id
+  valor            String
+  actualitzatPerId String?
+  updatedAt        DateTime @updatedAt
+}
+
 model AtlesParametre {
   clau             String   @id
   valor            Json

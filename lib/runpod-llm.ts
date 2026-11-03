@@ -22,6 +22,7 @@
  */
 
 import { cancelJob, getJobStatus, submitJob, RunpodError, type RunpodConfig } from "./runpod";
+import { contextLocal, llmLocalConfig, motiuSenseServeiLocal } from "./servei-local";
 
 export const DEFAULT_DECRETS_MODEL = "Qwen/Qwen3.5-9B";
 /** Model per defecte de l'endpoint d'alta qualitat (fitxes dels regidors). */
@@ -40,7 +41,7 @@ const MARGE_TOKENS = 4_000;
 const contextRunpodVist = new Map<string, number>();
 
 /** Tokens de context del proveïdor (entrada + sortida). */
-export function contextTokens(id: "RUNPOD" | "RUNPOD_QUALITAT" | "ANTHROPIC" | "DEEPSEEK" | "OLLAMA"): number {
+export function contextTokens(id: ProveidorConcret): number {
   const env = (k: string) => {
     const v = parseInt(process.env[k] ?? "", 10);
     return Number.isFinite(v) && v >= 4_096 ? v : null;
@@ -50,6 +51,7 @@ export function contextTokens(id: "RUNPOD" | "RUNPOD_QUALITAT" | "ANTHROPIC" | "
     const vist = cfg ? contextRunpodVist.get(cfg.endpointId) : undefined;
     return env(id === "RUNPOD" ? "RUNPOD_DECRETS_MAX_CONTEXT" : "RUNPOD_PERFILS_MAX_CONTEXT") ?? vist ?? DEFAULT_CONTEXT_RUNPOD;
   }
+  if (id === "LOCAL") return contextLocal();
   if (id === "ANTHROPIC") return env("ANTHROPIC_MAX_CONTEXT") ?? 200_000;
   if (id === "DEEPSEEK") return env("DEEPSEEK_MAX_CONTEXT") ?? 64_000;
   return env("OLLAMA_MAX_CONTEXT") ?? 32_768;
@@ -59,7 +61,7 @@ export function contextTokens(id: "RUNPOD" | "RUNPOD_QUALITAT" | "ANTHROPIC" | "
  * Caràcters d'entrada que hi caben deixant lloc a la sortida. Amb el worker per
  * defecte (262K tokens) són uns 800.000 caràcters: no cal retallar res a la pràctica.
  */
-export function pressupostCaracters(id: "RUNPOD" | "RUNPOD_QUALITAT" | "ANTHROPIC" | "DEEPSEEK" | "OLLAMA", maxSortida: number): number {
+export function pressupostCaracters(id: ProveidorConcret, maxSortida: number): number {
   return Math.max(20_000, Math.floor((contextTokens(id) - maxSortida - MARGE_TOKENS) * CARACTERS_PER_TOKEN));
 }
 
@@ -100,7 +102,8 @@ export function runpodDecretsConfig(): RunpodLlmConfig | null {
  * (fitxes dels regidors: el mateix worker amb un model més gran). La clau de
  * l'endpoint d'alta qualitat és RUNPOD_PERFILS_API_KEY o, si no n'hi ha, la dels decrets.
  */
-export function runpodLlmConfig(id: "RUNPOD" | "RUNPOD_QUALITAT"): RunpodLlmConfig | null {
+export function runpodLlmConfig(id: "RUNPOD" | "RUNPOD_QUALITAT" | "LOCAL"): RunpodLlmConfig | null {
+  if (id === "LOCAL") return llmLocalConfig();
   const qualitat = id === "RUNPOD_QUALITAT";
   const apiKey = qualitat ? process.env.RUNPOD_PERFILS_API_KEY?.trim() || clauDecrets() : clauDecrets();
   const endpointId = process.env[qualitat ? "RUNPOD_PERFILS_ENDPOINT_ID" : "RUNPOD_DECRETS_ENDPOINT_ID"]?.trim();
@@ -266,6 +269,14 @@ export async function xatRunpod(cfg: RunpodLlmConfig, opts: XatOpcions, ctl: Xat
       endpointsPausats.set(cfg.endpointId, { fins: Date.now() + PAUSA_RECORDADA_MS, missatge: e.message });
       throw e;
     }
+    if (e instanceof RunpodError && cfg.local && (e.status === 401 || e.status === 403 || e.status === 429)) {
+      throw new RunpodError(
+        e.status === 429
+          ? "El servidor local ha bloquejat temporalment Clio per massa intents amb una clau incorrecta"
+          : `El servidor local ha rebutjat la clau (HTTP ${e.status}): SERVEI_LOCAL_API_KEY ha de ser la SERVEI_API_KEY del servei`,
+        e.status
+      );
+    }
     if (e instanceof RunpodError && (e.status === 401 || e.status === 403)) {
       throw new RunpodError(
         `RunPod ha rebutjat la clau (HTTP ${e.status}) per a l'endpoint ${cfg.endpointId}: la clau no té permís sobre aquest endpoint ` +
@@ -320,7 +331,7 @@ export async function xatRunpod(cfg: RunpodLlmConfig, opts: XatOpcions, ctl: Xat
 // ─── Selecció del proveïdor (Configuració municipal → Model d'IA) ─────────────
 
 /** Proveïdors seleccionables. AUTO: RunPod si està configurat; si no, el primer general. */
-export const PROVEIDORS_IA = ["AUTO", "RUNPOD", "RUNPOD_QUALITAT", "ANTHROPIC", "DEEPSEEK", "OLLAMA"] as const;
+export const PROVEIDORS_IA = ["AUTO", "RUNPOD", "RUNPOD_QUALITAT", "LOCAL", "ANTHROPIC", "DEEPSEEK", "OLLAMA"] as const;
 /** Per a què es fa servir el model: decrets (milers de crides, barat) o fitxes dels regidors (poques, qualitat) */
 export type UsIA = "DECRETS" | "PERFILS" | "PREPARACIO" | "REUNIONS";
 /** Ordre de l'automàtic segons l'ús */
@@ -333,7 +344,8 @@ const ORDRE_AUTO: Record<UsIA, ProveidorConcretBase[]> = {
   REUNIONS: ["RUNPOD_QUALITAT", "RUNPOD", "ANTHROPIC", "DEEPSEEK", "OLLAMA"],
 };
 type ProveidorConcretBase = "RUNPOD" | "RUNPOD_QUALITAT" | "ANTHROPIC" | "DEEPSEEK" | "OLLAMA";
-const esRunpod = (id: string) => id === "RUNPOD" || id === "RUNPOD_QUALITAT";
+/** Proveïdors amb el contracte de runpod/decrets-llm (xatRunpod): RunPod i el servidor local de GPU */
+const esRunpod = (id: string): id is "RUNPOD" | "RUNPOD_QUALITAT" | "LOCAL" => id === "RUNPOD" || id === "RUNPOD_QUALITAT" || id === "LOCAL";
 export type PreferenciaIA = (typeof PROVEIDORS_IA)[number];
 export type ProveidorConcret = Exclude<PreferenciaIA, "AUTO">;
 
@@ -362,6 +374,11 @@ export function opcionsIA(): OpcioIA[] {
       descripcio: "Segon endpoint de RunPod amb un model més gran (GPU de 80 GB): més qualitat per a poques anàlisis llargues, com les fitxes dels regidors.",
       disponible: !!rq,
       motiu: rq ? null : "Falta RUNPOD_PERFILS_ENDPOINT_ID (i, si la clau és restringida, RUNPOD_PERFILS_API_KEY) a l'entorn del servidor",
+    },
+    {
+      id: "LOCAL", label: "Servidor local (GPU pròpia)", model: llmLocalConfig()?.model ?? (process.env.SERVEI_LOCAL_MODEL?.trim() || "qwen3.5:35b-a3b"),
+      descripcio: "Model propi al PC amb GPU de l'organització (servei-local/): cap dada surt de casa i no té cost per ús. Més lent que RunPod; context de 32K tokens.",
+      disponible: !!llmLocalConfig(), motiu: motiuSenseServeiLocal(),
     },
     {
       id: "ANTHROPIC", label: "Anthropic (Claude)", model: process.env.ANTHROPIC_MODEL || "claude-sonnet-4-6",
@@ -476,7 +493,7 @@ export async function decretsLLMXat(
   const conversa = messages.filter((m) => m.role !== "system");
   const tria = resolProveidor(opts.preferit, opts.us);
   if (!tria) throw new Error("Cap proveïdor IA configurat");
-  const cfg = tria.id === "RUNPOD" || tria.id === "RUNPOD_QUALITAT" ? runpodLlmConfig(tria.id) : null;
+  const cfg = esRunpod(tria.id) ? runpodLlmConfig(tria.id) : null;
   if (cfg) {
     try {
       const r = await xatRunpod(
@@ -499,7 +516,7 @@ export async function decretsLLMXat(
   const { callLLMAmb } = await import("./cerca-ia-core");
   // Proveïdor general triat (o, si RunPod ha fallat en una cerca, el primer general disponible)
   const general = !esRunpod(tria.id) ? tria : resolProveidor(opcionsIA().find((o) => !esRunpod(o.id) && o.disponible)?.id);
-  if (!general || general.id === "RUNPOD" || general.id === "RUNPOD_QUALITAT") throw new Error("Cap proveïdor IA general configurat");
+  if (!general || esRunpod(general.id)) throw new Error("Cap proveïdor IA general configurat");
   const user =
     conversa.length === 1
       ? conversa[0].content

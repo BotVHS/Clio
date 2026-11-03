@@ -15,6 +15,9 @@
  * el temps màxim.
  */
 
+import { asseguraConfiguracioSistema } from "./configuracio-sistema";
+import { proveidorTranscripcioPreferit, transcripcioLocalConfig } from "./servei-local";
+
 // RUNPOD_API_BASE només per a proves (servidor simulat)
 const API_BASE = (process.env.RUNPOD_API_BASE || "https://api.runpod.ai/v2").replace(/\/+$/, "");
 
@@ -52,19 +55,48 @@ export function missatgeErrorRunpod(codi: string | undefined, endpointId: string
 export interface RunpodConfig {
   apiKey: string;
   endpointId: string;
+  /** Base de l'API (servidor local de GPU, lib/servei-local.ts); per defecte la de RunPod */
+  apiBase?: string;
+  /** És el servidor local (els ids de les seves feines comencen per "local-") */
+  local?: boolean;
+  /** Endpoint de transcripció triat a Admin → Sistema (vegeu runpodPlensConfig) */
+  transcripcio?: boolean;
 }
 
-/** Configuració per als plens (RUNPOD_API_KEY + RUNPOD_PLENS_ENDPOINT_ID). null si falta. */
-export function runpodPlensConfig(): RunpodConfig | null {
+/** Endpoint de transcripció de RunPod (RUNPOD_API_KEY + RUNPOD_PLENS_ENDPOINT_ID). null si falta. */
+export function runpodPlensConfigRunpod(): RunpodConfig | null {
   const apiKey = process.env.RUNPOD_API_KEY?.trim();
   const endpointId = (process.env.RUNPOD_PLENS_ENDPOINT_ID ?? process.env.RUNPOD_ENDPOINT_ID)?.trim();
   if (!apiKey || !endpointId) return null;
   if (!/^[a-z0-9-]{4,64}$/i.test(endpointId)) return null;
-  return { apiKey, endpointId };
+  return { apiKey, endpointId, transcripcio: true };
+}
+
+/**
+ * Endpoint de transcripció dels plens (i de les reunions i el Parlament si no en
+ * tenen de propi) segons Admin → Sistema: RunPod, el servidor local de GPU o
+ * AUTO (RunPod si està configurat; si no, el local). null si no n'hi ha cap.
+ */
+export function runpodPlensConfig(): RunpodConfig | null {
+  const pref = proveidorTranscripcioPreferit();
+  if (pref === "LOCAL") return transcripcioLocalConfig();
+  if (pref === "RUNPOD") return runpodPlensConfigRunpod();
+  return runpodPlensConfigRunpod() ?? transcripcioLocalConfig();
+}
+
+/**
+ * Una feina es consulta on es va enviar encara que després s'hagi canviat qui
+ * transcriu (les del servidor local tenen ids "local-…").
+ */
+function configDeLaFeina(cfg: RunpodConfig, jobId: string): RunpodConfig {
+  if (!cfg.transcripcio) return cfg;
+  const esLocal = jobId.startsWith("local-");
+  if (esLocal === !!cfg.local) return cfg;
+  return (esLocal ? transcripcioLocalConfig() : runpodPlensConfigRunpod()) ?? cfg;
 }
 
 async function call<T>(cfg: RunpodConfig, method: "GET" | "POST", path: string, body?: unknown, timeoutMs = 30_000): Promise<T> {
-  const res = await fetch(`${API_BASE}/${cfg.endpointId}${path}`, {
+  const res = await fetch(`${cfg.apiBase || API_BASE}/${cfg.endpointId}${path}`, {
     method,
     headers: {
       authorization: `Bearer ${cfg.apiKey}`,
@@ -84,7 +116,8 @@ async function call<T>(cfg: RunpodConfig, method: "GET" | "POST", path: string, 
       /* cos no JSON */
     }
     // Mai no es retorna el cos sencer: podria ser llarg; la clau no hi apareix
-    throw new RunpodError(missatgeErrorRunpod(codi, cfg.endpointId) ?? `RunPod ${method} ${path.split("/")[1]} → HTTP ${res.status}: ${text.slice(0, 300)}`, res.status, codi);
+    const qui = cfg.local ? "Servidor local" : "RunPod";
+    throw new RunpodError(missatgeErrorRunpod(codi, cfg.endpointId) ?? `${qui} ${method} ${path.split("/")[1]} → HTTP ${res.status}: ${text.slice(0, 300)}`, res.status, codi);
   }
   try {
     return JSON.parse(text) as T;
@@ -101,17 +134,22 @@ export interface RunpodPolicy {
 }
 
 export async function submitJob(cfg: RunpodConfig, input: Record<string, unknown>, policy?: RunpodPolicy): Promise<{ id: string; status: string }> {
+  if (cfg.transcripcio) {
+    // Just després d'arrencar, la tria d'Admin → Sistema pot no ser encara a la memòria cau
+    await asseguraConfiguracioSistema();
+    cfg = runpodPlensConfig() ?? cfg;
+  }
   const r = await call<{ id?: string; status?: string }>(cfg, "POST", "/run", { input, ...(policy ? { policy } : {}) });
   if (!r.id) throw new RunpodError("RunPod no ha retornat cap identificador de feina");
   return { id: r.id, status: r.status ?? "IN_QUEUE" };
 }
 
 export function getJobStatus(cfg: RunpodConfig, jobId: string): Promise<RunpodStatusResponse> {
-  return call<RunpodStatusResponse>(cfg, "GET", `/status/${encodeURIComponent(jobId)}`);
+  return call<RunpodStatusResponse>(configDeLaFeina(cfg, jobId), "GET", `/status/${encodeURIComponent(jobId)}`);
 }
 
 export async function cancelJob(cfg: RunpodConfig, jobId: string): Promise<void> {
-  await call(cfg, "POST", `/cancel/${encodeURIComponent(jobId)}`, undefined, 15_000);
+  await call(configDeLaFeina(cfg, jobId), "POST", `/cancel/${encodeURIComponent(jobId)}`, undefined, 15_000);
 }
 
 export function getHealth(cfg: RunpodConfig): Promise<RunpodHealth> {
