@@ -129,6 +129,8 @@ describe("servidor MCP", () => {
     expect(noms).toContain("crear_decret");
     expect(noms).not.toContain("enviar_analisi_decret"); // cal decrets.analisi
     expect(noms).not.toContain("enviar_analisi"); // només administradors
+    expect(noms).toContain("obtenir_perfils_regidor"); // l'eina comprova plens.personalitat
+    expect(noms).not.toContain("llancar_perfil_regidor"); // cal gestionar els permisos de l'espai
     expect(noms).not.toContain("llistar_juntes");
     expect(noms).not.toContain("investigacio_llistar");
     expect(noms).not.toContain("cerca_arxius");

@@ -96,7 +96,7 @@ function classificar(text: string): CodiErrorMcp {
 }
 
 function codiDeMcpToolError(e: McpToolError): CodiErrorMcp {
-  return e.code === "NOT_FOUND" ? "NOT_FOUND" : e.code === "FORBIDDEN" ? "FORBIDDEN" : "BAD_INPUT";
+  return e.code === "BAD_INPUT" ? "BAD_INPUT" : e.code;
 }
 
 export function resultatError(codi: CodiErrorMcp, missatge: string, extra: Record<string, unknown> = {}): CallToolResult {

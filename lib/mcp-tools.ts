@@ -33,7 +33,7 @@ const DEFAULT_LIMIT = 15;
 const SNIPPET_CHARS = 600;
 
 export class McpToolError extends Error {
-  constructor(message: string, public code: "FORBIDDEN" | "NOT_FOUND" | "BAD_INPUT") {
+  constructor(message: string, public code: "FORBIDDEN" | "NOT_FOUND" | "BAD_INPUT" | "CONFLICT" | "RATE_LIMITED") {
     super(message);
   }
 }

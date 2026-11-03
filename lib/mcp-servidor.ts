@@ -43,6 +43,7 @@ import {
   crearDecretMcp, actualitzarDecretMcp, enviarAnalisiDecretMcp, penjarJuntaMcp, actualitzarJuntaMcp, enviarAnalisiJuntaMcp, analitzarIaClioMcp,
   GUIA_ANALISI_DECRET, GUIA_ANALISI_JUNTA,
 } from "./mcp-municipis-escriptura";
+import { llancarPerfilRegidorMcp, obtenirPerfilsRegidorMcp } from "./mcp-municipis-perfils";
 import {
   llistarEspaisParlament, llistarSessionsTranscrites, obtenirSessioAnalisi, obtenirAnalisisParlament, obtenirTransversal, obtenirSeguiment, enviarAnalisiParlament,
 } from "./mcp-parlament";
@@ -602,6 +603,33 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string, 
       },
     },
     async (input) => eina(() => analitzarIaClioMcp(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "obtenir_perfils_regidor",
+    {
+      title: "Anàlisi de personalitat d'un regidor",
+      description: "Retorna l'anàlisi de PERSONALITAT amb IA d'un regidor (la de la fitxa del regidor → Personalitat): perfil polític públic (Big Five, estil comunicatiu i de debat, eixos ideològics, relacions, fonts citades) de la darrera anàlisi completada (o de `perfilId`), l'historial (estat de cada anàlisi: PENDENT, PROCESSANT, COMPLETAT, ERROR), si n'hi ha cap en curs i si en pots llançar una de nova. Requereix el permís «plens.personalitat» o ser administrador del municipi. El `regidorId` és el d'`obtenir_municipi`.",
+      inputSchema: {
+        slug: z.string().min(1),
+        regidorId: z.string().min(1).max(64).describe("Id del regidor (d'obtenir_municipi)"),
+        perfilId: z.string().min(1).max(64).optional().describe("Anàlisi concreta de l'historial; per defecte, la darrera completada"),
+      },
+    },
+    async (input) => eina(() => obtenirPerfilsRegidorMcp(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "llancar_perfil_regidor",
+    {
+      title: "Llançar l'anàlisi de personalitat d'un regidor",
+      description: "Encua una anàlisi NOVA de personalitat d'un regidor amb el MODEL PROPI de Clio (configurat a l'espai per a PERFILS), a partir de les seves intervencions als plens transcrits, les anàlisis, els compromisos i els documents adjunts a la fitxa. NOMÉS per a administradors del municipi. Una sola anàlisi en curs per regidor i màxim 6 per hora (compartit amb l'app). Es fa en segon pla: consulta'n l'estat i el resultat amb `obtenir_perfils_regidor`.",
+      inputSchema: {
+        slug: z.string().min(1),
+        regidorId: z.string().min(1).max(64).describe("Id del regidor (d'obtenir_municipi)"),
+      },
+    },
+    async (input) => eina(() => llancarPerfilRegidorMcp(user, apiKeyId, input))
   );
 
   server.registerTool(
