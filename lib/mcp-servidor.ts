@@ -43,7 +43,9 @@ import {
   crearDecretMcp, actualitzarDecretMcp, enviarAnalisiDecretMcp, penjarJuntaMcp, actualitzarJuntaMcp, enviarAnalisiJuntaMcp, analitzarIaClioMcp,
   GUIA_ANALISI_DECRET, GUIA_ANALISI_JUNTA,
 } from "./mcp-municipis-escriptura";
-import { llancarPerfilRegidorMcp, obtenirPerfilsRegidorMcp } from "./mcp-municipis-perfils";
+import {
+  actualitzarPerfilRegidorMcp, enviarPerfilRegidorMcp, llancarPerfilRegidorMcp, obtenirContextPerfilRegidorMcp, obtenirPerfilsRegidorMcp,
+} from "./mcp-municipis-perfils";
 import {
   llistarEspaisParlament, llistarSessionsTranscrites, obtenirSessioAnalisi, obtenirAnalisisParlament, obtenirTransversal, obtenirSeguiment, enviarAnalisiParlament,
 } from "./mcp-parlament";
@@ -630,6 +632,51 @@ function registrarMunicipis(server: McpServer, user: McpUser, apiKeyId: string, 
       },
     },
     async (input) => eina(() => llancarPerfilRegidorMcp(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "obtenir_context_perfil_regidor",
+    {
+      title: "Material per fer l'anàlisi de personalitat d'un regidor",
+      description: "Per fer TU (la IA del client) l'anàlisi de personalitat d'un regidor en lloc del model de Clio: retorna les INSTRUCCIONS, el FORMAT JSON i tot el MATERIAL que rep el model de Clio (identitat i trajectòria, activitat calculada, vots, posicions, preguntes, interaccions, compromisos, contradiccions, transversal, documents adjunts i una mostra de les seves intervencions als plens, amb codis P de ple i R de regidor). Paginat: demana les pàgines següents fins a `pagines`. Després desa l'anàlisi amb `enviar_perfil_regidor`. NOMÉS per a administradors del municipi.",
+      inputSchema: {
+        slug: z.string().min(1),
+        regidorId: z.string().min(1).max(64).describe("Id del regidor (d'obtenir_municipi)"),
+        pagina: z.number().int().min(1).optional().describe("Pàgina del material (per defecte 1)"),
+      },
+    },
+    async (input) => eina(() => obtenirContextPerfilRegidorMcp(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "enviar_perfil_regidor",
+    {
+      title: "Desar una anàlisi de personalitat d'un regidor",
+      description: "Desa com a VERSIÓ NOVA (completada) una anàlisi de personalitat feta per la IA del client, amb el format de `obtenir_context_perfil_regidor` (resum, confiança, limitacions, Big Five, estil comunicatiu i de debat, temes, ideologia, punts forts i febles, àrees de millora, pla per ser el millor regidor del ple, estratègia d'atac dialèctic i de defensa, patrons, relacions, coherència, recomanacions i frases). Clio la normalitza (valors fora de rang, codis P/R, referències desconegudes) i retorna els avisos. Es veu a la fitxa del regidor. NOMÉS per a administradors del municipi.",
+      inputSchema: {
+        slug: z.string().min(1),
+        regidorId: z.string().min(1).max(64),
+        contingut: z.union([z.record(z.string(), z.unknown()), z.string().max(400_000)]).describe("Objecte JSON de l'anàlisi (o el text JSON)"),
+        model: z.string().max(80).optional().describe("Model que l'ha feta (es mostra com «MCP: <model>»)"),
+      },
+    },
+    async (input) => eina(() => enviarPerfilRegidorMcp(user, apiKeyId, input))
+  );
+
+  server.registerTool(
+    "actualitzar_perfil_regidor",
+    {
+      title: "Editar una anàlisi de personalitat d'un regidor",
+      description: "Edita una anàlisi de personalitat COMPLETADA (de Clio o de MCP): substitueix SENCERES les seccions de primer nivell que indiquis a `canvis` (p. ex. { \"estrategiaAtac\": {...}, \"aMillorar\": [...] }) amb el mateix format que `enviar_perfil_regidor`; la resta es conserva. Per afegir un element a una llista, envia la llista completa (llegeix-la abans amb `obtenir_perfils_regidor`). Queda registrat qui i quan l'ha editada. NOMÉS per a administradors del municipi.",
+      inputSchema: {
+        slug: z.string().min(1),
+        regidorId: z.string().min(1).max(64),
+        perfilId: z.string().min(1).max(64).describe("Anàlisi a editar (de obtenir_perfils_regidor)"),
+        canvis: z.union([z.record(z.string(), z.unknown()), z.string().max(400_000)]).describe("Seccions a substituir"),
+        model: z.string().max(80).optional(),
+      },
+    },
+    async (input) => eina(() => actualitzarPerfilRegidorMcp(user, apiKeyId, input))
   );
 
   server.registerTool(

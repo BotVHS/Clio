@@ -304,6 +304,8 @@ export interface FontsPerfil {
   /** Avisos de la normalització (referències desconegudes...) */
   avisos?: string[];
   durada?: number | null;
+  /** Edicions posteriors (MCP): qui, quan i quines seccions */
+  edicions?: Array<{ at: string; autorId: string; model: string; seccions: string[] }>;
 }
 
 export interface PerfilDto {

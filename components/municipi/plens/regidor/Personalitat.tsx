@@ -332,7 +332,8 @@ function Contingut({ p, anterior }: { p: PerfilDto; anterior: PerfilDto | null }
           {dif?.confianca != null && <Delta valor={dif.confianca} />}
           <span className="text-[11px] text-text-tertiary">
             {dataCurta(p.completatAt ?? p.createdAt)} · {p.model ?? "model desconegut"}
-            {p.autorNom ? ` · llançada per ${p.autorNom}` : ""}
+            {p.autorNom ? ` · ${p.model?.startsWith("MCP") ? "desada" : "llançada"} per ${p.autorNom}` : ""}
+            {fonts?.edicions?.length ? ` · editada ${fonts.edicions.length === 1 ? "1 cop" : `${fonts.edicions.length} cops`} (darrera ${dataCurta(fonts.edicions[fonts.edicions.length - 1].at)})` : ""}
           </span>
         </div>
         <p className="text-[14px] text-text-primary leading-relaxed whitespace-pre-line">{c.resum}</p>

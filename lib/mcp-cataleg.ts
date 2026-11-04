@@ -86,6 +86,9 @@ export const CATALEG_EINES: Record<string, InfoEina> = {
   enviar_analisi: E("plens", { nomesAdmin: true }),
   obtenir_perfils_regidor: L("plens"),
   llancar_perfil_regidor: E("plens", { permis: "permisos" }),
+  obtenir_context_perfil_regidor: L("plens", { permis: "permisos" }),
+  enviar_perfil_regidor: E("plens", { permis: "permisos" }),
+  actualitzar_perfil_regidor: E("plens", { permis: "permisos", destructiva: true }),
 
   // ─── Pujades per parts ──────────────────────────────────────────────────
   iniciar_pujada: E("decrets", { pujada: true }),
