@@ -11,6 +11,11 @@
  *
  * L'anàlisi es fa en segon pla amb el model propi de Clio; se'n consulta
  * l'estat amb `obtenir_perfils_regidor`.
+ *
+ * També la pot fer la IA del client MCP: `obtenir_context_perfil_regidor`
+ * (el mateix material i format que rep el model de Clio), `enviar_perfil_regidor`
+ * (desa una versió nova) i `actualitzar_perfil_regidor` (edita seccions d'una
+ * anàlisi completada). Mateix permís que llançar-la: administradors.
  */
 
 import { prisma } from "./prisma";
@@ -23,8 +28,10 @@ import { auditDenegacioMcp } from "./mcp-municipis";
 import type { McpAuthUser } from "./mcp-auth";
 import { potAnalitzarPerfil, potVeurePerfil } from "./municipi-regidor-fitxa-server";
 import { preferenciaIaEspai } from "./municipi-ia-config";
-import { llancarPerfil, llistarPerfils, perfilDisponible, perfilEnCurs } from "./municipi-regidor-perfil-server";
-import type { PerfilDto } from "./municipi-regidor-perfil";
+import {
+  desarPerfilExtern, editarPerfil, llancarPerfil, llistarPerfils, perfilDisponible, perfilEnCurs, PerfilInvalidError, promptPerfilExtern,
+} from "./municipi-regidor-perfil-server";
+import { extreureObjecteJson, FORMAT_PERFIL, type PerfilDto } from "./municipi-regidor-perfil";
 
 /** Mateix límit (i mateixa clau) que l'app: anàlisis llançades per usuari i hora */
 const MAX_PER_HORA = 6;
@@ -143,4 +150,89 @@ export async function llancarPerfilRegidorMcp(
     model: row.model,
     missatge: "Anàlisi encuada. Es fa en segon pla (pot trigar uns minuts): consulta'n l'estat amb `obtenir_perfils_regidor` (PENDENT → PROCESSANT → COMPLETAT o ERROR).",
   };
+}
+
+// ─── Anàlisi feta per la IA del client MCP ───────────────────────────────────
+
+/** Caràcters de context per a la IA del client (paginat) */
+const PRESSUPOST_CONTEXT = 360_000;
+const PAGINA_CONTEXT = 120_000;
+
+async function accesAdmin(user: McpAuthUser, apiKeyId: string, slug: string, regidorId: string) {
+  const a = await accesPlens(user, slug, "permisos:EDIT");
+  if (!potAnalitzarPerfil(a)) {
+    await auditPerfil(user, apiKeyId, "MUNICIPI_REGIDOR_PERFIL_IA", "MunicipiRegidor", regidorId, { espaiId: a.espai.id, reason: "PERMISSION" }, "FAILURE");
+    throw new McpToolError("Només els administradors del municipi poden fer, desar o editar l'anàlisi de personalitat", "FORBIDDEN");
+  }
+  return { a, regidor: await regidorDe(a.espai.id, regidorId) };
+}
+
+function modelMcp(model?: string) {
+  return `MCP${model?.trim() ? `: ${model.trim().slice(0, 80)}` : ""}`;
+}
+
+/** `contingut`: objecte o text JSON (amb ``` o text al voltant). */
+function llegirObjecte(v: unknown, camp: string): Record<string, unknown> {
+  const o = typeof v === "string" ? extreureObjecteJson(v) : v;
+  if (!o || typeof o !== "object" || Array.isArray(o)) throw new McpToolError(`\`${camp}\` ha de ser un objecte JSON`, "BAD_INPUT");
+  return o as Record<string, unknown>;
+}
+
+export async function obtenirContextPerfilRegidorMcp(user: McpAuthUser, apiKeyId: string, input: { slug: string; regidorId: string; pagina?: number }) {
+  const { a, regidor } = await accesAdmin(user, apiKeyId, input.slug, input.regidorId);
+  const r = await promptPerfilExtern(a.espai.id, regidor.id, PRESSUPOST_CONTEXT);
+  if (!r) throw new McpToolError("Regidor no trobat", "NOT_FOUND");
+  const pagines = Math.max(1, Math.ceil(r.prompt.user.length / PAGINA_CONTEXT));
+  const pagina = Math.min(Math.max(1, input.pagina ?? 1), pagines);
+  await auditPerfil(user, apiKeyId, "MUNICIPI_REGIDOR_PERFIL_VIEW", "MunicipiRegidor", regidor.id, { espaiId: a.espai.id, context: true, pagina });
+  return {
+    regidor,
+    pagina,
+    pagines,
+    ...(pagina === 1
+      ? {
+          instruccions: r.prompt.system,
+          guia:
+            "Fes l'anàlisi seguint les INSTRUCCIONS i el FORMAT (al final de la darrera pàgina) amb tot el material de totes les pàgines, i desa-la amb `enviar_perfil_regidor`. Referències: `ple` amb el codi P de la llista (o l'id real del ple) i `t` en segons; relacions amb el codi R. Per corregir o completar seccions d'una anàlisi ja desada, fes servir `actualitzar_perfil_regidor`.",
+          format: FORMAT_PERFIL,
+          fonts: r.prompt.fonts,
+        }
+      : {}),
+    material: r.prompt.user.slice((pagina - 1) * PAGINA_CONTEXT, pagina * PAGINA_CONTEXT),
+  };
+}
+
+export async function enviarPerfilRegidorMcp(user: McpAuthUser, apiKeyId: string, input: { slug: string; regidorId: string; contingut: unknown; model?: string }) {
+  const { a, regidor } = await accesAdmin(user, apiKeyId, input.slug, input.regidorId);
+  const contingut = llegirObjecte(input.contingut, "contingut");
+  const model = modelMcp(input.model);
+  try {
+    const { row, avisos } = await desarPerfilExtern({ espaiId: a.espai.id, regidorId: regidor.id, autorId: user.id, contingut, model });
+    await auditPerfil(user, apiKeyId, "MUNICIPI_REGIDOR_PERFIL_IA", "MunicipiRegidorPerfil", row.id, { espaiId: a.espai.id, regidorId: regidor.id, nom: regidor.nom, model, extern: true });
+    return { perfilId: row.id, regidor, estat: "COMPLETAT", model, avisos, missatge: "Anàlisi desada com a versió nova: ja es veu a la fitxa del regidor (pestanya Personalitat)." };
+  } catch (e) {
+    if (e instanceof PerfilInvalidError) throw new McpToolError(e.message, "BAD_INPUT");
+    throw e;
+  }
+}
+
+export async function actualitzarPerfilRegidorMcp(
+  user: McpAuthUser,
+  apiKeyId: string,
+  input: { slug: string; regidorId: string; perfilId: string; canvis: unknown; model?: string }
+) {
+  const { a, regidor } = await accesAdmin(user, apiKeyId, input.slug, input.regidorId);
+  const canvis = llegirObjecte(input.canvis, "canvis");
+  delete canvis.versio;
+  if (!Object.keys(canvis).length) throw new McpToolError("`canvis` és buit: indica les seccions que vols substituir", "BAD_INPUT");
+  const model = modelMcp(input.model);
+  try {
+    const r = await editarPerfil({ espaiId: a.espai.id, regidorId: regidor.id, perfilId: input.perfilId, autorId: user.id, canvis, model });
+    if (!r) throw new McpToolError("Anàlisi no trobada per a aquest regidor", "NOT_FOUND");
+    await auditPerfil(user, apiKeyId, "MUNICIPI_REGIDOR_PERFIL_IA", "MunicipiRegidorPerfil", r.row.id, { espaiId: a.espai.id, regidorId: regidor.id, edicio: Object.keys(canvis), model });
+    return { perfilId: r.row.id, regidor, seccionsSubstituides: Object.keys(canvis), avisos: r.avisos, missatge: "Anàlisi actualitzada." };
+  } catch (e) {
+    if (e instanceof PerfilInvalidError) throw new McpToolError(e.message, "BAD_INPUT");
+    throw e;
+  }
 }

@@ -12,6 +12,8 @@ const st = vi.hoisted(() => ({
   enCurs: false,
   rlAllowed: true,
   llancats: [] as Array<{ espaiId: string; regidorId: string; autorId: string }>,
+  desats: [] as Array<Record<string, unknown>>,
+  editats: [] as Array<Record<string, unknown>>,
   audits: [] as Array<{ action: string; outcome: string }>,
 }));
 
@@ -45,6 +47,19 @@ vi.mock("@/lib/municipi-regidor-perfil-server", () => ({
   perfilDisponible: vi.fn(() => ({ disponible: st.disponible, model: st.disponible ? "m" : null })),
   perfilEnCurs: vi.fn(async () => st.enCurs),
   llistarPerfils: vi.fn(async () => [perfil("p3", "PROCESSANT"), perfil("p2", "COMPLETAT"), perfil("p1", "COMPLETAT")]),
+  PerfilInvalidError: class extends Error {},
+  promptPerfilExtern: vi.fn(async () => ({ prompt: { system: "SYS", user: "x".repeat(250_000), fonts: { tornsTotals: 3 } } })),
+  desarPerfilExtern: vi.fn(async (o: Record<string, unknown>) => {
+    const { PerfilInvalidError } = await import("@/lib/municipi-regidor-perfil-server");
+    if (!(o.contingut as { resum?: string }).resum) throw new PerfilInvalidError("L'anàlisi no és vàlida: com a mínim cal `resum`");
+    st.desats.push(o);
+    return { row: { id: "ext" }, avisos: [] };
+  }),
+  editarPerfil: vi.fn(async (o: Record<string, unknown>) => {
+    if (o.perfilId !== "p2") return null;
+    st.editats.push(o);
+    return { row: { id: "p2" }, avisos: ["av"] };
+  }),
   llancarPerfil: vi.fn(async (o: { espaiId: string; regidorId: string; autorId: string }) => {
     st.llancats.push(o);
     return { id: "nou", estat: "PENDENT", model: "m" };
@@ -61,7 +76,9 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
-import { llancarPerfilRegidorMcp, obtenirPerfilsRegidorMcp } from "@/lib/mcp-municipis-perfils";
+import {
+  actualitzarPerfilRegidorMcp, enviarPerfilRegidorMcp, llancarPerfilRegidorMcp, obtenirContextPerfilRegidorMcp, obtenirPerfilsRegidorMcp,
+} from "@/lib/mcp-municipis-perfils";
 
 const USER = { id: "u1", email: "u@x.cat", name: "U", role: "ASSESSOR" as const };
 const ADMIN = { plens: "EDIT", permisos: "EDIT" } as const;
@@ -72,6 +89,8 @@ beforeEach(() => {
   st.enCurs = false;
   st.rlAllowed = true;
   st.llancats = [];
+  st.desats = [];
+  st.editats = [];
   st.audits = [];
 });
 
@@ -128,5 +147,46 @@ describe("llancar_perfil_regidor", () => {
     st.rlAllowed = false;
     await expect(llancarPerfilRegidorMcp(USER, "k", { slug: "vila", regidorId: "r1" })).rejects.toMatchObject({ code: "RATE_LIMITED" });
     expect(st.llancats).toEqual([]);
+  });
+});
+
+describe("anàlisi feta pel client MCP", () => {
+  it("context, desar i editar: només administradors", async () => {
+    st.permisos = { plens: "EDIT", "plens.personalitat": "VIEW" };
+    await expect(obtenirContextPerfilRegidorMcp(USER, "k", { slug: "vila", regidorId: "r1" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(enviarPerfilRegidorMcp(USER, "k", { slug: "vila", regidorId: "r1", contingut: { resum: "x" } })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(actualitzarPerfilRegidorMcp(USER, "k", { slug: "vila", regidorId: "r1", perfilId: "p2", canvis: { resum: "x" } })).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(st.desats).toEqual([]);
+    expect(st.editats).toEqual([]);
+  });
+
+  it("el context va paginat i la primera pàgina porta instruccions i format", async () => {
+    st.permisos = { ...ADMIN };
+    const p1 = await obtenirContextPerfilRegidorMcp(USER, "k", { slug: "vila", regidorId: "r1" });
+    expect(p1).toMatchObject({ pagina: 1, pagines: 3, instruccions: "SYS" });
+    expect(p1.format).toMatch(/estrategiaAtac/);
+    expect(p1.material).toHaveLength(120_000);
+    const p3 = await obtenirContextPerfilRegidorMcp(USER, "k", { slug: "vila", regidorId: "r1", pagina: 9 });
+    expect(p3).toMatchObject({ pagina: 3 });
+    expect(p3).not.toHaveProperty("instruccions");
+    expect(p3.material).toHaveLength(10_000);
+  });
+
+  it("desa una versió nova (també des de text JSON) amb el model indicat", async () => {
+    st.permisos = { ...ADMIN };
+    const r = await enviarPerfilRegidorMcp(USER, "k", { slug: "vila", regidorId: "r1", contingut: '```json\n{"resum":"Perfil"}\n```', model: "Claude" });
+    expect(r).toMatchObject({ perfilId: "ext", estat: "COMPLETAT", model: "MCP: Claude" });
+    expect(st.desats[0]).toMatchObject({ espaiId: "e1", regidorId: "r1", autorId: "u1", contingut: { resum: "Perfil" } });
+    await expect(enviarPerfilRegidorMcp(USER, "k", { slug: "vila", regidorId: "r1", contingut: { temes: [] } })).rejects.toMatchObject({ code: "BAD_INPUT" });
+    await expect(enviarPerfilRegidorMcp(USER, "k", { slug: "vila", regidorId: "r1", contingut: "no és json" })).rejects.toMatchObject({ code: "BAD_INPUT" });
+  });
+
+  it("edita seccions d'una anàlisi existent", async () => {
+    st.permisos = { ...ADMIN };
+    const r = await actualitzarPerfilRegidorMcp(USER, "k", { slug: "vila", regidorId: "r1", perfilId: "p2", canvis: { versio: 1, estrategiaAtac: { linies: [] } } });
+    expect(r).toMatchObject({ perfilId: "p2", seccionsSubstituides: ["estrategiaAtac"], avisos: ["av"] });
+    expect(st.editats[0]).toMatchObject({ canvis: { estrategiaAtac: { linies: [] } }, model: "MCP" });
+    await expect(actualitzarPerfilRegidorMcp(USER, "k", { slug: "vila", regidorId: "r1", perfilId: "x", canvis: { resum: "y" } })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(actualitzarPerfilRegidorMcp(USER, "k", { slug: "vila", regidorId: "r1", perfilId: "p2", canvis: { versio: 1 } })).rejects.toMatchObject({ code: "BAD_INPUT" });
   });
 });

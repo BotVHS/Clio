@@ -158,15 +158,9 @@ async function processarPerfil(id: string): Promise<void> {
     const preferit = await preferenciaIaEspai(perfil.espaiId, "PERFILS");
     const prov = proveidorDecrets(preferit, "PERFILS");
     if (!prov) throw new Error("No hi ha cap model d'IA configurat (RunPod o proveïdor general)");
-    const dades = await carregarFitxa(perfil.espaiId, perfil.regidorId, { ambTorns: true });
-    if (!dades) throw new Error("El regidor ja no existeix");
-    const docs = await prisma.municipiRegidorDocument.findMany({
-      where: { regidorId: perfil.regidorId, espaiId: perfil.espaiId },
-      orderBy: [{ data: "desc" }, { createdAt: "desc" }],
-      select: { tipus: true, nom: true, url: true, data: true, notes: true, text: true },
-    });
-
-    const { ctx, codis, elementsIA, elementsTransversal } = contextDe(dades, docs);
+    const preparat = await prepararContextPerfil(perfil.espaiId, perfil.regidorId);
+    if (!preparat) throw new Error("El regidor ja no existeix");
+    const { dades, ctx, codis, elementsIA, elementsTransversal } = preparat;
     // Tot el context del model (amb el worker per defecte, ~800.000 caràcters)
     const pressupost = pressupostCaracters(prov.id, MAX_TOKENS_SORTIDA);
     const prompt = construirPromptPerfil(ctx, pressupost);
@@ -210,6 +204,92 @@ async function processarPerfil(id: string): Promise<void> {
     logger.warn({ err: e, perfilId: id }, "[regidor-perfil] anàlisi fallida");
     await prisma.municipiRegidorPerfil.update({ where: { id }, data: { estat: "ERROR", error: msg.slice(0, 1000) } }).catch(() => null);
   }
+}
+
+// ─── Anàlisis fetes fora de Clio (MCP) ───────────────────────────────────────
+
+/** Dades de la fitxa, documents i context amb codis (el mateix que rep el model de Clio). */
+export async function prepararContextPerfil(espaiId: string, regidorId: string) {
+  const dades = await carregarFitxa(espaiId, regidorId, { ambTorns: true });
+  if (!dades) return null;
+  const docs = await prisma.municipiRegidorDocument.findMany({
+    where: { regidorId, espaiId },
+    orderBy: [{ data: "desc" }, { createdAt: "desc" }],
+    select: { tipus: true, nom: true, url: true, data: true, notes: true, text: true },
+  });
+  return { dades, ...contextDe(dades, docs) };
+}
+
+/** Prompt complet (system + dades + format) per fer l'anàlisi fora de Clio. */
+export async function promptPerfilExtern(espaiId: string, regidorId: string, pressupost: number) {
+  const preparat = await prepararContextPerfil(espaiId, regidorId);
+  if (!preparat) return null;
+  return { ...preparat, prompt: construirPromptPerfil(preparat.ctx, pressupost) };
+}
+
+export class PerfilInvalidError extends Error {}
+
+function fontsBase(dades: { fitxa: FitxaRegidor }, extra: Partial<FontsPerfil>): FontsPerfil {
+  return {
+    plens: dades.fitxa.activitat.plensMandat || dades.fitxa.activitat.plensAmbParaula,
+    plensAmbAnalisi: dades.fitxa.qualitat.plensMandatAmbAnalisi,
+    tornsTotals: 0, tornsMostrejats: 0, caractersTranscripcio: 0, elementsIA: 0, elementsTransversal: 0,
+    documents: 0, caractersDocuments: 0, caractersTotals: 0,
+    ...extra,
+  };
+}
+
+/**
+ * Desa una anàlisi feta per una IA externa (client MCP) com a versió nova
+ * COMPLETADA. `contingut` segueix FORMAT_PERFIL (codis P/R o ids reals).
+ */
+export async function desarPerfilExtern(opts: { espaiId: string; regidorId: string; autorId: string; contingut: unknown; model: string }) {
+  const preparat = await prepararContextPerfil(opts.espaiId, opts.regidorId);
+  if (!preparat) throw new PerfilInvalidError("El regidor no existeix");
+  const norm = normalitzaPerfil(opts.contingut, preparat.codis);
+  if (!norm) throw new PerfilInvalidError("L'anàlisi no és vàlida: com a mínim cal `resum`");
+  const fonts = fontsBase(preparat.dades, {
+    tornsTotals: preparat.ctx.torns.length,
+    elementsIA: preparat.elementsIA,
+    elementsTransversal: preparat.elementsTransversal,
+    documents: preparat.ctx.documents.length,
+    proveidor: "MCP",
+    avisos: norm.avisos,
+  });
+  const row = await prisma.municipiRegidorPerfil.create({
+    data: {
+      espaiId: opts.espaiId, regidorId: opts.regidorId, autorId: opts.autorId, estat: "COMPLETAT", model: opts.model,
+      contingut: norm.perfil as unknown as Prisma.InputJsonValue, fonts: fonts as unknown as Prisma.InputJsonValue, completatAt: new Date(),
+    },
+  });
+  return { row, avisos: norm.avisos };
+}
+
+/**
+ * Edita una anàlisi COMPLETADA: substitueix les seccions de primer nivell de
+ * `canvis` (mateix format que FORMAT_PERFIL) i torna a normalitzar-la. Deixa
+ * constància de l'edició a `fonts.edicions`.
+ */
+export async function editarPerfil(opts: { espaiId: string; regidorId: string; perfilId: string; autorId: string; canvis: Record<string, unknown>; model: string }) {
+  const actual = await prisma.municipiRegidorPerfil.findFirst({ where: { id: opts.perfilId, espaiId: opts.espaiId, regidorId: opts.regidorId } });
+  if (!actual) return null;
+  if (actual.estat !== "COMPLETAT" || !actual.contingut) throw new PerfilInvalidError("Només es poden editar les anàlisis completades");
+  const preparat = await prepararContextPerfil(opts.espaiId, opts.regidorId);
+  if (!preparat) return null;
+  const base = actual.contingut as Record<string, unknown>;
+  const norm = normalitzaPerfil({ ...base, ...opts.canvis }, preparat.codis);
+  if (!norm) throw new PerfilInvalidError("L'anàlisi resultant no és vàlida (cal `resum`)");
+  const fontsAntigues = (actual.fonts as unknown as FontsPerfil | null) ?? fontsBase(preparat.dades, {});
+  const fonts: FontsPerfil = {
+    ...fontsAntigues,
+    avisos: norm.avisos.length ? norm.avisos : fontsAntigues.avisos,
+    edicions: [...(fontsAntigues.edicions ?? []), { at: new Date().toISOString(), autorId: opts.autorId, model: opts.model, seccions: Object.keys(opts.canvis) }].slice(-50),
+  };
+  const row = await prisma.municipiRegidorPerfil.update({
+    where: { id: actual.id },
+    data: { contingut: norm.perfil as unknown as Prisma.InputJsonValue, fonts: fonts as unknown as Prisma.InputJsonValue },
+  });
+  return { row, avisos: norm.avisos };
 }
 
 // ─── Context ─────────────────────────────────────────────────────────────────

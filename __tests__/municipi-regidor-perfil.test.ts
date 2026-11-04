@@ -86,6 +86,23 @@ describe("perfil IA — normalització", () => {
     expect(p.estrategiaDefensa?.principis).toEqual(["No improvisar"]);
   });
 
+  it("tornar a normalitzar un perfil desat el deixa igual (edició de seccions)", () => {
+    const p = normalitzaPerfil({ ...resposta, aMillorar: [{ titol: "Rèplica", diagnostic: "d", comMillorar: "c", prioritat: "ALTA", evidencies: [{ ple: "P1", t: 5 }] }] }, codis)!.perfil;
+    const r = normalitzaPerfil(JSON.parse(JSON.stringify(p)), codis)!;
+    expect(r.avisos).toEqual([]);
+    // Tot es conserva; una relació que no es va poder resoldre pel codi es resol pel nom
+    const { relacions: _r1, ...resta1 } = r.perfil;
+    const { relacions: _r0, ...resta0 } = p;
+    expect(resta1).toEqual(resta0);
+    expect(r.perfil.relacions.find((x) => x.nom === "Anna Puig")).toMatchObject({ regidorId: "r1", grupId: "g1" });
+    // A partir d'aquí és estable
+    expect(normalitzaPerfil(JSON.parse(JSON.stringify(r.perfil)), codis)!.perfil).toEqual(r.perfil);
+    const editat = normalitzaPerfil({ ...p, estrategiaAtac: { enfoc: "Nou", linies: [{ titol: "L", argument: "a", evidencies: [{ ple: "P2", t: 9 }] }] } }, codis)!.perfil;
+    expect(editat.estrategiaAtac?.linies[0].evidencies).toEqual([{ pleId: "ple-2", inici: 9, cita: null }]);
+    expect(editat.bigFive).toEqual(p.bigFive);
+    expect(editat.aMillorar).toEqual(p.aMillorar);
+  });
+
   it("els perfils antics (sense seccions estratègiques) continuen sent vàlids", () => {
     const p = normalitzaPerfil(resposta, codis)!.perfil;
     const { aMillorar: _a, plaExcellencia: _p, estrategiaAtac: _at, estrategiaDefensa: _d, ...antic } = p;
